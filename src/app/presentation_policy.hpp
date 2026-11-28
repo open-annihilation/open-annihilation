@@ -47,6 +47,8 @@ struct PresentationPolicy {
     /// A unit drawn 5 pixels across or less is drawn as a marker, and a
     /// view too crowded to draw every unit draws its smallest as markers.
     bool distance_markers{};
+    /// The standing cards' ground is listed before the passes start.
+    bool ground_index_before_passes{};
 };
 
 /// Decides every drawing choice for one frame.
@@ -86,6 +88,7 @@ presentation_policy(const PresentationInputs& inputs) noexcept {
         inputs.enhanced && inputs.global_dots && inputs.tier != PresentationTier::card;
     // A photo draws every unit as its model.
     policy.distance_markers = inputs.enhanced && !inputs.photo;
+    policy.ground_index_before_passes = inputs.enhanced;
     return policy;
 }
 

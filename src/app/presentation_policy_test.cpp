@@ -34,7 +34,8 @@ bool mode_group(const app::PresentationPolicy& policy) {
     return policy.root_pose_capture && policy.compact_markers && policy.full_display_cadence &&
            policy.ground_holds && policy.geometry_shadow_metadata &&
            policy.initial_ground_queries && policy.compact_picking_coordinates &&
-           policy.checked_integer_rotation && policy.countdown_overlays && policy.distance_markers;
+           policy.checked_integer_rotation && policy.countdown_overlays &&
+           policy.distance_markers && policy.ground_index_before_passes;
 }
 
 bool option_group(const app::PresentationPolicy& policy) {
@@ -51,6 +52,7 @@ void test_enhanced_off_draws_nothing_new() {
     inputs.prototype_root_prefix = true;
     CHECK(!any_choice(app::presentation_policy(inputs)));
     CHECK(!app::presentation_policy(inputs).distance_markers);
+    CHECK(!app::presentation_policy(inputs).ground_index_before_passes);
 }
 
 void test_mode_group_follows_enhanced_mode() {
@@ -125,6 +127,7 @@ void test_frame_exclusions() {
     CHECK(!dedicated.deferred_geometry);
     CHECK(!dedicated.full_display_cadence);
     CHECK(!dedicated.distance_markers);
+    CHECK(!dedicated.ground_index_before_passes);
     inputs.director = true;
     CHECK(!app::presentation_policy(inputs).compact_markers);
 }

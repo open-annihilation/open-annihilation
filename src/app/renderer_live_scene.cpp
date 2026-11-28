@@ -10855,7 +10855,8 @@ void run_passes(const Inputs& in, Scene& scene, bool ground_kept, std::size_t ah
     // A large, actually queried cold ground can list its independent bounds
     // on the free pool here. Inside a sprite job the same pool is busy.
     constexpr std::size_t parallel_index_vertices = 3 * 32'768;
-    const bool prepare_index = in.pool != nullptr && in.pool->threads() > 1 &&
+    const bool prepare_index = in.ground_index_before_passes && in.pool != nullptr &&
+                               in.pool->threads() > 1 &&
                                cut_ground.size() >= parallel_index_vertices;
     const bool surface_query = prepare_frame_effects(in, scene, prepare_index);
     if (surface_query) {

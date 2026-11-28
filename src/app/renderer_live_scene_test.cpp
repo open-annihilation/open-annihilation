@@ -3988,6 +3988,8 @@ struct GroundIndexThreadsFixture {
         in.right = in.bottom = pixels;
         in.clip_width = in.clip_height = 128;
         in.detail_scale = 1;
+        // The ground listed before the passes, as an Enhanced game lists it.
+        in.ground_index_before_passes = true;
         const float scale = 128.0F / pixels;
         in.clip_projection = {scale, 0, 0, 0, 0, -0.5F * scale, scale, 0, 0, 1, 0, 0};
         in.view_direction = {0.25F, 1, 0.5F};

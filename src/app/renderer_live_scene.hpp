@@ -815,6 +815,10 @@ struct Inputs {
     /// Retain unchanged ground when its picture contains the new camera's,
     /// including inward zooms that move further than the usual margin.
     bool ground_holds_contained_views{};
+    /// List the ground the standing cards read on the drawing threads
+    /// before the passes start, instead of in the first card band that
+    /// reads it, beside the models.
+    bool ground_index_before_passes{};
     /// The drawing threads the passes after the terrain run on, at once;
     /// none runs them one after another on the calling thread. Either way
     /// the frame is the same.

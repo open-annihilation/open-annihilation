@@ -1447,6 +1447,7 @@ bool Runtime::render_live_match_surface() {
         inputs.tiles_hold_while_moving = director_ == nullptr;
         const auto drawing = frame_presentation(frame_draws_.units_as_dots);
         inputs.ground_holds_contained_views = drawing.ground_holds;
+        inputs.ground_index_before_passes = drawing.ground_index_before_passes;
         inputs.pool = draw_pool_.get();
         // The card draws the models it can from their types' models where
         // it adds the lights too: the processor's lights find their
