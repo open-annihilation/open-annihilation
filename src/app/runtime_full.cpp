@@ -2068,6 +2068,9 @@ bool Runtime::present_full_match_layers(bool dialogs) {
                 );
             };
             full.models.prepare_body_images(model_inputs, scene, full.executor);
+            // Every model draw's polygons gathered on the drawing threads,
+            // which the emission below then takes in the list's order.
+            full.models.prepare_draws(model_inputs, scene, full.executor, draw_pool_.get());
             {
                 full::SpriteFrame sprites(sprite_inputs, full.sprite_pages, hooks, frame);
                 std::size_t before = frame.vertices.size();

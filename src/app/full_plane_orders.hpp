@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -45,6 +46,37 @@ class PlaneOrderCache {
             }
         }
         return nullptr;
+    }
+
+    /// Returns a result only when its complete normalized shape is equal,
+    /// changing nothing: what threads that only read may ask while nothing
+    /// is published.
+    /// @param digest the shape's lookup digest
+    /// @param shape the normalized shape
+    /// @return the stored result, or null on a miss
+    [[nodiscard]] const Result*
+    peek(uint64_t digest, const std::vector<int64_t>& shape) const noexcept {
+        const auto first = set_begin(digest);
+        for (size_t at = first; at < first + ways; ++at) {
+            const auto& entry = entries_[at];
+            if (entry.used && entry.digest == digest && entry.shape == shape)
+                return &entry.result;
+        }
+        return nullptr;
+    }
+
+    /// Publishes a result computed elsewhere for a shape not yet kept, as
+    /// publish does, unless an equal shape is kept already. The shape and
+    /// the result are taken, and hold other buffers afterwards.
+    /// @param digest the normalized shape's lookup digest
+    /// @param[in,out] shape the normalized shape
+    /// @param[in,out] result its complete result
+    void adopt(uint64_t digest, std::vector<int64_t>& shape, Result& result) {
+        if (peek(digest, shape) != nullptr)
+            return;
+        shape_.swap(shape);
+        std::swap(scratch_, result);
+        std::ignore = publish(digest);
     }
 
     /// Returns reusable storage for a result computed on a cache miss.

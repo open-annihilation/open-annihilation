@@ -808,7 +808,8 @@ if(OA_BUILD_PLATFORM)
   target_link_libraries(oa-app-full-models PUBLIC oa-app-card-executor
     oa-present-gpu-world oa-present-model
     oa-present oa-present-world-renderer oa-formats-gaf oa-sim-effect-particles
-    oa-sim-model-runtime oa-core-types PRIVATE oa-base-game-math oa-options)
+    oa-sim-model-runtime oa-core-types PRIVATE oa-base-game-math oa-base-float-precision
+    oa-platform-job-pool oa-options)
   if(BUILD_TESTING)
     # The model stage on SDL's software renderer over a transparent target,
     # read back against the processor's raster of the same list drawn
