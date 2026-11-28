@@ -31,6 +31,7 @@ struct CampaignSetup {
     uint8_t player_side[2]{};   // local and opponent PlayerSetupInfo.side
     uint8_t player_color[2]{};  // local and opponent PlayerSetupInfo.color
     bool any_mission{};         // NEWGAME opened for AnyMsn (mission list shown)
+    bool play_any_game{true};   // Show Play Any Game: AnyMsn shows while locked too
     bool fixed_side_campaign{}; // side buttons choose Arm/Core Campaign directly
     char side_names[kMaxSides][kSideNameBytes]{};
     uint32_t side_count{};
@@ -91,8 +92,9 @@ void show_difficulty(
 
 /// Toggles the all-missions unlock when DRDEATH was just typed on SINGLE.GUI.
 ///
-/// The AnyMsn button, the unlock flag and the stored all-missions state
-/// follow the toggle.
+/// The unlock flag and the stored all-missions state follow the toggle. The
+/// AnyMsn button shows while every mission is unlocked or play_any_game is
+/// set.
 ///
 /// @param[in,out] setup Setup state; kAllMissionsUnlocked toggles in unlock_flags.
 /// @param host Frontend services.
@@ -102,8 +104,9 @@ void check_cheat_code(CampaignSetup* setup, const FrontendHost* host, const char
 /// Sets up SINGLE.GUI after the panel and its background load.
 ///
 /// The players take their sides from the stored side, AnyMsn shows when
-/// every mission is unlocked, the Spanish game gets 's' as the Skirmish key,
-/// and the ready cursor is selected.
+/// every mission is unlocked or play_any_game is set (3.1c showed it only
+/// once DRDEATH had unlocked them), the Spanish game gets 's' as the
+/// Skirmish key, and the ready cursor is selected.
 ///
 /// @param[in,out] setup Setup state; player_side follows side.
 /// @param host Frontend services.

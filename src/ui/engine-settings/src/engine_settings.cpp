@@ -768,6 +768,8 @@ EngineSettings read_settings(
         settings.invert_mouse_zoom = *number > 0;
     if (const auto number = stored_number(values, key::escape_opens_menu))
         settings.escape_opens_menu = *number > 0;
+    if (const auto number = stored_number(values, key::play_any_game))
+        settings.play_any_game = *number > 0;
     read_word(values, key::group_keys_centre, group_keys_centre_words, settings.group_keys_centre);
     read_word(
         values, key::double_click_selects, double_click_selects_words, settings.double_click_selects
@@ -1190,6 +1192,14 @@ void write_settings(
         switch_text(chosen.escape_opens_menu),
         chosen.escape_opens_menu != opened.escape_opens_menu,
         chosen.escape_opens_menu == defaults.escape_opens_menu,
+        restored
+    );
+    store(
+        values,
+        key::play_any_game,
+        switch_text(chosen.play_any_game),
+        chosen.play_any_game != opened.play_any_game,
+        chosen.play_any_game == defaults.play_any_game,
         restored
     );
     store_word(

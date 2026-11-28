@@ -453,6 +453,7 @@ enum class Setting : uint8_t {
     /// Developer Mode is
     frame_graph,
     enhanced_mode, ///< Enhanced Mode: a switch for new games, on Engine Limits
+    play_any_game, ///< Show Play Any Game: a switch, User Interface's last row
 };
 
 /// Returns the settings a section shows, top to bottom.

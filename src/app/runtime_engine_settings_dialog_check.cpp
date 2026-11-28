@@ -537,6 +537,8 @@ std::string_view label_of(settings::Setting setting) {
         return "Update channel";
     case settings::Setting::enhanced_mode:
         return "Enhanced Mode";
+    case settings::Setting::play_any_game:
+        return "Show Play Any Game";
     case settings::Setting::record_games:
         return "Record my games";
     case settings::Setting::keep_replays:

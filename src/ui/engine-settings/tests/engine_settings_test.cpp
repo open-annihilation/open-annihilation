@@ -87,6 +87,8 @@ void defaults_play_as_without_the_settings() {
     CHECK(defaults.middle_click_pan);
     CHECK(!defaults.escape_opens_menu);
     CHECK(!defaults.switch_alt);
+    // Single Player shows Play Any Game, which 3.1c shows only after DRDEATH.
+    CHECK(defaults.play_any_game);
     CHECK(defaults.unit_limit == settings::default_unit_limit);
     CHECK(defaults.max_frame_rate == settings::highest_frame_rate);
     CHECK(defaults.anti_aliasing == settings::AntiAliasing::off);
@@ -491,6 +493,8 @@ void stored_values_are_read_and_clamped_into_their_ranges() {
     )
                .escape_opens_menu);
     CHECK(read_one(settings::key::frame_stats, "1").frame_stats);
+    CHECK(!read_one(settings::key::play_any_game, "0").play_any_game);
+    CHECK(read_one(settings::key::play_any_game, "1").play_any_game);
 
     CHECK(read_one(settings::key::unit_limit, "1500").unit_limit == 1500);
     CHECK(read_one(settings::key::unit_limit, "477").unit_limit == 477);
@@ -558,6 +562,7 @@ settings::EngineSettings changed_settings() {
     chosen.wheel_zoom = false;
     chosen.middle_click_pan = false;
     chosen.escape_opens_menu = true;
+    chosen.play_any_game = false;
     chosen.unit_limit = 1000;
     chosen.max_frame_rate = 60;
     chosen.anti_aliasing = settings::AntiAliasing::x16;
@@ -585,11 +590,12 @@ void only_changed_settings_are_written() {
 
     const auto chosen = changed_settings();
     settings::write_settings(values, defaults, chosen, defaults, false);
-    CHECK(values.size() == 20);
+    CHECK(values.size() == 21);
     CHECK(values.at(std::string{settings::key::path_search_nodes}) == "5332");
     CHECK(values.at(std::string{settings::key::wheel_zoom}) == "0");
     CHECK(values.at(std::string{settings::key::middle_click_pan}) == "0");
     CHECK(values.at(std::string{settings::key::escape_opens_menu}) == "1");
+    CHECK(values.at(std::string{settings::key::play_any_game}) == "0");
     CHECK(values.at(std::string{settings::key::unit_limit}) == "1000");
     CHECK(values.at(std::string{settings::key::max_frame_rate}) == "60");
     CHECK(values.at(std::string{settings::key::anti_aliasing}) == "16");

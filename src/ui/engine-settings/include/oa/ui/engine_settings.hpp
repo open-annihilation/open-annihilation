@@ -71,6 +71,8 @@ inline constexpr std::string_view invert_3d_camera_rotation =
 inline constexpr std::string_view invert_mouse_zoom = "open-annihilation.invert-mouse-zoom";
 /// 1 or 0 (EngineSettings::escape_opens_menu).
 inline constexpr std::string_view escape_opens_menu = "open-annihilation.escape-opens-menu";
+/// 1 or 0 (EngineSettings::play_any_game). Absent means on.
+inline constexpr std::string_view play_any_game = "open-annihilation.play-any-game";
 /// "double-press", "never" or "every-press" (EngineSettings::group_keys_centre).
 /// Absent means double-press.
 inline constexpr std::string_view group_keys_centre = "open-annihilation.group-keys-centre";
@@ -1478,6 +1480,9 @@ struct EngineSettings {
     bool invert_mouse_zoom{};
     bool escape_opens_menu{}; ///< Escape with nothing to cancel opens the game menu
     bool switch_alt{};        ///< 3.1c's SwitchAlt: a number key alone selects its group
+    /// Single Player shows Play Any Game from the start, not only once the
+    /// DRDEATH code has unlocked every mission.
+    bool play_any_game{true};
     /// When a group's key moves the view to the group as well as selecting
     /// it. Applies at once.
     GroupKeysCentre group_keys_centre{GroupKeysCentre::double_press};
