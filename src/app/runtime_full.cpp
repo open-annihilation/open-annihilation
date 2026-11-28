@@ -451,7 +451,8 @@ run_full_function_test(card::Executor& executor, SDL_Renderer* renderer, bool so
 /// @param[in,out] uploaded_bands the bands whose rows of the texture hold paint
 /// @param[in,out] uploaded the texture holds an uploaded overlay
 /// @param[in,out] texture the overlay's texture, made for the size
-void upload_keyed_overlay(
+/// @return the bytes of the rows uploaded
+uint64_t upload_keyed_overlay(
     const uint8_t* canvas,
     std::array<uint8_t, 3> key,
     uint32_t bf_w,
@@ -505,6 +506,7 @@ void upload_keyed_overlay(
     };
     // An upload that throws part way leaves the texture to be uploaded whole.
     uploaded = false;
+    uint64_t bytes = 0;
     for (uint32_t band = 0; band < bands;) {
         if (!stale(band)) {
             ++band;
@@ -513,19 +515,23 @@ void upload_keyed_overlay(
         uint32_t end = band + 1;
         while (end < bands && stale(end))
             ++end;
+        const uint32_t first_row = band * xrgb_band_rows;
+        const uint32_t end_row = std::min(bf_h, end * xrgb_band_rows);
         texture.update(
             overlay.data(),
             static_cast<int>(pitch),
             static_cast<int>(card::texel_bytes),
-            band * xrgb_band_rows,
-            std::min(bf_h, end * xrgb_band_rows)
+            first_row,
+            end_row
         );
+        bytes += uint64_t{end_row - first_row} * pitch;
         band = end;
     }
     // A band not uploaded is unchanged, or was and is clear: the texture
     // holds paint in the bands the canvas does.
     uploaded_bands = opaque_bands;
     uploaded = true;
+    return bytes;
 }
 
 /// Returns the palette of the gray table's entries: each entry replaced by
@@ -1684,7 +1690,7 @@ bool Runtime::present_full_match_layers(bool dialogs) {
         // upload, so the texture holds this frame's overlay whatever came
         // before.
         const auto overlay_start = std::chrono::steady_clock::now();
-        upload_keyed_overlay(
+        full.overlay_bytes = upload_keyed_overlay(
             match_world_cpu_.rgb.data(),
             full_overlay_key(),
             bf_w,
@@ -1700,7 +1706,10 @@ bool Runtime::present_full_match_layers(bool dialogs) {
         );
         full.overlay_ns = nanoseconds_since(overlay_start);
         const auto present_start = std::chrono::steady_clock::now();
-        phase_times_.upload += static_cast<int64_t>(nanoseconds_since(upload_start));
+        full.upload_ns = nanoseconds_since(upload_start);
+        phase_times_.upload += static_cast<int64_t>(full.upload_ns);
+        full.effects_ns = 0;
+        full.present_ns = 0;
         if (!SDL_SetRenderDrawColor(sdl_.renderer, 0, 0, 0, 255) || !SDL_RenderClear(sdl_.renderer))
             throw_present_error("SDL_RenderClear");
         // In placed mode the HUD's pieces are drawn after the world
@@ -2573,6 +2582,7 @@ bool Runtime::present_full_match_layers(bool dialogs) {
         // The failure --check-renderer-ladder forces stands in for the
         // effects pass's own.
         const bool effects_fault = render_fault_due(RenderFaultPoint::effects);
+        const auto effects_start = std::chrono::steady_clock::now();
         if (effects_fault || match_effects_enabled()) {
             const auto place = match_view_place();
             const float effect_zoom = match_zoom();
@@ -2652,6 +2662,7 @@ bool Runtime::present_full_match_layers(bool dialogs) {
                 }
             }
         }
+        full.effects_ns = nanoseconds_since(effects_start);
         // The frame counts towards the stage of Full's first frames.
         if (render_run_)
             render_run_->paths_drawn = static_cast<PathSet>(
@@ -2759,7 +2770,9 @@ bool Runtime::present_full_match_layers(bool dialogs) {
                 moved,
                 full.final_target
             );
+        const auto finish_start = std::chrono::steady_clock::now();
         finish_match_layers(frame_format, dialogs, upload_start, present_start);
+        full.present_ns = nanoseconds_since(finish_start);
         return true;
     } catch (const FullFrameRefusedError& error) {
         // A frame built wrong is the engine's fault, not the driver's.

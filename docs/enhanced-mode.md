@@ -542,8 +542,9 @@ from a picture published for that frame, including poses, effects,
 visibility and the HUD.
 
 The Full renderer still prepares models that are off the view. What remains
-is less of that work, a moving view with bounded detail and shadows, and
-separate measurements of frame preparation, upload size and GPU time.
+is less of that work, and a moving view with bounded detail and shadows.
+A director render measures a frame's preparation, its upload size and the
+card's time apart, with no window ([frame times](director.md#frame-times)).
 
 Ray tracing, as its own Graphics option, is not in this release. It would
 need its own drawing backends beside the current one, starting with sun

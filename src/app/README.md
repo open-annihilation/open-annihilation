@@ -4295,6 +4295,10 @@ prompts, Settings › Updates and the headers name one state with one size.
   PNG pictures), run `ffmpeg` on
   the chunks and join them, and read and write the `.oamovie` bundle;
   `app-director-output` tests them without an encoder.
+  `director_frame_times.hpp` and `director_frame_times.cpp` (in the same
+  library) write the frame times `--frame-times` asks for, which the
+  render's loop and its frame drawing (`DirectorState::timing`) fill part
+  by part, and their summary; `app-director-frame-times` tests them.
 - The replay index ([docs/replays.md](../../docs/replays.md#the-replay-index)):
   `runtime_director.cpp` also runs `--replay-index`, which replays a recording
   as `--generate-script` does, with no director view, through a timeline

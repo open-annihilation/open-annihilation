@@ -18,6 +18,7 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -52,6 +53,24 @@ constexpr size_t kPixelBytes = 3;
     rung.card = policy::CardFilter::pixelart;
     rung.standard = false;
     return rung;
+}
+
+/// Returns milliseconds of wall time since a moment, for the frame times;
+/// nothing it returns reaches a frame.
+///
+/// @param start the moment
+/// @return milliseconds
+[[nodiscard]] double milliseconds_since(std::chrono::steady_clock::time_point start) {
+    return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
+        .count();
+}
+
+/// Returns nanoseconds as milliseconds.
+///
+/// @param nanoseconds the nanoseconds
+/// @return milliseconds
+[[nodiscard]] double milliseconds_of(uint64_t nanoseconds) {
+    return static_cast<double>(nanoseconds) / 1.0e6;
 }
 
 /// Returns the widest margin a view of an output can need: the output's
@@ -186,8 +205,11 @@ void Runtime::draw_director_card_frame(std::span<uint8_t> rgb) {
             match_camera_x_,
             match_camera_z_
         };
+        const auto plan_start = std::chrono::steady_clock::now();
         refresh_filtered_terrain();
         render_match_surface();
+        if (director.timing != nullptr)
+            (*director.timing)[FrameTimePart::plan] += milliseconds_since(plan_start);
         exact_view_.held = false;
         if (live_renderer_unavailable())
             throw DirectorCardUnavailable(
@@ -236,8 +258,14 @@ void Runtime::draw_director_card_frame(std::span<uint8_t> rgb) {
         area.y = match_layout_.top + static_cast<int>(view.offset_y);
     }
     set_director_view(view);
+    DirectorFrameTime* const timing = director.timing;
+    // The units the draw list draws, counted on from frame to frame.
+    const uint32_t units_before = frame_draws_.units_drawn;
+    const auto plan_start = std::chrono::steady_clock::now();
     refresh_filtered_terrain();
     render_match_surface();
+    if (timing != nullptr)
+        (*timing)[FrameTimePart::plan] += milliseconds_since(plan_start);
     if (card.frame == nullptr || card.frame_width != match_layout_.width ||
         card.frame_height != match_layout_.height) {
         if (card.frame != nullptr)
@@ -262,12 +290,69 @@ void Runtime::draw_director_card_frame(std::span<uint8_t> rgb) {
         throw std::runtime_error(
             std::string("SDL_SetRenderTarget of the director's frame: ") + SDL_GetError()
         );
+    const oa::app::card::Counts counts_before =
+        full_ ? full_->executor.counts() : oa::app::card::Counts{};
+    const uint64_t polygons_before = full_ ? full_->models.counts().polygons : 0;
+    const auto present_start = std::chrono::steady_clock::now();
     if (!full_presentation() || !present_full_match_layers(false))
         throw std::runtime_error(
             "the graphics card's Full tier did not draw the frame; the processor's tiers "
             "are not used in its place"
         );
     using SurfaceOwner = std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)>;
+    if (timing != nullptr) {
+        // The Full tier's frame part by part, its present (with no window,
+        // SDL's queue turned into the card's commands and submitted) apart
+        // and the rest of its time its finish; then the card waited for by
+        // reading one pixel, so that the frame's read-back below times the
+        // copy alone.
+        auto& times = *timing;
+        const auto& full = *full_;
+        const double total = milliseconds_since(present_start);
+        const double upload = milliseconds_of(full.upload_ns);
+        const double build = milliseconds_of(full.build_ns);
+        const double stage = milliseconds_of(full.stage_ns);
+        const double execute = milliseconds_of(full.execute_ns);
+        const double effects = milliseconds_of(full.effects_ns);
+        const double flush = milliseconds_of(full.present_ns);
+        times[FrameTimePart::upload] += upload;
+        times[FrameTimePart::build] += build;
+        times[FrameTimePart::stage] += stage;
+        times[FrameTimePart::execute] += execute;
+        times[FrameTimePart::effects] += effects;
+        times[FrameTimePart::flush] += flush;
+        times[FrameTimePart::finish] +=
+            std::max(0.0, total - upload - build - stage - execute - effects - flush);
+        const oa::app::card::Counts& counts = full.executor.counts();
+        const uint64_t queued = counts.queued_vertices - counts_before.queued_vertices;
+        const uint64_t paged = counts.queued_paged_vertices - counts_before.queued_paged_vertices;
+        times[FrameTimePart::vertices] += static_cast<double>(full.frame.vertices.size());
+        times[FrameTimePart::indices] += static_cast<double>(full.frame.indices.size());
+        times[FrameTimePart::batches] += static_cast<double>(full.frame.batches.size());
+        times[FrameTimePart::calls] +=
+            static_cast<double>(counts.draw_calls - counts_before.draw_calls);
+        times[FrameTimePart::queued_vertices] += static_cast<double>(queued);
+        times[FrameTimePart::queued_bytes] += static_cast<double>(
+            (queued - paged) * queued_plain_vertex_bytes + paged * queued_paged_vertex_bytes
+        );
+        times[FrameTimePart::uploaded_bytes] += static_cast<double>(
+            counts.uploaded_bytes - counts_before.uploaded_bytes + full.overlay_bytes
+        );
+        times[FrameTimePart::units] += static_cast<double>(frame_draws_.units_drawn - units_before);
+        times[FrameTimePart::polygons] +=
+            static_cast<double>(full.models.counts().polygons - polygons_before);
+        const auto wait_start = std::chrono::steady_clock::now();
+        const SDL_Rect one_pixel{area.x, area.y, 1, 1};
+        const SurfaceOwner waited(
+            SDL_RenderReadPixels(card.renderer, &one_pixel), SDL_DestroySurface
+        );
+        if (!waited)
+            throw std::runtime_error(
+                std::string("the director's frame could not be waited for: ") + SDL_GetError()
+            );
+        times[FrameTimePart::gpu] += milliseconds_since(wait_start);
+    }
+    const auto readback_start = std::chrono::steady_clock::now();
     SurfaceOwner read(SDL_RenderReadPixels(card.renderer, &area), SDL_DestroySurface);
     SurfaceOwner frame(
         read ? SDL_ConvertSurface(read.get(), SDL_PIXELFORMAT_RGB24) : nullptr, SDL_DestroySurface
@@ -287,6 +372,8 @@ void Runtime::draw_director_card_frame(std::span<uint8_t> rgb) {
         for (size_t byte = 0; byte < row_bytes; ++byte)
             to[byte] = (*gamma)[from[byte]];
     }
+    if (timing != nullptr)
+        (*timing)[FrameTimePart::readback] += milliseconds_since(readback_start);
 }
 
 } // namespace oa::app

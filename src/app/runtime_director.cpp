@@ -21,6 +21,7 @@
 #include "renderer_live_gpu.hpp"
 #include "match_models.hpp"
 
+#include "oa/app/director_frame_times.hpp"
 #include "oa/app/director_output.hpp"
 #include "oa/app/game_directory.hpp"
 #include "oa/app/hook_call.hpp"
@@ -99,6 +100,8 @@ struct Runtime::DirectorRender {
     /// The frames also written as stills (write_still), in increasing order;
     /// each lies in a chunk drawn.
     std::vector<uint64_t> stills{};
+    /// Where each drawn frame's times go (--frame-times); empty for nowhere.
+    fs::path frame_times{};
 
     // What the render did.
     std::vector<ChunkSummary> chunks{};
@@ -196,6 +199,16 @@ class ScopeExit {
                std::chrono::duration_cast<std::chrono::milliseconds>(spent).count()
            ) /
            kMillisecondsPerSecond;
+}
+
+/// Returns milliseconds of wall time since a moment, for the frame times;
+/// nothing it returns reaches a frame or a tick.
+///
+/// @param start the moment
+/// @return milliseconds
+[[nodiscard]] double milliseconds_since(std::chrono::steady_clock::time_point start) {
+    return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
+        .count();
 }
 
 /// Returns a path's extension in lower case.
@@ -673,6 +686,12 @@ void Runtime::render_director_frames(DirectorRender& render, const ReplayHooks& 
         );
     bool chunk_open = false;
     auto chunk_start = std::chrono::steady_clock::now();
+    // The frame times, when asked for: the ticks played since the frame
+    // drawn before, and how long they and the notes after them took.
+    std::optional<DirectorFrameTimesFile> times;
+    if (!render.frame_times.empty())
+        times.emplace(render.frame_times);
+    DirectorFrameTime timed{};
     director::FrameCameras cameras{};
     // Every draw leaves the frames after it to be drawn at a whole tick.
     ScopeExit whole_ticks{[this]() noexcept { set_presentation_alpha(1.0F); }};
@@ -713,11 +732,13 @@ void Runtime::render_director_frames(DirectorRender& render, const ReplayHooks& 
                     .first;
             glue.audible = before + 1 >= clock.first_tick;
             const auto effect_capture = capture_match_effect_events();
+            const auto step_start = std::chrono::steady_clock::now();
             if (!call_hook_or_report<&ReplayHooks::step>(replay, hook_error_report()))
                 throw std::runtime_error(
                     "the replay ended on tick " + std::to_string(before) + ", before tick " +
                     std::to_string(cameras.tick) + " of the video"
                 );
+            timed[FrameTimePart::sim] += milliseconds_since(step_start);
             if (!match_)
                 throw std::runtime_error(
                     "the replay's match ended on tick " + std::to_string(before)
@@ -730,6 +751,7 @@ void Runtime::render_director_frames(DirectorRender& render, const ReplayHooks& 
                 continue;
             }
             stalls = 0;
+            const auto capture_start = std::chrono::steady_clock::now();
             // The units of players this machine does not simulate are played
             // out after every tick, as the main loop's clock does.
             observe_unit_playout();
@@ -737,6 +759,8 @@ void Runtime::render_director_frames(DirectorRender& render, const ReplayHooks& 
             // drawn frame always has the tick before at hand.
             observe_match_tick(match_models(), *match_, draw_pool_.get());
             observe_match_effect_tick();
+            timed[FrameTimePart::capture] += milliseconds_since(capture_start);
+            ++timed.ticks;
             present_director_announcements();
             const auto status = replay_status(replay, hook_error_report());
             if (status.errors > errors_seen) {
@@ -760,6 +784,16 @@ void Runtime::render_director_frames(DirectorRender& render, const ReplayHooks& 
             set_presentation_alpha(
                 between ? static_cast<float>(place.fraction) / director::tick_parts : 1.0F
             );
+            // The first frame drawn has no frame before it: the ticks up to
+            // it are not its own.
+            if (render.frames_drawn == 0) {
+                timed[FrameTimePart::sim] = 0.0;
+                timed[FrameTimePart::capture] = 0.0;
+                timed.ticks = 0;
+            }
+            timed.frame = frame;
+            timed.tick = cameras.tick;
+            director_->timing = times ? &timed : nullptr;
             draw_director_frame(incoming);
             if (director_draws_on_card() && director::turned(cameras.camera))
                 ++render.turned_frames;
@@ -787,7 +821,13 @@ void Runtime::render_director_frames(DirectorRender& render, const ReplayHooks& 
                 picture = blended;
             }
             set_presentation_alpha(1.0F);
+            director_->timing = nullptr;
+            const auto output_start = std::chrono::steady_clock::now();
             output.add_frame(frame, cameras.tick, picture);
+            timed[FrameTimePart::output] += milliseconds_since(output_start);
+            if (times)
+                times->add(timed);
+            timed = {};
             ++render.frames_drawn;
             if (std::binary_search(render.stills.begin(), render.stills.end(), frame)) {
                 const auto still = write_still(
@@ -827,6 +867,23 @@ void Runtime::render_director_frames(DirectorRender& render, const ReplayHooks& 
                 );
             std::fflush(stdout);
         }
+    }
+    if (times) {
+        const FrameTimesSummary summary = times->finish();
+        std::printf(
+            "director: frame times of %zu frames: drawing %.1f ms a frame (%.1f at the 99th "
+            "percentile), a tick %.1f ms, the card's wait %.1f ms; on one thread %.1f ms a "
+            "frame, %.1f frames a second: %s\n",
+            summary.frames,
+            summary.draw_ms,
+            summary.draw_p99_ms,
+            summary.tick_ms,
+            summary.columns[static_cast<size_t>(FrameTimePart::gpu)].mean,
+            summary.frame_ms,
+            summary.frames_per_second,
+            path_to_utf8(render.frame_times).c_str()
+        );
+        std::fflush(stdout);
     }
     render.world_digest = director_world_digest();
     render.point_sounds = director_->tally.point_sounds;
@@ -1064,6 +1121,7 @@ int Runtime::run_render_script() {
         render.full =
             options_.hardware_acceleration == oa::ui::engine_settings::HardwareAcceleration::full;
         render.effects = options_.director_effects;
+        render.frame_times = options_.director_frame_times;
         render.run.engine_version = OA_ENGINE_VERSION;
         render.run.script_name = script_name;
         render.run.recording_name = recording_name;
@@ -1651,7 +1709,8 @@ int Runtime::check_director_render() {
     fs::remove_all(directory, removed);
 
     // Renders the check's script over a fresh start of the fight; returns
-    // the render and the world it reached.
+    // the render and the world it reached. The second chunk's pass alone
+    // writes its frame times.
     const auto render_pass = [&](uint32_t first_chunk, uint32_t last_chunk, const char* name) {
         const auto centre = start_fight();
         const uint32_t first_tick = match_->state().game.tick;
@@ -1707,6 +1766,8 @@ int Runtime::check_director_render() {
         render->run.end_tick = shots.end_tick;
         render->run.frame_count = shots.frame_count;
         render->run.chunk_count = 2;
+        if (std::string_view(name) == "partial")
+            render->frame_times = directory / name / "times.txt";
         skirmish = MatchReplay{this, 0, {}};
         render_director_frames(*render, replay);
         require(!director_mode(), "the render left the match in director mode");
@@ -1810,7 +1871,7 @@ int Runtime::check_director_render() {
     );
 
     // The second chunk alone: its frames drawn without the first's, its
-    // sound mixed on through the first all the same.
+    // sound mixed on through the first all the same, with its frame times.
     auto [partial, partial_digest, partial_tick] = render_pass(1, 1, "partial");
     const DirectorPaths partial_paths{directory / "partial", "check"};
     require(
@@ -1825,8 +1886,32 @@ int Runtime::check_director_render() {
     );
     require(
         full_tick == partial_tick && full_digest == partial_digest,
-        "drawing the first chunk changed the world"
+        "drawing the first chunk, or timing the second, changed the world"
     );
+    // The frame times: the header, a line a frame drawn, the summary.
+    {
+        const auto times = read_check_file(directory / "partial" / "times.txt");
+        const std::string text(times.begin(), times.end());
+        const std::string header = frame_times_header();
+        uint64_t lines = 0;
+        uint64_t marked = 0;
+        for (size_t at = header.size(); at < text.size();) {
+            const size_t end = text.find('\n', at);
+            if (end == std::string::npos)
+                break;
+            if (text[at] == '#')
+                ++marked;
+            else
+                ++lines;
+            at = end + 1;
+        }
+        require(
+            text.starts_with(header) && lines == partial->frames_drawn && marked == 6 &&
+                text.find("\n# frames " + std::to_string(partial->frames_drawn) + " ") !=
+                    std::string::npos,
+            "the frame times are not a line a frame drawn and the summary"
+        );
+    }
     const bool frames_alike = partial->chunks[0].manifest_digest == full->chunks[1].manifest_digest;
 
     // The same ticks as the generator replays them: in director mode, the
