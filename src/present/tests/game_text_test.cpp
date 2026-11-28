@@ -103,11 +103,21 @@ void maps_characters_to_font_bytes() {
     OA_CHECK(gui.byte_for(0xB0) == uint8_t{0xB0});
     OA_CHECK(gui.byte_for(0xBF) == uint8_t{0xBF});
     OA_CHECK(gui.byte_for(0x0192) == uint8_t{0x9F});
-    // Missing: the inverted exclamation mark, ý, and anything past the
-    // DOS letters.
+    // Missing: the inverted exclamation mark, and anything past the DOS
+    // letters.
     OA_CHECK(gui.byte_for(0xA1) == std::nullopt);
-    OA_CHECK(gui.byte_for(0xFD) == std::nullopt);
     OA_CHECK(gui.byte_for(0x65E5) == std::nullopt);
+    // The mission marks' pictures, by their characters and by the code
+    // page's letters at their bytes, ÿ before the DOS slot's letter.
+    OA_CHECK(gui.byte_for(0x2610) == uint8_t{0xFD} && gui.byte_for(0xFD) == uint8_t{0xFD});
+    OA_CHECK(gui.byte_for(0x1F44D) == uint8_t{0xFE} && gui.byte_for(0xFE) == uint8_t{0xFE});
+    OA_CHECK(gui.byte_for(0x1F44E) == uint8_t{0xFF} && gui.byte_for(0xFF) == uint8_t{0xFF});
+    // A font whose mark slots hold its box, as hattfont11's do, has no
+    // marks: ÿ is the DOS slot's letter, ý is missing.
+    const auto no_marks =
+        present::FontCharacters::gui_font([](uint8_t byte) { return byte < 0xFD; });
+    OA_CHECK(no_marks.byte_for(0xFF) == uint8_t{0x98});
+    OA_CHECK(no_marks.byte_for(0xFD) == std::nullopt && no_marks.byte_for(0x2610) == std::nullopt);
     // A slot holding the box is not a character.
     const auto boxes = present::FontCharacters::gui_font([](uint8_t byte) {
         return byte != 0xE9 && byte != 0xC7;
