@@ -1477,7 +1477,7 @@ bool Runtime::render_live_match_surface() {
             inputs.clip_width = match_world_cpu_.width;
             inputs.clip_height = match_world_cpu_.height;
         }
-        inputs.unit_marker_pixels = photo_mode() ? 0.0F : unit_marker_pixels;
+        inputs.unit_marker_pixels = drawing.distance_markers ? unit_marker_pixels : 0.0F;
         for (uint8_t owner = 0; owner < inputs.owner_colors.size(); ++owner) {
             const auto index = oa::ui::hud::player_dot_color(match_->state(), owner);
             std::copy_n(

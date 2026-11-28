@@ -14,12 +14,14 @@ plays that revision as this one does.
 Graphics settings are separate. Enhanced Mode does not pick a renderer,
 and players in one match may choose different graphics settings. Lighter
 far units, under Graphics, is off unless you turn it on. While it is off,
-an Enhanced game is drawn as a game with Enhanced Mode off is drawn. While
-it is on, and the match is Enhanced, units far from the view are drawn
-with simpler animated bodies on the graphics card, and some of their
-geometry is prepared later. The option changes nothing while Enhanced Mode
-is off. Ray tracing is not part of Enhanced Mode, and this release does
-not ship it.
+an Enhanced game is drawn as a game with Enhanced Mode off is drawn, but
+for one thing: a unit drawn 5 pixels across or less is drawn as a marker
+in its player's colour, and a view too crowded to draw every unit draws
+its smallest units as markers. While it is on, and the match is
+Enhanced, units far from the view are drawn with simpler animated bodies
+on the graphics card, and some of their geometry is prepared later. The
+option changes nothing while Enhanced Mode is off. Ray tracing is not
+part of Enhanced Mode, and this release does not ship it.
 
 ## Revision 1
 

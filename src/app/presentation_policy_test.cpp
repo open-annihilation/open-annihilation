@@ -34,7 +34,7 @@ bool mode_group(const app::PresentationPolicy& policy) {
     return policy.root_pose_capture && policy.compact_markers && policy.full_display_cadence &&
            policy.ground_holds && policy.geometry_shadow_metadata &&
            policy.initial_ground_queries && policy.compact_picking_coordinates &&
-           policy.checked_integer_rotation && policy.countdown_overlays;
+           policy.checked_integer_rotation && policy.countdown_overlays && policy.distance_markers;
 }
 
 bool option_group(const app::PresentationPolicy& policy) {
@@ -50,6 +50,7 @@ void test_enhanced_off_draws_nothing_new() {
     inputs.lighter_far_units = true;
     inputs.prototype_root_prefix = true;
     CHECK(!any_choice(app::presentation_policy(inputs)));
+    CHECK(!app::presentation_policy(inputs).distance_markers);
 }
 
 void test_mode_group_follows_enhanced_mode() {
@@ -104,6 +105,7 @@ void test_frame_exclusions() {
     CHECK(!photo.root_prefix);
     CHECK(!photo.initial_ground_queries);
     CHECK(!photo.geometry_shadow_metadata);
+    CHECK(!photo.distance_markers);
     CHECK(photo.full_display_cadence);
     inputs.photo = false;
     inputs.debug_lines = true;
@@ -122,6 +124,7 @@ void test_frame_exclusions() {
     CHECK(!dedicated.body_detail);
     CHECK(!dedicated.deferred_geometry);
     CHECK(!dedicated.full_display_cadence);
+    CHECK(!dedicated.distance_markers);
     inputs.director = true;
     CHECK(!app::presentation_policy(inputs).compact_markers);
 }

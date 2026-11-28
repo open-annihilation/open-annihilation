@@ -44,15 +44,19 @@ struct PresentationPolicy {
     bool compact_picking_coordinates{};
     bool checked_integer_rotation{};
     bool countdown_overlays{};
+    /// A unit drawn 5 pixels across or less is drawn as a marker, and a
+    /// view too crowded to draw every unit draws its smallest as markers.
+    bool distance_markers{};
 };
 
 /// Decides every drawing choice for one frame.
 ///
 /// Choices that leave the picture unchanged turn on with Enhanced Mode.
 /// Choices that change the picture also need Lighter far units, and they
-/// stay off while Enhanced Mode is off. Root-prefix bodies also need the
-/// prototype flag. Storage for deferred geometry ignores a photo frame:
-/// the caller passes photo false for that allocation.
+/// stay off while Enhanced Mode is off. Distance markers are the one
+/// change to the picture Enhanced Mode makes alone. Root-prefix bodies
+/// also need the prototype flag. Storage for deferred geometry ignores a
+/// photo frame: the caller passes photo false for that allocation.
 ///
 /// @param inputs Enhanced Mode, Graphics and this frame
 /// @return the choices this frame may use
@@ -80,6 +84,8 @@ presentation_policy(const PresentationInputs& inputs) noexcept {
     policy.checked_integer_rotation = inputs.enhanced;
     policy.countdown_overlays =
         inputs.enhanced && inputs.global_dots && inputs.tier != PresentationTier::card;
+    // A photo draws every unit as its model.
+    policy.distance_markers = inputs.enhanced && !inputs.photo;
     return policy;
 }
 
