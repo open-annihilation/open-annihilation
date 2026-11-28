@@ -911,6 +911,13 @@ press OK.
   `--preferences-file` starts in Classic. The setting is
   `open-annihilation.ui.look`, `modern` or `classic`; any other text
   reads as the default.
+- **Show Play Any Game**, On by default: "Single Player shows Play Any
+  Game, to start any mission of a campaign. Off, typing DRDEATH there
+  shows it." Play Any Game lists every campaign and its missions, and
+  starts the one you choose. 3.1c shows it only once **DRDEATH** has been
+  typed on the Single Player menu ([Other codes](cheats.md#other-codes));
+  with the setting Off, Open Annihilation does the same. The setting is
+  `open-annihilation.play-any-game`, `1` or `0`.
 
 ## Accessibility
 

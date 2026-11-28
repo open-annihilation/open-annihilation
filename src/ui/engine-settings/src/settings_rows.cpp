@@ -46,7 +46,7 @@ using Stepper = kit::Stepper<SettingsModel>;
 using Hint = std::array<std::string_view, 2>;
 
 /// The number of settings: Setting's enumerators.
-constexpr std::size_t kSettingCount = static_cast<std::size_t>(Setting::enhanced_mode) + 1;
+constexpr std::size_t kSettingCount = static_cast<std::size_t>(Setting::play_any_game) + 1;
 
 // ---------------------------------------------------------------------------
 // The sections' rows.
@@ -130,10 +130,11 @@ constexpr std::array<Setting, 23> kGraphicsRows{
 /// User Interface's rows: how the menus scale, the window's frame, the
 /// HUD's scaling, the size Open Annihilation's own screens are drawn at and
 /// the size class their windows take, putting moved windows back, whether
-/// Escape opens the game menu, then the letters those screens are drawn in.
-/// Look comes last, so every row before it keeps its place and its
-/// control's number.
-constexpr std::array<Setting, 8> kUserInterfaceRows{
+/// Escape opens the game menu, the letters those screens are drawn in, then
+/// whether Single Player shows Play Any Game. Look and Show Play Any Game
+/// come last, so every row before them keeps its place and its control's
+/// number.
+constexpr std::array<Setting, 9> kUserInterfaceRows{
     Setting::menu_scaling,
     Setting::window_frame,
     Setting::hud_scaling,
@@ -142,6 +143,7 @@ constexpr std::array<Setting, 8> kUserInterfaceRows{
     Setting::reset_window_positions,
     Setting::escape_opens_menu,
     Setting::look,
+    Setting::play_any_game,
 };
 /// Accessibility's rows: colour, speech and the focus ring, then the helpers.
 constexpr std::array<Setting, 23> kAccessibilityRows{
@@ -3450,6 +3452,13 @@ constexpr std::array<SettingRow, kSettingCount> kDeclared{{
          &enhanced_mode_hint, &lines<1>),
      .lock = &Locks::enhanced_mode,
      .copy = &copy_field<&E::enhanced_mode>},
+    {.setting = S::play_any_game,
+     .spec = engine_switch<&E::play_any_game>(
+         "play-any-game",
+         "Show Play Any Game",
+         {"Single Player shows Play Any Game, to start any mission of a campaign. Off, typing "
+          "DRDEATH there shows it.",
+          {}})},
 }};
 // clang-format on
 
@@ -3599,6 +3608,7 @@ constexpr std::array<std::string_view, kSettingCount> kSettingNames{
     "always-show-focus",
     "frame-graph",
     "enhanced-mode",
+    "play-any-game",
 };
 
 /// Tells whether every row stands at its setting's place and is named by

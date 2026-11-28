@@ -542,6 +542,7 @@ void Runtime::enter_single_player_panel() {
     auto& setup = single_player_setup();
     setup.side = static_cast<int32_t>(preferences_.side);
     setup.unlock_flags = preferences_.campaign_unlock_flags;
+    setup.play_any_game = engine_settings_state().current.play_any_game;
     const auto host = single_player_host();
     campaign::single_player_enter(&setup, &host, game_language());
     typed_key_hook_ = TypedKeyHook::single_player_code;

@@ -11170,6 +11170,14 @@
 	it=Mostra solo attivi ({active}/{total});
 	}
 
+[Show Play Any Game]
+	{
+	de=Beliebige Mission zeigen;
+	fr=Afficher N'importe quelle mission;
+	es=Mostrar Cualquier misión;
+	it=Mostra Qualsiasi missione;
+	}
+
 [Show performance statistics]
 	{
 	de=Leistungsstatistik zeigen;
@@ -11240,6 +11248,14 @@
 	fr=Un joueur;
 	es=Un jugador;
 	it=Un giocatore;
+	}
+
+[Single Player shows Play Any Game, to start any mission of a campaign. Off, typing DRDEATH there shows it.]
+	{
+	de=Einzelspieler zeigt Beliebige Mission, um jede Mission einer Kampagne zu starten. Aus: Die Eingabe von DRDEATH dort zeigt sie.;
+	fr=Un joueur affiche N'importe quelle mission, pour lancer toute mission d'une campagne. Désactivé, taper DRDEATH dans ce menu l'affiche.;
+	es=Un jugador muestra Cualquier misión, para empezar cualquier misión de una campaña. Desactivado, escribir DRDEATH allí la muestra.;
+	it=Un giocatore mostra Qualsiasi missione, per avviare ogni missione di una campagna. Disattivato, digitare DRDEATH lì la mostra.;
 	}
 
 [Size]
