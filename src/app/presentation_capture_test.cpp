@@ -3,9 +3,12 @@
 
 // Independent scalar captures and drawing-pool captures leave the same full
 // history, including rates, across tick, generation and attachment changes.
+// Pieces move and turn through the model host, as a unit's script moves them,
+// so that a capture that keeps an unchanged rig sees every change.
 #include "presentation_capture.hpp"
 
 #include "oa/base/float_precision.hpp"
+#include "oa/sim/model_runtime/model_host.hpp"
 
 #include <array>
 #include <atomic>
@@ -139,6 +142,53 @@ std::shared_ptr<const oa::formats::objects3d::Model> make_model(std::size_t coun
     return model;
 }
 
+/// The model part of a unit script's host; its other calls do nothing.
+struct PieceHost final : oa::sim::model_runtime::ModelHost {
+    using ModelHost::ModelHost;
+
+    void emit_sfx(uint32_t, int32_t) override {}
+
+    void explode(uint32_t, int32_t) override {}
+
+    int32_t get_unit_value(int32_t, int32_t, int32_t, int32_t, int32_t) override { return 0; }
+
+    void set_unit_value(int32_t, int32_t) override {}
+
+    void attach_unit(int32_t, int32_t, int32_t) override {}
+
+    void drop_unit(int32_t) override {}
+
+    void ignored_piece_op(uint32_t, uint32_t, uint32_t) override {}
+
+    void dont_shadow(uint32_t) override {}
+
+    uint32_t is_carrying_unit(uint32_t) override { return 0; }
+
+    uint32_t carrier_unit_id() override { return 0; }
+
+    uint32_t random_bounded(uint32_t) override { return 0; }
+};
+
+/// Moves and turns one piece through a model host, as a unit's script does.
+/// @param[in,out] host the host of the instance whose piece changes
+/// @param piece the COB piece index
+/// @param translation the piece's translation, 16.16
+/// @param rotation the piece's angle words
+void set_piece_pose(
+    oa::sim::model_runtime::ModelHost& host,
+    uint32_t piece,
+    const oa::formats::objects3d::FixedVector3& translation,
+    const oa::sim::model_runtime::RotationWords& rotation
+) {
+    host.set_piece_position(piece, 0, translation.x);
+    host.set_piece_position(piece, 1, translation.y);
+    host.set_piece_position(piece, 2, translation.z);
+    // COB axis 0 turns the yz word, axis 1 the xz word and axis 2 the xy word.
+    host.set_piece_angle(piece, 0, static_cast<uint16_t>(rotation.yz));
+    host.set_piece_angle(piece, 1, static_cast<uint16_t>(rotation.xz));
+    host.set_piece_angle(piece, 2, static_cast<uint16_t>(rotation.xy));
+}
+
 /// One actor shared by the independent histories; the capture never writes it.
 struct Actor {
     Host host;
@@ -201,6 +251,12 @@ app::UnitCaptureTotals scalar_capture(std::span<const app::UnitCaptureItem> item
 
 bool same_totals(const app::UnitCaptureTotals& a, const app::UnitCaptureTotals& b) {
     return a.units == b.units && a.pieces == b.pieces && a.triplets == b.triplets;
+}
+
+/// Tells whether a capture that keeps unchanged rigs did a reading capture's
+/// work or less: the same root endpoints, and no more pieces or rate reads.
+bool kept_within(const app::UnitCaptureTotals& read, const app::UnitCaptureTotals& kept) {
+    return read.units == kept.units && kept.pieces <= read.pieces && kept.triplets <= read.triplets;
 }
 
 /// Changes only the supported denormal controls, leaving all other settings alone.
@@ -312,15 +368,17 @@ void test_parallel_history() {
             actor.record.attach_parent = step == 7 ? 23 : 0;
             if (step == 9)
                 actor.record.position.x += 65 * 0x10000;
-            for (std::size_t piece = 0; piece < actor.model.pieces().size(); ++piece) {
-                auto& state = actor.model.pieces()[piece];
+            PieceHost pieces(actor.model);
+            for (uint32_t piece = 0; piece < actor.model.pieces().size(); ++piece) {
                 const auto value = static_cast<int32_t>(index * 17 + piece * 23 + pose_step * 31);
-                state.translation = {value, -value, value * 2};
-                state.rotation = {
-                    static_cast<int16_t>(value * 3),
-                    static_cast<int16_t>(-value * 5),
-                    static_cast<int16_t>(value * 7)
-                };
+                set_piece_pose(
+                    pieces,
+                    piece,
+                    {value, -value, value * 2},
+                    {static_cast<int16_t>(value * 3),
+                     static_cast<int16_t>(-value * 5),
+                     static_cast<int16_t>(value * 7)}
+                );
             }
             for (std::size_t version = 0; version < batches.size(); ++version)
                 batches[version].push_back(
@@ -348,6 +406,7 @@ void test_parallel_history() {
         set_flush_to_zero(step % 2 != 0);
         const auto caller_control = fp::save_float_control();
         const auto expected = scalar_capture(batches[0], tick);
+        app::UnitCaptureTotals first_actual;
         for (std::size_t version = 0; version < pools.size(); ++version) {
             // Clearing the bands exposes the cold-generation serial fallback.
             if (step == 6)
@@ -355,7 +414,10 @@ void test_parallel_history() {
             const auto actual = app::capture_unit_poses(
                 batches[version + 1], tick, scratch[version], pools[version]
             );
-            CHECK(same_totals(expected, actual));
+            CHECK(kept_within(expected, actual));
+            if (version == 0)
+                first_actual = actual;
+            CHECK(same_totals(first_actual, actual));
             CHECK(fp::float_control_matches(caller_control));
             if (step == 3 && version >= 2)
                 CHECK(scratch[version].bands.size() == pools[version]->threads());
@@ -403,7 +465,7 @@ void test_parallel_history() {
         entry_control_preserved = fp::float_control_matches(entry_control);
         fp::restore_float_control(band_entry_control);
     });
-    CHECK(same_totals(expected_nested, actual_nested));
+    CHECK(kept_within(expected_nested, actual_nested));
     CHECK(entry_control_preserved && fp::float_control_matches(nested_caller_control));
     for (const auto& actor : actors)
         CHECK(same_history(actor->histories[0], actor->histories[4]));
@@ -456,8 +518,9 @@ void test_root_capture_and_query_transition() {
     std::array<int32_t, 4> arguments{};
     CHECK(script.query("Stop", arguments));
     CHECK(script.piece_turn_speed(0, 1) == 0);
-    instance.pieces()[0].rotation.xy = 1234;
-    instance.pieces()[0].translation.y = 456;
+    PieceHost pieces(instance);
+    pieces.set_piece_angle(0, 2, 1234);
+    pieces.set_piece_position(0, 1, 456);
     const auto after_query = *script.vm().export_state(identity).state;
     const auto query_host_calls = host.calls.load();
     total = app::capture_unit_poses(items, 11, scratch);
@@ -477,7 +540,7 @@ void test_root_capture_and_query_transition() {
     CHECK(after_query == *script.vm().export_state(identity).state);
     // A paused, same-tick redraw keeps the prime rather than reading later
     // query changes or fabricating a previous spin endpoint.
-    instance.pieces()[0].rotation.xy = 2345;
+    pieces.set_piece_angle(0, 2, 2345);
     total = app::capture_unit_poses(items, 11, scratch);
     CHECK(same_totals(total, {}));
     auto drawn = oa::sim::model_runtime::make_instance(make_model(3));
@@ -546,10 +609,180 @@ void test_parallel_roots_without_rig_storage() {
     CHECK(same_totals(prime, {0, count * 3, 0}));
     for (const auto& actor : actors)
         CHECK(actor->histories[1].rig_valid && actor->histories[1].rig_primed);
+    // The next tick keeps the primed rigs, which nothing moved, and reads
+    // only the roots.
     const auto next = app::capture_unit_poses(batches[1], 3, scratch[1], &pool);
-    CHECK(same_totals(next, {count, count * 3, 0}));
+    CHECK(same_totals(next, {count, 0, 0}));
     for (const auto& actor : actors)
         CHECK(actor->histories[1].rig_valid && !actor->histories[1].rig_primed);
+}
+
+/// The test's own pseudo-random numbers: x = x * 1103515245 + 12345, bits 16..30.
+struct Draws {
+    uint32_t state{12345};
+
+    /// Draws a number below a bound.
+    /// @param bound one past the largest number drawn, at least 1
+    /// @return 0 to bound - 1
+    uint32_t below(uint32_t bound) {
+        state = state * 1103515245U + 12345U;
+        return ((state >> 16) & 0x7fffU) % bound;
+    }
+};
+
+/// Tells whether two histories match in every field a capture writes.
+bool same_motion(const app::UnitMotion& a, const app::UnitMotion& b) {
+    return same_history(a, b) && a.rig_valid == b.rig_valid && a.rig_primed == b.rig_primed &&
+           a.root_piece_count == b.root_piece_count;
+}
+
+/// Captures as capture_unit_poses does, except that every rig is read from
+/// the instance and script (observe_unit with no rig source).
+/// @param items the histories and their units
+/// @param tick the tick captured
+/// @param fields root-only capture never reads script rates or piece poses
+/// @return the root endpoints noted and the pieces read
+app::UnitCaptureTotals
+reading_capture(std::span<const app::UnitCaptureItem> items, uint32_t tick, app::UnitPoseCapture fields) {
+    app::UnitCaptureTotals totals;
+    std::vector<int32_t> rates;
+    for (const auto& item : items) {
+        auto& motion = *item.motion;
+        const bool same_root =
+            motion.seen && motion.instance_generation == item.generation && motion.tick == tick;
+        if (same_root && (fields == app::UnitPoseCapture::root || motion.rig_valid))
+            continue;
+        // A same-tick rig prime is no new root endpoint.
+        totals.units += same_root ? 0 : 1;
+        if (fields == app::UnitPoseCapture::root) {
+            app::observe_unit_root(motion, tick, item.generation, *item.unit, *item.instance);
+            continue;
+        }
+        const auto count = item.instance->pieces().size();
+        rates.assign(count * 3, 0);
+        if (item.script != nullptr)
+            for (uint32_t piece = 0; piece < count; ++piece)
+                for (uint32_t axis = 0; axis < 3; ++axis)
+                    rates[piece * 3 + axis] = item.script->piece_turn_speed(piece, 2 - axis);
+        app::observe_unit(motion, tick, item.generation, *item.unit, *item.instance, rates);
+        totals.pieces += count;
+    }
+    return totals;
+}
+
+/// Keeping the rigs nothing changed notes, on the caller and on the drawing
+/// pool, the history that reading every rig notes, through moves, turns and
+/// rate changes, still pieces, batches, repeated, jumping and earlier ticks,
+/// root-only frames, new instances and new generations.
+void test_kept_rigs_match_read_rigs() {
+    constexpr std::size_t count = 600; // two of the pool's drawing bands
+    constexpr uint32_t identity = 719;
+    constexpr uint32_t pieces = 4;
+    const auto program = make_program(pieces);
+    const auto model = make_model(pieces);
+    std::vector<std::unique_ptr<Actor>> actors;
+    std::vector<uint32_t> generations(count, 1);
+    actors.reserve(count);
+    for (std::size_t index = 0; index < count; ++index) {
+        auto actor = std::make_unique<Actor>();
+        actor->model = oa::sim::model_runtime::make_instance(model);
+        if (index % 5 != 0)
+            actor->script = std::make_unique<runtime::ScriptInstance>(
+                program.source, program.shared, actor->host, 1000
+            );
+        actor->record.position = {
+            static_cast<int32_t>(index * 0x40000), 0, static_cast<int32_t>(index * 0x30000)
+        };
+        actors.push_back(std::move(actor));
+    }
+    jobs::Pool pool(4);
+    std::array<app::UnitCaptureScratch, 2> scratch;
+    std::array<std::vector<app::UnitCaptureItem>, 3> batches;
+    for (auto& batch : batches)
+        batch.reserve(count);
+    Draws draws;
+    uint32_t tick = 100;
+    uint64_t read_pieces = 0;
+    uint64_t kept_pieces = 0;
+    for (uint32_t step = 0; step < 400; ++step) {
+        const auto roll = draws.below(20);
+        if (roll < 12)
+            tick += 1;
+        else if (roll < 15)
+            tick += 2 + draws.below(4);
+        else if (roll < 18)
+            tick += roll == 17 ? 6 + draws.below(10) : 0;
+        else
+            tick -= 1 + draws.below(3);
+        const auto fields =
+            draws.below(8) == 0 ? app::UnitPoseCapture::root : app::UnitPoseCapture::full;
+        // A few steps give some slots new units, or new instances of their
+        // units, as a restored match can.
+        const bool respawns = step % 97 == 50;
+        const bool remakes = step % 61 == 30;
+        for (auto& batch : batches)
+            batch.clear();
+        for (std::size_t index = 0; index < count; ++index) {
+            auto& actor = *actors[index];
+            if ((respawns || remakes) && draws.below(10) == 0) {
+                actor.model = oa::sim::model_runtime::make_instance(model);
+                if (respawns)
+                    ++generations[index];
+            }
+            auto& record = actor.record;
+            if (draws.below(3) != 0)
+                record.position.x += static_cast<int32_t>(draws.below(5)) * 0x8000;
+            if (draws.below(40) == 0)
+                record.position.z += 70 * 0x10000;
+            if (draws.below(4) == 0)
+                record.heading = static_cast<uint16_t>(record.heading + draws.below(300));
+            if (draws.below(60) == 0)
+                record.attach_parent = record.attach_parent == 0 ? 23 : 0;
+            if (draws.below(4) == 0) {
+                PieceHost host(actor.model);
+                const auto piece = draws.below(pieces);
+                const auto value = static_cast<int32_t>(draws.below(4)) * 0x4000;
+                set_piece_pose(
+                    host,
+                    piece,
+                    {value, -value, 0},
+                    {static_cast<int16_t>(value), 0, static_cast<int16_t>(-value)}
+                );
+            }
+            if (actor.script && draws.below(8) == 0) {
+                auto state = actor.script->vm().export_state(identity);
+                CHECK(state.ok());
+                if (state.ok()) {
+                    auto& axis =
+                        state.state->pieces[draws.below(pieces)].axes[draws.below(3)];
+                    axis.turn_speed_per_tick = static_cast<int32_t>(draws.below(7)) - 3;
+                    CHECK(!actor.script->vm().import_state(*state.state));
+                }
+            }
+            for (std::size_t version = 0; version < batches.size(); ++version)
+                batches[version].push_back(
+                    {&actor.histories[version],
+                     &actor.record,
+                     &actor.model,
+                     actor.script.get(),
+                     generations[index]}
+                );
+        }
+        const auto read = reading_capture(batches[0], tick, fields);
+        const auto serial = app::capture_unit_poses(batches[1], tick, scratch[0], nullptr, fields);
+        const auto parallel = app::capture_unit_poses(batches[2], tick, scratch[1], &pool, fields);
+        CHECK(same_totals(serial, parallel));
+        CHECK(read.units == serial.units);
+        read_pieces += read.pieces;
+        kept_pieces += serial.pieces;
+        for (const auto& actor : actors) {
+            CHECK(same_motion(actor->histories[0], actor->histories[1]));
+            CHECK(same_motion(actor->histories[0], actor->histories[2]));
+        }
+    }
+    // Many rigs were kept rather than read again.
+    CHECK(kept_pieces * 4 < read_pieces * 3);
+    CHECK(scratch[1].bands.size() == 2);
 }
 
 } // namespace
@@ -558,5 +791,6 @@ int main() {
     test_parallel_history();
     test_root_capture_and_query_transition();
     test_parallel_roots_without_rig_storage();
+    test_kept_rigs_match_read_rigs();
     return failures == 0 ? 0 : 1;
 }

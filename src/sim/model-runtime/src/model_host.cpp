@@ -75,6 +75,7 @@ void ModelHost::set_piece_position(uint32_t piece, uint32_t axis, int32_t value)
         *stored = value;
         state->transform_marker = 0;
         instance_.transforms_dirty_ = true;
+        instance_.pose_revision_.note_change();
     }
 }
 
@@ -86,6 +87,7 @@ void ModelHost::set_piece_angle(uint32_t piece, uint32_t axis, uint32_t value) {
         *stored = normalized;
         state->transform_marker = 0;
         instance_.transforms_dirty_ = true;
+        instance_.pose_revision_.note_change();
     }
 }
 

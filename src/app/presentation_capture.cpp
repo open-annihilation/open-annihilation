@@ -35,6 +35,14 @@ UnitCaptureTotals capture_one(
         observe_unit_root(motion, tick, item.generation, *item.unit, *item.instance);
         return {1, 0, 0};
     }
+    // A unit whose script moved, turned and spun no piece and changed no
+    // rate since its rig was captured keeps that rig: only its root is read.
+    const RigSource rig{
+        item.instance->pose_revision(),
+        item.script != nullptr ? item.script->piece_turn_revision() : 0
+    };
+    if (observe_unit_same_rig(motion, tick, item.generation, *item.unit, *item.instance, rig))
+        return {1, 0, 0};
     const auto count = item.instance->pieces().size();
     turns.resize(count * 3);
     if (item.script == nullptr)
@@ -46,7 +54,7 @@ UnitCaptureTotals capture_one(
             turns[piece * 3 + 1] = rates[1];
             turns[piece * 3 + 2] = rates[0];
         }
-    observe_unit(motion, tick, item.generation, *item.unit, *item.instance, turns);
+    observe_unit(motion, tick, item.generation, *item.unit, *item.instance, turns, rig);
     // A same-tick model transition captures a rig, not a second root endpoint.
     return {same_root ? 0U : 1U, count, item.script != nullptr ? count : 0};
 }

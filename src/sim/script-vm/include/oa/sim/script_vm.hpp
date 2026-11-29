@@ -620,6 +620,17 @@ class Vm {
     /// @return the current rates in axis order
     [[nodiscard]] std::array<int32_t, piece_axis_count> turn_speeds(uint32_t piece) const noexcept;
 
+    /// Returns the revision of the pieces' turn rates (turn_speed), which
+    /// tells a reader whether the rates it read are still the VM's. The
+    /// simulation never reads it.
+    ///
+    /// A VM starts on a revision no other VM is given, and it moves on
+    /// whenever an axis's turn rate changes and whenever a state is imported,
+    /// so equal revisions read from one VM mean no rate changed between the reads.
+    ///
+    /// @return the revision, never 0
+    [[nodiscard]] uint64_t turn_revision() const noexcept { return turn_revision_; }
+
     /// Returns the faulty piece instructions this VM ran past (PieceFault) and
     /// has not cleared.
     ///
@@ -678,6 +689,17 @@ class Vm {
     std::vector<AxisMotion> motions_;
     std::vector<uint8_t> piece_active_;
     bool motions_active_ = false;
+    // The revision of the turn rates in motions_ (turn_revision).
+    uint64_t turn_revision_ = 0;
+
+    /// Sets an axis's turn rate, moving turn_revision on when it changes.
+    ///
+    /// @param[in,out] motion the axis
+    /// @param speed the turn per tick, in angle words
+    void set_turn_speed(AxisMotion& motion, int32_t speed) noexcept;
+
+    /// Moves turn_revision on by one.
+    void count_turn_change() noexcept;
     // The faulty piece instructions noted: the first piece_faults_noted_,
     // those from piece_faults_cleared_ on not yet cleared.
     std::array<PieceFault, limit::piece_faults> piece_faults_{};

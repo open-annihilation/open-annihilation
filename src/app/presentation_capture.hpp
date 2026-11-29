@@ -37,7 +37,8 @@ struct UnitCaptureItem {
 };
 
 /// The actual work completed by a unit-pose capture. Units count new root
-/// endpoints; a same-tick rig prime adds pieces and triplets without another unit.
+/// endpoints; a same-tick rig prime adds pieces and triplets without another
+/// unit, and a unit whose rig is still the one captured adds neither.
 struct UnitCaptureTotals {
     uint64_t units{}, pieces{}, triplets{};
 };
@@ -57,6 +58,11 @@ struct UnitCaptureScratch {
 };
 
 /// Captures independent histories, joining the drawing workers before returning.
+///
+/// A unit whose model instance and script changed no piece pose or rate since
+/// its current rig was captured (observe_unit_same_rig) keeps that rig and
+/// reads only its root; any other reads its pieces and rates (observe_unit).
+/// Both note the same history.
 ///
 /// Missing pools, small batches, new generations and histories without enough
 /// capacity use the original serial order. Parallel bands use preallocated
