@@ -1365,8 +1365,7 @@ struct RuntimeExtension {
             // is stopped. A replay this start was asked to play still quits.
             if (!borrowed)
                 throw;
-            std::cerr << "open-annihilation: " << error.what() << '\n';
-            runtime.abandon_pending_replay();
+            runtime.abandon_pending_replay(error.what());
             return false;
         }
         return true;

@@ -439,6 +439,7 @@ inline constexpr std::string_view interface_words[] = {
     "This recording was made with 256 weapon types and five sides. The mod you are playing has "
     "more.",
     "This replay could not jump to {time} and has stopped.",
+    "This replay holds all ten players, so no slot is left to watch it from.",
     "This saved game needs {name} {version}, which is not installed.",
     "This was made with mutators, and this run plays none.",
     "Total Annihilation",

@@ -404,6 +404,9 @@ struct Runtime::LibraryReturn {
     /// Core Prime's filter, when that list was showing.
     oa::ui::library::CorePrimeFilter core_filter{oa::ui::library::CorePrimeFilter::latest};
     std::string core_planet{}; ///< the planet that list showed; empty for none
+    /// Why the replay a switch restarted for could not be played, which its
+    /// card says, empty when nothing says why; none when it was not refused.
+    std::optional<std::string> refusal{};
 };
 
 /// The Library's host: its model and screen state, its feed, the pictures

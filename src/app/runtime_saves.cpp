@@ -6,6 +6,7 @@
 // AND LOAD.
 
 #include "engine_settings_state.hpp"
+#include "library_host.hpp"
 #include "oa_layer.hpp"
 
 #include "oa/app/game_directory.hpp"
@@ -17,6 +18,9 @@
 #include "oa/ui/kit/components_more.hpp"
 
 #include <fstream>
+#include <iostream>
+#include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -274,14 +278,23 @@ void Runtime::arm_pending_replay_pack(std::string_view folder_text) {
     hold_replay_map_pack_ = true;
 }
 
-void Runtime::abandon_pending_replay() {
+void Runtime::abandon_pending_replay(std::string_view reason) {
+    std::cerr << "open-annihilation: library: cannot watch " << pending_demo_path_ << ": " << reason
+              << '\n';
     pending_demo_path_.clear();
     hold_replay_map_pack_ = false;
     if (match_ != nullptr || screen_ == Screen::match)
         leave_match();
     use_replay_map_pack({});
-    pending_replay_refused_ = true;
+    pending_replay_refusal_ = std::string(reason);
     settle_replay_content();
+    // Putting the player's mod or expansions back may start the game again.
+    // The Library and the reason cross that restart.
+    if (soft_restart_requested_ && library_return_) {
+        auto shown = std::make_shared<LibraryReturn>(*library_return_);
+        shown->refusal = std::exchange(pending_replay_refusal_, std::nullopt);
+        library_kept_ = std::move(shown);
+    }
 }
 
 } // namespace oa::app

@@ -5549,6 +5549,15 @@ endforeach()
           --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
           --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
         set_tests_properties(native-brain-match PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
+        # A skirmish a Lua brain played, recorded as a .oademo and a .tad, is
+        # watched through the Library with that brain the same, changed, gone or
+        # still remembered on its seat. A ten-player one is refused, saying why.
+        add_test(NAME native-replay-brain-watch COMMAND ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_replay_brain_watch.py"
+          --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
+          --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
+        set_tests_properties(native-replay-brain-watch PROPERTIES
+          TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
         # --brain-trace and --brain-record write the same files twice, and the
         # same report and trace stream as a run that writes neither.
         add_test(NAME native-brain-logs COMMAND ${Python3_EXECUTABLE}
