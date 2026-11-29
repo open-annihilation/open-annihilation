@@ -13162,6 +13162,14 @@
 	it=Questo replay non è riuscito ad andare a {time} e si è fermato.;
 	}
 
+[This replay holds all ten players, so no slot is left to watch it from.]
+	{
+	de=Diese Aufnahme hat alle zehn Spieler, daher ist kein Platz mehr frei, um sie anzusehen.;
+	fr=Cette rediffusion contient les dix joueurs, il ne reste donc aucune place pour la regarder.;
+	es=Esta repetición tiene a los diez jugadores, así que no queda ningún puesto para verla.;
+	it=Questo replay ha tutti e dieci i giocatori, quindi non resta nessun posto per guardarlo.;
+	}
+
 [This replay does not hold one recording.]
 	{
 	de=Diese Aufnahme enthält nicht genau eine Aufzeichnung.;

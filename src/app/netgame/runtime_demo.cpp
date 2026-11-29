@@ -57,6 +57,9 @@ constexpr std::string_view kNeedsMod =
     "This recording needs a mod with {n} weapon types and {m} sides.";
 constexpr std::string_view kBaseLimits = "This recording was made with 256 weapon types and five "
                                          "sides. The mod you are playing has more.";
+// 3.1c's refusal: the watcher takes a slot after the recorded players.
+constexpr std::string_view kNoWatcherSlot =
+    "This replay holds all ten players, so no slot is left to watch it from.";
 
 /// The English refusal for a recording this build cannot play.
 ///
@@ -283,7 +286,7 @@ void NetworkPlay::start_demo_playback() {
         session->playback.ten_player_replay = oa::netgame::TenPlayerReplay::watcher_view;
     const bool slotless = demo::demo_watches_without_slot(session->playback);
     if (players.size() >= OA_PLAYER_COUNT && !slotless)
-        throw std::runtime_error("demo has no free slot for the watcher");
+        throw std::runtime_error(std::string{oa::data::languages::interface_text(kNoWatcherSlot)});
     if (!select_map_named(recording.map_name))
         throw std::runtime_error("demo map '" + recording.map_name + "' is not installed");
     // The stream names the map. A map only the campaign loader accepts is a
