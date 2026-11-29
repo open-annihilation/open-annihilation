@@ -254,19 +254,16 @@ void check_multiple_range_frame(const live::Scene& expected, const live::Scene& 
         );
         if (left.index_count != right.index_count)
             continue;
-        for (uint32_t corner = 0; corner < left.index_count; ++corner) {
-            const auto first = live::card_vertex(
-                expected.card_types,
-                expected.cards,
-                left,
-                expected.cards.indices[left.first_index + corner]
-            );
-            const auto second = live::card_vertex(
-                actual.card_types,
-                actual.cards,
-                right,
-                actual.cards.indices[right.first_index + corner]
-            );
+        const auto left_corners = unit_corners(expected.card_types, expected.cards, left);
+        const auto right_corners = unit_corners(actual.card_types, actual.cards, right);
+        OA_CHECK(left_corners == right_corners);
+        if (left_corners != right_corners)
+            continue;
+        for (std::size_t corner = 0; corner < left_corners.size(); ++corner) {
+            const auto first =
+                live::card_vertex(expected.card_types, expected.cards, left, left_corners[corner]);
+            const auto second =
+                live::card_vertex(actual.card_types, actual.cards, right, right_corners[corner]);
             OA_CHECK(std::memcmp(&first, &second, sizeof(first)) == 0);
         }
     }
@@ -497,7 +494,11 @@ void multiple_model_range_geometry_budget() {
         OA_CHECK(serial_error == parallel_error && serial_error.empty());
         OA_CHECK(serial.out_of_room == parallel.out_of_room && !serial.out_of_room);
         check_multiple_range_frame(serial, parallel);
-        const auto held = serial.vertices.size() + serial.cards.vertices;
+        // The surface the plan allows: the frame's vertices and the card's,
+        // and every corner the units in their types' groups draw.
+        std::size_t held = serial.vertices.size() + serial.cards.vertices;
+        for (const auto& unit : serial.cards.units)
+            held += unit.listed ? unit.index_count : 0;
         OA_CHECK(held <= limit && held > limit - 1024);
         OA_CHECK(serial.body_lod_counts.distance_markers == 1);
         OA_CHECK(serial.body_lod_counts.budget_markers == 0);

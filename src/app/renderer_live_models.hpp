@@ -199,15 +199,17 @@ struct CardTable {
 /// A frame's model draw on the card, for the pick: the unit it draws, where
 /// it falls among the frame's vertices and the indices of its triangles.
 struct CardUnit {
-    uint16_t unit_id{};     ///< 0 for a feature or a unit the pick never takes
-    std::size_t vertex{};   ///< the frame's vertex it is drawn before
-    uint32_t instance{};    ///< its instance in ModelCards::instances
-    uint32_t type{};        ///< its type in CardTypes::types
-    uint32_t first_index{}; ///< its first index in ModelCards::indices
-    uint32_t index_count{}; ///< its indices, three a triangle
+    uint16_t unit_id{};   ///< 0 for a feature or a unit the pick never takes
+    std::size_t vertex{}; ///< the frame's vertex it is drawn before
+    uint32_t instance{};  ///< its instance in ModelCards::instances
+    uint32_t type{};      ///< its type in CardTypes::types
+    /// Its first index in ModelCards::indices, and its indices, three a
+    /// triangle; for one listed, zero and the corners card_unit_corners finds.
+    uint32_t first_index{};
+    uint32_t index_count{};
     /// The bounds of the corners it draws through the frame's camera, in
-    /// its picture's pixels: those the pick takes from vertices drawn. Left
-    /// past right where it draws none.
+    /// its picture's pixels: those the pick takes from vertices drawn, or a
+    /// listed draw's pieces' vertices. Left past right where it draws none.
     float left{1};
     float top{1};
     float right{};
@@ -217,7 +219,10 @@ struct CardUnit {
     /// triangle's; false where one is a sliver, which the pick tests
     /// wherever the pointer is.
     bool bounded{true};
-    bool marker{};      ///< instance names ModelCards::markers rather than a model
+    bool marker{}; ///< instance names ModelCards::markers rather than a model
+    /// Drawn in its type's group (ModelCards::groups): the card culls its
+    /// triangles facing away, and card_unit_corners finds its corners again.
+    bool listed{};
     bool body_lod{};    ///< the emitted draw uses a coarse animated body type
     bool root_prefix{}; ///< the declared body-triangle picking policy uses an owned root recipe
     std::array<float, 2> displayed_anchor{}; ///< rounded displayed origin in picture pixels
@@ -243,6 +248,15 @@ struct CardMark {
     std::array<float, 2> marker_uv{};
     ShadowIndexMark shadow_indices{};
     std::size_t root_prefix_points{}, root_prefix_poses{}, root_prefix_ranges{};
+    std::size_t listings{};
+};
+
+/// A model draw the card draws in its type's group: the frame's vertex it
+/// is drawn before, its type in CardTypes::types and its instance.
+struct CardListing {
+    std::size_t vertex{};
+    uint32_t type{};
+    uint32_t instance{};
 };
 
 /// One immutable prefix gathered once in a complete or coarse type's point order.
@@ -295,6 +309,11 @@ struct ModelCards {
     std::vector<CardTable> tables{};
     std::vector<uint32_t> indices{};
     std::vector<renderer_live_gpu::ModelRun> runs{};
+    /// The draws drawn in their types' groups, in the order the pass lists
+    /// them, and the groups group_card_listings makes of them.
+    std::vector<CardListing> listings{};
+    std::vector<uint32_t> listed{};
+    std::vector<renderer_live_gpu::ModelGroup> groups{};
     std::vector<CardUnit> units{};
     std::vector<renderer_live_gpu::MarkerInstance> markers{};
     std::vector<renderer_live_gpu::MarkerRun> marker_runs{};
@@ -491,6 +510,30 @@ void unmark_cards(ModelCards& cards) noexcept;
 /// @return zero-based descriptor index, or -1 when shape or bounded storage refuses it
 [[nodiscard]] int64_t card_root_prefix(
     ModelCards& cards, uint32_t type_index, const CardType& type, const RootPrefixRecipe& recipe
+);
+
+/// Makes the groups of the draws listed so far (ModelCards::listings): at
+/// each of the frame's vertices, one group a type, in the order each type is
+/// first listed there, its instances in their order.
+///
+/// @param[in,out] cards the frame's model draws, their groups made again
+/// @param vertex_base added to each listing's vertex
+void group_card_listings(ModelCards& cards, std::size_t vertex_base);
+
+/// Finds the triangle corners a draw drawn in its type's group draws, as
+/// its indices would name them: those of the pieces it draws, but not of a
+/// texture with no frame, nor of the image key where it draws its picture.
+/// Triangles facing away are among them, as the card culls them.
+///
+/// @param types the types kept
+/// @param cards the frame's model draws
+/// @param unit the draw, listed
+/// @param[out] corners its corners, three a triangle, counted from its type's first
+void card_unit_corners(
+    const CardTypes& types,
+    const ModelCards& cards,
+    const CardUnit& unit,
+    std::vector<uint32_t>& corners
 );
 
 /// Returns a triangle corner of a frame's model draw as the card draws it.

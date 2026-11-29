@@ -29,8 +29,10 @@
 #include <memory>
 #include <new>
 #include <optional>
+#include <span>
 #include <string>
 #include <tuple>
+#include <unordered_map>
 #include <vector>
 
 namespace {
@@ -1471,8 +1473,9 @@ void contained_camera_ground() {
     auto instance = oa::sim::model_runtime::make_instance(source);
     instance.rebuild_transforms();
     std::vector<oa::Unit> units(population);
+    // The models are drawn from the frame's vertices, which they fill.
     for (Fixture* fixture : {&crowded, &fresh}) {
-        fixture->inputs.models_on_card = true;
+        fixture->inputs.models_on_card = false;
         fixture->draws.models.resize(population);
         for (std::size_t index = 0; index < population; ++index) {
             auto& unit = units[index];
@@ -1486,7 +1489,10 @@ void contained_camera_ground() {
             draw.plan.linked.drawn = true;
         }
         build(*fixture);
-        OA_CHECK(fixture->scene.cards.vertices == population * model_vertices);
+        OA_CHECK(
+            fixture->scene.vertices.size() - fixture->scene.terrain_vertex_count >=
+            population * model_vertices
+        );
     }
     OA_CHECK(crowded.scene.ground_revision != wide);
     OA_CHECK(crowded.scene.ground_source.step == 1 && fresh.scene.ground_source.step == 1);
@@ -5371,7 +5377,72 @@ struct CardFrame {
 };
 
 /// Returns the frame a scene with models on the card draws (CardFrame).
-CardFrame card_frame(const live::Scene& scene) {
+/// A card draw's triangle corners as indices name them: a listed draw's
+/// from its type, every face of the pieces it draws; another's, its indices.
+std::vector<uint32_t> unit_corners(
+    const live::CardTypes& types, const live::ModelCards& cards, const live::CardUnit& drawn
+) {
+    std::vector<uint32_t> corners;
+    if (drawn.listed)
+        live::card_unit_corners(types, cards, drawn, corners);
+    else {
+        const auto indices =
+            std::span<const uint32_t>(cards.indices).subspan(drawn.first_index, drawn.index_count);
+        corners.assign(indices.begin(), indices.end());
+    }
+    return corners;
+}
+
+/// The triangle corners a card draw draws, as indices name them: a listed
+/// draw's from its type, less, given a view, the polygons whose corners face
+/// away from it as the vertices' back-face test finds them, which the card
+/// culls; another draw's, its indices.
+std::vector<uint32_t> drawn_corners(
+    const live::Scene& scene,
+    const live::CardUnit& drawn,
+    const std::array<float, 3>* view = nullptr
+) {
+    auto corners = unit_corners(scene.card_types, scene.cards, drawn);
+    if (!drawn.listed || view == nullptr || *view == std::array<float, 3>{})
+        return corners;
+    std::unordered_map<uint32_t, uint32_t> polygon_corners;
+    for (const auto& polygon : scene.card_types.types[drawn.type].polygons)
+        polygon_corners[polygon.record] = polygon.corners;
+    std::vector<uint32_t> facing;
+    for (std::size_t first = 0; first < corners.size();) {
+        // A fan's corners: its first triangle's, then each later one's third.
+        const uint32_t count = polygon_corners.at(corners[first]);
+        const std::size_t span = std::size_t{count - 2} * 3;
+        std::vector<live::CardCorner> polygon;
+        for (std::size_t corner = 0; corner < count; ++corner)
+            polygon.push_back(
+                live::card_corner(
+                    scene.card_types,
+                    scene.cards,
+                    drawn,
+                    corners[first + (corner < 3 ? corner : (corner - 2) * 3 + 2)]
+                )
+            );
+        std::array<float, 3> normal{};
+        for (std::size_t index = 0; index < polygon.size(); ++index) {
+            const auto& a = polygon[index];
+            const auto& b = polygon[(index + 1) % polygon.size()];
+            normal[0] += (a.height - b.height) * (a.z + b.z);
+            normal[1] += (a.z - b.z) * (a.x + b.x);
+            normal[2] += (a.x - b.x) * (a.height + b.height);
+        }
+        if (!(normal[0] * (*view)[0] + normal[1] * (*view)[1] + normal[2] * (*view)[2] >= 0))
+            facing.insert(
+                facing.end(),
+                corners.begin() + static_cast<std::ptrdiff_t>(first),
+                corners.begin() + static_cast<std::ptrdiff_t>(first + span)
+            );
+        first += span;
+    }
+    return facing;
+}
+
+CardFrame card_frame(const live::Scene& scene, const std::array<float, 3>* view = nullptr) {
     std::vector<uint16_t> units(scene.vertices.size(), 0);
     for (const auto& range : scene.unit_ranges)
         std::fill_n(
@@ -5389,14 +5460,9 @@ CardFrame card_frame(const live::Scene& scene) {
     };
     for (const auto& drawn : scene.cards.units) {
         take_to(drawn.vertex);
-        for (uint32_t at = 0; at < drawn.index_count; ++at) {
+        for (const uint32_t index : drawn_corners(scene, drawn, view)) {
             frame.vertices.push_back(
-                live::card_vertex(
-                    scene.card_types,
-                    scene.cards,
-                    drawn,
-                    scene.cards.indices[drawn.first_index + at]
-                )
+                live::card_vertex(scene.card_types, scene.cards, drawn, index)
             );
             frame.units.push_back(drawn.unit_id);
         }
@@ -5410,7 +5476,7 @@ CardFrame card_frame(const live::Scene& scene) {
 /// draws are in their places, and the same atlas; and whether each card
 /// draw's bounds are its corners' through the frame's camera.
 bool same_on_card(const live::Scene& on_card, const live::Scene& vertices, const live::Inputs& in) {
-    const auto frame = card_frame(on_card);
+    const auto frame = card_frame(on_card, &in.view_direction);
     std::vector<uint16_t> units(vertices.vertices.size(), 0);
     for (const auto& range : vertices.unit_ranges)
         std::fill_n(
@@ -5425,13 +5491,8 @@ bool same_on_card(const live::Scene& on_card, const live::Scene& vertices, const
         float top = left;
         float right = -left;
         float bottom = -left;
-        for (uint32_t at = 0; at < drawn.index_count; ++at) {
-            const auto corner = live::card_corner(
-                on_card.card_types,
-                on_card.cards,
-                drawn,
-                on_card.cards.indices[drawn.first_index + at]
-            );
+        for (const uint32_t index : drawn_corners(on_card, drawn, &in.view_direction)) {
+            const auto corner = live::card_corner(on_card.card_types, on_card.cards, drawn, index);
             const float x = m[0] * corner.x + m[1] * corner.height + m[2] * corner.z + m[3];
             const float y = m[4] * corner.x + m[5] * corner.height + m[6] * corner.z + m[7];
             left = std::min(left, x);
@@ -5439,10 +5500,13 @@ bool same_on_card(const live::Scene& on_card, const live::Scene& vertices, const
             right = std::max(right, x);
             bottom = std::max(bottom, y);
         }
-        bounds =
-            bounds && (drawn.index_count == 0 ? drawn.left > drawn.right
-                                              : drawn.left == left && drawn.top == top &&
-                                                    drawn.right == right && drawn.bottom == bottom);
+        // A listed draw's bounds are its drawn pieces' vertices', which
+        // hold its corners.
+        bounds = bounds && (drawn.index_count == 0 ? drawn.left > drawn.right
+                            : drawn.listed ? drawn.left <= left && drawn.top <= top &&
+                                                 drawn.right >= right && drawn.bottom >= bottom
+                                           : drawn.left == left && drawn.top == top &&
+                                                 drawn.right == right && drawn.bottom == bottom);
     }
     return bounds && frame.vertices.size() == vertices.vertices.size() &&
            (frame.vertices.empty() || std::memcmp(
@@ -6592,7 +6656,8 @@ void strategic_unit_marker_water_budget() {
     auto& in = battle.inputs;
     in.sight.mapping = in.sight.line_of_sight = false;
     in.clip_width = in.clip_height = 128;
-    in.models_on_card = true;
+    // The models fill the frame's vertices, which a card draw would not.
+    in.models_on_card = false;
     in.sea_level = 6;
     in.water.detail = 1;
     in.water.ripples = in.water.coastal_waves = 0;
@@ -6633,8 +6698,11 @@ void strategic_unit_marker_water_budget() {
     if (!initial)
         return;
     OA_CHECK(!battle.scene.unit_detail_active);
-    OA_CHECK(battle.scene.cards.instances.size() == population);
-    OA_CHECK(battle.scene.cards.vertices == population * polygons * 3);
+    OA_CHECK(battle.scene.model_count >= population);
+    OA_CHECK(
+        battle.scene.vertices.size() - battle.scene.terrain_vertex_count >=
+        population * polygons * 3
+    );
     const auto budget = oa::app::renderer_live_gpu::largest_vertex_count;
     const auto occupied = battle.scene.vertices.size() + battle.scene.cards.vertices;
     OA_CHECK(occupied + 12 <= budget);
@@ -6840,7 +6908,8 @@ void shared_model_coordinate_rounding() {
     }
 }
 
-/// Shared local indices retain exact world corners and emitted-face pick bounds.
+/// A listed draw keeps exact world corners for every face of the pieces it
+/// draws, turned away or not, and pick bounds over those pieces' vertices.
 void indexed_model_vertex_projection() {
     namespace models = oa::formats::objects3d;
     namespace drawing = oa::present::model;
@@ -6848,7 +6917,6 @@ void indexed_model_vertex_projection() {
     constexpr int32_t fixed = models::kThreeDoUnitsPerWorldUnit;
     constexpr float fixed_scale = static_cast<float>(fixed);
     constexpr uint32_t population = 2;
-    constexpr double minimum_relative_area = 1e-9;
     Fixture battle;
     auto& in = battle.inputs;
     in.sight.mapping = in.sight.line_of_sight = false;
@@ -6933,7 +7001,6 @@ void indexed_model_vertex_projection() {
          {-30000 * fixed - 1, 20000 * fixed - 17, -25000 * fixed + 1}}
     };
     std::array<live::Scene, 2> scenes;
-    bool saw_bounded{}, saw_unbounded{};
     for (const auto& origin : origins)
         for (const bool sliver : {false, true}) {
             units[0].position = {origin.x, origin.y, origin.z};
@@ -6975,9 +7042,9 @@ void indexed_model_vertex_projection() {
                     -std::numeric_limits<float>::infinity(),
                     -std::numeric_limits<float>::infinity()
                 };
-                bool bounded = true;
                 uint32_t back_faces{}, missing_frames{}, hidden_pieces{};
                 const auto pieces = draw.model.instance->pieces();
+                const auto& p = in.clip_projection;
                 for (std::size_t piece = 0; piece < pieces.size(); ++piece) {
                     if ((pieces[piece].flags &
                          static_cast<uint16_t>(runtime::PieceFlag::visible)) == 0) {
@@ -6987,25 +7054,28 @@ void indexed_model_vertex_projection() {
                     const auto& points = piece < draw.shown_vertices.size()
                                              ? draw.shown_vertices[piece]
                                              : pieces[piece].transformed_vertices;
+                    const auto at = [&](const models::FixedVector3& point) {
+                        return std::array<float, 3>{
+                            place[0] + point.x / fixed_scale,
+                            place[1] + point.y / fixed_scale,
+                            place[2] - point.z / fixed_scale
+                        };
+                    };
                     const auto object = pieces[piece].object_index;
+                    bool drawn_piece = false;
                     for (const auto& primitive : prepared.objects[object].primitives) {
                         if ((primitive.flags & drawing::primitive_colored) == 0 &&
                             primitive.frame == nullptr) {
                             ++missing_frames;
                             continue;
                         }
+                        drawn_piece = true;
                         const auto& indices = source->objects[object]
                                                   .primitives[primitive.source_index]
                                                   .vertex_indices;
                         std::vector<std::array<float, 3>> corners;
-                        for (const auto index : indices) {
-                            const auto& point = points[index];
-                            corners.push_back(
-                                {place[0] + point.x / fixed_scale,
-                                 place[1] + point.y / fixed_scale,
-                                 place[2] - point.z / fixed_scale}
-                            );
-                        }
+                        for (const auto index : indices)
+                            corners.push_back(at(points[index]));
                         std::array<float, 3> normal{};
                         for (std::size_t index = 0; index < corners.size(); ++index) {
                             const auto& a = corners[index];
@@ -7014,15 +7084,19 @@ void indexed_model_vertex_projection() {
                             normal[1] += (a[2] - b[2]) * (a[0] + b[0]);
                             normal[2] += (a[0] - b[0]) * (a[1] + b[1]);
                         }
-                        if (normal[0] * in.view_direction[0] + normal[1] * in.view_direction[1] +
-                                normal[2] * in.view_direction[2] >=
-                            0) {
-                            ++back_faces;
-                            continue;
-                        }
-                        std::vector<std::array<float, 2>> projected;
-                        const auto& p = in.clip_projection;
-                        for (const auto& corner : corners) {
+                        // The card draws a face turned away too, and culls it.
+                        back_faces += normal[0] * in.view_direction[0] +
+                                          normal[1] * in.view_direction[1] +
+                                          normal[2] * in.view_direction[2] >=
+                                      0;
+                        for (std::size_t fan = 1; fan + 1 < corners.size(); ++fan)
+                            for (const auto corner : {std::size_t{0}, fan, fan + 1})
+                                expected.push_back(corners[corner]);
+                    }
+                    // The pick's bounds take every vertex of a piece it draws.
+                    if (drawn_piece)
+                        for (const auto& point : points) {
+                            const auto corner = at(point);
                             const float across =
                                 p[0] * corner[0] + p[1] * corner[1] + p[2] * corner[2] + p[3];
                             const float down =
@@ -7033,38 +7107,20 @@ void indexed_model_vertex_projection() {
                                 std::max(bounds[2], across),
                                 std::max(bounds[3], down)
                             };
-                            projected.push_back({across, down});
                         }
-                        for (std::size_t fan = 1; fan + 1 < corners.size(); ++fan) {
-                            for (const auto corner : {std::size_t{0}, fan, fan + 1})
-                                expected.push_back(corners[corner]);
-                            const auto& a = projected[0];
-                            const auto& b = projected[fan];
-                            const auto& c = projected[fan + 1];
-                            const double first_area = (double(b[1]) - c[1]) * (double(a[0]) - c[0]);
-                            const double second_area =
-                                (double(c[0]) - b[0]) * (double(a[1]) - c[1]);
-                            bounded &= std::abs(first_area + second_area) >
-                                       (std::abs(first_area) + std::abs(second_area)) *
-                                           minimum_relative_area;
-                        }
-                    }
                 }
                 OA_CHECK(back_faces > 0 && missing_frames == 1 && hidden_pieces == 1);
+                OA_CHECK(drawn.listed && drawn.bounded);
                 OA_CHECK(expected.size() == drawn.index_count);
                 OA_CHECK(drawn.left == bounds[0] && drawn.top == bounds[1]);
                 OA_CHECK(drawn.right == bounds[2] && drawn.bottom == bounds[3]);
-                OA_CHECK(drawn.bounded == bounded);
-                saw_bounded |= bounded;
-                saw_unbounded |= !bounded;
-                for (std::size_t corner = 0;
-                     corner < std::min(expected.size(), std::size_t{drawn.index_count});
+                std::vector<uint32_t> listed;
+                live::card_unit_corners(scenes[1].card_types, scenes[1].cards, drawn, listed);
+                OA_CHECK(listed.size() == expected.size());
+                for (std::size_t corner = 0; corner < std::min(expected.size(), listed.size());
                      ++corner) {
                     const auto actual = live::card_corner(
-                        scenes[1].card_types,
-                        scenes[1].cards,
-                        drawn,
-                        scenes[1].cards.indices[drawn.first_index + corner]
+                        scenes[1].card_types, scenes[1].cards, drawn, listed[corner]
                     );
                     const std::array corner_position{actual.x, actual.height, actual.z};
                     for (std::size_t axis = 0; axis < corner_position.size(); ++axis)
@@ -7075,7 +7131,6 @@ void indexed_model_vertex_projection() {
                 }
             }
         }
-    OA_CHECK(saw_bounded && saw_unbounded);
 }
 
 /// A high indexed vertex retains exact geometry outside the reusable prefix.
@@ -7147,26 +7202,24 @@ void high_indexed_model_vertex_projection() {
     const auto& drawn = battle.scene.cards.units[0];
     constexpr std::array<uint16_t, 6> indices{0, 1, high_vertex, 0, high_vertex, 1};
     OA_CHECK(drawn.index_count == indices.size() && drawn.bounded);
+    std::vector<uint32_t> listed;
+    live::card_unit_corners(battle.scene.card_types, battle.scene.cards, drawn, listed);
+    OA_CHECK(listed.size() == indices.size());
     std::array bounds{
         std::numeric_limits<float>::infinity(),
         std::numeric_limits<float>::infinity(),
         -std::numeric_limits<float>::infinity(),
         -std::numeric_limits<float>::infinity()
     };
-    for (std::size_t index = 0; index < std::min(indices.size(), std::size_t{drawn.index_count});
-         ++index) {
+    for (std::size_t index = 0; index < std::min(indices.size(), listed.size()); ++index) {
         const auto& point = instance.pieces()[0].transformed_vertices[indices[index]];
         const std::array expected{
             origin[0] + point.x / fixed_scale,
             origin[1] + point.y / fixed_scale,
             origin[2] - point.z / fixed_scale
         };
-        const auto corner = live::card_corner(
-            battle.scene.card_types,
-            battle.scene.cards,
-            drawn,
-            battle.scene.cards.indices[drawn.first_index + index]
-        );
+        const auto corner =
+            live::card_corner(battle.scene.card_types, battle.scene.cards, drawn, listed[index]);
         const std::array actual{corner.x, corner.height, corner.z};
         for (std::size_t axis = 0; axis < actual.size(); ++axis)
             OA_CHECK(
@@ -9986,8 +10039,7 @@ void check_root_prefix_scene_corners(const RootPrefixSceneFixture& fixture) {
         const auto& instance = cards.instances[unit.instance];
         const auto& type = scene.card_types.types[unit.type];
         OA_CHECK(instance.root_prefix != 0 && instance.positions == 0);
-        for (size_t at = unit.first_index; at < size_t{unit.first_index} + unit.index_count; ++at) {
-            const auto index = cards.indices[at];
+        for (const uint32_t index : drawn_corners(scene, unit)) {
             const auto record = (size_t{instance.corners} + (index & corner_mask)) * 2;
             const auto place = scene.card_types.records[record];
             const uint32_t piece = place >> joined_gpu::model_piece_shift;
@@ -10120,8 +10172,11 @@ void root_prefix_scene_virtual_image_frames() {
             return;
         const auto& instance = battle.scene.cards.instances[0];
         OA_CHECK(instance.root_prefix != 0 && instance.piece_count == 2);
-        OA_CHECK(battle.scene.cards.piece_frames[instance.pieces] == 1);
-        OA_CHECK(battle.scene.cards.piece_frames[instance.pieces + 1] == moving_frame);
+        constexpr uint32_t first_frame = oa::app::renderer_live_gpu::model_piece_first_frame;
+        OA_CHECK((battle.scene.cards.piece_frames[instance.pieces] & first_frame) == 1);
+        OA_CHECK(
+            (battle.scene.cards.piece_frames[instance.pieces + 1] & first_frame) == moving_frame
+        );
         OA_CHECK(fixture.state.image.pixels.empty() && !fixture.state.deferred_image);
     };
     fixture.unit.flags2 = 0;
@@ -10372,25 +10427,22 @@ void root_prefix_scene_parallel_packets() {
         const auto& batch_unit = batch.units[copy + 1];
         OA_CHECK(single.instances[actual_unit.instance].positions == 0);
         OA_CHECK(single.instances[actual_unit.instance].root_prefix == copy + 1);
-        for (size_t corner = 0; corner < expected_unit.index_count; ++corner) {
-            const auto expected = live::card_corner(
-                fixture.battle.scene.card_types,
-                source,
-                expected_unit,
-                source.indices[expected_unit.first_index + corner]
-            );
-            const auto actual = live::card_corner(
-                fixture.battle.scene.card_types,
-                single,
-                actual_unit,
-                single.indices[actual_unit.first_index + corner]
-            );
-            const auto batched = live::card_corner(
-                fixture.battle.scene.card_types,
-                batch,
-                batch_unit,
-                batch.indices[batch_unit.first_index + corner]
-            );
+        const auto& types = fixture.battle.scene.card_types;
+        const auto expected_corners = unit_corners(types, source, expected_unit);
+        const auto actual_corners = unit_corners(types, single, actual_unit);
+        const auto batch_corners = unit_corners(types, batch, batch_unit);
+        OA_CHECK(
+            actual_corners == expected_corners && batch_corners == expected_corners &&
+            !expected_corners.empty()
+        );
+        if (actual_corners != expected_corners || batch_corners != expected_corners)
+            continue;
+        for (size_t corner = 0; corner < expected_corners.size(); ++corner) {
+            const auto expected =
+                live::card_corner(types, source, expected_unit, expected_corners[corner]);
+            const auto actual =
+                live::card_corner(types, single, actual_unit, actual_corners[corner]);
+            const auto batched = live::card_corner(types, batch, batch_unit, batch_corners[corner]);
             OA_CHECK(std::memcmp(&expected, &actual, sizeof(expected)) == 0);
             OA_CHECK(std::memcmp(&expected, &batched, sizeof(expected)) == 0);
         }

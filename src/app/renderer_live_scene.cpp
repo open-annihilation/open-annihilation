@@ -492,8 +492,13 @@ class UnitEmission {
             return;
         auto& counts = list_.body_lod_counts;
         counts.shadow_vertices += shadow_index_count(list_.cards) - shadow_;
+        // A draw in its type's group counts the corners the card draws.
+        std::size_t listed = 0;
+        for (std::size_t at = units_; at < list_.cards.units.size(); ++at)
+            if (list_.cards.units[at].listed)
+                listed += list_.cards.units[at].index_count;
         const auto count = list_.vertices.size() + list_.translucent_vertices.size() - vertices_ +
-                           list_.cards.vertices - card_vertices_;
+                           list_.cards.vertices - card_vertices_ + listed;
         if (count == 0)
             return;
         if (marker_) {
@@ -6683,7 +6688,9 @@ uint32_t card_table(ModelCards& cards, uint32_t type, std::size_t slots, uint8_t
             return table->first;
     const auto first = static_cast<uint32_t>(cards.slot_states.size());
     cards.slot_states.resize(cards.slot_states.size() + slots, 0);
-    cards.textures.resize(cards.textures.size() + 4 * slots);
+    cards.textures.resize(
+        cards.textures.size() + 4 * slots, renderer_live_gpu::model_texture_unfound
+    );
     cards.tables.push_back({type, team, first});
     return first;
 }
@@ -7283,75 +7290,13 @@ renderer_live_gpu::ShadowMap shadow_map_for(const Inputs& in) {
     return renderer_live_frame::shadow_map_for_crop(in.left, in.top, in.right, in.bottom);
 }
 
-/// One model vertex placed and projected lazily during a single draw.
-struct CardPlacedVertex {
-    CardCorner world{};
-    std::array<float, 3> picture{};
-    uint32_t world_draw{}, picture_draw{};
-};
-
-/// Bounded scratch shared by a model pass's successive draws. A material
-/// retry starts a new draw too, even when it reuses an instance's index.
-struct CardVertexCache {
-    static constexpr std::size_t maximum_points = 32768;
-    std::vector<CardPlacedVertex> vertices{};
-    uint32_t draw{};
-
-    /// Starts a distinct invocation, retaining only bounded vertex storage.
-    void begin(std::size_t points) {
-        if (++draw == 0) {
-            for (auto& vertex : vertices)
-                vertex.world_draw = vertex.picture_draw = 0;
-            draw = 1;
-        }
-        vertices.resize(std::min(points, maximum_points));
-    }
-
-    /// Places a local vertex with the draw's original float addition order.
-    CardCorner
-    world(std::size_t index, const float* positions, const std::array<float, 3>& origin) {
-        const auto placed = [&] {
-            const auto* point = positions + index * 3;
-            return CardCorner{origin[0] + point[0], origin[1] + point[1], origin[2] + point[2]};
-        };
-        if (index >= vertices.size())
-            return placed();
-        auto& vertex = vertices[index];
-        if (vertex.world_draw != draw) {
-            vertex.world = placed();
-            vertex.world_draw = draw;
-        }
-        return vertex.world;
-    }
-
-    /// Projects an accepted corner, retaining the original expression order.
-    std::array<float, 3>
-    picture(std::size_t index, const CardCorner& corner, const std::array<float, 12>& camera) {
-        const auto projected = [&] {
-            const float across =
-                camera[0] * corner.x + camera[1] * corner.height + camera[2] * corner.z + camera[3];
-            const float down =
-                camera[4] * corner.x + camera[5] * corner.height + camera[6] * corner.z + camera[7];
-            return std::array<float, 3>{across, down, 0};
-        };
-        if (index >= vertices.size())
-            return projected();
-        auto& vertex = vertices[index];
-        if (vertex.picture_draw != draw) {
-            vertex.picture = projected();
-            vertex.picture_draw = draw;
-        }
-        return vertex.picture;
-    }
-};
-
-/// Draws a model on the card where it can (Inputs::models_on_card): its
-/// type's triangles that its vertices would have listed, in their order,
-/// with the textures they would have taken, from its vertices placed as
-/// they would have been. The caller has found it drawn whole, unlit by its
-/// build, uncloaked, unreflected and unshaded.
-/// Owned root bodies instead submit every visible fan for GPU triangle-facing
-/// tests and retain a symmetric selection proxy without CPU corner projection.
+/// Draws a model on the card where it can (Inputs::models_on_card), in its
+/// type's group: the card draws every triangle corner of its type from its
+/// vertices placed as they would have been, with the textures they would
+/// have taken, leaving out the pieces it does not draw, the polygons whose
+/// textures have no frame or of the image key where it draws its picture,
+/// and the triangles facing away. The caller has found it drawn whole, unlit
+/// by its build, uncloaked, unreflected and unshaded.
 ///
 /// @param in the frame
 /// @param[in,out] pass the models pass
@@ -7363,9 +7308,7 @@ struct CardVertexCache {
 /// @param brightness its light from the fog
 /// @param image it draws from its picture
 /// @param lights the nanolathe particles that light units' vertices
-/// @param[in,out] corners room for a polygon's corners
-/// @param[in,out] points room for its corners through the camera
-/// @param[in,out] vertices bounded per-invocation world and picture scratch
+/// @param piece_mask the pieces a coarse body type draws
 /// @return false where the card cannot draw it, having added nothing
 bool draw_on_card(
     const Inputs& in,
@@ -7378,9 +7321,6 @@ bool draw_on_card(
     float brightness,
     bool image,
     std::span<const std::array<float, 3>> lights,
-    std::vector<CardCorner>& corners,
-    std::vector<std::array<float, 3>>& points,
-    CardVertexCache& vertices,
     uint64_t piece_mask = std::numeric_limits<uint64_t>::max()
 ) {
     auto& cards = pass.list.cards;
@@ -7428,20 +7368,9 @@ bool draw_on_card(
     const uint32_t first_piece = cards.instances[instance].pieces;
     const uint32_t table = cards.instances[instance].textures;
     const uint8_t team = in.team_colors[unit.owner_index % in.team_colors.size()];
-    // A run takes the models drawn one after another among the vertices,
-    // as many as its indices can name.
     const std::size_t vertex = pass.list.vertices.size();
-    if (cards.runs.empty() || cards.runs.back().vertex != vertex ||
-        instance - cards.runs.back().first_instance >= renderer_live_gpu::model_run_instances)
-        cards.runs.push_back({vertex, static_cast<uint32_t>(cards.indices.size()), 0, instance});
-    auto& run = cards.runs.back();
-    const uint32_t named = (instance - run.first_instance) << renderer_live_gpu::model_corner_bits;
-    const auto first_index = static_cast<uint32_t>(cards.indices.size());
-    const auto& source = reference.instance->model();
-    const float* positions = draw.root_prefix ? nullptr : cards.positions.data() + first_position;
-    if (!draw.root_prefix)
-        vertices.begin(cards.instances[instance].position_count);
-    // The bounds the pick takes, through the camera as it projects vertices.
+    // The pieces it draws, their textures found. The pick takes the bounds
+    // of their vertices through the camera, as it projects vertices.
     const auto& camera = in.clip_projection;
     std::array<float, 4> bounds{
         std::numeric_limits<float>::infinity(),
@@ -7449,7 +7378,7 @@ bool draw_on_card(
         -std::numeric_limits<float>::infinity(),
         -std::numeric_limits<float>::infinity()
     };
-    bool bounded = true;
+    uint32_t corner_count = 0;
     for (std::size_t piece = 0; piece < pieces.size(); ++piece) {
         if (type.body_detail &&
             (piece >= body_lod_piece_limit || (piece_mask & (uint64_t{1} << piece)) == 0))
@@ -7457,9 +7386,9 @@ bool draw_on_card(
         if ((pieces[piece].flags & static_cast<uint16_t>(sim::model_runtime::PieceFlag::visible)) ==
             0)
             continue;
-        const auto& object = source.objects[type.objects[piece]];
-        const std::size_t first_point = type.piece_vertices[piece];
-        const bool first = cards.piece_frames[first_piece + piece] != 0;
+        auto& word = cards.piece_frames[first_piece + piece];
+        const bool first = (word & renderer_live_gpu::model_piece_first_frame) != 0;
+        const uint32_t drawn_before = corner_count;
         for (uint32_t at = type.piece_polygons[piece]; at < type.piece_polygons[piece + 1]; ++at) {
             const auto& polygon = type.polygons[at];
             // A polygon of the image key is clear in a unit's picture.
@@ -7468,61 +7397,43 @@ bool draw_on_card(
             const uint32_t slot = table + (first ? polygon.first_slot : polygon.running_slot);
             if (cards.slot_states[slot] == 0)
                 find_card_slot(in, pass, materials, type.slots[slot - table], slot, team);
-            if (cards.slot_states[slot] != 1)
-                continue;
-            if (draw.root_prefix) {
-                const std::size_t count = (polygon.corners - 2) * 3;
-                count_on_card(pass, count);
-                for (uint32_t corner = 0; corner < count; ++corner)
-                    cards.indices.push_back(named | (polygon.record + corner));
-                continue;
-            }
-            const std::span<const uint16_t> indices =
-                polygon.body_lod ? std::span<const uint16_t>{polygon.body_vertices}
-                                 : std::span<const uint16_t>{
-                                       object.primitives[polygon.primitive].vertex_indices
-                                   };
-            corners.clear();
-            for (const uint16_t index : indices)
-                corners.push_back(vertices.world(first_point + index, positions, origin));
-            if (back_facing_corners(std::span<const CardCorner>(corners), in.view_direction))
-                continue;
-            const std::size_t count = (polygon.corners - 2) * 3;
-            count_on_card(pass, count);
-            for (uint32_t corner = 0; corner < count; ++corner)
-                cards.indices.push_back(named | (polygon.record + corner));
-            points.clear();
-            for (std::size_t corner = 0; corner < corners.size(); ++corner) {
-                const auto point =
-                    vertices.picture(first_point + indices[corner], corners[corner], camera);
-                const float across = point[0], down = point[1];
-                bounds = {
-                    std::min(bounds[0], across),
-                    std::min(bounds[1], down),
-                    std::max(bounds[2], across),
-                    std::max(bounds[3], down)
-                };
-                points.push_back(point);
-            }
-            for (std::size_t fan = 1; bounded && fan + 1 < points.size(); ++fan)
-                bounded = renderer_live_camera::triangle_hit_bounded(
-                    {points[0], points[fan], points[fan + 1]}
-                );
+            if (cards.slot_states[slot] == 1)
+                corner_count += (polygon.corners - 2) * 3;
+        }
+        if (corner_count == drawn_before)
+            continue;
+        word |= renderer_live_gpu::model_piece_drawn |
+                (image ? renderer_live_gpu::model_piece_picture : 0);
+        if (draw.root_prefix)
+            continue;
+        for (std::size_t point = type.piece_vertices[piece]; point < type.piece_vertices[piece + 1];
+             ++point) {
+            const float* local = cards.positions.data() + first_position + point * 3;
+            const float x = origin[0] + local[0];
+            const float height = origin[1] + local[1];
+            const float z = origin[2] + local[2];
+            const float across = camera[0] * x + camera[1] * height + camera[2] * z + camera[3];
+            const float down = camera[4] * x + camera[5] * height + camera[6] * z + camera[7];
+            bounds = {
+                std::min(bounds[0], across),
+                std::min(bounds[1], down),
+                std::max(bounds[2], across),
+                std::max(bounds[3], down)
+            };
         }
     }
-    const auto index_count = static_cast<uint32_t>(cards.indices.size() - first_index);
-    run.index_count += index_count;
+    cards.listings.push_back({vertex, type_index, instance});
     const bool picked = !draw.on_map && unit.id != 0;
     auto& drawn = cards.units.emplace_back();
     drawn.unit_id = picked ? unit.id : uint16_t{0};
     drawn.vertex = vertex;
     drawn.instance = instance;
     drawn.type = type_index;
-    drawn.first_index = first_index;
-    drawn.index_count = index_count;
-    drawn.body_lod = type.body_detail.has_value() && index_count != 0;
+    drawn.index_count = corner_count;
+    drawn.listed = true;
+    drawn.body_lod = type.body_detail.has_value() && corner_count != 0;
     drawn.root_prefix = draw.root_prefix.has_value();
-    if (draw.root_prefix) {
+    if (draw.root_prefix)
         drawn.displayed_anchor = {
             std::round(
                 camera[0] * origin[0] + camera[1] * origin[1] + camera[2] * origin[2] + camera[3]
@@ -7531,40 +7442,40 @@ bool draw_on_card(
                 camera[4] * origin[0] + camera[5] * origin[1] + camera[6] * origin[2] + camera[7]
             )
         };
-        if (index_count != 0) {
-            const auto proxy = root_prefix_view_bounds(in, draw, *draw.root_prefix, piece_mask);
-            if (!proxy)
-                throw std::runtime_error("Root prefix draw has no bounded selection proxy");
-            constexpr float margin = 1;
-            const float radius_x = std::ceil(
-                std::max(
-                    std::abs(proxy->picture[0] - drawn.displayed_anchor[0]),
-                    std::abs(proxy->picture[2] - drawn.displayed_anchor[0])
-                ) +
-                margin
-            );
-            const float radius_y = std::ceil(
-                std::max(
-                    std::abs(proxy->picture[1] - drawn.displayed_anchor[1]),
-                    std::abs(proxy->picture[3] - drawn.displayed_anchor[1])
-                ) +
-                margin
-            );
-            bounds = {
-                drawn.displayed_anchor[0] - radius_x,
-                drawn.displayed_anchor[1] - radius_y,
-                drawn.displayed_anchor[0] + radius_x,
-                drawn.displayed_anchor[1] + radius_y
-            };
-        }
+    if (corner_count == 0)
+        return true;
+    // The pick takes a triangle only inside its own bounds, which a root
+    // prefix's proxy holds with a pixel to spare.
+    if (draw.root_prefix) {
+        constexpr float margin = 1;
+        const auto proxy = root_prefix_view_bounds(in, draw, *draw.root_prefix, piece_mask);
+        if (!proxy)
+            throw std::runtime_error("Root prefix draw has no bounded selection proxy");
+        const float radius_x = std::ceil(
+            std::max(
+                std::abs(proxy->picture[0] - drawn.displayed_anchor[0]),
+                std::abs(proxy->picture[2] - drawn.displayed_anchor[0])
+            ) +
+            margin
+        );
+        const float radius_y = std::ceil(
+            std::max(
+                std::abs(proxy->picture[1] - drawn.displayed_anchor[1]),
+                std::abs(proxy->picture[3] - drawn.displayed_anchor[1])
+            ) +
+            margin
+        );
+        bounds = {
+            drawn.displayed_anchor[0] - radius_x,
+            drawn.displayed_anchor[1] - radius_y,
+            drawn.displayed_anchor[0] + radius_x,
+            drawn.displayed_anchor[1] + radius_y
+        };
     }
-    if (index_count != 0) {
-        drawn.left = bounds[0];
-        drawn.top = bounds[1];
-        drawn.right = bounds[2];
-        drawn.bottom = bounds[3];
-        drawn.bounded = bounded;
-    }
+    drawn.left = bounds[0];
+    drawn.top = bounds[1];
+    drawn.right = bounds[2];
+    drawn.bottom = bounds[3];
     return true;
 }
 
@@ -7650,9 +7561,6 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
     std::array<std::optional<AtlasRect>, 256> colors;
     std::unordered_map<const Sprite*, AtlasRect> textures;
     ModelMaterials materials{colors, textures};
-    std::vector<CardCorner> card_corners;
-    std::vector<std::array<float, 3>> card_points;
-    CardVertexCache card_vertices;
     std::unordered_map<const Sprite*, AtlasRect> bright_textures;
     PaletteBytes bright_palette = *in.palette;
     for (auto& channel : bright_palette)
@@ -7811,9 +7719,6 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                     brightness,
                     true,
                     {},
-                    card_corners,
-                    card_points,
-                    card_vertices,
                     body_piece_mask
                 ))
                 throw std::runtime_error("Root prefix draw exceeds its bounded GPU packet");
@@ -7930,9 +7835,6 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                     brightness,
                     image,
                     nanolathe_lights,
-                    card_corners,
-                    card_points,
-                    card_vertices,
                     body_piece_mask
                 )) {
                 ++list.drawn;
@@ -10458,7 +10360,8 @@ void trim_parallel_model_lists(const ParallelModelRange& range, bool release = f
             holds(cards.root_prefix_recipes) && holds(cards.root_prefix_ranges) &&
             holds(cards.root_prefix_slots) && holds(cards.piece_frames) && holds(cards.textures) &&
             holds(cards.slot_states) && holds(cards.tables) && holds(cards.indices) &&
-            holds(cards.runs) && holds(cards.units) && holds(cards.markers) &&
+            holds(cards.runs) && holds(cards.listings) && holds(cards.listed) &&
+            holds(cards.groups) && holds(cards.units) && holds(cards.markers) &&
             holds(cards.marker_runs) && holds(cards.casts) && holds(cards.cast_indices) &&
             holds(cards.cast_runs) && holds(cards.shadow_indices.indices) &&
             holds(cards.shadow_indices.runs) && holds(cards.shadow_indices.casts) &&
@@ -11240,6 +11143,7 @@ void run_passes(const Inputs& in, Scene& scene, bool ground_kept, std::size_t ah
     // The models drawn on the card, among the models' vertices.
     for (auto& run : on_card.runs)
         run.vertex += models_first;
+    group_card_listings(on_card, models_first);
     for (auto& run : on_card.marker_runs)
         run.vertex += models_first;
     for (auto& unit : on_card.units)

@@ -85,6 +85,18 @@ uint64_t new_revision() {
 
 namespace {
 
+/// Returns the second word of a polygon's triangle corners less its corner:
+/// its textures, and model_image_key_bit for a polygon of the image key.
+///
+/// @param polygon the polygon
+/// @return the word
+uint32_t card_polygon_textures(const CardPolygon& polygon) noexcept {
+    const bool key = polygon.colored && polygon.color == model::image_key;
+    return uint32_t{polygon.first_slot} |
+           (uint32_t{polygon.running_slot} << gpu::model_texture_bits) |
+           (key ? gpu::model_image_key_bit : 0);
+}
+
 /// Fills a type in for an instance's model and pieces, and its triangle
 /// corners, counted from its own first.
 ///
@@ -170,8 +182,7 @@ bool fill_type(
             if ((corners.size() - 2) * 3 > field_limit - polygon.record)
                 return false;
             // A fan from the first corner, as the scene lists a polygon.
-            const uint32_t textures = uint32_t{polygon.first_slot} |
-                                      (uint32_t{polygon.running_slot} << gpu::model_texture_bits);
+            const uint32_t textures = card_polygon_textures(polygon);
             for (std::size_t fan = 1; fan + 1 < corners.size(); ++fan)
                 for (const std::size_t corner : {std::size_t{0}, fan, fan + 1}) {
                     records.push_back(
@@ -273,8 +284,7 @@ bool fill_body_type(
             if (polygon.record > field_limit - polygon.corners)
                 return false;
             const auto& original = object.primitives[face.primitive].vertex_indices;
-            const uint32_t textures = uint32_t{polygon.first_slot} |
-                                      (uint32_t{polygon.running_slot} << gpu::model_texture_bits);
+            const uint32_t textures = card_polygon_textures(polygon);
             for (std::size_t corner = 0; corner < face.vertices.size(); ++corner) {
                 const auto compact_vertex = compact[face.vertices[corner]];
                 polygon.body_vertices[corner] = static_cast<uint16_t>(compact_vertex);
@@ -644,6 +654,9 @@ void clear_cards(ModelCards& cards) noexcept {
     cards.tables.clear();
     cards.indices.clear();
     cards.runs.clear();
+    cards.listings.clear();
+    cards.listed.clear();
+    cards.groups.clear();
     cards.units.clear();
     cards.markers.clear();
     cards.marker_runs.clear();
@@ -702,6 +715,7 @@ void mark_cards(ModelCards& cards) noexcept {
     cards.mark.root_prefix_points = cards.root_prefix_points.size();
     cards.mark.root_prefix_poses = cards.root_prefix_poses.size();
     cards.mark.root_prefix_ranges = cards.root_prefix_ranges.size();
+    cards.mark.listings = cards.listings.size();
 }
 
 void unmark_cards(ModelCards& cards) noexcept {
@@ -718,6 +732,7 @@ void unmark_cards(ModelCards& cards) noexcept {
     cards.piece_frames.resize(mark.piece_frames);
     cards.indices.resize(mark.indices);
     cards.runs.resize(mark.runs);
+    cards.listings.resize(mark.listings);
     cards.units.resize(mark.units);
     cards.casts.resize(mark.casts);
     cards.cast_indices.resize(mark.cast_indices);
@@ -1074,6 +1089,78 @@ int64_t card_root_prefix(
     return index;
 }
 
+void group_card_listings(ModelCards& cards, std::size_t vertex_base) {
+    cards.listed.resize(cards.listings.size());
+    cards.groups.clear();
+    uint32_t type_count = 0;
+    for (const auto& listing : cards.listings)
+        type_count = std::max(type_count, listing.type + 1);
+    constexpr uint32_t none = std::numeric_limits<uint32_t>::max();
+    std::vector<uint32_t> group_of(type_count, none);
+    std::vector<uint32_t> filled;
+    for (std::size_t first = 0; first < cards.listings.size();) {
+        const std::size_t vertex = cards.listings[first].vertex;
+        const std::size_t first_group = cards.groups.size();
+        std::size_t last = first;
+        for (; last < cards.listings.size() && cards.listings[last].vertex == vertex; ++last) {
+            const auto& listing = cards.listings[last];
+            uint32_t& group = group_of[listing.type];
+            if (group == none) {
+                group = static_cast<uint32_t>(cards.groups.size());
+                cards.groups.push_back(
+                    {vertex + vertex_base, 0, 0, cards.instances[listing.instance].corner_count}
+                );
+            }
+            ++cards.groups[group].listed_count;
+        }
+        auto listed = static_cast<uint32_t>(first);
+        for (std::size_t group = first_group; group < cards.groups.size(); ++group) {
+            cards.groups[group].first_listed = listed;
+            listed += cards.groups[group].listed_count;
+        }
+        filled.assign(cards.groups.size() - first_group, 0);
+        for (std::size_t at = first; at < last; ++at) {
+            const auto& listing = cards.listings[at];
+            const uint32_t group = group_of[listing.type];
+            cards.listed[cards.groups[group].first_listed + filled[group - first_group]++] =
+                listing.instance;
+        }
+        for (std::size_t at = first; at < last; ++at)
+            group_of[cards.listings[at].type] = none;
+        first = last;
+    }
+}
+
+void card_unit_corners(
+    const CardTypes& types,
+    const ModelCards& cards,
+    const CardUnit& unit,
+    std::vector<uint32_t>& corners
+) {
+    corners.clear();
+    const auto& instance = cards.instances[unit.instance];
+    const auto& type = types.types[unit.type];
+    for (uint32_t piece = 0; piece < instance.piece_count && piece + 1 < type.piece_polygons.size();
+         ++piece) {
+        const uint32_t word = cards.piece_frames[instance.pieces + piece];
+        if ((word & gpu::model_piece_drawn) == 0)
+            continue;
+        const bool first = (word & gpu::model_piece_first_frame) != 0;
+        const bool picture = (word & gpu::model_piece_picture) != 0;
+        for (uint32_t at = type.piece_polygons[piece]; at < type.piece_polygons[piece + 1]; ++at) {
+            const auto& polygon = type.polygons[at];
+            if (picture && polygon.colored && polygon.color == model::image_key)
+                continue;
+            const std::size_t slot = std::size_t{instance.textures} +
+                                     (first ? polygon.first_slot : polygon.running_slot);
+            if (cards.slot_states[slot] != 1)
+                continue;
+            for (uint32_t corner = 0; corner < (polygon.corners - 2) * 3; ++corner)
+                corners.push_back(polygon.record + corner);
+        }
+    }
+}
+
 CardCorner card_corner(
     const CardTypes& types, const ModelCards& cards, const CardUnit& unit, uint32_t index
 ) noexcept {
@@ -1086,7 +1173,8 @@ CardCorner card_corner(
     const uint32_t place = types.records[record];
     const uint32_t drawn = types.records[record + 1];
     const std::size_t point_index = place & vertex_mask;
-    const bool first = cards.piece_frames[instance.pieces + (place >> gpu::model_piece_shift)] != 0;
+    const bool first = (cards.piece_frames[instance.pieces + (place >> gpu::model_piece_shift)] &
+                        gpu::model_piece_first_frame) != 0;
     const uint32_t slot =
         first ? drawn & slot_mask : (drawn >> gpu::model_texture_bits) & slot_mask;
     const std::size_t texture = (std::size_t{instance.textures} + slot) * 4;
@@ -1147,6 +1235,8 @@ renderer_live_gpu::ModelDraws card_draws(const CardTypes& types, const ModelCard
     draws.textures = cards.textures;
     draws.indices = cards.indices;
     draws.runs = cards.runs;
+    draws.listed = cards.listed;
+    draws.groups = cards.groups;
     draws.casts = cards.casts;
     draws.cast_indices = cards.cast_indices;
     draws.cast_runs = cards.cast_runs;

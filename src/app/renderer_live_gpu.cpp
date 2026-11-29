@@ -526,6 +526,10 @@ struct ModelResources {
     /// The models' vertex stage and the surface's fragment stage, drawn as
     /// the surface's pipeline draws; null where the card draws no surface.
     SDL_GPUGraphicsPipeline* surface_pipeline{};
+    /// pipeline and surface_pipeline for the groups' draws, which leave out
+    /// every triangle facing away.
+    SDL_GPUGraphicsPipeline* group_pipeline{};
+    SDL_GPUGraphicsPipeline* group_surface_pipeline{};
     SDL_GPUShader* marker_vertex{};
     SDL_GPUGraphicsPipeline* marker_pipeline{};
     SDL_GPUGraphicsPipeline* marker_surface_pipeline{};
@@ -581,7 +585,12 @@ struct ModelResources {
         if (!device)
             return;
         for (SDL_GPUGraphicsPipeline* made :
-             {pipeline, surface_pipeline, marker_pipeline, marker_surface_pipeline})
+             {pipeline,
+              surface_pipeline,
+              group_pipeline,
+              group_surface_pipeline,
+              marker_pipeline,
+              marker_surface_pipeline})
             if (made)
                 SDL_ReleaseGPUGraphicsPipeline(device, made);
         if (vertex_shader)
@@ -1131,9 +1140,11 @@ bool valid_model_draws(
     }
     // Branch-free tests, as the frame's vertices are checked.
     for (const float value : models.textures)
-        valid &= inside(value, 0, 1);
+        valid &= inside(value, 0, 1) | static_cast<uint32_t>(value == model_texture_unfound);
+    constexpr uint32_t piece_bits =
+        model_piece_first_frame | model_piece_drawn | model_piece_picture;
     for (const uint32_t frame : models.piece_frames)
-        valid &= static_cast<uint32_t>(frame <= 1);
+        valid &= static_cast<uint32_t>((frame & ~piece_bits) == 0);
     std::size_t vertex = ground_count;
     const bool prefixes = !models.root_prefix_poses.empty();
     for (const auto& run : models.runs) {
@@ -1152,6 +1163,27 @@ bool valid_model_draws(
             valid &= static_cast<uint32_t>((index & model_vertex_mask) < drawn.corner_count);
             if (prefixes)
                 prefix_counts.surface_indices += drawn.root_prefix != 0;
+        }
+    }
+    // Each group's instances of one type, its corners all of that type's.
+    vertex = ground_count;
+    if (models.listed.size() > largest_model_instance_count)
+        return false;
+    for (const auto& group : models.groups) {
+        if (group.vertex < vertex || group.vertex > vertex_count ||
+            !within(group.first_listed, group.listed_count, models.listed.size()))
+            return false;
+        vertex = group.vertex;
+        for (const uint32_t instance :
+             models.listed.subspan(group.first_listed, group.listed_count)) {
+            if (instance >= models.instances.size() ||
+                models.instances[instance].corner_count != group.corner_count ||
+                models.instances[instance].corners !=
+                    models.instances[models.listed[group.first_listed]].corners)
+                return false;
+            if (prefixes)
+                prefix_counts.surface_indices +=
+                    models.instances[instance].root_prefix != 0 ? group.corner_count : 0;
         }
     }
     // The shadows: each cast an instance's, of a known kind, its values in
@@ -1218,7 +1250,11 @@ bool make_model_pipelines(
     SDL_GPUShader* surface_shader
 ) {
     models.device = device;
-    for (SDL_GPUGraphicsPipeline** made : {&models.pipeline, &models.surface_pipeline}) {
+    for (SDL_GPUGraphicsPipeline** made :
+         {&models.pipeline,
+          &models.surface_pipeline,
+          &models.group_pipeline,
+          &models.group_surface_pipeline}) {
         if (*made)
             SDL_ReleaseGPUGraphicsPipeline(device, *made);
         *made = nullptr;
@@ -1238,7 +1274,10 @@ bool make_model_pipelines(
     info.rasterizer_state.front_face = SDL_GPU_FRONTFACE_CLOCKWISE;
     info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
     models.pipeline = SDL_CreateGPUGraphicsPipeline(device, &info);
-    if (!models.pipeline)
+    auto group = info;
+    group.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_BACK;
+    models.group_pipeline = SDL_CreateGPUGraphicsPipeline(device, &group);
+    if (!models.pipeline || !models.group_pipeline)
         return false;
     // The shadows laid on the ground: the scene's vertices, samples and
     // blending, the shadows' stages, and no depth written.
@@ -1281,7 +1320,9 @@ bool make_model_pipelines(
         info.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_LESS;
         info.multisample_state = SDL_GPUMultisampleState{};
         models.surface_pipeline = SDL_CreateGPUGraphicsPipeline(device, &info);
-        if (!models.surface_pipeline)
+        info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_BACK;
+        models.group_surface_pipeline = SDL_CreateGPUGraphicsPipeline(device, &info);
+        if (!models.surface_pipeline || !models.group_surface_pipeline)
             return false;
     }
     return true;
@@ -1683,7 +1724,7 @@ bool prepare_models(
         draws.piece_frames.size() + draws.textures.size() + draws.casts.size() * shadow_cast_words +
         draws.markers.size() * 16 + draws.root_prefix_poses.size() * root_prefix_pose_words +
         draws.root_prefix_points.size() * 3 + models.shadow_lookup.size() +
-        models.shadow_local.size()
+        models.shadow_local.size() + 1 + draws.listed.size()
     );
     models.index_bytes = uint32_t(draws.indices.size_bytes() + shadow_indices.size_bytes());
     if (!procedural && !draws.casts.empty() && !prepare_shadows(models.shadows, draws.shadow_map))
@@ -1745,7 +1786,6 @@ bool prepare_models(
     frame[camera_rows + 4] = casts;
     frame[camera_rows + 5] = root_prefix_poses;
     frame[camera_rows + 6] = root_prefix_points;
-    frame[camera_rows + 7] = 0;
     const auto place =
         draws.casts.empty() ? std::array<float, 4>{} : shadow_map_place(draws.shadow_map);
     std::memcpy(frame + camera_rows + 8, place.data(), sizeof(place));
@@ -1819,6 +1859,13 @@ bool prepare_models(
     }
     if (!models.shadow_local.empty())
         std::memcpy(at, models.shadow_local.data(), models.shadow_local.size() * sizeof(uint32_t));
+    at += models.shadow_local.size();
+    // The groups' instances follow an unused word: a group's draw counts
+    // them from one, as a run's draw is instance zero.
+    frame[camera_rows + 7] = static_cast<uint32_t>(at - frame - model_frame_header_words);
+    *at++ = 0;
+    if (!draws.listed.empty())
+        std::memcpy(at, draws.listed.data(), draws.listed.size_bytes());
     if (!draws.indices.empty())
         std::memcpy(
             upload + models.corner_bytes + models.frame_bytes,
@@ -1910,6 +1957,8 @@ void commit_shadow_templates(ModelResources& models, const ModelDraws& draws) no
 /// @param models the models' resources, uploaded; null for no model draws
 /// @param model_pipeline the models' pipeline into the same pass
 /// @param runs the model draws' runs
+/// @param group_pipeline the groups' pipeline into the same pass
+/// @param groups the model draws' groups
 void draw_frame_and_models(
     SDL_GPURenderPass* pass,
     SDL_GPUGraphicsPipeline* pipeline,
@@ -1919,6 +1968,8 @@ void draw_frame_and_models(
     const ModelResources* models,
     SDL_GPUGraphicsPipeline* model_pipeline,
     std::span<const ModelRun> runs,
+    SDL_GPUGraphicsPipeline* group_pipeline,
+    std::span<const ModelGroup> groups,
     SDL_GPUGraphicsPipeline* marker_pipeline,
     std::span<const MarkerRun> marker_runs,
     const std::function<void()>& shadows = {},
@@ -1940,7 +1991,6 @@ void draw_frame_and_models(
         draw_vertices(std::max(shadow_vertex, ground_count) - ground_count);
         shadows();
     }
-    std::size_t next_marker = 0;
     const auto draw_marker = [&](const MarkerRun& run) {
         draw_vertices(run.vertex - ground_count);
         SDL_BindGPUGraphicsPipeline(pass, marker_pipeline);
@@ -1948,11 +1998,9 @@ void draw_frame_and_models(
         SDL_BindGPUVertexStorageBuffers(pass, 0, &storage, 1);
         SDL_DrawGPUPrimitives(pass, run.instance_count * 6, 1, run.first_instance * 6, 0);
     };
-    for (const auto& run : runs) {
+    const auto draw_run = [&](const ModelRun& run) {
         if (!models || run.index_count == 0)
-            continue;
-        while (next_marker < marker_runs.size() && marker_runs[next_marker].vertex < run.vertex)
-            draw_marker(marker_runs[next_marker++]);
+            return;
         draw_vertices(run.vertex - ground_count);
         SDL_BindGPUGraphicsPipeline(pass, model_pipeline);
         const std::array<SDL_GPUBuffer*, 2> storage{models->corners, models->frame};
@@ -1967,9 +2015,39 @@ void draw_frame_and_models(
             int32_t(run.first_instance << model_corner_bits),
             0
         );
+    };
+    const auto draw_group = [&](const ModelGroup& group) {
+        if (!models || group.listed_count == 0 || group.corner_count == 0)
+            return;
+        draw_vertices(group.vertex - ground_count);
+        SDL_BindGPUGraphicsPipeline(pass, group_pipeline);
+        const std::array<SDL_GPUBuffer*, 2> storage{models->corners, models->frame};
+        SDL_BindGPUVertexStorageBuffers(pass, 0, storage.data(), uint32_t(storage.size()));
+        // The listed instances count from one: instance zero is a run's.
+        SDL_DrawGPUPrimitives(
+            pass, group.corner_count, group.listed_count, 0, group.first_listed + 1
+        );
+    };
+    // Before one of the frame's vertices, its runs, then its groups, then
+    // its markers.
+    std::size_t next_run = 0;
+    std::size_t next_group = 0;
+    std::size_t next_marker = 0;
+    constexpr std::size_t none = std::numeric_limits<std::size_t>::max();
+    for (;;) {
+        const std::size_t run_at = next_run < runs.size() ? runs[next_run].vertex : none;
+        const std::size_t group_at = next_group < groups.size() ? groups[next_group].vertex : none;
+        const std::size_t marker_at =
+            next_marker < marker_runs.size() ? marker_runs[next_marker].vertex : none;
+        if (run_at == none && group_at == none && marker_at == none)
+            break;
+        if (run_at <= group_at && run_at <= marker_at)
+            draw_run(runs[next_run++]);
+        else if (group_at <= marker_at)
+            draw_group(groups[next_group++]);
+        else
+            draw_marker(marker_runs[next_marker++]);
     }
-    while (next_marker < marker_runs.size())
-        draw_marker(marker_runs[next_marker++]);
     draw_vertices(frame_count);
 }
 
@@ -1981,6 +2059,7 @@ void draw_frame_and_models(
 /// @param camera the scene's uniform block
 /// @param models the models' resources, uploaded; null for no model draws
 /// @param runs the model draws' runs
+/// @param groups the model draws' groups
 /// @param marker_runs the compact marker draws' runs
 /// @param origin_x the left of this piece in the whole picture, negated, or 0
 /// @param origin_y the top of this piece in the whole picture, negated, or 0
@@ -2000,6 +2079,7 @@ bool draw_light_surface(
     std::size_t frame_count,
     const ModelResources* models,
     std::span<const ModelRun> runs,
+    std::span<const ModelGroup> groups,
     std::span<const MarkerRun> marker_runs,
     float origin_x,
     float origin_y,
@@ -2046,6 +2126,8 @@ bool draw_light_surface(
         models && models->surface_pipeline ? models : nullptr,
         models ? models->surface_pipeline : nullptr,
         runs,
+        models ? models->group_surface_pipeline : nullptr,
+        groups,
         models ? models->marker_surface_pipeline : nullptr,
         marker_runs
     );
@@ -3666,6 +3748,8 @@ Result render(
         SDL_DrawGPUPrimitives(pass, uint32_t(ground_count), 1, 0, 0);
     }
     const std::span<const ModelRun> runs = modelled ? models->runs : std::span<const ModelRun>{};
+    const std::span<const ModelGroup> groups =
+        modelled ? models->groups : std::span<const ModelGroup>{};
     const std::span<const MarkerRun> marker_runs =
         marked ? models->marker_runs : std::span<const MarkerRun>{};
     draw_frame_and_models(
@@ -3677,6 +3761,8 @@ Result render(
         card_uploads ? &models_held : nullptr,
         models_held.pipeline,
         runs,
+        models_held.group_pipeline,
+        groups,
         models_held.marker_pipeline,
         marker_runs,
         lay,
@@ -3698,6 +3784,7 @@ Result render(
             frame_vertices.size(),
             card_uploads ? &models_held : nullptr,
             runs,
+            groups,
             marker_runs,
             tile_window && !shift_tile ? -float(context.tile_origin_x) : 0.0F,
             tile_window && !shift_tile ? -float(context.tile_origin_y) : 0.0F,

@@ -2005,6 +2005,8 @@ struct ModelFrame {
     std::vector<float> textures{};
     std::vector<uint32_t> indices{};
     std::vector<ModelRun> runs{};
+    std::vector<uint32_t> listed{};
+    std::vector<ModelGroup> groups{};
     std::vector<ShadowCast> casts{};
     std::vector<uint32_t> cast_indices{};
     std::vector<ModelRun> cast_runs{};
@@ -2032,6 +2034,8 @@ struct ModelFrame {
         };
         result.root_prefix_points = root_prefix_points;
         result.root_prefix_poses = root_prefix_poses;
+        result.listed = listed;
+        result.groups = groups;
         return result;
     }
 
@@ -2042,7 +2046,8 @@ struct ModelFrame {
         const uint32_t place = corners[2 * (drawn.corners + corner)];
         const uint32_t texture = corners[2 * (drawn.corners + corner) + 1];
         const uint32_t at = 3 * (drawn.positions + (place & 0xffffU));
-        const bool first = piece_frames[drawn.pieces + (place >> model_piece_shift)] != 0;
+        const bool first = (piece_frames[drawn.pieces + (place >> model_piece_shift)] &
+                            model_piece_first_frame) != 0;
         const uint32_t slot = first ? texture & 0x3fffU : (texture >> model_texture_bits) & 0x3fffU;
         const uint32_t polygon_corner = (texture >> model_polygon_corner_shift) & 3U;
         const float* places = textures.data() + 4 * (drawn.textures + slot);
@@ -2255,27 +2260,16 @@ void add_box_type(ModelFrame& frame) {
         }
 }
 
-/// Model draws render() draws on the card give the picture their triangles
-/// give as the frame's own vertices, to the byte: in the frame's order
-/// among its vertices, before and after a half transparent face and a kept
-/// ground, with one sample, multisampled and supersampled, and in the
-/// surface the lights reach. Corners added under the same revision are
-/// added to those the card keeps; a new revision replaces them. Draws that
-/// do not hold together are refused, as are any where the card may not
-/// draw them.
-void card_models() {
-    constexpr uint32_t size = 40;
+/// Adds boxes of two sizes about a 40 by 48 frame, turned and lifted, as
+/// instances of the box type (add_box_type), each with its own textures in
+/// the 4 by 2 atlas: a texel, two across or two down.
+///
+/// @param[in,out] models the model draws
+/// @param box_count the boxes
+void add_boxes(ModelFrame& models, uint32_t box_count) {
+    constexpr uint32_t corners_a_box = 36;
     constexpr uint32_t atlas_width = 4;
     constexpr uint32_t atlas_height = 2;
-    const std::vector<uint8_t> atlas{200, 40,  40,  255, 40,  200, 40,  255, 40,  40,  200,
-                                     255, 200, 200, 40,  255, 40,  200, 200, 255, 200, 40,
-                                     200, 255, 120, 120, 120, 255, 250, 250, 250, 255};
-    ModelFrame models;
-    add_box_type(models);
-    // Boxes of two sizes about the frame, turned and lifted, each with its
-    // own textures: a texel, two across or two down.
-    constexpr uint32_t box_count = 600;
-    constexpr uint32_t corners_a_box = 36;
     for (uint32_t box = 0; box < box_count; ++box) {
         const float x = 3.25F + float(box * 7 % 33);
         const float z = 4.5F + float(box * 13 % 31);
@@ -2315,6 +2309,28 @@ void card_models() {
         }
         models.instances.push_back(instance);
     }
+}
+
+/// Model draws render() draws on the card give the picture their triangles
+/// give as the frame's own vertices, to the byte: in the frame's order
+/// among its vertices, before and after a half transparent face and a kept
+/// ground, with one sample, multisampled and supersampled, and in the
+/// surface the lights reach. Corners added under the same revision are
+/// added to those the card keeps; a new revision replaces them. Draws that
+/// do not hold together are refused, as are any where the card may not
+/// draw them.
+void card_models() {
+    constexpr uint32_t size = 40;
+    constexpr uint32_t atlas_width = 4;
+    constexpr uint32_t atlas_height = 2;
+    const std::vector<uint8_t> atlas{200, 40,  40,  255, 40,  200, 40,  255, 40,  40,  200,
+                                     255, 200, 200, 40,  255, 40,  200, 200, 255, 200, 40,
+                                     200, 255, 120, 120, 120, 255, 250, 250, 250, 255};
+    ModelFrame models;
+    add_box_type(models);
+    constexpr uint32_t box_count = 600;
+    constexpr uint32_t corners_a_box = 36;
+    add_boxes(models, box_count);
     // The frame: ground, then boxes, a half transparent face over them, and
     // the rest of the boxes over that.
     std::vector<Vertex> frame;
@@ -2705,6 +2721,197 @@ std::vector<float> expected_shadow_map(const ModelFrame& models, const ShadowMap
             add(cast, corners);
         }
     return light;
+}
+
+/// Instances drawn in their type's groups give the picture their triangles
+/// give in runs, to the byte, once the runs leave out what a group does: a
+/// piece its instance does not draw, a texture with no frame, a polygon of
+/// the image key where the instance draws its picture, and a face turned
+/// away. The groups fall among the frame's vertices in its order, with one
+/// sample and supersampled, and in the surface the lights reach. Groups
+/// that do not hold together are refused.
+void card_model_groups() {
+    constexpr uint32_t size = 40;
+    constexpr uint32_t atlas_width = 4;
+    constexpr uint32_t atlas_height = 2;
+    const std::vector<uint8_t> atlas{200, 40,  40,  255, 40,  200, 40,  255, 40,  40,  200,
+                                     255, 200, 200, 40,  255, 40,  200, 200, 255, 200, 40,
+                                     200, 255, 120, 120, 120, 255, 250, 250, 250, 255};
+    constexpr uint32_t box_count = 300;
+    constexpr uint32_t corners_a_box = 36;
+    constexpr uint32_t key_face = 5;
+    ModelFrame models;
+    add_box_type(models);
+    for (uint32_t corner = key_face * 6; corner < corners_a_box; ++corner)
+        models.corners[2 * corner + 1] |= model_image_key_bit;
+    add_boxes(models, box_count);
+    // The second piece undrawn in one box in four; the picture drawn in one
+    // in three; the third texture unfound in one in seven.
+    for (uint32_t box = 0; box < box_count; ++box) {
+        const auto& instance = models.instances[box];
+        for (uint32_t piece = 0; piece < instance.piece_count; ++piece)
+            models.piece_frames[instance.pieces + piece] |=
+                (piece == 1 && box % 4 == 3 ? 0 : model_piece_drawn) |
+                (box % 3 == 0 ? model_piece_picture : 0);
+        if (box % 7 == 0)
+            std::fill_n(
+                models.textures.begin() + 4 * (instance.textures + 2), 4, model_texture_unfound
+            );
+    }
+    const auto& camera = classic_projection;
+    // A triangle's area in the picture, whose rows run down: positive where
+    // its corners run clockwise, as the card draws a face.
+    const auto area = [&](uint32_t box, uint32_t first) {
+        std::array<std::array<float, 2>, 3> points{};
+        for (uint32_t corner = 0; corner < 3; ++corner) {
+            const auto made = models.vertex(box, first + corner);
+            points[corner] = {
+                camera[0] * made.x + camera[1] * made.height + camera[2] * made.z + camera[3],
+                camera[4] * made.x + camera[5] * made.height + camera[6] * made.z + camera[7]
+            };
+        }
+        return (double(points[1][0]) - points[0][0]) * (double(points[2][1]) - points[0][1]) -
+               (double(points[1][1]) - points[0][1]) * (double(points[2][0]) - points[0][0]);
+    };
+    // A box with a face all but edge on is left out: the card and these
+    // sums may round its area to either side.
+    const auto clear_faces = [&](uint32_t box) {
+        for (uint32_t first = 0; first < corners_a_box; first += 3)
+            if (std::abs(area(box, first)) < 0.5)
+                return false;
+        return true;
+    };
+    std::vector<Vertex> frame;
+    const auto quad =
+        [&](
+            float left, float right, float front, float back, float height, float u, float opacity
+        ) {
+            Vertex a{left, height, front, u, 0.25F};
+            a.opacity = opacity;
+            Vertex b = a, c = a, d = a;
+            b.x = c.x = right;
+            c.z = d.z = back;
+            frame.insert(frame.end(), {a, b, d, b, c, d});
+        };
+    // The runs draw each box alone, in the groups' order, with the triangles
+    // its group draws.
+    ModelFrame runs = models;
+    const auto add_group = [&](const std::vector<uint32_t>& boxes, std::size_t vertex) {
+        ModelGroup group{vertex, uint32_t(models.listed.size()), 0, corners_a_box};
+        for (const uint32_t box : boxes) {
+            if (!clear_faces(box))
+                continue;
+            models.listed.push_back(box);
+            ++group.listed_count;
+            const auto& instance = models.instances[box];
+            ModelRun run{vertex, uint32_t(runs.indices.size()), 0, box};
+            for (uint32_t first = 0; first < corners_a_box; first += 3) {
+                const uint32_t face = first / 6;
+                const uint32_t word = models.piece_frames[instance.pieces + face / 3];
+                const uint32_t slot =
+                    (word & model_piece_first_frame) != 0 ? face % 3 : (face + 1) % 3;
+                if ((word & model_piece_drawn) == 0 ||
+                    models.textures[4 * (instance.textures + slot)] < 0 ||
+                    ((word & model_piece_picture) != 0 && face == key_face) ||
+                    !(area(box, first) > 0))
+                    continue;
+                runs.indices.insert(runs.indices.end(), {first, first + 1, first + 2});
+            }
+            run.index_count = uint32_t(runs.indices.size()) - run.first_index;
+            runs.runs.push_back(run);
+        }
+        models.groups.push_back(group);
+    };
+    quad(0, 40, 0, 48, 0, 0.875F, 1);
+    std::vector<uint32_t> first_boxes;
+    for (uint32_t box = 150; box-- > 0;)
+        first_boxes.push_back(box);
+    add_group(first_boxes, frame.size());
+    quad(6, 30, 8, 36, 3, 0.375F, 0.5F);
+    std::vector<uint32_t> second_boxes;
+    for (uint32_t box = 150; box < box_count; ++box)
+        second_boxes.push_back(box);
+    add_group(second_boxes, frame.size());
+    quad(20, 36, 2, 20, 1, 0.125F, 0.6F);
+    OA_CHECK(models.listed.size() > box_count / 2 && runs.indices.size() > 3 * 1000);
+    OA_CHECK(runs.indices.size() < models.listed.size() * corners_a_box);
+    Context context;
+    Context reference;
+    std::vector<uint8_t> drawn;
+    std::vector<uint8_t> expected;
+    std::string error;
+    using oa::app::renderer_effects::Source;
+    const std::vector<Source> sources{
+        {12, 20, 9, 10, 8, 1, 0.6F, 0.2F, 1.5F, 1, 0, 0},
+        {28, 14, 6, 9, 6, 0.3F, 0.6F, 1, 2, 0, 0, 0}
+    };
+    const Lights lights{sources, {true, true, false}, 1.5};
+    const auto drawn_by = [&](const ModelFrame& drawing, uint32_t supersample, const Lights* lit) {
+        const auto draws = drawing.draws(1);
+        return render(
+            context,
+            frame,
+            atlas,
+            atlas_width,
+            atlas_height,
+            1,
+            size,
+            size,
+            camera,
+            drawn,
+            error,
+            supersample,
+            nullptr,
+            nullptr,
+            nullptr,
+            {},
+            lit,
+            &draws
+        );
+    };
+    for (const uint32_t supersample : {1U, 2U})
+        for (const Lights* lit : {static_cast<const Lights*>(nullptr), &lights}) {
+            OA_CHECK(drawn_by(models, supersample, lit) == Result::success);
+            const auto grouped = drawn;
+            const auto vertices = runs.expanded(frame);
+            OA_CHECK(
+                render(
+                    reference,
+                    vertices,
+                    atlas,
+                    atlas_width,
+                    atlas_height,
+                    1,
+                    size,
+                    size,
+                    camera,
+                    expected,
+                    error,
+                    supersample,
+                    nullptr,
+                    nullptr,
+                    nullptr,
+                    {},
+                    lit
+                ) == Result::success
+            );
+            OA_CHECK(!grouped.empty() && grouped == expected);
+        }
+    auto broken = models;
+    broken.listed[0] = box_count;
+    OA_CHECK(drawn_by(broken, 1, nullptr) == Result::failed);
+    broken = models;
+    broken.groups[0].corner_count -= 6;
+    OA_CHECK(drawn_by(broken, 1, nullptr) == Result::failed);
+    broken = models;
+    std::swap(broken.groups[0], broken.groups[1]);
+    OA_CHECK(drawn_by(broken, 1, nullptr) == Result::failed);
+    broken = models;
+    broken.groups[1].listed_count += 1;
+    OA_CHECK(drawn_by(broken, 1, nullptr) == Result::failed);
+    broken = models;
+    broken.piece_frames[0] |= 8;
+    OA_CHECK(drawn_by(broken, 1, nullptr) == Result::failed);
 }
 
 /// A unit's shadow cast on the card darkens the ground under it as the
@@ -5279,6 +5486,7 @@ int main() {
         card_lights();
         picture_on_card();
         card_models();
+        card_model_groups();
         card_shadows();
         root_prefix_models_readback();
         root_prefix_shadows_readback();

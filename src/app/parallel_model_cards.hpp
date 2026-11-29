@@ -275,8 +275,15 @@ same_shadow_stream(const ModelCards& into, const ModelCards& from) noexcept {
     for (const auto& table : cards.tables)
         if (table.first > cards.slot_states.size())
             return false;
+    std::size_t listed_vertex = 0;
+    for (const auto& listing : cards.listings) {
+        if (listing.instance >= cards.instances.size() || listing.vertex < listed_vertex)
+            return false;
+        listed_vertex = listing.vertex;
+    }
     for (const auto& unit : cards.units) {
-        if (!within(unit.first_index, unit.index_count, cards.indices.size()) ||
+        if ((unit.listed ? unit.marker || unit.first_index != 0
+                         : !within(unit.first_index, unit.index_count, cards.indices.size())) ||
             unit.index_count % 3 != 0 ||
             (unit.marker ? unit.instance >= cards.markers.size()
                          : unit.instance >= cards.instances.size()))
@@ -366,8 +373,12 @@ same_shadow_stream(const ModelCards& into, const ModelCards& from) noexcept {
         !detail::fits(into.units.size(), from.units.size(), size_limit) ||
         !detail::fits(into.tables.size(), from.tables.size(), size_limit) ||
         !detail::fits(into.runs.size(), from.runs.size(), size_limit) ||
+        !detail::fits(into.listings.size(), from.listings.size(), size_limit) ||
         !detail::fits(into.cast_runs.size(), from.cast_runs.size(), size_limit))
         return false;
+    for (const auto& listing : from.listings)
+        if (!detail::fits(vertex_base, listing.vertex, size_limit))
+            return false;
     for (const auto& run : from.runs)
         if (!detail::fits(vertex_base, run.vertex, size_limit))
             return false;
@@ -423,6 +434,7 @@ append_parallel_model_cards(ModelCards& into, const ModelCards& from, std::size_
     into.tables.reserve(into.tables.size() + from.tables.size());
     into.indices.reserve(into.indices.size() + from.indices.size());
     into.runs.reserve(into.runs.size() + from.runs.size());
+    into.listings.reserve(into.listings.size() + from.listings.size());
     into.units.reserve(into.units.size() + from.units.size());
     into.casts.reserve(into.casts.size() + from.casts.size());
     into.cast_indices.reserve(into.cast_indices.size() + from.cast_indices.size());
@@ -474,10 +486,16 @@ append_parallel_model_cards(ModelCards& into, const ModelCards& from, std::size_
         run.first_instance += instances;
         into.runs.push_back(run);
     }
+    for (auto listing : from.listings) {
+        listing.vertex += vertex_base;
+        listing.instance += instances;
+        into.listings.push_back(listing);
+    }
     for (auto unit : from.units) {
         unit.vertex += vertex_base;
         unit.instance += instances;
-        unit.first_index += indices;
+        if (!unit.listed)
+            unit.first_index += indices;
         into.units.push_back(unit);
     }
     uint32_t depth{};
@@ -509,6 +527,7 @@ struct BatchSize {
     std::size_t units{}, casts{}, cast_indices{}, cast_runs{}, vertices{}, depths{};
     std::size_t shadow_words{}, shadow_runs{}, logical_shadows{}, shadow_casts{};
     std::size_t root_prefix_points{}, root_prefix_poses{};
+    std::size_t listings{};
 };
 
 /// Reads the destination sizes before considering any following bands.
@@ -528,6 +547,7 @@ struct BatchSize {
         cards.vertices,
         cards.cast_depths
     };
+    result.listings = cards.listings.size();
     result.shadow_words = cards.shadow_indices.indices.size();
     result.shadow_runs = cards.shadow_indices.runs.size();
     result.logical_shadows = shadow_index_count(cards);
@@ -559,6 +579,7 @@ include_band(BatchSize& size, const ModelCards& from, std::size_t vertex_base) n
         !fits(size.units, from.units.size(), size_limit) ||
         !fits(size.tables, from.tables.size(), size_limit) ||
         !fits(size.runs, from.runs.size(), size_limit) ||
+        !fits(size.listings, from.listings.size(), size_limit) ||
         !fits(size.cast_runs, from.cast_runs.size(), size_limit) ||
         !fits(size.shadow_words, from.shadow_indices.indices.size(), gpu::largest_vertex_count) ||
         !fits(size.shadow_runs, from.shadow_indices.runs.size(), size_limit) ||
@@ -578,6 +599,9 @@ include_band(BatchSize& size, const ModelCards& from, std::size_t vertex_base) n
     for (const auto& unit : from.units)
         if (!fits(vertex_base, unit.vertex, size_limit))
             return false;
+    for (const auto& listing : from.listings)
+        if (!fits(vertex_base, listing.vertex, size_limit))
+            return false;
     for (const auto& run : from.shadow_indices.runs)
         if (!fits(vertex_base, run.vertex, size_limit))
             return false;
@@ -590,6 +614,7 @@ include_band(BatchSize& size, const ModelCards& from, std::size_t vertex_base) n
     size.tables += from.tables.size();
     size.indices += from.indices.size();
     size.runs += from.runs.size();
+    size.listings += from.listings.size();
     size.units += from.units.size();
     size.casts += from.casts.size();
     size.cast_indices += from.cast_indices.size();
@@ -664,10 +689,16 @@ append_prevalidated_band(ModelCards& into, const ModelCards& from, std::size_t v
         run.first_instance += instances;
         into.runs.push_back(run);
     }
+    for (auto listing : from.listings) {
+        listing.vertex += vertex_base;
+        listing.instance += instances;
+        into.listings.push_back(listing);
+    }
     for (auto unit : from.units) {
         unit.vertex += vertex_base;
         unit.instance += instances;
-        unit.first_index += indices;
+        if (!unit.listed)
+            unit.first_index += indices;
         into.units.push_back(unit);
     }
     uint32_t depth{};
@@ -755,6 +786,7 @@ append_prevalidated_band(ModelCards& into, const ModelCards& from, std::size_t v
     into.tables.reserve(size.tables);
     into.indices.reserve(size.indices);
     into.runs.reserve(size.runs);
+    into.listings.reserve(size.listings);
     into.units.reserve(size.units);
     into.casts.reserve(size.casts);
     into.cast_indices.reserve(size.cast_indices);

@@ -111,6 +111,8 @@ uint64_t ground_query_frame_digest(const Live& live) noexcept {
     range(cards.textures);
     range(cards.indices);
     range(cards.runs);
+    range(cards.listed);
+    range(cards.groups);
     range(cards.casts);
     range(cards.cast_indices);
     range(cards.cast_runs);
@@ -2230,12 +2232,21 @@ uint16_t Runtime::live_unit_under(float x, float y) const {
     }
     std::size_t next_held = 0;
     const auto& m = live.projection;
+    std::vector<uint32_t> listed_corners;
     const auto test_held = [&](std::size_t before) {
         for (; next_held < held.size() && cards.units[held[next_held]].vertex <= before;
              ++next_held) {
             const auto& drawn = cards.units[held[next_held]];
-            const auto indices = std::span<const uint32_t>(cards.indices)
-                                     .subspan(drawn.first_index, drawn.index_count);
+            if (drawn.listed)
+                renderer_live_scene::card_unit_corners(
+                    live.scene.card_types, cards, drawn, listed_corners
+                );
+            const auto indices = drawn.listed ? std::span<const uint32_t>(listed_corners)
+                                              : std::span<const uint32_t>(cards.indices)
+                                                    .subspan(drawn.first_index, drawn.index_count);
+            // The card culls the triangles of a listed or root-prefix draw
+            // facing away, and the pick takes the rest only inside their bounds.
+            const bool culled = drawn.listed || drawn.root_prefix;
             for (std::size_t first = 0; first + 2 < indices.size(); first += 3) {
                 std::array<renderer_live_scene::CardCorner, 3> corners{};
                 std::array<std::array<float, 3>, 3> points{};
@@ -2251,8 +2262,8 @@ uint16_t Runtime::live_unit_under(float x, float y) const {
                 }
                 std::array<float, 3> weights{};
                 float depth{};
-                if (drawn.root_prefix) {
-                    // The recipe's surface draws only clockwise triangles.
+                if (culled) {
+                    // The card draws only clockwise triangles.
                     // Picture coordinates run down, so their signed area is positive.
                     const double area = (double(points[1][0]) - points[0][0]) *
                                             (double(points[2][1]) - points[0][1]) -
@@ -2261,13 +2272,12 @@ uint16_t Runtime::live_unit_under(float x, float y) const {
                     if (!(area > 0))
                         continue;
                 }
-                const bool hit = drawn.root_prefix
-                                     ? renderer_live_camera::triangle_hit_inside_bounds(
-                                           points, picture_x, picture_y, weights, depth
-                                       )
-                                     : renderer_live_camera::triangle_hit(
-                                           points, picture_x, picture_y, weights, depth
-                                       );
+                const bool hit = culled ? renderer_live_camera::triangle_hit_inside_bounds(
+                                              points, picture_x, picture_y, weights, depth
+                                          )
+                                        : renderer_live_camera::triangle_hit(
+                                              points, picture_x, picture_y, weights, depth
+                                          );
                 if (!hit || depth <= best_depth)
                     continue;
                 float u{}, v{}, opacity{};

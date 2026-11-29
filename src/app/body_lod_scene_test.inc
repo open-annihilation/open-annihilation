@@ -434,10 +434,16 @@ void animated_body_lod_scene() {
             actual.z == ordinary_points[point].z
         );
     }
-    const auto visible_indices = battle.scene.cards.indices.size();
+    const auto drawn_corners = [&] {
+        std::size_t corners{};
+        for (const auto& unit : battle.scene.cards.units)
+            corners += unit.index_count;
+        return corners;
+    };
+    const auto visible_corners = drawn_corners();
     fixture.instance.pieces()[1].flags &= ~static_cast<uint16_t>(runtime::PieceFlag::visible);
     OA_CHECK(live::build(battle.inputs, battle.scene, battle.error));
-    OA_CHECK(battle.scene.cards.indices.size() < visible_indices);
+    OA_CHECK(drawn_corners() < visible_corners);
     fixture.instance.pieces()[1].flags |= static_cast<uint16_t>(runtime::PieceFlag::visible);
     battle.draws.models[0].shown_vertices.clear();
     fixture.projection(2);
@@ -482,7 +488,13 @@ void crowded_animated_body_lod() {
     OA_CHECK(
         battle.scene.cards.cast_indices.size() <= oa::app::renderer_live_gpu::largest_vertex_count
     );
-    OA_CHECK(counts.full_mesh_vertices + counts.body_lod_vertices == battle.scene.cards.vertices);
+    std::size_t listed{};
+    for (const auto& unit : battle.scene.cards.units)
+        listed += unit.listed ? unit.index_count : 0;
+    OA_CHECK(
+        counts.full_mesh_vertices + counts.body_lod_vertices ==
+        battle.scene.cards.vertices + listed
+    );
 }
 
 /// Masked pieces still consume compact positions; reserve those before drawing.

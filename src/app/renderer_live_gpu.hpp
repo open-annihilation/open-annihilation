@@ -263,6 +263,16 @@ struct ModelRun {
     uint32_t first_instance{}; ///< the instance its indices count from
 };
 
+/// Instances of one type render() draws together, before one of the frame's
+/// vertices: every corner of the type for each instance in a range of
+/// ModelDraws::listed, as the instance's own triangles.
+struct ModelGroup {
+    std::size_t vertex{};    ///< the frame's vertex the group is drawn before
+    uint32_t first_listed{}; ///< its first instance in ModelDraws::listed
+    uint32_t listed_count{}; ///< its instances
+    uint32_t corner_count{}; ///< its type's triangle corners
+};
+
 /// One strategic marker's already rounded world corners and constant colour.
 /// The ordinary triangle fan is corners 0,1,2,0,2,3; no billboard arithmetic
 /// is repeated by the card. UV and the remaining Vertex fields are shared.
@@ -292,6 +302,21 @@ inline constexpr uint32_t model_corner_bits = 16;
 inline constexpr uint32_t model_piece_shift = 16;
 inline constexpr uint32_t model_texture_bits = 14;
 inline constexpr uint32_t model_polygon_corner_shift = 28;
+/// The bit of a corner's second word set where its polygon is coloured with
+/// the image key, which an instance drawing its picture leaves clear.
+inline constexpr uint32_t model_image_key_bit = uint32_t{1} << 30;
+
+/// The bits of an instance's piece word (ModelDraws::piece_frames): the
+/// piece draws its first frame rather than its running one; the instance
+/// draws the piece's polygons; the instance draws its picture, so a polygon
+/// with model_image_key_bit is clear.
+inline constexpr uint32_t model_piece_first_frame = 1;
+inline constexpr uint32_t model_piece_drawn = 2;
+inline constexpr uint32_t model_piece_picture = 4;
+
+/// The places of a texture with no frame in ModelDraws::textures: a polygon
+/// drawing it is drawn nowhere.
+inline constexpr float model_texture_unfound = -1;
 
 /// The most instances one run's indices name: a run's largest index stays
 /// below 2^24, which every graphics interface draws.
@@ -410,8 +435,8 @@ struct ModelDraws {
     /// Posed x, height and z shared by instances; each component and each
     /// translated world component lies within +/-32768.
     std::span<const float> positions{};
-    /// Each instance's pieces: 1 where the piece draws its first frame, 0
-    /// where it draws its running one.
+    /// Each instance's pieces, a word each of model_piece_first_frame,
+    /// model_piece_drawn and model_piece_picture.
     std::span<const uint32_t> piece_frames{};
     /// Each instance's textures, four values each in [0,1]: the atlas place
     /// across and down of a polygon's first corner, then of its third.
@@ -459,6 +484,15 @@ struct ModelDraws {
     /// Every point has its old root placement removed before it is published.
     std::span<const formats::objects3d::FixedVector3> root_prefix_points{};
     std::span<const RootPrefixPose> root_prefix_poses{};
+    /// The instances the groups draw, each its place in instances.
+    std::span<const uint32_t> listed{};
+    /// The groups, in the frame's order: their vertices never go back. A
+    /// group draws each instance's corners of pieces with model_piece_drawn,
+    /// leaving out a polygon whose texture has no frame (a negative first
+    /// place across in textures), a polygon of the image key where the
+    /// instance draws its picture, and every triangle facing away; the card
+    /// culls them, so the frame's vertices count none of them.
+    std::span<const ModelGroup> groups{};
 };
 
 /// Whether render() draws model draws on the card: once a frame has made
