@@ -244,6 +244,15 @@ class Instance {
     [[nodiscard]] bool
     reuse_root_prefix_transforms(const Instance& from, RotationWords root_rotation) noexcept;
 
+    /// Tells whether rebuild_transforms or one of the reuses has filled the
+    /// transforms, so that each piece's built translation and rotation and
+    /// built_root() say what the transformed vertices were worked out from.
+    [[nodiscard]] bool transforms_built() const noexcept { return transforms_built_; }
+
+    /// Returns the root rotation the transformed vertices were worked out
+    /// with; meaningful once transforms_built().
+    [[nodiscard]] RotationWords built_root() const noexcept { return built_root_; }
+
     /// Returns the revision of the instance's last completed geometry write.
     /// @return a monotonically advancing nonzero revision after a completed write
     [[nodiscard]] uint64_t materialization_revision() const noexcept {
