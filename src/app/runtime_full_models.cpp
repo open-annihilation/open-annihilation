@@ -35,20 +35,25 @@
 #include "renderer_aircraft_shadow.hpp"
 #include "body_lod_geometry.hpp"
 
+#include "oa/base/float_precision.hpp"
 #include "oa/base/game_math.hpp"
 
 #include "oa/present/palette_tables.hpp"
 #include "oa/present/polygon.hpp"
 #include "oa/sim/effect_particles.hpp"
+#include "oa/platform/job_pool.hpp"
 #include "oa/sim/model_runtime/instance.hpp"
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <functional>
 #include <limits>
+#include <memory>
+#include <mutex>
 #include <numeric>
 #include <new>
 #include <optional>
@@ -129,6 +134,12 @@ constexpr float pixel_centre = 0.5F;
 /// small.
 constexpr size_t most_strip_frame_vertices = size_t{1} << 19;
 constexpr size_t most_strip_frame_indices = size_t{1} << 21;
+/// The fewest model draws a frame gathers on the drawing threads ahead of
+/// its emission (ModelStage::prepare_draws); a frame of fewer gathers each as
+/// it is emitted.
+constexpr size_t least_prepared_draws = 64;
+/// Model draws a drawing thread takes at a time in prepare_draws.
+constexpr size_t prepared_draws_a_run = 16;
 /// The empty map pixels kept round the plane a nanoframe's outline is
 /// found on, past the rows' last pixels the outline reaches.
 constexpr int32_t outline_plane_margin = 2;
@@ -1489,6 +1500,34 @@ void find_plane_cuts(
         entry.first_cut[place + 1] += entry.first_cut[place];
 }
 
+/// Puts a unit's polygons in the order a kept result gives and returns its
+/// cuts.
+///
+/// @param entry the order and cuts found for the polygons' shape
+/// @param corners the frame's corners
+/// @param[in,out] polygons the unit's polygons, reordered; not empty
+/// @param[in,out] scratch the scratch
+/// @return the cuts of the polygons in their new order, which the next call changes
+PlaneCuts ordered_plane_cuts(
+    const KeptPlaneOrder& entry,
+    std::span<const Corner> corners,
+    std::vector<Polygon>& polygons,
+    PlaneOrderScratch& scratch
+) {
+    const Corner& origin = corners[polygons.front().first_corner];
+    auto& ordered = scratch.ordered;
+    ordered.clear();
+    for (const uint32_t index : entry.order)
+        ordered.push_back(polygons[index]);
+    polygons.swap(ordered);
+    return {
+        entry.first_cut,
+        entry.cuts,
+        entry.cut_points,
+        {static_cast<double>(origin.x), static_cast<double>(origin.y)}
+    };
+}
+
 /// Orders a unit's polygons as its depth plane shows them (find_plane_order),
 /// reusing exact normalized shapes across units and frames.
 ///
@@ -1517,19 +1556,7 @@ PlaneCuts order_as_depth_plane(
         find_plane_cuts(corners, polygons, scratch, next);
         found = &kept.publish(shape);
     }
-    const auto& entry = *found;
-    const Corner& origin = corners[polygons.front().first_corner];
-    auto& ordered = scratch.ordered;
-    ordered.clear();
-    for (const uint32_t index : entry.order)
-        ordered.push_back(polygons[index]);
-    polygons.swap(ordered);
-    return {
-        entry.first_cut,
-        entry.cuts,
-        entry.cut_points,
-        {static_cast<double>(origin.x), static_cast<double>(origin.y)}
-    };
+    return ordered_plane_cuts(*found, corners, polygons, scratch);
 }
 
 /// Tells whether a convex piece lies apart from a convex part of the frame
@@ -1687,6 +1714,165 @@ struct ModelEmissionBuffers {
     }
 };
 
+/// What one model draw's polygons are gathered, ordered and cut in, kept
+/// from draw to draw: the stage's own, and one for each drawing thread that
+/// gathers draws ahead of the frame's emission (ModelStage::prepare_draws).
+struct ModelDrawScratch {
+    /// The draw's polygons, in drawing order, and their corners.
+    std::vector<Corner> corners;
+    std::vector<Polygon> polygons;
+    PlaneOrderScratch plane_order;
+    /// The pieces of the unit's polygons that clearing cut, and their
+    /// corners; with the scratch the cutting works in.
+    std::vector<CutPiece> cut_pieces;
+    std::vector<CutPoint> cut_points;
+    std::vector<std::vector<CutPoint>> cut_left;
+    std::vector<std::vector<CutPoint>> cut_kept;
+    std::vector<CutPoint> cut_rest;
+    std::vector<CutPoint> cut_side;
+    std::vector<std::vector<CutPoint>> cut_clears;
+    /// What each polygon of the picture that clears clears (cut_under_clearing),
+    /// by its place from the picture's first polygon, found the first time a
+    /// polygon under it needs it: its regions, from clear_regions, and their
+    /// points, from clear_points.
+    std::vector<ClearedRegions> cleared_by;
+    std::vector<PlaneCut> clear_regions;
+    std::vector<PlanePoint> clear_points;
+    /// The parts of the frame the unit's polygons leave out under nearer
+    /// polygons (cut_under_nearer), their points in frame pixels at zoom 1.
+    std::vector<PlaneCut> holes;
+    std::vector<PlanePoint> hole_points;
+    std::vector<OutlineRun> outline_runs;
+    /// The primitives a nanoframe's outline is found from: their corners,
+    /// and how many corners each takes and whether it fills the image.
+    std::vector<oa::present::DepthVertex> outline_corners;
+    std::vector<std::pair<uint32_t, bool>> outline_primitives;
+    std::vector<oa::present::DepthVertex> outline_scratch;
+    std::vector<uint8_t> outline_depth;
+    std::vector<uint8_t> outline_marks;
+    std::vector<gw::VertexNormal> normals;
+};
+
+/// What the emission reads of a draw's gathering (Emitter::gather_model):
+/// its polygons, their corners, the pieces clearing cut and the holes, and
+/// a nanoframe's outline.
+struct GatheredPolygons {
+    std::vector<Corner> corners;
+    std::vector<Polygon> polygons;
+    std::vector<CutPiece> cut_pieces;
+    std::vector<CutPoint> cut_points;
+    std::vector<PlaneCut> holes;
+    std::vector<PlanePoint> hole_points;
+    std::vector<OutlineRun> outline_runs;
+
+    /// Exchanges these with a scratch's, buffers and all.
+    ///
+    /// @param[in,out] scratch the scratch
+    void swap_with(ModelDrawScratch& scratch) noexcept {
+        corners.swap(scratch.corners);
+        polygons.swap(scratch.polygons);
+        cut_pieces.swap(scratch.cut_pieces);
+        cut_points.swap(scratch.cut_points);
+        holes.swap(scratch.holes);
+        hole_points.swap(scratch.hole_points);
+        outline_runs.swap(scratch.outline_runs);
+    }
+};
+
+/// An order a drawing thread found in ModelStage::prepare_draws for a shape
+/// the kept orders lacked, which the frame's other draws of that shape take
+/// too, and which the first of them to be emitted keeps.
+struct FoundPlaneOrder {
+    uint64_t digest{};
+    std::vector<int64_t> shape{};
+    KeptPlaneOrder order{};
+    /// Set by the thread that claimed the shape once `order` is whole;
+    /// nothing changes the order after that until it is kept.
+    std::atomic<bool> complete{};
+    bool kept{}; ///< the emission has handed it to the kept orders
+};
+
+/// The orders a frame's drawing threads found, so that a new shape many
+/// draws share is ordered about once a frame, as the emission alone would
+/// order it once, and not once a draw. Its shards by digest keep the
+/// threads from waiting on one another; its orders keep their buffers from
+/// frame to frame.
+class FoundPlaneOrders {
+  public:
+
+    /// Forgets the frame's orders, keeping their buffers. Call it while no
+    /// drawing thread looks.
+    void clear() noexcept {
+        for (Shard& shard : shards_)
+            shard.used = 0;
+    }
+
+    /// Finds the frame's order for a shape, or claims the shape for the
+    /// caller, which then orders it and marks it complete.
+    ///
+    /// @param digest the shape's lookup digest
+    /// @param shape the normalized shape
+    /// @return the shape's order, and whether the caller claimed it
+    [[nodiscard]] std::pair<FoundPlaneOrder*, bool>
+    find_or_claim(uint64_t digest, const std::vector<int64_t>& shape) {
+        Shard& shard = shards_[digest % shard_count];
+        const std::lock_guard hold(shard.lock);
+        for (size_t at = 0; at < shard.used; ++at) {
+            FoundPlaneOrder& found = *shard.orders[at];
+            if (found.digest == digest && found.shape == shape)
+                return {&found, false};
+        }
+        if (shard.used == shard.orders.size())
+            shard.orders.push_back(std::make_unique<FoundPlaneOrder>());
+        FoundPlaneOrder& claimed = *shard.orders[shard.used++];
+        claimed.digest = digest;
+        claimed.shape = shape;
+        claimed.complete.store(false, std::memory_order_relaxed);
+        claimed.kept = false;
+        return {&claimed, true};
+    }
+
+  private:
+
+    static constexpr size_t shard_count = 64;
+
+    struct Shard {
+        std::mutex lock;
+        std::vector<std::unique_ptr<FoundPlaneOrder>> orders;
+        size_t used{}; ///< the frame's orders, the first of `orders`
+    };
+
+    std::array<Shard, shard_count> shards_{};
+};
+
+/// One model draw's polygons gathered, ordered and cut on a drawing thread
+/// ahead of the frame's emission (ModelStage::prepare_draws), which the
+/// draw then emits in the list's order as though it had gathered them
+/// itself (Emitter::take_prepared).
+struct PreparedModelDraw {
+    /// The stage's frame they were gathered for (ModelStage::Impl::frame);
+    /// another frame's are not used.
+    uint64_t frame{};
+    const ModelDraw* draw{};     ///< the draw they were gathered for
+    const Unit* unit{};          ///< the unit the draw was gathered as
+    const gw::ModelMesh* mesh{}; ///< the mesh they were gathered from
+    bool gathered{};             ///< `polygons` are the draw's
+    GatheredPolygons polygons{}; ///< what the draw's gathering left
+    uint64_t units{};            ///< ModelStageCounts::units the gathering added
+    uint64_t carried{};          ///< ModelStageCounts::carried it added
+    uint64_t cleared_regions{};  ///< ModelStageCounts::cleared_regions it added
+    /// The frame's found order the draw took (FoundPlaneOrders), which its
+    /// emission keeps for later draws and frames unless another draw's did.
+    FoundPlaneOrder* found{};
+    /// An order the kept orders lacked, found by the thread for the draw
+    /// alone while another thread was still finding the shape's, which the
+    /// emission keeps likewise.
+    bool order_found{};
+    uint64_t order_digest{};
+    std::vector<int64_t> order_shape{};
+    KeptPlaneOrder order{};
+};
+
 struct ModelStage::Impl {
     Palette palette{};
     float gamma{1.0F};
@@ -1737,41 +1923,22 @@ struct ModelStage::Impl {
     /// the pages (game_shadow_of_model), kept from draw to draw.
     draw::GroundShadow game_shadow;
     oa::formats::gaf::RenderedFrame game_shadow_frame;
-    // Scratch of a frame's emission, kept from frame to frame.
-    std::vector<Corner> corners;
-    std::vector<Polygon> polygons;
-    PlaneOrderScratch plane_order;
     /// Polygon ordering and cuts shared only by complete equal normalized shapes.
     PlaneOrderCache<KeptPlaneOrder> kept_plane_orders;
-    /// The pieces of the unit's polygons that clearing cut, and their
-    /// corners; with the scratch the cutting works in.
-    std::vector<CutPiece> cut_pieces;
-    std::vector<CutPoint> cut_points;
-    std::vector<std::vector<CutPoint>> cut_left;
-    std::vector<std::vector<CutPoint>> cut_kept;
-    std::vector<CutPoint> cut_rest;
-    std::vector<CutPoint> cut_side;
-    std::vector<std::vector<CutPoint>> cut_clears;
-    /// What each polygon of the picture that clears clears (cut_under_clearing),
-    /// by its place from the picture's first polygon, found the first time a
-    /// polygon under it needs it: its regions, from clear_regions, and their
-    /// points, from clear_points.
-    std::vector<ClearedRegions> cleared_by;
-    std::vector<PlaneCut> clear_regions;
-    std::vector<PlanePoint> clear_points;
-    /// The parts of the frame the unit's polygons leave out under nearer
-    /// polygons (cut_under_nearer), their points in frame pixels at zoom 1.
-    std::vector<PlaneCut> holes;
-    std::vector<PlanePoint> hole_points;
-    std::vector<OutlineRun> outline_runs;
-    /// The primitives a nanoframe's outline is found from: their corners,
-    /// and how many corners each takes and whether it fills the image.
-    std::vector<oa::present::DepthVertex> outline_corners;
-    std::vector<std::pair<uint32_t, bool>> outline_primitives;
-    std::vector<oa::present::DepthVertex> outline_scratch;
-    std::vector<uint8_t> outline_depth;
-    std::vector<uint8_t> outline_marks;
-    std::vector<gw::VertexNormal> normals;
+    /// Scratch of a frame's emission, kept from frame to frame.
+    ModelDrawScratch scratch;
+    /// Frames begun (begin_frame), which a prepared draw is gathered for.
+    uint64_t frame{};
+    /// The draws of the list prepare_draws gathered, by their place in the
+    /// list's models, kept with their buffers from frame to frame.
+    std::vector<PreparedModelDraw> prepared;
+    /// The orders prepare_draws's threads found for shapes the kept orders
+    /// lacked.
+    FoundPlaneOrders found_plane_orders;
+    /// Each drawing thread's scratch for prepare_draws.
+    std::vector<ModelDrawScratch> thread_scratch;
+    /// The places in the list's models of the draws prepare_draws gathers.
+    std::vector<uint32_t> prepared_jobs;
     std::vector<FixedVector3> points;
     std::vector<gw::PixelPoint> projected;
     oa::formats::gaf::RenderedFrame rendered;
@@ -1898,14 +2065,20 @@ class Emitter {
         const ModelFrameInputs& inputs,
         const SceneView& view,
         card::Executor& executor,
-        card::CardFrame& frame
+        card::CardFrame& frame,
+        PreparedModelDraw* prepared = nullptr,
+        ModelDrawScratch* scratch = nullptr
     )
-        : impl_(impl), pages_(pages), bright_pages_(bright_pages), counts_(counts), error_(error),
-          in_(inputs), view_(view), executor_(executor), frame_(frame),
-          scale_(pixels_per_map_pixel(view)), whole_scale_(std::floor(scale_) == scale_),
+        : impl_(impl), s_(scratch != nullptr ? *scratch : impl.scratch), prepared_(prepared),
+          pages_(pages), bright_pages_(bright_pages), counts_(counts), error_(error), in_(inputs),
+          view_(view), executor_(executor), frame_(frame), scale_(pixels_per_map_pixel(view)),
+          whole_scale_(std::floor(scale_) == scale_),
           texel_offset_(whole_scale_ ? texel_edge : texel_centre),
           camera_x_(fixed_of_pixels(view.camera_x)), camera_z_(fixed_of_pixels(view.camera_y)) {
-        impl_.emission.clear();
+        // A drawing thread's emitter gathers one draw into its own scratch
+        // and leaves the stage's own state alone.
+        if (prepared_ == nullptr)
+            impl_.emission.clear();
         // A photo tile projects in the whole photo's map pixels, then
         // subtracts the tile's draw origin. A frame leaves both at zero.
         whole_photo_tile_ = view.strip_anchor_x != 0.0F || view.strip_anchor_y != 0.0F ||
@@ -1954,6 +2127,8 @@ class Emitter {
 
     /// Keeps ordinary draw buffers and releases an unusually large draw's storage.
     ~Emitter() {
+        if (prepared_ != nullptr)
+            return;
         impl_.emission.trim();
         impl_.kept_plane_orders.trim_scratch();
     }
@@ -1970,6 +2145,24 @@ class Emitter {
 
     /// Admits current images for this view, then uploads each page once.
     void prepare_body_images();
+
+    /// Finds, on the stage's own emitter, whether a draw of the list can be
+    /// gathered on a drawing thread ahead of the emission, and with which
+    /// mesh: a unit or feature model, drawn, carrying nothing, its mesh made
+    /// now where it is not yet, with the distance bodies off.
+    ///
+    /// @param drawn the draw
+    /// @param[out] prepared where the draw, its unit and mesh are noted;
+    ///     `gathered` is cleared
+    /// @return true when a thread may gather it
+    bool prepare_start(const ModelDraw& drawn, PreparedModelDraw& prepared);
+
+    /// Gathers, on a drawing thread's emitter, the draw prepare_start
+    /// noted, as draw_model would, into the prepared draw's scratch, with
+    /// the counts the gathering adds.
+    ///
+    /// @param drawn the draw
+    void gather_prepared(const ModelDraw& drawn);
 
   private:
 
@@ -2180,6 +2373,21 @@ class Emitter {
 
     // The kinds.
     void draw_model(const ModelDraw& drawn);
+    /// Gathers a model draw's polygons into the scratch, ordered and cut as
+    /// the emission takes them: everything draw_model does but emit them.
+    void
+    gather_model(const ModelDraw& drawn, const draw::ModelRef& model, const gw::ModelMesh& mesh);
+    /// Puts into the scratch what a drawing thread gathered for this draw,
+    /// when it gathered the draw as this frame emits it, with its counts,
+    /// and keeps an order it found.
+    /// @return true when it did
+    bool
+    take_prepared(const ModelDraw& drawn, const draw::ModelRef& model, const gw::ModelMesh& mesh);
+    /// Orders the scratch's polygons as their depth plane shows them and
+    /// returns their cuts: through the kept orders, or, on a drawing
+    /// thread, reading them and finding a missing order itself.
+    /// @return the cuts, which the next call changes
+    PlaneCuts depth_plane_cuts();
     void draw_projectile(const ProjectileDraw& shot);
     void draw_debris(const DebrisDraw& piece);
     void draw_fragment(const FragmentDraw& fragment);
@@ -2269,6 +2477,11 @@ class Emitter {
     }
 
     ModelStage::Impl& impl_;
+    /// The scratch the draw's polygons are gathered in: the stage's own, or
+    /// a drawing thread's.
+    ModelDrawScratch& s_;
+    /// The draw a drawing thread gathers for; null on the stage's own emitter.
+    PreparedModelDraw* prepared_{};
     gw::SpritePages& pages_;
     gw::SpritePages& bright_pages_;
     ModelStageCounts& counts_;
@@ -3201,7 +3414,7 @@ void Emitter::add_piece_polygons(
             model.instance->model().objects[state.object_index],
             prepared,
             state.transformed_vertices,
-            impl_.normals
+            s_.normals
         );
     const uint8_t* shade_table =
         shading == Shading::rows && in_.display != nullptr &&
@@ -3224,7 +3437,7 @@ void Emitter::add_piece_polygons(
                 continue;
         }
         Polygon polygon;
-        polygon.first_corner = static_cast<uint32_t>(impl_.corners.size());
+        polygon.first_corner = static_cast<uint32_t>(s_.corners.size());
         polygon.corner_count = run.corner_count;
         polygon.mesh = &mesh;
         polygon.primitive = p;
@@ -3261,8 +3474,8 @@ void Emitter::add_piece_polygons(
             corner.v = vertex.v;
             depth_sum += placed.depth;
             int32_t row = draw::unlit_shade;
-            if (lit && source < impl_.normals.size()) {
-                const gw::VertexNormal& normal = impl_.normals[source];
+            if (lit && source < s_.normals.size()) {
+                const gw::VertexNormal& normal = s_.normals[source];
                 row =
                     gw::shade_row(normal.x, normal.y, normal.z, in_.light.data(), in_.light_scale);
             }
@@ -3282,18 +3495,17 @@ void Emitter::add_piece_polygons(
                 corner.colour = {level(vertex.red), level(vertex.green), level(vertex.blue), alpha};
                 polygon.clears = polygon.clears && vertex.palette_index == draw::image_key;
             }
-            impl_.corners.push_back(corner);
+            s_.corners.push_back(corner);
         }
         if (!valid) {
-            impl_.corners.resize(polygon.first_corner);
+            s_.corners.resize(polygon.first_corner);
             continue;
         }
         polygon.depth = static_cast<int32_t>(depth_sum / run.corner_count);
         if (model.unit &&
             ((in_.water_shimmer > 0 && submerged_corner) || in_.vertex_heights != nullptr)) {
             water_plane(
-                polygon,
-                std::span(impl_.corners.data() + polygon.first_corner, polygon.corner_count)
+                polygon, std::span(s_.corners.data() + polygon.first_corner, polygon.corner_count)
             );
             // Shaded by the shimmer only where it dips under the water.
             polygon.water_geometry =
@@ -3302,13 +3514,13 @@ void Emitter::add_piece_polygons(
         if (textured) {
             polygon.bright = highest_row >= first_bright_row;
             for (uint32_t k = 0; k < run.corner_count; ++k) {
-                card::Colour& colour = impl_.corners[polygon.first_corner + k].colour;
+                card::Colour& colour = s_.corners[polygon.first_corner + k].colour;
                 const float multiplier =
                     std::min(1.0F, polygon.bright ? colour.red * half_colour : colour.red);
                 colour.red = colour.green = colour.blue = multiplier;
             }
         }
-        impl_.polygons.push_back(polygon);
+        s_.polygons.push_back(polygon);
     }
 }
 
@@ -3346,8 +3558,8 @@ void Emitter::apply_nanoframe(
 ) {
     if (!bands.active)
         return;
-    for (size_t i = first_polygon; i < impl_.polygons.size(); ++i) {
-        Polygon& polygon = impl_.polygons[i];
+    for (size_t i = first_polygon; i < s_.polygons.size(); ++i) {
+        Polygon& polygon = s_.polygons[i];
         // The bands leave the image key's pixels as they are.
         if (polygon.clears)
             continue;
@@ -3360,7 +3572,7 @@ void Emitter::apply_nanoframe(
         }
         polygon.texture = nullptr;
         for (uint32_t k = 0; k < polygon.corner_count; ++k) {
-            card::Colour& colour = impl_.corners[polygon.first_corner + k].colour;
+            card::Colour& colour = s_.corners[polygon.first_corner + k].colour;
             colour = palette_colour(
                 impl_.palette, impl_.gamma, static_cast<uint8_t>(value), colour.alpha
             );
@@ -3371,8 +3583,8 @@ void Emitter::apply_nanoframe(
     // first and the last pixel of each row a primitive spans, where nothing
     // nearer of the image lies. The image's depth plane is found from its
     // primitives on a plane of the model's own.
-    impl_.outline_corners.clear();
-    impl_.outline_primitives.clear();
+    s_.outline_corners.clear();
+    s_.outline_primitives.clear();
     const Model& source = model.instance->model();
     const auto pieces = model.instance->pieces();
     for (size_t n = pieces.size(); n != 0; --n) {
@@ -3394,20 +3606,20 @@ void Emitter::apply_nanoframe(
                 continue;
             for (const uint16_t corner : corners) {
                 const gw::PixelPoint placed = place_vertex(points[corner], placement);
-                impl_.outline_corners.push_back({placed.x, placed.y, placed.depth});
+                s_.outline_corners.push_back({placed.x, placed.y, placed.depth});
             }
             const bool fills = (primitive.flags & draw::primitive_colored) != 0 ||
                                corners.size() == quad_corner_count;
-            impl_.outline_primitives.emplace_back(static_cast<uint32_t>(corners.size()), fills);
+            s_.outline_primitives.emplace_back(static_cast<uint32_t>(corners.size()), fills);
         }
     }
-    if (impl_.outline_corners.empty())
+    if (s_.outline_corners.empty())
         return;
-    int32_t left = impl_.outline_corners.front().x;
+    int32_t left = s_.outline_corners.front().x;
     int32_t right = left;
-    int32_t top = impl_.outline_corners.front().y;
+    int32_t top = s_.outline_corners.front().y;
     int32_t bottom = top;
-    for (const auto& corner : impl_.outline_corners) {
+    for (const auto& corner : s_.outline_corners) {
         left = std::min(left, corner.x);
         right = std::max(right, corner.x);
         top = std::min(top, corner.y);
@@ -3419,49 +3631,49 @@ void Emitter::apply_nanoframe(
         return;
     const int32_t shift_x = outline_plane_margin - left;
     const int32_t shift_y = outline_plane_margin - top;
-    for (auto& corner : impl_.outline_corners) {
+    for (auto& corner : s_.outline_corners) {
         corner.x += shift_x;
         corner.y += shift_y;
     }
     const auto size = static_cast<size_t>(wide * high);
-    impl_.outline_depth.assign(size, 0);
-    impl_.outline_marks.assign(size, 0);
+    s_.outline_depth.assign(size, 0);
+    s_.outline_marks.assign(size, 0);
     Sprite plane{};
     plane.width = static_cast<uint16_t>(wide);
     plane.height = static_cast<uint16_t>(high);
     plane.key = 0;
-    plane.data = impl_.outline_marks.data();
-    plane.aux = impl_.outline_depth.data();
+    plane.data = s_.outline_marks.data();
+    plane.aux = s_.outline_depth.data();
     // The depth plane: every primitive the image fills, its marks left
     // unmarked.
     size_t first = 0;
-    for (const auto& [count, fills] : impl_.outline_primitives) {
+    for (const auto& [count, fills] : s_.outline_primitives) {
         if (fills && count >= 3)
             oa::present::fill_depth_polygon(
-                plane, impl_.outline_corners.data() + first, static_cast<int32_t>(count), 0
+                plane, s_.outline_corners.data() + first, static_cast<int32_t>(count), 0
             );
         first += count;
     }
     // The outline over it, each primitive closed by its first corner again.
     constexpr uint8_t marked = 1;
     first = 0;
-    for (const auto& [count, fills] : impl_.outline_primitives) {
-        impl_.outline_scratch.assign(
-            impl_.outline_corners.begin() + static_cast<std::ptrdiff_t>(first),
-            impl_.outline_corners.begin() + static_cast<std::ptrdiff_t>(first + count)
+    for (const auto& [count, fills] : s_.outline_primitives) {
+        s_.outline_scratch.assign(
+            s_.outline_corners.begin() + static_cast<std::ptrdiff_t>(first),
+            s_.outline_corners.begin() + static_cast<std::ptrdiff_t>(first + count)
         );
-        impl_.outline_scratch.push_back(impl_.outline_scratch.front());
+        s_.outline_scratch.push_back(s_.outline_scratch.front());
         oa::present::outline_depth_polygon(
             plane,
-            impl_.outline_scratch.data(),
-            static_cast<int32_t>(impl_.outline_scratch.size()),
+            s_.outline_scratch.data(),
+            static_cast<int32_t>(s_.outline_scratch.size()),
             marked
         );
         first += count;
     }
     const card::Colour colour = palette_colour(impl_.palette, impl_.gamma, bands.outline, 1.0F);
     for (int32_t y = 0; y < plane.height; ++y) {
-        const uint8_t* row = impl_.outline_marks.data() + static_cast<size_t>(y) * plane.width;
+        const uint8_t* row = s_.outline_marks.data() + static_cast<size_t>(y) * plane.width;
         for (int32_t x = 0; x < plane.width;) {
             if (row[x] != marked) {
                 ++x;
@@ -3470,7 +3682,7 @@ void Emitter::apply_nanoframe(
             const int32_t start = x;
             while (x < plane.width && row[x] == marked)
                 ++x;
-            impl_.outline_runs.push_back({start - shift_x, y - shift_y, x - start, colour});
+            s_.outline_runs.push_back({start - shift_x, y - shift_y, x - start, colour});
         }
     }
 }
@@ -3478,8 +3690,8 @@ void Emitter::apply_nanoframe(
 void Emitter::apply_water_and_digger(
     size_t first_polygon, int32_t lift_threshold, bool own, bool digger
 ) {
-    for (size_t i = first_polygon; i < impl_.polygons.size(); ++i) {
-        Polygon& polygon = impl_.polygons[i];
+    for (size_t i = first_polygon; i < s_.polygons.size(); ++i) {
+        Polygon& polygon = s_.polygons[i];
         if (polygon.corner_count == 0)
             continue;
         const int32_t depth = static_cast<uint8_t>(polygon.depth);
@@ -3507,16 +3719,15 @@ void Emitter::pieces_of(const Polygon& polygon, std::vector<std::vector<CutPoint
         pieces.resize(1);
         pieces[0].clear();
         for (const Corner& corner : std::span<const Corner>(
-                 impl_.corners.data() + polygon.first_corner, polygon.corner_count
+                 s_.corners.data() + polygon.first_corner, polygon.corner_count
              ))
             pieces[0].push_back(cut_point_of(corner));
         return;
     }
     pieces.resize(polygon.piece_count);
     for (uint32_t p = 0; p < polygon.piece_count; ++p) {
-        const CutPiece& piece = impl_.cut_pieces[polygon.first_piece + p];
-        const auto first =
-            impl_.cut_points.begin() + static_cast<std::ptrdiff_t>(piece.first_point);
+        const CutPiece& piece = s_.cut_pieces[polygon.first_piece + p];
+        const auto first = s_.cut_points.begin() + static_cast<std::ptrdiff_t>(piece.first_point);
         pieces[p].assign(first, first + static_cast<std::ptrdiff_t>(piece.point_count));
     }
 }
@@ -3528,14 +3739,14 @@ void Emitter::pieces_of(const Polygon& polygon, std::vector<std::vector<CutPoint
 /// @param pieces the pieces it keeps, none when nothing of it is left
 void Emitter::keep_pieces(Polygon& polygon, std::span<const std::vector<CutPoint>> pieces) {
     polygon.cut = true;
-    polygon.first_piece = static_cast<uint32_t>(impl_.cut_pieces.size());
+    polygon.first_piece = static_cast<uint32_t>(s_.cut_pieces.size());
     polygon.piece_count = static_cast<uint32_t>(pieces.size());
     for (const std::vector<CutPoint>& piece : pieces) {
         CutPiece kept_piece;
-        kept_piece.first_point = static_cast<uint32_t>(impl_.cut_points.size());
+        kept_piece.first_point = static_cast<uint32_t>(s_.cut_points.size());
         kept_piece.point_count = static_cast<uint32_t>(piece.size());
-        impl_.cut_pieces.push_back(kept_piece);
-        impl_.cut_points.insert(impl_.cut_points.end(), piece.begin(), piece.end());
+        s_.cut_pieces.push_back(kept_piece);
+        s_.cut_points.insert(s_.cut_points.end(), piece.begin(), piece.end());
     }
 }
 
@@ -3546,20 +3757,18 @@ void Emitter::keep_pieces(Polygon& polygon, std::span<const std::vector<CutPoint
 ///
 /// @param cuts the polygons' cuts, as order_as_depth_plane gave them
 void Emitter::cut_under_nearer(const PlaneCuts& cuts) {
-    auto& polygons = impl_.polygons;
+    auto& polygons = s_.polygons;
     if (cuts.first_cut.size() != polygons.size() + 1)
         return;
     for (size_t i = 0; i < polygons.size(); ++i) {
         Polygon& polygon = polygons[i];
-        polygon.first_hole = static_cast<uint32_t>(impl_.holes.size());
+        polygon.first_hole = static_cast<uint32_t>(s_.holes.size());
         polygon.hole_count = cuts.first_cut[i + 1] - cuts.first_cut[i];
         for (uint32_t c = cuts.first_cut[i]; c < cuts.first_cut[i + 1]; ++c) {
             const PlaneCut& cut = cuts.cuts[c];
-            impl_.holes.push_back(
-                {static_cast<uint32_t>(impl_.hole_points.size()), cut.point_count}
-            );
+            s_.holes.push_back({static_cast<uint32_t>(s_.hole_points.size()), cut.point_count});
             for (const PlanePoint& point : cuts.points.subspan(cut.first_point, cut.point_count))
-                impl_.hole_points.push_back({point.x + cuts.origin.x, point.y + cuts.origin.y});
+                s_.hole_points.push_back({point.x + cuts.origin.x, point.y + cuts.origin.y});
         }
     }
 }
@@ -3579,11 +3788,11 @@ void Emitter::cut_under_nearer(const PlaneCuts& cuts) {
 /// @param first_polygon the picture's first polygon, in drawing order
 /// @param end_polygon one past its last
 void Emitter::cut_under_clearing(size_t first_polygon, size_t end_polygon) {
-    auto& polygons = impl_.polygons;
+    auto& polygons = s_.polygons;
     end_polygon = std::min(end_polygon, polygons.size());
     const auto corners_of = [this](const Polygon& polygon) {
         return std::span<const Corner>(
-            impl_.corners.data() + polygon.first_corner, polygon.corner_count
+            s_.corners.data() + polygon.first_corner, polygon.corner_count
         );
     };
     const auto clearing = [&](const Polygon& polygon) {
@@ -3595,45 +3804,45 @@ void Emitter::cut_under_clearing(size_t first_polygon, size_t end_polygon) {
             clearing
         ))
         return;
-    auto& left = impl_.cut_left;
+    auto& left = s_.cut_left;
     // What a polygon that clears clears: where it shows, its corners but its
     // holes. A polygon that clears is never cut, so that is the same for
     // every polygon under it, and is found once, the first time one needs it.
-    auto& cleared_by = impl_.cleared_by;
+    auto& cleared_by = s_.cleared_by;
     cleared_by.assign(end_polygon - first_polygon, ClearedRegions{});
-    impl_.clear_regions.clear();
-    impl_.clear_points.clear();
+    s_.clear_regions.clear();
+    s_.clear_points.clear();
     const auto regions_of = [&](size_t index) {
         ClearedRegions& cleared = cleared_by[index - first_polygon];
         if (!cleared.found) {
             const Polygon& over = polygons[index];
-            std::vector<std::vector<CutPoint>>& clears = impl_.cut_clears;
+            std::vector<std::vector<CutPoint>>& clears = s_.cut_clears;
             pieces_of(over, clears);
             for (uint32_t h = over.first_hole; h < over.first_hole + over.hole_count; ++h) {
-                const PlaneCut& hole = impl_.holes[h];
+                const PlaneCut& hole = s_.holes[h];
                 cut_away(
                     clears,
-                    std::span<const PlanePoint>(impl_.hole_points)
+                    std::span<const PlanePoint>(s_.hole_points)
                         .subspan(hole.first_point, hole.point_count),
-                    impl_.cut_kept,
-                    impl_.cut_rest,
-                    impl_.cut_side
+                    s_.cut_kept,
+                    s_.cut_rest,
+                    s_.cut_side
                 );
             }
             cleared.found = true;
-            cleared.first_region = static_cast<uint32_t>(impl_.clear_regions.size());
+            cleared.first_region = static_cast<uint32_t>(s_.clear_regions.size());
             cleared.region_count = static_cast<uint32_t>(clears.size());
             counts_.cleared_regions += clears.size();
             for (const std::vector<CutPoint>& clear : clears) {
-                impl_.clear_regions.push_back(
-                    {static_cast<uint32_t>(impl_.clear_points.size()),
+                s_.clear_regions.push_back(
+                    {static_cast<uint32_t>(s_.clear_points.size()),
                      static_cast<uint32_t>(clear.size())}
                 );
                 for (const CutPoint& point : clear)
-                    impl_.clear_points.push_back({point.x, point.y});
+                    s_.clear_points.push_back({point.x, point.y});
             }
         }
-        return std::span<const PlaneCut>(impl_.clear_regions)
+        return std::span<const PlaneCut>(s_.clear_regions)
             .subspan(cleared.first_region, cleared.region_count);
     };
     for (size_t i = first_polygon; i < end_polygon; ++i) {
@@ -3650,7 +3859,7 @@ void Emitter::cut_under_clearing(size_t first_polygon, size_t end_polygon) {
                 continue;
             const std::span<const Corner> over_corners = corners_of(over);
             PlanePoint centre;
-            if (!shared_centre(over_corners, corners, corners[0], impl_.plane_order, centre))
+            if (!shared_centre(over_corners, corners, corners[0], s_.plane_order, centre))
                 continue;
             if (!cut) {
                 pieces_of(polygon, left);
@@ -3659,11 +3868,11 @@ void Emitter::cut_under_clearing(size_t first_polygon, size_t end_polygon) {
             for (const PlaneCut& region : regions_of(j))
                 cut_away(
                     left,
-                    std::span<const PlanePoint>(impl_.clear_points)
+                    std::span<const PlanePoint>(s_.clear_points)
                         .subspan(region.first_point, region.point_count),
-                    impl_.cut_kept,
-                    impl_.cut_rest,
-                    impl_.cut_side
+                    s_.cut_kept,
+                    s_.cut_rest,
+                    s_.cut_side
                 );
         }
         if (cut)
@@ -3703,7 +3912,7 @@ void Emitter::add_flat_object(
                 continue;
         }
         Polygon polygon;
-        polygon.first_corner = static_cast<uint32_t>(impl_.corners.size());
+        polygon.first_corner = static_cast<uint32_t>(s_.corners.size());
         polygon.corner_count = static_cast<uint16_t>(indices.size());
         polygon.texture = texture;
         polygon.flat_page = true;
@@ -3729,18 +3938,17 @@ void Emitter::add_flat_object(
             } else {
                 corner.colour = palette_colour(impl_.palette, impl_.gamma, primitive.color, 1.0F);
             }
-            impl_.corners.push_back(corner);
+            s_.corners.push_back(corner);
         }
         if (!valid) {
-            impl_.corners.resize(polygon.first_corner);
+            s_.corners.resize(polygon.first_corner);
             continue;
         }
         if (submerged)
             water_plane(
-                polygon,
-                std::span(impl_.corners.data() + polygon.first_corner, polygon.corner_count)
+                polygon, std::span(s_.corners.data() + polygon.first_corner, polygon.corner_count)
             );
-        impl_.polygons.push_back(polygon);
+        s_.polygons.push_back(polygon);
     }
 }
 
@@ -4111,10 +4319,10 @@ void Emitter::leave_out_holes(const Canvas& surface, const Polygon& polygon) {
     edges.clear();
     boxes.clear();
     for (uint32_t h = polygon.first_hole; h < polygon.first_hole + polygon.hole_count; ++h) {
-        const PlaneCut& hole = impl_.holes[h];
+        const PlaneCut& hole = s_.holes[h];
         HoleBox box{static_cast<uint32_t>(edges.size()), 0};
         const auto placed = [&](uint32_t k) {
-            const PlanePoint& point = impl_.hole_points[hole.first_point + k % hole.point_count];
+            const PlanePoint& point = s_.hole_points[hole.first_point + k % hole.point_count];
             // A frame places the hole from the tile. A photo tile places it
             // where the whole photo places it: the map shift is added in
             // double before the scale, and the draw origin is not added
@@ -4419,7 +4627,7 @@ void Emitter::emit_polygon(const Canvas& surface, const Polygon& polygon) {
     if (polygon.corner_count < 3)
         return;
     const std::span<const Corner> corners(
-        impl_.corners.data() + polygon.first_corner, polygon.corner_count
+        s_.corners.data() + polygon.first_corner, polygon.corner_count
     );
     if (winding(corners) <= 0) {
         ++counts_.culled;
@@ -4502,13 +4710,13 @@ void Emitter::emit_cut_polygon(
     vertices_.clear();
     indices_.clear();
     const uint32_t end_piece = std::min(
-        polygon.first_piece + polygon.piece_count, static_cast<uint32_t>(impl_.cut_pieces.size())
+        polygon.first_piece + polygon.piece_count, static_cast<uint32_t>(s_.cut_pieces.size())
     );
     for (uint32_t p = polygon.first_piece; p < end_piece; ++p) {
-        const CutPiece& piece = impl_.cut_pieces[p];
+        const CutPiece& piece = s_.cut_pieces[p];
         const auto first = static_cast<card::Index>(vertices_.size());
         for (uint32_t k = 0; k < piece.point_count; ++k) {
-            const CutPoint& point = impl_.cut_points[piece.first_point + k];
+            const CutPoint& point = s_.cut_points[piece.first_point + k];
             vertices_.push_back(body_vertex(
                 surface, polygon, placed, point.x, point.y, point.u, point.v, point.colour
             ));
@@ -4614,26 +4822,26 @@ void Emitter::emit_polygons(const Canvas& surface) {
     if (in_.share_solid_materials && !frame_.batches.empty())
         prefer_body_page(frame_.batches.back().page);
     if (in_.share_solid_materials && !body_page_)
-        for (const auto& polygon : impl_.polygons)
+        for (const auto& polygon : s_.polygons)
             if (polygon.texture) {
                 PlacedFrame placed;
                 if (place_texture(*polygon.texture, polygon.flat_page, polygon.bright, placed))
                     prefer_body_page(placed.page);
                 break;
             }
-    for (const Polygon& polygon : impl_.polygons)
+    for (const Polygon& polygon : s_.polygons)
         emit_polygon(surface, polygon);
 }
 
 void Emitter::emit_outline(const Canvas& surface) {
-    if (impl_.outline_runs.empty())
+    if (s_.outline_runs.empty())
         return;
     // Zoomed out, a run of map pixels spans less than a screen pixel and
     // could fall between pixel centres, leaving a nanoframe barely begun
     // with nothing on screen: each run is then drawn at least a screen
     // pixel across and down.
     const float least = scale_ < 1.0F ? 1.0F : 0.0F;
-    for (const OutlineRun& run : impl_.outline_runs) {
+    for (const OutlineRun& run : s_.outline_runs) {
         float x0 = 0.0F;
         float y0 = 0.0F;
         float x1 = 0.0F;
@@ -4665,7 +4873,7 @@ void Emitter::emit_outline(const Canvas& surface) {
         constexpr std::array<card::Index, 6> quad{0, 1, 2, 0, 2, 3};
         append(surface, {}, card::Blend::alpha, vertices_, quad);
     }
-    impl_.outline_runs.clear();
+    s_.outline_runs.clear();
 }
 
 void Emitter::emit_silhouettes(
@@ -4673,12 +4881,12 @@ void Emitter::emit_silhouettes(
 ) {
     if (!ensure_solid_page())
         return;
-    for (const Polygon& polygon : impl_.polygons) {
+    for (const Polygon& polygon : s_.polygons) {
         // The image's pixels of the key cast no shadow.
         if (polygon.corner_count < 3 || polygon.clears)
             continue;
         const std::span<const Corner> corners(
-            impl_.corners.data() + polygon.first_corner, polygon.corner_count
+            s_.corners.data() + polygon.first_corner, polygon.corner_count
         );
         if (winding(corners) <= 0)
             continue;
@@ -4830,15 +5038,26 @@ void Emitter::draw_model(const ModelDraw& drawn) {
         false,
         !drawn.on_map && drawn.stand_in < 0
     };
+    if (!take_prepared(drawn, model, *mesh))
+        gather_model(drawn, model, *mesh);
+    emit_polygons(canvas);
+    emit_outline(canvas);
+}
+
+void Emitter::gather_model(
+    const ModelDraw& drawn, const draw::ModelRef& model, const gw::ModelMesh& mesh_ref
+) {
+    const draw::SupersampledUnitPlan& plan = drawn.plan;
+    const gw::ModelMesh* mesh = &mesh_ref;
     const Unit& unit = *model.unit;
     const Game& game = in_.world->game;
-    impl_.corners.clear();
-    impl_.polygons.clear();
-    impl_.cut_pieces.clear();
-    impl_.cut_points.clear();
-    impl_.holes.clear();
-    impl_.hole_points.clear();
-    impl_.outline_runs.clear();
+    s_.corners.clear();
+    s_.polygons.clear();
+    s_.cut_pieces.clear();
+    s_.cut_points.clear();
+    s_.holes.clear();
+    s_.hole_points.clear();
+    s_.outline_runs.clear();
     const int32_t dx = wrap_sub(unit.position.x, camera_x_);
     const int32_t dz = wrap_sub(unit.position.z, camera_z_);
     const int32_t image_x = hi(dx);
@@ -4883,7 +5102,6 @@ void Emitter::draw_model(const ModelDraw& drawn) {
             1.0F,
             true
         );
-        emit_polygons(canvas);
         return;
     }
     if (!depth_image) {
@@ -4892,7 +5110,7 @@ void Emitter::draw_model(const ModelDraw& drawn) {
         add_unit_pieces(
             model, *mesh, image_placement, true, false, true, team, image_shading, body_alpha, false
         );
-        cut_under_clearing(0, impl_.polygons.size());
+        cut_under_clearing(0, s_.polygons.size());
         add_unit_pieces(
             model,
             *mesh,
@@ -4926,7 +5144,6 @@ void Emitter::draw_model(const ModelDraw& drawn) {
                 true
             );
         }
-        emit_polygons(canvas);
         return;
     }
     // A depth image: the image's pieces, the moving pieces drawn again over
@@ -4996,7 +5213,7 @@ void Emitter::draw_model(const ModelDraw& drawn) {
             is_building(child) && (in_.graphics_flags & draw::graphics_shading) != 0
                 ? Shading::rows
                 : Shading::none;
-        const size_t first_polygon = impl_.polygons.size();
+        const size_t first_polygon = s_.polygons.size();
         add_unit_pieces(
             carried.model,
             *carried_mesh,
@@ -5019,16 +5236,122 @@ void Emitter::draw_model(const ModelDraw& drawn) {
     apply_water_and_digger(
         0, lift > 0 ? int32_t{static_cast<uint8_t>(lift + base)} : -1, own, is_digger(model)
     );
-    cut_under_nearer(order_as_depth_plane(
-        impl_.corners,
-        impl_.polygons,
-        impl_.plane_order,
-        impl_.kept_plane_orders,
-        impl_.body_lod_enabled
-    ));
-    cut_under_clearing(0, impl_.polygons.size());
-    emit_polygons(canvas);
-    emit_outline(canvas);
+    cut_under_nearer(depth_plane_cuts());
+    cut_under_clearing(0, s_.polygons.size());
+}
+
+PlaneCuts Emitter::depth_plane_cuts() {
+    if (prepared_ == nullptr)
+        return order_as_depth_plane(
+            s_.corners, s_.polygons, s_.plane_order, impl_.kept_plane_orders, impl_.body_lod_enabled
+        );
+    if (s_.polygons.empty())
+        return {};
+    // On a drawing thread the kept orders are only read; a shape they lack
+    // is ordered here, as order_as_depth_plane orders it, and kept as the
+    // draw is emitted. The first thread to meet the shape orders it for the
+    // frame's other draws of it; a draw that meets it while that thread is
+    // still at it orders it alone, which is no slower than waiting.
+    auto& shape = prepared_->order_shape;
+    const uint64_t digest = polygon_shape(s_.corners, s_.polygons, shape, impl_.body_lod_enabled);
+    if (const KeptPlaneOrder* kept = impl_.kept_plane_orders.peek(digest, shape))
+        return ordered_plane_cuts(*kept, s_.corners, s_.polygons, s_.plane_order);
+    const auto [found, claimed] = impl_.found_plane_orders.find_or_claim(digest, shape);
+    if (claimed) {
+        find_plane_order(s_.corners, s_.polygons, s_.plane_order, found->order.order);
+        find_plane_cuts(s_.corners, s_.polygons, s_.plane_order, found->order);
+        found->complete.store(true, std::memory_order_release);
+    }
+    if (found->complete.load(std::memory_order_acquire)) {
+        prepared_->found = found;
+        return ordered_plane_cuts(found->order, s_.corners, s_.polygons, s_.plane_order);
+    }
+    find_plane_order(s_.corners, s_.polygons, s_.plane_order, prepared_->order.order);
+    find_plane_cuts(s_.corners, s_.polygons, s_.plane_order, prepared_->order);
+    prepared_->order_found = true;
+    prepared_->order_digest = digest;
+    return ordered_plane_cuts(prepared_->order, s_.corners, s_.polygons, s_.plane_order);
+}
+
+bool Emitter::prepare_start(const ModelDraw& drawn, PreparedModelDraw& prepared) {
+    prepared.gathered = false;
+    prepared.found = nullptr;
+    prepared.order_found = false;
+    prepared.draw = nullptr;
+    // The distance bodies choose a mesh by the frame's own state, and a
+    // ship's reflections need its vertices' heights, which the list's
+    // order hands to each draw: those draws gather as they are emitted.
+    if (impl_.body_lod_enabled || in_.vertex_heights != nullptr || in_.world == nullptr ||
+        in_.draws == nullptr || (drawn.on_map && !map_shown()))
+        return false;
+    draw::ModelRef model = drawn.model;
+    if (drawn.stand_in >= 0 && static_cast<size_t>(drawn.stand_in) < in_.draws->stand_ins.size())
+        model.unit = &in_.draws->stand_ins[static_cast<size_t>(drawn.stand_in)];
+    if (model.instance == nullptr || model.prepared == nullptr || model.state == nullptr ||
+        model.unit == nullptr || !drawn.plan.linked.drawn || !drawn.plan.model.carried.empty() ||
+        (def_flags(model) & OA_UNIT_DEF_FLAG_FLOATER) != 0)
+        return false;
+    // The mesh is made here, before the threads read the stage's meshes.
+    const gw::ModelMesh* mesh = mesh_of(model);
+    if (mesh == nullptr)
+        return false;
+    prepared.frame = impl_.frame;
+    prepared.draw = &drawn;
+    prepared.unit = model.unit;
+    prepared.mesh = mesh;
+    return true;
+}
+
+void Emitter::gather_prepared(const ModelDraw& drawn) {
+    PreparedModelDraw& prepared = *prepared_;
+    draw::ModelRef model = drawn.model;
+    model.unit = prepared.unit;
+    const ModelStageCounts before = counts_;
+    gather_model(drawn, model, *prepared.mesh);
+    prepared.polygons.swap_with(s_);
+    prepared.units = counts_.units - before.units;
+    prepared.carried = counts_.carried - before.carried;
+    prepared.cleared_regions = counts_.cleared_regions - before.cleared_regions;
+    prepared.gathered = true;
+}
+
+bool Emitter::take_prepared(
+    const ModelDraw& drawn, const draw::ModelRef& model, const gw::ModelMesh& mesh
+) {
+    if (prepared_ != nullptr || in_.draws == nullptr || in_.vertex_heights != nullptr ||
+        impl_.body_lod_enabled)
+        return false;
+    const auto& models = in_.draws->models;
+    const std::less<const ModelDraw*> before;
+    if (models.empty() || before(&drawn, models.data()) ||
+        !before(&drawn, models.data() + models.size()))
+        return false;
+    const auto index = static_cast<size_t>(&drawn - models.data());
+    if (index >= impl_.prepared.size())
+        return false;
+    PreparedModelDraw& prepared = impl_.prepared[index];
+    if (!prepared.gathered || prepared.frame != impl_.frame || prepared.draw != &drawn ||
+        prepared.unit != model.unit || prepared.mesh != &mesh)
+        return false;
+    prepared.gathered = false;
+    // What the emission reads of the gathering, as gather_model leaves it.
+    prepared.polygons.swap_with(s_);
+    counts_.units += prepared.units;
+    counts_.carried += prepared.carried;
+    counts_.cleared_regions += prepared.cleared_regions;
+    if (prepared.found != nullptr) {
+        FoundPlaneOrder& found = *prepared.found;
+        if (!found.kept) {
+            impl_.kept_plane_orders.adopt(found.digest, found.shape, found.order);
+            found.kept = true;
+        }
+        prepared.found = nullptr;
+    }
+    if (prepared.order_found) {
+        impl_.kept_plane_orders.adopt(prepared.order_digest, prepared.order_shape, prepared.order);
+        prepared.order_found = false;
+    }
+    return true;
 }
 
 namespace {
@@ -5059,8 +5382,8 @@ void Emitter::draw_projectile(const ProjectileDraw& shot) {
     if (shot.object == nullptr || shot.prepared == nullptr)
         return;
     ++counts_.projectiles;
-    impl_.corners.clear();
-    impl_.polygons.clear();
+    s_.corners.clear();
+    s_.polygons.clear();
     const auto place_object = [&](const Object& object,
                                   const draw::PreparedObject& prepared,
                                   oa::sim::model_runtime::RotationWords rotation) {
@@ -5106,8 +5429,8 @@ void Emitter::draw_debris(const DebrisDraw& piece) {
     if (x < 0 || x > visible_w - 1 || y < 0 || y > visible_h - 1)
         return;
     ++counts_.debris;
-    impl_.corners.clear();
-    impl_.polygons.clear();
+    s_.corners.clear();
+    s_.polygons.clear();
     impl_.projected.clear();
     const Object& object = *piece.object;
     for (const FixedVector3& v : object.vertices) {
@@ -5157,8 +5480,8 @@ void Emitter::draw_fragment(const FragmentDraw& fragment) {
     faces.primitives.assign(fx::fragment_face_count, look);
     for (uint32_t i = 0; i < fx::fragment_face_count; ++i)
         faces.primitives[i].source_index = i;
-    impl_.corners.clear();
-    impl_.polygons.clear();
+    s_.corners.clear();
+    s_.polygons.clear();
     impl_.projected.clear();
     for (uint32_t i = 0; i < fx::fragment_point_count; ++i) {
         const FixedVector3 p = oa::sim::model_runtime::rotate_vector(
@@ -5343,8 +5666,8 @@ void Emitter::shadow_of_model(
         return;
     const int32_t base = vertex_depth_base(model);
     const uint8_t team = in_.team_colors[unit.owner_index % team_colour_players];
-    impl_.corners.clear();
-    impl_.polygons.clear();
+    s_.corners.clear();
+    s_.polygons.clear();
     // The image's silhouette: the pieces the image holds, placed as the
     // image is placed, at the shadow's place.
     const auto image_silhouette = [&](int32_t clear_at_or_below) {
@@ -5362,7 +5685,7 @@ void Emitter::shadow_of_model(
             false
         );
         if (clear_at_or_below >= 0)
-            for (Polygon& polygon : impl_.polygons)
+            for (Polygon& polygon : s_.polygons)
                 if (static_cast<uint8_t>(polygon.depth) <= clear_at_or_below)
                     polygon.corner_count = 0;
     };
@@ -5386,7 +5709,7 @@ void Emitter::shadow_of_model(
                 if (run.corner_count < 3)
                     continue;
                 Polygon polygon;
-                polygon.first_corner = static_cast<uint32_t>(impl_.corners.size());
+                polygon.first_corner = static_cast<uint32_t>(s_.corners.size());
                 polygon.corner_count = run.corner_count;
                 bool valid = true;
                 for (uint32_t k = 0; k < run.corner_count; ++k) {
@@ -5401,13 +5724,13 @@ void Emitter::shadow_of_model(
                     Corner corner;
                     corner.x = hi(v.x) + lean + shadow_x;
                     corner.y = hi(wrap_sub(0, v.z)) - lean + shadow_y;
-                    impl_.corners.push_back(corner);
+                    s_.corners.push_back(corner);
                 }
                 if (!valid) {
-                    impl_.corners.resize(polygon.first_corner);
+                    s_.corners.resize(polygon.first_corner);
                     continue;
                 }
-                impl_.polygons.push_back(polygon);
+                s_.polygons.push_back(polygon);
             }
         }
     };
@@ -5431,8 +5754,8 @@ void Emitter::shadow_of_model(
     // there unshaded. The image's polygons at the shadow's place, moved
     // back by the shadow's offset, clear the target again.
     if (cut) {
-        impl_.corners.clear();
-        impl_.polygons.clear();
+        s_.corners.clear();
+        s_.polygons.clear();
         add_unit_pieces(
             model,
             *mesh,
@@ -5812,6 +6135,7 @@ void ModelStage::close(card::Executor& executor) noexcept {
 }
 
 void ModelStage::begin_frame() noexcept {
+    ++impl_->frame;
     pages_.begin_frame();
     bright_pages_.begin_frame();
     impl_->body_images.begin_frame();
@@ -5850,6 +6174,88 @@ void ModelStage::prepare_body_images(
     card::CardFrame unused;
     Emitter emitter(*impl_, pages_, bright_pages_, counts_, error_, inputs, view, executor, unused);
     emitter.prepare_body_images();
+}
+
+void ModelStage::prepare_draws(
+    const ModelFrameInputs& inputs,
+    const SceneView& view,
+    card::Executor& executor,
+    oa::platform::job_pool::Pool* pool
+) {
+    namespace job_pool = oa::platform::job_pool;
+    auto& impl = *impl_;
+    if (pool == nullptr || pool->threads() < 2 || inputs.draws == nullptr)
+        return;
+    const WorldDrawList& list = *inputs.draws;
+    auto& jobs = impl.prepared_jobs;
+    jobs.clear();
+    {
+        // Which draws the threads gather, their meshes made first, here.
+        card::CardFrame unused;
+        Emitter stage(impl, pages_, bright_pages_, counts_, error_, inputs, view, executor, unused);
+        if (impl.prepared.size() < list.models.size())
+            impl.prepared.resize(list.models.size());
+        for (const WorldDraw& entry : list.draws) {
+            if (entry.kind != WorldDrawKind::model || entry.index >= list.models.size())
+                continue;
+            PreparedModelDraw& prepared = impl.prepared[entry.index];
+            // A draw the list names twice is gathered once.
+            if (prepared.frame == impl.frame && prepared.draw == &list.models[entry.index])
+                continue;
+            if (stage.prepare_start(list.models[entry.index], prepared))
+                jobs.push_back(entry.index);
+        }
+    }
+    if (jobs.size() < least_prepared_draws)
+        return;
+    const uint32_t threads = std::min(pool->threads(), job_pool::max_threads);
+    if (impl.thread_scratch.size() < threads)
+        impl.thread_scratch.resize(threads);
+    impl.found_plane_orders.clear();
+    // Each thread rounds as this one does, takes the draws a run at a
+    // time, and counts and errs into its own records, which nothing reads:
+    // a gathered draw carries its counts to its emission.
+    const auto control = oa::base::float_precision::save_float_control();
+    std::atomic<size_t> next{0};
+    job_pool::run_bands(pool, threads, [&](uint32_t band) noexcept {
+        const oa::base::float_precision::FloatControl kept =
+            oa::base::float_precision::save_float_control();
+        oa::base::float_precision::restore_float_control(control);
+        ModelStageCounts counts;
+        std::string error;
+        card::CardFrame unused;
+        for (size_t first = next.fetch_add(prepared_draws_a_run, std::memory_order_relaxed);
+             first < jobs.size();
+             first = next.fetch_add(prepared_draws_a_run, std::memory_order_relaxed)) {
+            const size_t end = std::min(jobs.size(), first + prepared_draws_a_run);
+            for (size_t at = first; at < end; ++at) {
+                PreparedModelDraw& prepared = impl.prepared[jobs[at]];
+                try {
+                    Emitter thread(
+                        impl,
+                        pages_,
+                        bright_pages_,
+                        counts,
+                        error,
+                        inputs,
+                        view,
+                        executor,
+                        unused,
+                        &prepared,
+                        &impl.thread_scratch[band]
+                    );
+                    thread.gather_prepared(list.models[jobs[at]]);
+                } catch (...) {
+                    // The draw gathers again as it is emitted, and fails there
+                    // as it would have.
+                    prepared.gathered = false;
+                    prepared.found = nullptr;
+                    prepared.order_found = false;
+                }
+            }
+        }
+        oa::base::float_precision::restore_float_control(kept);
+    });
 }
 
 void ModelStage::emit_shadows(

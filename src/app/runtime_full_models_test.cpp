@@ -36,6 +36,7 @@
 #include "renderer_water_shading.hpp"
 
 #include "oa/formats/objects3d.hpp"
+#include "oa/platform/job_pool.hpp"
 #include "oa/formats/tdf.hpp"
 #include "oa/present/model/model_library.hpp"
 #include "oa/present/model/rgb_bridge.hpp"
@@ -1236,7 +1237,8 @@ struct Card {
         bool with_shadow_sprite = true,
         size_t initial_vertices = 0,
         size_t initial_indices = 0,
-        bool prepare_images = false
+        bool prepare_images = false,
+        oa::platform::job_pool::Pool* pool = nullptr
     ) {
         full::SceneView view;
         view.zoom = zoom;
@@ -1251,6 +1253,8 @@ struct Card {
         const auto inputs = scene.inputs(with_shadow_sprite);
         if (prepare_images)
             stage.prepare_body_images(inputs, view, executor);
+        if (pool != nullptr)
+            stage.prepare_draws(inputs, view, executor, pool);
         stage.emit_shadows(inputs, view, executor, frame);
         for (const auto& entry : scene.list.draws)
             stage.emit_draw(inputs, view, entry, executor, frame);
@@ -2477,6 +2481,80 @@ void test_shared_depth_plane_geometry() {
         if (context == 1)
             OA_CHECK(warm.rgba == previous);
         previous = warm.rgba;
+    }
+}
+
+/// Tells whether two frames hold the same vertices, bit for bit, the same
+/// indices and the same batches.
+bool same_frames(const card::CardFrame& a, const card::CardFrame& b) {
+    if (a.vertices.size() != b.vertices.size() || a.indices != b.indices ||
+        a.batches.size() != b.batches.size())
+        return false;
+    if (!a.vertices.empty() &&
+        std::memcmp(
+            a.vertices.data(), b.vertices.data(), a.vertices.size() * sizeof(card::Vertex)
+        ) != 0)
+        return false;
+    for (size_t at = 0; at < a.batches.size(); ++at) {
+        const card::Batch& x = a.batches[at];
+        const card::Batch& y = b.batches[at];
+        if (x.operation != y.operation || x.target != y.target || x.page != y.page ||
+            x.level != y.level || x.blend != y.blend || x.sampling != y.sampling ||
+            x.scissored != y.scissored || x.scissor.x != y.scissor.x ||
+            x.scissor.y != y.scissor.y || x.scissor.width != y.scissor.width ||
+            x.scissor.height != y.scissor.height || x.first_index != y.first_index ||
+            x.index_count != y.index_count || x.source != y.source)
+            return false;
+    }
+    return true;
+}
+
+// A list of model draws gathered on drawing threads ahead of the emission
+// (ModelStage::prepare_draws) emits the frame the list emits without them,
+// bit for bit: units with a depth plane, whose polygons are ordered and cut,
+// repeated shapes, nanoframes, polygons that clear and plain squares, each
+// planned several times over, once with the threads and once without, and
+// again in a later frame with the orders the first kept; and a list too
+// short to gather emits as before.
+void test_prepared_draws() {
+    Scene scene;
+    constexpr uint16_t unit_count = 15;
+    for (uint16_t slot = 1; slot <= unit_count; ++slot) {
+        const auto model = slot % 4 == 0   ? square_model()
+                           : slot % 4 == 1 ? resting_model()
+                           : slot % 4 == 2 ? cleared_model()
+                                           : stacked_model();
+        SceneUnit& added = scene.add_unit(
+            model, slot, unit_x - 48 + (slot % 5) * 24, unit_z - 36 + (slot / 5) * 24
+        );
+        if (slot % 2 == 1)
+            added.unit->flags2 |= OA_UNIT_FLAG2_Z_BUFFER;
+        if (slot % 7 == 0) {
+            added.unit->flags |= OA_UNIT_FLAG_BUILDING;
+            added.unit->build_remaining = 0.5F;
+        }
+        if (slot % 3 == 0)
+            added.unit->heading = static_cast<uint16_t>(turned_heading.xz);
+    }
+    scene.tick = 7;
+    oa::platform::job_pool::Pool pool(4);
+    Card serial(scene);
+    Card threaded(scene);
+    ProcessorPicture processor;
+    for (const int repeats : {6, 6, 1}) {
+        scene.begin_frame(processor, 0);
+        for (int repeat = 0; repeat < repeats; ++repeat)
+            for (SceneUnit& added : scene.units)
+                scene.plan_unit(added);
+        const CardPicture by_serial = serial.raster(scene);
+        const CardPicture by_threads = threaded.raster(scene, 1.0F, true, 0, 0, false, &pool);
+        OA_CHECK(same_frames(serial.frame, threaded.frame));
+        OA_CHECK(by_serial.rgba == by_threads.rgba);
+        OA_CHECK(serial.stage.counts().units == threaded.stage.counts().units);
+        OA_CHECK(serial.stage.counts().polygons == threaded.stage.counts().polygons);
+        OA_CHECK(serial.stage.counts().cleared_regions == threaded.stage.counts().cleared_regions);
+        OA_CHECK(serial.stage.error().empty() && threaded.stage.error().empty());
+        OA_CHECK(!serial.frame.indices.empty());
     }
 }
 
@@ -5145,6 +5223,7 @@ int main(int argc, char** argv) {
         test_depth_sorted();
         test_resting_on_depth_plane();
         test_shared_depth_plane_geometry();
+        test_prepared_draws();
         test_no_order_shows();
         test_lit_building();
         test_cloaked();

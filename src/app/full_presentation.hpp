@@ -465,7 +465,17 @@ struct Runtime::FullPresentation {
     uint64_t stage_ns{};   ///< the time the sprite and model stages took to build and upload
     uint64_t execute_ns{}; ///< the time the card's call took
     uint64_t overlay_ns{}; ///< the time the overlay took to convert and upload
-    uint64_t frames{};     ///< match frames the Full branch presented
+    /// The time the HUD's layer and the overlay took to upload, the
+    /// overlay's conversion included.
+    uint64_t upload_ns{};
+    /// The time the world effects over the card's picture took.
+    uint64_t effects_ns{};
+    /// The time the frame's present took, the layers laid over the card's
+    /// picture with it: SDL's queue turned into the card's commands, its
+    /// vertices copied up and the commands submitted.
+    uint64_t present_ns{};
+    uint64_t overlay_bytes{}; ///< bytes of the overlay's rows uploaded
+    uint64_t frames{};        ///< match frames the Full branch presented
 };
 
 } // namespace oa::app

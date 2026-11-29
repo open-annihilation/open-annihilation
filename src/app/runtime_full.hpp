@@ -55,6 +55,10 @@ namespace oa::app::full_fog {
 struct ClassicShapes;
 } // namespace oa::app::full_fog
 
+namespace oa::platform::job_pool {
+class Pool;
+} // namespace oa::platform::job_pool
+
 namespace oa::app::full {
 
 // ---------------------------------------------------------------------------
@@ -628,6 +632,26 @@ class ModelStage {
     /// @param executor the executor receiving the pages
     void prepare_body_images(
         const ModelFrameInputs& inputs, const SceneView& view, card::Executor& executor
+    );
+
+    /// Gathers the list's model draws on the drawing threads ahead of the
+    /// frame's emission: each draw's polygons, their order as its depth
+    /// plane shows them and their cuts, which emit_draw then takes in the
+    /// list's order and emits as though it had gathered them itself, so the
+    /// frame's batches are the same with it and without. A draw it does not
+    /// gather (one that carries others, a ship, the distance bodies on)
+    /// gathers as it is emitted. Call it after begin_frame, with the inputs
+    /// and view the frame's emit_draw calls take.
+    ///
+    /// @param inputs the frame's inputs, as emit_draw takes them
+    /// @param view the view emit_draw takes
+    /// @param executor the executor
+    /// @param pool the drawing threads; null, or one thread, gathers nothing
+    void prepare_draws(
+        const ModelFrameInputs& inputs,
+        const SceneView& view,
+        card::Executor& executor,
+        oa::platform::job_pool::Pool* pool
     );
 
     /// Emits the frame's shadows: every drawn unit's and 3D feature's

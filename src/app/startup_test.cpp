@@ -623,6 +623,7 @@ const std::vector<ValueCase>& value_cases() {
         {"--output", "out", {"--render-script", "game.oascript"}},
         {"--chunks", "1", {"--render-script", "game.oascript"}},
         {"--stills", "1", {"--render-script", "game.oascript"}},
+        {"--frame-times", "times.txt", {"--render-script", "game.oascript"}},
         {"--trace-lookups", "lookups.txt", {}},
         {"--trace-digest", "run.trace", {}},
         {"--trace-units", "run.units", {"--trace-digest", "run.trace"}},
@@ -3040,6 +3041,18 @@ int main() {
             rejection({"--generate-script", "game.rec", "--stills", "1"}) ==
                 "--stills needs --render-script",
         "--stills belongs to a render"
+    );
+    expect(
+        parse({"--render-script", "game.oascript", "--frame-times", "out/times.txt"})
+                .director_frame_times == oa::app::fs::path("out/times.txt"),
+        "--frame-times names the file of a render's frame times"
+    );
+    expect(parse({}).director_frame_times.empty(), "no frame times unless --frame-times asks");
+    expect(
+        rejection({"--frame-times", "times.txt"}) == "--frame-times needs --render-script" &&
+            rejection({"--generate-script", "game.rec", "--frame-times", "times.txt"}) ==
+                "--frame-times needs --render-script",
+        "--frame-times belongs to a render"
     );
     expect(
         parse({"--render-script", "game.oascript", "--mute", "--preferences-file", "p.conf"}).mute,

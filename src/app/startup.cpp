@@ -661,6 +661,8 @@ void check_director_options(Options& options) {
             throw std::runtime_error("--chunks needs --render-script");
         if (!options.director_stills.empty())
             throw std::runtime_error("--stills needs --render-script");
+        if (!options.director_frame_times.empty())
+            throw std::runtime_error("--frame-times needs --render-script");
         if (effects)
             throw std::runtime_error("--effect needs --render-script");
         return;
@@ -676,6 +678,8 @@ void check_director_options(Options& options) {
         throw std::runtime_error("--chunks needs --render-script");
     if (!render && !options.director_stills.empty())
         throw std::runtime_error("--stills needs --render-script");
+    if (!render && !options.director_frame_times.empty())
+        throw std::runtime_error("--frame-times needs --render-script");
     if (!render && effects)
         throw std::runtime_error("--effect needs --render-script");
     if (index && options.director_output.empty())
@@ -1810,6 +1814,10 @@ take_recording_option(std::string_view argument, ArgumentCursor& cursor, Options
         options.director_stills = parse_stills(option_value(cursor));
         return true;
     }
+    if (argument == "--frame-times") {
+        options.director_frame_times = path_from_utf8(option_value(cursor));
+        return true;
+    }
     if (argument == "--effect") {
         take_effect(option_value(cursor), options.director_effects);
         return true;
@@ -2155,7 +2163,7 @@ void write_startup_line(std::string_view text) {
                      "[--generate-script RECORDING [--output PATH.oascript|PATH.oamovie] "
                      "[--resolution WxH]] "
                      "[--render-script PATH.oascript|PATH.oamovie [--output DIR] "
-                     "[--chunks A-B] [--stills F,F...]] "
+                     "[--chunks A-B] [--stills F,F...] [--frame-times FILE]] "
                      "[--replay-index RECORDING --output PATH.json "
                      "[--replay-map-pack PATH]] "
                      "[game switches such as "

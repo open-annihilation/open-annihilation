@@ -808,7 +808,8 @@ if(OA_BUILD_PLATFORM)
   target_link_libraries(oa-app-full-models PUBLIC oa-app-card-executor
     oa-present-gpu-world oa-present-model
     oa-present oa-present-world-renderer oa-formats-gaf oa-sim-effect-particles
-    oa-sim-model-runtime oa-core-types PRIVATE oa-base-game-math oa-options)
+    oa-sim-model-runtime oa-core-types PRIVATE oa-base-game-math oa-base-float-precision
+    oa-platform-job-pool oa-options)
   if(BUILD_TESTING)
     # The model stage on SDL's software renderer over a transparent target,
     # read back against the processor's raster of the same list drawn
@@ -930,10 +931,11 @@ if(OA_BUILD_PLATFORM)
   endif()
 endif()
 # The files a director render writes (--render-script), the ffmpeg runs that
-# encode them, and the director bundle (.oamovie) that carries a script with
-# its recording (director_output.hpp, docs/director.md).
+# encode them, the director bundle (.oamovie) that carries a script with
+# its recording (director_output.hpp, docs/director.md), and the frame times
+# --frame-times writes (director_frame_times.hpp).
 if(OA_BUILD_PLATFORM)
-  add_library(oa-app-director-output src/app/director_output.cpp)
+  add_library(oa-app-director-output src/app/director_output.cpp src/app/director_frame_times.cpp)
   add_library(oa::app::director_output ALIAS oa-app-director-output)
   target_link_libraries(oa-app-director-output PUBLIC oa-app-headers oa-formats-zip oa-formats-oascript
     oa-base-sha256 SDL3::SDL3 PRIVATE oa-platform-shims oa-audio-offline-mix oa-base-threads
@@ -946,6 +948,12 @@ if(OA_BUILD_PLATFORM)
     target_link_libraries(oa-app-director-output-test PRIVATE oa-app-director-output
       oa-audio-offline-mix oa-formats-png oa-formats-zip oa-base-sha256 oa-options)
     add_test(NAME app-director-output COMMAND oa-app-director-output-test)
+    # The frame times' lines, columns and summary, the frames a second they
+    # imply on one thread, and the file they are written to.
+    add_executable(oa-app-director-frame-times-test src/app/director_frame_times_test.cpp)
+    target_link_libraries(oa-app-director-frame-times-test PRIVATE oa-app-director-output
+      oa-test-support oa-options)
+    add_test(NAME app-director-frame-times COMMAND oa-app-director-frame-times-test)
   endif()
 endif()
 # The index pass (--replay-index, docs/replays.md): the notes a recording's

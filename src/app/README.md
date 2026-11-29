@@ -2788,6 +2788,15 @@ prompts, Settings › Updates and the headers name one state with one size.
   (`cut_under_clearing`, `cut_away`), so that a large factory's walls of
   the key are not cut again for every polygon under them and its pieces
   are not cut along lines that miss them;
+  a frame of at least 64 unit draws (`least_prepared_draws`) gathers each
+  one's polygons, their order and their cuts on the drawing threads before
+  its emission (`prepare_draws`), a shape the kept orders lack ordered once
+  for the frame's draws of it (`FoundPlaneOrders`), and the emission takes
+  them in the list's order as though it had gathered them itself, so the
+  frame is the same on any number of threads (`take_prepared`); a unit that
+  carries others, one that floats, and every unit of a frame that keeps
+  its vertices' heights for Naval reflections or has the distance bodies on
+  gather as they are emitted;
   texture frames go on
   sprite pages on first sight in two variants, the image key transparent
   as in a cached image or a colour as in a flat draw; shadows go into a
@@ -4295,6 +4304,10 @@ prompts, Settings › Updates and the headers name one state with one size.
   PNG pictures), run `ffmpeg` on
   the chunks and join them, and read and write the `.oamovie` bundle;
   `app-director-output` tests them without an encoder.
+  `director_frame_times.hpp` and `director_frame_times.cpp` (in the same
+  library) write the frame times `--frame-times` asks for, which the
+  render's loop and its frame drawing (`DirectorState::timing`) fill part
+  by part, and their summary; `app-director-frame-times` tests them.
 - The replay index ([docs/replays.md](../../docs/replays.md#the-replay-index)):
   `runtime_director.cpp` also runs `--replay-index`, which replays a recording
   as `--generate-script` does, with no director view, through a timeline

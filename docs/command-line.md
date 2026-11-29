@@ -412,6 +412,7 @@ input, or `--list-content`.
 | `--output PATH` | Where `--generate-script` writes its script or bundle, the folder `--render-script` renders into, or the file `--replay-index` writes its index to. |
 | `--chunks A-B` | The chunks `--render-script` draws, counted from 0. |
 | `--stills F,F...` | The frames `--render-script` also writes as pictures, counted from 0. |
+| `--frame-times FILE` | Where `--render-script` writes how long each drawn frame took, part by part, and what the frames imply on one thread ([frame times](director.md#frame-times)). |
 | `--effect NAME=PERCENT` | The percent `--render-script` draws an effect at, such as `heat-distortion=0`, in place of the run's settings; once for each effect ([the effects](director.md#drawing-on-the-graphics-card)). |
 
 `--play-demo` and `--net-record` are under [Network play](#network-play).
