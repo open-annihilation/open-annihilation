@@ -31,8 +31,6 @@ runs on. Each stage is written once, in Vulkan's GLSL, in src/app/shaders/:
   live_shadow_cast_fragment.glsl
                               the units' shadows cast from those models
                               into the shadows' map
-  live_shadow_procedural_vertex.glsl
-                              those casts from mixed retained corner patterns
   live_shadow_vertex.glsl
   live_shadow_fragment.glsl   the ground drawn again, darkened by the
                               shadows' map
@@ -87,7 +85,6 @@ STAGES = (
     ("live_model_vertex", "vert"),
     ("live_shadow_cast_vertex", "vert"),
     ("live_shadow_cast_fragment", "frag"),
-    ("live_shadow_procedural_vertex", "vert"),
     ("live_shadow_vertex", "vert"),
     ("live_shadow_fragment", "frag"),
 )
@@ -115,8 +112,7 @@ SPIRV_CAPABILITY_INT64 = 11
 SPIRV_CAPABILITY_INT64_ATOMICS = 12
 SPIRV_WIDE_CAPABILITIES = frozenset((SPIRV_CAPABILITY_FLOAT64, SPIRV_CAPABILITY_INT64,
                                     SPIRV_CAPABILITY_INT64_ATOMICS))
-ROOT_PREFIX_STAGES = frozenset(("live_model_vertex", "live_shadow_cast_vertex",
-                                "live_shadow_procedural_vertex"))
+ROOT_PREFIX_STAGES = frozenset(("live_model_vertex", "live_shadow_cast_vertex"))
 SPIRV_DECORATION_BINDING = 33
 SPIRV_DECORATION_DESCRIPTOR_SET = 34
 
@@ -226,7 +222,6 @@ def compile_stage(name, stage, scratch):
     ):
         metal_storage = {
             "live_marker_vertex": (2, 1),
-            "live_shadow_procedural_vertex": (1, 3),
         }
         if name in metal_storage and command[0] == "spirv-cross":
             metal_spirv = scratch / f"{name}.msl.spv"

@@ -481,7 +481,7 @@ class UnitEmission {
         : list_(pass.list), id_(id), marker_(marker), budget_(budget),
           vertices_(list_.vertices.size() + list_.translucent_vertices.size()),
           card_vertices_(list_.cards.vertices), units_(list_.cards.units.size()),
-          shadow_(shadow_index_count(list_.cards)), exceptions_(std::uncaught_exceptions()) {}
+          shadow_(list_.cards.cast_corners), exceptions_(std::uncaught_exceptions()) {}
 
     UnitEmission(const UnitEmission&) = delete;
     UnitEmission& operator=(const UnitEmission&) = delete;
@@ -491,7 +491,7 @@ class UnitEmission {
         if (id_ == 0 || std::uncaught_exceptions() != exceptions_)
             return;
         auto& counts = list_.body_lod_counts;
-        counts.shadow_vertices += shadow_index_count(list_.cards) - shadow_;
+        counts.shadow_vertices += list_.cards.cast_corners - shadow_;
         // A draw in its type's group counts the corners the card draws.
         std::size_t listed = 0;
         for (std::size_t at = units_; at < list_.cards.units.size(); ++at)
@@ -6205,9 +6205,10 @@ bool plan_unit_details(
                                 in.water.reflections > 0 && in.water.detail > 0;
         if (reflecting)
             detail.surface += reflection_vertex_allowance;
+        // A shadow the card casts takes nothing of the shadows' allowance: it
+        // is cast in its type's group, its corners those its body draws.
         const auto shadow = shadow_of_draw(in, draw);
-        if (shadow_on_card(in, scene, index, shadow))
-            detail.shadow = allowance->second.body * (shadow.building ? 2 : 1);
+        const bool casts_on_card = shadow_on_card(in, scene, index, shadow);
         const auto position = draw.shown_position.value_or(unit->position);
         const std::array origin{
             position.x / fixed_scale, position.y / fixed_scale, position.z / fixed_scale
@@ -6249,11 +6250,9 @@ bool plan_unit_details(
             detail.surface = detail.shadow = 0;
             continue;
         }
-        if (bounded_shadows && detail.shadow != 0 &&
-            ground_shadow_outside(in, draw, shadow, shadow_map, origin, low, high)) {
+        if (bounded_shadows && casts_on_card &&
+            ground_shadow_outside(in, draw, shadow, shadow_map, origin, low, high))
             detail.shadow_outside = true;
-            detail.shadow = 0;
-        }
         const auto& p = in.clip_projection;
         // Project the containing box, using all three axes; animated
         // extended pieces can only increase this conservative diameter.
@@ -6827,81 +6826,6 @@ int64_t card_instance(
     return cards.draw_instance;
 }
 
-/// Appends immutable corner runs without rebuilding each polygon's fan.
-/// Unsupported metadata or a crossed frame bound leaves the old path responsible.
-bool append_shadow_corner_runs(
-    std::vector<uint32_t>& indices,
-    const CardType& type,
-    std::span<const sim::model_runtime::PieceState> pieces,
-    uint32_t named,
-    bool every_piece,
-    bool cached_only,
-    bool walls,
-    uint64_t piece_mask
-) {
-    if (!type.shadow_runs_ready || type.piece_shadow_runs.size() != pieces.size() + 1)
-        return false;
-    const auto selected = [&](std::size_t piece) {
-        if (type.body_detail &&
-            (piece >= body_lod_piece_limit || (piece_mask & (uint64_t{1} << piece)) == 0))
-            return false;
-        const auto flags = pieces[piece].flags;
-        const bool cached =
-            (flags & static_cast<uint16_t>(sim::model_runtime::PieceFlag::cached)) != 0;
-        return (flags & static_cast<uint16_t>(sim::model_runtime::PieceFlag::visible)) != 0 &&
-               (cached || (!cached_only && every_piece));
-    };
-    const auto visit = [&](auto&& take) {
-        for (std::size_t piece = 0; piece < pieces.size(); ++piece) {
-            if (!selected(piece))
-                continue;
-            if (walls) {
-                const auto first = type.piece_polygons[piece];
-                const auto last = type.piece_polygons[piece + 1];
-                if (first != last) {
-                    const auto& tail = type.polygons[last - 1];
-                    const auto end = tail.record + (tail.corners - 2) * 3;
-                    take(
-                        CardCornerRun{
-                            type.polygons[first].record, end - type.polygons[first].record
-                        }
-                    );
-                }
-            } else {
-                for (auto run = type.piece_shadow_runs[piece];
-                     run < type.piece_shadow_runs[piece + 1];
-                     ++run)
-                    take(type.shadow_runs[run]);
-            }
-        }
-    };
-    std::size_t count{};
-    visit([&](const CardCornerRun& run) { count += run.count; });
-    const auto first = indices.size();
-    if (count > maximum_vertices || first > maximum_vertices - count)
-        return false;
-    if (count == 0)
-        return true;
-    indices.resize(first + count);
-    auto* output = indices.data() + first;
-    visit([&](CardCornerRun run) {
-        for (uint32_t corner = 0; corner < run.count; ++corner)
-            output[corner] = named | (run.first + corner);
-        output += run.count;
-    });
-    return true;
-}
-
-/// Short pending runs retain the ordinary dynamic representation.
-void finish_shadow_index_run(ModelCards& cards) {
-    auto& stream = cards.shadow_indices;
-    if (stream.enabled && !stream.procedural && !stream.runs.empty() &&
-        stream.runs.back().pattern != 0 &&
-        stream.runs.back().cast_count < renderer_live_gpu::shadow_template_minimum_casts &&
-        !materialize_shadow_index_run(stream, stream.runs.size() - 1))
-        throw std::runtime_error("Invalid pending shadow index pattern");
-}
-
 /// Casts the shadow of the draw the models pass is listing into the
 /// shadows' map, where the card casts it (shadow_on_card): a building's
 /// silhouette of its cached pieces sheared a quarter across and up, its
@@ -6912,7 +6836,9 @@ void finish_shadow_index_run(ModelCards& cards) {
 /// the model, at the ground's height under it, at the frame's shadow level,
 /// its corners at the whole pixels from the model's place that its picture
 /// takes them at; the card leaves out the faces whose corners run
-/// anticlockwise as laid, as the game's fill does.
+/// anticlockwise as laid, as the game's fill does. The pieces each kind
+/// casts are marked in its instance's piece words, and the card casts it in
+/// its type's group (group_card_casts).
 ///
 /// @param in the frame
 /// @param[in,out] pass the models pass
@@ -6995,201 +6921,41 @@ void cast_on_card(
     // The pieces the cached picture holds.
     const bool every_piece =
         draw.root_prefix.has_value() || unit.build_remaining != 0.0F || state.image_unfinished;
-    const auto add_cast = [&](uint32_t kind, float light, bool cached_only, bool walls) {
-        const auto cast = static_cast<uint32_t>(cards.casts.size());
+    // The pieces its picture casts and those its silhouette casts, marked in
+    // its instance's piece words, and the corners each takes.
+    std::size_t picture_corners{}, silhouette_corners{};
+    auto* words = cards.piece_frames.data() + cards.instances[instance].pieces;
+    for (std::size_t piece = 0; piece < pieces.size(); ++piece) {
+        if (type.body_detail &&
+            (piece >= body_lod_piece_limit || (piece_mask & (uint64_t{1} << piece)) == 0))
+            continue;
+        const uint16_t flags = pieces[piece].flags;
+        const bool cached =
+            (flags & static_cast<uint16_t>(sim::model_runtime::PieceFlag::cached)) != 0;
+        if ((flags & static_cast<uint16_t>(sim::model_runtime::PieceFlag::visible)) == 0 ||
+            (!cached && !every_piece))
+            continue;
+        words[piece] |= renderer_live_gpu::model_piece_cast;
+        picture_corners += type.piece_picture_corners[piece];
+        if (shadow.building && cached) {
+            words[piece] |= renderer_live_gpu::model_piece_silhouette;
+            silhouette_corners += type.piece_silhouette_corners[piece];
+        }
+    }
+    const auto add_cast = [&](uint32_t kind, float light) {
         cards.casts.push_back(
             {instance, kind, base, ground_half, least_height, light, depth, across, down}
         );
-        auto& compact = cards.shadow_indices;
-        if (compact.enabled) {
-            ShadowIndexKey key;
-            key.type_revision = pass.scene.card_types.revision;
-            key.type = type_index;
-            key.walls = walls;
-            const bool eligible = kind == renderer_live_gpu::shadow_cast_picture && !shadow.soft &&
-                                  !shadow.building && !shadow.digger && !state.image_unfinished &&
-                                  pieces.size() <= 64 && type.shadow_runs_ready &&
-                                  geometry_shadow_metadata_candidate(draw, in.sea_level);
-            if (eligible)
-                for (std::size_t piece = 0; piece < pieces.size(); ++piece) {
-                    const auto bit = uint64_t{1} << piece;
-                    const auto flags = pieces[piece].flags;
-                    const bool cached =
-                        (flags & static_cast<uint16_t>(sim::model_runtime::PieceFlag::cached)) != 0;
-                    if ((!type.body_detail || (piece_mask & bit) != 0) &&
-                        (flags & static_cast<uint16_t>(sim::model_runtime::PieceFlag::visible)) !=
-                            0 &&
-                        (cached || (!cached_only && every_piece)))
-                        key.selected_mask |= bit;
-                }
-            const auto warm = eligible ? shadow_index_pattern(compact, key) : 0;
-            if (eligible && warm == 0)
-                remember_shadow_index_key(compact, key);
-            if (compact.procedural) {
-                if (compact.casts.size() != cast)
-                    throw std::runtime_error("Incomplete procedural shadow cast sources");
-                if (compact.runs.empty() ||
-                    cast - compact.runs.back().first_cast >= renderer_live_gpu::model_run_instances)
-                    compact.runs.push_back({0, cast, 0, 0, 0, 0});
-                auto& run = compact.runs.back();
-                const auto first_index = compact.indices.size();
-                std::size_t count{};
-                if (warm != 0) {
-                    count = compact.patterns->patterns[warm - 1].indices_per_cast;
-                } else {
-                    if (!append_shadow_corner_runs(
-                            compact.indices,
-                            type,
-                            pieces,
-                            0,
-                            every_piece,
-                            cached_only,
-                            walls,
-                            piece_mask
-                        )) {
-                        for (std::size_t piece = 0; piece < pieces.size(); ++piece) {
-                            if (type.body_detail && (piece >= body_lod_piece_limit ||
-                                                     (piece_mask & (uint64_t{1} << piece)) == 0))
-                                continue;
-                            const auto flags = pieces[piece].flags;
-                            const bool cached =
-                                (flags &
-                                 static_cast<uint16_t>(sim::model_runtime::PieceFlag::cached)) != 0;
-                            if ((flags &
-                                 static_cast<uint16_t>(sim::model_runtime::PieceFlag::visible)) ==
-                                    0 ||
-                                (!cached && (cached_only || !every_piece)))
-                                continue;
-                            for (auto at = type.piece_polygons[piece];
-                                 at < type.piece_polygons[piece + 1];
-                                 ++at) {
-                                const auto& polygon = type.polygons[at];
-                                if (!walls && polygon.colored && polygon.color == model::image_key)
-                                    continue;
-                                for (uint32_t corner = 0; corner < (polygon.corners - 2) * 3;
-                                     ++corner)
-                                    compact.indices.push_back(polygon.record + corner);
-                            }
-                        }
-                    }
-                    count = compact.indices.size() - first_index;
-                }
-                if (count > maximum_vertices - std::min(maximum_vertices, compact.logical_indices))
-                    throw GeometryFull();
-                compact.casts.push_back(
-                    {warm == 0 ? static_cast<uint32_t>(first_index) : 0,
-                     static_cast<uint32_t>(count),
-                     warm}
-                );
-                ++run.cast_count;
-                run.index_count += static_cast<uint32_t>(count);
-                compact.logical_indices += count;
-                return;
-            }
-            if (compact.runs.empty() ||
-                cast - compact.runs.back().first_cast >= renderer_live_gpu::model_run_instances) {
-                finish_shadow_index_run(cards);
-                compact.runs.push_back(
-                    {0, cast, 0, static_cast<uint32_t>(compact.indices.size()), 0, warm}
-                );
-                if (warm != 0)
-                    compact.runs.back().first_index = 0;
-            }
-            auto& run = compact.runs.back();
-            if (run.pattern != 0 && run.pattern != warm &&
-                !materialize_shadow_index_run(compact, compact.runs.size() - 1))
-                throw std::runtime_error("Invalid mixed shadow index pattern");
-            if (run.pattern != 0) {
-                const auto count = compact.patterns->patterns[run.pattern - 1].indices_per_cast;
-                if (count > maximum_vertices - std::min(maximum_vertices, compact.logical_indices))
-                    throw GeometryFull();
-                ++run.cast_count;
-                run.index_count += count;
-                compact.logical_indices += count;
-                return;
-            }
-            const auto first_index = compact.indices.size();
-            const auto named = (cast - run.first_cast) << renderer_live_gpu::model_corner_bits;
-            if (!append_shadow_corner_runs(
-                    compact.indices,
-                    type,
-                    pieces,
-                    named,
-                    every_piece,
-                    cached_only,
-                    walls,
-                    piece_mask
-                )) {
-                for (std::size_t piece = 0; piece < pieces.size(); ++piece) {
-                    if (type.body_detail && (piece >= body_lod_piece_limit ||
-                                             (piece_mask & (uint64_t{1} << piece)) == 0))
-                        continue;
-                    const auto flags = pieces[piece].flags;
-                    const bool cached =
-                        (flags & static_cast<uint16_t>(sim::model_runtime::PieceFlag::cached)) != 0;
-                    if ((flags & static_cast<uint16_t>(sim::model_runtime::PieceFlag::visible)) ==
-                            0 ||
-                        (!cached && (cached_only || !every_piece)))
-                        continue;
-                    for (auto at = type.piece_polygons[piece]; at < type.piece_polygons[piece + 1];
-                         ++at) {
-                        const auto& polygon = type.polygons[at];
-                        if (!walls && polygon.colored && polygon.color == model::image_key)
-                            continue;
-                        for (uint32_t corner = 0; corner < (polygon.corners - 2) * 3; ++corner)
-                            compact.indices.push_back(named | (polygon.record + corner));
-                    }
-                }
-            }
-            const auto count = compact.indices.size() - first_index;
-            if (count > maximum_vertices - std::min(maximum_vertices, compact.logical_indices))
-                throw GeometryFull();
-            ++run.cast_count;
-            run.index_count += static_cast<uint32_t>(count);
-            compact.logical_indices += count;
-            return;
-        }
-        if (cards.cast_runs.empty() ||
-            cast - cards.cast_runs.back().first_instance >= renderer_live_gpu::model_run_instances)
-            cards.cast_runs.push_back(
-                {0, static_cast<uint32_t>(cards.cast_indices.size()), 0, cast}
-            );
-        auto& run = cards.cast_runs.back();
-        const uint32_t named = (cast - run.first_instance) << renderer_live_gpu::model_corner_bits;
-        const std::size_t first_index = cards.cast_indices.size();
-        if (!in.body_lod_enabled ||
-            !append_shadow_corner_runs(
-                cards.cast_indices, type, pieces, named, every_piece, cached_only, walls, piece_mask
-            )) {
-            for (std::size_t piece = 0; piece < pieces.size(); ++piece) {
-                if (type.body_detail &&
-                    (piece >= body_lod_piece_limit || (piece_mask & (uint64_t{1} << piece)) == 0))
-                    continue;
-                const uint16_t flags = pieces[piece].flags;
-                const bool cached =
-                    (flags & static_cast<uint16_t>(sim::model_runtime::PieceFlag::cached)) != 0;
-                if ((flags & static_cast<uint16_t>(sim::model_runtime::PieceFlag::visible)) == 0 ||
-                    (!cached && (cached_only || !every_piece)))
-                    continue;
-                for (uint32_t at = type.piece_polygons[piece]; at < type.piece_polygons[piece + 1];
-                     ++at) {
-                    const auto& polygon = type.polygons[at];
-                    if (!walls && polygon.colored && polygon.color == model::image_key)
-                        continue;
-                    const std::size_t count = (polygon.corners - 2) * 3;
-                    for (uint32_t corner = 0; corner < count; ++corner)
-                        cards.cast_indices.push_back(named | (polygon.record + corner));
-                }
-            }
-        }
-        run.index_count += static_cast<uint32_t>(cards.cast_indices.size() - first_index);
+        cards.cast_types.push_back(type_index);
+        cards.cast_corners +=
+            kind == renderer_live_gpu::shadow_cast_sheared ? silhouette_corners : picture_corners;
     };
     if (shadow.building) {
         // The building's own picture first, at the silhouette's depth.
-        add_cast(renderer_live_gpu::shadow_cast_cut, 1.0F, false, false);
-        add_cast(renderer_live_gpu::shadow_cast_sheared, 1.0F - opacity, true, true);
+        add_cast(renderer_live_gpu::shadow_cast_cut, 1.0F);
+        add_cast(renderer_live_gpu::shadow_cast_sheared, 1.0F - opacity);
     } else {
-        add_cast(renderer_live_gpu::shadow_cast_picture, 1.0F - opacity, false, false);
+        add_cast(renderer_live_gpu::shadow_cast_picture, 1.0F - opacity);
     }
 }
 
@@ -7546,17 +7312,6 @@ void marker_range(
 /// @param last the draw after the last
 void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
     auto& list = pass.list;
-    if ((in.shadow_index_templates || in.shadow_index_procedural) && in.models_on_card &&
-        !list.cards.shadow_indices.enabled) {
-        if (!list.cards.cast_indices.empty() || !list.cards.cast_runs.empty())
-            throw std::runtime_error("Mixed shadow index representations in one pass");
-        list.cards.shadow_indices.enabled = true;
-        list.cards.shadow_indices.procedural = in.shadow_index_procedural;
-        list.cards.shadow_indices.patterns = pass.scene.card_types.shadow_patterns;
-    }
-    if (list.cards.shadow_indices.enabled &&
-        list.cards.shadow_indices.procedural != in.shadow_index_procedural)
-        throw std::runtime_error("Mixed shadow index representations in one pass");
     std::size_t reflection_budget = reflection_vertex_allowance;
     std::array<std::optional<AtlasRect>, 256> colors;
     std::unordered_map<const Sprite*, AtlasRect> textures;
@@ -8048,7 +7803,6 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
         if (!reflected_faces.empty())
             naval_reflection(in, pass, reflected_faces, reflection_budget);
     }
-    finish_shadow_index_run(list.cards);
 }
 
 /// Draws canonical 3DO shots and their child pieces at their presented simulation depth.
@@ -10362,11 +10116,9 @@ void trim_parallel_model_lists(const ParallelModelRange& range, bool release = f
             holds(cards.slot_states) && holds(cards.tables) && holds(cards.indices) &&
             holds(cards.runs) && holds(cards.listings) && holds(cards.listed) &&
             holds(cards.groups) && holds(cards.units) && holds(cards.markers) &&
-            holds(cards.marker_runs) && holds(cards.casts) && holds(cards.cast_indices) &&
-            holds(cards.cast_runs) && holds(cards.shadow_indices.indices) &&
-            holds(cards.shadow_indices.runs) && holds(cards.shadow_indices.casts) &&
-            holds(cards.poses) && holds(cards.pose_points) && holds(cards.pose_slots) &&
-            holds(cards.recent_poses);
+            holds(cards.marker_runs) && holds(cards.casts) && holds(cards.cast_types) &&
+            holds(cards.cast_listed) && holds(cards.cast_groups) && holds(cards.poses) &&
+            holds(cards.pose_points) && holds(cards.pose_slots) && holds(cards.recent_poses);
         if (!bounded)
             list = {};
     }
@@ -10408,7 +10160,7 @@ bool models_with_parallel_range(
                    range.spans[last_band - 1].last == range.spans[last_band].first)
                 ++last_band;
             bool batch_joined = false;
-            if (in.body_lod_enabled || pass.list.cards.shadow_indices.enabled) {
+            if (in.body_lod_enabled) {
                 std::array<const ModelCards*, ParallelModelLists::maximum_bands> cards{};
                 auto held = pass.list.vertices.size() + pass.list.cards.vertices;
                 const auto allowance =
@@ -10445,18 +10197,10 @@ bool models_with_parallel_range(
                 const auto& from = range.storage->lists[band];
                 if (!batch_joined) {
                     const auto held = pass.list.vertices.size() + pass.list.cards.vertices;
-                    const std::array<const ModelCards*, 1> one{&from.cards};
-                    const auto append = [&] {
-                        return pass.list.cards.shadow_indices.enabled
-                                   ? append_parallel_model_card_bands(
-                                         pass.list.cards, one, pass.list.vertices.size()
-                                     )
-                                   : append_parallel_model_cards(
-                                         pass.list.cards, from.cards, pass.list.vertices.size()
-                                     );
-                    };
                     if (from.cards.vertices > maximum_vertices - std::min(maximum_vertices, held) ||
-                        !append())
+                        !append_parallel_model_cards(
+                            pass.list.cards, from.cards, pass.list.vertices.size()
+                        ))
                         return serial_retry();
                 }
                 pass.list.drawn += from.drawn;
@@ -10525,8 +10269,6 @@ void run_passes(const Inputs& in, Scene& scene, bool ground_kept, std::size_t ah
     const bool timing = bench_timers::timers.on;
     trim_card_types(scene.card_types);
     find_card_types(in, scene.card_types);
-    if ((in.shadow_index_templates || in.shadow_index_procedural) && in.models_on_card)
-        prepare_shadow_index_patterns(scene.card_types);
     verify_preplanned_omissions(in, scene.card_types);
     verify_geometry_shadow_metadata(in, scene.card_types);
     plan_unit_detail(in, scene);
@@ -11096,8 +10838,6 @@ void run_passes(const Inputs& in, Scene& scene, bool ground_kept, std::size_t ah
         passes.models.nanoseconds += parallel.nanoseconds;
         trim_parallel_model_lists(parallel);
         take_models();
-        if (shadow_index_count(passes.models.cards) > maximum_vertices)
-            throw GeometryFull();
     } else {
         // With no eligible units the existing pass schedule is unchanged.
         take_models();
@@ -11144,6 +10884,7 @@ void run_passes(const Inputs& in, Scene& scene, bool ground_kept, std::size_t ah
     for (auto& run : on_card.runs)
         run.vertex += models_first;
     group_card_listings(on_card, models_first);
+    group_card_casts(on_card);
     for (auto& run : on_card.marker_runs)
         run.vertex += models_first;
     for (auto& unit : on_card.units)
@@ -11769,13 +11510,6 @@ bool build(const Inputs& supplied, Scene& scene, std::string& error) {
             scene.atlas_update.frame_end_row = 0;
         }
         scene.frame_palette = nullptr;
-        if (scene.cards.shadow_indices.enabled)
-            admit_shadow_index_patterns(
-                scene.card_types,
-                std::span{scene.cards.shadow_indices.candidates}.first(
-                    scene.cards.shadow_indices.candidate_count
-                )
-            );
         error.clear();
         return true;
     } catch (const std::exception& exception) {

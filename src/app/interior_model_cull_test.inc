@@ -119,8 +119,10 @@ uint64_t interior_cull_signature(const live::Scene& scene, const live::Inputs& i
     result.plain(cards.indices);
     result.runs(cards.runs);
     result.plain(cards.casts);
-    result.plain(cards.cast_indices);
-    result.runs(cards.cast_runs);
+    result.plain(cards.cast_types);
+    result.word(cards.cast_corners);
+    result.plain(cards.cast_listed);
+    result.plain(cards.cast_groups);
     result.plain(cards.markers);
     result.word(cards.marker_runs.size());
     for (const auto& run : cards.marker_runs) {
@@ -217,7 +219,7 @@ void interior_model_cull_tests() {
         }
         if (expected == Expected::body) {
             OA_CHECK(first.body_lod_counts.body_lod_models != 0);
-            OA_CHECK(!first.cards.units.empty() && !first.cards.cast_indices.empty());
+            OA_CHECK(!first.cards.units.empty() && first.cards.cast_corners != 0);
         } else if (expected == Expected::full) {
             OA_CHECK(first.body_lod_counts.full_mesh_models != 0);
             OA_CHECK(first.body_lod_counts.body_lod_models == 0);

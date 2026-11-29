@@ -69,38 +69,22 @@ struct MultipleModelRangeFixture {
     }
 };
 
-/// Visits each shadow's ordinary local corners, independent of packet boundaries.
+/// Visits each shadow's corners the card casts, independent of packet boundaries.
 std::vector<std::array<float, 3>> multiple_range_shadow_points(const live::Scene& scene) {
     namespace gpu = oa::app::renderer_live_gpu;
-    const auto draws = live::card_draws(scene.card_types, scene.cards);
-    std::pair<std::vector<uint32_t>, std::vector<gpu::ModelRun>> expanded;
-    if (draws.shadow_index_encoding == gpu::ShadowIndexEncoding::compact)
-        expanded = expanded_shadow_templates(draws);
-    else if (draws.shadow_index_encoding == gpu::ShadowIndexEncoding::procedural)
-        expanded = procedural_shadow_expansion(draws);
-    else {
-        expanded.first = scene.cards.cast_indices;
-        expanded.second = scene.cards.cast_runs;
-    }
-    constexpr uint32_t corner_mask = (uint32_t{1} << gpu::model_corner_bits) - 1;
     constexpr uint32_t point_mask = (uint32_t{1} << gpu::model_piece_shift) - 1;
     std::vector<std::array<float, 3>> result;
-    result.reserve(expanded.first.size());
-    for (const auto& run : expanded.second)
-        for (std::size_t at = run.first_index; at < std::size_t{run.first_index} + run.index_count;
-             ++at) {
-            const auto word = expanded.first[at];
-            const auto cast = run.first_instance + (word >> gpu::model_corner_bits);
-            const auto& instance = scene.cards.instances[scene.cards.casts[cast].instance];
-            const auto record = instance.corners + (word & corner_mask);
-            const auto point = scene.card_types.records[std::size_t{record} * 2] & point_mask;
-            const auto first = std::size_t{instance.positions + point} * 3;
-            result.push_back(
-                {instance.origin[0] + scene.cards.positions[first],
-                 instance.origin[1] + scene.cards.positions[first + 1],
-                 instance.origin[2] + scene.cards.positions[first + 2]}
-            );
-        }
+    for (const auto corner : cast_corner_list(scene.card_types, scene.cards)) {
+        const auto& instance = scene.cards.instances[scene.cards.casts[corner >> 32].instance];
+        const auto record = std::size_t{instance.corners} + (corner & 0xffffffffU);
+        const auto point = scene.card_types.records[record * 2] & point_mask;
+        const auto first = std::size_t{instance.positions + point} * 3;
+        result.push_back(
+            {instance.origin[0] + scene.cards.positions[first],
+             instance.origin[1] + scene.cards.positions[first + 1],
+             instance.origin[2] + scene.cards.positions[first + 2]}
+        );
+    }
     return result;
 }
 
@@ -590,12 +574,6 @@ void physical_model_multiple_ranges() {
         point.z += 65536 / 3;
     compare(MultipleModelRangeFixture::candidate_slots, true);
     OA_CHECK(serial.cards.positions != previous_positions);
-    for (const bool procedural : {false, true}) {
-        battle.inputs.shadow_index_templates = true;
-        battle.inputs.shadow_index_procedural = procedural;
-        compare(MultipleModelRangeFixture::candidate_slots, true);
-        compare(MultipleModelRangeFixture::candidate_slots, true);
-    }
     // Removing the actual gaps restores the original four-band single-region case.
     for (const auto index :
          {MultipleModelRangeFixture::first_gap,

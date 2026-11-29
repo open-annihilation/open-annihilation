@@ -311,63 +311,28 @@ bool fill_body_type(
     return true;
 }
 
-} // namespace
-
-void prepare_shadow_runs(CardType& type) noexcept {
-    type.shadow_runs_ready = false;
-    type.shadow_runs.clear();
-    type.piece_shadow_runs.clear();
-    constexpr uint32_t triangle_corners = 3;
-    constexpr uint32_t type_corners = corner_mask + 1;
-    if (!type.drawable || type.record_count > type_corners || type.objects.size() > field_limit ||
-        type.polygons.size() > type.record_count / triangle_corners ||
-        type.piece_polygons.size() != type.objects.size() + 1 || type.piece_polygons.front() != 0 ||
-        type.piece_polygons.back() != type.polygons.size())
-        return;
-    try {
-        std::vector<CardCornerRun> runs;
-        std::vector<uint32_t> pieces;
-        runs.reserve(type.polygons.size());
-        pieces.reserve(type.piece_polygons.size());
-        uint32_t next_corner{};
-        for (uint32_t piece = 0; piece < type.objects.size(); ++piece) {
-            const auto first = type.piece_polygons[piece];
-            const auto last = type.piece_polygons[piece + 1];
-            if (first > last || last > type.polygons.size())
-                return;
-            pieces.push_back(static_cast<uint32_t>(runs.size()));
-            const auto first_run = runs.size();
-            for (uint32_t at = first; at < last; ++at) {
-                const auto& polygon = type.polygons[at];
-                if (polygon.piece != piece || polygon.record != next_corner ||
-                    polygon.corners < triangle_corners ||
-                    polygon.corners - 2 > type_corners / triangle_corners)
-                    return;
-                const uint32_t count = (polygon.corners - 2) * triangle_corners;
-                if (count > type.record_count - next_corner)
-                    return;
-                next_corner += count;
-                if (polygon.colored && polygon.color == model::image_key)
-                    continue;
-                if (runs.size() > first_run &&
-                    runs.back().first + runs.back().count == polygon.record)
-                    runs.back().count += count;
-                else
-                    runs.push_back({polygon.record, count});
-            }
+/// Counts a type's corners each piece casts (CardType::piece_picture_corners
+/// and piece_silhouette_corners).
+///
+/// @param[in,out] type a drawable type, its polygons made
+void count_cast_corners(CardType& type) {
+    type.piece_picture_corners.clear();
+    type.piece_silhouette_corners.clear();
+    for (std::size_t piece = 0; piece + 1 < type.piece_polygons.size(); ++piece) {
+        uint32_t picture{}, silhouette{};
+        for (uint32_t at = type.piece_polygons[piece]; at < type.piece_polygons[piece + 1]; ++at) {
+            const auto& polygon = type.polygons[at];
+            const uint32_t count = (polygon.corners - 2) * 3;
+            silhouette += count;
+            if (!polygon.colored || polygon.color != model::image_key)
+                picture += count;
         }
-        if (next_corner != type.record_count)
-            return;
-        pieces.push_back(static_cast<uint32_t>(runs.size()));
-        type.shadow_runs = std::move(runs);
-        type.piece_shadow_runs = std::move(pieces);
-        type.shadow_runs_ready = true;
-    } catch (const std::bad_alloc&) {
-        // Optional metadata cannot turn a drawable model into a failed frame.
-    } catch (const std::length_error&) {
-        // The checked source limits normally prevent an oversized allocation.
+        type.piece_picture_corners.push_back(picture);
+        type.piece_silhouette_corners.push_back(silhouette);
     }
 }
+
+} // namespace
 
 int32_t card_type(
     CardTypes& types,
@@ -417,7 +382,7 @@ int32_t card_type(
     type.first_record = static_cast<uint32_t>(types.records.size() / 2);
     type.record_count = static_cast<uint32_t>(records.size() / 2);
     if (type.drawable)
-        prepare_shadow_runs(type);
+        count_cast_corners(type);
     if (types.revision == 0)
         types.revision = new_revision();
     types.records.insert(types.records.end(), records.begin(), records.end());
@@ -452,194 +417,6 @@ void trim_card_types(CardTypes& types) {
     types.revision = new_revision();
 }
 
-void prepare_shadow_index_patterns(CardTypes& types) noexcept {
-    const auto current = types.shadow_patterns;
-    if (types.revision == 0) {
-        types.shadow_patterns.reset();
-        return;
-    }
-    try {
-        if (!types.shadow_pattern_owner.value)
-            types.shadow_pattern_owner.value = std::make_shared<ShadowIndexOwner>();
-        const auto& owner = types.shadow_pattern_owner.value;
-        const bool same_owner = current && !current->append_owner.owner_before(owner) &&
-                                !owner.owner_before(current->append_owner);
-        if (current && current->type_revision == types.revision && same_owner)
-            return;
-        auto next = current && current->type_revision == types.revision
-                        ? std::make_shared<ShadowIndexPatterns>(*current)
-                        : std::make_shared<ShadowIndexPatterns>();
-        next->revision = new_revision();
-        next->type_revision = types.revision;
-        next->append_owner = owner;
-        types.shadow_patterns = std::move(next);
-    } catch (const std::bad_alloc&) {
-        types.shadow_patterns.reset();
-    } catch (const std::length_error&) {
-        types.shadow_patterns.reset();
-    }
-}
-
-namespace {
-
-/// Visits the exact ordinary selected type-local corner sequence.
-template <typename Take>
-bool visit_shadow_pattern(const CardType& type, ShadowIndexKey key, Take&& take) {
-    const auto pieces = type.objects.size();
-    if (!type.drawable || !type.shadow_runs_ready || pieces == 0 || pieces > 64 ||
-        type.record_count > field_limit || type.piece_polygons.size() != pieces + 1 ||
-        type.piece_shadow_runs.size() != pieces + 1 || key.selected_mask == 0 ||
-        (pieces < 64 && (key.selected_mask >> pieces) != 0))
-        return false;
-    for (std::size_t piece = 0; piece < pieces; ++piece) {
-        if ((key.selected_mask & (uint64_t{1} << piece)) == 0)
-            continue;
-        if (key.walls) {
-            const auto first = type.piece_polygons[piece];
-            const auto last = type.piece_polygons[piece + 1];
-            if (first > last || last > type.polygons.size())
-                return false;
-            if (first == last)
-                continue;
-            const auto& tail = type.polygons[last - 1];
-            if (tail.corners < 3 || tail.corners - 2 > type.record_count / 3)
-                return false;
-            const auto begin = type.polygons[first].record;
-            const auto end = uint64_t{tail.record} + uint64_t{tail.corners - 2} * 3;
-            if (begin > end || end > type.record_count)
-                return false;
-            for (uint32_t corner = begin; corner < end; ++corner)
-                take(corner);
-        } else {
-            const auto first = type.piece_shadow_runs[piece];
-            const auto last = type.piece_shadow_runs[piece + 1];
-            if (first > last || last > type.shadow_runs.size())
-                return false;
-            for (auto run = first; run < last; ++run) {
-                const auto& span = type.shadow_runs[run];
-                if (span.first > type.record_count || span.count > type.record_count - span.first ||
-                    span.count % 3 != 0)
-                    return false;
-                for (uint32_t corner = 0; corner < span.count; ++corner)
-                    take(span.first + corner);
-            }
-        }
-    }
-    return true;
-}
-
-} // namespace
-
-void admit_shadow_index_patterns(
-    CardTypes& types, std::span<const ShadowIndexKey> candidates
-) noexcept {
-    prepare_shadow_index_patterns(types);
-    const auto current = types.shadow_patterns;
-    if (!current || current->keys.size() != current->patterns.size() ||
-        current->patterns.size() > gpu::shadow_template_pattern_limit ||
-        current->indices.size() > gpu::shadow_template_byte_limit / sizeof(uint32_t))
-        return;
-    try {
-        std::shared_ptr<ShadowIndexPatterns> next;
-        std::size_t admitted{}, bytes{};
-        for (const auto& key : candidates.first(
-                 std::min<std::size_t>(candidates.size(), gpu::shadow_template_pattern_limit)
-             )) {
-            const auto& store = next ? *next : *current;
-            if (admitted == gpu::shadow_template_admissions_per_frame ||
-                store.patterns.size() >= gpu::shadow_template_pattern_limit)
-                break;
-            if (key.type_revision != types.revision || key.type >= types.types.size() ||
-                std::find(store.keys.begin(), store.keys.end(), key) != store.keys.end())
-                continue;
-            const auto& type = types.types[key.type];
-            std::size_t count{};
-            if (!visit_shadow_pattern(type, key, [&](uint32_t) { ++count; }) || count == 0 ||
-                count % 3 != 0 ||
-                count > gpu::shadow_template_admission_bytes /
-                            (gpu::model_run_instances * sizeof(uint32_t)))
-                continue;
-            const auto words = count * gpu::model_run_instances;
-            const auto added = words * sizeof(uint32_t);
-            if (added > gpu::shadow_template_admission_bytes - bytes ||
-                added > gpu::shadow_template_byte_limit - store.indices.size() * sizeof(uint32_t))
-                continue;
-            if (!next)
-                next = std::make_shared<ShadowIndexPatterns>(*current);
-            const auto first = static_cast<uint32_t>(next->indices.size());
-            next->indices.resize(next->indices.size() + words);
-            std::size_t at = first;
-            for (uint32_t relative = 0; relative < gpu::model_run_instances; ++relative)
-                (void)visit_shadow_pattern(type, key, [&](uint32_t corner) {
-                    next->indices[at++] = (relative << gpu::model_corner_bits) | corner;
-                });
-            next->keys.push_back(key);
-            next->patterns.push_back(
-                {first,
-                 static_cast<uint32_t>(count),
-                 type.first_record,
-                 type.record_count,
-                 key.selected_mask}
-            );
-            bytes += added;
-            ++admitted;
-        }
-        if (next)
-            types.shadow_patterns = std::move(next);
-    } catch (const std::bad_alloc&) {
-        // Optional next-frame metadata never changes this frame's shadows.
-    } catch (const std::length_error&) {
-        // Keep the previous complete immutable snapshot on refusal.
-    }
-}
-
-uint32_t shadow_index_pattern(const ShadowIndexStream& stream, ShadowIndexKey key) noexcept {
-    const auto& store = stream.patterns;
-    if (!stream.enabled || !store || store->type_revision != key.type_revision ||
-        store->keys.size() != store->patterns.size() ||
-        store->patterns.size() > gpu::shadow_template_pattern_limit)
-        return 0;
-    const auto found = std::find(store->keys.begin(), store->keys.end(), key);
-    return found == store->keys.end() ? 0 : static_cast<uint32_t>(found - store->keys.begin() + 1);
-}
-
-void remember_shadow_index_key(ShadowIndexStream& stream, ShadowIndexKey key) noexcept {
-    if (key.selected_mask == 0 || stream.candidate_count >= stream.candidates.size())
-        return;
-    const auto end = stream.candidates.begin() + stream.candidate_count;
-    if (std::find(stream.candidates.begin(), end, key) == end)
-        stream.candidates[stream.candidate_count++] = key;
-}
-
-bool materialize_shadow_index_run(ShadowIndexStream& stream, std::size_t named) {
-    if (stream.procedural || named >= stream.runs.size())
-        return false;
-    auto& run = stream.runs[named];
-    if (run.pattern == 0)
-        return true;
-    if (named + 1 != stream.runs.size())
-        return false;
-    const auto& store = stream.patterns;
-    if (!store || run.pattern > store->patterns.size() || run.cast_count == 0 ||
-        run.cast_count > gpu::model_run_instances)
-        return false;
-    const auto& pattern = store->patterns[run.pattern - 1];
-    const uint64_t words = uint64_t{pattern.indices_per_cast} * run.cast_count;
-    if (words != run.index_count || pattern.first_index > store->indices.size() ||
-        words > store->indices.size() - pattern.first_index || words > gpu::largest_vertex_count ||
-        stream.indices.size() > gpu::largest_vertex_count - words)
-        return false;
-    const auto first = static_cast<uint32_t>(stream.indices.size());
-    stream.indices.insert(
-        stream.indices.end(),
-        store->indices.begin() + pattern.first_index,
-        store->indices.begin() + pattern.first_index + static_cast<std::ptrdiff_t>(words)
-    );
-    run.pattern = 0;
-    run.first_index = first;
-    return true;
-}
-
 void clear_cards(ModelCards& cards) noexcept {
     cards.instances.clear();
     cards.positions.clear();
@@ -664,8 +441,10 @@ void clear_cards(ModelCards& cards) noexcept {
     cards.marker_first_index = 0;
     cards.vertices = 0;
     cards.casts.clear();
-    cards.cast_indices.clear();
-    cards.cast_runs.clear();
+    cards.cast_types.clear();
+    cards.cast_corners = 0;
+    cards.cast_listed.clear();
+    cards.cast_groups.clear();
     cards.cast_depths = 0;
     cards.shadow_map = {};
     cards.shadow_vertex = 0;
@@ -673,15 +452,6 @@ void clear_cards(ModelCards& cards) noexcept {
     cards.draw_instance = -1;
     cards.mark = {};
     forget_poses(cards);
-    auto& shadow = cards.shadow_indices;
-    shadow.enabled = false;
-    shadow.procedural = false;
-    shadow.patterns.reset();
-    shadow.indices.clear();
-    shadow.runs.clear();
-    shadow.casts.clear();
-    shadow.logical_indices = 0;
-    shadow.candidate_count = 0;
 }
 
 void mark_cards(ModelCards& cards) noexcept {
@@ -693,8 +463,7 @@ void mark_cards(ModelCards& cards) noexcept {
         cards.runs.size(),
         cards.units.size(),
         cards.casts.size(),
-        cards.cast_indices.size(),
-        cards.cast_runs.size(),
+        cards.cast_corners,
         cards.cast_depths,
         cards.vertices,
         cards.markers.size(),
@@ -703,15 +472,6 @@ void mark_cards(ModelCards& cards) noexcept {
         cards.marker_uv
     };
     cards.draw_instance = -1;
-    const auto& shadow = cards.shadow_indices;
-    cards.mark.shadow_indices = {
-        shadow.indices.size(),
-        shadow.runs.size(),
-        shadow.logical_indices,
-        shadow.candidate_count,
-        shadow.runs.empty() ? gpu::ShadowIndexRun{} : shadow.runs.back(),
-        shadow.casts.size()
-    };
     cards.mark.root_prefix_points = cards.root_prefix_points.size();
     cards.mark.root_prefix_poses = cards.root_prefix_poses.size();
     cards.mark.root_prefix_ranges = cards.root_prefix_ranges.size();
@@ -735,8 +495,8 @@ void unmark_cards(ModelCards& cards) noexcept {
     cards.listings.resize(mark.listings);
     cards.units.resize(mark.units);
     cards.casts.resize(mark.casts);
-    cards.cast_indices.resize(mark.cast_indices);
-    cards.cast_runs.resize(mark.cast_runs);
+    cards.cast_types.resize(mark.casts);
+    cards.cast_corners = mark.cast_corners;
     cards.cast_depths = mark.cast_depths;
     cards.vertices = mark.vertices;
     cards.markers.resize(mark.markers);
@@ -748,25 +508,12 @@ void unmark_cards(ModelCards& cards) noexcept {
         run.instance_count = static_cast<uint32_t>(mark.markers - run.first_instance);
     }
     cards.draw_instance = -1;
-    auto& shadow = cards.shadow_indices;
-    const auto& shadow_mark = mark.shadow_indices;
-    shadow.indices.resize(shadow_mark.indices);
-    shadow.runs.resize(shadow_mark.runs);
-    shadow.casts.resize(shadow_mark.casts);
-    shadow.logical_indices = shadow_mark.logical_indices;
-    shadow.candidate_count = shadow_mark.candidates;
-    if (!shadow.runs.empty())
-        shadow.runs.back() = shadow_mark.last_run;
     // A material retry may have discarded a range that a lookup named.
     forget_poses(cards);
     // A run the draw grew goes back to what it held before.
     if (!cards.runs.empty()) {
         auto& run = cards.runs.back();
         run.index_count = static_cast<uint32_t>(mark.indices - run.first_index);
-    }
-    if (!cards.cast_runs.empty()) {
-        auto& run = cards.cast_runs.back();
-        run.index_count = static_cast<uint32_t>(mark.cast_indices - run.first_index);
     }
 }
 
@@ -1131,6 +878,37 @@ void group_card_listings(ModelCards& cards, std::size_t vertex_base) {
     }
 }
 
+void group_card_casts(ModelCards& cards) {
+    cards.cast_listed.resize(cards.casts.size());
+    cards.cast_groups.clear();
+    uint32_t type_count = 0;
+    for (const uint32_t type : cards.cast_types)
+        type_count = std::max(type_count, type + 1);
+    constexpr uint32_t none = std::numeric_limits<uint32_t>::max();
+    std::vector<uint32_t> group_of(type_count, none);
+    for (std::size_t cast = 0; cast < cards.casts.size(); ++cast) {
+        uint32_t& group = group_of[cards.cast_types[cast]];
+        if (group == none) {
+            group = static_cast<uint32_t>(cards.cast_groups.size());
+            cards.cast_groups.push_back(
+                {0, 0, cards.instances[cards.casts[cast].instance].corner_count}
+            );
+        }
+        ++cards.cast_groups[group].listed_count;
+    }
+    // Each group's casts in their order, after the groups before it.
+    uint32_t listed = 0;
+    for (auto& group : cards.cast_groups) {
+        group.first_listed = listed;
+        listed += group.listed_count;
+        group.listed_count = 0;
+    }
+    for (std::size_t cast = 0; cast < cards.casts.size(); ++cast) {
+        auto& group = cards.cast_groups[group_of[cards.cast_types[cast]]];
+        cards.cast_listed[group.first_listed + group.listed_count++] = static_cast<uint32_t>(cast);
+    }
+}
+
 void card_unit_corners(
     const CardTypes& types,
     const ModelCards& cards,
@@ -1238,30 +1016,14 @@ renderer_live_gpu::ModelDraws card_draws(const CardTypes& types, const ModelCard
     draws.listed = cards.listed;
     draws.groups = cards.groups;
     draws.casts = cards.casts;
-    draws.cast_indices = cards.cast_indices;
-    draws.cast_runs = cards.cast_runs;
+    draws.cast_listed = cards.cast_listed;
+    draws.cast_groups = cards.cast_groups;
     draws.shadow_map = cards.shadow_map;
     draws.shadow_vertex = cards.shadow_vertex;
     draws.shadow_ground = cards.shadow_ground;
     draws.markers = cards.markers;
     draws.marker_runs = cards.marker_runs;
     draws.marker_uv = cards.marker_uv;
-    const auto& shadow = cards.shadow_indices;
-    if (shadow.enabled) {
-        draws.shadow_index_encoding = shadow.procedural ? gpu::ShadowIndexEncoding::procedural
-                                                        : gpu::ShadowIndexEncoding::compact;
-        draws.shadow_index_runs = shadow.runs;
-        draws.shadow_dynamic_indices = shadow.indices;
-        draws.logical_shadow_index_count = shadow.logical_indices;
-        if (shadow.procedural)
-            draws.shadow_index_casts = shadow.casts;
-        if (shadow.patterns) {
-            draws.shadow_patterns = shadow.patterns->patterns;
-            draws.shadow_pattern_indices = shadow.patterns->indices;
-            draws.shadow_patterns_revision = shadow.patterns->revision;
-            draws.shadow_patterns_type_revision = shadow.patterns->type_revision;
-        }
-    }
     return draws;
 }
 

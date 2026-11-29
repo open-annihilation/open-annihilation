@@ -645,13 +645,16 @@ class NativeBenchReceiptTest(unittest.TestCase):
 
     def test_native_work_presence_requires_producer_rows_and_opt_in(self):
         """Only current native-run checks require diagnostics; older transcripts still parse."""
-        ordinary = render_work_transcript(plan=False)
+        ordinary = render_work_transcript(shadow=False, plan=False)
         bench.check_work_record_presence(result_for(ordinary), ordinary.splitlines())
-        opted = render_work_transcript()
+        opted = render_work_transcript(shadow=False)
         bench.check_work_record_presence(result_for(opted), opted.splitlines(), plan_enabled=True)
-        for text, enabled in ((renderer_transcript(), False), (opted, False), (ordinary, True),
-                              (render_work_transcript(plan=False, legacy_shadow=True), False),
-                              (render_work_transcript(legacy_shadow=True), True),
+        # An older engine's shadow index rows are no producer's diagnostics now.
+        for text, enabled in ((render_work_transcript(plan=False), False),
+                              (render_work_transcript(), True)):
+            bench.check_work_record_presence(result_for(text), text.splitlines(),
+                                             plan_enabled=enabled)
+        for text, enabled in ((opted, False), (ordinary, True),
                               (render_work_transcript(legacy_plan=True), True)):
             self.assert_rejected(result_for(text), bench.check_work_record_presence,
                                  text.splitlines(), plan_enabled=enabled)

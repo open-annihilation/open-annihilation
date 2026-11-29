@@ -410,10 +410,8 @@ void animated_body_lod_scene() {
     );
     OA_CHECK(battle.scene.cards.positions.size() < full.cards.positions.size());
     OA_CHECK(battle.scene.cards.units.size() == 1 && battle.scene.cards.units[0].body_lod);
-    OA_CHECK(!battle.scene.cards.cast_indices.empty());
-    OA_CHECK(
-        battle.scene.body_lod_counts.shadow_vertices == battle.scene.cards.cast_indices.size()
-    );
+    OA_CHECK(battle.scene.cards.cast_corners != 0);
+    OA_CHECK(battle.scene.body_lod_counts.shadow_vertices == battle.scene.cards.cast_corners);
     const auto first = battle.scene.cards.positions;
     const auto ordinary_points = fixture.instance.pieces()[1].transformed_vertices;
     battle.draws.models[0].shown_vertices.resize(fixture.instance.pieces().size());
@@ -484,9 +482,6 @@ void crowded_animated_body_lod() {
     OA_CHECK(
         battle.scene.vertices.size() + battle.scene.cards.vertices <=
         oa::app::renderer_live_gpu::largest_vertex_count
-    );
-    OA_CHECK(
-        battle.scene.cards.cast_indices.size() <= oa::app::renderer_live_gpu::largest_vertex_count
     );
     std::size_t listed{};
     for (const auto& unit : battle.scene.cards.units)

@@ -558,14 +558,15 @@ def check_render_work_records(result, lines):
 
 
 def check_work_record_presence(result, lines, plan_enabled=False):
-    """Require current native producers while general parsers continue to admit older logs."""
+    """Require current native producers while general parsers continue to admit older logs.
+
+    The engine no longer prints shadow index rows, which older logs may hold.
+    """
     frames = sum(line.startswith("bench: FRAME ") for line in lines)
-    shadows = [SHADOW_INDEX_FRAME.fullmatch(line) for line in lines
-               if line.startswith("bench: SHADOW_INDEX_FRAME")]
     plans = [PLAN_WORK_FRAME.fullmatch(line) for line in lines
              if line.startswith("bench: PLAN_WORK_FRAME")]
-    if frames == 0 or len(shadows) != frames or not all(shadows):
-        fail(result, "the native frame log omitted its shadow index coverage")
+    if frames == 0:
+        fail(result, "the native frame log has no frames")
     if not plan_enabled:
         if plans:
             fail(result, "the native frame log enabled planning work without an opt-in")

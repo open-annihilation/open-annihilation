@@ -28,10 +28,10 @@ inline constexpr uint32_t corner_mask = (uint32_t{1} << renderer_live_gpu::model
 }
 
 /// Checks the records a model run's relative indices name.
-[[nodiscard]] inline bool runs_valid(const ModelCards& cards, bool shadow) noexcept {
-    const auto& runs = shadow ? cards.cast_runs : cards.runs;
-    const auto& indices = shadow ? cards.cast_indices : cards.indices;
-    const auto instances = shadow ? cards.casts.size() : cards.instances.size();
+[[nodiscard]] inline bool runs_valid(const ModelCards& cards) noexcept {
+    const auto& runs = cards.runs;
+    const auto& indices = cards.indices;
+    const auto instances = cards.instances.size();
     for (const auto& run : runs) {
         if (!within(run.first_index, run.index_count, indices.size()) || run.index_count % 3 != 0 ||
             run.first_instance > instances)
@@ -43,8 +43,7 @@ inline constexpr uint32_t corner_mask = (uint32_t{1} << renderer_live_gpu::model
             if (relative >= renderer_live_gpu::model_run_instances ||
                 relative >= instances - run.first_instance)
                 return false;
-            const auto index = std::size_t{run.first_instance} + relative;
-            const auto instance = shadow ? cards.casts[index].instance : index;
+            const auto instance = std::size_t{run.first_instance} + relative;
             if (instance >= cards.instances.size() ||
                 (encoded & corner_mask) >= cards.instances[instance].corner_count)
                 return false;
@@ -53,181 +52,10 @@ inline constexpr uint32_t corner_mask = (uint32_t{1} << renderer_live_gpu::model
     return true;
 }
 
-/// Checks each ordered cast source without expanding repeated local corners.
-[[nodiscard]] inline bool procedural_shadows_valid(const ModelCards& cards) noexcept {
-    namespace gpu = renderer_live_gpu;
-    const auto& stream = cards.shadow_indices;
-    const auto& store = stream.patterns;
-    if (stream.casts.size() != cards.casts.size() ||
-        (store && store->patterns.size() > gpu::shadow_template_pattern_limit))
-        return false;
-    std::array<bool, gpu::shadow_template_pattern_limit> checked{};
-    std::size_t next_cast{}, next_word{}, logical{};
-    for (const auto& run : stream.runs) {
-        if (run.first_cast != next_cast || run.cast_count == 0 ||
-            run.cast_count > gpu::model_run_instances || run.first_index != 0 || run.pattern != 0 ||
-            !within(run.first_cast, run.cast_count, cards.casts.size()) ||
-            run.index_count % 3 != 0 || logical > gpu::largest_vertex_count ||
-            run.index_count > gpu::largest_vertex_count - logical)
-            return false;
-        std::size_t run_indices{};
-        for (std::size_t cast = run.first_cast; cast < std::size_t{run.first_cast} + run.cast_count;
-             ++cast) {
-            const auto& source = stream.casts[cast];
-            const auto actor = cards.casts[cast].instance;
-            if (actor >= cards.instances.size() || source.index_count % 3 != 0 ||
-                source.index_count > run.index_count - run_indices)
-                return false;
-            run_indices += source.index_count;
-            const auto& instance = cards.instances[actor];
-            if (source.pattern == 0) {
-                if (source.first_index != next_word ||
-                    !within(source.first_index, source.index_count, stream.indices.size()))
-                    return false;
-                next_word += source.index_count;
-                for (std::size_t at = source.first_index; at < next_word; ++at)
-                    if (stream.indices[at] > corner_mask ||
-                        stream.indices[at] >= instance.corner_count)
-                        return false;
-                continue;
-            }
-            if (!store || source.pattern > store->patterns.size() || source.first_index != 0 ||
-                cards.casts[cast].kind != gpu::shadow_cast_picture)
-                return false;
-            const auto named = source.pattern - 1;
-            const auto& pattern = store->patterns[named];
-            if (pattern.indices_per_cast == 0 || pattern.indices_per_cast % 3 != 0 ||
-                source.index_count != pattern.indices_per_cast ||
-                pattern.type_corner_count > corner_mask + 1 || pattern.selected_mask == 0 ||
-                instance.corners != pattern.type_corners ||
-                instance.corner_count != pattern.type_corner_count || instance.piece_count > 64 ||
-                (instance.piece_count < 64 &&
-                 (pattern.selected_mask >> instance.piece_count) != 0) ||
-                !within(
-                    pattern.first_index,
-                    std::size_t{pattern.indices_per_cast} * gpu::model_run_instances,
-                    store->indices.size()
-                ))
-                return false;
-            if (!checked[named]) {
-                for (std::size_t at = pattern.first_index;
-                     at < std::size_t{pattern.first_index} + pattern.indices_per_cast;
-                     ++at)
-                    if (store->indices[at] >= pattern.type_corner_count)
-                        return false;
-                checked[named] = true;
-            }
-        }
-        if (run_indices != run.index_count)
-            return false;
-        next_cast += run.cast_count;
-        logical += run.index_count;
-    }
-    return next_cast == cards.casts.size() && next_word == stream.indices.size() &&
-           logical == stream.logical_indices;
-}
-
-/// Checks compact run ownership and bindings without expanding repeated words.
-[[nodiscard]] inline bool compact_shadows_valid(const ModelCards& cards) noexcept {
-    namespace gpu = renderer_live_gpu;
-    const auto& stream = cards.shadow_indices;
-    if (!stream.enabled)
-        return !stream.procedural && stream.indices.empty() && stream.runs.empty() &&
-               stream.casts.empty() && stream.logical_indices == 0;
-    if (!cards.cast_indices.empty() || !cards.cast_runs.empty() ||
-        stream.logical_indices > gpu::largest_vertex_count ||
-        stream.indices.size() > gpu::largest_vertex_count ||
-        stream.candidate_count > stream.candidates.size())
-        return false;
-    const auto& store = stream.patterns;
-    if (store && (store->revision == 0 || store->type_revision == 0 ||
-                  store->keys.size() != store->patterns.size() ||
-                  store->patterns.size() > gpu::shadow_template_pattern_limit ||
-                  store->indices.size() > gpu::shadow_template_byte_limit / sizeof(uint32_t)))
-        return false;
-    if (stream.procedural)
-        return procedural_shadows_valid(cards);
-    if (!stream.casts.empty())
-        return false;
-    std::array<bool, gpu::shadow_template_pattern_limit> checked{};
-    std::size_t next_cast{}, next_word{}, logical{};
-    for (const auto& run : stream.runs) {
-        if (run.first_cast != next_cast || run.cast_count == 0 ||
-            run.cast_count > gpu::model_run_instances ||
-            !within(run.first_cast, run.cast_count, cards.casts.size()) ||
-            run.index_count % 3 != 0 || logical > gpu::largest_vertex_count ||
-            run.index_count > gpu::largest_vertex_count - logical)
-            return false;
-        next_cast += run.cast_count;
-        logical += run.index_count;
-        if (run.pattern == 0) {
-            if (run.first_index != next_word ||
-                !within(run.first_index, run.index_count, stream.indices.size()))
-                return false;
-            next_word += run.index_count;
-            for (std::size_t at = run.first_index; at < next_word; ++at) {
-                const auto encoded = stream.indices[at];
-                const auto relative = encoded >> gpu::model_corner_bits;
-                if (relative >= run.cast_count)
-                    return false;
-                const auto actor = cards.casts[run.first_cast + relative].instance;
-                if (actor >= cards.instances.size() ||
-                    (encoded & corner_mask) >= cards.instances[actor].corner_count)
-                    return false;
-            }
-            continue;
-        }
-        if (!store || run.pattern > store->patterns.size() || run.first_index != 0 ||
-            run.cast_count < gpu::shadow_template_minimum_casts)
-            return false;
-        const auto named = run.pattern - 1;
-        const auto& pattern = store->patterns[named];
-        if (pattern.indices_per_cast == 0 || pattern.indices_per_cast % 3 != 0 ||
-            uint64_t{pattern.indices_per_cast} * run.cast_count != run.index_count ||
-            pattern.type_corner_count > corner_mask + 1 ||
-            !within(
-                pattern.first_index,
-                std::size_t{pattern.indices_per_cast} * gpu::model_run_instances,
-                store->indices.size()
-            ))
-            return false;
-        if (!checked[named]) {
-            for (std::size_t at = pattern.first_index;
-                 at < std::size_t{pattern.first_index} + pattern.indices_per_cast;
-                 ++at)
-                if (store->indices[at] >= pattern.type_corner_count)
-                    return false;
-            checked[named] = true;
-        }
-        for (uint32_t cast = run.first_cast; cast < run.first_cast + run.cast_count; ++cast) {
-            const auto actor = cards.casts[cast].instance;
-            if (actor >= cards.instances.size() ||
-                cards.instances[actor].corners != pattern.type_corners ||
-                cards.instances[actor].corner_count != pattern.type_corner_count)
-                return false;
-        }
-    }
-    return next_cast == cards.casts.size() && next_word == stream.indices.size() &&
-           logical == stream.logical_indices;
-}
-
-/// Requires one format and one immutable frame snapshot across joined bands.
-[[nodiscard]] inline bool
-same_shadow_stream(const ModelCards& into, const ModelCards& from) noexcept {
-    const auto& a = into.shadow_indices;
-    const auto& b = from.shadow_indices;
-    return a.enabled == b.enabled && a.procedural == b.procedural &&
-           (!a.enabled ||
-            (a.patterns.get() == b.patterns.get() && !a.patterns.owner_before(b.patterns) &&
-             !b.patterns.owner_before(a.patterns)));
-}
-
 /// Checks a pass's owned ranges and its ordinary consecutive shadow depths.
 [[nodiscard]] inline bool layout_valid(const ModelCards& cards) noexcept {
     namespace gpu = renderer_live_gpu;
-    if ((!cards.shadow_indices.enabled &&
-         (cards.shadow_indices.procedural || !cards.shadow_indices.casts.empty())) ||
-        cards.positions.size() % 3 != 0 || cards.textures.size() % 4 != 0 ||
+    if (cards.positions.size() % 3 != 0 || cards.textures.size() % 4 != 0 ||
         cards.slot_states.size() != cards.textures.size() / 4 ||
         cards.instances.size() > gpu::largest_model_instance_count ||
         cards.positions.size() / 3 > gpu::largest_vertex_count ||
@@ -235,9 +63,8 @@ same_shadow_stream(const ModelCards& into, const ModelCards& from) noexcept {
         cards.root_prefix_poses.size() > gpu::largest_model_instance_count ||
         cards.root_prefix_recipes.size() != cards.root_prefix_poses.size() ||
         cards.indices.size() > gpu::largest_vertex_count ||
-        cards.cast_indices.size() > gpu::largest_vertex_count ||
         cards.casts.size() > gpu::largest_model_instance_count * 2 ||
-        cards.cast_depths > maximum_shadow_depths)
+        cards.cast_types.size() != cards.casts.size() || cards.cast_depths > maximum_shadow_depths)
         return false;
     for (std::size_t index = 0; index < cards.root_prefix_poses.size(); ++index) {
         const auto& pose = cards.root_prefix_poses[index];
@@ -308,8 +135,7 @@ same_shadow_stream(const ModelCards& into, const ModelCards& from) noexcept {
         }
         previous = &cast;
     }
-    return depths == cards.cast_depths && runs_valid(cards, false) &&
-           (cards.shadow_indices.enabled ? compact_shadows_valid(cards) : runs_valid(cards, true));
+    return depths == cards.cast_depths && runs_valid(cards);
 }
 
 /// Tests an addition against the limit before performing it.
@@ -337,8 +163,7 @@ same_shadow_stream(const ModelCards& into, const ModelCards& from) noexcept {
     namespace gpu = renderer_live_gpu;
     constexpr auto word_limit = std::numeric_limits<uint32_t>::max();
     constexpr auto size_limit = std::numeric_limits<std::size_t>::max();
-    if (into.shadow_indices.enabled || from.shadow_indices.enabled || &into == &from ||
-        !from.markers.empty() || !from.marker_runs.empty() ||
+    if (&into == &from || !from.markers.empty() || !from.marker_runs.empty() ||
         std::any_of(
             from.units.begin(), from.units.end(), [](const auto& unit) { return unit.marker; }
         ) ||
@@ -361,9 +186,6 @@ same_shadow_stream(const ModelCards& into, const ModelCards& from) noexcept {
         ) ||
         !detail::fits(into.indices.size(), from.indices.size(), gpu::largest_vertex_count) ||
         !detail::fits(
-            into.cast_indices.size(), from.cast_indices.size(), gpu::largest_vertex_count
-        ) ||
-        !detail::fits(
             into.casts.size(), from.casts.size(), gpu::largest_model_instance_count * 2
         ) ||
         !detail::fits(into.cast_depths, from.cast_depths, detail::maximum_shadow_depths) ||
@@ -374,15 +196,12 @@ same_shadow_stream(const ModelCards& into, const ModelCards& from) noexcept {
         !detail::fits(into.tables.size(), from.tables.size(), size_limit) ||
         !detail::fits(into.runs.size(), from.runs.size(), size_limit) ||
         !detail::fits(into.listings.size(), from.listings.size(), size_limit) ||
-        !detail::fits(into.cast_runs.size(), from.cast_runs.size(), size_limit))
+        !detail::fits(into.cast_corners, from.cast_corners, size_limit))
         return false;
     for (const auto& listing : from.listings)
         if (!detail::fits(vertex_base, listing.vertex, size_limit))
             return false;
     for (const auto& run : from.runs)
-        if (!detail::fits(vertex_base, run.vertex, size_limit))
-            return false;
-    for (const auto& run : from.cast_runs)
         if (!detail::fits(vertex_base, run.vertex, size_limit))
             return false;
     for (const auto& unit : from.units)
@@ -415,8 +234,6 @@ append_parallel_model_cards(ModelCards& into, const ModelCards& from, std::size_
     const auto pieces = static_cast<uint32_t>(into.piece_frames.size());
     const auto textures = static_cast<uint32_t>(into.slot_states.size());
     const auto indices = static_cast<uint32_t>(into.indices.size());
-    const auto casts = static_cast<uint32_t>(into.casts.size());
-    const auto cast_indices = static_cast<uint32_t>(into.cast_indices.size());
     const auto depths = into.cast_depths;
     // Every allocation precedes the first record change.
     into.instances.reserve(into.instances.size() + from.instances.size());
@@ -437,8 +254,7 @@ append_parallel_model_cards(ModelCards& into, const ModelCards& from, std::size_
     into.listings.reserve(into.listings.size() + from.listings.size());
     into.units.reserve(into.units.size() + from.units.size());
     into.casts.reserve(into.casts.size() + from.casts.size());
-    into.cast_indices.reserve(into.cast_indices.size() + from.cast_indices.size());
-    into.cast_runs.reserve(into.cast_runs.size() + from.cast_runs.size());
+    into.cast_types.reserve(into.cast_types.size() + from.cast_types.size());
     into.positions.insert(into.positions.end(), from.positions.begin(), from.positions.end());
     into.root_prefix_points.insert(
         into.root_prefix_points.end(),
@@ -464,9 +280,7 @@ append_parallel_model_cards(ModelCards& into, const ModelCards& from, std::size_
         into.slot_states.end(), from.slot_states.begin(), from.slot_states.end()
     );
     into.indices.insert(into.indices.end(), from.indices.begin(), from.indices.end());
-    into.cast_indices.insert(
-        into.cast_indices.end(), from.cast_indices.begin(), from.cast_indices.end()
-    );
+    into.cast_types.insert(into.cast_types.end(), from.cast_types.begin(), from.cast_types.end());
     for (auto instance : from.instances) {
         if (instance.root_prefix == 0)
             instance.positions += positions;
@@ -507,12 +321,7 @@ append_parallel_model_cards(ModelCards& into, const ModelCards& from, std::size_
         cast.depth = parallel_model_cards_detail::shadow_depth(depths + depth);
         into.casts.push_back(cast);
     }
-    for (auto run : from.cast_runs) {
-        run.vertex += vertex_base;
-        run.first_index += cast_indices;
-        run.first_instance += casts;
-        into.cast_runs.push_back(run);
-    }
+    into.cast_corners += from.cast_corners;
     into.vertices += from.vertices;
     into.cast_depths += from.cast_depths;
     into.draw_instance = -1;
@@ -524,8 +333,7 @@ namespace parallel_model_cards_detail {
 /// Counts the records retained after the complete ordered batch.
 struct BatchSize {
     std::size_t instances{}, positions{}, pieces{}, textures{}, tables{}, indices{}, runs{};
-    std::size_t units{}, casts{}, cast_indices{}, cast_runs{}, vertices{}, depths{};
-    std::size_t shadow_words{}, shadow_runs{}, logical_shadows{}, shadow_casts{};
+    std::size_t units{}, casts{}, cast_corners{}, vertices{}, depths{};
     std::size_t root_prefix_points{}, root_prefix_poses{};
     std::size_t listings{};
 };
@@ -542,16 +350,11 @@ struct BatchSize {
         cards.runs.size(),
         cards.units.size(),
         cards.casts.size(),
-        cards.cast_indices.size(),
-        cards.cast_runs.size(),
+        cards.cast_corners,
         cards.vertices,
         cards.cast_depths
     };
     result.listings = cards.listings.size();
-    result.shadow_words = cards.shadow_indices.indices.size();
-    result.shadow_runs = cards.shadow_indices.runs.size();
-    result.logical_shadows = shadow_index_count(cards);
-    result.shadow_casts = cards.shadow_indices.casts.size();
     result.root_prefix_points = cards.root_prefix_points.size();
     result.root_prefix_poses = cards.root_prefix_poses.size();
     return result;
@@ -570,7 +373,6 @@ include_band(BatchSize& size, const ModelCards& from, std::size_t vertex_base) n
             size.root_prefix_poses, from.root_prefix_poses.size(), gpu::largest_model_instance_count
         ) ||
         !fits(size.indices, from.indices.size(), gpu::largest_vertex_count) ||
-        !fits(size.cast_indices, from.cast_indices.size(), gpu::largest_vertex_count) ||
         !fits(size.casts, from.casts.size(), gpu::largest_model_instance_count * 2) ||
         !fits(size.depths, from.cast_depths, maximum_shadow_depths) ||
         !fits(size.pieces, from.piece_frames.size(), word_limit) ||
@@ -580,20 +382,9 @@ include_band(BatchSize& size, const ModelCards& from, std::size_t vertex_base) n
         !fits(size.tables, from.tables.size(), size_limit) ||
         !fits(size.runs, from.runs.size(), size_limit) ||
         !fits(size.listings, from.listings.size(), size_limit) ||
-        !fits(size.cast_runs, from.cast_runs.size(), size_limit) ||
-        !fits(size.shadow_words, from.shadow_indices.indices.size(), gpu::largest_vertex_count) ||
-        !fits(size.shadow_runs, from.shadow_indices.runs.size(), size_limit) ||
-        !fits(
-            size.shadow_casts,
-            from.shadow_indices.casts.size(),
-            gpu::largest_model_instance_count * 2
-        ) ||
-        !fits(size.logical_shadows, shadow_index_count(from), gpu::largest_vertex_count))
+        !fits(size.cast_corners, from.cast_corners, size_limit))
         return false;
     for (const auto& run : from.runs)
-        if (!fits(vertex_base, run.vertex, size_limit))
-            return false;
-    for (const auto& run : from.cast_runs)
         if (!fits(vertex_base, run.vertex, size_limit))
             return false;
     for (const auto& unit : from.units)
@@ -601,9 +392,6 @@ include_band(BatchSize& size, const ModelCards& from, std::size_t vertex_base) n
             return false;
     for (const auto& listing : from.listings)
         if (!fits(vertex_base, listing.vertex, size_limit))
-            return false;
-    for (const auto& run : from.shadow_indices.runs)
-        if (!fits(vertex_base, run.vertex, size_limit))
             return false;
     size.instances += from.instances.size();
     size.positions += from.positions.size() / 3;
@@ -617,14 +405,9 @@ include_band(BatchSize& size, const ModelCards& from, std::size_t vertex_base) n
     size.listings += from.listings.size();
     size.units += from.units.size();
     size.casts += from.casts.size();
-    size.cast_indices += from.cast_indices.size();
-    size.cast_runs += from.cast_runs.size();
+    size.cast_corners += from.cast_corners;
     size.vertices += from.vertices;
     size.depths += from.cast_depths;
-    size.shadow_words += from.shadow_indices.indices.size();
-    size.shadow_runs += from.shadow_indices.runs.size();
-    size.logical_shadows += shadow_index_count(from);
-    size.shadow_casts += from.shadow_indices.casts.size();
     return true;
 }
 
@@ -638,10 +421,7 @@ append_prevalidated_band(ModelCards& into, const ModelCards& from, std::size_t v
     const auto pieces = static_cast<uint32_t>(into.piece_frames.size());
     const auto textures = static_cast<uint32_t>(into.slot_states.size());
     const auto indices = static_cast<uint32_t>(into.indices.size());
-    const auto casts = static_cast<uint32_t>(into.casts.size());
-    const auto cast_indices = static_cast<uint32_t>(into.cast_indices.size());
     const auto depths = into.cast_depths;
-    const auto shadow_words = static_cast<uint32_t>(into.shadow_indices.indices.size());
     into.positions.insert(into.positions.end(), from.positions.begin(), from.positions.end());
     into.root_prefix_points.insert(
         into.root_prefix_points.end(),
@@ -667,9 +447,7 @@ append_prevalidated_band(ModelCards& into, const ModelCards& from, std::size_t v
         into.slot_states.end(), from.slot_states.begin(), from.slot_states.end()
     );
     into.indices.insert(into.indices.end(), from.indices.begin(), from.indices.end());
-    into.cast_indices.insert(
-        into.cast_indices.end(), from.cast_indices.begin(), from.cast_indices.end()
-    );
+    into.cast_types.insert(into.cast_types.end(), from.cast_types.begin(), from.cast_types.end());
     for (auto instance : from.instances) {
         if (instance.root_prefix == 0)
             instance.positions += positions;
@@ -710,30 +488,7 @@ append_prevalidated_band(ModelCards& into, const ModelCards& from, std::size_t v
         cast.depth = shadow_depth(depths + depth);
         into.casts.push_back(cast);
     }
-    for (auto run : from.cast_runs) {
-        run.vertex += vertex_base;
-        run.first_index += cast_indices;
-        run.first_instance += casts;
-        into.cast_runs.push_back(run);
-    }
-    auto& shadow = into.shadow_indices;
-    const auto& following = from.shadow_indices;
-    shadow.indices.insert(shadow.indices.end(), following.indices.begin(), following.indices.end());
-    for (auto run : following.runs) {
-        run.vertex += vertex_base;
-        run.first_cast += casts;
-        if (!following.procedural && run.pattern == 0)
-            run.first_index += shadow_words;
-        shadow.runs.push_back(run);
-    }
-    for (auto cast : following.casts) {
-        if (cast.pattern == 0)
-            cast.first_index += shadow_words;
-        shadow.casts.push_back(cast);
-    }
-    shadow.logical_indices += following.logical_indices;
-    for (uint32_t key = 0; key < following.candidate_count; ++key)
-        remember_shadow_index_key(shadow, following.candidates[key]);
+    into.cast_corners += from.cast_corners;
     into.vertices += from.vertices;
     into.cast_depths += from.cast_depths;
     into.draw_instance = -1;
@@ -770,8 +525,7 @@ append_prevalidated_band(ModelCards& into, const ModelCards& from, std::size_t v
             std::any_of(
                 from->units.begin(), from->units.end(), [](const auto& unit) { return unit.marker; }
             ) ||
-            !detail::same_shadow_stream(into, *from) || !detail::layout_valid(*from) ||
-            !detail::include_band(size, *from, vertex_base))
+            !detail::layout_valid(*from) || !detail::include_band(size, *from, vertex_base))
             return false;
     }
     // Every possible allocation precedes the first record change.
@@ -789,11 +543,7 @@ append_prevalidated_band(ModelCards& into, const ModelCards& from, std::size_t v
     into.listings.reserve(size.listings);
     into.units.reserve(size.units);
     into.casts.reserve(size.casts);
-    into.cast_indices.reserve(size.cast_indices);
-    into.cast_runs.reserve(size.cast_runs);
-    into.shadow_indices.indices.reserve(size.shadow_words);
-    into.shadow_indices.runs.reserve(size.shadow_runs);
-    into.shadow_indices.casts.reserve(size.shadow_casts);
+    into.cast_types.reserve(size.casts);
     for (const auto* from : bands)
         detail::append_prevalidated_band(into, *from, vertex_base);
     return true;

@@ -3,8 +3,8 @@
 
 // The live renderer's units' shadows, cast: vertex stage
 // (renderer_live_gpu.cpp). A model's triangle corner from its type's
-// corners and its posed vertex with its instance's origin, laid in the shadows'
-// map, which spans the map as the game paints it (a row down is half a
+// corners and its posed vertex with its instance's origin, cast in its
+// type's group (one instance of the draw a cast), laid in the shadows' map, which spans the map as the game paints it (a row down is half a
 // pixel up): shadow_offset_x right of the model and at the ground's height
 // under it, as the game lays the model's picture, or sheared a quarter
 // across and up for a building's silhouette. Its corners keep the whole
@@ -26,7 +26,7 @@ layout(set = 0, binding = 0, std430) readonly buffer Corners {
 // the picture taken out of a silhouette), the height of the model's base,
 // half the ground's height under it, the height above the base a corner
 // must pass to cast, the light the cast leaves, its depth and the model's
-// place across and down the map; then the casts the groups list, the same.
+// place across and down the map, in the order the groups list them.
 layout(set = 0, binding = 1, std430) readonly buffer Frame {
     vec4 horizontal;
     vec4 vertical;
@@ -173,33 +173,26 @@ layout(location = 1) flat out vec2 out_cast;
 void main() {
     // The game lays a shadow this far right of its model.
     const float shadow_offset_x = 5.0;
-    // A group's draw takes its cast from its instance, among those listed
-    // after the casts, and counts its type's corners. A run's draw is the
-    // first instance: its index names the cast above its corner bits, the
-    // run's first cast coming as the draw's base.
-    const uint listed = uint(gl_InstanceIndex);
-    const uint index = uint(gl_VertexIndex);
-    const uint record = frame.casts + (listed != 0u ? listed : index >> 16) * 9u;
+    // A group's draw takes its cast from its instance and counts its
+    // type's corners.
+    const uint record = frame.casts + uint(gl_InstanceIndex) * 9u;
     const uint instance = frame.instances + frame.words[record] * 9u;
     const uint kind = frame.words[record + 1u];
-    const uint corner_at = (frame.words[instance] + (listed != 0u ? index : index & 0xffffu)) * 2u;
+    const uint corner_at = (frame.words[instance] + uint(gl_VertexIndex)) * 2u;
     const uint place = corners[corner_at];
     // A group casts every corner of its type: one of a piece the cast's kind
     // does not take goes outside the map with the rest of its polygon, as
     // does one of the image key where the kind leaves those out. A building's
     // silhouette takes its cached pieces with their walls; every other kind
     // takes the pieces its picture shows, without the image key.
-    if (listed != 0u) {
-        const uint piece =
-            frame.words[frame.piece_frames + frame.words[instance + 2u] + (place >> 16)];
-        const bool key = (corners[corner_at + 1u] & 0x40000000u) != 0u;
-        const bool taken = kind == 1u ? (piece & 16u) != 0u : (piece & 8u) != 0u && !key;
-        if (!taken) {
-            out_height = 0.0;
-            out_cast = vec2(0.0);
-            gl_Position = vec4(2.0, 2.0, 0.5, 1.0);
-            return;
-        }
+    const uint piece = frame.words[frame.piece_frames + frame.words[instance + 2u] + (place >> 16)];
+    const bool key = (corners[corner_at + 1u] & 0x40000000u) != 0u;
+    const bool taken = kind == 1u ? (piece & 16u) != 0u : (piece & 8u) != 0u && !key;
+    if (!taken) {
+        out_height = 0.0;
+        out_cast = vec2(0.0);
+        gl_Position = vec4(2.0, 2.0, 0.5, 1.0);
+        return;
     }
     const float base = uintBitsToFloat(frame.words[record + 2u]);
     const float ground_half = uintBitsToFloat(frame.words[record + 3u]);

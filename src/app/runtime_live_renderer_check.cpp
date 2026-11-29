@@ -4456,7 +4456,7 @@ int Runtime::check_live_renderer() {
                 exercise_click(menu::resource_name(menu::Button::single_player));
                 exercise_click(entry::resource_name(entry::Button::skirmish));
                 skirmish_settings_.map_name = std::string{map};
-                require(select_map(map) != 0, "the stock shadow-cache map is unavailable");
+                require(select_map(map) != 0, "the stock map is unavailable");
                 state_.player_count = 2;
                 require(map_player_capacity() >= 2, "the stock map lacks two start positions");
                 exercise_click(skirmish::resource_name(skirmish::Button::start));
@@ -6435,7 +6435,6 @@ int Runtime::check_live_renderer() {
                          "held camera mismatch and omitted-only producer loss request genuine "
                          "classic replans\n";
         }
-#include "runtime_stock_shadow_cache_check.inc"
 #include "runtime_live_root_prefix_check.inc"
         if (!options_.snapshot.empty()) {
             const auto differing_pixels = [](const renderer::Surface& left,
