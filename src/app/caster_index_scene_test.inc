@@ -11,7 +11,7 @@ namespace {
 void check_caster_index_payload(const live::Scene& ordinary, const live::Scene& enhanced) {
     OA_CHECK(enhanced.cards.cast_indices == ordinary.cards.cast_indices);
     OA_CHECK(enhanced.cards.casts.size() == ordinary.cards.casts.size());
-    OA_CHECK(enhanced.cards.positions == ordinary.cards.positions);
+    OA_CHECK(same_card_points(enhanced.cards, ordinary.cards));
     OA_CHECK(enhanced.cards.piece_frames == ordinary.cards.piece_frames);
     OA_CHECK(enhanced.cards.cast_depths == ordinary.cards.cast_depths);
     OA_CHECK(enhanced.shadow_count == ordinary.shadow_count);
@@ -75,7 +75,8 @@ void check_caster_index_payload(const live::Scene& ordinary, const live::Scene& 
                 expected.textures,
                 expected.texture_count,
                 expected.brightness,
-                expected.origin
+                expected.origin,
+                expected.placement
             ) ==
             std::tie(
                 actual.corners,
@@ -87,7 +88,8 @@ void check_caster_index_payload(const live::Scene& ordinary, const live::Scene& 
                 actual.textures,
                 actual.texture_count,
                 actual.brightness,
-                actual.origin
+                actual.origin,
+                actual.placement
             )
         );
     }
@@ -278,7 +280,7 @@ void caster_index_capacity_fallback() {
     if (ordinary_built && enhanced_built) {
         OA_CHECK(ordinary.cards.cast_indices.size() == expected);
         OA_CHECK(enhanced.cards.cast_indices == ordinary.cards.cast_indices);
-        OA_CHECK(enhanced.cards.positions == ordinary.cards.positions);
+        OA_CHECK(same_card_points(enhanced.cards, ordinary.cards));
         OA_CHECK(ordinary.cards.casts.size() == population);
         OA_CHECK(enhanced.cards.casts.size() == ordinary.cards.casts.size());
         OA_CHECK(enhanced.cards.cast_depths == ordinary.cards.cast_depths);

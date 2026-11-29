@@ -2,11 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "renderer_live_gpu.hpp"
 #include "bench_timers.hpp"
+#include "card_transform_gpu.hpp"
 #include "renderer_live_lights.hpp"
 #include "renderer_water_appearance.hpp"
 #include "root_prefix_geometry.hpp"
 #include "shadow_index_validation.hpp"
 #include "oa/present/game_text.hpp"
+#include "oa/present/gpu_world/card_rotation.hpp"
 #include "oa/present/photo/photo_tiles.hpp"
 
 #include <SDL3/SDL.h>
@@ -19,6 +21,8 @@
 #include <cstddef>
 #include <cstring>
 #include <new>
+#include <string>
+#include <tuple>
 #include <type_traits>
 #include <unordered_map>
 #include <vector>
@@ -553,6 +557,16 @@ struct ModelResources {
     uint32_t frame_bytes{};
     uint32_t index_bytes{};
     uint32_t marker_word{}; ///< first marker word in frame, including its header
+    /// The vertices the card places, after the frame's draws in its buffer:
+    /// the first one's word in Frame::words, and the vertices before it from
+    /// the first of the positions, which a placed instance's positions
+    /// count from. frame_bytes are uploaded; the buffer holds
+    /// frame_card_bytes, the placed vertices with them.
+    uint32_t placed_word{};
+    uint32_t placed_base{};
+    uint32_t frame_card_bytes{};
+    /// The bytes the card's piece transforms upload this frame.
+    std::size_t placement_bytes{};
     uint64_t shadow_patterns_revision{};
     uint64_t shadow_patterns_type_revision{};
     std::array<bool, shadow_template_pattern_limit> shadow_verified{};
@@ -981,7 +995,9 @@ bool root_prefix_bounds(const ModelDraws& models, std::vector<std::array<float, 
 /// their lists and within the fields' limits, every corner of its type
 /// naming a vertex, piece and texture it has, every index an instance of
 /// its run and a corner of its type, the runs in the frame's order among
-/// its vertices after the kept ground, and every value within its range.
+/// its vertices after the kept ground, every placement's vertices after the
+/// one before's, within the types' vertices, their pieces' records within
+/// the records, and every value within its range.
 ///
 /// @param models the model draws
 /// @param ground_count the frame's first vertices, the kept ground
@@ -995,6 +1011,12 @@ bool valid_model_draws(
     RootPrefixDrawCounts& prefix_counts
 ) {
     prefix_counts = {};
+    namespace card = present::gpu_world;
+    if (models.type_vertices.size() % card::card_type_vertex_words != 0 ||
+        models.piece_records.size() % card::card_piece_words != 0 ||
+        models.placements.size() > largest_model_instance_count ||
+        (!models.placements.empty() && models.type_vertices_revision == 0))
+        return false;
     if (models.corners.size() % 2 != 0 || models.positions.size() % 3 != 0 ||
         models.textures.size() % 4 != 0 || models.instances.size() > largest_model_instance_count ||
         models.indices.size() > max_vertices ||
@@ -1029,6 +1051,49 @@ bool valid_model_draws(
         }
     if (valid == 0)
         return false;
+    // The placements: each one's vertices after the one before's, its type's
+    // vertices within theirs, the records its vertices' pieces name within
+    // theirs, and its box within the coordinates' limits. A type's vertices
+    // are read once, for the most pieces they name.
+    const std::size_t type_vertex_count =
+        models.type_vertices.size() / card::card_type_vertex_words;
+    const std::size_t record_count = models.piece_records.size() / card::card_piece_words;
+
+    struct TypePieces {
+        uint32_t first{};
+        uint32_t count{};
+        uint32_t pieces{};
+    };
+
+    std::vector<TypePieces> type_pieces;
+    std::size_t placed = 0;
+    for (const auto& placement : models.placements) {
+        if (placement.first_vertex != placed ||
+            !within(placement.type_vertex, placement.vertex_count, type_vertex_count) ||
+            placement.vertex_count > max_vertices - placed)
+            return false;
+        placed += placement.vertex_count;
+        auto named = std::find_if(type_pieces.begin(), type_pieces.end(), [&](const auto& type) {
+            return type.first == placement.type_vertex && type.count == placement.vertex_count;
+        });
+        if (named == type_pieces.end()) {
+            TypePieces type{placement.type_vertex, placement.vertex_count};
+            for (std::size_t vertex = placement.type_vertex;
+                 vertex < std::size_t{placement.type_vertex} + placement.vertex_count;
+                 ++vertex)
+                type.pieces = std::max(
+                    type.pieces, models.type_vertices[vertex * card::card_type_vertex_words] + 1
+                );
+            named = type_pieces.insert(type_pieces.end(), type);
+        }
+        if (named->pieces != 0 && !within(placement.record, named->pieces, record_count))
+            return false;
+        for (std::size_t axis = 0; axis < placement.low.size(); ++axis)
+            valid &= inside(placement.low[axis], -coordinate_limit, coordinate_limit) &
+                     inside(placement.high[axis], placement.low[axis], coordinate_limit);
+    }
+    if (valid == 0)
+        return false;
     // The whole pose list's box usually proves every translated range.
     // Near the coordinate limits, cache each exact range's box only once.
     std::unordered_map<uint64_t, std::array<float, 6>> position_bounds;
@@ -1046,7 +1111,9 @@ bool valid_model_draws(
     for (const auto& instance : models.instances) {
         if (!within(instance.corners, instance.corner_count, corner_count) ||
             instance.root_prefix > models.root_prefix_poses.size() ||
-            (instance.root_prefix == 0 &&
+            instance.placement > models.placements.size() ||
+            (instance.placement != 0 && instance.root_prefix != 0) ||
+            (instance.root_prefix == 0 && instance.placement == 0 &&
              !within(instance.positions, instance.position_count, position_count)) ||
             !within(instance.pieces, instance.piece_count, models.piece_frames.size()) ||
             !within(instance.textures, instance.texture_count, texture_count) ||
@@ -1056,9 +1123,21 @@ bool valid_model_draws(
             instance.texture_count > model_texture_limit ||
             !(instance.brightness >= 0 && instance.brightness <= 1))
             return false;
-        const auto* prefix =
+        // A prefix's box is its descriptor's, and a placed instance's its
+        // placement's; another's is its positions'.
+        std::array<float, 6> placed_box{};
+        const auto* box =
             instance.root_prefix == 0 ? nullptr : &prefix_bounds[instance.root_prefix - 1];
-        if (prefix != nullptr &&
+        if (instance.placement != 0) {
+            const auto& placement = models.placements[instance.placement - 1];
+            if (instance.positions != placement.first_vertex ||
+                instance.position_count != placement.vertex_count)
+                return false;
+            std::copy(placement.low.begin(), placement.low.end(), placed_box.begin());
+            std::copy(placement.high.begin(), placement.high.end(), placed_box.begin() + 3);
+            box = &placed_box;
+        }
+        if (instance.root_prefix != 0 &&
             (instance.positions != 0 ||
              instance.position_count !=
                  models.root_prefix_poses[instance.root_prefix - 1].point_count))
@@ -1069,12 +1148,12 @@ bool valid_model_draws(
             const float origin = instance.origin[axis];
             origin_valid &= inside(origin, -coordinate_limit, coordinate_limit);
             all_within &= inside(
-                              origin + (prefix ? (*prefix)[axis] : all_low[axis]),
+                              origin + (box ? (*box)[axis] : all_low[axis]),
                               -coordinate_limit,
                               coordinate_limit
                           ) &
                           inside(
-                              origin + (prefix ? (*prefix)[axis + 3] : all_high[axis]),
+                              origin + (box ? (*box)[axis + 3] : all_high[axis]),
                               -coordinate_limit,
                               coordinate_limit
                           );
@@ -1082,7 +1161,7 @@ bool valid_model_draws(
         if (origin_valid == 0)
             return false;
         if (all_within == 0 && instance.position_count != 0) {
-            if (prefix != nullptr)
+            if (box != nullptr)
                 return false;
             const uint64_t key =
                 uint64_t{instance.positions} << position_count_bits | instance.position_count;
@@ -1137,7 +1216,7 @@ bool valid_model_draws(
         if (type->vertices > instance.position_count || type->pieces > instance.piece_count ||
             type->textures > instance.texture_count)
             return false;
-        prefix_counts.instances += prefix != nullptr;
+        prefix_counts.instances += instance.root_prefix != 0;
     }
     // Branch-free tests, as the frame's vertices are checked.
     for (const float value : models.textures)
@@ -1727,14 +1806,28 @@ bool prepare_models(
         draws.root_prefix_points.size() * 3 + models.shadow_lookup.size() +
         models.shadow_local.size() + 1 + draws.listed.size()
     );
+    // The vertices the card places follow the draws in the buffer, from a
+    // word whole vertices after the positions' first; they are not uploaded.
+    std::size_t placed_vertices = 0;
+    for (const auto& placement : draws.placements)
+        placed_vertices += placement.vertex_count;
+    const auto drawn_words =
+        uint32_t(models.frame_bytes / sizeof(uint32_t)) - model_frame_header_words;
+    models.placed_word = drawn_words + (3 - (drawn_words - instance_words) % 3) % 3;
+    models.placed_base = (models.placed_word - instance_words) / 3;
+    models.frame_card_bytes =
+        placed_vertices == 0
+            ? models.frame_bytes
+            : words(model_frame_header_words + models.placed_word + placed_vertices * 3);
     models.index_bytes = uint32_t(draws.indices.size_bytes() + shadow_indices.size_bytes());
     if (!procedural && !draws.casts.empty() && !prepare_shadows(models.shadows, draws.shadow_map))
         return false;
+    // The card writes the placed vertices into the buffer the draws read.
     if (!grown(
             models.frame,
             models.frame_capacity,
-            models.frame_bytes,
-            SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ
+            models.frame_card_bytes,
+            SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ | SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_WRITE
         ) ||
         !grown(
             models.indices, models.index_capacity, models.index_bytes, SDL_GPU_BUFFERUSAGE_INDEX
@@ -1794,7 +1887,7 @@ bool prepare_models(
     for (const auto& instance : draws.instances) {
         const std::array<uint32_t, model_instance_words> record{
             instance.corners,
-            instance.positions,
+            instance.placement != 0 ? models.placed_base + instance.positions : instance.positions,
             instance.pieces,
             instance.textures,
             std::bit_cast<uint32_t>(instance.brightness),
@@ -2530,9 +2623,15 @@ bool model_upload_fits(const ModelDraws& draws) noexcept {
     const auto shadow_words = draws.shadow_index_encoding != ShadowIndexEncoding::expanded
                                   ? draws.logical_shadow_index_count
                                   : draws.cast_indices.size();
+    std::size_t placed = 0;
+    for (const auto& placement : draws.placements)
+        placed += placement.vertex_count;
+    // The placed vertices follow the draws, up to two words after them.
+    constexpr std::size_t placed_gap_words = 2;
     return add(draws.corners.size()) && add(draws.instances.size(), model_instance_words) &&
            add(draws.root_prefix_poses.size(), root_prefix_pose_words) &&
            add(draws.root_prefix_points.size(), 3) && add(draws.positions.size()) &&
+           add(draws.listed.size() + 1) && add(placed, 3) && add(placed_gap_words) &&
            add(draws.piece_frames.size()) && add(draws.textures.size()) &&
            add(draws.casts.size(), shadow_cast_words) &&
            add(draws.markers.size(), sizeof(MarkerInstance) / sizeof(uint32_t)) &&
@@ -2591,6 +2690,13 @@ struct Context::State {
     SDL_GPUTexture* picture{};
     /// The models' resources, released before the device in resources.
     ModelResources models;
+    /// The card's piece transforms, which place the model draws' vertices
+    /// (ModelDraws::placements), opened once the device is made, and
+    /// released before it; whether opening them was tried; the frame's
+    /// placements as they take them.
+    CardTransformPass placement;
+    bool placement_tried{};
+    std::vector<CardPlacement> placement_list{};
 };
 
 Context::Context() : state(std::make_unique<State>()) {
@@ -2814,6 +2920,10 @@ bool draws_models(const Context& context) noexcept {
            context.state->resources.device != nullptr;
 }
 
+bool draws_placements(const Context& context) noexcept {
+    return context.placement_allowed && draws_models(context) && context.state->placement.ready();
+}
+
 bool draws_markers(const Context& context) noexcept {
     return context.markers_allowed && !context.device_unavailable && context.state &&
            context.state->models.marker_pipeline != nullptr;
@@ -2824,7 +2934,7 @@ std::size_t model_upload_bytes(const Context& context) noexcept {
         return 0;
     const auto& models = context.state->models;
     return std::size_t{models.corner_bytes} + models.frame_bytes + models.index_bytes +
-           models.shadow_template_bytes;
+           models.shadow_template_bytes + models.placement_bytes;
 }
 
 bool draws_lights(const Context& context) noexcept {
@@ -3231,6 +3341,16 @@ Result render(
         context.markers_allowed = false;
         return fail("Create live GPU marker pipelines");
     }
+    // The card's piece transforms, tried once a device is made: a card
+    // without them leaves draws_placements false.
+    if (context.placement_allowed && !state.placement_tried) {
+        state.placement_tried = true;
+        std::string unready;
+        std::ignore = state.placement.open(resources.device, unready);
+    }
+    const bool placing = modelled && !models->placements.empty();
+    if (placing && !draws_placements(context))
+        return fail("Open live GPU model placement");
     const auto frame_vertices = vertices.subspan(ground_count);
     const auto vertex_bytes = uint32_t(frame_vertices.size_bytes());
     const auto ground_bytes = uint32_t(ground_held ? 0 : ground_count * sizeof(Vertex));
@@ -3475,6 +3595,30 @@ Result render(
                 context.markers_allowed = false;
             return fail("Create live GPU model resources");
         }
+        models_held.placement_bytes = 0;
+        if (placing) {
+            auto& listed = state.placement_list;
+            listed.clear();
+            for (const auto& placement : models->placements)
+                listed.push_back(
+                    {placement.type_vertex,
+                     placement.record,
+                     placement.vertex_count,
+                     model_frame_header_words + models_held.placed_word +
+                         placement.first_vertex * 3}
+                );
+            std::string unplaced;
+            if (!state.placement.prepare(
+                    models->type_vertices,
+                    models->type_vertices_revision,
+                    models->piece_records,
+                    listed,
+                    true,
+                    unplaced
+                ))
+                return fail("Prepare live GPU model placement");
+            models_held.placement_bytes = state.placement.upload_bytes();
+        }
     }
     // The upload holds the frame's vertices, then the kept ground when it
     // has changed, then the atlas rows that have, then the frame's own rows,
@@ -3615,7 +3759,13 @@ Result render(
         upload_lights(lights_held, copy);
     if (card_uploads)
         upload_models(models_held, *models, copy);
+    if (placing)
+        state.placement.upload(copy);
     SDL_EndGPUCopyPass(copy);
+    // The card places the model draws' vertices after the draws it was
+    // given, before the shadows and the scene read them.
+    if (placing)
+        state.placement.dispatch(resources.command, models_held.frame);
     // The units' shadows cast into their map, which the scene lays on its
     // ground where the shadows lie among its vertices.
     if (shadowed && !cast_shadows(models_held, *models, resources.command))

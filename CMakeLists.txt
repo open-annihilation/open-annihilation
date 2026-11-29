@@ -661,7 +661,7 @@ if(OA_BUILD_PLATFORM)
   target_link_libraries(oa-app-renderer-live PUBLIC SDL3::SDL3 oa-app-headers
     oa-app-full-models oa-formats-tnt oa-app-renderer-water oa-platform-job-pool
     oa-app-renderer-effects
-    PRIVATE oa-present oa-present-photo oa-sim-visibility-state
+    PRIVATE oa-app-card-transform oa-present oa-present-photo oa-sim-visibility-state
     oa-base-float-precision oa-options)
   if(BUILD_TESTING)
     foreach(oa_live_part camera scene gpu lights overlay picking)

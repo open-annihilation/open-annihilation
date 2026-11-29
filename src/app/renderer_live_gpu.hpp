@@ -128,6 +128,10 @@ struct Context {
     /// models it keeps on the card (draws_models); false leaves every model
     /// to the frame's vertices, as on a card that has none of them yet.
     bool models_allowed{true};
+    /// Whether render() may place model vertices with the card's piece
+    /// transforms (draws_placements); false leaves every model's vertices
+    /// to the caller's floats, as on a card without the transforms.
+    bool placement_allowed{true};
     /// Whether render() may draw strategic markers from their exact four corners.
     /// False retains the caller's ordinary triangle path.
     bool markers_allowed{true};
@@ -251,6 +255,32 @@ struct ModelInstance {
     /// descriptor in ModelDraws::root_prefix_poses. The same type-local point
     /// ordinals name that descriptor's compact source range.
     uint32_t root_prefix{};
+    /// Zero where its vertices are in ModelDraws::positions; otherwise one
+    /// plus the placement in ModelDraws::placements the card places them by,
+    /// and positions is that placement's first vertex among those placed.
+    uint32_t placement{};
+};
+
+/// The vertices of an instance's type the card places through the
+/// instance's piece records before the frame is drawn (ModelDraws::placements):
+/// each through its piece and each parent up to the root exactly as the
+/// model runtime places it, written as the turned view's x/65536,
+/// height/65536 and -(z/65536). Instances whose pieces have the same records
+/// share one.
+struct ModelPlacement {
+    uint32_t type_vertex{};  ///< its type's first vertex in ModelDraws::type_vertices
+    uint32_t record{};       ///< its root's first piece record in ModelDraws::piece_records
+    uint32_t vertex_count{}; ///< its type's vertices
+    /// Its first vertex among those placed: each placement's follow the
+    /// one before's.
+    uint32_t first_vertex{};
+    /// The least and the greatest x, height and z among the vertices it
+    /// places, as the card writes them.
+    std::array<float, 3> low{};
+    std::array<float, 3> high{};
+
+    /// Compares every field.
+    [[nodiscard]] bool operator==(const ModelPlacement&) const = default;
 };
 
 /// Model draws render() draws together, before one of the frame's vertices:
@@ -484,6 +514,21 @@ struct ModelDraws {
     /// Every point has its old root placement removed before it is published.
     std::span<const formats::objects3d::FixedVector3> root_prefix_points{};
     std::span<const RootPrefixPose> root_prefix_poses{};
+    /// Every type's vertices as the card's piece transforms take them
+    /// (present::gpu_world::card_type_vertices): four words a vertex, its
+    /// piece within the instance and its loaded x, y and z. The card keeps
+    /// them: vertices added after those of an earlier frame of the same
+    /// revision are uploaded alone.
+    std::span<const uint32_t> type_vertices{};
+    /// Changes whenever type_vertices already given may have changed, and
+    /// is never the same for two different lists; zero for none.
+    uint64_t type_vertices_revision{};
+    /// The pieces of the instances the card places
+    /// (present::gpu_world::card_piece_records), eight words a piece.
+    std::span<const uint32_t> piece_records{};
+    /// The vertices the card places, after those of positions, before any
+    /// model draw or shadow cast reads them (draws_placements).
+    std::span<const ModelPlacement> placements{};
     /// The instances the groups draw, each its place in instances.
     std::span<const uint32_t> listed{};
     /// The groups, in the frame's order: their vertices never go back. A
@@ -503,6 +548,16 @@ struct ModelDraws {
 /// @return true where render() takes ModelDraws
 [[nodiscard]] bool draws_models(const Context& context) noexcept;
 
+/// Whether render() places model vertices on the card
+/// (ModelDraws::placements): where it draws models (draws_models), once the
+/// card's piece transforms are ready, unless Context::placement_allowed is
+/// false. A caller asks before it builds a frame, and gives placements only
+/// then.
+///
+/// @param context the renderer's resources
+/// @return true where render() takes placements
+[[nodiscard]] bool draws_placements(const Context& context) noexcept;
+
 /// Whether the already opened renderer can draw compact strategic markers.
 /// @param context the renderer's resources
 /// @return true after its optional marker pipelines have been made
@@ -510,7 +565,8 @@ struct ModelDraws {
 
 /// Returns the bytes staged for the last prepared model/marker upload.
 /// @param context the renderer's existing resources
-/// @return corner, frame and index bytes; zero before the first such upload
+/// @return corner, frame and index bytes, and the types' vertices, piece records and
+///     placements the card places vertices by; zero before the first such upload
 [[nodiscard]] std::size_t model_upload_bytes(const Context& context) noexcept;
 
 /// Whether render() adds the lights it is given on the card: once a frame has
