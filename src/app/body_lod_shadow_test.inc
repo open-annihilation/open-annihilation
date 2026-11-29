@@ -3,7 +3,8 @@
 
 namespace {
 
-/// Offscreen surfaces keep their complete ground casters before Enhanced skips them.
+/// Offscreen surfaces keep their complete ground casters before the frame skips them,
+/// with coarse bodies or without.
 void offscreen_body_surface_skip() {
     BodyLodFixture fixture;
     auto& battle = fixture.battle;
@@ -21,7 +22,7 @@ void offscreen_body_surface_skip() {
         OA_CHECK(ordinary.unit_detail.size() == 1 && enhanced.unit_detail.size() == 1);
         if (ordinary.unit_detail.size() != 1 || enhanced.unit_detail.size() != 1)
             continue;
-        OA_CHECK(!ordinary.unit_detail[0].surface_outside);
+        OA_CHECK(ordinary.unit_detail[0].surface_outside);
         OA_CHECK(enhanced.unit_detail[0].surface_outside);
         OA_CHECK(ordinary.unit_detail[0].surface == 0 && enhanced.unit_detail[0].surface == 0);
         OA_CHECK(!ordinary.unit_detail[0].shadow_outside);

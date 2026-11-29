@@ -6271,7 +6271,7 @@ bool plan_unit_details(
         }
         if (outside && !reflecting) {
             detail.surface = 0;
-            detail.surface_outside = in.body_lod_enabled;
+            detail.surface_outside = true;
             continue;
         }
         // Complex/transparent geometry keeps its full path and opacity.
@@ -7645,9 +7645,8 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                 // Further vertices only widen these extrema. Once their prefix
                 // cannot be rejected on any side, the complete box cannot be
                 // rejected either; later nonfinite points also keep the draw.
-                if (in.body_lod_enabled && screen_bounds && max_x + margin_x >= left &&
-                    min_x - margin_x <= right && max_y + margin_y >= top &&
-                    min_y - margin_y <= bottom) {
+                if (screen_bounds && max_x + margin_x >= left && min_x - margin_x <= right &&
+                    max_y + margin_y >= top && min_y - margin_y <= bottom) {
                     bounded = false;
                     break;
                 }
