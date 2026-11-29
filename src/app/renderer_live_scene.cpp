@@ -566,6 +566,17 @@ uint32_t kept_rows(const Scene& scene) {
     return scene.texture_height - std::min(scene.frame_rows, scene.texture_height);
 }
 
+/// The room the terrain leaves the other materials: least_material_room,
+/// half again the area they took when last measured, or the room they
+/// needed when the frame's own last overflowed its rows
+/// (Scene::frame_material_room), whichever is most.
+///
+/// @param scene the atlas
+/// @return the room, in texels of the atlas at its largest
+uint64_t material_room(const Scene& scene) {
+    return std::max({least_material_room, scene.material_area / 2 * 3, scene.frame_material_room});
+}
+
 /// Notes a rectangle's rows among those the frame uploads
 /// (Scene::atlas_update), and the row on either side: a filtered material
 /// samples the texels one beyond its edge, which must be on the card as
@@ -802,6 +813,7 @@ AtlasRect material(
     scene.packed_material_area += uint64_t{width} * height;
     const uint32_t rows_after =
         square ? scene.next_y + scene.row_height : row_y + std::max(row_height, height);
+    scene.packed_material_rows += rows_after - std::min(rows_before, rows_after);
     bench_timers::count_persistent_material(
         kind,
         uint64_t{width} * height,
@@ -1216,15 +1228,14 @@ bool drop_terrain_materials(Scene& scene, uint64_t since) {
 
 /// The atlas rows a moving camera's terrain leaves the other materials
 /// while it can make room of its own (MovingRoom): the room the terrain's
-/// plan leaves them (least_material_room, or half again what they took
-/// when last measured), in whole rows.
+/// plan leaves them (material_room), in whole rows.
 ///
 /// @param scene the atlas
 /// @return the rows
 uint32_t moving_material_rows(const Scene& scene) {
     if (scene.texture_width == 0)
         return scene.texture_height;
-    const uint64_t room = std::max(least_material_room, scene.material_area / 2 * 3);
+    const uint64_t room = material_room(scene);
     return static_cast<uint32_t>(std::min<uint64_t>(
         scene.texture_height, (room + scene.texture_width - 1) / scene.texture_width
     ));
@@ -11584,9 +11595,7 @@ bool build(const Inputs& supplied, Scene& scene, std::string& error) {
         // materials: in full squares while every tile it draws fits so, and
         // otherwise the tiles nearest the camera in the larger squares that fit.
         constexpr uint64_t atlas_area = uint64_t{maximum_atlas_edge} * maximum_atlas_edge;
-        const uint64_t starting_room =
-            atlas_area -
-            std::min(atlas_area, std::max(least_material_room, scene.material_area / 2 * 3));
+        uint64_t starting_room = atlas_area - std::min(atlas_area, material_room(scene));
         bench_timers::Span surveying(bench_timers::Stage::survey);
         std::vector<TileDemand> measured_demand;
         const auto demand = terrain_demand(inputs, scene, starting_room, measured_demand);
@@ -11641,6 +11650,7 @@ bool build(const Inputs& supplied, Scene& scene, std::string& error) {
             scene.particle_count = 0;
             scene.nano_particle_count = 0;
             scene.packed_material_area = 0;
+            scene.packed_material_rows = 0;
             scene.frame.next_x = 0;
             scene.frame.next_y = 0;
             scene.frame.row_height = 0;
@@ -11704,8 +11714,10 @@ bool build(const Inputs& supplied, Scene& scene, std::string& error) {
                     throw GeometryFull();
                 // Every other material this frame draws was packed into the
                 // emptied atlas, so their area is what they need.
-                if (emptied)
+                if (emptied) {
                     scene.material_area = scene.packed_material_area + scene.frame.material_area;
+                    scene.material_rows = scene.packed_material_rows;
+                }
                 scene.last_frame_material_area = scene.frame.material_area;
                 if (room < starting_room) {
                     scene.terrain_room = room;
@@ -11779,6 +11791,27 @@ bool build(const Inputs& supplied, Scene& scene, std::string& error) {
                 );
                 scene.frame_rows = frame_rows;
                 scene.frame.order.clear();
+                // The terrain leaves the rows now kept for the frame's own
+                // materials beside the others', from this attempt on and in
+                // the frames after it (Scene::frame_material_room). Only a
+                // material the atlas at its largest refused moves it; an
+                // atlas growing to its largest does not.
+                if (frame_rows == 0)
+                    scene.frame_material_room = 0;
+                else if (
+                    full.material_height != 0 && scene.texture_width == maximum_atlas_edge &&
+                    scene.texture_height == maximum_atlas_edge
+                )
+                    scene.frame_material_room =
+                        (uint64_t{scene.material_rows} / 2 * 3 + frame_rows) * maximum_atlas_edge;
+                const uint64_t left = atlas_area - std::min(atlas_area, material_room(scene));
+                if (left < starting_room) {
+                    starting_room = left;
+                    if (room > starting_room) {
+                        room = starting_room;
+                        plan = plan_terrain(demand, room, holding);
+                    }
+                }
                 // An emptied atlas at its largest could not hold the plan.
                 // Otherwise the atlas is emptied for it, and the frame plans
                 // from the room it would start with had none been

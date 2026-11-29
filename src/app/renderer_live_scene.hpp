@@ -581,6 +581,15 @@ struct Scene {
     /// materials keep. They begin in unused rows after a colored effect
     /// spills, or when the atlas is emptied for the frame's materials.
     uint32_t frame_rows{};
+    /// The room the terrain leaves the other materials, at least, since the
+    /// frame's own last found too few rows and the atlas was emptied for
+    /// them: the rows they were then given and half again the rows of the
+    /// materials kept from frame to frame (material_rows); none before, or
+    /// once the frame's rows are given up. Without it a battle's tall effects, needing more
+    /// rows than the others' room holds under ground that takes the rest,
+    /// would empty the atlas and have the ground packed again frame after
+    /// frame.
+    uint64_t frame_material_room{};
     /// The frame's own materials packed into frame_rows.
     FramePacking frame{};
     /// The area of the last whole frame's own materials, which frame_rows
@@ -607,6 +616,14 @@ struct Scene {
     /// The area the frame being built has packed for materials other than
     /// terrain and its own (FramePacking::material_area).
     uint64_t packed_material_area{};
+    /// The rows of the atlas the materials other than terrain took, all
+    /// packed by the last frame that started from an emptied atlas: each
+    /// one's rows below the rows packed before it. Tall pictures take far
+    /// more rows than their area fills.
+    uint32_t material_rows{};
+    /// The rows the frame being built has taken for materials other than
+    /// terrain, as material_rows counts them.
+    uint32_t packed_material_rows{};
     /// The most squares of ground a frame draws before it draws them from
     /// fewer height samples: lowered when a frame's triangles do not fit.
     uint64_t terrain_square_limit{400'000};

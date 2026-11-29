@@ -3517,6 +3517,82 @@ void frame_rows_begin_for_tall_effects() {
         OA_CHECK(rectangle == fixture.scene.passes.effect_materials[0]);
 }
 
+/// A battle's tall effects, changing every frame, beside tall pictures kept
+/// from frame to frame, over ground that takes the rest of the atlas:
+/// the frame that first finds too few rows for its effects empties the
+/// atlas, and the ground leaves their rows and the pictures' from then on,
+/// so the frames after it neither empty the atlas nor pack the ground
+/// again.
+void frame_rows_kept_beside_wide_ground() {
+    namespace timers = oa::app::bench_timers;
+    Fixture fixture;
+    auto& map = fixture.map;
+    map.attribute_width = map.attribute_height = 128;
+    map.attributes.assign(128 * 128, {});
+    map.tile_width = map.tile_height = 64;
+    map.tile_count = 4096;
+    map.tile_indices.resize(4096);
+    for (uint16_t index = 0; index < 4096; ++index)
+        map.tile_indices[index] = index;
+    map.tile_palette_indices.resize(std::size_t{4096} * 32 * 32);
+    for (std::size_t texel = 0; texel < map.tile_palette_indices.size(); ++texel)
+        map.tile_palette_indices[texel] =
+            (texel / 1024 + texel) % 2 != 0 ? ground_index : alternate_index;
+    fixture.inputs.right = fixture.inputs.bottom = 2048;
+    fixture.inputs.clip_projection = {0.0625F, 0, 0, 0, 0, -0.03125F, 0.0625F, 0, 0, 1, 0, 0};
+    fixture.inputs.clip_width = fixture.inputs.clip_height = 128;
+    fixture.inputs.sight.mapping = fixture.inputs.sight.line_of_sight = false;
+    fixture.scene.texture_width = fixture.scene.texture_height = 4096;
+    // A tall flash and smaller fire, each frame drawn afresh.
+    std::array<oa::formats::gaf::RenderedFrame, 2> art{};
+    art[0].width = art[0].height = 200;
+    art[0].pixels.assign(40'000, 110);
+    art[0].coverage.assign(40'000, 1);
+    art[1].width = art[1].height = 96;
+    art[1].pixels.assign(9'216, 120);
+    art[1].coverage.assign(9'216, 1);
+    for (uint32_t index = 0; index < 8; ++index) {
+        fixture.draws.sprites.push_back({&art[index == 0 ? 0 : 1], {4, 4}});
+        fixture.draws.sprites.back().world_position =
+            oa::FixedVec3{int32_t(64 + index * 128) * 65536, 0, 1024 * 65536};
+        fixture.draws.draws.push_back({oa::app::WorldDrawKind::lit_sprite, index});
+    }
+    // Four tall pictures of scenery, which stay in the atlas.
+    std::array<oa::formats::gaf::RenderedFrame, 4> scenery{};
+    for (uint32_t index = 0; index < scenery.size(); ++index) {
+        scenery[index].width = scenery[index].height = 150;
+        scenery[index].pixels.assign(22'500, static_cast<uint8_t>(2 + index));
+        scenery[index].coverage.assign(22'500, 1);
+        fixture.draws.sprites.push_back({&scenery[index], {int32_t(256 + index * 256), 512}});
+        fixture.draws.draws.push_back(
+            {oa::app::WorldDrawKind::sprite,
+             static_cast<uint32_t>(fixture.draws.sprites.size() - 1)}
+        );
+    }
+    timers::reset(true);
+    std::optional<uint32_t> first_emptied;
+    uint64_t ground{};
+    for (uint32_t frame = 0; frame < 24; ++frame) {
+        art[0].pixels[0] = static_cast<uint8_t>(80 + frame);
+        art[1].pixels[0] = static_cast<uint8_t>(100 + frame);
+        const auto before = timers::timers.totals;
+        OA_CHECK(live::build(fixture.inputs, fixture.scene, fixture.error));
+        const auto packed = timers::totals_since(timers::timers.totals, before);
+        if (packed.atlas_emptied != 0 && !first_emptied) {
+            first_emptied = frame;
+            continue;
+        }
+        if (!first_emptied)
+            continue;
+        if (frame == *first_emptied + 1)
+            ground = fixture.scene.ground_revision;
+        OA_CHECK(packed.atlas_emptied == 0);
+        OA_CHECK(fixture.scene.ground_revision == ground);
+    }
+    OA_CHECK(first_emptied.has_value() && *first_emptied < 20);
+    timers::reset(false);
+}
+
 /// Over-cap lists and pictures too tall for frame rows retain the ordinary material path.
 void frame_effect_fallbacks() {
     Fixture fixture;
@@ -11082,6 +11158,7 @@ int main() {
     frame_rows_grow_for_spilled_shadows();
     frame_rows_hold_effects();
     frame_rows_begin_for_tall_effects();
+    frame_rows_kept_beside_wide_ground();
     frame_effect_fallbacks();
     ground_index_reuse();
     ground_index_build_diagnostics();
