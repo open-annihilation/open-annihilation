@@ -57,6 +57,10 @@ constexpr uint64_t digest_prime_2 = 0xC2B2AE3D27D4EB4FULL;
 constexpr uint64_t digest_prime_4 = 0x85EBCA77C2B2AE63ULL;
 constexpr uint64_t digest_prime_5 = 0x27D4EB2F165667C5ULL;
 constexpr std::size_t maximum_vertices = renderer_live_gpu::largest_vertex_count;
+/// The most triangle corners the units drawn in their types' groups may
+/// take in a frame, which the card keeps and culls itself: a planning
+/// allowance, not a buffer's size.
+constexpr std::size_t maximum_group_corners = 4 * maximum_vertices;
 /// The most shadows with distinct depths in the map's 16-bit depth target.
 constexpr uint32_t most_cast_depths = 65000;
 /// Surface vertices available to a unit's reflected geometry.
@@ -6398,9 +6402,16 @@ std::size_t body_position_allowance(const Scene& scene, std::size_t index, uint8
     return type.drawable && !type.piece_vertices.empty() ? type.piece_vertices.back() : 0;
 }
 
+/// Whether the card draws a planned model in its type's group, so that its
+/// corners take the groups' allowance rather than the frame's vertices.
+bool planned_in_group(const Inputs& in, const Scene& scene, std::size_t index) {
+    return in.models_on_card && index < scene.card_types.draw_types.size() &&
+           scene.card_types.draw_types[index] >= 0;
+}
+
 /// Reserves animated low hulls before spending room on nearer mesh detail.
 void budget_physical_bodies(const Inputs& in, Scene& scene, std::size_t rest) {
-    std::size_t surface = rest, shadow{}, positions{};
+    std::size_t surface = rest, grouped{}, shadow{}, positions{};
     // Full meshes can safely fall back to their already reserved CPU geometry.
     // Keep their worst-case upload ahead of coarse bodies, whose CPU fallback
     // would otherwise be larger than the physical hull reservation.
@@ -6408,6 +6419,10 @@ void budget_physical_bodies(const Inputs& in, Scene& scene, std::size_t rest) {
         if (!scene.unit_detail[index].eligible)
             positions =
                 std::min(maximum_vertices, positions + body_position_allowance(scene, index, 0));
+    // A body the card draws in its type's group takes the groups' room.
+    const auto room = [&](std::size_t index) -> std::size_t& {
+        return planned_in_group(in, scene, index) ? grouped : surface;
+    };
     std::vector<std::size_t> near;
     for (std::size_t index = 0; index < scene.unit_detail.size(); ++index) {
         auto& detail = scene.unit_detail[index];
@@ -6425,7 +6440,7 @@ void budget_physical_bodies(const Inputs& in, Scene& scene, std::size_t rest) {
             if (detail.body_available) {
                 detail.marker = false;
                 detail.body_lod = 1;
-                surface += detail.body_low_surface;
+                room(index) += detail.body_low_surface;
                 shadow += detail.body_low_shadow;
                 positions += body_position_allowance(scene, index, 1);
             } else {
@@ -6448,26 +6463,28 @@ void budget_physical_bodies(const Inputs& in, Scene& scene, std::size_t rest) {
                    ? left.pixels > right.pixels
                    : in.draws->models[a].model.unit->id < in.draws->models[b].model.unit->id;
     });
+    const auto over = [&] {
+        return surface > maximum_vertices || grouped > maximum_group_corners ||
+               shadow > maximum_vertices || positions > maximum_vertices;
+    };
     // Exceptional models may still exceed a frame's physical minimum. Give
     // room back from the farthest hulls first; every such marker is reported.
-    for (auto at = near.rbegin();
-         at != near.rend() &&
-         (surface > maximum_vertices || shadow > maximum_vertices || positions > maximum_vertices);
-         ++at) {
+    for (auto at = near.rbegin(); at != near.rend() && over(); ++at) {
         auto& detail = scene.unit_detail[*at];
         if (detail.body_lod == 0)
             continue;
-        surface -= detail.body_low_surface;
+        room(*at) -= detail.body_low_surface;
         surface += 6;
         shadow -= detail.body_low_shadow;
         positions -= body_position_allowance(scene, *at, 1);
         detail.body_lod = 0;
         detail.marker = detail.budget_marker = true;
     }
-    if (surface > maximum_vertices || shadow > maximum_vertices)
+    if (surface > maximum_vertices || grouped > maximum_group_corners || shadow > maximum_vertices)
         throw GeometryFull();
     for (const auto index : near) {
         auto& detail = scene.unit_detail[index];
+        const bool in_group = planned_in_group(in, scene, index);
         const auto held_surface = detail.marker          ? std::size_t{6}
                                   : detail.body_lod == 1 ? detail.body_low_surface
                                                          : detail.surface;
@@ -6484,13 +6501,19 @@ void budget_physical_bodies(const Inputs& in, Scene& scene, std::size_t rest) {
         const auto wanted_shadow = wanted == 1   ? detail.body_low_shadow
                                    : wanted == 2 ? detail.body_medium_shadow
                                                  : detail.shadow;
-        const auto surface_without = surface - held_surface;
+        // A marker holds the frame's vertices; a body in its group, the
+        // groups' room.
+        const bool held_in_group = in_group && !detail.marker;
+        const auto surface_without = surface - (held_in_group ? 0 : held_surface);
+        const auto grouped_without = grouped - (held_in_group ? held_surface : 0);
         const auto shadow_without = shadow - held_shadow;
         const auto positions_without = positions - held_positions;
-        if (wanted_surface <= maximum_vertices - surface_without &&
-            wanted_shadow <= maximum_vertices - shadow_without &&
+        const bool fits = in_group ? wanted_surface <= maximum_group_corners - grouped_without
+                                   : wanted_surface <= maximum_vertices - surface_without;
+        if (fits && wanted_shadow <= maximum_vertices - shadow_without &&
             wanted_positions <= maximum_vertices - positions_without) {
-            surface = surface_without + wanted_surface;
+            surface = surface_without + (in_group ? 0 : wanted_surface);
+            grouped = grouped_without + (in_group ? wanted_surface : 0);
             shadow = shadow_without + wanted_shadow;
             positions = positions_without + wanted_positions;
             detail.body_lod = wanted;
@@ -6531,13 +6554,23 @@ void budget_unit_detail(const Inputs& in, Scene& scene, std::size_t rest) {
     });
     if (surface > maximum_vertices || shadow > maximum_vertices)
         throw GeometryFull();
+    // A model the card draws in its type's group gives back its marker's
+    // vertices and takes the groups' room.
+    std::size_t grouped{};
     for (const auto index : near) {
         auto& detail = scene.unit_detail[index];
+        const bool in_group = planned_in_group(in, scene, index);
         const auto extra = detail.surface > 6 ? detail.surface - 6 : 0;
-        if (extra <= maximum_vertices - surface && detail.shadow <= maximum_vertices - shadow) {
+        const bool fits = in_group ? detail.surface <= maximum_group_corners - grouped
+                                   : extra <= maximum_vertices - surface;
+        if (fits && detail.shadow <= maximum_vertices - shadow) {
             detail.marker = false;
             detail.budget_marker = false;
-            surface += extra;
+            if (in_group) {
+                grouped += detail.surface;
+                surface -= 6;
+            } else
+                surface += extra;
             shadow += detail.shadow;
         }
     }
