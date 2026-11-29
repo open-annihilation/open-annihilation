@@ -172,7 +172,8 @@ bool CardTransformPass::open(SDL_GPUDevice* device, std::string& error) {
     const SDL_GPUBufferRegion to{angles_, 0, static_cast<Uint32>(bytes)};
     SDL_UploadToGPUBuffer(copy, &from, &to, false);
     SDL_EndGPUCopyPass(copy);
-    return submit_and_wait(device, command, error);
+    ready_ = submit_and_wait(device, command, error);
+    return ready_;
 }
 
 bool CardTransformPass::prepare(
@@ -185,6 +186,7 @@ bool CardTransformPass::prepare(
 ) {
     type_bytes_ = record_bytes_ = placement_bytes_ = 0;
     vertex_count_ = 0;
+    types_ = false;
     if (pipeline_ == nullptr) {
         error = "card transform: not open";
         return false;
@@ -201,12 +203,23 @@ bool CardTransformPass::prepare(
         error = "card transform: too many vertices for one pass";
         return false;
     }
-    const bool types = revision != revision_ || type_vertices_ == nullptr;
-    const std::size_t type_bytes = types ? type_vertices.size_bytes() : 0;
+    // Vertices added after those the card holds of the same revision go up
+    // alone, where its buffer holds them all; any others go up whole.
+    const bool kept = revision == revision_ && type_vertices_ != nullptr &&
+                      type_words_ <= type_vertices.size() &&
+                      type_vertices.size_bytes() <= type_capacity_;
+    const std::size_t type_from = kept ? type_words_ * sizeof(uint32_t) : 0;
+    const bool types = type_vertices.size_bytes() != type_from || !kept;
+    const std::size_t type_bytes = type_vertices.size_bytes() - type_from;
+    // Until this frame's go up, the card is not known to hold any.
+    if (!kept) {
+        revision_ = 0;
+        type_words_ = 0;
+    }
     const std::size_t record_bytes = records.size_bytes();
     const std::size_t placement_bytes =
         (card_placement_header_words + placements.size() * card_placement_words) * sizeof(uint32_t);
-    if ((types && !grow(type_vertices_, type_capacity_, type_bytes, error)) ||
+    if ((!kept && !grow(type_vertices_, type_capacity_, type_vertices.size_bytes(), error)) ||
         !grow(records_, record_capacity_, record_bytes, error) ||
         !grow(placements_, placement_capacity_, placement_bytes, error) ||
         !grow_transfer(
@@ -224,7 +237,9 @@ bool CardTransformPass::prepare(
         return false;
     }
     if (type_bytes != 0)
-        std::memcpy(mapped, type_vertices.data(), type_bytes);
+        std::memcpy(
+            mapped, reinterpret_cast<const uint8_t*>(type_vertices.data()) + type_from, type_bytes
+        );
     if (record_bytes != 0)
         std::memcpy(mapped + type_bytes, records.data(), record_bytes);
     auto* words = reinterpret_cast<uint32_t*>(mapped + type_bytes + record_bytes);
@@ -241,25 +256,34 @@ bool CardTransformPass::prepare(
         first += placement.vertex_count;
     }
     SDL_UnmapGPUTransferBuffer(device_, upload_);
+    type_from_ = static_cast<uint32_t>(type_from);
     type_bytes_ = static_cast<uint32_t>(type_bytes);
     record_bytes_ = static_cast<uint32_t>(record_bytes);
     placement_bytes_ = static_cast<uint32_t>(placement_bytes);
     vertex_count_ = static_cast<uint32_t>(vertices);
-    if (types)
-        revision_ = revision;
+    // The card holds them once upload() has copied them.
+    types_ = types;
+    next_revision_ = revision;
+    next_type_words_ = type_vertices.size();
     return true;
 }
 
 void CardTransformPass::upload(SDL_GPUCopyPass* copy) {
     if (placement_bytes_ == 0)
         return;
-    // The types' vertices stay; the records and placements are written whole,
+    if (types_) {
+        revision_ = next_revision_;
+        type_words_ = next_type_words_;
+        types_ = false;
+    }
+    // The types' vertices stay, and those added go after them; written
+    // whole, they are cycled. The records and placements are written whole,
     // cycled, since a frame left on the card may still be reading the frame
     // before's.
     if (type_bytes_ != 0) {
         const SDL_GPUTransferBufferLocation source{upload_, 0};
-        const SDL_GPUBufferRegion destination{type_vertices_, 0, type_bytes_};
-        SDL_UploadToGPUBuffer(copy, &source, &destination, false);
+        const SDL_GPUBufferRegion destination{type_vertices_, type_from_, type_bytes_};
+        SDL_UploadToGPUBuffer(copy, &source, &destination, type_from_ == 0);
     }
     if (record_bytes_ != 0) {
         const SDL_GPUTransferBufferLocation source{upload_, type_bytes_};

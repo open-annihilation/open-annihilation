@@ -5,10 +5,10 @@
 // runtime's: every vertex of synthetic piece chains in random poses placed
 // by the compute pass from their built poses, after the pose has moved on,
 // and compared, bit for bit, with rebuild_transforms, as 16.16 words and as
-// the turned view's floats; with --data, every 3DO model of the installed
-// game in random poses, and the time the card and the processor take to
-// place as many vertices as a 10,000-unit and a 40,000-unit battle draw. No
-// device skips.
+// the turned view's floats, types added to those the card keeps included;
+// with --data, every 3DO model of the installed game in random poses, and
+// the time the card and the processor take to place as many vertices as a
+// 10,000-unit and a 40,000-unit battle draw. No device skips.
 
 #include "card_transform_gpu.hpp"
 
@@ -229,6 +229,70 @@ void synthetic_chains(CardTransformPass& pass) {
         );
         OA_CHECK(!batch.expected.empty() && wrong == 0);
     }
+}
+
+/// Types added to a revision the card holds go up alone and place as
+/// exactly as those it held: a batch, then the batch with more types and
+/// their instances under the same revision, then a shorter list under a new
+/// one, which goes up whole.
+void added_types(CardTransformPass& pass) {
+    std::mt19937_64 random(0x7a9e5ULL);
+    Batch batch;
+    const auto add = [&](int types) {
+        for (int trial = 0; trial < types; ++trial) {
+            Instance instance = oa::sim::model_runtime::make_instance(chain_model(random));
+            const uint32_t type_vertex = add_type(instance, batch);
+            for (int pose = 0; pose < 3; ++pose) {
+                instance.rebuild_transforms(random_pose(instance, random));
+                add_instance(instance, type_vertex, batch);
+            }
+        }
+    };
+    const auto placed = [&](uint64_t revision, const char* what) {
+        std::vector<uint32_t> output;
+        std::string error;
+        const bool ok = pass.place(
+            batch.type_vertices,
+            revision,
+            batch.records,
+            batch.placements,
+            true,
+            output_words(batch),
+            output,
+            nullptr,
+            1,
+            error
+        );
+        if (!ok)
+            std::fprintf(stderr, "%s\n", error.c_str());
+        OA_CHECK(ok);
+        const std::size_t wrong = differences(batch, output, true);
+        std::printf(
+            "card transform: %zu vertices %s, %zu differ\n", batch.expected.size(), what, wrong
+        );
+        OA_CHECK(!batch.expected.empty() && wrong == 0);
+        return pass.upload_bytes();
+    };
+    OA_CHECK(pass.ready());
+    add(20);
+    const std::size_t whole = placed(7, "of types sent whole");
+    const std::size_t first_types = batch.type_vertices.size();
+    add(20);
+    const std::size_t added = placed(7, "with types added to those kept");
+    // Only the added types' vertices went up with the records and placements.
+    const std::size_t records_and_placements =
+        batch.records.size() * sizeof(uint32_t) +
+        (oa::app::card_placement_header_words +
+         batch.placements.size() * oa::app::card_placement_words) *
+            sizeof(uint32_t);
+    OA_CHECK(
+        added ==
+        records_and_placements + (batch.type_vertices.size() - first_types) * sizeof(uint32_t)
+    );
+    OA_CHECK(whole > 0);
+    batch = {};
+    add(5);
+    placed(8, "of a new revision's types");
 }
 
 /// Every 3DO model of the installed game, each at rest and in six random
@@ -468,6 +532,7 @@ int main(int argc, char** argv) {
                 installed_models(pass, assets);
             } else {
                 synthetic_chains(pass);
+                added_types(pass);
             }
         }
     }

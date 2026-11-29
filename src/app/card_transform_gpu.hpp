@@ -10,12 +10,13 @@
 // shaders/card_transform_compute.glsl the pass).
 //
 // The card keeps the angle table from the pass's creation and the types'
-// vertices (card_type_vertices) until their revision changes. Each frame
-// hands it the instances' piece records (card_built_piece_records) and one
-// placement an instance; the pass writes each instance's vertices, placed,
-// into a buffer of the caller's from the placement's output word: as signed
-// 16.16 words, or as the turned view's floats, each the 16.16 value over
-// 65536 with z negated, which is what the turned view's processor writes.
+// vertices (card_type_vertices) until their revision changes, taking only
+// those added to a revision it holds. Each frame hands it the instances'
+// piece records (card_built_piece_records) and one placement an instance;
+// the pass writes each instance's vertices, placed, into a buffer of the
+// caller's from the placement's output word: as signed 16.16 words, or as
+// the turned view's floats, each the 16.16 value over 65536 with z negated,
+// which is what the turned view's processor writes.
 
 #include <SDL3/SDL_gpu.h>
 
@@ -68,10 +69,13 @@ class CardTransformPass {
     bool open(SDL_GPUDevice* device, std::string& error);
 
     /// Writes a frame's records and placements, and the types' vertices
-    /// where their revision is not the one the card holds, for upload().
+    /// where their revision is not the one the card holds, or those added
+    /// after the ones it holds of the same revision, for upload().
     ///
     /// @param type_vertices every type's vertices (card_type_vertices)
-    /// @param revision changes whenever type_vertices may have; never zero
+    /// @param revision changes whenever type_vertices already given may
+    ///     have changed, but not when vertices are only added after them;
+    ///     never zero
     /// @param records the instances' piece records
     /// @param placements the instances, each one's vertices after the one
     ///     before's
@@ -100,6 +104,15 @@ class CardTransformPass {
 
     /// The vertices the prepared frame places.
     [[nodiscard]] uint32_t vertex_count() const noexcept { return vertex_count_; }
+
+    /// Whether open() made the pipeline and the angle table is on the card.
+    [[nodiscard]] bool ready() const noexcept { return ready_; }
+
+    /// The bytes the prepared frame uploads: its types' vertices, records
+    /// and placements.
+    [[nodiscard]] std::size_t upload_bytes() const noexcept {
+        return std::size_t{type_bytes_} + record_bytes_ + placement_bytes_;
+    }
 
     /// Places a frame into a buffer of the pass's own and reads it back:
     /// what the card-transform test holds to the processor.
@@ -157,11 +170,19 @@ class CardTransformPass {
     std::size_t own_output_capacity_{};
     std::size_t upload_capacity_{};
     std::size_t download_capacity_{};
-    uint64_t revision_{};        ///< the types' vertices the card holds
+    uint64_t revision_{};      ///< the types' vertices the card holds
+    std::size_t type_words_{}; ///< their words
+    /// The revision and words the card holds once upload() copies this
+    /// frame's types' vertices, where it changes them.
+    bool types_{};
+    uint64_t next_revision_{};
+    std::size_t next_type_words_{};
+    uint32_t type_from_{};       ///< the first byte of them this frame uploads
     uint32_t type_bytes_{};      ///< this frame's types' vertices to upload, or none
     uint32_t record_bytes_{};    ///< this frame's records
     uint32_t placement_bytes_{}; ///< this frame's placements with their header
     uint32_t vertex_count_{};    ///< this frame's vertices placed
+    bool ready_{};               ///< open() succeeded
 };
 
 } // namespace oa::app
