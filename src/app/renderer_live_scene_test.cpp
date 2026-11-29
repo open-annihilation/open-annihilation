@@ -7824,6 +7824,108 @@ void shared_unit_detail_bounds() {
     }
 }
 
+/// A pose's exact bounds hold wherever its extreme points lie: among the
+/// points of a piece measured four at a time or among its last few, in
+/// pieces of three points (the fewest a piece starts shown with) up to two
+/// blocks of four and three more.
+void unit_detail_bounds_every_place() {
+    namespace models = oa::formats::objects3d;
+    namespace drawing = oa::present::model;
+    namespace runtime = oa::sim::model_runtime;
+    constexpr int32_t fixed = models::kThreeDoUnitsPerWorldUnit;
+    constexpr float fixed_scale = static_cast<float>(fixed);
+    constexpr std::size_t most_points = 11;
+    Fixture battle;
+    battle.inputs.sight.mapping = battle.inputs.sight.line_of_sight = false;
+    battle.inputs.clip_width = battle.inputs.clip_height = 128;
+    battle.inputs.clip_projection = {1, 0, 0, 0, 0, -0.5F, 1, 0, 0, -0.001F, 0, 0.5F};
+    battle.inputs.unit_marker_pixels = 5;
+    drawing::PreparedModel prepared;
+    prepared.objects.resize(1);
+    prepared.objects[0].primitives.push_back({});
+    prepared.objects[0].primitives[0].flags = drawing::primitive_colored;
+    prepared.objects[0].primitives[0].color = ground_index;
+    oa::Unit unit;
+    unit.id = 1;
+    unit.position = {8 * fixed, fixed / 4, 8 * fixed};
+    battle.draws.models.resize(1);
+    for (std::size_t count = 3; count <= most_points; ++count) {
+        for (std::size_t place = 0; place < count; ++place) {
+            auto source = std::make_shared<models::Model>();
+            source->objects.resize(1);
+            auto& vertices = source->objects[0].vertices;
+            for (std::size_t at = 0; at < count; ++at) {
+                const auto step = static_cast<int32_t>(at);
+                vertices.push_back(
+                    {(step % 3) * (fixed / 8), (step % 5) * (fixed / 16), (step % 7) * (fixed / 32)}
+                );
+            }
+            // The greatest across and deepest, and the least up, at one
+            // place; the other extremes at another.
+            const auto shift = static_cast<int32_t>(place);
+            vertices[place].x = 3 * fixed + shift;
+            vertices[place].y = -2 * fixed - shift;
+            vertices[place].z = 5 * fixed + shift;
+            auto& other = vertices[(place + count / 2) % count];
+            other.x = -4 * fixed - shift;
+            other.y = 6 * fixed + shift;
+            other.z = -fixed - shift;
+            source->objects[0].primitives.resize(1);
+            source->objects[0].primitives[0].vertex_indices = {0, 1, 2};
+            auto instance = runtime::make_instance(source);
+            instance.rebuild_transforms({});
+            OA_CHECK(
+                (instance.pieces()[0].flags & static_cast<uint16_t>(runtime::PieceFlag::visible)) !=
+                0
+            );
+            auto& draw = battle.draws.models[0];
+            draw = {};
+            draw.model.unit = &unit;
+            draw.model.instance = &instance;
+            draw.model.prepared = &prepared;
+            draw.plan.linked.drawn = true;
+            OA_CHECK(live::build(battle.inputs, battle.scene, battle.error));
+            OA_CHECK(battle.scene.unit_detail.size() == 1);
+            if (battle.scene.unit_detail.size() != 1)
+                return;
+            const std::array origin{
+                unit.position.x / fixed_scale,
+                unit.position.y / fixed_scale,
+                unit.position.z / fixed_scale
+            };
+            std::array low{
+                std::numeric_limits<float>::infinity(),
+                std::numeric_limits<float>::infinity(),
+                std::numeric_limits<float>::infinity()
+            };
+            std::array high{-low[0], -low[1], -low[2]};
+            for (const auto& point : instance.pieces()[0].transformed_vertices) {
+                const std::array world{
+                    origin[0] + point.x / fixed_scale,
+                    origin[1] + point.y / fixed_scale,
+                    origin[2] - point.z / fixed_scale
+                };
+                for (std::size_t axis = 0; axis < world.size(); ++axis) {
+                    low[axis] = std::min(low[axis], world[axis]);
+                    high[axis] = std::max(high[axis], world[axis]);
+                }
+            }
+            const auto& detail = battle.scene.unit_detail[0];
+            float pixels{};
+            for (std::size_t row = 0; row < 2; ++row) {
+                float extent{};
+                for (std::size_t axis = 0; axis < low.size(); ++axis)
+                    extent += std::abs(battle.inputs.clip_projection[row * 4 + axis]) *
+                              (high[axis] - low[axis]);
+                pixels = std::max(pixels, extent);
+            }
+            for (std::size_t axis = 0; axis < low.size(); ++axis)
+                OA_CHECK(detail.center[axis] == (low[axis] + high[axis]) * 0.5F);
+            OA_CHECK(detail.pixels == pixels);
+        }
+    }
+}
+
 /// Equal posed hulls retain distinct visibility for each team's texture frame.
 void shared_unit_detail_texture_visibility() {
     namespace models = oa::formats::objects3d;
@@ -11240,6 +11342,7 @@ int main() {
     strategic_unit_marker_water_budget();
     projected_unit_detail();
     shared_unit_detail_bounds();
+    unit_detail_bounds_every_place();
     shared_unit_detail_texture_visibility();
     unit_detail_on_threads();
     crowded_unit_detail();
