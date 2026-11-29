@@ -18,29 +18,40 @@ layout(set = 0, binding = 0, std430) readonly buffer Angles {
     uint angles[];
 };
 
+// The types' vertices, four words each (card_type_vertices): the vertex's
+// piece within its instance and its x, y and z in its loaded orientation.
+layout(set = 0, binding = 1, std430) readonly buffer TypeVertices {
+    uint type_vertices[];
+};
+
 // The pieces' records, eight words each (card_piece_records).
-layout(set = 0, binding = 1, std430) readonly buffer Pieces {
+layout(set = 0, binding = 2, std430) readonly buffer Pieces {
     uint pieces[];
 };
 
-// The vertices to place: their count, the pieces' records' count, two words
-// unused, then four words a vertex: its piece's record and its x, y and z in
-// its loaded orientation.
-layout(set = 0, binding = 2, std430) readonly buffer Vertices {
+// The instances to place: their count, the vertices placed in all, the
+// records' count and 1 where the output is the turned view's floats, then
+// four words an instance: its type's first vertex, its first record, its
+// first vertex among those placed (each instance's after the one before's)
+// and the output word its first vertex's x goes to.
+layout(set = 0, binding = 3, std430) readonly buffer Placements {
+    uint placement_count;
     uint vertex_count;
     uint piece_count;
-    uint vertex_unused_0;
-    uint vertex_unused_1;
-    uint vertices[];
+    uint output_floats;
+    uint placements[];
 };
 
-// The placed vertices, four words each: x, y and z in signed 16.16 and a
-// zero.
-layout(set = 1, binding = 0, std430) writeonly buffer Placed {
-    uint placed[];
+// The placed vertices, three words each from an instance's output word: x,
+// y and z in signed 16.16, or the turned view's x, height and z as floats,
+// each the 16.16 value over 65536 and z negated.
+layout(set = 1, binding = 0, std430) buffer Output {
+    uint output_words[];
 };
 
 const uint angle_words = 5u;
+const uint placement_words = 4u;
+const uint type_vertex_words = 4u;
 const uint angle_entries = 32769u;
 const uint angle_exponent_bias = 128u;
 const uint piece_words = 8u;
@@ -314,16 +325,69 @@ ivec3 place_point(uint piece, ivec3 point) {
     return point;
 }
 
+// The binary32 result of converting a signed 16.16 word to a float and
+// dividing it by 65536, as the turned view's processor does: the mantissa
+// rounded to nearest, ties to even, by hand, so that no device's own
+// conversion decides it.
+uint world_coordinate(uint value) {
+    const uint sign_bit = 0x80000000u;
+    const uint mantissa_bits = 23u;
+    const uint mantissa_mask = (1u << mantissa_bits) - 1u;
+    const uint exponent_bias = 127u;
+    const uint fixed_fraction_bits = 16u;
+    const uint sign = value & sign_bit;
+    const uint magnitude = sign != 0u ? 0u - value : value;
+    if (magnitude == 0u)
+        return 0u;
+    uint leading = uint(findMSB(magnitude));
+    uint significand;
+    if (leading <= mantissa_bits) {
+        significand = magnitude << (mantissa_bits - leading);
+    } else {
+        const uint shift = leading - mantissa_bits;
+        significand = magnitude >> shift;
+        const uint remainder = magnitude & ((1u << shift) - 1u);
+        const uint half_unit = 1u << (shift - 1u);
+        if (remainder > half_unit || (remainder == half_unit && (significand & 1u) != 0u))
+            ++significand;
+        if (significand == (1u << (mantissa_bits + 1u))) {
+            significand >>= 1u;
+            ++leading;
+        }
+    }
+    const uint exponent = leading + exponent_bias - fixed_fraction_bits;
+    return sign | (exponent << mantissa_bits) | (significand & mantissa_mask);
+}
+
 void main() {
     const uint index = gl_GlobalInvocationID.x;
-    if (index >= vertex_count)
+    if (index >= vertex_count || placement_count == 0u)
         return;
-    const uint at = index * 4u;
+    // The last instance whose first vertex is at or before this one.
+    uint low = 0u;
+    uint high = placement_count - 1u;
+    while (low < high) {
+        const uint middle = (low + high + 1u) >> 1;
+        if (placements[middle * placement_words + 2u] <= index)
+            low = middle;
+        else
+            high = middle - 1u;
+    }
+    const uint placement = low * placement_words;
+    const uint local = index - placements[placement + 2u];
+    const uint vertex = (placements[placement] + local) * type_vertex_words;
     const ivec3 point = place_point(
-        vertices[at], ivec3(uvec3(vertices[at + 1u], vertices[at + 2u], vertices[at + 3u]))
+        placements[placement + 1u] + type_vertices[vertex],
+        ivec3(uvec3(type_vertices[vertex + 1u], type_vertices[vertex + 2u], type_vertices[vertex + 3u]))
     );
-    placed[at] = uint(point.x);
-    placed[at + 1u] = uint(point.y);
-    placed[at + 2u] = uint(point.z);
-    placed[at + 3u] = 0u;
+    const uint at = placements[placement + 3u] + local * 3u;
+    if (output_floats != 0u) {
+        output_words[at] = world_coordinate(uint(point.x));
+        output_words[at + 1u] = world_coordinate(uint(point.y));
+        output_words[at + 2u] = world_coordinate(uint(point.z)) ^ 0x80000000u;
+    } else {
+        output_words[at] = uint(point.x);
+        output_words[at + 1u] = uint(point.y);
+        output_words[at + 2u] = uint(point.z);
+    }
 }

@@ -218,6 +218,40 @@ std::size_t compare_instance(
     return vertices;
 }
 
+/// Moves an instance's pose on without rebuilding its transforms, then
+/// places every vertex from the built pose's records and compares it with
+/// the transforms; returns the vertices compared.
+std::size_t compare_built(
+    Instance& instance, std::mt19937_64& random, std::span<const uint32_t> table, std::size_t& wrong
+) {
+    random_pose(instance, random);
+    std::vector<uint32_t> records;
+    const bool built = gpu::card_built_piece_records(instance, 0, records);
+    OA_CHECK(built);
+    std::vector<uint32_t> vertices;
+    gpu::card_type_vertices(instance, vertices);
+    std::size_t at = 0;
+    std::size_t compared = 0;
+    for (const auto& piece : instance.pieces())
+        for (const FixedVector3& processor : piece.transformed_vertices) {
+            const uint32_t* vertex = &vertices[at * gpu::card_type_vertex_words];
+            const FixedVector3 card = gpu::card_place_point(
+                table,
+                records,
+                vertex[0],
+                {std::bit_cast<int32_t>(vertex[1]),
+                 std::bit_cast<int32_t>(vertex[2]),
+                 std::bit_cast<int32_t>(vertex[3])}
+            );
+            wrong +=
+                card.x == processor.x && card.y == processor.y && card.z == processor.z ? 0 : 1;
+            ++at;
+            ++compared;
+        }
+    OA_CHECK(at * gpu::card_type_vertex_words == vertices.size());
+    return compared;
+}
+
 /// A chain of pieces five deep under the root, a second branch, and a
 /// piece beside the root, outside the instance's transform walk.
 std::shared_ptr<const Model> chain_model(std::mt19937_64& random) {
@@ -267,6 +301,7 @@ void test_synthetic_chains(std::span<const uint32_t> table) {
         for (int pose = 0; pose < 4; ++pose) {
             const RotationWords root = random_pose(instance, random);
             vertices += compare_instance(instance, root, table, (pose & 1) != 0, wrong);
+            vertices += compare_built(instance, random, table, wrong);
         }
     }
     std::printf("card rotation: %zu synthetic vertices, %zu differ\n", vertices, wrong);

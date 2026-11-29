@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstring>
+#include <limits>
 
 namespace oa::app {
 namespace {
@@ -22,14 +23,9 @@ double milliseconds_since(Clock::time_point start) {
 
 /// The largest buffer the pass asks for: under 4 GiB, which SDL's sizes hold.
 constexpr std::size_t largest_buffer_bytes = std::size_t{0xffff'ffffU} & ~std::size_t{15};
-
-SDL_GPUBuffer*
-create_buffer(SDL_GPUDevice* device, SDL_GPUBufferUsageFlags usage, std::size_t bytes) {
-    SDL_GPUBufferCreateInfo info{};
-    info.usage = usage;
-    info.size = static_cast<Uint32>(bytes);
-    return SDL_CreateGPUBuffer(device, &info);
-}
+/// The least a buffer the pass binds holds, so that an empty frame still
+/// binds one.
+constexpr std::size_t least_buffer_bytes = 64;
 
 SDL_GPUTransferBuffer*
 create_transfer(SDL_GPUDevice* device, SDL_GPUTransferBufferUsage usage, std::size_t bytes) {
@@ -53,31 +49,70 @@ bool submit_and_wait(SDL_GPUDevice* device, SDL_GPUCommandBuffer* command, std::
     return waited;
 }
 
+/// Grows a transfer buffer to hold `bytes`, by half again.
+bool grow_transfer(
+    SDL_GPUDevice* device,
+    SDL_GPUTransferBuffer*& buffer,
+    std::size_t& capacity,
+    std::size_t bytes,
+    SDL_GPUTransferBufferUsage usage,
+    std::string& error
+) {
+    if (bytes <= capacity && buffer != nullptr)
+        return true;
+    if (buffer != nullptr)
+        SDL_ReleaseGPUTransferBuffer(device, buffer);
+    capacity = std::min(std::max(bytes + bytes / 2, least_buffer_bytes), largest_buffer_bytes);
+    buffer = bytes <= largest_buffer_bytes ? create_transfer(device, usage, capacity) : nullptr;
+    if (buffer == nullptr) {
+        capacity = 0;
+        error = std::string("card transform: no transfer buffer: ") + SDL_GetError();
+        return false;
+    }
+    return true;
+}
+
 } // namespace
 
 CardTransformPass::~CardTransformPass() {
     if (device_ == nullptr)
         return;
-    release_buffers();
-    if (angles_ != nullptr)
-        SDL_ReleaseGPUBuffer(device_, angles_);
+    for (SDL_GPUBuffer* buffer : {angles_, type_vertices_, records_, placements_, own_output_})
+        if (buffer != nullptr)
+            SDL_ReleaseGPUBuffer(device_, buffer);
+    for (SDL_GPUTransferBuffer* buffer : {upload_, download_})
+        if (buffer != nullptr)
+            SDL_ReleaseGPUTransferBuffer(device_, buffer);
     if (pipeline_ != nullptr)
         SDL_ReleaseGPUComputePipeline(device_, pipeline_);
 }
 
-void CardTransformPass::release_buffers() {
-    for (SDL_GPUBuffer** buffer : {&pieces_, &vertices_, &placed_}) {
-        if (*buffer != nullptr)
-            SDL_ReleaseGPUBuffer(device_, *buffer);
-        *buffer = nullptr;
+bool CardTransformPass::grow(
+    SDL_GPUBuffer*& buffer, std::size_t& capacity, std::size_t bytes, std::string& error
+) {
+    if (bytes <= capacity && buffer != nullptr)
+        return true;
+    if (buffer != nullptr)
+        SDL_ReleaseGPUBuffer(device_, buffer);
+    if (bytes > largest_buffer_bytes) {
+        buffer = nullptr;
+        capacity = 0;
+        error = "card transform: too many vertices for one pass";
+        return false;
     }
-    for (SDL_GPUTransferBuffer** buffer : {&upload_, &download_}) {
-        if (*buffer != nullptr)
-            SDL_ReleaseGPUTransferBuffer(device_, *buffer);
-        *buffer = nullptr;
+    capacity = std::min(std::max(bytes + bytes / 2, least_buffer_bytes), largest_buffer_bytes);
+    SDL_GPUBufferCreateInfo info{};
+    // The pass writes only its own output; it reads every other buffer.
+    info.usage = &buffer == &own_output_ ? SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_WRITE
+                                         : SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_READ;
+    info.size = static_cast<Uint32>(capacity);
+    buffer = SDL_CreateGPUBuffer(device_, &info);
+    if (buffer == nullptr) {
+        capacity = 0;
+        error = std::string("card transform: no buffer: ") + SDL_GetError();
+        return false;
     }
-    record_capacity_ = 0;
-    vertex_capacity_ = 0;
+    return true;
 }
 
 bool CardTransformPass::open(SDL_GPUDevice* device, std::string& error) {
@@ -101,7 +136,7 @@ bool CardTransformPass::open(SDL_GPUDevice* device, std::string& error) {
         error = "card transform: the device takes neither SPIR-V nor MSL";
         return false;
     }
-    info.num_readonly_storage_buffers = 3;
+    info.num_readonly_storage_buffers = 4;
     info.num_readwrite_storage_buffers = 1;
     info.threadcount_x = card_transform_group;
     info.threadcount_y = 1;
@@ -114,114 +149,171 @@ bool CardTransformPass::open(SDL_GPUDevice* device, std::string& error) {
 
     const std::vector<uint32_t> table = present::gpu_world::card_angle_table();
     const std::size_t bytes = table.size() * sizeof(uint32_t);
-    angles_ = create_buffer(device, SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_READ, bytes);
-    SDL_GPUTransferBuffer* upload =
-        create_transfer(device, SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, bytes);
-    bool ready = angles_ != nullptr && upload != nullptr;
-    if (ready) {
-        void* mapped = SDL_MapGPUTransferBuffer(device, upload, false);
-        ready = mapped != nullptr;
-        if (ready) {
-            std::memcpy(mapped, table.data(), bytes);
-            SDL_UnmapGPUTransferBuffer(device, upload);
-        }
-    }
-    SDL_GPUCommandBuffer* command = ready ? SDL_AcquireGPUCommandBuffer(device) : nullptr;
-    if (command != nullptr) {
-        SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(command);
-        const SDL_GPUTransferBufferLocation from{upload, 0};
-        const SDL_GPUBufferRegion to{angles_, 0, static_cast<Uint32>(bytes)};
-        SDL_UploadToGPUBuffer(copy, &from, &to, false);
-        SDL_EndGPUCopyPass(copy);
-        ready = submit_and_wait(device, command, error);
-    } else if (ready) {
-        ready = false;
-    }
-    if (upload != nullptr)
-        SDL_ReleaseGPUTransferBuffer(device, upload);
-    if (!ready && error.empty())
-        error = std::string("card transform: the angle table did not reach the card: ") +
-                SDL_GetError();
-    return ready;
-}
-
-bool CardTransformPass::reserve(
-    std::size_t record_words, std::size_t vertex_words, std::string& error
-) {
-    if (record_words <= record_capacity_ && vertex_words <= vertex_capacity_)
-        return true;
-    release_buffers();
-    // Grown by half again, so that a slowly growing frame does not make
-    // every buffer again each time.
-    record_capacity_ = std::max<std::size_t>(record_words + record_words / 2, 64);
-    vertex_capacity_ = std::max<std::size_t>(vertex_words + vertex_words / 2, 64);
-    const std::size_t record_bytes = record_capacity_ * sizeof(uint32_t);
-    const std::size_t vertex_bytes =
-        (card_vertex_header_words + vertex_capacity_) * sizeof(uint32_t);
-    const std::size_t placed_bytes = vertex_capacity_ * sizeof(uint32_t);
-    if (record_bytes + vertex_bytes > largest_buffer_bytes || placed_bytes > largest_buffer_bytes) {
-        error = "card transform: too many vertices for one pass";
-        record_capacity_ = vertex_capacity_ = 0;
+    std::size_t angle_capacity = 0;
+    if (!grow(angles_, angle_capacity, bytes, error) ||
+        !grow_transfer(
+            device_, upload_, upload_capacity_, bytes, SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, error
+        ))
+        return false;
+    void* mapped = SDL_MapGPUTransferBuffer(device, upload_, false);
+    if (mapped == nullptr) {
+        error = std::string("card transform: no upload: ") + SDL_GetError();
         return false;
     }
-    pieces_ = create_buffer(device_, SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_READ, record_bytes);
-    vertices_ = create_buffer(device_, SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_READ, vertex_bytes);
-    placed_ = create_buffer(device_, SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_WRITE, placed_bytes);
-    upload_ =
-        create_transfer(device_, SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, record_bytes + vertex_bytes);
-    download_ = create_transfer(device_, SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD, placed_bytes);
-    if (pieces_ == nullptr || vertices_ == nullptr || placed_ == nullptr || upload_ == nullptr ||
-        download_ == nullptr) {
-        error = std::string("card transform: no buffers: ") + SDL_GetError();
-        release_buffers();
+    std::memcpy(mapped, table.data(), bytes);
+    SDL_UnmapGPUTransferBuffer(device, upload_);
+    SDL_GPUCommandBuffer* command = SDL_AcquireGPUCommandBuffer(device);
+    if (command == nullptr) {
+        error = std::string("card transform: no command buffer: ") + SDL_GetError();
         return false;
     }
-    return true;
+    SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(command);
+    const SDL_GPUTransferBufferLocation from{upload_, 0};
+    const SDL_GPUBufferRegion to{angles_, 0, static_cast<Uint32>(bytes)};
+    SDL_UploadToGPUBuffer(copy, &from, &to, false);
+    SDL_EndGPUCopyPass(copy);
+    return submit_and_wait(device, command, error);
 }
 
-bool CardTransformPass::place(
+bool CardTransformPass::prepare(
+    std::span<const uint32_t> type_vertices,
+    uint64_t revision,
     std::span<const uint32_t> records,
-    std::span<const uint32_t> vertices,
-    std::vector<formats::objects3d::FixedVector3>& placed,
-    CardTransformTimes* times,
-    uint32_t repeats,
+    std::span<const CardPlacement> placements,
+    bool floats,
     std::string& error
 ) {
-    placed.clear();
+    type_bytes_ = record_bytes_ = placement_bytes_ = 0;
+    vertex_count_ = 0;
     if (pipeline_ == nullptr) {
         error = "card transform: not open";
         return false;
     }
     if (records.size() % present::gpu_world::card_piece_words != 0 ||
-        vertices.size() % card_vertex_words != 0) {
+        type_vertices.size() % present::gpu_world::card_type_vertex_words != 0) {
         error = "card transform: a partial record or vertex";
         return false;
     }
-    const std::size_t count = vertices.size() / card_vertex_words;
-    if (count == 0)
-        return true;
-    // An empty record buffer is still bound: one record's worth of words.
-    const std::size_t record_words =
-        std::max<std::size_t>(records.size(), present::gpu_world::card_piece_words);
-    if (!reserve(record_words, vertices.size(), error))
+    uint64_t vertices = 0;
+    for (const CardPlacement& placement : placements)
+        vertices += placement.vertex_count;
+    if (vertices > std::numeric_limits<uint32_t>::max() / 3) {
+        error = "card transform: too many vertices for one pass";
         return false;
-    CardTransformTimes measured;
-
-    auto started = Clock::now();
-    auto* mapped = static_cast<uint32_t*>(SDL_MapGPUTransferBuffer(device_, upload_, true));
+    }
+    const bool types = revision != revision_ || type_vertices_ == nullptr;
+    const std::size_t type_bytes = types ? type_vertices.size_bytes() : 0;
+    const std::size_t record_bytes = records.size_bytes();
+    const std::size_t placement_bytes =
+        (card_placement_header_words + placements.size() * card_placement_words) * sizeof(uint32_t);
+    if ((types && !grow(type_vertices_, type_capacity_, type_bytes, error)) ||
+        !grow(records_, record_capacity_, record_bytes, error) ||
+        !grow(placements_, placement_capacity_, placement_bytes, error) ||
+        !grow_transfer(
+            device_,
+            upload_,
+            upload_capacity_,
+            type_bytes + record_bytes + placement_bytes,
+            SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,
+            error
+        ))
+        return false;
+    auto* mapped = static_cast<uint8_t*>(SDL_MapGPUTransferBuffer(device_, upload_, true));
     if (mapped == nullptr) {
         error = std::string("card transform: no upload: ") + SDL_GetError();
         return false;
     }
-    std::fill_n(mapped, record_words, 0U);
-    std::copy(records.begin(), records.end(), mapped);
-    uint32_t* header = mapped + record_words;
-    header[0] = static_cast<uint32_t>(count);
-    header[1] = static_cast<uint32_t>(records.size() / present::gpu_world::card_piece_words);
-    header[2] = 0;
-    header[3] = 0;
-    std::copy(vertices.begin(), vertices.end(), header + card_vertex_header_words);
+    if (type_bytes != 0)
+        std::memcpy(mapped, type_vertices.data(), type_bytes);
+    if (record_bytes != 0)
+        std::memcpy(mapped + type_bytes, records.data(), record_bytes);
+    auto* words = reinterpret_cast<uint32_t*>(mapped + type_bytes + record_bytes);
+    *words++ = static_cast<uint32_t>(placements.size());
+    *words++ = static_cast<uint32_t>(vertices);
+    *words++ = static_cast<uint32_t>(records.size() / present::gpu_world::card_piece_words);
+    *words++ = floats ? 1U : 0U;
+    uint32_t first = 0;
+    for (const CardPlacement& placement : placements) {
+        *words++ = placement.type_vertex;
+        *words++ = placement.record;
+        *words++ = first;
+        *words++ = placement.output_word;
+        first += placement.vertex_count;
+    }
     SDL_UnmapGPUTransferBuffer(device_, upload_);
+    type_bytes_ = static_cast<uint32_t>(type_bytes);
+    record_bytes_ = static_cast<uint32_t>(record_bytes);
+    placement_bytes_ = static_cast<uint32_t>(placement_bytes);
+    vertex_count_ = static_cast<uint32_t>(vertices);
+    if (types)
+        revision_ = revision;
+    return true;
+}
+
+void CardTransformPass::upload(SDL_GPUCopyPass* copy) {
+    if (placement_bytes_ == 0)
+        return;
+    // The types' vertices stay; the records and placements are written whole,
+    // cycled, since a frame left on the card may still be reading the frame
+    // before's.
+    if (type_bytes_ != 0) {
+        const SDL_GPUTransferBufferLocation source{upload_, 0};
+        const SDL_GPUBufferRegion destination{type_vertices_, 0, type_bytes_};
+        SDL_UploadToGPUBuffer(copy, &source, &destination, false);
+    }
+    if (record_bytes_ != 0) {
+        const SDL_GPUTransferBufferLocation source{upload_, type_bytes_};
+        const SDL_GPUBufferRegion destination{records_, 0, record_bytes_};
+        SDL_UploadToGPUBuffer(copy, &source, &destination, true);
+    }
+    const SDL_GPUTransferBufferLocation source{upload_, type_bytes_ + record_bytes_};
+    const SDL_GPUBufferRegion destination{placements_, 0, placement_bytes_};
+    SDL_UploadToGPUBuffer(copy, &source, &destination, true);
+}
+
+void CardTransformPass::dispatch(SDL_GPUCommandBuffer* command, SDL_GPUBuffer* output) {
+    if (vertex_count_ == 0)
+        return;
+    SDL_GPUStorageBufferReadWriteBinding written{};
+    written.buffer = output;
+    written.cycle = false;
+    SDL_GPUComputePass* pass = SDL_BeginGPUComputePass(command, nullptr, 0, &written, 1);
+    SDL_BindGPUComputePipeline(pass, pipeline_);
+    SDL_GPUBuffer* read[4] = {angles_, type_vertices_, records_, placements_};
+    SDL_BindGPUComputeStorageBuffers(pass, 0, read, 4);
+    SDL_DispatchGPUCompute(
+        pass, (vertex_count_ + card_transform_group - 1) / card_transform_group, 1, 1
+    );
+    SDL_EndGPUComputePass(pass);
+}
+
+bool CardTransformPass::place(
+    std::span<const uint32_t> type_vertices,
+    uint64_t revision,
+    std::span<const uint32_t> records,
+    std::span<const CardPlacement> placements,
+    bool floats,
+    std::size_t output_words,
+    std::vector<uint32_t>& output,
+    CardTransformTimes* times,
+    uint32_t repeats,
+    std::string& error
+) {
+    output.clear();
+    CardTransformTimes measured;
+    auto started = Clock::now();
+    const std::size_t output_bytes = output_words * sizeof(uint32_t);
+    if (!prepare(type_vertices, revision, records, placements, floats, error) ||
+        !grow(own_output_, own_output_capacity_, output_bytes, error) ||
+        !grow_transfer(
+            device_,
+            download_,
+            download_capacity_,
+            output_bytes,
+            SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD,
+            error
+        ))
+        return false;
     measured.upload_ms = milliseconds_since(started);
 
     started = Clock::now();
@@ -230,55 +322,33 @@ bool CardTransformPass::place(
         error = std::string("card transform: no command buffer: ") + SDL_GetError();
         return false;
     }
-    const auto record_bytes = static_cast<Uint32>(record_words * sizeof(uint32_t));
-    const auto vertex_bytes =
-        static_cast<Uint32>((card_vertex_header_words + vertices.size()) * sizeof(uint32_t));
-    const auto placed_bytes = static_cast<Uint32>(vertices.size() * sizeof(uint32_t));
     SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(command);
-    const SDL_GPUTransferBufferLocation record_source{upload_, 0};
-    const SDL_GPUBufferRegion record_target{pieces_, 0, record_bytes};
-    SDL_UploadToGPUBuffer(copy, &record_source, &record_target, true);
-    const SDL_GPUTransferBufferLocation vertex_source{upload_, record_bytes};
-    const SDL_GPUBufferRegion vertex_target{vertices_, 0, vertex_bytes};
-    SDL_UploadToGPUBuffer(copy, &vertex_source, &vertex_target, true);
+    upload(copy);
     SDL_EndGPUCopyPass(copy);
-    const auto groups =
-        static_cast<Uint32>((count + card_transform_group - 1) / card_transform_group);
-    for (uint32_t repeat = 0; repeat < std::max<uint32_t>(repeats, 1); ++repeat) {
-        SDL_GPUStorageBufferReadWriteBinding written{};
-        written.buffer = placed_;
-        written.cycle = false;
-        SDL_GPUComputePass* pass = SDL_BeginGPUComputePass(command, nullptr, 0, &written, 1);
-        SDL_BindGPUComputePipeline(pass, pipeline_);
-        SDL_GPUBuffer* read[3] = {angles_, pieces_, vertices_};
-        SDL_BindGPUComputeStorageBuffers(pass, 0, read, 3);
-        SDL_DispatchGPUCompute(pass, groups, 1, 1);
-        SDL_EndGPUComputePass(pass);
+    for (uint32_t repeat = 0; repeat < std::max<uint32_t>(repeats, 1); ++repeat)
+        dispatch(command, own_output_);
+    if (output_bytes != 0) {
+        copy = SDL_BeginGPUCopyPass(command);
+        const SDL_GPUBufferRegion source{own_output_, 0, static_cast<Uint32>(output_bytes)};
+        const SDL_GPUTransferBufferLocation destination{download_, 0};
+        SDL_DownloadFromGPUBuffer(copy, &source, &destination);
+        SDL_EndGPUCopyPass(copy);
     }
-    copy = SDL_BeginGPUCopyPass(command);
-    const SDL_GPUBufferRegion placed_source{placed_, 0, placed_bytes};
-    const SDL_GPUTransferBufferLocation placed_target{download_, 0};
-    SDL_DownloadFromGPUBuffer(copy, &placed_source, &placed_target);
-    SDL_EndGPUCopyPass(copy);
     if (!submit_and_wait(device_, command, error))
         return false;
     measured.card_ms = milliseconds_since(started);
 
     started = Clock::now();
-    const auto* read_back =
-        static_cast<const uint32_t*>(SDL_MapGPUTransferBuffer(device_, download_, false));
-    if (read_back == nullptr) {
-        error = std::string("card transform: no read-back: ") + SDL_GetError();
-        return false;
+    if (output_bytes != 0) {
+        const auto* read_back =
+            static_cast<const uint32_t*>(SDL_MapGPUTransferBuffer(device_, download_, false));
+        if (read_back == nullptr) {
+            error = std::string("card transform: no read-back: ") + SDL_GetError();
+            return false;
+        }
+        output.assign(read_back, read_back + output_words);
+        SDL_UnmapGPUTransferBuffer(device_, download_);
     }
-    placed.resize(count);
-    for (std::size_t index = 0; index < count; ++index) {
-        const uint32_t* point = read_back + index * card_vertex_words;
-        std::memcpy(&placed[index].x, &point[0], sizeof(uint32_t));
-        std::memcpy(&placed[index].y, &point[1], sizeof(uint32_t));
-        std::memcpy(&placed[index].z, &point[2], sizeof(uint32_t));
-    }
-    SDL_UnmapGPUTransferBuffer(device_, download_);
     measured.readback_ms = milliseconds_since(started);
     if (times != nullptr)
         *times = measured;

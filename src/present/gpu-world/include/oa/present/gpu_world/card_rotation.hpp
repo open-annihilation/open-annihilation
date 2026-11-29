@@ -99,6 +99,36 @@ void card_piece_records(
     std::vector<uint32_t>& records
 );
 
+/// Writes an instance's pieces as card_piece_records does, from the pose its
+/// transformed vertices were last worked out from: each piece's built
+/// translation and rotation and the instance's built root rotation. Placed
+/// through these records, every vertex lands on its
+/// PieceState::transformed_vertices, whatever the pose has done since.
+///
+/// @param instance the instance
+/// @param first records already in the buffer before this instance's
+/// @param[in,out] records the buffer, which grows by the instance's pieces
+/// @return false, adding nothing, while the instance has no transforms
+[[nodiscard]] bool card_built_piece_records(
+    const sim::model_runtime::Instance& instance, uint32_t first, std::vector<uint32_t>& records
+);
+
+/// Words of one vertex of a type's list (card_type_vertices).
+inline constexpr std::size_t card_type_vertex_words = 4;
+
+/// Writes the vertices of a model's instance in the order the turned view
+/// lists them, piece after piece in the instance's piece order and each
+/// piece's vertices in their object's order: card_type_vertex_words words a
+/// vertex, its piece's index within the instance and its x, y and z in its
+/// loaded orientation (x and z negated, wrapped). Every instance of a model
+/// with the same script lists the same vertices.
+///
+/// @param instance an instance of the model
+/// @param[in,out] vertices the list, which grows by the instance's vertices
+void card_type_vertices(
+    const sim::model_runtime::Instance& instance, std::vector<uint32_t>& vertices
+);
+
 /// Places a vertex as rebuild_transforms does: from its loaded orientation
 /// (x and z negated) through its piece and each parent up to the root.
 ///

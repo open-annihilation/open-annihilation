@@ -3,10 +3,12 @@
 
 // The card's piece transforms on a real graphics card against the model
 // runtime's: every vertex of synthetic piece chains in random poses placed
-// by the compute pass and compared, bit for bit, with rebuild_transforms;
-// with --data, every 3DO model of the installed game in random poses, and
-// the time the card and the processor take to place as many vertices as a
-// 10,000-unit and a 40,000-unit battle draw. No device skips.
+// by the compute pass from their built poses, after the pose has moved on,
+// and compared, bit for bit, with rebuild_transforms, as 16.16 words and as
+// the turned view's floats; with --data, every 3DO model of the installed
+// game in random poses, and the time the card and the processor take to
+// place as many vertices as a 10,000-unit and a 40,000-unit battle draw. No
+// device skips.
 
 #include "card_transform_gpu.hpp"
 
@@ -20,6 +22,8 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <array>
+#include <cstddef>
 #include <bit>
 #include <chrono>
 #include <cstdint>
@@ -42,11 +46,13 @@ using oa::sim::model_runtime::RotationWords;
 
 constexpr int skipped = 77;
 
-/// A batch of instances as one frame would hand them to the card: their
-/// pieces' records, their vertices and where rebuild_transforms placed them.
+/// A batch of instances as one frame would hand them to the card: the
+/// types' vertices, the instances' records and placements, and where
+/// rebuild_transforms placed each vertex, in output order.
 struct Batch {
+    std::vector<uint32_t> type_vertices;
     std::vector<uint32_t> records;
-    std::vector<uint32_t> vertices;
+    std::vector<oa::app::CardPlacement> placements;
     std::vector<FixedVector3> expected;
 };
 
@@ -72,46 +78,74 @@ RotationWords random_pose(Instance& instance, std::mt19937_64& random) {
     return {word(), word(), word()};
 }
 
-/// Adds an instance in its current pose to a batch.
-void add_instance(Instance& instance, RotationWords root, bool checked, Batch& batch) {
-    instance.rebuild_transforms(root, checked);
-    const auto first = static_cast<uint32_t>(batch.records.size() / gpu::card_piece_words);
-    gpu::card_piece_records(instance, root, first, batch.records);
-    const auto& model = instance.model_handle();
-    for (uint32_t index = 0; index < instance.pieces().size(); ++index) {
-        const auto& piece = instance.pieces()[index];
-        const auto& object = model->objects[piece.object_index];
-        for (std::size_t vertex = 0; vertex < object.vertices.size(); ++vertex) {
-            const auto& loaded = object.vertices[vertex];
-            batch.vertices.push_back(first + index);
-            batch.vertices.push_back(0U - std::bit_cast<uint32_t>(loaded.x));
-            batch.vertices.push_back(std::bit_cast<uint32_t>(loaded.y));
-            batch.vertices.push_back(0U - std::bit_cast<uint32_t>(loaded.z));
-            batch.expected.push_back(piece.transformed_vertices[vertex]);
-        }
-    }
+/// Adds a type's vertices to a batch; returns its first vertex.
+uint32_t add_type(const Instance& instance, Batch& batch) {
+    const auto first =
+        static_cast<uint32_t>(batch.type_vertices.size() / gpu::card_type_vertex_words);
+    gpu::card_type_vertices(instance, batch.type_vertices);
+    return first;
 }
 
-std::size_t differences(const Batch& batch, const std::vector<FixedVector3>& placed) {
-    if (placed.size() != batch.expected.size())
+/// Adds an instance, whose transforms are built, to a batch, placed from its
+/// built pose.
+void add_instance(const Instance& instance, uint32_t type_vertex, Batch& batch) {
+    const auto first = static_cast<uint32_t>(batch.records.size() / gpu::card_piece_words);
+    const bool built = gpu::card_built_piece_records(instance, first, batch.records);
+    OA_CHECK(built);
+    uint32_t count = 0;
+    for (const auto& piece : instance.pieces()) {
+        batch.expected.insert(
+            batch.expected.end(),
+            piece.transformed_vertices.begin(),
+            piece.transformed_vertices.end()
+        );
+        count += static_cast<uint32_t>(piece.transformed_vertices.size());
+    }
+    const uint32_t output = batch.placements.empty() ? 0
+                                                     : batch.placements.back().output_word +
+                                                           batch.placements.back().vertex_count * 3;
+    batch.placements.push_back({type_vertex, first, count, output});
+}
+
+/// The output words a batch fills.
+std::size_t output_words(const Batch& batch) {
+    return batch.expected.size() * 3;
+}
+
+/// The turned view's float of a 16.16 coordinate, as its processor makes it.
+uint32_t turned_float(int32_t coordinate) {
+    return std::bit_cast<uint32_t>(static_cast<float>(coordinate) / 65536.0F);
+}
+
+std::size_t differences(const Batch& batch, const std::vector<uint32_t>& output, bool floats) {
+    if (output.size() != output_words(batch))
         return batch.expected.size();
     std::size_t wrong = 0;
-    for (std::size_t index = 0; index < placed.size(); ++index) {
-        const FixedVector3& card = placed[index];
+    for (std::size_t index = 0; index < batch.expected.size(); ++index) {
         const FixedVector3& processor = batch.expected[index];
-        if (card.x == processor.x && card.y == processor.y && card.z == processor.z)
+        const std::array<uint32_t, 3> wanted =
+            floats ? std::array<uint32_t, 3>{turned_float(processor.x),
+                                             turned_float(processor.y),
+                                             std::bit_cast<uint32_t>(
+                                                 -(static_cast<float>(processor.z) / 65536.0F)
+                                             )}
+                   : std::array<uint32_t, 3>{std::bit_cast<uint32_t>(processor.x),
+                                             std::bit_cast<uint32_t>(processor.y),
+                                             std::bit_cast<uint32_t>(processor.z)};
+        const uint32_t* card = &output[index * 3];
+        if (card[0] == wanted[0] && card[1] == wanted[1] && card[2] == wanted[2])
             continue;
         if (wrong++ < 10)
             std::fprintf(
                 stderr,
-                "vertex %zu: card (%d, %d, %d), processor (%d, %d, %d)\n",
+                "vertex %zu: card %08x %08x %08x, processor %08x %08x %08x\n",
                 index,
-                card.x,
-                card.y,
-                card.z,
-                processor.x,
-                processor.y,
-                processor.z
+                card[0],
+                card[1],
+                card[2],
+                wanted[0],
+                wanted[1],
+                wanted[2]
             );
     }
     return wrong;
@@ -158,22 +192,43 @@ void synthetic_chains(CardTransformPass& pass) {
         OA_CHECK(!instance.pieces().empty());
         if (instance.pieces().empty())
             return;
+        const uint32_t type_vertex = add_type(instance, batch);
         for (int pose = 0; pose < 4; ++pose) {
             const RotationWords root = random_pose(instance, random);
-            add_instance(instance, root, (pose & 1) != 0, batch);
+            instance.rebuild_transforms(root, (pose & 1) != 0);
+            // The pose moves on without a rebuild: the card places what the
+            // transforms were built from.
+            random_pose(instance, random);
+            add_instance(instance, type_vertex, batch);
         }
     }
-    std::vector<FixedVector3> placed;
-    std::string error;
-    const bool ok = pass.place(batch.records, batch.vertices, placed, nullptr, 1, error);
-    if (!ok)
-        std::fprintf(stderr, "%s\n", error.c_str());
-    OA_CHECK(ok);
-    const std::size_t wrong = differences(batch, placed);
-    std::printf(
-        "card transform: %zu synthetic vertices on the card, %zu differ\n", placed.size(), wrong
-    );
-    OA_CHECK(!placed.empty() && wrong == 0);
+    for (const bool floats : {false, true}) {
+        std::vector<uint32_t> output;
+        std::string error;
+        const bool ok = pass.place(
+            batch.type_vertices,
+            1,
+            batch.records,
+            batch.placements,
+            floats,
+            output_words(batch),
+            output,
+            nullptr,
+            1,
+            error
+        );
+        if (!ok)
+            std::fprintf(stderr, "%s\n", error.c_str());
+        OA_CHECK(ok);
+        const std::size_t wrong = differences(batch, output, floats);
+        std::printf(
+            "card transform: %zu synthetic vertices on the card as %s, %zu differ\n",
+            batch.expected.size(),
+            floats ? "the turned view's floats" : "16.16 words",
+            wrong
+        );
+        OA_CHECK(!batch.expected.empty() && wrong == 0);
+    }
 }
 
 /// Every 3DO model of the installed game, each at rest and in six random
@@ -192,45 +247,59 @@ std::vector<Instance> installed_instances(oa::AssetStore& assets, Batch& batch) 
         Instance instance = oa::sim::model_runtime::make_instance(model);
         if (instance.pieces().empty())
             continue;
-        add_instance(instance, {}, false, batch);
+        const uint32_t type_vertex = add_type(instance, batch);
+        instance.rebuild_transforms();
+        add_instance(instance, type_vertex, batch);
         for (int pose = 0; pose < 6; ++pose) {
             const RotationWords root = random_pose(instance, random);
-            add_instance(instance, root, (pose & 1) != 0, batch);
+            instance.rebuild_transforms(root, (pose & 1) != 0);
+            add_instance(instance, type_vertex, batch);
         }
         instances.push_back(std::move(instance));
     }
     return instances;
 }
 
-/// Repeats a batch, its records whole, to exactly `count` vertices.
+/// Repeats a batch's instances, sharing its types, to exactly `count`
+/// vertices; the last copy's records stay whole.
 Batch grown(const Batch& batch, std::size_t count) {
     Batch big;
+    big.type_vertices = batch.type_vertices;
     const auto pieces = static_cast<uint32_t>(batch.records.size() / gpu::card_piece_words);
     for (uint32_t copy = 0; big.expected.size() < count; ++copy) {
         const uint32_t shift = copy * pieces;
         for (std::size_t at = 0; at < batch.records.size(); at += gpu::card_piece_words) {
             big.records.insert(
                 big.records.end(),
-                batch.records.begin() + at,
-                batch.records.begin() + at + gpu::card_piece_words
+                batch.records.begin() + static_cast<std::ptrdiff_t>(at),
+                batch.records.begin() + static_cast<std::ptrdiff_t>(at + gpu::card_piece_words)
             );
             uint32_t& parent = big.records[big.records.size() - gpu::card_piece_words];
             if (parent != gpu::card_no_piece)
                 parent += shift;
         }
-        for (std::size_t at = 0; at < batch.vertices.size(); at += oa::app::card_vertex_words) {
-            big.vertices.push_back(batch.vertices[at] + shift);
-            big.vertices.insert(
-                big.vertices.end(),
-                batch.vertices.begin() + at + 1,
-                batch.vertices.begin() + at + oa::app::card_vertex_words
+        std::size_t expected_at = 0;
+        for (const auto& placement : batch.placements) {
+            if (big.expected.size() >= count)
+                break;
+            const uint32_t output =
+                big.placements.empty()
+                    ? 0
+                    : big.placements.back().output_word + big.placements.back().vertex_count * 3;
+            const uint32_t kept = static_cast<uint32_t>(
+                std::min<std::size_t>(placement.vertex_count, count - big.expected.size())
             );
+            big.placements.push_back(
+                {placement.type_vertex, placement.record + shift, kept, output}
+            );
+            big.expected.insert(
+                big.expected.end(),
+                batch.expected.begin() + static_cast<std::ptrdiff_t>(expected_at),
+                batch.expected.begin() + static_cast<std::ptrdiff_t>(expected_at + kept)
+            );
+            expected_at += placement.vertex_count;
         }
-        big.expected.insert(big.expected.end(), batch.expected.begin(), batch.expected.end());
     }
-    // The last copy's records stay whole; its vertices stop at the count.
-    big.vertices.resize(count * oa::app::card_vertex_words);
-    big.expected.resize(count);
     return big;
 }
 
@@ -243,47 +312,63 @@ double milliseconds_since(std::chrono::steady_clock::time_point start) {
 /// processor's twin of the same arithmetic on one thread.
 void time_battle(CardTransformPass& pass, const Batch& batch, std::size_t count, const char* name) {
     const Batch big = grown(batch, count);
-    std::vector<FixedVector3> placed;
+    std::vector<uint32_t> output;
     std::string error;
     oa::app::CardTransformTimes once;
     oa::app::CardTransformTimes many;
     constexpr uint32_t repeats = 11;
+    const auto place = [&](oa::app::CardTransformTimes* times, uint32_t passes) {
+        return pass.place(
+            big.type_vertices,
+            1,
+            big.records,
+            big.placements,
+            true,
+            output_words(big),
+            output,
+            times,
+            passes,
+            error
+        );
+    };
     // The first placement makes the buffers; the timed ones reuse them.
-    bool ok = pass.place(big.records, big.vertices, placed, nullptr, 1, error) &&
-              pass.place(big.records, big.vertices, placed, &once, 1, error) &&
-              pass.place(big.records, big.vertices, placed, &many, repeats, error);
+    const bool ok = place(nullptr, 1) && place(&once, 1) && place(&many, repeats);
     if (!ok)
         std::fprintf(stderr, "%s\n", error.c_str());
     OA_CHECK(ok);
-    const std::size_t wrong = differences(big, placed);
+    const std::size_t wrong = differences(big, output, true);
     OA_CHECK(wrong == 0);
     const double pass_ms = (many.card_ms - once.card_ms) / (repeats - 1);
 
     const std::vector<uint32_t> table = gpu::card_angle_table();
     std::size_t twin_wrong = 0;
+    std::size_t at = 0;
     const auto started = std::chrono::steady_clock::now();
-    for (std::size_t index = 0; index < big.expected.size(); ++index) {
-        const uint32_t* item = &big.vertices[index * oa::app::card_vertex_words];
-        const FixedVector3 point = gpu::card_place_point(
-            table,
-            big.records,
-            item[0],
-            {std::bit_cast<int32_t>(item[1]),
-             std::bit_cast<int32_t>(item[2]),
-             std::bit_cast<int32_t>(item[3])}
-        );
-        const FixedVector3& processor = big.expected[index];
-        twin_wrong +=
-            point.x == processor.x && point.y == processor.y && point.z == processor.z ? 0 : 1;
-    }
+    for (const auto& placement : big.placements)
+        for (uint32_t local = 0; local < placement.vertex_count; ++local, ++at) {
+            const uint32_t* vertex =
+                &big.type_vertices[(placement.type_vertex + local) * gpu::card_type_vertex_words];
+            const FixedVector3 point = gpu::card_place_point(
+                table,
+                big.records,
+                placement.record + vertex[0],
+                {std::bit_cast<int32_t>(vertex[1]),
+                 std::bit_cast<int32_t>(vertex[2]),
+                 std::bit_cast<int32_t>(vertex[3])}
+            );
+            const FixedVector3& processor = big.expected[at];
+            twin_wrong +=
+                point.x == processor.x && point.y == processor.y && point.z == processor.z ? 0 : 1;
+        }
     const double twin_ms = milliseconds_since(started);
     OA_CHECK(twin_wrong == 0);
     std::printf(
-        "card transform: %s: %zu vertices, %zu pieces, %zu differ; card pass %.2f ms (upload "
-        "%.2f ms, one pass with copies and read-back %.2f ms, read-out %.2f ms); "
-        "processor's twin on one thread %.1f ms\n",
+        "card transform: %s: %zu vertices, %zu instances, %zu pieces, %zu differ; card pass "
+        "%.2f ms (records and placements %.2f ms to write, one pass with copies and read-back "
+        "%.2f ms, read-out %.2f ms); processor's twin on one thread %.1f ms\n",
         name,
         big.expected.size(),
+        big.placements.size(),
         big.records.size() / gpu::card_piece_words,
         wrong,
         pass_ms,
@@ -297,20 +382,34 @@ void time_battle(CardTransformPass& pass, const Batch& batch, std::size_t count,
 void installed_models(CardTransformPass& pass, oa::AssetStore& assets) {
     Batch batch;
     std::vector<Instance> instances = installed_instances(assets, batch);
-    std::vector<FixedVector3> placed;
-    std::string error;
-    const bool ok = pass.place(batch.records, batch.vertices, placed, nullptr, 1, error);
-    if (!ok)
-        std::fprintf(stderr, "%s\n", error.c_str());
-    OA_CHECK(ok);
-    const std::size_t wrong = differences(batch, placed);
-    std::printf(
-        "card transform: %zu models, %zu vertices on the card, %zu differ\n",
-        instances.size(),
-        placed.size(),
-        wrong
-    );
-    OA_CHECK(instances.size() > 100 && wrong == 0);
+    for (const bool floats : {false, true}) {
+        std::vector<uint32_t> output;
+        std::string error;
+        const bool ok = pass.place(
+            batch.type_vertices,
+            1,
+            batch.records,
+            batch.placements,
+            floats,
+            output_words(batch),
+            output,
+            nullptr,
+            1,
+            error
+        );
+        if (!ok)
+            std::fprintf(stderr, "%s\n", error.c_str());
+        OA_CHECK(ok);
+        const std::size_t wrong = differences(batch, output, floats);
+        std::printf(
+            "card transform: %zu models, %zu vertices on the card as %s, %zu differ\n",
+            instances.size(),
+            batch.expected.size(),
+            floats ? "the turned view's floats" : "16.16 words",
+            wrong
+        );
+        OA_CHECK(instances.size() > 100 && wrong == 0);
+    }
 
     // What the processor's rebuild_transforms takes over the same models in
     // a turned pose, the work the card is to take over.

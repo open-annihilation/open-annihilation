@@ -257,6 +257,48 @@ uint32_t wrapped(int64_t value) noexcept {
     return static_cast<uint32_t>(static_cast<uint64_t>(value));
 }
 
+/// Writes an instance's records from its current pose, or from the pose its
+/// transforms were last built from.
+void write_records(
+    const sim::model_runtime::Instance& instance,
+    sim::model_runtime::RotationWords root_rotation,
+    bool built,
+    uint32_t first,
+    std::vector<uint32_t>& records
+) {
+    const auto pieces = instance.pieces();
+    const auto& model = instance.model_handle();
+    for (uint32_t index = 0; index < pieces.size(); ++index) {
+        const auto& piece = pieces[index];
+        auto top = index;
+        while (pieces[top].parent != sim::model_runtime::kNoPiece)
+            top = pieces[top].parent;
+        auto turn = built ? piece.built_rotation : piece.rotation;
+        const auto& translation = built ? piece.built_translation : piece.translation;
+        if (piece.parent == sim::model_runtime::kNoPiece) {
+            turn.xy = static_cast<int16_t>(turn.xy + root_rotation.xy);
+            turn.xz = static_cast<int16_t>(turn.xz + root_rotation.xz);
+            turn.yz = static_cast<int16_t>(turn.yz + root_rotation.yz);
+        }
+        const auto& offset = model->objects[piece.object_index].offset_from_parent;
+        const auto low_half = [](int16_t word) {
+            return static_cast<uint32_t>(static_cast<uint16_t>(word));
+        };
+        records.push_back(
+            piece.parent == sim::model_runtime::kNoPiece ? card_no_piece : first + piece.parent
+        );
+        records.push_back(low_half(turn.xy) | (low_half(turn.yz) << 16));
+        records.push_back(
+            low_half(turn.xz) | (top == instance.root_piece() ? 0U : card_piece_unplaced)
+        );
+        records.push_back(wrapped(int64_t{translation.x} - offset.x));
+        records.push_back(wrapped(int64_t{translation.y} + offset.y));
+        records.push_back(wrapped(int64_t{translation.z} - offset.z));
+        records.push_back(0);
+        records.push_back(0);
+    }
+}
+
 } // namespace
 
 std::vector<uint32_t> card_angle_table() {
@@ -315,36 +357,30 @@ void card_piece_records(
     uint32_t first,
     std::vector<uint32_t>& records
 ) {
+    write_records(instance, root_rotation, false, first, records);
+}
+
+bool card_built_piece_records(
+    const sim::model_runtime::Instance& instance, uint32_t first, std::vector<uint32_t>& records
+) {
+    if (!instance.transforms_built())
+        return false;
+    write_records(instance, instance.built_root(), true, first, records);
+    return true;
+}
+
+void card_type_vertices(
+    const sim::model_runtime::Instance& instance, std::vector<uint32_t>& vertices
+) {
     const auto pieces = instance.pieces();
     const auto& model = instance.model_handle();
-    for (uint32_t index = 0; index < pieces.size(); ++index) {
-        const auto& piece = pieces[index];
-        auto top = index;
-        while (pieces[top].parent != sim::model_runtime::kNoPiece)
-            top = pieces[top].parent;
-        auto turn = piece.rotation;
-        if (piece.parent == sim::model_runtime::kNoPiece) {
-            turn.xy = static_cast<int16_t>(turn.xy + root_rotation.xy);
-            turn.xz = static_cast<int16_t>(turn.xz + root_rotation.xz);
-            turn.yz = static_cast<int16_t>(turn.yz + root_rotation.yz);
+    for (uint32_t index = 0; index < pieces.size(); ++index)
+        for (const auto& vertex : model->objects[pieces[index].object_index].vertices) {
+            vertices.push_back(index);
+            vertices.push_back(0U - std::bit_cast<uint32_t>(vertex.x));
+            vertices.push_back(std::bit_cast<uint32_t>(vertex.y));
+            vertices.push_back(0U - std::bit_cast<uint32_t>(vertex.z));
         }
-        const auto& offset = model->objects[piece.object_index].offset_from_parent;
-        const auto low_half = [](int16_t word) {
-            return static_cast<uint32_t>(static_cast<uint16_t>(word));
-        };
-        records.push_back(
-            piece.parent == sim::model_runtime::kNoPiece ? card_no_piece : first + piece.parent
-        );
-        records.push_back(low_half(turn.xy) | (low_half(turn.yz) << 16));
-        records.push_back(
-            low_half(turn.xz) | (top == instance.root_piece() ? 0U : card_piece_unplaced)
-        );
-        records.push_back(wrapped(int64_t{piece.translation.x} - offset.x));
-        records.push_back(wrapped(int64_t{piece.translation.y} + offset.y));
-        records.push_back(wrapped(int64_t{piece.translation.z} - offset.z));
-        records.push_back(0);
-        records.push_back(0);
-    }
 }
 
 formats::objects3d::FixedVector3 card_place_point(

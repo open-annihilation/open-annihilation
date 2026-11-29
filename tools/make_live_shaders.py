@@ -293,7 +293,7 @@ def compile_stage(name, stage, scratch):
         }
         # Each compute stage's read-only storage buffers.
         metal_compute = {
-            "card_transform_compute": 3,
+            "card_transform_compute": 4,
         }
         if name in metal_storage and command[0] == "spirv-cross":
             metal_spirv = scratch / f"{name}.msl.spv"
