@@ -36,6 +36,10 @@
 #include <stdexcept>
 #include <unordered_set>
 
+#if defined(_MSC_VER) && !defined(__clang__)
+#include <intrin.h>
+#endif
+
 namespace oa::app::renderer_live_scene {
 namespace {
 using renderer_live_gpu::Vertex;
@@ -5642,6 +5646,59 @@ void measure_pose_points(
     }
 }
 
+/// Asks the processor to bring a line of memory into its caches ahead of a
+/// read; a hint, which changes nothing read.
+inline void prefetch_line(const void* address) noexcept {
+#if defined(__GNUC__) || defined(__clang__)
+    __builtin_prefetch(address);
+#elif defined(_MSC_VER) && (defined(_M_X64) || defined(_M_IX86))
+    _mm_prefetch(static_cast<const char*>(address), _MM_HINT_T0);
+#elif defined(_MSC_VER) && defined(_M_ARM64)
+    __prefetch(address);
+#else
+    static_cast<void>(address);
+#endif
+}
+
+/// The bytes between the lines prefetch_span asks for: the shortest cache
+/// line of the processors the engine runs on.
+constexpr std::size_t prefetch_stride = 64;
+
+/// Asks for the lines of a span ahead of reading it.
+template <typename Value>
+void prefetch_span(std::span<Value> values) noexcept {
+    const auto bytes = std::as_bytes(values);
+    for (std::size_t at = 0; at < bytes.size(); at += prefetch_stride)
+        prefetch_line(bytes.data() + at);
+}
+
+/// Asks for a draw's instance and unit, which a detail pose reads first.
+void prefetch_detail_instance(const ModelDraw& draw) noexcept {
+    prefetch_line(draw.model.instance);
+    prefetch_line(draw.model.unit);
+}
+
+/// Asks for the piece records of a draw's instance and its presented
+/// points' list, read before the points themselves.
+void prefetch_detail_pieces(const ModelDraw& draw) noexcept {
+    if (draw.model.instance == nullptr)
+        return;
+    prefetch_span(draw.model.instance->pieces());
+    prefetch_span(std::span{draw.shown_vertices});
+}
+
+/// Asks for the points of a draw's visible pieces, which its detail pose
+/// bounds and compares.
+void prefetch_detail_points(const ModelDraw& draw) noexcept {
+    if (draw.model.instance == nullptr)
+        return;
+    const auto pieces = draw.model.instance->pieces();
+    for (std::size_t piece = 0; piece < pieces.size(); ++piece)
+        if ((pieces[piece].flags & static_cast<uint16_t>(sim::model_runtime::PieceFlag::visible)) !=
+            0)
+            prefetch_span(detail_points(draw, piece));
+}
+
 /// Clears the bounded lookup while retaining its storage between frames.
 template <typename Memo>
 void clear_detail_poses(Memo& scene) {
@@ -6261,6 +6318,12 @@ DetailPose root_prefix_detail_pose(
     return result;
 }
 
+/// How many draws ahead detail planning asks for a draw's instance, its
+/// piece records and its points: each read waits on the one before.
+constexpr std::size_t detail_prefetch_instances = 15;
+constexpr std::size_t detail_prefetch_pieces = 10;
+constexpr std::size_t detail_prefetch_points = 5;
+
 /// Classifies a disjoint range without changing materials, model types or
 /// canonical state. Each range owns its pose memo and corner scratch.
 template <typename Memo>
@@ -6285,6 +6348,14 @@ bool plan_unit_details(
     std::vector<Vertex> corners;
     bool eligible{};
     for (std::size_t index = first; index < last; ++index) {
+        // A battle's points are far more than the caches hold: the lines
+        // of the draws ahead are asked for while this one is read.
+        if (index + detail_prefetch_instances < last)
+            prefetch_detail_instance(draws[index + detail_prefetch_instances]);
+        if (index + detail_prefetch_pieces < last)
+            prefetch_detail_pieces(draws[index + detail_prefetch_pieces]);
+        if (index + detail_prefetch_points < last)
+            prefetch_detail_points(draws[index + detail_prefetch_points]);
         const auto& draw = draws[index];
         const auto& reference = draw.model;
         const auto* unit = reference.unit;
