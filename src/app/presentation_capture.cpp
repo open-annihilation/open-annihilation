@@ -59,6 +59,26 @@ UnitCaptureTotals capture_one(
     return {same_root ? 0U : 1U, count, item.script != nullptr ? count : 0};
 }
 
+/// Tells whether capturing a history allocates nothing.
+/// @param item the history and its unit
+/// @param fields root-only capture needs no piece storage
+/// @param turns rate words the capture would use; null when they need no check
+/// @return true when the history was seen for the item's generation and its
+///     poses, and `turns`, hold room for the unit's pieces
+bool capture_in_place(
+    const UnitCaptureItem& item, UnitPoseCapture fields, const std::vector<int32_t>* turns
+) noexcept {
+    const auto& motion = *item.motion;
+    if (!motion.seen || motion.instance_generation != item.generation)
+        return false;
+    if (fields == UnitPoseCapture::root)
+        return true;
+    const auto count = item.instance->pieces().size();
+    return motion.current.pieces.capacity() >= count &&
+           motion.previous.pieces.capacity() >= count &&
+           (turns == nullptr || turns->capacity() >= count * 3);
+}
+
 /// Restores the worker's settings after using the capture caller's settings.
 struct CaptureFloatControl {
     oa::base::float_precision::FloatControl previous;
@@ -72,6 +92,19 @@ struct CaptureFloatControl {
 };
 
 } // namespace
+
+bool capture_unit_pose_in_place(
+    const UnitCaptureItem& item,
+    uint32_t tick,
+    std::vector<int32_t>& turns,
+    UnitPoseCapture fields,
+    UnitCaptureTotals& totals
+) {
+    if (!capture_in_place(item, fields, &turns))
+        return false;
+    add(totals, capture_one(item, tick, turns, fields));
+    return true;
+}
 
 UnitCaptureTotals capture_unit_poses(
     std::span<const UnitCaptureItem> items,
@@ -93,13 +126,10 @@ UnitCaptureTotals capture_unit_poses(
         return serial();
     std::size_t most_pieces = 0;
     for (const auto& item : items) {
-        const auto& motion = *item.motion;
         const auto count = item.instance->pieces().size();
         // Only allocation-free, already initialized histories go to workers.
         // Cold captures retain the serial order and warm both alternating buffers.
-        if (!motion.seen || motion.instance_generation != item.generation ||
-            (fields == UnitPoseCapture::full && (motion.current.pieces.capacity() < count ||
-                                                 motion.previous.pieces.capacity() < count)))
+        if (!capture_in_place(item, fields, nullptr))
             return serial();
         if (fields == UnitPoseCapture::full)
             most_pieces = std::max(most_pieces, count);

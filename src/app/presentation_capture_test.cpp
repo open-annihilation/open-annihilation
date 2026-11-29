@@ -642,8 +642,9 @@ bool same_motion(const app::UnitMotion& a, const app::UnitMotion& b) {
 /// @param tick the tick captured
 /// @param fields root-only capture never reads script rates or piece poses
 /// @return the root endpoints noted and the pieces read
-app::UnitCaptureTotals
-reading_capture(std::span<const app::UnitCaptureItem> items, uint32_t tick, app::UnitPoseCapture fields) {
+app::UnitCaptureTotals reading_capture(
+    std::span<const app::UnitCaptureItem> items, uint32_t tick, app::UnitPoseCapture fields
+) {
     app::UnitCaptureTotals totals;
     std::vector<int32_t> rates;
     for (const auto& item : items) {
@@ -696,10 +697,54 @@ void test_kept_rigs_match_read_rigs() {
         actors.push_back(std::move(actor));
     }
     jobs::Pool pool(4);
-    std::array<app::UnitCaptureScratch, 2> scratch;
-    std::array<std::vector<app::UnitCaptureItem>, 3> batches;
+    std::array<app::UnitCaptureScratch, 3> scratch;
+    std::array<std::vector<app::UnitCaptureItem>, 4> batches;
     for (auto& batch : batches)
         batch.reserve(count);
+    // As observe_match_tick walks its slots: each of two bands captures the
+    // histories that need no storage, and the calling thread the others
+    // after them, in order. The bands' rate words have no room at first.
+    std::array<std::vector<int32_t>, 2> band_turns;
+    std::array<std::vector<std::size_t>, 2> later;
+    for (auto& band : later)
+        band.reserve(count);
+    uint64_t later_captures = 0;
+    const auto banded_capture = [&](std::span<const app::UnitCaptureItem> items,
+                                    uint32_t tick,
+                                    app::UnitPoseCapture fields) {
+        std::array<app::UnitCaptureTotals, 2> totals{};
+        for (auto& band : later)
+            band.clear();
+        jobs::run_bands(&pool, 2, [&](uint32_t band) noexcept {
+            const auto end = items.size() * (band + 1) / 2;
+            for (auto at = items.size() * band / 2; at < end; ++at)
+                if (!app::capture_unit_pose_in_place(
+                        items[at], tick, band_turns[band], fields, totals[band]
+                    ))
+                    later[band].push_back(at);
+        });
+        app::UnitCaptureTotals sum;
+        for (const auto& band : totals) {
+            sum.units += band.units;
+            sum.pieces += band.pieces;
+            sum.triplets += band.triplets;
+        }
+        for (const auto& band : later)
+            for (const auto at : band) {
+                const auto more = app::capture_unit_poses(
+                    std::span<const app::UnitCaptureItem>(&items[at], 1),
+                    tick,
+                    scratch[2],
+                    nullptr,
+                    fields
+                );
+                sum.units += more.units;
+                sum.pieces += more.pieces;
+                sum.triplets += more.triplets;
+                ++later_captures;
+            }
+        return sum;
+    };
     Draws draws;
     uint32_t tick = 100;
     uint64_t read_pieces = 0;
@@ -753,8 +798,7 @@ void test_kept_rigs_match_read_rigs() {
                 auto state = actor.script->vm().export_state(identity);
                 CHECK(state.ok());
                 if (state.ok()) {
-                    auto& axis =
-                        state.state->pieces[draws.below(pieces)].axes[draws.below(3)];
+                    auto& axis = state.state->pieces[draws.below(pieces)].axes[draws.below(3)];
                     axis.turn_speed_per_tick = static_cast<int32_t>(draws.below(7)) - 3;
                     CHECK(!actor.script->vm().import_state(*state.state));
                 }
@@ -771,15 +815,24 @@ void test_kept_rigs_match_read_rigs() {
         const auto read = reading_capture(batches[0], tick, fields);
         const auto serial = app::capture_unit_poses(batches[1], tick, scratch[0], nullptr, fields);
         const auto parallel = app::capture_unit_poses(batches[2], tick, scratch[1], &pool, fields);
+        if (step == 20)
+            for (auto& turns : band_turns)
+                turns.reserve(pieces * 3);
+        const auto banded = banded_capture(batches[3], tick, fields);
         CHECK(same_totals(serial, parallel));
+        CHECK(same_totals(serial, banded));
         CHECK(read.units == serial.units);
         read_pieces += read.pieces;
         kept_pieces += serial.pieces;
         for (const auto& actor : actors) {
             CHECK(same_motion(actor->histories[0], actor->histories[1]));
             CHECK(same_motion(actor->histories[0], actor->histories[2]));
+            CHECK(same_motion(actor->histories[0], actor->histories[3]));
         }
     }
+    // The bands left every history to the calling thread until they had room
+    // for rates, and the new generations after.
+    CHECK(later_captures > count && later_captures < count * 30);
     // Many rigs were kept rather than read again.
     CHECK(kept_pieces * 4 < read_pieces * 3);
     CHECK(scratch[1].bands.size() == 2);

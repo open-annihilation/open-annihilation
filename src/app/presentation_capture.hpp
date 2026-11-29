@@ -57,6 +57,27 @@ struct UnitCaptureScratch {
     std::vector<UnitCaptureBand> bands;
 };
 
+/// Captures one history as capture_unit_poses does, when that needs no
+/// storage, so that any thread may capture it: a history seen for the item's
+/// generation whose two poses hold room for the unit's pieces, with room in
+/// `turns` for three words a piece. A root capture needs neither.
+///
+/// @param item canonical inputs validated by the caller; no other thread
+///        captures the same history at once
+/// @param tick the tick captured
+/// @param[in,out] turns the calling thread's rate words; their storage is kept
+/// @param fields root-only capture never reads script rates or piece poses
+/// @param[in,out] totals the work done, added to
+/// @return false, noting nothing, for a history that needs storage, which the
+///     caller captures with capture_unit_poses on a thread that may allocate
+[[nodiscard]] bool capture_unit_pose_in_place(
+    const UnitCaptureItem& item,
+    uint32_t tick,
+    std::vector<int32_t>& turns,
+    UnitPoseCapture fields,
+    UnitCaptureTotals& totals
+);
+
 /// Captures independent histories, joining the drawing workers before returning.
 ///
 /// A unit whose model instance and script changed no piece pose or rate since

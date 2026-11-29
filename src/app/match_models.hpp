@@ -30,6 +30,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <memory>
 #include <optional>
 #include <string>
@@ -41,6 +42,21 @@ namespace oa::app {
 namespace renderer_live_scene {
 struct Inputs;
 }
+
+/// One drawing band's share of a tick's unit capture (observe_match_tick):
+/// the runs of unit slots it took, which no other band reads or writes.
+struct SlotCaptureBand {
+    /// Rate words, given room on the calling thread before the bands start.
+    std::vector<int32_t> turns;
+    /// The band's slots the calling thread notes after the bands, in the
+    /// order the band met them: units whose instance is not their own, and
+    /// histories whose capture needs storage. Room for every slot is made first.
+    std::vector<uint32_t> later;
+    UnitCaptureTotals totals{};
+    /// Why a capture failed, when one did; the band captures no more.
+    std::exception_ptr failure;
+    uint32_t failed_slot{}; ///< the slot whose capture failed, when one did
+};
 
 /// What the presentation keeps to draw a frame between two ticks: every unit
 /// slot's, the projectile pool's and the debris table's state at the last two
@@ -74,10 +90,14 @@ struct MatchPresentation {
     /// A slot's model instance did not fit its unit (instance_fits_unit) and
     /// the log has said so: it says so once a match.
     bool misfit_logged{};
-    /// Canonical inputs collected in slot order before any capture worker starts.
-    std::vector<UnitCaptureItem> capture_items;
-    /// Reused turn words, private to each capture band.
+    /// Reused turn words of the captures on the calling thread.
     UnitCaptureScratch capture_scratch;
+    /// The drawing bands of a tick's unit capture, kept from tick to tick.
+    std::vector<SlotCaptureBand> capture_bands;
+    /// Every band's later slots, in slot order (SlotCaptureBand::later).
+    std::vector<uint32_t> capture_later;
+    /// The most pieces of a unit the bands' rate words have room for.
+    std::size_t capture_band_pieces{};
     ShotFlight shots{};
     /// Each live projectile's pose for the frame being drawn, by pool index.
     std::vector<ShotPose> presented_shots;
@@ -315,6 +335,11 @@ shown_unit_position(const MatchModels& models, const oa::World& world, uint16_t 
 /// Notes the tick the match is on in the presentation: every unit's pose,
 /// the projectile pool and the debris table, as observe_unit, observe_shots
 /// and observe_debris note them. Reads the match and writes nothing of it.
+///
+/// With a pool, the drawing bands take runs of unit slots in turn and note
+/// the units whose histories need no storage (capture_unit_pose_in_place);
+/// the calling thread then notes the others, in slot order. Each history
+/// comes out as a walk on the calling thread alone leaves it.
 ///
 /// @param[in,out] models the match's renderer state
 /// @param match the match

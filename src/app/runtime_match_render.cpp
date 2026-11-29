@@ -50,6 +50,7 @@
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -1729,6 +1730,63 @@ FixedVec3 shown_unit_position(const MatchModels& models, const oa::World& world,
     return shown_unit_position(models, world, slot, models.presentation.fraction);
 }
 
+namespace {
+
+/// Fewest unit slots for each drawing band when a tick's capture uses the pool.
+constexpr uint32_t slots_per_capture_band = 512;
+/// Unit slots a drawing band takes at a time in a tick's capture: the bands
+/// take runs in turn until none is left, so that no band waits on another
+/// whose units cost more.
+constexpr uint32_t slots_per_capture_run = 128;
+
+/// What one unit slot asks of a tick's capture.
+enum class SlotCapture : uint8_t {
+    none,    ///< nothing: no unit and no history, or a unit noted at this tick already
+    forget,  ///< a history whose slot holds no unit (forget_unit)
+    misfit,  ///< a unit whose model instance is not its own (instance_fits_unit)
+    capture, ///< a unit whose pose to note
+};
+
+/// Finds what one unit slot asks of a tick's capture. Reads the match and the
+/// slot's history and writes neither, so that drawing workers find the
+/// slots of their bands at once.
+///
+/// @param match the match
+/// @param presentation the presentation, with a history for the slot
+/// @param slot unit slot, 1 or more and inside the pool
+/// @param tick the match's tick
+/// @param fields the fields the capture notes
+/// @param[out] item the unit's capture inputs, when it is to be captured
+/// @return what the slot asks for
+SlotCapture find_slot_capture(
+    oa::sim::match_runtime::Match& match,
+    MatchPresentation& presentation,
+    uint32_t slot,
+    uint32_t tick,
+    UnitPoseCapture fields,
+    UnitCaptureItem& item
+) {
+    auto& motion = presentation.units[slot];
+    const oa::Unit& record = match.world().record.units[slot];
+    auto* runtime =
+        record.type_index != 0 ? &match.runtime_state(static_cast<uint16_t>(slot)) : nullptr;
+    if (runtime == nullptr || !runtime->instance)
+        return motion.seen ? SlotCapture::forget : SlotCapture::none;
+    // The redraw as the save dialog closed once crashed reading the pieces of
+    // an instance (a mod's game on Linux), for a cause not found: an instance
+    // that is not the unit's own is left out of the motion, and logged once.
+    const auto& instance = runtime->instance->model();
+    if (!instance_fits_unit(instance, match.spawn_slot(slot).unit))
+        return SlotCapture::misfit;
+    if (motion.seen && motion.instance_generation == runtime->instance_generation &&
+        motion.tick == tick && (fields == UnitPoseCapture::root || motion.rig_valid))
+        return SlotCapture::none;
+    item = {&motion, &record, &instance, runtime->instance->script(), runtime->instance_generation};
+    return SlotCapture::capture;
+}
+
+} // namespace
+
 void observe_match_tick(
     MatchModels& models,
     oa::sim::match_runtime::Match& match,
@@ -1748,78 +1806,43 @@ void observe_match_tick(
     const uint32_t slots = world.record.unit_slot_count;
     if (presentation.units.size() < slots)
         presentation.units.resize(slots);
-    bool serial = pool == nullptr || pool->threads() < 2 || slots < 512;
-    auto& captures = presentation.capture_items;
-    captures.clear();
-    if (!serial)
-        try {
-            captures.reserve(slots);
-        } catch (const std::bad_alloc&) {
-            serial = true;
-        }
     UnitCaptureTotals work;
     const auto add_work = [&](const UnitCaptureTotals& captured) {
         work.units += captured.units;
         work.pieces += captured.pieces;
         work.triplets += captured.triplets;
     };
-    const auto flush_serial = [&] {
-        add_work(capture_unit_poses(captures, tick, presentation.capture_scratch, nullptr, fields));
-        captures.clear();
-    };
-    for (uint32_t slot = 1; slot < slots; ++slot) {
+    // Notes a slot on the calling thread, which may allocate and log.
+    const auto note_slot = [&](uint32_t slot) {
+        UnitCaptureItem item;
         auto& motion = presentation.units[slot];
-        const oa::Unit& record = world.record.units[slot];
-        auto* runtime =
-            record.type_index != 0 ? &match.runtime_state(static_cast<uint16_t>(slot)) : nullptr;
-        if (runtime == nullptr || !runtime->instance) {
-            if (motion.seen) {
-                // Cleanup keeps its place relative to earlier serial captures.
-                if (!serial)
-                    flush_serial();
-                forget_unit(motion);
-            }
-            continue;
-        }
-        // The redraw as the save dialog closed once crashed reading the pieces of
-        // an instance (a mod's game on Linux), for a cause not found: an instance
-        // that is not the unit's own is left out of the motion, and logged once.
-        const auto& instance = runtime->instance->model();
-        const auto* owner = match.spawn_slot(slot).unit;
-        if (!instance_fits_unit(instance, owner)) {
-            if (!serial)
-                flush_serial();
+        switch (find_slot_capture(match, presentation, slot, tick, fields, item)) {
+        case SlotCapture::none:
+            break;
+        case SlotCapture::forget:
+            forget_unit(motion);
+            break;
+        case SlotCapture::misfit: {
             if (motion.seen)
                 forget_unit(motion);
-            if (!presentation.misfit_logged) {
-                presentation.misfit_logged = true;
-                std::cerr << "open-annihilation: tick " << tick << ": unit slot " << slot
-                          << "'s model instance is not its own (owner "
-                          << (instance.owner_token() == reinterpret_cast<uintptr_t>(owner)
-                                  ? "its unit"
-                                  : "another")
-                          << ", " << instance.pieces().size()
-                          << " pieces); left out of the motion (logged once a match)\n";
-            }
-            continue;
+            if (presentation.misfit_logged)
+                break;
+            presentation.misfit_logged = true;
+            const auto& instance =
+                match.runtime_state(static_cast<uint16_t>(slot)).instance->model();
+            const auto* owner = match.spawn_slot(slot).unit;
+            std::cerr << "open-annihilation: tick " << tick << ": unit slot " << slot
+                      << "'s model instance is not its own (owner "
+                      << (instance.owner_token() == reinterpret_cast<uintptr_t>(owner) ? "its unit"
+                                                                                       : "another")
+                      << ", " << instance.pieces().size()
+                      << " pieces); left out of the motion (logged once a match)\n";
+            break;
         }
-        if (motion.seen && motion.instance_generation == runtime->instance_generation &&
-            motion.tick == tick && (fields == UnitPoseCapture::root || motion.rig_valid))
-            continue;
-        const UnitCaptureItem item{
-            &motion, &record, &instance, runtime->instance->script(), runtime->instance_generation
-        };
-        const auto count = instance.pieces().size();
-        if (!serial &&
-            (!motion.seen || motion.instance_generation != runtime->instance_generation ||
-             (fields == UnitPoseCapture::full && (motion.current.pieces.capacity() < count ||
-                                                  motion.previous.pieces.capacity() < count)))) {
-            // New or growing histories retain the original serial allocation
-            // and reset order; a later warmed frame can use the drawing pool.
-            flush_serial();
-            serial = true;
-        }
-        if (serial)
+        case SlotCapture::capture:
+            if (fields == UnitPoseCapture::full)
+                presentation.capture_band_pieces =
+                    std::max(presentation.capture_band_pieces, item.instance->pieces().size());
             add_work(capture_unit_poses(
                 std::span<const UnitCaptureItem>(&item, 1),
                 tick,
@@ -1827,11 +1850,96 @@ void observe_match_tick(
                 nullptr,
                 fields
             ));
-        else
-            captures.push_back(item);
+            break;
+        }
+    };
+    const uint32_t bands =
+        pool != nullptr ? std::min(pool->threads(), slots / slots_per_capture_band) : 1;
+    auto& band_scratch = presentation.capture_bands;
+    bool banded = bands >= 2;
+    if (banded)
+        try {
+            band_scratch.resize(bands);
+            for (auto& band : band_scratch) {
+                band.later.clear();
+                band.later.reserve(slots);
+                band.turns.reserve(presentation.capture_band_pieces * 3);
+            }
+            presentation.capture_later.reserve(slots);
+        } catch (const std::bad_alloc&) {
+            banded = false;
+        }
+    if (!banded) {
+        for (uint32_t slot = 1; slot < slots; ++slot)
+            note_slot(slot);
+    } else {
+        // The bands take runs of slots in turn. Each forgets the histories of
+        // empty slots and captures every history that needs no storage. The
+        // rest wait for this thread, in slot order: units whose instance is
+        // not their own, and new or growing histories, which it captures as
+        // the drawing workers never allocate.
+        const auto control = oa::base::float_precision::save_float_control();
+        for (auto& band : band_scratch) {
+            band.totals = {};
+            band.failure = {};
+        }
+        const uint32_t runs = (slots - 1 + slots_per_capture_run - 1) / slots_per_capture_run;
+        std::atomic<uint32_t> next_run{0};
+        oa::platform::job_pool::run_bands(pool, bands, [&](uint32_t index) noexcept {
+            const auto previous = oa::base::float_precision::save_float_control();
+            oa::base::float_precision::restore_float_control(control);
+            auto& band = band_scratch[index];
+            for (uint32_t run = next_run.fetch_add(1, std::memory_order_relaxed);
+                 run < runs && !band.failure;
+                 run = next_run.fetch_add(1, std::memory_order_relaxed)) {
+                const uint32_t first = 1 + run * slots_per_capture_run;
+                const uint32_t end = std::min(slots, first + slots_per_capture_run);
+                for (uint32_t slot = first; slot < end; ++slot) {
+                    UnitCaptureItem item;
+                    try {
+                        switch (find_slot_capture(match, presentation, slot, tick, fields, item)) {
+                        case SlotCapture::none:
+                            break;
+                        case SlotCapture::forget:
+                            forget_unit(presentation.units[slot]);
+                            break;
+                        case SlotCapture::misfit:
+                            band.later.push_back(slot);
+                            break;
+                        case SlotCapture::capture:
+                            if (!capture_unit_pose_in_place(
+                                    item, tick, band.turns, fields, band.totals
+                                ))
+                                band.later.push_back(slot);
+                            break;
+                        }
+                    } catch (...) {
+                        band.failure = std::current_exception();
+                        band.failed_slot = slot;
+                        break;
+                    }
+                }
+            }
+            oa::base::float_precision::restore_float_control(previous);
+        });
+        // A failure is rethrown here, the first slot's first, as a capture
+        // on this thread would throw it.
+        const SlotCaptureBand* failed = nullptr;
+        for (const auto& band : band_scratch) {
+            add_work(band.totals);
+            if (band.failure && (failed == nullptr || band.failed_slot < failed->failed_slot))
+                failed = &band;
+        }
+        if (failed != nullptr)
+            std::rethrow_exception(failed->failure);
+        auto& later = presentation.capture_later;
+        later.clear();
+        for (const auto& band : band_scratch)
+            later.insert(later.end(), band.later.begin(), band.later.end());
+        std::sort(later.begin(), later.end());
+        for (const uint32_t slot : later)
+            note_slot(slot);
     }
-    if (!serial)
-        add_work(capture_unit_poses(captures, tick, presentation.capture_scratch, pool, fields));
     bench_timers::count_pose_capture(work.units, work.pieces, work.triplets);
     observe_shots(presentation.shots, tick, match.projectiles());
     const auto& effects = match.effects();
