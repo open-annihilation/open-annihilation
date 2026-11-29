@@ -255,10 +255,18 @@ the Nanolathe glow intensity in both views.
 
 Most units and 3D features are drawn on the graphics card from their types'
 models (`renderer_live_models.hpp`). Each type's polygons, its pieces in a
-unit's order, are made once into triangle corners that stay on the card; each
-frame the processor sends every model drawn on the card its vertices as it
-places them (the game's piece turns round at every turn and level, so no
-matrix gives them exactly), each piece's first or running texture frame, the
+unit's order, are made once into triangle corners that stay on the card, and
+its vertices as loaded stay there too; each frame the processor sends every
+model drawn on the card its pieces' records, the turns and moves its
+vertices were last placed by, and the card places each vertex through its
+piece and each parent up to the root before anything reads it
+(`card_transform_compute.glsl`), in 32-bit words exactly where the processor
+placed it: the game's piece turns round at every turn and level, so no
+matrix gives them. Models of a type whose records are the same share their
+placed vertices. A model whose vertices were taken while its unit was
+planned, before its instance could place them again (a unit carried or
+carrying), and one never placed, send their vertices as the processor
+placed them. With them go each piece's first or running texture frame, the
 atlas places of the textures its team draws, and the faces it shows, in their
 order; `live_model_vertex.glsl` gives the scene's fragment stage, and the
 lights' surface, what those vertices would have given it. The frame's other

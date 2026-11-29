@@ -848,6 +848,14 @@ struct Inputs {
     /// a building, lit by nanolathe particles, or of a model the card cannot
     /// hold stays in the vertices.
     bool models_on_card{};
+    /// The card places the vertices of the models it draws
+    /// (renderer_live_gpu::draws_placements): each model on the card whose
+    /// pieces' transformed vertices its instance last built gives the card
+    /// its pieces' records instead of its vertices. A draw whose vertices
+    /// were taken before its instance could build them again
+    /// (ModelDraw::shown_vertices), or whose instance never built them, gives
+    /// its vertices as before.
+    bool models_placed_on_card{true};
     /// Accept deferred image frames only for verified ordinary ground
     /// shadows cast from the current GPU model type. A missing type makes
     /// the frame fail so its caller can plan genuine pixels instead.

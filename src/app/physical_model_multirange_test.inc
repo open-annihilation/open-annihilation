@@ -91,14 +91,15 @@ std::vector<std::array<float, 3>> multiple_range_shadow_points(const live::Scene
              ++at) {
             const auto word = expanded.first[at];
             const auto cast = run.first_instance + (word >> gpu::model_corner_bits);
-            const auto& instance = scene.cards.instances[scene.cards.casts[cast].instance];
+            const auto made = scene.cards.casts[cast].instance;
+            const auto& instance = scene.cards.instances[made];
             const auto record = instance.corners + (word & corner_mask);
             const auto point = scene.card_types.records[std::size_t{record} * 2] & point_mask;
-            const auto first = std::size_t{instance.positions + point} * 3;
+            const auto local =
+                live::card_instance_point(scene.card_types, scene.cards, made, point);
             result.push_back(
-                {instance.origin[0] + scene.cards.positions[first],
-                 instance.origin[1] + scene.cards.positions[first + 1],
-                 instance.origin[2] + scene.cards.positions[first + 2]}
+                {instance.origin[0] + local[0], instance.origin[1] + local[1],
+                 instance.origin[2] + local[2]}
             );
         }
     return result;
@@ -578,7 +579,7 @@ void physical_model_multiple_ranges() {
         })
     );
     // Change real posed points and separately supplied interpolated endpoints.
-    const auto previous_positions = serial.cards.positions;
+    const auto previous_cards = serial.cards;
     fixture.bodies.instance.pieces()[1].translation.x += 65536 / 4;
     fixture.bodies.instance.rebuild_transforms();
     auto& animated = battle.draws.models[MultipleModelRangeFixture::second_gap + 2];
@@ -589,7 +590,7 @@ void physical_model_multiple_ranges() {
     for (auto& point : animated.shown_vertices[1])
         point.z += 65536 / 3;
     compare(MultipleModelRangeFixture::candidate_slots, true);
-    OA_CHECK(serial.cards.positions != previous_positions);
+    OA_CHECK(!same_card_points(serial.cards, previous_cards));
     for (const bool procedural : {false, true}) {
         battle.inputs.shadow_index_templates = true;
         battle.inputs.shadow_index_procedural = procedural;

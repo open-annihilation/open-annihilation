@@ -52,7 +52,7 @@ struct InteriorCullSignature {
         word(input.size());
         for (const auto& instance : input) {
             OA_CHECK(instance.root_prefix == 0);
-            const std::array<uint32_t, 12> ordinary_words{
+            const std::array<uint32_t, 13> ordinary_words{
                 instance.corners,
                 instance.corner_count,
                 instance.positions,
@@ -64,7 +64,8 @@ struct InteriorCullSignature {
                 std::bit_cast<uint32_t>(instance.brightness),
                 std::bit_cast<uint32_t>(instance.origin[0]),
                 std::bit_cast<uint32_t>(instance.origin[1]),
-                std::bit_cast<uint32_t>(instance.origin[2])
+                std::bit_cast<uint32_t>(instance.origin[2]),
+                instance.placement
             };
             bytes(std::as_bytes(std::span{ordinary_words}));
         }
@@ -84,7 +85,8 @@ struct InteriorCullSignature {
 uint64_t interior_cull_signature(const live::Scene& scene, const live::Inputs& in) {
     namespace gpu = oa::app::renderer_live_gpu;
     static_assert(sizeof(gpu::Vertex) == 18 * sizeof(float));
-    static_assert(sizeof(gpu::ModelInstance) == 13 * sizeof(uint32_t));
+    static_assert(sizeof(gpu::ModelInstance) == 14 * sizeof(uint32_t));
+    static_assert(sizeof(gpu::ModelPlacement) == 10 * sizeof(uint32_t));
     static_assert(gpu::ModelInstance{}.root_prefix == 0);
     static_assert(sizeof(gpu::ShadowCast) == 9 * sizeof(uint32_t));
     static_assert(sizeof(gpu::MarkerInstance) == 16 * sizeof(float));
@@ -107,6 +109,8 @@ uint64_t interior_cull_signature(const live::Scene& scene, const live::Inputs& i
     const auto& cards = scene.cards;
     result.instances(cards.instances);
     result.plain(cards.positions);
+    result.plain(cards.piece_records);
+    result.plain(cards.placements);
     result.plain(cards.piece_frames);
     result.plain(cards.textures);
     result.plain(cards.slot_states);

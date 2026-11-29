@@ -60,6 +60,8 @@ struct AngleWordTable {
     }
 };
 
+} // namespace
+
 // Built once, on first use; the values never change afterwards.
 SineCosine angle_word_sine_cosine(int16_t angle) noexcept {
     static const AngleWordTable table;
@@ -72,7 +74,6 @@ SineCosine angle_word_sine_cosine(int16_t angle) noexcept {
          table.cosine_negative[word] != 0}
     };
 }
-} // namespace
 
 uint32_t random_bounded(uint32_t& state, uint32_t bound) noexcept {
     if (std::bit_cast<int32_t>(bound) < 2)

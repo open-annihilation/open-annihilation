@@ -3,6 +3,7 @@
 #pragma once
 
 #include "renderer_live_models.hpp"
+#include "oa/present/gpu_world/card_rotation.hpp"
 
 #include <algorithm>
 #include <array>
@@ -254,6 +255,23 @@ same_shadow_stream(const ModelCards& into, const ModelCards& from) noexcept {
                 std::array{recipe.placement.x, recipe.placement.y, recipe.placement.z})
             return false;
     }
+    // Each placement's vertices after the one before's, its records among
+    // the pass's.
+    namespace card = present::gpu_world;
+    if (cards.piece_records.size() % card::card_piece_words != 0 ||
+        cards.placements.size() > gpu::largest_model_instance_count ||
+        cards.placed_vertices > gpu::largest_vertex_count)
+        return false;
+    std::size_t placed{};
+    for (const auto& placement : cards.placements) {
+        if (placement.first_vertex != placed ||
+            placement.record > cards.piece_records.size() / card::card_piece_words ||
+            placement.vertex_count > cards.placed_vertices - placed)
+            return false;
+        placed += placement.vertex_count;
+    }
+    if (placed != cards.placed_vertices)
+        return false;
     for (const auto& instance : cards.instances) {
         if (!within(instance.pieces, instance.piece_count, cards.piece_frames.size()) ||
             !within(instance.textures, instance.texture_count, cards.slot_states.size()) ||
@@ -261,7 +279,12 @@ same_shadow_stream(const ModelCards& into, const ModelCards& from) noexcept {
             instance.piece_count > (uint32_t{1} << gpu::model_piece_shift) ||
             instance.texture_count > (uint32_t{1} << gpu::model_texture_bits))
             return false;
-        if (instance.root_prefix == 0) {
+        if (instance.placement != 0) {
+            if (instance.root_prefix != 0 || instance.placement > cards.placements.size() ||
+                instance.positions != cards.placements[instance.placement - 1].first_vertex ||
+                instance.position_count != cards.placements[instance.placement - 1].vertex_count)
+                return false;
+        } else if (instance.root_prefix == 0) {
             if (!within(instance.positions, instance.position_count, cards.positions.size() / 3))
                 return false;
         } else {
@@ -317,6 +340,41 @@ same_shadow_stream(const ModelCards& into, const ModelCards& from) noexcept {
     return first <= limit && count <= limit - first;
 }
 
+/// What a band's placements were moved by when they joined another list.
+struct PlacedBase {
+    uint32_t vertices{};   ///< the placed vertices before them
+    uint32_t placements{}; ///< the placements before them
+};
+
+/// Appends a band's piece records and placements, each record's parent and
+/// each placement's records and vertices counted after those already
+/// listed; capacity is reserved by the caller.
+///
+/// @param[in,out] into the earlier records and destination
+/// @param from the following band
+/// @return what its placed instances' vertices and placements move by
+inline PlacedBase append_placements(ModelCards& into, const ModelCards& from) {
+    namespace card = present::gpu_world;
+    const PlacedBase base{
+        static_cast<uint32_t>(into.placed_vertices), static_cast<uint32_t>(into.placements.size())
+    };
+    const auto records = static_cast<uint32_t>(into.piece_records.size() / card::card_piece_words);
+    for (std::size_t word = 0; word < from.piece_records.size(); ++word) {
+        const uint32_t value = from.piece_records[word];
+        into.piece_records.push_back(
+            word % card::card_piece_words == 0 && value != card::card_no_piece ? value + records
+                                                                               : value
+        );
+    }
+    for (auto placement : from.placements) {
+        placement.record += records;
+        placement.first_vertex += base.vertices;
+        into.placements.push_back(placement);
+    }
+    into.placed_vertices += from.placed_vertices;
+    return base;
+}
+
 } // namespace parallel_model_cards_detail
 
 /// Tests whether an independent, marker-free model band can be joined.
@@ -348,6 +406,15 @@ same_shadow_stream(const ModelCards& into, const ModelCards& from) noexcept {
         ) ||
         !detail::fits(
             into.positions.size() / 3, from.positions.size() / 3, gpu::largest_vertex_count
+        ) ||
+        !detail::fits(into.placed_vertices, from.placed_vertices, gpu::largest_vertex_count) ||
+        !detail::fits(
+            into.placements.size(), from.placements.size(), gpu::largest_model_instance_count
+        ) ||
+        !detail::fits(
+            into.piece_records.size() / present::gpu_world::card_piece_words,
+            from.piece_records.size() / present::gpu_world::card_piece_words,
+            present::gpu_world::card_no_piece
         ) ||
         !detail::fits(
             into.root_prefix_points.size(),
@@ -421,6 +488,8 @@ append_parallel_model_cards(ModelCards& into, const ModelCards& from, std::size_
     // Every allocation precedes the first record change.
     into.instances.reserve(into.instances.size() + from.instances.size());
     into.positions.reserve(into.positions.size() + from.positions.size());
+    into.piece_records.reserve(into.piece_records.size() + from.piece_records.size());
+    into.placements.reserve(into.placements.size() + from.placements.size());
     into.root_prefix_points.reserve(
         into.root_prefix_points.size() + from.root_prefix_points.size()
     );
@@ -440,6 +509,7 @@ append_parallel_model_cards(ModelCards& into, const ModelCards& from, std::size_
     into.cast_indices.reserve(into.cast_indices.size() + from.cast_indices.size());
     into.cast_runs.reserve(into.cast_runs.size() + from.cast_runs.size());
     into.positions.insert(into.positions.end(), from.positions.begin(), from.positions.end());
+    const auto placed = parallel_model_cards_detail::append_placements(into, from);
     into.root_prefix_points.insert(
         into.root_prefix_points.end(),
         from.root_prefix_points.begin(),
@@ -468,10 +538,14 @@ append_parallel_model_cards(ModelCards& into, const ModelCards& from, std::size_
         into.cast_indices.end(), from.cast_indices.begin(), from.cast_indices.end()
     );
     for (auto instance : from.instances) {
-        if (instance.root_prefix == 0)
+        if (instance.placement != 0) {
+            instance.positions += placed.vertices;
+            instance.placement += placed.placements;
+        } else if (instance.root_prefix == 0) {
             instance.positions += positions;
-        else
+        } else {
             instance.root_prefix += prefix_poses;
+        }
         instance.pieces += pieces;
         instance.textures += textures;
         into.instances.push_back(instance);
@@ -528,6 +602,7 @@ struct BatchSize {
     std::size_t shadow_words{}, shadow_runs{}, logical_shadows{}, shadow_casts{};
     std::size_t root_prefix_points{}, root_prefix_poses{};
     std::size_t listings{};
+    std::size_t piece_records{}, placements{}, placed_vertices{};
 };
 
 /// Reads the destination sizes before considering any following bands.
@@ -554,6 +629,9 @@ struct BatchSize {
     result.shadow_casts = cards.shadow_indices.casts.size();
     result.root_prefix_points = cards.root_prefix_points.size();
     result.root_prefix_poses = cards.root_prefix_poses.size();
+    result.piece_records = cards.piece_records.size();
+    result.placements = cards.placements.size();
+    result.placed_vertices = cards.placed_vertices;
     return result;
 }
 
@@ -565,6 +643,13 @@ include_band(BatchSize& size, const ModelCards& from, std::size_t vertex_base) n
     constexpr auto size_limit = std::numeric_limits<std::size_t>::max();
     if (!fits(size.instances, from.instances.size(), gpu::largest_model_instance_count) ||
         !fits(size.positions, from.positions.size() / 3, gpu::largest_vertex_count) ||
+        !fits(size.placed_vertices, from.placed_vertices, gpu::largest_vertex_count) ||
+        !fits(size.placements, from.placements.size(), gpu::largest_model_instance_count) ||
+        !fits(
+            size.piece_records / present::gpu_world::card_piece_words,
+            from.piece_records.size() / present::gpu_world::card_piece_words,
+            present::gpu_world::card_no_piece
+        ) ||
         !fits(size.root_prefix_points, from.root_prefix_points.size(), gpu::largest_vertex_count) ||
         !fits(
             size.root_prefix_poses, from.root_prefix_poses.size(), gpu::largest_model_instance_count
@@ -607,6 +692,9 @@ include_band(BatchSize& size, const ModelCards& from, std::size_t vertex_base) n
             return false;
     size.instances += from.instances.size();
     size.positions += from.positions.size() / 3;
+    size.placed_vertices += from.placed_vertices;
+    size.placements += from.placements.size();
+    size.piece_records += from.piece_records.size();
     size.root_prefix_points += from.root_prefix_points.size();
     size.root_prefix_poses += from.root_prefix_poses.size();
     size.pieces += from.piece_frames.size();
@@ -643,6 +731,7 @@ append_prevalidated_band(ModelCards& into, const ModelCards& from, std::size_t v
     const auto depths = into.cast_depths;
     const auto shadow_words = static_cast<uint32_t>(into.shadow_indices.indices.size());
     into.positions.insert(into.positions.end(), from.positions.begin(), from.positions.end());
+    const auto placed = parallel_model_cards_detail::append_placements(into, from);
     into.root_prefix_points.insert(
         into.root_prefix_points.end(),
         from.root_prefix_points.begin(),
@@ -671,10 +760,14 @@ append_prevalidated_band(ModelCards& into, const ModelCards& from, std::size_t v
         into.cast_indices.end(), from.cast_indices.begin(), from.cast_indices.end()
     );
     for (auto instance : from.instances) {
-        if (instance.root_prefix == 0)
+        if (instance.placement != 0) {
+            instance.positions += placed.vertices;
+            instance.placement += placed.placements;
+        } else if (instance.root_prefix == 0) {
             instance.positions += positions;
-        else
+        } else {
             instance.root_prefix += prefix_poses;
+        }
         instance.pieces += pieces;
         instance.textures += textures;
         into.instances.push_back(instance);
@@ -777,6 +870,8 @@ append_prevalidated_band(ModelCards& into, const ModelCards& from, std::size_t v
     // Every possible allocation precedes the first record change.
     into.instances.reserve(size.instances);
     into.positions.reserve(size.positions * 3);
+    into.piece_records.reserve(size.piece_records);
+    into.placements.reserve(size.placements);
     into.root_prefix_points.reserve(size.root_prefix_points);
     into.root_prefix_poses.reserve(size.root_prefix_poses);
     into.root_prefix_recipes.reserve(size.root_prefix_poses);

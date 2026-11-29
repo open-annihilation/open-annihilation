@@ -3846,6 +3846,373 @@ void scene_marker_readback() {
     }
 }
 
+/// A scene whose card places its units' vertices from their pieces'
+/// records draws the picture the processor's floats give, to the byte:
+/// three-piece units in several poses, two sharing a placement, one whose
+/// pose moved since it was built, one whose vertices were taken before its
+/// instance built them again, one never built and one built with the
+/// Enhanced rotation, with their shadows cast from the placed vertices,
+/// with one sample and supersampled, frame after frame as their poses move
+/// and a new type's vertices join those the card keeps. Placements that do
+/// not hold together are refused, as are any where the card may not place
+/// them.
+void placed_scene_readback() {
+    namespace live_scene = oa::app::renderer_live_scene;
+    namespace object = oa::formats::objects3d;
+    namespace drawing = oa::present::model;
+    namespace runtime = oa::sim::model_runtime;
+    namespace camera = oa::app::renderer_live_camera;
+    constexpr int32_t fixed = object::kThreeDoUnitsPerWorldUnit;
+    constexpr uint32_t edge = 96;
+    constexpr std::size_t population = 8;
+    constexpr uint8_t first_colour = 60;
+
+    struct Fixture {
+        oa::formats::tnt::Map map{};
+        oa::PaletteBytes palette{};
+        oa::app::WorldDrawList draws{};
+        std::array<uint16_t, 1> coverage{1};
+        std::array<uint16_t, 1> mapped{1};
+        live_scene::Inputs inputs{};
+        std::shared_ptr<object::Model> turreted{};
+        std::shared_ptr<object::Model> block{};
+        drawing::PreparedModel turreted_prepared{};
+        drawing::PreparedModel block_prepared{};
+        std::array<oa::Unit, population> units{};
+        std::array<runtime::Instance, population> instances{};
+        std::array<drawing::ModelState, 2> pictures{};
+
+        Fixture() {
+            map.attribute_width = map.attribute_height = 8;
+            map.tile_width = map.tile_height = 4;
+            map.tile_count = 1;
+            map.tile_indices.assign(16, 0);
+            map.attributes.resize(64);
+            for (std::size_t cell = 0; cell < map.attributes.size(); ++cell)
+                map.attributes[cell].height = static_cast<uint8_t>(cell * 3 % 5);
+            map.tile_palette_indices.resize(32 * 32);
+            for (std::size_t pixel = 0; pixel < map.tile_palette_indices.size(); ++pixel)
+                map.tile_palette_indices[pixel] = static_cast<uint8_t>(1 + pixel % 3);
+            for (std::size_t index = 1; index < 256; ++index)
+                for (std::size_t channel = 0; channel < 3; ++channel)
+                    palette[index * oa::palette_entry_bytes + channel] =
+                        static_cast<uint8_t>((index * (37 + channel * 29) + channel * 71) % 256);
+            inputs.map = &map;
+            inputs.palette = &palette;
+            inputs.draws = &draws;
+            inputs.sight.coverage = coverage;
+            inputs.sight.player_bits = mapped;
+            inputs.sight.width = inputs.sight.height = 1;
+            inputs.sight.mapped_bits = 1;
+            inputs.sight.line_of_sight = inputs.sight.mapping = false;
+            inputs.right = inputs.bottom = 128;
+            inputs.clip_width = inputs.clip_height = edge;
+            const bool turned = camera::projection(
+                {30, -40, true}, {64, 0, 64, 48, 48, 0.75F}, inputs.clip_projection
+            );
+            OA_CHECK(turned);
+            inputs.view_direction = {
+                inputs.clip_projection[8], inputs.clip_projection[9], inputs.clip_projection[10]
+            };
+            inputs.graphics_flags = drawing::graphics_shadows | drawing::graphics_vehicle_shadows;
+            inputs.detail_scale = 0.75F;
+            inputs.nanolathe_lighting = false;
+            inputs.models_on_card = true;
+            draws.shown_map_width = draws.shown_map_height = 128;
+            // A body with a turret on it and a barrel on the turret.
+            turreted = std::make_shared<object::Model>();
+            turreted->objects.resize(3);
+            auto& body = turreted->objects[0];
+            body.first_child = 1;
+            body.vertices = {
+                {-3 * fixed, 0, -3 * fixed},
+                {3 * fixed, 0, -3 * fixed},
+                {3 * fixed, 0, 3 * fixed},
+                {-3 * fixed, 0, 3 * fixed},
+                {-3 * fixed, 2 * fixed, -3 * fixed},
+                {3 * fixed, 2 * fixed, -3 * fixed},
+                {3 * fixed + fixed / 3, 2 * fixed, 3 * fixed},
+                {-3 * fixed, 2 * fixed + fixed / 7, 3 * fixed}
+            };
+            body.primitives.resize(5);
+            body.primitives[0].vertex_indices = {4, 5, 6, 7};
+            body.primitives[1].vertex_indices = {0, 1, 5, 4};
+            body.primitives[2].vertex_indices = {1, 2, 6, 5};
+            body.primitives[3].vertex_indices = {2, 3, 7, 6};
+            body.primitives[4].vertex_indices = {3, 0, 4, 7};
+            auto& turret = turreted->objects[1];
+            turret.parent = 0;
+            turret.first_child = 2;
+            turret.offset_from_parent = {fixed / 3, 2 * fixed, -fixed / 5};
+            turret.vertices = {
+                {-2 * fixed, 0, -2 * fixed},
+                {2 * fixed, 0, -2 * fixed},
+                {0, 0, 2 * fixed + fixed / 9},
+                {0, 2 * fixed, 0}
+            };
+            turret.primitives.resize(3);
+            turret.primitives[0].vertex_indices = {0, 1, 3};
+            turret.primitives[1].vertex_indices = {1, 2, 3};
+            turret.primitives[2].vertex_indices = {2, 0, 3};
+            auto& barrel = turreted->objects[2];
+            barrel.parent = 1;
+            barrel.offset_from_parent = {0, fixed, fixed};
+            barrel.vertices = {
+                {0, 0, 0}, {fixed / 2, 0, 0}, {fixed / 2, 0, 5 * fixed}, {0, fixed / 2, 5 * fixed}
+            };
+            barrel.primitives.resize(1);
+            barrel.primitives[0].vertex_indices = {0, 1, 2, 3};
+            // A block of one piece, a type a later frame adds.
+            block = std::make_shared<object::Model>();
+            block->objects.resize(1);
+            block->objects[0].vertices = body.vertices;
+            block->objects[0].primitives = body.primitives;
+            for (auto [model, prepared] :
+                 {std::pair{turreted.get(), &turreted_prepared},
+                  std::pair{block.get(), &block_prepared}}) {
+                prepared->objects.resize(model->objects.size());
+                for (uint32_t object = 0; object < model->objects.size(); ++object)
+                    for (uint32_t polygon = 0; polygon < model->objects[object].primitives.size();
+                         ++polygon) {
+                        drawing::PreparedPrimitive primitive;
+                        primitive.source_index = polygon;
+                        primitive.flags = drawing::primitive_colored;
+                        primitive.color = static_cast<uint8_t>(
+                            first_colour + object * 8 + polygon + (model == block.get() ? 30 : 0)
+                        );
+                        prepared->objects[object].primitives.push_back(primitive);
+                    }
+            }
+            for (auto& picture : pictures)
+                for (auto* image : {&picture.image, &picture.shadow}) {
+                    *image = oa::present::create_sprite(12, 10);
+                    image->sprite.key = 1;
+                    for (std::size_t pixel = 0; pixel < image->pixels.size(); ++pixel)
+                        image->pixels[pixel] = pixel % 3 == 0 ? 1 : 2;
+                }
+            draws.models.resize(population);
+            for (std::size_t index = 0; index < population; ++index) {
+                instances[index] = runtime::make_instance(turreted);
+                auto& unit = units[index];
+                unit.id = static_cast<uint16_t>(index + 1);
+                unit.owner_index = static_cast<uint8_t>(index % 2);
+                unit.position = {
+                    static_cast<int32_t>(18 + index * 13) * fixed + fixed / 5,
+                    static_cast<int32_t>(index % 3) * fixed,
+                    static_cast<int32_t>(30 + index * 37 % 70) * fixed - fixed / 7
+                };
+                auto& draw = draws.models[index];
+                draw.model.unit = &unit;
+                draw.model.instance = &instances[index];
+                draw.model.prepared = &turreted_prepared;
+                draw.model.state = &pictures[index % pictures.size()];
+                draw.plan.linked.drawn = true;
+                draw.plan.model.from_image = true;
+            }
+            units[2].flags = OA_UNIT_FLAG_BUILDING;
+        }
+
+        /// Poses the units for a frame: two in one pose; two built in another,
+        /// one of whose poses then moves on; one whose vertices are taken
+        /// before it is built again; one never built; one built with the
+        /// Enhanced rotation; and, from the second frame, a unit of another
+        /// type.
+        void pose(int frame) {
+            const auto turn = static_cast<int16_t>(4096 + frame * 1500);
+            instances[0].rebuild_transforms({0, turn, 0});
+            instances[1].rebuild_transforms({0, turn, 0});
+            for (const std::size_t index : {std::size_t{2}, std::size_t{3}, std::size_t{4}}) {
+                instances[index].pieces()[1].rotation = {
+                    0, static_cast<int16_t>(9000 - frame * 700), -200
+                };
+                instances[index].pieces()[2].translation = {
+                    0, fixed / 3, fixed / 2 + frame * fixed
+                };
+                instances[index].rebuild_transforms(
+                    {200, static_cast<int16_t>(-7000 + frame * 300), 300}
+                );
+            }
+            instances[3].pieces()[1].rotation = {0, -16000, 0};
+            auto& snapshot = draws.models[4];
+            snapshot.shown_vertices.clear();
+            for (const auto& piece : instances[4].pieces())
+                snapshot.shown_vertices.push_back(piece.transformed_vertices);
+            instances[4].pieces()[2].translation.z += fixed;
+            instances[4].rebuild_transforms({200, -7000, 300});
+            instances[6].pieces()[1].rotation = {300, static_cast<int16_t>(21000 + frame * 900), 0};
+            instances[6].rebuild_transforms({0, 12345, -40}, true);
+            if (frame >= 1 && draws.models[7].model.prepared != &block_prepared) {
+                instances[7] = runtime::make_instance(block);
+                draws.models[7].model.prepared = &block_prepared;
+            }
+            if (frame >= 1)
+                instances[7].rebuild_transforms({0, static_cast<int16_t>(frame * 2000), 0});
+        }
+    } fixture;
+
+    const auto render_scene = [&](live_scene::Scene& scene,
+                                  Context& context,
+                                  const ModelDraws* models,
+                                  uint32_t supersample,
+                                  std::vector<uint8_t>& rgba,
+                                  std::string& error) {
+        return render(
+            context,
+            scene.vertices,
+            scene.texture_rgba,
+            scene.texture_width,
+            scene.texture_height,
+            scene.texture_revision,
+            edge,
+            edge,
+            fixture.inputs.clip_projection,
+            rgba,
+            error,
+            supersample,
+            &scene.atlas_update,
+            &fixture.inputs.water,
+            &scene.card_ground,
+            {},
+            nullptr,
+            models
+        );
+    };
+    std::array<live_scene::Scene, 2> scenes;
+    std::array<Context, 2> contexts;
+    std::array<std::vector<uint8_t>, 2> pixels;
+    std::vector<uint8_t> previous;
+    for (int frame = 0; frame < 4; ++frame) {
+        fixture.pose(frame);
+        const uint32_t supersample = frame % 2 == 0 ? 1U : 2U;
+        for (std::size_t drawing_index = 0; drawing_index < scenes.size(); ++drawing_index) {
+            // The first scene's card places its units' vertices; the
+            // second's take the processor's floats.
+            fixture.inputs.models_placed_on_card = drawing_index == 0;
+            std::string error;
+            auto& scene = scenes[drawing_index];
+            OA_CHECK(live_scene::build(fixture.inputs, scene, error));
+            const auto models = live_scene::card_draws(scene.card_types, scene.cards);
+            const auto result = render_scene(
+                scene, contexts[drawing_index], &models, supersample, pixels[drawing_index], error
+            );
+            OA_CHECK(result == Result::success);
+            if (result != Result::success) {
+                std::fprintf(stderr, "placed scene readback: %s\n", error.c_str());
+                return;
+            }
+        }
+        const auto& placed = scenes[0].cards;
+        const auto& floats = scenes[1].cards;
+        // Units 0 and 1 share a placement, 2 and 3 another, 6 its own, and 7
+        // its own once it is drawn; 4 and 5 keep the processor's floats.
+        OA_CHECK(placed.placements.size() == (frame == 0 ? 3U : 4U));
+        OA_CHECK(floats.placements.empty() && !floats.positions.empty());
+        OA_CHECK(placed.positions.size() < floats.positions.size());
+        OA_CHECK(!placed.casts.empty() && placed.casts.size() == floats.casts.size());
+        OA_CHECK(scenes[0].cards.units.size() == population);
+        OA_CHECK(draws_placements(contexts[0]));
+        OA_CHECK(!pixels[0].empty() && pixels[0] == pixels[1]);
+        // The units turn from frame to frame, in the picture too.
+        OA_CHECK(pixels[0] != previous);
+        previous = pixels[0];
+    }
+
+    // A record turned otherwise turns the units placed by it.
+    {
+        auto& scene = scenes[0];
+        auto turned = live_scene::card_draws(scene.card_types, scene.cards);
+        std::vector<uint32_t> records(turned.piece_records.begin(), turned.piece_records.end());
+        constexpr uint32_t turret_record = 1;
+        constexpr uint32_t turns_word = 2;
+        records[turret_record * 8 + turns_word] += 2000;
+        turned.piece_records = records;
+        std::vector<uint8_t> rgba;
+        std::string error;
+        OA_CHECK(render_scene(scene, contexts[0], &turned, 2, rgba, error) == Result::success);
+        OA_CHECK(!rgba.empty() && rgba != pixels[1]);
+    }
+
+    // Placements that do not hold together are refused.
+    auto& scene = scenes[0];
+    const auto draws = live_scene::card_draws(scene.card_types, scene.cards);
+    std::vector<uint8_t> refused_pixels;
+    const auto refused = [&](const ModelDraws& broken) {
+        std::string error;
+        return render_scene(scene, contexts[0], &broken, 1, refused_pixels, error) ==
+                   Result::failed &&
+               refused_pixels.empty() && !error.empty();
+    };
+    std::vector<ModelPlacement> placements(draws.placements.begin(), draws.placements.end());
+    std::vector<ModelInstance> instances(draws.instances.begin(), draws.instances.end());
+    std::vector<uint32_t> records(draws.piece_records.begin(), draws.piece_records.end());
+    std::vector<uint32_t> type_vertices(draws.type_vertices.begin(), draws.type_vertices.end());
+    const auto placed_instance = static_cast<std::size_t>(
+        std::find_if(
+            instances.begin(),
+            instances.end(),
+            [](const auto& instance) { return instance.placement != 0; }
+        ) -
+        instances.begin()
+    );
+    OA_CHECK(placed_instance < instances.size() && placements.size() > 1);
+    if (placed_instance >= instances.size() || placements.size() <= 1)
+        return;
+    const auto broken_by = [&](const auto& change) {
+        auto broken_placements = placements;
+        auto broken_instances = instances;
+        auto broken_records = records;
+        auto broken_type_vertices = type_vertices;
+        auto broken = draws;
+        change(broken, broken_placements, broken_instances, broken_records, broken_type_vertices);
+        broken.placements = broken_placements;
+        broken.instances = broken_instances;
+        broken.piece_records = broken_records;
+        broken.type_vertices = broken_type_vertices;
+        return refused(broken);
+    };
+    OA_CHECK(broken_by([](auto&, auto& placed, auto&, auto&, auto&) { ++placed[1].first_vertex; }));
+    OA_CHECK(broken_by([](auto&, auto& placed, auto&, auto&, auto& vertices) {
+        placed[1].type_vertex = static_cast<uint32_t>(vertices.size() / 4);
+    }));
+    OA_CHECK(broken_by([](auto&, auto& placed, auto&, auto& kept, auto&) {
+        placed[1].record = static_cast<uint32_t>(kept.size() / 8);
+    }));
+    OA_CHECK(broken_by([](auto&, auto&, auto&, auto& kept, auto&) { kept.pop_back(); }));
+    OA_CHECK(broken_by([](auto&, auto&, auto&, auto&, auto& vertices) { vertices.pop_back(); }));
+    OA_CHECK(broken_by([](auto&, auto& placed, auto&, auto&, auto&) {
+        placed[0].low[1] = std::numeric_limits<float>::quiet_NaN();
+    }));
+    OA_CHECK(broken_by([](auto&, auto& placed, auto&, auto&, auto&) {
+        placed[0].high[0] = placed[0].low[0] - 1;
+    }));
+    // A box that takes an instance past the coordinates' limits.
+    OA_CHECK(broken_by([&](auto&, auto& placed, auto& made, auto&, auto&) {
+        placed[made[placed_instance].placement - 1].high[2] = 40000;
+    }));
+    OA_CHECK(broken_by([&](auto&, auto& placed, auto& made, auto&, auto&) {
+        made[placed_instance].placement = static_cast<uint32_t>(placed.size() + 1);
+    }));
+    OA_CHECK(broken_by([&](auto&, auto&, auto& made, auto&, auto&) {
+        ++made[placed_instance].positions;
+    }));
+    OA_CHECK(broken_by([](auto& broken, auto&, auto&, auto&, auto&) {
+        broken.type_vertices_revision = 0;
+    }));
+    // A card that may not place them refuses them; the processor's floats
+    // draw again.
+    contexts[0].placement_allowed = false;
+    OA_CHECK(!draws_placements(contexts[0]));
+    OA_CHECK(refused(draws));
+    std::string error;
+    fixture.inputs.models_placed_on_card = false;
+    OA_CHECK(live_scene::build(fixture.inputs, scene, error));
+    const auto unplaced = live_scene::card_draws(scene.card_types, scene.cards);
+    OA_CHECK(
+        render_scene(scene, contexts[0], &unplaced, 1, refused_pixels, error) == Result::success
+    );
+    OA_CHECK(!draws_placements(contexts[0]));
+}
+
 /// Frame-local effects match persistent art on the real card, including filtered edges and row updates.
 void frame_effect_material_readback() {
     namespace live_scene = oa::app::renderer_live_scene;
@@ -5495,6 +5862,7 @@ int main() {
         deferred_geometry_shadow_readback();
         ground_shadow_view_readback();
         scene_marker_readback();
+        placed_scene_readback();
         frame_effect_material_readback();
         parallel_ground_indices_readback();
         large_marker_scene_readback();

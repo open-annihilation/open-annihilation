@@ -87,6 +87,9 @@ struct CardType {
     std::vector<CardSlot> slots{};
     uint32_t first_record{}; ///< its first triangle corner in CardTypes::records
     uint32_t record_count{};
+    /// Its first vertex in CardTypes::vertices, which hold its points in
+    /// their order (piece_vertices): none of a type the card cannot draw.
+    uint32_t first_vertex{};
     /// Per-piece ordinary shadow corners, excluding clear image-key polygons.
     /// Empty pieces retain an offset; adjacent runs never cross a piece boundary.
     std::vector<CardCornerRun> shadow_runs{};
@@ -183,6 +186,11 @@ struct CardTypes {
     /// The types made from each model, by its address.
     std::unordered_map<const formats::objects3d::Model*, std::vector<uint32_t>> by_model{};
     std::vector<uint32_t> records{}; ///< two words a triangle corner, type after type
+    /// Every drawable type's points as the card's piece transforms take
+    /// them (present::gpu_world::card_type_vertices), type after type: four
+    /// words a point, its piece and its x, y and z as loaded, x and z
+    /// negated. Kept and changed as records are.
+    std::vector<uint32_t> vertices{};
     /// Changes whenever records are made afresh: never the same in two
     /// scenes. Zero before any type is made.
     uint64_t revision{};
@@ -263,6 +271,7 @@ struct CardMark {
     ShadowIndexMark shadow_indices{};
     std::size_t root_prefix_points{}, root_prefix_poses{}, root_prefix_ranges{};
     std::size_t listings{};
+    std::size_t piece_records{}, placements{}, placed_vertices{};
 };
 
 /// A model draw the card draws in its type's group: the frame's vertex it
@@ -314,6 +323,18 @@ struct ModelCards {
     std::vector<CardRootPrefixRange> root_prefix_ranges{};
     /// At most eight probes find one of 1,024 owner/type ranges; UINT32_MAX is a tombstone.
     std::vector<uint32_t> root_prefix_slots{};
+    /// The pieces of the instances the card places (card_placement), eight
+    /// words a piece, their parents' records counted from the first; the
+    /// placements; and the vertices they place, in all.
+    std::vector<uint32_t> piece_records{};
+    std::vector<renderer_live_gpu::ModelPlacement> placements{};
+    std::size_t placed_vertices{};
+    /// The placements instances of a type with the same records share: at
+    /// most eight probes of 2,048 slots find one, and a placement made where
+    /// the probes find no empty slot is not shared. An earlier epoch's slot
+    /// is empty.
+    std::vector<CardPoseSlot> placement_slots{};
+    uint32_t placement_epoch{};
     std::vector<uint32_t> piece_frames{};
     /// The textures of each type and team the frame draws, four atlas places
     /// a slot, in CardTable order.
@@ -496,6 +517,9 @@ void unmark_cards(ModelCards& cards) noexcept;
 
 /// Lists a model's exact posed vertices once for matching instances in a frame.
 ///
+/// A frame whose card places vertices (card_placement) lists here only a
+/// draw's vertices taken while it was planned, or an instance's never built.
+///
 /// Returns model-relative x, height and negated z coordinates; an instance adds
 /// its own world translation when the coordinates are read. Shown vertices
 /// replace the corresponding pieces' transformed vertices. Invalid piece
@@ -514,6 +538,31 @@ void unmark_cards(ModelCards& cards) noexcept;
     const CardType& type,
     std::span<const sim::model_runtime::PieceState> pieces,
     std::span<const std::vector<formats::objects3d::FixedVector3>> shown
+);
+
+/// Places an instance's vertices on the card: its pieces' records, from the
+/// pose its transforms were last built from
+/// (present::gpu_world::card_built_piece_records), and a placement of its
+/// type's points through them, which lands each on its piece's transformed
+/// vertex, with the box of those vertices. An instance of the same type
+/// whose records are the same as one placed before in the frame shares its
+/// placement. The model draws' readers on the processor take the vertices
+/// from the instance's pose, or through the records after the frame
+/// (card_corner).
+///
+/// @param[in,out] cards the frame's model draws and retained lookup memory
+/// @param type_index the type's place in the scene's kept types
+/// @param type the kept type, made for the instance's model and pieces
+/// @param instance the instance, whose pieces' transformed vertices are
+///     those the card places
+/// @return the placement's index in cards.placements, or -1, adding
+///     nothing, for an instance whose transforms were never built, sizes
+///     that do not match the type's or vertex capacity
+[[nodiscard]] int64_t card_placement(
+    ModelCards& cards,
+    uint32_t type_index,
+    const CardType& type,
+    const sim::model_runtime::Instance& instance
 );
 
 /// Retains a compact unplaced prefix range and one owned draw recipe.
@@ -548,6 +597,21 @@ void card_unit_corners(
     const ModelCards& cards,
     const CardUnit& unit,
     std::vector<uint32_t>& corners
+);
+
+/// Returns a point of a frame's model instance as the card has it, before
+/// the instance's origin is added: from the processor's floats, from its
+/// root-prefix recipe, or, for one the card places, through the frame's
+/// piece records with the model runtime's own turns, exactly where the card
+/// places it.
+///
+/// @param types the types kept
+/// @param cards the frame's model draws
+/// @param instance the instance's place in cards.instances
+/// @param point the point, among its type's
+/// @return the point's x, height and z, z negated, over 65536
+[[nodiscard]] std::array<float, 3> card_instance_point(
+    const CardTypes& types, const ModelCards& cards, uint32_t instance, uint32_t point
 );
 
 /// Returns a triangle corner of a frame's model draw as the card draws it.

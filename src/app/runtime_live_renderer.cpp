@@ -107,6 +107,10 @@ uint64_t ground_query_frame_digest(const Live& live) noexcept {
     range(cards.positions);
     range(cards.root_prefix_points);
     range(cards.root_prefix_poses);
+    range(cards.type_vertices);
+    word(cards.type_vertices_revision);
+    range(cards.piece_records);
+    range(cards.placements);
     range(cards.piece_frames);
     range(cards.textures);
     range(cards.indices);
@@ -1455,6 +1459,9 @@ bool Runtime::render_live_match_surface() {
         // it adds the lights too: the processor's lights find their
         // surfaces among the frame's own triangles.
         inputs.models_on_card = live_models_on_card();
+        // The card places the vertices of the models it draws where it can.
+        inputs.models_placed_on_card =
+            inputs.models_on_card && renderer_live_gpu::draws_placements(live.gpu);
         inputs.body_lod_enabled = drawing.body_detail;
         inputs.root_prefix_enabled = drawing.root_prefix && inputs.models_on_card;
         inputs.shadow_index_templates = drawing.shadow_templates;

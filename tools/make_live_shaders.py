@@ -38,7 +38,13 @@ runs on. Each stage is written once, in Vulkan's GLSL, in src/app/shaders/:
                               shadows' map
 
 and this makes, for each, the forms the renderer embeds, in
-src/app/renderer_live_shaders.inc:
+src/app/renderer_live_shaders.inc. The card's piece transforms
+(src/app/card_transform_gpu.cpp) have one compute stage of their own,
+
+  card_transform_compute.glsl each vertex placed through its pieces as the
+                              model runtime places it, in 32-bit integers
+
+in src/app/card_transform_shaders.inc, made the same way:
 
   SPIR-V    glslangValidator compiles the source for Vulkan 1.0, its
             functions inlined (-Os) so that no form names the copies of
@@ -48,11 +54,13 @@ src/app/renderer_live_shaders.inc:
 
 Resources keep SDL's layout in every form: a vertex stage's uniform blocks
 in set 1, a fragment stage's samplers in set 2 and uniform blocks in set 3,
-each at its slot as binding. The file holds the tools' versions; it is
+each at its slot as binding; a compute stage's read-only storage buffers in
+set 0 and its written ones in set 1, which Metal numbers after the read-only
+ones. The file holds the tools' versions; it is
 committed, so building the game needs none of them. Run this again when a
 source changes.
 
---check makes the file afresh in memory and compares it with the one
+--check makes the files afresh in memory and compares them with the ones
 committed. The live-shaders test runs it.
 
 Exit status: 0 when the file was made, or --check found it as made; 1 when
@@ -72,6 +80,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SHADERS = ROOT / "src" / "app" / "shaders"
 OUTPUT = ROOT / "src" / "app" / "renderer_live_shaders.inc"
+CARD_OUTPUT = ROOT / "src" / "app" / "card_transform_shaders.inc"
 # Each stage: the source's name, its stage for glslangValidator, and the
 # name of the arrays the file gives it.
 STAGES = (
@@ -90,6 +99,12 @@ STAGES = (
     ("live_shadow_procedural_vertex", "vert"),
     ("live_shadow_vertex", "vert"),
     ("live_shadow_fragment", "frag"),
+)
+CARD_STAGES = (("card_transform_compute", "comp"),)
+# Each file: where it goes, its stages and what its first lines say of it.
+OUTPUTS = (
+    (OUTPUT, STAGES, ("The live renderer's shaders", "renderer_live_gpu.cpp")),
+    (CARD_OUTPUT, CARD_STAGES, ("The card transform's shaders", "card_transform_gpu.cpp")),
 )
 TOOLS = ("glslangValidator", "spirv-val", "spirv-cross")
 # The Metal shading language version spirv-cross writes, as it takes it:
@@ -116,7 +131,7 @@ SPIRV_CAPABILITY_INT64_ATOMICS = 12
 SPIRV_WIDE_CAPABILITIES = frozenset((SPIRV_CAPABILITY_FLOAT64, SPIRV_CAPABILITY_INT64,
                                     SPIRV_CAPABILITY_INT64_ATOMICS))
 ROOT_PREFIX_STAGES = frozenset(("live_model_vertex", "live_shadow_cast_vertex",
-                                "live_shadow_procedural_vertex"))
+                                "live_shadow_procedural_vertex", "card_transform_compute"))
 SPIRV_DECORATION_BINDING = 33
 SPIRV_DECORATION_DESCRIPTOR_SET = 34
 
@@ -181,6 +196,54 @@ def storage_msl_bindings(data, name, first_buffer, storage_count):
     return struct.pack(f"<{len(words)}I", *words)
 
 
+def compute_msl_bindings(data, name, read_only_count):
+    """Places a compute stage's written storage buffers after its read-only ones.
+
+    SDL takes a compute stage's read-only storage in set 0 and its written
+    storage in set 1, each from binding zero, but Metal numbers every buffer
+    in one index: the read-only ones first. Only the temporary input for MSL
+    changes; the committed SPIR-V keeps its original resource bindings.
+
+    @param data the stage's validated SPIR-V
+    @param name the stage's name, for errors
+    @param read_only_count the stage's read-only storage buffers, bindings 0 on
+    @return SPIR-V with only the written buffers' bindings shifted
+    """
+    words = list(struct.unpack(f"<{len(data) // 4}I", data))
+    bindings = {}
+    at = SPIRV_HEADER_WORDS
+    while at < len(words):
+        count = words[at] >> 16
+        if count == 0 or count > len(words) - at:
+            raise RuntimeError(f"{name}: invalid SPIR-V instruction")
+        if words[at] & 0xffff == SPIRV_OP_DECORATE:
+            if count < 3:
+                raise RuntimeError(f"{name}: invalid SPIR-V decoration")
+            decoration = words[at + 2]
+            if decoration in (SPIRV_DECORATION_BINDING, SPIRV_DECORATION_DESCRIPTOR_SET):
+                places = bindings.setdefault(words[at + 1], {})
+                if count != 4 or decoration in places:
+                    raise RuntimeError(f"{name}: duplicate or invalid resource binding")
+                places[decoration] = at + 3
+        at += count
+    sets = {0: [], 1: []}
+    for places in bindings.values():
+        if set(places) != {SPIRV_DECORATION_BINDING, SPIRV_DECORATION_DESCRIPTOR_SET}:
+            raise RuntimeError(f"{name}: incomplete resource binding")
+        kept_set = words[places[SPIRV_DECORATION_DESCRIPTOR_SET]]
+        if kept_set not in sets:
+            raise RuntimeError(f"{name}: a compute stage's resource outside sets 0 and 1")
+        sets[kept_set].append(places[SPIRV_DECORATION_BINDING])
+    for kept_set, places in sets.items():
+        if sorted(words[place] for place in places) != list(range(len(places))):
+            raise RuntimeError(f"{name}: expected consecutive storage bindings in set {kept_set}")
+    if len(sets[0]) != read_only_count:
+        raise RuntimeError(f"{name}: expected {read_only_count} read-only storage buffers")
+    for place in sets[1]:
+        words[place] += read_only_count
+    return struct.pack(f"<{len(words)}I", *words)
+
+
 def check_root_prefix_widths(name, spirv, msl):
     """Refuse native wide arithmetic in the portable root-prefix stages.
 
@@ -228,10 +291,19 @@ def compile_stage(name, stage, scratch):
             "live_marker_vertex": (2, 1),
             "live_shadow_procedural_vertex": (1, 3),
         }
+        # Each compute stage's read-only storage buffers.
+        metal_compute = {
+            "card_transform_compute": 4,
+        }
         if name in metal_storage and command[0] == "spirv-cross":
             metal_spirv = scratch / f"{name}.msl.spv"
             metal_spirv.write_bytes(storage_msl_bindings(
                 spirv.read_bytes(), name, *metal_storage[name]))
+            command[1] = str(metal_spirv)
+        if name in metal_compute and command[0] == "spirv-cross":
+            metal_spirv = scratch / f"{name}.msl.spv"
+            metal_spirv.write_bytes(compute_msl_bindings(
+                spirv.read_bytes(), name, metal_compute[name]))
             command[1] = str(metal_spirv)
         result = subprocess.run(command, capture_output=True, text=True)
         if result.returncode != 0:
@@ -265,20 +337,22 @@ def msl_pieces(lines):
     return pieces
 
 
-def file_text(versions, forms):
-    """Writes the file the renderer includes.
+def file_text(versions, forms, described=OUTPUTS[0][2]):
+    """Writes a file the renderer includes.
 
     @param versions the tools' versions, one line each
-    @param forms each stage's name, SPIR-V and MSL, in STAGES' order
+    @param forms each stage's name, SPIR-V and MSL, in its stages' order
+    @param described what the file holds and the source that includes it
     @return the file's text
     """
+    holds, includer = described
     out = [
         "// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT",
         "// SPDX-License-Identifier: GPL-3.0-only",
         "",
-        "// The live renderer's shaders, made by tools/make_live_shaders.py from",
+        f"// {holds}, made by tools/make_live_shaders.py from",
         "// src/app/shaders/*.glsl; make them again rather than editing them here.",
-        "// renderer_live_gpu.cpp includes this in its own namespace. Made with:",
+        f"// {includer} includes this in its own namespace. Made with:",
     ]
     out += [f"//   {line}" for line in versions]
     for name, spirv, msl in forms:
@@ -307,14 +381,16 @@ def file_text(versions, forms):
     return "\n".join(out) + "\n"
 
 
-def make():
-    """Makes the file's text from the sources.
+def make(stages=STAGES, described=OUTPUTS[0][2]):
+    """Makes a file's text from the sources.
 
+    @param stages the file's stages
+    @param described what the file holds and the source that includes it
     @return the text
     """
     with tempfile.TemporaryDirectory() as scratch:
-        forms = [(name, *compile_stage(name, stage, Path(scratch))) for name, stage in STAGES]
-    return file_text(tool_versions(), forms)
+        forms = [(name, *compile_stage(name, stage, Path(scratch))) for name, stage in stages]
+    return file_text(tool_versions(), forms, described)
 
 
 def main():
@@ -326,28 +402,32 @@ def main():
     if missing:
         print(f"make_live_shaders: {', '.join(missing)} not found", file=sys.stderr)
         return SKIPPED if arguments.check else 1
+    made = []
     try:
-        if arguments.check:
-            committed = OUTPUT.read_text()
-            header = committed.split("\n\n", 2)[1].splitlines()
-            recorded = [line[len("//   "):] for line in header if line.startswith("//   ")]
-            if recorded != tool_versions():
-                print("make_live_shaders: skipped: the tools are not the versions the file was "
-                      "made with", file=sys.stderr)
-                return SKIPPED
-        text = make()
-    except (RuntimeError, subprocess.CalledProcessError, StopIteration) as error:
+        for output, stages, described in OUTPUTS:
+            if arguments.check:
+                committed = output.read_text()
+                header = committed.split("\n\n", 2)[1].splitlines()
+                recorded = [line[len("//   "):] for line in header if line.startswith("//   ")]
+                if recorded != tool_versions():
+                    print("make_live_shaders: skipped: the tools are not the versions "
+                          f"{output.relative_to(ROOT)} was made with", file=sys.stderr)
+                    return SKIPPED
+            made.append((output, make(stages, described)))
+    except (RuntimeError, subprocess.CalledProcessError, StopIteration, OSError) as error:
         print(f"make_live_shaders: {error}", file=sys.stderr)
         return 1
     if arguments.check:
-        if text != committed:
-            print(f"make_live_shaders: {OUTPUT.relative_to(ROOT)} is not what the sources make; "
-                  "run tools/make_live_shaders.py", file=sys.stderr)
-            return 1
+        for output, text in made:
+            if text != output.read_text():
+                print(f"make_live_shaders: {output.relative_to(ROOT)} is not what the sources "
+                      "make; run tools/make_live_shaders.py", file=sys.stderr)
+                return 1
         print("make_live_shaders: the shaders are as their sources make them")
         return 0
-    OUTPUT.write_text(text)
-    print(f"make_live_shaders: wrote {OUTPUT.relative_to(ROOT)}")
+    for output, text in made:
+        output.write_text(text)
+        print(f"make_live_shaders: wrote {output.relative_to(ROOT)}")
     return 0
 
 

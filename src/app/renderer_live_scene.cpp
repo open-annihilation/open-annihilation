@@ -6765,9 +6765,10 @@ void find_card_slot(
 
 /// Returns the instance of the draw the models pass is listing, made the
 /// first time the draw asks for it: its model's vertices placed as its
-/// vertices would be, each piece's first or running frame, and its type's
-/// textures for its team, found as its polygons need them; its brightness
-/// full until its surface is drawn.
+/// vertices would be, by the card from its pieces' records where the frame
+/// places them (Inputs::models_placed_on_card), each piece's first or
+/// running frame, and its type's textures for its team, found as its
+/// polygons need them; its brightness full until its surface is drawn.
 ///
 /// @param in the frame
 /// @param[in,out] pass the models pass
@@ -6793,8 +6794,16 @@ int64_t card_instance(
     const float z = position.z / fixed_scale;
     const int64_t prefix =
         draw.root_prefix ? card_root_prefix(cards, type_index, type, *draw.root_prefix) : -1;
+    // The card places a model whose pieces' transformed vertices are its
+    // instance's, built from the pose its records give; vertices taken
+    // before the instance could build them again stay the processor's.
+    const int64_t placement =
+        !draw.root_prefix && in.models_placed_on_card && draw.shown_vertices.empty()
+            ? card_placement(cards, type_index, type, *draw.model.instance)
+            : -1;
     const int64_t first_position =
         draw.root_prefix ? (prefix >= 0 ? 0 : -1)
+        : placement >= 0 ? cards.placements[static_cast<std::size_t>(placement)].first_vertex
                          : card_positions(cards, type_index, type, pieces, draw.shown_vertices);
     if (first_position < 0)
         return -1;
@@ -6822,9 +6831,65 @@ int64_t card_instance(
          static_cast<uint32_t>(type.slots.size()),
          1.0F,
          {x, h, z},
-         draw.root_prefix ? static_cast<uint32_t>(prefix + 1) : 0U}
+         draw.root_prefix ? static_cast<uint32_t>(prefix + 1) : 0U,
+         placement >= 0 ? static_cast<uint32_t>(placement + 1) : 0U}
     );
     return cards.draw_instance;
+}
+
+/// Returns a point of a card instance's type as the card has it before its
+/// instance's origin is added: from the processor's floats, or, for an
+/// instance the card places, from the draw's posed vertex, as the card
+/// writes it.
+///
+/// @param cards the frame's model draws
+/// @param instance the draw's instance
+/// @param type its type
+/// @param draw the model's draw
+/// @param piece the point's piece
+/// @param point the point, among its type's
+/// @return the point's x/65536, height/65536 and -(z/65536)
+std::array<float, 3> card_point(
+    const ModelCards& cards,
+    const renderer_live_gpu::ModelInstance& instance,
+    const CardType& type,
+    const ModelDraw& draw,
+    std::size_t piece,
+    std::size_t point
+) {
+    if (instance.placement == 0) {
+        const float* local = cards.positions.data() + (std::size_t{instance.positions} + point) * 3;
+        return {local[0], local[1], local[2]};
+    }
+    const auto& posed =
+        draw.model.instance->pieces()[piece].transformed_vertices
+            [type.body_detail ? type.source_vertices[point] : point - type.piece_vertices[piece]];
+    return {posed.x / fixed_scale, posed.y / fixed_scale, -(posed.z / fixed_scale)};
+}
+
+/// Calls an action with every point of a card instance's type, as card_point
+/// gives it, piece after piece, until the action returns false.
+///
+/// @param cards the frame's model draws
+/// @param instance the draw's instance
+/// @param type its type
+/// @param draw the model's draw
+/// @param action takes a point; false stops the visit
+/// @return false where the action stopped it
+template <typename Action>
+bool visit_card_points(
+    const ModelCards& cards,
+    const renderer_live_gpu::ModelInstance& instance,
+    const CardType& type,
+    const ModelDraw& draw,
+    Action&& action
+) {
+    for (std::size_t piece = 0; piece + 1 < type.piece_vertices.size(); ++piece)
+        for (std::size_t point = type.piece_vertices[piece]; point < type.piece_vertices[piece + 1];
+             ++point)
+            if (!action(card_point(cards, instance, type, draw, piece, point)))
+                return false;
+    return true;
 }
 
 /// Appends immutable corner runs without rebuilding each polygon's fan.
@@ -6965,18 +7030,17 @@ void cast_on_card(
             top = bounds->low[2] - (bounds->high[1] - base) * 0.5F;
             bottom = bounds->high[2] - (bounds->low[1] - base) * 0.5F;
         } else {
-            for (std::size_t at = std::size_t{record.positions} * 3;
-                 at < (std::size_t{record.positions} + record.position_count) * 3;
-                 at += 3) {
-                const float corner_across = record.origin[0] + cards.positions[at];
-                const float corner_height = record.origin[1] + cards.positions[at + 1];
-                const float corner_z = record.origin[2] + cards.positions[at + 2];
+            visit_card_points(cards, record, type, draw, [&](const std::array<float, 3>& local) {
+                const float corner_across = record.origin[0] + local[0];
+                const float corner_height = record.origin[1] + local[1];
+                const float corner_z = record.origin[2] + local[2];
                 const float corner_down = corner_z - (corner_height - base) * 0.5F;
                 left = std::min(left, corner_across);
                 right = std::max(right, corner_across);
                 top = std::min(top, corner_down);
                 bottom = std::max(bottom, corner_down);
-            }
+                return true;
+            });
         }
         const float diameter = std::min(right - left, bottom - top) * in.detail_scale;
         opacity *= std::clamp((diameter - 0.25F) / 0.75F, 0.0F, 1.0F);
@@ -7360,23 +7424,33 @@ bool draw_on_card(
     const auto instance = static_cast<uint32_t>(made);
     const auto& type = pass.scene.card_types.types[type_index];
     const auto pieces = reference.instance->pieces();
-    const std::size_t first_position = std::size_t{cards.instances[instance].positions} * 3;
-    const std::size_t end_position =
-        first_position + std::size_t{cards.instances[instance].position_count} * 3;
-    const auto& origin = cards.instances[instance].origin;
+    const auto& made_instance = cards.instances[instance];
+    const auto& origin = made_instance.origin;
     // A nanolathe particle within a light's reach of a vertex would light
     // it; such a model's surface stays in the vertices. A particle that far
     // from the box around the vertices reaches none of them, as the
-    // vertices' distances are worked out.
+    // vertices' distances are worked out. A placement's box is its
+    // vertices': each world coordinate rounds in their order.
     if (!draw.root_prefix && !lights.empty()) {
         std::array<float, 3> low{place};
         std::array<float, 3> high{place};
-        for (std::size_t at = first_position; at < end_position; at += 3)
+        if (made_instance.placement != 0) {
+            const auto& placement = cards.placements[made_instance.placement - 1];
             for (std::size_t axis = 0; axis < low.size(); ++axis) {
-                const float coordinate = origin[axis] + cards.positions[at + axis];
-                low[axis] = std::min(low[axis], coordinate);
-                high[axis] = std::max(high[axis], coordinate);
+                low[axis] = std::min(low[axis], origin[axis] + placement.low[axis]);
+                high[axis] = std::max(high[axis], origin[axis] + placement.high[axis]);
             }
+        } else
+            visit_card_points(
+                cards, made_instance, type, draw, [&](const std::array<float, 3>& local) {
+                    for (std::size_t axis = 0; axis < low.size(); ++axis) {
+                        const float coordinate = origin[axis] + local[axis];
+                        low[axis] = std::min(low[axis], coordinate);
+                        high[axis] = std::max(high[axis], coordinate);
+                    }
+                    return true;
+                }
+            );
         constexpr float light_radius = 32.0F;
         for (const auto& light : lights) {
             std::array<float, 3> gap{};
@@ -7384,13 +7458,15 @@ bool draw_on_card(
                 gap[axis] = std::max({0.0F, low[axis] - light[axis], light[axis] - high[axis]});
             if (gap[0] * gap[0] + gap[1] * gap[1] + gap[2] * gap[2] >= light_radius * light_radius)
                 continue;
-            for (std::size_t at = first_position; at < end_position; at += 3) {
-                const float dx = (origin[0] + cards.positions[at]) - light[0];
-                const float dy = (origin[1] + cards.positions[at + 1]) - light[1];
-                const float dz = (origin[2] + cards.positions[at + 2]) - light[2];
-                if (dx * dx + dy * dy + dz * dz < light_radius * light_radius)
-                    return false;
-            }
+            if (!visit_card_points(
+                    cards, made_instance, type, draw, [&](const std::array<float, 3>& local) {
+                        const float dx = (origin[0] + local[0]) - light[0];
+                        const float dy = (origin[1] + local[1]) - light[1];
+                        const float dz = (origin[2] + local[2]) - light[2];
+                        return !(dx * dx + dy * dy + dz * dz < light_radius * light_radius);
+                    }
+                ))
+                return false;
         }
     }
     cards.instances[instance].brightness = brightness;
@@ -7437,7 +7513,7 @@ bool draw_on_card(
             continue;
         for (std::size_t point = type.piece_vertices[piece]; point < type.piece_vertices[piece + 1];
              ++point) {
-            const float* local = cards.positions.data() + first_position + point * 3;
+            const auto local = card_point(cards, made_instance, type, draw, piece, point);
             const float x = origin[0] + local[0];
             const float height = origin[1] + local[1];
             const float z = origin[2] + local[2];
@@ -10387,15 +10463,16 @@ void trim_parallel_model_lists(const ParallelModelRange& range, bool release = f
             holds(list.cut_vertices) && holds(cards.instances) && holds(cards.positions) &&
             holds(cards.root_prefix_points) && holds(cards.root_prefix_poses) &&
             holds(cards.root_prefix_recipes) && holds(cards.root_prefix_ranges) &&
-            holds(cards.root_prefix_slots) && holds(cards.piece_frames) && holds(cards.textures) &&
-            holds(cards.slot_states) && holds(cards.tables) && holds(cards.indices) &&
-            holds(cards.runs) && holds(cards.listings) && holds(cards.listed) &&
-            holds(cards.groups) && holds(cards.units) && holds(cards.markers) &&
-            holds(cards.marker_runs) && holds(cards.casts) && holds(cards.cast_indices) &&
-            holds(cards.cast_runs) && holds(cards.shadow_indices.indices) &&
-            holds(cards.shadow_indices.runs) && holds(cards.shadow_indices.casts) &&
-            holds(cards.poses) && holds(cards.pose_points) && holds(cards.pose_slots) &&
-            holds(cards.recent_poses);
+            holds(cards.root_prefix_slots) && holds(cards.piece_records) &&
+            holds(cards.placements) && holds(cards.placement_slots) && holds(cards.piece_frames) &&
+            holds(cards.textures) && holds(cards.slot_states) && holds(cards.tables) &&
+            holds(cards.indices) && holds(cards.runs) && holds(cards.listings) &&
+            holds(cards.listed) && holds(cards.groups) && holds(cards.units) &&
+            holds(cards.markers) && holds(cards.marker_runs) && holds(cards.casts) &&
+            holds(cards.cast_indices) && holds(cards.cast_runs) &&
+            holds(cards.shadow_indices.indices) && holds(cards.shadow_indices.runs) &&
+            holds(cards.shadow_indices.casts) && holds(cards.poses) && holds(cards.pose_points) &&
+            holds(cards.pose_slots) && holds(cards.recent_poses);
         if (!bounded)
             list = {};
     }
