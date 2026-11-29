@@ -4,11 +4,13 @@
 #include "oa/ui/frontend/end_mission.hpp"
 #include "test_support.hpp"
 #include "oa/base/text.hpp"
+#include "oa/present/game_text.hpp"
 
 #include <cstdint>
 #include <cstring>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace oa::ui::frontend::test {
@@ -197,6 +199,25 @@ OA_GAME_DATA_TEST(end_mission_marks_each_result) {
         row += std::strlen(row) + 1;
     }
     OA_CHECK(static_cast<uint8_t>(row[0]) < 0xfd);
+
+    // Where game text is UTF-8, each marker is the character its picture
+    // stands for, which the modern fonts draw too: 👍, 👎 and ☐.
+    oa::present::GameTextHooks utf8{};
+    utf8.settings = [](void*) {
+        oa::present::TextSettings settings;
+        settings.utf8 = true;
+        return settings;
+    };
+    oa::present::set_game_text_hooks(utf8);
+    end_mission_enter(fixture->panel, context);
+    oa::present::set_game_text_hooks({});
+    row = context.missions.data();
+    for (const std::string_view marker :
+         {"\xF0\x9F\x91\x8D ", "\xF0\x9F\x91\x8E ", "\xE2\x98\x90 "}) {
+        OA_CHECK(std::string_view(row).starts_with(marker));
+        row += std::strlen(row) + 1;
+    }
+    OA_CHECK(static_cast<uint8_t>(row[0]) < 0x80);
 }
 
 OA_GAME_DATA_TEST(end_mission_after_a_defeat_and_outside_campaigns) {

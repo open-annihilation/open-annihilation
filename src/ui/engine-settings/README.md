@@ -38,6 +38,7 @@ the locks a running game puts on them (`settings_locks`).
 | Engine Limits | Unit limit | 50 to 1500 per player, steps of 50, or on to a mod's higher maximum | the installation's `totala.ini` UnitLimit, else 250 or a mod's default | `open-annihilation.unit-limit` |
 | | Pathfinding cycles | 1× to 8× of 1333 path nodes a tick, or of a mod's budget | 1× | `open-annihilation.path-search-nodes` |
 | | Skirmish players: how many player rows the skirmish setup shows. The dialog's working copy of the setup's own count; OK stores it only when the slider moved, and the setup's key codes write the same count | 2 to 10; a stored count outside that shows as it is until the slider moves | 10 when none is stored | `NumSkirmishPlayers` |
+| | Enhanced Mode: On plays Enhanced Mode, Revision 1, in skirmishes, campaigns and the battle rooms you host, from the next game; locked during a match, showing that match's mode while retaining the preference for new games | Off, On | Off | `open-annihilation.enhanced-mode` (`0` or `1`) |
 | | Set by the mod: the heading over Weapon types and Sides. It keeps no setting | | | |
 | | Weapon types: how many weapon types the mod allows. In a match it shows how many of that limit the match loaded, as "312 of 4096". The same for every player. It takes no input | the mod's limit; the base game allows 256 | the mod's limit | |
 | | Sides: how many sides the mod allows. In a match it shows how many of that limit the match loaded, as "7 of 10". The same for every player. It takes no input | the mod's limit; the base game has 5 | the mod's limit | |
@@ -57,8 +58,8 @@ the locks a running game puts on them (`settings_locks`).
 | | Native pixel density, from the next start | Off, On; always On where the platform opens every window at native density | Off | `open-annihilation.native-density` |
 | | Explosion flash; a mod's profile may draw the flashes lower still (`ui.explosion-flash`), and the lower of the two is drawn | Off, Reduced, Full | Full | `open-annihilation.explosion-flash` (`off`, `reduced` or `full`) |
 | | Fog of War: how the graphics card draws the fog's edges (Hardware acceleration Full); the processor always draws them Classic | Classic, Smooth | Smooth | `open-annihilation.fog-of-war` (`classic` or `smooth`; any other word reads as Smooth) |
-| | Zoomed out units: how units are drawn farther out than After zoom | Rendered, Dots; Icons shown faded, not offered | Rendered | `open-annihilation.zoomed-out-units` (`rendered` or `dots`; any other word, `icons` among them, reads as Rendered) |
-| | After zoom, a drop-down, locked "Needs Dots" while Zoomed out units is Rendered | 1/2, 1/3, 1/4, 1/6, 1/8, 1/12, 1/16 of normal size | 1/6 | `open-annihilation.zoomed-out-after` (`1/2`, `1/3`, `1/4`, `1/6`, `1/8`, `1/12` or `1/16`) |
+| | Zoomed out units: how units are drawn farther out than After zoom | Rendered, Dots; Icons shown faded, not offered | Dots | `open-annihilation.zoomed-out-units` (`rendered` or `dots`; any other word, `icons` among them, reads as Dots) |
+| | After zoom, a drop-down, locked "Needs Dots" while Zoomed out units is Rendered | Unit size; 2x, 1x, 1/2, 1/3, 1/4, 1/6, 1/8, 1/12, 1/16 of normal size | Unit size | `open-annihilation.zoomed-out-after` (`unit-size`, `2`, `1`, `1/2`, `1/3`, `1/4`, `1/6`, `1/8`, `1/12` or `1/16`) |
 | | Allow full 3D mode: whether the camera may turn away from the classic view, with Full hardware acceleration | Off, On | On | `open-annihilation.allow-full-3d` |
 | | Unlocked camera, locked "Needs Allow full 3D mode" while Allow full 3D mode is Off | Off, On | Off | `open-annihilation.unlocked-camera` |
 | | Coloured weapon lighting, in the classic and the rotated view | 0–200%, steps of 10% | 20% with Hardware acceleration Full, else 0%; leaving Full sets 0%, reaching it 20% | `open-annihilation.weapon-lighting.intensity`; without it, an earlier `open-annihilation.weapon-lighting` switch reads as 0% or 100% |
@@ -69,6 +70,7 @@ the locks a running game puts on them (`settings_locks`).
 | | Coastal waves, locked as Water ripples is | 0–200%, steps of 10% | 30% | `open-annihilation.coastal-waves.intensity` |
 | | Underwater shimmer, locked as Water ripples is | 0–200%, steps of 10% | 100% | `open-annihilation.underwater-shimmer.intensity` |
 | | Naval reflections, locked as Water ripples is | 0–200%, steps of 10% | 100% | `open-annihilation.naval-reflections.intensity` |
+| | Lighter far units: in an Enhanced Mode game, far units use simpler animated bodies on the graphics card. Enhanced Mode Off draws nothing from it | Off, On | Off | `open-annihilation.lighter-far-units` (`0` or `1`; absent stays Off) |
 | | New unit shadows, Graphics' last row: the shadows of units and wrecks Open Annihilation draws where the graphics card draws the battlefield (Hardware acceleration Full), or the game's own; the processor always draws the game's own | Off, On | On | `open-annihilation.new-unit-shadows` (`0` or `1`) |
 | User Interface | Menu scaling | Sharp, Whole steps, Unfiltered | Sharp | `open-annihilation.menu-scaling` (`sharp`, `whole-steps` or `unfiltered`) |
 | | Window frame: whether a window shows its title bar and borders while a game is played; the game menu, a panel it opens and every other screen show them | Hidden in play, Always shown | Hidden in play | `open-annihilation.window-frame` (`hidden-in-play` or `always-shown`) |
@@ -77,7 +79,8 @@ the locks a running game puts on them (`settings_locks`).
 | | Window size, a drop-down, when OK is pressed: the size class Settings, the Library, the key editor and the pickers take. Auto takes the largest class whose dialog fits the window with 24 points round it; a chosen class shows wherever its dialog fits whole, and is held to the largest that does elsewhere. The OA layer reads the same key (`src/app/window_placement.hpp`) | Auto, Compact, Regular, Large | Auto | `open-annihilation.ui.window-size` (`auto`, `compact`, `regular` or `large`; absent or any other text is Auto) |
 | | Reset window positions: Reset puts every window the player moved back in the middle, at once (`Dialog::window_reset_asked`); the row then says so (`Dialog::window_places_reset`). Cancel does not move them again | | | none. The host forgets every `open-annihilation.window.*` key |
 | | Escape opens the game menu | Off, On | On on macOS, Off elsewhere and with `--preferences-file` | `open-annihilation.escape-opens-menu` |
-| | Look, the section's last row, as it is chosen, the open dialog among them: the letters of Open Annihilation's own screens and overlays (Settings, the Library, the key editor, the pickers, the notices and prompts, the overlays in a match). Modern draws them in Barlow, tracked titles and headings in Barlow Condensed, at the kit's type scale, with DejaVu Sans, the endonym face and Noto Emoji drawing what Barlow lacks; Classic in the game's own two fonts. The 3.1c game's own screens keep the game's fonts either way. Cancel puts back the look the dialog opened with | Modern, Classic | Modern with the player's own file, one written before the setting existed among them; Classic with `--preferences-file` | `open-annihilation.ui.look` (`modern` or `classic`; absent or any other text is the default) |
+| | Look, as it is chosen, the open dialog among them: the letters of Open Annihilation's own screens and overlays (Settings, the Library, the key editor, the pickers, the notices and prompts, the overlays in a match). Modern draws them in Barlow, tracked titles and headings in Barlow Condensed, at the kit's type scale, with DejaVu Sans, the endonym face and Noto Emoji drawing what Barlow lacks; Classic in the game's own two fonts. The 3.1c game's own screens keep the game's fonts either way. Cancel puts back the look the dialog opened with | Modern, Classic | Modern with the player's own file, one written before the setting existed among them; Classic with `--preferences-file` | `open-annihilation.ui.look` (`modern` or `classic`; absent or any other text is the default) |
+| | Show Play Any Game, the section's last row: whether Single Player shows Play Any Game, the screen that starts any mission of a campaign, from the start. Off, it shows only once DRDEATH, typed on Single Player, has unlocked every mission, as in 3.1c | Off, On | On | `open-annihilation.play-any-game` |
 | Accessibility, listed in every dialog of the engine's settings, after Controls and before Touch, with its practice pad ([The practice pad](#the-practice-pad)) | Colour vision, a drop-down, as it is chosen: the player colours, the minimap, the bars, the war map and the status colours for that eye, on this machine only. A mode other than Off turns Shape cues on; Off leaves them as they are | Off, Protanopia, Deuteranopia, Tritanopia, Achromatopsia | Off | `open-annihilation.access.colour-vision` (`off`, `protanopia`, `deuteranopia`, `tritanopia` or `achromatopsia`) |
 | | Shape cues, as it is chosen: a shape with each player colour, side symbols, notched bars and a mark on every status. Locked on, "Achromatopsia keeps shape cues on", while Colour vision shows Achromatopsia (`Lock::keeps_shapes`) | Off, On | Off | `open-annihilation.access.shape-cues`; Achromatopsia writes `1` |
 | | Preview: the ten player colours, then OK, caution, danger and information, in the mode Colour vision shows, from the colour-vision module (`preview_player_srgb`, `semantic_colours`). Chips and words, no control and no Tab stop | | | none |
@@ -356,6 +359,13 @@ nothing. After zoom says where Dots begins, so while the dialog shows
 Rendered it is locked, faded with a padlock and "Needs Dots"
 (`Lock::needs_dots`, which the dialog sets itself in
 `Locks::zoomed_out_after`); choosing Dots lifts the lock at once.
+Dots with Unit size is the fresh default: models remain while the average unit is
+at least 20% larger on screen than its dot. Farther out, units become dots.
+The fixed choices apply dots below the chosen zoom; at that zoom and closer,
+units are models. Saved fixed choices keep the same boundary, and an explicit
+Rendered choice keeps models at every zoom.
+The 1x and 2x choices can keep dots visible through normal-size views while
+zooming toward a smaller group of units.
 
 Window frame is never locked, and takes effect at once: the application
 shows or hides the window's title bar and borders each frame
@@ -430,8 +440,8 @@ in the application), which no profile's kebab-case id can be either.
 
 Developer Mode is described [below](#developer-mode).
 
-With every default the game plays as it does without the settings. Pathfinding
-cycles, Unit limit and Mod are locked during a game; a shared game or a replay
+With every default the game plays as it does without the settings. Enhanced
+Mode, Pathfinding cycles, Unit limit and Mod are locked during a game; a shared game or a replay
 always plays at 1× pathfinding and the host's unit limit. Vertical sync is
 locked during a shared game or a replay, its value set before the game kept
 in effect; Hardware acceleration never is, so that it can always be set to
@@ -552,7 +562,7 @@ a switch's, its thumb as tall as the view's share of the section and never
 under 16 pixels. At Compact, Graphics is taller than its view by 988
 pixels, Controls, with the key layout card, by 383, User Interface, with
 Window size and Reset window positions, by 230, Language & Text by 204,
-Engine Limits by 149 and Touch by 137; a section that fits draws as if
+Engine Limits by 208 and Touch by 137; a section that fits draws as if
 there were no scrolling, with no bar. While the dialog's words are drawn in the modern fonts, as in
 Simplified Chinese, whose ideographs stand as tall as a hint line, the
 lines of a hint or a notice lie three pixels further apart
@@ -1554,7 +1564,7 @@ while the modern fonts are Off, lifted as they turn On; the Language
 drop-down's choices, each language named in itself, its field and list,
 the pointer and the keys on them, a press off the list, the command line's
 lock, and lists that scroll or open over their field;
-the Graphics section's twenty-two rows, New unit shadows last, their places at every offset
+the Graphics section's twenty-three rows, Lighter far units then New unit shadows last, their places at every offset
 and under every lock, the focus scrolling them into view, both forms of a
 locked row, Smooth motion's and New unit shadows' switches and their two hints each, Zoomed out units' faded Icons and After zoom's lock, every status of Hardware acceleration, Full's included, and
 the requests to try the graphics card afresh; User Interface's seven rows, Menu scaling, Window frame, HUD scaling, Interface size, Window size, Reset window positions and Escape opens the game menu, Window frame's two ways and HUD scaling's two hints; Accessibility's twenty-three rows, a colour-vision mode turning Shape cues on, Achromatopsia locking it, the preview's fourteen chips, the captions at both ends of each range, Choose… opening the key editor on Latchable while Edit keys… stays on All, and each change applying at once; Interface size's drop-down

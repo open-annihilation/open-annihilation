@@ -220,8 +220,13 @@ with, is [Keys](keys.md). `--keys` and `--keys-reset` together are refused with 
 | `--hardware-acceleration[=off\|basic\|full]` | Sets Hardware acceleration for this run; alone it is `full`. |
 | `--no-hardware-acceleration` | Turns Hardware acceleration off for this run. |
 | `--experimental-3d` | Accepted for older launch scripts; camera access is now controlled by Graphics → Allow Full 3D Mode, On by default. |
+| `--prototype-root-prefix` | Enables the experimental [Q30 body rendering policy](development/root-prefix-rendering.md) for eligible local ground units in an Enhanced Mode match that also has Graphics → Lighter far units on, using Full 3D. Off by default; its GPU transforms and picking follow the linked policy. |
 | `--native-density` | Opens the window at the display's own pixel density for this run. |
 | `--touch-controls` | Turns the touch controls on with no touch screen ([touch controls](touch-controls.md)). |
+| `--enhanced-mode[=on\|off]` | Sets Enhanced Mode for this launch; alone it is On and plays the highest revision. |
+| `--no-enhanced-mode` | Starts this launch with Enhanced Mode Off. |
+| `--enhanced-revision N` | Plays Enhanced Mode, revision N, for this launch. N is a revision this build plays. Implies Enhanced Mode On. Refused when Enhanced Mode is turned off on the same command, and refused in a battle room unless N is the highest revision. |
+| `--enhanced-features LIST` | Plays this launch with a feature set. LIST is a comma list of feature names, or a list whose every item starts with `+` or `-` and is applied to `--enhanced-revision`, or to the highest revision when that flag is absent. Implies Enhanced Mode On. Refused when Enhanced Mode is off, and refused with `--host`, `--join` and `--net-loopback-check`. |
 
 None of these is remembered: [settings](settings.md#for-one-run-the-command-line)
 says what each one shows in Settings. 3.1c's `-d` and `-df` choose a window
@@ -242,6 +247,29 @@ renderer needs Full hardware acceleration and a graphics card SDL can draw
 on through Metal or Vulkan. See the [preview notes](development/pluggable-renderers.md#interactive-skirmish-preview)
 for limitations and a weapon-effect test recipe.
 
+For a skirmish or campaign on Revision 1 with one of its features left out,
+run:
+
+```sh
+./run.sh --skip-intro --enhanced-revision 1 --enhanced-features -route_corner_advance --hardware-acceleration=full
+```
+
+An absolute list such as `capacity,local_flow` names the whole set. A name
+this build will not play is refused. A battle room refuses a feature list:
+`--enhanced-features` is for skirmishes, campaigns and benchmarks; a battle
+room plays a revision. The same applies to `--enhanced-revision` below the
+highest revision.
+
+This opens the normal frontend. Start a Skirmish or campaign as usual;
+the match starts in the classic 2.5D view, and the camera controls above
+switch to 3D independently. The choice lasts for this launch and is not
+saved in preferences. Saved games and recordings keep their own revision
+and features. After leaving one, the next new game uses the command-line
+selection again. With no revision named, Enhanced Mode On plays the highest
+revision. A benchmark takes the same two flags, and a `--bench` file takes
+`enhanced_revision` and `enhanced_features`. Either one applies to that
+measured match.
+
 ### Network play
 
 | Option | What it does |
@@ -253,6 +281,8 @@ for limitations and a weapon-effect test recipe.
 | `--game-password PASSWORD` | With `--host`, the game's password; with `--join`, the password sent. |
 | `--dplay-guid GUID` | The application GUID this game hosts under and looks for. [Below](#--dplay-guid). |
 | `--dplay-port PORT` | The DirectPlay port this game hosts on and looks for games at, from 1 through 65535, in place of the standard 47624. 0 is any port the system has free, for a game that hosts alone, as the battle room checks do. |
+| `--net-route-burst MOVERS` | With `--host` or `--join`, a route burst for testing network play: once the match starts, this machine's player is given `MOVERS` Arm kbots (1 to 9999), 100 a tick, in a block of the map clear of every start position and of the other players' blocks, which every machine lays out alike from each player's place in the match. They stand loose, in staggered rows, and only where each can walk its march, so that every one can reach its goal and stand still. At `--net-route-burst-tick` they all set off one row south at once, and the game prints `route burst: player P movers M tick T`, `P` counting the places from 1. A host in Enhanced Mode opens its battle room with a unit limit that holds them beside the commander, unless a launch names the limit; a match whose limit cannot hold them gives none and says why. As it leaves an Enhanced Mode match, each machine prints its `route batches:` line. It cannot be used with `--net-loopback-check`. |
+| `--net-route-burst-tick TICK` | With `--net-route-burst`, the tick of the group move: 300 unless given, and no earlier than the ticks the movers take to make plus 30, so that every machine holds them first. |
 | `--play-demo FILE` | Plays back a recording, a network game, a skirmish or a campaign mission, a `.tad` or a `.oademo` ([recordings](../README.md#demo-recorder), [replays](replays.md)). |
 | `--demo-unit-table strict\|ignore` | `ignore` plays a recording back even when its units differ from the game's, for diagnosis only; `strict`, the default, refuses it. |
 | `--replay-keyframe-check TICK` | With `--play-demo`, a headless check of keyframes: it takes a keyframe at the start and another at `TICK`, plays 3,000 ticks and notes the digest, restores the second keyframe and plays the same 3,000 ticks again, and prints `keyframe check at TICK: digest A, restored B, same` (or `differs`) with what the keyframe took; the replay then goes on to `--match-ticks`. [Keyframes](replays.md#keyframes-of-a-playback-session). |
@@ -373,6 +403,8 @@ input, or `--list-content`.
 |---|---|
 | `--capture-video PATH.mp4` | Records what the window shows to an MP4 video; it needs the `ffmpeg` program ([capturing video](capture.md)). |
 | `--showcase arm-first-mission\|skirmish-battle\|base-construction` | Plays a scripted run for a showcase video, in place of a player ([capturing video](capture.md)). |
+| `--showcase-seconds SECONDS` | Sets an explicitly staged skirmish battle's duration from 1 through 600 wall-clock seconds; the default is 60. Requires `--showcase skirmish-battle --stage FILE` in the normal game window ([camera tours](capture.md#camera-tours)). |
+| `--showcase-tour FILE` | Samples a camera tour on elapsed presentation time during an explicitly staged skirmish battle, without advancing the simulation. Requires `--showcase skirmish-battle --stage FILE` in the normal game window ([camera tours](capture.md#camera-tours)). |
 | `--generate-script RECORDING` | Plans a director script's camera shots from a recorded game ([director scripts](director.md)). |
 | `--render-script PATH.oascript\|PATH.oamovie` | Renders a director script, or a bundle of one and its recording, to video with its sound ([director scripts](director.md)). With `--hardware-acceleration=full` its frames are drawn by the graphics card's Full tier, with no window ([drawing on the graphics card](director.md#drawing-on-the-graphics-card)). |
 | `--replay-index RECORDING` | Replays a `.tad` or `.oademo` without drawing and writes its index to the file `--output` names: its length, how it ended, the markers a timeline shows, each player's totals, the battle's intensity and the result ([the replay index](replays.md#the-replay-index)). It needs `--output`. |
@@ -380,6 +412,7 @@ input, or `--list-content`.
 | `--output PATH` | Where `--generate-script` writes its script or bundle, the folder `--render-script` renders into, or the file `--replay-index` writes its index to. |
 | `--chunks A-B` | The chunks `--render-script` draws, counted from 0. |
 | `--stills F,F...` | The frames `--render-script` also writes as pictures, counted from 0. |
+| `--frame-times FILE` | Where `--render-script` writes how long each drawn frame took, part by part, and what the frames imply on one thread ([frame times](director.md#frame-times)). |
 | `--effect NAME=PERCENT` | The percent `--render-script` draws an effect at, such as `heat-distortion=0`, in place of the run's settings; once for each effect ([the effects](director.md#drawing-on-the-graphics-card)). |
 
 `--play-demo` and `--net-record` are under [Network play](#network-play).
@@ -431,6 +464,7 @@ Network play's own checks, the last rows, are in every build.
 | `--check-paused-save` | Saves a paused skirmish, loads it and checks it runs. |
 | `--check-saved-brains` | Saves a skirmish a brain plays, loads it with that brain's state, and asks to load with the built-in player when the brain is missing. |
 | `--check-simulation-hash` | Checks the simulation hash with no mod, with a mod and after a Developer Mode override. |
+| `--check-enhanced-mode` | Checks Revision 1 and named feature sets, independent graphics choices, fixed match rules and save/replay restoration. Requires an isolated `--preferences-file`. |
 | `--check-zoom-memory` | Zooms a large battlefield out and back with a small model budget. |
 | `--check-unit-language TAG` | Checks units' names and descriptions show in the language `TAG` names. |
 | `--check-language-switch` | Changes the language over the main menu and over a skirmish, from Simplified Chinese, or the installed pack's language `--check-language TAG` names, to English and German and back. |
@@ -512,6 +546,8 @@ Network play's own checks, the last rows, are in every build.
 | `--check-mutator-button` | Checks Mutators on the skirmish setup and the campaign launch at 640x480 and 1280x720: the room's own on and off button, as large as Previous Menu with the same edges (on the skirmish setup centred between Difficulty and Previous Menu; on NEWGAME and Any Mission at the head of Difficulty's column), reading "Mutators", automation "Mutators · off" and "Mutators · N on", the card the pointer shows on it, Tab, Down, a finger's reach, Y, the remembered set and the set a start hands on. |
 | `--check-mutator-room` | Hosts a battle room alone and checks Mutators above Select Map, the room's own on and off button as large as Select Map with the same edges and no widening, at 640x480 and 1280x720, reading "Mutators", automation "Mutators · off" and "Mutators · N on" with its lamp, the remembered multiplayer set, the chat lines, and the button while the room's options are locked. |
 | `--check-brain-room` | Hosts a battle room alone and checks each computer row at 640x480 and 1280x720: its Resolution cell naming the brain and its Mem cell the level over the room's greyed difficulty, the notch on its name opening the brain menu, the built-in player and its level, the Mem cell stepping the built-in player's difficulty, Use for every computer seat, the hover card, and the cell meeting no control of the room but its row's empty screen-size column. |
+| `--check-enhanced-room` | Hosts a battle room alone and checks its Enhanced Mode switch at 640x480 and 1280x720: the label "Enhanced Mode" over the switch right of BATTLE ROOM, its right edge the player list's, meeting no control of the room; its text for automation, "Enhanced Mode · Revision 1" or "Enhanced Mode · off", and its lamp; the switch starting from Settings, a press and Return turning it, Tab reaching it after the host's own row; a seated 3.1c Visitor and an Open Annihilation Visitor without a revision each turning the room Off with its line, and their leaving bringing Revision 1 back with one line; the line beside START while a record is on its way; a launch that locks the room's options and a Boneyards room; and the lines in each language 3.1c ships with. It writes `enhanced-room-<state>-<w>x<h>.png` in the working folder. |
+| `--presence-without-enhanced-mode` | Sends no Enhanced Mode revision in the battle room's presence record, as Open Annihilation 0.9.2 and older do, so a room this machine sits in plays Off. For the battle room's checks. |
 | `--check-mutator-picker` | Checks the mutator picker at four window sizes, including a cancelled download, a check after an install, USE THESE fetching one, a download already under way, and the runtime's own feed. |
 | `--check-brain-picker` | Checks the brain picker at four window sizes: the row order, a locked brain, the level, USE THIS, every computer seat, CANCEL, the keys, the controller, and the runtime's own feed. |
 | `--check-brain-seat-buttons` | Checks each computer row's brain on the skirmish setup at 640x480 and 1280x720: the row's own Player button naming it, with the notch at its right end, the label, Tab, the brain menu from the notch, Return and the right button, its levels, Options… opening the brain picker, Use for every computer seat, the hover card, the left button keeping 3.1c's own press, and the brains a start seats. |
@@ -528,6 +564,7 @@ Network play's own checks, the last rows, are in every build.
 | `--check-library-content` | Turns Core Contingency off in the Library, and chooses the demo when its installer is there. |
 | `--check-library-update-question` | At 640x480, confirms a rules-changing update fifty times and requires the Library to stay open with its tabs. |
 | `--check-library-replays` | Writes made-up replays, from the recorded game `library-replays-source.oademo` in the working folder, into the player's folder and walks the Library's Replays section: second in the section list with no replay and with some, Watch and the way back to the same row, Keep read back from `kept.json`, the filters, the kind menu, the search and the sort, Turn on recording, and Export of one replay as a `.oademo` and of three as `.tad` files into `Exported replays`. Then the old-replays question, Keep them all, a second consideration that asks nothing, and Let them go, which moves the replays that are due and leaves a kept replay, one whose bytes changed after Keep, an imported one, a downloaded one, one marked exported and both copies of one kept recording. Exporting a replay older than the span marks it, and the next consideration leaves that replay while one of the same age goes. A cut `exported.json` is set aside, and while that file is there an export writes nothing and old replays stay. Deleting a replay while `exported.json` is damaged writes no new file, and the next start leaves the exported replays. Delete, confirmed beside the button, moves marked replays to the trash; deleting one copy leaves the other kept; a delete the trash refuses leaves the file and says so; a damaged `kept.json` is set aside and its whole marks are kept, a kept file whose bytes changed still reads Kept, and pressing Keep on another replay and considering again leaves the earlier kept replays. With `--snapshot`, the section and the Export dialog at 640x480, 960x540, 1280x720 and 1920x1080. Removes what it wrote as it ends. |
+| `--check-library-replay PATH` | Walks one replay already in the player's `Recordings` folder (`PATH` below it, `/` between folders) through the Library, whatever its length: listed with what its file says, given its timeline by the Library's own background read, watched to the middle and left, watched from there by the replay's own jump to its end with no error, and exported into `Exported replays` as a `.oademo` holding the same recording and as a `.tad`, each the size the Export dialog measured. Prints `library replay:` lines and its own peak memory after the replay has played. A replay the background read cannot read is pressed Watch on all the same: the walk prints what its card says, then fails. Removes `Exported replays` as it ends. `tools/check_native_library_replays.py` places the replay and runs it. |
 | `--check-replay-import` | Copies a made-up `.oademo` and a made-up `.tad` into `Recordings/Imported`, selects each in the Library, copies nothing when either is opened again, leaves sector 6 out of the `.tad`, and refuses a damaged file and a version this game does not play, each with its sentence. Clears `Recordings` as it starts and again as it ends. |
 | `--check-replays-content` | Reads `replays-content.facts` in the working folder. `prepare` writes the packages. `play` adds the loopback registry the facts name, shows a replay that needs that registry's older map pack and its mutator, fetches both with one press and plays, and shows a release the catalogue does not list. `offline` reads the same replay with the registry stopped. `beside` starts with Ridge 2.9 installed, fetches 2.8 into `Replay releases` beside it, plays, and puts 2.9 back, including after a stop. With the registry then stopped, Watch plays the kept 2.8 and puts 2.9 back again. That copy is then moved to `Mods/ridge-2.8`, as Install alongside leaves it, and Watch plays that folder. `update` starts with Ridge 2.8 in `Mods/ridge` and No Mod chosen, updates it to 2.9 with **Update all**, and in the same run the replay offers **Get Ridge 2.8 and watch**. `packs` plays a replay of a hand-copied map pack with no fetch, then fetches an older release of that pack into `Replay releases`, plays it, and leaves the pack in `Maps`. With `--snapshot`, the card at 1280x720. |
 | `--check-replays-core-prime` | Reads `core-prime.facts` in the working folder. `play` lists the loopback feed `--core-prime-api` names, asks for the next page, filters by planet, downloads a replay, reads a release that changed, refuses a file whose digest differs, and watches the replay it saved. `offline` reads the list with that server stopped. With `--snapshot`, the section at 1280x720. |
@@ -548,6 +585,8 @@ Network play's own checks, the last rows, are in every build.
 | `--net-loopback-watcher` | The loopback check's joiner watches. |
 | `--net-loopback-computer` | The loopback check's host seats a computer player. |
 | `--net-loopback-shooter TYPE` | The loopback check's host makes one finished `TYPE` beside its commander, and that unit fires at the ground beside the commander's aim point. |
+| `--net-loopback-route-burst MOVERS` | The loopback check's host is given `MOVERS` units and, at tick 300, moves them all at once; with `--enhanced-mode` the check reports the route batches that carry the burst and requires both worlds to agree. |
+| `--net-loopback-loss PERCENT` | With `--net-loopback-route-burst`, once the movers stand on both machines each machine loses `PERCENT` of the frames it sends, as `-e` does. |
 | `--net-loopback-each-ai` | The loopback check's host and joiner each seat a computer player. |
 | `--net-loopback-fixed-starts` | The loopback check's host fixes the start positions. |
 | `--check-host-not-found` | Checks a joiner whose host is never found. |
@@ -620,11 +659,11 @@ pitch, and the pointer rests over the battlefield's middle. The bench
 takes no input from the keyboard, the pointer, a finger, a pad or a pen,
 so that a key pressed by mistake changes nothing it measures; closing the
 window still ends it. The match plays
-on to the warm-up tick, and then the bench measures: for `measure_ticks`
-match ticks, however long they take, so that every build measures the same
-part of the battle, or for `measure_seconds`. The match plays on while the
-window is away, whatever Settings › Controls › When the window loses focus
-says. A bench is seeded as a showcase is, so every run plays the same
+on to the warm-up tick, and then the bench measures up to `measure_ticks`
+match ticks, bounded by `measure_seconds`, or for `measure_seconds` alone.
+Outside gameplay mode, the match plays on while the window is away, whatever
+Settings › Controls › When the window loses focus says. A bench is seeded
+as a showcase is, so every run plays the same
 battle; `--seed` changes it. The
 bench cannot be used with the checks, `--headless-check`, `--benchmark`,
 `--showcase` or `--capture-video`.
@@ -640,10 +679,21 @@ a comment. Every key may be left out:
 | `label NAME` | The run's name in its lines. | the file's name without its extension |
 | `stage FILE` | A stage played into the match once it starts; a path that is not absolute is taken from the view file's folder. | none |
 | `players N` | The skirmish's players, from 2 to 10. | 2 |
+| `enhanced_revision N` | Enhanced Mode revision for this benchmark session. Requires Enhanced Mode On. N is a revision this build plays. | the launch's revision |
+| `enhanced_features LIST` | Feature names, or `+name` and `-name` against the revision. Requires Enhanced Mode On. | the revision's features |
 | `menu_seconds S` | Seconds on the main menu first. | 1 |
 | `warmup_ticks N` | The match tick the measured span starts at. | 600 |
+| `warmup_frames N` | Additional rendered warm-up frames after staging and the tick warm-up. | 0 |
 | `measure_seconds S` | The longest the span lasts. | 25 |
 | `measure_ticks N` | The span's match ticks, within `measure_seconds`; 0 measures for `measure_seconds`. | 0 |
+| `measure_frames N` | Require this many measured frames within the time and tick limits; stop with an error if a limit ends the run first. | 0, unchecked |
+| `expected_live_units N` | Require this live population after the tick warm-up and throughout the frame warm-up and measurement. | 0, unchecked |
+| `expected_initial_units N` | Require this live population immediately after staging; later births and deaths are allowed. | 0, unchecked |
+| `expected_initial_per_side N` | Require this initial population in each of player slots 0 and 1. | 0, unchecked |
+| `expected_output_width W`, `expected_output_height H` | In gameplay mode, require the renderer output and window's physical pixels to have this size; give both keys together. | 0, unchecked |
+| `display_number N` | Centre the window on SDL's Nth real display, numbered from 1; with output dimensions, also request that window size. | 0, keep its place |
+| `require_gameplay 1` | Require active, unpaused, normally clocked Full presentation with a fixed camera. | 0, off |
+| `require_paused 1` | Require a paused, unchanged world and fixed camera. Needs `warmup_ticks`, `measure_ticks` and `turn_rate` set to 0. | 0, off |
 | `shot_at S`, `shot_ticks N` | When in the span the SHOT line is printed, in seconds, or in ticks when `shot_ticks` is above 0. | 12 seconds |
 | `centre_x X`, `centre_z Z` | The map pixel the view is centred on. | 2048, 2048 |
 | `yaw D`, `pitch D` | The camera's turn and tilt from the classic view, in degrees; both 0 keep the classic view. | 0, 0 |
@@ -651,13 +701,60 @@ a comment. Every key may be left out:
 | `turn_rate D` | Degrees of yaw a second through the span. | 0 |
 | `hold_after S` | Seconds the match plays on after the span, before the game closes. | 0 |
 | `stage_timers 0` | Measures the frames with the stage timers off. | 1, on |
-| `frame_log 1` | Prints a `FRAME` line for each frame of the span once it ends. | 0, off |
+| `frame_log 1` | Prints `FRAME` and `SIM_FRAME` lines for each frame of the span once it ends. | 0, off |
 
 A key the bench does not know, a value that does not read and a key given
 twice stop the bench with the file and line, and so do a skirmish that
 does not start, a match that ends in the warm-up and a closed window: the
 bench prints `bench: FAILED` and what went wrong, and the game ends with
 status 1.
+
+To compare feature sets, put `enhanced_revision 1` in the view file, and
+optionally `enhanced_features` with a comma list of names or with `+` and
+`-` items, while Enhanced Mode is On. The selection applies to this
+benchmark session and is released when it finishes or fails; preferences
+keep their normal setting. Leaving both keys out keeps the launch's choice,
+including Enhanced Mode Off when that is selected. The benchmark checks the
+started match's revision and features before measuring it and reports them
+in `INITIAL`. Renderer and graphics choices remain independent; selecting
+rules leaves the gameplay mode's real-window, clock, focus and presentation
+requirements in force.
+
+For a fixed rendering workload, pause in the stage, set `warmup_ticks 0`,
+and use `warmup_frames` to prepare the actual rendering caches. Set
+`expected_live_units`, `measure_frames` and `require_paused 1` to reject
+partial staging, resumed simulation or a changed camera. The bench checks
+the roster before and after the run, checks live counters and the held tick
+each frame, and compares the saved-state digest outside the measured span.
+A successful paused span prints a `STATIC` line with its world digest and
+verified frame count. Its `RENDER` line identifies the actual presentation
+path and drawn population. Software frames include the final world image's
+byte count and SHA-256 outside the timed span; accelerated frames require
+a separate image readback check. These are rendering measurements, not a running battle's
+simulation or frame-rate guarantee.
+Paused benchmark scenes also hold presentation animation time and hide the
+live frame-statistics panel, whose changing numbers would contaminate the
+software image comparison. The benchmark's timing clock remains real time.
+
+For running combat, use `require_gameplay 1`, a nonzero `measure_ticks` and
+an explicit `--seed`. Use the initial population keys so deaths can change
+the live counts; `expected_live_units`, `require_paused` and a nonzero
+`turn_rate` are refused. This mode requires a real foreground window and
+the requested Full path throughout, with no fixed clock, scripted frame
+clock or capture. Turned frames must remain on the graphics card without
+readback. A lost focus, fallback renderer, changed camera or mismatch with
+the requested output size ends the run with an error.
+
+The `GAMEPLAY` rate counts successful presentations separately from loop
+iterations. It also reports achieved simulation ticks per wall second and
+the minimum and final actual game-speed settings alongside the requested
+setting. If the time or frame limit ends before the tick target,
+`complete 0` identifies a partial run. `ACTIVITY_BASELINE` records the
+post-warm-up counters; `COMBAT_DELTA` reports only measured activity.
+Per-second `ACTIVITY` counters remain cumulative since staging completed.
+Its `moving_xz` counts still-live original units whose X/Z position changed
+since the previous sample; `sample_ticks` and `sample_seconds` give that
+sample's actual interval.
 
 The bench prints its lines on standard output, which the game writes into
 its log (or into the folder `--log-dir` names), each beginning `bench:`:
@@ -667,16 +764,24 @@ its log (or into the folder `--log-dir` names), each beginning `bench:`:
 | `WARMUP label=NAME to tick N` | The warm-up has begun. |
 | `MEASURING label=NAME tick=N seconds=S` | The span begins at match tick N. |
 | `SEC N frames F frame MS sim MS draw MS units A+B vertices V tick T` | Each second of the span: its frames, their mean frame, simulation and drawing times, the live units of the local player and of the others, the turned view's vertices in the last frame and the match tick. |
-| `SHOT label=NAME` | The moment for a screenshot of the window, which `tools/bench/run.sh` takes. |
+| `INITIAL ... enhanced_mode B revision R features F requested_revision R2 requested_features F2` | Every run's actual Enhanced Mode state, revision and feature names, plus the view file's request. A feature list is names separated by commas, or `-` when none was asked or none is on. A requested revision of 0 and requested features of `-` mean the view file named neither. Gameplay also reports `units`, `owner0`, `owner1`, `seed`, `controller0`, `controller1` and `setup_clock_reanchored 1`: its staged population, seed and controller statuses, with synchronous setup excluded from the game clock. |
+| `REAL_WINDOW output WxH pixels WxH display D refresh R density S vsync V max_fps N warmup_complete B` | Gameplay's actual renderer output, physical window pixels, display, refresh rate, density, pacing choices and warm-up status. |
+| `ACTIVITY_BASELINE tick T shots A+B damage A+B deaths A+B births A+B` | Gameplay counters after warm-up, before measurement. Counts refer to player slots 0 and 1; damage is positive weapon damage received. |
+| `ACTIVITY tick T moved A+B ... moving_xz A+B sample_ticks N sample_seconds S` | Original units observed changing position since staging, cumulative combat counters, current projectiles, and still-live original units displaced in X/Z over the stated sample interval. |
+| `COMBAT_DELTA tick T shots A+B damage A+B deaths A+B births A+B` | Gameplay activity during the measured span, excluding warm-up; damage is received, not inflicted. |
+| `GAMEPLAY presented N loops N fps R ticks N target_ticks N achieved_tps R complete B ...` | Successful presentation rate and achieved tick rate, completion, minimum/final/requested game-speed settings, frame-sampled peak projectiles, final live counts, and presentation intervals exceeding 16.67, 33.33, 50 and 100 ms. These four stall counts overlap. |
+| `SHOT label=NAME` | Outside gameplay mode, the moment for a screenshot of the window, which `tools/bench/run.sh` takes. |
 | `RESULT label=NAME seconds S frames F fps R low1_fps L ticks T (R/s) game speed A of B` | The span: its length, its frames, its frame rate, the frame rate of its slowest 1% of frames, its match ticks and their rate, and the game speed it ended at. |
 | `AWAY label=NAME frames N of F: ...` | Printed only when the window was away (without the focus, minimised or in the background) for N of the span's frames: another window may have covered it, or the system slowed it, so the run may not measure what a player sees. |
 | `MEASURE NAME min M avg A p50 P p95 P p99 P low1 L max X` | The spread of a time over the span's frames, in milliseconds: the least, the mean, the median, the 95th and 99th percentiles, the mean of the slowest 1% of frames (at least one) and the most. `frame` is from the end of one frame to the end of the next, `work` the loop's pass without its wait, `sim(per frame)` the match ticks the frame ran, `draw` composing the frame and `present` uploading and presenting it. `MEASURE tick(per tick) avg MS` is the mean time of a match tick. |
+| `MEASURE presented interval ...` | Gameplay's intervals between successful presentation timestamps. Classic Full also reports `classic Full stage+upload` and `classic Full first execute`; these are wall spans, not isolated GPU execution time. |
 | `STAGE NAME MS` | Each stage timer's mean milliseconds a frame, in a fixed order, the parts of a stage indented under it: the match frame (`frame(render_match_surface)`), the turned view (`live_total`) and its scene (`scene_build`: the terrain's survey and plan, the terrain, the effect cards on the ground, the units' shadows, the foundations, the models, the projectiles, the effect cards, the particles, and the water and the rest; the passes after the terrain run at once on the drawing threads, so each of their lines is the time the pass took on the threads it ran on, and together they come to more than `scene_build`), the graphics card's frame (`gpu_total`: the vertices' check, the upload, the submission and the waits, the download), the picture's copy, the pick's triangles, the effects with the depth they test against (the processor's part: where the graphics card adds the lights, which its frame then includes, the lights' projection alone, and no depth), the overlays, the parts of the match frame one after another (`ds_setup`, `ds_hud`, `ds_plan`, `ds_post`, `ds_live`, `ds_after`), the pointer's pick, and the overlay of a turned frame the graphics card keeps, sent for the card to add (`overlay_on_card`; the card's frame is then submitted and not waited for, so `submit+wait` holds no wait and nothing is downloaded or copied). Left out with `stage_timers 0`. The names stay the same from one release to the next, so that runs of different builds compare. |
 | `COUNTS units N (player0 A, others B) drawn N vertices N terrain N ...` | The live units at the end and the last frame's scene: the units drawn, the turned view's vertices, the ground's, its models, cards, particles and shadows, the terrain cells it surveyed, the projectiles, the match tick, the card's supersampling and its samples a pixel before it (4 multisampled, else 1), the battlefield's size, the atlas rows sent a frame, the frames that sent the whole atlas, and the models the graphics card drew from the models it keeps (`card_models`; the frame's other models are among its vertices). |
 | `GROUND revisions N in F frames` | The frames whose kept ground changed. |
 | `ATLAS terrain_packs N a frame, atlas_resets N in F frames` | The terrain tiles packed into the atlas a frame and the frames whose atlas was emptied to fit, then `ATLAS packed by STAGE N materials T texels a frame` for each stage that packed materials afresh. |
 | `SLOW frames N of F, the slowest 1%: frame avg MS ground_revisions G terrain_packs T a frame atlas_resets R atlas_rows A a frame full_atlas_uploads U` | What the slowest 1% of the span's frames were made of, those the 1% low frame rate is taken from: their mean frame time, the frames among them whose kept ground changed, the terrain tiles they packed a frame, the frames among them whose atlas was emptied, the atlas rows they sent a frame and the frames among them that sent the whole atlas; then `SLOW STAGE NAME MS`, each stage timer's mean milliseconds over those frames in the order of the `STAGE` lines, and `SLOW ATLAS packed by STAGE N materials T texels a frame`. Left out with `stage_timers 0`. |
 | `FRAME N frame MS work MS draw MS ground G terrain_packs T atlas_resets R atlas_rows A materials M stages MS...` | With `frame_log 1`, each frame of the span from 0: its frame, work and drawing times, whether its kept ground changed, the terrain tiles it packed, whether its atlas was emptied, the atlas rows it sent, the materials it packed, and each stage timer's milliseconds in the order of the `STAGE` lines. |
+| `SIM_FRAME N sim_ms MS tick_before B tick_after A ticks T steps S max_step_ms MS max_step_tick K` | With `frame_log 1`, the same frame's simulation wall sum, native ticks before and after it, their unsigned wrapped difference, completed clock-advancing step calls, and the first slowest step's wall time and ending tick. A normally clocked frame can run zero to five ticks. A hook may advance several ticks in one step call, so `steps` and `ticks` are distinct. With no measured step, the maximum and its tick are zero. These are wall measurements, including waits or preemption, not CPU times; a frame's sum is not an individual tick's cost. |
 | `DONE label=NAME` | The bench has finished; the game closes. |
 | `FAILED WHAT` | The bench stopped before it finished, and why; the game ends with status 1. |
 
@@ -1740,3 +1845,175 @@ With `--status-stdout` the status lines own standard output; the refusal
 goes to the log, and `--log-dir` names where that is. A launch refused
 once the status lines have begun ends them with `exit`, its reason
 `refused` and its code 2 ([what a game reports](multiplayer/status.md)).
+
+## Battle performance reports
+
+`--battle-benchmark REPORT.json` runs a simulation-only skirmish and writes
+a versioned JSON report. It sets headless operation and a fixed seed unless
+`--seed N` supplies another. It never draws measured frames, so the result
+is simulation throughput, not an FPS claim. Renderer selection remains an
+independent graphics setting.
+
+| Option | Meaning | Default |
+|---|---|---|
+| `--benchmark-units N` | Initial units per side, including one commander | 128 |
+| `--benchmark-scenario idle\|march\|group-march\|combat\|stage` | Hold fire, independent cross-map moves, shared destination patches, explicit attacks, or a staged battle ([below](#staged-battles)) | combat |
+| `--benchmark-map NAME` | An installed map with two start positions | Coast To Coast |
+| `--stage FILE` | The staged battle's stage; only with the `stage` scenario | |
+| `--benchmark-crossing NAME=X0,Z0,X1,Z1` | A measure line of the staged battle, at most eight | |
+| `--benchmark-warmup N` | Unmeasured simulation ticks | 30 |
+| `--enhanced-revision N` | Plays this benchmark at revision N. Requires Enhanced Mode On. | the highest revision |
+| `--enhanced-features LIST` | Plays this benchmark with a feature list, absolute or `+` and `-` against the revision. Requires Enhanced Mode On. | the revision's features |
+| `--match-ticks N` | Successful measured ticks required | 300 |
+| `--seed N` | Match random seed | the engine's fixed seed |
+| `--enhanced-mode[=on\|off]` | Enhanced rules for this run; a bare flag means on | stored choice |
+| `--no-enhanced-mode` | Enhanced rules off for this run | |
+
+For example, from the source tree:
+
+```sh
+./run.sh --game-dir "/path/to/Total Annihilation" \
+  --battle-benchmark /tmp/oa-battle.json --benchmark-units 500 \
+  --benchmark-scenario march --benchmark-warmup 60 --match-ticks 600 \
+  --seed 7 --enhanced-mode
+```
+
+The harness uses two scripted armies without computer-player decisions.
+Their added units are ARMPW and CORAK, so a mod without those types is
+refused. Placement visits a fixed grid inside the playable map, skipping
+blocked terrain and occupied footprints. A map without enough clear space
+is refused instead of placing units outside it. The current maximum is
+6,553 units per side with Enhanced Mode Off, or 10,000 per side with it On.
+
+The report records the engine version, map, scenario, seed, requested and
+actual populations, match unit limit, Enhanced Mode revision and feature
+names, simulation hash, final world digest, successful warmup and measured
+tick counts, and
+minimum, mean, p50, p95, p99 and maximum tick time in nanoseconds. Percentiles
+use the nearest-rank method. Warmup and setup costs are excluded.
+
+`tick_ns` continues to measure elapsed wall time. `tick_thread_cpu_ns`
+measures CPU consumed by the benchmark's calling thread over the same
+successful measured steps, using `GetThreadTimes` on Windows or
+`CLOCK_THREAD_CPUTIME_ID` where supported. Wall time includes delays when
+the thread is not running; thread CPU excludes those delays and work on
+other threads. Both intervals include clock-reading overhead, and coarse
+clock resolution can produce zero CPU samples.
+
+Every timing dictionary also records cumulative nanoseconds in `total`
+and a count in `over_budget` of samples strictly greater than
+`tick_budget_ns` (33,333,333 nanoseconds). A cumulative sum that exceeds an
+unsigned 64-bit value is held at that maximum and marked
+`total_saturated: true`. Existing maxima and percentiles retain their
+meaning, including in the per-phase dictionaries.
+
+`thread_cpu_available`, `thread_cpu_clock` and `thread_cpu_status` state
+whether CPU timing was collected. Unsupported clocks or failed reads give
+`tick_thread_cpu_ns: null`, with status `unsupported` or `read_failed`;
+neither wall time nor process CPU is substituted. A failed CPU read discards
+partial CPU statistics while preserving wall timing. These additive fields
+keep report schema version 1. They distinguish simulation-thread CPU costs
+from elapsed time; a gap can include preemption, waiting or I/O. They make
+no claim about unit flow or drawn FPS.
+
+A run that starts atomically replaces its report with an incomplete result.
+Only a fully completed measurement marks `completed` true. A failed setup
+or tick records the error and returns failure; an unsupported command line
+is refused before a run starts. Timing numbers from incomplete reports are
+not successful benchmark results.
+
+The legacy `--benchmark FRAMES` measures drawn scenes separately and stops
+with failure when a simulation tick fails.
+
+Activity telemetry is sampled after every successful warmup and measured
+tick, outside the timed simulation step. `moved_unit_ticks` counts live units
+whose position changed since the preceding sample; `damaged_unit_ticks`
+counts units whose health fell or which died; `projectile_high_water` is the
+largest live projectile count observed at those samples. Projectiles born
+and retired within one tick can fall between samples.
+
+`group-march` assigns distinct, terrain-valid terminal footprints in patches
+of 512 by 512 map pixels in the opposing half-map. The commander uses its
+own movement class and footprint. Arrival sites are checked before the
+additional armies are placed, so a moving opponent is not mistaken for a
+static obstacle. This is an opposing-flow workload; the installed map is
+not claimed to have a choke point.
+
+For an A/B comparison, repeat the same command with each feature set:
+
+```sh
+./run.sh --game-dir "/path/to/Total Annihilation" --enhanced-mode \
+  --battle-benchmark /tmp/oa-group.json --enhanced-revision 1 \
+  --enhanced-features -route_corner_advance \
+  --benchmark-scenario group-march --benchmark-map "Core Prime Industrial Area" \
+  --benchmark-units 1000 --benchmark-warmup 30 --match-ticks 600 --seed 7
+```
+
+`goal_progress` contains one entry per army when `goal_metrics_available`
+is true. It records unique units that moved or improved their best
+Manhattan goal distance by at least one map cell, units currently within
+the arrival tolerance, live units, stationary goal-unit ticks and the
+longest stationary run. Initial and final goal distances are summed in
+whole pixels. Near, middle and far thirds of initial trip distance expose
+progress and arrivals across the army. Stationary samples do not identify
+the cause as a collision, and detours need not improve distance every tick.
+
+Shared-route requests, hits, built fields and cells, waits and invalidations
+are cumulative over setup, warmup and measured ticks; `routing_metrics_scope`
+states that scope. Local-flow counters separately record bounded probes,
+moving blockers, accepted steering adjustments, yielding, final occupancy
+vetoes and deferred replans. `simulation_phase_ns` summarizes the contribution
+of each instrumented phase over measured ticks only. Phase percentiles do
+not add up to the total tick percentile.
+
+`activity_observed` is true for idle runs, requires movement for march runs
+(including group-march), and requires an observed projectile or damage for
+combat runs. A completed
+report means that all requested simulation samples ran; a short sample or
+an unreachable route can still have `activity_observed` false. Check this
+field and the populations before treating a run as a movement or combat
+performance result. Combat allows attrition, so its ending population can
+be lower than its starting population.
+
+The workload pins session visibility, commander rules, fixed start locations
+and starting resources instead of inheriting remembered skirmish choices.
+The player's setup choices are restored when the run ends.
+
+### Staged battles
+
+`--benchmark-scenario stage --stage FILE` measures a battle the preferences
+and a stage file set up, with computer players. It starts the skirmish the
+preferences choose (its map, players, sides, computer players and unit
+limit), as a headless `--stage` run does, plays the stage file's lines
+([the stage's lines](../src/app/README.md)) and then measures every tick as
+the other scenarios do. `--benchmark-units` and `--benchmark-map` are
+refused: the stage places the armies and the preferences choose the map.
+The report's `map` is the map played and `requested_units_per_side` is 0.
+
+```sh
+./run.sh --game-dir "/path/to/Total Annihilation" --skip-intro --mute \
+  --preferences-file battle.conf --enhanced-mode --enhanced-revision 1 \
+  --battle-benchmark /tmp/oa-staged.json --benchmark-scenario stage \
+  --stage battle.stage --benchmark-crossing middle=5120,0,5120,10367 \
+  --benchmark-warmup 0 --match-ticks 9000 --seed 7
+```
+
+The report's `staged_battle` object (null for the other scenarios) follows,
+outside the timed step, every unit live when the stage has run:
+
+| Field | Meaning |
+|---|---|
+| `stage`, `window_ticks`, `lines` | The stage file, the final measured ticks the stationary counts cover (300), and each measure line with its two ends in map pixels. |
+| `players[].tracked_units`, `live_tracked_units` | The player's units when the stage ended, and how many of them are still alive. |
+| `births`, `deaths` | The player's units that appeared or died during the run, units born in it included. |
+| `goal_units`, `mean_progress_pixels`, `advanced_units` | Units whose first order when the stage ended was a move or a patrol; the mean of each one's straight-line distance to that point at the start less the distance at the end (a dead unit counts where it was last alive); and how many gained 16 pixels or more. |
+| `window_live_unit_ticks`, `window_stationary_unit_ticks`, `stationary_throughout` | Over the final 300 measured ticks, the tracked units' live ticks, the ticks among them in which a unit's exact position did not change, and the units alive through all of them that never moved. |
+| `crossers` | One count a measure line: tracked units whose step crossed the line and ended on the side opposite where the unit started. Each unit counts once a line. |
+| `strike_targets` | Every 30 measured ticks, the player's units whose first order is an attack on a unit: `samples` with at least one, `attackers` and `distinct_targets` summed over them, and `largest_share`, the share of attackers on the commonest target, summed. |
+| `computer` | A computer player controls the player. |
+| `ownership_audit` | Before the first measured tick, every 150 ticks and after the last: each live, finished, unattached mobile unit's footprint cells must name it on its layer. `ownership_errors` counts cells that name another unit, `units_with_errors` the units with one, `overlap_cells` cells inside two ground units' footprints, `outside_units` footprints past a map edge (not checked), and `first_error_tick` the first audit that found one. |
+
+A measure line changes nothing in the battle. The tracking, samples and
+audits run outside the timed step and change no game state: a staged
+battle's `--trace-digest` stream is the one a headless `--stage` run of the
+same preferences, stage, seed and rules writes.

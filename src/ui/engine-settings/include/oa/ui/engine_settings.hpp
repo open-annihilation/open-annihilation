@@ -28,6 +28,8 @@ namespace oa::ui::engine_settings {
 /// The preferences keys of the settings. 3.1c's own SwitchAlt keeps its key
 /// in the game's section, which the frontend's preferences read and write.
 namespace key {
+/// 1 or 0 (EngineSettings::enhanced_mode). Absent means off.
+inline constexpr std::string_view enhanced_mode = "open-annihilation.enhanced-mode";
 /// Path nodes a game tick, decimal (EngineSettings::path_search_nodes).
 inline constexpr std::string_view path_search_nodes = "open-annihilation.path-search-nodes";
 /// 1 or 0 (EngineSettings::wheel_zoom).
@@ -69,6 +71,8 @@ inline constexpr std::string_view invert_3d_camera_rotation =
 inline constexpr std::string_view invert_mouse_zoom = "open-annihilation.invert-mouse-zoom";
 /// 1 or 0 (EngineSettings::escape_opens_menu).
 inline constexpr std::string_view escape_opens_menu = "open-annihilation.escape-opens-menu";
+/// 1 or 0 (EngineSettings::play_any_game). Absent means on.
+inline constexpr std::string_view play_any_game = "open-annihilation.play-any-game";
 /// "double-press", "never" or "every-press" (EngineSettings::group_keys_centre).
 /// Absent means double-press.
 inline constexpr std::string_view group_keys_centre = "open-annihilation.group-keys-centre";
@@ -175,12 +179,14 @@ inline constexpr std::string_view native_density = "open-annihilation.native-den
 inline constexpr std::string_view explosion_flash = "open-annihilation.explosion-flash";
 /// "classic" or "smooth" (EngineSettings::fog_of_war).
 inline constexpr std::string_view fog_of_war = "open-annihilation.fog-of-war";
+/// 1 or 0 (EngineSettings::lighter_far_units). Absent stays off.
+inline constexpr std::string_view lighter_far_units = "open-annihilation.lighter-far-units";
 /// 1 or 0 (EngineSettings::new_unit_shadows).
 inline constexpr std::string_view new_unit_shadows = "open-annihilation.new-unit-shadows";
 /// "rendered" or "dots" (EngineSettings::zoomed_out_units).
 inline constexpr std::string_view zoomed_out_units = "open-annihilation.zoomed-out-units";
-/// The share of normal size past which Zoomed out units applies: "1/2",
-/// "1/3", "1/4", "1/6", "1/8", "1/12" or "1/16"
+/// Where Zoomed out units applies: "unit-size", or a share of normal size:
+/// "2", "1", "1/2", "1/3", "1/4", "1/6", "1/8", "1/12" or "1/16"
 /// (EngineSettings::zoomed_out_after).
 inline constexpr std::string_view zoomed_out_after = "open-annihilation.zoomed-out-after";
 /// "hidden-in-play" or "always-shown" (EngineSettings::window_frame).
@@ -1079,19 +1085,25 @@ inline constexpr std::array<Look, 2> look_choices{
 };
 
 /// After zoom: the zoom farther out than which Zoomed out units applies,
-/// as a share of normal size.
+/// from projected unit size or as a share of normal size.
 enum class ZoomedOutAfter : uint8_t {
-    one_half,      ///< farther out than 1/2
-    one_third,     ///< than 1/3
-    one_quarter,   ///< than 1/4
-    one_sixth,     ///< than 1/6
-    one_eighth,    ///< than 1/8
-    one_twelfth,   ///< than 1/12
-    one_sixteenth, ///< than 1/16
+    one_half,          ///< farther out than 1/2
+    one_third,         ///< than 1/3
+    one_quarter,       ///< than 1/4
+    one_sixth,         ///< than 1/6
+    one_eighth,        ///< than 1/8
+    one_twelfth,       ///< than 1/12
+    one_sixteenth,     ///< than 1/16
+    normal_size,       ///< than normal size
+    twice_normal_size, ///< than twice normal size
+    unit_size,         ///< when the average model is less than 20% larger than a dot
 };
 
 /// The After zoom choices, in the order the dialog offers them.
-inline constexpr std::array<ZoomedOutAfter, 7> zoomed_out_afters{
+inline constexpr std::array<ZoomedOutAfter, 10> zoomed_out_afters{
+    ZoomedOutAfter::unit_size,
+    ZoomedOutAfter::twice_normal_size,
+    ZoomedOutAfter::normal_size,
     ZoomedOutAfter::one_half,
     ZoomedOutAfter::one_third,
     ZoomedOutAfter::one_quarter,
@@ -1101,12 +1113,19 @@ inline constexpr std::array<ZoomedOutAfter, 7> zoomed_out_afters{
     ZoomedOutAfter::one_sixteenth,
 };
 
-/// Returns the zoom an After zoom choice stands for.
+/// Returns the zoom a fixed After zoom choice stands for.
+///
+/// Unit size is evaluated by the view; where no model sizes are available,
+/// its fallback is one sixth of normal size.
 ///
 /// @param after the choice
 /// @return screen pixels per map pixel: Zoomed out units applies below it
 [[nodiscard]] constexpr float zoomed_out_zoom(ZoomedOutAfter after) noexcept {
     switch (after) {
+    case ZoomedOutAfter::normal_size:
+        return 1.0F;
+    case ZoomedOutAfter::twice_normal_size:
+        return 2.0F;
     case ZoomedOutAfter::one_half:
         return 1.0F / 2.0F;
     case ZoomedOutAfter::one_third:
@@ -1114,6 +1133,7 @@ inline constexpr std::array<ZoomedOutAfter, 7> zoomed_out_afters{
     case ZoomedOutAfter::one_quarter:
         return 1.0F / 4.0F;
     case ZoomedOutAfter::one_sixth:
+    case ZoomedOutAfter::unit_size:
         return 1.0F / 6.0F;
     case ZoomedOutAfter::one_eighth:
         return 1.0F / 8.0F;
@@ -1426,6 +1446,8 @@ enum class SpeakChat : uint8_t {
 
 /// The settings, as the dialog shows them and the game puts them in effect.
 struct EngineSettings {
+    /// Uses the enhanced rules preset from the next game.
+    bool enhanced_mode{false};
     /// Path nodes the path search may visit in a game tick, all players
     /// together: base_path_search_nodes times the Pathfinding cycles.
     int32_t path_search_nodes{base_path_search_nodes};
@@ -1458,6 +1480,9 @@ struct EngineSettings {
     bool invert_mouse_zoom{};
     bool escape_opens_menu{}; ///< Escape with nothing to cancel opens the game menu
     bool switch_alt{};        ///< 3.1c's SwitchAlt: a number key alone selects its group
+    /// Single Player shows Play Any Game from the start, not only once the
+    /// DRDEATH code has unlocked every mission.
+    bool play_any_game{true};
     /// When a group's key moves the view to the group as well as selecting
     /// it. Applies at once.
     GroupKeysCentre group_keys_centre{GroupKeysCentre::double_press};
@@ -1575,6 +1600,10 @@ struct EngineSettings {
     /// How the fog's edges are drawn while the graphics card draws the
     /// battlefield; the processor's drawing is always Classic.
     FogOfWar fog_of_war{FogOfWar::smooth};
+    /// In an Enhanced Mode game, far units are drawn with simpler animated
+    /// bodies on the graphics card. Off keeps the full picture. Enhanced
+    /// Mode Off draws nothing from it.
+    bool lighter_far_units{false};
     /// Units' and wrecks' shadows as Open Annihilation draws them where the
     /// graphics card draws the battlefield (Full): laid on the ground under
     /// everything, overlaps darkening once, an aircraft's with a soft edge.
@@ -1584,9 +1613,9 @@ struct EngineSettings {
     /// How units are drawn farther out than zoomed_out_after: as at any
     /// zoom, or as dots. Never icons, which the dialog shows but does not
     /// offer yet.
-    ZoomedOutUnits zoomed_out_units{ZoomedOutUnits::rendered};
-    /// The zoom farther out than which zoomed_out_units applies.
-    ZoomedOutAfter zoomed_out_after{ZoomedOutAfter::one_sixth};
+    ZoomedOutUnits zoomed_out_units{ZoomedOutUnits::dots};
+    /// The model size or zoom farther out than which zoomed_out_units applies.
+    ZoomedOutAfter zoomed_out_after{ZoomedOutAfter::unit_size};
     /// When the game's window shows its title bar and borders.
     WindowFrame window_frame{WindowFrame::hidden_in_play};
     /// The size class Open Annihilation's own windows are laid out at. It
@@ -1795,10 +1824,18 @@ struct Inputs {
 /// Returns the highest unit limit the setting offers and keeps.
 ///
 /// @param units the unit limits the game allows
-/// @return highest_unit_limit, or the limits' maximum when that is higher
-[[nodiscard]] constexpr uint16_t
-highest_offered_unit_limit(const oa::data::limits::UnitsPerPlayer& units) noexcept {
-    return units.maximum > highest_unit_limit ? units.maximum : highest_unit_limit;
+/// @param enhanced_mode offers the participating-player capacity
+/// @return the mode's unit ceiling, retaining the setting's ordinary highest stop
+[[nodiscard]] constexpr uint16_t highest_offered_unit_limit(
+    const oa::data::limits::UnitsPerPlayer& units, bool enhanced_mode = false
+) noexcept {
+    if (enhanced_mode)
+        return oa::data::limits::highest_enhanced_units_per_player;
+    const uint16_t offered =
+        units.maximum > highest_unit_limit ? units.maximum : highest_unit_limit;
+    return offered < oa::data::limits::highest_units_per_player
+               ? offered
+               : oa::data::limits::highest_units_per_player;
 }
 
 /// Returns the settings a player has before changing any.
@@ -2328,6 +2365,7 @@ struct GameState {
 
 /// What the dialog cannot change, and what its header says of the game.
 struct Locks {
+    Lock enhanced_mode{};         ///< Enhanced Mode
     Lock water_effects{};         ///< Requires Full hardware acceleration.
     Lock unlocked_camera{};       ///< Requires Allow Full 3D Mode.
     Lock path_search{};           ///< Pathfinding cycles
@@ -2368,8 +2406,8 @@ struct Locks {
 
 /// Returns the locks a game state puts on the settings.
 ///
-/// Pathfinding cycles, Unit limit and Skirmish players are locked during any
-/// game, as set_by_host in a shared game or a replay; the maximum frame rate is
+/// Enhanced Mode, Pathfinding cycles, Unit limit and Skirmish players are
+/// locked during any game, as set_by_host in a shared game or a replay; the maximum frame rate is
 /// locked while --max-fps decides it. Hardware acceleration is locked
 /// command_line while a flag decides it, else unavailable when nothing in
 /// the game could help, and never by a game, so that it can always be set

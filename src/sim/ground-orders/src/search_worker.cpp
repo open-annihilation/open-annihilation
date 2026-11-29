@@ -10,6 +10,8 @@
 namespace oa::sim::ground_orders {
 namespace {
 
+constexpr int32_t preferred_pick_period = 4;
+
 int32_t wrap_neg(int32_t value) noexcept {
     return static_cast<int32_t>(0u - static_cast<uint32_t>(value));
 }
@@ -359,7 +361,8 @@ uint32_t SearchWorker::expand_best() {
     return 0;
 }
 
-int32_t SearchWorker::seed_wall_follow() {
+int32_t SearchWorker::seed_wall_follow(uint32_t step_limit, bool& capped) {
+    capped = false;
     auto min_cost = heuristic(start_[0], start_[1]);
     if (classify(start_[0], start_[1]) < 1)
         return min_cost;
@@ -367,6 +370,10 @@ int32_t SearchWorker::seed_wall_follow() {
     auto current_z = static_cast<int32_t>(start_[1]);
     const auto seed_limit = static_cast<int32_t>(width_ * height_ * 8u + 8u);
     while (true) {
+        if (step_limit != 0 && static_cast<uint32_t>(budget_) >= step_limit) {
+            capped = true;
+            return min_cost;
+        }
         ++budget_;
         if (budget_ > seed_limit)
             return min_cost;
@@ -408,6 +415,10 @@ int32_t SearchWorker::seed_wall_follow() {
         auto left_dir = heading;
         auto right_dir = heading;
         while (true) {
+            if (step_limit != 0 && static_cast<uint32_t>(budget_) >= step_limit) {
+                capped = true;
+                return min_cost;
+            }
             ++budget_;
             if (budget_ > seed_limit)
                 return min_cost;
@@ -567,13 +578,17 @@ SearchAdvance SearchWorker::begin(
         fail_empty();
         return SearchAdvance::failed;
     }
-    const auto seed = seed_wall_follow();
-    threshold_ = seed;
-    if (seed == 0) {
+    bool seed_capped{};
+    const auto seed = seed_wall_follow(begin.seed_step_limit, seed_capped);
+    // A capped walk may offer a useful progress guide while the navigator
+    // retains the real goal. Without progress, search for goal-cost zero.
+    const bool capped_progress = seed_capped && seed >= 0 && seed < start_cost;
+    threshold_ = !seed_capped || capped_progress ? seed : 0;
+    if (!seed_capped && seed == 0) {
         order_flags_ |= search_goal_contact_flag;
         if (record_.goal->order)
             record_.goal->order->raised_events |= search_goal_contact_flag;
-    } else {
+    } else if (!seed_capped) {
         order_flags_ |= search_seed_unresolved_flag;
         if (record_.goal->order)
             record_.goal->order->raised_events |= search_seed_unresolved_flag;
@@ -733,6 +748,7 @@ int32_t scan_player_jobs(
         budget = wrap_add(budget, state.credit[player]);
     }
 
+    std::array<bool, search_player_slots> preferred_asked{};
     int32_t steps = 0;
     while (budget > 0) {
         state.slice_cost = 0;
@@ -757,13 +773,27 @@ int32_t scan_player_jobs(
             auto& cursor = state.unit_cursor[player];
             if (static_cast<std::size_t>(cursor) >= units.size())
                 break;
-            // Step to the next unit, wrapping from the last unit to the first.
-            if (static_cast<std::size_t>(cursor) + 1 == units.size())
-                cursor = 0;
-            else
-                ++cursor;
+            const auto next_cursor =
+                static_cast<std::size_t>(cursor) + 1 == units.size() ? uint32_t{0} : cursor + 1;
+            auto selected = next_cursor;
+            if (access.preferred_unit) {
+                auto& phase = scheduler.preferred_pick_phase[player];
+                phase = static_cast<uint8_t>((phase + 1) % preferred_pick_period);
+                if (!preferred_asked[player] && phase == 0) {
+                    preferred_asked[player] = true;
+                    uint32_t offered{};
+                    if (access.preferred_unit(access.context, player, tick, offered) &&
+                        static_cast<std::size_t>(offered) < units.size() &&
+                        units[offered].record.owner_index == player)
+                        selected = offered;
+                }
+            }
+            // An out-of-order pick borrows this credit, not the ordinary
+            // cursor's next unit. A coincident choice consumes that unit once.
+            if (selected == next_cursor)
+                cursor = next_cursor;
             state.slice_cost +=
-                try_start_job(scheduler, units[cursor], player, tick, sight_grid, access);
+                try_start_job(scheduler, units[selected], player, tick, sight_grid, access);
         } else
             state.slice_cost = continue_job(scheduler, access);
         budget = wrap_sub(budget, state.slice_cost);

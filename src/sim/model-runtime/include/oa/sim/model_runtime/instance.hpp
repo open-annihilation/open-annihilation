@@ -6,6 +6,7 @@
 #include "oa/formats/objects3d.hpp"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <span>
@@ -58,6 +59,12 @@ struct PieceState {
     /// worked this piece's transforms out from; only the instance writes them.
     oa::formats::objects3d::FixedVector3 built_translation{};
     RotationWords built_rotation{};
+};
+
+/// The raw inputs of one piece's transformed points, in 16.16 and angle words.
+struct TransformPose {
+    oa::formats::objects3d::FixedVector3 translation{};
+    RotationWords rotation{};
 };
 
 /// A box in a model's space, inclusive at both corners.
@@ -175,6 +182,96 @@ class Instance {
     /// @quirk Root-level siblings of the root piece are reset but not transformed, as in 3.1c.
     void rebuild_transforms(RotationWords root_rotation = {});
 
+    /// Rebuilds the same transforms, with checked integer rotation estimates.
+    ///
+    /// When checked_integer_rotation is true, an estimate may settle a
+    /// coordinate only when it proves the same rounded integer as the ordinary
+    /// extended products. Unsupported rounding settings keep those products.
+    /// All pieces, markers and remembered poses follow rebuild_transforms.
+    ///
+    /// @param root_rotation angle words added to the root piece's rotation
+    /// @param checked_integer_rotation permits proved integer estimates
+    void rebuild_transforms(RotationWords root_rotation, bool checked_integer_rotation);
+
+    /// Reuses another instance's completed transforms for the same model and pose.
+    ///
+    /// The source must have completed a rebuild under the same floating-point
+    /// control, and its model and transformed buffers must remain unmodified
+    /// since that rebuild. Both instances must keep the same object mapping,
+    /// links, local translations and rotations, and the source's root rotation
+    /// must equal root_rotation. The receiver keeps its model, pose, piece flags,
+    /// owner association and spare piece. A successful reuse clears transform
+    /// markers and records the receiver's current pose as built.
+    ///
+    /// Every condition and destination capacity is checked before any change.
+    /// A refusal changes nothing, and neither outcome allocates storage.
+    ///
+    /// @param from completed instance whose transforms to reuse; must not be this one
+    /// @param root_rotation angle words added to the root piece's rotation
+    /// @return true when the completed transforms were reused
+    [[nodiscard]] bool
+    reuse_transforms(const Instance& from, RotationWords root_rotation = {}) noexcept;
+
+    /// Returns whether a root change requires every rooted piece to be rebuilt.
+    ///
+    /// Local changes below an unchanged root keep the ordinary incremental
+    /// rebuild, which can retain the other pieces' vertex buffers.
+    ///
+    /// @param root_rotation angle words added to the root piece's rotation
+    /// @return true when the root inputs differ from the last completed rebuild
+    [[nodiscard]] bool root_transforms_changed(RotationWords root_rotation) const noexcept;
+
+    /// Reuses completed transforms whose final root XZ turn is zero.
+    ///
+    /// The source keeps an ordinary completed rebuild under the same floating-
+    /// point control, with its combined root XZ word zero. Both instances have
+    /// identical models, hierarchy and local
+    /// inputs except for the root translation, root XZ word and the separate
+    /// words whose sums give the same root XY and YZ turns. The receiver
+    /// subtracts the source's root translation modulo 2^32, applies its own
+    /// final XZ turn, then adds its root translation modulo 2^32. This is the
+    /// same plane order and integer rounding as a full rebuild.
+    ///
+    /// Every source condition and destination capacity is checked before any
+    /// change. A refusal changes nothing; neither outcome allocates storage.
+    /// Successful reuse retains the receiver's raw pose and owner, clears
+    /// transform markers and records the receiver's inputs as built. Pieces
+    /// that an ordinary incremental rebuild retains remain in place.
+    ///
+    /// @param from completed instance with a zero combined root XZ turn
+    /// @param root_rotation angle words added to the receiver's root rotation
+    /// @return true when the completed prefix supplied the receiver's geometry
+    [[nodiscard]] bool
+    reuse_root_prefix_transforms(const Instance& from, RotationWords root_rotation) noexcept;
+
+    /// Returns the revision of the instance's last completed geometry write.
+    /// @return a monotonically advancing nonzero revision after a completed write
+    [[nodiscard]] uint64_t materialization_revision() const noexcept {
+        return materialization_revision_;
+    }
+
+    /// Rebuilds retained draw geometry without changing current script inputs.
+    ///
+    /// The supplied poses are temporary swap storage and keep their values.
+    /// Current flags remain current. Built inputs describe the retained geometry;
+    /// current inputs that differ from them leave the instance dirty.
+    ///
+    /// @param[in,out] poses one retained raw pose per piece, in piece order
+    /// @param root_rotation retained angle words added to the root
+    /// @param checked_integer_rotation permits proved integer rotation estimates
+    /// @return true on completion; false leaves the instance unchanged
+    [[nodiscard]] bool rebuild_retained_transforms(
+        std::span<TransformPose> poses, RotationWords root_rotation, bool checked_integer_rotation
+    ) noexcept;
+
+    /// Returns the dynamically allocated piece and transformed-vertex storage.
+    ///
+    /// Counts vector capacities, including the spare piece's vertices. The
+    /// instance itself and its shared immutable model are not included.
+    ///
+    /// @return owned dynamic bytes, saturated at the largest size_t value
+    [[nodiscard]] size_t transform_storage_bytes() const noexcept;
+
     /// Takes another instance's pose, as a copy of it would: its model, its
     /// pieces with their translations, rotations, flags and transform
     /// markers, and its owner association. Where both instances hold the same
@@ -213,6 +310,7 @@ class Instance {
     uint32_t root_piece_{kNoPiece};
     uintptr_t owner_token_{};
     bool transforms_dirty_{true};
+    uint64_t materialization_revision_{}; ///< completed derived-geometry writes
     /// The transforms have been rebuilt, so that each piece's built
     /// translation and rotation and built_root_ say what they were worked
     /// out from.

@@ -9,6 +9,8 @@
 
 #include "bench_timers.hpp"
 
+#include "oa/data/enhanced_mode.hpp"
+
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -26,23 +28,42 @@ struct View {
     std::string label;           ///< the run's name in its lines; the file's stem
     std::filesystem::path stage; ///< a stage played into the match; empty for none
     uint16_t players = 2;        ///< the skirmish's players
-    double menu_seconds = 1.0;   ///< seconds on the main menu before SINGLE
-    uint32_t warmup_ticks = 600; ///< the match tick the measured span starts at
-    double measure_seconds = 25; ///< the longest measured span, in seconds
+    /// One-session Enhanced Mode revision, from 1; 0 keeps the launch's choice.
+    uint32_t enhanced_revision{};
+    /// The feature list, when the file names `enhanced_features`. The same
+    /// grammar as `--enhanced-features`: names, or items that each start with
+    /// `+` or `-`.
+    std::string enhanced_features;
+    bool enhanced_features_named{}; ///< the file names `enhanced_features`
+    double menu_seconds = 1.0;      ///< seconds on the main menu before SINGLE
+    uint32_t warmup_ticks = 600;    ///< the match tick the measured span starts at
+    uint32_t warmup_frames{};       ///< rendered warm-up frames after the tick warm-up
+    double measure_seconds = 25;    ///< the longest measured span, in seconds
     /// The measured span in match ticks, however long they take, within
     /// measure_seconds; 0 measures for measure_seconds.
     uint32_t measure_ticks{};
-    double shot_at = 12;      ///< seconds into the span of the SHOT line
-    uint32_t shot_ticks{};    ///< ticks into the span of the SHOT line; 0 for shot_at
-    double centre_x = 2048;   ///< the map pixel the view centres on, across
-    double centre_z = 2048;   ///< and down
-    double yaw{};             ///< the camera's turn at the start, in degrees
-    double pitch{};           ///< its tilt, in degrees; yaw and pitch 0 is the classic view
-    double zoom = 1;          ///< the battlefield's zoom; 0 for the farthest out
-    double turn_rate{};       ///< degrees of yaw a second through the span
-    double hold_after{};      ///< seconds the match plays on after the span
-    bool stage_timers = true; ///< whether the stage timers measure
-    bool frame_log{};         ///< whether a FRAME line is printed for each frame of the span
+    uint32_t measure_frames{};      ///< measured frame limit; 0 uses the time and tick limits
+    uint32_t expected_live_units{}; ///< required live population; 0 leaves it unchecked
+    uint32_t
+        expected_initial_units{}; ///< live population immediately after staging; deaths may follow
+    uint32_t expected_initial_per_side{}; ///< initial population of each of the two players
+    uint32_t expected_output_width{};  ///< required renderer output pixels; 0 leaves size unchecked
+    uint32_t expected_output_height{}; ///< required renderer output rows
+    uint32_t display_number{}; ///< one-based SDL display to centre the window on; 0 keeps its place
+    bool require_gameplay{};   ///< measure a real unpaused, normally clocked Full presentation
+    bool require_paused{};     ///< require a fixed paused world and camera throughout measurement
+    double shot_at = 12;       ///< seconds into the span of the SHOT line
+    uint32_t shot_ticks{};     ///< ticks into the span of the SHOT line; 0 for shot_at
+    double centre_x = 2048;    ///< the map pixel the view centres on, across
+    double centre_z = 2048;    ///< and down
+    double yaw{};              ///< the camera's turn at the start, in degrees
+    double pitch{};            ///< its tilt, in degrees; yaw and pitch 0 is the classic view
+    double zoom = 1;           ///< the battlefield's zoom; 0 for the farthest out
+    double turn_rate{};        ///< degrees of yaw a second through the span
+    double hold_after{};       ///< seconds the match plays on after the span
+    bool stage_timers = true;  ///< whether the stage timers measure
+    bool frame_log{};          ///< whether a FRAME line is printed for each frame of the span
+    bool plan_work{};          ///< whether model planning work is recorded with the frame log
 };
 
 /// Reads a view file's text: one "KEY VALUE" a line; blank lines and lines
@@ -70,6 +91,51 @@ struct View {
 /// @return true when the file read
 [[nodiscard]] bool read_view(const std::filesystem::path& file, View& view, std::string& error);
 
+/// Resolves a feature list against a revision.
+///
+/// An absolute list is names separated by commas. A relative list is items
+/// that each start with `+` or `-`, applied to `revision`: `+` adds the
+/// feature and closes the set, and `-` removes it. Closing must not put a
+/// removed feature back. The set must be one this build can play.
+///
+/// @param text the list
+/// @param revision the revision a relative list starts from
+/// @param[out] features the resolved set
+/// @param[out] error why the list is refused, naming `subject`
+/// @param subject the flag or bench key the message names
+/// @return true when the list is a set this build plays
+[[nodiscard]] bool resolve_feature_list(
+    std::string_view text,
+    uint32_t revision,
+    oa::data::enhanced_mode::FeatureSet& features,
+    std::string& error,
+    std::string_view subject
+);
+
+/// Writes a set as a comma list of feature names, or `-` when it is empty.
+///
+/// @param features the set
+/// @return the names in id order, or `-`
+[[nodiscard]] std::string feature_list_text(oa::data::enhanced_mode::FeatureSet features);
+
+/// Checks an optional revision or feature list against Enhanced Mode.
+///
+/// @param view the requested benchmark setup
+/// @param enhanced whether Enhanced Mode is enabled for the launch
+/// @param[out] error why the request cannot be used
+/// @return true when the file leaves the choice alone, or Enhanced Mode is on
+[[nodiscard]] bool validate_rules_request(const View& view, bool enhanced, std::string& error);
+
+/// Checks the started match's choice before a benchmark measures it.
+///
+/// @param view the requested benchmark setup
+/// @param actual the revision and features the match plays
+/// @param[out] error why the actual choice cannot be measured
+/// @return true when the choice can be played and matches an explicit request
+[[nodiscard]] bool validate_started_rules(
+    const View& view, const oa::data::enhanced_mode::Choice& actual, std::string& error
+);
+
 /// The spread of a measure over the frames of the span, in milliseconds.
 struct Spread {
     double least{};
@@ -80,6 +146,59 @@ struct Spread {
     double low1{}; ///< the mean of the slowest 1% of the values, at least one
     double most{};
 };
+
+/// The native tick boundaries and timed, clock-advancing step calls of one
+/// measured frame. Step times are wall nanoseconds from the runtime's existing
+/// timer; a step call may advance more than one tick through an extension.
+struct SimulationFrame {
+    uint32_t tick_before{};
+    uint32_t tick_after{};
+    uint32_t steps{};
+    uint32_t slowest_tick{}; ///< the tick after the first slowest step; valid when steps is nonzero
+    uint64_t slowest_ns{};
+};
+
+/// Records existing step measurements into one frame on the calling thread.
+/// Nested scopes include their steps in the enclosing frame when they end.
+/// A frame must not be reused through a different active frame.
+class SimulationFrameScope {
+  public:
+
+    /// Selects the frame that receives step measurements until this scope ends.
+    ///
+    /// @param[in,out] frame the frame's initially empty measurements; null disables recording
+    explicit SimulationFrameScope(SimulationFrame* frame) noexcept;
+
+    /// Includes this frame's steps in its enclosing frame and restores that recorder.
+    ~SimulationFrameScope();
+
+    SimulationFrameScope(const SimulationFrameScope&) = delete;
+    SimulationFrameScope& operator=(const SimulationFrameScope&) = delete;
+
+  private:
+
+    SimulationFrame* frame_{};
+    SimulationFrame* previous_{};
+};
+
+/// Records an already measured, clock-advancing step; does nothing outside
+/// a SimulationFrameScope. Equal maxima keep the first step's tick.
+///
+/// @param tick the native tick after the measured step
+/// @param elapsed_ns the step's existing wall measurement, in nanoseconds
+void note_simulation_step(uint32_t tick, uint64_t elapsed_ns) noexcept;
+
+/// Returns a separate SIM_FRAME line containing a frame's simulation wall
+/// sum, native tick boundaries and wrapped tick delta, timed step count, and
+/// slowest step's wall time and ending tick. Zero-step frames have a zero
+/// maximum and tick; times are milliseconds to three places.
+///
+/// @param index the frame's zero-based position in the measured span
+/// @param milliseconds the existing simulation wall sum for the frame
+/// @param frame its tick boundaries and existing step measurements
+/// @return the line, with no newline
+[[nodiscard]] std::string
+simulation_frame_line(std::size_t index, double milliseconds, const SimulationFrame& frame);
 
 /// Returns the spread of a measure's values. The n-th percentile of N values
 /// is the value at position N * n / 100, rounded down and counted from 0, of

@@ -427,6 +427,8 @@ inline constexpr std::string_view interface_words[] = {
     "release the way this copy was installed.",
     "This game includes no multiplayer maps, so multiplayer is not available.",
     "This game includes no skirmish maps, so skirmish is not available.",
+    "This game needs Open Annihilation {version} or later.",
+    "This game needs a later version of Open Annihilation.",
     "This launch plays other content than the game plays now. Quit Open Annihilation, then open "
     "the file again.",
     "This map is for the TA demo.",
@@ -437,6 +439,7 @@ inline constexpr std::string_view interface_words[] = {
     "This recording was made with 256 weapon types and five sides. The mod you are playing has "
     "more.",
     "This replay could not jump to {time} and has stopped.",
+    "This replay holds all ten players, so no slot is left to watch it from.",
     "This saved game needs {name} {version}, which is not installed.",
     "This was made with mutators, and this run plays none.",
     "Total Annihilation",
@@ -556,6 +559,10 @@ inline constexpr std::string_view interface_words[] = {
     "Applied in this order.",
     "Click to change.",
     "Click to read.",
+    // The battle room's Enhanced Mode switch: its label and automation text.
+    "Enhanced Mode",
+    "Enhanced Mode · Revision {n}",
+    "Enhanced Mode · off",
     // Spoken updates: chat, the lobby, a match and the consoles.
     "An option changed",
     "Commander under attack",

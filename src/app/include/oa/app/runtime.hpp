@@ -7,6 +7,7 @@
 #include "app.hpp"
 #include "oa/app/automation_host.hpp"
 #include "director_presentation.hpp"
+#include "presentation_policy.hpp"
 #include "expansion_entry.hpp"
 #include "extension.hpp"
 #include "frame_pacing.hpp"
@@ -36,6 +37,7 @@
 #include "oa/data/languages/language_pack.hpp"
 #include "oa/data/brain_facts.hpp"
 #include "oa/data/brain_library/seats.hpp"
+#include "oa/data/enhanced_mode.hpp"
 #include "oa/data/limits.hpp"
 #include "oa/sim/gameplay_input/input.hpp"
 #include "oa/sim/gameplay_input/order_cursor.hpp"
@@ -82,6 +84,7 @@
 #include "oa/ui/brain_picker/model.hpp"
 #include "oa/data/content_bundles/content_choice.hpp"
 #include "oa/data/mutators/choice.hpp"
+#include "oa/data/mutators/hacks.hpp"
 #include "oa/data/mutators/dry_run.hpp"
 #include "oa/ui/key_bindings/dispatcher.hpp"
 #include "oa/ui/pad_controls.hpp"
@@ -95,6 +98,7 @@
 #include "oa/app/replay_watch.hpp"
 #include "oa/app/seat_chat.hpp"
 #include "oa/ui/frontend_multiplayer/host_mutators.hpp"
+#include "oa/ui/frontend_multiplayer/room_enhanced.hpp"
 #include "oa/ui/frontend_renderer/scroll_bars.hpp"
 #include "oa/present/world_renderer/world_radar.hpp"
 #include "oa/sim/messages.hpp"
@@ -158,10 +162,15 @@ namespace oa::app::renderer_live_overlay {
 struct Operation;
 } // namespace oa::app::renderer_live_overlay
 
+namespace oa::app::preplanning_visibility {
+struct FrameView;
+} // namespace oa::app::preplanning_visibility
+
 namespace oa::present::model {
 struct RgbBridge;
 struct RgbFrame;
 struct ModelDisplay;
+struct ModelRef;
 } // namespace oa::present::model
 
 namespace oa::data::persist {
@@ -313,6 +322,7 @@ void attach_screen_reader_and_show(
 struct MatchConsole;
 class PhotoWriter;
 struct MatchModels;
+struct RootPrefixActivationCounts;
 struct WorldDrawList;
 class GafFrameCache;
 class RendererHost;
@@ -1646,6 +1656,17 @@ class Runtime final : public menu::Host,
 
   private:
 
+    /// Holds a recorded choice for the next loaded match, keeping the preference separate.
+    ///
+    /// @param choice the recorded revision and features; Off is revision 0
+    /// @return false when the choice cannot be played or the rules do not resolve
+    [[nodiscard]] bool hold_enhanced_rules_once(const oa::data::enhanced_mode::Choice& choice);
+
+    /// Restores the menu's mode or the hold replaced by a failed load.
+    ///
+    /// @param restore_previous restores a previous held match after a failed load
+    void release_enhanced_rules_once(bool restore_previous = false) noexcept;
+
     /// Runs one pass of the idle loop.
     ///
     /// The frame's time (take_frame_time), the overlay and screen packages, music mood and
@@ -2329,6 +2350,12 @@ class Runtime final : public menu::Host,
     ///
     /// @param frames frames per scene
     void run_benchmark(std::size_t frames);
+
+    /// Runs a deterministic battle and writes its measured simulation tick times.
+    void run_battle_benchmark();
+
+    /// Checks mode resolution, match lifetime and independent graphics choices.
+    void check_enhanced_mode();
 
     /// Starts a two-player skirmish from the main menu through SINGLE and SKIRMISH.
     ///
@@ -3633,6 +3660,9 @@ class Runtime final : public menu::Host,
         /// game also does; any other match brings its own limit and leaves
         /// that limit for the game that asked for it.
         bool run_unit_limit{false};
+        /// Original unit-owning player slots of an Enhanced save or session;
+        /// zero derives the participating slots from the local setup.
+        uint16_t unit_player_mask{};
     };
 
     /// Builds the match world from the selected map and skirmish slots and enters the match.
@@ -7356,6 +7386,58 @@ class Runtime final : public menu::Host,
     /// mounted.
     void release_room_mutators() noexcept;
 
+    /// Follows the battle room's Enhanced Mode, once a frame.
+    ///
+    /// While a battle room shows, this machine resolves the room's revision
+    /// (resolve_enhanced_room): the host from its switch, the launch's lock
+    /// and every seated machine's highest revision; a guest from the
+    /// revision the host's record announces, Off until it arrives. Each
+    /// change of the revision holds that revision's rules for the room's
+    /// next match, never this machine's own Settings, and the room's lines
+    /// are posted in the chat and written to the log, once per change.
+    /// Leaving the room without a match releases the hold; a match that
+    /// starts keeps it until it ends. Keeps the switch on the OA layer.
+    void follow_room_enhanced();
+
+    /// The highest Enhanced Mode revision this machine announces in its
+    /// presence record (field 0x26), whatever its own Settings say.
+    ///
+    /// @return the highest revision this build plays; nothing under
+    ///     --presence-without-enhanced-mode, which stands in for an older build
+    [[nodiscard]] std::optional<uint32_t> announced_enhanced_revision() const noexcept;
+
+    /// The room's revision this machine announces as a host (field 0x27).
+    ///
+    /// @return the revision while this machine hosts a battle room that plays
+    ///     one; nothing otherwise, so an Off room's record is unchanged
+    [[nodiscard]] std::optional<uint32_t> room_enhanced_announcement() const noexcept;
+
+    /// The Enhanced Mode choice the battle room holds for its next match.
+    ///
+    /// @return revision 0 for Off, or a revision and its features; nothing
+    ///     outside a battle room, or while no choice could be held
+    [[nodiscard]] std::optional<oa::data::enhanced_mode::Choice> room_enhanced_choice() const;
+
+    /// The battle room's Enhanced Mode as this machine last resolved it.
+    ///
+    /// @return the room; nothing outside a battle room
+    [[nodiscard]] std::optional<oa::ui::frontend_multiplayer::EnhancedRoom>
+    room_enhanced_state() const;
+
+    /// Tells whether the host's Enhanced Mode switch is on.
+    ///
+    /// @return the switch; false outside a battle room and on a guest
+    [[nodiscard]] bool room_enhanced_switch() const noexcept;
+
+    /// Turns the host's Enhanced Mode switch on or off.
+    ///
+    /// Only the host's switch turns, and not while a launch locks the room's
+    /// options. The next follow resolves the room again.
+    ///
+    /// @param on the switch
+    /// @return true when the switch took the change
+    bool set_room_enhanced_switch(bool on);
+
     /// Mounts the layer the battle room would build for the run's chosen list.
     ///
     /// For a check that runs the battle room's unit sync without showing
@@ -7994,6 +8076,18 @@ class Runtime final : public menu::Host,
     /// The profile source and the overrides are copied into the check, so a
     /// dry run does not read this runtime while it runs.
     void bind_planned_hack_check(oa::data::mutators::PipelineInput& input) const;
+
+    /// Resolves planned hacks the way the hack check does, and returns the
+    /// Enhanced Mode choice the resolved profile plays.
+    ///
+    /// Empty when the profile cannot be resolved. A hack that names
+    /// setup.enhanced-mode.features does not replace the match's set: the
+    /// match's choice is applied after the hack.
+    ///
+    /// @param hacks the planned hacks
+    /// @return the revision and features the resolved profile plays
+    [[nodiscard]] std::optional<oa::data::enhanced_mode::Choice>
+    probe_planned_hack_choice(std::span<const oa::data::mutators::MutatorHack> hacks) const;
 
     /// Lays the applied mutators' hacks over the profile this match plays.
     ///
@@ -9529,6 +9623,17 @@ class Runtime final : public menu::Host,
     /// Throws std::runtime_error naming the first step that failed.
     void check_library_replays();
 
+    /// Runs --check-library-replay (runtime_library_replay_check.cpp): one
+    /// replay already in the player's Recordings folder, whatever its length,
+    /// listed by the Library, given its timeline by the Library's own index
+    /// pass, watched to the middle, watched from there by the replay's own
+    /// jump to its end with no error, and exported as a .oademo of the same
+    /// recording and as a .tad, each the size measured. Prints `library
+    /// replay:` lines, and the run's peak memory once the replay has played.
+    ///
+    /// Throws std::runtime_error naming the first step that failed.
+    void check_library_replay();
+
     /// Runs --check-replay-import (runtime_library_replays_check.cpp): a
     /// made-up .oademo and a made-up .tad, opened into Recordings/Imported
     /// and selected in the Library. Opening either again copies nothing. The
@@ -9608,6 +9713,28 @@ class Runtime final : public menu::Host,
     /// Any Mission or the host's battle room shows: pushes it when the layer
     /// has none. OaLayer::tick calls it once a frame.
     void keep_mutator_button_screen();
+
+    /// The battle room's Enhanced Mode switch, a screen of the OA layer named
+    /// enhanced-room: a label "Enhanced Mode" over a switch drawn like the
+    /// settings column's options, with the OA stamp, reading the room's
+    /// revision or "Off", right of BATTLE ROOM; the reason that keeps the
+    /// room Off or lower beside it; and, on the host, the waiting line
+    /// beside START.
+    struct EnhancedRoomScreen;
+
+    /// Keeps the Enhanced Mode switch on the OA layer while a battle room
+    /// shows: pushes it when the layer has none. follow_room_enhanced calls it.
+    void keep_enhanced_room_screen();
+
+    /// Runs --check-enhanced-room: a battle room hosted alone at 640x480 and
+    /// 1280x720, the switch's place, words, lamp and states, a seated 3.1c
+    /// Visitor and an Open Annihilation Visitor without a revision each
+    /// turning the room Off with its line, and the lines in each language
+    /// 3.1c ships with. Writes enhanced-room-<state>-<w>x<h>.png in the
+    /// working folder.
+    ///
+    /// Throws std::runtime_error naming the first step that failed.
+    void check_enhanced_room();
 
     /// Runs --check-mutator-button: the button on SKIRMISH and NEWGAME at
     /// 640x480 and 1280x720, the focus hand-over, the remembered set, and
@@ -10221,10 +10348,29 @@ class Runtime final : public menu::Host,
     /// Returns how many models the graphics card drew from their types' models
     /// in the last live frame, the frame's vertices holding none of them.
     [[nodiscard]] std::size_t live_renderer_card_model_count() const noexcept;
+    /// Returns root-prefix ownership and successful GPU draw counts of the live frame.
+    /// @param source_frame the planner identity captured after the measured frame
+    /// @return zero without a successful active live scene from that nonzero frame
+    [[nodiscard]] RootPrefixActivationCounts
+    live_root_prefix_activation_counts(uint64_t source_frame) const noexcept;
+    /// Returns the compact strategic markers in the last live frame, for checks.
+    [[nodiscard]] std::size_t live_renderer_marker_count() const noexcept;
+    /// Returns whether opened optional resources can draw compact markers.
+    [[nodiscard]] bool live_markers_on_card() const noexcept;
+    /// Selects the optional marker resources for the dedicated native check.
+    /// @param allowed whether freshly built frames may use them
+    void set_live_markers_on_card(bool allowed) noexcept;
+    /// Makes the dedicated native check exercise the same-frame CPU fallback.
+    void fail_live_markers_once() noexcept;
     /// Returns whether the live frames draw the models the card can from
     /// their types' models: once the card has drawn a frame and adds the
     /// lights itself, unless set_live_models_on_card(false) said not to.
     [[nodiscard]] bool live_models_on_card() const noexcept;
+    /// Checks the retained GPU type before a ground unit defers its image pixels.
+    /// @param model the current ordinary or interpolated model and piece order
+    /// @return true when the retained type still supports its geometry
+    [[nodiscard]] bool
+    live_geometry_shadow_type(const oa::present::model::ModelRef& model) const noexcept;
     /// Lets the live frames draw models from their types' models on the card,
     /// or keeps every model in the frame's vertices, for the checks.
     /// @param allowed whether the card may draw them
@@ -10368,6 +10514,11 @@ class Runtime final : public menu::Host,
     ///         battlefield the classic raster left out; the view is then
     ///         classic again, and the frame must be drawn again
     [[nodiscard]] bool render_live_match_surface();
+    /// Prepares the current live camera proof without changing renderer resources.
+    /// @param[out] frame current projection and rounded shadow-map extent
+    /// @return false for a cold, unsupported or invalid live frame
+    [[nodiscard]] bool
+    prepare_preplanning_visibility_frame(preplanning_visibility::FrameView& frame);
     /// Makes the live renderer where there is none, drawing on the device
     /// the window can present through (RendererHost::card_device) where
     /// there is one, so that its pictures need not be read back.
@@ -13597,6 +13748,15 @@ class Runtime final : public menu::Host,
     /// @return true when the far view is drawn
     [[nodiscard]] bool far_view_frame() const noexcept;
 
+    /// Tells whether the chosen zoomed-out units setting requests dots.
+    ///
+    /// Unit size compares the owned army's average projected physical model
+    /// diameter with its dot, with a short interval retaining the last choice.
+    /// Fixed After zoom choices keep their explicit boundary.
+    ///
+    /// @return true when the graphics choice requests strategic dots
+    [[nodiscard]] bool zoomed_out_units_frame() const noexcept;
+
     /// Tells whether the match's next frame draws its units as dots: a
     /// frame of the player's view zoomed out farther than After zoom with
     /// Zoomed out units at Dots, or any zoom where the models' drawing would
@@ -14598,6 +14758,14 @@ class Runtime final : public menu::Host,
     ///
     /// @return true when the Full branch presents the frame
     [[nodiscard]] bool full_presentation() const noexcept;
+
+    /// The drawing choices for this frame. Enhanced Mode's revision is not an input.
+    ///
+    /// @param global_dots this frame draws every unit as a dot
+    /// @param ignore_photo storage for deferred geometry ignores a photo frame
+    /// @return the choices this frame may use
+    [[nodiscard]] PresentationPolicy
+    frame_presentation(bool global_dots = false, bool ignore_photo = false);
 
     /// Marks the frames from the next as the Full tier's, or not. On, the
     /// first Full match frame makes the executor, the terrain pages and the
@@ -20138,10 +20306,13 @@ class Runtime final : public menu::Host,
     /// @param folder_text the folder, as the preference stored it
     void arm_pending_replay_pack(std::string_view folder_text);
 
-    /// Drops a pending replay whose map could not be loaded: the player's mod
-    /// and expansions come back, as they do when a replay is stopped, and the
-    /// game does not quit.
-    void abandon_pending_replay();
+    /// Drops a pending replay that could not be played, such as one whose map
+    /// could not be loaded: the player's mod and expansions come back, as they
+    /// do when a replay is stopped, and the game does not quit. The log says
+    /// why, and so does the replay's card once the Library opens again.
+    ///
+    /// @param reason why the replay could not be played
+    void abandon_pending_replay(std::string_view reason);
 
     /// The recording this start should play, after take_pending_content.
     ///
@@ -22455,8 +22626,9 @@ class Runtime final : public menu::Host,
     std::string pending_demo_path_{};
     /// The kept pack mounted for `pending_demo_path_` stays until its match starts.
     bool hold_replay_map_pack_{};
-    /// The pending replay was refused. The Library says so when it opens again.
-    bool pending_replay_refused_{};
+    /// Why the pending replay was refused, empty when nothing says why; none
+    /// when it was not refused. The Library says so when it opens again.
+    std::optional<std::string> pending_replay_refusal_{};
     /// The film folder whose content note this run already wrote.
     std::string film_content_noted_{};
     /// The missing-language notice for this run (runtime_language_notice.cpp).
@@ -23563,6 +23735,23 @@ class Runtime final : public menu::Host,
     // The Mutators button, while that screen exists. The screen sets it as
     // it is made and clears it as it goes. Brain seats hand Tab through it.
     MutatorButtonScreen* mutator_button_screen_ = nullptr;
+
+    /// The battle room's Enhanced Mode, as follow_room_enhanced keeps it.
+    struct RoomEnhanced {
+        bool entered{};   ///< a battle room is being followed
+        bool hosting{};   ///< this machine hosts it
+        bool switch_on{}; ///< the host's switch
+        /// The room as last resolved; nothing before the first resolution.
+        std::optional<oa::ui::frontend_multiplayer::EnhancedRoom> room{};
+        bool held{};              ///< the room's choice is held
+        uint32_t held_revision{}; ///< the revision held; 0 is Off
+        bool hold_refused{};      ///< a hold failed and was reported once
+    };
+
+    RoomEnhanced room_enhanced_{};
+    // The Enhanced Mode switch, while that screen exists. The screen sets it
+    // as it is made and clears it as it goes.
+    EnhancedRoomScreen* enhanced_room_screen_ = nullptr;
     Screen briefing_parent_ = Screen::new_campaign;
     bool briefing_from_pause_ = false;
     std::string briefing_text_{};
@@ -24146,6 +24335,12 @@ class Runtime final : public menu::Host,
     /// allowance.
     void draw_frame_stats();
 
+    /// Draws current positive-health live unit counts per player over an offline staged battle.
+    /// Reads canonical records each draw, including unfinished units once they
+    /// have positive health. Zero-health and death-pending units are excluded.
+    /// The banner is shown only when explicitly enabled for a staged skirmish showcase.
+    void draw_battle_counts();
+
     /// Checks "+stats" through the chat line: it needs no passphrase, echoes
     /// to this machine alone, and draws its panel, with its outline, raised
     /// edge, darkened fill and graph, at its inset from the battlefield's
@@ -24203,6 +24398,8 @@ class Runtime final : public menu::Host,
     /// The eases the frame's resource readout takes; empty for one a draw.
     std::optional<uint32_t> readout_eases_{};
     bool frame_stats_shown_ = false; ///< "+stats" shows the overlay
+    /// Shows the live-count banner in an explicitly staged offline battle.
+    bool battle_counts_shown_{};
     std::string renderer_driver_{};  ///< SDL's name for the render driver; empty without one
     std::string renderer_adapter_{}; ///< the adapter's name; empty where none was read
     /// The turned view's graphics device that turned_driver_ and

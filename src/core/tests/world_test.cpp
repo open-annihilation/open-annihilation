@@ -5,7 +5,9 @@
 #include "oa/core/world.h"
 #include "oa/core/world_image.hpp"
 
+#include <array>
 #include <cstdio>
+#include <cstring>
 #include <memory>
 #include <string_view>
 #include <type_traits>
@@ -183,6 +185,53 @@ int main() {
         for (const auto& table : tables)
             named += table.name != nullptr && table.name[0] != '\0' ? 1u : 0u;
         check(named == oa::world_image_table_count, "every table has a name");
+    }
+    // Copying the projectile image preserves the whole native pool and leaves the next record alone.
+    {
+        constexpr uint32_t short_projectile_capacity = 3;
+        constexpr uint32_t extended_projectile_capacity = 32767;
+        constexpr uint32_t high_tick = 17;
+        constexpr uint32_t last_tick = 23;
+        constexpr uint32_t guard_tick = 29;
+        const std::array<uint32_t, 3> capacities{
+            0, short_projectile_capacity, extended_projectile_capacity
+        };
+        for (const auto capacity : capacities) {
+            auto image_world = std::make_unique<oa::World>();
+            const auto records = capacity != 0 ? capacity : OA_PROJECTILE_CAPACITY;
+            auto projectiles = std::make_unique<oa::Projectile[]>(records + 1);
+            image_world->projectiles = projectiles.get();
+            image_world->projectile_capacity = capacity;
+            const auto high_slot = records > OA_PROJECTILE_CAPACITY ? OA_PROJECTILE_CAPACITY : 0;
+            projectiles[high_slot].created_tick = high_tick;
+            projectiles[records - 1].created_tick = last_tick;
+            projectiles[records].created_tick = guard_tick;
+            const auto projectile_image = [&] {
+                for (const auto& table : oa::world_image_tables(image_world.get()))
+                    if (std::string_view(table.name) == "projectiles")
+                        return table;
+                return oa::WorldImageTable{};
+            };
+            const auto table = projectile_image();
+            const auto bytes = static_cast<std::size_t>(records) * sizeof(oa::Projectile);
+            check(table.data == projectiles.get(), "projectile image pool");
+            check(table.bytes == bytes, "projectile image uses native capacity");
+            if (table.data == projectiles.get() && table.bytes == bytes) {
+                auto image = std::make_unique<uint8_t[]>(bytes);
+                std::memcpy(image.get(), table.data, table.bytes);
+                check(projectiles[records].created_tick == guard_tick, "copy leaves pool guard");
+                std::memset(projectiles.get(), 0, bytes);
+                const auto destination = projectile_image();
+                std::memcpy(destination.data, image.get(), destination.bytes);
+                check(projectiles[high_slot].created_tick == high_tick, "high projectile restored");
+                check(
+                    projectiles[records - 1].created_tick == last_tick, "last projectile restored"
+                );
+                check(projectiles[records].created_tick == guard_tick, "restore leaves pool guard");
+            }
+            image_world->projectiles = nullptr;
+            check(projectile_image().bytes == 0, "no projectile pool has no image bytes");
+        }
     }
     return failures == 0 ? 0 : 1;
 }

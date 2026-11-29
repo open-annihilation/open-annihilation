@@ -6,6 +6,9 @@
 #include "renderer_live_overlay.hpp"
 #include "renderer_proof_gpu.hpp"
 #include "renderer_water.hpp"
+#include "shadow_index_counts.hpp"
+
+#include "oa/formats/objects3d.hpp"
 
 #include <array>
 #include <cstddef>
@@ -75,6 +78,12 @@ struct WaterEffects {
     float fine_detail{};         ///< close-range ripple layer, smoothly faded at distance
 };
 
+/// Root-prefix instances and submitted surface corners in one successful render.
+struct RootPrefixDrawCounts {
+    uint64_t instances{};
+    uint64_t surface_indices{};
+};
+
 /// Own the persistent device, pipeline and frame resources; destroy before SDL quits.
 struct Context {
     struct State;
@@ -119,6 +128,21 @@ struct Context {
     /// models it keeps on the card (draws_models); false leaves every model
     /// to the frame's vertices, as on a card that has none of them yet.
     bool models_allowed{true};
+    /// Whether render() may draw strategic markers from their exact four corners.
+    /// False retains the caller's ordinary triangle path.
+    bool markers_allowed{true};
+    /// Whether immutable shadow index buffers may be used. False retains the
+    /// same frame's validated compact stream through ordinary dynamic uploads.
+    bool shadow_templates_allowed{true};
+    /// Whether mixed cast runs may read retained local corners in their vertex
+    /// stage. False reconstructs their exact ordinary indexed draw order.
+    bool shadow_procedural_allowed{true};
+    /// Actual shadow draws and uploads of the last successful render; cleared
+    /// before every attempt, including one that fails.
+    oa::app::ShadowIndexCounts shadow_index_counts{};
+    /// Actual prefix instances and surface corners; cleared before every render
+    /// attempt and published only after successful submission or readback.
+    RootPrefixDrawCounts root_prefix_counts{};
     /// A turned photo's tile is one piece of a larger picture. The picture
     /// is tile_span pixels across, and this piece starts at tile_origin in
     /// it. When that picture's viewport fits the card, the card draws the
@@ -193,6 +217,21 @@ struct KeptGround {
     std::size_t next_count{}; ///< the vertices to send this frame
 };
 
+/// One in signed Q30, used by the root-prefix rotation coefficients.
+inline constexpr int32_t root_prefix_coefficient_one = int32_t{1} << 30;
+
+/// An owned zero-XZ prefix's point range, final XZ turn and root placement.
+/// Points have no root placement; sine and cosine use signed Q30. Rotation
+/// rounds each coordinate to the nearest fixed integer, ties to even, before
+/// placement adds with 32-bit wrapping. World origin remains on the instance.
+struct RootPrefixPose {
+    uint32_t first_point{};
+    uint32_t point_count{};
+    int32_t sine{};
+    int32_t cosine{root_prefix_coefficient_one};
+    std::array<int32_t, 3> placement{};
+};
+
 /// A unit or feature render() draws from its type's model on the card
 /// (ModelDraws): where its type's triangle corners, its vertices, its
 /// pieces' frames and its textures lie, and its light.
@@ -206,6 +245,12 @@ struct ModelInstance {
     uint32_t textures{};       ///< its first texture in ModelDraws::textures
     uint32_t texture_count{};  ///< its textures
     float brightness{1};       ///< RGB multiplier in [0,1], each corner's
+    /// World x, height and z added to its positions; zero keeps world positions.
+    std::array<float, 3> origin{};
+    /// Zero selects posed float positions; otherwise one plus its root-prefix
+    /// descriptor in ModelDraws::root_prefix_poses. The same type-local point
+    /// ordinals name that descriptor's compact source range.
+    uint32_t root_prefix{};
 };
 
 /// Model draws render() draws together, before one of the frame's vertices:
@@ -216,6 +261,24 @@ struct ModelRun {
     uint32_t first_index{};    ///< its first index in ModelDraws::indices
     uint32_t index_count{};    ///< its indices, three a triangle
     uint32_t first_instance{}; ///< the instance its indices count from
+};
+
+/// One strategic marker's already rounded world corners and constant colour.
+/// The ordinary triangle fan is corners 0,1,2,0,2,3; no billboard arithmetic
+/// is repeated by the card. UV and the remaining Vertex fields are shared.
+struct MarkerInstance {
+    std::array<std::array<float, 3>, 4> corners{}; ///< x, height and z, in fan order
+    float brightness{1};
+    std::array<float, 3> color{1, 1, 1}; ///< RGB modulation in [0,1]
+};
+
+static_assert(sizeof(MarkerInstance) == 16 * sizeof(float));
+
+/// Consecutive marker instances drawn before one ordinary scene vertex.
+struct MarkerRun {
+    std::size_t vertex{};
+    uint32_t first_instance{};
+    uint32_t instance_count{};
 };
 
 /// The low bits of a ModelDraws index that name a triangle corner of its
@@ -268,6 +331,49 @@ struct ShadowCast {
     float down{};
 };
 
+/// The frame's shadow index representation, with identical triangle ordering.
+enum class ShadowIndexEncoding : uint8_t { expanded, compact, procedural };
+
+inline constexpr std::size_t shadow_template_byte_limit = 8 * 1024 * 1024;
+inline constexpr uint32_t shadow_template_pattern_limit = 64;
+inline constexpr uint32_t shadow_template_minimum_casts = 16;
+inline constexpr uint32_t shadow_template_admissions_per_frame = 2;
+inline constexpr std::size_t shadow_template_admission_bytes = 1024 * 1024;
+
+/// One immutable local corner sequence, expanded for relative casts 0 through 255.
+/// Every expanded word is (relative_cast << model_corner_bits) | local_corner.
+struct ShadowIndexPattern {
+    uint32_t first_index{};       ///< first expanded word in shadow_pattern_indices
+    uint32_t indices_per_cast{};  ///< the exact nonempty local sequence, triangle-aligned
+    uint32_t type_corners{};      ///< first corner of its immutable model type
+    uint32_t type_corner_count{}; ///< complete corner range of that model type
+    uint64_t selected_mask{};     ///< selected visible/cached pieces, at most 64
+};
+
+/// One unchanged ordinary shadow run in the compact stream.
+/// A zero pattern names dynamic indices; otherwise pattern-1 names an immutable
+/// template and first_index is zero. index_count is always the complete logical
+/// count, including every cast; no run is split or reordered. Procedural runs
+/// use per-cast sources and keep first_index and pattern both zero.
+struct ShadowIndexRun {
+    std::size_t vertex{};   ///< retained ordinary run metadata; unused by the cast shader
+    uint32_t first_cast{};  ///< first cast in ModelDraws::casts
+    uint32_t cast_count{};  ///< consecutive casts, from 1 through model_run_instances
+    uint32_t first_index{}; ///< first dynamic word, or zero for a template prefix
+    uint32_t index_count{};
+    uint32_t pattern{}; ///< zero for dynamic, otherwise descriptor index plus one
+};
+
+/// One cast's ordered local corner sequence in a procedural stream.
+/// A zero pattern names raw local corners in shadow_dynamic_indices; otherwise
+/// pattern-1 names an immutable sequence and first_index must be zero. Empty
+/// casts retain a zero-length dynamic span and their original cast position.
+struct ShadowIndexCast {
+    uint32_t first_index{};
+    uint32_t index_count{};
+    uint32_t pattern{};
+};
+
 /// The map the units' shadows are cast into (ModelDraws::casts), over the
 /// part of the map as the game paints it (a row down is half a pixel up)
 /// the frame shows.
@@ -282,10 +388,11 @@ struct ShadowMap {
 /// The units and features render() draws from their types' models, which
 /// stay on the card, rather than from the frame's vertices. Each triangle
 /// corner a frame draws is an index into its instance's type's corners, and
-/// the card takes from them its vertex, placed by the processor, and its
-/// texture's atlas place; every other attribute is a model's in the frame's
+/// the card takes its posed vertex, adds its instance's origin, and finds
+/// its texture in the atlas; every other attribute is a model's in the frame's
 /// vertices: the instance's brightness, full opacity, no emission or terrain
-/// and no colour modulation.
+/// and no colour modulation. Compact strategic markers instead retain their
+/// exact four world corners, brightness and owner colour in one packet.
 struct ModelDraws {
     /// Every type's triangle corners, two words each: the vertex (its low 16
     /// bits) and the piece (its high 16 bits); the texture the corner's
@@ -300,7 +407,8 @@ struct ModelDraws {
     /// the same for two different lists of corners; zero for none.
     uint64_t corners_revision{};
     std::span<const ModelInstance> instances{};
-    /// Each instance's vertices in world x, height and z, within +/-32768.
+    /// Posed x, height and z shared by instances; each component and each
+    /// translated world component lies within +/-32768.
     std::span<const float> positions{};
     /// Each instance's pieces: 1 where the piece draws its first frame, 0
     /// where it draws its running one.
@@ -324,6 +432,33 @@ struct ModelDraws {
     ShadowMap shadow_map{};
     std::size_t shadow_vertex{}; ///< the frame's vertex the shadows are laid before
     std::size_t shadow_ground{}; ///< the frame's first vertices, the ground they lie on
+    std::span<const MarkerInstance> markers{}; ///< owned exact world-space quadrilaterals
+    /// Runs cover every marker once, in instance order, at nondecreasing
+    /// triangle-aligned frame vertices, after all model runs at an equal
+    /// vertex. Each marker counts as six vertices
+    /// toward the same geometry limit as the ordinary triangle path.
+    std::span<const MarkerRun> marker_runs{};
+    std::array<float, 2> marker_uv{}; ///< the shared ordinary white material's centre
+    /// Expanded preserves the original cast_indices/cast_runs contract. Compact
+    /// instead uses the typed runs and dynamic words below, even when empty.
+    ShadowIndexEncoding shadow_index_encoding{ShadowIndexEncoding::expanded};
+    std::span<const ShadowIndexRun> shadow_index_runs{};
+    std::span<const uint32_t> shadow_dynamic_indices{};
+    /// Immutable descriptors and complete 256-cast templates. Existing prefixes
+    /// never change within a revision; appended patterns retain their IDs.
+    std::span<const ShadowIndexPattern> shadow_patterns{};
+    std::span<const uint32_t> shadow_pattern_indices{};
+    uint64_t shadow_patterns_revision{};      ///< unique across stores, nonzero for a template
+    uint64_t shadow_patterns_type_revision{}; ///< the matching corners_revision
+    /// Sum of compact run index_count values, preserving the ordinary budget.
+    std::size_t logical_shadow_index_count{};
+    /// One source for every cast in procedural mode. Runs retain their original
+    /// first_cast/cast_count/index_count, with first_index and pattern both zero.
+    std::span<const ShadowIndexCast> shadow_index_casts{};
+    /// Owned signed fixed XYZ, shared once per retained prefix and model type.
+    /// Every point has its old root placement removed before it is published.
+    std::span<const formats::objects3d::FixedVector3> root_prefix_points{};
+    std::span<const RootPrefixPose> root_prefix_poses{};
 };
 
 /// Whether render() draws model draws on the card: once a frame has made
@@ -333,6 +468,16 @@ struct ModelDraws {
 /// @param context the renderer's resources
 /// @return true where render() takes ModelDraws
 [[nodiscard]] bool draws_models(const Context& context) noexcept;
+
+/// Whether the already opened renderer can draw compact strategic markers.
+/// @param context the renderer's resources
+/// @return true after its optional marker pipelines have been made
+[[nodiscard]] bool draws_markers(const Context& context) noexcept;
+
+/// Returns the bytes staged for the last prepared model/marker upload.
+/// @param context the renderer's existing resources
+/// @return corner, frame and index bytes; zero before the first such upload
+[[nodiscard]] std::size_t model_upload_bytes(const Context& context) noexcept;
 
 /// Whether render() adds the lights it is given on the card: once a frame has
 /// made its device and found the formats the lights take, unless
@@ -394,8 +539,8 @@ struct DepthCue {
 /// or dimensions change. Readback waits for completion before returning RGBA8 pixels.
 /// Failure clears output_rgba and reports its cause; the caller chooses a fallback.
 /// @param[in,out] context persistent GPU resources; SDL video must be initialized
-/// @param vertices nonempty triangle list within +/-32768 world units; UVs, brightness
-///        opacity and emission channels in [0,1]
+/// @param vertices triangle list within +/-32768 world units; nonempty unless models
+///        contains compact markers. UVs, brightness, opacity and emission in [0,1]
 /// @param texture_rgba packed source RGBA8 pixels; filtered terrain owns a 64x64
 ///        rectangle: colour and grey 32x64 chains side by side. Each chain stacks
 ///        square mip levels 32,16,8,4,2,1 at row offsets 0,32,48,56,60,62.
@@ -428,7 +573,9 @@ struct DepthCue {
 ///        whether they were
 /// @param models optional units and features drawn from their types' models on the card,
 ///        each run before its vertex of the frame, the lights' surface included; only
-///        where draws_models() says so
+///        where draws_models() says so. Compact marker runs require draws_markers().
+///        With no model runs or casts, unused model arrays are ignored, including
+///        on marker-only frames; they are neither validated nor uploaded.
 /// @param depth optional depth of field and haze, drawn after the lights from the
 ///        camera depth that surface keeps. Ignored when the card has no such depth
 ///        (draws_lights is false). Context::depth_drawn says whether the frame ran it.

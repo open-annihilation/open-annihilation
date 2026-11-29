@@ -36,16 +36,21 @@
 #include "render_host.hpp"
 #include "render_run.hpp"
 #include "renderer_effect_sources.hpp"
+#include "runtime_classic_overlay_check.hpp"
 #include "runtime_full.hpp"
 #include "xrgb_conversion.hpp"
 
 #include "oa/formats/png.hpp"
+#include "oa/data/enhanced_mode.hpp"
 #include "oa/platform/files.hpp"
 #include "oa/platform/machine.hpp"
 #include "oa/platform/render_probe.hpp"
 #include "oa/present/game_text.hpp"
 #include "oa/present/model/rgb_bridge.hpp"
 #include "oa/sim/feature_runtime.hpp"
+#include "oa/sim/match_runtime/match_trace.hpp"
+#include "oa/sim/messages.hpp"
+#include "oa/sim/trace.hpp"
 #include "oa/sim/unit_spawn/spawn_runtime.hpp"
 #include "oa/ui/console/game_fields.hpp"
 #include "oa/ui/gadget_render.hpp"
@@ -68,6 +73,7 @@
 #include <functional>
 #include <initializer_list>
 #include <iostream>
+#include <limits>
 #include <optional>
 #include <set>
 #include <span>
@@ -2226,6 +2232,289 @@ int Runtime::check_render_tiers() {
               << counts.textures_created << " textures made and " << counts.prescale_draws
               << " prescale draws; pictures in " << oa::platform::path_to_utf8(report_directory)
               << '\n';
+    // The cases below start skirmishes. A run that draws a campaign mission
+    // is over a game with no skirmish map, as the 1997 demo is.
+    if (options_.campaign_mission) {
+        std::cout << "render tiers check: a campaign mission was drawn; the classic overlay, "
+                     "Lighter far units and Dots switch-over cases need a skirmish and are "
+                     "skipped\n";
+        return 0;
+    }
+    // A reference override selects the old classic overlay loop in the
+    // same frozen match. Only Enhanced Dots may avoid position and label
+    // preparation for units whose real self-destruct count is zero.
+    {
+        namespace engine = oa::ui::engine_settings;
+        namespace mode = oa::data::enhanced_mode;
+        const auto saved_overlay_settings = engine_settings();
+        const auto saved_overlay_level = options_.hardware_acceleration;
+        const auto restore_overlay_check = [&] {
+            classic_overlay_check::end();
+            release_enhanced_rules_once(true);
+            apply_engine_settings(saved_overlay_settings);
+            options_.hardware_acceleration = saved_overlay_level;
+            update_render_tier();
+        };
+        try {
+            constexpr float overlay_zoom = 1;
+            const auto canonical_overlay_state = [&] {
+                std::vector<oa::sim::trace::UnitSide> sides(match_->state().unit_slot_count);
+                return oa::sim::match_runtime::match_tick_digest(*match_, sides);
+            };
+            const auto capture_overlay = [&](bool reference) {
+                const auto eases = readout_eases_;
+                const auto draws = frame_draws_;
+                classic_overlay_check::begin(reference);
+                try {
+                    render_match_surface();
+                    auto frame = match_world_cpu_;
+                    const auto work = classic_overlay_check::read();
+                    classic_overlay_check::end();
+                    readout_eases_ = eases;
+                    frame_draws_ = draws;
+                    return std::pair{std::move(frame), work};
+                } catch (...) {
+                    classic_overlay_check::end();
+                    readout_eases_ = eases;
+                    frame_draws_ = draws;
+                    throw;
+                }
+            };
+            const auto compare_overlay = [&](bool fast, uint64_t countdowns) {
+                const auto before = canonical_overlay_state();
+                const auto reference = capture_overlay(true);
+                const auto optimized = capture_overlay(false);
+                const auto after = canonical_overlay_state();
+                if (reference.first.rgb.empty() || reference.first.width == 0 ||
+                    reference.first.height == 0 || reference.first.width != optimized.first.width ||
+                    reference.first.height != optimized.first.height ||
+                    reference.first.rgb != optimized.first.rgb)
+                    fail("the classic countdown-only overlay changed frozen world pixels");
+                if (before.tick != after.tick)
+                    fail("the classic overlay comparison advanced simulation");
+                for (size_t section = 0; section < oa::sim::trace::section_count; ++section)
+                    if (before.sections[section].value != after.sections[section].value ||
+                        before.sections[section].items != after.sections[section].items)
+                        fail(
+                            "the classic overlay comparison changed canonical state or random "
+                            "streams"
+                        );
+                const auto& old = reference.second;
+                const auto& next = optimized.second;
+                if (old.eligible == 0 || old.eligible != next.eligible || old.skipped != 0 ||
+                    old.projected != old.eligible || old.countdowns != countdowns ||
+                    next.countdowns != countdowns || next.skipped + next.projected != next.eligible)
+                    fail("the classic overlay witness did not observe the expected real units");
+                if (fast) {
+                    if (next.projected != countdowns || next.skipped == 0)
+                        fail("Enhanced Dots did not skip only zero-countdown overlay work");
+                } else if (next.skipped != 0 || next.projected != next.eligible)
+                    fail("a classic overlay control skipped its original position path");
+                if (match_->fault() != nullptr)
+                    fail("the classic overlay comparison raised a simulation fault");
+                return optimized.first;
+            };
+            for (const bool enhanced : {true, false}) {
+                leave_match();
+                load(Screen::main_menu);
+                if (!hold_enhanced_rules_once(
+                        enhanced ? mode::Choice{1, mode::revision_features(1)} : mode::Choice{}
+                    ))
+                    fail("the classic overlay fixture could not select its actual match rules");
+                start_benchmark_skirmish();
+                if (!match_ || match_->rules().setup.enhanced_mode.enabled != enhanced)
+                    fail("the classic overlay fixture did not start the requested real match");
+                if (enhanced && mode::features(match_->rules()) != mode::revision_features(1))
+                    fail("the classic overlay fixture replaced its Enhanced Mode choice");
+                spawn_combat_armies(1);
+                select_local_commander();
+                const uint16_t selected = selected_match_unit_;
+                const auto selected_ids = selected_local_ids();
+                if (selected == 0 ||
+                    std::find(selected_ids.begin(), selected_ids.end(), selected) ==
+                        selected_ids.end())
+                    fail("the classic overlay fixture has no selected local commander");
+                const auto* own = match_->world().slots[selected].unit;
+                if (own == nullptr)
+                    fail("the classic overlay fixture lost its selected unit");
+                uint16_t enemy = 0;
+                int64_t nearest = std::numeric_limits<int64_t>::max();
+                for (const auto& slot : match_->world().slots) {
+                    if (slot.unit_index == 0 || slot.unit == nullptr ||
+                        slot.record.type_index == 0 || slot.unit->type == nullptr ||
+                        slot.owner_index == match_local_player_)
+                        continue;
+                    const int64_t distance =
+                        std::abs(int64_t{slot.unit->position[0]} - own->position[0]) +
+                        std::abs(int64_t{slot.unit->position[2]} - own->position[2]);
+                    if (distance < nearest) {
+                        nearest = distance;
+                        enemy = slot.unit_index;
+                    }
+                }
+                if (enemy == 0)
+                    fail("the classic overlay fixture has no mixed-owner unit");
+                enter_console_check_line("+nowisee");
+                oa::sim::messages::clear_messages(match_->state().game);
+                auto overlay_settings = engine_settings();
+                overlay_settings.zoomed_out_units = engine::ZoomedOutUnits::dots;
+                overlay_settings.zoomed_out_after = engine::ZoomedOutAfter::twice_normal_size;
+                apply_engine_settings(overlay_settings);
+                set_level(HardwareAcceleration::off);
+                reset_live_renderer();
+                match_zoom_ = match_zoom_target_ = overlay_zoom;
+                center_camera_on_unit(selected);
+                if (live_renderer_active() || !dots_frame())
+                    fail("the classic overlay fixture did not draw actual Dots");
+                if (!match_->unit_shown(static_cast<uint8_t>(match_view_player()), enemy))
+                    fail("the classic overlay fixture's enemy is not visible");
+                render_match_surface();
+                render_match_surface();
+                const auto no_countdown = compare_overlay(enhanced, 0);
+                const std::array<uint16_t, 2> countdown_units{selected, enemy};
+                match_->toggle_self_destruct(countdown_units);
+                for (const auto unit : countdown_units)
+                    if (match_->self_destruct_remaining(unit) == 0)
+                        fail("an actual mixed-owner self-destruct countdown did not start");
+                const auto with_countdown = compare_overlay(enhanced, countdown_units.size());
+                if (with_countdown.rgb == no_countdown.rgb)
+                    fail("actual self-destruct countdown labels changed no world pixels");
+                overlay_settings.zoomed_out_units = engine::ZoomedOutUnits::rendered;
+                apply_engine_settings(overlay_settings);
+                set_level(HardwareAcceleration::off);
+                if (dots_frame())
+                    fail("the classic overlay non-Dots control still drew Dots");
+                std::ignore = compare_overlay(false, countdown_units.size());
+                overlay_settings.zoomed_out_units = engine::ZoomedOutUnits::dots;
+                apply_engine_settings(overlay_settings);
+                set_level(HardwareAcceleration::off);
+                match_->toggle_self_destruct(countdown_units);
+                for (const auto unit : countdown_units)
+                    if (match_->self_destruct_remaining(unit) != 0)
+                        fail("an actual mixed-owner self-destruct countdown did not cancel");
+                if (compare_overlay(enhanced, 0).rgb != no_countdown.rgb)
+                    fail("cancelled self-destruct countdowns left classic overlay pixels behind");
+                std::cout << "render tiers check: " << (enhanced ? "Enhanced" : "Off")
+                          << " classic Dots: selected and enemy countdown pixels match the old "
+                             "loop exactly; zero, active, cancelled and non-Dots cases retain "
+                             "canonical state and random streams\n";
+            }
+            leave_match();
+        } catch (...) {
+            restore_overlay_check();
+            throw;
+        }
+        restore_overlay_check();
+    }
+    // The same frozen Enhanced frame in Full, with Lighter far units off and
+    // on. A run without --snapshot does not start this match.
+    if (!options_.snapshot.empty()) {
+        leave_match();
+        load(Screen::main_menu);
+        if (!hold_enhanced_rules_once(
+                oa::data::enhanced_mode::Choice{1, oa::data::enhanced_mode::revision_features(1)}
+            ))
+            fail("the lighter-far-units pictures could not select an Enhanced match");
+        start_benchmark_skirmish();
+        if (!match_ || !match_->rules().setup.enhanced_mode.enabled)
+            fail("the lighter-far-units pictures did not start an Enhanced match");
+        set_level(HardwareAcceleration::full);
+        if (!full_presentation())
+            fail("the lighter-far-units pictures did not draw the Full tier");
+        select_local_commander();
+        const auto kept_settings = engine_settings();
+        fs::create_directories(options_.snapshot);
+        const auto shot = [&](bool on, float zoom, const char* zoom_name) {
+            auto chosen = kept_settings;
+            chosen.lighter_far_units = on;
+            chosen.hardware_acceleration = HardwareAcceleration::full;
+            apply_engine_settings(chosen);
+            set_level(HardwareAcceleration::full);
+            match_zoom_ = match_zoom_target_ = zoom;
+            if (selected_match_unit_ != 0)
+                center_camera_on_unit(selected_match_unit_);
+            write_png(
+                options_.snapshot /
+                    (std::string("full-") + zoom_name + "-option-" + (on ? "on" : "off") + ".png"),
+                presented()
+            );
+        };
+        shot(false, 1.0F, "1");
+        shot(true, 1.0F, "1");
+        shot(false, 0.5F, "0.5");
+        shot(true, 0.5F, "0.5");
+        shot(false, 0.315F, "0.315");
+        shot(true, 0.315F, "0.315");
+        apply_engine_settings(kept_settings);
+        // The first model frame after Dots, Smooth motion at half a tick.
+        // Root capture follows Enhanced Mode, so this frame must match
+        // on both sides of Lighter far units.
+        const auto differing_pixels = [](const renderer::Surface& left,
+                                         const renderer::Surface& right) {
+            if (left.width != right.width || left.height != right.height ||
+                left.rgb.size() != right.rgb.size())
+                return static_cast<std::size_t>(-1);
+            std::size_t count = 0;
+            for (std::size_t index = 0; index + 2 < left.rgb.size(); index += 3)
+                if (left.rgb[index] != right.rgb[index] ||
+                    left.rgb[index + 1] != right.rgb[index + 1] ||
+                    left.rgb[index + 2] != right.rgb[index + 2])
+                    ++count;
+            return count;
+        };
+        const auto switch_frame = [&](bool lighter, HardwareAcceleration level) {
+            leave_match();
+            load(Screen::main_menu);
+            if (!hold_enhanced_rules_once(
+                    oa::data::enhanced_mode::Choice{
+                        1, oa::data::enhanced_mode::revision_features(1)
+                    }
+                ))
+                fail("the dots switch-over could not select an Enhanced match");
+            start_benchmark_skirmish();
+            if (!match_ || !match_->rules().setup.enhanced_mode.enabled)
+                fail("the dots switch-over did not start an Enhanced match");
+            auto chosen = engine_settings();
+            chosen.lighter_far_units = lighter;
+            chosen.smooth_motion = true;
+            chosen.zoomed_out_units = oa::ui::engine_settings::ZoomedOutUnits::dots;
+            chosen.zoomed_out_after = oa::ui::engine_settings::ZoomedOutAfter::one_half;
+            chosen.hardware_acceleration = level;
+            apply_engine_settings(chosen);
+            set_level(level);
+            set_presentation_alpha(0.0F);
+            match_zoom_ = match_zoom_target_ = 0.25F;
+            for (int tick_step = 0; tick_step < 30; ++tick_step) {
+                step_match_simulation();
+                render_match_surface();
+            }
+            if (!dots_frame())
+                fail("the dots switch-over did not draw dots");
+            match_zoom_ = match_zoom_target_ = 1.0F;
+            set_presentation_alpha(0.5F);
+            if (dots_frame())
+                fail("the dots switch-over stayed on dots at zoom 1");
+            render_match_surface();
+            std::size_t primed = 0;
+            for (const auto& unit : match_models().presentation.units)
+                if (unit.rig_primed)
+                    ++primed;
+            const char* tier = level == HardwareAcceleration::full ? "full" : "processor";
+            std::cout << "render tiers check: root-capture switch-over " << tier
+                      << (lighter ? " option-on" : " option-off") << " primed=" << primed << '\n';
+            return match_world_cpu_;
+        };
+        const auto processor_off = switch_frame(false, HardwareAcceleration::off);
+        const auto processor_on = switch_frame(true, HardwareAcceleration::off);
+        std::cout << "render tiers check: root-capture switch-over processor differing_pixels "
+                  << differing_pixels(processor_off, processor_on) << '\n';
+        const auto full_off = switch_frame(false, HardwareAcceleration::full);
+        const auto full_on = switch_frame(true, HardwareAcceleration::full);
+        std::cout << "render tiers check: root-capture switch-over full differing_pixels "
+                  << differing_pixels(full_off, full_on) << '\n';
+        apply_engine_settings(kept_settings);
+        leave_match();
+    }
     return 0;
 }
 
@@ -2604,6 +2893,9 @@ void Runtime::check_full_render_tier(
         const engine::EngineSettings saved = engine_settings();
         engine::EngineSettings whole_map = saved;
         whole_map.max_zoom_out = engine::ZoomOutLimit::whole_map;
+        // This part checks the explicit zoom choice independently of the
+        // owned army's physical size.
+        whole_map.zoomed_out_after = engine::ZoomedOutAfter::one_sixth;
         for (const auto units : {engine::ZoomedOutUnits::rendered, engine::ZoomedOutUnits::dots})
             for (const auto level :
                  {HardwareAcceleration::off,
@@ -2690,6 +2982,105 @@ void Runtime::check_full_render_tier(
                       << ", past After zoom 1/4, the card draws the frame and "
                       << frame_draws_.units_drawn << " units are dots\n";
         }
+        // Normal-size and twice-normal thresholds keep the same strict
+        // boundary through the real Full draw: equal zoom already uses models.
+        const auto canonical = [&]() {
+            std::vector<oa::sim::trace::UnitSide> sides(match_->state().unit_slot_count);
+            return oa::sim::match_runtime::match_tick_digest(*match_, sides);
+        };
+        const auto before_thresholds = canonical();
+        whole_map.max_zoom_in = engine::ZoomInLimit::four_times;
+        for (const auto after :
+             {engine::ZoomedOutAfter::normal_size, engine::ZoomedOutAfter::twice_normal_size}) {
+            whole_map.zoomed_out_after = after;
+            const float threshold = engine::zoomed_out_zoom(after);
+            for (const auto units :
+                 {engine::ZoomedOutUnits::rendered, engine::ZoomedOutUnits::dots}) {
+                whole_map.zoomed_out_units = units;
+                apply_engine_settings(whole_map);
+                for (const float zoom :
+                     {std::nextafter(threshold, 0.0F),
+                      threshold,
+                      std::nextafter(threshold, threshold + 1.0F)}) {
+                    at_zoom(zoom);
+                    frame_draws_.units_drawn = 0;
+                    std::ignore = full_frame();
+                    const bool dots = units == engine::ZoomedOutUnits::dots && zoom < threshold;
+                    const bool unit_models = std::any_of(
+                        match_models().draws.models.begin(),
+                        match_models().draws.models.end(),
+                        [](const ModelDraw& model) { return model.stand_in < 0; }
+                    );
+                    if (match_zoom() != zoom || dots_frame() != dots || unit_models == dots ||
+                        frame_draws_.units_drawn == 0)
+                        fail("the normal-size After zoom boundary did not draw the chosen units");
+                }
+            }
+        }
+        // The automatic boundary uses the physical model dimensions of
+        // the actual owned army. Check both representations through a
+        // real frame wherever the map's legal zoom range reaches them.
+        auto automatic_defaults = engine::EngineSettings{};
+        automatic_defaults.max_zoom_out = whole_map.max_zoom_out;
+        automatic_defaults.max_zoom_in = whole_map.max_zoom_in;
+        apply_engine_settings(automatic_defaults);
+        const unit_detail_transition::Projection classic_projection{1, 0, 0, 0, -0.5F, 1};
+        unit_detail_transition::GeometryCache geometry_cache;
+        const auto geometry = geometry_cache.prepare(loaded_commander_types_);
+        const auto average = unit_detail_transition::average_model_pixels(
+            match_->world().record, classic_projection, geometry
+        );
+        if (average.units != 0 && average.pixels > 0) {
+            const double boundary_pixels =
+                unit_detail_transition::dot_pixels * unit_detail_transition::model_to_dot_ratio;
+            const float threshold = static_cast<float>(boundary_pixels / average.pixels);
+            constexpr float away_from_boundary = 0.1F;
+            for (const bool dots : {false, true}) {
+                const float zoom =
+                    threshold * (dots ? 1 - away_from_boundary : 1 + away_from_boundary);
+                if (zoom < least_match_zoom() || zoom > kMaxBattlefieldZoom)
+                    continue;
+                at_zoom(zoom);
+                match_models().unit_transition = {};
+                if (far_view_frame()) {
+                    // A large physical model can reach its dot boundary
+                    // beyond Full's detail floor. That legal view uses the
+                    // filtered terrain while retaining the Full tier.
+                    terrain_cache_cam_x_ = kUncachedTerrainCamera;
+                    const uint64_t runs = terrain_box_filter_runs_;
+                    std::ignore = presented();
+                    if (terrain_box_filter_runs_ == runs || !full_presentation() || !full_ ||
+                        full_->drawn || full_frame_drawn())
+                        fail("the Unit size boundary did not draw its filtered far view");
+                } else {
+                    std::ignore = full_frame();
+                }
+                const bool unit_models = std::any_of(
+                    match_models().draws.models.begin(),
+                    match_models().draws.models.end(),
+                    [](const ModelDraw& model) { return model.stand_in < 0; }
+                );
+                if (match_zoom() != zoom || frame_draws_.units_as_dots != dots ||
+                    unit_models == dots || frame_draws_.units_drawn == 0)
+                    fail("the Unit size boundary did not draw the chosen physical detail");
+                std::cout << "render tiers check: Unit size: " << average.units
+                          << " owned units average " << average.pixels * zoom << " pixels, dot "
+                          << unit_detail_transition::dot_pixels << ", "
+                          << (dots ? "dots" : "physical models") << '\n';
+            }
+        }
+        const auto after_thresholds = canonical();
+        if (before_thresholds.tick != after_thresholds.tick)
+            fail("the After zoom boundary check advanced the simulation");
+        for (size_t section = 0; section < oa::sim::trace::section_count; ++section)
+            if (before_thresholds.sections[section].value !=
+                    after_thresholds.sections[section].value ||
+                before_thresholds.sections[section].items !=
+                    after_thresholds.sections[section].items)
+                fail("the After zoom boundary check changed canonical state or random streams");
+        std::cout
+            << "render tiers check: full tier: 1x and 2x After zoom boundaries draw dots "
+               "strictly below the choice, with canonical state and random streams unchanged\n";
         at_zoom(kMinFullBattlefieldZoom);
         std::ignore = full_frame();
         apply_engine_settings(saved);
@@ -4429,7 +4820,7 @@ void Runtime::check_full_models(const fs::path& report_directory) {
               << counts.polygons << " polygons in " << frame.batches.size() << " batches; against "
               << "the processor's raster: " << comparison.drawn << " pixels drawn, "
               << comparison.same << " the same, " << comparison.phase << " a texel of phase, "
-              << comparison.edge_colour << " another colour at an edge, " << comparison.far
+              << comparison.edge_colour << " another colour at an edge, " << comparison.far_colours
               << " far, " << comparison.edge_coverage << " covered by one within a pixel of the "
               << "other, " << comparison.far_coverage << " covered by one alone, "
               << comparison.shadowed << " shadowed\n";

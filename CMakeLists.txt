@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 cmake_minimum_required(VERSION 3.24)
-project(open_annihilation VERSION 0.9.2 LANGUAGES C CXX)
+project(open_annihilation VERSION 0.9.3 LANGUAGES C CXX)
 # The version's label. A build of a tree whose label is not empty is a
 # development build. The label is empty for a release, and for a build the
 # maintainer reviews as one; the commit after a release sets it back to "dev"
@@ -62,8 +62,10 @@ include("${CMAKE_CURRENT_LIST_DIR}/cmake/OaDemoInstaller.cmake")
 # oa-test-support, the headers test programs share: OA_CHECK, the check a
 # test makes in place of assert(), kept in every build type (oa/test/check.hpp),
 # make_scratch_directory(), a temporary directory no other run shares
-# (oa/test/scratch_directory.hpp), and zip archives built field by field
-# (oa/test/raw_zip.hpp, which needs ZLIB::ZLIB), in tests/support/include.
+# (oa/test/scratch_directory.hpp), zip archives built field by field
+# (oa/test/raw_zip.hpp, which needs ZLIB::ZLIB), and a recording, a `.tad`
+# and a `.oademo` past the 512 MiB a whole read takes (oa/test/large_replay.hpp,
+# which needs oa-formats-oademo and oa-base-zstd), in tests/support/include.
 add_library(oa-test-support INTERFACE)
 add_library(oa::test::support ALIAS oa-test-support)
 target_include_directories(oa-test-support INTERFACE "${CMAKE_CURRENT_LIST_DIR}/tests/support/include")
@@ -74,6 +76,16 @@ target_compile_features(oa-test-support INTERFACE cxx_std_20)
 add_library(oa-test-match INTERFACE)
 add_library(oa::test::match ALIAS oa-test-match)
 target_link_libraries(oa-test-match INTERFACE oa-test-support oa-sim-match-runtime oa-core-types)
+# The processor time a test's own work takes, for bounds a busy machine does
+# not stretch (oa/test/processor_time.hpp). The Windows clock is read in its
+# own source file, so that no test sees the Windows headers' macros.
+if(BUILD_TESTING)
+  add_library(oa-test-processor-time STATIC tests/support/src/processor_time.cpp)
+  add_library(oa::test::processor_time ALIAS oa-test-processor-time)
+  target_include_directories(oa-test-processor-time PUBLIC tests/support/include)
+  target_compile_features(oa-test-processor-time PUBLIC cxx_std_20)
+  target_link_libraries(oa-test-processor-time PRIVATE oa-options)
+endif()
 
 # oa-options, the compile options every target that compiles engine code
 # links (cmake/OaOptions.cmake).
@@ -221,6 +233,8 @@ add_subdirectory(src/data/neural)
 add_subdirectory(src/formats/json)
 add_subdirectory(src/formats/url)
 add_subdirectory(src/data/mod-profile)
+add_subdirectory(src/data/enhanced-mode)
+add_subdirectory(src/app/battle-benchmark)
 add_subdirectory(src/data/map-pack)
 add_subdirectory(src/data/mutator-library)
 add_subdirectory(src/data/key-library)
@@ -334,7 +348,7 @@ target_compile_definitions(oa-app-headers INTERFACE "OA_SELF_CHECKS=$<BOOL:${OA_
 # kit's headers and the registrations of Settings pages, kit screens, notices
 # and prompts.
 target_link_libraries(oa-app-headers INTERFACE oa-base-sha256 oa-data-languages oa-data-limits
-  oa-data-mod-profile oa-data-brain-library oa-ui-engine-settings oa-ui-pad-controls
+  oa-data-mod-profile oa-data-enhanced-mode oa-data-brain-library oa-ui-engine-settings oa-ui-pad-controls
   oa-platform-game-installs oa-platform-shims oa-ui-kit oa-ui-screen-registry
   oa-data-content-bundles)
 # oa-game's command line, which the option tests parse without a running app.
@@ -343,8 +357,8 @@ add_library(oa::app::game_options ALIAS oa-app-game-options)
 target_link_libraries(oa-app-game-options PUBLIC oa-app-headers)
 target_link_libraries(oa-app-game-options PUBLIC oa-ui-frontend-renderer oa-ui-frontend-state oa-sim-scenario
   oa-ui-screen-registry oa-app-command-line oa-platform-preferences oa-app-mod-profile
-  PRIVATE oa-app-package-install oa-platform-job-pool oa-platform-display-modes oa-options
-  oa-data-content-bundles oa-data-mutators oa-base-signing)
+  PRIVATE oa-app-bench oa-app-package-install oa-platform-job-pool oa-platform-display-modes
+  oa-options oa-data-content-bundles oa-data-mutators oa-base-signing)
 # oa-game's game folder: --game-dir, the remembered folder, a folder found
 # where Steam, Heroic or Lutris put it, or the folder dialog's choice, the
 # installation checks, and the installer of the Total Annihilation demo
@@ -537,8 +551,17 @@ target_link_libraries(oa-app-window-icon PUBLIC oa-app-headers PRIVATE oa-format
 add_library(oa-app-bench src/app/bench.cpp)
 add_library(oa::app::bench ALIAS oa-app-bench)
 target_include_directories(oa-app-bench PUBLIC src/app)
-target_link_libraries(oa-app-bench PRIVATE oa-platform-shims oa-options)
+target_link_libraries(oa-app-bench PUBLIC oa-data-enhanced-mode PRIVATE oa-platform-shims oa-options)
 if(BUILD_TESTING)
+  add_executable(oa-app-stage-view-test src/app/stage_view_test.cpp)
+  target_link_libraries(oa-app-stage-view-test PRIVATE oa-test-support oa-options)
+  add_test(NAME app-stage-view COMMAND oa-app-stage-view-test)
+  add_executable(oa-app-showcase-tour-test src/app/showcase_tour_test.cpp)
+  target_link_libraries(oa-app-showcase-tour-test PRIVATE oa-test-support oa-options)
+  add_test(NAME app-showcase-tour COMMAND oa-app-showcase-tour-test)
+  add_executable(oa-app-battle-counts-test src/app/battle_counts_test.cpp)
+  target_link_libraries(oa-app-battle-counts-test PRIVATE oa-core-types oa-test-support oa-options)
+  add_test(NAME app-battle-counts COMMAND oa-app-battle-counts-test)
   # A view file's keys, its refusals and its stage taken from its folder;
   # the spread of a measure, its percentiles and slowest 1%; the MEASURE
   # and STAGE lines; and the stage timers, which sum nothing while off.
@@ -638,9 +661,10 @@ if(OA_BUILD_PLATFORM)
   target_link_libraries(oa-app-renderer-live PUBLIC SDL3::SDL3 oa-app-headers
     oa-app-full-models oa-formats-tnt oa-app-renderer-water oa-platform-job-pool
     oa-app-renderer-effects
-    PRIVATE oa-present oa-present-photo oa-sim-visibility-state oa-options)
+    PRIVATE oa-present oa-present-photo oa-sim-visibility-state
+    oa-base-float-precision oa-options)
   if(BUILD_TESTING)
-    foreach(oa_live_part camera scene gpu lights overlay)
+    foreach(oa_live_part camera scene gpu lights overlay picking)
       add_executable(oa-app-renderer-live-${oa_live_part}-test
         src/app/renderer_live_${oa_live_part}_test.cpp)
       target_link_libraries(oa-app-renderer-live-${oa_live_part}-test PRIVATE
@@ -650,6 +674,11 @@ if(OA_BUILD_PLATFORM)
       set_tests_properties(app-renderer-live-${oa_live_part} PROPERTIES TIMEOUT 60)
     endforeach()
     set_tests_properties(app-renderer-live-gpu PROPERTIES SKIP_RETURN_CODE 77)
+    # The scene's Debug build runs its cases about eight times slower than
+    # Check: 218 s against 26 s alone in the Visual Studio lane, which a
+    # full run stretches about 2.4 times. Debug gets three times
+    # the limit; every other build keeps 60 s.
+    set_tests_properties(app-renderer-live-scene PROPERTIES TIMEOUT $<IF:$<CONFIG:Debug>,180,60>)
     # The scene's terrain is held to the simulation's own ground.
     target_link_libraries(oa-app-renderer-live-scene-test PRIVATE oa-sim-unit-movement)
     # The overlay is held to the painters' own blends and text.
@@ -779,7 +808,8 @@ if(OA_BUILD_PLATFORM)
   target_link_libraries(oa-app-full-models PUBLIC oa-app-card-executor
     oa-present-gpu-world oa-present-model
     oa-present oa-present-world-renderer oa-formats-gaf oa-sim-effect-particles
-    oa-sim-model-runtime oa-core-types PRIVATE oa-base-game-math oa-options)
+    oa-sim-model-runtime oa-core-types PRIVATE oa-base-game-math oa-base-float-precision
+    oa-platform-job-pool oa-options)
   if(BUILD_TESTING)
     # The model stage on SDL's software renderer over a transparent target,
     # read back against the processor's raster of the same list drawn
@@ -901,10 +931,11 @@ if(OA_BUILD_PLATFORM)
   endif()
 endif()
 # The files a director render writes (--render-script), the ffmpeg runs that
-# encode them, and the director bundle (.oamovie) that carries a script with
-# its recording (director_output.hpp, docs/director.md).
+# encode them, the director bundle (.oamovie) that carries a script with
+# its recording (director_output.hpp, docs/director.md), and the frame times
+# --frame-times writes (director_frame_times.hpp).
 if(OA_BUILD_PLATFORM)
-  add_library(oa-app-director-output src/app/director_output.cpp)
+  add_library(oa-app-director-output src/app/director_output.cpp src/app/director_frame_times.cpp)
   add_library(oa::app::director_output ALIAS oa-app-director-output)
   target_link_libraries(oa-app-director-output PUBLIC oa-app-headers oa-formats-zip oa-formats-oascript
     oa-base-sha256 SDL3::SDL3 PRIVATE oa-platform-shims oa-audio-offline-mix oa-base-threads
@@ -917,6 +948,12 @@ if(OA_BUILD_PLATFORM)
     target_link_libraries(oa-app-director-output-test PRIVATE oa-app-director-output
       oa-audio-offline-mix oa-formats-png oa-formats-zip oa-base-sha256 oa-options)
     add_test(NAME app-director-output COMMAND oa-app-director-output-test)
+    # The frame times' lines, columns and summary, the frames a second they
+    # imply on one thread, and the file they are written to.
+    add_executable(oa-app-director-frame-times-test src/app/director_frame_times_test.cpp)
+    target_link_libraries(oa-app-director-frame-times-test PRIVATE oa-app-director-output
+      oa-test-support oa-options)
+    add_test(NAME app-director-frame-times COMMAND oa-app-director-frame-times-test)
   endif()
 endif()
 # The index pass (--replay-index, docs/replays.md): the notes a recording's
@@ -924,16 +961,18 @@ endif()
 add_library(oa-app-replay-index src/app/replay_index.cpp)
 add_library(oa::app::replay_index ALIAS oa-app-replay-index)
 target_link_libraries(oa-app-replay-index PUBLIC oa-app-headers oa-formats-oademo oa-media-director
-  PRIVATE oa-formats-tad oa-session-demo oa-netgame oa-present oa-core-types oa-options)
+  PRIVATE oa-formats-tad oa-data-replays oa-session-demo oa-netgame oa-present oa-core-types
+    oa-options)
 if(BUILD_TESTING)
-  # Notes read from a made-up recording of every kind of record, the index
-  # built from a made-up timeline, and the refusals.
+  # Notes read from a made-up recording of every kind of record, also from
+  # files past the 512 MiB a whole read takes, the index built from a made-up
+  # timeline, and the refusals.
   add_executable(oa-app-replay-index-test src/app/replay_index_test.cpp)
   target_link_libraries(oa-app-replay-index-test PRIVATE oa-app-replay-index oa-formats-oademo
-    oa-formats-tad oa-media-director oa-netgame oa-session-demo oa-core-types oa-test-support
-    oa-options)
+    oa-formats-tad oa-media-director oa-netgame oa-session-demo oa-core-types oa-base-sha256
+    oa-base-zstd oa-test-support oa-options)
   add_test(NAME app-replay-index COMMAND oa-app-replay-index-test)
-  set_tests_properties(app-replay-index PROPERTIES TIMEOUT 60)
+  set_tests_properties(app-replay-index PROPERTIES TIMEOUT 600)
 endif()
 # Installed map packs: each pack's maps from its manifest, cached by the
 # pack's SHA-256, and whether one map fits the base game.
@@ -948,7 +987,7 @@ if(BUILD_TESTING)
   target_link_libraries(oa-app-window-icon-test PRIVATE oa-app-window-icon oa-formats-png oa-options)
   add_test(NAME app-window-icon COMMAND oa-app-window-icon-test)
   add_executable(oa-game-options-test src/app/startup_test.cpp)
-  target_link_libraries(oa-game-options-test PRIVATE oa-app-game-options oa-options)
+  target_link_libraries(oa-game-options-test PRIVATE oa-app-game-options oa-data-enhanced-mode oa-options)
   add_test(NAME game-options COMMAND oa-game-options-test)
   # A folder's profile found without case, the profile printed with its
   # hashes, and the errors of one the engine cannot use.
@@ -1120,6 +1159,62 @@ if(BUILD_TESTING)
   target_link_libraries(oa-app-presentation-interpolation-test PRIVATE oa-app-headers
     oa-present-model oa-sim-effect-particles oa-options)
   add_test(NAME app-presentation-interpolation COMMAND oa-app-presentation-interpolation-test)
+  # Independent unit histories captured on the drawing pool retain every
+  # field and script rate of the calling-thread capture.
+  add_executable(oa-app-presentation-capture-test src/app/presentation_capture_test.cpp
+    src/app/presentation_capture.cpp src/app/presentation_interpolation.cpp)
+  target_link_libraries(oa-app-presentation-capture-test PRIVATE oa-app-headers
+    oa-present-model oa-sim-match-runtime oa-platform-job-pool oa-base-float-precision oa-options)
+  add_test(NAME app-presentation-capture COMMAND oa-app-presentation-capture-test)
+  # Drawing choices from Enhanced Mode, Graphics and the frame, with no revision.
+  add_executable(oa-app-presentation-policy-test src/app/presentation_policy_test.cpp)
+  target_link_libraries(oa-app-presentation-policy-test PRIVATE oa-app-headers oa-options)
+  add_test(NAME app-presentation-policy COMMAND oa-app-presentation-policy-test)
+  # Exact shared model-space transforms, owner-local poses and bounded
+  # fallback while planning animated unit draws.
+  add_executable(oa-app-model-transform-cache-test src/app/model_transform_cache_test.cpp
+    src/app/presentation_interpolation.cpp)
+  target_link_libraries(oa-app-model-transform-cache-test PRIVATE oa-app-headers
+    oa-present-model oa-sim-model-runtime oa-sim-effect-particles oa-test-support oa-options)
+  add_test(NAME app-model-transform-cache COMMAND oa-app-model-transform-cache-test)
+  # Owned bounded root prefixes retain canonical inputs while their final
+  # rendering turn uses signed Q30 arithmetic and point-free piece bounds.
+  add_executable(oa-app-root-prefix-geometry-test src/app/root_prefix_geometry_test.cpp)
+  target_link_libraries(oa-app-root-prefix-geometry-test PRIVATE oa-app-headers
+    oa-sim-model-runtime oa-base-game-math oa-test-support oa-options)
+  add_test(NAME app-root-prefix-geometry COMMAND oa-app-root-prefix-geometry-test)
+  set_tests_properties(app-root-prefix-geometry PROPERTIES TIMEOUT 30)
+  # Rendering-only prefix publication keeps canonical geometry debt until a
+  # rejected draw obtains current native vectors and actual image pixels.
+  add_executable(oa-app-root-prefix-model-plan-test src/app/root_prefix_model_plan_test.cpp src/app/benchmark_thread_cpu.cpp)
+  target_link_libraries(oa-app-root-prefix-model-plan-test PRIVATE oa-app-headers
+    oa-present-model oa-present-world-renderer oa-sim-model-runtime oa-base-game-math
+    oa-test-support oa-options)
+  add_test(NAME app-root-prefix-model-plan COMMAND oa-app-root-prefix-model-plan-test)
+  add_executable(oa-app-deferred-model-geometry-test src/app/deferred_model_geometry_test.cpp)
+  target_link_libraries(oa-app-deferred-model-geometry-test PRIVATE oa-app-headers
+    oa-present-model oa-sim-model-runtime oa-test-support oa-options)
+  add_test(NAME app-deferred-model-geometry COMMAND oa-app-deferred-model-geometry-test)
+  find_package(Threads REQUIRED)
+  add_executable(oa-app-plan-work-counts-test src/app/plan_work_counts_test.cpp src/app/benchmark_thread_cpu.cpp)
+  target_link_libraries(oa-app-plan-work-counts-test PRIVATE oa-test-support Threads::Threads
+    oa-options)
+  add_test(NAME app-plan-work-counts COMMAND oa-app-plan-work-counts-test)
+  # A private pre-planning geometry proof is held to independently rebuilt
+  # native model vertices before any Runtime caller can consume it.
+  add_executable(oa-app-preplanning-visibility-bounds-test
+    src/app/preplanning_visibility_bounds_test.cpp src/app/presentation_interpolation.cpp)
+  target_link_libraries(oa-app-preplanning-visibility-bounds-test PRIVATE oa-app-headers
+    oa-present-model oa-present-world-renderer oa-sim-model-runtime oa-base-float-precision
+    oa-test-support oa-options)
+  add_test(NAME app-preplanning-visibility-bounds
+    COMMAND oa-app-preplanning-visibility-bounds-test)
+  set_tests_properties(app-preplanning-visibility-bounds PROPERTIES TIMEOUT 120)
+  # Current-frame picking bounds, retained by bounded unit slot with exact
+  # duplicate-range merging and frame-stamp invalidation.
+  add_executable(oa-app-unit-bounds-test src/app/unit_bounds_test.cpp)
+  target_link_libraries(oa-app-unit-bounds-test PRIVATE oa-core-types oa-test-support oa-options)
+  add_test(NAME app-unit-bounds COMMAND oa-app-unit-bounds-test)
   # The settings dialog's word on the renderer: Hardware acceleration's
   # status for the machine's memory against the 2 GiB threshold, the
   # setting, the flags, the environment's driver, a shared game or a replay
@@ -1161,6 +1256,7 @@ if(BUILD_TESTING)
   # and clipped.
   add_executable(oa-app-far-view-test src/app/far_view_test.cpp src/app/far_view.cpp)
   target_link_libraries(oa-app-far-view-test PRIVATE oa-app-headers oa-formats-tnt oa-formats-hpi
+    oa-formats-objects3d oa-sim-model-runtime
     oa-platform-job-pool oa-ui-engine-settings oa-test-support oa-options)
   add_test(NAME app-far-view COMMAND oa-app-far-view-test)
   # Photo mode's zoom: the whole map through eight times on the processor
@@ -1400,7 +1496,7 @@ set(oa_game_sources src/app/main.cpp src/app/full_screen.cpp src/app/runtime_win
   src/app/runtime_view_panels.cpp src/app/runtime_whiteboard.cpp src/app/runtime_commander_placement.cpp
   src/app/runtime_megamap.cpp
   src/app/runtime_skirmish_host.cpp
-  src/app/runtime_skirmish_start.cpp src/app/runtime_map_units.cpp src/app/runtime_world_draw.cpp src/app/world_draws.cpp src/app/runtime_benchmark.cpp src/app/runtime_music.cpp
+  src/app/runtime_skirmish_start.cpp src/app/runtime_map_units.cpp src/app/runtime_world_draw.cpp src/app/world_draws.cpp src/app/runtime_benchmark.cpp src/app/benchmark_thread_cpu.cpp src/app/runtime_music.cpp
   src/app/runtime_saveload.cpp src/app/runtime_brain_saves.cpp src/app/runtime_saves.cpp
   src/app/runtime_recordings.cpp
   src/app/runtime_recorded_mutators.cpp
@@ -1455,6 +1551,7 @@ set(oa_game_sources src/app/main.cpp src/app/full_screen.cpp src/app/runtime_win
   src/app/match_clock.cpp
   src/app/world_scaling.cpp src/app/far_view.cpp
   src/app/frame_pacing.cpp src/app/frame_stats_panel.cpp src/app/runtime_frame_stats.cpp
+  src/app/runtime_battle_overlay.cpp
   src/app/runtime_team_panels.cpp
   src/app/runtime_scroll_bars.cpp
   src/app/runtime_director_view.cpp src/app/runtime_director_full.cpp src/app/runtime_director.cpp
@@ -1464,6 +1561,7 @@ set(oa_game_sources src/app/main.cpp src/app/full_screen.cpp src/app/runtime_win
   src/app/runtime_photo_looks.cpp src/app/photo_writer.cpp src/app/photo_clipboard.cpp
   src/app/runtime_stage.cpp
   src/app/presentation_interpolation.cpp
+  src/app/presentation_capture.cpp
   src/app/runtime_engine_settings.cpp
   src/app/runtime_engine_settings_menu.cpp
   src/app/runtime_engine_settings_match.cpp
@@ -1488,6 +1586,7 @@ set(oa_game_sources src/app/main.cpp src/app/full_screen.cpp src/app/runtime_win
   src/app/runtime_mutator_prompts.cpp
   src/app/runtime_mutator_button.cpp
   src/app/runtime_mutator_room.cpp
+  src/app/runtime_enhanced_room_button.cpp
   src/app/runtime_engine_settings_app_menu.cpp
   src/app/runtime_view_rules.cpp src/app/runtime_game_text.cpp src/app/runtime_language.cpp
   src/app/runtime_language_notice.cpp
@@ -1525,6 +1624,7 @@ endif()
 # through its screens and orders and reports a verdict, for the native
 # checks. OA_SELF_CHECKS=OFF leaves them out, as the release packages do.
 set(oa_game_self_check_sources src/app/runtime_checks.cpp src/app/runtime_order_check.cpp
+  src/app/runtime_enhanced_mode_check.cpp
   src/app/runtime_live_renderer_check.cpp
   src/app/runtime_photo_check.cpp
   src/app/runtime_side_orders_check.cpp
@@ -1596,6 +1696,7 @@ set(oa_game_self_check_sources src/app/runtime_checks.cpp src/app/runtime_order_
   src/app/runtime_brain_saves_check.cpp
   src/app/runtime_mutator_button_check.cpp
   src/app/runtime_mutator_room_check.cpp
+  src/app/runtime_enhanced_room_check.cpp
   src/app/runtime_brain_room_check.cpp
   src/app/runtime_mod_warning_check.cpp src/app/runtime_mod_install_check.cpp
   src/app/runtime_language_install_check.cpp src/app/runtime_challenge_check.cpp
@@ -1604,6 +1705,7 @@ set(oa_game_self_check_sources src/app/runtime_checks.cpp src/app/runtime_order_
   src/app/runtime_library_map_preview_check.cpp
   src/app/runtime_library_content_check.cpp
   src/app/runtime_library_replays_check.cpp
+  src/app/runtime_library_replay_check.cpp
   src/app/runtime_replays_content_check.cpp
   src/app/runtime_library_core_prime_check.cpp
   src/app/runtime_team_panel_check.cpp src/app/runtime_scroll_bar_check.cpp
@@ -1628,6 +1730,8 @@ set_property(SOURCE src/app/runtime_director.cpp src/app/runtime_engine_settings
   src/app/runtime_photo_capture.cpp src/app/runtime_photo_check.cpp APPEND
   PROPERTY COMPILE_DEFINITIONS "OA_ENGINE_VERSION=\"${PROJECT_VERSION}\"")
 set(oa_game_libraries oa-formats-hpi oa-formats-json oa-app-game-options oa-app-game-directory oa-app-mod-profile
+  oa-data-enhanced-mode
+  oa-app-battle-benchmark
   oa-app-user-folder
   oa-app-view-rules
   oa-app-window-icon
@@ -2518,12 +2622,12 @@ if(OA_BUILD_PLATFORM)
         TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
         WORKING_DIRECTORY "${oa_icloud_wait_dir}"
         ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
-      # The Library switches the mod ten times, between no mod and two test
+      # The Library switches the mod thirteen times, between no mod and two test
       # profiles it writes into the player's own Mods folder: each switch
       # stores the mod and builds the game afresh on the same window, which
       # plays the mod chosen, shown as played; what the heap holds
       # as the last round's runs reach the main menu stays level with the
-      # first round's after the first start.
+      # second round's after the first start.
       set(oa_mod_switch_dir "${CMAKE_CURRENT_BINARY_DIR}/native-checks/mod-switch")
       file(MAKE_DIRECTORY "${oa_mod_switch_dir}")
       add_test(NAME native-mod-switch COMMAND oa-game --game-dir "${OA_GAME_DIR}"
@@ -2533,6 +2637,11 @@ if(OA_BUILD_PLATFORM)
       set_tests_properties(native-mod-switch PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
         WORKING_DIRECTORY "${oa_mod_switch_dir}"
         ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
+      if(APPLE)
+        # A freed frame can back a smaller live allocation without shrinking.
+        # Keep its oversized capacity out of this retained-allocation check.
+        set_property(TEST native-mod-switch APPEND PROPERTY ENVIRONMENT "MallocLargeCache=0")
+      endif()
       # Two map packs written into the player's own Maps folder: one whose
       # map fits, listed after the base maps, mounted alone when it is chosen,
       # unmounted for a base map, played for 30 ticks with its files readable
@@ -2977,6 +3086,32 @@ if(OA_BUILD_PLATFORM)
         WORKING_DIRECTORY "${oa_brain_room_dir}"
         ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software"
         FIXTURES_REQUIRED brain-room-clean)
+      # The battle room's Enhanced Mode switch for the host of a room hosted
+      # alone, at 640x480 and 1280x720: the label "Enhanced Mode" over the
+      # switch right of BATTLE ROOM, its right edge the player list's,
+      # meeting no control; its words, lamp and states (Off, Revision 1,
+      # locked by a launch, a Boneyards room); a seated 3.1c Visitor and an
+      # Open Annihilation Visitor without a revision each turning the room
+      # Off with its line, and back to Revision 1 with one line as each
+      # leaves; the lines and the waiting line beside START in each language
+      # 3.1c ships with. It writes enhanced-room-<state>-<w>x<h>.png in its
+      # folder for review. Each run starts from a clean folder.
+      set(oa_enhanced_room_dir "${CMAKE_CURRENT_BINARY_DIR}/native-checks/enhanced-room")
+      file(MAKE_DIRECTORY "${oa_enhanced_room_dir}")
+      add_test(NAME enhanced-room-clean COMMAND ${CMAKE_COMMAND} -E rm -rf
+        "${oa_enhanced_room_dir}/Open Annihilation" "${oa_enhanced_room_dir}/data"
+        "${oa_enhanced_room_dir}/enhanced-room.conf")
+      set_tests_properties(enhanced-room-clean PROPERTIES FIXTURES_SETUP enhanced-room-clean)
+      add_test(NAME native-enhanced-room COMMAND oa-game --game-dir "${OA_GAME_DIR}"
+        --skip-intro --mute --check-enhanced-room --dplay-port 0
+        --host --player-name Steve --game-name Ridge
+        --preferences-file "${oa_enhanced_room_dir}/enhanced-room.conf"
+        --user-folder "${oa_enhanced_room_dir}/Open Annihilation"
+        --data-dir "${oa_enhanced_room_dir}/data")
+      set_tests_properties(native-enhanced-room PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
+        WORKING_DIRECTORY "${oa_enhanced_room_dir}"
+        ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software"
+        FIXTURES_REQUIRED enhanced-room-clean)
       # A two-map pack installed from the check's own registry after the
       # skirmish list has been shown and the battle room's list has been
       # read. One stem has a space, an apostrophe and parentheses and the
@@ -3339,6 +3474,25 @@ if(OA_BUILD_PLATFORM)
         WORKING_DIRECTORY "${oa_library_replays_dir}"
         ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software"
         FIXTURES_REQUIRED "library-replays-clean;library-replays-source")
+      # The same recorded game walked through the Library as one replay of any
+      # length is (--check-library-replay): listed, given its timeline by the
+      # Library's index pass, watched to the middle, watched from there to its
+      # end with no error, and exported as a .oademo and a .tad; then read by
+      # oa-tool replay and the recording dump. Run with --replay naming a
+      # replay past 512 MiB, the check reads that one instead.
+      find_package(Python3 COMPONENTS Interpreter QUIET)
+      if(Python3_Interpreter_FOUND)
+        add_test(NAME native-replays-library-walk COMMAND ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_library_replays.py"
+          --native $<TARGET_FILE:oa-game> --tool $<TARGET_FILE:oa-tool>
+          --dump $<TARGET_FILE:oa-formats-tad-dump> --game-dir "${OA_GAME_DIR}"
+          --replay "${oa_library_replays_dir}/library-replays-source.oademo"
+          --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
+        set_tests_properties(native-replays-library-walk PROPERTIES
+          TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
+          ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software"
+          FIXTURES_REQUIRED library-replays-source)
+      endif()
       # A replay that needs an older map pack and a mutator. The pack is only
       # in the catalogue's releases list. One press fetches both from a
       # loopback registry and the replay plays; the mutator's selection is
@@ -5100,6 +5254,15 @@ endforeach()
         ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software;MallocScribble=1")
       find_package(Python3 COMPONENTS Interpreter QUIET)
       if(Python3_Interpreter_FOUND)
+        add_test(NAME native-enhanced-mode COMMAND ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_enhanced_mode.py"
+          --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}")
+        set_tests_properties(native-enhanced-mode PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
+        add_test(NAME native-battle-benchmark COMMAND ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_battle_benchmark.py"
+          --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
+          --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
+        set_tests_properties(native-battle-benchmark PROPERTIES TIMEOUT 1200)
         add_test(NAME native-saveload COMMAND ${Python3_EXECUTABLE}
           "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_saveload.py"
           --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
@@ -5394,6 +5557,15 @@ endforeach()
           --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
           --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
         set_tests_properties(native-brain-match PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
+        # A skirmish a Lua brain played, recorded as a .oademo and a .tad, is
+        # watched through the Library with that brain the same, changed, gone or
+        # still remembered on its seat. A ten-player one is refused, saying why.
+        add_test(NAME native-replay-brain-watch COMMAND ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_replay_brain_watch.py"
+          --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
+          --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
+        set_tests_properties(native-replay-brain-watch PROPERTIES
+          TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
         # --brain-trace and --brain-record write the same files twice, and the
         # same report and trace stream as a run that writes neither.
         add_test(NAME native-brain-logs COMMAND ${Python3_EXECUTABLE}
@@ -6133,6 +6305,10 @@ if(BUILD_TESTING)
     add_test(NAME mcp-server-selftest COMMAND ${Python3_EXECUTABLE}
       ${CMAKE_CURRENT_SOURCE_DIR}/tools/mcp/oa_mcp_server.py --self-test)
     set_tests_properties(mcp-server-selftest PROPERTIES TIMEOUT 60)
+    # Benchmark receipt and line-order checks run without installed game data.
+    add_test(NAME native-bench-selftest COMMAND ${Python3_EXECUTABLE}
+      ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_bench_test.py)
+    set_tests_properties(native-bench-selftest PROPERTIES TIMEOUT 60)
     # The engine's C, C++ and Objective-C sources are laid out as
     # .clang-format says, by the clang-format release that
     # tools/format/requirements.txt pins (tools/format_sources.py, whose

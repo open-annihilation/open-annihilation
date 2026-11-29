@@ -716,6 +716,8 @@ EngineSettings read_settings(
 ) {
     EngineSettings settings = default_settings(inputs);
     settings.switch_alt = switch_alt;
+    if (const auto number = stored_number(values, key::enhanced_mode))
+        settings.enhanced_mode = *number > 0;
     if (const auto number = stored_number(values, key::path_search_nodes))
         settings.path_search_nodes =
             clamped(*number, base_path_search_nodes, highest_path_search_nodes);
@@ -766,16 +768,23 @@ EngineSettings read_settings(
         settings.invert_mouse_zoom = *number > 0;
     if (const auto number = stored_number(values, key::escape_opens_menu))
         settings.escape_opens_menu = *number > 0;
+    if (const auto number = stored_number(values, key::play_any_game))
+        settings.play_any_game = *number > 0;
     read_word(values, key::group_keys_centre, group_keys_centre_words, settings.group_keys_centre);
     read_word(
         values, key::double_click_selects, double_click_selects_words, settings.double_click_selects
     );
     read_word(values, key::focus_lost, focus_lost_words, settings.focus_lost);
+    settings.unit_limit = clamped(
+        settings.unit_limit,
+        inputs.units_per_player.minimum,
+        highest_offered_unit_limit(inputs.units_per_player, settings.enhanced_mode)
+    );
     if (const auto number = stored_number(values, key::unit_limit))
         settings.unit_limit = clamped(
             *number,
             inputs.units_per_player.minimum,
-            highest_offered_unit_limit(inputs.units_per_player)
+            highest_offered_unit_limit(inputs.units_per_player, settings.enhanced_mode)
         );
     if (const auto number = stored_number(values, key::max_frame_rate))
         settings.max_frame_rate = clamped(*number, lowest_frame_rate, highest_frame_rate);
@@ -799,6 +808,8 @@ EngineSettings read_settings(
         settings.unlocked_camera = *number > 0;
     if (const auto number = stored_number(values, key::smooth_motion))
         settings.smooth_motion = *number > 0;
+    if (const auto number = stored_number(values, key::lighter_far_units))
+        settings.lighter_far_units = *number > 0;
     if (const auto number = stored_number(values, key::new_unit_shadows))
         settings.new_unit_shadows = *number > 0;
     // An effect with no stored percent follows the stored acceleration.
@@ -951,6 +962,14 @@ void write_settings(
     // A picked folder is forgotten once it is no longer the mod stored.
     if (remembered_picked_folder(values).empty())
         values.erase(std::string{key::picked_mod_directory});
+    store(
+        values,
+        key::enhanced_mode,
+        switch_text(chosen.enhanced_mode),
+        chosen.enhanced_mode != opened.enhanced_mode,
+        chosen.enhanced_mode == defaults.enhanced_mode,
+        restored
+    );
     store(
         values,
         key::path_search_nodes,
@@ -1175,6 +1194,14 @@ void write_settings(
         chosen.escape_opens_menu == defaults.escape_opens_menu,
         restored
     );
+    store(
+        values,
+        key::play_any_game,
+        switch_text(chosen.play_any_game),
+        chosen.play_any_game != opened.play_any_game,
+        chosen.play_any_game == defaults.play_any_game,
+        restored
+    );
     store_word(
         values,
         key::group_keys_centre,
@@ -1288,6 +1315,14 @@ void write_settings(
         switch_text(chosen.smooth_motion),
         chosen.smooth_motion != opened.smooth_motion,
         chosen.smooth_motion == defaults.smooth_motion,
+        restored
+    );
+    store(
+        values,
+        key::lighter_far_units,
+        switch_text(chosen.lighter_far_units),
+        chosen.lighter_far_units != opened.lighter_far_units,
+        chosen.lighter_far_units == defaults.lighter_far_units,
         restored
     );
     store(
@@ -1933,6 +1968,7 @@ Locks settings_locks(const GameState& state) noexcept {
     const Lock game_lock = !state.in_game                      ? Lock::none
                            : state.shared_game || state.replay ? Lock::set_by_host
                                                                : Lock::in_game;
+    locks.enhanced_mode = game_lock;
     locks.path_search = game_lock;
     locks.unit_limit = game_lock;
     locks.skirmish_players = game_lock;

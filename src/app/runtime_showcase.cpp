@@ -6,8 +6,15 @@
 // loop's frames and clock, so that a video capture shows them as a player
 // sees them (docs/capture.md).
 #include "oa/app/runtime.hpp"
+#include "oa/app/enhanced_mode.hpp"
+#include "battle_counts.hpp"
+#include "showcase_tour.hpp"
 #include "renderer_effect_sources.hpp"
+#include "bench.hpp"
+#include "oa/data/enhanced_mode.hpp"
+#include "oa/platform/files.hpp"
 #include "oa/present/world_renderer/world_camera.hpp"
+#include "oa/ui/console/game_fields.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -16,12 +23,14 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <fstream>
 #include <functional>
 #include <limits>
 #include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace oa::app {
@@ -59,6 +68,12 @@ constexpr std::string_view kArmCampaign = "Arm Campaign";
 // stand, and the units each side brings without --combat.
 constexpr double kBattleSeconds = 60.0;
 constexpr std::size_t kBattleUnitsPerSide = 50;
+/// Units each side brings to an externally staged battle showcase.
+constexpr uint32_t staged_battle_units_per_side = 10000;
+/// Rules selected before the staged showcase's match is created: Revision 1.
+const oa::data::enhanced_mode::Choice staged_battle_choice{
+    1, oa::data::enhanced_mode::revision_features(1)
+};
 // A battle frame longer than five ticks at normal speed, the most a frame
 // catches up, costs the match ticks; the showcase lists the first few.
 constexpr double kSlowFrameSeconds = 5.0 / 30.0;
@@ -79,6 +94,30 @@ void report(const std::string& what) {
     std::fflush(stdout);
 }
 
+/// Loads a bounded presentation tour before the match starts.
+///
+/// @param path the camera file
+/// @param seconds the normal wall-clock duration of the showcase
+/// @return the parsed camera keyframes
+std::vector<ShowcaseKeyframe> read_showcase_tour(const fs::path& path, double seconds) {
+    if (path.empty())
+        return {};
+    std::ifstream input(path, std::ios::binary);
+    if (!input)
+        fail("cannot read camera tour " + oa::platform::path_to_utf8(path));
+    std::array<char, max_showcase_tour_bytes + 1> text{};
+    input.read(text.data(), static_cast<std::streamsize>(text.size()));
+    if (input.bad() || input.gcount() > static_cast<std::streamsize>(max_showcase_tour_bytes))
+        fail("the camera tour cannot be read within its text limit");
+    std::vector<ShowcaseKeyframe> tour;
+    std::string error;
+    if (!parse_showcase_tour(
+            {text.data(), static_cast<std::size_t>(input.gcount())}, seconds, tour, error
+        ))
+        fail("camera tour " + oa::platform::path_to_utf8(path) + ": " + error);
+    return tour;
+}
+
 // The unit's standing move order.
 uint32_t move_order(const oa::Unit& unit) {
     return (unit.flags & OA_UNIT_FLAG_MOVE_ORDER_MASK) >> OA_UNIT_FLAG_MOVE_ORDER_SHIFT;
@@ -87,7 +126,25 @@ uint32_t move_order(const oa::Unit& unit) {
 } // namespace
 
 void Runtime::run_battle_showcase() {
+    const bool staged = !options_.stage_file.empty();
+    if (staged && (options_.headless_check || options_.fixed_clock))
+        fail("a staged battle showcase needs the normal window and wall clock");
+    if (!staged && (options_.showcase_seconds || !options_.showcase_tour.empty()))
+        fail("a duration or camera tour needs an explicitly staged battle showcase");
+    const double battle_seconds = options_.showcase_seconds
+                                      ? static_cast<double>(*options_.showcase_seconds)
+                                      : kBattleSeconds;
+    const auto tour = read_showcase_tour(options_.showcase_tour, battle_seconds);
     bool running = true;
+    bool stage_ready{};
+    bool require_turned_view{};
+    bool reported_presentation{};
+    const auto check_staged_clock = [&] {
+        if (!match_clock_steps() ||
+            (match_->state().game.sim_run_flags & oa::ui::console::kSimRunPaused) != 0 ||
+            match_timing_.requested_rate != oa::base::game_loop::normal_game_speed)
+            fail("the staged battle needs an unheld, unpaused clock at normal game speed");
+    };
     const auto now = [] { return static_cast<double>(SDL_GetTicksNS()) / kNanosecondsPerSecond; };
     // One pass of the application loop, paced as run() paces it; the time it
     // worked, without the wait, is added to `work`.
@@ -98,11 +155,61 @@ void Runtime::run_battle_showcase() {
         work += now() - start;
         if (!running || exit_requested_)
             fail("the game was closed");
+        if (stage_ready) {
+            if (screen_ != Screen::match || !match_)
+                fail("the staged battle lost its match");
+            check_staged_clock();
+            if (!last_tick_error_.empty())
+                fail("the staged battle reported a simulation error: " + last_tick_error_);
+            if (require_turned_view &&
+                (!full_presentation() || !live_renderer_active() || live_renderer_failed() ||
+                 live_renderer_unavailable() || turned_view_device() == nullptr))
+                fail("the staged turned view is not being presented by Full 3D");
+            if (!reported_presentation) {
+                auto* device = turned_view_device();
+                const char* driver = device ? SDL_GetGPUDeviceDriver(device) : nullptr;
+                const char* renderer = SDL_GetRendererName(sdl_.renderer);
+                int window_x{}, window_y{}, pixels_width{}, pixels_height{};
+                const bool position_known =
+                    SDL_GetWindowPosition(sdl_.window, &window_x, &window_y);
+                const bool pixels_known =
+                    SDL_GetWindowSizeInPixels(sdl_.window, &pixels_width, &pixels_height);
+                report(
+                    "STAGED_PRESENT full " + std::to_string(full_presentation()) + " turned " +
+                    std::to_string(live_renderer_active()) + " gpu " + (driver ? driver : "none") +
+                    " renderer " + (renderer ? renderer : "unknown") + " window_position " +
+                    std::to_string(window_x) + "," + std::to_string(window_y) + " pixels " +
+                    std::to_string(pixels_width) + "x" + std::to_string(pixels_height) +
+                    " display " + std::to_string(SDL_GetDisplayForWindow(sdl_.window)) +
+                    " display_scale " + std::to_string(SDL_GetWindowDisplayScale(sdl_.window)) +
+                    " position_known " + std::to_string(position_known) + " pixels_known " +
+                    std::to_string(pixels_known)
+                );
+                reported_presentation = true;
+            }
+        }
         pace_next_frame(running);
     };
     const double menu_end = now() + kMenuSeconds;
     while (now() < menu_end)
         frame();
+    bool held_rules{};
+    const auto restore_rules = [&] {
+        if (held_rules)
+            release_enhanced_rules_once(true);
+    };
+
+    struct RestoreRules {
+        const decltype(restore_rules)& restore;
+
+        ~RestoreRules() { restore(); }
+    } restore{restore_rules};
+
+    if (staged) {
+        if (!hold_enhanced_rules_once(staged_battle_choice))
+            fail("the staged battle's Enhanced Mode rules could not be selected");
+        held_rules = true;
+    }
     // The battle plays on when a commander falls: the skirmish screen reads
     // the game continuing after a commander's death, and the player's own
     // choice is put back once the skirmish has started.
@@ -122,22 +229,136 @@ void Runtime::run_battle_showcase() {
     preferences_dirty_ = true;
     flush_preferences();
     const auto units = options_.combat_units != 0 ? options_.combat_units : kBattleUnitsPerSide;
-    // The busy combat's units, away from the armies, keep the player in the
-    // game when the army beside the commander falls.
-    options_.busy_combat = true;
-    spawn_combat_armies(units);
+    if (staged) {
+        if (multiplayer_session() ||
+            match_session_kind() != oa::data::campaign::SessionKind::skirmish)
+            fail("a staged battle showcase needs an offline skirmish");
+        apply_stage();
+        if (screen_ != Screen::match || !match_)
+            fail("the stage did not leave a running match");
+        const oa::data::enhanced_mode::Choice staged_choice = enhanced_mode_choice(*this);
+        if (staged_choice != staged_battle_choice)
+            fail("the staged battle did not start with its required Enhanced Mode rules");
+        const auto initial = battle_counts::count_live_units(match_->state());
+        uint32_t total{};
+        for (const auto count : initial)
+            total += count;
+        if (total != staged_battle_units_per_side * 2 ||
+            initial[0] != staged_battle_units_per_side ||
+            initial[1] != staged_battle_units_per_side)
+            fail("the staged battle needs exactly 20000 live units, 10000 for each side");
+        if (const char* fault = match_->fault())
+            fail("the staged battle's setup reported a match fault: " + std::string(fault));
+        check_staged_clock();
+        const auto angles = live_camera_angles();
+        require_turned_view = angles[0] != 0 || angles[1] != 0;
+        report(
+            "STAGED_INITIAL tick " + std::to_string(match_timing_.tick) + " seed " +
+            std::to_string(match_->random_seed()) + " rules revision " +
+            std::to_string(staged_choice.revision) + " features " +
+            bench::feature_list_text(staged_choice.features) + " alive " +
+            std::to_string(initial[0]) + "+" + std::to_string(initial[1]) + " total " +
+            std::to_string(total) + " census_pass 1 setup_fault none"
+        );
+        report("STAGED_WORLD initial decimal " + std::to_string(director_world_digest()));
+        stage_ready = true;
+    } else {
+        // The busy combat's units, away from the armies, keep the player in
+        // the game when the army beside the commander falls.
+        options_.busy_combat = true;
+        spawn_combat_armies(units);
+    }
+
+    struct CombatCounts {
+        std::array<uint64_t, OA_PLAYER_COUNT> births{}, deaths{};
+    } combat;
+
+    sim::match_runtime::EventHooks events{};
+    events.context = &combat;
+    events.unit_created = [](void* context, const oa::World& world, uint16_t id) {
+        const auto owner = world.units[id].owner_index;
+        if (owner < OA_PLAYER_COUNT)
+            ++static_cast<CombatCounts*>(context)->births[owner];
+    };
+    events.unit_died = [](void* context,
+                          const oa::World& world,
+                          uint16_t id,
+                          const sim::match_runtime::KillOutcome&,
+                          bool) {
+        const auto owner = world.units[id].owner_index;
+        if (owner < OA_PLAYER_COUNT)
+            ++static_cast<CombatCounts*>(context)->deaths[owner];
+    };
+    const auto listener = staged ? match_->add_event_listener(events) : 0;
+    if (staged && listener == 0)
+        fail("could not install the staged battle's native event counters");
+
+    struct ListenerGuard {
+        decltype(match_)& current;
+        sim::match_runtime::Match* original{};
+        sim::match_runtime::EventListenerId id{};
+
+        ~ListenerGuard() {
+            if (id && current.get() == original)
+                std::ignore = current->remove_event_listener(id);
+        }
+    } listener_guard{match_, match_.get(), listener};
+
     const uint32_t drawing_threads = draw_pool_ ? draw_pool_->threads() : 1U;
     report(
         "the battle started at " + std::to_string(match_layout_.width) + "x" +
-        std::to_string(match_layout_.height) + " with " + std::to_string(units) +
-        " units a side and the busy combat's, at most " +
+        std::to_string(match_layout_.height) + " with " +
+        (staged ? std::to_string(staged_battle_units_per_side) + " staged units a side, at most "
+                : std::to_string(units) + " units a side and the busy combat's, at most ") +
         std::to_string(options_.max_frames_per_second) + " frames a second, on " +
         std::to_string(drawing_threads) + " drawing thread" + (drawing_threads > 1 ? "s" : "")
     );
+    if (!tour.empty())
+        report(
+            "TOUR_READY keys " + std::to_string(tour.size()) + " wall_seconds " +
+            std::to_string(battle_seconds) + " file " +
+            oa::platform::path_to_utf8(options_.showcase_tour)
+        );
+    // Only presentation follows this clock. Unit orders, movement and the
+    // simulation's normal pacing remain those of the running match.
+    const auto place_tour_view = [&](const StageView& view) {
+        if (match_tracking_ || resource_panel_.locked_slot != 0)
+            fail("the camera tour needs unit tracking and shared-camera following released");
+        const float zoom = static_cast<float>(view.zoom);
+        if (zoom < least_match_zoom() || zoom > most_match_zoom())
+            fail("a camera tour zoom is outside this match's camera limits");
+        const double x = view.centre_x - match_layout_.battlefield_width() / (2.0 * zoom);
+        const double z = view.centre_z - match_layout_.battlefield_height() / (2.0 * zoom);
+        const auto current = match_view_place();
+        if (match_zoom_ != zoom || match_zoom_target_ != zoom || current[0] != x ||
+            current[1] != z) {
+            match_zoom_ = match_zoom_target_ = zoom;
+            place_match_view(x, z);
+        }
+        const float yaw = static_cast<float>(view.yaw);
+        const float pitch = static_cast<float>(view.pitch);
+        const auto angles = live_camera_angles();
+        // Retain the terrain-height pivot while only panning or zooming.
+        if (angles[0] != yaw || angles[1] != pitch)
+            std::ignore = turn_live_camera(yaw, pitch);
+        require_turned_view = yaw != 0 || pitch != 0;
+    };
     phase_times_ = {};
     work = 0.0;
+    if (staged) {
+        // Synchronous stage setup is not elapsed game time to catch up with.
+        frame_time_ns_ = frame_clock_ns();
+        snap_held_clock();
+    }
     const uint32_t first_tick = match_timing_.tick;
-    const double start = now();
+    const uint64_t battle_start_ns = SDL_GetTicksNS();
+    const double start = static_cast<double>(battle_start_ns) / kNanosecondsPerSecond;
+    if (staged)
+        report(
+            "STAGED_BATTLE_START sdl_ticks_ns " + std::to_string(battle_start_ns) + " tick " +
+            std::to_string(first_tick) + " duration_seconds " + std::to_string(battle_seconds) +
+            " capture " + std::to_string(video_capture_ != nullptr)
+        );
     double previous = start;
     double longest = 0.0;
     // The longest frame's ticks and the time they, its drawing and its
@@ -148,11 +369,34 @@ void Runtime::run_battle_showcase() {
     // Frames too long for the clock to catch up within the most ticks a
     // frame runs, which the match loses.
     std::size_t slow_frames = 0;
-    while (previous - start < kBattleSeconds) {
+    std::size_t next_tour_key = 0;
+    while (previous - start < battle_seconds) {
         const auto phases = phase_times_;
         const uint32_t tick = match_timing_.tick;
+        const double camera_elapsed = now() - start;
+        const auto tour_view = sample_showcase_tour(tour, camera_elapsed);
+        if (tour_view)
+            place_tour_view(*tour_view);
         frame();
         const double finished = now();
+        while (tour_view && next_tour_key < tour.size() &&
+               tour[next_tour_key].seconds <= camera_elapsed) {
+            const auto& key = tour[next_tour_key];
+            const auto place = match_view_place();
+            const auto angles = live_camera_angles();
+            report(
+                "TOUR_KEY " + std::to_string(next_tour_key) + " planned_seconds " +
+                std::to_string(key.seconds) + " elapsed_seconds " + std::to_string(camera_elapsed) +
+                " tick " + std::to_string(match_timing_.tick) + " centre " +
+                std::to_string(tour_view->centre_x) + "," + std::to_string(tour_view->centre_z) +
+                " requested_zoom " + std::to_string(tour_view->zoom) + " presented_zoom " +
+                std::to_string(match_zoom()) + " place " + std::to_string(place[0]) + "," +
+                std::to_string(place[1]) + " angles " + std::to_string(angles[0]) + "," +
+                std::to_string(angles[1]) + " drawn " + std::to_string(frame_draws_.units_drawn) +
+                " dots " + std::to_string(frame_draws_.units_as_dots)
+            );
+            ++next_tour_key;
+        }
         const PhaseTimes spent{
             phase_times_.simulation - phases.simulation,
             phase_times_.compose - phases.compose,
@@ -233,6 +477,21 @@ void Runtime::run_battle_showcase() {
         per_frame_ms(ns_to_seconds(phase_times_.upload + phase_times_.present))
     );
     report(line);
+    if (staged) {
+        const auto final = battle_counts::count_live_units(match_->state());
+        uint32_t total{};
+        for (const auto count : final)
+            total += count;
+        report(
+            "STAGED_FINAL tick " + std::to_string(match_timing_.tick) + " alive " +
+            std::to_string(final[0]) + "+" + std::to_string(final[1]) + " total " +
+            std::to_string(total) + " birth_events " + std::to_string(combat.births[0]) + "+" +
+            std::to_string(combat.births[1]) + " death_events " + std::to_string(combat.deaths[0]) +
+            "+" + std::to_string(combat.deaths[1]) + " sdl_ticks_ns " +
+            std::to_string(SDL_GetTicksNS()) + " simulation_errors none"
+        );
+        report("STAGED_WORLD final decimal " + std::to_string(director_world_digest()));
+    }
     print_memory_status();
 }
 

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/sim/unit_spawn/spawn.hpp"
+#include "oa/sim/unit_spawn/restore_ranges.hpp"
 #include <bit>
 #include <cstdint>
 
@@ -9,6 +10,8 @@ namespace oa::sim::unit_spawn {
 namespace {
 constexpr uint8_t periodic_enabled = 2;
 constexpr uint8_t no_player = 10;
+constexpr uint16_t player_slot_mask = (1u << OA_PLAYER_COUNT) - 1u;
+constexpr std::size_t wire_unit_slot_capacity = 1u << 15;
 
 // Unit.flags a spawn clears, then sets: the unit occupies the ground layer,
 // at move rate 0, unselected, unjammed, not cloaking and not carried; it is
@@ -264,6 +267,13 @@ std::size_t unit_pool_size(uint16_t limit) noexcept {
     return total;
 }
 
+std::size_t unit_pool_size(uint16_t limit, uint16_t player_mask) noexcept {
+    if (limit == 0 || player_mask == 0 || (player_mask & ~player_slot_mask) != 0)
+        return 0;
+    const auto total = static_cast<std::size_t>(limit) * std::popcount(player_mask) + 1;
+    return total <= wire_unit_slot_capacity ? total : 0;
+}
+
 bool init_unit_pool(oa::World& w, uint16_t limit) noexcept {
     const auto total = unit_pool_size(limit);
     if (total == 0 || !w.unit_defs || w.unit_def_count == 0 || !w.units ||
@@ -291,6 +301,85 @@ bool init_unit_pool(oa::World& w, uint16_t limit) noexcept {
             w.units[i].squad = -1;
             w.units[i].owner_index = owner.index;
         }
+    }
+    return true;
+}
+
+bool init_unit_pool(oa::World& w, uint16_t limit, uint16_t player_mask) noexcept {
+    const auto total = unit_pool_size(limit, player_mask);
+    if (total == 0 || !w.unit_defs || w.unit_def_count == 0 || !w.units ||
+        w.unit_slot_count != total)
+        return false;
+    w.game.cycle_unit_id = 0;
+    w.game.periodic_flags &= static_cast<uint8_t>(~periodic_enabled);
+    w.game.units_per_player = limit;
+    w.game.unit_slot_count = static_cast<uint16_t>(total);
+    for (std::size_t i = 0; i < total; ++i) {
+        w.units[i] = {};
+        w.units[i].id = static_cast<uint16_t>(i);
+        w.units[i].def = oa::oa_ref_from_index(0);
+    }
+    w.units[0].owner_index = 0xff;
+    uint32_t first = 1;
+    for (uint32_t player = 0; player < OA_PLAYER_COUNT; ++player) {
+        auto& owner = w.game.players[player];
+        owner.first_unit = 0;
+        owner.last_unit = 0;
+        owner.base_unit_id = 0;
+        owner.last_unit_id = 0;
+        if ((player_mask & (1u << player)) == 0)
+            continue;
+        const auto end = first + limit;
+        owner.first_unit = oa::oa_ref_from_index(first);
+        owner.last_unit = oa::oa_ref_from_index(end - 1);
+        owner.base_unit_id = static_cast<uint16_t>(first);
+        owner.last_unit_id = static_cast<uint16_t>(end - 1);
+        for (auto i = first; i < end; ++i) {
+            w.units[i].owner = oa::oa_ref_from_index(player);
+            w.units[i].squad = -1;
+            w.units[i].owner_index = owner.index;
+        }
+        first = end;
+    }
+    return true;
+}
+
+bool restore_unit_player_order(oa::World& w, std::span<const uint8_t> order) noexcept {
+    if (w.units == nullptr || order.empty() || order.size() > OA_PLAYER_COUNT ||
+        w.game.units_per_player == 0)
+        return false;
+    const auto total = static_cast<uint64_t>(w.game.units_per_player) * order.size() + 1;
+    if (total > wire_unit_slot_capacity || total != w.unit_slot_count)
+        return false;
+    uint16_t seen = 0;
+    for (const auto player : order) {
+        if (player >= OA_PLAYER_COUNT || (seen & (1u << player)) != 0)
+            return false;
+        seen |= static_cast<uint16_t>(1u << player);
+    }
+    for (uint32_t slot = 0; slot < w.unit_slot_count; ++slot) {
+        const auto& unit = w.units[slot];
+        if (unit.id != slot || unit.type_index != 0 || (unit.flags & OA_UNIT_FLAG_LIVE) != 0)
+            return false;
+    }
+    for (auto& player : w.game.players) {
+        player.first_unit = player.last_unit = 0;
+        player.base_unit_id = player.last_unit_id = 0;
+    }
+    uint32_t first = 1;
+    for (const auto player : order) {
+        auto& owner = w.game.players[player];
+        const auto end = first + w.game.units_per_player;
+        owner.first_unit = oa::oa_ref_from_index(first);
+        owner.last_unit = oa::oa_ref_from_index(end - 1);
+        owner.base_unit_id = w.units[first].id;
+        owner.last_unit_id = w.units[end - 1].id;
+        for (auto slot = first; slot < end; ++slot) {
+            w.units[slot].owner = oa::oa_ref_from_index(player);
+            w.units[slot].owner_index = owner.index;
+            w.units[slot].squad = -1;
+        }
+        first = end;
     }
     return true;
 }

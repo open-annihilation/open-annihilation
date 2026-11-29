@@ -21,6 +21,11 @@
 #include "oa/present/unit_playout.hpp"
 #include "oa/sim/match_runtime.hpp"
 #include "presentation_interpolation.hpp"
+#include "presentation_capture.hpp"
+#include "model_transform_cache.hpp"
+#include "deferred_model_geometry.hpp"
+#include "preplanning_visibility_bounds.hpp"
+#include "unit_detail_transition.hpp"
 #include "world_draws.hpp"
 
 #include <cstddef>
@@ -32,6 +37,10 @@
 #include <vector>
 
 namespace oa::app {
+
+namespace renderer_live_scene {
+struct Inputs;
+}
 
 /// What the presentation keeps to draw a frame between two ticks: every unit
 /// slot's, the projectile pool's and the debris table's state at the last two
@@ -65,6 +74,10 @@ struct MatchPresentation {
     /// A slot's model instance did not fit its unit (instance_fits_unit) and
     /// the log has said so: it says so once a match.
     bool misfit_logged{};
+    /// Canonical inputs collected in slot order before any capture worker starts.
+    std::vector<UnitCaptureItem> capture_items;
+    /// Reused turn words, private to each capture band.
+    UnitCaptureScratch capture_scratch;
     ShotFlight shots{};
     /// Each live projectile's pose for the frame being drawn, by pool index.
     std::vector<ShotPose> presented_shots;
@@ -89,6 +102,10 @@ struct UnitPlan {
     /// It is drawn from its copies (presented_unit): between two ticks once
     /// it or a unit it carries moved, and on every frame on its playout.
     bool from_copies{};
+    /// Immutable raw geometry and canonical ownership for an optional proof.
+    const preplanning_visibility::Geometry* preplanning_geometry{};
+    uintptr_t preplanning_owner{};
+    uint32_t preplanning_generation{};
     /// It carries units or is carried, so that its plan reaches the models
     /// of other units: such units are planned one after another, in their
     /// order, on one thread.
@@ -120,9 +137,40 @@ struct UnitPlans {
     std::vector<uint32_t> carried_in_run;
     /// Counts the runs planned, for carried_in_run.
     uint32_t runs{};
+    /// Captures otherwise exclusive unit instances for a reference drawing.
+    /// Normal frames borrow them until the frame's scene has consumed them.
+    bool snapshot_unlinked_vertices{};
     /// The vertex buffers of the last frame's model draws
     /// (ModelDraw::shown_vertices), which this frame's take over.
     std::vector<std::vector<std::vector<oa::formats::objects3d::FixedVector3>>> spare_vertices;
+};
+
+/// Optional frame-local proof state, separate from canonical gameplay/model state.
+struct PreplanningVisibility {
+    struct Worker {
+        preplanning_visibility::Scratch scratch;
+        std::size_t omitted_count{};
+        std::size_t whole_tick_postplan_omitted_count{};
+        std::size_t whole_tick_preplan_omitted_count{};
+        std::size_t deferred_geometry_count{};
+        std::size_t copy_deferred_geometry_count{};
+    };
+
+    std::optional<preplanning_visibility::FrameView> view;
+    /// All proved records omitted before Scene consumption, from either planner path.
+    std::size_t omitted_count{};
+    std::size_t copy_preplan_omitted_count{};
+    std::size_t whole_tick_preplan_omitted_count{};
+    std::size_t copy_deferred_geometry_count{};
+    std::size_t deferred_geometry_count{};
+    std::size_t whole_tick_postplan_omitted_count{};
+    bool geometry_unavailable{};
+    bool budget_safe{};
+    /// Windowless reference control; ordinary matches leave the proof enabled.
+    bool force_ordinary{};
+    std::unordered_map<const oa::formats::objects3d::Model*, preplanning_visibility::Geometry>
+        geometry;
+    std::vector<Worker> workers;
 };
 
 /// 3DO renderer state of one match: prepared models and textures, the draw
@@ -153,6 +201,13 @@ struct MatchModels {
     std::vector<WorldBandScratch> band_scratch;
     // The frame's units, planned before the draws are worked out in order.
     UnitPlans unit_plans;
+    PreplanningVisibility preplanning_visibility;
+    DeferredModelGeometries deferred_geometry;
+    /// Cached owned-army dimensions and the automatic dot/model boundary.
+    unit_detail_transition::State unit_transition{};
+    /// Exact model-space transform caches, one per unit-planning worker.
+    /// Each is reset for the run under that worker's floating-point control.
+    std::vector<ModelTransformCache> transform_caches;
     // The first band's buffer of turned debris points.
     std::vector<oa::formats::objects3d::FixedVector3> debris_points;
     // The most bands a frame of the match was drawn in, which a frame run
@@ -188,6 +243,16 @@ struct MatchModels {
     MatchPresentation presentation{};
     DebugGridRandom debug_random{};
 };
+
+/// Materializes prototype draws that the completed Scene inputs cannot consume.
+///
+/// Runs on the calling thread before Scene workers read the draw list. A
+/// refused recipe becomes an ordinary pixel plan before its vectors or image
+/// can be read; accepted recipes retain their canonical geometry obligations.
+///
+/// @param[in,out] models the current match renderer and its completed draw list
+/// @param inputs complete immutable Scene policy, camera, sight and effect inputs
+void resolve_root_prefix_fallbacks(MatchModels& models, const renderer_live_scene::Inputs& inputs);
 
 /// Returns the moment of the unit playout a frame drawn part of the way
 /// through the current tick shows: that part of the way from the tick
@@ -253,6 +318,14 @@ shown_unit_position(const MatchModels& models, const oa::World& world, uint16_t 
 ///
 /// @param[in,out] models the match's renderer state
 /// @param match the match
-void observe_match_tick(MatchModels& models, oa::sim::match_runtime::Match& match);
+/// @param pool drawing workers; null observes on the calling thread alone
+/// @param global_dots this frame captures roots only; the caller passes
+///        the presentation policy's root capture on a dots frame
+void observe_match_tick(
+    MatchModels& models,
+    oa::sim::match_runtime::Match& match,
+    oa::platform::job_pool::Pool* pool = nullptr,
+    bool global_dots = false
+);
 
 } // namespace oa::app

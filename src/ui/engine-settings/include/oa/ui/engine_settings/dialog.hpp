@@ -65,7 +65,7 @@ inline constexpr uint32_t ingame_backdrop_opacity = oa::ui::kit::ingame_backdrop
 /// each kind lists alone.
 enum class Page : uint8_t {
     controls,      ///< Controls
-    common_tweaks, ///< Engine Limits: the unit limit, pathfinding and skirmish players
+    common_tweaks, ///< Engine Limits: capacities, pathfinding, players and Enhanced Mode
     language,      ///< Language & Text: the language and how game text is drawn
     graphics,      ///< Graphics
     /// User Interface: menu scaling, the window's frame, HUD scaling,
@@ -339,6 +339,9 @@ enum class Setting : uint8_t {
     welcome_setup,
     /// Fog of War: a strip of Classic and Smooth
     fog_of_war,
+    /// Lighter far units: a switch, Off by default. In an Enhanced Mode game
+    /// it draws far units with simpler animated bodies on the graphics card.
+    lighter_far_units,
     /// New unit shadows: a switch, On for Open Annihilation's shadows where
     /// the graphics card draws them, Off for the game's own
     new_unit_shadows,
@@ -449,6 +452,8 @@ enum class Setting : uint8_t {
     /// under Show performance statistics; it takes changes whatever
     /// Developer Mode is
     frame_graph,
+    enhanced_mode, ///< Enhanced Mode: a switch for new games, on Engine Limits
+    play_any_game, ///< Show Play Any Game: a switch, User Interface's last row
 };
 
 /// Returns the settings a section shows, top to bottom.
@@ -1205,10 +1210,14 @@ struct PracticePad {
 /// developer between openings; section_hooks is set only by tests and
 /// checks; the other members after them are the dialog's own.
 struct Dialog {
-    EngineSettings opened{};           ///< in effect as it opened; Cancel puts them back
-    EngineSettings chosen{};           ///< what it shows; in effect as they change
-    EngineSettings defaults{};         ///< what Restore defaults sets
-    Locks locks{};                     ///< what cannot be changed now
+    EngineSettings opened{};   ///< in effect as it opened; Cancel puts them back
+    EngineSettings chosen{};   ///< what it shows; in effect as they change
+    EngineSettings defaults{}; ///< what Restore defaults sets
+    Locks locks{};             ///< what cannot be changed now
+    /// The running match's Enhanced Mode, shown while its row is locked
+    /// by the match. Empty shows the next-game preference. This never
+    /// changes opened, chosen or defaults.
+    std::optional<bool> match_enhanced_mode{};
     AccelerationStatus acceleration{}; ///< Hardware acceleration's status
     std::string version;               ///< the header's version text
     /// A note beside the version, already translated. Empty shows none.
@@ -1259,7 +1268,8 @@ struct Dialog {
     int32_t finger_shift_y{}; ///< the rows a finger's held press was moved by, as finger_shift_x
     /// A check's own section in place of the dialog's; null for the dialog's.
     const SectionHooks* section_hooks{};
-    /// The unit limit slider's highest stop (highest_offered_unit_limit).
+    /// The classic profile's highest offered unit limit, before Enhanced
+    /// Mode raises it. The slider follows the mode shown by the dialog.
     uint16_t highest_offered_unit{highest_unit_limit};
     /// The Screen size slider's stops, in order: Desktop, then the sizes
     /// the display offers, narrower first. open_dialog sets screen_sizes;
@@ -1601,8 +1611,8 @@ void set_registered_pages(
 /// @param version the header's version text
 /// @param page the section to show
 /// @param acceleration Hardware acceleration's status
-/// @param highest_offered_unit the unit limit slider's highest stop, in units
-///     per player (highest_offered_unit_limit)
+/// @param highest_offered_unit the classic profile's highest offered unit
+///     limit, in units per player, before Enhanced Mode raises it
 /// @param profile_hacks every standard hack as the profile the game plays
 ///     resolves it, in the registry's order (DeveloperList::profile); empty
 ///     gives every one off, as 3.1c plays it

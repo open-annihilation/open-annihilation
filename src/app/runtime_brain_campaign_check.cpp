@@ -320,9 +320,9 @@ void Runtime::check_brain_campaign() {
         load(Screen::main_menu);
         frames(2);
         close_covering();
-        // SINGLE.GUI leaves AnyMsn inactive until every mission is unlocked,
-        // so a click on its rectangle never keeps a selection. Loading from
-        // the main menu still reads the remembered campaign seat.
+        // Any Mission opens straight from the main menu, whether or not
+        // Show Play Any Game puts AnyMsn on SINGLE.GUI. Loading from the
+        // main menu still reads the remembered campaign seat.
         if (which == Screen::any_mission) {
             load(Screen::any_mission);
             frames(2);

@@ -3,6 +3,7 @@
 
 // Runtime construction, main loop and screen loading.
 #include "oa/app/runtime.hpp"
+#include "bench.hpp"
 #include "oa_layer.hpp"
 #include "photo_clipboard.hpp"
 #include "photo_state.hpp"
@@ -639,6 +640,17 @@ int Runtime::run() {
     // --mission name the match it starts. The headless campaign return would
     // run that mission and never reach the check.
     if (options_.headless_check && !options_.check_away_pause) {
+        if (!options_.battle_benchmark_report.empty()) {
+            run_battle_benchmark();
+            return 0;
+        }
+        if constexpr (self_checks_built) {
+            if (options_.check_enhanced_mode) {
+                check_enhanced_mode();
+                flush_preferences();
+                return 0;
+            }
+        }
         // The director's runs come before the extension's headless runs,
         // which never see them; an extension takes part only through
         // open_recording.
@@ -877,6 +889,11 @@ int Runtime::run() {
             flush_preferences();
             return 0;
         }
+        if (options_.check_enhanced_room) {
+            check_enhanced_room();
+            flush_preferences();
+            return 0;
+        }
         if (options_.check_mod_map_settings) {
             check_mod_map_settings();
             flush_preferences();
@@ -939,6 +956,11 @@ int Runtime::run() {
         }
         if (options_.check_library_replays) {
             check_library_replays();
+            flush_preferences();
+            return 0;
+        }
+        if (!options_.check_library_replay.empty()) {
+            check_library_replay();
             flush_preferences();
             return 0;
         }
@@ -1947,6 +1969,7 @@ bool Runtime::run_one_match_step() {
             frame_stats_, frame_pacing::FrameMeasure::tick, static_cast<uint64_t>(tick_ns)
         );
         phase_times_.simulation += tick_ns;
+        bench::note_simulation_step(match_timing_.tick, static_cast<uint64_t>(tick_ns));
     }
     // The step's records are applied: the playout of the units of
     // players this machine does not simulate reads where they are.

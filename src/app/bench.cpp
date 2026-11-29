@@ -3,6 +3,7 @@
 
 #include "bench.hpp"
 
+#include "oa/data/enhanced_mode.hpp"
 #include "oa/platform/files.hpp"
 
 #include <algorithm>
@@ -26,6 +27,10 @@ constexpr uint16_t kMostPlayers = 10;
 constexpr double kLargestValue = 1.0e6;
 /// Room for one printed line.
 constexpr std::size_t kLineBytes = 160;
+/// Room for a SIM_FRAME line with full-width tick numbers and times.
+constexpr std::size_t simulation_line_bytes = 256;
+/// The frame receiving existing step timings on this thread, only inside a bench scope.
+thread_local SimulationFrame* simulation_frame{};
 
 /// Returns the text with the blanks at both ends left off.
 ///
@@ -73,11 +78,190 @@ constexpr std::size_t kLineBytes = 160;
     return true;
 }
 
+/// Joins every known feature's name.
+///
+/// @return the names, in id order, separated by commas
+[[nodiscard]] std::string known_feature_names() {
+    std::string names;
+    for (const oa::data::enhanced_mode::FeatureInfo& row :
+         oa::data::enhanced_mode::feature_table()) {
+        if (!names.empty())
+            names += ", ";
+        names.append(row.name);
+    }
+    return names;
+}
+
 } // namespace
+
+bool resolve_feature_list(
+    std::string_view text,
+    uint32_t revision,
+    oa::data::enhanced_mode::FeatureSet& features,
+    std::string& error,
+    std::string_view subject
+) {
+    namespace mode = oa::data::enhanced_mode;
+    const std::string subject_text(subject);
+    std::vector<std::string_view> items;
+    std::size_t at = 0;
+    while (at <= text.size()) {
+        const auto comma = text.find(',', at);
+        const std::string_view item = trimmed(
+            comma == std::string_view::npos ? text.substr(at) : text.substr(at, comma - at)
+        );
+        if (item.empty()) {
+            error = subject_text + " needs a feature name";
+            return false;
+        }
+        items.push_back(item);
+        if (comma == std::string_view::npos)
+            break;
+        at = comma + 1;
+    }
+    bool signed_list = false;
+    bool bare = false;
+    for (std::string_view item : items) {
+        if (item.front() == '+' || item.front() == '-') {
+            signed_list = true;
+            item.remove_prefix(1);
+            item = trimmed(item);
+        } else {
+            bare = true;
+        }
+        if (item.empty()) {
+            error = subject_text + " needs a feature name";
+            return false;
+        }
+        if (!mode::feature_by_name(item)) {
+            error = subject_text + ": unknown feature " + std::string(item) +
+                    "; known features: " + known_feature_names();
+            return false;
+        }
+    }
+    if (signed_list && bare) {
+        error = subject_text + " is a list of names, or every item starts with + or -";
+        return false;
+    }
+    if (!signed_list) {
+        mode::FeatureSet set;
+        for (const std::string_view item : items)
+            set = set.with(*mode::feature_by_name(item));
+        if (const char* problem = mode::feature_set_problem(set)) {
+            error = problem;
+            return false;
+        }
+        features = set;
+        return true;
+    }
+    if (revision < 1 || revision > mode::highest_revision ||
+        mode::revision_features(revision).empty()) {
+        error = subject_text + " needs a revision this build plays";
+        return false;
+    }
+    mode::FeatureSet set = mode::revision_features(revision);
+    mode::FeatureSet removed;
+    for (std::string_view item : items) {
+        const bool add = item.front() == '+';
+        item.remove_prefix(1);
+        const mode::Feature feature = *mode::feature_by_name(trimmed(item));
+        if (add) {
+            set = mode::close_features(set.with(feature));
+            removed = removed.without(feature);
+        } else {
+            set = set.without(feature);
+            removed = removed.with(feature);
+        }
+    }
+    const mode::FeatureSet closed = mode::close_features(set);
+    for (const mode::FeatureInfo& row : mode::feature_table()) {
+        if (!removed.has(row.id) || !closed.has(row.id))
+            continue;
+        std::string_view needer;
+        for (const mode::FeatureInfo& other : mode::feature_table()) {
+            if (closed.has(other.id) && other.needs.has(row.id)) {
+                needer = other.name;
+                break;
+            }
+        }
+        error = subject_text + " cannot remove " + std::string(row.name) + ": " +
+                std::string(needer.empty() ? std::string_view{"a feature"} : needer) + " needs it";
+        return false;
+    }
+    if (const char* problem = mode::feature_set_problem(closed)) {
+        error = problem;
+        return false;
+    }
+    features = closed;
+    return true;
+}
+
+std::string feature_list_text(oa::data::enhanced_mode::FeatureSet features) {
+    namespace mode = oa::data::enhanced_mode;
+    if (features.empty())
+        return "-";
+    std::string names;
+    for (const mode::FeatureInfo& row : mode::feature_table()) {
+        if (!features.has(row.id))
+            continue;
+        if (!names.empty())
+            names += ',';
+        names.append(row.name);
+    }
+    return names.empty() ? std::string("-") : names;
+}
+
+SimulationFrameScope::SimulationFrameScope(SimulationFrame* frame) noexcept
+    : frame_(frame), previous_(simulation_frame) {
+    simulation_frame = frame;
+}
+
+SimulationFrameScope::~SimulationFrameScope() {
+    if (frame_ && previous_ && frame_ != previous_ && frame_->steps != 0) {
+        if (previous_->steps == 0 || frame_->slowest_ns > previous_->slowest_ns) {
+            previous_->slowest_ns = frame_->slowest_ns;
+            previous_->slowest_tick = frame_->slowest_tick;
+        }
+        previous_->steps += frame_->steps;
+    }
+    simulation_frame = previous_;
+}
+
+void note_simulation_step(uint32_t tick, uint64_t elapsed_ns) noexcept {
+    if (!simulation_frame)
+        return;
+    if (simulation_frame->steps == 0 || elapsed_ns > simulation_frame->slowest_ns) {
+        simulation_frame->slowest_ns = elapsed_ns;
+        simulation_frame->slowest_tick = tick;
+    }
+    ++simulation_frame->steps;
+}
+
+std::string
+simulation_frame_line(std::size_t index, double milliseconds, const SimulationFrame& frame) {
+    constexpr double nanoseconds_per_millisecond = 1.0e6;
+    char line[simulation_line_bytes];
+    std::snprintf(
+        line,
+        sizeof line,
+        "bench: SIM_FRAME %zu sim_ms %.3f tick_before %u tick_after %u ticks %u steps %u "
+        "max_step_ms %.3f max_step_tick %u",
+        index,
+        milliseconds,
+        frame.tick_before,
+        frame.tick_after,
+        uint32_t(frame.tick_after - frame.tick_before),
+        frame.steps,
+        static_cast<double>(frame.slowest_ns) / nanoseconds_per_millisecond,
+        frame.slowest_tick
+    );
+    return line;
+}
 
 bool parse_view(std::string_view text, View& view, std::string& error) {
     std::set<std::string, std::less<>> given;
     std::size_t line_number = 0;
+    std::size_t features_line = 0;
     while (!text.empty()) {
         ++line_number;
         const auto end = text.find('\n');
@@ -122,6 +306,13 @@ bool parse_view(std::string_view text, View& view, std::string& error) {
             }
             return true;
         };
+        const auto frames = [&](uint32_t& member) {
+            if (!read_count(value, member)) {
+                error = where + std::string(key) + " takes a whole number of frames";
+                return false;
+            }
+            return true;
+        };
         bool read = true;
         if (key == "label") {
             view.label = std::string(value);
@@ -134,14 +325,45 @@ bool parse_view(std::string_view text, View& view, std::string& error) {
                 return false;
             }
             view.players = static_cast<uint16_t>(players);
+        } else if (key == "enhanced_revision") {
+            uint32_t revision = 0;
+            if (!read_count(value, revision) || revision < 1 ||
+                revision > oa::data::enhanced_mode::highest_revision) {
+                error = where + "enhanced_revision takes a revision this build plays";
+                return false;
+            }
+            view.enhanced_revision = revision;
+        } else if (key == "enhanced_features") {
+            view.enhanced_features = std::string(value);
+            view.enhanced_features_named = true;
+            features_line = line_number;
         } else if (key == "menu_seconds") {
             read = seconds(view.menu_seconds);
         } else if (key == "warmup_ticks") {
             read = ticks(view.warmup_ticks);
+        } else if (key == "warmup_frames") {
+            read = frames(view.warmup_frames);
         } else if (key == "measure_seconds") {
             read = seconds(view.measure_seconds);
         } else if (key == "measure_ticks") {
             read = ticks(view.measure_ticks);
+        } else if (key == "measure_frames") {
+            read = frames(view.measure_frames);
+        } else if (key == "expected_live_units") {
+            if (!read_count(value, view.expected_live_units)) {
+                error = where + "expected_live_units takes a whole number of units";
+                return false;
+            }
+        } else if (key == "expected_initial_units") {
+            read = frames(view.expected_initial_units);
+        } else if (key == "expected_initial_per_side") {
+            read = frames(view.expected_initial_per_side);
+        } else if (key == "expected_output_width") {
+            read = frames(view.expected_output_width);
+        } else if (key == "expected_output_height") {
+            read = frames(view.expected_output_height);
+        } else if (key == "display_number") {
+            read = frames(view.display_number);
         } else if (key == "shot_at") {
             read = seconds(view.shot_at);
         } else if (key == "shot_ticks") {
@@ -164,18 +386,52 @@ bool parse_view(std::string_view text, View& view, std::string& error) {
             read = number(view.turn_rate);
         } else if (key == "hold_after") {
             read = seconds(view.hold_after);
-        } else if (key == "stage_timers" || key == "frame_log") {
+        } else if (
+            key == "stage_timers" || key == "frame_log" || key == "plan_work" ||
+            key == "require_paused" || key == "require_gameplay"
+        ) {
             if (value != "0" && value != "1") {
                 error = where + std::string(key) + " takes 0 or 1";
                 return false;
             }
-            (key == "stage_timers" ? view.stage_timers : view.frame_log) = value == "1";
+            (key == "stage_timers"       ? view.stage_timers
+             : key == "frame_log"        ? view.frame_log
+             : key == "plan_work"        ? view.plan_work
+             : key == "require_gameplay" ? view.require_gameplay
+                                         : view.require_paused) = value == "1";
         } else {
             error = where + "the bench has no key " + std::string(key);
             return false;
         }
         if (!read)
             return false;
+    }
+    if (view.enhanced_features_named) {
+        namespace mode = oa::data::enhanced_mode;
+        const uint32_t revision =
+            view.enhanced_revision != 0 ? view.enhanced_revision : mode::highest_revision;
+        mode::FeatureSet resolved;
+        if (!resolve_feature_list(
+                view.enhanced_features, revision, resolved, error, "enhanced_features"
+            )) {
+            error = "line " + std::to_string(features_line) + ": " + error;
+            return false;
+        }
+    }
+    if (view.require_paused &&
+        (view.warmup_ticks != 0 || view.measure_ticks != 0 || view.turn_rate != 0)) {
+        error = "require_paused needs warmup_ticks, measure_ticks and turn_rate set to 0";
+        return false;
+    }
+    if (view.require_gameplay && (view.require_paused || view.expected_live_units != 0 ||
+                                  view.measure_ticks == 0 || view.turn_rate != 0)) {
+        error =
+            "require_gameplay needs an unpaused tick span, fixed camera and initial-only counts";
+        return false;
+    }
+    if ((view.expected_output_width == 0) != (view.expected_output_height == 0)) {
+        error = "expected_output_width and expected_output_height must both be given";
+        return false;
     }
     return true;
 }
@@ -196,6 +452,43 @@ bool read_view(const std::filesystem::path& file, View& view, std::string& error
     if (!read.stage.empty() && read.stage.is_relative())
         read.stage = file.parent_path() / read.stage;
     view = std::move(read);
+    return true;
+}
+
+bool validate_rules_request(const View& view, bool enhanced, std::string& error) {
+    if (view.enhanced_revision == 0 && !view.enhanced_features_named)
+        return true;
+    if (!enhanced) {
+        error = view.enhanced_revision != 0 ? "enhanced_revision requires Enhanced Mode"
+                                            : "enhanced_features requires Enhanced Mode";
+        return false;
+    }
+    return true;
+}
+
+bool validate_started_rules(
+    const View& view, const oa::data::enhanced_mode::Choice& actual, std::string& error
+) {
+    namespace mode = oa::data::enhanced_mode;
+    if (const char* problem = mode::choice_problem(actual)) {
+        error = problem;
+        return false;
+    }
+    if (view.enhanced_revision != 0 && actual.revision != view.enhanced_revision) {
+        error = "the skirmish's Enhanced Mode revision differs from enhanced_revision";
+        return false;
+    }
+    if (!view.enhanced_features_named)
+        return true;
+    const uint32_t revision =
+        view.enhanced_revision != 0 ? view.enhanced_revision : mode::highest_revision;
+    mode::FeatureSet asked;
+    if (!resolve_feature_list(view.enhanced_features, revision, asked, error, "enhanced_features"))
+        return false;
+    if (actual.features != asked) {
+        error = "the skirmish's Enhanced Mode features differ from enhanced_features";
+        return false;
+    }
     return true;
 }
 

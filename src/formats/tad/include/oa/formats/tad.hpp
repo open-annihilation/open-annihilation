@@ -55,9 +55,15 @@
 
 namespace oa::formats::tad {
 namespace limit {
+/// The most bytes a recording read whole may hold: what parse, a replay read
+/// whole and a stream finished in one piece take. A recording read a piece at
+/// a time (finished, or played back) has no such bound.
 inline constexpr std::size_t input_bytes = 512U * 1024U * 1024U;
 inline constexpr std::size_t sectors = 256;
+/// The most players a recording names, as 3.1c's ten.
 inline constexpr std::size_t players = 10;
+/// The most packets a recording read whole may hold, and a recording kept in
+/// memory while it is made. A stream written to its file has no such bound.
 inline constexpr std::size_t packets = 16U * 1024U * 1024U;
 inline constexpr std::size_t chunk_bytes = 0xffff;
 inline constexpr std::size_t decoded_payload_bytes = 28000; // the condenser's receive storage
@@ -101,6 +107,10 @@ enum class SectorType : uint32_t {
     /// Open Annihilation's own type, the bytes 1 L A O on disk. Other readers
     /// skip it.
     limits = 0x4f414c31,
+    /// The Enhanced Mode revision and feature set. Open Annihilation's own
+    /// type, the bytes 1 E A O on disk. A recording without this sector
+    /// plays with Enhanced Mode off.
+    enhanced_mode = 0x4f414531,
 };
 
 /// Weapon types a recording names when the profile leaves them at 3.1c's count.
@@ -124,6 +134,21 @@ struct RecordedLimits {
 
 /// Bytes of a limits sector: weapon types, then sides, each a little-endian count.
 inline constexpr std::size_t limits_sector_bytes = 8;
+
+/// The Enhanced Mode identity a recording stores. Feature bits use bit
+/// (id − 1). The needed version is major << 16 | minor << 8 | patch, or 0
+/// when the writer did not know one.
+struct RecordedEnhancedMode {
+    uint32_t revision{};       ///< at least 1; zero is not a sector
+    uint64_t feature_bits{};   ///< bit (id − 1) for each feature
+    uint32_t needed_version{}; ///< packed engine version, or 0 when unknown
+
+    /// Compares the revision, the bits and the needed version.
+    bool operator==(const RecordedEnhancedMode&) const = default;
+};
+
+/// Bytes of an Enhanced Mode sector: revision, feature bits, needed version.
+inline constexpr std::size_t enhanced_mode_sector_bytes = 16;
 
 /// Which record lengths a recording's packets are split with.
 ///
@@ -268,6 +293,23 @@ encode_limits_sector(const RecordedLimits& limits);
 /// @return The two limits, or nothing when the sector does not hold them.
 [[nodiscard]] std::optional<RecordedLimits> decode_limits_sector(const Sector& sector);
 
+/// Writes an Enhanced Mode sector in little-endian order.
+///
+/// @param recorded revision, feature bits and packed needed version
+/// @return the sixteen sector bytes
+[[nodiscard]] std::array<uint8_t, enhanced_mode_sector_bytes>
+encode_enhanced_mode_sector(const RecordedEnhancedMode& recorded);
+
+/// Reads an Enhanced Mode sector.
+///
+/// The sector must be exactly sixteen bytes and name a revision of at least
+/// 1. Which revisions and feature ids this build can play is checked by the
+/// application, so a newer recording remains readable here.
+///
+/// @param sector sector with the Enhanced Mode type and exactly sixteen bytes
+/// @return the recorded identity, or nothing when the type, length or revision is invalid
+[[nodiscard]] std::optional<RecordedEnhancedMode> decode_enhanced_mode_sector(const Sector& sector);
+
 /// Splits the unit-check chunk into its 14-byte 0x1a records.
 ///
 /// @param demo Parsed recording.
@@ -342,8 +384,8 @@ inline constexpr std::size_t exported_status_bytes = 512;
 
 /// What an export of a recording changes, besides dropping every network address.
 struct ExportOptions {
-    /// Keep the mutators, brains and limits sectors. An export for another
-    /// replayer can leave them out. A `.oademo` always keeps them.
+    /// Keep the mutators, brains, limits and Enhanced Mode sectors. An export
+    /// for another replayer can leave them out. A `.oademo` always keeps them.
     bool keep_oa_sectors{true};
     /// Cut the map name and each player name to `exported_name_bytes`, and
     /// each status datagram to `exported_status_bytes`. A `.tad` does. A

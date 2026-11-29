@@ -3,21 +3,27 @@
 
 // The parts of --bench that hold no game: a view file's keys and defaults,
 // the keys and values it refuses, a stage taken from the file's folder and
-// the label from its name; the spread of a measure, its percentiles and its
+// the label from its name; requested and started Enhanced Mode rules; the
+// spread of a measure, its percentiles and its
 // slowest 1% and which frames those are; the MEASURE, STAGE and SLOW STAGE
-// lines; and the stage timers, which sum nothing while off, and time stages,
+// lines; simulation frames' tick boundaries and existing step maxima; and
+// the stage timers, which sum nothing while off, and time stages,
 // parts and the atlas's counts while on, frame by frame.
 #include "bench.hpp"
 #include "bench_timers.hpp"
 
+#include "oa/data/enhanced_mode.hpp"
 #include "oa/platform/files.hpp"
 #include "oa/test/check.hpp"
 
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <limits>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -60,12 +66,19 @@ void view_reads_every_key() {
     OA_CHECK(near(defaults.measure_seconds, 25) && defaults.measure_ticks == 0);
     OA_CHECK(near(defaults.zoom, 1) && near(defaults.yaw, 0) && near(defaults.pitch, 0));
     OA_CHECK(defaults.stage_timers && defaults.stage.empty());
+    OA_CHECK(defaults.warmup_frames == 0 && defaults.measure_frames == 0);
+    OA_CHECK(defaults.expected_live_units == 0 && !defaults.require_paused);
+    OA_CHECK(defaults.expected_initial_units == 0 && defaults.expected_initial_per_side == 0);
+    OA_CHECK(defaults.expected_output_width == 0 && defaults.expected_output_height == 0);
+    OA_CHECK(defaults.display_number == 0 && !defaults.require_gameplay);
+    OA_CHECK(defaults.enhanced_revision == 0 && !defaults.enhanced_features_named);
 
     bench::View view;
     const char* text = "# the low view\n"
                        "label low-across\r\n"
                        "stage battle.stage\n"
                        "players 3\n"
+                       "enhanced_revision 1\n"
                        "menu_seconds 0.5\n"
                        "warmup_ticks 60\n"
                        "measure_seconds 150\n"
@@ -80,17 +93,182 @@ void view_reads_every_key() {
                        "turn_rate 6\n"
                        "hold_after 2\n"
                        "stage_timers 0\n"
-                       "frame_log 1";
+                       "frame_log 1\n"
+                       "plan_work 1";
     OA_CHECK(bench::parse_view(text, view, error));
     OA_CHECK(view.label == "low-across");
     OA_CHECK(oa::platform::path_to_generic_utf8(view.stage) == "battle.stage");
     OA_CHECK(view.players == 3 && near(view.menu_seconds, 0.5));
+    OA_CHECK(view.enhanced_revision == 1 && !view.enhanced_features_named);
     OA_CHECK(view.warmup_ticks == 60 && view.measure_ticks == 750 && view.shot_ticks == 360);
     OA_CHECK(near(view.measure_seconds, 150) && near(view.shot_at, 12));
     OA_CHECK(near(view.centre_x, 1980) && near(view.centre_z, 2080));
     OA_CHECK(near(view.yaw, 20) && near(view.pitch, -53) && near(view.zoom, 0));
     OA_CHECK(near(view.turn_rate, 6) && near(view.hold_after, 2) && !view.stage_timers);
     OA_CHECK(view.frame_log && !defaults.frame_log);
+    OA_CHECK(view.plan_work && !defaults.plan_work);
+
+    bench::View paused;
+    OA_CHECK(
+        bench::parse_view(
+            "warmup_ticks 0\nwarmup_frames 30\nmeasure_frames 60\n"
+            "expected_live_units 20000\nrequire_paused 1\n",
+            paused,
+            error
+        )
+    );
+    OA_CHECK(paused.warmup_frames == 30 && paused.measure_frames == 60);
+    OA_CHECK(paused.expected_live_units == 20000 && paused.require_paused);
+}
+
+/// Model planning measurements are opt-in and independent of the frame log key.
+void view_plan_work_is_opt_in() {
+    bench::View view;
+    std::string error;
+    OA_CHECK(!view.plan_work);
+    OA_CHECK(bench::parse_view("plan_work 1", view, error));
+    OA_CHECK(view.plan_work && !view.frame_log);
+    OA_CHECK(bench::parse_view("plan_work 0\nframe_log 1", view, error));
+    OA_CHECK(!view.plan_work && view.frame_log);
+    for (const std::string_view value : {"2", "-1", "true", "01", "1.0"})
+        OA_CHECK(refusal("plan_work " + std::string(value)) == "line 1: plan_work takes 0 or 1");
+    OA_CHECK(refusal("plan_work 0\nplan_work 1") == "line 2: plan_work is given twice");
+}
+
+/// An absent request keeps the choice the launch plays. A named revision or
+/// feature list requires Enhanced Mode before startup.
+void rules_requests_preserve_defaults_and_require_enhanced_mode() {
+    namespace mode = oa::data::enhanced_mode;
+    bench::View defaults;
+    std::string error;
+    OA_CHECK(bench::parse_view("", defaults, error));
+    OA_CHECK(defaults.enhanced_revision == 0 && !defaults.enhanced_features_named);
+    OA_CHECK(bench::validate_rules_request(defaults, false, error));
+    OA_CHECK(bench::validate_rules_request(defaults, true, error));
+    OA_CHECK(bench::validate_started_rules(defaults, {}, error));
+    OA_CHECK(
+        bench::validate_started_rules(defaults, mode::Choice{1, mode::revision_features(1)}, error)
+    );
+    OA_CHECK(defaults.enhanced_revision == 0 && !defaults.enhanced_features_named);
+
+    bench::View revision;
+    OA_CHECK(bench::parse_view("enhanced_revision 1", revision, error));
+    OA_CHECK(revision.enhanced_revision == 1);
+    OA_CHECK(bench::validate_rules_request(revision, true, error));
+    OA_CHECK(!bench::validate_rules_request(revision, false, error));
+    OA_CHECK(error == "enhanced_revision requires Enhanced Mode");
+    OA_CHECK(
+        bench::validate_started_rules(revision, mode::Choice{1, mode::revision_features(1)}, error)
+    );
+
+    bench::View features;
+    OA_CHECK(bench::parse_view("enhanced_features capacity", features, error));
+    OA_CHECK(features.enhanced_features_named && features.enhanced_features == "capacity");
+    OA_CHECK(bench::validate_rules_request(features, true, error));
+    OA_CHECK(!bench::validate_rules_request(features, false, error));
+    OA_CHECK(error == "enhanced_features requires Enhanced Mode");
+    mode::FeatureSet capacity_only;
+    OA_CHECK(bench::resolve_feature_list("capacity", 1, capacity_only, error, "enhanced_features"));
+    OA_CHECK(bench::validate_started_rules(features, mode::Choice{1, capacity_only}, error));
+}
+
+/// A named revision or feature list must equal the choice the match plays.
+void started_rules_must_match_explicit_requests() {
+    namespace mode = oa::data::enhanced_mode;
+    std::string error;
+    const mode::Choice revision_one{1, mode::revision_features(1)};
+    bench::View view;
+    view.enhanced_revision = 1;
+    OA_CHECK(bench::validate_started_rules(view, revision_one, error));
+    OA_CHECK(!bench::validate_started_rules(view, {}, error));
+    OA_CHECK(error == "the skirmish's Enhanced Mode revision differs from enhanced_revision");
+
+    view.enhanced_features = "capacity";
+    view.enhanced_features_named = true;
+    mode::FeatureSet capacity_only;
+    OA_CHECK(bench::resolve_feature_list("capacity", 1, capacity_only, error, "enhanced_features"));
+    OA_CHECK(bench::validate_started_rules(view, mode::Choice{1, capacity_only}, error));
+    OA_CHECK(!bench::validate_started_rules(view, revision_one, error));
+    OA_CHECK(error == "the skirmish's Enhanced Mode features differ from enhanced_features");
+
+    const mode::Choice off_with_features{0, mode::revision_features(1)};
+    bench::View open;
+    OA_CHECK(!bench::validate_started_rules(open, off_with_features, error));
+    OA_CHECK(error == "Enhanced Mode is off and still names features");
+}
+
+/// A revision is one this build plays and may be named only once. A feature
+/// list uses the flag's grammar, and the refusal names the line.
+void view_refuses_invalid_revisions_and_feature_lists() {
+    for (const std::string_view value : std::array<std::string_view, 5>{"0", "2", "-1", "1.5", "x"})
+        OA_CHECK(
+            refusal("enhanced_revision " + std::string(value)) ==
+            "line 1: enhanced_revision takes a revision this build plays"
+        );
+    OA_CHECK(
+        refusal("enhanced_revision 1\nenhanced_revision 1") ==
+        "line 2: enhanced_revision is given twice"
+    );
+    OA_CHECK(
+        refusal("enhanced_features -local_flow") ==
+        "line 1: enhanced_features cannot remove local_flow: routes_fine_regions needs it"
+    );
+    OA_CHECK(
+        refusal("enhanced_features not_a_feature").find("unknown feature not_a_feature") !=
+        std::string::npos
+    );
+    OA_CHECK(
+        refusal("enhanced_features capacity,route_corner_advance") ==
+        "line 1: route_corner_advance needs local_flow"
+    );
+    bench::View added;
+    std::string error;
+    OA_CHECK(bench::parse_view("enhanced_features -counterflow_queue_escape", added, error));
+    OA_CHECK(added.enhanced_features_named);
+}
+
+/// A combat run verifies its starting armies without requiring casualties
+/// to keep the same live population throughout its tick span.
+void gameplay_view_checks_only_the_starting_population() {
+    bench::View view;
+    std::string error;
+    OA_CHECK(
+        bench::parse_view(
+            "require_gameplay 1\nwarmup_ticks 120\nmeasure_ticks 900\nmeasure_seconds 300\n"
+            "expected_initial_units 20000\nexpected_initial_per_side 10000\n"
+            "expected_output_width 1920\nexpected_output_height 1080\ndisplay_number 2\n",
+            view,
+            error
+        )
+    );
+    OA_CHECK(view.require_gameplay && !view.require_paused);
+    OA_CHECK(view.expected_initial_units == 20000 && view.expected_initial_per_side == 10000);
+    OA_CHECK(view.expected_live_units == 0);
+    OA_CHECK(view.warmup_ticks == 120 && view.measure_ticks == 900);
+    OA_CHECK(near(view.measure_seconds, 300));
+    OA_CHECK(view.expected_output_width == 1920 && view.expected_output_height == 1080);
+    OA_CHECK(view.display_number == 2 && near(view.turn_rate, 0));
+
+    const std::string invalid =
+        "require_gameplay needs an unpaused tick span, fixed camera and initial-only counts";
+    OA_CHECK(refusal("require_gameplay 1") == invalid);
+    OA_CHECK(
+        refusal("require_gameplay 1\nmeasure_ticks 900\nexpected_live_units 20000") == invalid
+    );
+    OA_CHECK(refusal("require_gameplay 1\nmeasure_ticks 900\nturn_rate 1") == invalid);
+    OA_CHECK(refusal("require_gameplay 1\nrequire_paused 1\nwarmup_ticks 0") == invalid);
+    OA_CHECK(refusal("require_gameplay 2") == "line 1: require_gameplay takes 0 or 1");
+    OA_CHECK(!refusal("expected_initial_units -1").empty());
+    OA_CHECK(!refusal("expected_initial_per_side 1.5").empty());
+    OA_CHECK(!refusal("display_number -1").empty());
+    OA_CHECK(
+        refusal("expected_output_width 1920") ==
+        "expected_output_width and expected_output_height must both be given"
+    );
+    OA_CHECK(
+        refusal("expected_output_height 1080") ==
+        "expected_output_width and expected_output_height must both be given"
+    );
 }
 
 /// A key the bench does not know, a value that does not read or is out of
@@ -108,6 +286,27 @@ void view_refuses_what_it_cannot_read() {
     OA_CHECK(refusal("zoom -1") == "line 1: zoom takes 0 for the farthest out, or a zoom above 0");
     OA_CHECK(refusal("stage_timers yes") == "line 1: stage_timers takes 0 or 1");
     OA_CHECK(refusal("frame_log 2") == "line 1: frame_log takes 0 or 1");
+    OA_CHECK(refusal("warmup_frames -1") == "line 1: warmup_frames takes a whole number of frames");
+    OA_CHECK(
+        refusal("measure_frames 1.5") == "line 1: measure_frames takes a whole number of frames"
+    );
+    OA_CHECK(
+        refusal("expected_live_units -1") ==
+        "line 1: expected_live_units takes a whole number of units"
+    );
+    OA_CHECK(refusal("require_paused 2") == "line 1: require_paused takes 0 or 1");
+    OA_CHECK(
+        refusal("require_paused 1") ==
+        "require_paused needs warmup_ticks, measure_ticks and turn_rate set to 0"
+    );
+    OA_CHECK(
+        refusal("require_paused 1\nwarmup_ticks 0\nmeasure_ticks 1") ==
+        "require_paused needs warmup_ticks, measure_ticks and turn_rate set to 0"
+    );
+    OA_CHECK(
+        refusal("require_paused 1\nwarmup_ticks 0\nturn_rate 1") ==
+        "require_paused needs warmup_ticks, measure_ticks and turn_rate set to 0"
+    );
     OA_CHECK(refusal("\n\nlabel") == "line 3: label has no value");
     OA_CHECK(refusal("yaw 1\nyaw 2") == "line 2: yaw is given twice");
 }
@@ -240,6 +439,114 @@ void lines_keep_their_layout() {
     }
 }
 
+/// A zero-step frame differs from a catch-up frame whose simulation wall
+/// sum is long even though no individual step is long.
+void simulation_frames_separate_catchup_from_slow_steps() {
+    bench::SimulationFrame idle{};
+    idle.tick_before = idle.tick_after = 900;
+    {
+        const bench::SimulationFrameScope recording(&idle);
+    }
+    OA_CHECK(
+        bench::simulation_frame_line(0, 0, idle) ==
+        "bench: SIM_FRAME 0 sim_ms 0.000 tick_before 900 tick_after 900 ticks 0 steps 0 "
+        "max_step_ms 0.000 max_step_tick 0"
+    );
+
+    bench::SimulationFrame catchup{};
+    catchup.tick_before = 900;
+    {
+        const bench::SimulationFrameScope recording(&catchup);
+        bench::note_simulation_step(901, 15'000'000);
+        bench::note_simulation_step(902, 30'000'000);
+        bench::note_simulation_step(903, 15'000'000);
+        bench::note_simulation_step(904, 15'000'000);
+        bench::note_simulation_step(905, 15'000'000);
+    }
+    catchup.tick_after = 905;
+    OA_CHECK(
+        bench::simulation_frame_line(1, 90, catchup) ==
+        "bench: SIM_FRAME 1 sim_ms 90.000 tick_before 900 tick_after 905 ticks 5 steps 5 "
+        "max_step_ms 30.000 max_step_tick 902"
+    );
+
+    bench::SimulationFrame slow{};
+    slow.tick_before = 905;
+    {
+        const bench::SimulationFrameScope recording(&slow);
+        bench::note_simulation_step(906, 90'000'000);
+    }
+    slow.tick_after = 906;
+    OA_CHECK(
+        bench::simulation_frame_line(2, 90, slow) ==
+        "bench: SIM_FRAME 2 sim_ms 90.000 tick_before 905 tick_after 906 ticks 1 steps 1 "
+        "max_step_ms 90.000 max_step_tick 906"
+    );
+    bench::note_simulation_step(907, 120'000'000);
+    OA_CHECK(slow.steps == 1 && slow.slowest_tick == 906 && slow.slowest_ns == 90'000'000);
+}
+
+/// Tick deltas wrap, a measured zero duration still names its tick, and an
+/// extension's multi-tick step remains distinct from the native tick delta.
+void simulation_frames_preserve_tick_and_step_boundaries() {
+    bench::SimulationFrame wrapped{};
+    wrapped.tick_before = std::numeric_limits<uint32_t>::max() - 1;
+    {
+        const bench::SimulationFrameScope recording(&wrapped);
+        bench::note_simulation_step(std::numeric_limits<uint32_t>::max(), 5'000'000);
+        bench::note_simulation_step(0, 10'000'000);
+        bench::note_simulation_step(1, 10'000'000);
+    }
+    wrapped.tick_after = 1;
+    OA_CHECK(
+        bench::simulation_frame_line(3, 25, wrapped) ==
+        "bench: SIM_FRAME 3 sim_ms 25.000 tick_before 4294967294 tick_after 1 ticks 3 steps 3 "
+        "max_step_ms 10.000 max_step_tick 0"
+    );
+
+    bench::SimulationFrame extension{};
+    extension.tick_before = 40;
+    {
+        const bench::SimulationFrameScope recording(&extension);
+        bench::note_simulation_step(42, 0);
+    }
+    extension.tick_after = 42;
+    OA_CHECK(
+        bench::simulation_frame_line(4, 0, extension) ==
+        "bench: SIM_FRAME 4 sim_ms 0.000 tick_before 40 tick_after 42 ticks 2 steps 1 "
+        "max_step_ms 0.000 max_step_tick 42"
+    );
+}
+
+/// Nested measurements remain in their enclosing frame's maximum and
+/// count, and unwinding restores recording without leaking a stack pointer.
+void simulation_frame_scopes_restore_their_recorders() {
+    bench::SimulationFrame outer{}, inner{};
+    {
+        const bench::SimulationFrameScope recording(&outer);
+        bench::note_simulation_step(10, 2);
+        try {
+            const bench::SimulationFrameScope nested(&inner);
+            bench::note_simulation_step(11, 7);
+            throw std::runtime_error("end the nested frame");
+        } catch (const std::runtime_error&) {
+        }
+        bench::note_simulation_step(12, 7);
+        {
+            const bench::SimulationFrameScope disabled(nullptr);
+            bench::note_simulation_step(13, 100);
+        }
+        {
+            const bench::SimulationFrameScope same(&outer);
+            bench::note_simulation_step(14, 3);
+        }
+    }
+    OA_CHECK(inner.steps == 1 && inner.slowest_ns == 7 && inner.slowest_tick == 11);
+    OA_CHECK(outer.steps == 4 && outer.slowest_ns == 7 && outer.slowest_tick == 11);
+    bench::note_simulation_step(15, 100);
+    OA_CHECK(outer.steps == 4 && inner.steps == 1);
+}
+
 /// While the timers are off nothing is summed; on, a span times its stage,
 /// packing is charged to the innermost span, marks follow one another, and
 /// a reset clears the sums but keeps the last scene and ground.
@@ -366,11 +673,19 @@ void totals_of_a_frame_add_up() {
 
 int main() {
     view_reads_every_key();
+    view_plan_work_is_opt_in();
+    rules_requests_preserve_defaults_and_require_enhanced_mode();
+    started_rules_must_match_explicit_requests();
+    view_refuses_invalid_revisions_and_feature_lists();
+    gameplay_view_checks_only_the_starting_population();
     view_refuses_what_it_cannot_read();
     view_file_takes_its_folder();
     spread_takes_percentiles_and_the_slowest();
     slowest_frames_are_the_slowest_one_percent();
     lines_keep_their_layout();
+    simulation_frames_separate_catchup_from_slow_steps();
+    simulation_frames_preserve_tick_and_step_boundaries();
+    simulation_frame_scopes_restore_their_recorders();
     timers_sum_only_while_on();
     totals_of_a_frame_add_up();
     if (oa::test::check_exit_status() != 0)

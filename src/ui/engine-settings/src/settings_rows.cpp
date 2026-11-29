@@ -46,7 +46,7 @@ using Stepper = kit::Stepper<SettingsModel>;
 using Hint = std::array<std::string_view, 2>;
 
 /// The number of settings: Setting's enumerators.
-constexpr std::size_t kSettingCount = static_cast<std::size_t>(Setting::frame_graph) + 1;
+constexpr std::size_t kSettingCount = static_cast<std::size_t>(Setting::play_any_game) + 1;
 
 // ---------------------------------------------------------------------------
 // The sections' rows.
@@ -97,12 +97,13 @@ constexpr std::array<Setting, 16> kControlsModRows{
     Setting::group_keys_centre,
 };
 /// Engine Limits' rows: the unit limit, pathfinding, then how many player
-/// rows the skirmish setup shows, then the heading and the two rows for the
-/// limits the mod fixes.
-constexpr std::array<Setting, 6> kEngineLimitsRows{
+/// rows the skirmish setup shows, Enhanced Mode, then the heading and the
+/// two rows for the limits the mod fixes.
+constexpr std::array<Setting, 7> kEngineLimitsRows{
     Setting::unit_limit,
     Setting::path_search,
     Setting::skirmish_players,
+    Setting::enhanced_mode,
     Setting::mod_limits_heading,
     Setting::weapon_types,
     Setting::sides,
@@ -111,8 +112,8 @@ constexpr std::array<Setting, 6> kEngineLimitsRows{
 /// Vertical sync, the fog's edges under the explosions' flash, then how
 /// units look zoomed out, and the zoom they look so from right under the
 /// way. The camera's rotation, then the lighting, glow, heat and water
-/// effects follow, and last the units' shadows.
-constexpr std::array<Setting, 22> kGraphicsRows{
+/// effects follow, then lighter far units, and last the units' shadows.
+constexpr std::array<Setting, 23> kGraphicsRows{
     Setting::max_frame_rate,     Setting::anti_aliasing,
     Setting::screen_size,        Setting::hardware_acceleration,
     Setting::vertical_sync,      Setting::smooth_motion,
@@ -123,15 +124,17 @@ constexpr std::array<Setting, 22> kGraphicsRows{
     Setting::nanolathe_lighting, Setting::wreck_glow,
     Setting::heat_distortion,    Setting::water_ripples,
     Setting::coastal_waves,      Setting::underwater_shimmer,
-    Setting::naval_reflections,  Setting::new_unit_shadows,
+    Setting::naval_reflections,  Setting::lighter_far_units,
+    Setting::new_unit_shadows,
 };
 /// User Interface's rows: how the menus scale, the window's frame, the
 /// HUD's scaling, the size Open Annihilation's own screens are drawn at and
 /// the size class their windows take, putting moved windows back, whether
-/// Escape opens the game menu, then the letters those screens are drawn in.
-/// Look comes last, so every row before it keeps its place and its
-/// control's number.
-constexpr std::array<Setting, 8> kUserInterfaceRows{
+/// Escape opens the game menu, the letters those screens are drawn in, then
+/// whether Single Player shows Play Any Game. Look and Show Play Any Game
+/// come last, so every row before them keeps its place and its control's
+/// number.
+constexpr std::array<Setting, 9> kUserInterfaceRows{
     Setting::menu_scaling,
     Setting::window_frame,
     Setting::hud_scaling,
@@ -140,6 +143,7 @@ constexpr std::array<Setting, 8> kUserInterfaceRows{
     Setting::reset_window_positions,
     Setting::escape_opens_menu,
     Setting::look,
+    Setting::play_any_game,
 };
 /// Accessibility's rows: colour, speech and the focus ring, then the helpers.
 constexpr std::array<Setting, 23> kAccessibilityRows{
@@ -592,8 +596,8 @@ static_assert(
     "every Maximum zoom out choice has its caption"
 );
 /// After zoom's choices' texts, in zoomed_out_afters' order.
-constexpr std::array<std::string_view, 7> kZoomedOutAfterCaptions{
-    "1/2", "1/3", "1/4", "1/6", "1/8", "1/12", "1/16"
+constexpr std::array<std::string_view, 10> kZoomedOutAfterCaptions{
+    "Unit size", "2x", "1x", "1/2", "1/3", "1/4", "1/6", "1/8", "1/12", "1/16"
 };
 static_assert(
     kZoomedOutAfterCaptions.size() == zoomed_out_afters.size(),
@@ -919,6 +923,44 @@ constexpr Spec engine_switch(std::string_view id, std::string_view label, Hint h
     return kit::toggle(id, label, &engine_flag<Flag>, &set_engine_flag<Flag>, hint);
 }
 
+/// Returns the running match's Enhanced Mode while its row is locked,
+/// otherwise the preference for new games.
+///
+/// @param model the settings and dialog shown
+/// @return the mode shown by the row
+bool enhanced_mode_on(const SettingsModel& model) {
+    if (model.dialog != nullptr && model.dialog->match_enhanced_mode.has_value()) {
+        const Lock lock = model.dialog->locks.enhanced_mode;
+        if (lock == Lock::in_game || lock == Lock::set_by_host)
+            return *model.dialog->match_enhanced_mode;
+    }
+    return model.settings->enhanced_mode;
+}
+
+/// Returns the unit limit offered with Enhanced Mode off.
+///
+/// @param model the settings and dialog shown
+/// @return the classic profile ceiling, or the engine's ordinary ceiling
+uint16_t classic_unit_limit_ceiling(const SettingsModel& model) {
+    return model.dialog != nullptr
+               ? std::min(
+                     model.dialog->highest_offered_unit, oa::data::limits::highest_units_per_player
+                 )
+               : highest_unit_limit;
+}
+
+/// Changes the rules choice and holds the unit limit to the classic ceiling
+/// when Enhanced Mode is turned off.
+///
+/// @param[in,out] model the settings and dialog shown
+/// @param on whether Enhanced Mode is chosen
+void set_enhanced_mode(SettingsModel& model, bool on) {
+    model.settings->enhanced_mode = on;
+    if (!on)
+        model.settings->unit_limit =
+            std::min(model.settings->unit_limit, classic_unit_limit_ceiling(model));
+}
+
 /// Makes the row of a switch of the mod options.
 template <bool ModOptions::* Flag>
 constexpr Spec option_switch(std::string_view id, std::string_view label, Hint hint) noexcept {
@@ -969,12 +1011,13 @@ std::string path_search_text(const SettingsModel& model) {
 }
 
 // Unit limit: from lowest_unit_limit in unit_limit_step steps to the
-// dialog's highest offered.
+// classic profile's ceiling or Enhanced Mode's ceiling.
 
-/// Returns the unit limit's stops, up to the dialog's highest offered.
+/// Returns the unit limit's stops for the mode shown by the dialog.
 int32_t unit_limit_stops(const SettingsModel& model) {
-    const uint16_t highest =
-        model.dialog != nullptr ? model.dialog->highest_offered_unit : highest_unit_limit;
+    const uint16_t highest = enhanced_mode_on(model)
+                                 ? oa::data::limits::highest_enhanced_units_per_player
+                                 : classic_unit_limit_ceiling(model);
     return (highest - lowest_unit_limit) / unit_limit_step + 1;
 }
 
@@ -1844,6 +1887,17 @@ std::string fog_of_war_hint(const SettingsModel& model, std::size_t line) {
     return {};
 }
 
+/// Returns a line of Lighter far units' hint, by the switch.
+std::string lighter_far_units_hint(const SettingsModel& model, std::size_t line) {
+    if (model.settings->lighter_far_units)
+        return line_of(
+            {"In Enhanced Mode games, draws far units with simpler animated bodies on the "
+             "graphics card. Changes how they look."},
+            line
+        );
+    return line_of({"Far units keep the full picture."}, line);
+}
+
 /// Returns a line of New unit shadows' hint, by the switch.
 std::string new_unit_shadows_hint(const SettingsModel& model, std::size_t line) {
     // Which shadows units cast where the graphics card draws the
@@ -1876,6 +1930,19 @@ std::string zoomed_out_units_hint(const SettingsModel& model, std::size_t line) 
 std::string zoomed_out_after_hint(const SettingsModel& model, std::size_t line) {
     // Where the dots begin, and what is drawn nearer.
     switch (model.settings->zoomed_out_after) {
+    case ZoomedOutAfter::unit_size:
+        return line_of(
+            {"Models while the average unit is at least 20% larger than a dot. Dots farther out."},
+            line
+        );
+    case ZoomedOutAfter::normal_size:
+        return line_of(
+            {"Dots farther out than normal size. Closer in, units are drawn as models."}, line
+        );
+    case ZoomedOutAfter::twice_normal_size:
+        return line_of(
+            {"Dots farther out than twice normal size. Closer in, units are drawn as models."}, line
+        );
     case ZoomedOutAfter::one_half:
         return line_of(
             {"Dots farther out than 1/2 of normal size. Closer in, units are drawn as models."},
@@ -2804,6 +2871,18 @@ using S = Setting;
 using E = EngineSettings;
 using O = ModOptions;
 
+/// Enhanced Mode's hint. {revision} is the revision new games play.
+constexpr std::string_view enhanced_mode_hint_text =
+    "Plays Enhanced Mode, Revision {revision}, in skirmishes, campaigns and the battle rooms you "
+    "host. Applies from the next game.";
+
+/// Returns Enhanced Mode's hint, naming Revision 1.
+std::string enhanced_mode_hint(const SettingsModel&, std::size_t line) {
+    if (line != 0)
+        return {};
+    return filled(enhanced_mode_hint_text, {{"revision", "1"}});
+}
+
 // clang-format off
 /// Every setting's row, in Setting's order.
 constexpr std::array<SettingRow, kSettingCount> kDeclared{{
@@ -3077,7 +3156,7 @@ constexpr std::array<SettingRow, kSettingCount> kDeclared{{
      .copy = &copy_field<&E::zoomed_out_units>},
     {.setting = S::zoomed_out_after,
      .spec = changing(wide(kit::choice("zoomed-out-after", "After zoom",
-                                       DropDown<ZoomedOutAfter, 7, zoomed_out_afters, &E::zoomed_out_after, kZoomedOutAfterCaptions, &table_word<zoomed_out_after_words, ZoomedOutAfter>>::stepper()),
+                                       DropDown<ZoomedOutAfter, 10, zoomed_out_afters, &E::zoomed_out_after, kZoomedOutAfterCaptions, &table_word<zoomed_out_after_words, ZoomedOutAfter>>::stepper()),
                            choice_width),
                       &zoomed_out_after_hint, &lines<1>),
      .lock = &Locks::zoomed_out_after},
@@ -3162,6 +3241,9 @@ constexpr std::array<SettingRow, kSettingCount> kDeclared{{
                                   fog_of_war_level_width),
                       &fog_of_war_hint, &lines<1>),
      .copy = &copy_field<&E::fog_of_war>},
+    {.setting = S::lighter_far_units,
+     .spec = changing(engine_switch<&E::lighter_far_units>("lighter-far-units", "Lighter far units", {}),
+                      &lighter_far_units_hint, &lines<1>)},
     {.setting = S::new_unit_shadows,
      .spec = changing(engine_switch<&E::new_unit_shadows>("new-unit-shadows", "New unit shadows", {}),
                       &new_unit_shadows_hint, &lines<1>)},
@@ -3362,6 +3444,21 @@ constexpr std::array<SettingRow, kSettingCount> kDeclared{{
                          LevelStrip<FrameGraphSpan, 4, frame_graph_spans, &E::frame_graph, kFrameGraphCaptions, &frame_graph_word>::stepper(),
                          frame_graph_level_width,
                          {"How many seconds of frames the graph shows.", {}})},
+    {.setting = S::enhanced_mode,
+     .spec = changing(kit::toggle(
+         "enhanced-mode", "Enhanced Mode",
+         &enhanced_mode_on, &set_enhanced_mode,
+         {}),
+         &enhanced_mode_hint, &lines<1>),
+     .lock = &Locks::enhanced_mode,
+     .copy = &copy_field<&E::enhanced_mode>},
+    {.setting = S::play_any_game,
+     .spec = engine_switch<&E::play_any_game>(
+         "play-any-game",
+         "Show Play Any Game",
+         {"Single Player shows Play Any Game, to start any mission of a campaign. Off, typing "
+          "DRDEATH there shows it.",
+          {}})},
 }};
 // clang-format on
 
@@ -3465,6 +3562,7 @@ constexpr std::array<std::string_view, kSettingCount> kSettingNames{
     "unlocked-camera",
     "first-run",
     "fog-of-war",
+    "lighter-far-units",
     "new-unit-shadows",
     "set-by-the-mod",
     "weapon-types",
@@ -3509,6 +3607,8 @@ constexpr std::array<std::string_view, kSettingCount> kSettingNames{
     "speak-ticker",
     "always-show-focus",
     "frame-graph",
+    "enhanced-mode",
+    "play-any-game",
 };
 
 /// Tells whether every row stands at its setting's place and is named by

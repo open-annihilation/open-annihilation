@@ -9,6 +9,8 @@
 #include "oa/data/defs/layout.hpp"
 #include "oa/core/map_plot.h"
 #include "oa/app/runtime.hpp"
+#include "oa/app/enhanced_mode.hpp"
+#include "bench.hpp"
 #include "oa/data/mod_profile.hpp"
 #include "oa/app/game_directory.hpp"
 #include "oa/app/mod_profile_loader.hpp"
@@ -26,6 +28,7 @@
 #include "oa/data/mutators/choice.hpp"
 #include "oa/data/mutators/loadout.hpp"
 #include "oa/data/persist/save_mutators.hpp"
+#include "oa/data/persist/save_enhanced_mode.hpp"
 #include "oa/data/persist/save_profile.hpp"
 #include "oa/data/persist/save_sections.hpp"
 #include "oa/sim/feature_runtime.hpp"
@@ -34,6 +37,7 @@
 #include "oa/sim/state_hash.hpp"
 #include "oa/sim/unit_health/veterancy.hpp"
 #include "oa/sim/unit_spawn/spawn.hpp"
+#include "oa/sim/unit_spawn/restore_ranges.hpp"
 #include "oa/sim/trace.hpp"
 #include "oa/ui/hud/order_panel.hpp"
 #include "oa/ui/hud/player_records.hpp"
@@ -107,6 +111,56 @@ campaign_set_from(const std::vector<oa::data::mutators::ResolvedMutator>& resolv
         chosen.push_back(std::move(item));
     }
     return chosen;
+}
+
+/// Replaces `{version}` in a needs-version sentence.
+///
+/// @param text the sentence, still holding `{version}` when a version was stored
+/// @param version the stored version, or empty
+/// @return the sentence with the version filled in
+std::string fill_version(std::string text, std::string_view version) {
+    const std::string token = "{version}";
+    const auto at = text.find(token);
+    if (at != std::string::npos)
+        text.replace(at, token.size(), version);
+    return text;
+}
+
+/// Builds a choice from saved feature ids. An id that does not fit the set
+/// is reported and is not dropped into a smaller set.
+///
+/// @param saved the account
+/// @param[out] choice the revision and the ids that fit
+/// @param[out] unknown_id true when an id does not fit a feature set
+void choice_from_saved(
+    const persist::SavedEnhancedMode& saved,
+    oa::data::enhanced_mode::Choice& choice,
+    bool& unknown_id
+) {
+    namespace mode = oa::data::enhanced_mode;
+    choice = {};
+    choice.revision = saved.revision;
+    unknown_id = false;
+    for (const uint32_t id : saved.feature_ids) {
+        if (id == 0 || id >= 64) {
+            unknown_id = true;
+            continue;
+        }
+        choice.features = choice.features.with(static_cast<mode::Feature>(id));
+    }
+}
+
+/// Lists a choice's feature ids in id order.
+///
+/// @param features the features
+/// @return their ids, ascending
+std::vector<uint32_t> feature_ids_of(const oa::data::enhanced_mode::FeatureSet& features) {
+    namespace mode = oa::data::enhanced_mode;
+    std::vector<uint32_t> ids;
+    for (uint32_t id = 1; id < 64; ++id)
+        if (features.has(static_cast<mode::Feature>(id)))
+            ids.push_back(id);
+    return ids;
 }
 
 // World units along one side of a map cell.
@@ -551,7 +605,7 @@ struct Runtime::SaveLoadState {
         oa::World& world, SaveLoadState& state, uint8_t* mapping, const persist::SaveHooks& hooks
     );
     static uint16_t run_unit_limit(Runtime& runtime);
-    static std::optional<uint16_t> buildable_unit_limit(int32_t limit);
+    static std::optional<uint16_t> buildable_unit_limit(Runtime& runtime, int32_t limit);
     static std::optional<uint16_t> saved_unit_limit(Runtime& runtime, persist::Bank* bank);
     static void adopt_saved_unit_limit(Runtime& runtime, oa::World& world, persist::Bank* bank);
 };
@@ -767,12 +821,23 @@ uint16_t Runtime::SaveLoadState::run_unit_limit(Runtime& runtime) {
 
 /// Returns a unit limit as units per player when a unit pool can be built for it.
 ///
+/// @param runtime the runtime holding the mode selected for this load
 /// @param limit units per player, as a save holds it
-/// @return the limit, or nullopt when it is not positive or its pool would pass
-///     65535 slots
-std::optional<uint16_t> Runtime::SaveLoadState::buildable_unit_limit(int32_t limit) {
+/// @return the limit, or nullopt when it exceeds the selected mode's capacity
+std::optional<uint16_t>
+Runtime::SaveLoadState::buildable_unit_limit(Runtime& runtime, int32_t limit) {
     if (limit <= 0 || limit > std::numeric_limits<uint16_t>::max())
         return std::nullopt;
+    bool capacity = false;
+    if (const auto& held = runtime.engine_settings_state().restored_enhanced_choice)
+        capacity = held->features.has(oa::data::enhanced_mode::Feature::capacity);
+    else
+        capacity =
+            enhanced_mode_choice(runtime).features.has(oa::data::enhanced_mode::Feature::capacity);
+    if (capacity)
+        return limit <= oa::data::limits::highest_enhanced_units_per_player
+                   ? std::optional<uint16_t>{static_cast<uint16_t>(limit)}
+                   : std::nullopt;
     // Only whether the pool can be built matters, not its size.
     if (oa::sim::unit_spawn::unit_pool_size(static_cast<uint16_t>(limit)) == 0)
         return std::nullopt;
@@ -790,7 +855,7 @@ std::optional<uint16_t>
 Runtime::SaveLoadState::saved_unit_limit(Runtime& runtime, persist::Bank* bank) {
     if (!persist::bank_has_field(bank, save_key::max_units))
         return run_unit_limit(runtime);
-    return buildable_unit_limit(persist::bank_get_int(bank, save_key::max_units, 0));
+    return buildable_unit_limit(runtime, persist::bank_get_int(bank, save_key::max_units, 0));
 }
 
 /// Reads a save's Summary "maxunits" into the match's unit-limit setting and the
@@ -812,7 +877,7 @@ void Runtime::SaveLoadState::adopt_saved_unit_limit(
         return;
     const int32_t saved = persist::bank_get_int(bank, save_key::max_units, 0);
     world.game.max_units_setting = static_cast<uint16_t>(saved);
-    if (const std::optional<uint16_t> limit = buildable_unit_limit(saved))
+    if (const std::optional<uint16_t> limit = buildable_unit_limit(runtime, saved))
         runtime.frontend_game().max_units_setting = *limit;
 }
 
@@ -1357,6 +1422,20 @@ bool Runtime::restore_saved_session(persist::Bank* bank) {
     auto& state = saveload_state();
     state.restore_failures = 0;
     oa::World& world = match_->state();
+    const oa::data::enhanced_mode::Choice running = enhanced_mode_choice(*this);
+    if (running.revision != 0) {
+        persist::SavedEnhancedMode saved;
+        oa::data::enhanced_mode::Choice stored;
+        bool unknown_id = false;
+        if (!persist::save_read_enhanced_mode(bank, saved))
+            throw std::runtime_error("the saved Enhanced Mode unit ranges cannot be restored");
+        choice_from_saved(saved, stored, unknown_id);
+        if (unknown_id || stored != running ||
+            saved.unit_player_mask != match_->unit_player_mask() ||
+            !sim::unit_spawn::restore_unit_player_order(world, saved.order))
+            throw std::runtime_error("the saved Enhanced Mode unit ranges cannot be restored");
+        match_->rebind_player_ranges();
+    }
     // The camera held on the map as the game holds it: a view past the
     // map's edges reaches no save and no strike.
     const auto camera = on_map_camera();
@@ -1398,6 +1477,27 @@ bool Runtime::restore_saved_session(persist::Bank* bank) {
 
 void Runtime::save_mod_profile(persist::Bank* bank) const {
     namespace profiles = oa::data::mod_profile;
+    const oa::data::enhanced_mode::Choice choice = enhanced_mode_choice(*this);
+    std::vector<uint8_t> unit_order;
+    if (choice.revision != 0 && match_) {
+        const auto& world = match_->state();
+        for (uint8_t player = 0; player < OA_PLAYER_COUNT; ++player)
+            if (world.game.players[player].first_unit != 0)
+                unit_order.push_back(player);
+        std::sort(unit_order.begin(), unit_order.end(), [&](uint8_t a, uint8_t b) {
+            return world.game.players[a].first_unit < world.game.players[b].first_unit;
+        });
+    }
+    persist::SavedEnhancedMode enhanced_account;
+    enhanced_account.revision = choice.revision;
+    enhanced_account.feature_ids = feature_ids_of(choice.features);
+    if (const char* needed = oa::data::enhanced_mode::needed_engine_version(choice))
+        enhanced_account.needs_version = needed;
+    enhanced_account.unit_player_mask =
+        choice.revision != 0 && match_ ? match_->unit_player_mask() : 0;
+    enhanced_account.order = std::move(unit_order);
+    if (!persist::save_write_enhanced_mode(bank, enhanced_account))
+        throw std::runtime_error("the Enhanced Mode rules cannot be saved");
     const auto* profile = mod_profile();
     if (profile == nullptr)
         return;
@@ -1576,6 +1676,60 @@ bool Runtime::load_saved_game(const fs::path& path) {
         status_ = std::string("Invalid savegame file: ") + error.message;
         return false;
     }
+    persist::SavedEnhancedMode saved_account;
+    if (!persist::save_read_enhanced_mode(bank, saved_account)) {
+        status_ = "Invalid savegame file: Enhanced Mode rules cannot be read";
+        return false;
+    }
+    if (saved_account.revision != 0 && saved_account.unit_player_mask == 0) {
+        status_ = "Invalid savegame file: Enhanced Mode unit allocation is missing";
+        return false;
+    }
+    namespace mode = oa::data::enhanced_mode;
+    mode::Choice saved_choice;
+    bool unknown_id = false;
+    choice_from_saved(saved_account, saved_choice, unknown_id);
+    if (unknown_id || mode::choice_lacks_support(saved_choice)) {
+        const char* pattern = mode::refusal_needs_version(saved_account.needs_version);
+        status_ = fill_version(pattern, saved_account.needs_version);
+        std::cerr << status_ << '\n';
+        // A headless check has no player to dismiss a notice, and the native
+        // check's window would block on the fallback message box.
+        if (!options_.headless_check) {
+            show_frontend_message(
+                fill_version(translate_ui(pattern), saved_account.needs_version),
+                ui::frontend::kInvalidSaveMessageWidth,
+                entry::message_show_ok,
+                entry::message_fit_width
+            );
+        }
+        return false;
+    }
+    if (const char* problem = mode::choice_problem(saved_choice)) {
+        status_ = std::string("Invalid savegame file: ") + problem;
+        std::cerr << status_ << '\n';
+        return false;
+    }
+    if (!hold_enhanced_rules_once(saved_choice)) {
+        status_ = "Savegame Enhanced Mode rules cannot be used";
+        std::cerr << status_ << '\n';
+        return false;
+    }
+
+    // Mode resolution precedes the profile check and world allocation. A
+    // failed load puts the next game's preference back, leaving a live
+    // match's played rules alone.
+    struct HeldEnhancedMode {
+        Runtime& runtime;
+        bool keep{};
+        int exceptions = std::uncaught_exceptions();
+
+        ~HeldEnhancedMode() {
+            if (!keep || std::uncaught_exceptions() > exceptions)
+                runtime.release_enhanced_rules_once(true);
+        }
+    } held_enhanced_mode{*this};
+
     if (!check_saved_mod_profile(bank))
         return false;
     if (!check_saved_mutators(bank))
@@ -1638,6 +1792,7 @@ bool Runtime::load_saved_game(const fs::path& path) {
             take_campaign_seat_from_load(*this);
         held_mutators.keep = loaded;
         held_brains.keep = loaded;
+        held_enhanced_mode.keep = loaded;
         return loaded;
     }
     if (summary.game_type != persist::game_type_skirmish) {
@@ -1706,7 +1861,10 @@ bool Runtime::load_saved_game(const fs::path& path) {
         // The match is built for the save, which places its features.
         const ResumedSave resumed(saveload_state().resumed_save, bank);
         bootstrap_match(
-            {.units_per_player = *units_per_player, .place_commanders = false, .seat_roster = true}
+            {.units_per_player = *units_per_player,
+             .place_commanders = false,
+             .seat_roster = true,
+             .unit_player_mask = saved_account.unit_player_mask}
         );
     }
     if (!match_ || altitude_sight_blocked_) {
@@ -1721,6 +1879,7 @@ bool Runtime::load_saved_game(const fs::path& path) {
               std::to_string(match_timing_.tick);
     held_mutators.keep = true;
     held_brains.keep = true;
+    held_enhanced_mode.keep = true;
     return true;
 }
 
@@ -2278,6 +2437,13 @@ void Runtime::run_headless_saveload() {
         match_timing_.tick,
         live,
         static_cast<unsigned long long>(match_world_digest())
+    );
+    const oa::data::enhanced_mode::Choice running = enhanced_mode_choice(*this);
+    const std::string running_features = bench::feature_list_text(running.features);
+    std::printf(
+        "saveload: enhanced_mode revision %u features %s\n",
+        static_cast<unsigned>(running.revision),
+        running_features.c_str()
     );
     std::fflush(stdout);
     if (!options_.snapshot.empty()) {

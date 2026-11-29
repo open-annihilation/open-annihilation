@@ -12,6 +12,7 @@
 #pragma once
 
 #include "oa/app/runtime.hpp"
+#include "oa/app/director_frame_times.hpp"
 #include "oa/audio/unit_announcements.hpp"
 #include "oa/core/world.h"
 #include "oa/media/director.hpp"
@@ -81,6 +82,9 @@ struct Runtime::DirectorState {
     /// a turned frame on the graphics card is drawn from its exact centre.
     oa::media::director::View aim{};
     bool live_turned{}; ///< the live renderer's camera was turned for a frame
+    /// The frame being drawn while --frame-times is on, whose parts the
+    /// frame's drawing adds to (draw_director_frame); null otherwise.
+    DirectorFrameTime* timing{};
 
     // What director mode replaced, put back as it leaves.
     oa::ui::display_layout::MatchLayout layout{};

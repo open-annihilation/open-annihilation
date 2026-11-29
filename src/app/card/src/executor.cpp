@@ -359,6 +359,7 @@ bool Executor::update_page(
     if (!SDL_UpdateTexture(found.texture, &rect, texels, static_cast<int>(pitch)))
         return fail("SDL_UpdateTexture of page level " + std::to_string(level));
     unflushed_update_bytes_ += row_bytes * static_cast<uint64_t>(written.height);
+    counts_.uploaded_bytes += row_bytes * static_cast<uint64_t>(written.height);
     if (unflushed_update_bytes_ >= most_unflushed_update_bytes) {
         if (!SDL_FlushRenderer(renderer_))
             return fail("SDL_FlushRenderer after the pages' writes");
@@ -865,6 +866,9 @@ bool Executor::run_draw(
         return fail("SDL_RenderGeometryRaw");
     ++counts_.draw_calls;
     counts_.triangles += index_count / 3;
+    counts_.queued_vertices += index_count;
+    if (texture != nullptr)
+        counts_.queued_paged_vertices += index_count;
     return true;
 }
 

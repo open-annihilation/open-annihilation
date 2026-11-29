@@ -1607,6 +1607,66 @@ another machine's player at the start worked out from the host's slot
 table under fixed starts (`net_match_fixed_start_positions`), and at none
 under shuffled ones, when a brain reads only its own.
 
+## The battle room's Enhanced Mode
+
+`runtime_enhanced_room_button.cpp`. The host decides whether a battle room
+plays Enhanced Mode. Once a frame, while a battle room shows,
+`follow_room_enhanced` (called by network play's `follow_presence`, before
+the presence record is written) resolves the room's revision with
+`resolve_enhanced_room`
+([src/ui/frontend-multiplayer](../ui/frontend-multiplayer/README.md)): the
+host from its switch, a launch's lock and every seated machine's highest
+revision; a guest from the revision the host's record announces, Off until
+it arrives, and from the time (`SDL_GetTicks`), so that its Off line can
+wait up to three seconds for the record of the seat it names. Each change
+holds that revision's rules
+(`hold_enhanced_rules_once`) for the room's next match, never this
+machine's own Settings, and posts the room's line in the chat, written
+whole to the log. Leaving the room without a match releases the hold; a
+match that starts from the room keeps it until it ends. The presence record
+announces `announced_enhanced_revision` (field 0x26, the highest revision
+this build plays; nothing with `--presence-without-enhanced-mode`) and, on
+the host, `room_enhanced_announcement` (field 0x27, only while the room
+plays a revision). A network start refuses a choice other than the one the
+room holds.
+
+- **The switch.** A screen of the OA layer named `enhanced-room`, drawn as
+  the room's settings column draws an option: a label "Enhanced Mode" over
+  a switch as large as the column's (120 by 20 frame pixels) with the OA
+  stamp, reading the room's revision ("Revision 1") or "Off", in the strip
+  right of BATTLE ROOM, its right edge the player list's. The player who
+  keeps the room Off ("{player}'s game doesn't have it.") or lower
+  ("{player}'s game has no later revision.") is named in up to three rows
+  left of it, right-aligned. Its lamp is green at a revision, red while
+  Off, blinking red while the host's switch is on and a machine keeps the
+  room Off, and dark while a launch locks it. It starts from the host's
+  Settings, Off in a Boneyards room (a launch that sets `stock_files`);
+  a launch that sets `lock_options` keeps it grayed and Off. A guest sees it
+  grayed, read-only, naming only a machine with no later revision.
+- **Keys and the pointer.** Tab reaches it after the host's own row and
+  leaves it for Dead Commander. A press, Return, Space and the pad's A turn
+  the host's switch; on a guest, or while a launch locks it, they show its
+  card instead. Resting on it shows the card: "Enhanced Mode", the room's
+  revision, the reason, and "Click to change.", "The launch keeps Enhanced
+  Mode off." or "Only the host can change Enhanced Mode.".
+- **Automation.** `oa.enhanced-mode`, a switch named "Enhanced Mode",
+  checked while the host's switch is on, its text "Enhanced Mode · Revision
+  1" or "Enhanced Mode · off", its description the reason or the lock
+  reason; `oa.enhanced-mode.label`, `oa.enhanced-mode.reason` and
+  `oa.enhanced-mode.waiting`.
+- **START.** While the room plays a revision the host's START waits until
+  every seated machine's record carries the host's sim hash, and the line
+  beside START, where Mutators' waiting line goes, reads "Waiting for
+  {player}: Revision {n}". Mutators' line wins when both would show.
+- **The check.** `--check-enhanced-room` (`native-enhanced-room`) hosts a
+  room alone at 640x480 and 1280x720 with Settings' Enhanced Mode on and
+  checks the switch's place, words, lamp and states, the lines a 3.1c and
+  an Open Annihilation Visitor without a revision post, the waiting line,
+  a locked launch, a Boneyards room, and the lines in each language 3.1c
+  ships with. It writes `enhanced-room-<state>-<w>x<h>.png`. A
+  FIXTURES_SETUP test (`enhanced-room-clean`) clears its folders before
+  each run.
+
 ## The mutator picker
 
 The mutator picker is one modal screen on the OA layer (`mutator-picker`),
@@ -2728,6 +2788,15 @@ prompts, Settings › Updates and the headers name one state with one size.
   (`cut_under_clearing`, `cut_away`), so that a large factory's walls of
   the key are not cut again for every polygon under them and its pieces
   are not cut along lines that miss them;
+  a frame of at least 64 unit draws (`least_prepared_draws`) gathers each
+  one's polygons, their order and their cuts on the drawing threads before
+  its emission (`prepare_draws`), a shape the kept orders lack ordered once
+  for the frame's draws of it (`FoundPlaneOrders`), and the emission takes
+  them in the list's order as though it had gathered them itself, so the
+  frame is the same on any number of threads (`take_prepared`); a unit that
+  carries others, one that floats, and every unit of a frame that keeps
+  its vertices' heights for Naval reflections or has the distance bodies on
+  gather as they are emitted;
   texture frames go on
   sprite pages on first sight in two variants, the image key transparent
   as in a cached image or a colour as in a flat draw; shadows go into a
@@ -3328,7 +3397,10 @@ prompts, Settings › Updates and the headers name one state with one size.
   unit at map pixel X, Z, turned a quarter (`east`), half (`north`) or
   three quarters (`west`) from the way its type is built facing (`south`,
   the default); `group NAME` gathers the units the stage places after it,
-  by `unit` or `place`, into a group, and `group` alone stops gathering;
+  by `unit` or `place`, into a group, and `group` alone stops gathering.
+  `group-add UNIT` adds an existing live unit's slot to the current named group,
+  removing its earlier group membership; it refuses an absent group or
+  a slot without a live unit.
   `move GROUP X Z` and `patrol GROUP X Z` give a group's live units that
   order to map pixel X, Z as a player's order gives a selection of them
   (each unit near the group's centre keeps its place around the point, and
@@ -3951,6 +4023,18 @@ prompts, Settings › Updates and the headers name one state with one size.
   describes both. Benchmarks, `--frame-rate` runs, headless saved-game runs
   and the battle end with the memory report, its peaks the largest the
   system saw (`oa/platform/memory_status.hpp`).
+  With `--stage FILE`, the skirmish-battle showcase instead applies that
+  stage under experimental Enhanced rules 8, requires 10,000 live units
+  per side, and plays for a minute on the normal window loop. A stage's
+  `view X Z ZOOM YAW PITCH` line sets its presentation in the normal
+  window; it is refused in headless runs. `console +stats 1` shows actual
+  frame statistics, and `console +BattleCounts 1` adds canonical live
+  counts only in this explicitly staged offline showcase.
+  Optional `--showcase-seconds N` overrides its 60-second wall time, and
+  `--showcase-tour FILE` samples presentation-only camera keys
+  (`SECONDS cut|move X Z ZOOM YAW PITCH`) on that same wall clock.
+  The private `showcase_tour.hpp` parser and sampler keep these paths
+  bounded and preserve the ordinary loop and simulation speed.
 - `runtime_bench.cpp`, `bench.hpp`, `bench.cpp`, `bench_timers.hpp`: the
   frame bench, `--bench FILE`
   ([docs/command-line.md](../../docs/command-line.md#--bench)), which plays
@@ -4220,6 +4304,10 @@ prompts, Settings › Updates and the headers name one state with one size.
   PNG pictures), run `ffmpeg` on
   the chunks and join them, and read and write the `.oamovie` bundle;
   `app-director-output` tests them without an encoder.
+  `director_frame_times.hpp` and `director_frame_times.cpp` (in the same
+  library) write the frame times `--frame-times` asks for, which the
+  render's loop and its frame drawing (`DirectorState::timing`) fill part
+  by part, and their summary; `app-director-frame-times` tests them.
 - The replay index ([docs/replays.md](../../docs/replays.md#the-replay-index)):
   `runtime_director.cpp` also runs `--replay-index`, which replays a recording
   as `--generate-script` does, with no director view, through a timeline
@@ -4267,7 +4355,11 @@ prompts, Settings › Updates and the headers name one state with one size.
   `app-presentation-interpolation` tests the blends and the grid's
   numbers, and `--check-interpolation` (`runtime_interpolation_check.cpp`)
   the frames, the application loop's among them with Smooth motion On and
-  Off.
+  Off. Which of those draws run is `presentation_policy`
+  (`presentation_policy.hpp`): Enhanced Mode on or off, the Graphics
+  settings and the frame. Lighter far units is the switch for the choices
+  that change the picture, and it does nothing while Enhanced Mode is off.
+  `app-presentation-policy` checks that function.
 - Units of other machines' players: `advance_match_clock` has the unit
   playout (`src/present/unit-playout`, `Runtime::unit_playout_`) read the
   match after each step, whether the engine or an extension ran it, and the
@@ -4941,15 +5033,17 @@ once its feed lists it, unless the player has chosen another
 (`LibraryHost::select_kept`), and the list keeps its scroll while that
 entry is where it was; otherwise its row is brought into view
 (`ScreenState::reveal_row`). `--check-mod-switch` (`native-mod-switch`,
-`runtime_mod_switch_check.cpp`) switches ten times between No Mod and two
+`runtime_mod_switch_check.cpp`) switches thirteen times between No Mod and two
 test profiles through that same path, on the dummy video driver's window,
-and requires what the host heap holds in live allocations as the last
-round's runs reach the main menu (`oa::platform::sample_host_heap_use`) to
-stay within 64 KiB of the first round's after the first start that played
-the same mods. Runs that play the same mod hold the same blocks; the working
-set, which it prints beside them, also counts the free memory the allocator
-keeps, which grows over the switches by an amount that changes from one
-start of the check to the next.
+and samples the host heap after each runtime has built its main menu,
+before its event loop and the next switch
+(`oa::platform::sample_host_heap_use`). The last three runs must stay within
+128 KiB of the second round after the first start that played the same
+mods. The macOS CTest disables the allocator's large-block cache for this
+check: otherwise a smaller live object can reuse an oversized freed frame,
+changing its counted capacity while the requested objects stay the same.
+The working set printed beside the live heap also counts free memory the
+allocator keeps, which can vary between starts and is not compared.
 
 A mod folder whose profile plays but whose game files are missing is never
 refused (`runtime_mod_warning.cpp`). `Runtime::mod_start_gaps` finds what
@@ -5784,6 +5878,9 @@ hidden, and stays enabled as the screen reported it. It is not a hook.
 Version 21 also adds `ScreenServices::main_menu_order_owns_key`. The
 main-menu overlay calls it, and passes the key on when the host owns it.
 The engine fills it. It is not a hook an extension fills.
+Version 22 adds `RecordingInput::path`: the Library's Watch and the index
+pass name the replay file by its path, with its first bytes in `bytes`, and
+network play reads it as the replay reaches it. It is not a hook.
 
 Version 9 adds `open_recording`, through which `--generate-script` and
 `--render-script` replay the recording a director script names. The

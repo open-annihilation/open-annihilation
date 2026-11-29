@@ -6,10 +6,17 @@
 // single 30-tick deadline and the players' pass that ends a match's load.
 #include "oa/sim/match_runtime.hpp"
 
+#include "oa/data/enhanced_mode.hpp"
+#include "oa/sim/ground_orders/goals.hpp"
+#include "oa/sim/match_runtime/rule_state.hpp"
+#include "oa/sim/unit_movement/local_flow.hpp"
+
 #include <array>
 #include <cstdint>
 #include <memory>
+#include <iostream>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -69,9 +76,18 @@ struct Fixture {
     sim::combat_state::WeaponRegistry weapons;
     Services services;
     Scenario scenario;
+    // The features the match plays in place of the constructor's, when a
+    // preparation sets them.
+    std::optional<data::enhanced_mode::FeatureSet> prepared_features;
     std::unique_ptr<sim::match_runtime::Match> match;
 
-    explicit Fixture(const std::vector<std::array<int32_t, 2>>& wall = {}, float tank_energy = 0) {
+    explicit Fixture(
+        const std::vector<std::array<int32_t, 2>>& wall = {},
+        float tank_energy = 0,
+        data::enhanced_mode::FeatureSet enhanced_features = {},
+        void (*prepare)(Fixture&) = nullptr,
+        bool enabled = true
+    ) {
         map.attribute_width = map.attribute_height = map_cells;
         map.sea_level = 20;
         map.attributes.resize(map_cells * map_cells);
@@ -126,6 +142,8 @@ struct Fixture {
         features[rock].footprint_x = features[rock].footprint_z = 2;
         features[wall_feature].footprint_x = 1;
         features[wall_feature].footprint_z = 3;
+        if (prepare)
+            prepare(*this);
         sim::match_runtime::OfflineInputs input{
             map,
             loaded,
@@ -147,7 +165,19 @@ struct Fixture {
             {}
         };
         input.feature_defs = features;
+        const auto played = prepared_features.value_or(enhanced_features);
+        oa::data::enhanced_mode::store_choice(
+            input.rules.setup.enhanced_mode,
+            played.empty() ? oa::data::enhanced_mode::Choice{}
+                           : oa::data::enhanced_mode::Choice{1, played}
+        );
+        if (!enabled)
+            input.rules.setup.enhanced_mode.enabled = false;
+        if (input.rules.setup.enhanced_mode.enabled)
+            input.unit_player_mask = 3;
         match = std::make_unique<sim::match_runtime::Match>(input, services);
+        if (const auto* fault = match->fault())
+            throw std::runtime_error(fault);
         match->configure_strategic_environment({0, 0.5F, 0});
         for (uint8_t player = 0; player < 2; ++player) {
             match->simulation().players[player].present = true;
@@ -431,6 +461,729 @@ void restored_mobility_keeps_the_occupancy_tick() {
     CHECK(map->cell(13, 10) == 0 && map->cell(14, 11) == 0 && map->cell(12, 9) == 1);
 }
 
+namespace ground = sim::ground_orders;
+namespace movement = sim::unit_movement;
+namespace spatial = sim::spatial_state;
+constexpr int32_t pixel = 65536;
+namespace enhanced = data::enhanced_mode;
+/// Revision 1 without the interior refresh skip: planning that passes
+/// through moving units, refreshing every one of them.
+const enhanced::FeatureSet planning_set =
+    enhanced::revision_features(1).without(enhanced::Feature::static_interior_refresh_skip);
+/// The same without planning through moving units.
+const enhanced::FeatureSet occupied_planning_set =
+    planning_set.without(enhanced::Feature::occupancy_free_planning);
+constexpr uint16_t east = 49152;
+constexpr uint8_t ground_layer = 1;
+constexpr uint8_t patrol_kind = 29;
+constexpr uint32_t native_occupancy_history = 30;
+
+void planning_inputs(Fixture& f) {
+    f.defs[kbot].max_velocity_fixed = 0;
+    f.metadata[tank].max_water_depth = 0;
+    // A known water plot is an actual terrain obstacle for the land class.
+    f.map.attributes[Fixture::plot(26, 8)].height = 0;
+    f.plots[Fixture::plot(26, 8)].low_height = 0;
+    f.plots[Fixture::plot(26, 8)].high_height = 0;
+}
+
+void cached_planning_excludes_movement_objects_only_for_following_presets() {
+    for (const auto& features :
+         {enhanced::FeatureSet{},
+          enhanced::FeatureSet{}.with(enhanced::Feature::capacity),
+          occupied_planning_set,
+          planning_set}) {
+        Fixture f({}, 0, features, planning_inputs);
+        f.match->simulation().tick = 5;
+        const auto aged = f.spawn(tank, 6, 8).unit_index;
+        const auto immobile = f.spawn(kbot, 10, 8).unit_index;
+        f.spawn(building, 18, 8);
+        f.place(rock, 22, 8);
+        f.match->simulation().tick = 195;
+        f.spawn(tank, 14, 8);
+        auto& searcher = f.spawn(tank, 4, 14);
+        constexpr uint32_t now = 200;
+        f.match->simulation().tick = now;
+        ground::SearchBegin begin{};
+        begin.current_tick = now;
+        ground::MovementMap* map{};
+        CHECK(f.match->prepare_search_job(searcher, begin, map));
+        // Without the interior refresh skip no moving unit's refresh is
+        // skipped: the three other moving units are all fed.
+        CHECK(begin.occupancy.size() == 3);
+        map->prepare_search(
+            ground::occupancy_rectangle(searcher.record),
+            *begin.unit_changed_tick,
+            begin.occupancy,
+            now
+        );
+        CHECK(map->projection_tick() == now - native_occupancy_history);
+        CHECK(f.match->spatial().units[aged].object_present);
+        CHECK(f.match->spatial().units[immobile].object_present);
+        CHECK(f.match->ground_runtime(immobile)->geometry.type.maximum_speed == 0);
+        const bool follows = features.has(enhanced::Feature::occupancy_free_planning);
+        const uint8_t occupied = follows ? 3 : 0;
+        if (map->cell(6, 8) != occupied)
+            std::cerr << "Cached planning follows=" << follows
+                      << ", aged=" << unsigned(map->cell(6, 8))
+                      << ", expected=" << unsigned(occupied) << '\n';
+        CHECK(map->cell(6, 8) == occupied);
+        CHECK(map->cell(10, 8) == occupied);
+        CHECK(map->cell(14, 8) == 3);
+        CHECK(map->cell(18, 8) == 0);
+        CHECK(map->cell(22, 8) == 0);
+        CHECK(map->cell(26, 8) == 0);
+        const auto& body = f.match->spatial().units[searcher.unit_index];
+        for (const auto cell :
+             {std::array<int16_t, 2>{6, 8}, {10, 8}, {14, 8}, {18, 8}, {22, 8}, {26, 8}}) {
+            const auto physical = spatial::can_occupy(
+                body, searcher.unit_index, cell, ground_layer, f.match->spatial()
+            );
+            CHECK(physical && !*physical);
+        }
+    }
+    // Planning through moving units in rules that leave Enhanced Mode off is Off.
+    Fixture off({}, 0, planning_set, planning_inputs, false);
+    off.match->simulation().tick = 5;
+    off.spawn(tank, 6, 8);
+    auto& searcher = off.spawn(tank, 4, 14);
+    ground::SearchBegin begin{};
+    begin.current_tick = 200;
+    ground::MovementMap* map{};
+    CHECK(off.match->prepare_search_job(searcher, begin, map));
+    CHECK(begin.occupancy.size() == 1);
+    map->prepare_search(
+        ground::occupancy_rectangle(searcher.record),
+        *begin.unit_changed_tick,
+        begin.occupancy,
+        begin.current_tick
+    );
+    CHECK(map->cell(6, 8) == 0);
+}
+
+// The interior refresh skip on top of planning that passes through moving
+// units: Revision 1.
+void skip_interior_refreshes(Fixture& f) {
+    f.prepared_features = planning_set.with(enhanced::Feature::static_interior_refresh_skip);
+}
+
+void planning_inputs_skipping_interior_refreshes(Fixture& f) {
+    planning_inputs(f);
+    skip_interior_refreshes(f);
+}
+
+// The smallest set with the skip: capacity, planning through moving units
+// and the skip itself.
+void only_the_skip_and_its_needs(Fixture& f) {
+    planning_inputs(f);
+    f.prepared_features = data::enhanced_mode::close_features(
+        data::enhanced_mode::FeatureSet{}.with(
+            data::enhanced_mode::Feature::static_interior_refresh_skip
+        )
+    );
+}
+
+// With the skip, the search's feed leaves out every moving unit whose refresh
+// stays away from the far edges, and the class maps hold exactly what
+// planning without the skip holds, cell for cell, in both classes. The smallest set with the
+// skip plans through moving units the same way.
+void interior_refresh_skip_keeps_cached_planning() {
+    const auto run = [](void (*prepare)(Fixture&), std::size_t fed) {
+        auto f = std::make_unique<Fixture>(
+            std::vector<std::array<int32_t, 2>>{}, 0.0F, planning_set, prepare
+        );
+        f->match->simulation().tick = 5;
+        f->spawn(tank, 6, 8);
+        f->spawn(kbot, 10, 8);
+        f->spawn(building, 18, 8);
+        f->place(rock, 22, 8);
+        f->match->simulation().tick = 195;
+        f->spawn(tank, 14, 8);
+        auto& searcher = f->spawn(tank, 4, 14);
+        constexpr uint32_t now = 200;
+        f->match->simulation().tick = now;
+        ground::SearchBegin begin{};
+        begin.current_tick = now;
+        ground::MovementMap* map{};
+        CHECK(f->match->prepare_search_job(searcher, begin, map));
+        CHECK(begin.occupancy.size() == fed);
+        map->prepare_search(
+            ground::occupancy_rectangle(searcher.record),
+            *begin.unit_changed_tick,
+            begin.occupancy,
+            now
+        );
+        CHECK(map->projection_tick() == now - native_occupancy_history);
+        CHECK(map->cell(6, 8) == 3 && map->cell(10, 8) == 3 && map->cell(18, 8) == 0);
+        return f;
+    };
+    const auto following = run(planning_inputs, 3);
+    const auto skipping = run(planning_inputs_skipping_interior_refreshes, 0);
+    const auto smallest = run(only_the_skip_and_its_needs, 0);
+    CHECK(!following->match->enhanced_features().has(
+        data::enhanced_mode::Feature::static_interior_refresh_skip
+    ));
+    for (const auto handle : {tank_class, kbot_class})
+        for (uint32_t z = 0; z < map_cells; ++z)
+            for (uint32_t x = 0; x < map_cells; ++x) {
+                const auto cell = following->class_map(handle).cell(x, z);
+                CHECK(skipping->class_map(handle).cell(x, z) == cell);
+                CHECK(smallest->class_map(handle).cell(x, z) == cell);
+            }
+}
+
+/// Reads a class's static terrain, feature and building classification, with
+/// every moving unit passable.
+PlotClassifier static_plot_classifier(const Fixture& f, uint16_t type) {
+    PlotClassifier classifier;
+    classifier.world = &f.match->spatial();
+    const auto& metadata = f.metadata[type];
+    classifier.movement.footprint_x = metadata.footprint_x;
+    classifier.movement.footprint_z = metadata.footprint_z;
+    classifier.movement.max_water_depth = metadata.max_water_depth;
+    classifier.movement.min_water_depth = metadata.min_water_depth;
+    classifier.movement.max_land_slope = metadata.max_slope;
+    classifier.movement.bad_land_slope = metadata.bad_slope;
+    classifier.movement.max_water_slope = metadata.max_water_slope;
+    classifier.movement.bad_water_slope = metadata.bad_water_slope;
+    return classifier;
+}
+
+/// Checks both classes' cached maps against fresh whole-map builds, and a
+/// tank route on the cached map against the same search on the fresh build.
+///
+/// @return the tank route
+std::vector<ground::RoutePoint> check_static_cached_maps(
+    Fixture& f, sim::unit_spawn::Slot& searcher, ground::Goal& goal, uint32_t now
+) {
+    f.match->simulation().tick = now;
+    std::vector<ground::RoutePoint> route;
+    for (const auto type : {tank, kbot}) {
+        const auto handle = *f.fields[type].movement_class;
+        auto classifier = static_plot_classifier(f, type);
+        const auto& metadata = f.metadata[type];
+        ground::MovementMap rebuilt(
+            map_cells, map_cells, metadata.footprint_x, metadata.footprint_z, classifier
+        );
+        rebuilt.rebuild();
+        if (type == tank) {
+            ground::SearchBegin begin{};
+            begin.current_tick = now;
+            ground::MovementMap* persistent{};
+            CHECK(f.match->prepare_search_job(searcher, begin, persistent));
+            CHECK(persistent == f.match->movement_map(handle));
+            CHECK(begin.occupancy.empty() && begin.unit_changed_tick != nullptr);
+            const auto changed_tick = *begin.unit_changed_tick;
+            route = search(*searcher.unit, *persistent, begin, goal);
+            CHECK(*begin.unit_changed_tick == changed_tick);
+            CHECK(persistent->projection_tick() == now - native_occupancy_history);
+            CHECK(search(*searcher.unit, rebuilt, begin, goal) == route);
+            CHECK(*begin.unit_changed_tick == changed_tick);
+        }
+        const auto& persistent = f.class_map(handle);
+        for (uint32_t z = 0; z < map_cells; ++z)
+            for (uint32_t x = 0; x < map_cells; ++x)
+                CHECK(persistent.cell(x, z) == rebuilt.cell(x, z));
+    }
+    return route;
+}
+
+// With the skip, a moving unit that moves or dies away from the far edges
+// refreshes no map, but still stamps its tick and still tells the
+// application; features and buildings still refresh every class. After each
+// change both classes' maps hold what a fresh build holds, and the tank's
+// route is the fresh build's.
+void interior_skip_keeps_refreshing_real_obstacles() {
+    Fixture f({}, 0, planning_set, skip_interior_refreshes);
+    auto& searcher = f.spawn(tank, 3, 11);
+    f.match->simulation().tick = 5;
+    auto& parked = f.spawn(tank, 13, 10);
+    ground::Goal goal{};
+    goal.cell = {25, 11};
+    const auto clear_route = check_static_cached_maps(f, searcher, goal, 200);
+    CHECK(clear_route.size() >= 2);
+    CHECK(f.class_map(tank_class).cell(13, 10) == 3);
+    const auto removals = f.services.object_removals;
+    const auto changes = f.services.footprint_changes;
+
+    f.match->simulation().tick = 260;
+    f.match->place_unit_at(
+        parked.unit_index, 336 * pixel, ground_height * pixel, 176 * pixel, ground_layer
+    );
+    CHECK(f.match->fault() == nullptr);
+    CHECK(parked.record.cell_x == 20 && parked.record.cell_z == 10);
+    CHECK(f.match->spatial().units[parked.unit_index].object_tick == 260);
+    CHECK(f.services.object_removals == removals + 1);
+    CHECK(f.services.footprint_changes == changes);
+    CHECK(f.match->spatial().plots[Fixture::plot(13, 10)].ground == spatial::no_unit);
+    CHECK(f.match->spatial().plots[Fixture::plot(20, 10)].ground == parked.unit_index);
+    CHECK(check_static_cached_maps(f, searcher, goal, 260) == clear_route);
+
+    f.match->simulation().tick = 330;
+    parked.record.damage_kind = static_cast<uint8_t>(sim::match_runtime::DeathKind::weapon);
+    f.match->teardown_dead_unit(parked);
+    CHECK(f.match->fault() == nullptr);
+    CHECK(f.match->spatial().units[parked.unit_index].object_tick == 330);
+    CHECK(f.services.object_removals == removals + 2);
+    CHECK(f.services.footprint_changes == changes);
+    CHECK(check_static_cached_maps(f, searcher, goal, 330) == clear_route);
+
+    f.place(rock, 13, 10);
+    CHECK(f.services.footprint_changes == changes + 1);
+    CHECK(f.class_map(tank_class).cell(13, 10) == 0);
+    CHECK(f.class_map(kbot_class).cell(13, 10) == 0);
+    (void)check_static_cached_maps(f, searcher, goal, 331);
+    f.clear(13, 10);
+    CHECK(f.services.footprint_changes == changes + 2);
+    CHECK(check_static_cached_maps(f, searcher, goal, 332) == clear_route);
+
+    auto& site = f.spawn(building, 16, 10);
+    CHECK(f.services.footprint_changes == changes + 3);
+    CHECK(f.class_map(tank_class).cell(16, 10) == 0);
+    CHECK(f.class_map(kbot_class).cell(16, 10) == 0);
+    (void)check_static_cached_maps(f, searcher, goal, 333);
+    site.record.damage_kind = static_cast<uint8_t>(sim::match_runtime::DeathKind::weapon);
+    f.match->teardown_dead_unit(site);
+    CHECK(f.services.footprint_changes == changes + 4);
+    CHECK(f.services.object_removals == removals + 2);
+    CHECK(check_static_cached_maps(f, searcher, goal, 334) == clear_route);
+}
+
+// With the skip, a moving unit whose refresh reaches the far edges still
+// refreshes, whether its last move ages into the projection, it dies, or it
+// searches itself, on each axis, in each class. Each match map is compared
+// with a reference map given the operations without the skip (the whole
+// feed, the release and the searcher's own refresh), built over the terrain
+// the match starts with.
+void interior_skip_keeps_edge_refreshes() {
+    enum class Refresh { age, removal, active_search };
+    for (const auto type : {tank, kbot})
+        for (const unsigned axis : {0u, 1u})
+            for (const auto refresh : {Refresh::age, Refresh::removal, Refresh::active_search}) {
+                Fixture f({}, 0, planning_set, skip_interior_refreshes);
+                auto& searcher = f.spawn(type, 3, 11);
+                const auto* map = f.match->movement_map(*f.fields[type].movement_class);
+                CHECK(map != nullptr);
+                auto classifier = static_plot_classifier(f, type);
+                ground::MovementMap reference(
+                    map_cells,
+                    map_cells,
+                    f.metadata[type].footprint_x,
+                    f.metadata[type].footprint_z,
+                    classifier
+                );
+                reference.rebuild();
+                const auto check_maps = [&] {
+                    for (uint32_t z = 0; z < map_cells; ++z)
+                        for (uint32_t x = 0; x < map_cells; ++x)
+                            CHECK(map->cell(x, z) == reference.cell(x, z));
+                };
+                check_maps();
+                std::array<int32_t, 2> parked_cell{10, 10};
+                parked_cell[axis] =
+                    int32_t(map_cells) -
+                    (refresh == Refresh::active_search ? f.metadata[type].footprint_x : 2) - 1;
+                const auto project = [&](std::span<const ground::OccupancyChange> complete) {
+                    f.match->simulation().tick = 200;
+                    ground::SearchBegin begin{};
+                    begin.current_tick = 200;
+                    ground::MovementMap* prepared{};
+                    CHECK(f.match->prepare_search_job(searcher, begin, prepared));
+                    CHECK(prepared == map && begin.unit_changed_tick != nullptr);
+                    CHECK(begin.occupancy.size() == complete.size());
+                    if (!complete.empty()) {
+                        const auto& actual = begin.occupancy.front();
+                        const auto& expected = complete.front();
+                        CHECK(actual.rectangle.origin == expected.rectangle.origin);
+                        CHECK(actual.rectangle.extent == expected.rectangle.extent);
+                        CHECK(actual.changed_tick == expected.changed_tick && actual.live);
+                    }
+                    const auto changed_tick = *begin.unit_changed_tick;
+                    auto reference_tick = changed_tick;
+                    prepared->prepare_search(
+                        ground::occupancy_rectangle(searcher.record),
+                        *begin.unit_changed_tick,
+                        begin.occupancy,
+                        begin.current_tick
+                    );
+                    reference.prepare_search(
+                        ground::occupancy_rectangle(searcher.record),
+                        reference_tick,
+                        complete,
+                        begin.current_tick
+                    );
+                    CHECK(*begin.unit_changed_tick == changed_tick);
+                    CHECK(reference_tick == changed_tick);
+                    CHECK(map->projection_tick() == 200 - native_occupancy_history);
+                    CHECK(reference.projection_tick() == map->projection_tick());
+                    check_maps();
+                };
+                if (refresh != Refresh::age) {
+                    project({});
+                    auto& parked = f.spawn(
+                        refresh == Refresh::active_search ? type : tank,
+                        parked_cell[0],
+                        parked_cell[1]
+                    );
+                    auto* runtime = f.match->ground_runtime(parked.unit_index);
+                    CHECK(runtime != nullptr);
+                    auto block = runtime->save_mobility();
+                    // The occupancy tick is the block's little-endian word
+                    // at 30: the unit last moved at tick 5.
+                    block[30] = 5;
+                    block[31] = block[32] = block[33] = 0;
+                    CHECK(f.match->restore_mobility(parked.unit_index, block));
+                    CHECK(f.match->spatial().units[parked.unit_index].object_tick == 5);
+                    const auto rectangle = ground::occupancy_rectangle(parked.record);
+                    const auto removals = f.services.object_removals;
+                    if (refresh == Refresh::removal) {
+                        f.match->simulation().tick = 201;
+                        parked.record.damage_kind =
+                            static_cast<uint8_t>(sim::match_runtime::DeathKind::weapon);
+                        f.match->teardown_dead_unit(parked);
+                        reference.release_unit(rectangle, 5);
+                        CHECK(f.services.object_removals == removals + 1);
+                        CHECK(f.match->spatial().units[parked.unit_index].object_tick == 201);
+                    } else {
+                        // A second search in the tick gathers no feed; the
+                        // searcher's own refresh still runs, and its restored
+                        // tick survives the search's stamp.
+                        ground::SearchBegin begin{};
+                        begin.current_tick = 200;
+                        ground::MovementMap* prepared{};
+                        CHECK(f.match->prepare_search_job(parked, begin, prepared));
+                        CHECK(
+                            prepared == map && begin.occupancy.empty() &&
+                            begin.unit_changed_tick != nullptr
+                        );
+                        uint32_t reference_tick = 5;
+                        prepared->prepare_search(
+                            rectangle, *begin.unit_changed_tick, begin.occupancy, begin.current_tick
+                        );
+                        reference.prepare_search(rectangle, reference_tick, {}, begin.current_tick);
+                        CHECK(reference_tick == 5);
+                        CHECK(map->projection_tick() == reference.projection_tick());
+                        CHECK(f.match->spatial().units[parked.unit_index].object_tick == 5);
+                        CHECK(f.services.object_removals == removals);
+                    }
+                } else {
+                    f.match->simulation().tick = 5;
+                    auto& parked = f.spawn(tank, parked_cell[0], parked_cell[1]);
+                    const std::array whole_feed{ground::OccupancyChange{
+                        ground::occupancy_rectangle(parked.record),
+                        f.match->spatial().units[parked.unit_index].object_tick,
+                        true
+                    }};
+                    project(whole_feed);
+                    CHECK(f.match->spatial().units[parked.unit_index].object_tick == 5);
+                }
+                CHECK(f.match->fault() == nullptr);
+                check_maps();
+            }
+}
+
+// With the skip, a rock and a building placed and removed beside the far
+// edge band refresh every class there as they do without it: each anchor of
+// the band holds what the classifier gives it now.
+void interior_skip_keeps_static_edge_refreshes() {
+    Fixture f({}, 0, planning_set, skip_interior_refreshes);
+    const auto check_edge_patch = [&] {
+        for (const auto type : {tank, kbot}) {
+            auto classifier = static_plot_classifier(f, type);
+            const auto& map = f.class_map(*f.fields[type].movement_class);
+            for (int32_t z = 7; z <= 15; ++z)
+                for (int32_t x = 24; x < int32_t(map_cells); ++x)
+                    CHECK(map.cell(uint32_t(x), uint32_t(z)) == classifier.classify_cell(x, z));
+        }
+    };
+    const auto changes = f.services.footprint_changes;
+    f.place(rock, 27, 10);
+    CHECK(f.services.footprint_changes == changes + 1);
+    CHECK(f.class_map(tank_class).cell(27, 10) == 0);
+    check_edge_patch();
+    f.clear(27, 10);
+    CHECK(f.services.footprint_changes == changes + 2);
+    check_edge_patch();
+    auto& site = f.spawn(building, 26, 10);
+    CHECK(f.services.footprint_changes == changes + 3);
+    CHECK(f.class_map(tank_class).cell(26, 10) == 0);
+    check_edge_patch();
+    site.record.damage_kind = static_cast<uint8_t>(sim::match_runtime::DeathKind::weapon);
+    f.match->teardown_dead_unit(site);
+    CHECK(f.services.footprint_changes == changes + 4);
+    CHECK(f.services.object_removals == 0);
+    CHECK(f.match->fault() == nullptr);
+    check_edge_patch();
+}
+
+struct PhysicalHost final : movement::Host {
+    Fixture& fixture;
+
+    explicit PhysicalHost(Fixture& f) : fixture(f) {}
+
+    bool can_occupy(
+        const movement::Unit& unit, std::array<int16_t, 2> cell, uint8_t occupancy
+    ) override {
+        const auto result = spatial::can_occupy(
+            fixture.match->spatial().units[static_cast<uint16_t>(unit.id)],
+            static_cast<uint16_t>(unit.id),
+            cell,
+            occupancy,
+            fixture.match->spatial()
+        );
+        CHECK(result.has_value());
+        return *result;
+    }
+
+    void remove_occupancy(movement::Unit&) override {}
+
+    void insert_occupancy(movement::Unit&) override {}
+
+    void update_spatial_membership(movement::Unit&) override {}
+};
+
+void place_gated_corridor(Fixture& f) {
+    // Canonical blocking rocks make a closed two-plot corridor and its
+    // north turnout. Tile the enclosing box away from native hidden rows.
+    for (int32_t z = 2; z <= 12; z += 2)
+        for (int32_t x = 0; x <= 24; x += 2) {
+            const bool passage = z == 8 && x >= 2 && x <= 22;
+            const bool turnout = x == 6 && (z == 4 || z == 6);
+            if (!passage && !turnout)
+                f.place(rock, x, z);
+        }
+}
+
+void check_physical_bodies(Fixture& f, const std::array<uint16_t, 2>& ids) {
+    std::array<uint16_t, map_cells * map_cells> claimed{};
+    for (const auto id : ids) {
+        const auto* body = f.match->ground_runtime(id);
+        CHECK(body && body->geometry.footprint == (std::array<int16_t, 2>{2, 2}));
+        for (int16_t z = 0; z < 2; ++z)
+            for (int16_t x = 0; x < 2; ++x) {
+                const auto px = int32_t(body->geometry.cell[0]) + x;
+                const auto pz = int32_t(body->geometry.cell[1]) + z;
+                CHECK(px >= 0 && pz >= 0 && px < int32_t(map_cells) && pz < int32_t(map_cells));
+                const auto at = Fixture::plot(px, pz);
+                CHECK(!claimed[at]);
+                claimed[at] = id;
+                const auto& plot = f.match->spatial().plots[at];
+                CHECK(plot.ground == id && !plot.blocking_feature);
+                CHECK(plot.low_height == ground_height && plot.high_height == ground_height);
+            }
+    }
+}
+
+bool same_goal_geometry(const ground::Goal& a, const ground::Goal& b) {
+    return a.shape == b.shape && a.cell == b.cell && a.tolerance == b.tolerance &&
+           a.radius_squared == b.radius_squared && a.inner_range == b.inner_range &&
+           a.inner_radius_squared == b.inner_radius_squared && a.left == b.left &&
+           a.right == b.right && a.top == b.top && a.bottom == b.bottom;
+}
+
+bool publish_native_movement_effects(
+    Fixture& f,
+    sim::unit_spawn::Slot& slot,
+    ground::GroundRuntime& body,
+    std::span<const ground::RoutePoint> route
+) {
+    std::array<uint8_t, 3> weapons{};
+    const bool failed = ground::accept_path(
+        {*slot.unit, body.geometry, body.movement, body.navigation, false, weapons}, route
+    );
+    // These are the movement effects of tick.cpp's native publisher. Its
+    // RuntimeOrder notification latch and EventHooks are not modeled here;
+    // this fixture has quiet services and inspects the real mission bits.
+    const auto* table = sim::match_runtime::find_rule_state(f.match->rule_state(), "local-flow");
+    CHECK(table && table->bytes && table->restore);
+    std::vector<movement::LocalFlowHead> heads(f.match->state().unit_slot_count);
+    CHECK(movement::read_local_flow_heads(heads, table->bytes(table->context)));
+    const auto before = heads[slot.unit_index];
+    heads[slot.unit_index].active = false;
+    heads[slot.unit_index].count = 0;
+    std::vector<uint8_t> bytes(heads.size() * movement::local_flow_head_bytes);
+    CHECK(movement::write_local_flow_heads(heads, bytes));
+    CHECK(table->restore(table->context, bytes));
+    const auto* after = f.match->local_flow_head(slot.unit_index);
+    CHECK(after && !after->active && after->count == 0);
+    CHECK(
+        after->points == before.points && after->goal_key == before.goal_key &&
+        after->tick == before.tick && after->blocked_ticks == before.blocked_ticks &&
+        after->mobile_blocked == before.mobile_blocked
+    );
+    return failed;
+}
+
+struct PatrolResult {
+    bool native_plan_reaches{}, fresh_refusal{}, home_before_far{}, reached_far{}, rested{};
+};
+
+PatrolResult patrol_keeps_its_far_goal_after_the_gate_leaves(const enhanced::FeatureSet& features) {
+    Fixture f({}, 0, features);
+    place_gated_corridor(f);
+    const auto gate = f.spawn(tank, 6, 8).unit_index;
+    const auto mover = f.spawn(tank, 2, 8).unit_index;
+    auto& body = *f.match->ground_runtime(mover);
+    auto& slot = f.match->spawn_slot(mover);
+    auto& patrol = f.match->issue_patrol(mover, {336 * pixel, 0, 144 * pixel}, false);
+    CHECK(patrol.kind == patrol_kind);
+    // Patrol first clones its Home leg, then installs its far Goal. Use its
+    // ordinary early ticks, before the native sixty-tick search deadline.
+    for (uint32_t tick = 0; tick < 8 && !body.navigation.goal; ++tick) {
+        ++f.match->simulation().tick;
+        f.match->tick();
+    }
+    CHECK(body.navigation.goal && body.navigation.goal->order == slot.unit->primary);
+    const auto home_cell = body.geometry.cell;
+    CHECK(home_cell == (std::array<int16_t, 2>{2, 8}));
+    const auto* initial_head = f.match->local_flow_head(mover);
+    std::cerr << "Patrol checkpoint: planning="
+              << features.has(enhanced::Feature::occupancy_free_planning)
+              << ", tick=" << uint32_t(f.match->simulation().tick)
+              << ", head=" << (initial_head && initial_head->active)
+              << ", count=" << (initial_head ? unsigned(initial_head->count) : 0)
+              << ", P1=" << (initial_head ? initial_head->points[1][0] : 0) << ','
+              << (initial_head ? initial_head->points[1][1] : 0)
+              << ", pose=" << body.geometry.position[0] << ',' << body.geometry.position[2]
+              << ", northwall="
+              << bool(f.match->spatial().plots[Fixture::plot(3, 7)].blocking_feature)
+              << ", westwall="
+              << bool(f.match->spatial().plots[Fixture::plot(2, 8)].blocking_feature) << '\n';
+    CHECK(initial_head && !initial_head->active && initial_head->count == 0);
+    // The controlled checkpoint ages the gate and places the owned patrol
+    // at its next cell boundary. No retry timestamp or event is suppressed.
+    f.match->simulation().tick = 200;
+    f.match->place_unit_at(mover, 88 * pixel - 1, ground_height * pixel, 144 * pixel, ground_layer);
+    slot.record.heading = east;
+    body.project_slot();
+    body.movement.speed = f.defs[tank].max_velocity_fixed;
+    body.movement.velocity = movement::aim_velocity(east, 0, body.movement.speed);
+    body.movement.flags = ground_layer;
+    const auto saved_pose = body.geometry;
+    const auto start_cell = body.geometry.cell;
+    // This real step still refuses the aged mobile's actual footprint.
+    ++f.match->simulation().tick;
+    f.match->tick();
+    check_physical_bodies(f, {gate, mover});
+    CHECK(body.navigation.goal && body.navigation.goal->order == slot.unit->primary);
+    const auto* far_goal = body.navigation.goal;
+    const auto far = *far_goal;
+    CHECK(far.cell == (std::array<int16_t, 2>{20, 8}));
+    CHECK(body.geometry.cell == start_cell);
+    CHECK((body.movement.flags & movement::collision_blocked) != 0);
+    PhysicalHost host(f);
+    auto copied_unit = saved_pose;
+    movement::Movement copied_movement{};
+    copied_movement.velocity = body.movement.velocity;
+    copied_movement.speed = f.defs[tank].max_velocity_fixed;
+    copied_movement.flags = ground_layer;
+    movement::LocalFlowCounters counters{};
+    movement::integrate_local_flow(
+        copied_unit, copied_movement, f.match->simulation().tick, true, host, counters
+    );
+    PatrolResult result;
+    result.fresh_refusal = (copied_movement.flags & movement::collision_blocked) != 0;
+    CHECK(result.fresh_refusal && counters.blocked_ticks == 1);
+    CHECK(copied_unit.position == body.geometry.position && copied_unit.cell == body.geometry.cell);
+    ground::SearchBegin begin{};
+    begin.current_tick = f.match->simulation().tick;
+    ground::MovementMap* map{};
+    CHECK(f.match->prepare_search_job(slot, begin, map));
+    ground::Navigation scratch{};
+    ground::SearchWorker worker;
+    const std::array<uint16_t, map_cells * map_cells> known = [] {
+        std::array<uint16_t, map_cells * map_cells> result{};
+        result.fill(0xffff);
+        return result;
+    }();
+    auto status = worker.begin({slot.unit, &scratch, body.navigation.goal, map}, begin, known);
+    for (uint32_t slice = 0; slice < 64 && status == ground::SearchAdvance::in_progress; ++slice)
+        status = worker.advance_slice();
+    CHECK(status != ground::SearchAdvance::in_progress);
+    const auto route = worker.route();
+    result.native_plan_reaches =
+        !route.empty() &&
+        ground::goal_contains(far, (route.back()[0] - 8) / 16, (route.back()[1] - 8) / 16);
+    // Native searches may finish while Patrol waits in phase 2. Let that
+    // phase arise normally before delivering this completed worker result;
+    // phase 1 refreshes a Goal rather than consuming its completion event.
+    uint32_t waited{};
+    while (waited < 900 && slot.unit->primary && slot.unit->primary->kind == patrol_kind &&
+           slot.unit->primary->phase != 2) {
+        if (waited == 90)
+            CHECK(!f.match->order_refused(
+                f.match->issue_ground_move(gate, {112 * pixel, 0, 80 * pixel}, false)
+            ));
+        ++f.match->simulation().tick;
+        f.match->tick();
+        ++waited;
+        check_physical_bodies(f, {gate, mover});
+        CHECK(body.navigation.goal && same_goal_geometry(*body.navigation.goal, far));
+    }
+    CHECK(
+        waited < 900 && slot.unit->primary && slot.unit->primary->kind == patrol_kind &&
+        slot.unit->primary->phase == 2
+    );
+    CHECK(!ground::goal_contains_unit(far, body.geometry));
+    // Publish the real worker result through the original movement effects,
+    // equally in both modes. No failure event is forged or swallowed.
+    CHECK(publish_native_movement_effects(f, slot, body, route) == route.empty());
+    bool stopped{};
+    for (uint32_t elapsed = waited; elapsed < 900; ++elapsed) {
+        if (elapsed == 90)
+            CHECK(!f.match->order_refused(
+                f.match->issue_ground_move(gate, {112 * pixel, 0, 80 * pixel}, false)
+            ));
+        ++f.match->simulation().tick;
+        f.match->tick();
+        check_physical_bodies(f, {gate, mover});
+        const bool contains_far = ground::goal_contains_unit(far, body.geometry);
+        result.reached_far = result.reached_far || contains_far;
+        if (!result.reached_far && body.navigation.goal &&
+            !same_goal_geometry(*body.navigation.goal, far)) {
+            CHECK(body.navigation.goal->cell == home_cell);
+            result.home_before_far = true;
+        }
+        // A patrol takes a fresh goal at each refresh, as with Enhanced Mode
+        // off; planning through moving units keeps it on the far one.
+        if (features.has(enhanced::Feature::occupancy_free_planning) && !result.reached_far) {
+            CHECK(body.navigation.goal && same_goal_geometry(*body.navigation.goal, far));
+            CHECK(body.navigation.goal->order == slot.unit->primary);
+            CHECK(slot.unit->primary->kind == patrol_kind);
+        }
+        if (result.reached_far && !stopped &&
+            (!body.navigation.goal || !same_goal_geometry(*body.navigation.goal, far))) {
+            // Patrol may rotate only after actual far containment. An
+            // ordinary Stop then permits natural deceleration at that end.
+            f.match->stop_orders(mover);
+            stopped = true;
+        }
+        if (stopped && body.movement.speed == 0 && !body.navigation.goal) {
+            result.rested = true;
+            break;
+        }
+    }
+    std::cout << "Static planning Patrol: planning="
+              << features.has(enhanced::Feature::occupancy_free_planning)
+              << ", publication_wait=" << waited << ", plan_reaches=" << result.native_plan_reaches
+              << ", fresh_refusal=" << result.fresh_refusal
+              << ", home_before_far=" << result.home_before_far
+              << ", reached_far=" << result.reached_far << ", rested=" << result.rested << '\n';
+    return result;
+}
+
+void static_following_planning_does_not_weaken_physical_traffic() {
+    const auto old = patrol_keeps_its_far_goal_after_the_gate_leaves(occupied_planning_set);
+    CHECK(!old.native_plan_reaches && old.fresh_refusal && old.home_before_far);
+    for (const auto& features : {planning_set, enhanced::revision_features(1)}) {
+        const auto following = patrol_keeps_its_far_goal_after_the_gate_leaves(features);
+        CHECK(
+            following.native_plan_reaches && following.fresh_refusal && !following.home_before_far
+        );
+        CHECK(following.reached_far && following.rested);
+    }
+}
+
 // The player slot update advances each slot's Player.next_economy_tick deadline
 // once when it comes due; the local slot's outcome checks run under that same
 // deadline and no other.
@@ -531,6 +1284,12 @@ int main() {
     building_walls_every_class_until_removed();
     features_refresh_every_class();
     persistent_search_matches_the_job_build();
+    cached_planning_excludes_movement_objects_only_for_following_presets();
+    interior_refresh_skip_keeps_cached_planning();
+    interior_skip_keeps_refreshing_real_obstacles();
+    interior_skip_keeps_edge_refreshes();
+    interior_skip_keeps_static_edge_refreshes();
+    static_following_planning_does_not_weaken_physical_traffic();
     restored_mobility_keeps_the_occupancy_tick();
     outcome_checks_follow_the_slot_deadline();
     the_load_ends_with_one_player_pass();

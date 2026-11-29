@@ -381,6 +381,37 @@ std::optional<RecordedLimits> decode_limits_sector(const Sector& sector) {
     return limits;
 }
 
+std::array<uint8_t, enhanced_mode_sector_bytes>
+encode_enhanced_mode_sector(const RecordedEnhancedMode& recorded) {
+    std::array<uint8_t, enhanced_mode_sector_bytes> out{};
+    const auto put32 = [](uint8_t* at, uint32_t value) {
+        at[0] = static_cast<uint8_t>(value);
+        at[1] = static_cast<uint8_t>(value >> 8);
+        at[2] = static_cast<uint8_t>(value >> 16);
+        at[3] = static_cast<uint8_t>(value >> 24);
+    };
+    put32(out.data(), recorded.revision);
+    put32(out.data() + 4, static_cast<uint32_t>(recorded.feature_bits));
+    put32(out.data() + 8, static_cast<uint32_t>(recorded.feature_bits >> 32));
+    put32(out.data() + 12, recorded.needed_version);
+    return out;
+}
+
+std::optional<RecordedEnhancedMode> decode_enhanced_mode_sector(const Sector& sector) {
+    if (sector.type != static_cast<uint32_t>(SectorType::enhanced_mode) ||
+        sector.data.size() != enhanced_mode_sector_bytes)
+        return std::nullopt;
+    RecordedEnhancedMode recorded;
+    recorded.revision = base::bytes::load_le32(sector.data.data());
+    const uint32_t low = base::bytes::load_le32(sector.data.data() + 4);
+    const uint32_t high = base::bytes::load_le32(sector.data.data() + 8);
+    recorded.feature_bits = static_cast<uint64_t>(low) | (static_cast<uint64_t>(high) << 32);
+    recorded.needed_version = base::bytes::load_le32(sector.data.data() + 12);
+    if (recorded.revision < 1)
+        return std::nullopt;
+    return recorded;
+}
+
 std::vector<std::span<const uint8_t>> unit_check_records(const Demo& demo) {
     std::vector<std::span<const uint8_t>> records;
     for (std::size_t at = 0; at + layout::unit_check_record_bytes <= demo.unit_checks.size();

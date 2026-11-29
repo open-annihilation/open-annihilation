@@ -6,11 +6,13 @@
 
 #include "oa/ui/frontend_state/app_modes.hpp"
 #include "oa/ui/campaign/single_player.hpp"
+#include "oa/present/game_text.hpp"
 
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <memory>
+#include <string>
 
 namespace oa::ui::frontend {
 
@@ -74,6 +76,25 @@ campaign::FrontendHost panel_host(Panel& panel) {
     return host;
 }
 
+/// Returns a marker as game text holds it: the byte, as 3.1c packs it, or in
+/// UTF-8 game text the character its picture stands for, which the modern
+/// fonts draw too. hattfont12 draws either as the picture
+/// (oa/present/game_text.hpp).
+///
+/// @param marker the marker's byte
+/// @param utf8 game text is UTF-8
+/// @return its text
+std::string marker_text(uint8_t marker, bool utf8) {
+    if (utf8)
+        for (const present::MissionMark& mark : present::mission_marks)
+            if (mark.byte == marker) {
+                std::string text;
+                present::append_utf8(text, mark.character);
+                return text;
+            }
+    return std::string(1, static_cast<char>(marker));
+}
+
 /// Packs mission names into a scroll list, NUL-separated.
 ///
 /// Each name follows the marker of its recorded result (L, W or U) and a
@@ -83,12 +104,14 @@ campaign::FrontendHost panel_host(Panel& panel) {
 /// @param names Mission names, kCampaignNameBytes each.
 /// @param results Recorded result letter of each mission.
 /// @param count Number of missions.
+/// @param utf8 game text is UTF-8: the markers are their characters
 /// @param[out] out Packed list; cleared first.
 /// @return Number of rows packed.
 int32_t pack_scroll_list_items(
     const char (*names)[data::campaign::kCampaignNameBytes],
     const char* results,
     int32_t count,
+    bool utf8,
     std::array<char, kMissionEntries * kMissionEntryBytes>& out
 ) {
     out.fill('\0');
@@ -97,19 +120,20 @@ int32_t pack_scroll_list_items(
     for (int32_t index = 0; index < count && index < static_cast<int32_t>(kMissionEntries);
          ++index) {
         const char result = results[index];
-        char marker = 0;
+        std::string marker;
         if (result == 'L')
-            marker = static_cast<char>(mission_marker::lost);
+            marker = marker_text(mission_marker::lost, utf8);
         else if (result == 'W')
-            marker = static_cast<char>(mission_marker::won);
+            marker = marker_text(mission_marker::won, utf8);
         else if (result == 'U')
-            marker = static_cast<char>(mission_marker::unplayed);
+            marker = marker_text(mission_marker::unplayed, utf8);
         const std::size_t length = ::strnlen(names[index], data::campaign::kCampaignNameBytes - 1);
-        const std::size_t needed = (marker != 0 ? 2U : 0U) + length + 1U;
+        const std::size_t needed = (marker.empty() ? 0U : marker.size() + 1U) + length + 1U;
         if (used + needed > out.size())
             break;
-        if (marker != 0) {
-            out[used++] = marker;
+        if (!marker.empty()) {
+            std::memcpy(out.data() + used, marker.data(), marker.size());
+            used += marker.size();
             out[used++] = ' ';
         }
         std::memcpy(out.data() + used, names[index], length);
@@ -129,7 +153,11 @@ void pack_missions(EndMissionContext& context) {
         context.campaign, language, names.get(), kMissionEntries
     );
     context.mission_count = pack_scroll_list_items(
-        names.get(), context.world->game.mission_results, count, context.missions
+        names.get(),
+        context.world->game.mission_results,
+        count,
+        present::game_text_settings().utf8,
+        context.missions
     );
 }
 

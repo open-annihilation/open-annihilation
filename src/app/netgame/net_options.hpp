@@ -32,6 +32,19 @@ namespace oa::app {
 namespace fs = std::filesystem;
 
 constexpr std::size_t kDefaultDemoTicks = 600; // headless --play-demo without --match-ticks
+// A route burst's movers are made this many a tick, and its group move comes
+// at kRouteBurstTick unless --net-route-burst-tick names another tick.
+constexpr std::size_t kRouteBurstMadePerTick = 100;
+constexpr uint32_t kRouteBurstTick = 300;
+// In a network game, ticks the group move leaves after the last mover is
+// made, for the movers' copies to reach the other machines: a second.
+constexpr uint32_t kRouteBurstCopyMargin = 30;
+// The units a player's unit limit keeps beside a route burst's movers: the
+// commander among them.
+constexpr std::size_t kRouteBurstRoomBeside = 20;
+// The most movers --net-route-burst gives a player: the most units a room
+// holds a player, Enhanced Mode's 10,000, less the commander.
+constexpr std::size_t kRouteBurstMostMovers = 9'999;
 
 // When --check-opened-launch opens its file in the game, as the system opens one.
 enum class OpenedLaunchCheck : uint8_t {
@@ -60,6 +73,22 @@ struct NetOptions {
     // commander, which fires at the ground beside the commander's aim point.
     // Empty: the check makes none.
     std::string net_loopback_shooter;
+    // The loopback host's player is given this many movers and, at tick
+    // 300, moves them all at once, a burst of route changes in one tick;
+    // the check reports the route batches that carry it. 0: no burst.
+    std::size_t net_loopback_route_burst = 0;
+    // With the route burst: once the movers stand on both machines, each
+    // machine loses this share of the frames it sends, in percent, as -e
+    // makes it. 0 loses none.
+    int32_t net_loopback_loss = 0;
+    // --net-route-burst MOVERS, beside --host or --join: once the network
+    // match starts, this machine's player is given this many movers, placed
+    // by its place in the match, and they all move at once at
+    // net_route_burst_tick. 0: no burst.
+    std::size_t net_route_burst = 0;
+    // --net-route-burst-tick T: the tick of that group move. Unset:
+    // kRouteBurstTick.
+    std::optional<uint32_t> net_route_burst_tick;
     // A join whose host is not found, played through the main loop (with
     // --frames and "-n1:<address>" naming an address where no game is
     // hosted): a launch counts as active until the game list begins to wait
@@ -166,8 +195,10 @@ struct NetOptions {
 // place of the --play-demo file.
 struct StagedRecording {
     std::string name;           // the recording's name as the engine gave it
-    std::vector<uint8_t> bytes; // the whole recording
+    std::vector<uint8_t> bytes; // the whole recording; empty when `file` names it
     bool strict{};              // refuse a unit table that differs from the installed one
+    std::filesystem::path
+        file{}; // the recording's file, read as playback reaches it; empty when `bytes` hold it
 };
 
 // The extension's context: what the command line gave network play, and the

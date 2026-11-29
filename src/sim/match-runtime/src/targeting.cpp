@@ -3,6 +3,9 @@
 
 #include "oa/sim/match_runtime.hpp"
 #include "match_state.hpp"
+#include "enhanced_state.hpp"
+#include "target_query.hpp"
+#include "oa/data/enhanced_mode.hpp"
 #include "oa/sim/weapon_execution/interceptor.hpp"
 #include "oa/sim/unit_health/paralysis.hpp"
 #include "oa/sim/weapon_execution/retaliation.hpp"
@@ -24,6 +27,14 @@ int16_t high_word(uint32_t value) {
 }
 
 constexpr uint32_t fire_at_will = 2u << OA_UNIT_FLAG_FIRE_ORDER_SHIFT;
+/// Target loss, mission abort and cancellation prevent continuing an AI attack.
+constexpr uint32_t interrupted_attack_events = 0x1080a;
+constexpr uint8_t ground_occupancy = 1;
+constexpr uint8_t last_attack_chase_phase = 3;
+/// A unit is filed in the bucket of the position where it last changed cell,
+/// and moves on inside that cell until it changes cell again: less than one
+/// cell, 16 world units, on either axis.
+constexpr int32_t filed_position_slack = 16;
 
 /// Finds the slot whose view is a unit: the slot at the unit's id, or, when
 /// that slot views another unit, the slot found by walking the pool. Each
@@ -42,12 +53,30 @@ slot_viewing(std::span<sim::unit_spawn::Slot> slots, const sim::simulation_state
             return &candidate;
     return nullptr;
 }
+
+/// Finds the canonical slot viewing a unit without changing the pool.
+///
+/// @param slots The pool's slots.
+/// @param unit Unit to find.
+/// @return Its slot, or null when no slot views it.
+const sim::unit_spawn::Slot* slot_viewing(
+    std::span<const sim::unit_spawn::Slot> slots, const sim::simulation_state::Unit& unit
+) {
+    const auto id = unit.record.id;
+    if (id < slots.size() && slots[id].unit == &unit)
+        return &slots[id];
+    for (const auto& candidate : slots)
+        if (candidate.unit == &unit)
+            return &candidate;
+    return nullptr;
+}
 } // namespace
 
 class TargetHost final : public sim::combat_state::IntelligenceHost,
                          public sim::combat_state::TargetSearchHost,
                          public sim::combat_state::AttackHost {
     Match& match;
+    bool gathering_sightings_{};
 
     // An identity outside the pool is noted and names the reserved slot 0,
     // which holds no unit.
@@ -57,6 +86,24 @@ class TargetHost final : public sim::combat_state::IntelligenceHost,
             return match.slots_[0];
         }
         return match.slots_[id];
+    }
+
+    /// Lists live targets that have no bucket once per tick or carry change.
+    void refresh_target_query_extras() noexcept {
+        auto& enhanced = *match.enhanced_;
+        if (enhanced.target_query_extras_valid &&
+            enhanced.target_query_extras_tick == match.simulation_.tick)
+            return;
+        enhanced.target_query_extra_count = 0;
+        for (size_t id = 1; id < match.slots_.size(); ++id) {
+            const auto& unit = match.slots_[id].record;
+            if (unit_is_live_target(unit.flags) &&
+                (unit.attach_parent != 0 || !match.spatial_units_[id].bucket_linked))
+                enhanced.target_query_extras[enhanced.target_query_extra_count++] =
+                    static_cast<uint16_t>(id);
+        }
+        enhanced.target_query_extras_tick = match.simulation_.tick;
+        enhanced.target_query_extras_valid = true;
     }
 
   public:
@@ -76,6 +123,8 @@ class TargetHost final : public sim::combat_state::IntelligenceHost,
     }
 
     const sim::combat_state::TargetUnit* resolve(sim::combat_state::UnitIdentity id) override {
+        if (gathering_sightings_ && match.enhanced_)
+            ++match.enhanced_->counters.target_candidates;
         auto& s = slot(id);
         auto& unit = *s.unit;
         if (!unit.type || !unit.owner)
@@ -170,16 +219,52 @@ class TargetHost final : public sim::combat_state::IntelligenceHost,
             return {};
         }
         const auto& sightings = match.sightings_[owner];
+        std::span<const uint16_t> seen{sightings.seen, sightings.seen_count};
+        std::span<const uint16_t> radar{sightings.radar, sightings.radar_count};
+        if (match.enhanced_ && !indexes_searches(match.enhanced_features_)) {
+            ++match.enhanced_->counters.target_queries;
+            ++match.enhanced_->counters.target_full_scans;
+        } else if (match.enhanced_) {
+            auto& enhanced = *match.enhanced_;
+            ++enhanced.counters.target_queries;
+            if (!seen.empty() || (sightings.radar_fallback != 0 && !radar.empty()))
+                refresh_target_query_extras();
+            const std::span<const uint8_t> membership =
+                enhanced.target_sighting_membership_valid[owner]
+                    ? std::span<const uint8_t>{
+                          enhanced.target_sighting_membership.get() +
+                              size_t(owner) * match.slots_.size(),
+                          match.slots_.size()
+                      }
+                    : std::span<const uint8_t>{};
+            // The search reaches a cell beyond a unit's filed bucket, so it
+            // finds a unit that has moved out of it within its cell.
+            const auto nearby = nearby_target_sightings(
+                match.state(),
+                match.spatial_,
+                {enhanced.target_query_extras.get(), enhanced.target_query_extra_count},
+                seen,
+                radar,
+                center,
+                radius,
+                {enhanced.target_query_slots.get(), 2 * match.slots_.size()},
+                membership,
+                sightings.radar_fallback != 0,
+                filed_position_slack
+            );
+            if (nearby.complete) {
+                seen = nearby.seen;
+                radar = nearby.radar;
+            } else {
+                ++enhanced.counters.target_full_scans;
+            }
+        }
         match.sighting_query_.clear();
+        gathering_sightings_ = true;
         sim::combat_state::gather_sightings(
-            {sightings.seen, sightings.seen_count},
-            {sightings.radar, sightings.radar_count},
-            sightings.radar_fallback != 0,
-            center,
-            radius,
-            *this,
-            match.sighting_query_
+            seen, radar, sightings.radar_fallback != 0, center, radius, *this, match.sighting_query_
         );
+        gathering_sightings_ = false;
         return match.sighting_query_;
     }
 
@@ -469,6 +554,64 @@ bool Match::issue_attack(uint16_t source_index, uint16_t target_index, bool forc
     return sim::combat_state::issue_attack_order(request, *target, forced, host);
 }
 
+uint16_t Match::owned_attack_target(uint8_t player, uint16_t source_index) const noexcept {
+    if (player >= OA_PLAYER_COUNT || source_index == 0 || source_index >= slots_.size() ||
+        source_index >= units_.size() || source_index >= movement_.size())
+        return 0;
+    const auto& from = slots_[source_index];
+    const auto& world = state();
+    if (from.unit != &units_[source_index] || &from.unit->record != &from.record ||
+        &from.record != oa::world_unit_at(&world, source_index) || from.record.type_index == 0 ||
+        from.record.owner_index != player ||
+        oa::world_unit_owner(&world, &from.record) != &world.game.players[player] ||
+        !oa::unit_is_live_target(from.record.flags) || from.record.health <= 0 ||
+        from.record.build_remaining != 0 || from.record.attach_parent != 0 ||
+        !sim::simulation_state::locally_simulated(world, from.record) ||
+        from.unit->type == nullptr || (from.unit->type->flags & OA_UNIT_DEF_FLAG_CAN_FLY) != 0 ||
+        (from.record.flags & OA_UNIT_FLAG_OCCUPANCY_MASK) != ground_occupancy)
+        return 0;
+    const auto* current = runtime_order(from.unit->primary);
+    const auto* movement = movement_[source_index].get();
+    constexpr uint32_t interrupted_goal_events = sim::ground_orders::arrived_event |
+                                                 sim::ground_orders::path_failed_event |
+                                                 sim::ground_orders::goal_replaced_event;
+    if (current == nullptr || current->unit != from.unit || current->order.next != nullptr ||
+        current->order.kind != attack_chase_kind ||
+        current->order.phase > last_attack_chase_phase || current->attack.leash != 0 ||
+        (current->extra.command_flags & command_has_target) == 0 ||
+        (current->extra.command_flags & (command_has_point | command_overlay)) != 0 ||
+        (current->order.raised_events & (interrupted_attack_events | interrupted_goal_events)) !=
+            0 ||
+        current->attack.target == nullptr ||
+        current->attack.target != current->construction.target || movement == nullptr ||
+        movement->mirrored_driver)
+        return 0;
+    const auto* aimed = current->attack.target;
+    const auto* target = slot_viewing(std::span<const sim::unit_spawn::Slot>(slots_), *aimed);
+    if (target == nullptr)
+        return 0;
+    const auto target_index = static_cast<std::size_t>(target - slots_.data());
+    if (target_index == 0 || target_index >= units_.size() || &units_[target_index] != aimed ||
+        &target->record != &aimed->record || target->record.type_index == 0 ||
+        aimed->type == nullptr || !oa::unit_is_live_target(target->record.flags) ||
+        target->record.health <= 0 || target->record.owner_index >= OA_PLAYER_COUNT ||
+        oa::world_unit_owner(&world, &target->record) !=
+            &world.game.players[target->record.owner_index] ||
+        target->record.owner_index == player || allied(player, target->record.owner_index))
+        return 0;
+    const auto* goal = current->extra.goal.get();
+    const auto& search = search_.controller.active();
+    const bool same_goal =
+        movement->navigation.goal == goal && (goal == nullptr || goal->order == &current->order);
+    const bool same_search =
+        search.unit == nullptr ||
+        (search.unit != from.unit && search.navigation != &movement->navigation) ||
+        (goal != nullptr && search.unit == from.unit &&
+         search.navigation == &movement->navigation && search.goal == goal &&
+         search.movement_map != nullptr);
+    return same_goal && same_search ? static_cast<uint16_t>(target_index) : 0;
+}
+
 bool Match::issue_attack_command(
     uint16_t source_index, uint16_t target_index, bool queue, const sim::ground_orders::Point* point
 ) {
@@ -488,9 +631,58 @@ bool Match::issue_attack_command(
         host.resolve_order(sim::combat_state::attack_order_kind, request, aimed, nullptr);
     if (kind == 0)
         return false;
+    if (enhanced_features_.has(data::enhanced_mode::Feature::ai_attack_retention) &&
+        enhanced_ != nullptr && enhanced_->ai_retarget.builtin_dispatch && !queue &&
+        point == nullptr && kind == attack_chase_kind && from.unit->owner != nullptr &&
+        from.unit->owner->record.index == enhanced_->ai_retarget.builtin_player &&
+        sim::simulation_state::locally_simulated(*from.unit) && from.record.attach_parent == 0 &&
+        from.unit->type != nullptr && (from.unit->type->flags & OA_UNIT_DEF_FLAG_CAN_FLY) == 0 &&
+        (from.record.flags & OA_UNIT_FLAG_OCCUPANCY_MASK) == ground_occupancy &&
+        oa::unit_is_live_target(from.record.flags) && from.record.health > 0 &&
+        (from.record.flags & OA_UNIT_FLAG_DEATH_PENDING) == 0) {
+        auto* current = runtime_order(from.unit->primary);
+        auto* movement = ground_runtime(source_index);
+        auto& target = slots_.at(target_index);
+        constexpr uint32_t interrupted_goal_events = sim::ground_orders::arrived_event |
+                                                     sim::ground_orders::path_failed_event |
+                                                     sim::ground_orders::goal_replaced_event;
+        if (current != nullptr && current->unit == from.unit && current->order.next == nullptr &&
+            current->order.kind == kind && current->order.phase <= last_attack_chase_phase &&
+            current->attack.leash == 0 && current->attack.target == target.unit &&
+            current->construction.target == target.unit &&
+            (current->extra.command_flags & command_has_target) != 0 &&
+            (current->extra.command_flags & command_has_point) == 0 &&
+            (current->order.raised_events &
+             (interrupted_attack_events | interrupted_goal_events)) == 0 &&
+            oa::unit_is_live_target(target.record.flags) && target.record.health > 0 &&
+            (target.record.flags & OA_UNIT_FLAG_DEATH_PENDING) == 0 && movement != nullptr &&
+            !movement->mirrored_driver) {
+            const auto* goal = current->extra.goal.get();
+            const auto& search = search_.controller.active();
+            const bool same_goal = movement->navigation.goal == goal &&
+                                   (goal == nullptr || goal->order == &current->order);
+            const bool same_search =
+                search.unit == nullptr ||
+                (search.unit != from.unit && search.navigation != &movement->navigation) ||
+                (goal != nullptr && search.unit == from.unit &&
+                 search.navigation == &movement->navigation && search.goal == goal &&
+                 search.movement_map != nullptr);
+            if (same_goal && same_search) {
+                // A periodic AI refresh keeps a live chase's approach, weapons
+                // and native route work rather than tearing them down to restart.
+                enhanced_->remember_ai_attack(*this, source_index, target_index);
+                return true;
+            }
+        }
+    }
     // The order keeps the target only when its kind takes one: a Suppress
     // order on an allied unit fires at the point alone.
-    return !order_refused(issue_order(source_index, kind, queue, target_index, point, 0, 0));
+    const bool issued =
+        !order_refused(issue_order(source_index, kind, queue, target_index, point, 0, 0));
+    if (issued && !queue && enhanced_ != nullptr &&
+        enhanced_features_.has(data::enhanced_mode::Feature::ai_strike_retarget))
+        enhanced_->remember_ai_attack(*this, source_index, target_index);
+    return issued;
 }
 
 sim::simulation_state::Order* Match::issue_attack_ground(

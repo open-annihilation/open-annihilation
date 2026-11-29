@@ -18,6 +18,7 @@
 #include "oa/app/extension.hpp"
 #include "oa/app/game_directory.hpp"
 #include "oa/app/command_line.hpp"
+#include "oa/data/enhanced_mode.hpp"
 #include "oa/platform/preferences.hpp"
 #include <cstdint>
 #include <cstdio>
@@ -432,6 +433,7 @@ const std::vector<FlagCase>& flag_cases() {
         {"--check-renderer-proof", &Options::check_renderer_proof, {}},
         {"--check-live-renderer", &Options::check_live_renderer, {}},
         {"--experimental-3d", &Options::experimental_3d, {}},
+        {"--prototype-root-prefix", &Options::prototype_root_prefix, {}},
         {"--check-briefing-narration", &Options::check_briefing_narration, {}},
         {"--check-match-layers", &Options::check_match_layers, {}},
         {"--check-render-tiers", &Options::check_render_tiers, {}},
@@ -463,6 +465,9 @@ const std::vector<FlagCase>& flag_cases() {
         {"--check-paused-save", &Options::check_paused_save, {}},
         {"--check-saved-brains", &Options::check_saved_brains, {}},
         {"--check-simulation-hash", &Options::check_simulation_hash, {}},
+        {"--check-enhanced-mode", &Options::check_enhanced_mode, {}},
+        {"--check-enhanced-room", &Options::check_enhanced_room, {}},
+        {"--presence-without-enhanced-mode", &Options::presence_without_enhanced_mode, {}},
         {"--check-zoom-memory", &Options::check_zoom_memory, {}},
         {"--check-language-switch", &Options::check_language_switch, {}},
         {"--check-language-registry", &Options::check_language_registry, {}},
@@ -541,6 +546,21 @@ const std::vector<ValueCase>& value_cases() {
         {"--install-mod", "a.oamod", {}},
         {"--frames", "10", {}},
         {"--benchmark", "10", {}},
+        {"--enhanced-revision", "1", {}},
+        {"--enhanced-features", "capacity", {}},
+        {"--battle-benchmark", "report.json", {}},
+        {"--benchmark-units", "128", {"--battle-benchmark", "report.json"}},
+        {"--benchmark-warmup", "30", {"--battle-benchmark", "report.json"}},
+        {"--benchmark-scenario", "idle", {"--battle-benchmark", "report.json"}},
+        {"--benchmark-map", "Coast To Coast", {"--battle-benchmark", "report.json"}},
+        {"--benchmark-crossing",
+         "bridge=10,0,10,20",
+         {"--battle-benchmark",
+          "report.json",
+          "--benchmark-scenario",
+          "stage",
+          "--stage",
+          "s.stage"}},
         {"--bench", "low.bench", {}},
         {"--max-fps", "60", {}},
         {"--display-modes", "none", {"--headless-check"}},
@@ -598,15 +618,21 @@ const std::vector<ValueCase>& value_cases() {
         {"--generate-script", "game.rec", {}},
         {"--replay-index", "game.rec", {"--output", "game.json"}},
         {"--replay-map-pack", "kept", {"--replay-index", "game.rec", "--output", "game.json"}},
+        {"--check-library-replay", "default/game.oademo", {}},
         {"--render-script", "game.oascript", {}},
         {"--output", "out", {"--render-script", "game.oascript"}},
         {"--chunks", "1", {"--render-script", "game.oascript"}},
         {"--stills", "1", {"--render-script", "game.oascript"}},
+        {"--frame-times", "times.txt", {"--render-script", "game.oascript"}},
         {"--trace-lookups", "lookups.txt", {}},
         {"--trace-digest", "run.trace", {}},
         {"--trace-units", "run.units", {"--trace-digest", "run.trace"}},
         {"--capture-video", "game.mp4", {}},
         {"--showcase", "arm-first-mission", {}},
+        {"--showcase-seconds", "150", {"--showcase", "skirmish-battle", "--stage", "battle.stage"}},
+        {"--showcase-tour",
+         "tour.txt",
+         {"--showcase", "skirmish-battle", "--stage", "battle.stage"}},
         {"--update-feed", "http://127.0.0.1:9/v1/engine/stable.json", {}},
         {"--update-key",
          "test-key=ed25519:11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
@@ -628,6 +654,8 @@ const std::vector<ValueCase>& value_cases() {
 // group's name when one follows them, and the hardware acceleration flags,
 // which must agree.
 constexpr const char* kOtherOptions[] = {
+    "--enhanced-mode",
+    "--no-enhanced-mode",
     "--version",
     "--check-navigation",
     "--check-photo",
@@ -702,6 +730,498 @@ void options_by_name() {
     expect(
         rejection({"--a.oamod"}) == "unknown option: --a.oamod",
         "an argument that starts with -- is an option, whatever its extension"
+    );
+}
+
+/// Checks the optional duration and camera file of a staged battle showcase.
+void showcase_tour_options() {
+    const std::vector<const char*> staged{
+        "--showcase", "skirmish-battle", "--stage", "battle.stage"
+    };
+    const auto with = [&](const std::vector<const char*>& extra) {
+        auto arguments = staged;
+        arguments.insert(arguments.end(), extra.begin(), extra.end());
+        return parse(arguments);
+    };
+    const auto plain = parse({});
+    const auto defaults = parse(staged);
+    expect(
+        !plain.showcase_seconds && plain.showcase_tour.empty() && !defaults.showcase_seconds &&
+            defaults.showcase_tour.empty() && !defaults.fixed_clock,
+        "a normal launch and a staged battle leave duration and camera tour unspecified"
+    );
+    const char* tour_path = "tour camera/橋.txt";
+    const auto chosen = parse(
+        {"--showcase-tour",
+         tour_path,
+         "--showcase-seconds",
+         "150",
+         "--capture-video",
+         "battle.mp4",
+         "--stage",
+         "battle.stage",
+         "--showcase",
+         "skirmish-battle"}
+    );
+    expect(
+        chosen.showcase_seconds == 150u &&
+            chosen.showcase_tour == oa::app::path_from_utf8(tour_path) &&
+            chosen.capture_video == oa::app::path_from_utf8("battle.mp4") &&
+            chosen.stage_file == defaults.stage_file && chosen.showcase == defaults.showcase &&
+            chosen.unattended && !chosen.fixed_clock && !chosen.headless_check &&
+            !chosen.match_ticks,
+        "duration and an opaque UTF-8 tour path accompany a captured normal staged battle"
+    );
+    const auto tour_only = with({"--showcase-tour", tour_path});
+    expect(
+        tour_only.showcase_tour == chosen.showcase_tour && !tour_only.showcase_seconds,
+        "a camera tour does not require an explicit duration"
+    );
+    for (const auto& [text, seconds] :
+         std::vector<std::pair<const char*, uint32_t>>{{"1", 1}, {"600", 600}}) {
+        const auto bounded = with({"--showcase-seconds", text});
+        expect(
+            bounded.showcase_seconds == seconds && bounded.showcase_tour.empty() &&
+                !bounded.fixed_clock,
+            "the staged duration accepts both whole-second limits without requiring a tour"
+        );
+    }
+    for (const char* seconds : {"0", "601", "-1", "+1", "1.5", "60x", "4294967296"}) {
+        auto arguments = staged;
+        arguments.insert(arguments.end(), {"--showcase-seconds", seconds});
+        expect(
+            rejection(arguments) == "--showcase-seconds expects whole seconds from 1 through 600",
+            "a staged duration rejects zero, out-of-range and non-whole values"
+        );
+    }
+    const std::vector<std::vector<const char*>> companions{
+        {},
+        {"--showcase", "skirmish-battle"},
+        {"--showcase", "arm-first-mission"},
+        {"--showcase", "base-construction"},
+        {"--match-ticks", "60", "--stage", "battle.stage"},
+        {"--headless-check", "--match-ticks", "60", "--stage", "battle.stage"},
+        {"--bench", "low.bench"},
+    };
+    for (const auto& option : std::vector<std::vector<const char*>>{
+             {"--showcase-seconds", "150"}, {"--showcase-tour", tour_path}
+         }) {
+        for (const auto& companion : companions) {
+            auto arguments = companion;
+            arguments.insert(arguments.end(), option.begin(), option.end());
+            expect(
+                rejection(arguments) ==
+                    "--showcase-seconds and --showcase-tour need --showcase skirmish-battle "
+                    "--stage in the normal game window",
+                "duration and tour options require the explicit normal staged battle showcase"
+            );
+        }
+        for (const auto& conflict : std::vector<std::vector<const char*>>{
+                 {"--headless-check"},
+                 {"--check-navigation"},
+                 {"--check-engine-feed"},
+                 {"--bench", "low.bench"},
+                 {"--print-profile"},
+                 {"--check-content-copy", "copy"},
+                 {"--check-installer", "installer"},
+             }) {
+            auto arguments = staged;
+            arguments.insert(arguments.end(), option.begin(), option.end());
+            arguments.insert(arguments.end(), conflict.begin(), conflict.end());
+            expect(
+                !rejection(arguments).empty(),
+                "duration and tour options refuse checks and other application run modes"
+            );
+        }
+    }
+}
+
+/// Keeps the root-prefix request independent of renderer and new-game choices.
+void prototype_root_prefix_options() {
+    const auto plain = parse({});
+    const auto requested = parse({"--prototype-root-prefix"});
+    expect(!plain.prototype_root_prefix, "root-prefix rendering stays unrequested by default");
+    expect(requested.prototype_root_prefix, "the root-prefix flag requests its prototype");
+    expect(
+        requested.hardware_acceleration == plain.hardware_acceleration &&
+            requested.enhanced_mode == plain.enhanced_mode &&
+            requested.enhanced_revision == plain.enhanced_revision &&
+            requested.experimental_3d == plain.experimental_3d,
+        "the root-prefix request leaves renderer, camera and game-rule choices unchanged"
+    );
+    expect(
+        requested.headless_check == plain.headless_check &&
+            requested.fixed_clock == plain.fixed_clock &&
+            requested.unattended == plain.unattended && requested.skip_intro == plain.skip_intro,
+        "the root-prefix request keeps the ordinary launch"
+    );
+    const auto disabled =
+        parse({"--prototype-root-prefix", "--hardware-acceleration=off", "--no-enhanced-mode"});
+    expect(
+        disabled.prototype_root_prefix &&
+            disabled.hardware_acceleration == oa::ui::engine_settings::HardwareAcceleration::off &&
+            disabled.enhanced_mode == false && !disabled.enhanced_revision,
+        "an unqualified renderer or game mode does not change the prototype request"
+    );
+    const auto enabled = parse(
+        {"--prototype-root-prefix", "--hardware-acceleration=full", "--enhanced-revision", "1"}
+    );
+    expect(
+        enabled.prototype_root_prefix &&
+            enabled.hardware_acceleration == oa::ui::engine_settings::HardwareAcceleration::full &&
+            enabled.enhanced_mode == true && enabled.enhanced_revision == 1u,
+        "the prototype request accompanies separately selected Full and Enhanced Mode"
+    );
+}
+
+/// An extension that accepts the battle-room flags, so the engine can refuse
+/// a feature list beside them. --join and --net-loopback-check take a value.
+oa::app::Extension battle_room_flags() {
+    oa::app::Extension table{};
+    table.take_option =
+        [](void*, const char* name, const oa::app::OptionValues& values, uint32_t&) {
+            const std::string_view option(name);
+            if (option == "--host")
+                return true;
+            if (option == "--join" || option == "--net-loopback-check") {
+                (void)values.next(values.arguments);
+                return true;
+            }
+            return false;
+        };
+    return table;
+}
+
+/// The feature names a refusal lists, in the table's order.
+std::string known_feature_names() {
+    std::string names;
+    for (const auto& row : oa::data::enhanced_mode::feature_table()) {
+        if (!names.empty())
+            names += ", ";
+        names.append(row.name);
+    }
+    return names;
+}
+
+/// --enhanced-revision and --enhanced-features choose a skirmish's set.
+/// A battle room plays a revision.
+void enhanced_revision_options() {
+    expect(!parse({}).enhanced_revision, "normal play keeps the stored new-game choice");
+    const auto revision = parse({"--enhanced-revision", "1"});
+    expect(
+        revision.enhanced_mode == true && revision.enhanced_revision == 1u &&
+            !revision.enhanced_features && !revision.benchmark_options_named,
+        "a revision turns Enhanced Mode on"
+    );
+    expect(
+        !revision.headless_check && !revision.fixed_clock && !revision.unattended &&
+            revision.battle_benchmark_report.empty() && revision.bench_file.empty(),
+        "a chosen revision still opens the ordinary game"
+    );
+    for (const char* acceleration :
+         {"--hardware-acceleration=off", "--hardware-acceleration=full"}) {
+        const auto chosen = parse({"--enhanced-revision", "1", acceleration});
+        expect(chosen.enhanced_revision == 1u, "graphics leave the chosen revision unchanged");
+    }
+    const auto view = parse({"--enhanced-revision", "1", "--bench", "gameplay.bench"});
+    expect(
+        view.enhanced_revision == 1u && view.bench_file == "gameplay.bench",
+        "a benchmark view keeps its separate session rules request"
+    );
+    const auto features = parse({"--enhanced-features", "capacity"});
+    expect(
+        features.enhanced_mode == true && features.enhanced_features == "capacity",
+        "an absolute feature list turns Enhanced Mode on"
+    );
+    const auto added = parse(
+        {"--enhanced-revision", "1", "--enhanced-features", "-idle_goal_skip,+idle_goal_skip"}
+    );
+    expect(
+        added.enhanced_revision == 1u &&
+            added.enhanced_features == "-idle_goal_skip,+idle_goal_skip",
+        "a plus adds a feature to the revision"
+    );
+    const auto removed = parse({"--enhanced-features", "-counterflow_queue_escape"});
+    expect(removed.enhanced_mode == true, "removing a feature the revision holds is accepted");
+    const auto absent = parse({"--enhanced-features", "-cardinal_queue_escape"});
+    expect(
+        absent.enhanced_mode == true && absent.enhanced_features == "-cardinal_queue_escape",
+        "removing a feature the revision does not hold is accepted"
+    );
+    expect(
+        parse({"--enhanced-revision", "1", "--enhanced-revision", "1"}).enhanced_revision == 1u,
+        "repeating the same revision is allowed"
+    );
+    expect(
+        parse({"--enhanced-mode", "--enhanced-revision", "1"}).enhanced_mode == true,
+        "a revision agrees with an explicit On"
+    );
+    const auto benchmark = parse(
+        {"--battle-benchmark",
+         "report.json",
+         "--enhanced-revision",
+         "1",
+         "--enhanced-features",
+         "capacity"}
+    );
+    expect(
+        benchmark.enhanced_revision == 1u && benchmark.enhanced_features == "capacity" &&
+            !benchmark.benchmark_options_named,
+        "a battle benchmark takes the same two flags"
+    );
+    const auto room = battle_room_flags();
+    const auto hosted = parse({"--host", "--enhanced-revision", "1"}, room);
+    expect(
+        hosted.enhanced_revision == 1u && hosted.enhanced_mode == true,
+        "the highest revision is allowed in a battle room"
+    );
+
+    expect(
+        rejection({"--enhanced-revision", "0"}) ==
+            "--enhanced-revision takes a revision this build plays",
+        "revision 0 is refused"
+    );
+    expect(
+        rejection({"--enhanced-revision", "2"}) ==
+            "--enhanced-revision takes a revision this build plays",
+        "a revision this build does not play is refused"
+    );
+    expect(
+        rejection({"--enhanced-revision"}) == "--enhanced-revision requires a value",
+        "a revision needs its number"
+    );
+    expect(
+        rejection({"--no-enhanced-mode", "--enhanced-revision", "1"}) ==
+            "--enhanced-revision cannot be used when Enhanced Mode is off",
+        "a revision is refused when Enhanced Mode is off"
+    );
+    expect(
+        rejection({"--enhanced-mode=off", "--enhanced-features", "capacity"}) ==
+            "--enhanced-features cannot be used when Enhanced Mode is off",
+        "a feature list is refused when Enhanced Mode is off"
+    );
+    expect(
+        rejection({"--enhanced-mode=off", "--enhanced-features", "not_a_feature"}) ==
+            "--enhanced-features cannot be used when Enhanced Mode is off",
+        "Enhanced Mode off is reported before a bad list"
+    );
+    expect(
+        rejection({"--enhanced-features", "-local_flow"}) ==
+            "--enhanced-features cannot remove local_flow: routes_fine_regions needs it",
+        "a removal that closing would undo names the feature that needs it"
+    );
+    expect(
+        rejection({"--enhanced-features", "not_a_feature"}) ==
+            "--enhanced-features: unknown feature not_a_feature; known features: " +
+                known_feature_names(),
+        "an unknown feature names the known ones"
+    );
+    expect(
+        rejection({"--enhanced-features", "capacity,+local_flow"}) ==
+            "--enhanced-features is a list of names, or every item starts with + or -",
+        "a mixed list is refused"
+    );
+    expect(
+        rejection({"--enhanced-features", ","}) == "--enhanced-features needs a feature name",
+        "an empty list is refused"
+    );
+    expect(
+        rejection({"--enhanced-features", "capacity,route_corner_advance"}) ==
+            "route_corner_advance needs local_flow",
+        "a set that is not closed is refused with the reason"
+    );
+    for (const char* list : {"+swept_ground_steps", "capacity,local_flow,route_queue"})
+        expect(
+            rejection({"--enhanced-features", list}).ends_with("is withdrawn; no release plays it"),
+            "a feature no release plays is refused, named"
+        );
+    expect(
+        rejection({"--enhanced-features", "+swept_ground_steps"}) ==
+            "swept_ground_steps is withdrawn; no release plays it",
+        "an added withdrawn feature is named"
+    );
+    expect(
+        rejection({"--enhanced-features", "capacity", "--enhanced-features", "local_flow"}) ==
+            "--enhanced-features cannot name different feature lists",
+        "two different lists are refused"
+    );
+    const char* room_sentence =
+        "--enhanced-features is for skirmishes, campaigns and benchmarks; a battle room plays "
+        "a revision";
+    expect(
+        rejection({"--host", "--enhanced-features", "capacity"}, room) == room_sentence, "--host"
+    );
+    expect(
+        rejection({"--join", "127.0.0.1", "--enhanced-features", "capacity"}, room) ==
+            room_sentence,
+        "--join"
+    );
+    expect(
+        rejection({"--net-loopback-check", "1", "--enhanced-features", "not_a_feature"}, room) ==
+            room_sentence,
+        "--net-loopback-check reports the battle room before a bad list"
+    );
+}
+
+// Enhanced rules are independent of graphics; battle benchmarks choose a
+// fixed simulation workload and refuse options belonging to other run modes.
+void enhanced_benchmark_options() {
+    expect(!parse({}).enhanced_mode.has_value(), "Enhanced Mode defaults to the stored choice");
+    expect(parse({"--enhanced-mode"}).enhanced_mode == true, "the bare flag enables Enhanced Mode");
+    expect(
+        parse({"--enhanced-mode=off"}).enhanced_mode == false, "the value disables Enhanced Mode"
+    );
+    expect(
+        parse({"--no-enhanced-mode"}).enhanced_mode == false,
+        "the negative flag disables Enhanced Mode"
+    );
+    expect(
+        rejection({"--enhanced-mode=yes"}) == "--enhanced-mode takes on or off",
+        "unknown Enhanced Mode values are refused"
+    );
+    const auto both = parse({"--enhanced-mode", "--hardware-acceleration=off"});
+    expect(
+        both.enhanced_mode == true &&
+            both.hardware_acceleration == oa::ui::engine_settings::HardwareAcceleration::off,
+        "Enhanced Mode does not select a renderer"
+    );
+    const auto defaults = parse({"--battle-benchmark", "report.json"});
+    expect(
+        defaults.headless_check && defaults.fixed_clock && defaults.unattended && defaults.seed &&
+            defaults.match_ticks == 300u && defaults.benchmark_units == 128 &&
+            defaults.benchmark_warmup == 30 && defaults.benchmark_scenario == "combat" &&
+            !defaults.enhanced_revision && !defaults.enhanced_features,
+        "battle benchmarks select a repeatable headless workload"
+    );
+    const auto chosen = parse(
+        {"--battle-benchmark",
+         "report.json",
+         "--benchmark-units",
+         "500",
+         "--benchmark-warmup",
+         "0",
+         "--benchmark-scenario",
+         "march",
+         "--benchmark-map",
+         "Test Map",
+         "--match-ticks",
+         "60",
+         "--seed",
+         "7"}
+    );
+    expect(
+        chosen.benchmark_units == 500 && chosen.benchmark_warmup == 0 &&
+            chosen.benchmark_scenario == "march" && chosen.benchmark_map == "Test Map" &&
+            chosen.match_ticks == 60u && chosen.seed == 7u,
+        "battle benchmark options preserve the chosen scenario and counts"
+    );
+    expect(
+        parse({"--battle-benchmark", "report.json", "--benchmark-units", "10000"})
+                .benchmark_units == 10000,
+        "the enhanced battle population parses before runtime mode validation"
+    );
+    const auto group = parse(
+        {"--battle-benchmark",
+         "report.json",
+         "--enhanced-revision",
+         "1",
+         "--enhanced-features",
+         "-idle_goal_skip",
+         "--benchmark-scenario",
+         "group-march"}
+    );
+    expect(
+        group.benchmark_scenario == "group-march" && group.enhanced_revision == 1u &&
+            group.enhanced_features == "-idle_goal_skip",
+        "group movement can compare a revision with a feature list"
+    );
+    for (const char* value : {"0", "10001", "65536"})
+        expect(
+            rejection({"--battle-benchmark", "report.json", "--benchmark-units", value}) ==
+                "--benchmark-units expects 1 through 10000 units per side",
+            "unsupported populations are refused"
+        );
+    expect(
+        rejection({"--battle-benchmark", "report.json", "--benchmark-scenario", "unknown"}) ==
+            "--benchmark-scenario takes idle, march, group-march, combat or stage",
+        "unknown workloads are refused"
+    );
+    const auto staged = parse(
+        {"--battle-benchmark",
+         "report.json",
+         "--benchmark-scenario",
+         "stage",
+         "--stage",
+         "battle.stage",
+         "--benchmark-crossing",
+         "north=5120,4800,5120,5000",
+         "--benchmark-crossing",
+         "south=5120,5300,5120,5500",
+         "--benchmark-warmup",
+         "0",
+         "--match-ticks",
+         "9000"}
+    );
+    expect(
+        staged.benchmark_scenario == "stage" &&
+            staged.stage_file == oa::app::path_from_utf8("battle.stage") &&
+            staged.benchmark_crossings.size() == 2 &&
+            staged.benchmark_crossings[1] == "south=5120,5300,5120,5500" &&
+            staged.match_ticks == 9000u && staged.headless_check,
+        "the stage scenario measures the preferences' skirmish and a stage, with its lines"
+    );
+    expect(
+        rejection({"--battle-benchmark", "report.json", "--benchmark-scenario", "stage"}) ==
+            "--benchmark-scenario stage needs --stage",
+        "the stage scenario needs its stage"
+    );
+    expect(
+        rejection(
+            {"--battle-benchmark",
+             "report.json",
+             "--benchmark-scenario",
+             "stage",
+             "--stage",
+             "s.stage",
+             "--benchmark-units",
+             "100"}
+        ) == "--benchmark-scenario stage cannot be used with --benchmark-units or --benchmark-map",
+        "a stage places its own armies"
+    );
+    expect(
+        rejection({"--battle-benchmark", "report.json", "--stage", "s.stage"}) ==
+            "--battle-benchmark cannot be used with --stage",
+        "only the stage scenario plays a stage"
+    );
+    expect(
+        rejection({"--battle-benchmark", "report.json", "--benchmark-crossing", "a=1,2,3,4"}) ==
+            "--benchmark-crossing needs --benchmark-scenario stage",
+        "crossing lines belong to staged battles"
+    );
+    expect(
+        rejection({"--battle-benchmark", "report.json", "--benchmark-crossing", "a"}) ==
+            "--benchmark-crossing expects NAME=X0,Z0,X1,Z1",
+        "a crossing line names its two ends"
+    );
+    expect(
+        rejection({"--battle-benchmark", "report.json", "--match-ticks", "0"}) ==
+            "--battle-benchmark needs at least one measured tick",
+        "an empty benchmark is refused"
+    );
+    expect(
+        rejection({"--battle-benchmark", "report.json", "--combat", "4"}) ==
+            "--battle-benchmark cannot be used with --combat",
+        "legacy placement cannot replace a benchmark scenario"
+    );
+    expect(
+        !rejection({"--benchmark-units", "500"}).empty(),
+        "benchmark companions require the run option"
+    );
+    expect(
+        rejection({"--benchmark-scenario", "march"}) ==
+            "--benchmark-units, --benchmark-warmup, --benchmark-scenario, --benchmark-map and "
+            "--benchmark-crossing need --battle-benchmark",
+        "a benchmark scenario requires the run option"
     );
 }
 
@@ -1349,6 +1869,10 @@ int main() {
     update_channel_option();
     update_feed_options();
     value_options();
+    showcase_tour_options();
+    prototype_root_prefix_options();
+    enhanced_revision_options();
+    enhanced_benchmark_options();
     mutator_options();
     key_layout_options();
     const auto plain = parse({"--headless-check"});
@@ -1598,23 +2122,52 @@ int main() {
             "--busy-combat needs --combat",
         "--busy-combat needs --combat"
     );
+    const auto staged_headless =
+        parse({"--headless-check", "--match-ticks", "60", "--stage", "s.stage"});
     expect(
-        parse({"--headless-check", "--match-ticks", "60", "--stage", "s.stage"}).stage_file ==
-                oa::app::fs::path("s.stage") &&
-            plain.stage_file.empty(),
+        staged_headless.stage_file == oa::app::fs::path("s.stage") &&
+            staged_headless.headless_check && staged_headless.fixed_clock &&
+            staged_headless.match_ticks == 60u && plain.stage_file.empty(),
         "--stage names the file a headless skirmish stages"
+    );
+    const auto staged_ticks = parse({"--match-ticks", "60", "--stage", "s.stage"});
+    expect(
+        staged_ticks.stage_file == staged_headless.stage_file && staged_ticks.match_ticks == 60u &&
+            !staged_ticks.headless_check,
+        "--stage preserves the staged --match-ticks launch without an explicit headless flag"
     );
     expect(
         rejection({"--headless-check", "--stage", "s.stage"}) ==
-            "--stage stages a headless skirmish of --match-ticks ticks",
+            "--stage needs a headless --match-ticks skirmish or --showcase skirmish-battle",
         "--stage needs --match-ticks"
     );
     expect(
         rejection(
             {"--headless-check", "--match-ticks", "60", "--load", "a.sav", "--stage", "s.stage"}
-        ) == "--stage stages a headless skirmish of --match-ticks ticks",
+        ) == "--stage needs a headless --match-ticks skirmish or --showcase skirmish-battle",
         "--stage does not stage a loaded game"
     );
+    for (const auto& arguments : std::vector<std::vector<const char*>>{
+             {"--stage", "s.stage"},
+             {"--bench", "low.bench", "--stage", "s.stage"},
+             {"--showcase", "arm-first-mission", "--stage", "s.stage"},
+             {"--showcase", "base-construction", "--stage", "s.stage"},
+             {"--showcase", "skirmish-battle", "--stage", "s.stage", "--headless-check"},
+             {"--showcase", "skirmish-battle", "--stage", "s.stage", "--load", "a.sav"},
+             {"--showcase",
+              "skirmish-battle",
+              "--stage",
+              "s.stage",
+              "--campaign",
+              "Arm Campaign",
+              "--mission",
+              "0"},
+         })
+        expect(
+            rejection(arguments) ==
+                "--stage needs a headless --match-ticks skirmish or --showcase skirmish-battle",
+            "--stage refuses other launches and conflicting showcase options"
+        );
     expect(
         parse({"--headless-check", "--match-ticks", "60", "--weapon-fire-check", "WIDE"})
                 .weapon_fire_check == "WIDE",
@@ -2490,6 +3043,18 @@ int main() {
         "--stills belongs to a render"
     );
     expect(
+        parse({"--render-script", "game.oascript", "--frame-times", "out/times.txt"})
+                .director_frame_times == oa::app::fs::path("out/times.txt"),
+        "--frame-times names the file of a render's frame times"
+    );
+    expect(parse({}).director_frame_times.empty(), "no frame times unless --frame-times asks");
+    expect(
+        rejection({"--frame-times", "times.txt"}) == "--frame-times needs --render-script" &&
+            rejection({"--generate-script", "game.rec", "--frame-times", "times.txt"}) ==
+                "--frame-times needs --render-script",
+        "--frame-times belongs to a render"
+    );
+    expect(
         parse({"--render-script", "game.oascript", "--mute", "--preferences-file", "p.conf"}).mute,
         "a render can be silent"
     );
@@ -2729,6 +3294,73 @@ int main() {
             battle.combat_units == 40 && !battle.fixed_clock,
         "--showcase skirmish-battle plays a battle of --combat's armies on the real clock"
     );
+    const auto staged_battle = parse({"--showcase", "skirmish-battle", "--stage", "battle.stage"});
+    expect(
+        staged_battle.showcase == oa::app::Showcase::skirmish_battle &&
+            staged_battle.stage_file == oa::app::path_from_utf8("battle.stage") &&
+            staged_battle.unattended && staged_battle.seed == oa::app::kFixedRandomSeed &&
+            !staged_battle.headless_check && !staged_battle.fixed_clock &&
+            !staged_battle.match_ticks,
+        "a staged battle showcase keeps the normal application clock and window"
+    );
+    const auto captured_staged_battle = parse(
+        {"--stage",
+         "battle.stage",
+         "--capture-video",
+         "battle.mp4",
+         "--showcase",
+         "skirmish-battle"}
+    );
+    expect(
+        captured_staged_battle.stage_file == staged_battle.stage_file &&
+            captured_staged_battle.showcase == staged_battle.showcase &&
+            captured_staged_battle.capture_video == oa::app::path_from_utf8("battle.mp4") &&
+            !captured_staged_battle.headless_check && !captured_staged_battle.fixed_clock,
+        "a staged battle showcase can record video without becoming headless"
+    );
+    for (const auto& other :
+         std::vector<std::vector<const char*>>{{"--benchmark", "60"}, {"--check-navigation"}}) {
+        std::vector<const char*> arguments{
+            "--showcase", "skirmish-battle", "--stage", "battle.stage"
+        };
+        arguments.insert(arguments.end(), other.begin(), other.end());
+        expect(
+            rejection(arguments) == "--showcase plays in a window; it is not a check or benchmark",
+            "a staged battle showcase refuses checks and benchmarks"
+        );
+    }
+    expect(
+        rejection(
+            {"--showcase",
+             "skirmish-battle",
+             "--stage",
+             "battle.stage",
+             "--headless-check",
+             "--match-ticks",
+             "60"}
+        ) == "--showcase plays in a window; it is not a check or benchmark",
+        "the headless stage allowance does not admit a showcase"
+    );
+    expect(
+        rejection(
+            {"--battle-benchmark",
+             "report.json",
+             "--showcase",
+             "skirmish-battle",
+             "--stage",
+             "battle.stage"}
+        ) == "--battle-benchmark cannot be used with --stage",
+        "a staged showcase cannot bypass the battle benchmark's stage refusal"
+    );
+    for (const bool staged : {false, true}) {
+        std::vector<const char*> arguments{"--showcase", "skirmish-battle", "--match-ticks", "60"};
+        if (staged)
+            arguments.insert(arguments.end(), {"--stage", "battle.stage"});
+        expect(
+            rejection(arguments) == "--showcase cannot be used with --match-ticks",
+            "a showcase refuses a separate tick limit with or without a stage"
+        );
+    }
     expect(
         rejection({"--showcase", "skirmish"}) ==
             "--showcase knows arm-first-mission, skirmish-battle and base-construction",

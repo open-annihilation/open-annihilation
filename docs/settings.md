@@ -372,6 +372,14 @@ Each of these takes effect at once.
   setup's key codes store, so a code changes the slider and the slider
   changes what a code would set. A count you already stored stays, including
   one outside 2 to 10, until you move the slider.
+- **Enhanced Mode**, Off or On, Off by default. On plays Enhanced Mode,
+  Revision 1, in skirmishes, campaigns and the battle rooms you host. It
+  applies from the next game and is locked during a match. A saved game
+  and a recording keep the revision and the features they were played with.
+  With it on, a player may field 10,000 units, and the match holds at most
+  32,767 units and 32,767 shots. Graphics settings stay separate. Lighter
+  far units, under Graphics, is off unless you turn it on. See
+  [Enhanced Mode](enhanced-mode.md).
 - **Weapon types**, set by the mod. It counts how many weapon types the
   mod allows. The base game allows 256. In a match it shows how many of
   that limit the match loaded, as "312 of 4096". Every player in a game
@@ -381,8 +389,8 @@ Each of these takes effect at once.
   loaded, as "7 of 10". Every player in a game has the same count. The
   row never takes input.
 
-The three sliders are locked during a game, and in a multiplayer game or a
-replay they show "Set by the host". Weapon types and Sides never take a
+The three sliders and Enhanced Mode are locked during a game. In a
+multiplayer game or a replay they show "Set by the host". Weapon types and Sides never take a
 focus, a key or a click. Resting on either says
 "Set by the mod. Every player in a game has the same."
 
@@ -903,6 +911,13 @@ press OK.
   `--preferences-file` starts in Classic. The setting is
   `open-annihilation.ui.look`, `modern` or `classic`; any other text
   reads as the default.
+- **Show Play Any Game**, On by default: "Single Player shows Play Any
+  Game, to start any mission of a campaign. Off, typing DRDEATH there
+  shows it." Play Any Game lists every campaign and its missions, and
+  starts the one you choose. 3.1c shows it only once **DRDEATH** has been
+  typed on the Single Player menu ([Other codes](cheats.md#other-codes));
+  with the setting Off, Open Annihilation does the same. The setting is
+  `open-annihilation.play-any-game`, `1` or `0`.
 
 ## Accessibility
 
@@ -1500,6 +1515,8 @@ mod." and turns Play now and Switch off off.
 | `--max-fps N` | Maximum frame rate | N frames a second, 30 to 1000, or 0 for no limit |
 | `--hardware-acceleration=off`, `=basic` or `=full` | Hardware acceleration | that level; `--hardware-acceleration` alone is Full |
 | `--no-hardware-acceleration` | Hardware acceleration | Off |
+| `--enhanced-mode[=on\|off]`, `--no-enhanced-mode` | Enhanced Mode | On or Off; no stored choice changes |
+| `--enhanced-revision N`, `--enhanced-features LIST` | Enhanced Mode | On, playing that revision or that feature list; saved games keep their own |
 | `--native-density` | Native pixel density | On |
 | `--mod-dir PATH` | the mod (the Library) | plays the mod folder at `PATH` |
 | `--base-game` | the mod (the Library) | plays 3.1c without the mod you chose |

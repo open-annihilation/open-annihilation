@@ -96,6 +96,29 @@ A yard with no level cell, such as a shipyard's or a floating torpedo
 launcher's, floats its waterline below the sea. Any other type keeps its
 point, and its creation fits its height to the ground or the water.
 
+## Contact-query scaling
+
+Enhanced Mode prepares unit projections once per player's contact-picture
+pass, then reuses the spatial bucket links for that pass's radar, sonar and
+jammer queries. The queries write only the player's contact-byte row; no
+unit flags, positions or links change between them. Each allied pass
+prepares separately, preserving the same pass order and contact bytes.
+The viewpoint scan also reuses the links, then refreshes projections after
+its flag changes. Dense queries no longer overflow its classic 1024-entry
+visited list into another full preparation before each scanner.
+With Enhanced Mode off, the picture's per-query preparation and the
+viewpoint's bounded visited-list behavior remain unchanged.
+
+`Match::spatial_query_counters()` reports full preparations, copied slots,
+bucket queries and candidate units. These diagnostic counters affect no
+save or simulation digest. `match-player-contacts` compares both modes,
+including allied vision and jammers, and prints work counts and local scan
+timings for 32, 128 and 512 active units per side, plus a dense viewpoint
+scan of 600 per side that exceeds the classic visited list. It retains the
+same bucket candidates while reducing copied slots from queries times pool
+size to one copy per picture pass and two per viewpoint pass. These scan
+timings do not measure whole-battle frame rate.
+
 ## Rules
 
 A mod's profile reaches the match through `OfflineInputs`: `limits` (the
@@ -134,7 +157,7 @@ module, allocated while the match is built, never in `Unit`, `Game` or
 integers, no padding) and how to restore them, and adds it with
 `add_rule_state(match.rule_state(), table)` while the match is built, and
 only when its parameters need the state: at its baseline a rule adds none.
-`Match::fold_rule_state` folds the profile's sim hash and every table into
+`Match::fold_rule_state` folds the profile's sim hash and each shared table into
 the match-state digest (`src/sim/state-hash`), and `match_tick_digest` and
 the trace recorder fold the same into the trace's total; a save keeps each
 table as a blob of its ModProfile account. A mutator digest the match holds
@@ -674,12 +697,180 @@ stream, and for the siege task a player's sight of a point, its sightings, a
 unit's first-weapon reach and the order the Attack command gives over open
 ground.
 
+The Enhanced Mode feature `ai_rally_retention` keeps a ground army's active march when its
+built-in rally task refreshes the squad's centroid. The current owned Move,
+Patrol or RepairPatrol must still own its nonterminal ground goal and any
+active search. Its complete owned primary queue, including a patrol's
+cloned return leg, stays in place. Idle units, arrived or interrupted goals,
+other mission kinds, queued commands and other controllers take the normal
+move-command path. Only rally tasks send built-in moves to the land-army
+and navy squads; the owner and built-in dispatch scope are also checked.
+This changes no saved table or random draw in command dispatch. Without the
+feature the rally keeps its centroid replacement behavior. The checks
+`match-enhanced-rally-retention` and `match-enhanced-attack-retention` cover
+continued native goals, route work and ordinary replacement boundaries.
+
 ## Path search
 
 `advance_path_search` runs after the projectiles each tick: it starts a job
 for the next player with a waiting unit, expands it and publishes a finished
 route through `accept_path`. Each movement class keeps a persistent map that
 footprint, occupancy and feature changes refresh.
+
+The Enhanced Mode feature `routes_fine_regions` keeps bounded shared reverse
+fields in `EnhancedState`.
+The fields classify static obstacles without mobile occupancy, retain player
+knowledge, and validate returned edges before publishing through `accept_path`.
+Static-map revisions retain useful fields and mark them dirty; a failed field
+is discarded. At each 30-tick boundary, at most one completed dirty field
+refreshes, oldest first, after at least 60 ticks since completion. Building
+frontiers continue, and returned connections still check the current terrain
+and player knowledge.
+A clear, budgeted connection to the next corner can omit the first coarse
+anchor without changing the field or the ordinary navigator.
+
+The shared fields use format 4, with nodes every two terrain cells. A wreck
+can block every four-cell anchor across a bridge while leaving a ground unit
+enough room to pass between them; the two-cell graph retains those lanes. A
+route prefix holds at most 32 coarse edges. The match allows at most 80
+fields and 8,388,608 stored nodes, about 40 MiB of raw field state at the
+largest allocation. A completed field gets 60 ticks of residence before a
+new key can evict it, providing a bounded opportunity for pending clients to
+receive its routes. Save restore rejects a shared-field grid or format that
+does not match.
+
+The match gives the cache eight landmass slots: each movement class and
+player whose units ask for routes has its coarse nodes labelled by the
+ground its footprint can walk to (with more than eight asking, they take
+turns of at least 900 ticks, at most one slot changing hands in 300 ticks), and a unit on a landmass of at least 256
+nodes whose goal it cannot reach, in water, off the map or on another
+landmass, is routed to the nearest node of its own landmass. The tick
+passes the route's destination back with the route, so a long-blocked unit
+treats a clear leg to that point as it treats a clear leg to its goal. The
+labels, the maps and the labelling's working state add about 120 bytes of
+saved state per coarse node, 15 MiB on a map of 1,024 by 512 cells
+(`match-enhanced-navigation-state` pins the sizes).
+
+The match also gives the cache a crowd weight of 6 and crowd rebuild ticks
+of 240, so a field reaches a coarse node `(units * 6 + 4) / 9` levels late,
+`units` being its player's own live ground units in the 3x3 nodes around it,
+and a field built round crowds that units asked for since it completed is
+built again from the crowds of the moment 240 ticks after it completed.
+`advance_path_search` passes the counts as
+`FlowSampler::ground_units`: the first time a field asks in a call,
+`EnhancedState::count_crowds` counts every live unit with movement state,
+a type that cannot fly and no transport at the node
+`((cell_x + 1) / 2, (cell_z + 1) / 2)`, into
+one byte a node (more than 255 count as 255) of a grid for each participant
+(`unit_player_mask`, or every slot when it is empty). The counts come from
+unit state alone, so a load pass and a regular pass at the same tick count
+the same; they are scratch outside saved tables and hashes, 128 KiB a
+participant on a map of 1,024 by 512 cells. Only a player's own units
+count, so a route shows nothing of what the fog hides. The cache keeps a
+field's waiting levels in its queue entries and its crowd mark in 4 bytes,
+so the saved state grows by 8 bytes and 4 a field. An aircraft has movement
+state too, flying or landed, but no ground route goes round it
+(`match-crowd-counts`).
+
+With `routes_fine_regions`, a patrol's regular step (every 45 to 75 ticks)
+leaves a ground unit simulated here its goal and route when the goal it
+would install is the same, the unit has a route, no search of its own runs
+and it has moved within the last 30 ticks (`GroundMissions::patrol_goal`).
+The step still asks for a fresh route at once (`restart_search`), as
+installing the goal does, but the unit follows its route until the new one
+arrives instead of a straight line toward the patrol point. A unit that has
+stood still longer takes the goal afresh, straight line included, as
+without the feature. `match-patrol-route-keep` covers the kept and the
+replaced steps.
+
+An independent scan polls at most 1,024 unit slots per simulation tick,
+divided among active players, using tick-derived ranges. It does not spend
+the ordinary search credit or move its cursors. The unit of an active full
+search is skipped, so a ready shared route cannot replace its navigation
+before that worker completes. Shared publication uses `accept_path` and the
+same route-change flag as a full search, observes its 60-tick retry interval,
+and clears completed local history. Pending fields do not consume that
+interval. Publication adds no network transport budget.
+The first active player rotates each tick, including sparse player slots,
+so the shared probe budget does not always favour the first army. A mature
+replacement that only follows a geometric prefix of the live guide leaves
+its local passing head and ordinary dynamic search available.
+
+Local traffic heads temporarily steer around mobile ground units, including
+idle units, while preserving the original navigator and final occupancy veto.
+Visible static barriers are classified before traffic. After 30 consecutive
+collision-blocked ticks, dynamic replanning resumes and local recovery may
+retry once every 30 ticks, staggered by unit ID, without resetting the
+collision clock. Sustained blockage still queries the bounded static cache,
+so units behind a queue can receive terrain detours before reaching the wall.
+A pending field, unchanged route or direct goal leg leaves ordinary dynamic
+search available after that deadline. `enhanced_counters` exposes cumulative
+routing, traffic and target-query work without changing decisions.
+
+A fixed 640 KiB physical-passability memo reuses footprint results within
+one `advance_path_search` invocation. Bounds and the player's fog are checked
+before every lookup. Class records and physical plots remain unchanged
+during that invocation; event hooks may only observe them. A new invocation
+starts a new epoch, even on the same simulation tick. The memo is private
+scratch outside saved tables and shared hashes.
+
+Traffic probes use the exact projected target shared with the ground
+steering controller, rather than only its distant waypoint. Passing angles
+and completed-leg history retain the original route direction. The scan
+distance remains bounded by the original waypoint and eight cells, even
+when the controller's projected target is closer.
+
+Nearby target queries preserve ascending sighting order and exact legacy
+filtering; broad or crowded queries use the full scan. A preallocated slot
+membership index is rebuilt with each player's sightings, retaining the same
+knowledge lifetime. It excludes own and unknown slots before sorting nearby
+IDs, while every visited bucket slot still consumes the original raw-query
+limit. Radar membership is consulted only when the search allows radar
+fallback; its source list size still contributes to that query limit.
+A unit is filed in the bucket of the position where it last changed cell and
+moves on inside that cell, up to a cell beyond its bucket.
+`exact_indexed_searches` walks one cell beyond the buckets the range touches,
+so it finds exactly what the full scan finds.
+
+Five rule tables retain owner-local navigation across saves:
+
+| Table | Saved state |
+| --- | --- |
+| `shared-routes` | Retained fields, landmass labels and nearest-node maps, pending work and the levels its nodes wait for crowds, dirty refresh state, crowd marks and cache budgets |
+| `flow-map-version` | Current static-map revision |
+| `local-flow` | Temporary traffic heads, one-tick completion history and collision clocks |
+| `flow-progress` | Actual-progress ticks |
+| `shared-route-scan` | Whether a unit range was polled and the tick of that scan |
+
+They are excluded from shared world/trace digests. The scan clock is exactly
+five canonical bytes: a flag of zero or one followed by a little-endian
+32-bit tick; an unset flag requires a zero tick. It prevents a load pass and
+regular pass at the same tick from polling twice. The current map revision
+is separate from the cache's last processed revision so a pending
+invalidation survives a load. The actual-progress clock is separate from
+the legacy mobility record's occupancy-change clock. Tick-start priorities
+are derived from those clocks before unit updates, so earlier movers cannot
+erase their waiting priority. Off and a set without local traffic flow
+allocate none of this storage.
+
+`exact_indexed_searches` also keeps a sticky flag for air-target cleanup. A flying driver or an
+installed or restored air goal sets it permanently. Deaths can skip the
+order, mirrored-goal and arrived-goal sweeps only before that flag is set;
+Without the indexed searches the sweeps stay unconditional. The flag and target membership
+index are private derived state, outside the saved navigation tables and
+shared hashes. How a whole battle's searches are measured is in
+[Enhanced Mode](../../../docs/enhanced-mode.md#measuring-battles).
+
+`exact_indexed_searches` also preallocates `OrderOwnershipIndex` for order lookup, ownership slots
+and observer-list certificates. Deletion destroys an order immediately and
+leaves an empty ownership slot; later compaction preserves creation order,
+including the order of nano effects. Capacity pressure keeps a linear
+storage-reuse fallback. Observer certificates track their preceding order,
+verify the actual list edge before unlinking and update the successor on
+every mutation. Overflow and uncertified entries retain legacy lookup and
+checks. Explicit full graph audits and corruption controls cover these
+derived certificates. None of this storage is saved or hashed; without the
+indexed searches the original ownership and observer operations stay.
 
 ## Verification
 

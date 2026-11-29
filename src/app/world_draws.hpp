@@ -31,6 +31,7 @@
 #include "oa/present/world_renderer.hpp"
 #include "oa/sim/effect_particles.hpp"
 #include "oa/sim/model_runtime/instance.hpp"
+#include "root_prefix_geometry.hpp"
 
 #include <array>
 #include <cstddef>
@@ -451,6 +452,12 @@ struct ModelDraw {
     /// Presentation transforms captured before deferred drawing can rebuild them.
     std::optional<oa::FixedVec3> shown_position{};
     std::vector<std::vector<oa::formats::objects3d::FixedVector3>> shown_vertices{};
+    /// An explicit Enhanced prototype draws this owned prefix instead of
+    /// materializing this instance's final-root vertex coordinates.
+    std::optional<RootPrefixRecipe> root_prefix{};
+    /// A proved invisible ordinary unit retained for indices and type verification.
+    /// Its false linked plan emits no body, marker or shadow geometry.
+    bool preplan_omitted{};
 };
 
 /// A projectile drawn as a 3DO object (render types 1, 3 and 6): its ground
@@ -496,6 +503,14 @@ struct FragmentDraw {
 /// times what the frames of FX.GAF take.
 inline constexpr std::size_t decoded_frames_kept_bytes = 32U * 1024U * 1024U;
 
+/// A strategic dot in the live view, positioned without preparing a model.
+/// The canonical unit supplies its identity and owner; its displayed position
+/// may be between ticks or on another player's playout.
+struct UnitMarkerDraw {
+    const oa::Unit* unit{};
+    oa::FixedVec3 shown_position{};
+};
+
 /// The battlefield's draws of one frame, in order, and what they draw from.
 struct WorldDrawList {
     /// How dark the frame's shadows are drawn, from 0 to
@@ -517,6 +532,8 @@ struct WorldDrawList {
     std::vector<SpriteDraw> sprites;
     std::vector<LineDraw> lines;
     std::vector<ModelDraw> models;
+    /// Units drawn as strategic dots by the live view, with no model plan.
+    std::vector<UnitMarkerDraw> unit_markers{};
     std::vector<SpatialParticle> spatial_particles;
     std::vector<oa::Unit> stand_ins; ///< 3D features' stand-in records
     std::vector<ProjectileDraw> projectiles;

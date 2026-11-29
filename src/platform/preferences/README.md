@@ -227,6 +227,7 @@ of range is clamped. A switch is On for any number above 0: a word such as
 | `open-annihilation.window-edge` | `capture`, `sticky` or `free`; any other text reads as `capture`, and an earlier 0.8 build's `sticky` and `free` keep their meaning. While a match's battlefield shows in a focused window, Capture keeps the pointer in the window until a menu, Escape or a lost focus, Sticky holds it on the window's edges until a push or a flick as firm as `window-edge-stickiness` lets it leave, and Free leaves it free | `capture` |
 | `open-annihilation.window-edge-stickiness` | a decimal from `0.0` to `5.0`, written with one decimal; another number is rounded to the nearest tenth and held to that range, and any other text reads as `1.0`. How firmly Sticky holds: the push and the flick that let the pointer go grow with it, and `0.0` never holds | `1.0` |
 | `open-annihilation.escape-opens-menu` | 0 or 1 | 1 on macOS with the player's own file, else 0 |
+| `open-annihilation.play-any-game` | 0 or 1. Whether Single Player shows Play Any Game before the DRDEATH code unlocks every mission | 1 |
 | `open-annihilation.unit-limit` | units per player, 20 to 1500, or to a mod's higher maximum (`oa::data::limits::UnitsPerPlayer`) | the game folder's `totala.ini` `[Preferences] UnitLimit`, clamped to 20 to 500, with the player's own file; else 250 |
 | `open-annihilation.max-fps` | frames a second, 30 to 120 | 120 |
 | `open-annihilation.anti-aliasing` | 1 (off), 2, 3, 4, 8 or 16 | 1 |
@@ -241,6 +242,7 @@ of range is clamped. A switch is On for any number above 0: a word such as
 | `open-annihilation.native-density` | 0 or 1 | 0; 1 where the platform opens every window at native density |
 | `open-annihilation.explosion-flash` | `off`, `reduced` or `full` | `full` |
 | `open-annihilation.fog-of-war` | `classic` or `smooth`; any other text reads as `smooth` | `smooth` |
+| `open-annihilation.lighter-far-units` | 0 or 1; a number above 0 reads as 1, any other number as 0, and any other text leaves it off. In an Enhanced Mode game, On draws far units with simpler animated bodies on the graphics card. Enhanced Mode Off draws nothing from it | 0 |
 | `open-annihilation.new-unit-shadows` | 0 or 1; a number above 0 reads as 1, any other number as 0. With 0, where the graphics card draws the battlefield, each unit and wreck casts the game's own shadow with its draw | 1 |
 | `open-annihilation.zoomed-out-units` | `rendered` or `dots`; any other text, `icons` among them, reads as `rendered` | `rendered` |
 | `open-annihilation.zoomed-out-after` | `1/2`, `1/3`, `1/4`, `1/6`, `1/8`, `1/12` or `1/16`; any other text reads as `1/6` | `1/6` |

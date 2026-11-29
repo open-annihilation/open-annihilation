@@ -5,6 +5,7 @@
 #include "oa/base/game_math.hpp"
 #include <algorithm>
 #include <bit>
+#include <limits>
 #include <optional>
 
 namespace oa::sim::unit_movement {

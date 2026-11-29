@@ -2,14 +2,61 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "tick_internal.hpp"
+#include "enhanced_state.hpp"
+#include "live_route_corner.hpp"
 
+#include "oa/data/enhanced_mode.hpp"
 #include "oa/sim/air/flight.hpp"
 #include "oa/sim/air/host.hpp"
+#include "oa/sim/ground_orders/steering_target.hpp"
 #include "oa/sim/world_environment/wind.hpp"
 
 #include <cstdint>
+#include <optional>
 
 namespace oa::sim::match_runtime {
+using data::enhanced_mode::Feature;
+
+namespace {
+constexpr uint8_t ground_occupancy = 1;
+
+/// Identifies goal geometry without retaining order pointers or native padding.
+///
+/// @param goal original navigation goal
+/// @return stable geometry key
+uint64_t local_flow_goal_key(const sim::ground_orders::Goal& goal) noexcept {
+    uint64_t key = 14695981039346656037ull;
+    const auto add = [&key](uint32_t value) {
+        for (unsigned byte = 0; byte < 4; ++byte) {
+            key ^= static_cast<uint8_t>(value >> (byte * 8));
+            key *= 1099511628211ull;
+        }
+    };
+    add(static_cast<uint32_t>(goal.shape));
+    add(static_cast<uint16_t>(goal.cell[0]));
+    add(static_cast<uint16_t>(goal.cell[1]));
+    add(static_cast<uint32_t>(goal.tolerance));
+    add(static_cast<uint32_t>(goal.radius_squared));
+    add(static_cast<uint32_t>(goal.inner_range));
+    add(static_cast<uint32_t>(goal.inner_radius_squared));
+    add(static_cast<uint32_t>(goal.left));
+    add(static_cast<uint32_t>(goal.right));
+    add(static_cast<uint32_t>(goal.top));
+    add(static_cast<uint32_t>(goal.bottom));
+    return key;
+}
+
+/// Converts a unit centre to the whole-world coordinates used by route heads.
+///
+/// @param unit moving unit
+/// @return current X/Z route point
+sim::ground_orders::RoutePoint local_flow_point(const sim::unit_movement::Unit& unit) noexcept {
+    return {
+        static_cast<int16_t>(unit.position[0] >> 16), static_cast<int16_t>(unit.position[2] >> 16)
+    };
+}
+
+} // namespace
 
 sim::air::AirHost TickHost::air_host() {
     sim::air::AirHost host{};
@@ -67,6 +114,16 @@ void TickHost::movement_tick(oa::Unit& record) {
     // alone moves it: its missions hand their goals to the driver, never to
     // the ground navigator.
     const bool air_driven = driver.unit != nullptr;
+    const auto features = match.enhanced_features_;
+    const bool enhanced_flow = match.enhanced_ && features.has(Feature::local_flow);
+    auto* flow_head = enhanced_flow && s.unit_index < match.enhanced_->unit_count
+                          ? &match.enhanced_->local_flow_heads[s.unit_index]
+                          : nullptr;
+    if (flow_head && (air_driven || parent_index || g.mirrored_driver)) {
+        if (flow_head->active)
+            g.navigation.flags |= sim::ground_orders::route_changed_flag;
+        *flow_head = {};
+    }
     // The driver's per-tick slot and the steering step run for carried units
     // too; the carried branch below then overrides their position, attitude,
     // velocity and speed but keeps the turn rate and filtered vector.
@@ -103,16 +160,292 @@ void TickHost::movement_tick(oa::Unit& record) {
             fast_unit_steering()
         );
     } else {
+        // Keep the authoritative collision result for replication; only the
+        // navigator's retry decision ignores a short-lived mobile blockage.
+        const auto collision = g.movement.flags & sim::unit_movement::collision_blocked;
+        const bool defer_replan =
+            flow_head && sim::unit_movement::local_flow_defer_replan(*flow_head, g.movement);
+        if (defer_replan) {
+            g.movement.flags &= uint8_t(~sim::unit_movement::collision_blocked);
+            ++match.enhanced_->local_flow_counters.deferred_replans;
+        }
         sim::ground_orders::tick_navigation(view(s, g, flags), match.simulation_.tick, *this);
-        sim::ground_orders::steer_ground(
-            g.geometry,
-            g.movement,
-            g.navigation,
-            g.acceleration,
-            g.deceleration,
-            match.simulation_.sea_level,
-            fast_unit_steering()
-        );
+        if (defer_replan)
+            g.movement.flags |= collision;
+        bool advanced_corner = false;
+        const bool blocked_corner =
+            flow_head &&
+            live_route_corner_due(flow_head->blocked_ticks, match.simulation_.tick, s.unit_index);
+        const bool head_joins_corner =
+            !flow_head || !flow_head->active ||
+            (flow_head->count == 3 && flow_head->points[2] == g.navigation.points[2]);
+        if (flow_head && features.has(Feature::route_corner_advance) && !parent_index &&
+            head_joins_corner &&
+            (g.movement.flags & sim::unit_movement::occupancy_mask) == ground_occupancy &&
+            blocked_corner) {
+            if (const auto* klass = match.movement_class_map(g.movement_class)) {
+                auto classifier = klass->record;
+                classifier.occupancy_before_tick = 0;
+                const auto player = s.record.owner_index;
+                const auto known_static_clear = [&](int16_t x, int16_t z) {
+                    if (player >= OA_PLAYER_COUNT || x < 0 || z < 0 ||
+                        uint32_t(x) + uint32_t(classifier.footprint_x) >=
+                            match.spatial_.terrain_width ||
+                        uint32_t(z) + uint32_t(classifier.footprint_z) >=
+                            match.spatial_.terrain_height)
+                        return false;
+                    const auto sight_width = match.spatial_.terrain_width >> 1;
+                    const auto sight_height = match.spatial_.terrain_height >> 1;
+                    for (int32_t dz = 0; dz < classifier.footprint_z; ++dz)
+                        for (int32_t dx = 0; dx < classifier.footprint_x; ++dx) {
+                            const auto sight_x = uint32_t(x + dx) >> 1;
+                            const auto sight_z = uint32_t(z + dz) >> 1;
+                            const auto index = size_t(sight_z) * sight_width + sight_x;
+                            if (sight_x >= sight_width || sight_z >= sight_height ||
+                                index >= match.sight_.player_bits.size() ||
+                                (match.sight_.player_bits[index] & (1u << player)) == 0)
+                                return false;
+                        }
+                    return sim::ground_orders::static_flow_passable(
+                        classifier, x, z, match.spatial_
+                    );
+                };
+                advanced_corner = try_advance_visible_corner(
+                    g.geometry,
+                    g.navigation,
+                    classifier.footprint_x,
+                    classifier.footprint_z,
+                    known_static_clear,
+                    match.enhanced_->local_flow_counters.probes
+                );
+            }
+        }
+        auto effective_navigation = g.navigation;
+        std::optional<sim::ground_orders::SteeringTargetCache> steering_cache;
+        const bool reuse_steering = features.has(Feature::steering_projection_reuse);
+        if (flow_head && !parent_index) {
+            const bool had_head = flow_head->active;
+            const auto previous_points = flow_head->points;
+            const auto previous_count = flow_head->count;
+            if (!g.navigation.goal || g.navigation.count < 2 ||
+                !sim::ground_orders::route_present(g.navigation)) {
+                flow_head->active = false;
+                flow_head->count = 0;
+                flow_head->mobile_blocked = false;
+            } else if (
+                !features.has(Feature::idle_goal_skip) || flow_head->active ||
+                flow_head->blocked_ticks < sim::unit_movement::local_flow_retry_ticks ||
+                sim::unit_movement::local_flow_recovery_due(
+                    *flow_head, match.simulation_.tick, s.unit_index
+                )
+            ) {
+                // Only an active head, a recent block or a due recovery can
+                // change the head below; idle_goal_skip leaves every other
+                // head without reading its goal.
+                const auto goal_key = local_flow_goal_key(*g.navigation.goal);
+                const bool recover = sim::unit_movement::local_flow_recovery_due(
+                    *flow_head, match.simulation_.tick, s.unit_index
+                );
+                const bool completed_head =
+                    flow_head->active && flow_head->goal_key == goal_key &&
+                    sim::unit_movement::local_flow_head_reached(g.geometry, *flow_head);
+                // One tick on the original route can separate two local choices.
+                const bool recent_completion = flow_head->goal_key == goal_key &&
+                                               sim::unit_movement::local_flow_completed_last_tick(
+                                                   *flow_head, match.simulation_.tick
+                                               );
+                if (flow_head->active && (flow_head->goal_key != goal_key || completed_head ||
+                                          (recover && !advanced_corner))) {
+                    flow_head->active = false;
+                    flow_head->count =
+                        completed_head ? sim::unit_movement::local_flow_completed_count : 0;
+                    if (completed_head)
+                        flow_head->tick = match.simulation_.tick;
+                }
+                if (!flow_head->active &&
+                    (flow_head->blocked_ticks < sim::unit_movement::local_flow_retry_ticks ||
+                     recover)) {
+                    struct ProbeContext {
+                        Match* match{};
+                        sim::spatial_state::CellClassifier movement{};
+                        uint32_t player{};
+                        bool have_movement{};
+                    } context;
+
+                    context.match = &match;
+                    context.player = s.record.owner_index;
+                    if (const auto* klass = match.movement_class_map(g.movement_class)) {
+                        context.movement = klass->record;
+                        context.movement.occupancy_before_tick = 0;
+                        context.have_movement = true;
+                    }
+                    sim::unit_movement::LocalFlowProbe probe{};
+                    probe.context = &context;
+                    probe.allow_reverse = recover;
+                    probe.mature_cell_escape =
+                        recover && features.has(Feature::counterflow_queue_escape);
+                    if (completed_head || recent_completion)
+                        probe.previous_head = flow_head;
+                    if (match.enhanced_->local_flow_progress_snapshot_valid &&
+                        match.enhanced_->local_flow_progress_snapshot_tick ==
+                            match.simulation_.tick)
+                        probe.progress_at_tick_start = {
+                            match.enhanced_->local_flow_progress_at_tick_start.get(),
+                            match.enhanced_->unit_count
+                        };
+                    const auto own_progress = s.unit_index < probe.progress_at_tick_start.size()
+                                                  ? probe.progress_at_tick_start[s.unit_index]
+                                                  : g.movement.last_motion_tick;
+                    probe.recovery_yield =
+                        recover && match.simulation_.tick - own_progress >=
+                                       sim::unit_movement::local_flow_retry_ticks;
+                    probe.at = [](void* context,
+                                  const sim::unit_movement::Unit& moving,
+                                  std::array<int16_t, 2> cell,
+                                  uint8_t occupancy) {
+                        const auto& probe_context = *static_cast<ProbeContext*>(context);
+                        auto& m = *probe_context.match;
+                        using sim::unit_movement::LocalFlowBlocker;
+                        using sim::unit_movement::LocalFlowObstacle;
+                        LocalFlowBlocker result{};
+                        if (occupancy != 1 || cell[0] < 0 || cell[1] < 0 ||
+                            uint32_t(cell[0]) + uint32_t(moving.footprint[0]) >=
+                                m.spatial_.terrain_width ||
+                            uint32_t(cell[1]) + uint32_t(moving.footprint[1]) >=
+                                m.spatial_.terrain_height)
+                            return LocalFlowBlocker{LocalFlowObstacle::stationary};
+                        // Classify visible terrain before looking for traffic
+                        // beyond it. Unknown cells retain the normal fog rule.
+                        if (probe_context.have_movement && probe_context.player < OA_PLAYER_COUNT) {
+                            const auto width = m.spatial_.terrain_width >> 1;
+                            const auto height = m.spatial_.terrain_height >> 1;
+                            const auto x = uint32_t(cell[0] >> 1) +
+                                           uint32_t(probe_context.movement.footprint_x >> 2);
+                            const auto z = uint32_t(cell[1] >> 1) +
+                                           uint32_t(probe_context.movement.footprint_z >> 2);
+                            const auto index = size_t(z) * width + x;
+                            if (x < width && z < height && index < m.sight_.player_bits.size() &&
+                                (m.sight_.player_bits[index] & (1u << probe_context.player)) != 0 &&
+                                !sim::ground_orders::static_flow_passable(
+                                    probe_context.movement, cell[0], cell[1], m.spatial_
+                                ))
+                                return LocalFlowBlocker{LocalFlowObstacle::stationary};
+                        }
+                        // Small footprints and eight route samples bound this
+                        // work independently of the match's unit count.
+                        for (int32_t z = 0; z < moving.footprint[1]; ++z)
+                            for (int32_t x = 0; x < moving.footprint[0]; ++x) {
+                                const auto index = size_t(cell[1] + z) * m.spatial_.terrain_width +
+                                                   size_t(cell[0] + x);
+                                if (index >= m.spatial_.plots.size() ||
+                                    m.spatial_.plots[index].blocking_feature)
+                                    return LocalFlowBlocker{LocalFlowObstacle::stationary};
+                                const auto occupant = m.spatial_.plots[index].ground;
+                                if (occupant == sim::spatial_state::no_unit ||
+                                    occupant == uint16_t(moving.id))
+                                    continue;
+                                const auto* other = m.ground_runtime(occupant);
+                                if (!other || m.air_drivers_[occupant].unit ||
+                                    other->geometry.type.maximum_speed <= 0 ||
+                                    link_parent(m.slots_[occupant].record))
+                                    return LocalFlowBlocker{LocalFlowObstacle::stationary};
+                                const bool have_snapshot =
+                                    m.enhanced_->local_flow_progress_snapshot_valid &&
+                                    m.enhanced_->local_flow_progress_snapshot_tick ==
+                                        m.simulation_.tick;
+                                const auto last_progress =
+                                    have_snapshot
+                                        ? m.enhanced_->local_flow_progress_at_tick_start[occupant]
+                                        : other->movement.last_motion_tick;
+                                const auto waiting = m.simulation_.tick - last_progress;
+                                if (result.obstacle != LocalFlowObstacle::moving ||
+                                    waiting > result.waiting_ticks ||
+                                    (waiting == result.waiting_ticks && occupant < result.unit_id))
+                                    result = {
+                                        LocalFlowObstacle::moving,
+                                        occupant,
+                                        other->geometry.heading,
+                                        waiting
+                                    };
+                            }
+                        return result;
+                    };
+                    const auto points = sim::ground_orders::steering_points(effective_navigation);
+                    sim::ground_orders::SteeringTarget target;
+                    if (reuse_steering) {
+                        steering_cache =
+                            sim::ground_orders::cache_steering_target(g.geometry, points);
+                        target = steering_cache->target;
+                    } else {
+                        target = sim::ground_orders::steering_target(g.geometry, points);
+                    }
+                    const auto decision = sim::unit_movement::choose_local_flow(
+                        g.geometry,
+                        g.movement,
+                        points[1],
+                        target.point,
+                        match.simulation_.tick,
+                        *this,
+                        probe,
+                        match.enhanced_->local_flow_counters,
+                        reuse_steering ? target.distance : sim::unit_movement::Fixed{-1}
+                    );
+                    flow_head->mobile_blocked = decision.mobile_blocked;
+                    if (decision.adjusted) {
+                        flow_head->points = {
+                            local_flow_point(g.geometry),
+                            sim::ground_orders::RoutePoint{
+                                static_cast<int16_t>(decision.target[0] >> 16),
+                                static_cast<int16_t>(decision.target[2] >> 16)
+                            },
+                            sim::ground_orders::RoutePoint{
+                                static_cast<int16_t>(points[2][0] >> 16),
+                                static_cast<int16_t>(points[2][2] >> 16)
+                            }
+                        };
+                        flow_head->count = 3;
+                        flow_head->active = true;
+                        flow_head->goal_key = goal_key;
+                    }
+                }
+            }
+            if (flow_head->active)
+                flow_head->tick = match.simulation_.tick;
+            if (had_head != flow_head->active ||
+                (flow_head->active &&
+                 (previous_points != flow_head->points || previous_count != flow_head->count)))
+                g.navigation.flags |= sim::ground_orders::route_changed_flag;
+            if (flow_head->active) {
+                std::copy(
+                    flow_head->points.begin(),
+                    flow_head->points.end(),
+                    effective_navigation.points.begin()
+                );
+                effective_navigation.count = flow_head->count;
+                effective_navigation.flags |= sim::ground_orders::route_present_flag;
+            }
+        }
+        if (steering_cache)
+            sim::ground_orders::steer_ground(
+                g.geometry,
+                g.movement,
+                effective_navigation,
+                g.acceleration,
+                g.deceleration,
+                match.simulation_.sea_level,
+                fast_unit_steering(),
+                *steering_cache
+            );
+        else
+            sim::ground_orders::steer_ground(
+                g.geometry,
+                g.movement,
+                effective_navigation,
+                g.acceleration,
+                g.deceleration,
+                match.simulation_.sea_level,
+                fast_unit_steering()
+            );
     }
     if (parent_index) {
         auto& parent = match.slots_.at(parent_index);
@@ -162,13 +495,27 @@ void TickHost::movement_tick(oa::Unit& record) {
         }
         g.geometry.flags &= ~sim::unit_movement::position_dirty;
     } else {
-        sim::unit_movement::integrate_unattached(
-            g.geometry,
-            g.movement,
-            match.simulation_.tick,
-            sim::simulation_state::locally_simulated(u),
-            *this
-        );
+        if (enhanced_flow && !air_driven)
+            sim::unit_movement::integrate_local_flow(
+                g.geometry,
+                g.movement,
+                match.simulation_.tick,
+                sim::simulation_state::locally_simulated(u),
+                *this,
+                match.enhanced_->local_flow_counters
+            );
+        else
+            sim::unit_movement::integrate_unattached(
+                g.geometry,
+                g.movement,
+                match.simulation_.tick,
+                sim::simulation_state::locally_simulated(u),
+                *this
+            );
+        if (flow_head && !air_driven && !g.mirrored_driver)
+            sim::unit_movement::record_local_flow_block(
+                *flow_head, (g.movement.flags & sim::unit_movement::collision_blocked) != 0
+            );
     }
     g.write_slot();
     write_flags(s, flags);

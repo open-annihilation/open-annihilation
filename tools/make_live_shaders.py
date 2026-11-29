@@ -22,6 +22,8 @@ runs on. Each stage is written once, in Vulkan's GLSL, in src/app/shaders/:
   live_overlay_fragment.glsl  what the processor painted over the turned
                               view added to the picture, and the display
                               gamma
+  live_marker_vertex.glsl     strategic markers' CPU-placed corners, drawn
+                              through the scene's camera and fragment stages
   live_model_vertex.glsl      the models the card keeps: a unit's triangle
                               corner from its type's, for the scene's and
                               the surface's fragment stages
@@ -29,6 +31,8 @@ runs on. Each stage is written once, in Vulkan's GLSL, in src/app/shaders/:
   live_shadow_cast_fragment.glsl
                               the units' shadows cast from those models
                               into the shadows' map
+  live_shadow_procedural_vertex.glsl
+                              those casts from mixed retained corner patterns
   live_shadow_vertex.glsl
   live_shadow_fragment.glsl   the ground drawn again, darkened by the
                               shadows' map
@@ -57,7 +61,9 @@ missing or of another version than the file's, which ctest reports as
 skipped.
 """
 import argparse
+import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -77,9 +83,11 @@ STAGES = (
     ("live_lights_fragment", "frag"),
     ("live_depth_fragment", "frag"),
     ("live_overlay_fragment", "frag"),
+    ("live_marker_vertex", "vert"),
     ("live_model_vertex", "vert"),
     ("live_shadow_cast_vertex", "vert"),
     ("live_shadow_cast_fragment", "frag"),
+    ("live_shadow_procedural_vertex", "vert"),
     ("live_shadow_vertex", "vert"),
     ("live_shadow_fragment", "frag"),
 )
@@ -97,6 +105,20 @@ MSL_PIECE_BYTES = 16000
 # string literals joined.
 MSL_STAGE_BYTES = 65535
 SKIPPED = 77
+SPIRV_HEADER_WORDS = 5
+SPIRV_OP_DECORATE = 71
+SPIRV_OP_CAPABILITY = 17
+SPIRV_OP_TYPE_INT = 21
+SPIRV_OP_TYPE_FLOAT = 22
+SPIRV_CAPABILITY_FLOAT64 = 10
+SPIRV_CAPABILITY_INT64 = 11
+SPIRV_CAPABILITY_INT64_ATOMICS = 12
+SPIRV_WIDE_CAPABILITIES = frozenset((SPIRV_CAPABILITY_FLOAT64, SPIRV_CAPABILITY_INT64,
+                                    SPIRV_CAPABILITY_INT64_ATOMICS))
+ROOT_PREFIX_STAGES = frozenset(("live_model_vertex", "live_shadow_cast_vertex",
+                                "live_shadow_procedural_vertex"))
+SPIRV_DECORATION_BINDING = 33
+SPIRV_DECORATION_DESCRIPTOR_SET = 34
 
 
 def tool_versions():
@@ -113,6 +135,75 @@ def tool_versions():
     cross = subprocess.run(["spirv-cross", "--revision"], capture_output=True, text=True, check=True)
     lines.append("spirv-cross " + " ".join((cross.stdout + cross.stderr).split()))
     return lines
+
+
+def storage_msl_bindings(data, name, first_buffer, storage_count):
+    """Places a vertex stage's storage buffers after its Metal uniforms.
+
+    SDL uses descriptor sets to separate SPIR-V uniforms and storage, but
+    Metal buffer slots share one index. Only the temporary input for MSL
+    changes; the committed SPIR-V keeps its original resource bindings.
+
+    @param data the stage's validated SPIR-V
+    @param name the stage's name, for errors
+    @param first_buffer the first Metal buffer slot after the uniforms
+    @param storage_count the consecutive storage bindings starting at zero
+    @return SPIR-V with only the storage buffers' Metal bindings shifted
+    """
+    words = list(struct.unpack(f"<{len(data) // 4}I", data))
+    bindings = {}
+    at = SPIRV_HEADER_WORDS
+    while at < len(words):
+        count = words[at] >> 16
+        if count == 0 or count > len(words) - at:
+            raise RuntimeError(f"{name}: invalid SPIR-V instruction")
+        if words[at] & 0xffff == SPIRV_OP_DECORATE:
+            if count < 3:
+                raise RuntimeError(f"{name}: invalid SPIR-V decoration")
+            decoration = words[at + 2]
+            if decoration in (SPIRV_DECORATION_BINDING, SPIRV_DECORATION_DESCRIPTOR_SET):
+                places = bindings.setdefault(words[at + 1], {})
+                if count != 4 or decoration in places:
+                    raise RuntimeError(f"{name}: duplicate or invalid resource binding")
+                places[decoration] = at + 3
+        at += count
+    storage = []
+    for places in bindings.values():
+        if set(places) != {SPIRV_DECORATION_BINDING, SPIRV_DECORATION_DESCRIPTOR_SET}:
+            raise RuntimeError(f"{name}: incomplete resource binding")
+        if words[places[SPIRV_DECORATION_DESCRIPTOR_SET]] == 0:
+            storage.append(places[SPIRV_DECORATION_BINDING])
+    if len(storage) != storage_count or sorted(words[place] for place in storage) != list(
+            range(storage_count)):
+        raise RuntimeError(f"{name}: expected consecutive storage bindings in set zero")
+    for place in storage:
+        words[place] += first_buffer
+    return struct.pack(f"<{len(words)}I", *words)
+
+
+def check_root_prefix_widths(name, spirv, msl):
+    """Refuse native wide arithmetic in the portable root-prefix stages.
+
+    @param name the compiled stage
+    @param spirv validated SPIR-V bytes
+    @param msl the translated Metal source
+    """
+    if name not in ROOT_PREFIX_STAGES:
+        return
+    words = struct.unpack(f"<{len(spirv) // 4}I", spirv)
+    at = SPIRV_HEADER_WORDS
+    while at < len(words):
+        count = words[at] >> 16
+        opcode = words[at] & 0xffff
+        if count == 0 or count > len(words) - at:
+            raise RuntimeError(f"{name}: invalid SPIR-V instruction")
+        if opcode in (SPIRV_OP_TYPE_INT, SPIRV_OP_TYPE_FLOAT) and words[at + 2] > 32:
+            raise RuntimeError(f"{name}: root-prefix arithmetic requires a wide SPIR-V type")
+        if opcode == SPIRV_OP_CAPABILITY and words[at + 1] in SPIRV_WIDE_CAPABILITIES:
+            raise RuntimeError(f"{name}: root-prefix arithmetic requires a wide SPIR-V capability")
+        at += count
+    if re.search(r"\b(?:u?long[234]?|double[234]?|u?int64_t)\b", msl):
+        raise RuntimeError(f"{name}: root-prefix arithmetic requires a wide Metal type")
 
 
 def compile_stage(name, stage, scratch):
@@ -133,10 +224,21 @@ def compile_stage(name, stage, scratch):
         ["spirv-cross", str(spirv), "--msl", "--msl-version", MSL_VERSION,
          "--msl-decoration-binding", "--output", str(msl)],
     ):
+        metal_storage = {
+            "live_marker_vertex": (2, 1),
+            "live_shadow_procedural_vertex": (1, 3),
+        }
+        if name in metal_storage and command[0] == "spirv-cross":
+            metal_spirv = scratch / f"{name}.msl.spv"
+            metal_spirv.write_bytes(storage_msl_bindings(
+                spirv.read_bytes(), name, *metal_storage[name]))
+            command[1] = str(metal_spirv)
         result = subprocess.run(command, capture_output=True, text=True)
         if result.returncode != 0:
             raise RuntimeError(f"{' '.join(command)}:\n{result.stdout}{result.stderr}")
-    return spirv.read_bytes(), msl.read_text()
+    data, metal = spirv.read_bytes(), msl.read_text()
+    check_root_prefix_widths(name, data, metal)
+    return data, metal
 
 
 def msl_pieces(lines):

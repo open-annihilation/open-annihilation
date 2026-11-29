@@ -4759,15 +4759,18 @@ void Runtime::reopen_kept_library() {
     } else {
         host.kept_replay.reset();
     }
-    if (pending_replay_refused_) {
-        pending_replay_refused_ = false;
-        if (shown.replay && !shown.replay->empty()) {
-            library::refuse_replay(
-                host.model,
-                *shown.replay,
-                std::string(library::shown(host.model.text, library::words::replay_cannot_watch))
-            );
-        }
+    // A replay a switch restarted for that could not be played says why.
+    std::optional<std::string> refusal = std::exchange(pending_replay_refusal_, std::nullopt);
+    if (!refusal)
+        refusal = shown.refusal;
+    if (refusal && shown.replay && !shown.replay->empty()) {
+        library::refuse_replay(
+            host.model,
+            *shown.replay,
+            refusal->empty()
+                ? std::string(library::shown(host.model.text, library::words::replay_cannot_watch))
+                : std::move(*refusal)
+        );
     }
     ++host.model_revision;
 }

@@ -239,6 +239,24 @@ if(BUILD_TESTING AND TARGET oa-game AND IS_DIRECTORY "${OA_GAME_DIR}")
     --skip-intro --mute --headless-check --net-loopback-check 300 --net-loopback-watcher
     --preferences-file "${oa_netgame_checks}/net-loopback-watcher.conf")
   set_tests_properties(native-net-loopback-watcher PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
+  # Enhanced Mode: the host's player is given 3,000 movers and sends them all
+  # south at tick 300. Every route change of that tick crosses as one
+  # complete route batch, which the joiner applies whole before the step it
+  # belongs to, and the worlds agree; the second check loses 10% of each
+  # machine's frames once the movers stand, and every lost part is sent
+  # again.
+  add_test(NAME native-net-loopback-route-burst COMMAND oa-game --game-dir "${OA_GAME_DIR}"
+    --skip-intro --mute --headless-check --net-loopback-check 900 --enhanced-mode
+    --net-loopback-route-burst 3000
+    --preferences-file "${oa_netgame_checks}/net-loopback-route-burst.conf")
+  set_tests_properties(native-net-loopback-route-burst PROPERTIES
+    TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
+  add_test(NAME native-net-loopback-route-burst-loss COMMAND oa-game --game-dir "${OA_GAME_DIR}"
+    --skip-intro --mute --headless-check --net-loopback-check 900 --enhanced-mode
+    --net-loopback-route-burst 3000 --net-loopback-loss 10
+    --preferences-file "${oa_netgame_checks}/net-loopback-route-burst-loss.conf")
+  set_tests_properties(native-net-loopback-route-burst-loss PROPERTIES
+    TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
   # With Simplified Chinese shown, whose pack turns Unicode chat on, each
   # machine's setup block says it reads chat in UTF-8. The test fixture
   # pack installs first.
@@ -429,6 +447,35 @@ if(BUILD_TESTING AND TARGET oa-game AND IS_DIRECTORY "${OA_GAME_DIR}")
       --scratch-root "${oa_netgame_checks}"
       --source "${PROJECT_SOURCE_DIR}")
     set_tests_properties(native-net-room-mutators PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
+    # The battle room's Enhanced Mode on three programs: a host with the
+    # switch on and two guests whose own settings differ all play Revision
+    # 1, START waits for every hash, and both guests' recordings carry
+    # Revision 1's sector. A guest that announces no revision turns the room
+    # Off with a line naming it, the next match plays Off, and its leaving
+    # brings Revision 1 back with one line.
+    add_test(NAME native-net-room-enhanced COMMAND ${Python3_EXECUTABLE}
+      "${PROJECT_SOURCE_DIR}/tools/check_native_room_enhanced.py"
+      --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
+      --scratch-root "${oa_netgame_checks}")
+    set_tests_properties(native-net-room-enhanced PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
+    # A route burst in a real network game, on two programs with Enhanced
+    # Mode: each machine gives its own player 1,000 movers and sends them
+    # south at tick 300. Every 300 ticks each player's live units, and once
+    # every mover stands, each unit's player, type, cell and health, are the
+    # same on both machines, and both print their route batches. The second
+    # check starts the guest with -e 10.
+    add_test(NAME native-net-route-burst COMMAND ${Python3_EXECUTABLE}
+      "${PROJECT_SOURCE_DIR}/tools/check_native_net_route_burst.py"
+      --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
+      --scratch-root "${oa_netgame_checks}")
+    set_tests_properties(native-net-route-burst PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
+      SKIP_RETURN_CODE 77)
+    add_test(NAME native-net-route-burst-loss COMMAND ${Python3_EXECUTABLE}
+      "${PROJECT_SOURCE_DIR}/tools/check_native_net_route_burst.py"
+      --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
+      --scratch-root "${oa_netgame_checks}" --guest-loss 10)
+    set_tests_properties(native-net-route-burst-loss PROPERTIES
+      TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT} SKIP_RETURN_CODE 77)
     # A loopback recording carries the played loadout, and playback applies it
     # or refuses. ridge-art-a changes no units. ridge-tough rewrites the
     # commanders and ridge-add-unit adds one; the loopback reads both over

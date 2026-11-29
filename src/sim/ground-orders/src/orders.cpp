@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/sim/ground_orders/orders.hpp"
+#include "oa/sim/ground_orders/steering_target.hpp"
 #include "oa/core/unit.h"
 #include "oa/sim/ground_orders/movement_map.hpp"
 #include "oa/base/game_math.hpp"
@@ -150,6 +151,12 @@ void install_goal(UnitView u, Goal* goal, uint32_t tick, Host& host) {
     if (n.last_search_tick <= tick - search_restart_delay)
         n.last_search_tick = 0;
     n.flags |= route_changed;
+}
+
+void restart_search(Navigation& navigation, uint32_t tick) noexcept {
+    navigation.flags |= search_pending;
+    if (navigation.last_search_tick <= tick - search_restart_delay)
+        navigation.last_search_tick = 0;
 }
 
 bool accept_path(UnitView u, std::span<const RoutePoint> points) {
@@ -305,6 +312,30 @@ uint32_t standby(UnitView u, sim::simulation_state::Order& order, uint32_t tick,
     return 7;
 }
 
+SteeringTarget
+steering_target(const sim::unit_movement::Unit& unit, const std::array<Point, 3>& points) noexcept {
+    auto target = points[1];
+    const auto distance = norm(sub(target[0], unit.position[0]), sub(target[2], unit.position[2]));
+    if (distance > lookahead_limit) {
+        const auto dx = sub(target[0], points[0][0]), dz = sub(target[2], points[0][2]);
+        const auto segment = norm(dx, dz);
+        if (segment >= one_world_unit) {
+            const auto amount = std::min(segment, sub(distance, lookahead_limit));
+            const auto nx = low(int64_t(dx) * one_world_unit / segment),
+                       nz = low(int64_t(dz) * one_world_unit / segment);
+            target[0] = sub(target[0], low((int64_t(nx) * amount) >> 16));
+            target[2] = sub(target[2], low((int64_t(nz) * amount) >> 16));
+        }
+    }
+    return {target, distance};
+}
+
+SteeringTargetCache cache_steering_target(
+    const sim::unit_movement::Unit& unit, const std::array<Point, 3>& points
+) noexcept {
+    return {unit.position, points, steering_target(unit, points)};
+}
+
 namespace {
 /// The speed, 16.16 pixels a tick, above which a unit of a match that applied
 /// mutators is held to its route (hold_to_route).
@@ -405,6 +436,7 @@ void hold_to_route(
     m.velocity = sim::unit_movement::aim_velocity(u.heading, 0, m.speed);
 }
 
+/// Steers along route points, reusing a projection only while all inputs match.
 void steer_along(
     sim::unit_movement::Unit& u,
     sim::unit_movement::Movement& m,
@@ -413,7 +445,8 @@ void steer_along(
     Fixed acceleration,
     Fixed deceleration,
     uint8_t sea_level,
-    FastUnitSteering fast_units
+    FastUnitSteering fast_units,
+    const SteeringTargetCache* cache = nullptr
 ) {
     Fixed adjustment = sub(0, deceleration);
     if (!has_route) {
@@ -421,19 +454,11 @@ void steer_along(
         sim::unit_movement::accelerate(u, m, adjustment, sea_level);
         return;
     }
-    auto& target = points[1];
-    const auto distance = norm(sub(target[0], u.position[0]), sub(target[2], u.position[2]));
-    if (distance > lookahead_limit) {
-        const auto dx = sub(target[0], points[0][0]), dz = sub(target[2], points[0][2]);
-        const auto segment = norm(dx, dz);
-        if (segment >= one_world_unit) {
-            const auto amount = std::min(segment, sub(distance, lookahead_limit));
-            const auto nx = low(int64_t(dx) * one_world_unit / segment),
-                       nz = low(int64_t(dz) * one_world_unit / segment);
-            target[0] = sub(target[0], low((int64_t(nx) * amount) >> 16));
-            target[2] = sub(target[2], low((int64_t(nz) * amount) >> 16));
-        }
-    }
+    const auto projected = cache && cache->position == u.position && cache->points == points
+                               ? cache->target
+                               : steering_target(u, points);
+    const auto& target = projected.point;
+    const auto distance = projected.distance;
     const auto dx = sub(target[0], u.position[0]), dz = sub(target[2], u.position[2]);
     const auto heading = facing(sub(u.position[0], target[0]), sub(u.position[2], target[2]));
     const auto requested = short_bits(uint32_t(heading) - u.heading);
@@ -467,6 +492,30 @@ void steer_along(
     hold_to_route(u, m, ahead, fast_units);
 }
 } // namespace
+
+void steer_ground(
+    sim::unit_movement::Unit& u,
+    sim::unit_movement::Movement& m,
+    const Navigation& n,
+    Fixed acceleration,
+    Fixed deceleration,
+    uint8_t sea_level,
+    FastUnitSteering fast_units,
+    const SteeringTargetCache& cache
+) {
+    const bool has_route = route_present(n) && n.count != 0 && count_fits(n);
+    steer_along(
+        u,
+        m,
+        has_route,
+        has_route ? steering_points(n) : std::array<Point, 3>{},
+        acceleration,
+        deceleration,
+        sea_level,
+        fast_units,
+        &cache
+    );
+}
 
 void steer_ground(
     sim::unit_movement::Unit& u,

@@ -130,6 +130,87 @@ tick 1.32 ms mean; draw 16.3 ms and present 4.9 ms a frame
 (one line in the output), then the memory report, with the largest working
 set the system saw. 30 ticks a second at game speed 10 is the full rate.
 
+### Staged 20,000-unit battles
+
+`--showcase skirmish-battle --stage FILE --enhanced-mode` uses the stage's
+placements and orders instead of the generic armies. It starts the match on
+Revision 1 before creating the match, requires 10,000 live units on each side,
+and runs the same normal window loop for a minute. Pausing, a fixed clock,
+an engine error or a change from normal requested game speed ends the run
+with an error. Staging time is excluded from the gameplay clock.
+
+In this normal-window stage, these presentation lines set a camera and
+enable the live readouts:
+
+```text
+view 5120 5120 0.25 20 -53
+console +stats 1
+console +BattleCounts 1
+```
+
+`view` takes map X and map-image row Z, positive zoom, yaw and pitch in degrees. It changes no
+unit orders and is refused in headless runs. The unit banner counts current
+typed, live, positive-health units from the canonical records on each draw;
+births, deaths and ownership changes therefore update the totals. These are
+army totals, separate from the drawn-unit count in `+stats`. The banner is
+restricted to an explicitly staged offline skirmish showcase.
+
+Use a preferences file selecting the stage's map, participants and graphics.
+For an optimized build with assertions enabled:
+
+```sh
+OA_BUILD_TYPE=Check ./run.sh --game-dir /path/to/TotalAnnihilation \
+  --preferences-file recording.conf --enhanced-mode --seed 7 \
+  --hardware-acceleration=full --showcase skirmish-battle \
+  --stage battle-20000.stage --capture-video battle-20000.mp4
+```
+
+Window readback, sound capture and encoding add work. The video preserves
+the actual live statistics; its fixed 30 FPS output is not a gameplay FPS
+measurement. The showcase logs the initial and final counts, combat events,
+state digests and actual display/backend for provenance.
+
+### Camera tours
+
+An explicitly staged skirmish showcase accepts `--showcase-seconds N`
+from 1 to 600; without it the battle still lasts 60 seconds. Add
+`--showcase-tour FILE` to sample a camera path on elapsed presentation
+wall time. Its schedule does not advance the simulation or depend on
+the battle reaching a particular tick.
+
+Each line names seconds, a transition, and the same five camera values as
+`view`. For example, this tour holds the overview, cuts south, zooms in,
+then pans north:
+
+```text
+0 cut 5120 5120 0.25 20 -53
+60 cut 5120 7291 0.25 20 -32
+72 move 5120 7291 2.25 20 -32
+96 move 5120 4835 2.25 20 -32
+```
+
+The first time must be zero. Times strictly increase and fit within the
+chosen duration; the last pose is held to the end. Blank lines and lines
+starting with `#` are ignored. Tours accept at most 512 keys and 64 KiB
+of text. `cut` holds the previous pose until its time, then jumps.
+`move` eases into its target, interpolating the center and pitch, zooming
+logarithmically and taking the shortest yaw turn. These transitions change
+only the camera. Models and their animations use normal rendering detail
+when the camera moves above the configured strategic-dot threshold.
+
+For a dense army, choose Dots for Zoomed out units and set After zoom to 2x
+in Graphics. This keeps the overview light until the camera reaches a close
+model view. This is an ordinary graphics preference, independent of
+Enhanced Mode. The renderer can retain its previous view if a requested
+frame exceeds its capacity. Check the tour's requested and presented camera
+values and the recorded frames before treating a pan as complete.
+
+Append `--showcase-seconds 150 --showcase-tour battle.tour` to the staged
+capture command above. A normal `--max-fps 30` render cap can match the
+recorder's output rate; it does not change requested simulation speed.
+Live statistics still report the actual rendering and simulation work,
+including any slow frames and recording overhead.
+
 ## Construction in the constrained 3D view
 
 `--showcase base-construction --content totala:core-contingency

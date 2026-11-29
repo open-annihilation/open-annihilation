@@ -81,11 +81,14 @@ settings::EngineSettings read_one(std::string_view key, std::string value) {
 
 void defaults_play_as_without_the_settings() {
     const auto defaults = settings::default_settings({});
+    CHECK(!defaults.enhanced_mode);
     CHECK(defaults.path_search_nodes == settings::base_path_search_nodes);
     CHECK(defaults.wheel_zoom);
     CHECK(defaults.middle_click_pan);
     CHECK(!defaults.escape_opens_menu);
     CHECK(!defaults.switch_alt);
+    // Single Player shows Play Any Game, which 3.1c shows only after DRDEATH.
+    CHECK(defaults.play_any_game);
     CHECK(defaults.unit_limit == settings::default_unit_limit);
     CHECK(defaults.max_frame_rate == settings::highest_frame_rate);
     CHECK(defaults.anti_aliasing == settings::AntiAliasing::off);
@@ -94,6 +97,36 @@ void defaults_play_as_without_the_settings() {
     CHECK(defaults.hardware_acceleration == HardwareAcceleration::off);
     CHECK(!defaults.vertical_sync);
     CHECK(defaults == settings::EngineSettings{});
+}
+
+void enhanced_mode_round_trips_without_changing_the_renderer() {
+    CHECK(settings::key::enhanced_mode == "open-annihilation.enhanced-mode");
+    for (const auto& inputs : {settings::Inputs{}, players_own_on_linux}) {
+        const auto defaults = settings::default_settings(inputs);
+        CHECK(!defaults.enhanced_mode);
+        CHECK(!settings::read_settings({}, inputs, false).enhanced_mode);
+        CHECK(!settings::read_settings(
+                   one_key(settings::key::enhanced_mode, "invalid"), inputs, false
+        )
+                   .enhanced_mode);
+        auto chosen = defaults;
+        chosen.enhanced_mode = true;
+        Values values;
+        values["unrelated"] = "kept";
+        settings::write_settings(values, defaults, chosen, defaults, false);
+        CHECK(values.at(std::string{settings::key::enhanced_mode}) == "1");
+        CHECK(values.size() == 2);
+        CHECK(settings::read_settings(values, inputs, false) == chosen);
+        CHECK(chosen.hardware_acceleration == defaults.hardware_acceleration);
+        settings::write_settings(values, chosen, defaults, defaults, false);
+        CHECK(values.at(std::string{settings::key::enhanced_mode}) == "0");
+        CHECK(settings::read_settings(values, inputs, false) == defaults);
+        settings::write_settings(values, defaults, defaults, defaults, true);
+        CHECK(values.size() == 1 && values.at("unrelated") == "kept");
+    }
+    CHECK(!read_one(settings::key::enhanced_mode, "0").enhanced_mode);
+    CHECK(!read_one(settings::key::enhanced_mode, "-1").enhanced_mode);
+    CHECK(read_one(settings::key::enhanced_mode, "1").enhanced_mode);
 }
 
 void hardware_acceleration_defaults_to_full_for_the_players_own_file_on_every_machine() {
@@ -460,6 +493,8 @@ void stored_values_are_read_and_clamped_into_their_ranges() {
     )
                .escape_opens_menu);
     CHECK(read_one(settings::key::frame_stats, "1").frame_stats);
+    CHECK(!read_one(settings::key::play_any_game, "0").play_any_game);
+    CHECK(read_one(settings::key::play_any_game, "1").play_any_game);
 
     CHECK(read_one(settings::key::unit_limit, "1500").unit_limit == 1500);
     CHECK(read_one(settings::key::unit_limit, "477").unit_limit == 477);
@@ -527,6 +562,7 @@ settings::EngineSettings changed_settings() {
     chosen.wheel_zoom = false;
     chosen.middle_click_pan = false;
     chosen.escape_opens_menu = true;
+    chosen.play_any_game = false;
     chosen.unit_limit = 1000;
     chosen.max_frame_rate = 60;
     chosen.anti_aliasing = settings::AntiAliasing::x16;
@@ -554,11 +590,12 @@ void only_changed_settings_are_written() {
 
     const auto chosen = changed_settings();
     settings::write_settings(values, defaults, chosen, defaults, false);
-    CHECK(values.size() == 20);
+    CHECK(values.size() == 21);
     CHECK(values.at(std::string{settings::key::path_search_nodes}) == "5332");
     CHECK(values.at(std::string{settings::key::wheel_zoom}) == "0");
     CHECK(values.at(std::string{settings::key::middle_click_pan}) == "0");
     CHECK(values.at(std::string{settings::key::escape_opens_menu}) == "1");
+    CHECK(values.at(std::string{settings::key::play_any_game}) == "0");
     CHECK(values.at(std::string{settings::key::unit_limit}) == "1000");
     CHECK(values.at(std::string{settings::key::max_frame_rate}) == "60");
     CHECK(values.at(std::string{settings::key::anti_aliasing}) == "16");
@@ -886,6 +923,29 @@ void a_mods_unit_limits_set_the_range_and_the_default() {
     CHECK(settings::highest_offered_unit_limit({}) == settings::highest_unit_limit);
 }
 
+void enhanced_mode_keeps_large_unit_preferences() {
+    settings::Inputs inputs{};
+    oa::platform::preferences::Values values;
+    values.emplace(settings::key::enhanced_mode, "1");
+    values.emplace(settings::key::unit_limit, "10000");
+    const auto enhanced = settings::read_settings(values, inputs, false);
+    CHECK(enhanced.enhanced_mode);
+    CHECK(enhanced.unit_limit == oa::data::limits::highest_enhanced_units_per_player);
+    values[std::string{settings::key::enhanced_mode}] = "0";
+    CHECK(
+        settings::read_settings(values, inputs, false).unit_limit == settings::highest_unit_limit
+    );
+    inputs.units_per_player.maximum = oa::data::limits::highest_enhanced_units_per_player;
+    CHECK(
+        settings::read_settings(values, inputs, false).unit_limit ==
+        oa::data::limits::highest_units_per_player
+    );
+    CHECK(
+        settings::highest_offered_unit_limit({}, true) ==
+        oa::data::limits::highest_enhanced_units_per_player
+    );
+}
+
 void a_mods_path_budget_scales_the_credit() {
     settings::EngineSettings chosen{};
     chosen.path_search_nodes = 3 * settings::base_path_search_nodes;
@@ -919,22 +979,26 @@ void the_skirmish_player_count_is_not_an_engine_key() {
 
 void a_game_locks_the_next_game_settings() {
     const auto alone = settings::settings_locks({true, false, false, false});
+    CHECK(alone.enhanced_mode == settings::Lock::in_game);
     CHECK(alone.path_search == settings::Lock::in_game);
     CHECK(alone.unit_limit == settings::Lock::in_game);
     CHECK(alone.skirmish_players == settings::Lock::in_game);
     CHECK(alone.max_frame_rate == settings::Lock::none);
     CHECK(!alone.shared_game);
     const auto shared = settings::settings_locks({true, true, false, false});
+    CHECK(shared.enhanced_mode == settings::Lock::set_by_host);
     CHECK(shared.path_search == settings::Lock::set_by_host);
     CHECK(shared.unit_limit == settings::Lock::set_by_host);
     CHECK(shared.skirmish_players == settings::Lock::set_by_host);
     CHECK(shared.shared_game);
     const auto replay = settings::settings_locks({true, false, true, false});
+    CHECK(replay.enhanced_mode == settings::Lock::set_by_host);
     CHECK(replay.path_search == settings::Lock::set_by_host);
     CHECK(replay.unit_limit == settings::Lock::set_by_host);
     CHECK(replay.skirmish_players == settings::Lock::set_by_host);
     CHECK(!replay.shared_game);
     const auto menu = settings::settings_locks({});
+    CHECK(menu.enhanced_mode == settings::Lock::none);
     CHECK(menu.path_search == settings::Lock::none);
     CHECK(menu.unit_limit == settings::Lock::none);
     CHECK(menu.skirmish_players == settings::Lock::none);
@@ -2240,11 +2304,11 @@ void the_view_past_the_map_edge_defaults_reads_and_round_trips() {
     CHECK(settings::past_map_edge_share(settings::ViewPastMapEdge::one_half) == 0.5);
 }
 
-/// How units look zoomed out: Rendered and 1/6 everywhere by default; a
+/// How units look zoomed out: Dots and Unit size everywhere by default; a
 /// file written before them reads the defaults; each word reads its choice,
 /// and any other text, Icons' word among them, the default; each other
 /// choice written alone and read back, and Restore defaults then OK erases
-/// both keys. Each After zoom choice stands for its share of normal size.
+/// both keys. Fixed After zoom choices keep their shares of normal size.
 void the_zoomed_out_units_default_read_and_round_trip() {
     CHECK(settings::key::zoomed_out_units == "open-annihilation.zoomed-out-units");
     CHECK(settings::key::zoomed_out_after == "open-annihilation.zoomed-out-after");
@@ -2254,8 +2318,8 @@ void the_zoomed_out_units_default_read_and_round_trip() {
     light.light_machine = true;
     for (const auto& inputs : {settings::Inputs{}, players_own_on_linux, own_mac, light}) {
         const auto defaults = settings::default_settings(inputs);
-        CHECK(defaults.zoomed_out_units == settings::ZoomedOutUnits::rendered);
-        CHECK(defaults.zoomed_out_after == settings::ZoomedOutAfter::one_sixth);
+        CHECK(defaults.zoomed_out_units == settings::ZoomedOutUnits::dots);
+        CHECK(defaults.zoomed_out_after == settings::ZoomedOutAfter::unit_size);
         CHECK(settings::read_settings({}, inputs, false) == defaults);
     }
     // An older file: the zoom's limits, without the keys.
@@ -2264,8 +2328,8 @@ void the_zoomed_out_units_default_read_and_round_trip() {
         {std::string{settings::key::explosion_flash}, "reduced"},
     };
     const auto read_older = settings::read_settings(older, players_own_on_linux, false);
-    CHECK(read_older.zoomed_out_units == settings::ZoomedOutUnits::rendered);
-    CHECK(read_older.zoomed_out_after == settings::ZoomedOutAfter::one_sixth);
+    CHECK(read_older.zoomed_out_units == settings::ZoomedOutUnits::dots);
+    CHECK(read_older.zoomed_out_after == settings::ZoomedOutAfter::unit_size);
     CHECK(read_older.max_zoom_out == settings::ZoomOutLimit::whole_map);
 
     const auto units = [](const char* text) {
@@ -2277,8 +2341,25 @@ void the_zoomed_out_units_default_read_and_round_trip() {
     CHECK(units("rendered") == settings::ZoomedOutUnits::rendered);
     CHECK(units("dots") == settings::ZoomedOutUnits::dots);
     for (const char* text : {"", "icons", "Dots", "DOTS", "dot", " dots", "1"})
-        CHECK(units(text) == settings::ZoomedOutUnits::rendered);
-    const std::array<std::tuple<settings::ZoomedOutAfter, const char*, float>, 7> after_words{{
+        CHECK(units(text) == settings::ZoomedOutUnits::dots);
+    constexpr std::array old_ordinals{
+        settings::ZoomedOutAfter::one_half,
+        settings::ZoomedOutAfter::one_third,
+        settings::ZoomedOutAfter::one_quarter,
+        settings::ZoomedOutAfter::one_sixth,
+        settings::ZoomedOutAfter::one_eighth,
+        settings::ZoomedOutAfter::one_twelfth,
+        settings::ZoomedOutAfter::one_sixteenth
+    };
+    for (std::size_t ordinal = 0; ordinal < old_ordinals.size(); ++ordinal)
+        CHECK(static_cast<std::size_t>(old_ordinals[ordinal]) == ordinal);
+    CHECK(static_cast<uint8_t>(settings::ZoomedOutAfter::normal_size) == 7);
+    CHECK(static_cast<uint8_t>(settings::ZoomedOutAfter::twice_normal_size) == 8);
+    CHECK(static_cast<uint8_t>(settings::ZoomedOutAfter::unit_size) == 9);
+    const std::array<std::tuple<settings::ZoomedOutAfter, const char*, float>, 10> after_words{{
+        {settings::ZoomedOutAfter::unit_size, "unit-size", 1.0F / 6.0F},
+        {settings::ZoomedOutAfter::twice_normal_size, "2", 2.0F},
+        {settings::ZoomedOutAfter::normal_size, "1", 1.0F},
         {settings::ZoomedOutAfter::one_half, "1/2", 0.5F},
         {settings::ZoomedOutAfter::one_third, "1/3", 1.0F / 3.0F},
         {settings::ZoomedOutAfter::one_quarter, "1/4", 0.25F},
@@ -2287,33 +2368,37 @@ void the_zoomed_out_units_default_read_and_round_trip() {
         {settings::ZoomedOutAfter::one_twelfth, "1/12", 1.0F / 12.0F},
         {settings::ZoomedOutAfter::one_sixteenth, "1/16", 0.0625F},
     }};
+    CHECK(settings::zoomed_out_afters.size() == after_words.size());
+    for (std::size_t index = 0; index < settings::zoomed_out_afters.size(); ++index)
+        CHECK(settings::zoomed_out_afters[index] == std::get<0>(after_words[index]));
     for (const auto& [choice, word, zoom] : after_words) {
         CHECK(after(word) == choice);
         CHECK(settings::zoomed_out_zoom(choice) == zoom);
     }
     for (const char* text : {"", "1/5", "1/32", "0.25", "6", " 1/8", "1/6 "})
-        CHECK(after(text) == settings::ZoomedOutAfter::one_sixth);
+        CHECK(after(text) == settings::ZoomedOutAfter::unit_size);
 
     const auto defaults = settings::default_settings(players_own_on_linux);
-    auto dots = defaults;
-    dots.zoomed_out_units = settings::ZoomedOutUnits::dots;
+    auto rendered = defaults;
+    rendered.zoomed_out_units = settings::ZoomedOutUnits::rendered;
     Values values;
-    settings::write_settings(values, defaults, dots, defaults, false);
+    settings::write_settings(values, defaults, rendered, defaults, false);
     CHECK(values.size() == 1);
-    CHECK(values.at(std::string{settings::key::zoomed_out_units}) == "dots");
-    CHECK(settings::read_settings(values, players_own_on_linux, false) == dots);
+    CHECK(values.at(std::string{settings::key::zoomed_out_units}) == "rendered");
+    CHECK(settings::read_settings(values, players_own_on_linux, false) == rendered);
     for (const auto& [choice, word, zoom] : after_words) {
+        auto opened = defaults;
         if (choice == defaults.zoomed_out_after)
-            continue;
+            opened.zoomed_out_after = settings::ZoomedOutAfter::twice_normal_size;
         auto chosen = defaults;
         chosen.zoomed_out_after = choice;
         Values one;
-        settings::write_settings(one, defaults, chosen, defaults, false);
+        settings::write_settings(one, opened, chosen, defaults, false);
         CHECK(one.size() == 1);
         CHECK(one.at(std::string{settings::key::zoomed_out_after}) == word);
         CHECK(settings::read_settings(one, players_own_on_linux, false) == chosen);
     }
-    auto both = dots;
+    auto both = rendered;
     both.zoomed_out_after = settings::ZoomedOutAfter::one_quarter;
     Values pair;
     settings::write_settings(pair, defaults, both, defaults, false);
@@ -3255,6 +3340,59 @@ void the_smooth_motion_default_read_and_round_trip() {
     CHECK(alone.empty());
 }
 
+/// Lighter far units: Off everywhere by default, so a file written before it
+/// reads Off. A number above 0 reads On, any other number Off, and a text
+/// that is no number keeps the default. On written alone as 1 and read back,
+/// and Restore defaults then OK erases the key. It leaves every other key
+/// as it was.
+void the_lighter_far_units_default_read_and_round_trip() {
+    CHECK(settings::key::lighter_far_units == "open-annihilation.lighter-far-units");
+    settings::Inputs own_mac = players_own_on_linux;
+    own_mac.macos = true;
+    settings::Inputs light = players_own_on_linux;
+    light.light_machine = true;
+    settings::Inputs deck = players_own_on_linux;
+    deck.steam_deck_panel_hz = 90;
+    for (const auto& inputs : {settings::Inputs{}, players_own_on_linux, own_mac, light, deck}) {
+        const auto defaults = settings::default_settings(inputs);
+        CHECK(!defaults.lighter_far_units);
+        CHECK(settings::read_settings({}, inputs, false) == defaults);
+    }
+    CHECK(read_one(settings::key::lighter_far_units, "1").lighter_far_units);
+    CHECK(read_one(settings::key::lighter_far_units, "2").lighter_far_units);
+    CHECK(!read_one(settings::key::lighter_far_units, "0").lighter_far_units);
+    CHECK(!read_one(settings::key::lighter_far_units, "-1").lighter_far_units);
+    CHECK(!read_one(settings::key::lighter_far_units, "off").lighter_far_units);
+
+    const auto defaults = settings::default_settings(players_own_on_linux);
+    auto on = defaults;
+    on.lighter_far_units = true;
+    Values values;
+    values[std::string{settings::key::fog_of_war}] = "classic";
+    values["open-annihilation.not-a-setting"] = "kept";
+    const Values others = values;
+    const auto opened = settings::read_settings(values, players_own_on_linux, false);
+    auto chosen = opened;
+    chosen.lighter_far_units = true;
+    settings::write_settings(values, opened, chosen, defaults, false);
+    CHECK(values.size() == others.size() + 1);
+    for (const auto& [key, value] : others)
+        CHECK(values.contains(key) && values.at(key) == value);
+    CHECK(values.at(std::string{settings::key::lighter_far_units}) == "1");
+    CHECK(settings::read_settings(values, players_own_on_linux, false).lighter_far_units);
+    settings::write_settings(values, chosen, opened, defaults, false);
+    CHECK(values.at(std::string{settings::key::lighter_far_units}) == "0");
+    CHECK(!settings::read_settings(values, players_own_on_linux, false).lighter_far_units);
+
+    Values alone;
+    settings::write_settings(alone, defaults, on, defaults, false);
+    CHECK(alone.size() == 1);
+    CHECK(alone.at(std::string{settings::key::lighter_far_units}) == "1");
+    CHECK(settings::read_settings(alone, players_own_on_linux, false) == on);
+    settings::write_settings(alone, on, defaults, defaults, true);
+    CHECK(alone.empty());
+}
+
 /// New unit shadows: On everywhere by default, a light machine and a Steam
 /// Deck included, so a file written before it reads On; a number above 0
 /// reads On, any other number Off and a text that is no number keeps the
@@ -3723,6 +3861,7 @@ int main() {
     effects_take_their_own_defaults();
     unset_effects_follow_a_runs_acceleration();
     defaults_play_as_without_the_settings();
+    enhanced_mode_round_trips_without_changing_the_renderer();
     escape_opens_the_menu_by_default_only_on_macos_with_the_players_own_file();
     the_unit_limit_defaults_to_the_installations_with_the_players_own_file();
     a_raspberry_pi_starts_at_60_frames_without_anti_aliasing();
@@ -3741,6 +3880,7 @@ int main() {
     the_path_credit_shows_as_whole_cycles();
     shared_games_and_replays_search_at_one_cycle();
     a_mods_unit_limits_set_the_range_and_the_default();
+    enhanced_mode_keeps_large_unit_preferences();
     a_mods_path_budget_scales_the_credit();
     the_skirmish_player_count_is_not_an_engine_key();
     a_game_locks_the_next_game_settings();
@@ -3787,6 +3927,7 @@ int main() {
     the_look_default_read_and_round_trip();
     the_hud_scaling_default_read_and_round_trip();
     the_smooth_motion_default_read_and_round_trip();
+    the_lighter_far_units_default_read_and_round_trip();
     the_new_unit_shadows_default_read_and_round_trip();
     visual_effect_switches_round_trip();
     water_effects_round_trip();

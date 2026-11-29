@@ -10,6 +10,46 @@
 
 
 
+[*** Enhanced Mode is off: {player}'s game doesn't have it.]
+	{
+	de=*** Erweiterter Modus ist aus: {player} hat ihn nicht.;
+	fr=*** Le mode amélioré est désactivé : le jeu de {player} ne l'a pas.;
+	es=*** El modo mejorado está apagado: el juego de {player} no lo tiene.;
+	it=*** La modalità avanzata è spenta: il gioco di {player} non ce l'ha.;
+	}
+
+[*** Enhanced Mode is Revision {n}: {player}'s game has no later revision.]
+	{
+	de=*** Erweiterter Modus ist Revision {n}: {player} hat keine neuere Revision.;
+	fr=*** Le mode amélioré est en révision {n} : {player} n'a pas de révision plus récente.;
+	es=*** El modo mejorado está en la revisión {n}: {player} no tiene una revisión posterior.;
+	it=*** La modalità avanzata è alla revisione {n}: {player} non ha una revisione successiva.;
+	}
+
+[*** Enhanced Mode rules differ. Every player must use the same mod and match rules.]
+	{
+	de=*** Die Regeln des erweiterten Modus weichen ab. Alle Spieler müssen denselben Mod und dieselben Partieregeln verwenden.;
+	fr=*** Les règles du mode amélioré diffèrent. Tous les joueurs doivent utiliser le même mod et les mêmes règles de partie.;
+	es=*** Las reglas del modo mejorado no coinciden. Todos los jugadores deben usar el mismo mod y las mismas reglas de partida.;
+	it=*** Le regole della modalità avanzata sono diverse. Tutti i giocatori devono usare la stessa mod e le stesse regole di partita.;
+	}
+
+[*** Enhanced Mode: Off.]
+	{
+	de=*** Erweiterter Modus: aus.;
+	fr=*** Mode amélioré : désactivé.;
+	es=*** Modo mejorado: apagado.;
+	it=*** Modalità avanzata: spenta.;
+	}
+
+[*** Enhanced Mode: Revision {n}.]
+	{
+	de=*** Erweiterter Modus: Revision {n}.;
+	fr=*** Mode amélioré : révision {n}.;
+	es=*** Modo mejorado: revisión {n}.;
+	it=*** Modalità avanzata: revisione {n}.;
+	}
+
 [*** Press START again to start anyway. Those units stay unavailable in this battle.]
 	{
 	de=*** Drücke START noch einmal, um trotzdem zu beginnen. Diese Einheiten bleiben in dieser Schlacht nicht verfügbar.;
@@ -4554,6 +4594,30 @@
 	it=Inglese;
 	}
 
+[Enhanced Mode]
+	{
+	de=Erweiterter Modus;
+	fr=Mode amélioré;
+	es=Modo mejorado;
+	it=Modalità avanzata;
+	}
+
+[Enhanced Mode · off]
+	{
+	de=Erweiterter Modus · aus;
+	fr=Mode amélioré · désactivé;
+	es=Modo mejorado · apagado;
+	it=Modalità avanzata · spenta;
+	}
+
+[Enhanced Mode · Revision {n}]
+	{
+	de=Erweiterter Modus · Revision {n};
+	fr=Mode amélioré · révision {n};
+	es=Modo mejorado · revisión {n};
+	it=Modalità avanzata · revisione {n};
+	}
+
 [Enhanced anti-aliasing]
 	{
 	de=Verbesserte Kantenglättung;
@@ -4776,6 +4840,14 @@
 	fr=Échec;
 	es=Fallido;
 	it=Non riuscito;
+	}
+
+[Far units keep the full picture.]
+	{
+	de=Ferne Einheiten behalten das volle Bild.;
+	fr=Les unités lointaines gardent l'image complète.;
+	es=Las unidades lejanas conservan la imagen completa.;
+	it=Le unità lontane tengono l'immagine intera.;
 	}
 
 [Features]
@@ -5888,6 +5960,14 @@
 	fr=Ignorer les morts de l'unité 0;
 	es=Ignorar las muertes de la unidad 0;
 	it=Ignora le morti dell'unità 0;
+	}
+
+[In Enhanced Mode games, draws far units with simpler animated bodies on the graphics card. Changes how they look.]
+	{
+	de=In Spielen mit dem Erweiterten Modus zeichnet ferne Einheiten mit einfacheren bewegten Körpern auf der Grafikkarte. Das ändert, wie sie aussehen.;
+	fr=Dans les parties en mode amélioré, dessine les unités lointaines avec des corps animés plus simples sur la carte graphique. Ça change leur aspect.;
+	es=En partidas con el modo mejorado, dibuja las unidades lejanas con cuerpos animados más simples en la tarjeta gráfica. Cambia cómo se ven.;
+	it=Nelle partite in modalità avanzata, disegna le unità lontane con corpi animati più semplici sulla scheda grafica. Cambia come appaiono.;
 	}
 
 [In Full the card draws 16x16 samples a pixel and scales them down for smoother edges.]
@@ -7338,6 +7418,14 @@
 	it=Leggero;
 	}
 
+[Lighter far units]
+	{
+	de=Leichtere ferne Einheiten;
+	fr=Unités lointaines plus légères;
+	es=Unidades lejanas más ligeras;
+	it=Unità lontane più leggere;
+	}
+
 [Lines of 2x2 walls build as a double row.]
 	{
 	de=Linien aus 2x2-Wänden bauen sich als Doppelreihe.;
@@ -7880,6 +7968,14 @@
 	fr=mod : {name};
 	es=mod: {name};
 	it=mod: {name};
+	}
+
+[Models while the average unit is at least 20% larger than a dot. Dots farther out.]
+	{
+	de=Modelle, solange die durchschnittliche Einheit mindestens 20 % größer als ein Punkt ist. Bei weiterem Herauszoomen erscheinen Punkte.;
+	fr=Modèles tant que l'unité moyenne est au moins 20 % plus grande qu'un point. Points en dézoomant davantage.;
+	es=Modelos mientras una unidad de tamaño medio sea al menos un 20 % más grande que un punto. Puntos al alejar más la vista.;
+	it=Modelli finché un'unità di dimensioni medie è almeno il 20% più grande di un punto. Punti riducendo ancora lo zoom.;
 	}
 
 [Modern fonts for in-game text, including internationalization.]
@@ -9208,6 +9304,14 @@
 	fr=Seul un replay dans la Bibliothèque peut être exporté;
 	es=Solo se puede exportar una repetición de la Biblioteca;
 	it=Si può esportare solo un replay della Biblioteca;
+	}
+
+[Only the host can change Enhanced Mode.]
+	{
+	de=Nur der Gastgeber kann den erweiterten Modus ändern.;
+	fr=Seul l'hôte peut changer le mode amélioré.;
+	es=Solo el anfitrión puede cambiar el modo mejorado.;
+	it=Solo l'host può cambiare la modalità avanzata.;
 	}
 
 [Only when I ask]
@@ -11066,6 +11170,14 @@
 	it=Mostra solo attivi ({active}/{total});
 	}
 
+[Show Play Any Game]
+	{
+	de=Beliebige Mission zeigen;
+	fr=Afficher N'importe quelle mission;
+	es=Mostrar Cualquier misión;
+	it=Mostra Qualsiasi missione;
+	}
+
 [Show performance statistics]
 	{
 	de=Leistungsstatistik zeigen;
@@ -11136,6 +11248,14 @@
 	fr=Un joueur;
 	es=Un jugador;
 	it=Un giocatore;
+	}
+
+[Single Player shows Play Any Game, to start any mission of a campaign. Off, typing DRDEATH there shows it.]
+	{
+	de=Einzelspieler zeigt Beliebige Mission, um jede Mission einer Kampagne zu starten. Aus: Die Eingabe von DRDEATH dort zeigt sie.;
+	fr=Un joueur affiche N'importe quelle mission, pour lancer toute mission d'une campagne. Désactivé, taper DRDEATH dans ce menu l'affiche.;
+	es=Un jugador muestra Cualquier misión, para empezar cualquier misión de una campaña. Desactivado, escribir DRDEATH allí la muestra.;
+	it=Un giocatore mostra Qualsiasi missione, per avviare ogni missione di una campagna. Disattivato, digitare DRDEATH lì la mostra.;
 	}
 
 [Size]
@@ -12370,6 +12490,14 @@
 	it=L'ultima partita si è chiusa di colpo con {names}. Dimentica il set e il pulsante Mutatori si aprirà vuoto la prossima volta. Non si disinstalla niente.;
 	}
 
+[The launch keeps Enhanced Mode off.]
+	{
+	de=Der Start lässt den erweiterten Modus aus.;
+	fr=Le lancement laisse le mode amélioré désactivé.;
+	es=El lanzamiento deja el modo mejorado apagado.;
+	it=L'avvio lascia spenta la modalità avanzata.;
+	}
+
 [The layout was not saved: {reason}]
 	{
 	de=Die Tastenbelegung wurde nicht gespeichert: {reason};
@@ -12914,6 +13042,22 @@
 	it=Questo gioco non include mappe di schermaglia, quindi la schermaglia non è disponibile.;
 	}
 
+[This game needs Open Annihilation {version} or later.]
+	{
+	de=Dieses Spiel braucht Open Annihilation {version} oder neuer.;
+	fr=Cette partie requiert Open Annihilation {version} ou plus récent.;
+	es=Esta partida necesita Open Annihilation {version} o posterior.;
+	it=Questa partita richiede Open Annihilation {version} o successivo.;
+	}
+
+[This game needs a later version of Open Annihilation.]
+	{
+	de=Dieses Spiel braucht eine neuere Version von Open Annihilation.;
+	fr=Cette partie requiert une version plus récente d'Open Annihilation.;
+	es=Esta partida necesita una versión posterior de Open Annihilation.;
+	it=Questa partita richiede una versione successiva di Open Annihilation.;
+	}
+
 [This game was saved with {name} {version} playing seat {n}, which is not installed here.]
 	{
 	de=Dieses Spiel wurde mit {name} {version} auf Platz {n} gespeichert, und der ist hier nicht installiert.;
@@ -13016,6 +13160,14 @@
 	fr=Cette rediffusion n'a pas pu aller à {time} et s'est arrêtée.;
 	es=Esta repetición no pudo saltar a {time} y se ha detenido.;
 	it=Questo replay non è riuscito ad andare a {time} e si è fermato.;
+	}
+
+[This replay holds all ten players, so no slot is left to watch it from.]
+	{
+	de=Diese Aufnahme hat alle zehn Spieler, daher ist kein Platz mehr frei, um sie anzusehen.;
+	fr=Cette rediffusion contient les dix joueurs, il ne reste donc aucune place pour la regarder.;
+	es=Esta repetición tiene a los diez jugadores, así que no queda ningún puesto para verla.;
+	it=Questo replay ha tutti e dieci i giocatori, quindi non resta nessun posto per guardarlo.;
 	}
 
 [This replay does not hold one recording.]
@@ -13530,6 +13682,14 @@
 	it=Limite di unità;
 	}
 
+[Unit size]
+	{
+	de=Einheitengröße;
+	fr=Taille des unités;
+	es=Tamaño de las unidades;
+	it=Dimensione delle unità;
+	}
+
 [Units]
 	{
 	de=Einheiten;
@@ -13752,6 +13912,14 @@
 	fr=Polices modernes pour le jeu;
 	es=Fuentes modernas para el juego;
 	it=Usa font moderni per il testo di gioco;
+	}
+
+[Plays Enhanced Mode, Revision {revision}, in skirmishes, campaigns and the battle rooms you host. Applies from the next game.]
+	{
+	de=Spielt den Erweiterten Modus, Revision {revision}, in Gefechten, Kampagnen und den Kampfräumen, die du leitest. Gilt ab dem nächsten Spiel.;
+	fr=Joue au Mode amélioré, révision {revision}, dans les escarmouches, les campagnes et les salles de bataille que tu héberges. S’applique à partir de la prochaine partie.;
+	es=Juega al Modo mejorado, revisión {revision}, en escaramuzas, campañas y las salas de batalla que alojas. Se aplica a partir de la próxima partida.;
+	it=Gioca alla Modalità avanzata, revisione {revision}, nelle schermaglie, nelle campagne e nelle stanze di battaglia che ospiti. Si applica dalla prossima partita.;
 	}
 
 [Use the system picker…]
@@ -17384,6 +17552,22 @@
 	fr={player} a essayé de reprendre.;
 	es={player} intentó reanudar.;
 	it={player} ha provato a riprendere.;
+	}
+
+[{player}'s game doesn't have it.]
+	{
+	de={player} hat ihn nicht.;
+	fr=Le jeu de {player} ne l'a pas.;
+	es=El juego de {player} no lo tiene.;
+	it=Il gioco di {player} non ce l'ha.;
+	}
+
+[{player}'s game has no later revision.]
+	{
+	de={player} hat keine neuere Revision.;
+	fr={player} n'a pas de révision plus récente.;
+	es={player} no tiene una revisión posterior.;
+	it={player} non ha una revisione successiva.;
 	}
 
 [{player}'s mutators gave a different result from yours, so the game would play differently on each machine.]
@@ -21720,6 +21904,14 @@
 	fr=La révision {installed} est gardée, et Restaurer dans la Bibliothèque la ramène.;
 	es=La revisión {installed} se conserva, y Revertir en la Biblioteca la trae de vuelta.;
 	it=La revisione {installed} viene tenuta, e Ripristina nella Biblioteca la riporta.;
+	}
+
+[Revision {n}]
+	{
+	de=Revision {n};
+	fr=Révision {n};
+	es=Revisión {n};
+	it=Revisione {n};
 	}
 
 [Roll back]

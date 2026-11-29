@@ -4,6 +4,8 @@
 #include "bench_timers.hpp"
 #include "renderer_live_lights.hpp"
 #include "renderer_water_appearance.hpp"
+#include "root_prefix_geometry.hpp"
+#include "shadow_index_validation.hpp"
 #include "oa/present/game_text.hpp"
 #include "oa/present/photo/photo_tiles.hpp"
 
@@ -16,6 +18,9 @@
 #include <cmath>
 #include <cstddef>
 #include <cstring>
+#include <new>
+#include <type_traits>
+#include <unordered_map>
 #include <vector>
 
 namespace oa::app::renderer_live_gpu {
@@ -476,10 +481,13 @@ void upload_lights(const LightResources& lights, SDL_GPUCopyPass* copy) {
 struct ShadowResources {
     SDL_GPUDevice* device{}; ///< the device they are made on
     SDL_GPUShader* cast_vertex{};
+    SDL_GPUShader* procedural_vertex{};
     SDL_GPUShader* cast_fragment{};
     SDL_GPUShader* ground_vertex{};
     SDL_GPUShader* ground_fragment{};
     SDL_GPUGraphicsPipeline* cast_pipeline{}; ///< into the map, one sample a texel
+    SDL_GPUGraphicsPipeline* procedural_pipeline{};
+    bool procedural_attempted{}; ///< an unavailable optional stage keeps indexed casts
     /// The ground drawn again, darkened by the map, into the scene as its
     /// pipeline draws, without writing depth.
     SDL_GPUGraphicsPipeline* ground_pipeline{};
@@ -496,10 +504,11 @@ struct ShadowResources {
     ~ShadowResources() {
         if (!device)
             return;
-        for (SDL_GPUGraphicsPipeline* made : {cast_pipeline, ground_pipeline})
+        for (SDL_GPUGraphicsPipeline* made : {cast_pipeline, procedural_pipeline, ground_pipeline})
             if (made)
                 SDL_ReleaseGPUGraphicsPipeline(device, made);
-        for (SDL_GPUShader* made : {cast_vertex, cast_fragment, ground_vertex, ground_fragment})
+        for (SDL_GPUShader* made :
+             {cast_vertex, procedural_vertex, cast_fragment, ground_vertex, ground_fragment})
             if (made)
                 SDL_ReleaseGPUShader(device, made);
         for (SDL_GPUTexture* made : {map, map_depth})
@@ -517,9 +526,13 @@ struct ModelResources {
     /// The models' vertex stage and the surface's fragment stage, drawn as
     /// the surface's pipeline draws; null where the card draws no surface.
     SDL_GPUGraphicsPipeline* surface_pipeline{};
-    SDL_GPUBuffer* corners{}; ///< every type's triangle corners
-    SDL_GPUBuffer* frame{};   ///< the camera's rows, then the frame's draws
-    SDL_GPUBuffer* indices{}; ///< the frame's triangle corners drawn
+    SDL_GPUShader* marker_vertex{};
+    SDL_GPUGraphicsPipeline* marker_pipeline{};
+    SDL_GPUGraphicsPipeline* marker_surface_pipeline{};
+    SDL_GPUBuffer* corners{};          ///< every type's triangle corners
+    SDL_GPUBuffer* frame{};            ///< the camera's rows, then the frame's draws
+    SDL_GPUBuffer* indices{};          ///< the frame's triangle corners drawn
+    SDL_GPUBuffer* shadow_templates{}; ///< bounded immutable packed shadow indices
     SDL_GPUTransferBuffer* upload{};
     uint32_t corner_capacity{}; ///< bytes
     uint32_t frame_capacity{};
@@ -535,6 +548,27 @@ struct ModelResources {
     uint32_t corner_bytes{};
     uint32_t frame_bytes{};
     uint32_t index_bytes{};
+    uint32_t marker_word{}; ///< first marker word in frame, including its header
+    uint64_t shadow_patterns_revision{};
+    uint64_t shadow_patterns_type_revision{};
+    std::array<bool, shadow_template_pattern_limit> shadow_verified{};
+    std::array<bool, shadow_template_pattern_limit> shadow_resident{};
+    std::array<uint32_t, shadow_template_pattern_limit> shadow_resident_words{};
+    std::array<bool, shadow_template_pattern_limit> shadow_used{};
+    std::array<uint32_t, shadow_template_admissions_per_frame> shadow_admissions{};
+    uint32_t shadow_admission_count{};
+    uint32_t shadow_template_bytes{};       ///< this frame's sparse immutable upload
+    bool shadow_template_cycle{true};       ///< replacement must preserve in-flight frames
+    bool shadow_templates_active{};         ///< this frame may read resident or admitted words
+    std::vector<uint32_t> shadow_dynamic{}; ///< checked dynamic and fallback runs
+    std::vector<uint32_t> shadow_offsets{}; ///< first dynamic word for each typed run
+    std::vector<uint32_t> shadow_lookup{};  ///< four lookup words for each procedural cast
+    std::vector<uint32_t> shadow_local{};   ///< uncached local corners read by the vertex stage
+    std::vector<uint32_t> shadow_lookup_offsets{}; ///< first lookup word for each original run
+    std::vector<uint8_t> shadow_procedural_runs{}; ///< final choice for each original run
+    uint32_t shadow_lookup_word{};                 ///< first lookup word in Frame::words
+    uint32_t shadow_local_word{};                  ///< first uncached local corner in Frame::words
+    oa::app::ShadowIndexCounts shadow_counts{};
     /// The units' shadows, released before the rest.
     ShadowResources shadows;
 
@@ -546,12 +580,15 @@ struct ModelResources {
     ~ModelResources() {
         if (!device)
             return;
-        for (SDL_GPUGraphicsPipeline* made : {pipeline, surface_pipeline})
+        for (SDL_GPUGraphicsPipeline* made :
+             {pipeline, surface_pipeline, marker_pipeline, marker_surface_pipeline})
             if (made)
                 SDL_ReleaseGPUGraphicsPipeline(device, made);
         if (vertex_shader)
             SDL_ReleaseGPUShader(device, vertex_shader);
-        for (SDL_GPUBuffer* made : {corners, frame, indices})
+        if (marker_vertex)
+            SDL_ReleaseGPUShader(device, marker_vertex);
+        for (SDL_GPUBuffer* made : {corners, frame, indices, shadow_templates})
             if (made)
                 SDL_ReleaseGPUBuffer(device, made);
         if (upload)
@@ -559,9 +596,272 @@ struct ModelResources {
     }
 };
 
+/// The exclusive prefix, source offset, source kind and reserved word of a cast lookup.
+constexpr uint32_t shadow_lookup_words = 4;
+/// One run's descriptor offset, cast count, first cast and reserved uniform word.
+constexpr uint32_t shadow_lookup_uniform_words = 4;
+
+/// Plans bounded independent admission before any device or upload reads a template.
+bool plan_shadow_templates(ModelResources& resources, const ModelDraws& draws, bool allowed) {
+    resources.shadow_counts = {};
+    resources.shadow_admission_count = resources.shadow_template_bytes = 0;
+    resources.shadow_used.fill(false);
+    if (draws.shadow_index_encoding == ShadowIndexEncoding::expanded) {
+        for (const auto& run : draws.cast_runs)
+            resources.shadow_counts.logical_indices += run.index_count;
+        resources.shadow_counts.dynamic_indices = resources.shadow_counts.logical_indices;
+        resources.shadow_counts.dynamic_uploaded_indices = draws.cast_indices.size();
+        return true;
+    }
+    if (resources.shadow_patterns_revision != draws.shadow_patterns_revision ||
+        resources.shadow_patterns_type_revision != draws.shadow_patterns_type_revision) {
+        resources.shadow_verified.fill(false);
+        resources.shadow_resident.fill(false);
+        resources.shadow_resident_words.fill(0);
+        resources.shadow_patterns_revision = draws.shadow_patterns_revision;
+        resources.shadow_patterns_type_revision = draws.shadow_patterns_type_revision;
+        resources.shadow_template_cycle = true;
+    }
+    resources.shadow_counts.logical_indices = draws.logical_shadow_index_count;
+    if (draws.shadow_index_encoding == ShadowIndexEncoding::procedural) {
+        for (const auto& source : draws.shadow_index_casts) {
+            if (source.pattern == 0)
+                continue;
+            if (source.pattern > draws.shadow_patterns.size())
+                return false;
+            const auto pattern = source.pattern - 1;
+            if (!allowed || resources.shadow_resident[pattern] || resources.shadow_used[pattern])
+                continue;
+            resources.shadow_used[pattern] = true;
+            const auto& descriptor = draws.shadow_patterns[pattern];
+            const auto bytes = descriptor.indices_per_cast * model_run_instances * sizeof(uint32_t);
+            if (resources.shadow_admission_count == shadow_template_admissions_per_frame ||
+                bytes > shadow_template_admission_bytes - resources.shadow_template_bytes)
+                continue;
+            if (!resources.shadow_verified[pattern] &&
+                !shadow_index_detail::valid_pattern_repetitions(draws, descriptor))
+                return false;
+            resources.shadow_verified[pattern] = true;
+            resources.shadow_admissions[resources.shadow_admission_count++] = pattern;
+            resources.shadow_template_bytes += static_cast<uint32_t>(bytes);
+        }
+        resources.shadow_used.fill(false);
+        return true;
+    }
+    for (const auto& run : draws.shadow_index_runs) {
+        if (run.pattern == 0)
+            continue;
+        const auto pattern = run.pattern - 1;
+        ++resources.shadow_counts.requested_runs;
+        if (allowed && resources.shadow_resident[pattern]) {
+            ++resources.shadow_counts.cache_hits;
+            continue;
+        }
+        ++resources.shadow_counts.cache_misses;
+        if (!allowed || resources.shadow_used[pattern])
+            continue;
+        resources.shadow_used[pattern] = true;
+        const auto& descriptor = draws.shadow_patterns[pattern];
+        const auto bytes = descriptor.indices_per_cast * model_run_instances * sizeof(uint32_t);
+        if (resources.shadow_admission_count == shadow_template_admissions_per_frame ||
+            bytes > shadow_template_admission_bytes - resources.shadow_template_bytes)
+            continue;
+        if (!resources.shadow_verified[pattern] &&
+            !shadow_index_detail::valid_pattern_repetitions(draws, descriptor))
+            return false;
+        resources.shadow_verified[pattern] = true;
+        resources.shadow_admissions[resources.shadow_admission_count++] = pattern;
+        resources.shadow_template_bytes += static_cast<uint32_t>(bytes);
+    }
+    resources.shadow_used.fill(false);
+    return true;
+}
+
+/// Prepares one unchanged draw per mixed run, or its complete indexed fallback.
+bool prepare_procedural_shadow_indices(
+    ModelResources& resources, const ModelDraws& draws, bool procedural_allowed
+) {
+    resources.shadow_dynamic.clear();
+    resources.shadow_offsets.clear();
+    resources.shadow_lookup.clear();
+    resources.shadow_local.clear();
+    resources.shadow_lookup_offsets.clear();
+    resources.shadow_procedural_runs.clear();
+    const auto available = [&](const ShadowIndexCast& source) {
+        return source.pattern != 0 && resources.shadow_templates_active &&
+               (resources.shadow_resident[source.pattern - 1] ||
+                resources.shadow_used[source.pattern - 1]);
+    };
+    const auto corners = [&](const ShadowIndexCast& source) {
+        if (source.pattern == 0)
+            return draws.shadow_dynamic_indices.subspan(source.first_index, source.index_count);
+        const auto& pattern = draws.shadow_patterns[source.pattern - 1];
+        return draws.shadow_pattern_indices.subspan(pattern.first_index, source.index_count);
+    };
+    try {
+        resources.shadow_procedural_runs.resize(draws.shadow_index_runs.size());
+        resources.shadow_offsets.reserve(draws.shadow_index_runs.size());
+        resources.shadow_lookup_offsets.reserve(draws.shadow_index_runs.size());
+        std::size_t packed_count{}, lookup_count{}, local_count{};
+        uint32_t procedural_count{};
+        for (std::size_t at = 0; at < draws.shadow_index_runs.size(); ++at) {
+            const auto& run = draws.shadow_index_runs[at];
+            uint32_t cached_casts{};
+            for (uint32_t cast = run.first_cast; cast < run.first_cast + run.cast_count; ++cast)
+                cached_casts += available(draws.shadow_index_casts[cast]);
+            const bool procedural =
+                procedural_allowed && cached_casts >= shadow_template_minimum_casts;
+            resources.shadow_procedural_runs[at] = procedural;
+            if (!procedural) {
+                packed_count += run.index_count;
+                continue;
+            }
+            ++procedural_count;
+            lookup_count += std::size_t{run.cast_count} * shadow_lookup_words;
+            for (uint32_t cast = run.first_cast; cast < run.first_cast + run.cast_count; ++cast) {
+                const auto& source = draws.shadow_index_casts[cast];
+                if (!available(source))
+                    local_count += source.index_count;
+            }
+        }
+        resources.shadow_dynamic.reserve(packed_count);
+        resources.shadow_lookup.reserve(lookup_count);
+        resources.shadow_local.reserve(local_count);
+        for (std::size_t at = 0; at < draws.shadow_index_runs.size(); ++at) {
+            const auto& run = draws.shadow_index_runs[at];
+            resources.shadow_offsets.push_back(
+                static_cast<uint32_t>(resources.shadow_dynamic.size())
+            );
+            resources.shadow_lookup_offsets.push_back(
+                static_cast<uint32_t>(resources.shadow_lookup.size())
+            );
+            uint32_t end{};
+            for (uint32_t relative = 0; relative < run.cast_count; ++relative) {
+                const auto& source = draws.shadow_index_casts[run.first_cast + relative];
+                if (resources.shadow_procedural_runs[at] == 0) {
+                    for (const auto corner : corners(source))
+                        resources.shadow_dynamic.push_back(relative << model_corner_bits | corner);
+                    continue;
+                }
+                end += source.index_count;
+                const bool cached = available(source);
+                const auto offset = cached ? draws.shadow_patterns[source.pattern - 1].first_index
+                                           : static_cast<uint32_t>(resources.shadow_local.size());
+                resources.shadow_lookup.insert(
+                    resources.shadow_lookup.end(), {end, offset, static_cast<uint32_t>(cached), 0}
+                );
+                if (!cached) {
+                    const auto words = corners(source);
+                    resources.shadow_local.insert(
+                        resources.shadow_local.end(), words.begin(), words.end()
+                    );
+                }
+            }
+        }
+        resources.shadow_counts = shadow_index_detail::procedural_draw_counts(
+            draws,
+            resources.shadow_resident,
+            resources.shadow_used,
+            resources.shadow_procedural_runs
+        );
+        resources.shadow_counts.dynamic_uploaded_indices =
+            resources.shadow_dynamic.size() + resources.shadow_local.size();
+        // Each descriptor and run uniform is exactly four uint32 words;
+        // neither API payload has padding beyond those explicit reserved words.
+        resources.shadow_counts.mapping_uploaded_words =
+            resources.shadow_lookup.size() +
+            std::size_t{procedural_count} * shadow_lookup_uniform_words;
+        resources.shadow_counts.template_uploaded_indices =
+            resources.shadow_template_bytes / sizeof(uint32_t);
+        resources.shadow_counts.admitted_patterns = resources.shadow_admission_count;
+        return true;
+    } catch (const std::bad_alloc&) {
+        // A lookup allocation is optional. Rebuild whole indexed runs before
+        // any command buffer can read a partially prepared mapping.
+        return procedural_allowed && prepare_procedural_shadow_indices(resources, draws, false);
+    }
+}
+
+/// Prepares exact same-frame fallbacks when a retained template is not available.
+bool prepare_shadow_indices(
+    ModelResources& resources, const ModelDraws& draws, bool allowed, bool procedural_allowed
+) {
+    resources.shadow_lookup.clear();
+    resources.shadow_local.clear();
+    resources.shadow_lookup_offsets.clear();
+    resources.shadow_procedural_runs.clear();
+    if (draws.shadow_index_encoding == ShadowIndexEncoding::expanded)
+        return true;
+    if (allowed && resources.shadow_admission_count != 0 && !resources.shadow_templates) {
+        SDL_GPUBufferCreateInfo info{};
+        info.usage = SDL_GPU_BUFFERUSAGE_INDEX | SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ;
+        info.size = static_cast<uint32_t>(shadow_template_byte_limit);
+        resources.shadow_templates = SDL_CreateGPUBuffer(resources.device, &info);
+    }
+    const bool admitting = allowed && resources.shadow_templates != nullptr;
+    resources.shadow_templates_active = admitting;
+    if (admitting)
+        for (uint32_t index = 0; index < resources.shadow_admission_count; ++index)
+            resources.shadow_used[resources.shadow_admissions[index]] = true;
+    if (!admitting)
+        resources.shadow_admission_count = resources.shadow_template_bytes = 0;
+    if (draws.shadow_index_encoding == ShadowIndexEncoding::procedural)
+        return prepare_procedural_shadow_indices(resources, draws, procedural_allowed && admitting);
+    resources.shadow_dynamic.clear();
+    resources.shadow_offsets.clear();
+    try {
+        resources.shadow_offsets.reserve(draws.shadow_index_runs.size());
+        std::size_t dynamic_count{};
+        for (const auto& run : draws.shadow_index_runs) {
+            const bool cached = run.pattern != 0 && allowed &&
+                                (resources.shadow_resident[run.pattern - 1] ||
+                                 resources.shadow_used[run.pattern - 1]);
+            if (!cached)
+                dynamic_count += run.index_count;
+        }
+        resources.shadow_dynamic.reserve(dynamic_count);
+        for (const auto& run : draws.shadow_index_runs) {
+            resources.shadow_offsets.push_back(
+                static_cast<uint32_t>(resources.shadow_dynamic.size())
+            );
+            const bool cached = run.pattern != 0 && allowed &&
+                                (resources.shadow_resident[run.pattern - 1] ||
+                                 resources.shadow_used[run.pattern - 1]);
+            if (cached) {
+                continue;
+            }
+            if (run.pattern == 0) {
+                const auto words =
+                    draws.shadow_dynamic_indices.subspan(run.first_index, run.index_count);
+                resources.shadow_dynamic.insert(
+                    resources.shadow_dynamic.end(), words.begin(), words.end()
+                );
+            } else {
+                const auto& pattern = draws.shadow_patterns[run.pattern - 1];
+                const auto base = draws.shadow_pattern_indices.subspan(
+                    pattern.first_index, pattern.indices_per_cast
+                );
+                for (uint32_t cast = 0; cast < run.cast_count; ++cast)
+                    for (const auto corner : base)
+                        resources.shadow_dynamic.push_back(cast << model_corner_bits | corner);
+            }
+        }
+    } catch (const std::bad_alloc&) {
+        return false;
+    }
+    resources.shadow_counts = shadow_index_detail::draw_counts(
+        draws, resources.shadow_resident, resources.shadow_used, resources.shadow_templates_active
+    );
+    resources.shadow_counts.dynamic_uploaded_indices = resources.shadow_dynamic.size();
+    resources.shadow_counts.template_uploaded_indices =
+        resources.shadow_template_bytes / sizeof(uint32_t);
+    resources.shadow_counts.admitted_patterns = resources.shadow_admission_count;
+    return true;
+}
+
 /// The words before the frame's draws in ModelResources::frame: the scene
-/// camera's first four rows, where each part of the draws begins, three
-/// unused words and the shadows' map's place.
+/// camera's first four rows, where each part of the draws begins, the root
+/// prefix descriptors and points, one unused word and the shadows' map's place.
 constexpr uint32_t model_frame_header_words = 28;
 /// The words of a shadow cast in ModelResources::frame: its instance and
 /// kind, its base, half its ground, its least height, its light, its depth
@@ -572,8 +872,12 @@ constexpr SDL_GPUTextureFormat shadow_map_format = SDL_GPU_TEXTUREFORMAT_R8_UNOR
 /// The shadows' map is made this many texels larger at a time.
 constexpr uint32_t shadow_map_step = 512;
 /// The words of an instance in ModelResources::frame: its type's corners,
-/// its vertices, pieces and textures, its brightness, and room.
-constexpr uint32_t model_instance_words = 8;
+/// its vertices, pieces and textures, its brightness, world origin and prefix.
+constexpr uint32_t model_instance_words = 9;
+/// A prefix descriptor's source range, Q30 sine/cosine and fixed root placement.
+constexpr uint32_t root_prefix_pose_words = 7;
+static_assert(root_prefix_coefficient_one == root_prefix_rotation_scale);
+static_assert(sizeof(formats::objects3d::FixedVector3) == 3 * sizeof(uint32_t));
 /// A triangle corner's vertex, and a texture, in ModelDraws::corners; an
 /// index's corner in ModelDraws::indices.
 constexpr uint32_t model_vertex_mask = (1U << model_piece_shift) - 1;
@@ -583,6 +887,86 @@ static_assert(model_corner_bits == model_piece_shift);
 /// textures it draws with.
 constexpr uint32_t model_field_limit = 1U << 16;
 constexpr uint32_t model_texture_limit = 1U << model_texture_bits;
+/// The bits a position range's count occupies in its bounds-cache key.
+constexpr uint32_t position_count_bits = 32;
+
+/// Checks shared prefix points once and bounds every placed Q30 descriptor.
+/// @param models the frame's model packets
+/// @param[out] bounds each descriptor's float x/height/z minima then maxima
+/// @return false for invalid ranges, coefficients or the ordinary-unit domain
+bool root_prefix_bounds(const ModelDraws& models, std::vector<std::array<float, 6>>& bounds) {
+    if (models.root_prefix_poses.size() > largest_model_instance_count ||
+        models.root_prefix_points.size() > largest_vertex_count)
+        return false;
+    for (const auto point : models.root_prefix_points)
+        if (!root_prefix_detail::bounded_point(point))
+            return false;
+    std::unordered_map<uint64_t, RootPrefixBounds> source_bounds;
+    bounds.reserve(models.root_prefix_poses.size());
+    for (const auto& pose : models.root_prefix_poses) {
+        const RootPrefixRotation rotation{pose.sine, pose.cosine};
+        if (pose.point_count == 0 || pose.point_count > model_field_limit ||
+            pose.first_point > models.root_prefix_points.size() ||
+            pose.point_count > models.root_prefix_points.size() - pose.first_point ||
+            !root_prefix_detail::valid_rotation(rotation))
+            return false;
+        const uint64_t key = uint64_t{pose.first_point} << position_count_bits | pose.point_count;
+        const auto [found, inserted] = source_bounds.try_emplace(key);
+        auto& source = found->second;
+        if (inserted) {
+            source = {
+                models.root_prefix_points[pose.first_point],
+                models.root_prefix_points[pose.first_point]
+            };
+            for (const auto point :
+                 models.root_prefix_points.subspan(pose.first_point, pose.point_count)) {
+                source.low = {
+                    std::min(source.low.x, point.x),
+                    std::min(source.low.y, point.y),
+                    std::min(source.low.z, point.z)
+                };
+                source.high = {
+                    std::max(source.high.x, point.x),
+                    std::max(source.high.y, point.y),
+                    std::max(source.high.z, point.z)
+                };
+            }
+        }
+        std::array<int64_t, 3> low{
+            std::numeric_limits<int64_t>::max(),
+            int64_t{source.low.y} + pose.placement[1],
+            std::numeric_limits<int64_t>::max()
+        };
+        std::array<int64_t, 3> high{
+            std::numeric_limits<int64_t>::min(),
+            int64_t{source.high.y} + pose.placement[1],
+            std::numeric_limits<int64_t>::min()
+        };
+        for (const auto x : {source.low.x, source.high.x})
+            for (const auto z : {source.low.z, source.high.z}) {
+                const auto point = rotate_root_prefix_point({x, 0, z}, rotation);
+                const int64_t placed_x = int64_t{point.x} + pose.placement[0];
+                const int64_t placed_z = int64_t{point.z} + pose.placement[2];
+                low[0] = std::min(low[0], placed_x);
+                high[0] = std::max(high[0], placed_x);
+                low[2] = std::min(low[2], placed_z);
+                high[2] = std::max(high[2], placed_z);
+            }
+        for (std::size_t axis = 0; axis < low.size(); ++axis)
+            if (low[axis] < -root_prefix_local_limit || high[axis] > root_prefix_local_limit)
+                return false;
+        constexpr float fixed_scale = root_prefix_fixed_scale;
+        bounds.push_back(
+            {static_cast<float>(low[0]) / fixed_scale,
+             static_cast<float>(low[1]) / fixed_scale,
+             -(static_cast<float>(high[2]) / fixed_scale),
+             static_cast<float>(high[0]) / fixed_scale,
+             static_cast<float>(high[1]) / fixed_scale,
+             -(static_cast<float>(low[2]) / fixed_scale)}
+        );
+    }
+    return true;
+}
 
 /// Whether a frame's model draws hold together: every instance's ranges in
 /// their lists and within the fields' limits, every corner of its type
@@ -593,20 +977,51 @@ constexpr uint32_t model_texture_limit = 1U << model_texture_bits;
 /// @param models the model draws
 /// @param ground_count the frame's first vertices, the kept ground
 /// @param vertex_count the frame's vertices
+/// @param[out] prefix_counts root-prefix instances and referenced surface corners
 /// @return true where render() may draw them
 bool valid_model_draws(
-    const ModelDraws& models, std::size_t ground_count, std::size_t vertex_count
+    const ModelDraws& models,
+    std::size_t ground_count,
+    std::size_t vertex_count,
+    RootPrefixDrawCounts& prefix_counts
 ) {
+    prefix_counts = {};
     if (models.corners.size() % 2 != 0 || models.positions.size() % 3 != 0 ||
         models.textures.size() % 4 != 0 || models.instances.size() > largest_model_instance_count ||
-        models.indices.size() > max_vertices || (models.corners.empty() && !models.runs.empty()))
+        models.indices.size() > max_vertices || (models.corners.empty() && !models.runs.empty()) ||
+        (models.shadow_index_encoding != ShadowIndexEncoding::expanded &&
+         models.shadow_index_encoding != ShadowIndexEncoding::compact &&
+         models.shadow_index_encoding != ShadowIndexEncoding::procedural) ||
+        (models.shadow_index_encoding != ShadowIndexEncoding::procedural &&
+         !models.shadow_index_casts.empty()))
         return false;
     const std::size_t corner_count = models.corners.size() / 2;
     const std::size_t position_count = models.positions.size() / 3;
     const std::size_t texture_count = models.textures.size() / 4;
+    std::vector<std::array<float, 6>> prefix_bounds;
+    if (!root_prefix_bounds(models, prefix_bounds))
+        return false;
     const auto within = [](std::size_t first, std::size_t count, std::size_t size) {
         return first <= size && count <= size - first;
     };
+    const auto inside = [](float value, float low, float high) -> uint32_t {
+        return static_cast<uint32_t>(value >= low) & static_cast<uint32_t>(value <= high);
+    };
+    std::array<float, 3> all_low{coordinate_limit, coordinate_limit, coordinate_limit};
+    std::array<float, 3> all_high{-coordinate_limit, -coordinate_limit, -coordinate_limit};
+    uint32_t valid = 1;
+    for (std::size_t at = 0; at < models.positions.size(); at += 3)
+        for (std::size_t axis = 0; axis < all_low.size(); ++axis) {
+            const float value = models.positions[at + axis];
+            valid &= inside(value, -coordinate_limit, coordinate_limit);
+            all_low[axis] = std::min(all_low[axis], value);
+            all_high[axis] = std::max(all_high[axis], value);
+        }
+    if (valid == 0)
+        return false;
+    // The whole pose list's box usually proves every translated range.
+    // Near the coordinate limits, cache each exact range's box only once.
+    std::unordered_map<uint64_t, std::array<float, 6>> position_bounds;
 
     // Each type's corners are read once, for the most each names.
     struct TypeReach {
@@ -620,7 +1035,9 @@ bool valid_model_draws(
     std::vector<TypeReach> types;
     for (const auto& instance : models.instances) {
         if (!within(instance.corners, instance.corner_count, corner_count) ||
-            !within(instance.positions, instance.position_count, position_count) ||
+            instance.root_prefix > models.root_prefix_poses.size() ||
+            (instance.root_prefix == 0 &&
+             !within(instance.positions, instance.position_count, position_count)) ||
             !within(instance.pieces, instance.piece_count, models.piece_frames.size()) ||
             !within(instance.textures, instance.texture_count, texture_count) ||
             instance.corner_count > model_field_limit ||
@@ -629,6 +1046,66 @@ bool valid_model_draws(
             instance.texture_count > model_texture_limit ||
             !(instance.brightness >= 0 && instance.brightness <= 1))
             return false;
+        const auto* prefix =
+            instance.root_prefix == 0 ? nullptr : &prefix_bounds[instance.root_prefix - 1];
+        if (prefix != nullptr &&
+            (instance.positions != 0 ||
+             instance.position_count !=
+                 models.root_prefix_poses[instance.root_prefix - 1].point_count))
+            return false;
+        uint32_t origin_valid = 1;
+        uint32_t all_within = 1;
+        for (std::size_t axis = 0; axis < instance.origin.size(); ++axis) {
+            const float origin = instance.origin[axis];
+            origin_valid &= inside(origin, -coordinate_limit, coordinate_limit);
+            all_within &= inside(
+                              origin + (prefix ? (*prefix)[axis] : all_low[axis]),
+                              -coordinate_limit,
+                              coordinate_limit
+                          ) &
+                          inside(
+                              origin + (prefix ? (*prefix)[axis + 3] : all_high[axis]),
+                              -coordinate_limit,
+                              coordinate_limit
+                          );
+        }
+        if (origin_valid == 0)
+            return false;
+        if (all_within == 0 && instance.position_count != 0) {
+            if (prefix != nullptr)
+                return false;
+            const uint64_t key =
+                uint64_t{instance.positions} << position_count_bits | instance.position_count;
+            const auto [found, inserted] = position_bounds.try_emplace(key);
+            auto& bounds = found->second;
+            if (inserted) {
+                bounds = {
+                    coordinate_limit,
+                    coordinate_limit,
+                    coordinate_limit,
+                    -coordinate_limit,
+                    -coordinate_limit,
+                    -coordinate_limit
+                };
+                const std::size_t first = std::size_t{instance.positions} * 3;
+                const std::size_t end = first + std::size_t{instance.position_count} * 3;
+                for (std::size_t at = first; at < end; at += 3)
+                    for (std::size_t axis = 0; axis < instance.origin.size(); ++axis) {
+                        bounds[axis] = std::min(bounds[axis], models.positions[at + axis]);
+                        bounds[axis + 3] = std::max(bounds[axis + 3], models.positions[at + axis]);
+                    }
+            }
+            for (std::size_t axis = 0; axis < instance.origin.size(); ++axis)
+                valid &=
+                    inside(
+                        instance.origin[axis] + bounds[axis], -coordinate_limit, coordinate_limit
+                    ) &
+                    inside(
+                        instance.origin[axis] + bounds[axis + 3],
+                        -coordinate_limit,
+                        coordinate_limit
+                    );
+        }
         auto type = std::find_if(types.begin(), types.end(), [&](const TypeReach& reach) {
             return reach.corners == instance.corners && reach.corner_count == instance.corner_count;
         });
@@ -650,19 +1127,15 @@ bool valid_model_draws(
         if (type->vertices > instance.position_count || type->pieces > instance.piece_count ||
             type->textures > instance.texture_count)
             return false;
+        prefix_counts.instances += prefix != nullptr;
     }
     // Branch-free tests, as the frame's vertices are checked.
-    const auto inside = [](float value, float low, float high) -> uint32_t {
-        return static_cast<uint32_t>(value >= low) & static_cast<uint32_t>(value <= high);
-    };
-    uint32_t valid = 1;
-    for (const float value : models.positions)
-        valid &= inside(value, -coordinate_limit, coordinate_limit);
     for (const float value : models.textures)
         valid &= inside(value, 0, 1);
     for (const uint32_t frame : models.piece_frames)
         valid &= static_cast<uint32_t>(frame <= 1);
     std::size_t vertex = ground_count;
+    const bool prefixes = !models.root_prefix_poses.empty();
     for (const auto& run : models.runs) {
         if (run.vertex < vertex || run.vertex > vertex_count ||
             !within(run.first_index, run.index_count, models.indices.size()) ||
@@ -675,10 +1148,10 @@ bool valid_model_draws(
             const std::size_t instance = index >> model_corner_bits;
             if (instance >= std::min<std::size_t>(instances, model_run_instances))
                 return false;
-            valid &= static_cast<uint32_t>(
-                (index & model_vertex_mask) <
-                models.instances[run.first_instance + instance].corner_count
-            );
+            const auto& drawn = models.instances[run.first_instance + instance];
+            valid &= static_cast<uint32_t>((index & model_vertex_mask) < drawn.corner_count);
+            if (prefixes)
+                prefix_counts.surface_indices += drawn.root_prefix != 0;
         }
     }
     // The shadows: each cast an instance's, of a known kind, its values in
@@ -696,22 +1169,30 @@ bool valid_model_draws(
             return false;
         valid &= inside(cast.light, 0, 1) & inside(cast.depth, 0, 1);
     }
-    for (const auto& run : models.cast_runs) {
-        if (!within(run.first_index, run.index_count, models.cast_indices.size()) ||
-            run.index_count % vertices_per_triangle != 0 ||
-            (run.index_count != 0 && run.first_instance >= models.casts.size()))
+    if (models.shadow_index_encoding == ShadowIndexEncoding::procedural) {
+        if (!shadow_index_detail::valid_procedural_draws(models))
             return false;
-        const std::size_t casts = models.casts.size() - run.first_instance;
-        for (const uint32_t index : models.cast_indices.subspan(run.first_index, run.index_count)) {
-            const std::size_t cast = index >> model_corner_bits;
-            if (cast >= std::min<std::size_t>(casts, model_run_instances))
+    } else if (models.shadow_index_encoding == ShadowIndexEncoding::compact) {
+        if (!shadow_index_detail::valid_compact_draws(models))
+            return false;
+    } else
+        for (const auto& run : models.cast_runs) {
+            if (!within(run.first_index, run.index_count, models.cast_indices.size()) ||
+                run.index_count % vertices_per_triangle != 0 ||
+                (run.index_count != 0 && run.first_instance >= models.casts.size()))
                 return false;
-            valid &= static_cast<uint32_t>(
-                (index & model_vertex_mask) <
-                models.instances[models.casts[run.first_instance + cast].instance].corner_count
-            );
+            const std::size_t casts = models.casts.size() - run.first_instance;
+            for (const uint32_t index :
+                 models.cast_indices.subspan(run.first_index, run.index_count)) {
+                const std::size_t cast = index >> model_corner_bits;
+                if (cast >= std::min<std::size_t>(casts, model_run_instances))
+                    return false;
+                valid &= static_cast<uint32_t>(
+                    (index & model_vertex_mask) <
+                    models.instances[models.casts[run.first_instance + cast].instance].corner_count
+                );
+            }
         }
-    }
     const auto& map = models.shadow_map;
     if (!models.casts.empty() &&
         (!std::isfinite(map.left) || !std::isfinite(map.top) ||
@@ -754,6 +1235,8 @@ bool make_model_pipelines(
     auto info = scene;
     info.vertex_shader = models.vertex_shader;
     info.vertex_input_state = SDL_GPUVertexInputState{};
+    info.rasterizer_state.front_face = SDL_GPU_FRONTFACE_CLOCKWISE;
+    info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
     models.pipeline = SDL_CreateGPUGraphicsPipeline(device, &info);
     if (!models.pipeline)
         return false;
@@ -799,6 +1282,50 @@ bool make_model_pipelines(
         info.multisample_state = SDL_GPUMultisampleState{};
         models.surface_pipeline = SDL_CreateGPUGraphicsPipeline(device, &info);
         if (!models.surface_pipeline)
+            return false;
+    }
+    return true;
+}
+
+/// Makes optional marker pipelines using the scene's unchanged fragment stages.
+bool make_marker_pipelines(
+    ModelResources& models,
+    SDL_GPUDevice* device,
+    const SDL_GPUGraphicsPipelineCreateInfo& scene,
+    SDL_GPUShader* surface_shader
+) {
+    for (SDL_GPUGraphicsPipeline** made :
+         {&models.marker_pipeline, &models.marker_surface_pipeline}) {
+        if (*made)
+            SDL_ReleaseGPUGraphicsPipeline(device, *made);
+        *made = nullptr;
+    }
+    if (!models.marker_vertex) {
+        SDL_GPUShaderCreateInfo stage{};
+        stage_code(device, stage, live_marker_vertex_spirv, live_marker_vertex_msl);
+        stage.stage = SDL_GPU_SHADERSTAGE_VERTEX;
+        stage.num_storage_buffers = 1;
+        stage.num_uniform_buffers = 2;
+        models.marker_vertex = SDL_CreateGPUShader(device, &stage);
+        if (!models.marker_vertex)
+            return false;
+    }
+    auto info = scene;
+    info.vertex_shader = models.marker_vertex;
+    info.vertex_input_state = SDL_GPUVertexInputState{};
+    models.marker_pipeline = SDL_CreateGPUGraphicsPipeline(device, &info);
+    if (!models.marker_pipeline)
+        return false;
+    if (surface_shader) {
+        SDL_GPUColorTargetDescription target{};
+        target.format = light_surface_format;
+        info.fragment_shader = surface_shader;
+        info.target_info.color_target_descriptions = &target;
+        info.target_info.num_color_targets = 1;
+        info.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_LESS;
+        info.multisample_state = SDL_GPUMultisampleState{};
+        models.marker_surface_pipeline = SDL_CreateGPUGraphicsPipeline(device, &info);
+        if (!models.marker_surface_pipeline)
             return false;
     }
     return true;
@@ -896,6 +1423,49 @@ bool prepare_shadows(ShadowResources& shadows, const ShadowMap& map) {
     return true;
 }
 
+/// Makes the optional cast lookup stage without disabling ordinary indexed shadows.
+bool prepare_procedural_shadows(ShadowResources& shadows) {
+    if (shadows.procedural_attempted)
+        return shadows.procedural_pipeline != nullptr;
+    shadows.procedural_attempted = true;
+    SDL_GPUDevice* const device = shadows.device;
+    SDL_GPUShaderCreateInfo stage{};
+    stage_code(
+        device, stage, live_shadow_procedural_vertex_spirv, live_shadow_procedural_vertex_msl
+    );
+    stage.stage = SDL_GPU_SHADERSTAGE_VERTEX;
+    stage.num_storage_buffers = 3;
+    stage.num_uniform_buffers = 1;
+    shadows.procedural_vertex = SDL_CreateGPUShader(device, &stage);
+    if (!shadows.procedural_vertex)
+        return false;
+    SDL_GPUColorTargetDescription target{};
+    target.format = shadow_map_format;
+    auto& blend = target.blend_state;
+    blend.enable_blend = true;
+    blend.src_color_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
+    blend.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_SRC_COLOR;
+    blend.color_blend_op = SDL_GPU_BLENDOP_ADD;
+    blend.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
+    blend.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_SRC_ALPHA;
+    blend.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
+    SDL_GPUGraphicsPipelineCreateInfo info{};
+    info.vertex_shader = shadows.procedural_vertex;
+    info.fragment_shader = shadows.cast_fragment;
+    info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+    info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_BACK;
+    info.rasterizer_state.front_face = SDL_GPU_FRONTFACE_CLOCKWISE;
+    info.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_LESS;
+    info.depth_stencil_state.enable_depth_test = true;
+    info.depth_stencil_state.enable_depth_write = true;
+    info.target_info.color_target_descriptions = &target;
+    info.target_info.num_color_targets = 1;
+    info.target_info.depth_stencil_format = SDL_GPU_TEXTUREFORMAT_D16_UNORM;
+    info.target_info.has_depth_stencil_target = true;
+    shadows.procedural_pipeline = SDL_CreateGPUGraphicsPipeline(device, &info);
+    return shadows.procedural_pipeline != nullptr;
+}
+
 /// The shadows' map's place, as the casts' vertex stage reads it: its left
 /// and top in map pixels, and how much of the frame's texels a map pixel
 /// is, across and down. The frame's texels, not the whole texture, which
@@ -942,20 +1512,76 @@ bool cast_shadows(
     SDL_SetGPUViewport(pass, &viewport);
     const std::array<SDL_GPUBuffer*, 2> storage{models.corners, models.frame};
     SDL_BindGPUVertexStorageBuffers(pass, 0, storage.data(), uint32_t(storage.size()));
-    const SDL_GPUBufferBinding indices{models.indices, 0};
-    SDL_BindGPUIndexBuffer(pass, &indices, SDL_GPU_INDEXELEMENTSIZE_32BIT);
     // The casts' indices follow the models'.
     const auto first = uint32_t(draws.indices.size());
-    for (const auto& run : draws.cast_runs)
-        if (run.index_count != 0)
+    if (draws.shadow_index_encoding == ShadowIndexEncoding::procedural) {
+        for (std::size_t index = 0; index < draws.shadow_index_runs.size(); ++index) {
+            const auto& run = draws.shadow_index_runs[index];
+            if (run.index_count == 0)
+                continue;
+            if (models.shadow_procedural_runs[index] != 0) {
+                SDL_BindGPUGraphicsPipeline(pass, shadows.procedural_pipeline);
+                const std::array<SDL_GPUBuffer*, 3> procedural_storage{
+                    models.corners, models.frame, models.shadow_templates
+                };
+                SDL_BindGPUVertexStorageBuffers(
+                    pass, 0, procedural_storage.data(), uint32_t(procedural_storage.size())
+                );
+                const std::array<uint32_t, shadow_lookup_uniform_words> uniform{
+                    models.shadow_lookup_word + models.shadow_lookup_offsets[index],
+                    run.cast_count,
+                    run.first_cast,
+                    0
+                };
+                SDL_PushGPUVertexUniformData(command, 0, uniform.data(), sizeof(uniform));
+                SDL_DrawGPUPrimitives(pass, run.index_count, 1, 0, 0);
+            } else {
+                SDL_BindGPUGraphicsPipeline(pass, shadows.cast_pipeline);
+                SDL_BindGPUVertexStorageBuffers(pass, 0, storage.data(), uint32_t(storage.size()));
+                const SDL_GPUBufferBinding binding{models.indices, 0};
+                SDL_BindGPUIndexBuffer(pass, &binding, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+                SDL_DrawGPUIndexedPrimitives(
+                    pass,
+                    run.index_count,
+                    1,
+                    first + models.shadow_offsets[index],
+                    int32_t(run.first_cast << model_corner_bits),
+                    0
+                );
+            }
+        }
+    } else if (draws.shadow_index_encoding == ShadowIndexEncoding::compact) {
+        for (std::size_t index = 0; index < draws.shadow_index_runs.size(); ++index) {
+            const auto& run = draws.shadow_index_runs[index];
+            if (run.index_count == 0)
+                continue;
+            const bool cached =
+                run.pattern != 0 && models.shadow_templates_active &&
+                (models.shadow_resident[run.pattern - 1] || models.shadow_used[run.pattern - 1]);
+            const SDL_GPUBufferBinding binding{
+                cached ? models.shadow_templates : models.indices, 0
+            };
+            SDL_BindGPUIndexBuffer(pass, &binding, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+            const auto offset = cached ? draws.shadow_patterns[run.pattern - 1].first_index
+                                       : first + models.shadow_offsets[index];
             SDL_DrawGPUIndexedPrimitives(
-                pass,
-                run.index_count,
-                1,
-                first + run.first_index,
-                int32_t(run.first_instance << model_corner_bits),
-                0
+                pass, run.index_count, 1, offset, int32_t(run.first_cast << model_corner_bits), 0
             );
+        }
+    } else {
+        const SDL_GPUBufferBinding indices{models.indices, 0};
+        SDL_BindGPUIndexBuffer(pass, &indices, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+        for (const auto& run : draws.cast_runs)
+            if (run.index_count != 0)
+                SDL_DrawGPUIndexedPrimitives(
+                    pass,
+                    run.index_count,
+                    1,
+                    first + run.first_index,
+                    int32_t(run.first_instance << model_corner_bits),
+                    0
+                );
+    }
     SDL_EndGPURenderPass(pass);
     return true;
 }
@@ -992,9 +1618,30 @@ void lay_shadows(
 ///     vertex stage reads from the frame's draws
 /// @return false where any of it cannot be made
 bool prepare_models(
-    ModelResources& models, const ModelDraws& draws, std::span<const float> camera
+    ModelResources& models,
+    const ModelDraws& draws,
+    std::span<const float> camera,
+    bool shadow_templates_allowed,
+    bool shadow_procedural_allowed
 ) {
     SDL_GPUDevice* const device = models.device;
+    const bool procedural = draws.shadow_index_encoding == ShadowIndexEncoding::procedural;
+    if (procedural && !draws.casts.empty() && !prepare_shadows(models.shadows, draws.shadow_map))
+        return false;
+    const bool procedural_ready = procedural && draws.logical_shadow_index_count != 0 &&
+                                  shadow_procedural_allowed && shadow_templates_allowed &&
+                                  prepare_procedural_shadows(models.shadows);
+    if (!prepare_shadow_indices(
+            models,
+            draws,
+            shadow_templates_allowed && (!procedural || procedural_ready),
+            procedural_ready
+        ))
+        return false;
+    const std::span<const uint32_t> shadow_indices =
+        draws.shadow_index_encoding != ShadowIndexEncoding::expanded
+            ? std::span<const uint32_t>{models.shadow_dynamic}
+            : draws.cast_indices;
     const auto grown = [&](SDL_GPUBuffer*& buffer,
                            uint32_t& capacity,
                            uint32_t bytes,
@@ -1033,10 +1680,13 @@ bool prepare_models(
     const uint32_t instance_words = uint32_t(draws.instances.size()) * model_instance_words;
     models.frame_bytes = words(
         model_frame_header_words + instance_words + draws.positions.size() +
-        draws.piece_frames.size() + draws.textures.size() + draws.casts.size() * shadow_cast_words
+        draws.piece_frames.size() + draws.textures.size() + draws.casts.size() * shadow_cast_words +
+        draws.markers.size() * 16 + draws.root_prefix_poses.size() * root_prefix_pose_words +
+        draws.root_prefix_points.size() * 3 + models.shadow_lookup.size() +
+        models.shadow_local.size()
     );
-    models.index_bytes = uint32_t(draws.indices.size_bytes() + draws.cast_indices.size_bytes());
-    if (!draws.casts.empty() && !prepare_shadows(models.shadows, draws.shadow_map))
+    models.index_bytes = uint32_t(draws.indices.size_bytes() + shadow_indices.size_bytes());
+    if (!procedural && !draws.casts.empty() && !prepare_shadows(models.shadows, draws.shadow_map))
         return false;
     if (!grown(
             models.frame,
@@ -1046,9 +1696,13 @@ bool prepare_models(
         ) ||
         !grown(
             models.indices, models.index_capacity, models.index_bytes, SDL_GPU_BUFFERUSAGE_INDEX
-        ))
+        )) {
+        if (procedural && !models.shadow_lookup.empty())
+            return prepare_models(models, draws, camera, false, false);
         return false;
-    const uint32_t upload_bytes = models.corner_bytes + models.frame_bytes + models.index_bytes;
+    }
+    const uint32_t upload_bytes = models.corner_bytes + models.frame_bytes + models.index_bytes +
+                                  models.shadow_template_bytes;
     if (upload_bytes > models.upload_capacity) {
         if (models.upload)
             SDL_ReleaseGPUTransferBuffer(device, models.upload);
@@ -1057,14 +1711,21 @@ bool prepare_models(
         info.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
         info.size = upload_bytes;
         models.upload = SDL_CreateGPUTransferBuffer(device, &info);
-        if (!models.upload)
+        if (!models.upload) {
+            if (models.shadow_template_bytes != 0 || !models.shadow_lookup.empty())
+                return prepare_models(models, draws, camera, false, false);
             return false;
+        }
         models.upload_capacity = upload_bytes;
     }
     auto* upload = static_cast<uint8_t*>(SDL_MapGPUTransferBuffer(device, models.upload, true));
-    if (!upload)
+    if (!upload) {
+        if (models.shadow_template_bytes != 0 || !models.shadow_lookup.empty())
+            return prepare_models(models, draws, camera, false, false);
         return false;
-    std::memcpy(upload, draws.corners.data() + models.corner_from, models.corner_bytes);
+    }
+    if (models.corner_bytes != 0)
+        std::memcpy(upload, draws.corners.data() + models.corner_from, models.corner_bytes);
     auto* frame = reinterpret_cast<uint32_t*>(upload + models.corner_bytes);
     // The camera's horizontal, vertical, depth and viewport rows.
     constexpr std::size_t camera_rows = 16;
@@ -1073,12 +1734,18 @@ bool prepare_models(
     const uint32_t piece_frames = positions + uint32_t(draws.positions.size());
     const uint32_t textures = piece_frames + uint32_t(draws.piece_frames.size());
     const uint32_t casts = textures + uint32_t(draws.textures.size());
+    const uint32_t root_prefix_poses = casts + uint32_t(draws.casts.size()) * shadow_cast_words +
+                                       uint32_t(draws.markers.size()) * 16;
+    const uint32_t root_prefix_points =
+        root_prefix_poses + uint32_t(draws.root_prefix_poses.size()) * root_prefix_pose_words;
     frame[camera_rows] = 0;
     frame[camera_rows + 1] = positions;
     frame[camera_rows + 2] = piece_frames;
     frame[camera_rows + 3] = textures;
     frame[camera_rows + 4] = casts;
-    frame[camera_rows + 5] = frame[camera_rows + 6] = frame[camera_rows + 7] = 0;
+    frame[camera_rows + 5] = root_prefix_poses;
+    frame[camera_rows + 6] = root_prefix_points;
+    frame[camera_rows + 7] = 0;
     const auto place =
         draws.casts.empty() ? std::array<float, 4>{} : shadow_map_place(draws.shadow_map);
     std::memcpy(frame + camera_rows + 8, place.data(), sizeof(place));
@@ -1089,15 +1756,22 @@ bool prepare_models(
             instance.positions,
             instance.pieces,
             instance.textures,
-            std::bit_cast<uint32_t>(instance.brightness)
+            std::bit_cast<uint32_t>(instance.brightness),
+            std::bit_cast<uint32_t>(instance.origin[0]),
+            std::bit_cast<uint32_t>(instance.origin[1]),
+            std::bit_cast<uint32_t>(instance.origin[2]),
+            instance.root_prefix
         };
         at = std::copy(record.begin(), record.end(), at);
     }
-    std::memcpy(at, draws.positions.data(), draws.positions.size_bytes());
+    if (!draws.positions.empty())
+        std::memcpy(at, draws.positions.data(), draws.positions.size_bytes());
     at += draws.positions.size();
-    std::memcpy(at, draws.piece_frames.data(), draws.piece_frames.size_bytes());
+    if (!draws.piece_frames.empty())
+        std::memcpy(at, draws.piece_frames.data(), draws.piece_frames.size_bytes());
     at += draws.piece_frames.size();
-    std::memcpy(at, draws.textures.data(), draws.textures.size_bytes());
+    if (!draws.textures.empty())
+        std::memcpy(at, draws.textures.data(), draws.textures.size_bytes());
     at += draws.textures.size();
     for (const auto& cast : draws.casts) {
         const std::array<uint32_t, shadow_cast_words> record{
@@ -1113,16 +1787,60 @@ bool prepare_models(
         };
         at = std::copy(record.begin(), record.end(), at);
     }
-    std::memcpy(
-        upload + models.corner_bytes + models.frame_bytes,
-        draws.indices.data(),
-        draws.indices.size_bytes()
-    );
-    std::memcpy(
-        upload + models.corner_bytes + models.frame_bytes + draws.indices.size_bytes(),
-        draws.cast_indices.data(),
-        draws.cast_indices.size_bytes()
-    );
+    models.marker_word = static_cast<uint32_t>(at - frame);
+    if (!draws.markers.empty())
+        std::memcpy(at, draws.markers.data(), draws.markers.size_bytes());
+    at += draws.markers.size() * 16;
+    for (const auto& pose : draws.root_prefix_poses) {
+        const std::array<uint32_t, root_prefix_pose_words> record{
+            pose.first_point,
+            pose.point_count,
+            std::bit_cast<uint32_t>(pose.sine),
+            std::bit_cast<uint32_t>(pose.cosine),
+            std::bit_cast<uint32_t>(pose.placement[0]),
+            std::bit_cast<uint32_t>(pose.placement[1]),
+            std::bit_cast<uint32_t>(pose.placement[2])
+        };
+        at = std::copy(record.begin(), record.end(), at);
+    }
+    if (!draws.root_prefix_points.empty())
+        std::memcpy(at, draws.root_prefix_points.data(), draws.root_prefix_points.size_bytes());
+    at += draws.root_prefix_points.size() * 3;
+    models.shadow_lookup_word = static_cast<uint32_t>(at - frame - model_frame_header_words);
+    models.shadow_local_word =
+        models.shadow_lookup_word + static_cast<uint32_t>(models.shadow_lookup.size());
+    for (std::size_t index = 0; index < models.shadow_lookup.size(); index += shadow_lookup_words) {
+        *at++ = models.shadow_lookup[index];
+        const auto source = models.shadow_lookup[index + 1];
+        const auto kind = models.shadow_lookup[index + 2];
+        *at++ = source + (kind == 0 ? models.shadow_local_word : 0);
+        *at++ = kind;
+        *at++ = 0;
+    }
+    if (!models.shadow_local.empty())
+        std::memcpy(at, models.shadow_local.data(), models.shadow_local.size() * sizeof(uint32_t));
+    if (!draws.indices.empty())
+        std::memcpy(
+            upload + models.corner_bytes + models.frame_bytes,
+            draws.indices.data(),
+            draws.indices.size_bytes()
+        );
+    if (!shadow_indices.empty())
+        std::memcpy(
+            upload + models.corner_bytes + models.frame_bytes + draws.indices.size_bytes(),
+            shadow_indices.data(),
+            shadow_indices.size_bytes()
+        );
+    std::size_t shadow_at = models.corner_bytes + models.frame_bytes + models.index_bytes;
+    for (uint32_t index = 0; index < models.shadow_admission_count; ++index) {
+        const auto& pattern = draws.shadow_patterns[models.shadow_admissions[index]];
+        const auto bytes =
+            std::size_t{pattern.indices_per_cast} * model_run_instances * sizeof(uint32_t);
+        std::memcpy(
+            upload + shadow_at, draws.shadow_pattern_indices.data() + pattern.first_index, bytes
+        );
+        shadow_at += bytes;
+    }
     SDL_UnmapGPUTransferBuffer(device, models.upload);
     return true;
 }
@@ -1150,8 +1868,35 @@ void upload_models(ModelResources& models, const ModelDraws& draws, SDL_GPUCopyP
         const SDL_GPUBufferRegion index_destination{models.indices, 0, models.index_bytes};
         SDL_UploadToGPUBuffer(copy, &index_source, &index_destination, true);
     }
+    uint32_t shadow_at = models.corner_bytes + models.frame_bytes + models.index_bytes;
+    bool shadow_cycle = models.shadow_template_cycle;
+    for (uint32_t index = 0; index < models.shadow_admission_count; ++index) {
+        const auto pattern_index = models.shadow_admissions[index];
+        const auto& pattern = draws.shadow_patterns[pattern_index];
+        const auto bytes =
+            pattern.indices_per_cast * model_run_instances * uint32_t{sizeof(uint32_t)};
+        const SDL_GPUTransferBufferLocation source{models.upload, shadow_at};
+        const SDL_GPUBufferRegion destination{
+            models.shadow_templates, pattern.first_index * uint32_t{sizeof(uint32_t)}, bytes
+        };
+        SDL_UploadToGPUBuffer(copy, &source, &destination, shadow_cycle);
+        shadow_cycle = false;
+        shadow_at += bytes;
+    }
     models.corners_revision = draws.corners_revision;
     models.corner_words = draws.corners.size();
+}
+
+/// Makes only successfully queued template copies resident for following frames.
+void commit_shadow_templates(ModelResources& models, const ModelDraws& draws) noexcept {
+    for (uint32_t index = 0; index < models.shadow_admission_count; ++index) {
+        const auto pattern = models.shadow_admissions[index];
+        models.shadow_resident[pattern] = true;
+        models.shadow_resident_words[pattern] =
+            draws.shadow_patterns[pattern].indices_per_cast * model_run_instances;
+    }
+    if (models.shadow_admission_count != 0)
+        models.shadow_template_cycle = false;
 }
 
 /// Draws the frame's vertices after the kept ground, in their order, with
@@ -1174,6 +1919,8 @@ void draw_frame_and_models(
     const ModelResources* models,
     SDL_GPUGraphicsPipeline* model_pipeline,
     std::span<const ModelRun> runs,
+    SDL_GPUGraphicsPipeline* marker_pipeline,
+    std::span<const MarkerRun> marker_runs,
     const std::function<void()>& shadows = {},
     std::size_t shadow_vertex = 0
 ) {
@@ -1193,9 +1940,19 @@ void draw_frame_and_models(
         draw_vertices(std::max(shadow_vertex, ground_count) - ground_count);
         shadows();
     }
+    std::size_t next_marker = 0;
+    const auto draw_marker = [&](const MarkerRun& run) {
+        draw_vertices(run.vertex - ground_count);
+        SDL_BindGPUGraphicsPipeline(pass, marker_pipeline);
+        SDL_GPUBuffer* storage = models->frame;
+        SDL_BindGPUVertexStorageBuffers(pass, 0, &storage, 1);
+        SDL_DrawGPUPrimitives(pass, run.instance_count * 6, 1, run.first_instance * 6, 0);
+    };
     for (const auto& run : runs) {
         if (!models || run.index_count == 0)
             continue;
+        while (next_marker < marker_runs.size() && marker_runs[next_marker].vertex < run.vertex)
+            draw_marker(marker_runs[next_marker++]);
         draw_vertices(run.vertex - ground_count);
         SDL_BindGPUGraphicsPipeline(pass, model_pipeline);
         const std::array<SDL_GPUBuffer*, 2> storage{models->corners, models->frame};
@@ -1211,6 +1968,8 @@ void draw_frame_and_models(
             0
         );
     }
+    while (next_marker < marker_runs.size())
+        draw_marker(marker_runs[next_marker++]);
     draw_vertices(frame_count);
 }
 
@@ -1222,6 +1981,7 @@ void draw_frame_and_models(
 /// @param camera the scene's uniform block
 /// @param models the models' resources, uploaded; null for no model draws
 /// @param runs the model draws' runs
+/// @param marker_runs the compact marker draws' runs
 /// @param origin_x the left of this piece in the whole picture, negated, or 0
 /// @param origin_y the top of this piece in the whole picture, negated, or 0
 /// @param span_x the whole picture's width when this piece is clipped from
@@ -1240,6 +2000,7 @@ bool draw_light_surface(
     std::size_t frame_count,
     const ModelResources* models,
     std::span<const ModelRun> runs,
+    std::span<const MarkerRun> marker_runs,
     float origin_x,
     float origin_y,
     float span_x,
@@ -1284,7 +2045,9 @@ bool draw_light_surface(
         ground_count,
         models && models->surface_pipeline ? models : nullptr,
         models ? models->surface_pipeline : nullptr,
-        runs
+        runs,
+        models ? models->marker_surface_pipeline : nullptr,
+        marker_runs
     );
     SDL_EndGPURenderPass(pass);
     return true;
@@ -1639,6 +2402,65 @@ vertices_valid(std::span<const Vertex> vertices, uint32_t texture_width, uint32_
     return all_valid;
 }
 
+/// Validates every compact corner and its shared ordinary marker attributes.
+bool valid_markers(const ModelDraws& draws, std::size_t ground, std::size_t vertices) {
+    if (draws.markers.size() > (max_vertices - vertices) / vertices_per_triangle / 2)
+        return false;
+    if (draws.markers.empty())
+        return draws.marker_runs.empty();
+    const auto within = [](float value, float low, float high) -> uint32_t {
+        return static_cast<uint32_t>(value >= low) & static_cast<uint32_t>(value <= high);
+    };
+    uint32_t valid = within(draws.marker_uv[0], 0, 1) & within(draws.marker_uv[1], 0, 1);
+    for (const auto& marker : draws.markers) {
+        for (const auto& corner : marker.corners)
+            for (const float coordinate : corner)
+                valid &= within(coordinate, -coordinate_limit, coordinate_limit);
+        valid &= within(marker.brightness, 0, 1);
+        for (const float channel : marker.color)
+            valid &= within(channel, 0, 1);
+    }
+    std::size_t previous = ground;
+    std::size_t next_instance = 0;
+    for (const auto& run : draws.marker_runs) {
+        if (run.vertex < previous || run.vertex > vertices || run.vertex % 3 != 0 ||
+            run.instance_count == 0 || run.first_instance != next_instance ||
+            run.first_instance > draws.markers.size() ||
+            run.instance_count > draws.markers.size() - run.first_instance)
+            return false;
+        previous = run.vertex;
+        next_instance += run.instance_count;
+    }
+    return valid != 0 && next_instance == draws.markers.size();
+}
+
+/// Bounds the total upload before its byte counts are narrowed to SDL's words.
+bool model_upload_fits(const ModelDraws& draws) noexcept {
+    constexpr std::size_t largest_words = std::numeric_limits<uint32_t>::max() / sizeof(uint32_t);
+    std::size_t words = model_frame_header_words;
+    const auto add = [&](std::size_t count, std::size_t words_each = 1) {
+        if (count > (largest_words - words) / words_each)
+            return false;
+        words += count * words_each;
+        return true;
+    };
+    const auto shadow_words = draws.shadow_index_encoding != ShadowIndexEncoding::expanded
+                                  ? draws.logical_shadow_index_count
+                                  : draws.cast_indices.size();
+    return add(draws.corners.size()) && add(draws.instances.size(), model_instance_words) &&
+           add(draws.root_prefix_poses.size(), root_prefix_pose_words) &&
+           add(draws.root_prefix_points.size(), 3) && add(draws.positions.size()) &&
+           add(draws.piece_frames.size()) && add(draws.textures.size()) &&
+           add(draws.casts.size(), shadow_cast_words) &&
+           add(draws.markers.size(), sizeof(MarkerInstance) / sizeof(uint32_t)) &&
+           add(draws.indices.size()) && add(shadow_words) &&
+           (draws.shadow_index_encoding != ShadowIndexEncoding::procedural ||
+            (add(draws.casts.size(), shadow_lookup_words) &&
+             add(draws.shadow_index_runs.size(), shadow_lookup_uniform_words))) &&
+           (draws.shadow_index_encoding == ShadowIndexEncoding::expanded ||
+            add(draws.shadow_pattern_indices.size()));
+}
+
 } // namespace
 
 struct Context::State {
@@ -1909,6 +2731,19 @@ bool draws_models(const Context& context) noexcept {
            context.state->resources.device != nullptr;
 }
 
+bool draws_markers(const Context& context) noexcept {
+    return context.markers_allowed && !context.device_unavailable && context.state &&
+           context.state->models.marker_pipeline != nullptr;
+}
+
+std::size_t model_upload_bytes(const Context& context) noexcept {
+    if (!context.state)
+        return 0;
+    const auto& models = context.state->models;
+    return std::size_t{models.corner_bytes} + models.frame_bytes + models.index_bytes +
+           models.shadow_template_bytes;
+}
+
 bool draws_lights(const Context& context) noexcept {
     return context.lights_allowed && context.state && context.state->resources.device != nullptr &&
            context.state->lights.surface_pipeline != nullptr;
@@ -1974,13 +2809,26 @@ Result render(
 ) {
     output_rgba.clear();
     error.clear();
+    context.shadow_index_counts = {};
+    context.root_prefix_counts = {};
     context.kept_on_card = false;
     context.depth_drawn = false;
     context.tile_shifted = false;
     context.tile_viewport_side = 0;
     context.state->picture = nullptr;
+    const bool marked = models && !models->markers.empty();
+    // A marker-only frame may retain large type/pose arrays from its last
+    // detailed view. No model run reads them: neither validate, size nor
+    // upload them for this frame, just as a frame with no draws did before.
+    ModelDraws marker_only;
+    if (marked && models->runs.empty() && models->casts.empty()) {
+        marker_only.markers = models->markers;
+        marker_only.marker_runs = models->marker_runs;
+        marker_only.marker_uv = models->marker_uv;
+        models = &marker_only;
+    }
     if (!valid_dimensions(texture_width, texture_height) ||
-        !valid_dimensions(output_width, output_height) || vertices.empty() ||
+        !valid_dimensions(output_width, output_height) || (vertices.empty() && !marked) ||
         vertices.size() > max_vertices || vertices.size() % vertices_per_triangle != 0 ||
         texture_rgba.size() != size_t(texture_width) * texture_height * channels ||
         requested_supersample == 0 || requested_supersample > max_supersample ||
@@ -2074,12 +2922,40 @@ Result render(
     // The model draws, where there are any, and only where the card may
     // draw them.
     const bool modelled = models && (!models->runs.empty() || !models->casts.empty());
+    RootPrefixDrawCounts root_prefix_counts{};
+    if ((modelled || marked) && !model_upload_fits(*models)) {
+        validating.stop();
+        error = "Live GPU model upload exceeds its buffer size";
+        return Result::failed;
+    }
     if (modelled &&
-        (!context.models_allowed || !valid_model_draws(*models, ground_count, vertices.size()))) {
+        (!context.models_allowed ||
+         !valid_model_draws(*models, ground_count, vertices.size(), root_prefix_counts))) {
         validating.stop();
         error = "Invalid live GPU model draws";
         return Result::failed;
     }
+    if ((modelled || marked) &&
+        ((!modelled && models->shadow_index_encoding == ShadowIndexEncoding::procedural &&
+          !shadow_index_detail::valid_procedural_draws(*models)) ||
+         !plan_shadow_templates(
+             state.models,
+             *models,
+             context.shadow_templates_allowed &&
+                 (models->shadow_index_encoding != ShadowIndexEncoding::procedural ||
+                  context.shadow_procedural_allowed)
+         ))) {
+        validating.stop();
+        error = "Invalid live GPU shadow template repetitions";
+        return Result::failed;
+    }
+    if (models && ((!context.markers_allowed && marked) ||
+                   !valid_markers(*models, ground_count, vertices.size()))) {
+        validating.stop();
+        error = "Invalid live GPU marker draws";
+        return Result::failed;
+    }
+    const bool card_uploads = modelled || marked;
     validating.stop();
     if (frame_valid == 0) {
         error = "Invalid live GPU vertex coordinates";
@@ -2173,8 +3049,15 @@ Result render(
     const bool resolves_twice = samples > 1 && supersample > 1;
     /// Drop incomplete resources so another frame can retry safely.
     const auto fail = [&](const char* operation) {
-        error = std::string(operation) + ": " + SDL_GetError();
-        context.state = std::make_unique<Context::State>();
+        constexpr std::size_t error_capacity = 1024;
+        std::array<char, error_capacity> reason{};
+        SDL_strlcpy(reason.data(), SDL_GetError(), reason.size());
+        // Reset without allocating: even a failure while reporting an exhausted
+        // device must cancel its command and discard unsubmitted cache state.
+        static_assert(std::is_nothrow_default_constructible_v<Context::State>);
+        std::destroy_at(context.state.get());
+        std::construct_at(context.state.get());
+        error = std::string(operation) + ": " + reason.data();
         return Result::failed;
     };
     if (resources.pipeline && state.pipeline_samples != samples) {
@@ -2253,6 +3136,15 @@ Result render(
                 state.models, resources.device, pipeline_info, state.lights.surface_shader
             ))
             return fail("Create live GPU model pipelines");
+        if (context.markers_allowed &&
+            !make_marker_pipelines(
+                state.models, resources.device, pipeline_info, state.lights.surface_shader
+            ))
+            context.markers_allowed = false;
+    }
+    if (marked && !draws_markers(context)) {
+        context.markers_allowed = false;
+        return fail("Create live GPU marker pipelines");
     }
     const auto frame_vertices = vertices.subspan(ground_count);
     const auto vertex_bytes = uint32_t(frame_vertices.size_bytes());
@@ -2468,7 +3360,7 @@ Result render(
     bench_timers::Span uploading(bench_timers::Stage::gpu_upload);
     // The model draws, which read the camera's rows from their own buffer.
     auto& models_held = state.models;
-    if (modelled) {
+    if (card_uploads) {
         const std::array camera_rows{
             drawn_projection[0],
             drawn_projection[1],
@@ -2487,8 +3379,17 @@ Result render(
             float(supersample),
             float(samples)
         };
-        if (!models_held.pipeline || !prepare_models(models_held, *models, camera_rows))
+        if (!models_held.pipeline || !prepare_models(
+                                         models_held,
+                                         *models,
+                                         camera_rows,
+                                         context.shadow_templates_allowed,
+                                         context.shadow_procedural_allowed
+                                     )) {
+            if (marked)
+                context.markers_allowed = false;
             return fail("Create live GPU model resources");
+        }
     }
     // The upload holds the frame's vertices, then the kept ground when it
     // has changed, then the atlas rows that have, then the frame's own rows,
@@ -2536,6 +3437,21 @@ Result render(
         SDL_UnmapGPUTransferBuffer(resources.device, resources.upload);
     }
     uploading.stop();
+    const bool shadowed = modelled && !models->casts.empty();
+    SDL_GPURenderPass* pass{};
+    std::function<void()> lay;
+    if (shadowed)
+        lay = [&] {
+            lay_shadows(
+                pass,
+                models_held.shadows,
+                resources.sampler,
+                ground_count != 0 ? resources.ground : resources.vertices,
+                ground_count != 0 ? ground_count : models->shadow_ground
+            );
+        };
+    // The potentially allocating closure above is ready before a command can
+    // hold an upload that has not yet been submitted.
     // The submission and the waits for the card, without the caller's work
     // while it draws, which the caller times.
     bench_timers::Span waiting(bench_timers::Stage::gpu_wait);
@@ -2612,12 +3528,11 @@ Result render(
     }
     if (lit)
         upload_lights(lights_held, copy);
-    if (modelled)
+    if (card_uploads)
         upload_models(models_held, *models, copy);
     SDL_EndGPUCopyPass(copy);
     // The units' shadows cast into their map, which the scene lays on its
     // ground where the shadows lie among its vertices.
-    const bool shadowed = modelled && !models->casts.empty();
     if (shadowed && !cast_shadows(models_held, *models, resources.command))
         return fail("Begin live GPU shadows");
     SDL_GPUColorTargetInfo colour_target{};
@@ -2690,6 +3605,15 @@ Result render(
     }
     SDL_PushGPUVertexUniformData(resources.command, 0, camera.data(), sizeof(camera));
     SDL_PushGPUFragmentUniformData(resources.command, 0, camera.data(), sizeof(camera));
+    if (marked) {
+        const std::array<uint32_t, 4> marker{
+            models_held.marker_word,
+            std::bit_cast<uint32_t>(models->marker_uv[0]),
+            std::bit_cast<uint32_t>(models->marker_uv[1]),
+            0
+        };
+        SDL_PushGPUVertexUniformData(resources.command, 1, marker.data(), sizeof(marker));
+    }
     if (shadowed) {
         // The map's left and top and its texels a map pixel; the samples a
         // pixel and the frame's texels across and down.
@@ -2708,8 +3632,7 @@ Result render(
             resources.command, 1, shadow_block.data(), sizeof(shadow_block)
         );
     }
-    SDL_GPURenderPass* pass =
-        SDL_BeginGPURenderPass(resources.command, &colour_target, 1, &depth_target);
+    pass = SDL_BeginGPURenderPass(resources.command, &colour_target, 1, &depth_target);
     if (!pass)
         return fail("Begin live GPU render pass");
     SDL_BindGPUGraphicsPipeline(pass, resources.pipeline);
@@ -2743,26 +3666,19 @@ Result render(
         SDL_DrawGPUPrimitives(pass, uint32_t(ground_count), 1, 0, 0);
     }
     const std::span<const ModelRun> runs = modelled ? models->runs : std::span<const ModelRun>{};
-    std::function<void()> lay;
-    if (shadowed)
-        lay = [&] {
-            lay_shadows(
-                pass,
-                models_held.shadows,
-                resources.sampler,
-                ground_count != 0 ? resources.ground : resources.vertices,
-                ground_count != 0 ? ground_count : models->shadow_ground
-            );
-        };
+    const std::span<const MarkerRun> marker_runs =
+        marked ? models->marker_runs : std::span<const MarkerRun>{};
     draw_frame_and_models(
         pass,
         resources.pipeline,
         resources.vertices,
         frame_vertices.size(),
         ground_count,
-        modelled ? &models_held : nullptr,
+        card_uploads ? &models_held : nullptr,
         models_held.pipeline,
         runs,
+        models_held.marker_pipeline,
+        marker_runs,
         lay,
         shadowed ? models->shadow_vertex : 0
     );
@@ -2780,8 +3696,9 @@ Result render(
             ground_count,
             resources.vertices,
             frame_vertices.size(),
-            modelled ? &models_held : nullptr,
+            card_uploads ? &models_held : nullptr,
             runs,
+            marker_runs,
             tile_window && !shift_tile ? -float(context.tile_origin_x) : 0.0F,
             tile_window && !shift_tile ? -float(context.tile_origin_y) : 0.0F,
             tile_window && !shift_tile ? placed_width : 0.0F,
@@ -2836,6 +3753,15 @@ Result render(
         context.actual_multisample = samples;
         bench_timers::note_multisample(samples);
         context.lights_drawn = lights_on_card;
+        context.root_prefix_counts = root_prefix_counts;
+        context.shadow_index_counts =
+            card_uploads ? models_held.shadow_counts : oa::app::ShadowIndexCounts{};
+        for (std::size_t index = 0; index < models_held.shadow_resident.size(); ++index)
+            if (models_held.shadow_resident[index]) {
+                ++context.shadow_index_counts.cached_patterns;
+                context.shadow_index_counts.cache_bytes +=
+                    std::size_t{models_held.shadow_resident_words[index]} * sizeof(uint32_t);
+            }
         context.depth_drawn = depth_ran;
         state.atlas_revision = atlas_revision;
         state.atlas_uploaded = true;
@@ -2854,6 +3780,8 @@ Result render(
         resources.command = nullptr;
         if (!submitted)
             return fail("Submit live GPU render");
+        if (card_uploads)
+            commit_shadow_templates(models_held, *models);
         waiting.stop();
         if (while_drawing)
             while_drawing();
@@ -2873,6 +3801,8 @@ Result render(
     resources.command = nullptr;
     if (!resources.fence)
         return fail("Submit live GPU render");
+    if (card_uploads)
+        commit_shadow_templates(models_held, *models);
     // The caller's work runs while the card draws, rather than after the
     // picture comes back.
     waiting.stop();

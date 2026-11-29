@@ -32,9 +32,11 @@
 // drawn as moving pieces, as a metal extractor's arms spin, the face shown
 // at each pixel held to the processor's.
 #include "runtime_full.hpp"
+#include "full_plane_orders.hpp"
 #include "renderer_water_shading.hpp"
 
 #include "oa/formats/objects3d.hpp"
+#include "oa/platform/job_pool.hpp"
 #include "oa/formats/tdf.hpp"
 #include "oa/present/model/model_library.hpp"
 #include "oa/present/model/rgb_bridge.hpp"
@@ -51,6 +53,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <climits>
 #include <cmath>
 #include <cstddef>
@@ -60,12 +63,93 @@
 #include <cstring>
 #include <deque>
 #include <memory>
+#include <new>
 #include <set>
 #include <span>
 #include <string>
 #include <tuple>
 #include <utility>
 #include <vector>
+
+namespace {
+thread_local bool watch_emission_allocations{};
+thread_local bool refuse_next_emission_allocation{};
+thread_local size_t emission_allocation_count{};
+thread_local size_t emission_allocation_bytes{};
+} // namespace
+
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wmismatched-new-delete"
+#endif
+
+/// Counts ordinary allocations while an emission case watches them.
+void* operator new(size_t size) {
+    if (watch_emission_allocations) {
+        ++emission_allocation_count;
+        emission_allocation_bytes += size;
+    }
+    if (refuse_next_emission_allocation) {
+        refuse_next_emission_allocation = false;
+        throw std::bad_alloc{};
+    }
+    if (void* result = std::malloc(size == 0 ? 1 : size))
+        return result;
+    throw std::bad_alloc{};
+}
+
+/// Counts an array allocation through the ordinary allocation watch.
+void* operator new[](size_t size) {
+    return ::operator new(size);
+}
+
+/// Releases an ordinary allocation.
+void operator delete(void* pointer) noexcept {
+    std::free(pointer);
+}
+
+/// Releases an array allocation.
+void operator delete[](void* pointer) noexcept {
+    std::free(pointer);
+}
+
+/// Releases a sized ordinary allocation.
+void operator delete(void* pointer, size_t) noexcept {
+    std::free(pointer);
+}
+
+/// Releases a sized array allocation.
+void operator delete[](void* pointer, size_t) noexcept {
+    std::free(pointer);
+}
+
+/// Allocates as operator new does, returning null instead of throwing.
+void* operator new(size_t size, const std::nothrow_t&) noexcept {
+    try {
+        return ::operator new(size);
+    } catch (const std::bad_alloc&) {
+        return nullptr;
+    }
+}
+
+/// Allocates an array as operator new[] does, returning null instead of throwing.
+void* operator new[](size_t size, const std::nothrow_t&) noexcept {
+    return ::operator new(size, std::nothrow);
+}
+
+/// Releases storage operator new (nothrow) gave.
+void operator delete(void* pointer, const std::nothrow_t&) noexcept {
+    ::operator delete(pointer);
+}
+
+/// Releases storage operator new[] (nothrow) gave.
+void operator delete[](void* pointer, const std::nothrow_t&) noexcept {
+    ::operator delete(pointer);
+}
+
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
 
 namespace {
 
@@ -95,6 +179,7 @@ constexpr uint8_t second_ink = 0x66;
 constexpr uint8_t third_ink = 0x77;
 constexpr uint8_t fourth_ink = 0x88;
 constexpr uint8_t team_colour = 4;
+constexpr uint16_t piece_visible = static_cast<uint16_t>(PieceFlag::visible);
 constexpr uint16_t piece_cached = static_cast<uint16_t>(PieceFlag::cached);
 /// The synthetic frame and where its unit stands.
 constexpr int frame_width = 160;
@@ -103,6 +188,9 @@ constexpr int32_t unit_x = 80;
 constexpr int32_t unit_z = 80;
 /// Half the side of the square model, in world units.
 constexpr int32_t half_side = 8;
+/// The existing texture-strip quality transition in a crowded Full frame.
+constexpr size_t body_cull_vertex_prefix = size_t{1} << 19;
+constexpr size_t body_cull_index_prefix = size_t{1} << 21;
 /// The textured trapezoid's half widths at its narrow and wide ends and its
 /// half depth, in world units: its sides slope half a pixel a row.
 constexpr int32_t trapezoid_narrow_half = 5;
@@ -158,6 +246,138 @@ constexpr std::size_t installed_model_other_face_pixels = 16;
 /// their roots take, drawn as moving pieces, as a metal extractor spins its
 /// arms.
 constexpr std::array<int16_t, 2> installed_piece_turns{0x1c00, 0x5400};
+
+/// Supplies an independently identifiable result with measurable retained storage.
+struct PlaneOrderResult {
+    uint64_t serial{};
+    std::vector<uint8_t> storage;
+
+    /// Returns the capacity whose lifetime belongs to the result.
+    /// @return bytes retained by storage
+    [[nodiscard]] size_t bytes() const noexcept { return storage.capacity(); }
+};
+
+using PlaneOrderCache = full::PlaneOrderCache<PlaneOrderResult>;
+
+/// Gives each shape a triangle whose final corner has a distinct depth.
+void plane_shape(PlaneOrderCache& cache, uint64_t serial) {
+    cache.shape() = {1, 3, 0, 0, 128, 8, 0, 128, 0, 8, static_cast<int64_t>(serial)};
+}
+
+/// Shares one exact shape across twenty thousand unit identities.
+void test_shared_plane_order_population() {
+    constexpr uint64_t population = 20000;
+    constexpr uint64_t digest = 37;
+    constexpr uint64_t expected = 19;
+    PlaneOrderCache cache;
+    for (uint64_t actor = 0; actor < population; ++actor) {
+        plane_shape(cache, expected);
+        const PlaneOrderResult* result = cache.find(digest);
+        if (result == nullptr) {
+            cache.scratch().serial = expected;
+            result = &cache.publish(digest);
+        }
+        OA_CHECK(result->serial == expected);
+    }
+    OA_CHECK(cache.builds() == 1);
+    OA_CHECK(cache.hits() == population - 1);
+    OA_CHECK(cache.size() == 1);
+    OA_CHECK(cache.bytes() <= PlaneOrderCache::byte_limit);
+}
+
+/// Retains the last full capacity of distinct shapes without a whole-cache flush.
+void test_distinct_plane_order_capacity() {
+    constexpr uint64_t population = 20000;
+    constexpr uint64_t capacity = 4096;
+    PlaneOrderCache cache;
+    OA_CHECK(PlaneOrderCache::entry_limit == capacity);
+    for (uint64_t serial = 0; serial < population; ++serial) {
+        plane_shape(cache, serial);
+        OA_CHECK(cache.find(serial) == nullptr);
+        cache.scratch().serial = serial;
+        OA_CHECK(cache.publish(serial).serial == serial);
+        OA_CHECK(cache.size() <= capacity);
+        OA_CHECK(cache.bytes() <= PlaneOrderCache::byte_limit);
+    }
+    OA_CHECK(cache.builds() == population);
+    OA_CHECK(cache.size() == capacity);
+    for (uint64_t serial = population - capacity; serial < population; ++serial) {
+        plane_shape(cache, serial);
+        const PlaneOrderResult* result = cache.find(serial);
+        OA_CHECK(result != nullptr);
+        if (result != nullptr)
+            OA_CHECK(result->serial == serial);
+    }
+    OA_CHECK(cache.hits() == capacity);
+    OA_CHECK(cache.builds() == population);
+}
+
+/// Verifies complete shape equality when different geometry has the same digest.
+void test_plane_order_digest_collisions() {
+    constexpr uint64_t digest = 83;
+    constexpr uint64_t original = 11;
+    constexpr uint64_t changed = 29;
+    PlaneOrderCache cache;
+    plane_shape(cache, original);
+    OA_CHECK(cache.find(digest) == nullptr);
+    cache.scratch().serial = original;
+    std::ignore = cache.publish(digest);
+    plane_shape(cache, changed);
+    OA_CHECK(cache.find(digest) == nullptr);
+    cache.scratch().serial = changed;
+    std::ignore = cache.publish(digest);
+    for (const uint64_t serial : {original, changed}) {
+        plane_shape(cache, serial);
+        const PlaneOrderResult* result = cache.find(digest);
+        OA_CHECK(result != nullptr);
+        if (result != nullptr)
+            OA_CHECK(result->serial == serial);
+    }
+    plane_shape(cache, original);
+    cache.shape().front() = 2;
+    OA_CHECK(cache.find(digest) == nullptr);
+    plane_shape(cache, original);
+    cache.shape().push_back(0);
+    OA_CHECK(cache.find(digest) == nullptr);
+    OA_CHECK(cache.size() == 2);
+    OA_CHECK(cache.builds() == 2);
+}
+
+/// Bounds retained result bytes and releases transient results that cannot be cached.
+void test_plane_order_memory_bound() {
+    constexpr uint64_t shapes = 8;
+    constexpr size_t payload_bytes = PlaneOrderCache::byte_limit / 4;
+    PlaneOrderCache cache;
+    for (uint64_t serial = 0; serial < shapes; ++serial) {
+        plane_shape(cache, serial);
+        cache.scratch().serial = serial;
+        cache.scratch().storage.resize(payload_bytes);
+        OA_CHECK(cache.publish(serial).serial == serial);
+        OA_CHECK(cache.bytes() <= PlaneOrderCache::byte_limit);
+        OA_CHECK(cache.size() < 4);
+    }
+    plane_shape(cache, shapes - 1);
+    const PlaneOrderResult* last = cache.find(shapes - 1);
+    OA_CHECK(last != nullptr && last->serial == shapes - 1);
+    const auto kept_bytes = cache.bytes();
+    const auto kept_entries = cache.size();
+    constexpr uint64_t oversized = 97;
+    plane_shape(cache, oversized);
+    cache.scratch().serial = oversized;
+    cache.scratch().storage.resize(PlaneOrderCache::byte_limit + 1);
+    OA_CHECK(cache.publish(oversized).serial == oversized);
+    OA_CHECK(cache.find(oversized) == nullptr);
+    OA_CHECK(cache.bytes() == kept_bytes);
+    OA_CHECK(cache.size() == kept_entries);
+    cache.trim_scratch();
+    OA_CHECK(cache.shape().capacity() == 0);
+    OA_CHECK(cache.scratch().bytes() == 0);
+    cache.clear();
+    OA_CHECK(cache.size() == 0);
+    OA_CHECK(cache.bytes() == 0);
+    plane_shape(cache, shapes - 1);
+    OA_CHECK(cache.find(shapes - 1) == nullptr);
+}
 
 /// A gray palette: entry i is (i, i, i).
 oa::Palette gray_palette() {
@@ -255,6 +475,40 @@ Object square_object(int32_t height, uint8_t colour, const char* texture, bool f
         facing ? primitive({0, 3, 2, 1}, colour, texture) : primitive({0, 1, 2, 3}, colour, texture)
     );
     return object;
+}
+
+/// Supplies closed coloured pieces whose low hull has fewer faces than the source.
+std::shared_ptr<Model> body_lod_model() {
+    auto model = std::make_shared<Model>();
+    const auto box = [](int32_t half, int32_t height, uint8_t colour) {
+        Object object;
+        const int32_t h = half * unit;
+        const int32_t y = height * unit;
+        object.vertices = {
+            {-h, 0, -h},
+            {h, 0, -h},
+            {h, 0, h},
+            {-h, 0, h},
+            {-h, y, -h},
+            {h, y, -h},
+            {h, y, h},
+            {-h, y, h}
+        };
+        constexpr std::array<std::array<uint16_t, 4>, 6> faces{
+            {{0, 1, 2, 3}, {4, 7, 6, 5}, {0, 4, 5, 1}, {3, 2, 6, 7}, {0, 3, 7, 4}, {1, 5, 6, 2}}
+        };
+        for (const auto& corners : faces)
+            object.primitives.push_back(
+                primitive(std::vector<uint16_t>(corners.begin(), corners.end()), colour, nullptr)
+            );
+        return object;
+    };
+    model->objects.push_back(box(4, 8, ink));
+    model->objects.push_back(box(3, 10, second_ink));
+    model->objects.front().first_child = 1;
+    model->objects.back().parent = 0;
+    model->objects.back().offset_from_parent.x = 8 * unit;
+    return model;
 }
 
 /// One square at height 0.
@@ -707,6 +961,7 @@ struct Scene {
     uint32_t build_pulse_lag{};
     /// New unit shadows; false casts each model's shadow as the game does.
     bool new_unit_shadows{true};
+    bool share_solid_materials{};
 
     explicit Scene(
         oa::Palette scene_palette = gray_palette(),
@@ -948,6 +1203,7 @@ struct Scene {
         in.team_colors = team_colors;
         in.projectile_shadow = with_shadow_sprite ? &shadow_frame : nullptr;
         in.new_unit_shadows = new_unit_shadows;
+        in.share_solid_materials = share_solid_materials;
         return in;
     }
 };
@@ -975,8 +1231,15 @@ struct Card {
 
     /// Builds the frame of models from the scene's list, runs it and reads
     /// the target back.
-    [[nodiscard]] CardPicture
-    raster(const Scene& scene, float zoom = 1.0F, bool with_shadow_sprite = true) {
+    [[nodiscard]] CardPicture raster(
+        const Scene& scene,
+        float zoom = 1.0F,
+        bool with_shadow_sprite = true,
+        size_t initial_vertices = 0,
+        size_t initial_indices = 0,
+        bool prepare_images = false,
+        oa::platform::job_pool::Pool* pool = nullptr
+    ) {
         full::SceneView view;
         view.zoom = zoom;
         view.camera_x = 0;
@@ -985,7 +1248,16 @@ struct Card {
         view.height = canvas.height;
         canvas.clear();
         frame.reset();
-        stage.emit_frame(scene.inputs(with_shadow_sprite), view, executor, frame);
+        frame.vertices.resize(initial_vertices);
+        frame.indices.resize(initial_indices);
+        const auto inputs = scene.inputs(with_shadow_sprite);
+        if (prepare_images)
+            stage.prepare_body_images(inputs, view, executor);
+        if (pool != nullptr)
+            stage.prepare_draws(inputs, view, executor, pool);
+        stage.emit_shadows(inputs, view, executor, frame);
+        for (const auto& entry : scene.list.draws)
+            stage.emit_draw(inputs, view, entry, executor, frame);
         OA_CHECK(stage.upload(executor));
         OA_CHECK(card::check_frame(frame).empty());
         const bool executed = executor.execute(frame, canvas.target);
@@ -1015,7 +1287,7 @@ void print(const char* what, const full::ModelRasterComparison& c) {
         c.same,
         c.phase,
         c.edge_colour,
-        c.far,
+        c.far_colours,
         c.edge_coverage,
         c.far_coverage,
         c.shadowed
@@ -1027,7 +1299,7 @@ void print(const char* what, const full::ModelRasterComparison& c) {
 void check_exact(const char* what, const full::ModelRasterComparison& c, std::size_t edges = 0) {
     print(what, c);
     OA_CHECK(c.drawn > 0);
-    OA_CHECK(c.far == 0);
+    OA_CHECK(c.far_colours == 0);
     OA_CHECK(c.phase == 0);
     OA_CHECK(c.far_coverage == 0);
     OA_CHECK(c.edge_coverage <= edges);
@@ -1049,7 +1321,7 @@ bool card_samples_triangle_texels() {
 void check_textured(const char* what, const full::ModelRasterComparison& c, std::size_t edges = 0) {
     print(what, c);
     OA_CHECK(c.drawn > 0);
-    OA_CHECK(c.far == 0 || !card_samples_triangle_texels());
+    OA_CHECK(c.far_colours == 0 || !card_samples_triangle_texels());
     OA_CHECK(c.far_coverage == 0);
     OA_CHECK(c.edge_coverage <= edges);
 }
@@ -1245,6 +1517,579 @@ void test_square() {
     scene.raster_processor(processor);
     const CardPicture turned = card.raster(scene);
     check_exact("square turned", compare(turned, processor, scene), edge_pixels_allowed);
+}
+
+/// Reuses geometry storage across the per-draw entry point used by a match frame.
+void test_repeated_draw_storage() {
+    constexpr size_t draw_count = 20000;
+    Scene scene;
+    SceneUnit& square = scene.add_unit(square_model(ink), 1, unit_x, unit_z);
+    Card card(scene);
+    ProcessorPicture processor;
+    scene.begin_frame(processor, 0);
+    scene.plan_unit(square);
+    full::SceneView view;
+    view.width = card.canvas.width;
+    view.height = card.canvas.height;
+    const auto inputs = scene.inputs();
+    const auto& entry = scene.list.draws.front();
+    // Warm both the stage's buffers and the output frame's capacity.
+    for (size_t index = 0; index < draw_count; ++index)
+        card.stage.emit_draw(inputs, view, entry, card.executor, card.frame);
+    const auto vertices = card.frame.vertices.size();
+    const auto indices = card.frame.indices.size();
+    const auto polygons = card.stage.counts().polygons;
+    OA_CHECK(vertices == draw_count * 4);
+    OA_CHECK(indices == draw_count * 6);
+    card.frame.reset();
+    emission_allocation_count = 0;
+    emission_allocation_bytes = 0;
+    watch_emission_allocations = true;
+    for (size_t index = 0; index < draw_count; ++index)
+        card.stage.emit_draw(inputs, view, entry, card.executor, card.frame);
+    watch_emission_allocations = false;
+    OA_CHECK(emission_allocation_count == 0);
+    OA_CHECK(emission_allocation_bytes == 0);
+    OA_CHECK(card.frame.vertices.size() == vertices);
+    OA_CHECK(card.frame.indices.size() == indices);
+    OA_CHECK(card.stage.counts().polygons == polygons + draw_count);
+    OA_CHECK(card::check_frame(card.frame).empty());
+    std::printf(
+        "repeated model draws: %zu emissions, %zu ordinary allocations, %zu requested bytes\n",
+        draw_count,
+        emission_allocation_count,
+        emission_allocation_bytes
+    );
+}
+
+/// Keeps a valid model plan for deferred emission beyond the planner's viewport.
+void retain_planned_body(Scene& scene) {
+    OA_CHECK(scene.list.models.size() == 1);
+    if (scene.list.models.size() == 1)
+        scene.list.models.front().plan.linked.drawn = true;
+}
+
+/// Executes the normal model stages through an explicitly positioned view.
+CardPicture raster_body_view(Card& card, const Scene& scene, const full::SceneView& view) {
+    card.canvas.clear();
+    card.frame.reset();
+    card.frame.vertices.resize(body_cull_vertex_prefix);
+    card.stage.emit_frame(scene.inputs(), view, card.executor, card.frame);
+    OA_CHECK(card.stage.upload(card.executor));
+    OA_CHECK(card::check_frame(card.frame).empty());
+    OA_CHECK(card.executor.execute(card.frame, card.canvas.target));
+    return card.canvas.read();
+}
+
+/// Rejects fully offscreen bodies after the frame's strip-quality transition.
+void test_offscreen_body_emission() {
+    constexpr int32_t outside = 32;
+    for (const auto& [x, z] :
+         {std::pair{-outside, unit_z},
+          std::pair{frame_width + outside, unit_z},
+          std::pair{unit_x, -outside},
+          std::pair{unit_x, frame_height + outside}}) {
+        Scene scene;
+        auto& actor = scene.add_unit(square_model(), 1, x, z);
+        Card card(scene);
+        ProcessorPicture processor;
+        scene.begin_frame(processor, 0);
+        scene.plan_unit(actor);
+        retain_planned_body(scene);
+        const auto picture = card.raster(scene, 1.0F, true, body_cull_vertex_prefix);
+        OA_CHECK(card.stage.counts().units == 0);
+        OA_CHECK(card.stage.counts().meshes_built == 0);
+        OA_CHECK(
+            card.frame.vertices.size() == body_cull_vertex_prefix && card.frame.indices.empty()
+        );
+        OA_CHECK(pixels_with_alpha(picture, 0) == picture.width * picture.height);
+    }
+}
+
+/// Draws a currently animated piece whose unit anchor and static model are offscreen.
+void test_visible_animated_body_beyond_anchor() {
+    constexpr int32_t anchor_x = frame_width + 64;
+    Scene scene;
+    auto& actor = scene.add_unit(square_model(), 1, anchor_x, unit_z);
+    actor.instance.pieces()[0].translation.x = (unit_x - anchor_x) * unit;
+    actor.instance.pieces()[0].flags &= static_cast<uint16_t>(~piece_cached);
+    actor.instance.rebuild_transforms();
+    Card card(scene);
+    ProcessorPicture processor;
+    scene.begin_frame(processor, 0);
+    scene.plan_unit(actor);
+    retain_planned_body(scene);
+    const auto picture = card.raster(scene, 1.0F, true, body_cull_vertex_prefix);
+    OA_CHECK(card.stage.counts().units == 1);
+    OA_CHECK(card.frame.vertices.size() > body_cull_vertex_prefix);
+    OA_CHECK(picture.at(unit_x, unit_z)[0] == ink);
+    OA_CHECK(picture.at(unit_x, unit_z)[3] == 255);
+    OA_CHECK(pixels_with_alpha(picture, 255) == 4 * half_side * half_side);
+}
+
+/// Preserves a visible carried body when its carrier's own points leave the view.
+void test_visible_cargo_beyond_carrier() {
+    constexpr int32_t outside_x = -32;
+    constexpr int32_t cargo_height = 6;
+    constexpr int32_t cargo_offset = 4;
+    Scene scene;
+    auto& carrier = scene.add_unit(square_model(), 1, unit_x, unit_z);
+    carrier.unit->flags2 |= OA_UNIT_FLAG2_Z_BUFFER;
+    auto& cargo = scene.add_unit(square_model(second_ink), 2, unit_x + cargo_offset, unit_z);
+    cargo.unit->position.y = cargo_height * unit;
+    cargo.unit->attach_parent = oa::oa_ref_from_index(1);
+    carrier.unit->attach_first_child = oa::oa_ref_from_index(2);
+    Card card(scene);
+    ProcessorPicture processor;
+    scene.begin_frame(processor, 0);
+    scene.plan_unit(carrier);
+    OA_CHECK(scene.list.models.front().plan.model.carried.size() == 1);
+    carrier.unit->position.x = outside_x * unit;
+    retain_planned_body(scene);
+    const auto picture = card.raster(scene, 1.0F, true, body_cull_vertex_prefix);
+    OA_CHECK(card.stage.counts().units == 1);
+    OA_CHECK(card.stage.counts().carried == 1);
+    OA_CHECK(picture.at(unit_x + cargo_offset, unit_z - cargo_height / 2)[0] == second_ink);
+    OA_CHECK(picture.at(unit_x + cargo_offset, unit_z - cargo_height / 2)[3] == 255);
+}
+
+/// Retains boundary geometry through fractional zoom, view offset and camera movement.
+void test_body_cull_view_boundaries() {
+    constexpr float zoom = 0.5F;
+    constexpr int32_t moved_anchor_x = 240, moved_anchor_z = 180;
+    constexpr int32_t camera_x = 200, camera_z = 100;
+    constexpr float origin_x = 3, origin_y = 4;
+    constexpr uint32_t moved_sample_x = 23, moved_sample_y = 44, edge_sample_y = 40;
+    for (const bool camera_moved : {false, true}) {
+        Scene scene;
+        auto& actor = scene.add_unit(
+            square_model(),
+            1,
+            camera_moved ? moved_anchor_x : -half_side + 4,
+            camera_moved ? moved_anchor_z : unit_z
+        );
+        actor.unit->position.x += unit / 2;
+        Card card(scene, zoom);
+        ProcessorPicture processor;
+        scene.begin_frame(processor, 0);
+        scene.plan_unit(actor);
+        retain_planned_body(scene);
+        full::SceneView view;
+        view.zoom = zoom;
+        view.width = card.canvas.width;
+        view.height = card.canvas.height;
+        view.offset.x = 0.5;
+        view.offset.y = 0.25;
+        if (camera_moved) {
+            view.camera_x = camera_x;
+            view.camera_y = camera_z;
+            view.origin_x = origin_x;
+            view.origin_y = origin_y;
+        }
+        const auto picture = raster_body_view(card, scene, view);
+        OA_CHECK(card.stage.counts().units == 1);
+        OA_CHECK(card.frame.vertices.size() > body_cull_vertex_prefix);
+        const uint32_t sample_x = camera_moved ? moved_sample_x : 0;
+        const uint32_t sample_y = camera_moved ? moved_sample_y : edge_sample_y;
+        OA_CHECK(picture.at(sample_x, sample_y)[0] == ink);
+        OA_CHECK(picture.at(sample_x, sample_y)[3] != 0);
+    }
+}
+
+/// Keeps an offscreen body's ground shadow when its projected silhouette remains visible.
+void test_shadow_from_offscreen_body() {
+    constexpr int32_t elevated = 40;
+    constexpr int32_t near_edge = 4;
+    constexpr uint16_t shadows = draw::graphics_shadows | draw::graphics_vehicle_shadows;
+    for (const bool new_shadows : {false, true}) {
+        Scene scene;
+        scene.new_unit_shadows = new_shadows;
+        auto& actor = scene.add_unit(square_model(), 1, unit_x, unit_z);
+        actor.unit->position.y = elevated * unit;
+        Card card(scene);
+        ProcessorPicture processor;
+        scene.begin_frame(processor, shadows);
+        scene.plan_unit(actor);
+        actor.unit->position.z = near_edge * unit;
+        retain_planned_body(scene);
+        const auto picture = card.raster(scene, 1.0F, true, body_cull_vertex_prefix);
+        OA_CHECK(card.stage.counts().units == 0);
+        OA_CHECK(card.stage.counts().shadows != 0);
+        OA_CHECK(card.frame.vertices.size() > body_cull_vertex_prefix);
+        const auto* shadow = picture.at(unit_x + draw::shadow_offset_x, near_edge);
+        OA_CHECK(shadow[3] >= 126 && shadow[3] <= 129);
+        OA_CHECK(pixels_with_alpha(picture, 255) == 0);
+    }
+}
+
+/// Keeps offscreen floaters' physical heights for reflections and uncertain wet geometry.
+void test_offscreen_reflection_and_shimmer_geometry() {
+    constexpr int32_t elevated = 48;
+    constexpr int32_t near_edge = 4;
+    for (const bool reflection : {false, true}) {
+        Scene scene;
+        auto& actor = scene.add_unit(square_model(), 1, unit_x, near_edge);
+        if (reflection) {
+            actor.unit->position.y = elevated * unit;
+            scene.world->unit_defs[1].flags |= OA_UNIT_DEF_FLAG_FLOATER;
+        } else {
+            actor.unit->position.x = (frame_width + 32) * unit;
+            scene.world->game.sea_level = 10;
+            scene.water_shimmer = 1;
+        }
+        std::vector<float> heights;
+        if (reflection)
+            scene.vertex_heights = &heights;
+        Card card(scene);
+        ProcessorPicture processor;
+        scene.begin_frame(processor, 0);
+        scene.plan_unit(actor);
+        retain_planned_body(scene);
+        std::ignore = card.raster(scene, 1.0F, true, body_cull_vertex_prefix);
+        OA_CHECK(card.stage.counts().units == 1);
+        OA_CHECK(card.frame.vertices.size() > body_cull_vertex_prefix);
+        if (reflection) {
+            OA_CHECK(!heights.empty());
+            OA_CHECK(std::any_of(heights.begin(), heights.end(), [](float height) {
+                return std::isfinite(height) && height == elevated;
+            }));
+        }
+    }
+}
+
+/// Keeps the visible quad's existing quality transition when an earlier body crosses it.
+void test_offscreen_body_preserves_strip_transition() {
+    constexpr int32_t outside_x = -64;
+    constexpr size_t quad_vertices = 4, quad_indices = 6;
+    for (const bool index_limit : {false, true}) {
+        TextureFixture textures;
+        Scene scene(gray_palette(), std::move(textures.library));
+        scene.world->unit_defs[1].flags |= OA_UNIT_DEF_FLAG_FLOATER;
+        auto& primer = scene.add_unit(square_model(), 1, outside_x, unit_z);
+        auto& visible = scene.add_unit(trapezoid_model(), 2, unit_x, unit_z);
+        ProcessorPicture processor;
+        scene.begin_frame(processor, 0);
+        scene.plan_unit(primer);
+        retain_planned_body(scene);
+        scene.plan_unit(visible);
+        const size_t vertices = index_limit ? 1 : body_cull_vertex_prefix - quad_vertices;
+        const size_t indices = index_limit ? body_cull_index_prefix - quad_indices : 0;
+        // Collecting physical heights exempts the dry floater from culling,
+        // leaving the ordinary offscreen emission as the reference.
+        std::vector<float> heights;
+        scene.vertex_heights = &heights;
+        Card reference(scene);
+        const auto ordinary = reference.raster(scene, 1.0F, true, vertices, indices);
+        OA_CHECK(reference.stage.counts().units == 2);
+        OA_CHECK(reference.stage.counts().strip_quads == 0);
+        scene.vertex_heights = nullptr;
+        Card candidate(scene);
+        const auto culled = candidate.raster(scene, 1.0F, true, vertices, indices);
+        OA_CHECK(candidate.stage.counts().units == 2);
+        OA_CHECK(candidate.stage.counts().strip_quads == 0);
+        OA_CHECK(culled.rgba == ordinary.rgba);
+        OA_CHECK(pixels_with_alpha(culled, 255) > 0);
+        OA_CHECK(candidate.frame.vertices.size() == reference.frame.vertices.size());
+        OA_CHECK(candidate.frame.indices.size() == reference.frame.indices.size());
+    }
+}
+
+/// Skipped bodies leave later visible textures unchanged after the quality transition.
+void test_offscreen_body_preserves_later_material_pixels() {
+    constexpr int32_t outside_x = -64;
+    constexpr uint16_t primer_width = 32, primer_height = 16;
+    auto primer_model = std::make_shared<Model>();
+    primer_model->objects.push_back(square_object(0, third_ink, "primer"));
+    add_sloped_quad(primer_model->objects.front(), 12, 24, -8, 8, {0, 0, 0, 0}, fourth_ink);
+    auto visible_model = trapezoid_model();
+    add_sloped_quad(visible_model->objects.front(), 20, 32, -8, 8, {0, 0, 0, 0}, ink);
+    for (const float zoom : {0.25F, 1.5F})
+        for (const bool shared_materials : {false, true}) {
+            TextureFixture textures;
+            textures.add("primer", 1, primer_width, primer_height, false);
+            Scene scene(gray_palette(), std::move(textures.library));
+            scene.share_solid_materials = shared_materials;
+            scene.world->unit_defs[1].flags |= OA_UNIT_DEF_FLAG_FLOATER;
+            auto& primer = scene.add_unit(primer_model, 1, outside_x, unit_z);
+            auto& visible = scene.add_unit(visible_model, 2, unit_x, unit_z);
+            ProcessorPicture processor;
+            scene.begin_frame(processor, 0);
+            scene.plan_unit(primer);
+            retain_planned_body(scene);
+            scene.plan_unit(visible);
+            std::vector<float> heights;
+            scene.vertex_heights = &heights;
+            Card reference(scene, zoom);
+            const auto ordinary = reference.raster(scene, zoom, true, body_cull_vertex_prefix);
+            OA_CHECK(reference.stage.counts().units == 2);
+            scene.vertex_heights = nullptr;
+            Card candidate(scene, zoom);
+            const auto culled = candidate.raster(scene, zoom, true, body_cull_vertex_prefix);
+            OA_CHECK(candidate.stage.counts().units == 1);
+            OA_CHECK(candidate.stage.counts().strip_quads == 0);
+            OA_CHECK(culled.rgba == ordinary.rgba);
+            OA_CHECK(pixels_with_alpha(culled, 255) > 0);
+        }
+}
+
+/// Returns every named colour word without reading structure padding.
+std::array<uint32_t, 4> colour_words(const card::Colour& colour) {
+    return {
+        std::bit_cast<uint32_t>(colour.red),
+        std::bit_cast<uint32_t>(colour.green),
+        std::bit_cast<uint32_t>(colour.blue),
+        std::bit_cast<uint32_t>(colour.alpha)
+    };
+}
+
+/// Returns every named vertex word as the graphics card receives it.
+std::array<uint32_t, 8> vertex_words(const card::Vertex& vertex) {
+    const auto colour = colour_words(vertex.colour);
+    return {
+        std::bit_cast<uint32_t>(vertex.x),
+        std::bit_cast<uint32_t>(vertex.y),
+        colour[0],
+        colour[1],
+        colour[2],
+        colour[3],
+        std::bit_cast<uint32_t>(vertex.u),
+        std::bit_cast<uint32_t>(vertex.v)
+    };
+}
+
+/// Returns the rectangle's named coordinates and extent.
+auto rect_words(const card::Rect& rect) {
+    return std::tuple{rect.x, rect.y, rect.width, rect.height};
+}
+
+/// Returns all command fields, including defaults of fields a draw does not use.
+auto batch_words(const card::Batch& batch) {
+    return std::tuple{
+        batch.operation,
+        batch.target,
+        batch.page,
+        batch.level,
+        batch.blend,
+        batch.sampling,
+        batch.scissored,
+        rect_words(batch.scissor),
+        batch.first_index,
+        batch.index_count,
+        batch.source,
+        rect_words(batch.destination),
+        std::bit_cast<uint32_t>(batch.shift_x),
+        std::bit_cast<uint32_t>(batch.shift_y),
+        rect_words(batch.source_part),
+        colour_words(batch.colour)
+    };
+}
+
+/// Compares the real geometry suffix and every command against ordinary emission.
+void check_body_frame_suffix(
+    const card::CardFrame& candidate,
+    const card::CardFrame& reference,
+    size_t prefix_vertices,
+    size_t prefix_indices
+) {
+    OA_CHECK(candidate.vertices.size() == reference.vertices.size());
+    OA_CHECK(candidate.indices.size() == reference.indices.size());
+    OA_CHECK(candidate.batches.size() == reference.batches.size());
+    OA_CHECK(candidate.vertices.size() > prefix_vertices);
+    OA_CHECK(candidate.indices.size() > prefix_indices);
+    if (candidate.vertices.size() < prefix_vertices ||
+        reference.vertices.size() < prefix_vertices || candidate.indices.size() < prefix_indices ||
+        reference.indices.size() < prefix_indices)
+        return;
+    if (candidate.vertices.size() == reference.vertices.size())
+        for (size_t at = prefix_vertices; at < candidate.vertices.size(); ++at)
+            OA_CHECK(vertex_words(candidate.vertices[at]) == vertex_words(reference.vertices[at]));
+    if (candidate.indices.size() == reference.indices.size())
+        OA_CHECK(
+            std::equal(
+                candidate.indices.begin() + static_cast<std::ptrdiff_t>(prefix_indices),
+                candidate.indices.end(),
+                reference.indices.begin() + static_cast<std::ptrdiff_t>(prefix_indices)
+            )
+        );
+    if (candidate.batches.size() == reference.batches.size())
+        for (size_t at = 0; at < candidate.batches.size(); ++at)
+            OA_CHECK(batch_words(candidate.batches[at]) == batch_words(reference.batches[at]));
+}
+
+/// Draws a seeded frame through an explicit view, optionally recording physical heights.
+CardPicture raster_seeded_body_view(
+    Card& card,
+    const Scene& scene,
+    const full::SceneView& view,
+    size_t prefix_vertices,
+    size_t prefix_indices,
+    bool record_heights
+) {
+    std::vector<float> heights;
+    auto inputs = scene.inputs();
+    inputs.vertex_heights = record_heights ? &heights : nullptr;
+    card.canvas.clear();
+    card.frame.reset();
+    card.frame.vertices.resize(prefix_vertices);
+    card.frame.indices.resize(prefix_indices);
+    card.stage.emit_frame(inputs, view, card.executor, card.frame);
+    OA_CHECK(card.stage.upload(card.executor));
+    OA_CHECK(card::check_frame(card.frame).empty());
+    OA_CHECK(card.executor.execute(card.frame, card.canvas.target));
+    return card.canvas.read();
+}
+
+/// Supplies alternating materials and a quad whose stored triangles start at corner one.
+std::shared_ptr<Model> direct_append_model() {
+    constexpr std::array<std::array<int32_t, 2>, 4> kite{{{8, 0}, {20, 4}, {14, 16}, {0, 8}}};
+    constexpr std::array<uint16_t, 4> order{0, 3, 2, 1};
+    auto model = std::make_shared<Model>();
+    Object object;
+    object.vertices.resize(order.size());
+    for (size_t at = 0; at < order.size(); ++at)
+        object.vertices[order[at]] = {-kite[at][0] * unit, 0, kite[at][1] * unit};
+    object.primitives.push_back(primitive({0, 3, 2, 1}, 0, "plain"));
+    add_sloped_quad(object, 20, 32, -8, 8, {0, 0, 0, 0}, ink);
+    const auto first = static_cast<uint16_t>(object.vertices.size());
+    object.vertices.insert(
+        object.vertices.end(),
+        {{-48 * unit, 0, -8 * unit},
+         {-32 * unit, 0, -8 * unit},
+         {-32 * unit, 0, 8 * unit},
+         {-48 * unit, 0, 8 * unit}}
+    );
+    object.primitives.push_back(primitive(
+        {first, uint16_t(first + 3), uint16_t(first + 2), uint16_t(first + 1)}, 0, "blink"
+    ));
+    model->objects.push_back(std::move(object));
+    return model;
+}
+
+/// Keeps direct body writes identical to the ordinary scratch path at both strip limits.
+void test_direct_body_frame_append() {
+    constexpr float zoom = 0.75F;
+    constexpr std::array<card::Index, 6> kite_indices{1, 2, 3, 1, 3, 0};
+    for (const bool index_limit : {false, true})
+        for (const bool shared_materials : {false, true}) {
+            TextureFixture textures;
+            Scene scene(gray_palette(), std::move(textures.library));
+            scene.share_solid_materials = shared_materials;
+            auto& actor = scene.add_unit(direct_append_model(), 1, unit_x, unit_z);
+            ProcessorPicture processor;
+            scene.begin_frame(processor, 0);
+            scene.plan_unit(actor);
+            const size_t vertices = index_limit ? 1 : body_cull_vertex_prefix;
+            const size_t indices = index_limit ? body_cull_index_prefix : 0;
+            Card reference(scene, zoom), candidate(scene, zoom);
+            full::SceneView view;
+            view.zoom = zoom;
+            view.width = candidate.canvas.width;
+            view.height = candidate.canvas.height;
+            view.origin_x = 3.25F;
+            view.origin_y = 4.5F;
+            view.offset.x = 0.5;
+            view.offset.y = 0.25;
+            const auto ordinary =
+                raster_seeded_body_view(reference, scene, view, vertices, indices, true);
+            const auto direct =
+                raster_seeded_body_view(candidate, scene, view, vertices, indices, false);
+            OA_CHECK(reference.stage.counts().strip_quads == 0);
+            OA_CHECK(candidate.stage.counts().strip_quads == 0);
+            check_body_frame_suffix(candidate.frame, reference.frame, vertices, indices);
+            OA_CHECK(direct.rgba == ordinary.rgba);
+            OA_CHECK(pixels_with_alpha(direct, 255) > 0);
+            OA_CHECK(reference.frame.indices.size() >= indices + kite_indices.size());
+            if (reference.frame.indices.size() >= indices + kite_indices.size())
+                for (size_t at = 0; at < kite_indices.size(); ++at)
+                    OA_CHECK(reference.frame.indices[indices + at] == vertices + kite_indices[at]);
+        }
+}
+
+/// A native triangle followed by a warped quad crosses each strip limit exactly.
+std::shared_ptr<Model> triangle_strip_model() {
+    auto model = trapezoid_model();
+    auto& object = model->objects.front();
+    const auto first = static_cast<uint16_t>(object.vertices.size());
+    object.vertices.insert(
+        object.vertices.end(),
+        {{24 * unit, 0, -8 * unit},
+         {40 * unit, 0, -8 * unit},
+         {40 * unit, 0, 8 * unit},
+         {24 * unit, 0, 8 * unit}}
+    );
+    object.primitives.insert(
+        object.primitives.begin(),
+        primitive({first, uint16_t(first + 3), uint16_t(first + 2)}, ink, nullptr)
+    );
+    return model;
+}
+
+/// Direct triangles retain every packet field and the following quad's exact strip choice.
+void test_direct_triangle_strip_boundaries() {
+    constexpr float zoom = 0.75F;
+    constexpr std::array<size_t, 4> below_limit{4, 3, 2, 0};
+    for (const bool index_limit : {false, true})
+        for (const bool shared_materials : {false, true})
+            for (const auto below : below_limit) {
+                TextureFixture textures;
+                Scene scene(gray_palette(), std::move(textures.library));
+                scene.share_solid_materials = shared_materials;
+                auto& actor = scene.add_unit(triangle_strip_model(), 1, unit_x, unit_z);
+                ProcessorPicture processor;
+                scene.begin_frame(processor, 0);
+                scene.plan_unit(actor);
+                const size_t vertices = index_limit ? 1 : body_cull_vertex_prefix - below;
+                const size_t indices = index_limit ? body_cull_index_prefix - below : 0;
+                Card reference(scene, zoom), candidate(scene, zoom);
+                reference.stage.set_body_lod_enabled(true);
+                candidate.stage.set_body_lod_enabled(true);
+                full::SceneView view;
+                view.zoom = zoom;
+                view.width = candidate.canvas.width;
+                view.height = candidate.canvas.height;
+                const auto ordinary =
+                    raster_seeded_body_view(reference, scene, view, vertices, indices, true);
+                const auto direct =
+                    raster_seeded_body_view(candidate, scene, view, vertices, indices, false);
+                OA_CHECK(candidate.stage.body_lod_counts().body_lod_models == 0);
+                OA_CHECK(reference.stage.counts().strip_quads == (below == 4 ? 1 : 0));
+                OA_CHECK(
+                    candidate.stage.counts().strip_quads == reference.stage.counts().strip_quads
+                );
+                check_body_frame_suffix(candidate.frame, reference.frame, vertices, indices);
+                OA_CHECK(direct.rgba == ordinary.rgba);
+                OA_CHECK(pixels_with_alpha(direct, 255) > 0);
+            }
+}
+
+/// Preserves cut, hole and wet paths beside the post-limit direct-body path.
+void test_direct_body_cut_and_hole_fallbacks() {
+    const std::array<std::shared_ptr<Model>, 3> models{
+        cleared_model(), crossed_model(), crossed_model()
+    };
+    for (size_t at = 0; at < models.size(); ++at) {
+        Scene scene;
+        if (at == models.size() - 1) {
+            scene.water_shimmer = 1;
+            scene.world->game.sea_level = 4;
+        }
+        auto& actor = scene.add_unit(models[at], 1, unit_x, unit_z);
+        actor.unit->flags2 |= OA_UNIT_FLAG2_Z_BUFFER;
+        ProcessorPicture processor;
+        scene.begin_frame(processor, 0);
+        scene.plan_unit(actor);
+        Card reference(scene), candidate(scene);
+        full::SceneView view;
+        view.width = candidate.canvas.width;
+        view.height = candidate.canvas.height;
+        const auto ordinary =
+            raster_seeded_body_view(reference, scene, view, body_cull_vertex_prefix, 0, true);
+        const auto direct =
+            raster_seeded_body_view(candidate, scene, view, body_cull_vertex_prefix, 0, false);
+        check_body_frame_suffix(candidate.frame, reference.frame, body_cull_vertex_prefix, 0);
+        OA_CHECK(direct.rgba == ordinary.rgba);
+        OA_CHECK(pixels_with_alpha(direct, 255) > 0);
+    }
 }
 
 // A square wound away from the camera draws nothing on either side.
@@ -1470,6 +2315,98 @@ void test_depth_sorted() {
     OA_CHECK(card.stage.counts().polygons == 2);
 }
 
+/// Alternating colour and texture faces keep their pixels while joining one page.
+void test_shared_solid_materials() {
+    constexpr int32_t face_count = 4;
+    constexpr int32_t first_left = -36, spacing = 20, side = 12;
+    auto model = std::make_shared<Model>();
+    Object object;
+    for (int32_t face = 0; face < face_count; ++face) {
+        const auto first = static_cast<uint16_t>(object.vertices.size());
+        const int32_t left = first_left + face * spacing;
+        object.vertices.insert(
+            object.vertices.end(),
+            {{left * unit, 0, -side * unit},
+             {(left + side) * unit, 0, -side * unit},
+             {(left + side) * unit, 0, side * unit},
+             {left * unit, 0, side * unit}}
+        );
+        object.primitives.push_back(primitive(
+            {first, uint16_t(first + 3), uint16_t(first + 2), uint16_t(first + 1)},
+            ink,
+            face % 2 ? "plain" : nullptr
+        ));
+    }
+    model->objects.push_back(std::move(object));
+    for (const float gamma : {1.0F, 1.7F})
+        for (const float zoom : {0.25F, 1.0F, 2.0F})
+            for (const bool submerged : {false, true}) {
+                TextureFixture textures;
+                auto palette = gray_palette();
+                palette.entries[OA_PALETTE_COLORS - 1] = {19, 29, 41, 0};
+                Scene scene(palette, std::move(textures.library), gamma);
+                if (submerged)
+                    scene.world->game.sea_level = 4;
+                auto& actor = scene.add_unit(model, 1, unit_x, unit_z);
+                Card card(scene, zoom);
+                ProcessorPicture processor;
+                scene.begin_frame(processor, 0);
+                scene.plan_unit(actor);
+                const auto body_batches = [&] {
+                    return std::ranges::count_if(card.frame.batches, [](const card::Batch& batch) {
+                        return batch.operation == card::Operation::draw &&
+                               batch.target == card::TargetHandle{};
+                    });
+                };
+                const auto original = card.raster(scene, zoom);
+                const auto prior_batches = body_batches();
+                scene.share_solid_materials = true;
+                const auto shared = card.raster(scene, zoom);
+                OA_CHECK(shared.rgba == original.rgba);
+                OA_CHECK(card.stage.error().empty());
+                if (!submerged) {
+                    std::printf(
+                        "shared materials zoom %.2f gamma %.2f: %td to %td body batches\n",
+                        zoom,
+                        gamma,
+                        prior_batches,
+                        body_batches()
+                    );
+                    OA_CHECK(prior_batches == face_count);
+                    OA_CHECK(body_batches() == 1);
+                }
+                actor.unit->state_flags |= draw::unit_state_cloaked;
+                scene.begin_frame(processor, 1);
+                scene.plan_unit(actor);
+                scene.share_solid_materials = false;
+                const auto prior_cloak = card.raster(scene, zoom);
+                scene.share_solid_materials = true;
+                const auto shared_cloak = card.raster(scene, zoom);
+                OA_CHECK(shared_cloak.rgba == prior_cloak.rgba);
+            }
+    // A frame whose cell fills its page leaves no white cell; both kinds
+    // retain their original batches and pixels without evicting the texture.
+    TextureFixture packed_textures;
+    packed_textures.library.sequences.erase("plain");
+    constexpr uint16_t packed_texture_side = 1020;
+    packed_textures.add("plain", 1, packed_texture_side, packed_texture_side, false);
+    Scene packed(gray_palette(), std::move(packed_textures.library));
+    auto& actor = packed.add_unit(model, 1, unit_x, unit_z);
+    Card card(packed);
+    ProcessorPicture processor;
+    packed.begin_frame(processor, 0);
+    packed.plan_unit(actor);
+    const auto original = card.raster(packed);
+    const auto batches = card.frame.batches.size();
+    const auto frames = card.stage.pages().memory().frames;
+    packed.share_solid_materials = true;
+    const auto unchanged = card.raster(packed);
+    OA_CHECK(unchanged.rgba == original.rgba);
+    OA_CHECK(card.frame.batches.size() == batches);
+    OA_CHECK(card.stage.pages().memory().frames == frames);
+    OA_CHECK(card.stage.error().empty());
+}
+
 // A unit with a depth plane whose panel rests on its square: the plane keeps
 // the square, drawn later, where the two have the same depth, so the square
 // shows whole under the panel's foot, and the panel past the square's edge.
@@ -1494,6 +2431,131 @@ void test_resting_on_depth_plane() {
     OA_CHECK(square == static_cast<std::size_t>(4 * half_side * half_side));
     OA_CHECK(panel > 0);
     OA_CHECK(card.stage.counts().polygons == 2);
+}
+
+/// Reuses translated geometry without sharing its current materials or depth context.
+void test_shared_depth_plane_geometry() {
+    constexpr int32_t separation = 24;
+    constexpr int32_t translated_x = 5;
+    constexpr int32_t translated_z = 7;
+    constexpr uint16_t submerged_sea_level = 8;
+    const auto first_model = resting_model();
+    auto second_model = std::make_shared<Model>(*first_model);
+    second_model->objects[0].primitives[0].color_index = third_ink;
+    second_model->objects[1].primitives[0].color_index = fourth_ink;
+    Scene scene;
+    auto& first = scene.add_unit(first_model, 1, unit_x - separation, unit_z);
+    auto& second = scene.add_unit(second_model, 2, unit_x + separation, unit_z);
+    first.unit->flags2 |= OA_UNIT_FLAG2_Z_BUFFER;
+    second.unit->flags2 |= OA_UNIT_FLAG2_Z_BUFFER;
+    second.unit->owner_index = 1;
+    Card retained(scene);
+    ProcessorPicture processor;
+    std::vector<uint8_t> previous;
+    constexpr unsigned contexts = 5;
+    for (unsigned context = 0; context < contexts; ++context) {
+        if (context == 2) {
+            for (auto& actor : scene.units) {
+                actor.unit->position.x += translated_x * unit;
+                actor.unit->position.z += translated_z * unit;
+            }
+        }
+        if (context == 3)
+            scene.world->game.sea_level = submerged_sea_level;
+        if (context == 4) {
+            second.unit->state_flags |= draw::unit_state_cloaked;
+            first.unit->heading = static_cast<uint16_t>(turned_heading.xz);
+        }
+        scene.begin_frame(processor, 0);
+        scene.plan_unit(first);
+        scene.plan_unit(second);
+        scene.raster_processor(processor);
+        const auto warm = retained.raster(scene);
+        Card fresh(scene);
+        const auto cold = fresh.raster(scene);
+        OA_CHECK(warm.rgba == cold.rgba);
+        OA_CHECK(retained.stage.error().empty());
+        OA_CHECK(fresh.stage.error().empty());
+        if (context == 0)
+            check_exact("shared depth-plane materials", compare(warm, processor, scene));
+        if (context == 1)
+            OA_CHECK(warm.rgba == previous);
+        previous = warm.rgba;
+    }
+}
+
+/// Tells whether two frames hold the same vertices, bit for bit, the same
+/// indices and the same batches.
+bool same_frames(const card::CardFrame& a, const card::CardFrame& b) {
+    if (a.vertices.size() != b.vertices.size() || a.indices != b.indices ||
+        a.batches.size() != b.batches.size())
+        return false;
+    if (!a.vertices.empty() &&
+        std::memcmp(
+            a.vertices.data(), b.vertices.data(), a.vertices.size() * sizeof(card::Vertex)
+        ) != 0)
+        return false;
+    for (size_t at = 0; at < a.batches.size(); ++at) {
+        const card::Batch& x = a.batches[at];
+        const card::Batch& y = b.batches[at];
+        if (x.operation != y.operation || x.target != y.target || x.page != y.page ||
+            x.level != y.level || x.blend != y.blend || x.sampling != y.sampling ||
+            x.scissored != y.scissored || x.scissor.x != y.scissor.x ||
+            x.scissor.y != y.scissor.y || x.scissor.width != y.scissor.width ||
+            x.scissor.height != y.scissor.height || x.first_index != y.first_index ||
+            x.index_count != y.index_count || x.source != y.source)
+            return false;
+    }
+    return true;
+}
+
+// A list of model draws gathered on drawing threads ahead of the emission
+// (ModelStage::prepare_draws) emits the frame the list emits without them,
+// bit for bit: units with a depth plane, whose polygons are ordered and cut,
+// repeated shapes, nanoframes, polygons that clear and plain squares, each
+// planned several times over, once with the threads and once without, and
+// again in a later frame with the orders the first kept; and a list too
+// short to gather emits as before.
+void test_prepared_draws() {
+    Scene scene;
+    constexpr uint16_t unit_count = 15;
+    for (uint16_t slot = 1; slot <= unit_count; ++slot) {
+        const auto model = slot % 4 == 0   ? square_model()
+                           : slot % 4 == 1 ? resting_model()
+                           : slot % 4 == 2 ? cleared_model()
+                                           : stacked_model();
+        SceneUnit& added = scene.add_unit(
+            model, slot, unit_x - 48 + (slot % 5) * 24, unit_z - 36 + (slot / 5) * 24
+        );
+        if (slot % 2 == 1)
+            added.unit->flags2 |= OA_UNIT_FLAG2_Z_BUFFER;
+        if (slot % 7 == 0) {
+            added.unit->flags |= OA_UNIT_FLAG_BUILDING;
+            added.unit->build_remaining = 0.5F;
+        }
+        if (slot % 3 == 0)
+            added.unit->heading = static_cast<uint16_t>(turned_heading.xz);
+    }
+    scene.tick = 7;
+    oa::platform::job_pool::Pool pool(4);
+    Card serial(scene);
+    Card threaded(scene);
+    ProcessorPicture processor;
+    for (const int repeats : {6, 6, 1}) {
+        scene.begin_frame(processor, 0);
+        for (int repeat = 0; repeat < repeats; ++repeat)
+            for (SceneUnit& added : scene.units)
+                scene.plan_unit(added);
+        const CardPicture by_serial = serial.raster(scene);
+        const CardPicture by_threads = threaded.raster(scene, 1.0F, true, 0, 0, false, &pool);
+        OA_CHECK(same_frames(serial.frame, threaded.frame));
+        OA_CHECK(by_serial.rgba == by_threads.rgba);
+        OA_CHECK(serial.stage.counts().units == threaded.stage.counts().units);
+        OA_CHECK(serial.stage.counts().polygons == threaded.stage.counts().polygons);
+        OA_CHECK(serial.stage.counts().cleared_regions == threaded.stage.counts().cleared_regions);
+        OA_CHECK(serial.stage.error().empty() && threaded.stage.error().empty());
+        OA_CHECK(!serial.frame.indices.empty());
+    }
 }
 
 // Units with a depth plane whose polygons no order shows: a panel through a
@@ -1528,7 +2590,7 @@ void test_no_order_shows() {
         const auto c = compare(drawn, processor, scene);
         print(tested.name, c);
         OA_CHECK(c.drawn > 0);
-        OA_CHECK(c.far == 0);
+        OA_CHECK(c.far_colours == 0);
         OA_CHECK(c.far_coverage == 0);
         const ShownFaces shown = shown_faces(card.frame, processor, scene);
         std::printf(
@@ -1573,8 +2635,8 @@ void test_lit_building() {
     // The rows scale the texels: the table snaps to the nearest gray, the
     // card multiplies, within the tolerance; the squares' row is a bright
     // one, so their frames went to the bright page.
-    OA_CHECK(lit.far == 0 || !card_samples_triangle_texels());
-    if (lit.far != 0)
+    OA_CHECK(lit.far_colours == 0 || !card_samples_triangle_texels());
+    if (lit.far_colours != 0)
         print_far(drawn, processor, scene);
     OA_CHECK(card.stage.bright_pages().memory().frames == 3);
     OA_CHECK(card.stage.pages().memory().frames == 1);
@@ -1777,7 +2839,7 @@ void test_mobile_nanoframe_once_built() {
         const CardPicture drawn = card.raster(scene);
         const auto c = compare(drawn, processor, scene);
         print(once_built ? "mobile nanoframe once built" : "mobile unit unfinished", c);
-        OA_CHECK(c.drawn > 0 && c.far_coverage == 0 && c.far == 0);
+        OA_CHECK(c.drawn > 0 && c.far_coverage == 0 && c.far_colours == 0);
         const uint8_t* inside = drawn.at(unit_x, unit_z);
         OA_CHECK(inside[3] == 255 && processor.at(unit_x, unit_z)[0] == inside[0]);
         const bool banded = inside[0] >= 0xa0 && inside[0] <= 0xaf;
@@ -2172,7 +3234,7 @@ void test_shadows() {
     const CardPicture drawn = card.raster(scene);
     const auto c = compare(drawn, processor, scene);
     print("vehicle shadow", c);
-    OA_CHECK(c.far == 0 && c.far_coverage == 0);
+    OA_CHECK(c.far_colours == 0 && c.far_coverage == 0);
     OA_CHECK(card.stage.shadows_through_target());
     OA_CHECK(card.stage.counts().shadows == 1);
     OA_CHECK(card.stage.counts().target_creations == 1);
@@ -2208,7 +3270,7 @@ void test_shadows() {
     const CardPicture sheared = card.raster(scene);
     const auto b = compare(sheared, processor, scene);
     print("building shadow", b);
-    OA_CHECK(b.far == 0 && b.far_coverage == 0);
+    OA_CHECK(b.far_colours == 0 && b.far_coverage == 0);
     OA_CHECK(card.stage.counts().shadows == 4);
     // Shadows off, none is cast.
     scene.begin_frame(processor, 0);
@@ -2234,7 +3296,7 @@ void test_shadows() {
     OA_CHECK(!limited.stage.error().empty());
     const auto d = compare(direct, wide_processor, wide);
     print("shadow without a target", d);
-    OA_CHECK(d.far == 0 && d.far_coverage == 0 && d.shadowed > 0);
+    OA_CHECK(d.far_colours == 0 && d.far_coverage == 0 && d.shadowed > 0);
 }
 
 // Aircraft shadows: low and high, over land, a plateau and water, the
@@ -2341,7 +3403,7 @@ void test_aircraft_shadows() {
     OA_CHECK(water.matched == high.matched && water.edge == high.edge);
     std::ignore = render(0, 0, 0);
     const auto grounded = compare(card.raster(scene), processor, scene);
-    OA_CHECK(grounded.far == 0 && grounded.far_coverage == 0);
+    OA_CHECK(grounded.far_colours == 0 && grounded.far_coverage == 0);
 }
 
 // New unit shadows off: each model casts the processor's own shadow with
@@ -2446,7 +3508,7 @@ void test_game_shadows() {
     OA_CHECK(ordered.stage.counts().frames_placed == placed + 1);
     const auto c = compare(own, by_processor, order);
     print("a shadow over the unit drawn before it", c);
-    OA_CHECK(c.far == 0 && c.far_coverage == 0 && c.phase == 0);
+    OA_CHECK(c.far_colours == 0 && c.far_coverage == 0 && c.phase == 0);
     const uint8_t* darkened = own.at(under_x, under_y);
     const uint8_t* expected = by_processor.at(under_x, under_y);
     OA_CHECK(darkened[3] == 255 && expected[0] < ink);
@@ -2475,7 +3537,7 @@ void test_unfinished_building_shadow() {
     const auto c = compare(drawn, processor, scene);
     print("unfinished building shadow", c);
     OA_CHECK(card.stage.shadows_through_target());
-    OA_CHECK(c.drawn > 0 && c.far == 0 && c.far_coverage == 0 && c.shadowed > 0);
+    OA_CHECK(c.drawn > 0 && c.far_colours == 0 && c.far_coverage == 0 && c.shadowed > 0);
     OA_CHECK(drawn.at(unit_x, unit_z)[3] == 0);
     OA_CHECK(!drawn_by_processor(processor.at(unit_x, unit_z), scene.key));
 }
@@ -2664,7 +3726,7 @@ void test_flat_objects() {
     const CardPicture drawn = card.raster(scene);
     const auto c = compare(drawn, processor, scene);
     print("flat objects", c);
-    OA_CHECK(c.drawn > 0 && c.far == 0 && c.far_coverage == 0);
+    OA_CHECK(c.drawn > 0 && c.far_colours == 0 && c.far_coverage == 0);
     OA_CHECK(c.edge_coverage <= 3 * edge_pixels_allowed);
     OA_CHECK(card.stage.counts().projectiles == 1);
     OA_CHECK(card.stage.counts().debris == 1);
@@ -2750,7 +3812,7 @@ void test_zoom() {
     print("zoom 2", c);
     // The enlarged raster steps two pixels along a sloped edge where the
     // card's edge runs straight.
-    OA_CHECK(c.drawn > 0 && c.far == 0 && c.far_coverage <= edge_pixels_allowed);
+    OA_CHECK(c.drawn > 0 && c.far_colours == 0 && c.far_coverage <= edge_pixels_allowed);
     OA_CHECK(drawn.at(2 * unit_x, 2 * unit_z)[0] == ink);
     Card between(scene, 1.5F);
     const CardPicture scaled = between.raster(scene, 1.5F);
@@ -2795,7 +3857,7 @@ void test_bounds() {
     OA_CHECK(!full::within_bounds(c, {}));
     c.drawn = 1000;
     c.same = 900;
-    c.far = 100;
+    c.far_colours = 100;
     OA_CHECK(c.far_share() == 0.1);
     OA_CHECK(full::within_bounds(c, {}));
     c.far_coverage = 3;
@@ -2804,7 +3866,7 @@ void test_bounds() {
     OA_CHECK(c.far_coverage_share() == 0.05);
     OA_CHECK(!full::within_bounds(c, {}));
     c.far_coverage = 0;
-    c.far = 400;
+    c.far_colours = 400;
     OA_CHECK(!full::within_bounds(c, {}));
 }
 
@@ -2894,7 +3956,7 @@ void add(ModeTotals& totals, const std::string& name, const full::ModelRasterCom
     totals.sum.same += c.same;
     totals.sum.phase += c.phase;
     totals.sum.edge_colour += c.edge_colour;
-    totals.sum.far += c.far;
+    totals.sum.far_colours += c.far_colours;
     totals.sum.edge_coverage += c.edge_coverage;
     totals.sum.far_coverage += c.far_coverage;
     totals.sum.shadowed += c.shadowed;
@@ -2911,7 +3973,7 @@ void add(ModeTotals& totals, const std::string& name, const full::ModelRasterCom
 
 void print(const ModeTotals& totals) {
     const auto& c = totals.sum;
-    const double both = static_cast<double>(c.same + c.phase + c.edge_colour + c.far);
+    const double both = static_cast<double>(c.same + c.phase + c.edge_colour + c.far_colours);
     const double drawn = static_cast<double>(c.drawn);
     std::printf(
         "%s: %zu models, %zu outside the bounds; %zu pixels drawn; of the pixels both draw "
@@ -3029,7 +4091,7 @@ void test_installed_unit_models(oa::AssetStore& assets, const char* dumped) {
                     name.c_str(),
                     modes[mode].name,
                     c.drawn,
-                    c.far,
+                    c.far_colours,
                     100.0 * c.far_share(),
                     c.far_coverage,
                     100.0 * c.far_coverage_share()
@@ -3229,7 +4291,877 @@ void test_installed_unit_faces(oa::AssetStore& assets) {
     OA_CHECK(share <= installed_other_face_share);
 }
 
+/// Readies the same cached-image invalidation and pixel plan as an ordinary frame.
+void plan_cached_body(
+    Scene& scene, SceneUnit& actor, ProcessorPicture& processor, uint16_t flags = 0
+) {
+    draw::note_piece_changes(scene.ref(actor));
+    ++scene.tick;
+    scene.begin_frame(processor, flags);
+    scene.plan_unit(actor);
+}
+
+/// Complete current cached images retain the processor's picture and transparent gaps.
+void test_cached_body_image() {
+    constexpr float zoom = 1.0F;
+    Scene scene;
+    auto& actor = scene.add_unit(body_lod_model(), 1, unit_x, unit_z);
+    actor.unit->flags2 |= OA_UNIT_FLAG2_Z_BUFFER;
+    for (auto& piece : actor.instance.pieces())
+        piece.flags |= piece_cached;
+    actor.instance.rebuild_transforms();
+    ProcessorPicture processor;
+    plan_cached_body(scene, actor, processor);
+    scene.raster_processor(processor);
+    Card candidate(scene, zoom);
+    candidate.stage.set_body_lod_enabled(true);
+    candidate.stage.begin_frame();
+    const auto shown = candidate.raster(scene, zoom);
+    OA_CHECK(candidate.frame.vertices.size() == 4);
+    OA_CHECK(candidate.frame.indices.size() == 6);
+    OA_CHECK(candidate.stage.body_lod_counts().body_lod_models == 1);
+    OA_CHECK(candidate.stage.body_lod_counts().body_lod_vertices == 6);
+    OA_CHECK(candidate.frame.batches.back().blend == card::Blend::alpha_premultiplied);
+    check_exact("complete cached body", compare(shown, processor, scene));
+    OA_CHECK(pixels_with_alpha(shown, 0) > 0);
+    const auto uploads = candidate.stage.counts().page_uploads;
+    const auto decodes = candidate.stage.body_image_pages().statistics().decodes;
+    const auto builds = actor.state.image_builds;
+    plan_cached_body(scene, actor, processor);
+    candidate.stage.begin_frame();
+    OA_CHECK(candidate.raster(scene, zoom).rgba == shown.rgba);
+    OA_CHECK(candidate.stage.counts().page_uploads == uploads);
+    OA_CHECK(candidate.stage.body_image_pages().statistics().decodes == decodes);
+    OA_CHECK(actor.state.image_builds == builds);
+}
+
+/// Mutable persistent headers and buffers never freeze their admitted image pixels.
+void test_cached_body_image_revisions() {
+    constexpr float zoom = 0.5F;
+    Scene scene;
+    auto& actor = scene.add_unit(body_lod_model(), 1, unit_x, unit_z);
+    actor.unit->flags2 |= OA_UNIT_FLAG2_Z_BUFFER;
+    for (auto& piece : actor.instance.pieces())
+        piece.flags |= piece_cached;
+    actor.instance.rebuild_transforms();
+    ProcessorPicture processor;
+    plan_cached_body(scene, actor, processor);
+    Card candidate(scene, zoom);
+    candidate.stage.set_body_lod_enabled(true);
+    candidate.stage.begin_frame();
+    auto before = candidate.raster(scene, zoom);
+    const auto* header = &actor.state.image.sprite;
+    const auto* buffer = actor.state.image.sprite.data;
+    for (const bool revision : {true, false}) {
+        auto& image = actor.state.image.sprite;
+        auto* pixels = static_cast<uint8_t*>(image.data);
+        for (size_t at = 0; at < size_t{image.width} * image.height; ++at)
+            if (pixels[at] != draw::image_key)
+                pixels[at] = revision ? third_ink : fourth_ink;
+        if (revision)
+            ++actor.state.image_builds;
+        plan_cached_body(scene, actor, processor);
+        candidate.stage.begin_frame();
+        const auto changed = candidate.raster(scene, zoom);
+        OA_CHECK(&actor.state.image.sprite == header);
+        OA_CHECK(actor.state.image.sprite.data == buffer);
+        OA_CHECK(candidate.frame.indices.size() == 6);
+        OA_CHECK(changed.rgba != before.rgba);
+        before = changed;
+    }
+    const auto builds = actor.state.image_builds;
+    actor.instance.pieces()[1].translation.x += 2 * unit;
+    actor.instance.rebuild_transforms();
+    plan_cached_body(scene, actor, processor);
+    candidate.stage.begin_frame();
+    const auto moved = candidate.raster(scene, zoom);
+    OA_CHECK(actor.state.image_builds > builds);
+    OA_CHECK(candidate.frame.indices.size() == 6);
+    OA_CHECK(moved.rgba != before.rgba);
+}
+
+/// Palette changes and a reused unit slot cannot inherit stale image cells.
+void test_cached_body_image_identity() {
+    constexpr float zoom = 0.5F;
+    Scene scene;
+    auto& actor = scene.add_unit(body_lod_model(), 1, unit_x, unit_z);
+    actor.unit->flags2 |= OA_UNIT_FLAG2_Z_BUFFER;
+    for (auto& piece : actor.instance.pieces())
+        piece.flags |= piece_cached;
+    actor.instance.rebuild_transforms();
+    ProcessorPicture processor;
+    plan_cached_body(scene, actor, processor);
+    Card candidate(scene, zoom);
+    candidate.stage.set_body_lod_enabled(true);
+    candidate.stage.begin_frame();
+    const auto original = candidate.raster(scene, zoom);
+    scene.gamma = 1.5F;
+    candidate.stage.set_palette(scene.palette, scene.gamma);
+    plan_cached_body(scene, actor, processor);
+    candidate.stage.begin_frame();
+    const auto gamma = candidate.raster(scene, zoom);
+    OA_CHECK(gamma.rgba != original.rgba);
+    OA_CHECK(candidate.frame.indices.size() == 6);
+    scene.units.clear();
+    auto model = body_lod_model();
+    for (auto& object : model->objects)
+        for (auto& face : object.primitives)
+            face.color_index = fourth_ink;
+    auto& replacement = scene.add_unit(model, 1, unit_x + 5, unit_z);
+    replacement.unit->flags2 |= OA_UNIT_FLAG2_Z_BUFFER;
+    replacement.unit->type_index = 2;
+    for (auto& piece : replacement.instance.pieces())
+        piece.flags |= piece_cached;
+    replacement.instance.rebuild_transforms();
+    plan_cached_body(scene, replacement, processor);
+    candidate.stage.begin_frame();
+    OA_CHECK(candidate.raster(scene, zoom).rgba != gamma.rgba);
+    OA_CHECK(candidate.frame.indices.size() == 6);
+    OA_CHECK(candidate.stage.body_image_pages().memory().frames == 1);
+    OA_CHECK(
+        candidate.stage.body_image_pages().limits().largest_memory_limit <= size_t{32} * 1024 * 1024
+    );
+}
+
+/// Camera phase, supersampling and clipping retain the cached image's ordinary anchor.
+void test_cached_body_image_anchor() {
+    constexpr float zoom = 0.5F;
+    constexpr float scale = 2.0F;
+    Scene scene;
+    auto& actor = scene.add_unit(body_lod_model(), 1, 8, unit_z);
+    actor.unit->flags2 |= OA_UNIT_FLAG2_Z_BUFFER;
+    for (auto& piece : actor.instance.pieces())
+        piece.flags |= piece_cached;
+    actor.instance.rebuild_transforms();
+    ProcessorPicture processor;
+    plan_cached_body(scene, actor, processor);
+    Card candidate(scene, zoom * scale);
+    candidate.stage.set_body_lod_enabled(true);
+    candidate.stage.begin_frame();
+    full::SceneView view;
+    view.zoom = zoom;
+    view.scale = scale;
+    view.width = static_cast<int32_t>(scene.width * zoom);
+    view.height = static_cast<int32_t>(scene.height * zoom);
+    view.camera_x = 6;
+    view.camera_y = 10;
+    view.origin_x = 3.25F;
+    view.origin_y = 5.5F;
+    view.offset = {0.25, 0.5};
+    const auto shown = raster_seeded_body_view(candidate, scene, view, 0, 0, false);
+    OA_CHECK(candidate.frame.vertices.size() == 4);
+    OA_CHECK(candidate.frame.indices.size() == 6);
+    const auto& image = actor.state.image.sprite;
+    const float left = 3.0F + float(8 - view.camera_x - image.origin_x);
+    const float top = 5.0F + float(unit_z - view.camera_y - image.origin_y);
+    OA_CHECK(std::abs(candidate.frame.vertices[0].x - left) < 0.0001F);
+    OA_CHECK(std::abs(candidate.frame.vertices[0].y - top) < 0.0001F);
+    OA_CHECK(candidate.frame.vertices[0].x < candidate.frame.batches.back().scissor.x);
+    OA_CHECK(pixels_with_alpha(shown, 255) > 0);
+}
+
+/// Uncached visible pieces and uncached hidden ancestors retain live geometry.
+void test_cached_body_image_mixed_fallbacks() {
+    constexpr float zoom = 0.75F;
+    for (const bool hidden_parent : {false, true}) {
+        Scene scene;
+        auto& actor = scene.add_unit(body_lod_model(), 1, unit_x, unit_z);
+        actor.unit->flags2 |= OA_UNIT_FLAG2_Z_BUFFER;
+        for (auto& piece : actor.instance.pieces())
+            piece.flags |= piece_cached;
+        if (hidden_parent)
+            actor.instance.pieces()[0].flags &=
+                static_cast<uint16_t>(~(piece_cached | piece_visible));
+        else
+            actor.instance.pieces()[1].flags &= static_cast<uint16_t>(~piece_cached);
+        actor.instance.rebuild_transforms();
+        ProcessorPicture processor;
+        plan_cached_body(scene, actor, processor);
+        Card candidate(scene, zoom);
+        candidate.stage.set_body_lod_enabled(true);
+        candidate.stage.begin_frame();
+        const auto before = candidate.raster(scene, zoom);
+        OA_CHECK(candidate.stage.body_image_pages().memory().frames == 0);
+        actor.instance.pieces()[hidden_parent ? 0 : 1].translation.x += 3 * unit;
+        actor.instance.rebuild_transforms();
+        plan_cached_body(scene, actor, processor);
+        candidate.stage.begin_frame();
+        OA_CHECK(candidate.raster(scene, zoom).rgba != before.rgba);
+        OA_CHECK(candidate.stage.body_image_pages().memory().frames == 0);
+    }
+}
+
+/// A revision after admission keeps the first packet's page intact and uses geometry.
+void test_cached_body_image_held_revision() {
+    constexpr float zoom = 0.5F;
+    Scene scene;
+    auto& actor = scene.add_unit(body_lod_model(), 1, unit_x, unit_z);
+    actor.unit->flags2 |= OA_UNIT_FLAG2_Z_BUFFER;
+    for (auto& piece : actor.instance.pieces())
+        piece.flags |= piece_cached;
+    actor.instance.rebuild_transforms();
+    ProcessorPicture processor;
+    plan_cached_body(scene, actor, processor);
+    Card candidate(scene, zoom);
+    candidate.stage.set_body_lod_enabled(true);
+    candidate.stage.begin_frame();
+    full::SceneView view;
+    view.zoom = zoom;
+    view.width = candidate.canvas.width;
+    view.height = candidate.canvas.height;
+    const auto inputs = scene.inputs();
+    const auto draw = scene.list.draws.front();
+    candidate.stage.emit_draw(inputs, view, draw, candidate.executor, candidate.frame);
+    OA_CHECK(candidate.frame.vertices.size() == 4);
+    OA_CHECK(candidate.frame.indices.size() == 6);
+    const auto vertices = candidate.frame.vertices;
+    const auto atlas_pixels = candidate.stage.body_image_pages().pages()[0].texels;
+    const auto uploads = candidate.stage.counts().page_uploads;
+    auto& image = actor.state.image.sprite;
+    auto* pixels = static_cast<uint8_t*>(image.data);
+    for (size_t at = 0; at < size_t{image.width} * image.height; ++at)
+        if (pixels[at] != draw::image_key)
+            pixels[at] = fourth_ink;
+    ++actor.state.image_builds;
+    candidate.stage.emit_draw(inputs, view, draw, candidate.executor, candidate.frame);
+    OA_CHECK(candidate.frame.indices.size() > 6);
+    OA_CHECK(candidate.stage.counts().page_uploads == uploads);
+    OA_CHECK(candidate.stage.body_image_pages().pages()[0].texels == atlas_pixels);
+    ++actor.unit->type_index;
+    candidate.stage.emit_draw(inputs, view, draw, candidate.executor, candidate.frame);
+    OA_CHECK(candidate.stage.counts().page_uploads == uploads);
+    OA_CHECK(candidate.stage.body_image_pages().pages()[0].texels == atlas_pixels);
+    for (size_t at = 0; at < vertices.size(); ++at)
+        OA_CHECK(vertex_words(candidate.frame.vertices[at]) == vertex_words(vertices[at]));
+    OA_CHECK(candidate.stage.upload(candidate.executor));
+    OA_CHECK(card::check_frame(candidate.frame).empty());
+}
+
+/// A failed new-image admission cannot alias a later return to the previous pixels.
+void test_cached_body_image_failed_revision() {
+    constexpr float zoom = 0.5F;
+    Scene scene;
+    auto& actor = scene.add_unit(body_lod_model(), 1, unit_x, unit_z);
+    actor.unit->flags2 |= OA_UNIT_FLAG2_Z_BUFFER;
+    for (auto& piece : actor.instance.pieces())
+        piece.flags |= piece_cached;
+    actor.instance.rebuild_transforms();
+    ProcessorPicture processor;
+    plan_cached_body(scene, actor, processor);
+    Card candidate(scene, zoom);
+    candidate.stage.set_body_lod_enabled(true);
+    candidate.stage.begin_frame();
+    const auto original = candidate.raster(scene, zoom);
+    auto& image = actor.state.image.sprite;
+    const auto size = size_t{image.width} * image.height;
+    auto* pixels = static_cast<uint8_t*>(image.data);
+    const std::vector<uint8_t> saved_pixels(pixels, pixels + size);
+    const auto revision = actor.state.image_builds;
+    for (size_t at = 0; at < size; ++at)
+        if (pixels[at] != draw::image_key)
+            pixels[at] = fourth_ink;
+    ++actor.state.image_builds;
+    OA_CHECK(!candidate.executor.open(nullptr, 0));
+    candidate.frame.reset();
+    candidate.stage.begin_frame();
+    full::SceneView view;
+    view.zoom = zoom;
+    view.width = candidate.canvas.width;
+    view.height = candidate.canvas.height;
+    candidate.stage.emit_draw(
+        scene.inputs(), view, scene.list.draws.front(), candidate.executor, candidate.frame
+    );
+    OA_CHECK(candidate.frame.vertices.size() != 4);
+    OA_CHECK(candidate.stage.error().empty());
+    std::copy(saved_pixels.begin(), saved_pixels.end(), pixels);
+    actor.state.image_builds = revision;
+    OA_CHECK(candidate.executor.open(candidate.canvas.renderer, 0));
+    candidate.stage.begin_frame();
+    OA_CHECK(candidate.raster(scene, zoom).rgba == original.rgba);
+    OA_CHECK(candidate.frame.indices.size() == 6);
+}
+
+/// Atlas refusal and physical water intersections fall back without partial image packets.
+void test_cached_body_image_refusals() {
+    constexpr float zoom = 0.5F;
+    for (uint32_t kind = 0; kind < 3; ++kind) {
+        const bool wet = kind == 1;
+        Scene scene;
+        auto& actor = scene.add_unit(body_lod_model(), 1, unit_x, unit_z);
+        actor.unit->flags2 |= OA_UNIT_FLAG2_Z_BUFFER;
+        for (auto& piece : actor.instance.pieces())
+            piece.flags |= piece_cached;
+        if (wet) {
+            scene.world->game.sea_level = 4;
+            scene.water_shimmer = 0.4F;
+            actor.unit->position.y = 4 * unit;
+            actor.instance.pieces()[1].translation.y = -8 * unit;
+        }
+        actor.instance.rebuild_transforms();
+        ProcessorPicture processor;
+        plan_cached_body(scene, actor, processor);
+        if (kind == 2)
+            scene.list.models.front().plan.model.from_image = false;
+        Card reference(scene, zoom), candidate(scene, zoom, kind == 0 ? 128 : 0);
+        candidate.stage.set_body_lod_enabled(true);
+        candidate.stage.begin_frame();
+        const auto shown = candidate.raster(scene, zoom);
+        OA_CHECK(candidate.stage.body_image_pages().memory().frames == 0);
+        OA_CHECK(candidate.stage.error().empty());
+        OA_CHECK(pixels_with_alpha(shown, 255) > 0);
+        if (wet) {
+            reference.stage.begin_frame();
+            OA_CHECK(shown.rgba == reference.raster(scene, zoom).rgba);
+        }
+    }
+}
+
+/// Cached bodies retain the original coarse geometry shadow pass exactly.
+void test_cached_body_image_shadows() {
+    constexpr float zoom = 0.5F;
+    constexpr uint16_t flags = draw::graphics_shadows | draw::graphics_vehicle_shadows;
+    Scene scene;
+    auto& actor = scene.add_unit(body_lod_model(), 1, unit_x, unit_z);
+    actor.unit->flags2 |= OA_UNIT_FLAG2_Z_BUFFER;
+    actor.unit->position.y = 4 * unit;
+    for (auto& piece : actor.instance.pieces())
+        piece.flags |= piece_cached;
+    actor.instance.rebuild_transforms();
+    ProcessorPicture processor;
+    plan_cached_body(scene, actor, processor, flags);
+    Card reference(scene, zoom), candidate(scene, zoom);
+    reference.stage.set_body_lod_enabled(true);
+    candidate.stage.set_body_lod_enabled(true);
+    auto snapshots = std::move(actor.state.pieces);
+    reference.stage.begin_frame();
+    std::ignore = reference.raster(scene, zoom);
+    actor.state.pieces = std::move(snapshots);
+    candidate.stage.begin_frame();
+    std::ignore = candidate.raster(scene, zoom);
+    const auto corners = candidate.stage.body_lod_counts().shadow_vertices;
+    OA_CHECK(corners > 0);
+    OA_CHECK(corners == reference.stage.body_lod_counts().shadow_vertices);
+    OA_CHECK(candidate.stage.body_lod_counts().body_lod_vertices == 6);
+    OA_CHECK(candidate.stage.shadows_through_target());
+    for (size_t at = 0; at < corners; ++at) {
+        OA_CHECK(candidate.frame.indices[at] == reference.frame.indices[at]);
+        OA_CHECK(
+            vertex_words(candidate.frame.vertices[at]) == vertex_words(reference.frame.vertices[at])
+        );
+    }
+}
+
+/// Plans every cached body in one ordinary world draw list.
+void plan_cached_bodies(Scene& scene, ProcessorPicture& processor) {
+    for (auto& actor : scene.units)
+        draw::note_piece_changes(scene.ref(actor));
+    ++scene.tick;
+    scene.begin_frame(processor, 0);
+    for (auto& actor : scene.units)
+        scene.plan_unit(actor);
+}
+
+/// Whole-view admission uploads one dirty page for several current images.
+void test_prepared_body_image_pages() {
+    constexpr float zoom = 0.5F;
+    Scene scene;
+    auto model = body_lod_model();
+    for (uint16_t slot = 1; slot <= 4; ++slot) {
+        auto& actor = scene.add_unit(model, slot, unit_x - 40 + slot * 16, unit_z);
+        actor.unit->flags2 |= OA_UNIT_FLAG2_Z_BUFFER;
+        for (auto& piece : actor.instance.pieces())
+            piece.flags |= piece_cached;
+        actor.instance.rebuild_transforms();
+    }
+    ProcessorPicture processor;
+    plan_cached_bodies(scene, processor);
+    Card reference(scene, zoom), candidate(scene, zoom);
+    reference.stage.set_body_lod_enabled(true);
+    candidate.stage.set_body_lod_enabled(true);
+    reference.stage.begin_frame();
+    candidate.stage.begin_frame();
+    const auto ordinary = reference.raster(scene, zoom);
+    const auto prepared = candidate.raster(scene, zoom, true, 0, 0, true);
+    OA_CHECK(prepared.rgba == ordinary.rgba);
+    check_body_frame_suffix(candidate.frame, reference.frame, 0, 0);
+    OA_CHECK(candidate.stage.body_image_pages().memory().pages == 1);
+    OA_CHECK(candidate.stage.counts().page_uploads == 1);
+    OA_CHECK(reference.stage.counts().page_uploads == 4);
+    OA_CHECK(candidate.stage.body_lod_counts().body_lod_models == 4);
+    OA_CHECK(candidate.stage.body_lod_counts().body_lod_vertices == 24);
+    const auto warm_uploads = candidate.stage.counts().page_uploads;
+    plan_cached_bodies(scene, processor);
+    candidate.stage.begin_frame();
+    OA_CHECK(candidate.raster(scene, zoom, true, 0, 0, true).rgba == prepared.rgba);
+    OA_CHECK(candidate.stage.counts().page_uploads == warm_uploads);
+    for (auto& actor : scene.units) {
+        actor.instance.pieces()[1].translation.x += 2 * unit;
+        actor.instance.rebuild_transforms();
+    }
+    plan_cached_bodies(scene, processor);
+    reference.stage.begin_frame();
+    candidate.stage.begin_frame();
+    const auto before_reference = reference.stage.counts().page_uploads;
+    const auto moved_reference = reference.raster(scene, zoom);
+    const auto moved = candidate.raster(scene, zoom, true, 0, 0, true);
+    OA_CHECK(moved.rgba == moved_reference.rgba);
+    check_body_frame_suffix(candidate.frame, reference.frame, 0, 0);
+    OA_CHECK(candidate.stage.counts().page_uploads == warm_uploads + 1);
+    OA_CHECK(reference.stage.counts().page_uploads == before_reference + 4);
+}
+
+/// A prepared miss or changed water context emits geometry without another image upload.
+void test_prepared_body_image_changes() {
+    constexpr float zoom = 0.5F;
+    for (uint32_t kind = 0; kind < 3; ++kind) {
+        const bool water_change = kind == 1;
+        Scene scene;
+        auto& actor = scene.add_unit(body_lod_model(), 1, unit_x, unit_z);
+        actor.unit->flags2 |= OA_UNIT_FLAG2_Z_BUFFER;
+        actor.unit->position.y = 4 * unit;
+        scene.world->game.sea_level = 4;
+        for (auto& piece : actor.instance.pieces())
+            piece.flags |= piece_cached;
+        if (water_change)
+            actor.instance.pieces()[1].translation.y = -8 * unit;
+        actor.instance.rebuild_transforms();
+        ProcessorPicture processor;
+        plan_cached_body(scene, actor, processor);
+        Card reference(scene, zoom), candidate(scene, zoom);
+        candidate.stage.set_body_lod_enabled(true);
+        candidate.stage.begin_frame();
+        full::SceneView view;
+        view.zoom = zoom;
+        view.width = candidate.canvas.width;
+        view.height = candidate.canvas.height;
+        candidate.stage.prepare_body_images(scene.inputs(), view, candidate.executor);
+        OA_CHECK(
+            candidate.frame.vertices.empty() && candidate.frame.indices.empty() &&
+            candidate.frame.batches.empty()
+        );
+        OA_CHECK(candidate.stage.body_lod_counts().body_lod_models == 0);
+        OA_CHECK(candidate.stage.body_lod_counts().body_lod_vertices == 0);
+        const auto uploads = candidate.stage.counts().page_uploads;
+        if (water_change) {
+            scene.water_shimmer = 0.4F;
+            // Repeated preparation must rerun the physical water proof,
+            // rather than reusing the first pass's dry distance choice.
+            candidate.stage.prepare_body_images(scene.inputs(), view, candidate.executor);
+        } else if (kind == 2) {
+            // Keep timing and view inputs identical while publishing a new
+            // pose whose physical extent requires the original mesh.
+            actor.instance.pieces()[1].translation.x = 50 * unit;
+            actor.instance.rebuild_transforms();
+            draw::note_piece_changes(scene.ref(actor));
+            scene.begin_frame(processor, 0);
+            scene.plan_unit(actor);
+        } else {
+            auto& image = actor.state.image.sprite;
+            auto* pixels = static_cast<uint8_t*>(image.data);
+            for (size_t at = 0; at < size_t{image.width} * image.height; ++at)
+                if (pixels[at] != draw::image_key)
+                    pixels[at] = fourth_ink;
+            ++actor.state.image_builds;
+        }
+        const auto shown = candidate.raster(scene, zoom);
+        OA_CHECK(candidate.frame.vertices.size() != 4);
+        OA_CHECK(candidate.stage.counts().page_uploads == uploads);
+        if (water_change || kind == 2) {
+            reference.stage.begin_frame();
+            OA_CHECK(shown.rgba == reference.raster(scene, zoom).rgba);
+            OA_CHECK(candidate.stage.body_lod_counts().body_lod_models == 0);
+        }
+    }
+}
+
+/// A failed batch upload followed by pixel reversion cannot expose an unuploaded cell.
+void test_prepared_body_image_failure() {
+    constexpr float zoom = 0.5F;
+    Scene scene;
+    auto& actor = scene.add_unit(body_lod_model(), 1, unit_x, unit_z);
+    actor.unit->flags2 |= OA_UNIT_FLAG2_Z_BUFFER;
+    for (auto& piece : actor.instance.pieces())
+        piece.flags |= piece_cached;
+    actor.instance.rebuild_transforms();
+    ProcessorPicture processor;
+    plan_cached_body(scene, actor, processor);
+    Card candidate(scene, zoom);
+    candidate.stage.set_body_lod_enabled(true);
+    candidate.stage.begin_frame();
+    const auto original = candidate.raster(scene, zoom, true, 0, 0, true);
+    auto& image = actor.state.image.sprite;
+    auto* pixels = static_cast<uint8_t*>(image.data);
+    const std::vector<uint8_t> saved(pixels, pixels + size_t{image.width} * image.height);
+    const auto revision = actor.state.image_builds;
+    for (size_t at = 0; at < saved.size(); ++at)
+        if (pixels[at] != draw::image_key)
+            pixels[at] = fourth_ink;
+    ++actor.state.image_builds;
+    OA_CHECK(!candidate.executor.open(nullptr, 0));
+    candidate.stage.begin_frame();
+    candidate.frame.reset();
+    full::SceneView view;
+    view.zoom = zoom;
+    view.width = candidate.canvas.width;
+    view.height = candidate.canvas.height;
+    candidate.stage.prepare_body_images(scene.inputs(), view, candidate.executor);
+    const auto uploads = candidate.stage.counts().page_uploads;
+    candidate.stage.emit_draw(
+        scene.inputs(), view, scene.list.draws.front(), candidate.executor, candidate.frame
+    );
+    OA_CHECK(candidate.frame.vertices.size() != 4);
+    OA_CHECK(candidate.stage.error().empty());
+    OA_CHECK(candidate.stage.counts().page_uploads == uploads);
+    std::copy(saved.begin(), saved.end(), pixels);
+    actor.state.image_builds = revision;
+    OA_CHECK(candidate.executor.open(candidate.canvas.renderer, 0));
+    candidate.stage.begin_frame();
+    OA_CHECK(candidate.raster(scene, zoom, true, 0, 0, true).rgba == original.rgba);
+    OA_CHECK(candidate.frame.indices.size() == 6);
+}
+
+/// A second preparation preserves cells held by earlier quads in the same frame.
+void test_prepared_body_image_held_revision() {
+    constexpr float zoom = 0.5F;
+    Scene scene;
+    auto& actor = scene.add_unit(body_lod_model(), 1, unit_x, unit_z);
+    actor.unit->flags2 |= OA_UNIT_FLAG2_Z_BUFFER;
+    for (auto& piece : actor.instance.pieces())
+        piece.flags |= piece_cached;
+    actor.instance.rebuild_transforms();
+    ProcessorPicture processor;
+    plan_cached_body(scene, actor, processor);
+    Card candidate(scene, zoom);
+    candidate.stage.set_body_lod_enabled(true);
+    candidate.stage.begin_frame();
+    full::SceneView view;
+    view.zoom = zoom;
+    view.width = candidate.canvas.width;
+    view.height = candidate.canvas.height;
+    candidate.stage.prepare_body_images(scene.inputs(), view, candidate.executor);
+    candidate.stage.emit_draw(
+        scene.inputs(), view, scene.list.draws.front(), candidate.executor, candidate.frame
+    );
+    OA_CHECK(candidate.frame.indices.size() == 6);
+    const auto held = candidate.stage.body_image_pages().pages()[0].texels;
+    const auto uploads = candidate.stage.counts().page_uploads;
+    auto& image = actor.state.image.sprite;
+    auto* pixels = static_cast<uint8_t*>(image.data);
+    for (size_t at = 0; at < size_t{image.width} * image.height; ++at)
+        if (pixels[at] != draw::image_key)
+            pixels[at] = fourth_ink;
+    ++actor.state.image_builds;
+    candidate.stage.prepare_body_images(scene.inputs(), view, candidate.executor);
+    candidate.stage.emit_draw(
+        scene.inputs(), view, scene.list.draws.front(), candidate.executor, candidate.frame
+    );
+    OA_CHECK(candidate.frame.indices.size() > 6);
+    OA_CHECK(candidate.stage.body_image_pages().pages()[0].texels == held);
+    OA_CHECK(candidate.stage.counts().page_uploads == uploads);
+}
+
+/// Keeps near meshes exact, reduces small bodies and follows uncached moving pieces.
+void test_animated_body_lod() {
+    constexpr float far_zoom = 0.5F;
+    Scene scene;
+    auto& actor = scene.add_unit(body_lod_model(), 1, unit_x, unit_z);
+    actor.unit->flags2 |= OA_UNIT_FLAG2_Z_BUFFER;
+    actor.instance.pieces()[0].flags |= piece_cached;
+    actor.instance.pieces()[1].flags &= static_cast<uint16_t>(~piece_cached);
+    actor.instance.rebuild_transforms();
+    ProcessorPicture processor;
+    scene.begin_frame(processor, 0);
+    scene.plan_unit(actor);
+    Card near_reference(scene, 2.0F), near_candidate(scene, 2.0F);
+    near_candidate.stage.set_body_lod_enabled(true);
+    near_reference.stage.begin_frame();
+    near_candidate.stage.begin_frame();
+    OA_CHECK(near_candidate.raster(scene, 2.0F).rgba == near_reference.raster(scene, 2.0F).rgba);
+    OA_CHECK(near_candidate.stage.body_lod_counts().body_lod_models == 0);
+    Card reference(scene, far_zoom), candidate(scene, far_zoom);
+    reference.stage.begin_frame();
+    candidate.stage.begin_frame();
+    candidate.stage.set_body_lod_enabled(true);
+    const auto ordinary = reference.raster(scene, far_zoom);
+    const auto reduced = candidate.raster(scene, far_zoom);
+    OA_CHECK(pixels_with_alpha(ordinary, 255) > 0);
+    OA_CHECK(pixels_with_alpha(reduced, 255) > 0);
+    OA_CHECK(candidate.stage.body_lod_counts().body_lod_models == 1);
+    OA_CHECK(candidate.stage.body_lod_counts().full_mesh_models == 0);
+    OA_CHECK(candidate.stage.body_lod_counts().body_lod_vertices == candidate.frame.indices.size());
+    OA_CHECK(candidate.frame.indices.size() < reference.frame.indices.size());
+    const auto image_builds = actor.state.image_builds;
+    std::vector<std::array<float, 2>> before;
+    for (const auto& vertex : candidate.frame.vertices)
+        before.push_back({vertex.x, vertex.y});
+    actor.instance.pieces()[1].translation.x += 3 * unit;
+    actor.instance.rebuild_transforms();
+    ++scene.tick;
+    scene.begin_frame(processor, 0);
+    scene.plan_unit(actor);
+    candidate.stage.begin_frame();
+    const auto moved = candidate.raster(scene, far_zoom);
+    OA_CHECK(actor.state.image_builds == image_builds);
+    OA_CHECK(candidate.stage.body_lod_counts().body_lod_models == 1);
+    OA_CHECK(moved.rgba != reduced.rgba);
+    bool moved_vertex = before.size() != candidate.frame.vertices.size();
+    for (size_t at = 0; at < std::min(before.size(), candidate.frame.vertices.size()); ++at)
+        moved_vertex |= before[at] !=
+                        std::array{candidate.frame.vertices[at].x, candidate.frame.vertices[at].y};
+    OA_CHECK(moved_vertex);
+    candidate.stage.set_body_lod_enabled(false);
+    candidate.stage.begin_frame();
+    reference.stage.begin_frame();
+    OA_CHECK(candidate.raster(scene, far_zoom).rgba == reference.raster(scene, far_zoom).rgba);
+    OA_CHECK(candidate.stage.body_lod_counts().body_lod_models == 0);
+}
+
+/// Selection and unused helper vertices do not enlarge a drawable body's LOD bounds.
+void test_body_lod_drawable_bounds() {
+    constexpr float zoom = 0.5F;
+    Scene scene;
+    auto model = body_lod_model();
+    auto& root = model->objects.front();
+    root.vertices.insert(
+        root.vertices.end(),
+        {{1000 * unit, 0, 0}, {1001 * unit, 0, 0}, {1000 * unit, unit, 0}, {-1000 * unit, 0, 0}}
+    );
+    root.selection_primitive = static_cast<int32_t>(root.primitives.size());
+    root.primitives.push_back(primitive({8, 9, 10}, third_ink, nullptr));
+    auto& actor = scene.add_unit(model, 1, unit_x, unit_z);
+    actor.unit->flags2 |= OA_UNIT_FLAG2_Z_BUFFER;
+    actor.instance.pieces()[0].flags |= piece_cached;
+    actor.instance.rebuild_transforms();
+    ProcessorPicture processor;
+    scene.begin_frame(processor, 0);
+    scene.plan_unit(actor);
+    Card candidate(scene, zoom);
+    candidate.stage.set_body_lod_enabled(true);
+    candidate.stage.begin_frame();
+    const auto shown = candidate.raster(scene, zoom);
+    OA_CHECK(pixels_with_alpha(shown, 255) > 0);
+    OA_CHECK(candidate.stage.body_lod_counts().body_lod_models == 1);
+}
+
+/// Each piece's shared source ordinals retain their own live posed extent.
+void test_body_lod_piece_bounds() {
+    constexpr float zoom = 0.5F;
+    Scene scene;
+    auto& actor = scene.add_unit(body_lod_model(), 1, unit_x, unit_z);
+    actor.unit->flags2 |= OA_UNIT_FLAG2_Z_BUFFER;
+    actor.instance.pieces()[0].flags |= piece_cached;
+    actor.instance.pieces()[1].flags &= static_cast<uint16_t>(~piece_cached);
+    Card candidate(scene, zoom);
+    candidate.stage.set_body_lod_enabled(true);
+    ProcessorPicture processor;
+    size_t warm_bytes{};
+    for (uint32_t frame = 0; frame < 8; ++frame) {
+        const bool extended = frame % 2 == 0;
+        actor.instance.pieces()[1].translation.x = extended ? 50 * unit : 0;
+        actor.instance.rebuild_transforms();
+        ++scene.tick;
+        scene.begin_frame(processor, 0);
+        scene.plan_unit(actor);
+        candidate.stage.begin_frame();
+        std::ignore = candidate.raster(scene, zoom);
+        OA_CHECK(candidate.stage.body_lod_counts().body_lod_models == (extended ? 0U : 1U));
+        OA_CHECK(candidate.stage.body_lod_counts().full_mesh_models == (extended ? 1U : 0U));
+        if (frame == 1)
+            warm_bytes = candidate.stage.mesh_bytes();
+        if (frame > 1)
+            OA_CHECK(candidate.stage.mesh_bytes() == warm_bytes);
+    }
+}
+
+/// Coarse faces keep bounded texture sampling and moving pieces' running frames.
+void test_body_lod_textures() {
+    constexpr float zoom = 0.5F;
+    for (const bool keyed : {false, true}) {
+        TextureFixture textures(true);
+        if (keyed)
+            for (auto& pixels : textures.texels)
+                (*pixels)[0] = draw::image_key;
+        Scene scene(gray_palette(), std::move(textures.library));
+        auto model = body_lod_model();
+        for (auto& object : model->objects)
+            for (auto& face : object.primitives) {
+                face.is_colored = 0;
+                face.texture_name = "blink";
+            }
+        auto& actor = scene.add_unit(model, 1, unit_x, unit_z);
+        actor.unit->flags2 |= OA_UNIT_FLAG2_Z_BUFFER;
+        actor.instance.pieces()[0].flags |= piece_cached;
+        actor.instance.pieces()[1].flags &= static_cast<uint16_t>(~piece_cached);
+        actor.instance.rebuild_transforms();
+        ProcessorPicture processor;
+        scene.begin_frame(processor, 0);
+        scene.plan_unit(actor);
+        Card reference(scene, zoom), candidate(scene, zoom);
+        reference.stage.begin_frame();
+        candidate.stage.begin_frame();
+        candidate.stage.set_body_lod_enabled(true);
+        const auto ordinary = reference.raster(scene, zoom);
+        const auto reduced = candidate.raster(scene, zoom);
+        if (keyed) {
+            OA_CHECK(candidate.stage.body_lod_counts().body_lod_models == 0);
+            OA_CHECK(reduced.rgba == ordinary.rgba);
+            continue;
+        }
+        OA_CHECK(candidate.stage.body_lod_counts().body_lod_models == 1);
+        OA_CHECK(candidate.frame.indices.size() < reference.frame.indices.size());
+        OA_CHECK(pixels_with_alpha(reduced, 255) > 0);
+        for (const auto& vertex : candidate.frame.vertices) {
+            OA_CHECK(std::isfinite(vertex.u) && vertex.u >= 0 && vertex.u <= 1);
+            OA_CHECK(std::isfinite(vertex.v) && vertex.v >= 0 && vertex.v <= 1);
+        }
+        draw::step_texture_animations(scene.library);
+        draw::step_texture_animations(scene.library);
+        ++scene.tick;
+        scene.begin_frame(processor, 0);
+        scene.plan_unit(actor);
+        candidate.stage.begin_frame();
+        OA_CHECK(candidate.raster(scene, zoom).rgba != reduced.rgba);
+        OA_CHECK(candidate.stage.body_lod_counts().body_lod_models == 1);
+    }
+}
+
+/// Geometry shadows use the same coarse animated support points as the body.
+void test_body_lod_shadows() {
+    constexpr float zoom = 0.5F;
+    constexpr uint16_t flags = draw::graphics_shadows | draw::graphics_vehicle_shadows;
+    Scene scene;
+    auto& actor = scene.add_unit(body_lod_model(), 1, unit_x, unit_z);
+    actor.unit->position.y = 4 * unit;
+    actor.unit->flags2 |= OA_UNIT_FLAG2_Z_BUFFER;
+    actor.instance.pieces()[0].flags |= piece_cached;
+    actor.instance.pieces()[1].flags |= piece_cached;
+    actor.instance.rebuild_transforms();
+    ProcessorPicture processor;
+    scene.begin_frame(processor, flags);
+    scene.plan_unit(actor);
+    Card reference(scene, zoom), candidate(scene, zoom);
+    reference.stage.begin_frame();
+    candidate.stage.begin_frame();
+    candidate.stage.set_body_lod_enabled(true);
+    std::ignore = reference.raster(scene, zoom);
+    const auto shown = candidate.raster(scene, zoom);
+    OA_CHECK(candidate.stage.body_lod_counts().body_lod_models == 1);
+    OA_CHECK(candidate.stage.body_lod_counts().shadow_vertices > 0);
+    OA_CHECK(
+        candidate.stage.body_lod_counts().shadow_vertices <
+        reference.stage.body_lod_counts().shadow_vertices
+    );
+    OA_CHECK(candidate.stage.shadows_through_target());
+    OA_CHECK(pixels_with_alpha(shown, 255) > 0);
+    OA_CHECK(candidate.frame.indices.size() < reference.frame.indices.size());
+}
+
+/// Leaves special materials, construction, water and carried models on the original path.
+void test_body_lod_fallbacks() {
+    constexpr float zoom = 0.5F;
+    for (uint32_t kind = 0; kind < 7; ++kind) {
+        Scene scene;
+        auto model = body_lod_model();
+        if (kind == 4)
+            model->objects.front().primitives.front().color_index = draw::image_key;
+        auto& actor = scene.add_unit(model, 1, unit_x, unit_z);
+        actor.unit->flags2 |= OA_UNIT_FLAG2_Z_BUFFER;
+        actor.instance.pieces()[0].flags |= piece_cached;
+        if (kind == 0)
+            actor.unit->state_flags |= draw::unit_state_cloaked;
+        if (kind == 1)
+            actor.unit->build_remaining = 0.5F;
+        if (kind == 2) {
+            scene.world->game.sea_level = 4;
+            actor.unit->owner_index = scene.world->game.viewpoint_player;
+        }
+        if (kind == 3)
+            actor.unit->flags |= OA_UNIT_FLAG_BUILDING;
+        if (kind == 5) {
+            scene.water_shimmer = 0.5F;
+            scene.world->game.sea_level = 4;
+            actor.unit->position.y = 4 * unit;
+            actor.instance.pieces()[1].translation.y = -8 * unit;
+            actor.instance.rebuild_transforms();
+        }
+        std::vector<float> reflected;
+        if (kind == 6)
+            scene.vertex_heights = &reflected;
+        ProcessorPicture processor;
+        scene.begin_frame(processor, 0);
+        scene.plan_unit(actor);
+        Card reference(scene, zoom), candidate(scene, zoom);
+        reference.stage.begin_frame();
+        candidate.stage.begin_frame();
+        candidate.stage.set_body_lod_enabled(true);
+        OA_CHECK(candidate.raster(scene, zoom).rgba == reference.raster(scene, zoom).rgba);
+        OA_CHECK(candidate.stage.body_lod_counts().body_lod_models == 0);
+    }
+}
+
+/// Map-wide shimmer permits a dry animated hull but retains a waterline crossing mesh.
+void test_body_lod_dry_shimmer() {
+    constexpr float zoom = 0.5F;
+    Scene scene;
+    scene.water_shimmer = 0.5F;
+    scene.world->game.sea_level = 4;
+    auto model = body_lod_model();
+    // A helper vertex which no drawable face references cannot touch the water.
+    model->objects.front().vertices.push_back({0, -100 * unit, 0});
+    auto& actor = scene.add_unit(model, 1, unit_x, unit_z);
+    actor.unit->flags2 |= OA_UNIT_FLAG2_Z_BUFFER;
+    actor.unit->position.y = 4 * unit;
+    actor.instance.pieces()[0].flags |= piece_cached;
+    actor.instance.pieces()[1].flags &= static_cast<uint16_t>(~piece_cached);
+    actor.instance.rebuild_transforms();
+    ProcessorPicture processor;
+    scene.begin_frame(processor, 0);
+    scene.plan_unit(actor);
+    Card candidate(scene, zoom);
+    candidate.stage.set_body_lod_enabled(true);
+    candidate.stage.begin_frame();
+    const auto dry = candidate.raster(scene, zoom);
+    OA_CHECK(candidate.stage.body_lod_counts().body_lod_models == 1);
+    OA_CHECK(pixels_with_alpha(dry, 255) > 0);
+    // The unit's origin stays at sea level while an animated piece dips below it.
+    actor.instance.pieces()[1].translation.y = -8 * unit;
+    actor.instance.rebuild_transforms();
+    ++scene.tick;
+    scene.begin_frame(processor, 0);
+    scene.plan_unit(actor);
+    Card reference(scene, zoom);
+    reference.stage.begin_frame();
+    candidate.stage.begin_frame();
+    OA_CHECK(candidate.raster(scene, zoom).rgba == reference.raster(scene, zoom).rgba);
+    OA_CHECK(candidate.stage.body_lod_counts().body_lod_models == 0);
+}
+
+/// Carried bodies retain the original composite image and depth ordering.
+void test_body_lod_carried_fallback() {
+    constexpr float zoom = 0.5F;
+    Scene scene;
+    auto& carrier = scene.add_unit(body_lod_model(), 1, unit_x, unit_z);
+    auto& cargo = scene.add_unit(square_model(second_ink), 2, unit_x + 4, unit_z);
+    carrier.unit->flags2 |= OA_UNIT_FLAG2_Z_BUFFER;
+    carrier.unit->attach_first_child = oa::oa_ref_from_index(2);
+    cargo.unit->attach_parent = oa::oa_ref_from_index(1);
+    cargo.unit->position.y = 6 * unit;
+    ProcessorPicture processor;
+    scene.begin_frame(processor, 0);
+    scene.plan_unit(carrier);
+    scene.plan_unit(cargo);
+    OA_CHECK(!scene.list.models.front().plan.model.carried.empty());
+    Card reference(scene, zoom), candidate(scene, zoom);
+    reference.stage.begin_frame();
+    candidate.stage.begin_frame();
+    candidate.stage.set_body_lod_enabled(true);
+    OA_CHECK(candidate.raster(scene, zoom).rgba == reference.raster(scene, zoom).rgba);
+    OA_CHECK(candidate.stage.body_lod_counts().body_lod_models == 0);
+}
+
 } // namespace
+
+#include "polygon_shape_serialization_test.inc"
 
 int main(int argc, char** argv) {
     if (!SDL_Init(0)) {
@@ -3242,12 +5174,56 @@ int main(int argc, char** argv) {
         test_installed_unit_models(assets, argc > 2 ? argv[2] : nullptr);
         test_installed_unit_faces(assets);
     } else {
+        test_polygon_shape_serialization();
+        test_polygon_shape_frame_references();
+        test_polygon_shape_animated_frames();
+        test_polygon_shape_disabled_control();
+        test_cached_body_image();
+        test_cached_body_image_revisions();
+        test_cached_body_image_identity();
+        test_cached_body_image_anchor();
+        test_cached_body_image_mixed_fallbacks();
+        test_cached_body_image_held_revision();
+        test_cached_body_image_failed_revision();
+        test_cached_body_image_refusals();
+        test_cached_body_image_shadows();
+        test_prepared_body_image_pages();
+        test_prepared_body_image_changes();
+        test_prepared_body_image_failure();
+        test_prepared_body_image_held_revision();
+        test_animated_body_lod();
+        test_body_lod_drawable_bounds();
+        test_body_lod_piece_bounds();
+        test_body_lod_textures();
+        test_body_lod_shadows();
+        test_body_lod_fallbacks();
+        test_body_lod_dry_shimmer();
+        test_body_lod_carried_fallback();
+        test_shared_plane_order_population();
+        test_distinct_plane_order_capacity();
+        test_plane_order_digest_collisions();
+        test_plane_order_memory_bound();
         test_square();
+        test_repeated_draw_storage();
+        test_offscreen_body_emission();
+        test_visible_animated_body_beyond_anchor();
+        test_visible_cargo_beyond_carrier();
+        test_body_cull_view_boundaries();
+        test_shadow_from_offscreen_body();
+        test_offscreen_reflection_and_shimmer_geometry();
+        test_offscreen_body_preserves_strip_transition();
+        test_offscreen_body_preserves_later_material_pixels();
+        test_direct_body_frame_append();
+        test_direct_triangle_strip_boundaries();
+        test_direct_body_cut_and_hole_fallbacks();
         test_back_face();
         test_textured();
         test_textured_trapezoid();
+        test_shared_solid_materials();
         test_depth_sorted();
         test_resting_on_depth_plane();
+        test_shared_depth_plane_geometry();
+        test_prepared_draws();
         test_no_order_shows();
         test_lit_building();
         test_cloaked();

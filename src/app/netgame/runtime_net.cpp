@@ -13,6 +13,7 @@
 #include "oa/app/mutators_memory.hpp"
 #include "oa/app/pack_map_source.hpp"
 #include "oa/app/presence_facts.hpp"
+#include "oa/app/enhanced_mode.hpp"
 #include "oa/app/runtime.hpp"
 #include "oa/app/version_line.hpp"
 #include "oa/app/view_rules.hpp"
@@ -53,8 +54,10 @@
 #include "oa/base/text.hpp"
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/netgame/sync/unit_checksum.hpp"
+#include "oa/platform/log_files.hpp"
 #include "oa/present/game_text.hpp"
 #include "oa/sim/ai.hpp"
+#include "oa/sim/feature_runtime.hpp"
 #include "oa/sim/match_runtime.hpp"
 #include "oa/sim/messages.hpp"
 #include "oa/ui/console/console.hpp"
@@ -69,6 +72,7 @@
 #include "oa/ui/hud/whiteboard.hpp"
 #include "oa/ui/frontend_multiplayer/connect.hpp"
 #include "oa/ui/frontend_multiplayer/room_limits.hpp"
+#include "oa/ui/frontend_multiplayer/room_enhanced.hpp"
 #include "oa/ui/frontend_multiplayer/screens.hpp"
 
 #include <algorithm>
@@ -103,6 +107,46 @@ namespace nm = oa::netgame::match;
 namespace {
 
 constexpr uint16_t kLoopbackUnitsPerPlayer = 20;
+// A route burst (--net-loopback-route-burst, and --net-route-burst in a
+// network game): a player's movers, a type of the base game, stand in a
+// block of rows this many wide and this far apart, in world units, this far
+// from the map's edge and at least kRouteBurstClearance from every other
+// player's block and from the commanders: the loopback check's two, and in a
+// network game every start position of the map. The loopback check plays a
+// large flat map of the base game (an install without it plays its first
+// map). At the burst's tick every mover is sent this far south at once; in a
+// network game a little farther (kRouteBurstLooseMarch).
+constexpr const char* kRouteBurstMoverType = "ARMPW";
+constexpr const char* kRouteBurstMap = "Painted Desert";
+constexpr uint32_t kRouteBurstColumns = 60;
+constexpr int32_t kRouteBurstSpacing = 32;
+constexpr int32_t kRouteBurstMargin = 256;
+constexpr int32_t kRouteBurstClearance = 1024;
+constexpr int32_t kRouteBurstMarch = 256;
+// In a network game, where every mover must reach its goal and stand still,
+// the movers stand loose: in half as many columns twice as far apart, every
+// other row shifted half that east, so that each mover has the row after it
+// on either side and the next in its own line two rows on. Each marches one
+// row south, between the movers of the row after it, so that its path and
+// goal are clear whenever the others move. A mover is made only where it
+// can walk every map cell within this many world units of its centre and of
+// its path, its footprint and a cell around it (route_burst_path_clear).
+constexpr uint32_t kRouteBurstLooseColumns = kRouteBurstColumns / 2;
+constexpr int32_t kRouteBurstLooseSpacing = 2 * kRouteBurstSpacing;
+constexpr int32_t kRouteBurstLooseMarch = kRouteBurstLooseSpacing;
+constexpr int32_t kRouteBurstPathMargin = 32;
+static_assert(
+    kRouteBurstLooseColumns * kRouteBurstLooseSpacing == kRouteBurstColumns * kRouteBurstSpacing,
+    "a loose block is as wide as the loopback's"
+);
+static_assert(
+    kRouteBurstMostMovers + 1 == oa::data::limits::highest_enhanced_units_per_player,
+    "a route burst holds a room's most units less the commander"
+);
+// The ticks the loopback joiner has for the last copy of a mover to stand.
+constexpr uint32_t kRouteBurstCopyTicks = 600;
+// The map marker kind of a start position (StartMarker::kind).
+constexpr int32_t kStartPositionMarker = 1;
 // With --net-loopback-computer: room for the computer player's base and
 // army, on a small map of the base game whose bases lie close together; an
 // install without it plays its first map.
@@ -416,6 +460,265 @@ uint16_t make_unit(
     return made != nullptr && made->unit != nullptr ? static_cast<uint16_t>(made->unit_index) : 0;
 }
 
+/// Where one player's block of route-burst movers stands, and where in it
+/// each of the player's movers is made.
+struct RouteBurstBlock {
+    int32_t left{};   ///< the block's north-west corner, in world units
+    int32_t top{};    ///< the block's north-west corner, in world units
+    int32_t height{}; ///< its places' rows and the march south, in world units
+    int32_t march{};  ///< how far south each mover is sent, in world units
+    std::vector<std::array<int32_t, 2>> spots; ///< each mover's place: x and z, world units
+};
+
+/// A route burst's blocks of movers on a map, or why the map has none.
+struct RouteBurstLayout {
+    std::vector<RouteBurstBlock> blocks; ///< one a player, in the players' order
+    const char* refusal{};               ///< why there are none; null when there are
+};
+
+/// Tells whether a mover made at a place can walk its march south.
+///
+/// Every map cell within kRouteBurstPathMargin of the mover's centre, there
+/// and along its march, holds no part of a feature and no blocking marker or
+/// hidden edge of the map, is no steeper than the mover's type may climb,
+/// and lies no deeper under the sea than it may wade, as the game tests a
+/// unit's footprint.
+///
+/// @param world the match's world, whose map plots are read
+/// @param walker the movers' type
+/// @param x the place across, in world units
+/// @param z the place down, in world units
+/// @param march how far south the mover is sent, in world units
+/// @return true when the path is clear
+bool route_burst_path_clear(
+    const World& world, const UnitDef& walker, int32_t x, int32_t z, int32_t march
+) {
+    const int32_t deepest = static_cast<int32_t>(world.game.sea_level) - walker.max_water_depth;
+    constexpr int32_t cell = OA_MAP_CELL_PIXELS;
+    for (int32_t row = (z - kRouteBurstPathMargin) / cell;
+         row <= (z + march + kRouteBurstPathMargin - 1) / cell;
+         ++row)
+        for (int32_t column = (x - kRouteBurstPathMargin) / cell;
+             column <= (x + kRouteBurstPathMargin - 1) / cell;
+             ++column) {
+            const MapPlot* plot = world_plot(&world, column, row);
+            if (plot == nullptr || plot->feature != oa::sim::feature_runtime::no_feature ||
+                plot->high_height - plot->low_height > walker.max_slope ||
+                plot->low_height < deepest)
+                return false;
+        }
+    return true;
+}
+
+/// Fits a player's block of route-burst movers at one of the map's places.
+///
+/// The block's places run along rows from its west edge `left`, and it
+/// stands kRouteBurstMargin from the map's north edge, in its middle, or
+/// kRouteBurstMargin from its south edge, as `edge` says. The loopback
+/// check's block (no `walker`) holds just the rows its movers need,
+/// kRouteBurstColumns to a row and kRouteBurstSpacing apart, and each mover
+/// marches kRouteBurstMarch. In a network game every mover must reach its
+/// goal and stand still there: the rows hold kRouteBurstLooseColumns
+/// kRouteBurstLooseSpacing apart, every other row shifted half that east,
+/// each mover marches kRouteBurstLooseMarch, a place whose march is blocked
+/// (route_burst_path_clear) is skipped, and the block takes as many more
+/// rows as that needs, up to twice as many.
+///
+/// @param world the match's world, which gives the map's size and plots
+/// @param movers the player's movers
+/// @param left the block's west edge, in world units
+/// @param edge -1 at the north edge, 0 in the middle, 1 at the south edge
+/// @param walker in a network game the movers' type, whose every mover must
+///        reach its goal; null in the loopback check
+/// @return the block; with fewer spots than movers when none fits there
+RouteBurstBlock fit_route_burst_block(
+    const World& world, std::size_t movers, int32_t left, int32_t edge, const UnitDef* walker
+) {
+    const bool reach_goals = walker != nullptr;
+    const auto map_height = static_cast<int32_t>(world.game.map_pixel_height);
+    const uint32_t columns = reach_goals ? kRouteBurstLooseColumns : kRouteBurstColumns;
+    const int32_t spacing = reach_goals ? kRouteBurstLooseSpacing : kRouteBurstSpacing;
+    const auto needed = static_cast<int32_t>((movers + columns - 1) / columns);
+    RouteBurstBlock block;
+    block.march = reach_goals ? kRouteBurstLooseMarch : kRouteBurstMarch;
+    for (int32_t rows = needed; rows <= (reach_goals ? 2 * needed : needed); ++rows) {
+        block.height = rows * spacing + block.march;
+        block.left = left;
+        block.top = edge < 0   ? kRouteBurstMargin
+                    : edge > 0 ? map_height - kRouteBurstMargin - block.height
+                               : (map_height - block.height) / 2;
+        if (block.top < kRouteBurstMargin)
+            break;
+        block.spots.clear();
+        for (int32_t row = 0; row < rows && block.spots.size() < movers; ++row)
+            for (uint32_t column = 0; column < columns && block.spots.size() < movers; ++column) {
+                const int32_t x = left + static_cast<int32_t>(column) * spacing +
+                                  (reach_goals && row % 2 != 0 ? spacing / 2 : 0);
+                const int32_t z = block.top + row * spacing;
+                if (!reach_goals || route_burst_path_clear(world, *walker, x, z, block.march))
+                    block.spots.push_back({x, z});
+            }
+        if (block.spots.size() == movers)
+            break;
+    }
+    return block;
+}
+
+/// Lays out a route burst's blocks of movers on a match's map, one for each of its players.
+///
+/// The same map, movers and places to keep clear of give the same blocks on
+/// every machine. Each block (fit_route_burst_block) in turn takes the corner
+/// of the map farthest from every place to keep clear of and every block
+/// laid out before it, the first such corner in the order north-west,
+/// south-west, north-east, south-east. When no corner keeps
+/// kRouteBurstClearance from them all, the middles of the north, west, east
+/// and south edges and of the map are tried too, in that order. A place that
+/// cannot hold the movers is not taken.
+///
+/// @param world the match's world, which gives the map's size and plots
+/// @param movers each player's movers
+/// @param players the blocks to lay out
+/// @param keep_clear the places the blocks keep clear of, such as the commanders': x and z, world units
+/// @param walker in a network game the movers' type, whose every mover must
+///        reach its goal; null in the loopback check
+/// @return the blocks; none, with the refusal, when the map is too small or no place keeps clear
+RouteBurstLayout lay_out_route_burst(
+    const World& world,
+    std::size_t movers,
+    std::size_t players,
+    const std::vector<std::array<int32_t, 2>>& keep_clear,
+    const UnitDef* walker
+) {
+    const int32_t width = static_cast<int32_t>(kRouteBurstColumns) * kRouteBurstSpacing;
+    const auto map_width = static_cast<int32_t>(world.game.map_pixel_width);
+    const auto map_height = static_cast<int32_t>(world.game.map_pixel_height);
+    const int32_t least_height =
+        static_cast<int32_t>((movers + kRouteBurstColumns - 1) / kRouteBurstColumns) *
+            kRouteBurstSpacing +
+        kRouteBurstMarch;
+    if (2 * kRouteBurstMargin + width >= map_width ||
+        2 * kRouteBurstMargin + least_height >= map_height)
+        return {{}, "the map is too small for the route burst's movers"};
+    RouteBurstLayout laid;
+    // How far a block stands from the nearest place to keep clear of or earlier block.
+    const auto clearance = [&](const RouteBurstBlock& at) {
+        int32_t nearest = INT32_MAX;
+        for (const auto& [x, z] : keep_clear) {
+            const int32_t dx = std::max({at.left - x, x - at.left - width, 0});
+            const int32_t dz = std::max({at.top - z, z - at.top - at.height, 0});
+            nearest = std::min(nearest, std::max(dx, dz));
+        }
+        for (const auto& other : laid.blocks) {
+            const int32_t dx =
+                std::max({at.left - other.left - width, other.left - at.left - width, 0});
+            const int32_t dz =
+                std::max({at.top - other.top - other.height, other.top - at.top - at.height, 0});
+            nearest = std::min(nearest, std::max(dx, dz));
+        }
+        return nearest;
+    };
+    const int32_t west = kRouteBurstMargin;
+    const int32_t east = map_width - kRouteBurstMargin - width;
+    const int32_t middle = (map_width - width) / 2;
+    const auto fit = [&](int32_t left, int32_t edge) {
+        return fit_route_burst_block(world, movers, left, edge, walker);
+    };
+    const std::vector<RouteBurstBlock> corners = {
+        fit(west, -1), fit(west, 1), fit(east, -1), fit(east, 1)
+    };
+    const std::vector<RouteBurstBlock> middles = {
+        fit(middle, -1), fit(west, 0), fit(east, 0), fit(middle, 1), fit(middle, 0)
+    };
+    for (std::size_t player = 0; player < players; ++player) {
+        const RouteBurstBlock* best = nullptr;
+        const auto consider = [&](const std::vector<RouteBurstBlock>& candidates) {
+            for (const auto& candidate : candidates)
+                if (candidate.spots.size() == movers &&
+                    (best == nullptr || clearance(candidate) > clearance(*best)))
+                    best = &candidate;
+        };
+        consider(corners);
+        if (best == nullptr || clearance(*best) < kRouteBurstClearance)
+            consider(middles);
+        if (best == nullptr || clearance(*best) < kRouteBurstClearance)
+            return {
+                {},
+                "no place on the map keeps the movers clear of the start positions and the "
+                "other players' movers"
+            };
+        laid.blocks.push_back(*best);
+    }
+    return laid;
+}
+
+/// Makes up to kRouteBurstMadePerTick more of a player's route-burst movers, finished and standing at their places.
+///
+/// The match tells the other machines of each as it makes it.
+///
+/// @param match the match, on the machine that simulates the player
+/// @param owner the player's slot in that match
+/// @param type the movers' UnitDef index
+/// @param spots each mover's place, x and z in world units, in the order they are made
+/// @param[in,out] made the movers made so far, by unit slot; gains the new ones
+/// @return false when a mover could not be made
+bool make_route_burst_movers(
+    sim::match_runtime::Match& match,
+    uint8_t owner,
+    uint16_t type,
+    const std::vector<std::array<int32_t, 2>>& spots,
+    std::vector<uint16_t>& made
+) {
+    for (std::size_t n = 0; n < kRouteBurstMadePerTick && made.size() < spots.size(); ++n) {
+        const auto& [x, z] = spots[made.size()];
+        const auto fixed_x = static_cast<uint32_t>(x) << 16;
+        const auto fixed_z = static_cast<uint32_t>(z) << 16;
+        oa::sim::unit_spawn::Request request{};
+        request.player = owner;
+        request.type = type;
+        request.finished = true;
+        request.state = kGroundOccupancyState;
+        request.position = {
+            fixed_x, static_cast<uint32_t>(match.map_height(fixed_x, fixed_z)) << 16, fixed_z
+        };
+        const auto* placed = match.create(request);
+        if (placed == nullptr || placed->unit == nullptr)
+            return false;
+        made.push_back(static_cast<uint16_t>(placed->unit_index));
+    }
+    return true;
+}
+
+/// Sends every live route-burst mover of a player south at once, each the same distance from where it was made.
+///
+/// @param match the match, on the machine that simulates the player
+/// @param made the player's movers, by unit slot
+/// @param spots where each mover was made, x and z in world units
+/// @param march how far south each mover is sent, in world units
+/// @return the movers sent; a mover that died is not
+std::size_t order_route_burst(
+    sim::match_runtime::Match& match,
+    const std::vector<uint16_t>& made,
+    const std::vector<std::array<int32_t, 2>>& spots,
+    int32_t march
+) {
+    std::size_t moved = 0;
+    for (std::size_t i = 0; i < made.size(); ++i) {
+        if (!unit_live(match.state().units[made[i]]))
+            continue;
+        ++moved;
+        const auto fixed_x = static_cast<uint32_t>(spots[i][0]) << 16;
+        const auto fixed_z = static_cast<uint32_t>(spots[i][1] + march) << 16;
+        (void)match.issue_ground_move(
+            made[i],
+            {static_cast<int32_t>(fixed_x),
+             match.map_height(fixed_x, fixed_z) << 16,
+             static_cast<int32_t>(fixed_z)},
+            false
+        );
+    }
+    return moved;
+}
+
 /// Hashes which units a world holds: slot, type and owner by player id (FNV-1a).
 ///
 /// @param world match world
@@ -689,13 +992,19 @@ bool presence_keeps_rules(const oa::netgame::PresenceRecord& record) {
 /// @param mutators the mutators field, or null when this machine plays none
 /// @param mutator_modes the host's clash-mode mask, sent with the mutator
 ///        field; nothing when this machine sends none
+/// @param enhanced_highest the highest Enhanced Mode revision this machine
+///        plays (field 0x26); nothing leaves the field out
+/// @param enhanced_room the room's Enhanced Mode revision, which only a host
+///        whose room plays one sends (field 0x27); nothing leaves it out
 /// @return the record; empty only when nothing could be written
 std::vector<uint8_t> write_presence_record(
     const PresenceFacts& facts,
     uint32_t& reported,
     const PresencePlayed& played,
     const oa::netgame::PresenceMutators* mutators,
-    std::optional<uint32_t> mutator_modes
+    std::optional<uint32_t> mutator_modes,
+    std::optional<uint32_t> enhanced_highest,
+    std::optional<uint32_t> enhanced_room
 ) {
     namespace ng = oa::netgame;
     const auto report = [&](uint32_t problem, const char* what) {
@@ -787,6 +1096,8 @@ std::vector<uint8_t> write_presence_record(
             report(presence_problem::mod_origin, "where the mod was published");
     }
     record.sim_hash = facts.sim_hash;
+    record.enhanced_highest_revision = enhanced_highest;
+    record.enhanced_room_revision = enhanced_room;
 
     if (mutators != nullptr) {
         probe = {};
@@ -1264,6 +1575,20 @@ struct NetworkPlay::NetHost {
             abort(play, "the battle room has no host");
             return;
         }
+        // A battle room plays the choice it holds, and nothing else, and
+        // only the revision the host's record has announced: a machine that
+        // has not taken the room's revision yet, or a host whose record does
+        // not carry it yet, does not start.
+        if (const auto held = play.runtime_.room_enhanced_choice();
+            held && (enhanced_mode_choice(play.runtime_) != *held ||
+                     held->revision != mp::lobby_enhanced_room_revision(lobby))) {
+            abort(play, "Enhanced Mode has not been announced to this battle room.");
+            return;
+        }
+        if (const char* problem = mp::lobby_enhanced_start_problem(lobby)) {
+            abort(play, problem);
+            return;
+        }
         state.hosting = host_slot == local_slot;
         // A joiner that has already seen the start no longer treats a remote
         // computer as a computer, so this machine's brains go out first. The
@@ -1316,10 +1641,13 @@ struct NetworkPlay::NetHost {
             throw std::runtime_error("the multiplayer map is not installed: " + map);
         // Watchers take no start position.
         uint16_t live = 0;
+        uint16_t unit_player_mask = 0;
         for (int32_t slot = 0; slot < mp::kSlotCount; ++slot) {
             const auto* info = mp::slot_info(lobby, slot);
             const bool watching = info != nullptr && (info->options & OA_SETUP_OPTION_WATCHER) != 0;
             live += slot_live(mp::slot_player(lobby, slot)) && !watching ? 1 : 0;
+            if (slot_live(mp::slot_player(lobby, slot)) && !watching)
+                unit_player_mask |= static_cast<uint16_t>(1U << slot);
         }
         // The start positions come from the schema for the host's slot table.
         runtime.state_.player_count =
@@ -1449,7 +1777,8 @@ struct NetworkPlay::NetHost {
              .multiplayer = true,
              // The host's room starts from the run's limit; a joiner plays
              // at the host's.
-             .run_unit_limit = state.hosting}
+             .run_unit_limit = state.hosting,
+             .unit_player_mask = unit_player_mask}
         );
         // Other machines' computers, as the room showed them. This machine's
         // own are the brains the match just seated.
@@ -1621,6 +1950,14 @@ struct NetworkPlay::NetHost {
             start_positions[slot] = start;
         const bool fixed_positions = (host->options & OA_SETUP_OPTION_FIXED_LOCATIONS) != 0;
         runtime.note_brain_map_starts();
+        // The map's start positions, where the commanders stand, which
+        // --net-route-burst keeps its movers clear of; its burst starts
+        // afresh in each match.
+        const auto& map_markers = runtime.selected_start_markers_;
+        play.route_burst_ = {};
+        for (const auto& marker : map_markers)
+            if (marker.kind == kStartPositionMarker)
+                play.route_burst_.starts.push_back({marker.x, marker.z});
         for (const auto& placed : starts) {
             const uint8_t slot = placed.first;
             // A position an earlier move swapped is read from the table.
@@ -1635,13 +1972,7 @@ struct NetworkPlay::NetHost {
                 info.side, info.color, host->metal_hundreds * 100, host->energy_hundreds * 100
             };
             const auto started = runtime.match_->start_player(
-                slot,
-                setup,
-                runtime.selected_start_markers_,
-                start,
-                kBattlefieldWidth,
-                kBattlefieldHeight,
-                runtime
+                slot, setup, map_markers, start, kBattlefieldWidth, kBattlefieldHeight, runtime
             );
             if (!started.position_found || started.unit == nullptr)
                 throw std::runtime_error("a local commander could not be placed");
@@ -1760,6 +2091,10 @@ struct NetworkPlay::NetHost {
                              : std::string();
         oa::session::demo::RecordingSetup setup{};
         setup.max_units = static_cast<uint16_t>(world.game.units_per_player);
+        setup.enhanced_mode = enhanced_mode_choice(runtime);
+        if (const char* needed =
+                oa::data::enhanced_mode::needed_engine_version(setup.enhanced_mode))
+            setup.needed_engine_version = oa::data::enhanced_mode::packed_engine_version(needed);
         setup.map_name = map;
         setup.recorder_text = kProgramLine;
         setup.date_text = local_time_text("%Y-%m-%d %H:%M");
@@ -2062,10 +2397,15 @@ struct NetworkPlay::NetHost {
             return;
         auto finishing = std::move(state.finishing);
         finishing->join();
-        if (!finishing->stream_problem.empty())
-            std::cerr << "multiplayer: the recording is not whole: " << finishing->stream_problem
-                      << '\n';
         const auto& result = finishing->result;
+        // A stream that stopped writing says when the replay stops, and why.
+        if (!finishing->stream_problem.empty())
+            std::cerr
+                << "multiplayer: "
+                << (finishing->finish.cut && result.ok
+                        ? oa::session::demo::recording_stop_line(result, finishing->stream_problem)
+                        : "the recording is not whole: " + finishing->stream_problem)
+                << '\n';
         if (result.ok) {
             // The file may have taken another name than the one wanted.
             state.recording_path = result.placed;
@@ -2773,7 +3113,7 @@ struct NetworkPlay::NetHost {
                 std::string error;
                 require(
                     oa::session::demo::demo_open(&playback, host.net_->recording_path, &error) &&
-                        !playback.frames.empty(),
+                        playback.frame_count != 0,
                     "the recording did not open"
                 );
                 int32_t named = 0;
@@ -2802,6 +3142,327 @@ struct NetworkPlay::NetHost {
             }
         }
         joiner.net_leave();
+    }
+
+    /// Plays the loopback route burst.
+    ///
+    /// The host's player is given `movers` finished units of the base game in
+    /// a block of rows, made a hundred a tick, and both machines play until
+    /// the joiner holds a copy of every one. From then on each machine loses
+    /// `loss_percent` of the frames it sends, before the transport, as -e
+    /// makes it. At the host's tick 300 every mover is sent south at once,
+    /// a burst of route changes in one tick, and the machines play on until
+    /// the host has played `ticks`. Each tick the joiner reads every byte the
+    /// host sent it before it steps (loopback_deliver): what a lost frame
+    /// held only comes as it is sent again. Both machines then play until
+    /// their worlds agree.
+    ///
+    /// The check prints a line in the form
+    /// "route batches: ticks T, changes C, parts P, resent R, longest hold H ticks":
+    /// T is the ticks from the host's tick of its batch with the most changes
+    /// to the joiner's tick that applied it, C and P that batch's changes and
+    /// parts, R the parts the host sent again and H the longest the joiner
+    /// held one of the host's movement steps. Neither machine may give a
+    /// step up, nor count a record error. Progress goes to stdout; a failure
+    /// throws std::runtime_error.
+    ///
+    /// @param host network play's state for the hosting runtime, in its running match
+    /// @param joiner network play's state for the joining runtime, in its running match
+    /// @param ticks the host's tick the burst plays to
+    /// @param movers the movers the host's player is given
+    /// @param loss_percent the share of frames each machine loses once the movers stand
+    /// @param in_flight the bytes the machines have sent each other and not yet read
+    static void route_burst_match(
+        NetworkPlay& host,
+        NetworkPlay& joiner,
+        std::size_t ticks,
+        std::size_t movers,
+        int32_t loss_percent,
+        const int64_t& in_flight
+    ) {
+        const auto require = [](bool ok, const char* what) {
+            if (!ok)
+                throw std::runtime_error(std::string("net loopback check: ") + what);
+        };
+        auto& host_world = *host.net_->net->world;
+        auto& client_world = *joiner.net_->net->world;
+        auto& host_match = *host.net_->binding.match;
+        const auto& host_net = *host.net_->net;
+        const auto& client_net = *joiner.net_->net;
+        require(
+            host_net.rules.route_batches && client_net.rules.route_batches,
+            "the match sends no route batches: the route burst needs Enhanced Mode"
+        );
+        const auto commander = local_commander(host);
+        require(commander != 0, "host commander");
+        const auto mover_type = unit_type_named(host_world, kRouteBurstMoverType);
+        require(mover_type != 0, "the route burst's mover type is not in the match");
+        const auto owner = host_world.units[commander].owner_index;
+        // The movers' block, their march south included, stands in the map
+        // corner farthest from both commanders, out of the joiner's
+        // commander's reach: its weapons would fire on the host's movers.
+        std::vector<std::array<int32_t, 2>> commanders;
+        for (const auto slot : {commander, local_commander(joiner)})
+            if (slot != 0)
+                commanders.push_back(
+                    {host_world.units[slot].position.x >> 16,
+                     host_world.units[slot].position.z >> 16}
+                );
+        const auto laid = lay_out_route_burst(host_world, movers, 1, commanders, nullptr);
+        if (laid.refusal != nullptr)
+            require(false, laid.refusal);
+        const auto& spots = laid.blocks.front().spots;
+        const int32_t march = laid.blocks.front().march;
+        const auto play_tick = [&] {
+            host.net_frame();
+            joiner.net_frame();
+            loopback_step(host);
+            loopback_deliver(host, joiner, in_flight);
+            loopback_step(joiner);
+            loopback_deliver(host, joiner, in_flight);
+        };
+        // The movers, a hundred a tick, then until the joiner holds them all.
+        std::vector<uint16_t> made;
+        made.reserve(movers);
+        while (made.size() < movers) {
+            require(
+                make_route_burst_movers(host_match, owner, mover_type, spots, made),
+                "a mover could not be made"
+            );
+            play_tick();
+        }
+        const auto copies_held = [&] {
+            return std::all_of(made.begin(), made.end(), [&](uint16_t slot) {
+                return unit_live(host_world.units[slot]) && unit_live(client_world.units[slot]);
+            });
+        };
+        for (uint32_t waited = 0; waited < kRouteBurstCopyTicks && !copies_held(); ++waited)
+            play_tick();
+        require(copies_held(), "the joiner has no copy of a mover");
+        require(host_world.game.tick < kRouteBurstTick, "the movers took past the burst's tick");
+        std::cout << "net loopback check: the host made " << made.size() << " "
+                  << kRouteBurstMoverType << " movers by tick " << host_world.game.tick
+                  << "; frames lost from now: " << loss_percent << "%\n";
+        host_world.game.send_error_percent = loss_percent;
+        client_world.game.send_error_percent = loss_percent;
+
+        // A mover can die standing where it was made; only the live ones move.
+        std::size_t moved = 0;
+        while (host_world.game.tick < ticks) {
+            // The group move: every mover heads south at the same tick.
+            if (host_world.game.tick + 1 == kRouteBurstTick)
+                moved = order_route_burst(host_match, made, spots, march);
+            play_tick();
+        }
+        // Settle: a copy takes its health from its owner's full record, which
+        // refreshes every slot once per units_per_player ticks.
+        uint64_t host_digest = 0;
+        uint64_t client_digest = 0;
+        uint32_t settled_after = 0;
+        bool agreed = false;
+        const auto settle_limit = 3u * host_world.game.units_per_player;
+        for (uint32_t extra = 0; extra < settle_limit && !agreed; ++extra) {
+            play_tick();
+            host_digest = world_digest(host_world);
+            client_digest = world_digest(client_world);
+            agreed = host_digest == client_digest;
+            settled_after = extra + 1;
+        }
+        const auto& sent = host_net.route_batches;
+        const auto& applied = client_net.route_batches.applied;
+        const auto& joiner_sent = client_net.route_batches;
+        const auto& host_applied = host_net.route_batches.applied;
+        const uint32_t complete_after = applied.largest_applied_at - applied.largest_tick;
+        std::cout << "net loopback check: route batches: ticks " << complete_after << ", changes "
+                  << sent.largest_changes << ", parts " << sent.largest_parts << ", resent "
+                  << sent.parts_resent << ", longest hold " << applied.longest_hold << " ticks\n";
+        std::cout << "net loopback check: the host's largest batch, of its tick "
+                  << sent.largest_tick << ", took " << sent.largest_bytes << " bytes in "
+                  << sent.largest_parts << " parts; the host sent " << sent.batches_sent
+                  << " batches in " << sent.parts_sent << " parts and " << sent.bytes_sent
+                  << " bytes, the joiner applied " << applied.batches << ", gave up "
+                  << applied.given_up << ", took " << client_net.route_batches.duplicates
+                  << " parts twice and sent " << joiner_sent.acks_sent
+                  << " acknowledgements; the joiner resent " << joiner_sent.parts_resent
+                  << " parts and the host held a step at most " << host_applied.longest_hold
+                  << " ticks\n";
+        char digests[64];
+        std::snprintf(
+            digests,
+            sizeof digests,
+            "%016llx / %016llx",
+            static_cast<unsigned long long>(host_digest),
+            static_cast<unsigned long long>(client_digest)
+        );
+        std::cout << "net loopback check: " << ticks << " ticks + " << settled_after
+                  << " settle, tick " << host_world.game.tick << " / " << client_world.game.tick
+                  << ", digests " << digests << ", records applied " << host_net.records_applied
+                  << " / " << client_net.records_applied << ", errors " << host_net.record_errors
+                  << " / " << client_net.record_errors << "\n";
+        require(agreed, "world digests differ after settling");
+        require(host_net.record_errors == 0 && client_net.record_errors == 0, "record errors");
+        require(applied.given_up == 0 && host_applied.given_up == 0, "a held step was given up");
+        std::cout << "net loopback check: " << moved << " live movers were sent south at tick "
+                  << kRouteBurstTick << "\n";
+        require(moved * 2 > movers, "most movers died before the burst");
+        require(
+            sent.largest_changes >= moved && sent.largest_tick == kRouteBurstTick,
+            "the burst's route changes did not travel in one batch"
+        );
+        require(
+            applied.largest_tick == sent.largest_tick &&
+                applied.largest_changes == sent.largest_changes,
+            "the joiner did not apply the burst's batch whole"
+        );
+        require(
+            (loss_percent != 0) == (sent.parts_resent != 0),
+            "parts were sent again without loss, or not at all with it"
+        );
+        host_world.game.send_error_percent = 0;
+        client_world.game.send_error_percent = 0;
+        joiner.net_leave();
+    }
+
+    /// Gives a host's battle room a unit limit that holds --net-route-burst's movers beside the commander.
+    ///
+    /// Runs every frame and acts once, in a run with --net-route-burst and
+    /// --host. A room whose limit a launch names keeps it (check_route_burst
+    /// refused one too small). In Enhanced Mode the room is to hold the
+    /// movers and kRouteBurstRoomBeside more units a player, at most Enhanced
+    /// Mode's 10,000: the run's unit limit, which the host's room opens at,
+    /// is raised to that, or the room's own limit if it is open already, and
+    /// the log says so. Off, the room keeps the limit it opens at, as in
+    /// 3.1c, and a burst it cannot hold is refused as the match starts.
+    ///
+    /// @param play network play's state for the runtime
+    static void route_burst_room(NetworkPlay& play) {
+        if (play.route_burst_room_set_)
+            return;
+        play.route_burst_room_set_ = true;
+        const auto& options = net_options();
+        if (options.net_route_burst == 0 ||
+            options.direct_game.kind != mp::DirectGame::Kind::host ||
+            net_launch_switches().block.max_units != 0)
+            return;
+        const auto* profile = play.runtime_.mod_profile();
+        if (profile == nullptr || !profile->rules.setup.enhanced_mode.enabled)
+            return;
+        const auto needed = static_cast<uint16_t>(std::min<std::size_t>(
+            options.net_route_burst + kRouteBurstRoomBeside,
+            oa::data::limits::highest_enhanced_units_per_player
+        ));
+        auto& lobby = mp::multiplayer_lobby();
+        auto& game = mp::multiplayer_game();
+        if (mp::multiplayer_direct_game_progress().reached == mp::DirectGameStep::battle_room &&
+            lobby.game != nullptr) {
+            if (mp::lobby_max_units(game) >= needed)
+                return;
+            mp::lobby_max_units(game) = needed;
+            mp::local_info(lobby).max_units = needed;
+            mp::lobby_send_player_info(lobby);
+        } else {
+            if (mp::lobby_max_units_default(game) >= needed)
+                return;
+            mp::lobby_max_units_default(game) = needed;
+        }
+        oa::platform::log_files::write_line(
+            "route burst: the room holds " + std::to_string(needed) +
+            " units a player, the movers and the commander among them"
+        );
+    }
+
+    /// Plays --net-route-burst's part of the network match's next tick, on the machine whose player it is.
+    ///
+    /// Runs before each tick the match steps, and does nothing once the burst
+    /// is done or while the match is paused. Before the first tick the burst
+    /// is laid out: each playing player of the match, in the order of their
+    /// unit ranges, which every machine numbers alike, has a block of the map
+    /// clear of every start position of the map's schema in play, where the
+    /// commanders stand (lay_out_route_burst), and the local player takes
+    /// the block of its place. A watcher, a room whose unit limit cannot
+    /// hold the movers beside the commander, and a map with no room for the
+    /// blocks make no movers, and a line says why. Then the local player's
+    /// movers are made, kRouteBurstMadePerTick before each tick, and before
+    /// the burst's tick every live one is sent south at once
+    /// (order_route_burst), with the line "route burst: player P movers M
+    /// tick T": P is the player's place, from 1, M the movers sent and T the
+    /// tick. A machine makes and moves only its own player's units; the
+    /// other machines' copies follow the records the match sends them.
+    ///
+    /// @param play network play's state for the runtime whose network match is about to tick
+    static void route_burst_step(NetworkPlay& play) {
+        auto& burst = play.route_burst_;
+        if (burst.done)
+            return;
+        auto& match = *play.net_->binding.match;
+        auto& world = match.state();
+        if ((world.game.sim_run_flags & nm::run_flag_paused) != 0)
+            return;
+        const std::size_t movers = net_options().net_route_burst;
+        const uint32_t move_tick = net_options().net_route_burst_tick.value_or(kRouteBurstTick);
+        const uint8_t local = play.net_->local_slot;
+        const auto refuse = [&burst](const std::string& why) {
+            burst.laid_out = true;
+            burst.done = true;
+            oa::platform::log_files::write_line("route burst: " + why + "; no movers are made");
+        };
+        const auto mover_type = unit_type_named(world, kRouteBurstMoverType);
+        if (!burst.laid_out) {
+            burst.laid_out = true;
+            if (nm::match_slot_watcher(&world, local))
+                return refuse("this machine's player watches");
+            const uint32_t room_limit = world.game.units_per_player;
+            if (movers + 1 > room_limit)
+                return refuse(
+                    "the room's unit limit, " + std::to_string(room_limit) +
+                    " units a player, holds " +
+                    std::to_string(room_limit == 0 ? 0 : room_limit - 1) +
+                    " movers beside the commander, not " + std::to_string(movers)
+                );
+            if (mover_type == 0)
+                return refuse(
+                    std::string("the movers' type, ") + kRouteBurstMoverType +
+                    ", is not in the match"
+                );
+            // Every playing player, in the order of their unit ranges.
+            std::vector<std::pair<uint32_t, uint8_t>> ranked;
+            for (uint8_t slot = 0; slot < OA_PLAYER_COUNT; ++slot) {
+                const auto& player = world.game.players[slot];
+                if (player.in_use == 0 || player.first_unit == 0 ||
+                    nm::match_slot_watcher(&world, slot))
+                    continue;
+                ranked.emplace_back(player.first_unit, slot);
+            }
+            std::sort(ranked.begin(), ranked.end());
+            const auto mine =
+                std::find_if(ranked.begin(), ranked.end(), [local](const auto& entry) {
+                    return entry.second == local;
+                });
+            if (mine == ranked.end())
+                return refuse("this machine's player has no units");
+            burst.place = static_cast<uint32_t>(mine - ranked.begin());
+            // Clear of the start positions: another machine's commander
+            // may not be here yet.
+            const auto laid = lay_out_route_burst(
+                world, movers, burst.place + 1, burst.starts, &world.unit_defs[mover_type]
+            );
+            if (laid.refusal != nullptr)
+                return refuse(laid.refusal);
+            burst.spots = laid.blocks.back().spots;
+            burst.march = laid.blocks.back().march;
+        }
+        if (burst.movers.size() < movers &&
+            !make_route_burst_movers(match, local, mover_type, burst.spots, burst.movers))
+            return refuse("a mover could not be made");
+        if (world.game.tick + 1 < move_tick)
+            return;
+        // The group move: every mover heads south at the same tick.
+        const std::size_t moved = order_route_burst(match, burst.movers, burst.spots, burst.march);
+        burst.done = true;
+        oa::platform::log_files::write_line(
+            "route burst: player " + std::to_string(burst.place + 1) + " movers " +
+            std::to_string(moved) + " tick " + std::to_string(world.game.tick + 1)
+        );
     }
 };
 
@@ -2958,7 +3619,11 @@ void skirmish_record_seen(void* context, uint32_t sender, const uint8_t* bytes, 
     }
     if (stored == 0)
         return;
-    oa::session::demo::recording_add(&held->recording, stored, recording_clock_ms(), {bytes, size});
+    const uint32_t recorded_sender =
+        held->recording.setup.enhanced_mode.revision != 0 ? sender : stored;
+    oa::session::demo::recording_add(
+        &held->recording, recorded_sender, recording_clock_ms(), {bytes, size}
+    );
 }
 
 /// Sends one record from a player's live id. The recording stores the slot's id.
@@ -3259,9 +3924,15 @@ void reap_skirmish(SkirmishRecord& record) {
     auto finishing = std::move(record.finishing);
     finishing->join();
     const char* word = record.campaign ? "campaign" : "skirmish";
-    if (!finishing->stream_problem.empty())
-        std::cerr << word << ": the recording is not whole: " << finishing->stream_problem << '\n';
     const auto& result = finishing->result;
+    // A stream that stopped writing says when the replay stops, and why.
+    if (!finishing->stream_problem.empty())
+        std::cerr
+            << word << ": "
+            << (finishing->finish.cut && result.ok
+                    ? oa::session::demo::recording_stop_line(result, finishing->stream_problem)
+                    : "the recording is not whole: " + finishing->stream_problem)
+            << '\n';
     if (result.ok) {
         record.recording_path = result.placed;
         std::cout << word << ": recorded the game to " << path_to_utf8(result.placed) << '\n';
@@ -3309,7 +3980,9 @@ void NetworkPlay::note_skirmish_departure() {
         if (slot == local || skirmish_->sender_ids[slot] == 0)
             continue;
         oa::netgame::RejectRecord leaving{};
-        leaving.player_id = skirmish_->sender_ids[slot];
+        leaving.player_id = skirmish_->recording.setup.enhanced_mode.revision != 0
+                                ? player.player_id
+                                : skirmish_->sender_ids[slot];
         leaving.reason = static_cast<uint8_t>(oa::netgame::RejectReason::leaving);
         constexpr auto length =
             oa::netgame::record_table_length(static_cast<uint8_t>(oa::netgame::RejectRecord::type));
@@ -3495,6 +4168,10 @@ void NetworkPlay::consider_skirmish_recording() {
         const bool utf8_text = runtime_.game_text_utf8();
         oa::session::demo::RecordingSetup setup{};
         setup.max_units = static_cast<uint16_t>(world->game.units_per_player);
+        setup.enhanced_mode = enhanced_mode_choice(runtime_);
+        if (const char* needed =
+                oa::data::enhanced_mode::needed_engine_version(setup.enhanced_mode))
+            setup.needed_engine_version = oa::data::enhanced_mode::packed_engine_version(needed);
         setup.map_name = map;
         setup.recorder_text = kProgramLine;
         setup.date_text = local_time_text("%Y-%m-%d %H:%M");
@@ -3519,6 +4196,8 @@ void NetworkPlay::consider_skirmish_recording() {
             recorded.sides = held->connection.rules.sides;
             setup.limits = recorded;
         }
+        const uint16_t allocated_players =
+            setup.enhanced_mode.revision != 0 ? runtime_.running_match()->unit_player_mask() : 0;
         std::vector<oa::session::demo::ReplayPlayerFacts> player_facts;
         const auto add_player = [&](uint8_t player_slot) {
             const auto& player = world->game.players[player_slot];
@@ -3526,9 +4205,27 @@ void NetworkPlay::consider_skirmish_recording() {
             // The live id of the first slot is 0. A recording numbers players
             // from 1, and playback seats them in this order.
             entry.player_id = static_cast<uint32_t>(player_slot) + 1u;
+            if (setup.enhanced_mode.revision != 0) {
+                entry.source_player_id = player.in_use != 0 && player.player_id != nm::no_player_id
+                                             ? player.player_id
+                                             : static_cast<uint32_t>(player_slot);
+                // Playback sorts transport ids to recover physical unit ranges. A
+                // restored game's range order need not be its current slot order.
+                entry.player_id = OA_PLAYER_COUNT + static_cast<uint32_t>(player_slot) + 1u;
+                if ((allocated_players & (1u << player_slot)) != 0) {
+                    entry.player_id = 1;
+                    for (uint8_t other = 0; other < OA_PLAYER_COUNT; ++other)
+                        if ((allocated_players & (1u << other)) != 0 &&
+                            world->game.players[other].first_unit < player.first_unit)
+                            ++entry.player_id;
+                }
+            }
             held->sender_ids[player_slot] = entry.player_id;
             entry.name = std::string(field_text(player.name, sizeof player.name));
             entry.info = world->player_info[player_slot];
+            // Defeated players can watch while their original allocation remains.
+            if ((allocated_players & (1u << player_slot)) != 0)
+                entry.info.options &= static_cast<uint16_t>(~OA_SETUP_OPTION_WATCHER);
             const bool here = player.status != OA_PLAYER_STATUS_MIRRORED;
             auto* block = reinterpret_cast<uint8_t*>(&entry.info);
             oa::netgame::mark_unicode_chat(
@@ -3557,6 +4254,12 @@ void NetworkPlay::consider_skirmish_recording() {
             if (player.in_use != 0 && player.status == OA_PLAYER_STATUS_MIRRORED)
                 add_player(player_slot);
         }
+        // Campaign scripts may activate another allocated player later. Keep
+        // those ranges and their senders even when no player is active there yet.
+        for (uint8_t player_slot = 0; player_slot < OA_PLAYER_COUNT; ++player_slot)
+            if ((allocated_players & (1u << player_slot)) != 0 &&
+                held->sender_ids[player_slot] == 0)
+                add_player(player_slot);
         if (setup.players.empty()) {
             std::cerr << word << ": the recording could not be started: the match has no players\n";
             return;
@@ -3868,6 +4571,9 @@ void NetworkPlay::follow_unicode_chat() {
 
 void NetworkPlay::follow_presence() {
     runtime_.follow_room_mutators();
+    // The room's Enhanced Mode revision is held before the record is
+    // written, so the sim hash it carries is the one the room plays.
+    runtime_.follow_room_enhanced();
     // A change to the mutator field while the screens are hidden, such as
     // the release at a match's start, stays pending until they show again:
     // taking its generation here would skip writing it into the record.
@@ -3897,16 +4603,23 @@ void NetworkPlay::follow_presence() {
     auto facts = presence_facts(runtime_);
     const auto played = played_content(runtime_);
     const auto key = played_content_key(played);
-    if (!first && facts == presence_facts_ && key == presence_content_key_ && !mutators_changed)
+    const std::optional<uint32_t> enhanced_highest = runtime_.announced_enhanced_revision();
+    const std::optional<uint32_t> enhanced_room = runtime_.room_enhanced_announcement();
+    if (!first && facts == presence_facts_ && key == presence_content_key_ && !mutators_changed &&
+        enhanced_highest == presence_enhanced_highest_ && enhanced_room == presence_enhanced_room_)
         return;
     presence_facts_ = std::move(facts);
     presence_content_key_ = key;
+    presence_enhanced_highest_ = enhanced_highest;
+    presence_enhanced_room_ = enhanced_room;
     auto record = write_presence_record(
         presence_facts_,
         presence_reported_,
         played,
         presence_mutators_held_ ? &presence_mutators_ : nullptr,
-        presence_mutators_held_ ? runtime_.room_mutator_modes() : std::nullopt
+        presence_mutators_held_ ? runtime_.room_mutator_modes() : std::nullopt,
+        enhanced_highest,
+        enhanced_room
     );
     if (!first && record == bound_presence_record_)
         return;
@@ -3935,6 +4648,7 @@ void NetworkPlay::net_frame() {
         NetHost::reap_if_finished(*net_);
     if (net_)
         note_battle_recording(runtime_, net_->recording_path);
+    NetHost::route_burst_room(*this);
     if (!net_ || !net_->active)
         return;
     auto& state = *net_;
@@ -4044,6 +4758,8 @@ bool NetworkPlay::net_simulation_step() {
                     .c_str()
             );
     }
+    if (net_options().net_route_burst != 0)
+        NetHost::route_burst_step(*this);
     nm::match_binding_tick(&net_->binding);
     runtime_.match_timing_.tick = runtime_.match_->state().game.tick;
     return true;
@@ -4128,6 +4844,9 @@ void NetworkPlay::net_leave() {
         return;
     NetHost::finish_recording(*this);
     auto& state = *net_;
+    // What the match's route batches did here, for whoever reads the run's output.
+    if (state.net->rules.route_batches)
+        std::cout << "network play: " << nm::net_match_route_batch_line(state.net.get()) << "\n";
     if (runtime_.match_)
         nm::net_connection_finish(&state.connection, &runtime_.match_->state().game);
     state.active = false;
@@ -4313,18 +5032,27 @@ int NetworkPlay::run_net_loopback_check(std::size_t ticks) {
     // on the joiner as well.
     const bool each_ai = net_options().net_loopback_each_ai;
     const bool computer = net_options().net_loopback_computer || each_ai;
+    // --net-loopback-route-burst: room for the movers beside the commanders.
+    const std::size_t burst = net_options().net_loopback_route_burst;
     auto& host_info = mp::local_info(*host.lobby);
     host_info.max_units = computer ? kLoopbackComputerUnitsPerPlayer : kLoopbackUnitsPerPlayer;
+    if (burst != 0)
+        host_info.max_units = static_cast<uint16_t>(
+            std::min<std::size_t>(burst + kLoopbackUnitsPerPlayer, UINT16_MAX)
+        );
     host_info.metal_hundreds = 10;
     host_info.energy_hundreds = 10;
     host_info.side = 0;
     host_info.color = 0;
     const bool small_map = computer && select_map_named(kLoopbackComputerMap);
+    const bool burst_map = burst != 0 && !small_map && select_map_named(kRouteBurstMap);
     std::snprintf(
         host_info.map_name,
         sizeof host_info.map_name,
         "%s",
-        small_map ? kLoopbackComputerMap : runtime_.first_map_name_.c_str()
+        small_map   ? kLoopbackComputerMap
+        : burst_map ? kRouteBurstMap
+                    : runtime_.first_map_name_.c_str()
     );
     mp::lobby_publish_session(*host.lobby);
 
@@ -4912,6 +5640,12 @@ int NetworkPlay::run_net_loopback_check(std::size_t ticks) {
         );
         return 0;
     }
+    if (burst != 0) {
+        NetHost::route_burst_match(
+            *this, joiner_play, ticks, burst, net_options().net_loopback_loss, in_flight
+        );
+        return 0;
+    }
     const auto host_commander = NetHost::local_commander(*this);
     require(host_commander != 0, "host commander");
     const auto commander_z = host_world.units[host_commander].position.z;
@@ -5008,7 +5742,9 @@ int NetworkPlay::run_net_loopback_check(std::size_t ticks) {
     const auto count_from =
         [](const World& world, decltype(host_commander_ref) source, Shots& shots) {
             const int32_t projectile_count = world.game.projectile_count;
-            const auto live = std::clamp<int32_t>(projectile_count, 0, OA_PROJECTILE_CAPACITY);
+            const auto live = std::clamp<int32_t>(
+                projectile_count, 0, static_cast<int32_t>(oa::world_projectile_capacity(&world))
+            );
             for (int32_t i = 0; i < live; ++i) {
                 const auto& shot = world.projectiles[i];
                 if (shot.source != source || shot.created_tick != world.game.tick)
@@ -5198,9 +5934,9 @@ int NetworkPlay::run_net_loopback_check(std::size_t ticks) {
             );
             const auto expected_page =
                 (turned & OA_UNIT_FLAG_BUILD_MENU) != 0 ? oa::ui::hud::build_page(turned) : 0u;
-            // Space selects the commander when nothing is selected, and the
+            // Home selects the commander when nothing is selected, and the
             // commander is all the host's player has.
-            press_host_key(SDLK_SPACE);
+            press_host_key(SDLK_HOME);
             press_host_key(SDLK_PERIOD);
             host_page_turned = commander_page(host_world);
             require(

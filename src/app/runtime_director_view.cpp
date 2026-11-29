@@ -22,6 +22,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -397,16 +398,31 @@ void Runtime::draw_director_frame(std::span<uint8_t> rgb) {
     }
     const auto* gamma = director_->gamma_identity ? nullptr : &director_->gamma_table;
     namespace layout = oa::ui::display_layout;
+    // The processor draws the whole frame: its time is the plan's, and the
+    // frame's copy out of the match's layers the read-back's.
+    DirectorFrameTime* const timing = director_->timing;
+    const auto add_time = [timing](
+                              FrameTimePart part, std::chrono::steady_clock::time_point since
+                          ) {
+        if (timing != nullptr)
+            (*timing)[part] +=
+                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - since)
+                    .count();
+    };
     if (presentation.show_interface) {
         // The interface around a battlefield of the normal layout, drawn from
         // the whole map pixel at the view's corner.
         match_layout_ = lay_out_match(width, height);
         set_director_view(view);
+        const auto plan_start = std::chrono::steady_clock::now();
         refresh_filtered_terrain();
         render_match_surface();
         renderer::Surface frame;
         compose_match_layers(frame);
+        add_time(FrameTimePart::plan, plan_start);
+        const auto copy_start = std::chrono::steady_clock::now();
         copy_frame(frame, 0, 0, presentation.width, presentation.height, gamma, rgb);
+        add_time(FrameTimePart::readback, copy_start);
         return;
     }
     // The battlefield alone, drawn `margin` pixels larger from the whole map
@@ -415,8 +431,11 @@ void Runtime::draw_director_frame(std::span<uint8_t> rgb) {
         width + static_cast<int>(view.margin), height + static_cast<int>(view.margin)
     );
     set_director_view(view);
+    const auto plan_start = std::chrono::steady_clock::now();
     refresh_filtered_terrain();
     render_match_surface();
+    add_time(FrameTimePart::plan, plan_start);
+    const auto copy_start = std::chrono::steady_clock::now();
     copy_frame(
         match_world_cpu_,
         view.offset_x,
@@ -426,6 +445,7 @@ void Runtime::draw_director_frame(std::span<uint8_t> rgb) {
         gamma,
         rgb
     );
+    add_time(FrameTimePart::readback, copy_start);
 }
 
 namespace {
