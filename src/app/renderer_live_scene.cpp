@@ -36,6 +36,10 @@
 #include <stdexcept>
 #include <unordered_set>
 
+#if defined(_MSC_VER) && !defined(__clang__)
+#include <intrin.h>
+#endif
+
 namespace oa::app::renderer_live_scene {
 namespace {
 using renderer_live_gpu::Vertex;
@@ -5570,6 +5574,131 @@ detail_points(const ModelDraw& draw, std::size_t piece) {
                  };
 }
 
+/// What a detail pose measures of its visible points: their exact local
+/// extrema and, for its lookup, a digest in six lanes. Each lane takes every
+/// sixth word of the points, so no lane's round waits on another's.
+struct PoseMeasure {
+    std::array<int32_t, 3> least{}, greatest{};
+    std::array<uint64_t, 6> lanes{};
+};
+
+/// One round of a pose digest's lane: the word is spread, added and the
+/// lane turned and spread again (XXH64's round).
+constexpr uint64_t pose_digest_round(uint64_t lane, uint64_t word) {
+    return std::rotl(lane + word * digest_prime_2, 31) * digest_prime_1;
+}
+
+/// Measures a piece's points four at a time: twelve coordinates, each with
+/// running extrema of its own, and two to a word of a digest's lane. The
+/// last points are measured one by one.
+///
+/// @tparam digest the points are mixed into the lanes too
+/// @param[in,out] measure the pose's measure so far
+/// @param points the piece's exact points
+template <bool digest>
+void measure_pose_points(
+    PoseMeasure& measure, std::span<const formats::objects3d::FixedVector3> points
+) noexcept {
+    using formats::objects3d::FixedVector3;
+    static_assert(sizeof(FixedVector3) == 3 * sizeof(int32_t));
+    constexpr std::size_t block_points = 4;
+    constexpr std::size_t block_coordinates = block_points * 3;
+    static_assert(block_coordinates == 2 * std::tuple_size_v<decltype(PoseMeasure::lanes)>);
+    std::array<int32_t, block_coordinates> least{}, greatest{};
+    for (std::size_t at = 0; at < block_coordinates; ++at) {
+        least[at] = measure.least[at % 3];
+        greatest[at] = measure.greatest[at % 3];
+    }
+    std::size_t point = 0;
+    for (; point + block_points <= points.size(); point += block_points) {
+        std::array<int32_t, block_coordinates> block{};
+        std::memcpy(block.data(), points.data() + point, sizeof(block));
+        for (std::size_t at = 0; at < block_coordinates; ++at) {
+            least[at] = std::min(least[at], block[at]);
+            greatest[at] = std::max(greatest[at], block[at]);
+        }
+        if constexpr (digest)
+            for (std::size_t lane = 0; lane < measure.lanes.size(); ++lane) {
+                uint64_t word{};
+                std::memcpy(&word, block.data() + lane * 2, sizeof(word));
+                measure.lanes[lane] = pose_digest_round(measure.lanes[lane], word);
+            }
+    }
+    for (std::size_t at = 0; at < block_coordinates; ++at) {
+        measure.least[at % 3] = std::min(measure.least[at % 3], least[at]);
+        measure.greatest[at % 3] = std::max(measure.greatest[at % 3], greatest[at]);
+    }
+    for (std::size_t lane = 0; point < points.size(); ++point, lane += 2) {
+        const std::array coordinates{points[point].x, points[point].y, points[point].z};
+        for (std::size_t axis = 0; axis < coordinates.size(); ++axis) {
+            measure.least[axis] = std::min(measure.least[axis], coordinates[axis]);
+            measure.greatest[axis] = std::max(measure.greatest[axis], coordinates[axis]);
+        }
+        if constexpr (digest) {
+            measure.lanes[lane] = pose_digest_round(
+                measure.lanes[lane],
+                uint64_t{static_cast<uint32_t>(coordinates[0])} |
+                    (uint64_t{static_cast<uint32_t>(coordinates[1])} << 32)
+            );
+            measure.lanes[lane + 1] =
+                pose_digest_round(measure.lanes[lane + 1], static_cast<uint32_t>(coordinates[2]));
+        }
+    }
+}
+
+/// Asks the processor to bring a line of memory into its caches ahead of a
+/// read; a hint, which changes nothing read.
+inline void prefetch_line(const void* address) noexcept {
+#if defined(__GNUC__) || defined(__clang__)
+    __builtin_prefetch(address);
+#elif defined(_MSC_VER) && (defined(_M_X64) || defined(_M_IX86))
+    _mm_prefetch(static_cast<const char*>(address), _MM_HINT_T0);
+#elif defined(_MSC_VER) && defined(_M_ARM64)
+    __prefetch(address);
+#else
+    static_cast<void>(address);
+#endif
+}
+
+/// The bytes between the lines prefetch_span asks for: the shortest cache
+/// line of the processors the engine runs on.
+constexpr std::size_t prefetch_stride = 64;
+
+/// Asks for the lines of a span ahead of reading it.
+template <typename Value>
+void prefetch_span(std::span<Value> values) noexcept {
+    const auto bytes = std::as_bytes(values);
+    for (std::size_t at = 0; at < bytes.size(); at += prefetch_stride)
+        prefetch_line(bytes.data() + at);
+}
+
+/// Asks for a draw's instance and unit, which a detail pose reads first.
+void prefetch_detail_instance(const ModelDraw& draw) noexcept {
+    prefetch_line(draw.model.instance);
+    prefetch_line(draw.model.unit);
+}
+
+/// Asks for the piece records of a draw's instance and its presented
+/// points' list, read before the points themselves.
+void prefetch_detail_pieces(const ModelDraw& draw) noexcept {
+    if (draw.model.instance == nullptr)
+        return;
+    prefetch_span(draw.model.instance->pieces());
+    prefetch_span(std::span{draw.shown_vertices});
+}
+
+/// Asks for the points of a draw's visible pieces, which its detail pose
+/// bounds and compares.
+void prefetch_detail_points(const ModelDraw& draw) noexcept {
+    if (draw.model.instance == nullptr)
+        return;
+    const auto pieces = draw.model.instance->pieces();
+    for (std::size_t piece = 0; piece < pieces.size(); ++piece)
+        if ((pieces[piece].flags & static_cast<uint16_t>(sim::model_runtime::PieceFlag::visible)) !=
+            0)
+            prefetch_span(detail_points(draw, piece));
+}
+
 /// Clears the bounded lookup while retaining its storage between frames.
 template <typename Memo>
 void clear_detail_poses(Memo& scene) {
@@ -5654,30 +5783,38 @@ DetailPose& detail_pose(
     digest = mix_word(digest, context.unfinished);
     digest = mix_word(digest, context.building);
     digest = mix_word(digest, context.moving_pieces_once_built);
+    // The digest only finds candidates, which matches() then compares
+    // exactly, so its lanes may take the points in any fixed order.
+    PoseMeasure measure{
+        unshared.least,
+        unshared.greatest,
+        {digest_prime_1, digest_prime_2, digest_prime_4, digest_prime_5, hash_start, 0}
+    };
     std::size_t point_count{};
     for (std::size_t piece = 0; piece < pieces.size(); ++piece) {
-        if (lookup) {
-            digest = mix_word(digest, pieces[piece].object_index);
-            digest = mix_word(digest, pieces[piece].flags);
-        }
+        if (lookup)
+            measure.lanes[0] = pose_digest_round(
+                measure.lanes[0],
+                uint64_t{pieces[piece].object_index} | (uint64_t{pieces[piece].flags} << 32)
+            );
         if ((pieces[piece].flags & static_cast<uint16_t>(sim::model_runtime::PieceFlag::visible)) ==
             0)
             continue;
         const auto points = detail_points(draw, piece);
         point_count += points.size();
-        if (lookup)
-            digest = mix_word(digest, points.size());
-        for (const auto& point : points) {
-            const std::array coordinates{point.x, point.y, point.z};
-            for (std::size_t axis = 0; axis < coordinates.size(); ++axis) {
-                unshared.least[axis] = std::min(unshared.least[axis], coordinates[axis]);
-                unshared.greatest[axis] = std::max(unshared.greatest[axis], coordinates[axis]);
-                if (lookup)
-                    digest = mix_word(digest, static_cast<uint32_t>(coordinates[axis]));
-            }
-            unshared.bounded = true;
+        if (lookup) {
+            measure.lanes[1] = pose_digest_round(measure.lanes[1], points.size());
+            measure_pose_points<true>(measure, points);
+        } else {
+            measure_pose_points<false>(measure, points);
         }
     }
+    unshared.least = measure.least;
+    unshared.greatest = measure.greatest;
+    unshared.bounded = point_count != 0;
+    if (lookup)
+        for (const auto lane : measure.lanes)
+            digest = mix_word(digest, lane);
     std::size_t empty = scene.detail_pose_slots.size();
     for (std::size_t probe = 0; lookup && probe < detail_pose_lookup_probes; ++probe) {
         const auto at = (digest + probe) & (detail_pose_lookup_slots - 1);
@@ -5867,17 +6004,24 @@ bool body_materials_ready(
     return ready;
 }
 
-/// Leaves models reached by construction light on their original lit path.
-bool body_light_near(
-    const Inputs& in, const std::array<float, 3>& low, const std::array<float, 3>& high
-) {
+/// The construction lights a body is kept on its lit path near: of sixteen
+/// particles sampled evenly through the frame's, those that glow in sight.
+struct BodyLights {
+    static constexpr std::size_t samples = 16;
+    std::array<std::array<float, 3>, samples> positions{};
+    std::size_t count{};
+};
+
+/// Finds the frame's construction lights once for a detail range.
+/// @param in the frame, its particles and sight
+/// @return the lights, none without nanolathe lighting
+BodyLights body_lights(const Inputs& in) {
+    BodyLights result;
     if (!in.nanolathe_lighting)
-        return false;
-    constexpr std::size_t samples = 16;
-    constexpr float radius = 32;
+        return result;
     const auto& particles = in.draws->spatial_particles;
-    const auto stride = std::max<std::size_t>(1, particles.size() / samples);
-    for (std::size_t at = 0, count = 0; at < particles.size() && count < samples;
+    const auto stride = std::max<std::size_t>(1, particles.size() / BodyLights::samples);
+    for (std::size_t at = 0, count = 0; at < particles.size() && count < BodyLights::samples;
          at += stride, ++count) {
         const auto& light = particles[at];
         if (!light.emissive ||
@@ -5887,11 +6031,22 @@ bool body_light_near(
                 static_cast<int32_t>((light.position.z - light.position.y * 0.5F) / fixed_scale)
             ) != Fog::seen)
             continue;
-        const std::array position{
+        result.positions[result.count++] = {
             light.position.x / fixed_scale,
             light.position.y / fixed_scale,
             light.position.z / fixed_scale
         };
+    }
+    return result;
+}
+
+/// Leaves models reached by construction light on their original lit path.
+bool body_light_near(
+    const BodyLights& lights, const std::array<float, 3>& low, const std::array<float, 3>& high
+) {
+    constexpr float radius = 32;
+    for (std::size_t at = 0; at < lights.count; ++at) {
+        const auto& position = lights.positions[at];
         float distance{};
         for (std::size_t axis = 0; axis < position.size(); ++axis) {
             const auto gap =
@@ -6045,14 +6200,15 @@ void plan_body_detail(
     DetailPose& pose,
     const std::array<float, 3>& low,
     const std::array<float, 3>& high,
-    BodyMaterialMemo& materials
+    BodyMaterialMemo& materials,
+    const BodyLights& lights
 ) {
     if (!in.body_lod_enabled || !in.models_on_card ||
         in.draws->models.size() >= renderer_live_gpu::largest_model_instance_count ||
         index >= scene.card_types.body_draw_types_low.size() ||
         index >= scene.card_types.body_draw_types_medium.size() ||
         draw.model.instance->pieces().size() > body_lod_piece_limit ||
-        body_light_near(in, low, high))
+        body_light_near(lights, low, high))
         return;
     const auto low_index = scene.card_types.body_draw_types_low[index];
     const auto medium_index = scene.card_types.body_draw_types_medium[index];
@@ -6162,6 +6318,12 @@ DetailPose root_prefix_detail_pose(
     return result;
 }
 
+/// How many draws ahead detail planning asks for a draw's instance, its
+/// piece records and its points: each read waits on the one before.
+constexpr std::size_t detail_prefetch_instances = 15;
+constexpr std::size_t detail_prefetch_pieces = 10;
+constexpr std::size_t detail_prefetch_points = 5;
+
 /// Classifies a disjoint range without changing materials, model types or
 /// canonical state. Each range owns its pose memo and corner scratch.
 template <typename Memo>
@@ -6172,6 +6334,7 @@ bool plan_unit_details(
     std::optional<BodyMaterialMemo> materials;
     if (in.body_lod_enabled)
         materials.emplace();
+    const auto lights = in.body_lod_enabled ? body_lights(in) : BodyLights{};
     const auto& draws = in.draws->models;
     // Removing an invisible cast must not admit a later draw past the
     // depth-slot or instance limit. A model contributes at most one slot.
@@ -6185,6 +6348,14 @@ bool plan_unit_details(
     std::vector<Vertex> corners;
     bool eligible{};
     for (std::size_t index = first; index < last; ++index) {
+        // A battle's points are far more than the caches hold: the lines
+        // of the draws ahead are asked for while this one is read.
+        if (index + detail_prefetch_instances < last)
+            prefetch_detail_instance(draws[index + detail_prefetch_instances]);
+        if (index + detail_prefetch_pieces < last)
+            prefetch_detail_pieces(draws[index + detail_prefetch_pieces]);
+        if (index + detail_prefetch_points < last)
+            prefetch_detail_points(draws[index + detail_prefetch_points]);
         const auto& draw = draws[index];
         const auto& reference = draw.model;
         const auto* unit = reference.unit;
@@ -6303,7 +6474,9 @@ bool plan_unit_details(
         detail.marker = detail.pixels <= in.unit_marker_pixels;
         if (in.body_lod_enabled) {
             detail.marker = detail.pixels < body_lod_minimum_pixels;
-            plan_body_detail(in, scene, draw, *unit, index, detail, pose, low, high, *materials);
+            plan_body_detail(
+                in, scene, draw, *unit, index, detail, pose, low, high, *materials, lights
+            );
         }
         detail.distance_marker = detail.marker;
         eligible = true;
