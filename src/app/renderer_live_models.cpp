@@ -448,6 +448,7 @@ void trim_card_types(CardTypes& types) {
         return;
     types.types.clear();
     types.by_model.clear();
+    types.by_instance.clear();
     types.records.clear();
     types.revision = new_revision();
 }

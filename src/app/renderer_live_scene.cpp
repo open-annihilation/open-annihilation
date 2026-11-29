@@ -7205,21 +7205,50 @@ void find_card_types(const Inputs& in, CardTypes& types) {
     const auto physical = in.models_on_card && in.body_lod_enabled ? models.size() : 0;
     types.body_draw_types_low.assign(physical, -1);
     types.body_draw_types_medium.assign(physical, -1);
+    // Instances the frames no longer draw are forgotten now and then.
+    if (types.by_instance.size() > 4 * models.size() + 1024)
+        types.by_instance.clear();
+    constexpr int32_t unfound = -2;
     for (std::size_t index = 0; index < types.draw_types.size(); ++index) {
         const auto& reference = models[index].model;
-        if ((models[index].plan.linked.drawn || models[index].preplan_omitted) &&
-            reference.instance != nullptr && reference.prepared != nullptr)
-            types.draw_types[index] = card_type(types, *reference.instance, *reference.prepared);
+        const bool found = reference.instance != nullptr && reference.prepared != nullptr &&
+                           reference.instance->model_handle();
+        // An instance keeps its model's pieces: the types found for it under
+        // these types' revision hold while it draws the same prepared model.
+        CardInstanceTypes* memo = nullptr;
+        if (found) {
+            memo = &types.by_instance[reference.instance];
+            if (memo->revision != types.revision || types.revision == 0 ||
+                memo->prepared != reference.prepared ||
+                memo->model != reference.instance->model_handle().get())
+                *memo = {
+                    types.revision,
+                    reference.prepared,
+                    reference.instance->model_handle().get(),
+                    {unfound, unfound, unfound}
+                };
+        }
+        const auto type_of = [&](std::size_t detail) {
+            auto& known = memo->types[detail];
+            if (known == unfound)
+                known = detail == 0
+                            ? card_type(types, *reference.instance, *reference.prepared)
+                            : card_type(
+                                  types,
+                                  *reference.instance,
+                                  *reference.prepared,
+                                  detail == 1 ? body_lod::Quality::low : body_lod::Quality::medium
+                              );
+            return known;
+        };
+        if ((models[index].plan.linked.drawn || models[index].preplan_omitted) && found)
+            types.draw_types[index] = type_of(0);
         if (models[index].root_prefix && types.draw_types[index] < 0)
             throw std::runtime_error("Root prefix draw has no supported GPU type");
-        if (index < physical && models[index].plan.linked.drawn && reference.instance != nullptr &&
-            reference.prepared != nullptr &&
+        if (index < physical && models[index].plan.linked.drawn && found &&
             reference.instance->pieces().size() <= body_lod_piece_limit) {
-            types.body_draw_types_low[index] =
-                card_type(types, *reference.instance, *reference.prepared, body_lod::Quality::low);
-            types.body_draw_types_medium[index] = card_type(
-                types, *reference.instance, *reference.prepared, body_lod::Quality::medium
-            );
+            types.body_draw_types_low[index] = type_of(1);
+            types.body_draw_types_medium[index] = type_of(2);
         }
     }
 }

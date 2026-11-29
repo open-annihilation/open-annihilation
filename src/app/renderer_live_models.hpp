@@ -166,6 +166,16 @@ struct ShadowIndexMark {
     std::size_t casts{};
 };
 
+/// The types find_card_types found for an instance: complete, low and
+/// medium (-1 for none), under a revision of the types, for its prepared
+/// model and model.
+struct CardInstanceTypes {
+    uint64_t revision{};
+    const present::model::PreparedModel* prepared{};
+    const formats::objects3d::Model* model{};
+    std::array<int32_t, 3> types{-1, -1, -1};
+};
+
 /// The model types the card keeps, and their triangle corners, as
 /// renderer_live_gpu::ModelDraws::corners holds them.
 struct CardTypes {
@@ -183,6 +193,10 @@ struct CardTypes {
     /// Coarse variants found before workers start; -1 where unavailable.
     std::vector<int32_t> body_draw_types_low{};
     std::vector<int32_t> body_draw_types_medium{};
+    /// Each instance's types as a frame found them, so that a later frame
+    /// drawing the same instance of the same model need not compare its
+    /// pieces with every type's again.
+    std::unordered_map<const sim::model_runtime::Instance*, CardInstanceTypes> by_instance{};
     /// Published only between completed frames; worker passes retain a snapshot.
     std::shared_ptr<const ShadowIndexPatterns> shadow_patterns{};
     ShadowIndexAppendOwner shadow_pattern_owner{};
