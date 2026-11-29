@@ -997,7 +997,8 @@ bool valid_model_draws(
     prefix_counts = {};
     if (models.corners.size() % 2 != 0 || models.positions.size() % 3 != 0 ||
         models.textures.size() % 4 != 0 || models.instances.size() > largest_model_instance_count ||
-        models.indices.size() > max_vertices || (models.corners.empty() && !models.runs.empty()) ||
+        models.indices.size() > max_vertices ||
+        (models.corners.empty() && (!models.runs.empty() || !models.groups.empty())) ||
         (models.shadow_index_encoding != ShadowIndexEncoding::expanded &&
          models.shadow_index_encoding != ShadowIndexEncoding::compact &&
          models.shadow_index_encoding != ShadowIndexEncoding::procedural) ||
@@ -2900,10 +2901,11 @@ Result render(
     context.state->picture = nullptr;
     const bool marked = models && !models->markers.empty();
     // A marker-only frame may retain large type/pose arrays from its last
-    // detailed view. No model run reads them: neither validate, size nor
-    // upload them for this frame, just as a frame with no draws did before.
+    // detailed view. No model run or group reads them: neither validate,
+    // size nor upload them for this frame, just as a frame with no draws did
+    // before.
     ModelDraws marker_only;
-    if (marked && models->runs.empty() && models->casts.empty()) {
+    if (marked && models->runs.empty() && models->groups.empty() && models->casts.empty()) {
         marker_only.markers = models->markers;
         marker_only.marker_runs = models->marker_runs;
         marker_only.marker_uv = models->marker_uv;
@@ -3003,7 +3005,8 @@ Result render(
     }
     // The model draws, where there are any, and only where the card may
     // draw them.
-    const bool modelled = models && (!models->runs.empty() || !models->casts.empty());
+    const bool modelled =
+        models && (!models->runs.empty() || !models->groups.empty() || !models->casts.empty());
     RootPrefixDrawCounts root_prefix_counts{};
     if ((modelled || marked) && !model_upload_fits(*models)) {
         validating.stop();

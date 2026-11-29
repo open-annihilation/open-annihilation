@@ -2645,7 +2645,7 @@ void card_models() {
     broken.instances[9].positions = uint32_t(broken.positions.size() / 3);
     OA_CHECK(refused(broken));
     broken = models;
-    broken.piece_frames[1] = 2;
+    broken.piece_frames[1] = 8;
     OA_CHECK(refused(broken));
     broken = models;
     broken.instances[1].brightness = 1.25F;
