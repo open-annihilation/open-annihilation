@@ -2010,6 +2010,8 @@ struct ModelFrame {
     std::vector<ShadowCast> casts{};
     std::vector<uint32_t> cast_indices{};
     std::vector<ModelRun> cast_runs{};
+    std::vector<uint32_t> cast_listed{};
+    std::vector<ShadowGroup> cast_groups{};
     ShadowMap shadow_map{};
     std::size_t shadow_vertex{};
     std::size_t shadow_ground{};
@@ -2036,6 +2038,8 @@ struct ModelFrame {
         result.root_prefix_poses = root_prefix_poses;
         result.listed = listed;
         result.groups = groups;
+        result.cast_listed = cast_listed;
+        result.cast_groups = cast_groups;
         return result;
     }
 
@@ -2645,7 +2649,7 @@ void card_models() {
     broken.instances[9].positions = uint32_t(broken.positions.size() / 3);
     OA_CHECK(refused(broken));
     broken = models;
-    broken.piece_frames[1] = 8;
+    broken.piece_frames[1] = 32;
     OA_CHECK(refused(broken));
     broken = models;
     broken.instances[1].brightness = 1.25F;
@@ -2910,7 +2914,7 @@ void card_model_groups() {
     broken.groups[1].listed_count += 1;
     OA_CHECK(drawn_by(broken, 1, nullptr) == Result::failed);
     broken = models;
-    broken.piece_frames[0] |= 8;
+    broken.piece_frames[0] |= 32;
     OA_CHECK(drawn_by(broken, 1, nullptr) == Result::failed);
 }
 
@@ -3291,6 +3295,221 @@ void card_shadows() {
     OA_CHECK(refused(broken));
     broken = models;
     broken.shadow_vertex = frame.size() + 1;
+    OA_CHECK(refused(broken));
+}
+
+/// Shadows cast in their types' groups give the picture the same casts give
+/// cast one by one in runs, to the byte, once the runs leave out what a
+/// group does: a piece the cast's kind does not take, and a polygon of the
+/// image key where its kind leaves those out (every kind but a building's
+/// silhouette). The groups take the casts out of their order, types
+/// interleaved, and give the same picture as one group a cast in their
+/// order; a building's picture still keeps its silhouette off where it
+/// stands, and a cast whose corners do not all pass its height casts only
+/// the rest. Taking no piece casts nothing. Groups that do not hold together
+/// are refused.
+void card_shadow_groups() {
+    constexpr uint32_t size = 48;
+    constexpr uint32_t corners_a_box = 36;
+    constexpr uint32_t key_face = 2;
+    const std::vector<uint8_t> atlas{200, 160, 120, 255, 90, 180, 60, 255};
+    std::vector<Vertex> frame;
+    {
+        Vertex a{0, 0, 0, 0.25F, 0.5F};
+        Vertex b = a, c = a, d = a;
+        b.x = c.x = 48;
+        c.z = d.z = 48;
+        frame.insert(frame.end(), {a, b, d, b, c, d});
+    }
+    const std::size_t ground = frame.size();
+    // Two types of box, the second's third face of the image key.
+    ModelFrame models;
+    add_box_type(models);
+    add_box_type(models);
+    for (uint32_t corner = corners_a_box + key_face * 6;
+         corner < corners_a_box + (key_face + 1) * 6;
+         ++corner)
+        models.corners[2 * corner + 1] |= model_image_key_bit;
+    std::vector<std::array<float, 2>> places;
+    const auto box = [&](uint32_t type, float x, float z, float side, float height, float turn) {
+        places.push_back({x, z});
+        const float across = std::cos(turn) * side;
+        const float down = std::sin(turn) * side;
+        ModelInstance instance;
+        instance.corners = type * corners_a_box;
+        instance.corner_count = corners_a_box;
+        instance.positions = uint32_t(models.positions.size() / 3);
+        instance.position_count = 8;
+        instance.pieces = uint32_t(models.piece_frames.size());
+        instance.piece_count = 2;
+        instance.textures = uint32_t(models.textures.size() / 4);
+        instance.texture_count = 3;
+        for (const float level : {0.0F, height})
+            for (const auto& [dx, dz] :
+                 {std::pair{0.0F, 0.0F},
+                  std::pair{across, down},
+                  std::pair{across - down, down + across},
+                  std::pair{-down, across}})
+                models.positions.insert(models.positions.end(), {x + dx, level, z + dz});
+        models.piece_frames.insert(models.piece_frames.end(), {0, 0});
+        models.textures.insert(models.textures.end(), 12, 0.5F);
+        models.instances.push_back(instance);
+    };
+    // Turned boxes of both types in turn, overlapping, every fifth a
+    // building; the last stands alone and casts a lighter shadow.
+    constexpr uint32_t box_count = 24;
+    for (uint32_t at = 0; at + 1 < box_count; ++at)
+        box(at % 2,
+            6.3F + float(at * 7 % 27),
+            3.1F + float(at * 11 % 25),
+            4.4F + float(at % 3) * 1.7F,
+            4.6F + float(at % 4) * 2.9F,
+            float(at) * 0.61F);
+    box(1, 40.4F, 46.2F, 3.3F, 5.5F, 0.3F);
+    uint32_t depths = 0;
+    const auto depth = [&] { return float(65534U - depths++) / 65535.0F; };
+    const auto cast = [&](uint32_t instance, uint32_t kind, float light, float least, float at) {
+        models.casts.push_back(
+            {instance, kind, 0.0F, 0.0F, least, light, at, places[instance][0], places[instance][1]}
+        );
+    };
+    constexpr float every = -1e30F;
+    for (uint32_t at = 0; at < box_count; ++at) {
+        // Every piece cast but the second in one box in four; a building
+        // silhouettes its first piece alone.
+        auto* words = models.piece_frames.data() + models.instances[at].pieces;
+        const bool building = at % 5 == 0;
+        words[0] |= model_piece_cast | (building ? model_piece_silhouette : 0);
+        words[1] |= at % 4 == 3 ? 0 : model_piece_cast;
+        if (building) {
+            const float shared = depth();
+            cast(at, shadow_cast_cut, 1.0F, every, shared);
+            cast(at, shadow_cast_sheared, 0.5F, every, shared);
+        } else {
+            cast(
+                at,
+                shadow_cast_picture,
+                at + 1 == box_count ? 0.75F : 0.5F,
+                at == 7 ? 1.5F : every,
+                depth()
+            );
+        }
+    }
+    models.shadow_map = {0, -8, 1, 64, 64};
+    models.shadow_vertex = ground;
+    models.shadow_ground = ground;
+    // The corners a cast takes, as the processor named them in its runs.
+    const auto taken = [&](const ModelFrame& from, const ShadowCast& shadow, uint32_t corner) {
+        const auto& instance = from.instances[shadow.instance];
+        const uint32_t place = from.corners[2 * (instance.corners + corner)];
+        const uint32_t drawn = from.corners[2 * (instance.corners + corner) + 1];
+        const uint32_t word = from.piece_frames[instance.pieces + (place >> model_piece_shift)];
+        return shadow.kind == shadow_cast_sheared
+                   ? (word & model_piece_silhouette) != 0
+                   : (word & model_piece_cast) != 0 && (drawn & model_image_key_bit) == 0;
+    };
+    const auto in_runs = [&](const ModelFrame& from) {
+        auto result = from;
+        result.cast_listed.clear();
+        result.cast_groups.clear();
+        result.cast_indices.clear();
+        result.cast_runs.clear();
+        for (uint32_t at = 0; at < from.casts.size(); ++at) {
+            if (at % model_run_instances == 0)
+                result.cast_runs.push_back({0, uint32_t(result.cast_indices.size()), 0, at});
+            for (uint32_t corner = 0; corner < corners_a_box; ++corner)
+                if (taken(from, from.casts[at], corner))
+                    result.cast_indices.push_back(
+                        (at % model_run_instances) << model_corner_bits | corner
+                    );
+            result.cast_runs.back().index_count =
+                uint32_t(result.cast_indices.size()) - result.cast_runs.back().first_index;
+        }
+        return result;
+    };
+    // The groups: a type's casts in their order, the types as first cast.
+    auto grouped = models;
+    for (const uint32_t type : {0U, 1U}) {
+        ShadowGroup group{uint32_t(grouped.cast_listed.size()), 0, corners_a_box};
+        for (uint32_t at = 0; at < models.casts.size(); ++at)
+            if (models.instances[models.casts[at].instance].corners == type * corners_a_box) {
+                grouped.cast_listed.push_back(at);
+                ++group.listed_count;
+            }
+        grouped.cast_groups.push_back(group);
+    }
+    auto one_by_one = models;
+    for (uint32_t at = 0; at < models.casts.size(); ++at) {
+        one_by_one.cast_listed.push_back(at);
+        one_by_one.cast_groups.push_back({at, 1, corners_a_box});
+    }
+    const auto runs = in_runs(models);
+    OA_CHECK(runs.cast_indices.size() < models.casts.size() * corners_a_box);
+    OA_CHECK(grouped.cast_listed != one_by_one.cast_listed);
+    Context context;
+    Context plain_context;
+    std::vector<uint8_t> picture;
+    std::vector<uint8_t> plain;
+    std::string error;
+    const auto drawn_by = [&](Context& drawing, const ModelFrame* from, uint32_t supersample) {
+        const auto draws = from ? from->draws(9) : ModelDraws{};
+        return render(
+                   drawing,
+                   frame,
+                   atlas,
+                   2,
+                   1,
+                   1,
+                   size,
+                   size,
+                   classic_projection,
+                   picture,
+                   error,
+                   supersample,
+                   nullptr,
+                   nullptr,
+                   nullptr,
+                   {},
+                   nullptr,
+                   from ? &draws : nullptr
+               ) == Result::success;
+    };
+    for (const uint32_t supersample : {1U, 2U}) {
+        OA_CHECK(drawn_by(plain_context, nullptr, supersample));
+        plain = picture;
+        OA_CHECK(drawn_by(context, &runs, supersample));
+        const auto expected = picture;
+        std::size_t darkened = 0;
+        for (std::size_t at = 0; at < expected.size(); at += channels)
+            darkened += expected[at] < plain[at];
+        OA_CHECK(darkened > 300);
+        for (const auto* from : {&grouped, &one_by_one}) {
+            OA_CHECK(drawn_by(context, from, supersample));
+            OA_CHECK(picture == expected);
+        }
+        // Taking no piece casts nothing.
+        auto none = grouped;
+        for (auto& word : none.piece_frames)
+            word &= ~(model_piece_cast | model_piece_silhouette);
+        OA_CHECK(drawn_by(context, &none, supersample));
+        OA_CHECK(picture == plain);
+    }
+    // Groups that do not hold together are refused.
+    const auto refused = [&](const ModelFrame& broken) {
+        picture.assign(1, 1);
+        return !drawn_by(context, &broken, 1) && picture.empty();
+    };
+    auto broken = grouped;
+    broken.cast_listed[0] = uint32_t(models.casts.size());
+    OA_CHECK(refused(broken));
+    broken = grouped;
+    broken.cast_groups[0].corner_count -= 6;
+    OA_CHECK(refused(broken));
+    broken = grouped;
+    broken.cast_groups[1].listed_count += 1;
+    OA_CHECK(refused(broken));
+    broken = grouped;
+    std::swap(broken.cast_listed[0], broken.cast_listed[broken.cast_groups[1].first_listed]);
     OA_CHECK(refused(broken));
 }
 
@@ -5488,6 +5707,7 @@ int main() {
         card_models();
         card_model_groups();
         card_shadows();
+        card_shadow_groups();
         root_prefix_models_readback();
         root_prefix_shadows_readback();
         shadow_index_stream_readback();

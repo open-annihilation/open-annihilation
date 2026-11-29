@@ -1142,8 +1142,8 @@ bool valid_model_draws(
     // Branch-free tests, as the frame's vertices are checked.
     for (const float value : models.textures)
         valid &= inside(value, 0, 1) | static_cast<uint32_t>(value == model_texture_unfound);
-    constexpr uint32_t piece_bits =
-        model_piece_first_frame | model_piece_drawn | model_piece_picture;
+    constexpr uint32_t piece_bits = model_piece_first_frame | model_piece_drawn |
+                                    model_piece_picture | model_piece_cast | model_piece_silhouette;
     for (const uint32_t frame : models.piece_frames)
         valid &= static_cast<uint32_t>((frame & ~piece_bits) == 0);
     std::size_t vertex = ground_count;
@@ -1226,6 +1226,23 @@ bool valid_model_draws(
                 );
             }
         }
+    // Each shadows' group's casts of one type, its corners all of that type's.
+    if (models.cast_listed.size() > largest_model_instance_count * 2)
+        return false;
+    for (const auto& group : models.cast_groups) {
+        if (!within(group.first_listed, group.listed_count, models.cast_listed.size()))
+            return false;
+        for (const uint32_t cast :
+             models.cast_listed.subspan(group.first_listed, group.listed_count)) {
+            if (cast >= models.casts.size())
+                return false;
+            const auto& instance = models.instances[models.casts[cast].instance];
+            const auto& first =
+                models.instances[models.casts[models.cast_listed[group.first_listed]].instance];
+            if (instance.corner_count != group.corner_count || instance.corners != first.corners)
+                return false;
+        }
+    }
     const auto& map = models.shadow_map;
     if (!models.casts.empty() &&
         (!std::isfinite(map.left) || !std::isfinite(map.top) ||
@@ -1418,7 +1435,11 @@ bool prepare_shadows(ShadowResources& shadows, const ShadowMap& map) {
         // a model's underside does, it leaves out.
         info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_BACK;
         info.rasterizer_state.front_face = SDL_GPU_FRONTFACE_CLOCKWISE;
-        info.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_LESS;
+        // Each cast has a depth of its own, but a cut and the silhouette
+        // after it share one: a texel takes a cast's light where it holds
+        // another cast's depth, whichever came first, and not again where it
+        // holds the same cast's, or its cut's.
+        info.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_NOT_EQUAL;
         info.depth_stencil_state.enable_depth_test = true;
         info.depth_stencil_state.enable_depth_write = true;
         info.target_info.color_target_descriptions = &target;
@@ -1624,6 +1645,19 @@ bool cast_shadows(
                     0
                 );
     }
+    // The groups after the runs. Their casts follow the casts as listed, so
+    // that a group's draw takes its cast from its instance, never the
+    // first, which a run's draw is.
+    if (!draws.cast_groups.empty()) {
+        SDL_BindGPUGraphicsPipeline(pass, shadows.cast_pipeline);
+        SDL_BindGPUVertexStorageBuffers(pass, 0, storage.data(), uint32_t(storage.size()));
+        const auto listed = uint32_t(draws.casts.size());
+        for (const auto& group : draws.cast_groups)
+            if (group.listed_count != 0 && group.corner_count != 0)
+                SDL_DrawGPUPrimitives(
+                    pass, group.corner_count, group.listed_count, 0, listed + group.first_listed
+                );
+    }
     SDL_EndGPURenderPass(pass);
     return true;
 }
@@ -1722,7 +1756,8 @@ bool prepare_models(
     const uint32_t instance_words = uint32_t(draws.instances.size()) * model_instance_words;
     models.frame_bytes = words(
         model_frame_header_words + instance_words + draws.positions.size() +
-        draws.piece_frames.size() + draws.textures.size() + draws.casts.size() * shadow_cast_words +
+        draws.piece_frames.size() + draws.textures.size() +
+        (draws.casts.size() + draws.cast_listed.size()) * shadow_cast_words +
         draws.markers.size() * 16 + draws.root_prefix_poses.size() * root_prefix_pose_words +
         draws.root_prefix_points.size() * 3 + models.shadow_lookup.size() +
         models.shadow_local.size() + 1 + draws.listed.size()
@@ -1776,8 +1811,9 @@ bool prepare_models(
     const uint32_t piece_frames = positions + uint32_t(draws.positions.size());
     const uint32_t textures = piece_frames + uint32_t(draws.piece_frames.size());
     const uint32_t casts = textures + uint32_t(draws.textures.size());
-    const uint32_t root_prefix_poses = casts + uint32_t(draws.casts.size()) * shadow_cast_words +
-                                       uint32_t(draws.markers.size()) * 16;
+    const uint32_t root_prefix_poses =
+        casts + uint32_t(draws.casts.size() + draws.cast_listed.size()) * shadow_cast_words +
+        uint32_t(draws.markers.size()) * 16;
     const uint32_t root_prefix_points =
         root_prefix_poses + uint32_t(draws.root_prefix_poses.size()) * root_prefix_pose_words;
     frame[camera_rows] = 0;
@@ -1814,7 +1850,7 @@ bool prepare_models(
     if (!draws.textures.empty())
         std::memcpy(at, draws.textures.data(), draws.textures.size_bytes());
     at += draws.textures.size();
-    for (const auto& cast : draws.casts) {
+    const auto write_cast = [&](const ShadowCast& cast) {
         const std::array<uint32_t, shadow_cast_words> record{
             cast.instance,
             cast.kind,
@@ -1827,7 +1863,12 @@ bool prepare_models(
             std::bit_cast<uint32_t>(cast.down)
         };
         at = std::copy(record.begin(), record.end(), at);
-    }
+    };
+    for (const auto& cast : draws.casts)
+        write_cast(cast);
+    // The casts the shadows' groups list follow, in their order.
+    for (const uint32_t cast : draws.cast_listed)
+        write_cast(draws.casts[cast]);
     models.marker_word = static_cast<uint32_t>(at - frame);
     if (!draws.markers.empty())
         std::memcpy(at, draws.markers.data(), draws.markers.size_bytes());
@@ -2535,6 +2576,7 @@ bool model_upload_fits(const ModelDraws& draws) noexcept {
            add(draws.root_prefix_points.size(), 3) && add(draws.positions.size()) &&
            add(draws.piece_frames.size()) && add(draws.textures.size()) &&
            add(draws.casts.size(), shadow_cast_words) &&
+           add(draws.cast_listed.size(), shadow_cast_words) &&
            add(draws.markers.size(), sizeof(MarkerInstance) / sizeof(uint32_t)) &&
            add(draws.indices.size()) && add(shadow_words) &&
            (draws.shadow_index_encoding != ShadowIndexEncoding::procedural ||
