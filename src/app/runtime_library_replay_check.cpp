@@ -7,8 +7,10 @@
 // to the middle, Watch from jumps back there by the replay's own jump and
 // plays on to the end with no error, and Export writes it as a .oademo and as
 // a .tad. Each step prints a `library replay:` line, and the run's peak
-// memory is printed after the replay has played. tools/check_native_library_replays.py
-// places the replay and reads the lines.
+// memory is printed after the replay has played. A replay the index pass
+// cannot read is pressed Watch on all the same, the card's sentence printed,
+// and the walk fails. tools/check_native_library_replays.py places the
+// replay and reads the lines.
 
 #include "library_host.hpp"
 #include "oa_layer.hpp"
@@ -246,6 +248,17 @@ void Runtime::check_library_replay() {
            !row()->replay.timeline->empty()) &&
          !(row() != nullptr && row()->replay.read_stamp.has_value());) {
         frames(1);
+    }
+    // A replay the pass could not read is still offered. Watch's refusal is
+    // what the card shows, and the walk ends there.
+    if (row() != nullptr &&
+        !(row()->replay.timeline.has_value() && !row()->replay.timeline->empty())) {
+        if (!host.start_replay_watch(*this, path, std::nullopt)) {
+            frames(2);
+            if (row() != nullptr)
+                std::cout << "library replay: Watch refused it, the card says: "
+                          << library::replay_note(host.model, *row()) << '\n';
+        }
     }
     require(
         row() != nullptr && row()->replay.timeline.has_value() && !row()->replay.timeline->empty(),

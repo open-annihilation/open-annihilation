@@ -11,10 +11,15 @@ unit every 150 ticks, and says a line and prints one every 300 ticks.
 
 Each recording is then walked through the Library (--check-library-replay) by a
 player whose Brains folder holds that brain as it was, a changed copy (another
-version and another script), or no brain at all. Every walk lists the replay,
-watches it, watches from the middle and plays to its end with no error.
-Playback mirrors every recorded player and seats no brain, so the brain on
-this computer never decides whether a replay plays.
+version and another script), or no brain at all, and by one who still has the
+brain remembered on place 1, as the player who recorded it does. Every walk
+lists the replay, watches it, watches from the middle and plays to its end with
+no error. Playback mirrors every recorded player and seats no brain, so the
+brain on this computer never decides whether a replay plays.
+
+A skirmish of ten players, the brain on every computer seat, is recorded too.
+As in 3.1c it cannot be watched, since the watcher needs a slot of its own:
+Watch is refused, and the card and the log say why.
 
 Every run passes --skip-intro and --mute, with its own preferences file and
 content updates off, so no run reaches a server. The script exits 77 when no
@@ -40,8 +45,9 @@ RUN_TIMEOUT_SECONDS = 300
 BRAIN_ID = "replay-scout"
 REPLAY_FOLDER = "default"
 
-PLAYS = f"brains: player 1 plays {BRAIN_ID} 1.2 at firm"
 RECORDED = "skirmish: recorded the game to"
+TEN_PLAYERS = "This replay holds all ten players, so no slot is left to watch it from."
+TEN_PLAYER_MAP = "Ashap Plateau"
 WATCHED = re.compile(r"^library replay: Watch played ticks 0 to \d+$", re.MULTILINE)
 PLAYED = re.compile(
     r"^library replay: played to tick (\d+), finished yes, errors 0, clean yes$", re.MULTILINE
@@ -99,10 +105,12 @@ def quote_preference(text):
     return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
-def write_preferences(path, seat):
+def write_preferences(path, places, players=0):
     """A preferences file with content updates off, in English, past the first run.
 
-    seat is true for the recording runs, which remember replay-scout on place 1.
+    places are the computer seats that remember replay-scout. players, when
+    not 0, is the skirmish's size on TEN_PLAYER_MAP, the player on place 0 and
+    computers on the rest.
     """
     lines = [
         native_offline.preferences_text().rstrip("\n"),
@@ -110,10 +118,33 @@ def write_preferences(path, seat):
         quote_preference("open-annihilation.first-run") + " " + quote_preference("done"),
         quote_preference("Total Annihilation|SkirmishDifficulty") + " " + quote_preference("2"),
     ]
-    if seat:
-        seats = '{"seats":[{"brain":"' + BRAIN_ID + '","level":"firm","place":1}]}'
+    if players:
         lines.append(
-            quote_preference("open-annihilation.brains.skirmish") + " " + quote_preference(seats)
+            quote_preference("Total Annihilation|NumSkirmishPlayers")
+            + " "
+            + quote_preference(str(players))
+        )
+        lines.append(
+            quote_preference("Total Annihilation|SkirmishMap")
+            + " "
+            + quote_preference(TEN_PLAYER_MAP)
+        )
+        for place in range(players):
+            slot = f"Total Annihilation\\Skirmish|Player{place}"
+            controller = "1" if place == 0 else "2"
+            lines.append(
+                quote_preference(slot + "Controller") + " " + quote_preference(controller)
+            )
+            lines.append(quote_preference(slot + "Side") + " " + quote_preference(str(place % 2)))
+    if places:
+        seats = ",".join(
+            '{"brain":"' + BRAIN_ID + '","level":"firm","place":' + str(place) + "}"
+            for place in places
+        )
+        lines.append(
+            quote_preference("open-annihilation.brains.skirmish")
+            + " "
+            + quote_preference('{"seats":[' + seats + "]}")
         )
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
@@ -168,10 +199,10 @@ def require(condition, output, message):
     raise ScriptFailure(message)
 
 
-def record(native, game_dir, work, player, name):
+def record(native, game_dir, work, player, name, places=(1,), players=0):
     """Plays the brain's skirmish and records it as name. Returns the recording."""
     preferences = work / f"record-{name}.conf"
-    write_preferences(preferences, True)
+    write_preferences(preferences, places, players)
     recording = work / name
     status, output = launch(
         native,
@@ -182,14 +213,17 @@ def record(native, game_dir, work, player, name):
         ["--headless-check", "--match-ticks", TICKS, "--record-game", str(recording)],
     )
     require(status == 0, output, f"recording {name} exited with {status}")
-    require(PLAYS in output, output, f"recording {name} did not seat {BRAIN_ID} at firm")
+    for place in places:
+        seated = f"brains: player {place} plays {BRAIN_ID} 1.2 at firm"
+        require(seated in output, output, f"recording {name} did not seat {BRAIN_ID} on {place}")
     require(RECORDED in output and recording.is_file(), output, f"{name} was not recorded")
-    print(f"replay brain watch: recorded {name} with {BRAIN_ID} on place 1")
+    seats = "place 1" if len(places) == 1 else f"{len(places)} places"
+    print(f"replay brain watch: recorded {name} with {BRAIN_ID} on {seats}")
     return recording
 
 
-def watch(native, game_dir, work, recording, brain):
-    """Walks one recording through the Library with the brain the same, changed or gone."""
+def walk_library(native, game_dir, work, recording, brain):
+    """Runs one Library walk of a recording. Returns the status, the output and its name."""
     walk = work / f"watch-{recording.name}-{brain}"
     user = walk / "user"
     folder = user / "Recordings" / REPLAY_FOLDER
@@ -197,12 +231,12 @@ def watch(native, game_dir, work, recording, brain):
     # The recording and the note the game wrote beside it.
     for written in recording.parent.glob(recording.name + "*"):
         shutil.copyfile(written, folder / written.name)
-    if brain == "same":
+    if brain in ("same", "seated"):
         plant(user, MANIFEST, SCRIPT)
     elif brain == "changed":
         plant(user, CHANGED_MANIFEST, CHANGED_SCRIPT)
     preferences = walk / "watch.conf"
-    write_preferences(preferences, False)
+    write_preferences(preferences, (1,) if brain == "seated" else ())
     status, output = launch(
         native,
         game_dir,
@@ -211,7 +245,12 @@ def watch(native, game_dir, work, recording, brain):
         preferences,
         ["--check-library-replay", f"{REPLAY_FOLDER}/{recording.name}"],
     )
-    what = f"{recording.name} with the brain {brain}"
+    return status, output, f"{recording.name} with the brain {brain}"
+
+
+def watch(native, game_dir, work, recording, brain):
+    """Walks one recording through the Library with the brain the same, changed, gone or seated."""
+    status, output, what = walk_library(native, game_dir, work, recording, brain)
     require("cannot watch" not in output, output, f"the Library refused {what}")
     require(status == 0, output, f"the Library walk of {what} exited with {status}")
     require(WATCHED.search(output) is not None, output, f"Watch did not play {what}")
@@ -223,6 +262,24 @@ def watch(native, game_dir, work, recording, brain):
     )
     require("library replay: done" in output, output, f"the Library walk of {what} did not finish")
     print(f"replay brain watch: watched {what} to tick {played.group(1)}")
+
+
+def refused(native, game_dir, work, recording):
+    """Walks a ten-player recording: Watch is refused, and the card and the log say why."""
+    status, output, what = walk_library(native, game_dir, work, recording, "same")
+    require(status != 0, output, f"the Library walk of {what} did not stop at the refusal")
+    logged = f"library: cannot watch {REPLAY_FOLDER}/{recording.name}: "
+    require(
+        any(logged in line and TEN_PLAYERS in line for line in output.splitlines()),
+        output,
+        f"the log does not say why {what} cannot be watched",
+    )
+    require(
+        f"library replay: Watch refused it, the card says: {TEN_PLAYERS}" in output,
+        output,
+        f"the card does not say why {what} cannot be watched",
+    )
+    print(f"replay brain watch: {what} was refused, and the card says why")
 
 
 def main():
@@ -244,10 +301,13 @@ def main():
         plant(player, MANIFEST, SCRIPT)
         replay = record(native, game_dir, work, player, "scout.oademo")
         tad = record(native, game_dir, work, player, "scout.tad")
-        for brain in ("same", "changed", "gone"):
+        for brain in ("same", "changed", "gone", "seated"):
             watch(native, game_dir, work, replay, brain)
         watch(native, game_dir, work, tad, "gone")
+        ten = record(native, game_dir, work, player, "ten.oademo", range(1, 10), 10)
+        refused(native, game_dir, work, ten)
     print("replay brain watch: every replay played whatever the brain on this computer")
+    print("replay brain watch: the ten-player replay was refused with its reason")
     return 0
 
 
