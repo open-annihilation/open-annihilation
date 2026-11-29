@@ -630,6 +630,18 @@ void replays_log(std::string_view line) {
     std::cerr << kLogPrefix << line << '\n';
 }
 
+/// Says on a replay's card that it cannot be watched, and in the log why.
+///
+/// @param model the Library's model
+/// @param path the replay, by its path below Recordings
+/// @param why why, in the log's words
+void refuse_watch(library::Library& model, const std::string& path, std::string_view why) {
+    replays_log("cannot watch " + path + ": " + std::string(why));
+    library::refuse_replay(
+        model, path, std::string(library::shown(model.text, library::words::replay_cannot_watch))
+    );
+}
+
 /// A replay's place on the player's clock.
 struct LocalWhen {
     int32_t day{};    ///< the local date, as day_number counts
@@ -5870,8 +5882,10 @@ Runtime::LibraryHost::ReplayFetch Runtime::LibraryHost::queue_replay_get(
     }
     // The button is left off for these. A press that still arrives does not play.
     // Another release is fetched and installed beside the one in use.
-    if (blocked || (other && beside.empty() && fetch.empty() && turn_on.empty()))
+    if (blocked || (other && beside.empty() && fetch.empty() && turn_on.empty())) {
+        replays_log("cannot watch " + replay.path + ": what it needs cannot be got");
         return ReplayFetch::refused;
+    }
     fs::path kept_mod;
     fs::path kept_pack;
     for (const replay_data::ContentGap* gap : beside) {
@@ -5894,6 +5908,7 @@ Runtime::LibraryHost::ReplayFetch Runtime::LibraryHost::queue_replay_get(
         const std::shared_ptr<const content::Snapshot> snapshot =
             runtime.content_service().snapshot();
         if (snapshot == nullptr) {
+            replays_log("cannot watch " + replay.path + ": the catalogue is not read");
             library::refuse_replay(model, replay.path, offline_sentences(model.text, gaps));
             ++model_revision;
             return ReplayFetch::refused;
@@ -5931,11 +5946,10 @@ Runtime::LibraryHost::ReplayFetch Runtime::LibraryHost::queue_replay_get(
             std::string why;
             std::optional<content::DownloadTarget> target = target_for(*snapshot, *gap, &why);
             if (!target) {
-                library::refuse_replay(
-                    model,
-                    replay.path,
-                    why.empty() ? std::string("the catalogue has no such package") : why
-                );
+                if (why.empty())
+                    why = "the catalogue has no such package";
+                replays_log("cannot watch " + replay.path + ": " + why);
+                library::refuse_replay(model, replay.path, why);
                 ++model_revision;
                 return ReplayFetch::refused;
             }
@@ -5959,6 +5973,10 @@ Runtime::LibraryHost::ReplayFetch Runtime::LibraryHost::queue_replay_get(
                 }
             }
             if (!id && !installed) {
+                replays_log(
+                    "cannot watch " + replay.path + ": " +
+                    (why.empty() ? std::string("what it needs could not be queued") : why)
+                );
                 library::refuse_replay(
                     model,
                     replay.path,
@@ -6018,22 +6036,14 @@ Runtime::LibraryHost::ReplayFetch Runtime::LibraryHost::queue_replay_get(
             runtime, replay_shelf(), mod_id, mod_version, mod_revision, mod_sha, mod_names_release
         );
         if (!installed) {
-            library::refuse_replay(
-                model,
-                replay.path,
-                std::string(library::shown(model.text, library::words::replay_cannot_watch))
-            );
+            refuse_watch(model, replay.path, "the mod release it needs is not installed");
             ++model_revision;
             return ReplayFetch::refused;
         }
         mod_folder = *installed;
     }
     if (matched_release && mod_folder.empty()) {
-        library::refuse_replay(
-            model,
-            replay.path,
-            std::string(library::shown(model.text, library::words::replay_cannot_watch))
-        );
+        refuse_watch(model, replay.path, "the mod release it matched has no folder");
         ++model_revision;
         return ReplayFetch::refused;
     }
@@ -6043,11 +6053,7 @@ Runtime::LibraryHost::ReplayFetch Runtime::LibraryHost::queue_replay_get(
     if (!pack_mount.empty()) {
         std::error_code pack_missing;
         if (!fs::is_directory(pack_mount, pack_missing)) {
-            library::refuse_replay(
-                model,
-                replay.path,
-                std::string(library::shown(model.text, library::words::replay_cannot_watch))
-            );
+            refuse_watch(model, replay.path, "the map pack folder it plays from is gone");
             ++model_revision;
             return ReplayFetch::refused;
         }
@@ -6065,10 +6071,8 @@ Runtime::LibraryHost::ReplayFetch Runtime::LibraryHost::queue_replay_get(
             return ReplayFetch::waiting;
         }
         if (turned == 0) {
-            library::refuse_replay(
-                model,
-                replay.path,
-                std::string(library::shown(model.text, library::words::replay_cannot_watch))
+            refuse_watch(
+                model, replay.path, "the mod or the expansions it needs could not be switched to"
             );
             ++model_revision;
             return ReplayFetch::refused;
@@ -6079,11 +6083,7 @@ Runtime::LibraryHost::ReplayFetch Runtime::LibraryHost::queue_replay_get(
     runtime.use_replay_map_pack(pack_mount);
     if (!replay_mount_holds_map(runtime.map_packs().maps(), pack_mount, &replay)) {
         runtime.use_replay_map_pack({});
-        library::refuse_replay(
-            model,
-            replay.path,
-            std::string(library::shown(model.text, library::words::replay_cannot_watch))
-        );
+        refuse_watch(model, replay.path, "its map is not in the map pack mounted for it");
         ++model_revision;
         return ReplayFetch::refused;
     }
@@ -6183,6 +6183,10 @@ bool Runtime::LibraryHost::start_replay_watch(
     // plays: nothing of it is held, whatever its length.
     replay_data::ReplayFile opened;
     if (!file || !opened.open(*file)) {
+        replays_log(
+            "cannot watch " + path + ": " +
+            (file ? "its file cannot be read" : "it is not a file below Recordings")
+        );
         library::refuse_replay(
             model, path, std::string(library::shown(model.text, replay_data::file_unreadable))
         );
@@ -6392,11 +6396,7 @@ void Runtime::LibraryHost::pump_replay_fetch(Runtime& runtime) {
         const std::optional<fs::path> kept =
             package_install::replay_release_folder(runtime.user_folder_, pending.beside_mod_sha);
         if (!kept) {
-            library::refuse_replay(
-                model,
-                pending.path,
-                std::string(library::shown(model.text, library::words::replay_cannot_watch))
-            );
+            refuse_watch(model, pending.path, "the mod release fetched for it is not kept");
             ++model_revision;
             return;
         }
@@ -6414,11 +6414,7 @@ void Runtime::LibraryHost::pump_replay_fetch(Runtime& runtime) {
             pending.mod_names_release
         );
         if (!installed) {
-            library::refuse_replay(
-                model,
-                pending.path,
-                std::string(library::shown(model.text, library::words::replay_cannot_watch))
-            );
+            refuse_watch(model, pending.path, "the mod release it needs is not installed");
             ++model_revision;
             return;
         }
@@ -6432,11 +6428,7 @@ void Runtime::LibraryHost::pump_replay_fetch(Runtime& runtime) {
         const std::optional<fs::path> kept =
             package_install::replay_release_folder(runtime.user_folder_, pending.beside_pack_sha);
         if (!kept || !package_install::installed_pack_manifest(*kept)) {
-            library::refuse_replay(
-                model,
-                pending.path,
-                std::string(library::shown(model.text, library::words::replay_cannot_watch))
-            );
+            refuse_watch(model, pending.path, "the map pack fetched for it is not kept");
             ++model_revision;
             return;
         }
@@ -6456,10 +6448,8 @@ void Runtime::LibraryHost::pump_replay_fetch(Runtime& runtime) {
         return;
     }
     if (turned == 0) {
-        library::refuse_replay(
-            model,
-            pending.path,
-            std::string(library::shown(model.text, library::words::replay_cannot_watch))
+        refuse_watch(
+            model, pending.path, "the mod or the expansions it needs could not be switched to"
         );
         ++model_revision;
         return;
@@ -6472,11 +6462,7 @@ void Runtime::LibraryHost::pump_replay_fetch(Runtime& runtime) {
             watching != nullptr ? &watching->replay : nullptr
         )) {
         runtime.use_replay_map_pack({});
-        library::refuse_replay(
-            model,
-            pending.path,
-            std::string(library::shown(model.text, library::words::replay_cannot_watch))
-        );
+        refuse_watch(model, pending.path, "its map is not in the map pack mounted for it");
         ++model_revision;
         return;
     }

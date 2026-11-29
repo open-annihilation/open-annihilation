@@ -20306,10 +20306,13 @@ class Runtime final : public menu::Host,
     /// @param folder_text the folder, as the preference stored it
     void arm_pending_replay_pack(std::string_view folder_text);
 
-    /// Drops a pending replay whose map could not be loaded: the player's mod
-    /// and expansions come back, as they do when a replay is stopped, and the
-    /// game does not quit.
-    void abandon_pending_replay();
+    /// Drops a pending replay that could not be played, such as one whose map
+    /// could not be loaded: the player's mod and expansions come back, as they
+    /// do when a replay is stopped, and the game does not quit. The log says
+    /// why, and so does the replay's card once the Library opens again.
+    ///
+    /// @param reason why the replay could not be played
+    void abandon_pending_replay(std::string_view reason);
 
     /// The recording this start should play, after take_pending_content.
     ///
@@ -22623,8 +22626,9 @@ class Runtime final : public menu::Host,
     std::string pending_demo_path_{};
     /// The kept pack mounted for `pending_demo_path_` stays until its match starts.
     bool hold_replay_map_pack_{};
-    /// The pending replay was refused. The Library says so when it opens again.
-    bool pending_replay_refused_{};
+    /// Why the pending replay was refused, empty when nothing says why; none
+    /// when it was not refused. The Library says so when it opens again.
+    std::optional<std::string> pending_replay_refusal_{};
     /// The film folder whose content note this run already wrote.
     std::string film_content_noted_{};
     /// The missing-language notice for this run (runtime_language_notice.cpp).
