@@ -685,6 +685,27 @@ if(OA_BUILD_PLATFORM)
     target_link_libraries(oa-app-renderer-live-overlay-test PRIVATE oa-present
       oa-ui-frontend-renderer)
   endif()
+  # The card's piece transforms: a compute pass that places model vertices
+  # on the graphics card as the model runtime does.
+  add_library(oa-app-card-transform src/app/card_transform_gpu.cpp)
+  add_library(oa::app::card_transform ALIAS oa-app-card-transform)
+  target_include_directories(oa-app-card-transform PUBLIC src/app)
+  target_link_libraries(oa-app-card-transform PUBLIC SDL3::SDL3 oa-formats-objects3d
+    PRIVATE oa-present-gpu-world oa-options)
+  if(BUILD_TESTING)
+    # Every vertex the card places against rebuild_transforms, for synthetic
+    # piece chains; with game data, for every 3DO model of the installed game,
+    # and the card's and the processor's time over a battle's vertices. A
+    # machine with no graphics device skips both.
+    add_executable(oa-app-card-transform-gpu-test src/app/card_transform_gpu_test.cpp)
+    target_link_libraries(oa-app-card-transform-gpu-test PRIVATE oa-app-card-transform
+      oa-present-gpu-world oa-sim-model-runtime oa-formats-hpi oa-test-game-data oa-test-support
+      oa-options)
+    add_test(NAME app-card-transform-gpu COMMAND oa-app-card-transform-gpu-test)
+    oa_add_game_data_test(app-card-transform-gpu-data oa-app-card-transform-gpu-test --data)
+    set_tests_properties(app-card-transform-gpu app-card-transform-gpu-data PROPERTIES
+      SKIP_RETURN_CODE 77 TIMEOUT 120)
+  endif()
 endif()
 if(OA_BUILD_PLATFORM AND OA_SELF_CHECKS)
   add_library(oa-app-renderer-proof src/app/renderer_proof.cpp

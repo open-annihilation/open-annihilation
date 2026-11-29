@@ -72,8 +72,9 @@ struct CardPair {
 /// @param second second coordinate
 /// @param angle angle word, 65536 per turn
 /// @return the turned pair
-[[nodiscard]] CardPair
-card_rotate_pair(std::span<const uint32_t> table, int32_t first, int32_t second, int16_t angle) noexcept;
+[[nodiscard]] CardPair card_rotate_pair(
+    std::span<const uint32_t> table, int32_t first, int32_t second, int16_t angle
+) noexcept;
 
 /// Writes an instance's pieces as the card's records, after `first` records
 /// of other instances: card_piece_words words a piece, in piece order.

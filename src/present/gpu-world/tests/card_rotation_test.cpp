@@ -46,7 +46,9 @@ gpu::CardPair processor_pair(int32_t first, int32_t second, int16_t angle) {
         return {first, second};
     const auto turned = oa::base::game_math::rotate_pair(first, second, angle);
     const auto low32 = [](double value) {
-        return std::bit_cast<int32_t>(static_cast<uint32_t>(static_cast<uint64_t>(std::llrint(value))));
+        return std::bit_cast<int32_t>(
+            static_cast<uint32_t>(static_cast<uint64_t>(std::llrint(value)))
+        );
     };
     return {low32(turned.first), low32(turned.second)};
 }
@@ -88,7 +90,8 @@ void test_angle_table(std::span<const uint32_t> table) {
     for (int32_t word = 0; word <= 32768; ++word) {
         const auto angle = static_cast<int16_t>(word == 32768 ? -32768 : word);
         const auto values = oa::base::game_math::angle_word_sine_cosine(angle);
-        const auto entry = table.subspan(std::size_t(word) * gpu::card_angle_words, gpu::card_angle_words);
+        const auto entry =
+            table.subspan(std::size_t(word) * gpu::card_angle_words, gpu::card_angle_words);
         const uint64_t sine = entry[0] | (uint64_t{entry[1]} << 32);
         const uint64_t cosine = entry[2] | (uint64_t{entry[3]} << 32);
         const auto exponent = [](uint32_t packed) {
@@ -156,7 +159,8 @@ RotationWords random_pose(Instance& instance, std::mt19937_64& random) {
         return (random() % 4) == 0 ? int16_t{0} : static_cast<int16_t>(random());
     };
     const auto shift = [&random]() {
-        return (random() % 3) == 0 ? 0 : static_cast<int32_t>(random() % (128 * 65536)) - 64 * 65536;
+        return (random() % 3) == 0 ? 0
+                                   : static_cast<int32_t>(random() % (128 * 65536)) - 64 * 65536;
     };
     for (auto& piece : instance.pieces()) {
         piece.rotation = {word(), word(), word()};
@@ -168,7 +172,10 @@ RotationWords random_pose(Instance& instance, std::mt19937_64& random) {
 /// Places every vertex of an instance on the card and compares it with
 /// rebuild_transforms; returns the vertices compared.
 std::size_t compare_instance(
-    Instance& instance, RotationWords root, std::span<const uint32_t> table, bool checked,
+    Instance& instance,
+    RotationWords root,
+    std::span<const uint32_t> table,
+    bool checked,
     std::size_t& wrong
 ) {
     instance.rebuild_transforms(root, checked);
@@ -217,7 +224,9 @@ std::shared_ptr<const Model> chain_model(std::mt19937_64& random) {
     auto model = std::make_shared<Model>();
     const auto point = [&random]() {
         return FixedVector3{
-            random_coordinate(random) >> 6, random_coordinate(random) >> 6, random_coordinate(random) >> 6
+            random_coordinate(random) >> 6,
+            random_coordinate(random) >> 6,
+            random_coordinate(random) >> 6
         };
     };
     const auto object = [&](const char* name, uint32_t parent) {

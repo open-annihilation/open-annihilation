@@ -5,6 +5,7 @@
 
 #include "oa/base/game_math.hpp"
 
+#include <array>
 #include <bit>
 
 namespace oa::present::gpu_world {
@@ -146,7 +147,8 @@ Double product(Coefficient factor, int32_t value) noexcept {
     const uint32_t word_1 = low.high + high.low;
     const uint32_t word_2 = high.high + (word_1 < low.high ? 1U : 0U);
     const uint32_t top = word_2 >> 31;
-    result.exponent = factor.exponent + 31 - static_cast<int32_t>(zeros) + static_cast<int32_t>(top);
+    result.exponent =
+        factor.exponent + 31 - static_cast<int32_t>(zeros) + static_cast<int32_t>(top);
     // The leading bit to bit 63 of the two words kept, with the word below
     // them shifted up with it.
     Wide kept_bits{word_1, word_2};
@@ -197,14 +199,15 @@ Double sum(Double first, Double second) noexcept {
     }
     Double result;
     result.negative = first.negative;
-    Wide exact = first.negative == second.negative ? add(larger, smaller) : subtract(larger, smaller);
+    Wide exact =
+        first.negative == second.negative ? add(larger, smaller) : subtract(larger, smaller);
     if ((exact.low | exact.high) == 0)
         return {};
     result.zero = false;
     const uint32_t leading = leading_bit(exact);
     // The exact sum is worth exact * 2^(first.exponent - 52 - guard_bits).
-    result.exponent = first.exponent + static_cast<int32_t>(leading) - 52 -
-                      static_cast<int32_t>(guard_bits);
+    result.exponent =
+        first.exponent + static_cast<int32_t>(leading) - 52 - static_cast<int32_t>(guard_bits);
     if (leading <= 52) {
         result.significand = shift_left(exact, 52 - leading);
         return result;
@@ -238,8 +241,8 @@ int32_t nearest_integer(Double value) noexcept {
         const Wide below = subtract(value.significand, shift_left(whole, fraction));
         const Wide half = shift_left({1, 0}, fraction - 1);
         magnitude = whole.low;
-        if (less(half, below) || (below.low == half.low && below.high == half.high &&
-                                  (whole.low & 1U) != 0))
+        if (less(half, below) ||
+            (below.low == half.low && below.high == half.high && (whole.low & 1U) != 0))
             ++magnitude;
     }
     return std::bit_cast<int32_t>(value.negative ? 0U - magnitude : magnitude);
@@ -248,14 +251,6 @@ int32_t nearest_integer(Double value) noexcept {
 Double negated(Double value) noexcept {
     value.negative = !value.negative;
     return value;
-}
-
-void rotate(
-    std::span<const uint32_t> table, int32_t& first, int32_t& second, int16_t angle
-) noexcept {
-    const CardPair turned = card_rotate_pair(table, first, second, angle);
-    first = turned.first;
-    second = turned.second;
 }
 
 uint32_t wrapped(int64_t value) noexcept {
@@ -295,12 +290,23 @@ CardPair card_rotate_pair(
     if (angle == 0 || (first == 0 && second == 0) ||
         table.size() < card_angle_entries * card_angle_words)
         return {first, second};
-    const Coefficient sine = coefficient(table, angle, false);
-    const Coefficient cosine = coefficient(table, angle, true);
-    return {
-        nearest_integer(sum(product(cosine, first), negated(product(sine, second)))),
-        nearest_integer(sum(product(sine, first), product(cosine, second)))
-    };
+    // first * cos - second * sin, then first * sin + second * cos: each
+    // coordinate's two products and their sum go through one call each, as
+    // the card's compute pass has them.
+    const std::array<int32_t, 2> coordinates{first, second};
+    std::array<int32_t, 2> turned{};
+    for (std::size_t coordinate = 0; coordinate < 2; ++coordinate) {
+        std::array<Double, 2> products{};
+        for (std::size_t term = 0; term < 2; ++term) {
+            // cos, sin for the first coordinate; sin, cos for the second.
+            const bool cosine = (term == 0) == (coordinate == 0);
+            products[term] = product(coefficient(table, angle, cosine), coordinates[term]);
+        }
+        if (coordinate == 0)
+            products[1] = negated(products[1]);
+        turned[coordinate] = nearest_integer(sum(products[0], products[1]));
+    }
+    return {turned[0], turned[1]};
 }
 
 void card_piece_records(
@@ -350,18 +356,30 @@ formats::objects3d::FixedVector3 card_place_point(
     const std::size_t count = records.size() / card_piece_words;
     if (piece >= count || (records[piece * card_piece_words + 2] & card_piece_unplaced) != 0)
         return point;
-    // A chain is at most as long as the records; a malformed parent ends it.
+    // The three plane turns of a piece in the game's order, xy, yz then xz,
+    // one level after another up to the root, through one turn. A chain is
+    // at most as long as the records; a malformed parent ends it.
+    constexpr std::array<int, 3> firsts{0, 1, 0};
+    constexpr std::array<int, 3> seconds{1, 2, 2};
     for (std::size_t level = 0; piece < count && level < count; ++level) {
-        const auto record = records.subspan(std::size_t{piece} * card_piece_words, card_piece_words);
-        const auto turn_xy = static_cast<int16_t>(record[1] & 0xffffU);
-        const auto turn_yz = static_cast<int16_t>(record[1] >> 16);
-        const auto turn_xz = static_cast<int16_t>(record[2] & 0xffffU);
-        rotate(table, point.x, point.y, turn_xy);
-        rotate(table, point.y, point.z, turn_yz);
-        rotate(table, point.x, point.z, turn_xz);
-        point.x = std::bit_cast<int32_t>(std::bit_cast<uint32_t>(point.x) + record[3]);
-        point.y = std::bit_cast<int32_t>(std::bit_cast<uint32_t>(point.y) + record[4]);
-        point.z = std::bit_cast<int32_t>(std::bit_cast<uint32_t>(point.z) + record[5]);
+        const auto record =
+            records.subspan(std::size_t{piece} * card_piece_words, card_piece_words);
+        const std::array<int16_t, 3> turns{
+            static_cast<int16_t>(record[1] & 0xffffU),
+            static_cast<int16_t>(record[1] >> 16),
+            static_cast<int16_t>(record[2] & 0xffffU)
+        };
+        std::array<int32_t, 3> coordinates{point.x, point.y, point.z};
+        for (std::size_t turn = 0; turn < turns.size(); ++turn) {
+            const CardPair turned = card_rotate_pair(
+                table, coordinates[firsts[turn]], coordinates[seconds[turn]], turns[turn]
+            );
+            coordinates[firsts[turn]] = turned.first;
+            coordinates[seconds[turn]] = turned.second;
+        }
+        point.x = std::bit_cast<int32_t>(std::bit_cast<uint32_t>(coordinates[0]) + record[3]);
+        point.y = std::bit_cast<int32_t>(std::bit_cast<uint32_t>(coordinates[1]) + record[4]);
+        point.z = std::bit_cast<int32_t>(std::bit_cast<uint32_t>(coordinates[2]) + record[5]);
         piece = record[0];
     }
     return point;
