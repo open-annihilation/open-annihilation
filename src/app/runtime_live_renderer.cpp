@@ -118,8 +118,8 @@ uint64_t ground_query_frame_digest(const Live& live) noexcept {
     range(cards.listed);
     range(cards.groups);
     range(cards.casts);
-    range(cards.cast_indices);
-    range(cards.cast_runs);
+    range(cards.cast_listed);
+    range(cards.cast_groups);
     word(cards.shadow_map.left);
     word(cards.shadow_map.top);
     word(cards.shadow_map.scale);
@@ -1464,10 +1464,6 @@ bool Runtime::render_live_match_surface() {
             inputs.models_on_card && renderer_live_gpu::draws_placements(live.gpu);
         inputs.body_lod_enabled = drawing.body_detail;
         inputs.root_prefix_enabled = drawing.root_prefix && inputs.models_on_card;
-        inputs.shadow_index_templates = drawing.shadow_templates;
-        live.gpu.shadow_templates_allowed = inputs.shadow_index_templates;
-        inputs.shadow_index_procedural = drawing.shadow_templates;
-        live.gpu.shadow_procedural_allowed = inputs.shadow_index_procedural;
         // Keep this policy enabled through a resource failure: any image
         // already deferred must force a genuine-pixel replan if its type
         // can no longer cast the frame's shadow on the card.
@@ -1778,7 +1774,6 @@ bool Runtime::render_live_match_surface() {
             live.root_prefix_source_frame = plan_work::source_frame();
             bench_timers::body_counts = live.scene.body_lod_counts;
             bench_timers::scene_model_work_counts = live.scene.model_work_counts;
-            bench_timers::shadow_index_counts = live.gpu.shadow_index_counts;
         }
         auto* check = options_.check_live_renderer && ground_query_observations.watching
                           ? &ground_query_observations

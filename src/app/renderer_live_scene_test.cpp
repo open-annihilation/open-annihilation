@@ -124,6 +124,36 @@ constexpr std::array<uint8_t, 3> ground_color{120, 60, 30};
 constexpr std::array<uint8_t, 3> alternate_color{30, 120, 240};
 constexpr float tolerance = 0.001F;
 
+/// Returns the triangle corners a frame's casts take of their types' as the
+/// card casts them in their groups: each cast's place in the casts above 32
+/// bits and its corner below, in the casts' order.
+///
+/// @param types the types kept
+/// @param cards the frame's model draws
+/// @return the corners
+std::vector<uint64_t>
+cast_corner_list(const live::CardTypes& types, const live::ModelCards& cards) {
+    namespace gpu = oa::app::renderer_live_gpu;
+    std::vector<uint64_t> result;
+    for (std::size_t at = 0; at < cards.casts.size(); ++at) {
+        const auto& cast = cards.casts[at];
+        const auto& instance = cards.instances[cast.instance];
+        for (uint32_t corner = 0; corner < instance.corner_count; ++corner) {
+            const uint32_t place = types.records[2 * (std::size_t{instance.corners} + corner)];
+            const uint32_t drawn = types.records[2 * (std::size_t{instance.corners} + corner) + 1];
+            const uint32_t word =
+                cards.piece_frames[instance.pieces + (place >> gpu::model_piece_shift)];
+            const bool taken = cast.kind == gpu::shadow_cast_sheared
+                                   ? (word & gpu::model_piece_silhouette) != 0
+                                   : (word & gpu::model_piece_cast) != 0 &&
+                                         (drawn & gpu::model_image_key_bit) == 0;
+            if (taken)
+                result.push_back(uint64_t{at} << 32 | corner);
+        }
+    }
+    return result;
+}
+
 /// A flat tile with two distinguishable painted regions.
 struct Fixture {
     oa::formats::tnt::Map map{};
@@ -8679,10 +8709,7 @@ void crowded_unit_detail() {
         battle.scene.vertices.size() + battle.scene.cards.vertices <=
         oa::app::renderer_live_gpu::largest_vertex_count
     );
-    OA_CHECK(
-        battle.scene.cards.cast_indices.size() <= oa::app::renderer_live_gpu::largest_vertex_count
-    );
-    OA_CHECK(!battle.scene.cards.cast_indices.empty());
+    OA_CHECK(!battle.scene.cards.casts.empty() && battle.scene.cards.cast_corners != 0);
     OA_CHECK(!battle.scene.unit_detail.front().marker);
     OA_CHECK(battle.scene.unit_detail.back().marker);
     // Sorting prioritises size then canonical identity, not planner order.
@@ -8691,15 +8718,15 @@ void crowded_unit_detail() {
     OA_CHECK(battle.scene.unit_detail.front().marker);
     OA_CHECK(!battle.scene.unit_detail.back().marker);
     OA_CHECK(battle.scene.unit_ranges.size() + battle.scene.cards.units.size() == population);
-    // Far out, every unit is a cheap marker and no model positions or
-    // surface/shadow indices are expanded at all.
+    // Far out, every unit is a cheap marker: no model positions, surface
+    // indices or shadows at all.
     battle.inputs.clip_projection[0] *= 0.25F;
     battle.inputs.clip_projection[5] *= 0.25F;
     battle.inputs.clip_projection[6] *= 0.25F;
     OA_CHECK(live::build(battle.inputs, battle.scene, battle.error));
     OA_CHECK(battle.scene.unit_ranges.size() == population);
     OA_CHECK(battle.scene.cards.instances.empty() && card_points(battle.scene.cards) == 0);
-    OA_CHECK(battle.scene.cards.indices.empty() && battle.scene.cards.cast_indices.empty());
+    OA_CHECK(battle.scene.cards.indices.empty() && battle.scene.cards.casts.empty());
     OA_CHECK(battle.scene.vertices.size() == battle.scene.terrain_vertex_count + population * 6);
     // Mandatory full features outside the camera must reserve the zero
     // surface they emit, rather than displacing visible unit markers.
@@ -9086,10 +9113,12 @@ void ground_shadows_in_view() {
     OA_CHECK(live::build(inputs, expected, error));
     OA_CHECK(expected.shadow_count == 1 && expected.cards.casts.size() == 1);
     inputs.draws = &fixture.many;
+    // Without the test of the view, every shadow is cast: grouped casts take
+    // nothing of the geometry budget, however many corners they take.
     live::Scene outside;
-    OA_CHECK(!live::build(inputs, outside, error));
-    OA_CHECK(outside.out_of_room);
-    OA_CHECK(error.find("geometry budget") != std::string::npos);
+    OA_CHECK(live::build(inputs, outside, error));
+    OA_CHECK(!outside.out_of_room && outside.cards.casts.size() == population);
+    OA_CHECK(outside.cards.cast_corners > oa::app::renderer_live_gpu::largest_vertex_count);
     inputs.geometry_shadows_in_view = true;
     live::Scene actual;
     OA_CHECK(live::build(inputs, actual, error));
@@ -9103,7 +9132,10 @@ void ground_shadows_in_view() {
     }
     OA_CHECK(same_card_points(actual.cards, expected.cards));
     OA_CHECK(actual.cards.indices == expected.cards.indices);
-    OA_CHECK(actual.cards.cast_indices == expected.cards.cast_indices);
+    OA_CHECK(
+        cast_corner_list(actual.card_types, actual.cards) ==
+        cast_corner_list(expected.card_types, expected.cards)
+    );
     OA_CHECK(actual.texture_rgba == expected.texture_rgba);
     OA_CHECK(actual.vertices.size() == expected.vertices.size());
     if (actual.vertices.size() == expected.vertices.size())
@@ -9367,11 +9399,8 @@ void shadows_on_card() {
     // image key, the turret not cached); the silhouette: the body's quad
     // and triangle.
     std::vector<uint32_t> per_cast(casts.size(), 0);
-    for (const auto& run : cards.cast_runs)
-        for (uint32_t at = 0; at < run.index_count; ++at)
-            ++per_cast
-                [run.first_instance + (cards.cast_indices[run.first_index + at] >>
-                                       oa::app::renderer_live_gpu::model_corner_bits)];
+    for (const auto corner : cast_corner_list(card_scene.card_types, cards))
+        ++per_cast[corner >> 32];
     OA_CHECK(per_cast == (std::vector<uint32_t>{6, 6, 9, 6, 6}));
     // The aircraft's soft shadow stays a decal.
     OA_CHECK(card_scene.vertices.size() > cards.shadow_vertex);
@@ -9433,7 +9462,10 @@ void shadows_on_card() {
     OA_CHECK(pixels_shadow.cards.indices == deferred_shadow.cards.indices);
     OA_CHECK(pixels_shadow.cards.piece_frames == deferred_shadow.cards.piece_frames);
     OA_CHECK(pixels_shadow.cards.textures == deferred_shadow.cards.textures);
-    OA_CHECK(pixels_shadow.cards.cast_indices == deferred_shadow.cards.cast_indices);
+    OA_CHECK(
+        cast_corner_list(pixels_shadow.card_types, pixels_shadow.cards) ==
+        cast_corner_list(deferred_shadow.card_types, deferred_shadow.cards)
+    );
     OA_CHECK(pixels_shadow.cards.cast_depths == deferred_shadow.cards.cast_depths);
     OA_CHECK(
         std::equal(
@@ -9449,15 +9481,16 @@ void shadows_on_card() {
             }
         )
     );
+    OA_CHECK(pixels_shadow.cards.cast_listed == deferred_shadow.cards.cast_listed);
     OA_CHECK(
         std::equal(
-            pixels_shadow.cards.cast_runs.begin(),
-            pixels_shadow.cards.cast_runs.end(),
-            deferred_shadow.cards.cast_runs.begin(),
-            deferred_shadow.cards.cast_runs.end(),
+            pixels_shadow.cards.cast_groups.begin(),
+            pixels_shadow.cards.cast_groups.end(),
+            deferred_shadow.cards.cast_groups.begin(),
+            deferred_shadow.cards.cast_groups.end(),
             [](const auto& a, const auto& b) {
-                return a.vertex == b.vertex && a.first_index == b.first_index &&
-                       a.index_count == b.index_count && a.first_instance == b.first_instance;
+                return a.first_listed == b.first_listed && a.listed_count == b.listed_count &&
+                       a.corner_count == b.corner_count;
             }
         )
     );
@@ -10408,12 +10441,10 @@ void underwater_features() {
 #include "body_lod_cards_test.inc"
 #include "body_lod_scene_test.inc"
 #include "body_lod_shadow_test.inc"
-#include "caster_index_runs_test.inc"
+#include "cast_corner_counts_test.inc"
 #include "caster_index_scene_test.inc"
 #include "interior_model_cull_test.inc"
 #include "body_detail_pose_test.inc"
-#include "shadow_index_templates_test.inc"
-#include "shadow_index_procedural_scene_test.inc"
 #include "physical_model_multirange_test.inc"
 #include "omitted_model_snapshots_test.inc"
 
@@ -10909,30 +10940,15 @@ void root_prefix_scene_parallel_packets() {
 
 /// Resolves ordinary and owned-prefix shadow corners independently of packet offsets.
 std::vector<std::array<float, 3>> root_prefix_shadow_points(const live::Scene& scene) {
-    const auto draws = live::card_draws(scene.card_types, scene.cards);
-    std::pair<std::vector<uint32_t>, std::vector<joined_gpu::ModelRun>> expanded;
-    if (draws.shadow_index_encoding == joined_gpu::ShadowIndexEncoding::compact)
-        expanded = expanded_shadow_templates(draws);
-    else if (draws.shadow_index_encoding == joined_gpu::ShadowIndexEncoding::procedural)
-        expanded = procedural_shadow_expansion(draws);
-    else {
-        expanded.first = scene.cards.cast_indices;
-        expanded.second = scene.cards.cast_runs;
-    }
-    constexpr uint32_t corner_mask = (uint32_t{1} << joined_gpu::model_corner_bits) - 1;
     std::vector<std::array<float, 3>> result;
-    result.reserve(expanded.first.size());
-    for (const auto& run : expanded.second)
-        for (std::size_t at = run.first_index; at < std::size_t{run.first_index} + run.index_count;
-             ++at) {
-            const auto word = expanded.first[at];
-            const auto cast = run.first_instance + (word >> joined_gpu::model_corner_bits);
-            live::CardUnit unit;
-            unit.instance = scene.cards.casts[cast].instance;
-            const auto point =
-                live::card_corner(scene.card_types, scene.cards, unit, word & corner_mask);
-            result.push_back({point.x, point.height, point.z});
-        }
+    for (const auto corner : cast_corner_list(scene.card_types, scene.cards)) {
+        live::CardUnit unit;
+        unit.instance = scene.cards.casts[corner >> 32].instance;
+        const auto point = live::card_corner(
+            scene.card_types, scene.cards, unit, static_cast<uint32_t>(corner & 0xffffffffU)
+        );
+        result.push_back({point.x, point.height, point.z});
+    }
     return result;
 }
 
@@ -11539,13 +11555,6 @@ void root_prefix_scene_multiple_ranges(bool ordered_packing) {
     accepted(true);
     compare();
     accepted();
-    for (const bool procedural : {false, true}) {
-        battle.inputs.shadow_index_templates = true;
-        battle.inputs.shadow_index_procedural = procedural;
-        compare();
-        compare();
-        accepted();
-    }
 }
 
 /// The same owned-geometry reference covers ordered packing and the old false gate.
@@ -11579,23 +11588,16 @@ int main() {
     body_detail_pose_geometry();
     body_lod_geometry_tests();
     body_lod_card_tests();
-    caster_index_runs_tests();
+    cast_corner_counts_tests();
     animated_body_lod_scene();
     crowded_animated_body_lod();
     crowded_body_position_budget();
     offscreen_body_surface_skip();
     caster_index_piece_policy();
     caster_index_building_walls();
-    caster_index_run_boundary();
-    caster_index_capacity_fallback();
+    caster_index_one_group();
+    caster_index_past_the_budget();
     caster_index_coarse_equivalence();
-    shadow_index_template_runs();
-    shadow_index_template_mixed_masks();
-    shadow_index_template_piece_policy();
-    shadow_index_template_lifecycle();
-    shadow_index_template_candidates();
-    shadow_index_template_registry_copies();
-    shadow_index_procedural_scene();
     water_surface_bounds();
     sea_bed_follows_swells();
     water_disturbance_visibility();

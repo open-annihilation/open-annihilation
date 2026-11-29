@@ -9,7 +9,6 @@
 #include "renderer_live_camera.hpp"
 #include "renderer_water_appearance.hpp"
 #include "root_prefix_geometry.hpp"
-#include "shadow_index_validation.hpp"
 #include "oa/test/check.hpp"
 
 #include <SDL3/SDL.h>
@@ -2008,8 +2007,8 @@ struct ModelFrame {
     std::vector<uint32_t> listed{};
     std::vector<ModelGroup> groups{};
     std::vector<ShadowCast> casts{};
-    std::vector<uint32_t> cast_indices{};
-    std::vector<ModelRun> cast_runs{};
+    std::vector<uint32_t> cast_listed{};
+    std::vector<ShadowGroup> cast_groups{};
     ShadowMap shadow_map{};
     std::size_t shadow_vertex{};
     std::size_t shadow_ground{};
@@ -2026,8 +2025,6 @@ struct ModelFrame {
             indices,
             runs,
             casts,
-            cast_indices,
-            cast_runs,
             shadow_map,
             shadow_vertex,
             shadow_ground
@@ -2036,6 +2033,8 @@ struct ModelFrame {
         result.root_prefix_poses = root_prefix_poses;
         result.listed = listed;
         result.groups = groups;
+        result.cast_listed = cast_listed;
+        result.cast_groups = cast_groups;
         return result;
     }
 
@@ -2645,7 +2644,7 @@ void card_models() {
     broken.instances[9].positions = uint32_t(broken.positions.size() / 3);
     OA_CHECK(refused(broken));
     broken = models;
-    broken.piece_frames[1] = 8;
+    broken.piece_frames[1] = 32;
     OA_CHECK(refused(broken));
     broken = models;
     broken.instances[1].brightness = 1.25F;
@@ -2661,11 +2660,25 @@ void card_models() {
     OA_CHECK(both(1, nullptr, nullptr, models, 5));
 }
 
+/// Whether a cast in its type's group takes a corner of its type: one of a
+/// piece its kind takes, and not of the image key where its kind leaves
+/// that out.
+bool cast_takes(const ModelFrame& models, const ShadowCast& cast, uint32_t corner) {
+    const auto& instance = models.instances[cast.instance];
+    const uint32_t place = models.corners[2 * (instance.corners + corner)];
+    const uint32_t drawn = models.corners[2 * (instance.corners + corner) + 1];
+    const uint32_t word = models.piece_frames[instance.pieces + (place >> model_piece_shift)];
+    return cast.kind == shadow_cast_sheared
+               ? (word & model_piece_silhouette) != 0
+               : (word & model_piece_cast) != 0 && (drawn & model_image_key_bit) == 0;
+}
+
 /// The light the shadows' map leaves at each texel's centre, as the card
 /// casts it: each cast's triangles laid as its kind lays them from their
-/// corners' whole pixels from the model's place, a texel taking a cast's
-/// light once, where no cast at its depth or nearer took it, and not where
-/// the corners' height above the base does not pass the cast's.
+/// corners' whole pixels from the model's place, in the groups' order, a
+/// texel taking a cast's light once, where it holds no depth of the same
+/// cast's (or its cut's), and not where the corners' height above the base
+/// does not pass the cast's.
 std::vector<float> expected_shadow_map(const ModelFrame& models, const ShadowMap& map) {
     std::vector<float> light(std::size_t{map.width} * map.height, 1.0F);
     std::vector<float> depth(light.size(), 1.0F);
@@ -2705,20 +2718,18 @@ std::vector<float> expected_shadow_map(const ModelFrame& models, const ShadowMap
                     wa * a[2] + wb * b[2] + wc * c[2] <= cast.least_height)
                     continue;
                 const std::size_t at = std::size_t{y} * map.width + x;
-                if (!(cast.depth < depth[at]))
+                if (cast.depth == depth[at])
                     continue;
                 depth[at] = cast.depth;
                 light[at] *= cast.light;
             }
     };
-    for (const auto& run : models.cast_runs)
-        for (uint32_t first = 0; first + 2 < run.index_count; first += 3) {
-            const uint32_t index = models.cast_indices[run.first_index + first];
-            const auto& cast = models.casts[run.first_instance + (index >> model_corner_bits)];
-            std::array<uint32_t, 3> corners{};
-            for (uint32_t corner = 0; corner < 3; ++corner)
-                corners[corner] = models.cast_indices[run.first_index + first + corner] & 0xffffU;
-            add(cast, corners);
+    for (const auto& group : models.cast_groups)
+        for (uint32_t listed = 0; listed < group.listed_count; ++listed) {
+            const auto& cast = models.casts[models.cast_listed[group.first_listed + listed]];
+            for (uint32_t first = 0; first + 2 < group.corner_count; first += 3)
+                if (cast_takes(models, cast, first))
+                    add(cast, std::array{first, first + 1, first + 2});
         }
     return light;
 }
@@ -2910,7 +2921,7 @@ void card_model_groups() {
     broken.groups[1].listed_count += 1;
     OA_CHECK(drawn_by(broken, 1, nullptr) == Result::failed);
     broken = models;
-    broken.piece_frames[0] |= 8;
+    broken.piece_frames[0] |= 32;
     OA_CHECK(drawn_by(broken, 1, nullptr) == Result::failed);
 }
 
@@ -2965,7 +2976,9 @@ void card_shadows() {
                   std::pair{side_length, side_length},
                   std::pair{0.0F, side_length}})
                 models.positions.insert(models.positions.end(), {x + dx, level, z + dz});
-        models.piece_frames.insert(models.piece_frames.end(), {0, 0});
+        // Its picture and its silhouette cast both its pieces.
+        constexpr uint32_t casts = model_piece_cast | model_piece_silhouette;
+        models.piece_frames.insert(models.piece_frames.end(), {casts, casts});
         models.textures.insert(models.textures.end(), 12, 0.5F);
         models.instances.push_back(instance);
     };
@@ -2986,11 +2999,11 @@ void card_shadows() {
              places[instance][0],
              places[instance][1]}
         );
-        if (models.cast_runs.empty())
-            models.cast_runs.push_back({0, 0, 0, 0});
-        for (uint32_t corner = 0; corner < 36; ++corner)
-            models.cast_indices.push_back(at << model_corner_bits | corner);
-        models.cast_runs.back().index_count += 36;
+        // The boxes' one type, cast in one group, in the casts' order.
+        if (models.cast_groups.empty())
+            models.cast_groups.push_back({0, 0, 36});
+        models.cast_listed.push_back(at);
+        ++models.cast_groups.back().listed_count;
     };
     constexpr float every = -1e30F;
     cast(0, shadow_cast_picture, 0.5F, every, 0.9F);
@@ -3094,9 +3107,8 @@ void card_shadows() {
     translated_cast.light = 0.375F;
     translated_cast.depth = 0.5F;
     shared.casts.push_back(translated_cast);
-    for (uint32_t corner = 0; corner < 36; ++corner)
-        shared.cast_indices.push_back(cast_index << model_corner_bits | corner);
-    shared.cast_runs.back().index_count += 36;
+    shared.cast_listed.push_back(cast_index);
+    ++shared.cast_groups.back().listed_count;
     auto expanded_origins = shared;
     expanded_origins.positions.clear();
     for (std::size_t at = 0; at < shared.instances.size(); ++at) {
@@ -3183,12 +3195,13 @@ void card_shadows() {
     // darkens the ground under it. The box's first face, its bottom, runs
     // clockwise as laid, and its second, its top, anticlockwise.
     for (const bool clockwise : {true, false}) {
+        // A type of the one face, in place of the box's.
         auto facing = models;
         facing.casts.assign(1, models.casts[0]);
-        facing.cast_indices.clear();
-        for (uint32_t corner = 0; corner < 6; ++corner)
-            facing.cast_indices.push_back(clockwise ? corner : 6 + corner);
-        facing.cast_runs = {{0, 0, 6, 0}};
+        facing.instances[0].corners = clockwise ? 0 : 6;
+        facing.instances[0].corner_count = 6;
+        facing.cast_listed = {0};
+        facing.cast_groups = {{0, 1, 6}};
         const auto facing_light = expected_shadow_map(facing, facing.shadow_map);
         const bool casts = std::any_of(facing_light.begin(), facing_light.end(), [](float light) {
             return light < 1;
@@ -3284,7 +3297,10 @@ void card_shadows() {
     broken.casts[0].light = 1.5F;
     OA_CHECK(refused(broken));
     broken = models;
-    broken.cast_indices[0] = 5U << model_corner_bits;
+    broken.cast_listed[0] = 9;
+    OA_CHECK(refused(broken));
+    broken = models;
+    broken.cast_groups[0].corner_count = 30;
     OA_CHECK(refused(broken));
     broken = models;
     broken.shadow_map.scale = 3;
@@ -3294,8 +3310,221 @@ void card_shadows() {
     OA_CHECK(refused(broken));
 }
 
-#include "shadow_index_backend_test.inc"
-#include "shadow_index_procedural_gpu_test.inc"
+/// Shadows cast in their types' groups give the picture the same casts give
+/// cast one by one, each of a type of the corners it takes alone, to the
+/// byte: a group leaves out a piece the cast's kind does not take, and a
+/// polygon of the image key where its kind leaves those out (every kind but
+/// a building's silhouette). The groups take the casts out of their order,
+/// types interleaved, and give the same picture as one group a cast in their
+/// order; a building's picture still keeps its silhouette off where it
+/// stands, and a cast whose corners do not all pass its height casts only
+/// the rest. Taking no piece casts nothing. Groups that do not hold together
+/// are refused.
+void card_shadow_groups() {
+    constexpr uint32_t size = 48;
+    constexpr uint32_t corners_a_box = 36;
+    constexpr uint32_t key_face = 2;
+    const std::vector<uint8_t> atlas{200, 160, 120, 255, 90, 180, 60, 255};
+    std::vector<Vertex> frame;
+    {
+        Vertex a{0, 0, 0, 0.25F, 0.5F};
+        Vertex b = a, c = a, d = a;
+        b.x = c.x = 48;
+        c.z = d.z = 48;
+        frame.insert(frame.end(), {a, b, d, b, c, d});
+    }
+    const std::size_t ground = frame.size();
+    // Two types of box, the second's third face of the image key.
+    ModelFrame models;
+    add_box_type(models);
+    add_box_type(models);
+    for (uint32_t corner = corners_a_box + key_face * 6;
+         corner < corners_a_box + (key_face + 1) * 6;
+         ++corner)
+        models.corners[2 * corner + 1] |= model_image_key_bit;
+    std::vector<std::array<float, 2>> places;
+    const auto box = [&](uint32_t type, float x, float z, float side, float height, float turn) {
+        places.push_back({x, z});
+        const float across = std::cos(turn) * side;
+        const float down = std::sin(turn) * side;
+        ModelInstance instance;
+        instance.corners = type * corners_a_box;
+        instance.corner_count = corners_a_box;
+        instance.positions = uint32_t(models.positions.size() / 3);
+        instance.position_count = 8;
+        instance.pieces = uint32_t(models.piece_frames.size());
+        instance.piece_count = 2;
+        instance.textures = uint32_t(models.textures.size() / 4);
+        instance.texture_count = 3;
+        for (const float level : {0.0F, height})
+            for (const auto& [dx, dz] :
+                 {std::pair{0.0F, 0.0F},
+                  std::pair{across, down},
+                  std::pair{across - down, down + across},
+                  std::pair{-down, across}})
+                models.positions.insert(models.positions.end(), {x + dx, level, z + dz});
+        models.piece_frames.insert(models.piece_frames.end(), {0, 0});
+        models.textures.insert(models.textures.end(), 12, 0.5F);
+        models.instances.push_back(instance);
+    };
+    // Turned boxes of both types in turn, overlapping, every fifth a
+    // building; the last stands alone and casts a lighter shadow.
+    constexpr uint32_t box_count = 24;
+    for (uint32_t at = 0; at + 1 < box_count; ++at)
+        box(at % 2,
+            6.3F + float(at * 7 % 27),
+            3.1F + float(at * 11 % 25),
+            4.4F + float(at % 3) * 1.7F,
+            4.6F + float(at % 4) * 2.9F,
+            float(at) * 0.61F);
+    box(1, 40.4F, 46.2F, 3.3F, 5.5F, 0.3F);
+    uint32_t depths = 0;
+    const auto depth = [&] { return float(65534U - depths++) / 65535.0F; };
+    const auto cast = [&](uint32_t instance, uint32_t kind, float light, float least, float at) {
+        models.casts.push_back(
+            {instance, kind, 0.0F, 0.0F, least, light, at, places[instance][0], places[instance][1]}
+        );
+    };
+    constexpr float every = -1e30F;
+    for (uint32_t at = 0; at < box_count; ++at) {
+        // Every piece cast but the second in one box in four; a building
+        // silhouettes its first piece alone.
+        auto* words = models.piece_frames.data() + models.instances[at].pieces;
+        const bool building = at % 5 == 0;
+        words[0] |= model_piece_cast | (building ? model_piece_silhouette : 0);
+        words[1] |= at % 4 == 3 ? 0 : model_piece_cast;
+        if (building) {
+            const float shared = depth();
+            cast(at, shadow_cast_cut, 1.0F, every, shared);
+            cast(at, shadow_cast_sheared, 0.5F, every, shared);
+        } else {
+            cast(
+                at,
+                shadow_cast_picture,
+                at + 1 == box_count ? 0.75F : 0.5F,
+                at == 7 ? 1.5F : every,
+                depth()
+            );
+        }
+    }
+    models.shadow_map = {0, -8, 1, 64, 64};
+    models.shadow_vertex = ground;
+    models.shadow_ground = ground;
+    // The same casts, each of a type of the corners it takes alone, made
+    // beforehand, one group a cast in their order.
+    const auto chosen = [&](const ModelFrame& from) {
+        auto result = from;
+        result.cast_listed.clear();
+        result.cast_groups.clear();
+        const auto pieces = uint32_t(result.piece_frames.size());
+        constexpr uint32_t both = model_piece_cast | model_piece_silhouette;
+        result.piece_frames.insert(result.piece_frames.end(), {both, both});
+        for (uint32_t at = 0; at < from.casts.size(); ++at) {
+            auto instance = from.instances[from.casts[at].instance];
+            const auto first = uint32_t(result.corners.size() / 2);
+            for (uint32_t corner = 0; corner < instance.corner_count; ++corner)
+                if (cast_takes(from, from.casts[at], corner)) {
+                    const auto word = 2 * (std::size_t{instance.corners} + corner);
+                    result.corners.push_back(from.corners[word]);
+                    result.corners.push_back(from.corners[word + 1] & ~model_image_key_bit);
+                }
+            instance.corners = first;
+            instance.corner_count = uint32_t(result.corners.size() / 2) - first;
+            instance.pieces = pieces;
+            result.casts[at].instance = uint32_t(result.instances.size());
+            result.instances.push_back(instance);
+            result.cast_listed.push_back(at);
+            result.cast_groups.push_back({at, 1, instance.corner_count});
+        }
+        return result;
+    };
+    // The groups: a type's casts in their order, the types as first cast.
+    auto grouped = models;
+    for (const uint32_t type : {0U, 1U}) {
+        ShadowGroup group{uint32_t(grouped.cast_listed.size()), 0, corners_a_box};
+        for (uint32_t at = 0; at < models.casts.size(); ++at)
+            if (models.instances[models.casts[at].instance].corners == type * corners_a_box) {
+                grouped.cast_listed.push_back(at);
+                ++group.listed_count;
+            }
+        grouped.cast_groups.push_back(group);
+    }
+    auto one_by_one = models;
+    for (uint32_t at = 0; at < models.casts.size(); ++at) {
+        one_by_one.cast_listed.push_back(at);
+        one_by_one.cast_groups.push_back({at, 1, corners_a_box});
+    }
+    const auto reference = chosen(models);
+    // Some corners are left out, and some casts take every one.
+    const std::size_t taken = (reference.corners.size() - models.corners.size()) / 2;
+    OA_CHECK(taken > 0 && taken < models.casts.size() * corners_a_box);
+    OA_CHECK(grouped.cast_listed != one_by_one.cast_listed);
+    Context context;
+    Context plain_context;
+    std::vector<uint8_t> picture;
+    std::vector<uint8_t> plain;
+    std::string error;
+    const auto drawn_by = [&](Context& drawing, const ModelFrame* from, uint32_t supersample) {
+        const auto draws = from ? from->draws(9) : ModelDraws{};
+        return render(
+                   drawing,
+                   frame,
+                   atlas,
+                   2,
+                   1,
+                   1,
+                   size,
+                   size,
+                   classic_projection,
+                   picture,
+                   error,
+                   supersample,
+                   nullptr,
+                   nullptr,
+                   nullptr,
+                   {},
+                   nullptr,
+                   from ? &draws : nullptr
+               ) == Result::success;
+    };
+    for (const uint32_t supersample : {1U, 2U}) {
+        OA_CHECK(drawn_by(plain_context, nullptr, supersample));
+        plain = picture;
+        OA_CHECK(drawn_by(context, &reference, supersample));
+        const auto expected = picture;
+        std::size_t darkened = 0;
+        for (std::size_t at = 0; at < expected.size(); at += channels)
+            darkened += expected[at] < plain[at];
+        OA_CHECK(darkened > 300);
+        for (const auto* from : {&grouped, &one_by_one}) {
+            OA_CHECK(drawn_by(context, from, supersample));
+            OA_CHECK(picture == expected);
+        }
+        // Taking no piece casts nothing.
+        auto none = grouped;
+        for (auto& word : none.piece_frames)
+            word &= ~(model_piece_cast | model_piece_silhouette);
+        OA_CHECK(drawn_by(context, &none, supersample));
+        OA_CHECK(picture == plain);
+    }
+    // Groups that do not hold together are refused.
+    const auto refused = [&](const ModelFrame& broken) {
+        picture.assign(1, 1);
+        return !drawn_by(context, &broken, 1) && picture.empty();
+    };
+    auto broken = grouped;
+    broken.cast_listed[0] = uint32_t(models.casts.size());
+    OA_CHECK(refused(broken));
+    broken = grouped;
+    broken.cast_groups[0].corner_count -= 6;
+    OA_CHECK(refused(broken));
+    broken = grouped;
+    broken.cast_groups[1].listed_count += 1;
+    OA_CHECK(refused(broken));
+    broken = grouped;
+    std::swap(broken.cast_listed[0], broken.cast_listed[broken.cast_groups[1].first_listed]);
+    OA_CHECK(refused(broken));
+}
 
 /// Expands the integer policy with CPU wide products, independently of shader word arithmetic.
 ModelFrame materialized_root_prefixes(const ModelFrame& source) {
@@ -3464,62 +3693,101 @@ void root_prefix_models_readback() {
         }
 }
 
-/// Shared prefixes match CPU expansion in both shadow stages, including warm mixed runs.
+/// Shadows cast from shared prefixes in their type's group give the picture
+/// their points placed on the processor give, with one sample and
+/// supersampled.
 void root_prefix_shadows_readback() {
-    ProceduralShadowFixture fixture;
+    constexpr uint32_t size = 48;
     constexpr int32_t fixed = oa::app::root_prefix_fixed_scale;
-    for (std::size_t at = 0; at < fixture.ordinary.positions.size(); at += 3)
-        fixture.ordinary.root_prefix_points.push_back(
-            {static_cast<int32_t>(std::llrint(fixture.ordinary.positions[at] * fixed)),
-             static_cast<int32_t>(std::llrint(fixture.ordinary.positions[at + 1] * fixed)),
-             -static_cast<int32_t>(std::llrint(fixture.ordinary.positions[at + 2] * fixed))}
-        );
-    fixture.ordinary.positions.clear();
-    for (std::size_t at = 0; at < fixture.ordinary.instances.size(); ++at) {
+    const std::vector<uint8_t> atlas{200, 160, 120, 255, 90, 180, 60, 255};
+    std::vector<Vertex> frame;
+    {
+        Vertex a{0, 0, 0, 0.25F, 0.5F};
+        Vertex b = a, c = a, d = a;
+        b.x = c.x = 48;
+        c.z = d.z = 48;
+        frame.insert(frame.end(), {a, b, d, b, c, d});
+    }
+    ModelFrame model;
+    add_box_type(model);
+    // One box's points about its place, which every cast turns its own way.
+    for (const float level : {0.0F, 3.5F})
+        for (const auto& [x, z] :
+             {std::pair{-2.25F, -1.75F},
+              std::pair{2.25F, -1.75F},
+              std::pair{2.25F, 1.75F},
+              std::pair{-2.25F, 1.75F}})
+            model.root_prefix_points.push_back(
+                {static_cast<int32_t>(std::llrint(x * fixed)),
+                 static_cast<int32_t>(std::llrint(level * fixed)),
+                 -static_cast<int32_t>(std::llrint(z * fixed))}
+            );
+    constexpr uint32_t count = 24;
+    constexpr uint32_t casts = model_piece_cast | model_piece_silhouette;
+    for (uint32_t at = 0; at < count; ++at) {
         const auto rotation =
             oa::app::prepare_root_prefix_rotation(static_cast<int16_t>(1 + at * 1117));
         OA_CHECK(rotation.has_value());
         if (!rotation)
             return;
-        fixture.ordinary.root_prefix_poses.push_back(
-            {0,
-             static_cast<uint32_t>(fixture.ordinary.root_prefix_points.size()),
-             rotation->sine,
-             rotation->cosine,
-             {}}
+        model.root_prefix_poses.push_back({0, 8, rotation->sine, rotation->cosine, {}});
+        const float x = 5.25F + float(at % 6) * 7;
+        const float z = 6.5F + float(at / 6) * 9;
+        ModelInstance instance;
+        instance.corner_count = 36;
+        instance.position_count = 8;
+        instance.pieces = uint32_t(model.piece_frames.size());
+        instance.piece_count = 2;
+        instance.textures = uint32_t(model.textures.size() / 4);
+        instance.texture_count = 3;
+        instance.origin = {x, 0, z};
+        instance.root_prefix = at + 1;
+        model.instances.push_back(instance);
+        model.piece_frames.insert(model.piece_frames.end(), {casts, casts});
+        model.textures.insert(model.textures.end(), 12, 0.5F);
+        model.casts.push_back(
+            {at, shadow_cast_picture, 0, 0, -1e30F, 0.5F, float(65534U - at) / 65535.0F, x, z}
         );
-        fixture.ordinary.instances[at].root_prefix = static_cast<uint32_t>(at + 1);
+        model.cast_listed.push_back(at);
     }
-    auto reference = fixture;
-    reference.ordinary = materialized_root_prefixes(fixture.ordinary);
-    Context native_context, indexed_context, procedural_context;
-    std::vector<uint8_t> expected, indexed, procedural;
+    model.cast_groups = {{0, count, 36}};
+    model.shadow_map = {0, -8, 1, 64, 64};
+    model.shadow_vertex = model.shadow_ground = frame.size();
+    const auto reference = materialized_root_prefixes(model);
+    Context prefix_context, placed_context;
+    std::vector<uint8_t> prefixed, placed, plain;
     std::string error;
+    const auto draw = [&](Context& context, const ModelFrame* from, uint32_t aa, auto& pixels) {
+        const auto draws = from ? from->draws(37) : ModelDraws{};
+        return render(
+            context,
+            frame,
+            atlas,
+            2,
+            1,
+            1,
+            size,
+            size,
+            classic_projection,
+            pixels,
+            error,
+            aa,
+            nullptr,
+            nullptr,
+            nullptr,
+            {},
+            nullptr,
+            from ? &draws : nullptr
+        );
+    };
     for (const uint32_t aa : {1U, 2U})
-        for (uint32_t frame = 0; frame < 2; ++frame) {
-            OA_CHECK(
-                procedural_shadow_frame(native_context, reference, false, expected, error, aa) ==
-                Result::success
-            );
-            OA_CHECK(
-                procedural_shadow_frame(indexed_context, fixture, false, indexed, error, aa) ==
-                Result::success
-            );
-            OA_CHECK(
-                indexed_context.root_prefix_counts.instances == fixture.ordinary.instances.size()
-            );
-            OA_CHECK(indexed_context.root_prefix_counts.surface_indices == 0);
-            OA_CHECK(
-                procedural_shadow_frame(procedural_context, fixture, true, procedural, error, aa) ==
-                Result::success
-            );
-            OA_CHECK(
-                procedural_context.root_prefix_counts.instances == fixture.ordinary.instances.size()
-            );
-            OA_CHECK(procedural_context.root_prefix_counts.surface_indices == 0);
-            OA_CHECK(indexed == expected && procedural == expected);
-            if (frame != 0)
-                OA_CHECK(procedural_context.shadow_index_counts.mapping_uploaded_words != 0);
+        for (uint32_t repeat = 0; repeat < 2; ++repeat) {
+            OA_CHECK(draw(prefix_context, &model, aa, prefixed) == Result::success);
+            OA_CHECK(prefix_context.root_prefix_counts.instances == count);
+            OA_CHECK(prefix_context.root_prefix_counts.surface_indices == 0);
+            OA_CHECK(draw(placed_context, &reference, aa, placed) == Result::success);
+            OA_CHECK(draw(placed_context, nullptr, aa, plain) == Result::success);
+            OA_CHECK(!prefixed.empty() && prefixed == placed && prefixed != plain);
         }
 }
 
@@ -4762,7 +5030,7 @@ void compact_marker_readback() {
     const std::array<uint32_t, 1> stale_pieces{stale};
     const std::array<float, 2> stale_positions{nan, -32769};
     const std::array<float, 2> stale_textures{nan, -1};
-    const std::array<ModelRun, 1> stale_cast_runs{{{0, stale, stale, stale}}};
+    const std::array<ShadowGroup, 1> stale_cast_groups{{{stale, stale, stale}}};
     const std::vector<ModelInstance> stale_instances(largest_model_instance_count + 1);
     models.corners = stale_corners;
     models.corners_revision = std::numeric_limits<uint64_t>::max();
@@ -4771,8 +5039,8 @@ void compact_marker_readback() {
     models.piece_frames = stale_pieces;
     models.textures = stale_textures;
     models.indices = stale_indices;
-    models.cast_indices = stale_indices;
-    models.cast_runs = stale_cast_runs;
+    models.cast_listed = stale_indices;
+    models.cast_groups = stale_cast_groups;
     models.shadow_vertex = models.shadow_ground = std::numeric_limits<std::size_t>::max();
     models.shadow_map = {nan, nan, nan, stale, stale};
     OA_CHECK(models.runs.empty() && models.casts.empty() && !models.markers.empty());
@@ -5028,9 +5296,8 @@ void large_marker_scene_readback() {
     OA_CHECK(scene.unit_ranges.size() == population);
     OA_CHECK(scene.vertices.size() == scene.terrain_vertex_count + population * 6);
     OA_CHECK(scene.vertices.size() + scene.cards.vertices <= largest_vertex_count);
-    OA_CHECK(scene.cards.cast_indices.size() <= largest_vertex_count);
     OA_CHECK(scene.cards.instances.empty() && scene.cards.positions.empty());
-    OA_CHECK(scene.cards.indices.empty() && scene.cards.cast_indices.empty());
+    OA_CHECK(scene.cards.indices.empty() && scene.cards.casts.empty());
     OA_CHECK(scene.camera_projection == projection);
     OA_CHECK(scene.camera_width == width && scene.camera_height == height);
     std::vector<uint8_t> seen(population + 1);
@@ -5244,7 +5511,9 @@ void deferred_geometry_shadow_readback() {
                 OA_CHECK(pictures[0] == pictures[1]);
                 OA_CHECK(pictures[0] != pictures[2]);
                 OA_CHECK(scenes[0].shadow_count == 1 && scenes[1].shadow_count == 1);
-                OA_CHECK(scenes[0].cards.cast_indices == scenes[1].cards.cast_indices);
+                OA_CHECK(scenes[0].cards.cast_corners == scenes[1].cards.cast_corners);
+                OA_CHECK(scenes[0].cards.cast_listed == scenes[1].cards.cast_listed);
+                OA_CHECK(scenes[0].cards.piece_frames == scenes[1].cards.piece_frames);
                 OA_CHECK(scenes[0].cards.units.size() == 1 && scenes[1].cards.units.size() == 1);
                 if (scenes[0].cards.units.size() == 1 && scenes[1].cards.units.size() == 1) {
                     const auto& a = scenes[0].cards.units[0];
@@ -5829,8 +6098,6 @@ int main() {
     invalid_input();
     model_origin_validation();
     root_prefix_packet_validation();
-    shadow_index_stream_validation();
-    shadow_index_procedural_validation();
     marker_packet_validation();
     sampling_fits_the_asked_level();
     if (oa::test::check_exit_status() != 0)
@@ -5855,10 +6122,9 @@ int main() {
         card_models();
         card_model_groups();
         card_shadows();
+        card_shadow_groups();
         root_prefix_models_readback();
         root_prefix_shadows_readback();
-        shadow_index_stream_readback();
-        shadow_index_procedural_readback();
         deferred_geometry_shadow_readback();
         ground_shadow_view_readback();
         scene_marker_readback();

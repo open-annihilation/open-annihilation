@@ -55,17 +55,6 @@ struct CardPolygon {
     bool body_lod{}; ///< body_vertices replace the source polygon corners
 };
 
-/// Consecutive type-local triangle corners with the same shadow eligibility.
-struct CardCornerRun {
-    uint32_t first{};
-    uint32_t count{};
-
-    /// Compares the first type-local corner and its count.
-    /// @param other the other run
-    /// @return true for identical corner ranges
-    [[nodiscard]] bool operator==(const CardCornerRun& other) const = default;
-};
-
 /// A model type the card keeps: a model, with its pieces in an instance's
 /// order, and the textures its primitives were prepared with.
 struct CardType {
@@ -90,83 +79,14 @@ struct CardType {
     /// Its first vertex in CardTypes::vertices, which hold its points in
     /// their order (piece_vertices): none of a type the card cannot draw.
     uint32_t first_vertex{};
-    /// Per-piece ordinary shadow corners, excluding clear image-key polygons.
-    /// Empty pieces retain an offset; adjacent runs never cross a piece boundary.
-    std::vector<CardCornerRun> shadow_runs{};
-    std::vector<uint32_t> piece_shadow_runs{};
-    bool shadow_runs_ready{}; ///< all polygon ranges were validated before caching
+    /// Each piece's triangle corners a shadow casts: in a picture's shadow,
+    /// those of its polygons but the image key's; in a building's
+    /// silhouette, all of them.
+    std::vector<uint32_t> piece_picture_corners{};
+    std::vector<uint32_t> piece_silhouette_corners{};
     /// The card draws the model; one it cannot is kept, its pieces alone,
     /// so that a frame finds that at once.
     bool drawable{};
-};
-
-/// The exact ordinary piece selection of one immutable shadow index pattern.
-struct ShadowIndexKey {
-    uint64_t type_revision{};
-    uint32_t type{};
-    uint64_t selected_mask{};
-    bool walls{};
-
-    /// Compares the type, selected pieces and image-key wall rule.
-    [[nodiscard]] bool operator==(const ShadowIndexKey&) const = default;
-};
-
-/// Ownership identity of one authoritative append lineage.
-struct ShadowIndexOwner {};
-
-/// Copying a registry starts a different append lineage; moving transfers it.
-struct ShadowIndexAppendOwner {
-    std::shared_ptr<const ShadowIndexOwner> value{};
-    /// Starts without an append identity, allocated when first prepared.
-    ShadowIndexAppendOwner() = default;
-
-    /// A copied registry receives a new identity when next prepared.
-    ShadowIndexAppendOwner(const ShadowIndexAppendOwner&) noexcept {}
-
-    /// Replacing a registry relinquishes its previous append identity.
-    ShadowIndexAppendOwner& operator=(const ShadowIndexAppendOwner& source) noexcept {
-        if (this != &source)
-            value.reset();
-        return *this;
-    }
-
-    /// Moving transfers the single append identity with the registry.
-    ShadowIndexAppendOwner(ShadowIndexAppendOwner&&) noexcept = default;
-    /// Moving assignment transfers the registry's append authority.
-    ShadowIndexAppendOwner& operator=(ShadowIndexAppendOwner&&) noexcept = default;
-};
-
-/// An immutable snapshot, retaining IDs and complete prefixes when patterns append.
-/// A new type registry or reset receives a different revision and snapshot.
-struct ShadowIndexPatterns {
-    uint64_t revision{};
-    uint64_t type_revision{};
-    std::weak_ptr<const ShadowIndexOwner> append_owner{};
-    std::vector<ShadowIndexKey> keys{};
-    std::vector<renderer_live_gpu::ShadowIndexPattern> patterns{};
-    std::vector<uint32_t> indices{};
-};
-
-/// One frame's compact shadow stream. Immutable snapshots also keep older
-/// frame references valid while the following frame admits a new pattern.
-struct ShadowIndexStream {
-    bool enabled{};
-    bool procedural{};
-    std::shared_ptr<const ShadowIndexPatterns> patterns{};
-    std::vector<uint32_t> indices{};
-    std::vector<renderer_live_gpu::ShadowIndexRun> runs{};
-    std::vector<renderer_live_gpu::ShadowIndexCast> casts{};
-    std::size_t logical_indices{};
-    std::array<ShadowIndexKey, renderer_live_gpu::shadow_template_pattern_limit> candidates{};
-    uint32_t candidate_count{};
-};
-
-/// Compact stream state before a draw that can pause for missing materials.
-struct ShadowIndexMark {
-    std::size_t indices{}, runs{}, logical_indices{};
-    uint32_t candidates{};
-    renderer_live_gpu::ShadowIndexRun last_run{};
-    std::size_t casts{};
 };
 
 /// The types find_card_types found for an instance: complete, low and
@@ -205,9 +125,6 @@ struct CardTypes {
     /// drawing the same instance of the same model need not compare its
     /// pieces with every type's again.
     std::unordered_map<const sim::model_runtime::Instance*, CardInstanceTypes> by_instance{};
-    /// Published only between completed frames; worker passes retain a snapshot.
-    std::shared_ptr<const ShadowIndexPatterns> shadow_patterns{};
-    ShadowIndexAppendOwner shadow_pattern_owner{};
 };
 
 /// A type and team whose textures a frame has found: where they start in
@@ -260,15 +177,13 @@ struct CardMark {
     std::size_t runs{};
     std::size_t units{};
     std::size_t casts{};
-    std::size_t cast_indices{};
-    std::size_t cast_runs{};
+    std::size_t cast_corners{};
     uint32_t cast_depths{};
     std::size_t vertices{};
     std::size_t markers{};
     std::size_t marker_runs{};
     uint32_t marker_first_index{};
     std::array<float, 2> marker_uv{};
-    ShadowIndexMark shadow_indices{};
     std::size_t root_prefix_points{}, root_prefix_poses{}, root_prefix_ranges{};
     std::size_t listings{};
     std::size_t piece_records{}, placements{}, placed_vertices{};
@@ -358,13 +273,17 @@ struct ModelCards {
     /// here, which the geometry budget counts as if they were.
     std::size_t vertices{};
     /// The units' shadows cast from their instances into the shadows' map
-    /// (renderer_live_gpu::ShadowCast), their triangles and runs, and the
-    /// depths given out so far, a picture and the silhouette it is taken out
-    /// of sharing one.
+    /// (renderer_live_gpu::ShadowCast), in the order the pass lists them,
+    /// each one's type in CardTypes::types, the triangle corners they take
+    /// of their types', and the depths given out so far, a picture and the
+    /// silhouette it is taken out of sharing one; then the casts in their
+    /// types' groups, which group_card_casts makes of them.
     std::vector<renderer_live_gpu::ShadowCast> casts{};
-    std::vector<uint32_t> cast_indices{};
-    std::vector<renderer_live_gpu::ModelRun> cast_runs{};
+    std::vector<uint32_t> cast_types{};
+    std::size_t cast_corners{};
     uint32_t cast_depths{};
+    std::vector<uint32_t> cast_listed{};
+    std::vector<renderer_live_gpu::ShadowGroup> cast_groups{};
     /// The shadows' map, and where the shadows lie among the frame's
     /// vertices, once the frame is built.
     renderer_live_gpu::ShadowMap shadow_map{};
@@ -382,49 +301,7 @@ struct ModelCards {
     std::vector<CardPoseSlot> pose_slots{};
     std::vector<CardPoseRecent> recent_poses{};
     uint32_t pose_epoch{};
-    /// Disabled retains the original cast_indices/cast_runs representation.
-    ShadowIndexStream shadow_indices{};
 };
-
-/// Returns the unchanged logical shadow budget for either representation.
-/// @param cards the frame or worker's owned packets
-/// @return shadow triangle corners, including template-backed corners
-[[nodiscard]] inline std::size_t shadow_index_count(const ModelCards& cards) noexcept {
-    return cards.shadow_indices.enabled ? cards.shadow_indices.logical_indices
-                                        : cards.cast_indices.size();
-}
-
-/// Starts a cache snapshot for the current immutable type registry, if possible.
-/// Allocation failure leaves ordinary dynamic shadows available.
-/// @param[in,out] types the retained registry and optional shadow patterns
-void prepare_shadow_index_patterns(CardTypes& types) noexcept;
-
-/// Publishes a bounded set of new patterns after a successful frame. The
-/// completed frame keeps its previous snapshot, so cold casts stay dynamic.
-/// @param[in,out] types the immutable type registry and next-frame cache
-/// @param candidates exact keys collected in ordinary drawing order
-void admit_shadow_index_patterns(
-    CardTypes& types, std::span<const ShadowIndexKey> candidates
-) noexcept;
-
-/// Finds an exact warm pattern in this frame's immutable snapshot.
-/// @param stream the frame's compact packets and retained pattern snapshot
-/// @param key current type and selected ordinary pieces
-/// @return descriptor index plus one, or zero for a cold/unknown pattern
-[[nodiscard]] uint32_t
-shadow_index_pattern(const ShadowIndexStream& stream, ShadowIndexKey key) noexcept;
-
-/// Remembers a cold key without allocating or exceeding the fixed candidate list.
-/// @param[in,out] stream the frame or worker's compact packets
-/// @param key exact ordinary selection to consider after a successful frame
-void remember_shadow_index_key(ShadowIndexStream& stream, ShadowIndexKey key) noexcept;
-
-/// Converts a pending whole run to its exact original packed dynamic words.
-/// Allocation failure precedes changes to the run or its logical budget.
-/// @param[in,out] stream this frame's owned packets
-/// @param run the final pending run; earlier dynamic runs are already materialized
-/// @return false for an invalid snapshot/range; true after exact expansion
-[[nodiscard]] bool materialize_shadow_index_run(ShadowIndexStream& stream, std::size_t run);
 
 /// A model draw's triangle corner, as the card draws it: its world place and
 /// its atlas place.
@@ -478,15 +355,6 @@ struct CardCorner {
     const sim::model_runtime::Instance& instance,
     const present::model::PreparedModel& prepared
 ) noexcept;
-
-/// Prepares optional, bounded per-piece ordinary shadow corner ranges.
-///
-/// Every polygon, including clear image-key walls, must cover the next
-/// contiguous type-local range. Unsupported data or allocation failure leaves
-/// shadow_runs_ready false so the ordinary polygon path remains responsible.
-///
-/// @param[in,out] type the immutable drawable topology receiving derived ranges
-void prepare_shadow_runs(CardType& type) noexcept;
 
 /// The most triangle corners the types keep: past it, a frame forgets them
 /// all before it draws (trim_card_types).
@@ -582,6 +450,12 @@ void unmark_cards(ModelCards& cards) noexcept;
 /// @param[in,out] cards the frame's model draws, their groups made again
 /// @param vertex_base added to each listing's vertex
 void group_card_listings(ModelCards& cards, std::size_t vertex_base);
+
+/// Makes the groups of the frame's casts (ModelCards::cast_groups): one a
+/// type, in the order each type first casts, its casts in their order.
+///
+/// @param[in,out] cards the frame's model draws, their casts' groups made again
+void group_card_casts(ModelCards& cards);
 
 /// Finds the triangle corners a draw drawn in its type's group draws, as
 /// its indices would name them: those of the pieces it draws, but not of a

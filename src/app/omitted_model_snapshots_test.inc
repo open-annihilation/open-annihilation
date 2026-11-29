@@ -39,91 +39,43 @@ void check_omitted_model_snapshot(const live::Scene& scene, std::size_t end) {
     OA_CHECK(scene.cards.draw_instance == -1);
     auto remarked = scene.cards;
     live::mark_cards(remarked);
-    OA_CHECK(procedural_shadow_records(scene.cards) == procedural_shadow_records(remarked));
+    OA_CHECK(joined_card_records(scene.cards) == joined_card_records(remarked));
 }
 
-/// Omitted tails retain complete snapshots, including a short warm shadow run.
+/// Omitted tails retain complete snapshots.
 void omitted_model_snapshots() {
-    for (const bool enhanced : {false, true})
-        for (unsigned encoding = 0; encoding < 3; ++encoding) {
-            OmittedModelFixture fixture;
-            auto& battle = fixture.bodies.battle;
-            battle.inputs.body_lod_enabled = enhanced;
-            battle.inputs.shadow_index_templates = encoding != 0;
-            battle.inputs.shadow_index_procedural = encoding == 2;
-            live::Scene scene;
-            for (unsigned frame = 0; frame < 2; ++frame) {
-                OA_CHECK(live::build(battle.inputs, scene, battle.error));
-                OA_CHECK(battle.error.empty() && !scene.out_of_room);
-                OA_CHECK(scene.cards.units.size() == 16 && scene.cards.casts.size() == 16);
-                OA_CHECK(scene.body_lod_counts.full_mesh_models == 16);
-                check_omitted_model_snapshot(scene, OmittedModelFixture::population);
-            }
-            if (encoding != 0) {
-                const auto& stream = scene.cards.shadow_indices;
-                OA_CHECK(stream.runs.size() == 1);
-                if (stream.runs.size() != 1)
-                    continue;
-                if (encoding == 1)
-                    OA_CHECK(stream.runs[0].pattern != 0);
-                else {
-                    OA_CHECK(stream.casts.size() == 16);
-                    OA_CHECK(std::all_of(stream.casts.begin(), stream.casts.end(), [](auto cast) {
-                        return cast.pattern != 0;
-                    }));
-                }
-                // A final omitted snapshot precedes the compact short-run flush.
-                for (uint32_t at = 0; at < OmittedModelFixture::population; ++at)
-                    battle.draws.models[at].plan.linked.drawn = at >= 4 && at < 7;
-                OA_CHECK(live::build(battle.inputs, scene, battle.error));
-                const auto& cards = scene.cards;
-                const auto& mark = cards.mark.shadow_indices;
-                OA_CHECK(scene.cards.casts.size() == 3 && mark.last_run.cast_count == 3);
-                OA_CHECK(mark.logical_indices == cards.shadow_indices.logical_indices);
-                OA_CHECK(mark.runs == 1 && cards.shadow_indices.runs.size() == 1);
-                const auto& pass = scene.passes.models;
-                OA_CHECK(pass.stopped == OmittedModelFixture::population);
-                OA_CHECK(pass.draw_vertices == pass.vertices.size());
-                OA_CHECK(pass.draw_translucent == scene.translucent_vertices.size());
-                OA_CHECK(pass.draw_ranges == pass.unit_ranges.size());
-                if (cards.shadow_indices.runs.size() != 1)
-                    continue;
-                if (encoding == 1) {
-                    OA_CHECK(mark.last_run.pattern != 0 && mark.indices == 0);
-                    OA_CHECK(cards.shadow_indices.runs[0].pattern == 0);
-                    OA_CHECK(cards.shadow_indices.indices.size() == mark.logical_indices);
-                    auto restored = cards;
-                    live::unmark_cards(restored);
-                    OA_CHECK(restored.shadow_indices.indices.empty());
-                    OA_CHECK(restored.shadow_indices.runs[0].pattern == mark.last_run.pattern);
-                    OA_CHECK(restored.shadow_indices.runs[0].cast_count == 3);
-                } else {
-                    OA_CHECK(mark.casts == 3 && cards.shadow_indices.casts.size() == 3);
-                    check_omitted_model_snapshot(scene, OmittedModelFixture::population);
-                }
-            }
-            // Reusing a previously populated pass must still replace its final mark.
-            for (auto& draw : battle.draws.models)
-                draw.plan.linked.drawn = false;
+    for (const bool enhanced : {false, true}) {
+        OmittedModelFixture fixture;
+        auto& battle = fixture.bodies.battle;
+        battle.inputs.body_lod_enabled = enhanced;
+        live::Scene scene;
+        for (unsigned frame = 0; frame < 2; ++frame) {
             OA_CHECK(live::build(battle.inputs, scene, battle.error));
             OA_CHECK(battle.error.empty() && !scene.out_of_room);
-            OA_CHECK(scene.cards.units.empty() && scene.cards.instances.empty());
-            OA_CHECK(scene.cards.casts.empty() && live::shadow_index_count(scene.cards) == 0);
-            OA_CHECK(scene.body_lod_counts.full_mesh_models == 0);
-            OA_CHECK(scene.body_lod_counts.body_lod_models == 0);
+            OA_CHECK(scene.cards.units.size() == 16 && scene.cards.casts.size() == 16);
+            OA_CHECK(scene.body_lod_counts.full_mesh_models == 16);
             check_omitted_model_snapshot(scene, OmittedModelFixture::population);
         }
+        // Reusing a previously populated pass must still replace its final mark.
+        for (auto& draw : battle.draws.models)
+            draw.plan.linked.drawn = false;
+        OA_CHECK(live::build(battle.inputs, scene, battle.error));
+        OA_CHECK(battle.error.empty() && !scene.out_of_room);
+        OA_CHECK(scene.cards.units.empty() && scene.cards.instances.empty());
+        OA_CHECK(scene.cards.casts.empty() && scene.cards.cast_corners == 0);
+        OA_CHECK(scene.body_lod_counts.full_mesh_models == 0);
+        OA_CHECK(scene.body_lod_counts.body_lod_models == 0);
+        check_omitted_model_snapshot(scene, OmittedModelFixture::population);
+    }
 }
 
 /// Omitted stretches retain completed bands while ordered gaps pack new materials.
 void omitted_model_material_retries() {
-    for (const bool at_end : {false, true})
-        for (const bool procedural : {false, true}) {
+    for (const bool at_end : {false, true}) {
+        {
             MultipleModelRangeFixture fixture;
             auto& battle = fixture.bodies.battle;
             OA_CHECK(battle.inputs.body_lod_enabled);
-            battle.inputs.shadow_index_templates = true;
-            battle.inputs.shadow_index_procedural = procedural;
             const auto material =
                 at_end ? MultipleModelRangeFixture::suffix : MultipleModelRangeFixture::first_gap;
             battle.draws.models[material].model.prepared = &fixture.unique_material;
@@ -169,6 +121,7 @@ void omitted_model_material_retries() {
             OA_CHECK(parallel.passes.models.materials_packed == 0);
             OA_CHECK(parallel.passes.models.texels_packed == 0);
         }
+    }
 }
 
 } // namespace

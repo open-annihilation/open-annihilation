@@ -39,7 +39,7 @@ bool mode_group(const app::PresentationPolicy& policy) {
 }
 
 bool option_group(const app::PresentationPolicy& policy) {
-    return policy.body_detail && policy.shadow_templates && policy.deferred_geometry;
+    return policy.body_detail && policy.deferred_geometry;
 }
 
 bool any_choice(const app::PresentationPolicy& policy) {
@@ -74,7 +74,6 @@ void test_option_group_needs_the_switch_and_enhanced_mode() {
     const auto on = app::presentation_policy(inputs);
     CHECK(option_group(on));
     CHECK(on.root_prefix);
-    CHECK(on.shadow_templates == on.body_detail);
     inputs.prototype_root_prefix = false;
     CHECK(!app::presentation_policy(inputs).root_prefix);
     CHECK(app::presentation_policy(inputs).body_detail);
@@ -92,7 +91,6 @@ void test_frame_exclusions() {
     auto directed = app::presentation_policy(inputs);
     CHECK(!directed.compact_markers);
     CHECK(!directed.body_detail);
-    CHECK(!directed.shadow_templates);
     CHECK(!directed.root_prefix);
     CHECK(!directed.geometry_shadow_metadata);
     CHECK(directed.full_display_cadence);

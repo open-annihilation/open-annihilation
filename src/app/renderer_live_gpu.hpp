@@ -6,7 +6,6 @@
 #include "renderer_live_overlay.hpp"
 #include "renderer_proof_gpu.hpp"
 #include "renderer_water.hpp"
-#include "shadow_index_counts.hpp"
 
 #include "oa/formats/objects3d.hpp"
 
@@ -135,15 +134,6 @@ struct Context {
     /// Whether render() may draw strategic markers from their exact four corners.
     /// False retains the caller's ordinary triangle path.
     bool markers_allowed{true};
-    /// Whether immutable shadow index buffers may be used. False retains the
-    /// same frame's validated compact stream through ordinary dynamic uploads.
-    bool shadow_templates_allowed{true};
-    /// Whether mixed cast runs may read retained local corners in their vertex
-    /// stage. False reconstructs their exact ordinary indexed draw order.
-    bool shadow_procedural_allowed{true};
-    /// Actual shadow draws and uploads of the last successful render; cleared
-    /// before every attempt, including one that fails.
-    oa::app::ShadowIndexCounts shadow_index_counts{};
     /// Actual prefix instances and surface corners; cleared before every render
     /// attempt and published only after successful submission or readback.
     RootPrefixDrawCounts root_prefix_counts{};
@@ -303,6 +293,15 @@ struct ModelGroup {
     uint32_t corner_count{}; ///< its type's triangle corners
 };
 
+/// Shadows of one type render() casts together into the shadows' map: every
+/// corner of the type for each cast in a range of ModelDraws::cast_listed,
+/// as the cast's own triangles.
+struct ShadowGroup {
+    uint32_t first_listed{}; ///< its first cast in ModelDraws::cast_listed
+    uint32_t listed_count{}; ///< its casts
+    uint32_t corner_count{}; ///< its type's triangle corners
+};
+
 /// One strategic marker's already rounded world corners and constant colour.
 /// The ordinary triangle fan is corners 0,1,2,0,2,3; no billboard arithmetic
 /// is repeated by the card. UV and the remaining Vertex fields are shared.
@@ -339,10 +338,15 @@ inline constexpr uint32_t model_image_key_bit = uint32_t{1} << 30;
 /// The bits of an instance's piece word (ModelDraws::piece_frames): the
 /// piece draws its first frame rather than its running one; the instance
 /// draws the piece's polygons; the instance draws its picture, so a polygon
-/// with model_image_key_bit is clear.
+/// with model_image_key_bit is clear; the instance's picture casts the
+/// piece's polygons but those with model_image_key_bit (a picture's shadow,
+/// and a building's picture taken out of its silhouette); a building's
+/// silhouette casts all the piece's polygons.
 inline constexpr uint32_t model_piece_first_frame = 1;
 inline constexpr uint32_t model_piece_drawn = 2;
 inline constexpr uint32_t model_piece_picture = 4;
+inline constexpr uint32_t model_piece_cast = 8;
+inline constexpr uint32_t model_piece_silhouette = 16;
 
 /// The places of a texture with no frame in ModelDraws::textures: a polygon
 /// drawing it is drawn nowhere.
@@ -377,56 +381,13 @@ struct ShadowCast {
     /// under the water, or of a digger under the ground, casts.
     float least_height{};
     float light{1}; ///< the light it leaves under it, in [0,1]
-    /// Its depth in [0,1]: a cast drawn after another is nearer, and a cut
-    /// draws at the depth of the silhouette after it.
+    /// Its depth in [0,1], a depth of its own: a cut shares the depth of
+    /// the silhouette after it.
     float depth{};
     /// The model's place across and down the map, world pixels: its
     /// corners keep the whole pixels from it that the game's picture takes.
     float across{};
     float down{};
-};
-
-/// The frame's shadow index representation, with identical triangle ordering.
-enum class ShadowIndexEncoding : uint8_t { expanded, compact, procedural };
-
-inline constexpr std::size_t shadow_template_byte_limit = 8 * 1024 * 1024;
-inline constexpr uint32_t shadow_template_pattern_limit = 64;
-inline constexpr uint32_t shadow_template_minimum_casts = 16;
-inline constexpr uint32_t shadow_template_admissions_per_frame = 2;
-inline constexpr std::size_t shadow_template_admission_bytes = 1024 * 1024;
-
-/// One immutable local corner sequence, expanded for relative casts 0 through 255.
-/// Every expanded word is (relative_cast << model_corner_bits) | local_corner.
-struct ShadowIndexPattern {
-    uint32_t first_index{};       ///< first expanded word in shadow_pattern_indices
-    uint32_t indices_per_cast{};  ///< the exact nonempty local sequence, triangle-aligned
-    uint32_t type_corners{};      ///< first corner of its immutable model type
-    uint32_t type_corner_count{}; ///< complete corner range of that model type
-    uint64_t selected_mask{};     ///< selected visible/cached pieces, at most 64
-};
-
-/// One unchanged ordinary shadow run in the compact stream.
-/// A zero pattern names dynamic indices; otherwise pattern-1 names an immutable
-/// template and first_index is zero. index_count is always the complete logical
-/// count, including every cast; no run is split or reordered. Procedural runs
-/// use per-cast sources and keep first_index and pattern both zero.
-struct ShadowIndexRun {
-    std::size_t vertex{};   ///< retained ordinary run metadata; unused by the cast shader
-    uint32_t first_cast{};  ///< first cast in ModelDraws::casts
-    uint32_t cast_count{};  ///< consecutive casts, from 1 through model_run_instances
-    uint32_t first_index{}; ///< first dynamic word, or zero for a template prefix
-    uint32_t index_count{};
-    uint32_t pattern{}; ///< zero for dynamic, otherwise descriptor index plus one
-};
-
-/// One cast's ordered local corner sequence in a procedural stream.
-/// A zero pattern names raw local corners in shadow_dynamic_indices; otherwise
-/// pattern-1 names an immutable sequence and first_index must be zero. Empty
-/// casts retain a zero-length dynamic span and their original cast position.
-struct ShadowIndexCast {
-    uint32_t first_index{};
-    uint32_t index_count{};
-    uint32_t pattern{};
 };
 
 /// The map the units' shadows are cast into (ModelDraws::casts), over the
@@ -466,7 +427,8 @@ struct ModelDraws {
     /// translated world component lies within +/-32768.
     std::span<const float> positions{};
     /// Each instance's pieces, a word each of model_piece_first_frame,
-    /// model_piece_drawn and model_piece_picture.
+    /// model_piece_drawn, model_piece_picture, model_piece_cast and
+    /// model_piece_silhouette.
     std::span<const uint32_t> piece_frames{};
     /// Each instance's textures, four values each in [0,1]: the atlas place
     /// across and down of a polygon's first corner, then of its third.
@@ -476,14 +438,10 @@ struct ModelDraws {
     std::span<const uint32_t> indices{};
     /// The runs, in the frame's order: their vertices never go back.
     std::span<const ModelRun> runs{};
-    /// The shadows cast, in their order, into the shadows' map, before the
-    /// frame is drawn; the frame's ground is then drawn again at
-    /// shadow_vertex, darkened by it.
+    /// The shadows cast into the shadows' map before the frame is drawn, as
+    /// their groups list them (cast_groups); the frame's ground is then drawn
+    /// again at shadow_vertex, darkened by it.
     std::span<const ShadowCast> casts{};
-    /// The casts' triangles, as indices are, each naming a cast from its
-    /// run's first; the runs' vertices are not read.
-    std::span<const uint32_t> cast_indices{};
-    std::span<const ModelRun> cast_runs{};
     ShadowMap shadow_map{};
     std::size_t shadow_vertex{}; ///< the frame's vertex the shadows are laid before
     std::size_t shadow_ground{}; ///< the frame's first vertices, the ground they lie on
@@ -494,22 +452,6 @@ struct ModelDraws {
     /// toward the same geometry limit as the ordinary triangle path.
     std::span<const MarkerRun> marker_runs{};
     std::array<float, 2> marker_uv{}; ///< the shared ordinary white material's centre
-    /// Expanded preserves the original cast_indices/cast_runs contract. Compact
-    /// instead uses the typed runs and dynamic words below, even when empty.
-    ShadowIndexEncoding shadow_index_encoding{ShadowIndexEncoding::expanded};
-    std::span<const ShadowIndexRun> shadow_index_runs{};
-    std::span<const uint32_t> shadow_dynamic_indices{};
-    /// Immutable descriptors and complete 256-cast templates. Existing prefixes
-    /// never change within a revision; appended patterns retain their IDs.
-    std::span<const ShadowIndexPattern> shadow_patterns{};
-    std::span<const uint32_t> shadow_pattern_indices{};
-    uint64_t shadow_patterns_revision{};      ///< unique across stores, nonzero for a template
-    uint64_t shadow_patterns_type_revision{}; ///< the matching corners_revision
-    /// Sum of compact run index_count values, preserving the ordinary budget.
-    std::size_t logical_shadow_index_count{};
-    /// One source for every cast in procedural mode. Runs retain their original
-    /// first_cast/cast_count/index_count, with first_index and pattern both zero.
-    std::span<const ShadowIndexCast> shadow_index_casts{};
     /// Owned signed fixed XYZ, shared once per retained prefix and model type.
     /// Every point has its old root placement removed before it is published.
     std::span<const formats::objects3d::FixedVector3> root_prefix_points{};
@@ -538,6 +480,17 @@ struct ModelDraws {
     /// instance draws its picture, and every triangle facing away; the card
     /// culls them, so the frame's vertices count none of them.
     std::span<const ModelGroup> groups{};
+    /// The casts the shadows' groups cast, each its place in casts; a cast
+    /// none lists is not cast.
+    std::span<const uint32_t> cast_listed{};
+    /// The shadows' groups. A group casts each cast's corners of pieces its
+    /// kind takes: model_piece_silhouette for a building's silhouette, which
+    /// takes polygons of the image key too; model_piece_cast for every other
+    /// kind, which leaves them out. As every cast, it leaves out the
+    /// triangles whose corners run anticlockwise as laid. A texel takes each
+    /// cast's light once, in whatever order the casts come, so long as a
+    /// cut comes just before its silhouette.
+    std::span<const ShadowGroup> cast_groups{};
 };
 
 /// Whether render() draws model draws on the card: once a frame has made

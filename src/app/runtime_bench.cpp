@@ -68,13 +68,12 @@ struct FrameSample {
     double full_execute{}; ///< classic Full's first executor call
     bench::SimulationFrame simulation{};
     renderer_live_scene::GroundIndexBuilds index_builds{}; ///< bounded build-only diagnostics
-    double average_unit_pixels{};       ///< automatic transition's owned model diameter
-    uint32_t average_unit_count{};      ///< units contributing to that average
-    bool automatic_unit_detail{};       ///< the Unit size boundary was selected
-    bool units_as_dots{};               ///< the completed frame used the global dot representation
-    BodyLodCounts body{};               ///< actual unit model representations emitted by the frame
-    SceneModelWorkCounts scene_work{};  ///< independent model packets retained by the frame
-    ShadowIndexCounts shadow_indices{}; ///< successful backend shadow draws and uploads
+    double average_unit_pixels{};      ///< automatic transition's owned model diameter
+    uint32_t average_unit_count{};     ///< units contributing to that average
+    bool automatic_unit_detail{};      ///< the Unit size boundary was selected
+    bool units_as_dots{};              ///< the completed frame used the global dot representation
+    BodyLodCounts body{};              ///< actual unit model representations emitted by the frame
+    SceneModelWorkCounts scene_work{}; ///< independent model packets retained by the frame
     plan_work::PlanWorkCounts plan_work{};    ///< raw optional planner diagnostics
     RootPrefixActivationCounts root_prefix{}; ///< completed Scene and backend recipe ownership
     uint64_t deferred_geometry{}; ///< invisible model updates deferred during this frame
@@ -133,34 +132,6 @@ void print_plan_work(
         );
     }
     std::printf("\n");
-}
-
-/// Prints successful shadow buffer draws and transfers after measurement.
-/// @param frame the measured frame's index
-/// @param counts the final successful backend snapshot
-void print_shadow_indices(std::size_t frame, const ShadowIndexCounts& counts) {
-    const auto word = [](uint64_t value) { return static_cast<unsigned long long>(value); };
-    std::printf(
-        "bench: SHADOW_INDEX_FRAME %zu logical_indices %llu dynamic_indices %llu "
-        "cached_indices %llu dynamic_uploaded_indices %llu template_uploaded_indices %llu "
-        "cache_bytes %llu requested_runs %u cached_runs %u cache_hits %u cache_misses %u "
-        "admitted_patterns %u fallback_runs %u cached_patterns %u mapping_uploaded_words %llu\n",
-        frame,
-        word(counts.logical_indices),
-        word(counts.dynamic_indices),
-        word(counts.cached_indices),
-        word(counts.dynamic_uploaded_indices),
-        word(counts.template_uploaded_indices),
-        word(counts.cache_bytes),
-        counts.requested_runs,
-        counts.cached_runs,
-        counts.cache_hits,
-        counts.cache_misses,
-        counts.admitted_patterns,
-        counts.fallback_runs,
-        counts.cached_patterns,
-        word(counts.mapping_uploaded_words)
-    );
 }
 
 /// Room for one stage's milliseconds in a FRAME line.
@@ -905,7 +876,6 @@ void Runtime::play_bench() {
             const PlanWorkFrame plan_recording(view.frame_log && view.plan_work);
             bench_timers::body_counts = {};
             bench_timers::scene_model_work_counts = {};
-            bench_timers::shadow_index_counts = {};
             frame();
             finished = now();
             simulation.tick_after = match_timing_.tick;
@@ -935,7 +905,6 @@ void Runtime::play_bench() {
             auto& sample = samples.back();
             sample.body = bench_timers::body_counts;
             sample.scene_work = bench_timers::scene_model_work_counts;
-            sample.shadow_indices = bench_timers::shadow_index_counts;
             if (view.frame_log && view.plan_work) {
                 sample.plan_work = plan_work::frame_counts;
                 sample.root_prefix = live_root_prefix_activation_counts(sample.plan_work.frame_id);
@@ -1429,7 +1398,6 @@ void Runtime::play_bench() {
                 scene_work.accepted_slots,
                 scene_work.fallback_frames
             );
-            print_shadow_indices(index, samples[index].shadow_indices);
             if (view.plan_work)
                 print_plan_work(index, samples[index].plan_work, samples[index].root_prefix);
             std::printf(
