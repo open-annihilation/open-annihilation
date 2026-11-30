@@ -3,6 +3,7 @@
 
 // Live terrain preserves painted coordinates, visibility and bounded atlas reuse.
 #include "renderer_live_scene.hpp"
+#include "ground_index.hpp"
 #include "model_shadow_metadata.hpp"
 #include "parallel_model_cards.hpp"
 #include "bench_timers.hpp"
@@ -4094,6 +4095,265 @@ void ground_index_build_record_storage() {
     OA_CHECK(timers::timers.ground_index_builds.dropped == 0);
 }
 
+/// A repeatable stream of numbers for the ground-query checks.
+struct QueryRandom {
+    uint64_t state{};
+
+    /// @return the next number, at least 0 and below 1
+    double next() {
+        state += 0x9e3779b97f4a7c15ULL;
+        uint64_t mixed = state;
+        mixed = (mixed ^ (mixed >> 30)) * 0xbf58476d1ce4e5b9ULL;
+        mixed = (mixed ^ (mixed >> 27)) * 0x94d049bb133111ebULL;
+        mixed ^= mixed >> 31;
+        return static_cast<double>(mixed >> 11) * 0x1p-53;
+    }
+
+    /// @param low the least number
+    /// @param high the number every one is below
+    /// @return the next number between them
+    double between(double low, double high) { return low + (high - low) * next(); }
+};
+
+/// The ground of a ground-query check: every triangle's corners, in drawing order.
+using QueryGround = std::vector<live::GroundCoordinate>;
+
+/// Lists a ground's triangles along two axes as an index along them lists
+/// them: each corner's places worked out in doubles, in corner order, and
+/// the least and greatest rounded to floats.
+///
+/// @param ground the triangles
+/// @param axes the axes
+/// @return each triangle's least and greatest place along the first axis, then the second
+std::vector<std::array<float, 4>>
+query_bounds(const QueryGround& ground, const live::GroundIndex::Axes& axes) {
+    constexpr double none = std::numeric_limits<double>::infinity();
+    std::vector<std::array<float, 4>> bounds(ground.size() / 3);
+    for (std::size_t triangle = 0; triangle < bounds.size(); ++triangle) {
+        std::array<double, 4> bound{none, -none, none, -none};
+        for (std::size_t corner = 0; corner < 3; ++corner) {
+            const auto& vertex = ground[triangle * 3 + corner];
+            const double first = axes[0] * vertex.x + axes[1] * vertex.z;
+            const double second = axes[2] * vertex.x + axes[3] * vertex.z;
+            bound = {
+                std::min(bound[0], first),
+                std::max(bound[1], first),
+                std::min(bound[2], second),
+                std::max(bound[3], second)
+            };
+        }
+        bounds[triangle] = {
+            static_cast<float>(bound[0]),
+            static_cast<float>(bound[1]),
+            static_cast<float>(bound[2]),
+            static_cast<float>(bound[3])
+        };
+    }
+    return bounds;
+}
+
+/// Checks a standing card's ground queries over one ground: the index
+/// along world x and z offers, of the triangles whose bounds along the
+/// card's axes overlap its area, every one once and none other once its
+/// offers are tested along the axes, just as an index along the card's own
+/// axes lists them, for cameras turned every way round.
+///
+/// @param ground the triangles
+/// @param random the numbers the cameras and cards are drawn from
+/// @param queries how many cards to query
+/// @param edge the ground's extent along world x and z, in map pixels
+void check_card_queries(
+    const QueryGround& ground, QueryRandom& random, uint32_t queries, double edge
+) {
+    constexpr float none = std::numeric_limits<float>::infinity();
+    live::GroundIndexMemory world_memory;
+    world_memory.bounds.resize(ground.size() / 3);
+    double reach{};
+    for (std::size_t triangle = 0; triangle < world_memory.bounds.size(); ++triangle) {
+        std::array<float, 4> bound{none, -none, none, -none};
+        for (std::size_t corner = 0; corner < 3; ++corner) {
+            const auto& vertex = ground[triangle * 3 + corner];
+            bound = {
+                std::min(bound[0], vertex.x),
+                std::max(bound[1], vertex.x),
+                std::min(bound[2], vertex.z),
+                std::max(bound[3], vertex.z)
+            };
+        }
+        reach = std::max(
+            {reach,
+             std::abs(double{bound[0]}),
+             std::abs(double{bound[1]}),
+             std::abs(double{bound[2]}),
+             std::abs(double{bound[3]})}
+        );
+        world_memory.bounds[triangle] = bound;
+    }
+    const live::GroundIndex world({1, 0, 0, 1}, world_memory, reach);
+    constexpr double pi = 3.14159265358979323846;
+    uint32_t checked{};
+    for (uint32_t query = 0; query < queries; ++query) {
+        // A standing card's axes, as a camera turned any way round gives
+        // them, from just above the horizon to straight down, or axes no
+        // camera gives, some with no inverse at all.
+        live::GroundIndex::Axes axes{};
+        const uint32_t kind = query % 8;
+        if (kind < 6) {
+            const double yaw = random.between(0, 2 * pi);
+            const double lean =
+                kind == 0 ? random.between(0.000001, 0.001) : random.between(0.05, 1);
+            const auto right_x = static_cast<float>(std::cos(yaw));
+            const auto right_z = static_cast<float>(std::sin(yaw));
+            const auto up_x = static_cast<float>(lean * std::sin(yaw));
+            const auto up_z = static_cast<float>(-lean * std::cos(yaw));
+            const float determinant = right_x * up_z - right_z * up_x;
+            if (std::abs(determinant) < 0.000001F)
+                continue;
+            const double inverse = 1.0 / static_cast<double>(determinant);
+            axes = {up_z * inverse, -up_x * inverse, -right_z * inverse, right_x * inverse};
+        } else if (kind == 6) {
+            for (auto& axis : axes)
+                axis = random.between(-4, 4);
+        } else {
+            axes = {1, 2, 2, 4};
+        }
+        const auto x = static_cast<float>(random.between(-200, edge + 200));
+        const auto z = static_cast<float>(random.between(-200, edge + 200));
+        const auto min_across = static_cast<float>(random.between(-64, 0));
+        const auto max_across = min_across + static_cast<float>(random.between(0, 128));
+        const auto min_above = static_cast<float>(random.between(-16, 0));
+        const auto max_above = min_above + static_cast<float>(random.between(0, 128));
+        // The area as a card's query widens it.
+        const double card_reach = std::max({reach, std::abs(double{x}), std::abs(double{z})});
+        const double across_margin =
+            (std::abs(axes[0]) + std::abs(axes[1])) * card_reach * 0x1p-16 + 0x1p-8;
+        const double above_margin =
+            (std::abs(axes[2]) + std::abs(axes[3])) * card_reach * 0x1p-16 + 0x1p-8;
+        const double origin_across = axes[0] * double{x} + axes[1] * double{z};
+        const double origin_above = axes[2] * double{x} + axes[3] * double{z};
+        const std::array<double, 4> area{
+            origin_across + min_across - across_margin,
+            origin_across + max_across + across_margin,
+            origin_above + min_above - above_margin,
+            origin_above + max_above + above_margin
+        };
+        const auto bounds = query_bounds(ground, axes);
+        const auto overlaps = [&](uint32_t triangle) {
+            const auto& bound = bounds[triangle];
+            return bound[1] >= area[0] && bound[0] <= area[1] && bound[3] >= area[2] &&
+                   bound[2] <= area[3];
+        };
+        std::vector<uint32_t> expected;
+        for (uint32_t triangle = 0; triangle < bounds.size(); ++triangle)
+            if (overlaps(triangle))
+                expected.push_back(triangle);
+        live::GroundIndexMemory card_memory;
+        card_memory.bounds = bounds;
+        const live::GroundIndex card(axes, card_memory, reach);
+        std::vector<uint32_t> listed;
+        card.visit(area[0], area[1], area[2], area[3], [&](std::size_t first) {
+            listed.push_back(static_cast<uint32_t>(first / 3));
+        });
+        std::sort(listed.begin(), listed.end());
+        OA_CHECK(listed == expected);
+        std::vector<uint32_t> offered;
+        world.visit_along(axes, area[0], area[1], area[2], area[3], [&](std::size_t first) {
+            OA_CHECK(first % 3 == 0 && first < ground.size());
+            const auto triangle = static_cast<uint32_t>(first / 3);
+            if (overlaps(triangle))
+                offered.push_back(triangle);
+        });
+        std::sort(offered.begin(), offered.end());
+        OA_CHECK(offered == expected);
+        ++checked;
+    }
+    OA_CHECK(checked * 2 > queries);
+}
+
+/// A standing card's ground query, answered from the index along world x
+/// and z, tests just the triangles an index along the card's own axes
+/// listed, over terrain, foundation cuts, oversized and degenerate triangles.
+void ground_index_card_queries() {
+    QueryRandom random{0x6f61};
+    constexpr uint32_t cells = 48;
+    constexpr float cell = 16;
+    constexpr double edge = cells * cell;
+    QueryGround terrain;
+    const auto add = [](QueryGround& ground,
+                        live::GroundCoordinate a,
+                        live::GroundCoordinate b,
+                        live::GroundCoordinate c) {
+        ground.push_back(a);
+        ground.push_back(b);
+        ground.push_back(c);
+    };
+    const auto point = [&](float x, float z) {
+        return live::GroundCoordinate{x, z, static_cast<float>(random.between(0, 64))};
+    };
+    for (uint32_t row = 0; row < cells; ++row)
+        for (uint32_t column = 0; column < cells; ++column) {
+            const float x = column * cell, z = row * cell;
+            const auto a = point(x, z), b = point(x + cell, z), c = point(x, z + cell),
+                       d = point(x + cell, z + cell);
+            add(terrain, a, b, c);
+            add(terrain, c, b, d);
+        }
+    check_card_queries(terrain, random, 400, edge);
+    // Foundations cut the ground into smaller, uneven triangles, some lying
+    // over others, at their leveled heights.
+    auto cut = terrain;
+    for (uint32_t plot = 0; plot < 40; ++plot) {
+        const auto x = static_cast<float>(std::floor(random.between(0, edge - 64)));
+        const auto z = static_cast<float>(std::floor(random.between(0, edge - 64)));
+        const auto width = static_cast<float>(random.between(8, 64));
+        const auto depth = static_cast<float>(random.between(8, 64));
+        const live::GroundCoordinate middle{
+            x + width * static_cast<float>(random.next()),
+            z + depth * static_cast<float>(random.next()),
+            40
+        };
+        const std::array<live::GroundCoordinate, 4> corners{
+            live::GroundCoordinate{x, z, 40},
+            live::GroundCoordinate{x + width, z, 40},
+            live::GroundCoordinate{x + width, z + depth, 40},
+            live::GroundCoordinate{x, z + depth, 40}
+        };
+        for (std::size_t side = 0; side < corners.size(); ++side)
+            add(cut, corners[side], corners[(side + 1) % corners.size()], middle);
+    }
+    check_card_queries(cut, random, 400, edge);
+    // Triangles reaching across much of the ground: more than an index lists
+    // in its buckets, so that some are tested by every query.
+    auto oversized = terrain;
+    for (uint32_t sliver = 0; sliver < 48; ++sliver) {
+        const auto a = point(
+            static_cast<float>(random.between(0, edge)), static_cast<float>(random.between(0, edge))
+        );
+        const auto b = point(
+            static_cast<float>(random.between(0, edge)), static_cast<float>(random.between(0, edge))
+        );
+        const auto c = point(a.x + static_cast<float>(random.between(-4, 4)), a.z + 2);
+        add(oversized, a, b, c);
+    }
+    check_card_queries(oversized, random, 400, edge);
+    // Triangles of no area, with signed zeros and negative places, and a
+    // ground of a few scattered triangles.
+    QueryGround degenerate;
+    for (uint32_t triangle = 0; triangle < 64; ++triangle) {
+        const auto a = point(
+            static_cast<float>(random.between(-edge, edge)),
+            static_cast<float>(random.between(-edge, edge))
+        );
+        const auto b = point(a.x + 16, a.z - 8);
+        const auto c = point(a.x + 32, a.z - 16);
+        add(degenerate, a, b, c);
+        add(degenerate, a, a, a);
+    }
+    add(degenerate, {-0.0F, -0.0F, 0}, {0.0F, -0.0F, 0}, {-0.0F, 0.0F, 0});
+    check_card_queries(degenerate, random, 400, edge);
+    check_card_queries({}, random, 16, edge);
+}
+
 /// Keeps a real saddle-shaped map large enough for several bounds bands, using one tile's art.
 struct GroundIndexThreadsFixture {
     Fixture fixture{};
@@ -4228,7 +4488,8 @@ struct GroundIndexThreadsFixture {
             OA_CHECK(layout.edge == other.edge && layout.inverse_edge == other.inverse_edge);
             OA_CHECK(
                 layout.columns == other.columns && layout.rows == other.rows &&
-                layout.listed_reach == other.listed_reach
+                layout.listed_reach == other.listed_reach &&
+                layout.listed_extent == other.listed_extent
             );
         }
     }
@@ -11761,6 +12022,7 @@ int main() {
     ground_index_reuse();
     ground_index_build_diagnostics();
     ground_index_build_record_storage();
+    ground_index_card_queries();
     ground_points_preserve_queries();
     ground_index_bounds_on_threads();
     ground_index_bounds_revision_reuse();

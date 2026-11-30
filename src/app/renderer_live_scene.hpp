@@ -326,6 +326,7 @@ struct GroundIndexLayout {
     double edge{}, inverse_edge{};
     std::size_t columns{}, rows{};
     std::array<std::size_t, 2> listed_reach{};
+    std::array<double, 2> listed_extent{}; ///< a listed triangle's greatest extent along each axis
 };
 
 /// Exact world coordinates of one rendered ground vertex, without its GPU attributes.
