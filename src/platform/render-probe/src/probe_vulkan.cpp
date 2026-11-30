@@ -178,14 +178,6 @@ bool list_with(GetInstanceProcAddress get_address, std::vector<ListedCard>& list
     return answered;
 }
 
-/// Vulkan's VK_SUCCESS.
-constexpr int32_t kSuccess = 0;
-/// Vulkan's VK_INCOMPLETE: an enumeration filled the room it was given.
-constexpr int32_t kIncomplete = 5;
-/// VK_STRUCTURE_TYPE_APPLICATION_INFO.
-constexpr int32_t kApplicationInfoType = 0;
-/// VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO.
-constexpr int32_t kInstanceCreateInfoType = 1;
 /// VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2.
 constexpr int32_t kMemoryProperties2Type = 1000059006;
 /// VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT.
@@ -201,29 +193,6 @@ constexpr std::size_t kMaxMemoryTypes = 32;
 constexpr std::size_t kMaxMemoryHeaps = 16;
 /// VK_MAX_EXTENSION_NAME_SIZE.
 constexpr std::size_t kExtensionNameBytes = 256;
-
-/// VkApplicationInfo.
-struct ApplicationInfo {
-    int32_t type{kApplicationInfoType}; ///< sType
-    const void* next{};                 ///< pNext
-    const char* application_name{};     ///< pApplicationName
-    uint32_t application_version{};     ///< applicationVersion
-    const char* engine_name{};          ///< pEngineName
-    uint32_t engine_version{};          ///< engineVersion
-    uint32_t api_version{};             ///< apiVersion
-};
-
-/// VkInstanceCreateInfo.
-struct InstanceCreateInfo {
-    int32_t type{kInstanceCreateInfoType}; ///< sType
-    const void* next{};                    ///< pNext
-    uint32_t flags{};                      ///< flags
-    const ApplicationInfo* application{};  ///< pApplicationInfo
-    uint32_t layer_count{};                ///< enabledLayerCount
-    const char* const* layers{};           ///< ppEnabledLayerNames
-    uint32_t extension_count{};            ///< enabledExtensionCount
-    const char* const* extensions{};       ///< ppEnabledExtensionNames
-};
 
 /// VkExtensionProperties.
 struct ExtensionProperties {
@@ -271,9 +240,6 @@ struct MemoryBudget {
 
 /// The shape of vkEnumerateInstanceVersion.
 using EnumerateInstanceVersion = int32_t(OA_VULKAN_CALL*)(uint32_t*);
-/// The shape of vkCreateInstance.
-using CreateInstance =
-    int32_t(OA_VULKAN_CALL*)(const InstanceCreateInfo*, const void*, VkInstance*);
 /// The shape of vkEnumeratePhysicalDevices.
 using EnumeratePhysicalDevices = int32_t(OA_VULKAN_CALL*)(VkInstance, uint32_t*, VkPhysicalDevice*);
 /// The shape of vkEnumerateDeviceExtensionProperties.
