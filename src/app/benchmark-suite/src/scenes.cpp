@@ -158,6 +158,9 @@ PreferenceLines preference_lines(std::string_view text) {
     std::istringstream input{std::string(text)};
     std::string line;
     while (std::getline(input, line)) {
+        // A checkout with Windows line ends builds the file in with them.
+        if (!line.empty() && line.back() == '\r')
+            line.pop_back();
         if (line.empty() || line.front() != '"')
             continue;
         const auto key_end = line.find("\" \"");
@@ -194,6 +197,8 @@ std::string view_with(std::string_view text, const std::vector<std::string>& lin
     std::istringstream input{std::string(text)};
     std::string line;
     while (std::getline(input, line)) {
+        if (!line.empty() && line.back() == '\r')
+            line.pop_back();
         const auto key = line.substr(0, line.find(' '));
         if (!replaced.contains(key))
             out += line + "\n";
