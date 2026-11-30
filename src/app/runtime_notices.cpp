@@ -14,6 +14,7 @@
 #include "render_host.hpp"
 #include "render_run.hpp"
 #include "user_folder_state.hpp"
+#include "web_address.hpp"
 #include "web_link_state.hpp"
 #include "oa/ui/frontend_dialogs.hpp"
 #include "oa/ui/frontend_state/app_modes.hpp"
@@ -219,6 +220,12 @@ void Runtime::tell_renderer_records() {
 }
 
 void Runtime::destroy_web_link_state(WebLinkState* state) noexcept {
+    if (state == nullptr)
+        return;
+    // The extensions' opener goes with the hooks it calls.
+    const WebAddressOpener installed = installed_web_address_opener();
+    if (installed.open == state->hooks.open && installed.context == state->hooks.context)
+        install_web_address_opener(WebAddressOpener{});
     delete state;
 }
 
@@ -306,12 +313,19 @@ void Runtime::choose_web_links() {
     const char* driver = SDL_GetCurrentVideoDriver();
     if (driver == nullptr)
         driver = SDL_GetHint(SDL_HINT_VIDEO_DRIVER);
+    // A program in control of the run (--mcp, --fark) presses links nobody asked for.
     const bool unwatched =
-        options_.unattended ||
+        options_.unattended || options_.headless_check || options_.remote_controlled ||
         unattended_environment(text_or_empty(SDL_getenv("CI")), text_or_empty(driver));
     if (!web_links_)
         web_links_.reset(new WebLinkState());
     web_links_->hooks = unwatched ? recorded_web_links(web_links_->requests) : browser_web_links();
+    // An extension's open_web_address goes through the same hooks, so a run
+    // nobody watches records its pages too.
+    WebAddressOpener opener{};
+    opener.context = web_links_->hooks.context;
+    opener.open = web_links_->hooks.open;
+    install_web_address_opener(opener);
 }
 
 } // namespace oa::app

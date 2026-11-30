@@ -1510,8 +1510,11 @@ if(BUILD_TESTING)
       ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy"
       ENVIRONMENT_MODIFICATION "SDL_RENDER_DRIVER=unset:")
     # An extension opens an http or https address through a stub opener, and
-    # every other scheme is refused. Availability follows the machine.
-    add_executable(oa-app-web-address-test src/app/web_address_test.cpp src/app/web_address.cpp)
+    # every other scheme is refused. Availability follows the machine. The
+    # address goes to the opener the runtime installed, nowhere without one,
+    # and the recorded web links keep and log it.
+    add_executable(oa-app-web-address-test src/app/web_address_test.cpp src/app/web_address.cpp
+      src/app/web_link.cpp)
     target_link_libraries(oa-app-web-address-test PRIVATE oa-app-headers oa-platform-shims
       SDL3::SDL3 oa-test-support oa-options)
     add_test(NAME app-web-address COMMAND oa-app-web-address-test)
