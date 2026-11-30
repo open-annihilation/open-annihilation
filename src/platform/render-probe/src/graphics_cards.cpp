@@ -89,13 +89,20 @@ std::optional<bool> device_power_preference() noexcept {
     return std::nullopt;
 }
 
-SDL_GPUDevice* create_gpu_device(uint32_t shader_formats) {
+namespace {
+
+/// Makes the properties create_gpu_device makes a device with: what
+/// SDL_CreateGPUDevice sets for the same arguments, the formats the stages
+/// come as, no debug mode and no driver named, so that SDL picks the
+/// interface or SDL_GPU_DRIVER names it, and the card preference where one
+/// was set.
+///
+/// @param shader_formats the SDL_GPUShaderFormat bits the caller's stages come as
+/// @return the properties, for the caller to destroy; 0 where none could be made
+SDL_PropertiesID device_properties(uint32_t shader_formats) {
     const SDL_PropertiesID properties = SDL_CreateProperties();
     if (properties == 0)
-        return nullptr;
-    // What SDL_CreateGPUDevice sets for the same arguments: the formats the
-    // stages come as, no debug mode, and no driver named, so that SDL picks
-    // the interface or SDL_GPU_DRIVER names it.
+        return 0;
     const auto format = [&](SDL_GPUShaderFormat bit, const char* property) {
         if ((shader_formats & bit) != 0)
             std::ignore = SDL_SetBooleanProperty(properties, property, true);
@@ -113,9 +120,46 @@ SDL_GPUDevice* create_gpu_device(uint32_t shader_formats) {
         std::ignore = SDL_SetBooleanProperty(
             properties, SDL_PROP_GPU_DEVICE_CREATE_PREFERLOWPOWER_BOOLEAN, *low_power
         );
+    return properties;
+}
+
+} // namespace
+
+SDL_GPUDevice* create_gpu_device(uint32_t shader_formats) {
+    const SDL_PropertiesID properties = device_properties(shader_formats);
+    if (properties == 0)
+        return nullptr;
     SDL_GPUDevice* const device = SDL_CreateGPUDeviceWithProperties(properties);
     SDL_DestroyProperties(properties);
     return device;
+}
+
+std::string gpu_device_interface(uint32_t shader_formats) {
+    const SDL_PropertiesID properties = device_properties(shader_formats);
+    if (properties == 0)
+        return {};
+    // SDL takes SDL_GPU_DRIVER's interface, or else the first of its
+    // interfaces, in its own order, that can make a device with these
+    // properties on this system; asking for each by name puts the same
+    // question to each in turn, and makes no device.
+    const char* const named = SDL_GetHint(SDL_HINT_GPU_DRIVER);
+    std::string chosen;
+    for (int index = 0; index < SDL_GetNumGPUDrivers(); ++index) {
+        const char* const name = SDL_GetGPUDriver(index);
+        if (name == nullptr || (named != nullptr && SDL_strcasecmp(named, name) != 0))
+            continue;
+        std::ignore =
+            SDL_SetStringProperty(properties, SDL_PROP_GPU_DEVICE_CREATE_NAME_STRING, name);
+        if (SDL_GPUSupportsProperties(properties)) {
+            chosen = name;
+            break;
+        }
+        // A named interface that cannot make one is SDL's answer: none.
+        if (named != nullptr)
+            break;
+    }
+    SDL_DestroyProperties(properties);
+    return chosen;
 }
 
 } // namespace oa::platform::render_probe

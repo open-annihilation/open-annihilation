@@ -93,7 +93,7 @@ turned view.
 Every step down is a renderer record told once on the main menu
 ([renderer_records.hpp](../../src/app/include/oa/app/renderer_records.hpp)):
 accelerated-unusable (now Software), full-unusable (now Hardware 2D) and
-full-3d-unusable (now Legacy 3D). Full 3D checks itself once per driver,
+full-3d-unusable (now Legacy 3D). Full 3D checks itself once per 3D device,
 adapter and engine build
 ([full_3d_check.hpp](../../src/app/full_3d_check.hpp)): at the first frame
 of a match in its own window it places a small scene of piece chains with
@@ -103,6 +103,28 @@ failure, or a device or placement that cannot be made, records
 full-3d-unusable and draws as Legacy 3D from that frame.
 `--fail-full-3d-check` forces the failure, for checks and for showing the
 fallback.
+
+Full 3D's two keys belong to the graphics device its turned view draws on,
+not to the window's renderer, which may be another interface on another
+card (an OpenGL window over a Vulkan device, or a laptop whose window and
+3D device sit on different cards). They are named by the device's interface
+on SDL's GPU interface, `full-3d-unusable.gpu-vulkan` or
+`full-3d-checked.gpu-metal`, and their values carry the device's own adapter
+and the engine build (`check Example Graphics 3000 0.9.4+…`). A start reads them
+before any device exists: `RendererHost::full_3d_device` asks SDL which
+interface it would make the device on, as `SDL_CreateGPUDevice` picks it
+(`SDL_GPU_DRIVER`, else the first interface that takes the SPIR-V and Metal
+shaders with the card preference), without making one, and only where the
+records hold such a record at all; where SDL would pick none the name is
+`gpu-none`. A record of that name keeps Full 3D off whatever adapter it
+names, since the adapter cannot be read until the device is made. When the
+self-check makes the device, its interface and adapter are noted
+(`note_full_3d_device`): a record or cache of the same interface made on
+another adapter is dropped, so a new card tries again, and so does every
+new engine build, `--renderer=full-3d`, and the dialog's fresh try. A change
+of the window's driver or adapter leaves them. Keys under a window driver's
+name (`full-3d-unusable.opengl`), which earlier development builds of 0.9.4
+wrote, are dropped as the file is read.
 
 The graphics card setting (Automatic, Power saving, High performance) is
 read before the window opens and applies from the next start: SDL_GPU devices

@@ -87,4 +87,17 @@ void set_device_power_preference(std::optional<bool> low_power) noexcept;
 /// @return the device; null with SDL's error set where none could be made
 [[nodiscard]] SDL_GPUDevice* create_gpu_device(uint32_t shader_formats);
 
+/// Names the interface create_gpu_device would make a device on, without
+/// making one: SDL_GPU_DRIVER's where it names one that can make it, else the
+/// first of SDL's interfaces, in SDL's order, that can make one for the
+/// shader formats and the card preference on this system, as SDL picks. SDL
+/// readies each interface it asks, as it does before making a device: on
+/// Vulkan that loads the library and makes an instance, so a caller asks
+/// once. The video subsystem must be up.
+///
+/// @param shader_formats the SDL_GPUShaderFormat bits the caller's stages come as
+/// @return SDL's name for the interface, such as vulkan or metal; empty
+///     where SDL would make the device on none
+[[nodiscard]] std::string gpu_device_interface(uint32_t shader_formats);
+
 } // namespace oa::platform::render_probe
