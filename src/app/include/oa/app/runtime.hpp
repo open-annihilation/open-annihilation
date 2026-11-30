@@ -11076,7 +11076,7 @@ class Runtime final : public menu::Host,
     [[nodiscard]] SDL_GPUDevice* open_turned_view_device();
 
     /// Runs Full 3D's self-check (full_3d_check.hpp) where it is due: Full 3D
-    /// draws, the turned view is about to draw, and neither this run nor the
+    /// draws a match whose view can turn, and neither this run nor the
     /// records hold its result for the driver. A check that fails, or a
     /// device that cannot be made, records full-3d-unusable and steps down to
     /// Legacy 3D at once.

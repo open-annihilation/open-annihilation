@@ -252,6 +252,13 @@ void Runtime::run_full_3d_check_if_due() {
         return;
     if (turned_card_reason() != registry::TurnedCardReason::on_card)
         return;
+    // The game's own window on a graphics card: a headless check, a director
+    // and a video driver that draws no window keep Full 3D unchecked, so
+    // that what their machine lacks records nothing, unless
+    // --fail-full-3d-check asks for the step down.
+    if (!render_run_ || render_run_->host == nullptr ||
+        (render_run_->host->tier_inputs().virtual_video_driver && !options_.fail_full_3d_check))
+        return;
     // Cached for the driver under this adapter and build.
     if (render_run_ && render_run_->host != nullptr &&
         renderer_state::full_3d_checked(
@@ -260,8 +267,11 @@ void Runtime::run_full_3d_check_if_due() {
         turned.check = registry::SelfCheck::passed;
         return;
     }
-    // Only a turned view that is about to draw needs the card's placement.
-    if (!live_renderer_active())
+    // A match that can turn its view: the check runs at its first frame,
+    // before any turn, so that a step down never cuts a turned view short,
+    // and never at the game's first frame.
+    if (screen_ != Screen::match || !match_ ||
+        (engine_settings_ && !engine_settings_->current.allow_full_3d && !director_draws_on_card()))
         return;
     SDL_GPUDevice* const device = open_turned_view_device();
     if (device == nullptr) {
