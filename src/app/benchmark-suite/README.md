@@ -17,10 +17,10 @@ reads `--benchmark-suite`'s value; Quick plays one run, the rest three,
 unless `--benchmark-runs` says otherwise.
 
 `battle_stage(units)` is the battle definition. Core Prime Industrial Area
-is 10,240 map pixels square, and the aligned patrol's 48-pixel grid
-(research/oa-0.9.3/promo/inputs/r1-10000.stage) found every light kbot's
-footprint clear in nine blocks on ARM's side; CORE's mirror them across the
-map. Units stand 40 pixels apart in the blocks, which hold 11,160 a side,
+is 10,240 map pixels square, and the aligned patrol's 48-pixel grid (the
+battle benchmark's footprint-checked placement of 10,000 a side, which
+docs/enhanced-mode.md describes) found every light kbot's footprint clear
+in nine blocks on ARM's side; CORE's mirror them across the map. Units stand 40 pixels apart in the blocks, which hold 11,160 a side,
 the front's centre first, then its ends, the bands nearest the middle, the
 outer bands and the rear, each filled before the next. In each block the
 rocket kbots take one column in five at the back and the light kbots the
