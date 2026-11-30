@@ -556,6 +556,11 @@ if(BUILD_TESTING)
   add_executable(oa-app-stage-view-test src/app/stage_view_test.cpp)
   target_link_libraries(oa-app-stage-view-test PRIVATE oa-test-support oa-options)
   add_test(NAME app-stage-view COMMAND oa-app-stage-view-test)
+  # A formation line's values and refusals, and its units at the map pixels
+  # the place lines a generator writes for them name.
+  add_executable(oa-app-stage-formation-test src/app/stage_formation_test.cpp)
+  target_link_libraries(oa-app-stage-formation-test PRIVATE oa-test-support oa-options)
+  add_test(NAME app-stage-formation COMMAND oa-app-stage-formation-test)
   add_executable(oa-app-showcase-tour-test src/app/showcase_tour_test.cpp)
   target_link_libraries(oa-app-showcase-tour-test PRIVATE oa-test-support oa-options)
   add_test(NAME app-showcase-tour COMMAND oa-app-showcase-tour-test)
@@ -5489,6 +5494,14 @@ endforeach()
           --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
           --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
         set_tests_properties(native-stage PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
+        # A stage's formation lines place 20,000 units of a headless skirmish
+        # where the place lines a generator writes for them place them: the
+        # same digest and the same units at every tick.
+        add_test(NAME native-stage-formation COMMAND ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_stage_formation.py"
+          --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
+          --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
+        set_tests_properties(native-stage-formation PROPERTIES TIMEOUT 1200)
         # --bench plays the frame bench's battle (tools/bench) in the window
         # for a few seconds and prints its lines, each well formed and in
         # order, with every stage timer under its name; with its timers off
