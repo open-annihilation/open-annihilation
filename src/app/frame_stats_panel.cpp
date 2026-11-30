@@ -74,31 +74,28 @@ uint8_t severity_slot(TimeSeverity severity, uint8_t ungraded) noexcept {
 }
 
 PanelLayout lay_out_panel(
-    const frame_pacing::FrameStatsTable& table, const TextWidthHooks& measure, int row_height
+    const frame_pacing::FrameStatsTable& table,
+    const TextWidthHooks& measure,
+    int row_height,
+    bool graph
 ) noexcept {
     PanelLayout layout{};
     layout.row_height = row_height;
+    layout.rule_y.fill(-1);
     const std::size_t rows = std::min(table.row_count, table.rows.size());
     // The columns' widths, then where they end with the labels at 0. The
-    // title, and its note a gap after it, run across the columns and set
-    // none of them; the rows that run on set nothing, as their texts are
-    // fitted where they are drawn.
+    // section headings' names run across the label column and set none of
+    // it; the rows that run on set nothing, as their texts are fitted where
+    // they are drawn.
     int labels = 0;
-    int title = 0;
     std::array<int, kFrameStatsValueColumns> widths{};
     std::array<int, frame_pacing::kFrameStatsRowsMost> notes{};
     for (std::size_t row = 0; row < rows; ++row) {
         const auto& cells = table.rows[row];
-        if (cells.kind == FrameStatsRowKind::title) {
-            const int label = text_width(measure, cells.label);
-            const int note = text_width(measure, cells.note);
-            notes[row] = label + kColumnGap;
-            title = std::max(title, note != 0 ? notes[row] + note : label);
-            continue;
-        }
         if (frame_pacing::runs_on(cells.kind))
             continue;
-        labels = std::max(labels, text_width(measure, cells.label));
+        if (cells.kind != FrameStatsRowKind::heading)
+            labels = std::max(labels, text_width(measure, cells.label));
         for (std::size_t column = 0; column < kFrameStatsValueColumns; ++column)
             widths[column] = std::max(widths[column], text_width(measure, cells.values[column]));
     }
@@ -110,12 +107,13 @@ PanelLayout lay_out_panel(
     }
     // Each row's note follows the last value it shows; the widest row sets
     // the table's width.
-    int table_width = title;
+    int table_width = 0;
     for (std::size_t row = 0; row < rows; ++row) {
         const auto& cells = table.rows[row];
-        if (cells.kind == FrameStatsRowKind::title || frame_pacing::runs_on(cells.kind))
+        if (frame_pacing::runs_on(cells.kind))
             continue;
-        int last = labels;
+        int last =
+            cells.kind == FrameStatsRowKind::heading ? text_width(measure, cells.label) : labels;
         for (std::size_t column = 0; column < kFrameStatsValueColumns; ++column)
             if (!cells.values[column].view().empty())
                 last = ends[column];
@@ -123,6 +121,8 @@ PanelLayout lay_out_panel(
         const int note = text_width(measure, cells.note);
         table_width = std::max(table_width, note != 0 ? notes[row] + note : last);
     }
+    // The graph's width is kept without the graph too, so the panel keeps
+    // its width whatever detail it leaves out.
     const int graph_width = static_cast<int>(frame_pacing::kFrameGraphColumns) * kBarWidth;
     const int framed_graph = graph_width + 2 * kGraphEdge;
     const int content = std::max(table_width, framed_graph);
@@ -134,28 +134,37 @@ PanelLayout lay_out_panel(
     layout.rule_width = content;
     for (std::size_t column = 0; column < kFrameStatsValueColumns; ++column)
         layout.value_right[column] = inner + ends[column] + shift;
-    // The rows, the ones under the column names below the rule and its gap.
-    layout.rule_y = -1;
+    // The rows, each section's under the rule below its heading and the
+    // rule's gap.
     int y = inner;
     for (std::size_t row = 0; row < rows; ++row) {
-        // The title's note stays after the title, at the left with the labels.
         const FrameStatsRowKind kind = table.rows[row].kind;
-        layout.note_x[row] = frame_pacing::runs_on(kind)        ? inner
-                             : kind == FrameStatsRowKind::title ? inner + notes[row]
-                                                                : inner + notes[row] + shift;
+        // A heading's note follows its column names, or its name without them.
+        const auto& values = table.rows[row].values;
+        const bool named_only =
+            kind == FrameStatsRowKind::heading &&
+            std::all_of(values.begin(), values.end(), [](const FrameStatsText& value) {
+                return value.view().empty();
+            });
+        layout.note_x[row] = frame_pacing::runs_on(kind) ? inner
+                             : named_only                ? inner + notes[row]
+                                                         : inner + notes[row] + shift;
         layout.row_y[row] = y;
         y += row_height;
-        if (table.rows[row].kind == FrameStatsRowKind::heading && layout.rule_y < 0) {
-            layout.rule_y = y;
+        if (kind == FrameStatsRowKind::heading) {
+            layout.rule_y[row] = y;
             y += 1 + kRuleGap;
         }
     }
-    layout.graph.x = inner + content - framed_graph + kGraphEdge;
-    layout.graph.y = y + kGraphGap + kGraphEdge;
-    layout.graph.width = graph_width;
-    layout.graph.height = kGraphHeight;
+    if (graph) {
+        layout.graph.x = inner + content - framed_graph + kGraphEdge;
+        layout.graph.y = y + kGraphGap + kGraphEdge;
+        layout.graph.width = graph_width;
+        layout.graph.height = kGraphHeight;
+        y = layout.graph.y + kGraphHeight + kGraphEdge;
+    }
     layout.width = 2 * inner + content;
-    layout.height = layout.graph.y + kGraphHeight + kGraphEdge + inner;
+    layout.height = y + inner;
     return layout;
 }
 
@@ -202,6 +211,39 @@ PanelPlace place_panel(
         match.battlefield_x() + match.battlefield_width() - kInset * scale - place.panel.width;
     place.panel.y = match.bottom_bar_y() - kInset * scale - place.panel.height;
     return place;
+}
+
+bool fits_quarter(
+    const PanelLayout& layout, const oa::ui::display_layout::MatchLayout& match, int scale
+) noexcept {
+    const auto quarter = battlefield_quarter(match);
+    return (layout.width + kInset) * scale <= quarter.width &&
+           (layout.height + kInset) * scale <= quarter.height;
+}
+
+PanelFit fit_panel(
+    const frame_pacing::FrameStatsTable& widest,
+    const TextWidthHooks& measure,
+    int row_height,
+    const oa::ui::display_layout::MatchLayout& match,
+    int text_scale
+) noexcept {
+    PanelFit fit{};
+    for (std::size_t left_out = 0; left_out <= frame_pacing::kFrameStatsDetails; ++left_out) {
+        fit.left_out = left_out;
+        fit.layout = lay_out_panel(
+            frame_pacing::leave_out_detail(widest, left_out),
+            measure,
+            row_height,
+            frame_pacing::detail_shown(frame_pacing::FrameStatsDetail::graph, left_out)
+        );
+        // The whole panel takes the largest scale it fits at; with detail
+        // left out, scale 1.
+        fit.place = place_panel(fit.layout, match, left_out == 0 ? text_scale : 1);
+        if (fits_quarter(fit.layout, match, fit.place.scale))
+            break;
+    }
+    return fit;
 }
 
 int bar_height(uint64_t frame_ns) noexcept {

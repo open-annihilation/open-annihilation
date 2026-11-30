@@ -25,13 +25,17 @@ card's driver decide which one draws each program, and they give a program
 they do not know the processor's graphics unless it asks for the faster
 card. Open Annihilation asks for it.
 
-To see which card the game draws on, type `+stats` in a match. The row
-under "models" names how the game draws and, after it, the graphics card
-that draws the window. Once you have turned the camera in Full 3D Mode, a
-row that starts "3D" names the card that draws the turned view. On a
-laptop with an NVIDIA card both should name it, such as "NVIDIA GeForce RTX
-4070". A name such as "Intel(R) UHD Graphics" or "AMD Radeon(TM) Graphics"
-is the processor's graphics. A long name is cut short to fit the panel.
+To see which card the game draws on, type `+stats` in a match. The first
+row under "Drawing" names how the game draws, such as "Full 3D", and, after
+it, the graphics card that draws the window. Once you have turned the camera
+in Full 3D Mode, a row that starts "3D" names the card that draws the turned
+view. On a laptop with an NVIDIA card both should name it, such as "NVIDIA
+GeForce RTX 4070". A name such as "Intel(R) UHD Graphics" or "AMD Radeon(TM)
+Graphics" is the processor's graphics. A long name is cut short to fit the
+panel. Under a card's row, "VRAM" shows how much of the card's memory the
+game uses, as "65% 2021 MB of 3072", in yellow from 80% and red from 95%;
+on a Mac with Apple silicon the row reads "unified", as the card shares the
+computer's memory.
 
 Your own choice for the game wins over the game's request. To choose the
 card yourself, close the game and use either of these:

@@ -3250,29 +3250,54 @@ prompts, Settings › Updates and the headers name one state with one size.
   shows a panel at the battlefield's bottom right: the battlefield
   darkened under it, a black outline and a raised edge in the GUI
   palette's light and dark edge colours, and on it a table
-  (`frame_stats_table`) titled "Frame stats (ms)" of the frames a second
-  of the last second, with the rate the loop keeps, the frame, work, tick,
-  draw and present times' least, mean and most in columns, the units
-  the last frame drew, the units' picture ("models": the megabytes the
-  model bridge holds, "MB of" its budget, and "dots" when the last frame
-  drew the units as dots), the renderer: the tier frames are drawn in and
-  the render driver, as in "standard: metal", with the adapter's name, or
-  "sprite memory full" while the full tier leaves out of a frame what its
-  pages may not hold, each cut to 23 bytes, never inside a character;
-  while the turned view has a graphics device open
-  (`Runtime::turned_view_device`), that device under it, "3D" and SDL's name
-  for its driver, as in "3D: vulkan", with its adapter's name
+  (`frame_stats_table`) in three sections, each named in the notes' gray
+  over a rule. "Game mode": "Standard 3.1", or "Enhanced R" and Enhanced
+  Mode's revision (`enhanced_mode_choice`), with the loaded mod's name and
+  version, as in "Enhanced R1 TA Zero 5b". "Timings", over the column names
+  "min", "avg" and "max": the frames a second of the last second, with the
+  rate the loop keeps; the frame, work, tick, draw and present times'
+  least, mean and most; the units in the game; and the units whose type
+  runs a script, as the match ticks them, with the script threads they run
+  ("scripts 398 1210 threads"). In a game played with other machines,
+  neither a replay nor in Developer Mode, the units are the player's own
+  and the others' the player is shown (`Match::unit_shown`,
+  `battle_counts::count_known_units`), noted "+ others", so the panel
+  tells no more than the battlefield does; alone, against the computer and
+  in a replay it counts every live unit. "Drawing": the renderer, named as
+  the Graphics page names it ("Software", "Hardware 2D", "Full 3D";
+  `Runtime::frame_stats_renderer_name`) with SDL's render driver, as in
+  "Full 3D: metal", and the adapter's name, or "sprite memory full" while
+  the card leaves out of a frame what its pages may not hold; the
+  adapter's memory, when the card draws ("VRAM", or "unified" for memory
+  shared with the computer as on Apple silicon: the share the game uses of
+  what the system lets it use, graded green under 80%, yellow under 95%
+  and red from there, and "2021 MB of 3072", or gigabytes past 99999
+  megabytes; `set_memory_row`, read by `render_probe::renderer_video_memory`
+  through Metal, Vulkan's memory budget or DXGI, and left out where none
+  answers, as for OpenGL); while the turned view has a graphics device open
+  (`Runtime::turned_view_device`), that device, "3D" and SDL's name for its
+  driver, as in "3D: vulkan", with its adapter's name
   (`render_probe::gpu_device_adapter`, or "unknown adapter" where SDL gives
-  none), named once for each device and cut in the same way, so that a
-  laptop's report reads, for instance, "full 4x4: direct3d11 Intel(R) UHD
-  Graphic" over "3D: vulkan NVIDIA GeForce RTX 4070"; and the display
+  none), named once for each device, and its adapter's memory where that is
+  another adapter (`render_probe::gpu_device_video_memory`), so that a
+  laptop's report reads, for instance, "Full 3D: direct3d11 Intel(R) UHD
+  Graphics" over "3D: vulkan NVIDIA GeForce RTX 4070"; the display
   (`set_display_row`, `Runtime::frame_stats_display`): "window", "full
   screen" (on the desktop's mode) or "exclusive" (at a mode of the game's
   own) with the size the match is laid out and drawn at, as in "full screen
   1280x720", then the display's mode, its refresh rate and its scale
-  (`SDL_GetWindowDisplayScale`), as in "1728x1117@120 2x". The panel keeps
-  its width whatever the names: it cuts the renderer, 3D device and display
-  rows, in its font's own widths, where they would pass the panel's padding
+  (`SDL_GetWindowDisplayScale`), as in "1728x1117@120 2x"; the draw target,
+  the card's world target where Full 3D draws through one, else the scene
+  the frame draws the battlefield at (`world_scaling`), as in "target
+  2560x1440", with the anti-aliasing, "2x2 AA"; the units the last frame
+  drew ("drawn", with those drawn between two ticks); and the units'
+  picture ("models": the megabytes the model bridge holds, "MB of" its
+  budget, and "dots" when the last frame drew the units as dots). Every
+  text is cut to 23 bytes, never inside a character. The units, scripts
+  and memory are counted once a second (`take_frame_stats_census`). The
+  panel keeps its width whatever the names: it cuts the rows that run on
+  (the mode, renderer, 3D device, display and draw target), in its font's
+  own widths, where they would pass the panel's padding
   (`fit_run_on_row`). Each
   time is graded as it is taken, against the
   allowance of the frame it belongs to (`frame_allowance_ns`: 1 / the rate
@@ -3291,27 +3316,37 @@ prompts, Settings › Updates and the headers name one state with one size.
   10 or 30 seconds in place of the two: the graph keeps its 240 columns,
   each a slice of 1/240 of the span holding the longest frame that covers
   it, so a slow frame stays on the graph that much longer and is never
-  lost among the frames that share its column; the title names the span,
-  as "graph 10 s", after it in the notes' gray, and the panel keeps its
-  size and place. A change applies at once and starts the graph afresh
-  (`set_frame_history_seconds`).
+  lost among the frames that share its column; the timings' heading names
+  the span after its column names, as "graph 10 s", in the notes' gray,
+  and the panel keeps its size and place. A change applies at once and
+  starts the graph afresh (`set_frame_history_seconds`).
   `frame_stats_panel` lays the panel out in the match label font for the
   widest texts the table shows (`frame_stats_widest_table`, which keeps no
   room for the rows that run on), so nothing in it moves from frame to
-  frame; the 3D device's row makes it a row taller while that device is
-  open, when it reaches a row above the battlefield's bottom right quarter
-  at 640x480 and draws at scale 1 at 1280x960,
-  and places it at the HUD's text scale, or
-  at the largest whole scale below it at which it fits the battlefield's
-  bottom right quarter; it reads the statistics and writes nothing of the
-  match. The console check types "+stats" and checks the panel's outline,
-  edge, fill and graph, that it fits the quarter at window sizes from
-  640x480 to 3840x2160, that every column of the graph has its frame's
-  height and colour over two seconds of late and slow frames, the lines,
-  the colours, alignment and red cells of the table, that the last row
-  names the window and the frame drawn, that nothing moves, also over the
-  graph's longest span, which the title names,
-  and that nothing outside the battlefield's bottom right quarter changes. 3.1c
+  frame; the 3D device's row and each memory row make it a row taller
+  while they show. `fit_panel` places the whole panel at the HUD's text
+  scale, or at the largest whole scale below it at which it fits the
+  battlefield's bottom right quarter: at scale 1 from 960x720 up to
+  1920x1080 with one adapter's memory, and at scale 2 from 2560x1440.
+  Where it fits at no scale, as at 640x480 and 800x600, it draws at scale
+  1 and leaves detail out until it fits (`FrameStatsDetail`,
+  `leave_out_detail`): the graph first, then the units' picture, the draw
+  target, the display, the memory, the 3D device, the units drawn and the
+  work time, so that 640x480 keeps the game mode, the frames a second, the
+  frame, tick, draw and present times, the units, the scripts and the
+  renderer. It reads the statistics and writes nothing of the match. The
+  console check types "+stats" and checks, at 1280x720, the panel's
+  outline, edge, fill and graph, that every column of the graph has its
+  frame's height and colour over two seconds of late and slow frames, the
+  lines, the colours, alignment and red cells of the table, that it names
+  the game mode, the renderer, the units and the window and the frame
+  drawn, that nothing moves, also over the graph's longest span, which the
+  timings' heading names, and that nothing outside the battlefield's
+  bottom right quarter changes; then at 640x480 that the panel left its
+  graph out and fits the quarter at scale 1, writing both pictures to
+  `local/reports/native-console-stats-*.png`; and that the fit holds the
+  quarter at window sizes from 640x480 to 3840x2160 for every shape of the
+  table. 3.1c
   has no command that shows these times; its frame rate shows as "FRATE:"
   on the debug keys' line (F11 after the developer passphrase), with
   "[Release]" and "MODE DEBUG INFO ON" or "OFF", which
@@ -3320,9 +3355,12 @@ prompts, Settings › Updates and the headers name one state with one size.
   the history over each span, a slow frame kept in its columns until the
   span has passed it, and the grades over a fake clock, among them a frame for each
   tick at 30 a second from any start, each shown whole, and how faster and
-  slower game speeds show at that rate, and
-  `app-frame-stats-panel` the panel's rows, columns, notes and graph, the
-  span after the title leaving the panel as it was, its
+  slower game speeds show at that rate, the game mode, units, scripts,
+  memory and draw target rows and the detail left out;
+  `app-battle-counts` the units counted with what the player sees; and
+  `app-frame-stats-panel` the panel's sections, rows, columns, notes and
+  graph, the span after the timings' column names leaving the panel as it
+  was, its fit with detail left out at each window size, its
   place and scale, the bars and lines and each grade's colour. `--frame-rate FPS` with `--match-ticks` plays
   the headless skirmish frame by frame on a clock of its own, moving the
   camera and stepping the clock as the loop does and drawing each frame as
