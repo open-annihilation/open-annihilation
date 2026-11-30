@@ -8293,38 +8293,24 @@ void particles(const Inputs& in, Pass& pass, std::size_t first, std::size_t last
     }
 }
 
-/// The ground indices of a sprite pass, listed together when first needed.
+/// The ground index of a sprite pass, listed when first needed.
 struct GroundIndices {
     uint64_t revision{}; ///< a known retained geometry, zero for an uncached ground
     bool listed{};       ///< list_ground has run for the pass
-    /// The axes card lists along: the camera-facing cards' across and above.
-    GroundIndex::Axes card_axes{};
-    /// The triangles along world x and z; none when a ground vertex lies
-    /// nowhere finite, and a query then tests every triangle itself.
+    /// The triangles along world x and z, which both the ground's height
+    /// below a point and the ground a standing card covers are found from;
+    /// none when a ground vertex lies nowhere finite, and a query then tests
+    /// every triangle itself.
     std::optional<GroundIndex> world{};
-    /// The triangles along the cards' axes; none as for world, or when the
-    /// cards have no axes.
-    std::optional<GroundIndex> card{};
     /// A caller-prepared list awaits its first real query. A different
-    /// query thread's controls or axes retain the original lazy build.
+    /// query thread's controls retain the original lazy build.
     std::optional<GroundIndexKey> prepared{};
 };
 
 /// Names exactly the geometry and arithmetic a ground list is built with.
-GroundIndexKey
-ground_index_key(uint64_t revision, std::size_t vertices, const GroundIndex::Axes* card_axes) {
+GroundIndexKey ground_index_key(uint64_t revision, std::size_t vertices) {
     const auto control = base::float_precision::save_float_control();
-    GroundIndexKey key{
-        revision,
-        vertices,
-        {},
-        {control.older_unit, control.vector_unit, control.arm_unit},
-        card_axes != nullptr
-    };
-    if (card_axes)
-        for (std::size_t axis = 0; axis < key.card_axes.size(); ++axis)
-            key.card_axes[axis] = std::bit_cast<uint64_t>((*card_axes)[axis]);
-    return key;
+    return {revision, vertices, {control.older_unit, control.vector_unit, control.arm_unit}};
 }
 
 /// A query reads compact coordinates only for the exact retained generation.
@@ -8353,49 +8339,40 @@ ground_coordinates(const Scene& scene, std::span<const Vertex> ground, uint64_t 
     };
 }
 
-/// Lists the frame's ground triangles along world x and z and along the
-/// cards' axes, reading each ground vertex once.
+/// Lists the frame's ground triangles along world x and z, reading each
+/// ground vertex once.
 ///
-/// @param[in,out] scene the frame; the lists are kept in its
+/// @param[in,out] scene the frame; the list is kept in its
 ///        ground_index_memory
 /// @param ground the frame's ground triangles, cut by foundations
-/// @param card_axes the cards' across and above, or none when they have none
-/// @param[out] indices the pass's ground indices, listed afresh
+/// @param[out] indices the pass's ground index, listed afresh
 /// @param pool the free pool for independent bounds, or none for the lazy path
 void list_ground(
     Scene& scene,
     std::span<const Vertex> ground,
-    const GroundIndex::Axes* card_axes,
     GroundIndices& indices,
     platform::job_pool::Pool* pool = nullptr
 ) {
     indices.listed = true;
     indices.world.reset();
-    indices.card.reset();
-    if (card_axes != nullptr)
-        indices.card_axes = *card_axes;
     const std::size_t triangles = ground.size() / 3;
     const auto coordinates = ground_coordinates(scene, ground, indices.revision);
     const auto control = base::float_precision::save_float_control();
-    const auto key = ground_index_key(indices.revision, ground.size(), card_axes);
+    const auto key = ground_index_key(indices.revision, ground.size());
     auto& cache = scene.ground_index_cache;
     auto& work = scene.passes.ground_indices;
+    auto& memory = scene.ground_index_memory;
     constexpr GroundIndex::Axes world_axes{1, 0, 0, 1};
     if (key.revision != 0 && cache.valid && cache.key == key) {
-        indices.world.emplace(world_axes, scene.ground_index_memory[0], cache.layouts[0]);
-        if (card_axes)
-            indices.card.emplace(*card_axes, scene.ground_index_memory[1], cache.layouts[1]);
+        indices.world.emplace(world_axes, memory, cache.layout);
         ++work.hits;
         return;
     }
     const auto old_cache = cache;
-    const bool compare_bounds =
-        old_cache.valid && old_cache.key.revision != 0 && key.revision != 0 &&
-        old_cache.key.vertices == key.vertices && old_cache.key.card == key.card &&
-        old_cache.key.card_axes == key.card_axes &&
-        old_cache.key.float_control == key.float_control &&
-        scene.ground_index_memory[0].bounds.size() == triangles &&
-        scene.ground_index_memory[1].bounds.size() == (card_axes != nullptr ? triangles : 0);
+    const bool compare_bounds = old_cache.valid && old_cache.key.revision != 0 &&
+                                key.revision != 0 && old_cache.key.vertices == key.vertices &&
+                                old_cache.key.float_control == key.float_control &&
+                                memory.bounds.size() == triangles;
     GroundIndexBuild* diagnostic = nullptr;
     if (bench_timers::timers.on) {
         auto& records = work.diagnostics;
@@ -8414,11 +8391,6 @@ void list_ground(
                      : 0U) |
                 (cache.key.vertices != key.vertices
                      ? static_cast<uint32_t>(GroundIndexMiss::index_vertices)
-                     : 0U) |
-                (cache.key.card != key.card ? static_cast<uint32_t>(GroundIndexMiss::index_card)
-                                            : 0U) |
-                (cache.key.card_axes != key.card_axes
-                     ? static_cast<uint32_t>(GroundIndexMiss::index_axes)
                      : 0U) |
                 (cache.key.float_control != key.float_control
                      ? static_cast<uint32_t>(GroundIndexMiss::index_float_control)
@@ -8464,10 +8436,8 @@ void list_ground(
         work, began, diagnostic, began, diagnostic ? &diagnostic->bounds_nanoseconds : nullptr
     };
 
-    auto& world_bounds = scene.ground_index_memory[0].bounds;
-    auto& card_bounds = scene.ground_index_memory[1].bounds;
+    auto& world_bounds = memory.bounds;
     world_bounds.resize(triangles);
-    card_bounds.resize(card_axes != nullptr ? triangles : 0);
     constexpr float none = std::numeric_limits<float>::infinity();
 
     struct BoundSummary {
@@ -8488,7 +8458,6 @@ void list_ground(
         result.same = compare_bounds;
         for (std::size_t triangle = first; triangle < last; ++triangle) {
             std::array<float, 4> world{none, -none, none, -none};
-            std::array<double, 4> card{none, -none, none, -none};
             for (std::size_t corner = 0; corner < 3; ++corner) {
                 const auto vertex = coordinates[triangle * 3 + corner];
                 if (!std::isfinite(vertex.x) || !std::isfinite(vertex.z) ||
@@ -8500,17 +8469,6 @@ void list_ground(
                     std::min(world[2], vertex.z),
                     std::max(world[3], vertex.z)
                 };
-                if (card_axes != nullptr) {
-                    const auto& axes = *card_axes;
-                    const double across = axes[0] * vertex.x + axes[1] * vertex.z;
-                    const double above = axes[2] * vertex.x + axes[3] * vertex.z;
-                    card = {
-                        std::min(card[0], across),
-                        std::max(card[1], across),
-                        std::min(card[2], above),
-                        std::max(card[3], above)
-                    };
-                }
             }
             result.reach = std::max(
                 {result.reach,
@@ -8522,19 +8480,6 @@ void list_ground(
             if (result.same && !same_bound(world_bounds[triangle], world))
                 result.same = false;
             world_bounds[triangle] = world;
-            if (card_axes != nullptr) {
-                const std::array<float, 4> bound{
-                    static_cast<float>(card[0]),
-                    static_cast<float>(card[1]),
-                    static_cast<float>(card[2]),
-                    static_cast<float>(card[3])
-                };
-                if (result.same && (!std::isfinite(bound[0]) || !std::isfinite(bound[1]) ||
-                                    !std::isfinite(bound[2]) || !std::isfinite(bound[3]) ||
-                                    !same_bound(card_bounds[triangle], bound)))
-                    result.same = false;
-                card_bounds[triangle] = bound;
-            }
         }
         return result;
     };
@@ -8565,70 +8510,19 @@ void list_ground(
     }
     // Revision labels may change without changing any triangle's index
     // bounds. Restore only an exactly identical ordered list and reach.
-    if (same &&
-        std::bit_cast<uint64_t>(reach) == std::bit_cast<uint64_t>(old_cache.layouts[0].reach) &&
-        (card_axes == nullptr ||
-         std::bit_cast<uint64_t>(reach) == std::bit_cast<uint64_t>(old_cache.layouts[1].reach))) {
-        indices.world.emplace(world_axes, scene.ground_index_memory[0], old_cache.layouts[0]);
-        if (card_axes)
-            indices.card.emplace(*card_axes, scene.ground_index_memory[1], old_cache.layouts[1]);
+    if (same && std::bit_cast<uint64_t>(reach) == std::bit_cast<uint64_t>(old_cache.layout.reach)) {
+        indices.world.emplace(world_axes, memory, old_cache.layout);
         cache.key = key;
-        cache.layouts = old_cache.layouts;
+        cache.layout = old_cache.layout;
         cache.valid = true;
         if (diagnostic)
             diagnostic->completed = true;
         return;
     }
-    if (pool != nullptr && pool->threads() > 1 && card_axes != nullptr) {
-        // Each constructor reads its completed bounds and writes only its
-        // own retained buffers. Keep each index's triangle order unchanged.
-        // Their diagnostic walls overlap; the inclusive total includes the
-        // dispatch and join and must not sum those two durations.
-        build_time.next(nullptr);
-        if (diagnostic)
-            diagnostic->constructors_parallel = true;
-        std::array<std::exception_ptr, 2> failures{};
-        std::array<uint64_t, 2> elapsed{};
-        const auto constructor_control = base::float_precision::save_float_control();
-        platform::job_pool::run_bands(pool, 2, [&](uint32_t index) noexcept {
-            struct RestoreControl {
-                base::float_precision::FloatControl previous;
-
-                ~RestoreControl() { base::float_precision::restore_float_control(previous); }
-            } restore{base::float_precision::save_float_control()};
-            base::float_precision::restore_float_control(constructor_control);
-            const uint64_t started = diagnostic ? bench_timers::now_ns() : 0;
-            try {
-                if (index == 0)
-                    indices.world.emplace(world_axes, scene.ground_index_memory[0], reach);
-                else
-                    indices.card.emplace(*card_axes, scene.ground_index_memory[1], reach);
-            } catch (...) {
-                failures[index] = std::current_exception();
-            }
-            if (diagnostic)
-                elapsed[index] = bench_timers::now_ns() - started;
-        });
-        if (diagnostic) {
-            diagnostic->world_nanoseconds += elapsed[0];
-            diagnostic->card_nanoseconds += elapsed[1];
-        }
-        // Neither index is published while a job can still write it. A
-        // failed world constructor keeps precedence over a failed card's.
-        for (const auto& failure : failures)
-            if (failure)
-                std::rethrow_exception(failure);
-    } else {
-        build_time.next(diagnostic ? &diagnostic->world_nanoseconds : nullptr);
-        indices.world.emplace(world_axes, scene.ground_index_memory[0], reach);
-        build_time.next(diagnostic ? &diagnostic->card_nanoseconds : nullptr);
-        if (card_axes != nullptr)
-            indices.card.emplace(*card_axes, scene.ground_index_memory[1], reach);
-    }
+    build_time.next(diagnostic ? &diagnostic->world_nanoseconds : nullptr);
+    indices.world.emplace(world_axes, memory, reach);
     cache.key = key;
-    cache.layouts[0] = indices.world->layout();
-    if (indices.card)
-        cache.layouts[1] = indices.card->layout();
+    cache.layout = indices.world->layout();
     cache.valid = key.revision != 0;
     if (diagnostic)
         diagnostic->completed = true;
@@ -8671,7 +8565,7 @@ ground_on_triangle(GroundCoordinates ground, std::size_t first, float x, float z
 /// @param z its world z, in map pixels
 /// @return the ground's height there, or nothing off the ground
 std::optional<float>
-rendered_ground(GroundCoordinates ground, GroundIndices& indices, float x, float z) {
+rendered_ground(GroundCoordinates ground, const GroundIndices& indices, float x, float z) {
     std::optional<float> result;
     const auto test = [&](std::size_t first) {
         const auto height = ground_on_triangle(ground, first, x, z);
@@ -8690,12 +8584,12 @@ rendered_ground(GroundCoordinates ground, GroundIndices& indices, float x, float
     return result;
 }
 
-/// The camera-facing card's original float basis, shared with demand preparation.
+/// The camera-facing card's float basis.
 struct StandingAxes {
     std::array<float, 3> right{}, up{};
 };
 
-/// Computes the same basis for preparation and each standing-effect query.
+/// Computes the basis of every standing effect card.
 /// @param view_direction direction toward the camera, in x,height,z order
 /// @return the exact across and above vectors used by standing effects
 StandingAxes standing_axes(const std::array<float, 3>& view_direction) {
@@ -8716,7 +8610,8 @@ StandingAxes standing_axes(const std::array<float, 3>& view_direction) {
     return {right, up};
 }
 
-/// The original inverse used both to list and to query a standing card.
+/// The inverse of a standing card's basis on the ground plane, which its
+/// ground query works along.
 struct SurfaceAxes {
     float determinant{};
     bool facing{};
@@ -8731,6 +8626,37 @@ SurfaceAxes surface_axes(const std::array<float, 3>& right, const std::array<flo
         determinant,
         facing,
         {up[2] * inverse, -up[0] * inverse, -right[2] * inverse, right[0] * inverse}
+    };
+}
+
+/// Finds a ground triangle's least and greatest places along two axes of
+/// the ground plane, each worked out in doubles from its corners in order
+/// and rounded to a float.
+///
+/// @param ground the frame's ground triangles
+/// @param first the index of the triangle's first vertex
+/// @param axes the axes, as GroundIndex::Axes holds them
+/// @return its least and greatest place along the first axis, then along the second
+std::array<float, 4>
+ground_bounds_along(GroundCoordinates ground, std::size_t first, const GroundIndex::Axes& axes) {
+    constexpr double none = std::numeric_limits<double>::infinity();
+    std::array<double, 4> bound{none, -none, none, -none};
+    for (std::size_t corner = 0; corner < 3; ++corner) {
+        const auto vertex = ground[first + corner];
+        const double across = axes[0] * vertex.x + axes[1] * vertex.z;
+        const double above = axes[2] * vertex.x + axes[3] * vertex.z;
+        bound = {
+            std::min(bound[0], across),
+            std::max(bound[1], across),
+            std::min(bound[2], above),
+            std::max(bound[3], above)
+        };
+    }
+    return {
+        static_cast<float>(bound[0]),
+        static_cast<float>(bound[1]),
+        static_cast<float>(bound[2]),
+        static_cast<float>(bound[3])
     };
 }
 
@@ -8756,38 +8682,25 @@ float surface_effect_lift(
     // The card's own axes: a ground vertex lies at its place along them less
     // the card origin's, as the test below works it out.
     const auto& axes = projected.card;
-    // Indices shared by a pass's bands are listed once, by the first band
-    // that needs them, and only read after; a card whose axes they were not
-    // listed along tests every triangle instead, which finds the same.
-    GroundIndices* used = &listed;
-    std::optional<GroundIndices> unlisted_axes;
+    // The index shared by a pass's bands is listed once, by the first band
+    // that needs it, and only read after.
     if (lock != nullptr) {
-        {
-            const std::lock_guard guard(*lock);
-            if (listed.prepared) {
-                const auto requested = ground_index_key(
-                    listed.revision, ground_triangles.size(), facing ? &axes : nullptr
-                );
-                const bool matches = requested == *listed.prepared;
-                listed.prepared.reset();
-                if (!matches) {
-                    listed.listed = false;
-                    listed.world.reset();
-                    listed.card.reset();
-                }
+        const std::lock_guard guard(*lock);
+        if (listed.prepared) {
+            const auto requested = ground_index_key(listed.revision, ground_triangles.size());
+            const bool matches = requested == *listed.prepared;
+            listed.prepared.reset();
+            if (!matches) {
+                listed.listed = false;
+                listed.world.reset();
             }
-            if (!listed.listed)
-                list_ground(scene, ground_triangles, facing ? &axes : nullptr, listed);
         }
-        if (facing && listed.card_axes != axes) {
-            unlisted_axes = listed;
-            unlisted_axes->card.reset();
-            used = &*unlisted_axes;
-        }
-    } else if (!listed.listed || (facing && listed.card_axes != axes)) {
-        list_ground(scene, ground_triangles, facing ? &axes : nullptr, listed);
+        if (!listed.listed)
+            list_ground(scene, ground_triangles, listed);
+    } else if (!listed.listed) {
+        list_ground(scene, ground_triangles, listed);
     }
-    auto& indices = *used;
+    const auto& indices = listed;
     const auto coordinates = ground_coordinates(scene, ground_triangles, indices.revision);
     const auto ground = rendered_ground(coordinates, indices, x, z);
     if (!ground || height > *ground + ground_near_distance)
@@ -8846,30 +8759,40 @@ float surface_effect_lift(
             lift = std::max(lift, point.height + clearance - (height + up[1] * point.y));
         }
     };
-    if (!indices.card) {
+    if (!indices.world) {
         for (std::size_t first = 0; first + 2 < ground_triangles.size(); first += 3)
             test(first);
         return lift;
     }
     // The test above rounds each place by less than a 2^-21 part of the
-    // reach times the axis's scale, and the index's bounds by less than a
-    // 2^-23 part; the area is widened by a 2^-16 part, so that every
-    // triangle the test would keep is visited.
+    // reach times the axis's scale, and a triangle's bounds along the axes
+    // by less than a 2^-23 part; the area is widened by a 2^-16 part, so
+    // that every triangle the test would keep is tested.
     const double reach =
-        std::max({indices.card->reach(), std::abs(double{x}), std::abs(double{z})});
+        std::max({indices.world->reach(), std::abs(double{x}), std::abs(double{z})});
     constexpr double rounding_share = 0x1p-16;
     constexpr double least_margin = 0x1p-8;
     const double across_margin =
         (std::abs(axes[0]) + std::abs(axes[1])) * reach * rounding_share + least_margin;
     const double above_margin =
         (std::abs(axes[2]) + std::abs(axes[3])) * reach * rounding_share + least_margin;
-    const auto origin = indices.card->along(x, z);
-    indices.card->visit(
-        origin[0] + min_across - across_margin,
-        origin[0] + max_across + across_margin,
-        origin[1] + min_above - above_margin,
-        origin[1] + max_above + above_margin,
-        test
+    const double origin_across = axes[0] * double{x} + axes[1] * double{z};
+    const double origin_above = axes[2] * double{x} + axes[3] * double{z};
+    const double first_low = origin_across + min_across - across_margin;
+    const double first_high = origin_across + max_across + across_margin;
+    const double second_low = origin_above + min_above - above_margin;
+    const double second_high = origin_above + max_above + above_margin;
+    // The world index offers the triangles that may lie in the area along
+    // the card's axes; each is tested whose bounds along them, worked out
+    // from its corners as an index along them would list it, overlap the
+    // area. The greatest lift is the same whatever order they come in.
+    indices.world->visit_along(
+        axes, first_low, first_high, second_low, second_high, [&](std::size_t first) {
+            const auto bound = ground_bounds_along(coordinates, first, axes);
+            if (bound[1] >= first_low && bound[0] <= first_high && bound[3] >= second_low &&
+                bound[2] <= second_high)
+                test(first);
+        }
     );
     return lift;
 }
@@ -10575,14 +10498,11 @@ void run_passes(const Inputs& in, Scene& scene, bool ground_kept, std::size_t ah
                                cut_ground.size() >= parallel_index_vertices;
     const bool surface_query = prepare_frame_effects(in, scene, prepare_index);
     if (surface_query) {
-        const auto basis = standing_axes(in.view_direction);
-        const auto projected = surface_axes(basis.right, basis.up);
-        const auto* axes = projected.facing ? &projected.card : nullptr;
-        const auto key = ground_index_key(standing_ground.revision, cut_ground.size(), axes);
+        const auto key = ground_index_key(standing_ground.revision, cut_ground.size());
         if (key.revision == 0 || !scene.ground_index_cache.valid ||
             scene.ground_index_cache.key != key) {
             try {
-                list_ground(scene, cut_ground, axes, standing_ground, in.pool);
+                list_ground(scene, cut_ground, standing_ground, in.pool);
                 standing_ground.prepared = key;
             } catch (...) {
                 // Preparation cannot move a failure before the original material
@@ -11591,9 +11511,7 @@ bool build(const Inputs& supplied, Scene& scene, std::string& error) {
     }
 }
 
-bool prepare_ground_queries(
-    Scene& scene, const std::array<float, 3>& view_direction, platform::job_pool::Pool* pool
-) noexcept {
+bool prepare_ground_queries(Scene& scene, platform::job_pool::Pool* pool) noexcept {
     const auto count = scene.terrain_vertex_count;
     const auto revision = scene.ground_revision;
     const bool retained_base =
@@ -11603,33 +11521,18 @@ bool prepare_ground_queries(
     if (scene.frame_palette != nullptr || !scene.ground_kept || scene.kept_ground_revision == 0 ||
         revision == 0 || (!retained_base && !retained_cut) || count == 0 || count % 3 != 0 ||
         count > maximum_vertices || count > scene.vertices.size() ||
-        scene.card_ground.revision != revision || scene.card_ground.vertex_count != count ||
-        !std::all_of(view_direction.begin(), view_direction.end(), [](float value) {
-            return std::isfinite(value);
-        }))
+        scene.card_ground.revision != revision || scene.card_ground.vertex_count != count)
         return false;
     try {
-        const auto basis = standing_axes(view_direction);
-        const auto finite = [](const auto& axis) {
-            return std::all_of(axis.begin(), axis.end(), [](float value) {
-                return std::isfinite(value);
-            });
-        };
-        if (!finite(basis.right) || !finite(basis.up))
-            return false;
-        const auto projected = surface_axes(basis.right, basis.up);
-        const auto* axes = projected.facing ? &projected.card : nullptr;
         GroundIndices indices;
         indices.revision = revision;
-        list_ground(
-            scene, std::span<const Vertex>(scene.vertices).first(count), axes, indices, pool
-        );
-        const auto key = ground_index_key(revision, count, axes);
-        return indices.world.has_value() && (!axes || indices.card.has_value()) &&
-               scene.ground_index_cache.valid && scene.ground_index_cache.key == key;
+        list_ground(scene, std::span<const Vertex>(scene.vertices).first(count), indices, pool);
+        const auto key = ground_index_key(revision, count);
+        return indices.world.has_value() && scene.ground_index_cache.valid &&
+               scene.ground_index_cache.key == key;
     } catch (...) {
-        // No query can observe a partially prepared index bundle. The first
-        // actual effect retains its ordinary build and failure order.
+        // No query can observe a partially prepared index. The first actual
+        // effect retains its ordinary build and failure order.
         scene.ground_index_cache.valid = false;
         return false;
     }

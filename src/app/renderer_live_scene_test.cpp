@@ -3757,11 +3757,13 @@ void ground_index_reuse() {
         OA_CHECK(fixture.scene.ground_index_cache.valid);
     };
     warmed();
-    const auto retained = fixture.scene.ground_index_cache.key.revision;
+    // The index lies along world x and z: turning the camera keeps it.
+    const auto retained = fixture.scene.ground_index_cache.key;
     fixture.inputs.view_direction = {0.5F, 1, 0.5F};
     compare();
-    OA_CHECK(fixture.scene.passes.ground_indices.builds == 1);
-    OA_CHECK(fixture.scene.ground_index_cache.key.revision == retained);
+    OA_CHECK(fixture.scene.passes.ground_indices.builds == 0);
+    OA_CHECK(fixture.scene.passes.ground_indices.hits == 1);
+    OA_CHECK(fixture.scene.ground_index_cache.key == retained);
     warmed();
     const auto before_height = fixture.scene.ground_index_cache.key.revision;
     fixture.map.attributes[3 * 8 + 3].height = 12;
@@ -3830,12 +3832,12 @@ void ground_index_reuse() {
     OA_CHECK(summed.ground_index_hits == totals.ground_index_hits);
     OA_CHECK(summed.ground_index_triangles == totals.ground_index_triangles);
     OA_CHECK(summed.ground_index_wall_ms == totals.ground_index_wall_ms);
-    // A failed nonfinite rebuild cannot expose a previously valid bundle.
+    // A failed nonfinite rebuild cannot expose a previously valid index.
     auto clean = fixture.scene;
     fixture.inputs.pool = nullptr;
-    fixture.inputs.view_direction = {-0.5F, 1, 0.5F};
     OA_CHECK(!fixture.scene.cut_ground.empty());
     if (!fixture.scene.cut_ground.empty()) {
+        ++fixture.scene.ground_index_cache.key.revision;
         const auto before = fixture.scene.ground_index_cache;
         discard_ground_points(fixture.scene);
         fixture.scene.cut_ground[0].x = std::numeric_limits<float>::quiet_NaN();
@@ -3849,10 +3851,12 @@ void ground_index_reuse() {
             const auto& record = records.records[0];
             OA_CHECK(record.was_valid && !record.completed);
             OA_CHECK(record.before == before.key && record.previous_attempts == before.attempts);
-            OA_CHECK(record.requested.revision == before.key.revision);
+            OA_CHECK(record.requested.revision + 1 == before.key.revision);
             OA_CHECK(record.requested.vertices == fixture.scene.cut_ground.size());
-            OA_CHECK(record.reasons == static_cast<uint32_t>(live::GroundIndexMiss::index_axes));
-            OA_CHECK(record.world_nanoseconds == 0 && record.card_nanoseconds == 0);
+            OA_CHECK(
+                record.reasons == static_cast<uint32_t>(live::GroundIndexMiss::index_revision)
+            );
+            OA_CHECK(record.world_nanoseconds == 0);
             OA_CHECK(record.total_nanoseconds == record.bounds_nanoseconds);
         }
     }
@@ -3889,8 +3893,8 @@ void ground_index_reuse() {
     }
     OA_CHECK(empty.scene.terrain_vertex_count == 0);
     OA_CHECK(empty.scene.passes.ground_indices.hits == 1);
-    OA_CHECK(empty.scene.ground_index_cache.layouts[0].columns == 0);
-    OA_CHECK(empty.scene.ground_index_cache.layouts[0].rows == 0);
+    OA_CHECK(empty.scene.ground_index_cache.layout.columns == 0);
+    OA_CHECK(empty.scene.ground_index_cache.layout.rows == 0);
     OA_CHECK(empty.scene.ground_index_cache.attempts == 2);
     timers::reset(false);
 }
@@ -3990,17 +3994,13 @@ void ground_index_build_diagnostics() {
     if (first_work.diagnostics.size == 1) {
         const auto& record = first_work.diagnostics.records[0];
         OA_CHECK(!record.was_valid && record.completed && record.previous_attempts == 0);
-        OA_CHECK(!record.constructors_parallel);
         OA_CHECK(record.before == live::GroundIndexKey{});
         OA_CHECK(record.requested == fixture.scene.ground_index_cache.key);
         OA_CHECK(record.requested.revision != 0 && record.requested.vertices != 0);
         constexpr auto invalid = static_cast<uint32_t>(live::GroundIndexMiss::index_invalid);
         constexpr auto uncached = static_cast<uint32_t>(live::GroundIndexMiss::index_uncached);
         OA_CHECK((record.reasons & invalid) != 0 && (record.reasons & uncached) == 0);
-        OA_CHECK(
-            record.total_nanoseconds ==
-            record.bounds_nanoseconds + record.world_nanoseconds + record.card_nanoseconds
-        );
+        OA_CHECK(record.total_nanoseconds == record.bounds_nanoseconds + record.world_nanoseconds);
         OA_CHECK(record.total_nanoseconds == first_work.build_nanoseconds);
         const auto& global = timers::timers.ground_index_builds;
         OA_CHECK(global.size == 1 && global.dropped == 0);
@@ -4008,7 +4008,6 @@ void ground_index_build_diagnostics() {
             OA_CHECK(global.records[0].before == record.before);
             OA_CHECK(global.records[0].requested == record.requested);
             OA_CHECK(global.records[0].total_nanoseconds == record.total_nanoseconds);
-            OA_CHECK(global.records[0].constructors_parallel == record.constructors_parallel);
         }
     }
     const auto first_key = fixture.scene.ground_index_cache.key;
@@ -4018,28 +4017,30 @@ void ground_index_build_diagnostics() {
     OA_CHECK(fixture.scene.passes.ground_indices.diagnostics.size == 0);
     OA_CHECK(timers::timers.ground_index_builds.size == 0);
     OA_CHECK(fixture.scene.ground_index_cache.attempts == 1);
+    // Turning the camera keeps the index along world x and z.
     in.view_direction = {0.5F, 1, 0.5F};
     compare();
-    const auto& changed = fixture.scene.passes.ground_indices.diagnostics;
-    OA_CHECK(changed.size == 1 && changed.dropped == 0);
-    if (changed.size == 1) {
-        const auto& record = changed.records[0];
-        OA_CHECK(record.was_valid && record.completed && record.previous_attempts == 1);
-        OA_CHECK(record.before == first_key);
-        OA_CHECK(record.requested.revision == first_key.revision);
-        OA_CHECK(record.requested.vertices == first_key.vertices);
-        OA_CHECK(record.requested.card_axes != first_key.card_axes);
-        OA_CHECK(record.reasons == static_cast<uint32_t>(live::GroundIndexMiss::index_axes));
-    }
+    OA_CHECK(fixture.scene.passes.ground_indices.builds == 0);
+    OA_CHECK(fixture.scene.passes.ground_indices.hits == 1);
+    OA_CHECK(fixture.scene.passes.ground_indices.diagnostics.size == 0);
+    OA_CHECK(fixture.scene.ground_index_cache.key == first_key);
     // A copied Scene owns its index buffers and its cache-local history.
     // Clearing the benchmark's records never resets either cache's history.
     auto copied = fixture.scene;
     const auto old_key = fixture.scene.ground_index_cache.key;
     const auto old_attempts = fixture.scene.ground_index_cache.attempts;
-    in.view_direction = {-0.5F, 1, 0.5F};
+    ++copied.ground_index_cache.key.revision;
     timers::clear_ground_index_builds();
     OA_CHECK(live::build(in, copied, fixture.error));
     OA_CHECK(copied.ground_index_cache.attempts == old_attempts + 1);
+    const auto& changed = copied.passes.ground_indices.diagnostics;
+    OA_CHECK(changed.size == 1 && changed.dropped == 0);
+    if (changed.size == 1) {
+        const auto& record = changed.records[0];
+        OA_CHECK(record.was_valid && record.completed && record.previous_attempts == 1);
+        OA_CHECK(record.requested == first_key);
+        OA_CHECK(record.reasons == static_cast<uint32_t>(live::GroundIndexMiss::index_revision));
+    }
     OA_CHECK(fixture.scene.ground_index_cache.attempts == old_attempts);
     OA_CHECK(fixture.scene.ground_index_cache.key == old_key);
     fixture.scene = std::move(copied);
@@ -4408,41 +4409,25 @@ struct GroundIndexThreadsFixture {
             check_ground_points(fixture.scene);
     }
 
-    /// Keeps serial phases additive and bounds concurrent constructor walls by the total.
-    /// @param parallel the four-thread scene may construct both indices concurrently
-    void check_constructor_times(bool parallel) const {
-        const auto check = [](const live::Scene& scene, bool concurrent) {
+    /// Keeps each build's phases additive: its bounds, then its index.
+    void check_build_times() const {
+        const auto check = [](const live::Scene& scene) {
             const auto& work = scene.passes.ground_indices;
             OA_CHECK(work.builds != 0 && work.diagnostics.size == work.builds);
             OA_CHECK(work.diagnostics.dropped == 0);
             uint64_t total{};
-            bool dispatched = false;
             for (std::size_t index = 0; index < work.diagnostics.size; ++index) {
                 const auto& record = work.diagnostics.records[index];
                 OA_CHECK(record.completed);
-                dispatched |= record.constructors_parallel;
-                OA_CHECK(record.world_nanoseconds <= record.total_nanoseconds);
-                OA_CHECK(record.card_nanoseconds <= record.total_nanoseconds);
                 OA_CHECK(
-                    record.bounds_nanoseconds +
-                        std::max(record.world_nanoseconds, record.card_nanoseconds) <=
-                    record.total_nanoseconds
+                    record.bounds_nanoseconds + record.world_nanoseconds == record.total_nanoseconds
                 );
-                if (!record.constructors_parallel)
-                    OA_CHECK(
-                        record.bounds_nanoseconds + record.world_nanoseconds +
-                            record.card_nanoseconds ==
-                        record.total_nanoseconds
-                    );
                 total += record.total_nanoseconds;
             }
-            // A first real query may reject the prepared caller's FP key
-            // and rebuild serially on its actual sprite worker.
-            OA_CHECK(dispatched == concurrent);
             OA_CHECK(total == work.build_nanoseconds);
         };
-        check(ordinary, false);
-        check(fixture.scene, parallel);
+        check(ordinary);
+        check(fixture.scene);
     }
 
     /// Requires the same owned bounds, bucket order and restored scalar layout.
@@ -4452,46 +4437,38 @@ struct GroundIndexThreadsFixture {
         OA_CHECK(
             actual.ground_index_cache.key.vertices == ordinary.ground_index_cache.key.vertices
         );
+        const auto& a = actual.ground_index_memory;
+        const auto& b = ordinary.ground_index_memory;
+        OA_CHECK(a.bounds.size() == b.bounds.size());
+        if (a.bounds.size() == b.bounds.size() && !a.bounds.empty())
+            OA_CHECK(
+                std::memcmp(
+                    a.bounds.data(), b.bounds.data(), a.bounds.size() * sizeof(a.bounds[0])
+                ) == 0
+            );
+        OA_CHECK(a.starts == b.starts && a.triangles == b.triangles && a.oversized == b.oversized);
         OA_CHECK(
-            actual.ground_index_cache.key.card_axes == ordinary.ground_index_cache.key.card_axes
+            std::equal(
+                a.buckets.begin(),
+                a.buckets.end(),
+                b.buckets.begin(),
+                b.buckets.end(),
+                [](const auto& left, const auto& right) {
+                    return left.bucket == right.bucket && left.columns == right.columns &&
+                           left.rows == right.rows;
+                }
+            )
         );
-        for (std::size_t index = 0; index < actual.ground_index_memory.size(); ++index) {
-            const auto& a = actual.ground_index_memory[index];
-            const auto& b = ordinary.ground_index_memory[index];
-            OA_CHECK(a.bounds.size() == b.bounds.size());
-            if (a.bounds.size() == b.bounds.size() && !a.bounds.empty())
-                OA_CHECK(
-                    std::memcmp(
-                        a.bounds.data(), b.bounds.data(), a.bounds.size() * sizeof(a.bounds[0])
-                    ) == 0
-                );
-            OA_CHECK(
-                a.starts == b.starts && a.triangles == b.triangles && a.oversized == b.oversized
-            );
-            OA_CHECK(
-                std::equal(
-                    a.buckets.begin(),
-                    a.buckets.end(),
-                    b.buckets.begin(),
-                    b.buckets.end(),
-                    [](const auto& left, const auto& right) {
-                        return left.bucket == right.bucket && left.columns == right.columns &&
-                               left.rows == right.rows;
-                    }
-                )
-            );
-            const auto& layout = actual.ground_index_cache.layouts[index];
-            const auto& other = ordinary.ground_index_cache.layouts[index];
-            OA_CHECK(
-                layout.low == other.low && layout.high == other.high && layout.reach == other.reach
-            );
-            OA_CHECK(layout.edge == other.edge && layout.inverse_edge == other.inverse_edge);
-            OA_CHECK(
-                layout.columns == other.columns && layout.rows == other.rows &&
-                layout.listed_reach == other.listed_reach &&
-                layout.listed_extent == other.listed_extent
-            );
-        }
+        const auto& layout = actual.ground_index_cache.layout;
+        const auto& other = ordinary.ground_index_cache.layout;
+        OA_CHECK(
+            layout.low == other.low && layout.high == other.high && layout.reach == other.reach
+        );
+        OA_CHECK(layout.edge == other.edge && layout.inverse_edge == other.inverse_edge);
+        OA_CHECK(
+            layout.columns == other.columns && layout.rows == other.rows &&
+            layout.listed_reach == other.listed_reach && layout.listed_extent == other.listed_extent
+        );
     }
 };
 
@@ -4682,7 +4659,7 @@ void ground_index_bounds_on_threads() {
     OA_CHECK(fixture.scene.passes.ground_indices.builds == 1);
     OA_CHECK(fixture.scene.ground_index_cache.attempts == 1);
     pair.check_indices();
-    pair.check_constructor_times(false);
+    pair.check_build_times();
     sprite.on_map = false;
     for (uint32_t frame = 0; frame < 2; ++frame) {
         fixture.scene.ground_index_cache.valid = false;
@@ -4691,7 +4668,7 @@ void ground_index_bounds_on_threads() {
         OA_CHECK(fixture.scene.passes.ground_indices.builds == 1);
         OA_CHECK(fixture.scene.passes.ground_indices.diagnostics.size == 1);
         pair.check_indices();
-        pair.check_constructor_times(true);
+        pair.check_build_times();
     }
     pair.build();
     OA_CHECK(fixture.scene.passes.ground_indices.hits == 1);
@@ -4740,7 +4717,7 @@ void ground_index_bounds_on_threads() {
     OA_CHECK(same_frame(fixture.scene, pair.ordinary));
     OA_CHECK(fixture.scene.passes.ground_indices.builds == 1);
     pair.check_indices();
-    pair.check_constructor_times(true);
+    pair.check_build_times();
     // A nonfinite point in a later bounds band leaves the bundle invalid
     // and listed. The actual sprite query must not retry that same failure.
     constexpr std::size_t broken_vertex = 3 * 16384 + 1;
@@ -4808,7 +4785,7 @@ void ground_index_bounds_on_threads() {
                 OA_CHECK(same_frame(fixture.scene, pair.ordinary));
                 OA_CHECK(fixture.scene.ground_index_cache.key.float_control == expected_control);
                 pair.check_indices();
-                pair.check_constructor_times(true);
+                pair.check_build_times();
             }
         }
         OA_CHECK(std::fesetenv(&original) == 0);
@@ -4824,15 +4801,12 @@ void ground_index_bounds_on_threads() {
     OA_CHECK(fixture.error.empty());
     OA_CHECK(same_frame(fixture.scene, pair.ordinary));
     pair.check_indices();
-    pair.check_constructor_times(true);
-    // A card parallel to world height has no ground-plane card index;
-    // even a free multi-thread pool retains the serial constructor path.
+    pair.check_build_times();
+    // A card parallel to world height queries the same index.
     in.view_direction = {0, 0, 1};
     pair.build();
-    OA_CHECK(!fixture.scene.ground_index_cache.key.card);
-    OA_CHECK(fixture.scene.ground_index_memory[1].bounds.empty());
+    OA_CHECK(fixture.scene.passes.ground_indices.hits == 1);
     pair.check_indices();
-    pair.check_constructor_times(false);
     timers::reset(false);
 }
 
@@ -4855,8 +4829,8 @@ void ground_index_bounds_revision_reuse() {
     };
     const auto compare = [&](bool reused) {
         const auto before = cache.attempts;
-        // The reference always constructs both indices independently,
-        // even when its recomputed bounds happen to equal its old ones.
+        // The reference always constructs its index afresh, even when its
+        // recomputed bounds happen to equal its old ones.
         pair.ordinary.ground_index_cache.valid = false;
         pair.build();
         pair.check_indices();
@@ -4873,18 +4847,16 @@ void ground_index_bounds_revision_reuse() {
                 OA_CHECK(
                     record.reasons == static_cast<uint32_t>(live::GroundIndexMiss::index_revision)
                 );
-                OA_CHECK(record.world_nanoseconds == 0 && record.card_nanoseconds == 0);
+                OA_CHECK(record.world_nanoseconds == 0);
                 OA_CHECK(record.bounds_nanoseconds == record.total_nanoseconds);
             } else {
-                OA_CHECK(record.world_nanoseconds != 0 && record.card_nanoseconds != 0);
+                OA_CHECK(record.world_nanoseconds != 0);
             }
         }
         const auto& full = pair.ordinary.passes.ground_indices.diagnostics;
         OA_CHECK(full.size == 1);
         if (full.size == 1)
-            OA_CHECK(
-                full.records[0].world_nanoseconds != 0 && full.records[0].card_nanoseconds != 0
-            );
+            OA_CHECK(full.records[0].world_nanoseconds != 0);
     };
     for (uint32_t frame = 0; frame < 2; ++frame) {
         revision_miss();
@@ -4911,7 +4883,7 @@ void ground_index_bounds_revision_reuse() {
     // Moving an extreme vertex changes a bound while preserving the
     // triangle order. The repaired index must match a complete rebuild.
     for (const bool along_z : {false, true}) {
-        const auto old = pair.ordinary.ground_index_memory[0].bounds[0];
+        const auto old = pair.ordinary.ground_index_memory.bounds[0];
         for (auto* scene : {&fixture.scene, &pair.ordinary}) {
             discard_ground_points(*scene);
             if (along_z)
@@ -4922,7 +4894,7 @@ void ground_index_bounds_revision_reuse() {
         }
         revision_miss();
         compare(false);
-        const auto now = pair.ordinary.ground_index_memory[0].bounds[0];
+        const auto now = pair.ordinary.ground_index_memory.bounds[0];
         OA_CHECK(std::memcmp(old.data(), now.data(), sizeof(old)) != 0);
     }
     const auto reject = [&](auto change) {
@@ -4933,18 +4905,14 @@ void ground_index_bounds_revision_reuse() {
     reject([&] { cache.valid = false; });
     reject([&] { cache.key.revision = 0; });
     reject([&] { cache.key.vertices -= 3; });
-    reject([&] { cache.key.card = !cache.key.card; });
-    reject([&] { cache.key.card_axes[0] ^= uint64_t{1}; });
     reject([&] { cache.key.float_control[0] ^= uint64_t{1}; });
-    for (std::size_t index = 0; index < fixture.scene.ground_index_memory.size(); ++index) {
-        reject([&] { fixture.scene.ground_index_memory[index].bounds.pop_back(); });
-        reject([&] {
-            cache.layouts[index].reach =
-                std::nextafter(cache.layouts[index].reach, std::numeric_limits<double>::infinity());
-        });
-    }
+    reject([&] { fixture.scene.ground_index_memory.bounds.pop_back(); });
+    reject([&] {
+        cache.layout.reach =
+            std::nextafter(cache.layout.reach, std::numeric_limits<double>::infinity());
+    });
     // Numerically equal signed zero still names different stored bounds.
-    auto& bounds = fixture.scene.ground_index_memory[0].bounds;
+    auto& bounds = fixture.scene.ground_index_memory.bounds;
     bool tested_zero = false;
     for (auto& bound : bounds) {
         for (auto& value : bound) {
@@ -4959,9 +4927,11 @@ void ground_index_bounds_revision_reuse() {
             break;
     }
     OA_CHECK(tested_zero);
+    // A turned view restores the same bounds: the index lies along world
+    // x and z, whatever the cards' axes.
     fixture.inputs.view_direction = {-0.25F, 1, 0.5F};
     revision_miss();
-    compare(false);
+    compare(true);
     pair.build();
     OA_CHECK(fixture.scene.passes.ground_indices.hits == 1);
     OA_CHECK(fixture.scene.passes.ground_indices.diagnostics.size == 0);
@@ -6375,13 +6345,13 @@ void ground_query_preparation() {
     auto& in = pair.fixture.inputs;
     fixture.build(false);
     OA_CHECK(scene.ground_revision != 0 && !scene.ground_kept);
-    OA_CHECK(!live::prepare_ground_queries(scene, in.view_direction));
+    OA_CHECK(!live::prepare_ground_queries(scene));
     OA_CHECK(scene.ground_index_cache.attempts == 0);
     fixture.retain();
     OA_CHECK(!scene.ground_index_cache.valid && scene.ground_index_cache.attempts == 0);
     const auto before = scene;
     const auto canonical = fixture.marker;
-    OA_CHECK(live::prepare_ground_queries(scene, in.view_direction, &pair.four));
+    OA_CHECK(live::prepare_ground_queries(scene, &pair.four));
     check_prepared_frame(scene, before);
     OA_CHECK(scene.ground_index_cache.valid && scene.ground_index_cache.attempts == 1);
     OA_CHECK(scene.passes.ground_indices.builds == 1);
@@ -6389,7 +6359,7 @@ void ground_query_preparation() {
     OA_CHECK(
         ready.revision == scene.ground_revision && ready.vertices == scene.terrain_vertex_count
     );
-    OA_CHECK(live::prepare_ground_queries(scene, in.view_direction));
+    OA_CHECK(live::prepare_ground_queries(scene));
     OA_CHECK(scene.ground_index_cache.attempts == 1);
     for (unsigned frame = 0; frame < 5; ++frame) {
         fixture.build(false);
@@ -6404,14 +6374,14 @@ void ground_query_preparation() {
     OA_CHECK(scene.passes.ground_indices.builds == 0 && scene.passes.ground_indices.hits == 1);
     OA_CHECK(pair.ordinary.passes.ground_indices.builds == 1);
     OA_CHECK(std::memcmp(&fixture.marker, &canonical, sizeof(canonical)) == 0);
-    // No automatic preparation follows an ordinary camera-axis change.
+    // Turning the camera keeps the prepared index for the next real query.
     in.view_direction = {-0.25F, 1, 0.5F};
     fixture.build(false);
     OA_CHECK(scene.ground_index_cache.key == ready && scene.passes.ground_indices.builds == 0);
     fixture.build(true);
     pair.check_indices();
-    OA_CHECK(scene.passes.ground_indices.builds == 1);
-    OA_CHECK(scene.ground_index_cache.key.card_axes != ready.card_axes);
+    OA_CHECK(scene.passes.ground_indices.builds == 0 && scene.passes.ground_indices.hits == 1);
+    OA_CHECK(scene.ground_index_cache.key == ready);
 }
 
 /// Readiness is tied to the final retained base or cut, with ordinary key invalidation.
@@ -6426,7 +6396,7 @@ void ground_query_preparation_sources() {
         auto invalid = unprepared;
         change(invalid);
         const auto attempts = invalid.ground_index_cache.attempts;
-        OA_CHECK(!live::prepare_ground_queries(invalid, in.view_direction));
+        OA_CHECK(!live::prepare_ground_queries(invalid));
         OA_CHECK(invalid.ground_index_cache.attempts == attempts);
     };
     reject([&](auto& value) { value.frame_palette = &pair.fixture.palette; });
@@ -6439,22 +6409,18 @@ void ground_query_preparation_sources() {
     reject([](auto& value) { ++value.terrain_vertex_count; });
     reject([](auto& value) { value.vertices.resize(value.terrain_vertex_count - 1); });
     reject([](auto& value) { value.ground_vertices.clear(); });
-    OA_CHECK(!live::prepare_ground_queries(scene, {std::numeric_limits<float>::quiet_NaN(), 1, 1}));
-    OA_CHECK(!live::prepare_ground_queries(scene, {1, std::numeric_limits<float>::infinity(), 1}));
     OA_CHECK(scene.ground_index_cache.attempts == 0);
-    OA_CHECK(live::prepare_ground_queries(scene, in.view_direction));
-    for (unsigned stale = 0; stale < 4; ++stale) {
+    OA_CHECK(live::prepare_ground_queries(scene));
+    for (unsigned stale = 0; stale < 3; ++stale) {
         auto copied = scene;
         if (stale == 0)
             ++copied.ground_index_cache.key.revision;
         else if (stale == 1)
             copied.ground_index_cache.key.vertices -= 3;
-        else if (stale == 2)
-            copied.ground_index_cache.key.card_axes[0] ^= uint64_t{1};
         else
             copied.ground_index_cache.key.float_control[0] ^= uint64_t{1};
         const auto attempts = copied.ground_index_cache.attempts;
-        OA_CHECK(live::prepare_ground_queries(copied, in.view_direction));
+        OA_CHECK(live::prepare_ground_queries(copied));
         OA_CHECK(copied.ground_index_cache.attempts == attempts + 1);
         OA_CHECK(copied.ground_index_cache.key == scene.ground_index_cache.key);
         OA_CHECK(same_frame(copied, scene));
@@ -6462,7 +6428,7 @@ void ground_query_preparation_sources() {
     // A changed height produces a new retained generation before explicit preparation.
     pair.fixture.map.attributes[3].height = 12;
     fixture.retain();
-    OA_CHECK(live::prepare_ground_queries(scene, in.view_direction));
+    OA_CHECK(live::prepare_ground_queries(scene));
     fixture.build(true);
     pair.check_indices();
     OA_CHECK(scene.passes.ground_indices.builds == 0);
@@ -6477,14 +6443,14 @@ void ground_query_preparation_sources() {
     fixture.retain();
     OA_CHECK(scene.cut_source == scene.kept_ground_revision);
     OA_CHECK(scene.cut_revision == scene.ground_revision);
-    OA_CHECK(live::prepare_ground_queries(scene, in.view_direction));
+    OA_CHECK(live::prepare_ground_queries(scene));
     fixture.build(true);
     pair.check_indices();
     OA_CHECK(scene.passes.ground_indices.builds == 0);
     pair.fixture.draws.models.clear();
     fixture.retain();
     discard_ground_points(scene);
-    OA_CHECK(live::prepare_ground_queries(scene, in.view_direction));
+    OA_CHECK(live::prepare_ground_queries(scene));
     fixture.build(true);
     pair.check_indices();
     OA_CHECK(scene.passes.ground_indices.builds == 0);
@@ -6493,7 +6459,7 @@ void ground_query_preparation_sources() {
     const int rounding = std::fegetround();
     const int altered_rounding = rounding == FE_UPWARD ? FE_DOWNWARD : FE_UPWARD;
     if (rounding != -1 && std::fesetround(altered_rounding) == 0) {
-        OA_CHECK(live::prepare_ground_queries(scene, in.view_direction));
+        OA_CHECK(live::prepare_ground_queries(scene));
         const auto controls = scene.ground_index_cache.key.float_control;
         OA_CHECK(std::fesetround(rounding) == 0);
         fixture.build(true);
@@ -6501,11 +6467,9 @@ void ground_query_preparation_sources() {
         OA_CHECK(scene.passes.ground_indices.builds == 1);
         OA_CHECK(scene.ground_index_cache.key.float_control != controls);
     }
-    // A vertical card without projected ground axes still prepares the
-    // world-only index used by its ordinary query path.
+    // A vertical card without projected ground axes queries the same index.
     in.view_direction = {0, 0, 1};
-    OA_CHECK(live::prepare_ground_queries(scene, in.view_direction));
-    OA_CHECK(!scene.ground_index_cache.key.card);
+    OA_CHECK(live::prepare_ground_queries(scene));
     fixture.build(true);
     pair.check_indices();
     OA_CHECK(scene.passes.ground_indices.builds == 0);
@@ -6519,24 +6483,22 @@ void ground_query_preparation_sources() {
     }
     invalid.ground_points_revision = invalid.ground_revision;
     invalid.ground_points[0].x = std::numeric_limits<float>::quiet_NaN();
-    OA_CHECK(!live::prepare_ground_queries(invalid, in.view_direction));
+    OA_CHECK(!live::prepare_ground_queries(invalid));
     OA_CHECK(!invalid.ground_index_cache.valid);
     live::Scene empty;
-    OA_CHECK(!live::prepare_ground_queries(empty, in.view_direction));
+    OA_CHECK(!live::prepare_ground_queries(empty));
 }
 
 /// Preparation consumes owned Scene geometry after all original frame inputs are gone.
 void ground_query_preparation_owns_sources() {
     live::Scene detached;
-    std::array<float, 3> direction{};
     {
         GroundPreparationFixture fixture;
         fixture.retain();
-        direction = fixture.pair.fixture.inputs.view_direction;
         detached = std::move(fixture.pair.fixture.scene);
     }
     const auto before = detached;
-    OA_CHECK(live::prepare_ground_queries(detached, direction));
+    OA_CHECK(live::prepare_ground_queries(detached));
     check_prepared_frame(detached, before);
     OA_CHECK(detached.ground_index_cache.valid);
 }
@@ -6546,13 +6508,12 @@ void ground_query_preparation_allocation_recovery() {
     GroundPreparationFixture fixture;
     fixture.retain();
     auto& pair = fixture.pair;
-    auto& in = pair.fixture.inputs;
     const auto unprepared = pair.fixture.scene;
     auto counted = unprepared;
     ground_allocations = 0;
     ground_allocation_to_refuse = std::numeric_limits<std::size_t>::max();
     watch_ground_allocations = true;
-    const bool ready = live::prepare_ground_queries(counted, in.view_direction);
+    const bool ready = live::prepare_ground_queries(counted);
     watch_ground_allocations = false;
     const auto allocations = ground_allocations;
     constexpr std::size_t maximum_failure_probes = 64;
@@ -6566,7 +6527,7 @@ void ground_query_preparation_allocation_recovery() {
         ground_allocations = refused_ground_allocations = 0;
         ground_allocation_to_refuse = fail;
         watch_ground_allocations = true;
-        const bool prepared = live::prepare_ground_queries(pair.fixture.scene, in.view_direction);
+        const bool prepared = live::prepare_ground_queries(pair.fixture.scene);
         watch_ground_allocations = false;
         OA_CHECK(!prepared && refused_ground_allocations == 1);
         OA_CHECK(!pair.fixture.scene.ground_index_cache.valid);

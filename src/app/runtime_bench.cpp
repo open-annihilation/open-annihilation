@@ -149,11 +149,9 @@ void print_index_builds(std::size_t frame, const renderer_live_scene::GroundInde
         std::printf(
             "bench: GROUND_INDEX_BUILD_FRAME %zu ordinal %zu previous_attempts %llu "
             "was_valid %u completed %u reason_mask %u old_revision %llu revision %llu "
-            "old_vertices %zu vertices %zu old_card %u card %u parallel %u "
-            "old_axes %016llx,%016llx,%016llx,%016llx "
-            "axes %016llx,%016llx,%016llx,%016llx "
+            "old_vertices %zu vertices %zu "
             "old_fp %llx,%llx,%llx fp %llx,%llx,%llx "
-            "bounds_ms %.3f world_ms %.3f card_ms %.3f wall_ms %.3f\n",
+            "bounds_ms %.3f world_ms %.3f wall_ms %.3f\n",
             frame,
             index,
             word(build.previous_attempts),
@@ -164,17 +162,6 @@ void print_index_builds(std::size_t frame, const renderer_live_scene::GroundInde
             word(key.revision),
             old.vertices,
             key.vertices,
-            unsigned(old.card),
-            unsigned(key.card),
-            unsigned(build.constructors_parallel),
-            word(old.card_axes[0]),
-            word(old.card_axes[1]),
-            word(old.card_axes[2]),
-            word(old.card_axes[3]),
-            word(key.card_axes[0]),
-            word(key.card_axes[1]),
-            word(key.card_axes[2]),
-            word(key.card_axes[3]),
             word(old.float_control[0]),
             word(old.float_control[1]),
             word(old.float_control[2]),
@@ -183,7 +170,6 @@ void print_index_builds(std::size_t frame, const renderer_live_scene::GroundInde
             word(key.float_control[2]),
             double(build.bounds_nanoseconds) / 1e6,
             double(build.world_nanoseconds) / 1e6,
-            double(build.card_nanoseconds) / 1e6,
             double(build.total_nanoseconds) / 1e6
         );
     }

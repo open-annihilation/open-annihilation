@@ -336,10 +336,11 @@ struct GroundCoordinate {
 
 static_assert(sizeof(GroundCoordinate) == 3 * sizeof(float));
 
-/// Restores an index only while its retained geometry and query axes match.
+/// Restores the index only while its retained geometry matches. The index
+/// lies along world x and z, so the camera's turning never changes it.
 struct GroundIndexCache {
     GroundIndexKey key{};
-    std::array<GroundIndexLayout, 2> layouts{};
+    GroundIndexLayout layout{};
     bool valid{};
     uint64_t attempts{}; ///< Scene-cache-local build attempts, including unfinished ones
 };
@@ -665,9 +666,8 @@ struct Scene {
     PaletteBytes terrain_palette{};
     PaletteBytes terrain_grey_palette{};
     std::size_t terrain_vertex_count{};
-    /// The ground's triangles listed along world x and z, and along the
-    /// effect cards' axes.
-    std::array<GroundIndexMemory, 2> ground_index_memory{};
+    /// The ground's triangles listed along world x and z.
+    GroundIndexMemory ground_index_memory{};
     GroundIndexCache ground_index_cache{};
     /// Coordinates copied while one final kept ground is produced, never lazily
     /// from a retained vertex arena. A zero revision selects the original vertices.
@@ -918,26 +918,23 @@ void begin_root_prefix_bounds(
 /// @return true when the frame can be rendered
 [[nodiscard]] bool build(const Inputs& inputs, Scene& scene, std::string& error);
 
-/// Prepares ground-effect query indices from one successfully published retained frame.
+/// Prepares the ground-effect query index from one successfully published retained frame.
 ///
 /// This explicit preparation changes only the Scene's owned query cache and its
 /// work counters. It does not build a frame, read the World or submit GPU work.
 /// The caller owns the Scene exclusively after build has returned; no drawing
 /// job or query may still use its index buffers. Ordinary build calls remain
-/// lazy. Later geometry, view-axis or floating-point changes retain the normal
-/// exact-key invalidation and first-query rebuild.
+/// lazy. Later geometry or floating-point changes retain the normal exact-key
+/// invalidation and first-query rebuild; the camera's view never changes the
+/// index.
 ///
 /// Preparation spends the index build cost here, including bounded allocation,
 /// rather than at a later effect. Failure leaves the ordinary lazy path available.
 ///
 /// @param[in,out] scene the successful frame and its owned retained terrain prefix
-/// @param view_direction the actual effect view's direction, in x,height,z order
 /// @param pool a free drawing pool, or null to prepare on the calling thread
-/// @return true only when both required indices match the exact current key
-[[nodiscard]] bool prepare_ground_queries(
-    Scene& scene,
-    const std::array<float, 3>& view_direction,
-    platform::job_pool::Pool* pool = nullptr
-) noexcept;
+/// @return true only when the index matches the exact current key
+[[nodiscard]] bool
+prepare_ground_queries(Scene& scene, platform::job_pool::Pool* pool = nullptr) noexcept;
 
 } // namespace oa::app::renderer_live_scene

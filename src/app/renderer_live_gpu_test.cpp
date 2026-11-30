@@ -4683,6 +4683,7 @@ void parallel_ground_indices_readback() {
     std::string error;
     for (uint32_t frame = 0; frame < 8; ++frame) {
         sprite.surface_effect = frame >= 3;
+        // A turned camera queries the same index along world x and z.
         if (frame == 4)
             in.view_direction = {0.5F, 1, 0.5F};
         if (frame == 6) {
@@ -4711,7 +4712,7 @@ void parallel_ground_indices_readback() {
                 OA_CHECK(scene.terrain_vertex_count >= 3 * 32'768);
             if (frame < 3)
                 OA_CHECK(scene.passes.ground_indices.builds == 0);
-            else if (frame < 5 || frame == 6)
+            else if (frame == 3 || frame == 6)
                 OA_CHECK(scene.passes.ground_indices.builds == 1);
             else
                 OA_CHECK(scene.passes.ground_indices.hits == 1);

@@ -1824,9 +1824,8 @@ bool Runtime::render_live_match_surface() {
                     } else {
                         if (check != nullptr)
                             ++check->api_calls;
-                        const bool queries_prepared = renderer_live_scene::prepare_ground_queries(
-                            live.scene, inputs.view_direction, inputs.pool
-                        );
+                        const bool queries_prepared =
+                            renderer_live_scene::prepare_ground_queries(live.scene, inputs.pool);
                         if (check != nullptr) {
                             check->successes += queries_prepared;
                             check->failures += !queries_prepared;
