@@ -427,8 +427,12 @@ Quiet look_at_machine() {
     bool limited = false;
     bool recorded = false;
     while (std::getline(lines, line)) {
-        const auto text = trimmed(line);
-        if (text.empty() || text.starts_with("Note:"))
+        // pmset writes each state as a note: "Note: No thermal warning level
+        // has been recorded".
+        auto text = trimmed(line);
+        if (text.starts_with("Note:"))
+            text = trimmed(text.substr(5));
+        if (text.empty())
             continue;
         if (!quiet.thermal_detail.empty())
             quiet.thermal_detail += "; ";
