@@ -722,6 +722,11 @@ int Runtime::run() {
             flush_preferences();
             return status;
         }
+        if (!options_.brain_lab.empty()) {
+            const int status = run_headless_brain_lab(options_.match_ticks.value_or(0));
+            flush_preferences();
+            return status;
+        }
         if (options_.match_ticks) {
             if (options_.frame_rate)
                 run_headless_frames(*options_.match_ticks, *options_.frame_rate);
@@ -1728,6 +1733,8 @@ void Runtime::idle_tick() {
     step_match_frame();
     if (screen_ == Screen::match && match_)
         present_match_outcome();
+    // A Brain Lab match ends by its own rule, and one that is due starts.
+    tick_brain_lab();
     // The frame is drawn between the ticks at the fraction the clock step
     // chose; whatever draws after it shows whole ticks.
     frame_draws_.units_drawn = 0;

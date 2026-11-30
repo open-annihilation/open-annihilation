@@ -626,6 +626,7 @@ one, for the engine's developers.
 | `--brain-match A,B` | Plays a two-seat headless skirmish. Each seat is an installed brain id, a brain folder, or `builtin`. It needs `--headless-check`, `--match-ticks` and `--brain-map`. [Below](#--brain-match). |
 | `--brain-levels L1,L2` | The level of each `--brain-match` seat. A built-in level is `easy`, `medium` or `hard`, and `hard` when the word is left out. A brain's level is a level id from its manifest, and its first level when the word is left out. |
 | `--brain-map NAME` | The map a `--brain-match` plays. |
+| `--brain-lab SETUP` | Starts the Brain Lab match the setup file names: 2 to 10 computer seats, watched. In a window it starts once the main menu shows. With `--headless-check` it plays `--match-ticks` ticks and prints a report. [Below](#--brain-lab). |
 | `--brain-shadow BRAIN` | Runs BRAIN beside the built-in player on every computer seat of a skirmish, a campaign mission or a loaded game on this machine. BRAIN is an installed brain's id, or a brain folder. The built-in player still plays the seat. [Below](#--brain-shadow). |
 | `--brain-shadow-sections LIST` | Sections to compare, separated by commas: `start`, `schedule`, `sort`, `task1` to `task9`. Left out, every section is compared. It needs `--brain-shadow`. |
 | `--brain-shadow-log DIR` | Writes the shadow's call logs into DIR. It needs `--brain-shadow`. |
@@ -917,6 +918,85 @@ exits with status 1. A map that cannot be played prints
 `brain match: map NAME could not be played` and exits with status 1. An
 option the command refuses also exits with status 1. Status 0 means the
 match played to the end above, whoever won.
+
+#### `--brain-lab`
+
+```sh
+open-annihilation --skip-intro --mute --headless-check --match-ticks 600 --brain-lab lab.yaml
+```
+
+A Brain Lab match is a skirmish where every seat is a computer player;
+the [player's guide](playing-with-brains.md#brain-lab) says how it is
+watched. The setup file is the YAML, or the JSON, that director scripts
+are written in, such as:
+
+```text
+brain-lab: 1
+map: Ashap Plateau
+seats:
+  - brain: ./work/steady-commander
+    level: calm
+    side: 0
+    team: 1
+    options:
+      aggression: high
+  - brain: builtin
+    level: hard
+    side: 1
+    team: 2
+  - brain: steady-commander
+seed: 4242
+time-limit: 18000
+end: last-standing
+```
+
+| Key | What it holds |
+|---|---|
+| `brain-lab` | `1`, the file's version. |
+| `map` | The map, as the skirmish map list names it. |
+| `seats` | 2 to 10 seats, player 1 first. |
+| `brain` | `builtin`, an installed brain's id, or a brain's folder. A folder holds `/` or `\`, or starts with `.`; one that is not absolute is read from the setup file's folder. |
+| `level` | A level id. Left out, the built-in player plays `hard` and a brain its first level. The built-in player's levels are `easy`, `medium` and `hard`. |
+| `side` | 0 for the game's first side (Arm), 1 for its second (Core), and so on. Left out, 0. |
+| `team` | `none`, or 1 to 5. Seats with one team number play together; a seat with no team plays for itself. At least two teams, or lone seats, must face each other. |
+| `options` | A brain's options, each id with its value. The built-in player has none. |
+| `seed` | The match's random seed, 0 to 4294967295. Left out, `--seed`, or the clock's. |
+| `time-limit` | The tick the match stops at, 30 a second. Left out or 0, none. |
+| `end` | `last-standing`, the default: the match ends when one team or lone seat has units left. `first-defeat`: it ends when the first team or lone seat has none. |
+
+A key the file does not name is refused with its line and column, and so
+is a value the table does not allow.
+
+The match also ends when no seat has units (a draw), at its time limit,
+or when the game's own victory rule ends it. Headless, it ends too after
+`--match-ticks` ticks, and prints:
+
+```text
+brain lab: map Ashap Plateau seats 3 seed 4242 ticks 600
+brain lab: seat 1 steady-commander 1.2 level calm side 0 team 1
+brain lab: seat 2 built-in level hard side 1 team 2
+brain lab: seat 3 steady-commander 1.2 level steady side 0 team none
+brain lab: end tick 600 winner none reason time
+brain lab: seat 1 units 4 built 3 lost 0 kills 0 metal 512 energy 980 metal-produced 1203 energy-produced 4410 instructions 1834000 status playing
+brain lab: seat 2 units 9 built 8 lost 0 kills 0 metal 220 energy 1500 metal-produced 1650 energy-produced 5120 instructions - status built-in
+brain lab: seat 3 units 5 built 4 lost 0 kills 0 metal 400 energy 900 metal-produced 1100 energy-produced 3800 instructions 1210000 status playing
+brain lab: digest 0123456789abcdef
+```
+
+The lines are the [brain match's](#--brain-match), for every seat, with
+the seat's team after its side. `winner` lists the winning seats, such as
+`1,3`, or says `none`. `reason` is `last-standing`, `first-defeat`,
+`draw`, `time` or `game-rules`. A brain that could not be seated prints
+`brain lab: seat 1 ridge-raider was not seated:` and the reason, and
+anything else that stops the start prints `brain lab: cannot start:` and
+the reason; the run then exits with status 1. Headless, `--brain-lab`
+needs `--match-ticks`. It cannot be combined with `--brain-match`,
+`--stage`, `--combat`, `--load`, `--save-after`, `--campaign`,
+`--frame-rate` or `--benchmark`.
+
+In a window, `--brain-lab` starts the match once the main menu shows. A
+file that cannot be read, or a match that cannot start, is told in a
+message box over the main menu.
 
 #### `--brain-shadow`
 

@@ -6,6 +6,7 @@
 
 #include "app.hpp"
 #include "oa/app/automation_host.hpp"
+#include "oa/app/brain_lab.hpp"
 #include "director_presentation.hpp"
 #include "presentation_policy.hpp"
 #include "expansion_entry.hpp"
@@ -2501,6 +2502,84 @@ class Runtime final : public menu::Host,
     /// @param ticks ticks to run at most
     /// @return 0 when the match played, 1 when it did not
     int run_headless_brain_match(std::size_t ticks);
+
+    /// Plays the headless Brain Lab match the `--brain-lab` setup file names.
+    ///
+    /// The match stops when its end rule holds, at its time limit, when the
+    /// game's own victory rule ends it, or after `ticks` ticks, and prints
+    /// the Brain Lab report. It returns 0 when the match played to that end,
+    /// and 1 when the file cannot be read or the match cannot start, with the
+    /// reason on a report line.
+    ///
+    /// @param ticks ticks to run at most
+    /// @return 0 when the match played, 1 when it did not
+    int run_headless_brain_lab(std::size_t ticks);
+
+    /// Starts a Brain Lab match: a skirmish on this machine where every seat
+    /// is a computer player, watched with the whole map shown.
+    ///
+    /// The skirmish setup is entered as its own button does, and the
+    /// player's own skirmish seats come back once the match ends. Each seat
+    /// is the built-in player at its level or a brain, with its side, team
+    /// and colour. The match plays at the run's unit limit and with the
+    /// setup's seed. The view is a watcher's that owns no seat: every unit
+    /// is a radar contact in the whole view, a seat's own view shows that
+    /// seat's sight, and nothing selects a seat's unit. A map that is not
+    /// installed or has too few start positions, a side the game lacks, a
+    /// match that cannot be built and a brain that cannot be seated refuse
+    /// the start and leave no match.
+    ///
+    /// @param setup the setup
+    /// @return empty when the match started; otherwise why it did not
+    std::string start_brain_lab(const BrainLabSetup& setup);
+
+    /// Builds a Brain Lab match over the skirmish setup the front end shows:
+    /// start_brain_lab after its clicks, and a Brain Lab restart.
+    ///
+    /// @param setup the setup, already checked
+    /// @return empty when the match started; otherwise why it did not
+    std::string build_brain_lab(const BrainLabSetup& setup);
+
+    /// Asks for a Brain Lab match that starts once the main menu shows and
+    /// stays, with no dialog or modal screen over it.
+    ///
+    /// @param setup the setup
+    void start_brain_lab_when_free(BrainLabSetup setup);
+
+    /// Plays the running Brain Lab match's setup again from its start.
+    void restart_brain_lab();
+
+    /// Tells why a Brain Lab match did not start: on standard error, and in
+    /// a window in a message box over the main menu.
+    ///
+    /// @param reason one sentence
+    void refuse_brain_lab(std::string_view reason);
+
+    /// Tells whether the match on screen is a Brain Lab match.
+    ///
+    /// @return true while one runs
+    [[nodiscard]] bool brain_lab_running() const noexcept;
+
+    /// Notes that no Brain Lab match is on screen. The match's teardown calls it.
+    void forget_brain_lab_match() noexcept;
+
+    /// Runs once a frame: starts a Brain Lab match that is due once the main
+    /// menu is free, and in a running one keeps every seat's units
+    /// unselected and ends the match when its end rule holds or the game's
+    /// own victory rule ended it, logging the end on standard error.
+    void tick_brain_lab();
+
+    /// Takes a watcher's view key in a Brain Lab match: the next or previous
+    /// view, going round the whole map and each seat in order, or the whole map.
+    ///
+    /// @param id `watch.next-player-view`, `watch.previous-player-view` or `watch.whole-view`
+    /// @return true when the key was a Brain Lab view key and a match runs
+    bool brain_lab_view_action(std::string_view id);
+
+    /// Counts each player's units, nanoframes included.
+    ///
+    /// @return units per player; all 0 without a match
+    [[nodiscard]] std::array<uint32_t, OA_PLAYER_COUNT> brain_lab_live_units() const;
 
     /// Runs the --campaign mission headless with the computer player active.
     ///
@@ -5983,6 +6062,15 @@ class Runtime final : public menu::Host,
     /// battlefield, and the match leaves for the end-of-game screen right after
     /// it (finish_match_outcome()), with no input asked for.
     void present_match_outcome();
+
+    /// Finishes the match with an outcome: pauses it, drops the armed
+    /// command and keeps the outcome for the title the next frame draws.
+    ///
+    /// present_match_outcome calls it with the match's own outcome, and a
+    /// Brain Lab match with its end rule's.
+    ///
+    /// @param result victory or defeat
+    void show_match_outcome(sim::scenario::Outcome result);
 
     /// Leaves the finished match for the end-of-game screen once the extension is ready.
     ///
@@ -25134,6 +25222,23 @@ class Runtime final : public menu::Host,
     bool brain_seats_failure_logged_{};
     /// The seed of the match being started, copied into a brain's log.
     uint32_t brain_match_seed_{};
+    /// The seed the next match plays, taken once ahead of `--seed`: a Brain
+    /// Lab setup's. Empty plays `--seed`, or the clock's.
+    std::optional<uint32_t> next_match_seed_{};
+    /// What Brain Lab keeps between frames (runtime_brain_lab.cpp). Null
+    /// until Brain Lab is first asked for.
+    struct BrainLabState;
+    /// Frees Brain Lab's state.
+    ///
+    /// @param state the state; null does nothing
+    static void destroy_brain_lab_state(BrainLabState* state) noexcept;
+    std::unique_ptr<BrainLabState, void (*)(BrainLabState*) noexcept> brain_lab_{
+        nullptr, destroy_brain_lab_state
+    };
+    /// Returns Brain Lab's state, made on first use.
+    ///
+    /// @return the state
+    BrainLabState& brain_lab_state();
     /// True once this match's facts are stored for its brains. Cleared as
     /// each match configures its computer players.
     bool brain_game_facts_stored_{};

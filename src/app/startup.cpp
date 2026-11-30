@@ -1583,6 +1583,10 @@ take_match_option(std::string_view argument, ArgumentCursor& cursor, Options& op
         options.brain_map = option_value(cursor);
         return true;
     }
+    if (argument == "--brain-lab") {
+        options.brain_lab = option_value(cursor);
+        return true;
+    }
     if (argument == "--brain-shadow") {
         options.brain_shadow = option_value(cursor);
         return true;
@@ -2150,7 +2154,8 @@ void write_startup_line(std::string_view text) {
                   << extension_text(extension, ExtensionText::usage_runs, "")
                   << "[--save-after TICK] "
                      "[--save-file PATH.sav] [--load PATH.sav] [--give-orders] [--seed N] "
-                     "[--brain-match A,B] [--brain-levels L1,L2] [--brain-map NAME] "
+                     "[--brain-match A,B] [--brain-levels L1,L2] [--brain-map NAME] [--brain-lab "
+                     "SETUP] "
                      "[--brain-shadow BRAIN [--brain-shadow-sections LIST] "
                      "[--brain-shadow-log DIR]] "
                      "[--brain-trace FILE] [--brain-record FILE] "
@@ -2320,6 +2325,7 @@ void write_startup_line(std::string_view text) {
             {!result.save_file.empty(), "--save-file"},
             {!result.campaign.empty() || result.campaign_mission.has_value(), "--campaign"},
             {!result.brain_match.empty(), "--brain-match"},
+            {!result.brain_lab.empty(), "--brain-lab"},
             {!result.generate_script.empty(), "--generate-script"},
             {!result.render_script.empty(), "--render-script"},
             {result.showcase != Showcase::none, "--showcase"},
@@ -2461,6 +2467,26 @@ void write_startup_line(std::string_view text) {
         std::string error;
         if (!parse_brain_match(result.brain_match, result.brain_levels, error))
             throw std::runtime_error(error);
+    }
+    if (!result.brain_lab.empty()) {
+        if (result.headless_check && !result.match_ticks)
+            throw std::runtime_error("--brain-lab needs --match-ticks with --headless-check");
+        if (!result.brain_match.empty())
+            throw std::runtime_error("--brain-lab cannot be used with --brain-match");
+        if (!result.stage_file.empty())
+            throw std::runtime_error("--brain-lab cannot be used with --stage");
+        if (result.combat_units != 0)
+            throw std::runtime_error("--brain-lab cannot be used with --combat");
+        if (!result.load_file.empty())
+            throw std::runtime_error("--brain-lab cannot be used with --load");
+        if (result.save_after)
+            throw std::runtime_error("--brain-lab cannot be used with --save-after");
+        if (!result.campaign.empty())
+            throw std::runtime_error("--brain-lab cannot be used with --campaign");
+        if (result.frame_rate)
+            throw std::runtime_error("--brain-lab cannot be used with --frame-rate");
+        if (result.benchmark_frames)
+            throw std::runtime_error("--brain-lab cannot be used with --benchmark");
     }
     if (result.check_render_tiers && result.headless_check)
         throw std::runtime_error(

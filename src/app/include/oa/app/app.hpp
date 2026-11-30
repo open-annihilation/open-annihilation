@@ -437,6 +437,11 @@ struct Options {
     std::string brain_levels;
     // The map the brain match plays (--brain-map).
     std::string brain_map;
+    // A Brain Lab setup file (--brain-lab): a match where every seat is a
+    // computer player. Headless it plays --match-ticks ticks and prints a
+    // report; in a window it starts once the main menu shows. Empty means
+    // this run starts none.
+    std::string brain_lab;
     // A brain that runs beside every computer seat (--brain-shadow). Empty
     // means this run has no shadow. An id, or a folder path.
     std::string brain_shadow;

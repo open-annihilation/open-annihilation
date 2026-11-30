@@ -1543,6 +1543,7 @@ set(oa_game_sources src/app/main.cpp src/app/full_screen.cpp src/app/runtime_win
   src/app/runtime_brain_library.cpp
   src/app/runtime_mutators.cpp
   src/app/runtime_brains.cpp
+  src/app/runtime_brain_lab.cpp
   src/app/runtime_brain_match.cpp
   src/app/runtime_brain_logs.cpp
   src/app/runtime_brain_facts.cpp
@@ -1770,6 +1771,7 @@ set(oa_game_libraries oa-formats-hpi oa-formats-json oa-app-game-options oa-app-
   oa-data-mutators
   oa-app-mutators-memory
   oa-app-brain-match
+  oa-app-brain-lab
   oa-app-brain-seats
   oa-app-seat-chat
   oa-ui-key-bindings oa-ui-key-editor oa-ui-photo-panel oa-ui-pad-controls oa-ui-folder-chooser oa-platform-game-installs oa-platform-file-types
