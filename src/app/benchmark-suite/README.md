@@ -44,7 +44,8 @@ bench printed RESULT and DONE, no AWAY line, and a PATH line whose fallback
 frames are 0; otherwise `reason` says why. `read_battle_report` takes a
 ticks run's tick and phase times from the battle report, measured only when
 the report completed. Times are milliseconds and rates per second; stage
-timers are `stage.NAME`, NAME's blanks, brackets, `+` and `/` written `_`.
+timers are `stage.NAME`, each run of NAME's characters other than letters,
+digits and `_` written as one `_`.
 `summarise` takes each metric's median over the measured runs (the mean of
 the middle two for an even count), with the least and the most, and a
 fly-over's segments as `segment.FROM-TO.METRIC`.

@@ -295,6 +295,7 @@ constexpr std::string_view kBenchLines =
     "bench: STAGE frame(render_match_surface)       9.50\n"
     "bench: STAGE   live_total                      8.25\n"
     "bench: STAGE     submit+wait                   1.00\n"
+    "bench: STAGE   ds_after(megamap,hud_text)      0.50\n"
     "bench: COUNTS units 2000 (player0 1000, others 1000) drawn 1980 vertices 830000 terrain 1 "
     "card_models 1900\n"
     "bench: DONE label=flyover-2000-r1\n";
@@ -315,6 +316,7 @@ void bench_lines_read_back() {
     OA_CHECK(metric(run.metrics, "stage.frame_render_match_surface") == 9.5);
     OA_CHECK(metric(run.metrics, "stage.live_total") == 8.25);
     OA_CHECK(metric(run.metrics, "stage.submit_wait") == 1);
+    OA_CHECK(metric(run.metrics, "stage.ds_after_megamap_hud_text") == 0.5);
     OA_CHECK(metric(run.metrics, "units") == 2000 && metric(run.metrics, "vertices") == 830000);
     OA_CHECK(metric(run.metrics, "turned_frames") == 5508);
     OA_CHECK(run.segments.size() == 2);

@@ -58,17 +58,17 @@ std::optional<double> after(const std::vector<std::string_view>& words, std::str
     return std::nullopt;
 }
 
-/// Returns a stage timer's name as a metric's: its words joined by _, no
-/// brackets.
+/// Returns a stage timer's name as a metric's: `stage.` and the name, each
+/// run of characters other than letters, digits and _ written as one _.
 std::string stage_metric(std::string_view name) {
     std::string out = "stage.";
     for (const char letter : name) {
-        if (letter == '(' || letter == ')')
-            out += '_';
-        else if (letter == ' ' || letter == '+' || letter == '/')
-            out += '_';
-        else
+        const bool kept = (letter >= 'a' && letter <= 'z') || (letter >= 'A' && letter <= 'Z') ||
+                          (letter >= '0' && letter <= '9') || letter == '_';
+        if (kept)
             out += letter;
+        else if (!out.ends_with('_') && !out.ends_with('.'))
+            out += '_';
     }
     while (out.ends_with('_'))
         out.pop_back();
