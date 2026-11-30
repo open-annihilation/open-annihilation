@@ -1262,6 +1262,7 @@ constexpr FlagOption kFlagOptions[] = {
     {"--trace-input", &Options::trace_input},
     {"--keys-reset", &Options::keys_reset},
     {"--debug-order-lines", &Options::debug_order_lines},
+    {"--legacy-3d", &Options::legacy_3d},
 };
 
 /// Turns on the member of an option kFlagOptions lists.

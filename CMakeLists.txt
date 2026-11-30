@@ -687,6 +687,35 @@ if(OA_BUILD_PLATFORM)
     target_link_libraries(oa-app-renderer-live-overlay-test PRIVATE oa-present
       oa-ui-frontend-renderer)
   endif()
+  # Legacy 3D: the turned view as 0.9.3 drew it, its scene, model cards,
+  # card renderer and shaders (src/app/shaders/legacy-3d) kept apart from
+  # the live renderer's. It shares the live renderer's camera, lights and
+  # overlay.
+  add_library(oa-app-renderer-legacy src/app/renderer_legacy_gpu.cpp
+    src/app/renderer_legacy_models.cpp src/app/renderer_legacy_scene.cpp)
+  add_library(oa::app::renderer_legacy ALIAS oa-app-renderer-legacy)
+  target_include_directories(oa-app-renderer-legacy PUBLIC src/app)
+  target_link_libraries(oa-app-renderer-legacy PUBLIC SDL3::SDL3 oa-app-headers
+    oa-app-renderer-live oa-app-full-models oa-formats-tnt oa-app-renderer-water
+    oa-platform-job-pool oa-app-renderer-effects
+    PRIVATE oa-present oa-present-photo oa-sim-visibility-state
+    oa-base-float-precision oa-options)
+  if(BUILD_TESTING)
+    foreach(oa_legacy_part scene gpu)
+      add_executable(oa-app-renderer-legacy-${oa_legacy_part}-test
+        src/app/renderer_legacy_${oa_legacy_part}_test.cpp)
+      target_link_libraries(oa-app-renderer-legacy-${oa_legacy_part}-test PRIVATE
+        oa-app-renderer-legacy oa-test-support oa-options)
+      add_test(NAME app-renderer-legacy-${oa_legacy_part}
+        COMMAND oa-app-renderer-legacy-${oa_legacy_part}-test)
+      set_tests_properties(app-renderer-legacy-${oa_legacy_part} PROPERTIES TIMEOUT 60)
+    endforeach()
+    set_tests_properties(app-renderer-legacy-gpu PROPERTIES SKIP_RETURN_CODE 77)
+    # As the live scene's: Debug runs its cases about eight times slower.
+    set_tests_properties(app-renderer-legacy-scene PROPERTIES
+      TIMEOUT $<IF:$<CONFIG:Debug>,180,60>)
+    target_link_libraries(oa-app-renderer-legacy-scene-test PRIVATE oa-sim-unit-movement)
+  endif()
   # The card's piece transforms: a compute pass that places model vertices
   # on the graphics card as the model runtime does; and Full 3D's
   # self-check, which holds a small scene the card places to the processor.
@@ -1841,8 +1870,8 @@ else()
 endif()
 if(OA_BUILD_PLATFORM)
   add_executable(oa-game ${oa_game_sources})
-  target_link_libraries(oa-game PRIVATE oa-app-renderer-live oa-app-card-transform
-    oa-app-renderer-effects oa-app-water-classic
+  target_link_libraries(oa-game PRIVATE oa-app-renderer-live oa-app-renderer-legacy
+    oa-app-card-transform oa-app-renderer-effects oa-app-water-classic
     oa-app-bench)
   if(OA_SELF_CHECKS)
     target_link_libraries(oa-game PRIVATE oa-app-renderer-proof)
@@ -2071,6 +2100,15 @@ if(OA_BUILD_PLATFORM)
         --preferences-file "${CMAKE_CURRENT_BINARY_DIR}/native-checks/live-renderer.conf")
       set_tests_properties(native-live-renderer PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
         SKIP_RETURN_CODE 77 ENVIRONMENT "SDL_AUDIO_DRIVER=dummy")
+      # The same check drawn by Legacy 3D (--legacy-3d, which asks for it
+      # with the tier left to the check): its frames, and the pick that
+      # reads its draws' index words, under the same play.
+      add_test(NAME native-live-renderer-legacy COMMAND oa-game --game-dir "${OA_GAME_DIR}"
+        --check-live-renderer --skip-intro --mute --legacy-3d
+        --preferences-file "${CMAKE_CURRENT_BINARY_DIR}/native-checks/live-renderer-legacy.conf")
+      set_tests_properties(native-live-renderer-legacy PROPERTIES
+        TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT} SKIP_RETURN_CODE 77
+        ENVIRONMENT "SDL_AUDIO_DRIVER=dummy")
       add_test(NAME native-renderer-proof COMMAND oa-game --game-dir "${OA_GAME_DIR}"
         --check-renderer-proof --snapshot "${CMAKE_CURRENT_BINARY_DIR}/native-checks/renderer-proof"
         --preferences-file "${CMAKE_CURRENT_BINARY_DIR}/native-checks/renderer-proof.conf")
@@ -4229,6 +4267,22 @@ if(OA_BUILD_PLATFORM)
         ENVIRONMENT "SDL_AUDIO_DRIVER=dummy"
         SKIP_RETURN_CODE 77
         PASS_REGULAR_EXPRESSION "director render: frames [0-9a-f]+ sound ${oa_director_render_sound}"
+        FAIL_REGULAR_EXPRESSION "director render check:")
+      # The same render with --renderer=legacy-3d: Legacy 3D, the turned view
+      # as 0.9.3 drew it, draws every frame of the turned shot and Full 3D
+      # none, as Full 3D draws them all without it in the render above.
+      set(oa_director_render_legacy_dir "${CMAKE_CURRENT_BINARY_DIR}/native-checks/director-render-legacy")
+      file(MAKE_DIRECTORY "${oa_director_render_legacy_dir}")
+      file(WRITE "${oa_director_render_legacy_dir}/director-render.conf" "${oa_director_reference_preferences}")
+      add_test(NAME native-director-render-legacy COMMAND oa-game --game-dir "${OA_GAME_DIR}"
+        --mute --check-director-render --renderer=legacy-3d
+        --preferences-file "${oa_director_render_legacy_dir}/director-render.conf")
+      set_tests_properties(native-director-render-legacy PROPERTIES
+        TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
+        WORKING_DIRECTORY "${oa_director_render_legacy_dir}"
+        ENVIRONMENT "SDL_AUDIO_DRIVER=dummy"
+        SKIP_RETURN_CODE 77
+        PASS_REGULAR_EXPRESSION "director render: the turned view drew [0-9]+ frames as Legacy 3D"
         FAIL_REGULAR_EXPRESSION "director render check:")
       # Frames drawn between ticks over the headless skirmish's fight leave the
       # world and every whole tick's frame as they are, show units, turrets

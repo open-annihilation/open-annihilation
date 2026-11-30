@@ -37,7 +37,7 @@ void Runtime::update_render_tier() {
         // turned view drawn off screen is placed by the module of the
         // renderer asked for.
         const bool on_card = off_screen_turned_on_card();
-        if (renderer_choice_.turned_on_card != on_card)
+        if (live_renderer_legacy_ == on_card)
             use_turned_module(on_card);
         renderer_choice_.chosen = active_renderer();
         return;

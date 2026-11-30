@@ -1840,6 +1840,21 @@ int Runtime::check_director_render() {
         full->turned_frames == (turn ? turned_frames : 0),
         "the render drew " + std::to_string(full->turned_frames) + " frames from a turned camera"
     );
+    // The module chosen (--legacy-3d) drew those frames, and the other none.
+    const uint64_t chosen_frames = turned_module_frames_[live_renderer_legacy_ ? 1 : 0];
+    const uint64_t other_frames = turned_module_frames_[live_renderer_legacy_ ? 0 : 1];
+    const char* const chosen = live_renderer_legacy_ ? "Legacy 3D" : "Full 3D";
+    require(
+        other_frames == 0 && chosen_frames >= full->turned_frames,
+        std::string(chosen) + " drew " + std::to_string(chosen_frames) +
+            " turned frames and the other module " + std::to_string(other_frames)
+    );
+    if (turn)
+        std::printf(
+            "director render: the turned view drew %llu frames as %s\n",
+            static_cast<unsigned long long>(chosen_frames),
+            chosen
+        );
     if (card) {
         // A frame the card failed to draw or to read back reads as the same
         // picture every time; the camera moves and dissolves on every frame.

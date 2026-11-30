@@ -824,6 +824,22 @@ class Runtime final : public menu::Host,
     /// from what the start left.
     void release_renderer_textures();
 
+    /// Selects the module that draws the turned view: Legacy 3D
+    /// (renderer_legacy_scene.hpp, renderer_legacy_gpu.hpp), the turned
+    /// view as 0.9.3 drew it, or Full 3D (renderer_live_scene.hpp,
+    /// renderer_live_gpu.hpp). A change lets the live renderer go, so the
+    /// next turned frame starts the module chosen afresh. The renderer
+    /// chosen selects it (use_turned_module); --renderer=legacy-3d, or
+    /// --legacy-3d, selects Legacy 3D from the start.
+    ///
+    /// @param legacy true for Legacy 3D, false for Full 3D
+    void set_live_renderer_legacy(bool legacy);
+
+    /// Reports which module draws the turned view.
+    ///
+    /// @return true for Legacy 3D (set_live_renderer_legacy)
+    [[nodiscard]] bool live_renderer_legacy() const noexcept { return live_renderer_legacy_; }
+
     /// Returns the mod profile the game plays (--mod), which every view of
     /// the rules starts from: the lobby, the HUD, the console, network play
     /// and saves read it here, and each match is built with its rules.
@@ -11014,9 +11030,6 @@ class Runtime final : public menu::Host,
     struct RendererChoice {
         /// The renderer the last frame was decided to be drawn by.
         oa::ui::engine_settings::Renderer chosen{oa::ui::engine_settings::Renderer::software};
-        /// The turned view is placed on the graphics card, Full 3D's way;
-        /// false leaves it to the legacy module. Today's default.
-        bool turned_on_card{true};
         /// What decides whether it may be, as found in this run.
         renderer_registry::TurnedCardFacts turned{};
         /// The renderer and the reason last logged, so that each change is
@@ -11050,8 +11063,8 @@ class Runtime final : public menu::Host,
     void run_renderer_frames();
 
     /// Places the turned view with Full 3D's module, on the graphics card,
-    /// or with the legacy module. The one call that joins the legacy module
-    /// (Runtime::set_live_renderer_legacy) to the registry.
+    /// or with Legacy 3D's (set_live_renderer_legacy): the one call that
+    /// joins the modules to the registry.
     ///
     /// @param on_card true for Full 3D's module
     void use_turned_module(bool on_card);
@@ -24172,6 +24185,11 @@ class Runtime final : public menu::Host,
     std::unique_ptr<LiveRenderer, void (*)(LiveRenderer*) noexcept> live_renderer_{
         nullptr, &destroy_live_renderer
     };
+    /// Legacy 3D draws the turned view (set_live_renderer_legacy).
+    bool live_renderer_legacy_{};
+    /// The turned frames each module drew in the run, Full 3D's then
+    /// Legacy 3D's, which the director render check reads.
+    std::array<uint64_t, 2> turned_module_frames_{};
     /// The Full tier's presentation; null until the tier first switches on
     /// in the run. Declared after sdl_, so its pages and targets go before
     /// the renderer.

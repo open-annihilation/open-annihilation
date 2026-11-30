@@ -80,7 +80,7 @@ struct RendererAccess {
     // Full 3D: the turned view placed on the card.
 
     static bool turned_up(const Runtime& runtime) noexcept {
-        return runtime.renderer_choice_.turned_on_card;
+        return !runtime.live_renderer_legacy_;
     }
 
     static void turned_attach(Runtime& runtime) { runtime.use_turned_module(true); }
@@ -149,21 +149,27 @@ Renderer Runtime::active_renderer() const noexcept {
         return Renderer::software;
     if (!full_presentation())
         return Renderer::hardware_2d;
-    return renderer_choice_.turned_on_card ? Renderer::full_3d : Renderer::legacy_3d;
+    return live_renderer_legacy_ ? Renderer::legacy_3d : Renderer::full_3d;
 }
 
 Renderer Runtime::asked_renderer() const noexcept {
     // The level is the one the tier is decided from; code that sets it alone
     // leaves the renderer beside it behind, and the level then decides.
+    Renderer asked = Renderer::software;
     if (options_.hardware_acceleration)
-        return registry::renderer_of(
+        asked = registry::renderer_of(
             options_.renderer.value_or(settings::renderer_for(*options_.hardware_acceleration)),
             *options_.hardware_acceleration
         );
-    if (!engine_settings_)
-        return Renderer::software;
-    const auto& current = engine_settings_->current;
-    return registry::renderer_of(current.renderer, current.hardware_acceleration);
+    else if (engine_settings_)
+        asked = registry::renderer_of(
+            engine_settings_->current.renderer, engine_settings_->current.hardware_acceleration
+        );
+    // --legacy-3d, the checks' older form of --renderer=legacy-3d, asks for
+    // Legacy 3D wherever Full 3D would draw, the tier left as it is.
+    if (options_.legacy_3d && asked == Renderer::full_3d)
+        return Renderer::legacy_3d;
+    return asked;
 }
 
 registry::TurnedCardReason Runtime::turned_card_reason() const noexcept {
@@ -184,7 +190,9 @@ registry::TurnedCardReason Runtime::turned_card_reason() const noexcept {
 
 bool Runtime::off_screen_turned_on_card() const noexcept {
     const Renderer asked = asked_renderer();
-    const Renderer turned = renderer_info(asked).can.turned_view ? asked : Renderer::full_3d;
+    Renderer turned = renderer_info(asked).can.turned_view ? asked : Renderer::full_3d;
+    if (options_.legacy_3d)
+        turned = Renderer::legacy_3d;
     return renderer_info(turned).can.turned_on_card &&
            turned_card_reason() == registry::TurnedCardReason::on_card;
 }
@@ -207,8 +215,8 @@ void Runtime::switch_renderer(const registry::Selection& selection) {
     for (const RendererHooks& entry : kBuiltIn)
         if (managed(entry) && registry::builds_on(chosen, entry.info->renderer) && !entry.up(*this))
             entry.attach(*this);
-    if (off_screen && renderer_choice_.turned_on_card != off_screen_turned_on_card())
-        use_turned_module(!renderer_choice_.turned_on_card);
+    if (off_screen && live_renderer_legacy_ == off_screen_turned_on_card())
+        use_turned_module(live_renderer_legacy_);
     renderer_choice_.chosen = chosen;
     // Each change of renderer, and of what keeps Full 3D's turned view off
     // the card, is logged once.
@@ -301,7 +309,7 @@ void Runtime::step_down_from_full_3d(registry::TurnedCardReason reason, std::str
     if (renderer_choice_.chosen == Renderer::full_3d) {
         renderer_hooks(Renderer::full_3d).detach(*this);
         renderer_choice_.chosen = Renderer::legacy_3d;
-    } else if (renderer_choice_.turned_on_card) {
+    } else if (!live_renderer_legacy_) {
         use_turned_module(false);
     }
 }
