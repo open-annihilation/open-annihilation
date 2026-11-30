@@ -41,16 +41,25 @@ std::array<double, 9> multiply(const std::array<double, 9>& a, const std::array<
 
 /// Returns the matrix of a piece's turns, xy, yz, then xz, as rotate_pair
 /// turns a pair without rounding: first * cos - second * sin and
-/// first * sin + second * cos.
+/// first * sin + second * cos. A turn of no angle leaves the pair as it is.
 std::array<double, 9>
 turn_matrix(const std::array<base::game_math::PreparedIntegerRotation, 3>& turns) {
     const double c_xy = turns[0].cosine, s_xy = turns[0].sine;
     const double c_yz = turns[1].cosine, s_yz = turns[1].sine;
     const double c_xz = turns[2].cosine, s_xz = turns[2].sine;
-    const std::array<double, 9> xy{c_xy, -s_xy, 0, s_xy, c_xy, 0, 0, 0, 1};
-    const std::array<double, 9> yz{1, 0, 0, 0, c_yz, -s_yz, 0, s_yz, c_yz};
-    const std::array<double, 9> xz{c_xz, 0, -s_xz, 0, 1, 0, s_xz, 0, c_xz};
-    return multiply(xz, multiply(yz, xy));
+    std::array<double, 9> matrix{1, 0, 0, 0, 1, 0, 0, 0, 1};
+    bool turned = false;
+    const auto turn = [&](const std::array<double, 9>& by) {
+        matrix = turned ? multiply(by, matrix) : by;
+        turned = true;
+    };
+    if (turns[0].angle != 0)
+        turn({c_xy, -s_xy, 0, s_xy, c_xy, 0, 0, 0, 1});
+    if (turns[1].angle != 0)
+        turn({1, 0, 0, 0, c_yz, -s_yz, 0, s_yz, c_yz});
+    if (turns[2].angle != 0)
+        turn({c_xz, 0, -s_xz, 0, 1, 0, s_xz, 0, c_xz});
+    return matrix;
 }
 
 // A coordinate outside 32 bits keeps its low 32 bits.
@@ -112,15 +121,6 @@ sim::model_runtime::RotationWords turning_words(
     return rotation;
 }
 
-/// Tells whether a piece hangs under the instance root, which the transforms
-/// walk; a root-level sibling does not.
-bool under_root(const sim::model_runtime::Instance& instance, uint32_t piece) {
-    const auto pieces = instance.pieces();
-    auto top = piece;
-    while (pieces[top].parent != sim::model_runtime::kNoPiece)
-        top = pieces[top].parent;
-    return top == instance.root_piece();
-}
 } // namespace
 
 namespace {
@@ -189,7 +189,10 @@ const PosePlacer::Piece& PosePlacer::turns_of(uint32_t piece) {
             };
         };
         kept.turns = {prepare(words.xy), prepare(words.yz), prepare(words.xz)};
-        kept.placed = under_root(*instance_, piece);
+        // Under the instance root when its parent is, or when it is the root.
+        const auto parent = instance_->pieces()[piece].parent;
+        kept.placed = parent == sim::model_runtime::kNoPiece ? piece == instance_->root_piece()
+                                                             : turns_of(parent).placed;
         kept.turns_round = round_;
     }
     return kept;
