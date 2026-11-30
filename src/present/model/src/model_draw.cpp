@@ -805,7 +805,8 @@ std::array<PoseDirection, 2> image_edge_directions(uint32_t samples) noexcept {
     const double scale = samples;
     constexpr double fraction_reach = 1.5;
     return {
-        PoseDirection{1, 0, 0, 0}, PoseDirection{0, -scale / 131072, -scale / 65536, fraction_reach}
+        PoseDirection{1, 0, 0, 0},
+        PoseDirection{0, -scale / 131072, -scale / 65536, fraction_reach, samples}
     };
 }
 

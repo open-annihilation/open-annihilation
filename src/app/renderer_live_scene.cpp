@@ -4773,7 +4773,7 @@ model::PosePlacer& unbuilt_placer(const ModelDraw& draw) {
     // has worked out for the draw it was last reset to.
     const uint64_t current = scene_builds.load(std::memory_order_relaxed);
     if (placed != &draw || placed_build != current) {
-        placer.reset(*draw.model.instance, *draw.unbuilt_root);
+        placer.reset(*draw.model.instance, *draw.unbuilt_root, draw.model.prepared);
         placed = &draw;
         placed_build = current;
     }

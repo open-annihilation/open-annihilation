@@ -1021,19 +1021,21 @@ oa::Rect32 model_region(
 /// wrap.
 ///
 /// @param instance the instance
+/// @param prepared the entry prepared for its model, or null
 /// @param root_rotation the root rotation its transforms would be built with
 /// @param samples samples a game pixel its image is measured at
 /// @param[out] points the vertices placed
 /// @return the least and greatest coordinates of its visible vertices
 PosedExtent measure_unbuilt(
     const oa::sim::model_runtime::Instance& instance,
+    const model_render::PreparedModel* prepared,
     oa::sim::model_runtime::RotationWords root_rotation,
     uint32_t samples,
     std::vector<oa::formats::objects3d::FixedVector3>& points
 ) {
     thread_local model_render::PosePlacer placer;
     thread_local std::vector<uint8_t> visible;
-    placer.reset(instance, root_rotation);
+    placer.reset(instance, root_rotation, prepared);
     const auto pieces = instance.pieces();
     visible.resize(pieces.size());
     for (std::size_t piece = 0; piece < pieces.size(); ++piece)
@@ -1144,7 +1146,9 @@ void plan_model(
         );
         due = model.state->transforms_dirty || model.instance->transforms_dirty();
         if (due)
-            extent = measure_unbuilt(*model.instance, model.state->shift, renderer.samples, posed);
+            extent = measure_unbuilt(
+                *model.instance, model.prepared, model.state->shift, renderer.samples, posed
+            );
     }
 
     struct Leaving {

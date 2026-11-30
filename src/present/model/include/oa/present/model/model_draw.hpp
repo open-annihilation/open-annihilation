@@ -242,7 +242,8 @@ struct ModelRenderer {
 /// Returns the directions along which a model's image has its edges, as
 /// sums of its placed vertices' 16.16 words (PosePlacer):
 /// across, its x, whose whole part in samples rises with it; down, -z less
-/// half the height, within a sample and a half of the image's row.
+/// half the height, within a sample and a half of the image's row, which it
+/// names (PoseDirection::image_row).
 ///
 /// @param samples samples a game pixel (ModelRenderer::samples)
 /// @return the across and down directions

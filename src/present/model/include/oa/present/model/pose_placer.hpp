@@ -15,6 +15,8 @@
 
 namespace oa::present::model {
 
+struct PreparedModel;
+
 /// A weighted sum of a placed vertex's signed 16.16 coordinates, near which
 /// a caller's value of the vertex lies (PosePlacer::extreme_points).
 struct PoseDirection {
@@ -22,6 +24,11 @@ struct PoseDirection {
     double y{};     ///< weight of the placed y word
     double z{};     ///< weight of the placed z word
     double slack{}; ///< the farthest the caller's value lies from the sum, in its own units
+    /// Nonzero when the caller's value is a vertex's image row at this many
+    /// samples a pixel: the whole part of its -z in samples, less half the
+    /// whole part of its y, rounded down, as an image's frame is measured.
+    /// The sum and slack must still hold the row.
+    uint32_t image_row{};
 };
 
 /// Places an instance's vertices where rebuild_transforms would place them
@@ -42,9 +49,15 @@ class PosePlacer {
     ///
     /// @param instance the instance, which must outlive the placing
     /// @param root_rotation angle words added to the root piece's rotation
+    /// @param prepared the entry prepared for the instance's model, whose
+    ///        objects' vertex boxes let extreme_points pass over pieces that
+    ///        cannot reach an extreme without visiting their vertices; null,
+    ///        or an entry for another model, to visit every chosen vertex.
+    ///        It must outlive the placing.
     void reset(
         const sim::model_runtime::Instance& instance,
-        sim::model_runtime::RotationWords root_rotation
+        sim::model_runtime::RotationWords root_rotation,
+        const PreparedModel* prepared = nullptr
     );
 
     /// Places one vertex.
@@ -63,16 +76,22 @@ class PosePlacer {
 
     /// Places, among the chosen pieces' vertices, those that can hold the
     /// least or the greatest of a value that lies within a direction's slack
-    /// of its sum: the least and greatest such value over the vertices given
-    /// are its least and greatest over every chosen vertex.
+    /// of its sum, or of the image row a direction names: the least and
+    /// greatest such value over the vertices given are its least and
+    /// greatest over every chosen vertex.
     ///
     /// Each vertex is first placed roughly, its turns taken without rounding,
     /// which keeps it within a distance that grows by 1.5/65536 of a pixel a
     /// turn; a vertex whose rough sum lies farther from the rough extreme
     /// than that distance and the slack allow cannot hold the extreme, and
-    /// only the others are placed exactly. A piece that could reach 2^30 on
-    /// a coordinate, where a sum could keep its low 32 bits, has every vertex
-    /// placed exactly first.
+    /// only the others are placed exactly. A piece whose vertex box (reset's
+    /// prepared model), turned roughly, lies that far beyond the extremes of
+    /// pieces already visited has no vertex visited. An image row's whole
+    /// parts are settled from the rough point where that distance cannot
+    /// carry a coordinate past a whole sample, so only a vertex whose row
+    /// can still be the least or greatest is placed exactly. A piece that
+    /// could reach 2^30 on a coordinate, where a sum could keep its low 32
+    /// bits, has every vertex placed exactly first.
     ///
     /// @param chosen a byte a piece, nonzero to take its vertices; pieces past
     ///        its end are left out
@@ -86,6 +105,12 @@ class PosePlacer {
         std::span<const PoseDirection> directions,
         std::vector<formats::objects3d::FixedVector3>& points
     );
+
+    /// Returns how many vertices the last extreme_points visited, roughly or
+    /// exactly: those of the chosen pieces it did not pass over by their boxes.
+    ///
+    /// @return the vertices visited
+    [[nodiscard]] std::size_t visited_vertices() const noexcept { return visited_vertices_; }
 
   private:
 
@@ -136,7 +161,18 @@ class PosePlacer {
         std::vector<formats::objects3d::FixedVector3>& points
     );
 
+    /// A vertex that may hold an image row's least or greatest, with the
+    /// rows its rough point allows, a direction each.
+    struct RowCandidate {
+        uint32_t piece{};
+        uint32_t vertex{};
+        uint32_t rows{}; ///< a bit a direction whose slack let it hold an extreme
+        std::array<int64_t, 4> least{};
+        std::array<int64_t, 4> greatest{};
+    };
+
     const sim::model_runtime::Instance* instance_{};
+    const PreparedModel* prepared_{}; ///< the instance's model's entry, or null
     sim::model_runtime::RotationWords root_{};
     uint32_t round_{};         ///< counts resets; a piece's work is the round's it was done in
     bool estimates_allowed_{}; ///< the rounding mode lets prepared turns use estimates
@@ -145,6 +181,9 @@ class PosePlacer {
         values_; ///< a piece's least and greatest rough sum and their reach, a direction each
     std::vector<uint32_t> exact_from_; ///< where a piece's exact points start, or none
     std::vector<formats::objects3d::FixedVector3> exact_; ///< exactly placed vertices
+    std::vector<uint8_t> visited_; ///< a piece's vertices were visited, a byte a piece
+    std::vector<RowCandidate> row_candidates_;
+    std::size_t visited_vertices_{}; ///< vertices the last extreme_points visited
 };
 
 } // namespace oa::present::model

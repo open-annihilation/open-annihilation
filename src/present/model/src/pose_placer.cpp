@@ -3,11 +3,14 @@
 
 #include "oa/present/model/pose_placer.hpp"
 
+#include "oa/present/model/model_library.hpp"
+
 #include <algorithm>
 #include <bit>
 #include <cfenv>
 #include <cfloat>
 #include <cmath>
+#include <cstdlib>
 #include <limits>
 
 namespace oa::present::model {
@@ -121,6 +124,17 @@ bool under_root(const sim::model_runtime::Instance& instance, uint32_t piece) {
 } // namespace
 
 namespace {
+/// The whole part of a 16.16 word counted in samples, rounded down.
+int64_t whole_samples(int64_t word, uint32_t samples) noexcept {
+    return (word * samples) >> 16;
+}
+
+/// Returns a placed vertex's image row at `samples` a pixel, as an image's
+/// frame measures it (PoseDirection::image_row).
+int64_t image_row_of(const formats::objects3d::FixedVector3& point, uint32_t samples) noexcept {
+    return whole_samples(negate(point.z), samples) - (whole_samples(point.y, samples) >> 1);
+}
+
 /// The sine and cosine prepare_integer_rotation gives every angle word, by
 /// the word as unsigned, made the first time a placer needs them.
 const std::vector<std::array<double, 2>>& prepared_coefficients() {
@@ -139,9 +153,16 @@ const std::vector<std::array<double, 2>>& prepared_coefficients() {
 } // namespace
 
 void PosePlacer::reset(
-    const sim::model_runtime::Instance& instance, sim::model_runtime::RotationWords root_rotation
+    const sim::model_runtime::Instance& instance,
+    sim::model_runtime::RotationWords root_rotation,
+    const PreparedModel* prepared
 ) {
     instance_ = &instance;
+    // Boxes only from the entry prepared for this very model.
+    prepared_ = prepared != nullptr && prepared->model == &instance.model() &&
+                        prepared->objects.size() == instance.model().objects.size()
+                    ? prepared
+                    : nullptr;
     root_ = root_rotation;
     if (pieces_.size() < instance.pieces().size())
         pieces_.resize(instance.pieces().size());
@@ -247,6 +268,7 @@ bool PosePlacer::extreme_points(
     std::span<const PoseDirection> directions,
     std::vector<formats::objects3d::FixedVector3>& points
 ) {
+    visited_vertices_ = 0;
     switch (directions.size()) {
     case 1:
         return extremes<1>(chosen, directions, points);
@@ -261,11 +283,14 @@ bool PosePlacer::extreme_points(
         bool near = true;
         // More than four at a time: in fours, each set's points added.
         std::vector<formats::objects3d::FixedVector3> part;
+        std::size_t visits = 0;
         for (std::size_t first = 0; first < directions.size(); first += 4) {
             const auto count = std::min<std::size_t>(4, directions.size() - first);
             near &= extreme_points(chosen, directions.subspan(first, count), part);
             points.insert(points.end(), part.begin(), part.end());
+            visits += visited_vertices_;
         }
+        visited_vertices_ = visits;
         return near;
     }
 }
@@ -278,15 +303,23 @@ bool PosePlacer::extremes(
 ) {
     points.clear();
     exact_.clear();
+    row_candidates_.clear();
     const auto count = std::min(chosen.size(), instance_->pieces().size());
     exact_from_.assign(count, no_exact_points);
-    // A piece's rough sums' least and greatest, a direction each, and what
-    // its rough sums may stray from the exact ones' by.
+    // What extremes knows of a piece's vertices (visited_).
+    constexpr uint8_t left_out = 0; // not chosen, or none
+    constexpr uint8_t boxed = 1;    // bounded by its box alone
+    constexpr uint8_t visited = 2;  // its rough sums taken
+    visited_.assign(count, left_out);
+    // A piece's least and greatest rough sums, a direction each, and what
+    // the caller's values may stray from them by; while it is bounded by its
+    // box alone, the least and greatest its rough sums can be.
     values_.assign(count * kinds * 3, 0);
     bool near = true;
     std::array<double, kinds> lengths{};
     // A vertex can hold the least value only if its least possible value
-    // is no greater than every vertex's greatest possible one, and so on.
+    // is no greater than some visited vertex's greatest possible one, and so
+    // on.
     std::array<double, kinds> least{};
     std::array<double, kinds> greatest{};
     for (std::size_t kind = 0; kind < kinds; ++kind) {
@@ -311,14 +344,16 @@ bool PosePlacer::extremes(
 
     struct Weights {
         Lanes x{}, y{}, z{}, constant{};
-        std::array<double, kinds> magnitude{}; ///< the weights' magnitudes, summed
+        std::array<std::array<double, 3>, kinds> column{}; ///< the weights before floats
+        std::array<double, kinds> offset{};                ///< the constant before floats
+        std::array<double, kinds> magnitude{};             ///< the weights' magnitudes, summed
         std::array<double, kinds> constant_magnitude{};
     };
 
     const auto weigh = [&](const Piece& rough, Weights& weights) {
         for (std::size_t kind = 0; kind < kinds; ++kind) {
             const auto& direction = directions[kind];
-            std::array<double, 3> column_weight{};
+            auto& column_weight = weights.column[kind];
             // The loaded orientation negates x and z.
             for (std::size_t column = 0; column < 3; ++column)
                 column_weight[column] =
@@ -331,6 +366,7 @@ bool PosePlacer::extremes(
             weights.y[kind] = static_cast<float>(column_weight[1]);
             weights.z[kind] = static_cast<float>(column_weight[2]);
             weights.constant[kind] = static_cast<float>(constant);
+            weights.offset[kind] = constant;
             weights.magnitude[kind] = std::abs(column_weight[0]) + std::abs(column_weight[1]) +
                                       std::abs(column_weight[2]);
             weights.constant_magnitude[kind] = std::abs(constant);
@@ -354,41 +390,52 @@ bool PosePlacer::extremes(
         return 8 * float_place *
                (farthest * weights.magnitude[kind] + weights.constant_magnitude[kind]);
     };
-    for (uint32_t piece = 0; piece < count; ++piece) {
-        if (chosen[piece] == 0)
-            continue;
-        const auto& vertices = objects[instance_->pieces()[piece].object_index].vertices;
-        if (vertices.empty())
-            continue;
-        const Piece& rough = rough_of(piece);
-        Weights weights;
-        weigh(rough, weights);
-        Lanes low{};
-        Lanes high{};
-        low.fill(std::numeric_limits<float>::infinity());
-        high.fill(-std::numeric_limits<float>::infinity());
-        float farthest_float = 0;
-        for (const auto& vertex : vertices) {
-            farthest_float = std::max(
-                farthest_float,
-                std::max(
-                    std::abs(static_cast<float>(vertex.x)),
-                    std::max(
-                        std::abs(static_cast<float>(vertex.y)),
-                        std::abs(static_cast<float>(vertex.z))
-                    )
-                )
+    // Whether a piece whose loaded coordinates are at most `farthest` could
+    // reach 2^30 on a coordinate.
+    const auto may_wrap = [](const Piece& rough, double farthest) {
+        return farthest * diagonal + 1 + rough.reach >= unwrapped_reach;
+    };
+    // A piece's vertex box, when reset was given one.
+    const auto box_of = [&](uint32_t piece) -> const VertexBox* {
+        if (prepared_ == nullptr)
+            return nullptr;
+        const auto& box = prepared_->objects[instance_->pieces()[piece].object_index].vertex_box;
+        return box.measured ? &box : nullptr;
+    };
+    // The largest a loaded coordinate in a box can be, made a float.
+    const auto box_farthest = [](const VertexBox& box) {
+        int64_t largest = 0;
+        for (std::size_t axis = 0; axis < 3; ++axis)
+            largest = std::max(
+                largest,
+                std::max(std::abs(int64_t{box.least[axis]}), std::abs(int64_t{box.greatest[axis]}))
             );
-            const auto sums = rough_sums(weights, vertex);
-            for (std::size_t lane = 0; lane < lanes; ++lane) {
-                low[lane] = std::min(low[lane], sums[lane]);
-                high[lane] = std::max(high[lane], sums[lane]);
-            }
+        return static_cast<double>(largest) * (1 + 2 * float_place);
+    };
+    // Takes a piece's rough sums' least and greatest, or, where a coordinate
+    // could keep its low 32 bits, places its every vertex exactly; `farthest`
+    // bounds its loaded coordinates, or is negative to be measured.
+    const auto visit = [&](uint32_t piece, double farthest) {
+        const auto& vertices = objects[instance_->pieces()[piece].object_index].vertices;
+        const Piece& rough = rough_of(piece);
+        if (farthest < 0) {
+            float farthest_float = 0;
+            for (const auto& vertex : vertices)
+                farthest_float = std::max(
+                    farthest_float,
+                    std::max(
+                        std::abs(static_cast<float>(vertex.x)),
+                        std::max(
+                            std::abs(static_cast<float>(vertex.y)),
+                            std::abs(static_cast<float>(vertex.z))
+                        )
+                    )
+                );
+            // A float keeps a coordinate to within one part in 2^24.
+            farthest = static_cast<double>(farthest_float) * (1 + 2 * float_place);
         }
-        // A float keeps a coordinate to within one part in 2^24.
-        const double farthest = static_cast<double>(farthest_float) * (1 + 2 * float_place);
         double* kept = values_.data() + std::size_t{piece} * kinds * 3;
-        if (farthest * diagonal + 1 + rough.reach >= unwrapped_reach) {
+        if (may_wrap(rough, farthest)) {
             // A coordinate could keep its low 32 bits: every vertex exactly.
             near = false;
             exact_from_[piece] = static_cast<uint32_t>(exact_.size());
@@ -412,26 +459,158 @@ bool PosePlacer::extremes(
                 kept[kind * 3 + 1] = exact_high[kind];
                 kept[kind * 3 + 2] = directions[kind].slack;
             }
-        } else
+        } else {
+            Weights weights;
+            weigh(rough, weights);
+            Lanes low{};
+            Lanes high{};
+            low.fill(std::numeric_limits<float>::infinity());
+            high.fill(-std::numeric_limits<float>::infinity());
+            for (const auto& vertex : vertices) {
+                const auto sums = rough_sums(weights, vertex);
+                for (std::size_t lane = 0; lane < lanes; ++lane) {
+                    low[lane] = std::min(low[lane], sums[lane]);
+                    high[lane] = std::max(high[lane], sums[lane]);
+                }
+            }
             for (std::size_t kind = 0; kind < kinds; ++kind) {
                 kept[kind * 3] = low[kind];
                 kept[kind * 3 + 1] = high[kind];
                 kept[kind * 3 + 2] = lengths[kind] * rough.error +
                                      float_reach(weights, kind, farthest) + directions[kind].slack;
             }
+        }
         for (std::size_t kind = 0; kind < kinds; ++kind) {
             least[kind] = std::min(least[kind], kept[kind * 3] + kept[kind * 3 + 2]);
             greatest[kind] = std::max(greatest[kind], kept[kind * 3 + 1] - kept[kind * 3 + 2]);
         }
-    }
-    // Every vertex whose value could reach an extreme, placed exactly; a
-    // piece none of whose rough sums can reach one holds none.
+        visited_[piece] = visited;
+        visited_vertices_ += vertices.size();
+    };
+    // A piece with a box is bounded by it first: its weights turn the box's
+    // corners into the least and greatest real sums any of its vertices can
+    // have, and its float sums lie within float_reach of the real ones, as
+    // these sums' doubles do of theirs.
+    constexpr uint32_t no_piece = 0xffff'ffffU;
+    std::array<uint32_t, kinds> deepest{};
+    std::array<uint32_t, kinds> highest{};
+    std::array<double, kinds> deepest_reach{};
+    std::array<double, kinds> highest_reach{};
+    deepest.fill(no_piece);
+    highest.fill(no_piece);
+    deepest_reach.fill(std::numeric_limits<double>::infinity());
+    highest_reach.fill(-std::numeric_limits<double>::infinity());
     for (uint32_t piece = 0; piece < count; ++piece) {
         if (chosen[piece] == 0)
             continue;
-        const auto& vertices = objects[instance_->pieces()[piece].object_index].vertices;
-        if (vertices.empty())
+        if (objects[instance_->pieces()[piece].object_index].vertices.empty())
             continue;
+        const VertexBox* box = box_of(piece);
+        if (box == nullptr) {
+            visit(piece, -1);
+            continue;
+        }
+        const Piece& rough = rough_of(piece);
+        const double farthest = box_farthest(*box);
+        if (may_wrap(rough, farthest)) {
+            visit(piece, farthest);
+            continue;
+        }
+        Weights weights;
+        weigh(rough, weights);
+        double* kept = values_.data() + std::size_t{piece} * kinds * 3;
+        for (std::size_t kind = 0; kind < kinds; ++kind) {
+            double low = weights.offset[kind];
+            double high = low;
+            for (std::size_t axis = 0; axis < 3; ++axis) {
+                const double weight = weights.column[kind][axis];
+                const double least_word = box->least[axis];
+                const double greatest_word = box->greatest[axis];
+                low += weight * (weight < 0 ? greatest_word : least_word);
+                high += weight * (weight < 0 ? least_word : greatest_word);
+            }
+            const double reach = float_reach(weights, kind, farthest);
+            kept[kind * 3] = low - 2 * reach;
+            kept[kind * 3 + 1] = high + 2 * reach;
+            kept[kind * 3 + 2] =
+                lengths[kind] * rough.error + reach + directions[kind].slack;
+            if (kept[kind * 3] - kept[kind * 3 + 2] < deepest_reach[kind]) {
+                deepest_reach[kind] = kept[kind * 3] - kept[kind * 3 + 2];
+                deepest[kind] = piece;
+            }
+            if (kept[kind * 3 + 1] + kept[kind * 3 + 2] > highest_reach[kind]) {
+                highest_reach[kind] = kept[kind * 3 + 1] + kept[kind * 3 + 2];
+                highest[kind] = piece;
+            }
+        }
+        visited_[piece] = boxed;
+    }
+    // The pieces whose boxes reach farthest along each direction are visited
+    // first, as the likeliest to hold its extremes; then every other piece
+    // whose box can still reach one. The extremes only widen as pieces are
+    // visited, so a piece passed over could not reach them at the end.
+    const auto visit_boxed = [&](uint32_t piece) {
+        if (piece != no_piece && visited_[piece] == boxed)
+            visit(piece, box_farthest(*box_of(piece)));
+    };
+    for (std::size_t kind = 0; kind < kinds; ++kind) {
+        visit_boxed(deepest[kind]);
+        visit_boxed(highest[kind]);
+    }
+    for (uint32_t piece = 0; piece < count; ++piece) {
+        if (visited_[piece] != boxed)
+            continue;
+        const double* kept = values_.data() + std::size_t{piece} * kinds * 3;
+        bool reaches = false;
+        for (std::size_t kind = 0; kind < kinds; ++kind)
+            reaches |= kept[kind * 3] - kept[kind * 3 + 2] <= least[kind] ||
+                       kept[kind * 3 + 1] + kept[kind * 3 + 2] >= greatest[kind];
+        if (reaches)
+            visit_boxed(piece);
+    }
+    // An image row's least and greatest from a vertex's rough point: each
+    // coordinate lies within the piece's distance of its rough place, so it
+    // is a whole word between the nearest ones at that distance, and the row
+    // falls as either word rises.
+    constexpr double double_room = 0x1p-36; // of the terms, far more than doubles stray
+    const auto settle_rows = [&](const Piece& rough,
+                                 const formats::objects3d::FixedVector3& vertex,
+                                 RowCandidate& candidate) {
+        const std::array<double, 3> loaded{
+            -static_cast<double>(vertex.x), static_cast<double>(vertex.y),
+            -static_cast<double>(vertex.z)
+        };
+        std::array<int64_t, 3> low{};
+        std::array<int64_t, 3> high{};
+        for (std::size_t row = 1; row < 3; ++row) {
+            double sum = rough.offset[row];
+            double size = std::abs(sum);
+            for (std::size_t column = 0; column < 3; ++column) {
+                const double term = rough.matrix[row * 3 + column] * loaded[column];
+                sum += term;
+                size += std::abs(term);
+            }
+            const double reach = rough.error + double_room * size;
+            low[row] = static_cast<int64_t>(std::ceil(sum - reach));
+            high[row] = static_cast<int64_t>(std::floor(sum + reach));
+        }
+        for (std::size_t kind = 0; kind < kinds; ++kind) {
+            const auto samples = directions[kind].image_row;
+            if (samples == 0)
+                continue;
+            candidate.least[kind] =
+                whole_samples(-high[2], samples) - (whole_samples(high[1], samples) >> 1);
+            candidate.greatest[kind] =
+                whole_samples(-low[2], samples) - (whole_samples(low[1], samples) >> 1);
+        }
+    };
+    // Every vertex whose value could reach an extreme, placed exactly; a
+    // piece none of whose rough sums can reach one holds none. A vertex that
+    // only an image row's slack lets reach one waits for its row settled.
+    for (uint32_t piece = 0; piece < count; ++piece) {
+        if (visited_[piece] != visited)
+            continue;
+        const auto& vertices = objects[instance_->pieces()[piece].object_index].vertices;
         const double* kept = values_.data() + std::size_t{piece} * kinds * 3;
         std::array<double, kinds> below{};
         std::array<double, kinds> above{};
@@ -444,11 +623,13 @@ bool PosePlacer::extremes(
         if (!holds)
             continue;
         const bool exact = exact_from_[piece] != no_exact_points;
+        const Piece& rough = pieces_[piece];
         Weights weights;
         if (!exact)
-            weigh(pieces_[piece], weights);
+            weigh(rough, weights);
         for (uint32_t vertex = 0; vertex < vertices.size(); ++vertex) {
             bool candidate = false;
+            uint32_t rows = 0;
             if (exact) {
                 const auto& placed = exact_[exact_from_[piece] + vertex];
                 for (std::size_t kind = 0; kind < kinds; ++kind) {
@@ -459,14 +640,59 @@ bool PosePlacer::extremes(
                 }
             } else {
                 const auto sums = rough_sums(weights, vertices[vertex]);
-                for (std::size_t kind = 0; kind < kinds; ++kind)
-                    candidate |= sums[kind] <= below[kind] || sums[kind] >= above[kind];
+                for (std::size_t kind = 0; kind < kinds; ++kind) {
+                    if (!(sums[kind] <= below[kind] || sums[kind] >= above[kind]))
+                        continue;
+                    if (directions[kind].image_row != 0)
+                        rows |= 1U << kind;
+                    else
+                        candidate = true;
+                }
             }
             if (candidate)
                 points.push_back(
                     exact ? exact_[exact_from_[piece] + vertex] : point(piece, vertex)
                 );
+            else if (rows != 0) {
+                auto& waiting = row_candidates_.emplace_back();
+                waiting.piece = piece;
+                waiting.vertex = vertex;
+                waiting.rows = rows;
+                settle_rows(rough, vertices[vertex], waiting);
+            }
         }
+    }
+    if (row_candidates_.empty())
+        return near;
+    // A waiting vertex can hold a row's least only if the least row it can
+    // have is no greater than the greatest row some vertex given or waiting
+    // can have, and so on; the vertices given have theirs exactly.
+    std::array<int64_t, kinds> least_row{};
+    std::array<int64_t, kinds> greatest_row{};
+    least_row.fill(std::numeric_limits<int64_t>::max());
+    greatest_row.fill(std::numeric_limits<int64_t>::min());
+    for (std::size_t kind = 0; kind < kinds; ++kind) {
+        const auto samples = directions[kind].image_row;
+        if (samples == 0)
+            continue;
+        for (const auto& given : points) {
+            const int64_t row = image_row_of(given, samples);
+            least_row[kind] = std::min(least_row[kind], row);
+            greatest_row[kind] = std::max(greatest_row[kind], row);
+        }
+        for (const auto& waiting : row_candidates_) {
+            least_row[kind] = std::min(least_row[kind], waiting.greatest[kind]);
+            greatest_row[kind] = std::max(greatest_row[kind], waiting.least[kind]);
+        }
+    }
+    for (const auto& waiting : row_candidates_) {
+        bool holds = false;
+        for (std::size_t kind = 0; kind < kinds; ++kind)
+            holds |= (waiting.rows >> kind & 1U) != 0 &&
+                     (waiting.least[kind] <= least_row[kind] ||
+                      waiting.greatest[kind] >= greatest_row[kind]);
+        if (holds)
+            points.push_back(point(waiting.piece, waiting.vertex));
     }
     return near;
 }
