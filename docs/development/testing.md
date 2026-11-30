@@ -1303,6 +1303,20 @@ not handed to the browser. `app-web-address` calls the open through a stub
 opener: an http or https address reaches it unchanged, and every other
 scheme is refused. `platform-machine` checks the Steam Deck answer.
 
+No check opens a browser. The address goes through the same web links as
+the engine's own (the demo notice's website button, a Library entry's
+homepage, an update's page): in a run nobody watches, which is an
+unattended run (every `--check-*`, a stage, a frame limit), a
+`--headless-check` run, a run a program controls (`--mcp`, `--mcp-http`,
+`--fark`), a run with `CI` set, or one on the dummy or offscreen video
+driver, the page is not opened. The run keeps the address
+for its own checks and writes it to standard error on a line of its own,
+`open-annihilation: link: would open <address>`, for a check that reads
+only the game's output (under `--mcp` that line is in the log folder's log).
+Without a running game nothing is opened. `app-web-address` checks that
+line and that record, and `native-mcp-lobby` presses the registration
+page's OPEN IN BROWSER and waits for the line.
+
 ### Reading a game file
 
 An extension can read one whole file from the game's files

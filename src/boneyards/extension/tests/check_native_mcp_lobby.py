@@ -6,7 +6,9 @@
 
 Four launches. The chat replay covers an ordinary account's login,
 registration, the map, chat without matchmaking, recon, the host pane,
-profile, and the locator and quick play, which every account has. The
+profile, and the locator and quick play, which every account has; its
+registration page's OPEN IN BROWSER, in this run on the dummy video driver,
+logs the address and opens no browser. The
 side-prompt replay covers a member's login and that prompt. The contents
 replay covers news, ladders and help, and a message box. The beta replay
 covers a Beta Tester's account: battles to join, matchmaking, a locator
@@ -49,6 +51,9 @@ LAST_SCREEN_TIMEOUT = 15
 LAST_SCREEN_CONTROLS = 80
 # How many lines of the game's own log a failure prints.
 LOG_TAIL_LINES = 40
+# What a run nobody watches writes to standard error for a web page it was
+# asked to open, in front of the address, instead of opening a browser.
+LINK_LINE = "open-annihilation: link: would open "
 STARTED = time.monotonic()
 # The launch and the step the check is on.
 PROGRESS = {"launch": "", "step": "starting"}
@@ -128,6 +133,8 @@ class Client:
         self.process = process
         self.lines = lines
         self.stderr_lines = stderr_lines
+        # The game's log folder, where its log goes under --mcp; None when unknown.
+        self.log_dir = None
         self.next_id = 0
 
     def request(self, method, params=None, timeout=STEP_TIMEOUT):
@@ -366,12 +373,56 @@ def page_open(leaf):
     return leaf is not None and leaf.get("visible")
 
 
-def dismiss_registration(client):
+def links_asked(client):
+    """The addresses the game has logged as pages it would open, in order.
+
+    Under --mcp the game's log goes to the log folder (client.log_dir), not
+    to standard error, so both are read.
+    """
+    lines = list(client.stderr_lines)
+    log_dir = getattr(client, "log_dir", None)
+    if log_dir is not None:
+        for log in sorted(Path(log_dir).glob("*")):
+            if log.is_file():
+                lines.extend(log.read_text(encoding="utf-8", errors="replace").splitlines())
+    asked = []
+    for line in lines:
+        text = line.rstrip("\r\n")
+        if text.startswith(LINK_LINE):
+            asked.append(text[len(LINK_LINE):])
+    return asked
+
+
+def open_in_browser(client, address):
+    """Presses OPEN IN BROWSER and waits for the game to record the page.
+
+    The run is on the dummy video driver, which nobody watches, so the game
+    logs the address after LINK_LINE and opens no browser.
+    """
+    step("pressing OPEN IN BROWSER")
+    before = len(links_asked(client))
+    click_named(client, "Open")
+    deadline = time.monotonic() + STEP_TIMEOUT
+    while time.monotonic() < deadline:
+        asked = links_asked(client)
+        if len(asked) > before:
+            require(
+                asked[before:] == [address],
+                f"OPEN IN BROWSER asked for {asked[before:]}, not [{address!r}]",
+            )
+            return
+        time.sleep(0.1)
+    raise Failure(f"OPEN IN BROWSER did not record {address}: no '{LINK_LINE}{address}' logged")
+
+
+def dismiss_registration(client, *, open_browser=False):
     """Opens registration and leaves it.
 
     The page the 1998 client shows is the web page: Url, Host and Back.
     A message box stands in when that page is missing. The in-game form,
-    when it is the page on screen, is closed with Cancel.
+    when it is the page on screen, is closed with Cancel. When open_browser
+    is set, OPEN IN BROWSER is pressed on the web page before Back, and the
+    page's address must be recorded, not opened.
     """
     step("opening REGISTER")
     click_named(client, "REGISTER")
@@ -388,6 +439,14 @@ def dismiss_registration(client):
         if page_open(url) or page_open(host):
             if page_open(url):
                 require(bool(url.get("text")), "the registration page has no address")
+            if open_browser:
+                require(page_open(url), "the registration page shows no address to open")
+                require(
+                    page_open(find_leaf(current, "Open")),
+                    "the registration page has no OPEN IN BROWSER",
+                )
+                open_in_browser(client, url["text"])
+                current = tree_of(client)
             back = find_leaf(current, "Back")
             require(page_open(back), "the registration page has no Back")
             click(client, back["name"], back.get("window"))
@@ -401,19 +460,20 @@ def dismiss_registration(client):
     raise Failure("registration did not open the web page, a form, or a message box")
 
 
-def member_login(client, user_name, *, registration=False):
+def member_login(client, user_name, *, registration=False, open_browser=False):
     """Logs in as a registered player.
 
     Registered User is already chosen, so the check waits for that and does
     not click it. The password only enables LOGIN. The replay does not check
     the name or the password, and neither is a real account. When
     registration is set, REGISTER is opened and closed before the name is
-    typed.
+    typed, and with open_browser its OPEN IN BROWSER is pressed on the way
+    (dismiss_registration).
     """
     step("waiting for the login console")
     wait_control(client, "Username")
     if registration:
-        dismiss_registration(client)
+        dismiss_registration(client, open_browser=open_browser)
         step("waiting for the login console after registration")
         wait_control(client, "Username")
     step("Registered User is already chosen")
@@ -940,7 +1000,7 @@ def drive_rest(client):
 
 def drive_chat_replay(client):
     """The chat replay: login, the map, chat, and the other consoles."""
-    member_login(client, "oa_check", registration=True)
+    member_login(client, "oa_check", registration=True, open_browser=True)
     step("waiting for the war map")
     wait_for_war_map(client)
     drive_map(client)
@@ -1320,6 +1380,7 @@ def run_game(native, game_dir, mod_dir, replay, scratch, drive, extra_args=None)
         client = None
         try:
             client = open_session(process, stdout_lines, stderr_lines)
+            client.log_dir = log_dir
             drive(client)
             step("waiting for the game to end")
             code = process.wait(timeout=END_TIMEOUT)

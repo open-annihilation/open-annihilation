@@ -22757,15 +22757,15 @@ class Runtime final : public menu::Host,
     /// @param address address to open
     void open_web_link(std::string_view address);
 
-    /// Chooses the web link hooks: the browser, or in a run nobody watches (an unattended run,
-    /// CI, or the dummy or offscreen video driver) a record of the requests.
+    /// Chooses the web link hooks, which an extension's open_web_address uses too: the browser, or
+    /// in a run nobody watches (unattended, headless, remote controlled, CI, dummy video) a record.
     void choose_web_links();
 
     // The web link hooks the run chose and the requests a record of them
     // keeps (web_link_state.hpp, runtime_notices.cpp).
     struct WebLinkState;
 
-    /// Frees a web link state.
+    /// Frees a web link state, and the extensions' opener when its hooks are that state's.
     ///
     /// @param state state to free; null is allowed
     static void destroy_web_link_state(WebLinkState* state) noexcept;
