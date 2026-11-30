@@ -8,7 +8,8 @@
 if(NOT TARGET SDL3::SDL3)
   return()
 endif()
-add_library(oa-platform-render-probe src/names.cpp src/probe.cpp src/probe_gl.cpp src/probe_gpu.cpp)
+add_library(oa-platform-render-probe src/names.cpp src/probe.cpp src/probe_gl.cpp src/probe_gpu.cpp
+  src/probe_memory.cpp)
 add_library(oa::platform::render_probe ALIAS oa-platform-render-probe)
 if(WIN32)
   target_sources(oa-platform-render-probe PRIVATE src/probe_windows.cpp)

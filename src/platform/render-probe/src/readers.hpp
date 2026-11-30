@@ -8,6 +8,8 @@
 
 #include "oa/platform/render_probe.hpp"
 
+#include <string_view>
+
 namespace oa::platform::render_probe::readers {
 
 #if defined(_WIN32)
@@ -32,6 +34,26 @@ DeviceState direct3d9_device_state(SDL_Renderer* renderer) noexcept;
 ///
 /// @return true under Wine
 bool running_under_wine();
+
+/// Reads the local video memory of the DXGI adapter behind SDL's Direct3D
+/// 11 or 12 renderer (IDXGIAdapter3::QueryVideoMemoryInfo): this process's
+/// usage and its budget. Direct3D 9, and a system before the interface,
+/// read nothing.
+///
+/// @param renderer the renderer
+/// @param name SDL's name for the render driver
+/// @return the figures; read is false where none were given
+VideoMemory read_direct3d_memory(SDL_Renderer* renderer, std::string_view name);
+
+/// Reads the local video memory of the DXGI adapter of a name, as
+/// read_direct3d_memory does: the adapter of that name among a DXGI
+/// factory's, or the only hardware one there is. dxgi.dll is looked up among
+/// the libraries the process has loaded, never loaded or linked here.
+///
+/// @param adapter the adapter's name, cleaned (clean_name); empty matches
+///     only an only adapter
+/// @return the figures; read is false where none were given
+VideoMemory read_dxgi_memory_by_name(std::string_view adapter);
 #endif
 
 #if defined(__APPLE__)
@@ -41,6 +63,23 @@ bool running_under_wine();
 /// @param[in,out] facts the facts; the adapter's name is filled where read
 /// @return true when the device was named
 bool read_metal_adapter(SDL_Renderer* renderer, AdapterFacts& facts);
+
+/// Reads the Metal device behind SDL's Metal renderer: the bytes it has
+/// allocated (currentAllocatedSize), its recommended working set
+/// (recommendedMaxWorkingSetSize) and whether it shares the system's memory
+/// (hasUnifiedMemory).
+///
+/// @param renderer the renderer
+/// @return the figures; read is false where none were given
+VideoMemory read_metal_memory(SDL_Renderer* renderer);
+
+/// Reads a Metal device as read_metal_memory does: the one of a name among
+/// the system's Metal devices, or the only one there is.
+///
+/// @param adapter the device's name, cleaned (clean_name); empty matches
+///     only an only device
+/// @return the figures; read is false where none were given
+VideoMemory read_metal_memory_by_name(std::string_view adapter);
 #endif
 
 #if defined(_WIN32) || defined(__linux__)
@@ -52,6 +91,25 @@ bool read_metal_adapter(SDL_Renderer* renderer, AdapterFacts& facts);
 ///     software flag and device texture limit are filled where read
 /// @return true when the device was read
 bool read_vulkan_adapter(SDL_Renderer* renderer, AdapterFacts& facts);
+
+/// Reads the memory budget (VK_EXT_memory_budget) of the Vulkan physical
+/// device behind SDL's Vulkan renderer over its device-local heaps
+/// (sum_device_local_heaps). The query goes through a Vulkan 1.1 instance the
+/// probe makes once and keeps, on the physical device of the same name and
+/// identifiers, since the usage it gives is the whole process's.
+///
+/// @param renderer the renderer
+/// @return the figures; read is false where none were given
+VideoMemory read_vulkan_memory(SDL_Renderer* renderer);
+
+/// Reads a Vulkan physical device's memory budget as read_vulkan_memory
+/// does: the one of a name among the probe's instance's, or the only one
+/// there is.
+///
+/// @param adapter the device's name, cleaned (clean_name); empty matches
+///     only an only device
+/// @return the figures; read is false where none were given
+VideoMemory read_vulkan_memory_by_name(std::string_view adapter);
 #endif
 
 /// Reads the OpenGL renderer and vendor strings while SDL's context is

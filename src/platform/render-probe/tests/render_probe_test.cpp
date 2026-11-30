@@ -14,8 +14,12 @@
 // Direct3D 9 device's answers read as its states. Then SDL's software
 // renderer on the dummy video driver, described as the game describes it,
 // and its device state, unknown; and the adapter of a graphics device,
-// where the video driver can make one. On Windows, the test's own
-// executable, which links the probe and SDL, imports no graphics library.
+// where the video driver can make one. A Vulkan memory budget summed over
+// the device-local heaps, and no memory read without an adapter; where the
+// video driver can make a graphics device or a Metal renderer, their
+// memory read on Apple systems, and the device's allocations counted in it.
+// On Windows, the test's own executable, which links the probe and SDL,
+// imports no graphics library.
 #include "oa/platform/render_probe.hpp"
 
 #include "oa/test/check.hpp"
@@ -34,7 +38,9 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdint>
 #include <cstdio>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -503,6 +509,172 @@ void test_gpu_device_adapter() {
     SDL_Quit();
 }
 
+/// A Vulkan memory budget summed over the device-local heaps alone: the
+/// usage and the budget of each heap whose flags hold bit 0, whatever its
+/// other bits; heaps past the shortest span left out; nothing read without a
+/// device-local heap or where their budget is 0.
+void test_sum_device_local_heaps() {
+    constexpr uint64_t kMegabyte = uint64_t{1} << 20U;
+    // A discrete card: its own memory, then the system's memory it can reach.
+    const std::array<uint32_t, 2> card_flags{1, 0};
+    const std::array<uint64_t, 2> card_usage{700 * kMegabyte, 40 * kMegabyte};
+    const std::array<uint64_t, 2> card_budget{7500 * kMegabyte, 16000 * kMegabyte};
+    VideoMemory memory = sum_device_local_heaps(card_flags, card_usage, card_budget);
+    OA_CHECK(memory.read);
+    OA_CHECK(memory.used == 700 * kMegabyte);
+    OA_CHECK(memory.available == 7500 * kMegabyte);
+    OA_CHECK(!memory.unified);
+    // Two device-local heaps, one with the multi-instance bit (2) as well,
+    // around a heap of the system's memory.
+    const std::array<uint32_t, 3> split_flags{1, 0, 3};
+    const std::array<uint64_t, 3> split_usage{100, 50, 200};
+    const std::array<uint64_t, 3> split_budget{1000, 500, 2000};
+    memory = sum_device_local_heaps(split_flags, split_usage, split_budget);
+    OA_CHECK(memory.read && memory.used == 300 && memory.available == 3000);
+    // Spans of different lengths: only the heaps all three hold.
+    memory = sum_device_local_heaps(
+        split_flags, std::span(split_usage).first(1), std::span(split_budget)
+    );
+    OA_CHECK(memory.read && memory.used == 100 && memory.available == 1000);
+    memory = sum_device_local_heaps({}, split_usage, split_budget);
+    OA_CHECK(!memory.read && memory.used == 0 && memory.available == 0);
+    // No device-local heap, or no budget, reads nothing.
+    const std::array<uint32_t, 2> host_flags{0, 0};
+    OA_CHECK(!sum_device_local_heaps(host_flags, card_usage, card_budget).read);
+    const std::array<uint64_t, 2> no_budget{0, 0};
+    memory = sum_device_local_heaps(card_flags, card_usage, no_budget);
+    OA_CHECK(!memory.read && memory.used == 0 && memory.available == 0);
+}
+
+/// No renderer and no device read no memory, and neither does SDL's
+/// software renderer, which has no adapter.
+void test_no_video_memory() {
+    OA_CHECK(!renderer_video_memory(nullptr).read);
+    OA_CHECK(!gpu_device_video_memory(nullptr).read);
+    if (!SDL_Init(SDL_INIT_VIDEO)) {
+        std::fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
+        OA_CHECK(false);
+        return;
+    }
+    constexpr int kWindowWidth = 64;
+    constexpr int kWindowHeight = 48;
+    SDL_Window* window = SDL_CreateWindow("render probe test", kWindowWidth, kWindowHeight, 0);
+    SDL_Renderer* renderer =
+        window != nullptr ? SDL_CreateRenderer(window, software_renderer.data()) : nullptr;
+    OA_CHECK(renderer != nullptr);
+    if (renderer != nullptr) {
+        const VideoMemory memory = renderer_video_memory(renderer);
+        OA_CHECK(!memory.read && memory.used == 0 && memory.available == 0);
+        SDL_DestroyRenderer(renderer);
+    }
+    if (window != nullptr)
+        SDL_DestroyWindow(window);
+    SDL_Quit();
+}
+
+/// Prints memory figures as the test reads them.
+///
+/// @param what what was read
+/// @param memory the figures
+void print_memory(const char* what, const VideoMemory& memory) {
+    constexpr uint64_t kMegabyte = uint64_t{1} << 20U;
+    std::printf(
+        "%s: read %d, %llu MB used of %llu, unified %d\n",
+        what,
+        memory.read ? 1 : 0,
+        static_cast<unsigned long long>(memory.used / kMegabyte),
+        static_cast<unsigned long long>(memory.available / kMegabyte),
+        memory.unified ? 1 : 0
+    );
+}
+
+/// Where the video driver can make a graphics device, its memory: on Apple
+/// systems read, with a working set, shared with the system on Apple's own
+/// processors, and a 64 MB texture the device makes counted in what it
+/// uses. On the dummy video driver the test runs on, which makes no device,
+/// it is skipped; run by hand on a Mac's own driver it reads the Metal
+/// device. Elsewhere the figures are printed, not checked: whether the
+/// driver gives them depends on the machine.
+void test_gpu_device_video_memory() {
+    if (!SDL_Init(SDL_INIT_VIDEO)) {
+        std::fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
+        OA_CHECK(false);
+        return;
+    }
+    SDL_GPUDevice* device = SDL_CreateGPUDevice(
+        SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_DXIL | SDL_GPU_SHADERFORMAT_MSL,
+        false,
+        nullptr
+    );
+    if (device == nullptr) {
+        std::printf("no graphics device on this video driver: %s\n", SDL_GetError());
+        SDL_Quit();
+        return;
+    }
+    const VideoMemory before = gpu_device_video_memory(device);
+    print_memory("graphics device memory", before);
+    // A 4096 by 4096 texture of four bytes a texel: 64 MB.
+    constexpr uint32_t kSide = 4096;
+    constexpr uint64_t kTextureBytes = uint64_t{kSide} * kSide * 4;
+    SDL_GPUTextureCreateInfo texture_info{};
+    texture_info.type = SDL_GPU_TEXTURETYPE_2D;
+    texture_info.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+    texture_info.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    texture_info.width = kSide;
+    texture_info.height = kSide;
+    texture_info.layer_count_or_depth = 1;
+    texture_info.num_levels = 1;
+    SDL_GPUTexture* texture = SDL_CreateGPUTexture(device, &texture_info);
+    const VideoMemory with_texture = gpu_device_video_memory(device);
+    print_memory("with a 64 MB texture", with_texture);
+#if defined(__APPLE__)
+    OA_CHECK(before.read);
+    OA_CHECK(before.available > 0);
+#if defined(__aarch64__) || defined(__arm64__)
+    OA_CHECK(before.unified);
+#endif
+    OA_CHECK(texture != nullptr);
+    OA_CHECK(with_texture.read);
+    OA_CHECK(with_texture.used >= before.used + kTextureBytes / 2);
+#else
+    static_cast<void>(kTextureBytes);
+#endif
+    if (texture != nullptr)
+        SDL_ReleaseGPUTexture(device, texture);
+    SDL_DestroyGPUDevice(device);
+    SDL_Quit();
+}
+
+/// Where the video driver can make a Metal renderer, its memory read: the
+/// same figures as the system's Metal device of its adapter's name. On the
+/// dummy video driver, and on other systems, it is skipped.
+void test_metal_renderer_video_memory() {
+#if defined(__APPLE__)
+    if (!SDL_Init(SDL_INIT_VIDEO)) {
+        std::fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
+        OA_CHECK(false);
+        return;
+    }
+    constexpr int kWindowWidth = 64;
+    constexpr int kWindowHeight = 48;
+    SDL_Window* window =
+        SDL_CreateWindow("render probe test", kWindowWidth, kWindowHeight, SDL_WINDOW_HIDDEN);
+    SDL_Renderer* renderer = window != nullptr ? SDL_CreateRenderer(window, "metal") : nullptr;
+    if (renderer == nullptr) {
+        std::printf("no Metal renderer on this video driver: %s\n", SDL_GetError());
+    } else {
+        const VideoMemory memory = renderer_video_memory(renderer);
+        print_memory("Metal renderer memory", memory);
+        OA_CHECK(memory.read);
+        OA_CHECK(memory.available > 0);
+        SDL_DestroyRenderer(renderer);
+    }
+    if (window != nullptr)
+        SDL_DestroyWindow(window);
+    SDL_Quit();
+#endif
+}
+
 #if defined(_WIN32)
 /// The libraries of the graphics interfaces the readers reach, which no
 /// Windows build links: Direct3D 9, 11 and 12, DXGI, OpenGL, OpenGL ES 2
@@ -623,6 +795,10 @@ int main() {
     test_native_window_framebuffer();
     test_software_renderer();
     test_gpu_device_adapter();
+    test_sum_device_local_heaps();
+    test_no_video_memory();
+    test_gpu_device_video_memory();
+    test_metal_renderer_video_memory();
 #if defined(_WIN32)
     test_no_graphics_library_imported();
 #endif
