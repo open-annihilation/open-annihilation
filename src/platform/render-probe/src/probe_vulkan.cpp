@@ -248,20 +248,6 @@ using EnumerateDeviceExtensions =
 /// The shape of vkGetPhysicalDeviceMemoryProperties2.
 using GetMemoryProperties2 = void(OA_VULKAN_CALL*)(VkPhysicalDevice, MemoryProperties2*);
 
-/// Reads the head of a physical device's properties.
-///
-/// @param get_properties vkGetPhysicalDeviceProperties of the device's instance
-/// @param device the device
-/// @return the head
-DevicePropertiesHead
-device_properties(GetDeviceProperties get_properties, VkPhysicalDevice device) {
-    alignas(DevicePropertiesHead) std::array<uint8_t, kDevicePropertiesBytes> whole{};
-    get_properties(device, whole.data());
-    DevicePropertiesHead head{};
-    std::memcpy(&head, whole.data(), sizeof head);
-    return head;
-}
-
 /// Returns a device's name from the head of its properties.
 ///
 /// @param head the head
@@ -381,14 +367,16 @@ bool supports_memory_budget(const ProbeInstance& probe, VkPhysicalDevice device)
 }
 
 /// Reads a physical device's memory budget over its device-local heaps:
-/// none for a device before Vulkan 1.1 or without VK_EXT_memory_budget.
+/// none for a device before Vulkan 1.1 or without VK_EXT_memory_budget. A
+/// device that draws on the processor reports the whole system's memory as
+/// its heap, so it is read as memory shared with the computer.
 ///
 /// @param probe the probe's instance, made
 /// @param device the device, one of the instance's
 /// @return the figures; read is false where none were given
 VideoMemory memory_budget(const ProbeInstance& probe, VkPhysicalDevice device) {
-    if (device_properties(probe.get_properties, device).api_version < kApiVersion11 ||
-        !supports_memory_budget(probe, device))
+    const DevicePropertiesHead head = device_properties(probe.get_properties, device);
+    if (head.api_version < kApiVersion11 || !supports_memory_budget(probe, device))
         return {};
     MemoryBudget budget{};
     MemoryProperties2 properties{};
@@ -399,11 +387,13 @@ VideoMemory memory_budget(const ProbeInstance& probe, VkPhysicalDevice device) {
     std::array<uint32_t, kMaxMemoryHeaps> flags{};
     for (std::size_t heap = 0; heap < heaps; ++heap)
         flags[heap] = properties.properties.heaps[heap].flags;
-    return sum_device_local_heaps(
+    VideoMemory memory = sum_device_local_heaps(
         std::span(flags.data(), heaps),
         std::span(budget.usage.data(), heaps),
         std::span(budget.budget.data(), heaps)
     );
+    memory.unified = memory.unified || head.device_type == kCpuDeviceType;
+    return memory;
 }
 
 /// Finds one of the probe's instance's physical devices: the one whose head
