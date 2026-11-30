@@ -4246,6 +4246,22 @@ if(OA_BUILD_PLATFORM)
         SKIP_RETURN_CODE 77
         PASS_REGULAR_EXPRESSION "director render: frames [0-9a-f]+ sound ${oa_director_render_sound}"
         FAIL_REGULAR_EXPRESSION "director render check:")
+      # The same render with --legacy-3d: Legacy 3D, the turned view as 0.9.3
+      # drew it, draws every frame of the turned shot and Full 3D none, as
+      # Full 3D draws them all without it in the render above.
+      set(oa_director_render_legacy_dir "${CMAKE_CURRENT_BINARY_DIR}/native-checks/director-render-legacy")
+      file(MAKE_DIRECTORY "${oa_director_render_legacy_dir}")
+      file(WRITE "${oa_director_render_legacy_dir}/director-render.conf" "${oa_director_reference_preferences}")
+      add_test(NAME native-director-render-legacy COMMAND oa-game --game-dir "${OA_GAME_DIR}"
+        --mute --check-director-render --hardware-acceleration=full --legacy-3d
+        --preferences-file "${oa_director_render_legacy_dir}/director-render.conf")
+      set_tests_properties(native-director-render-legacy PROPERTIES
+        TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
+        WORKING_DIRECTORY "${oa_director_render_legacy_dir}"
+        ENVIRONMENT "SDL_AUDIO_DRIVER=dummy"
+        SKIP_RETURN_CODE 77
+        PASS_REGULAR_EXPRESSION "director render: the turned view drew [0-9]+ frames as Legacy 3D"
+        FAIL_REGULAR_EXPRESSION "director render check:")
       # Frames drawn between ticks over the headless skirmish's fight leave the
       # world and every whole tick's frame as they are, show units, turrets
       # and projectiles part of the way from one tick to the next, and move
