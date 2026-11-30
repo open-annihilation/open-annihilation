@@ -768,9 +768,11 @@ void set_display_row(FrameStatsRow& row, const FrameStatsDisplay& display) noexc
 /// column the share of the memory the game may use that it uses, as "65%",
 /// graded within the frame under 80%, within a tick under 95% and over a
 /// tick from there; and as its note the megabytes used and available, as
-/// "2021 MB of 3072", or gigabytes once the larger is 100000 MB or more,
-/// as "12 GB of 161". Without a figure for what is available the mean
-/// column stays empty and the note names what is used alone.
+/// "2021 MB of 3072", each in gigabytes from 100000 MB, and what is used
+/// beside gigabytes available from 10000 MB, the second's unit named where
+/// it is another, as "2021 MB of 161 GB" or "12 GB of 161". Without a
+/// figure for what is available the mean column stays empty and the note
+/// names what is used alone.
 ///
 /// @param[out] row the row; its kind is set to FrameStatsRowKind::memory
 /// @param memory the adapter's memory
@@ -781,7 +783,7 @@ void set_memory_row(FrameStatsRow& row, const FrameStatsMemory& memory) noexcept
 /// frame_stats_table, the timings heading's note "graph 00 s", each time
 /// "000.00", the frames a second "0000" with "limit 0000", the ticks a
 /// second "000/s", "00000" units with "+ others", "00000" scripts with
-/// "00000 threads", "100%" of memory with "99999 MB of 99999", "0000"
+/// "00000 threads", "100%" of memory with "9999 MB of 999 GB", "0000"
 /// units drawn with "0000 between ticks", and "0000" megabytes with "MB of
 /// 0000, dots". A time of a second or more, or a count past these, runs
 /// past its column. The rows that run on hold no text: no room is kept for

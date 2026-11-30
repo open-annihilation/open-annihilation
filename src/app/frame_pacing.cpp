@@ -714,31 +714,42 @@ void set_memory_row(FrameStatsRow& row, const FrameStatsMemory& memory) noexcept
     row.values = {};
     row.note = {};
     constexpr uint64_t kMegabyte = uint64_t{1} << 20;
-    // Megabytes up to 99999 of them, gigabytes past: the note keeps to five
-    // digits a figure.
+    constexpr uint64_t kGigabyte = kMegabyte << 10;
+    // Megabytes up to 99999 of them, gigabytes past, so that the note keeps
+    // to five digits a figure; what is used stays in megabytes up to 9999
+    // of them beside gigabytes available, as on Apple silicon, where the
+    // game uses a sliver of what it may.
     constexpr uint64_t kMostMegabytes = 99999;
+    constexpr uint64_t kMostBesideGigabytes = 9999;
     constexpr uint64_t kWholePercent = 100;
     constexpr uint64_t kTickPercent = 80;
     constexpr uint64_t kOverTickPercent = 95;
-    const uint64_t larger = std::max(memory.used, memory.available);
-    const bool gigabytes = (larger + kMegabyte / 2) / kMegabyte > kMostMegabytes;
-    const uint64_t unit = gigabytes ? kMegabyte << 10 : kMegabyte;
-    const char* const unit_name = gigabytes ? "GB" : "MB";
-    const auto whole = [&](uint64_t bytes) {
-        return static_cast<unsigned long long>((bytes + unit / 2) / unit);
+    const auto megabytes = [&](uint64_t bytes) {
+        return static_cast<unsigned long long>((bytes + kMegabyte / 2) / kMegabyte);
     };
+    const auto gigabytes = [&](uint64_t bytes) {
+        return static_cast<unsigned long long>((bytes + kGigabyte / 2) / kGigabyte);
+    };
+    const bool available_in_gigabytes = megabytes(memory.available) > kMostMegabytes;
+    const bool used_in_gigabytes =
+        megabytes(memory.used) > (available_in_gigabytes ? kMostBesideGigabytes : kMostMegabytes);
+    const unsigned long long used =
+        used_in_gigabytes ? gigabytes(memory.used) : megabytes(memory.used);
+    const char* const used_unit = used_in_gigabytes ? "GB" : "MB";
     auto& note = row.note.text;
     if (memory.available == 0) {
-        std::snprintf(note.data(), note.size(), "%llu %s", whole(memory.used), unit_name);
+        std::snprintf(note.data(), note.size(), "%llu %s", used, used_unit);
         return;
     }
+    // The available figure's unit is named only where it is another than
+    // the used figure's.
+    const unsigned long long available =
+        available_in_gigabytes ? gigabytes(memory.available) : megabytes(memory.available);
+    const char* const available_unit = available_in_gigabytes == used_in_gigabytes ? ""
+                                       : available_in_gigabytes                    ? " GB"
+                                                                                   : " MB";
     std::snprintf(
-        note.data(),
-        note.size(),
-        "%llu %s of %llu",
-        whole(memory.used),
-        unit_name,
-        whole(memory.available)
+        note.data(), note.size(), "%llu %s of %llu%s", used, used_unit, available, available_unit
     );
     // The share used, rounded to the nearest whole percent; past what the
     // system offers it reads above 100.
@@ -932,7 +943,7 @@ FrameStatsTable frame_stats_widest_table(const FrameStatsShape& shape) noexcept 
             continue;
         set_text(table.rows[memory].label, "unified");
         set_text(table.rows[memory].values[kFrameStatsMeanColumn], "100%");
-        set_text(table.rows[memory].note, "99999 MB of 99999");
+        set_text(table.rows[memory].note, "9999 MB of 999 GB");
     }
     set_text(table.rows[at.drawn].values[kFrameStatsMeanColumn], "0000");
     set_text(table.rows[at.drawn].note, "0000 between ticks");

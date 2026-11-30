@@ -1264,10 +1264,20 @@ void test_memory_row() {
     row = row_of({true, 4000 * kMegabyte, 3072 * kMegabyte, false});
     CHECK(row_reads(row, "VRAM", "", "130%", "", "4000 MB of 3072"));
     CHECK(row.values[1].severity == TimeSeverity::over_tick);
-    // Apple silicon's unified memory, its working set past 99999 MB.
+    // Apple silicon's unified memory, its working set past 99999 MB: what
+    // is used stays in megabytes up to 9999 of them.
     row = row_of({true, 12 * 1024 * kMegabyte, 165150 * kMegabyte, true});
     CHECK(row_reads(row, "unified", "", "7%", "", "12 GB of 161"));
     CHECK(row.values[1].severity == TimeSeverity::within_frame);
+    row = row_of({true, 2021 * kMegabyte, 165150 * kMegabyte, true});
+    CHECK(row_reads(row, "unified", "", "1%", "", "2021 MB of 161 GB"));
+    row = row_of({true, 9999 * kMegabyte, 1024 * 999 * kMegabyte, true});
+    CHECK(row_reads(row, "unified", "", "1%", "", "9999 MB of 999 GB"));
+    row = row_of({true, kMegabyte / 4, 165150 * kMegabyte, true});
+    CHECK(row_reads(row, "unified", "", "0%", "", "0 MB of 161 GB"));
+    // Past what the system offers, in another unit than it.
+    row = row_of({true, 120000 * kMegabyte, 3072 * kMegabyte, false});
+    CHECK(row_reads(row, "VRAM", "", "999%", "", "117 GB of 3072 MB"));
     row = row_of({true, 99999 * kMegabyte, 99999 * kMegabyte, false});
     CHECK(row_reads(row, "VRAM", "", "100%", "", "99999 MB of 99999"));
     // Nothing says what is available.
