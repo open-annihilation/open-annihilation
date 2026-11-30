@@ -67,6 +67,10 @@ Windows their processor time over that second), SDL's power state and
 battery, and on macOS pmset's low-power mode and thermal warnings, on Linux
 the hottest thermal zone.
 
+`read_machine`, `look_at_machine` and `run` use SDL, so a build without the
+platform layer (`OA_BUILD_PLATFORM` off, the host oa-tool's) leaves them
+out; the rest, which the command line's checks use, builds everywhere.
+
 `run` plays each run in a child process (SDL's process calls), its output
 to the run's folder, stopped after 30 minutes (5 for a check). Before each
 run it waits up to quiet_wait_seconds for a quiet machine and rests

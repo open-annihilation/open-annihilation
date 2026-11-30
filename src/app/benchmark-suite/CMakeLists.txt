@@ -30,13 +30,21 @@ foreach(oa_embedded IN ITEMS
     VERBATIM)
   list(APPEND oa_benchmark_suite_generated "${oa_embedded_output}")
 endforeach()
-add_library(oa-app-benchmark-suite src/scenes.cpp src/runs.cpp src/result.cpp src/machine.cpp
-  src/runner.cpp ${oa_benchmark_suite_generated})
+add_library(oa-app-benchmark-suite src/scenes.cpp src/runs.cpp src/result.cpp
+  ${oa_benchmark_suite_generated})
 add_library(oa::app::benchmark_suite ALIAS oa-app-benchmark-suite)
 target_include_directories(oa-app-benchmark-suite PUBLIC include PRIVATE src)
 target_compile_features(oa-app-benchmark-suite PUBLIC cxx_std_20)
-target_link_libraries(oa-app-benchmark-suite PRIVATE oa-formats-json oa-platform-shims SDL3::SDL3
-  oa-options)
+target_link_libraries(oa-app-benchmark-suite PRIVATE oa-formats-json oa-platform-shims oa-options)
+# The machine's description and the runner use SDL's system and process
+# calls. A build without the platform layer (OA_BUILD_PLATFORM OFF, as the
+# host oa-tool is built) keeps the scenes, the battle and the result file,
+# which the command line's checks use, and has no read_machine,
+# look_at_machine or run: only the game calls them.
+if(OA_BUILD_PLATFORM)
+  target_sources(oa-app-benchmark-suite PRIVATE src/machine.cpp src/runner.cpp)
+  target_link_libraries(oa-app-benchmark-suite PRIVATE SDL3::SDL3)
+endif()
 
 if(BUILD_TESTING)
   # The scenes and the choice of them, the battle at every count, each run's
