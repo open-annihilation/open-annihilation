@@ -4,6 +4,7 @@
 #include "oa/sim/script_vm.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <bit>
 #include <cstring>
 #include <limits>
@@ -12,6 +13,12 @@
 namespace oa::sim::script_vm {
 namespace {
 constexpr uint32_t opcode_dispatch_mask = 0x100ff000U;
+// The turn revisions one VM may count through before its revision could reach
+// the next VM's first one.
+constexpr uint64_t turn_revisions_per_vm = uint64_t{1} << 32;
+// The first turn revision of the next VM made. Only readers of the rates use
+// the revisions; the simulation never reads them.
+std::atomic<uint64_t> next_turn_revision{turn_revisions_per_vm};
 // The PUSH and POP families, whose low bits name the operand's kind.
 constexpr uint32_t push_family = opcode::push_constant & opcode_dispatch_mask;
 constexpr uint32_t pop_family = opcode::pop_local & opcode_dispatch_mask;
@@ -206,7 +213,10 @@ std::shared_ptr<const Program> prepare_program(Program program) {
 }
 
 Vm::Vm(std::shared_ptr<const Program> program, int32_t time_scale)
-    : program_(adopt_program(std::move(program))), time_scale_(time_scale) {
+    : program_(adopt_program(std::move(program))), time_scale_(time_scale),
+      turn_revision_(
+          next_turn_revision.fetch_add(turn_revisions_per_vm, std::memory_order_relaxed)
+      ) {
     if (program_->refusal != nullptr) {
         program_error_ =
             make_error(ErrorCode::invalid_program, context_count, 0, 0, program_->refusal);
@@ -410,7 +420,7 @@ void Vm::advance_motions(uint32_t elapsed) {
                     next_speed = motion.spin_target_speed;
                     motion.spin_acceleration = 0;
                 }
-                motion.turn_speed = next_speed;
+                set_turn_speed(motion, next_speed);
             }
 
             if (motion.turn_speed != 0) {
@@ -434,7 +444,7 @@ void Vm::advance_motions(uint32_t elapsed) {
                         motion.turn_speed < 0 ? as_signed(0U - as_unsigned(delta)) : delta;
                     if (distance <= threshold) {
                         next = motion.turn_target;
-                        motion.turn_speed = 0;
+                        set_turn_speed(motion, 0);
                     } else {
                         piece_active_[piece] = 1;
                     }
@@ -635,7 +645,7 @@ Vm::execute_context(std::size_t index, std::size_t& instructions, std::size_t in
                 const auto target = first & unit::angle_mask;
                 auto speed = as_signed(second) / time_scale_;
                 motion.turn_target = target;
-                motion.turn_speed = speed;
+                set_turn_speed(motion, speed);
                 motion.spin_acceleration = 0;
                 const auto current = host_->piece_angle(piece, axis);
                 const auto difference = as_signed(target - as_unsigned(current));
@@ -648,7 +658,7 @@ Vm::execute_context(std::size_t index, std::size_t& instructions, std::size_t in
                         speed = negate(speed);
                     }
                 }
-                motion.turn_speed = speed;
+                set_turn_speed(motion, speed);
                 piece_active_[piece] = 1;
                 motions_active_ = true;
             } else if (op == opcode::spin) {
@@ -656,14 +666,14 @@ Vm::execute_context(std::size_t index, std::size_t& instructions, std::size_t in
                 motion.spin_target_speed = as_signed(first) / time_scale_;
                 motion.spin_acceleration = as_signed(second) / time_scale_;
                 if (motion.spin_acceleration == 0)
-                    motion.turn_speed = motion.spin_target_speed;
+                    set_turn_speed(motion, motion.spin_target_speed);
                 piece_active_[piece] = 1;
                 motions_active_ = true;
             } else if (op == opcode::stop_spin) {
                 motion.spin_target_speed = 0;
                 motion.spin_acceleration = negate(as_signed(first) / time_scale_);
                 if (motion.spin_acceleration == 0)
-                    motion.turn_speed = 0;
+                    set_turn_speed(motion, 0);
             } else if (op == opcode::move_now) {
                 const auto value = as_signed(first);
                 motion.move_target = value;
@@ -672,7 +682,7 @@ Vm::execute_context(std::size_t index, std::size_t& instructions, std::size_t in
             } else {
                 const auto value = first & unit::angle_mask;
                 motion.turn_target = value;
-                motion.turn_speed = 0;
+                set_turn_speed(motion, 0);
                 motion.spin_acceleration = 0;
                 host_->set_piece_angle(piece, axis, value);
             }
@@ -1338,6 +1348,8 @@ std::optional<Error> Vm::import_state(const sim::script_state::State& state) {
     }
     // Motion scheduling is on even when no restored motion is active.
     motions_active_ = true;
+    // The rates came from the state, whatever they were before.
+    count_turn_change();
     return std::nullopt;
 }
 
@@ -1379,6 +1391,20 @@ void Vm::note_piece_fault(const PieceFault& fault) {
         if (piece_faults_[index].pc == fault.pc)
             return;
     piece_faults_[piece_faults_noted_++] = fault;
+}
+
+void Vm::set_turn_speed(AxisMotion& motion, int32_t speed) noexcept {
+    if (motion.turn_speed == speed)
+        return;
+    motion.turn_speed = speed;
+    count_turn_change();
+}
+
+void Vm::count_turn_change() noexcept {
+    // A VM whose revisions run out starts on another VM's worth.
+    if (++turn_revision_ % turn_revisions_per_vm == 0)
+        turn_revision_ =
+            next_turn_revision.fetch_add(turn_revisions_per_vm, std::memory_order_relaxed);
 }
 
 int32_t Vm::turn_speed(uint32_t piece, uint32_t axis) const noexcept {

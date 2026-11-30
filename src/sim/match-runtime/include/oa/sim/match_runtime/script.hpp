@@ -331,6 +331,13 @@ class ScriptInstance {
     [[nodiscard]] std::array<int32_t, sim::script_vm::piece_axis_count>
     piece_turn_speeds(uint32_t piece) const noexcept;
 
+    /// Returns the revision of the pieces' turn rates (Vm::turn_revision):
+    /// equal revisions read from this script mean no rate changed between the
+    /// reads. The simulation never reads it.
+    ///
+    /// @return the revision, never 0
+    [[nodiscard]] uint64_t piece_turn_revision() const noexcept { return vm_.turn_revision(); }
+
     /// Returns the interpreter.
     sim::script_vm::Vm& vm() noexcept { return vm_; }
 

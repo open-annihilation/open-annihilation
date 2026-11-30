@@ -959,6 +959,72 @@ void check_kept_transforms() {
 }
 } // namespace
 
+/// The pose revision moves on with each change the host or take_pose makes to
+/// a piece's translation or rotation, and with nothing else; no two made
+/// instances share one, a copy holds none and a move hands it over.
+void check_pose_revisions(const std::shared_ptr<const oa::formats::objects3d::Model>& model) {
+    auto instance = oa::sim::model_runtime::make_instance(model);
+    auto other = oa::sim::model_runtime::make_instance(model);
+    const auto refused = oa::sim::model_runtime::make_instance(nullptr);
+    const uint64_t first = instance.pose_revision();
+    require(
+        first != 0 && other.pose_revision() != 0 && refused.pose_revision() != 0 &&
+            first != other.pose_revision() && first != refused.pose_revision() &&
+            other.pose_revision() != refused.pose_revision(),
+        "made instances do not start revisions of their own"
+    );
+    Host host(instance);
+    host.set_piece_position(1, 0, 0);
+    host.set_piece_angle(1, 2, 0);
+    host.set_piece_angle(1, 2, 0x10000);
+    host.set_piece_position(9, 0, 65536);
+    host.set_piece_angle(1, 3, 0x4000);
+    require(instance.pose_revision() == first, "a setter that changed nothing moved the revision");
+    host.set_piece_visible(1, 0);
+    host.set_piece_cached(1, 0);
+    host.set_piece_shaded(1, 0);
+    instance.rebuild_transforms({0x100, 0, 0});
+    require(instance.pose_revision() == first, "flags or transforms moved the pose revision");
+    host.set_piece_position(1, 0, 65536);
+    const uint64_t moved = instance.pose_revision();
+    require(moved != first, "a piece's move did not move the revision");
+    host.set_piece_angle(1, 0, 0x2000);
+    const uint64_t turned = instance.pose_revision();
+    require(turned != moved && turned != first, "a piece's turn did not move the revision");
+
+    const Instance copy = instance;
+    require(copy.pose_revision() == 0, "a copy holds its source's pose revision");
+    Instance assigned = other;
+    assigned = instance;
+    require(assigned.pose_revision() == 0, "an assigned copy holds a pose revision");
+    Instance taken = std::move(instance);
+    require(
+        taken.pose_revision() == turned && instance.pose_revision() == 0,
+        "a move did not hand the pose revision over"
+    );
+    Host untracked(assigned);
+    untracked.set_piece_angle(1, 0, 0x3000);
+    require(assigned.pose_revision() == 0, "an untracked instance started counting");
+
+    const uint64_t before_take = other.pose_revision();
+    other.take_pose(taken);
+    require(
+        other.pose_revision() != before_take && other.pose_revision() != 0 &&
+            other.pose_revision() != taken.pose_revision(),
+        "take_pose did not move the receiver's own revision on"
+    );
+    auto unlike = oa::sim::model_runtime::make_instance(
+        std::make_shared<oa::formats::objects3d::Model>(*model)
+    );
+    const uint64_t before_unlike = unlike.pose_revision();
+    unlike.take_pose(taken);
+    require(
+        unlike.pose_revision() != before_unlike && unlike.pose_revision() != 0 &&
+            unlike.pose_revision() != taken.pose_revision(),
+        "take_pose of another model's pieces did not keep and move the receiver's revision"
+    );
+}
+
 int main() {
     try {
         auto model = std::make_shared<oa::formats::objects3d::Model>();
@@ -1122,6 +1188,7 @@ int main() {
             oa::sim::model_runtime::model_hierarchy_error(model) == nullptr,
             "a well-linked model is refused"
         );
+        check_pose_revisions(model);
         check_kept_transforms();
         check_reused_transforms();
         check_root_prefix_transforms();

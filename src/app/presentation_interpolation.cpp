@@ -356,6 +356,8 @@ bool capture_and_compare_pieces(
 ) {
     const auto pieces = instance.pieces();
     pose.pieces.resize(pieces.size());
+    // The caller that knows what the pieces are captured from says so.
+    pose.rig = {};
     const bool compare = previous != nullptr && previous->pieces.size() == pieces.size();
     bool changed = false;
     for (std::size_t index = 0; index < pieces.size(); ++index) {
@@ -541,7 +543,8 @@ void observe_unit(
     uint32_t instance_generation,
     const oa::Unit& unit,
     const oa::sim::model_runtime::Instance& instance,
-    std::span<const int32_t> piece_turns
+    std::span<const int32_t> piece_turns,
+    RigSource rig
 ) {
     if (!motion.seen || motion.instance_generation != instance_generation) {
         // A unit the slot did not hold before: its first pose, and a draw
@@ -550,6 +553,7 @@ void observe_unit(
         motion.state = {};
         motion.blended_draw = 0;
         capture_unit_pose(unit, instance, motion.current, piece_turns);
+        motion.current.rig = rig;
         motion.tick = tick;
         motion.seen = true;
         motion.continued = false;
@@ -564,6 +568,7 @@ void observe_unit(
         if (tick != motion.tick)
             observe_unit_root(motion, tick, instance_generation, unit, instance);
         prime_unit_rig(motion, instance, piece_turns);
+        motion.current.rig = rig;
         return;
     }
     if (tick == motion.tick)
@@ -574,6 +579,7 @@ void observe_unit(
     const bool pieces_changed = capture_and_compare_pose(
         unit, instance, motion.current, piece_turns, follows ? &motion.previous : nullptr
     );
+    motion.current.rig = rig;
     motion.tick = tick;
     motion.continued = follows && pose_continues(motion.previous, motion.current);
     motion.moved =
@@ -581,6 +587,39 @@ void observe_unit(
     motion.pieces_moved = follows && pieces_changed;
     motion.rig_primed = false;
     motion.root_piece_count = instance.pieces().size();
+}
+
+bool observe_unit_same_rig(
+    UnitMotion& motion,
+    uint32_t tick,
+    uint32_t instance_generation,
+    const oa::Unit& unit,
+    const oa::sim::model_runtime::Instance& instance,
+    RigSource rig
+) {
+    if (!motion.seen || motion.instance_generation != instance_generation || !motion.rig_valid ||
+        tick == motion.tick || rig.pose_revision == 0 || motion.current.rig != rig)
+        return false;
+    // What observe_unit does at a new tick, its captured pieces being those
+    // the current pose holds: the same comparisons find no piece changed.
+    const bool follows = batch_ticks(motion.tick, tick) != 0;
+    if (follows) {
+        std::swap(motion.previous, motion.current);
+        // The earlier endpoint holds the rig already unless it was captured
+        // from another source.
+        if (motion.current.rig != motion.previous.rig) {
+            motion.current.pieces = motion.previous.pieces;
+            motion.current.rig = motion.previous.rig;
+        }
+    }
+    capture_unit_root(unit, motion.current);
+    motion.tick = tick;
+    motion.continued = follows && pose_continues(motion.previous, motion.current);
+    motion.moved = motion.continued && !same_unit_root(motion.previous, motion.current);
+    motion.pieces_moved = false;
+    motion.rig_primed = false;
+    motion.root_piece_count = instance.pieces().size();
+    return true;
 }
 
 void forget_unit(UnitMotion& motion) noexcept {
