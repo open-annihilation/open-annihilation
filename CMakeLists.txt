@@ -5512,6 +5512,14 @@ endforeach()
           --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
           --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
         set_tests_properties(native-bench PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
+        # --benchmark-suite plays the Quick suite's short check runs, each in a
+        # child process of the game, and a ticks scene and the classic view,
+        # and writes result schema 1, which tools/bench/suite_result.py reads.
+        add_test(NAME native-benchmark-suite COMMAND ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_benchmark_suite.py"
+          --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
+          --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
+        set_tests_properties(native-benchmark-suite PROPERTIES TIMEOUT 1800)
         # --replay-index writes a recorded loopback game's index: twice the
         # same bytes, a length equal to the last tick --play-demo reaches, and
         # for a copy cut at half its packets, a replay that ended cut on a
