@@ -100,6 +100,37 @@ only declares `SDL_Renderer`.
   Windows. `device_state_from_result(result)` reads one such answer, which
   a test can drive.
 
+## Graphics cards
+
+`oa/platform/render_probe/graphics_cards.hpp` lists the machine's graphics cards for the
+Graphics card setting's row, and makes the graphics devices the game draws
+on with the player's choice of card.
+
+- `list_graphics_cards()` asks the system: DXGI's adapters on Windows from
+  Vista (`CreateDXGIFactory1` of `dxgi.dll`, looked up at run time, and
+  `EnumAdapters1`), Metal's devices on macOS (`MTLCopyAllDevices`, looked up
+  in the process; the one default device on iOS), and Vulkan's physical
+  devices on Linux (an instance made for the purpose through the Vulkan
+  library SDL loads, destroyed before it returns, so a moment's work: the
+  app asks once a run). `card_list(listed)` is the part a test drives: it
+  leaves out an adapter marked as drawing on the processor and every
+  software rasteriser that is not a virtual machine's adapter (the only
+  card a virtual machine has), cleans the names and names a card listed
+  twice once. `GraphicsCardList::single()` is true where the list was read
+  and holds one card: the row shows its name and locks. A list that could
+  not be read (Windows before Vista, Linux without Vulkan, the dummy video
+  driver on Linux) is `listed == false`, and the row offers the choice
+  without names.
+- `set_device_power_preference(low_power)` is set once at start from the
+  setting; `create_gpu_device(shader_formats)` makes a device as
+  `SDL_CreateGPUDevice(formats, false, nullptr)` does, with
+  `SDL_PROP_GPU_DEVICE_CREATE_PREFERLOWPOWER_BOOLEAN` added only where a
+  preference was set, so Automatic makes exactly the device it made before
+  the setting (SDL's default asks for the fastest card). Metal and Vulkan
+  rank their devices by it, and Direct3D 12 asks DXGI for the adapter by
+  it. The 3D view's device and the one the window presents through while
+  it is shown are both made through it.
+
 ## How each interface is read
 
 Which readers exist is chosen per system at compile time; inside them
@@ -153,7 +184,11 @@ video drivers whose windows have a framebuffer of their own; SDL's
 software renderer on the dummy video driver described; and that no
 graphics device names no adapter, and a device the video driver makes is
 named, which the dummy driver skips but a Mac's own driver, run by hand,
-names. On Windows it reads
+names. It holds `card_list` to a mixed list (a laptop's two cards, WARP by
+name and by identifiers, llvmpipe, a flagged adapter, a repeat, a blank
+name, a virtual machine's one adapter, two cards of one name), asks the
+machine's own list (which every Apple system answers), and makes a device
+with each preference, each made where SDL's own choice is. On Windows it reads
 its own executable's import table, delay-loaded libraries included, and
 finds none of the graphics libraries: Direct3D 9, 11 and 12, DXGI, OpenGL,
 EGL with OpenGL ES 2, and Vulkan.

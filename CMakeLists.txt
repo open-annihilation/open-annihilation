@@ -608,8 +608,10 @@ endif()
 # memory judged against thresholds scaled to physical memory, as a pure
 # state machine with no clock. The game uses its walk of the render
 # drivers, with the drivers the records hold failed, its texture limit,
-# the tier each frame is drawn in, the step-down and the memory guard.
-add_library(oa-app-render-policy src/app/render_policy.cpp src/app/memory_guard.cpp)
+# the tier each frame is drawn in, the step-down and the memory guard; and
+# the renderers' selection along their fallback order (renderer_registry.hpp).
+add_library(oa-app-render-policy src/app/render_policy.cpp src/app/memory_guard.cpp
+  src/app/renderer_registry.cpp)
 add_library(oa::app::render_policy ALIAS oa-app-render-policy)
 target_link_libraries(oa-app-render-policy PUBLIC oa-app-headers oa-platform-shims
   PRIVATE oa-options)
@@ -668,7 +670,7 @@ if(OA_BUILD_PLATFORM)
     oa-app-full-models oa-formats-tnt oa-app-renderer-water oa-platform-job-pool
     oa-app-renderer-effects
     PRIVATE oa-app-card-transform oa-present oa-present-photo oa-sim-visibility-state
-    oa-base-float-precision oa-options)
+    oa-base-float-precision oa-platform-render-probe oa-options)
   if(BUILD_TESTING)
     foreach(oa_live_part camera scene gpu lights overlay picking)
       add_executable(oa-app-renderer-live-${oa_live_part}-test
@@ -721,17 +723,19 @@ if(OA_BUILD_PLATFORM)
     target_link_libraries(oa-app-renderer-legacy-scene-test PRIVATE oa-sim-unit-movement)
   endif()
   # The card's piece transforms: a compute pass that places model vertices
-  # on the graphics card as the model runtime does.
-  add_library(oa-app-card-transform src/app/card_transform_gpu.cpp)
+  # on the graphics card as the model runtime does; and Full 3D's
+  # self-check, which holds a small scene the card places to the processor.
+  add_library(oa-app-card-transform src/app/card_transform_gpu.cpp src/app/full_3d_check.cpp)
   add_library(oa::app::card_transform ALIAS oa-app-card-transform)
   target_include_directories(oa-app-card-transform PUBLIC src/app)
   target_link_libraries(oa-app-card-transform PUBLIC SDL3::SDL3 oa-formats-objects3d
-    PRIVATE oa-present-gpu-world oa-options)
+    PRIVATE oa-present-gpu-world oa-sim-model-runtime oa-options)
   if(BUILD_TESTING)
     # Every vertex the card places against rebuild_transforms, for synthetic
-    # piece chains; with game data, for every 3DO model of the installed game,
-    # and the card's and the processor's time over a battle's vertices. A
-    # machine with no graphics device skips both.
+    # piece chains; Full 3D's self-check, passing and forced to fail; with
+    # game data, for every 3DO model of the installed game, and the card's
+    # and the processor's time over a battle's vertices. A machine with no
+    # graphics device skips both.
     add_executable(oa-app-card-transform-gpu-test src/app/card_transform_gpu_test.cpp)
     target_link_libraries(oa-app-card-transform-gpu-test PRIVATE oa-app-card-transform
       oa-present-gpu-world oa-sim-model-runtime oa-formats-hpi oa-test-game-data oa-test-support
@@ -1419,6 +1423,14 @@ if(BUILD_TESTING)
   add_executable(oa-app-render-policy-test src/app/render_policy_test.cpp)
   target_link_libraries(oa-app-render-policy-test PRIVATE oa-app-render-policy oa-test-support oa-options)
   add_test(NAME app-render-policy COMMAND oa-app-render-policy-test)
+  # The renderers' selection (renderer_registry.hpp): each renderer's needs
+  # against what the tier and the turned view offer, the fallback chains,
+  # the renderer chosen for each one asked, and what keeps Full 3D's turned
+  # view off the graphics card.
+  add_executable(oa-app-renderer-registry-test src/app/renderer_registry_test.cpp)
+  target_link_libraries(oa-app-renderer-registry-test PRIVATE oa-app-render-policy oa-test-support
+    oa-options)
+  add_test(NAME app-renderer-registry COMMAND oa-app-renderer-registry-test)
   # The tests that link SDL, when it was found.
   if(TARGET SDL3::SDL3)
     # The frame's conversion into the window's 32-bit pixels: each pixel
@@ -1522,7 +1534,7 @@ if(BUILD_TESTING)
   endif()
 endif()
 set(oa_game_sources src/app/main.cpp src/app/full_screen.cpp src/app/runtime_window.cpp
-  src/app/screen_size.cpp
+  src/app/screen_size.cpp src/app/graphics_card.cpp
   src/app/screen_mode.cpp src/app/runtime_screen_size.cpp
   src/app/game_directory_dialog.cpp src/app/runtime.cpp
   src/app/runtime_builtin_screens.cpp
@@ -1550,7 +1562,8 @@ set(oa_game_sources src/app/main.cpp src/app/full_screen.cpp src/app/runtime_win
   src/app/runtime_pointer.cpp
   src/app/sticky_edge.cpp src/app/script_faults.cpp
   src/app/runtime_present.cpp src/app/runtime_display.cpp
-  src/app/runtime_accelerated.cpp src/app/runtime_render_tier.cpp src/app/runtime_tier_watch.cpp
+  src/app/runtime_accelerated.cpp src/app/runtime_render_tier.cpp src/app/runtime_renderers.cpp
+  src/app/runtime_tier_watch.cpp
   src/app/runtime_full.cpp src/app/runtime_full_sprites.cpp src/app/runtime_full_overlays.cpp
   src/app/runtime_terrain_filter.cpp src/app/runtime_fog.cpp
   src/app/runtime_pointer_press.cpp
@@ -1808,7 +1821,7 @@ set(oa_game_libraries oa-formats-hpi oa-formats-json oa-app-game-options oa-app-
   oa-ui-services oa-sim-mission-units oa-sim-match-runtime-mission-units oa-sim-selection oa-sim-messages oa-sim-speed
   oa-data-campaign-assets oa-sim-profile oa-sim-state-hash oa-app-extensions
   oa-ui-engine-settings oa-platform-app-menu oa-platform-text-font oa-platform-job-pool
-  oa-platform-render-probe oa-app-render-policy oa-ui-decoded oa-base-bytes oa-base-float-precision oa-base-text
+  oa-platform-render-probe oa-platform-graphics-preference-user oa-app-render-policy oa-ui-decoded oa-base-bytes oa-base-float-precision oa-base-text
   oa-app-acceleration-status oa-formats-png oa-data-languages oa-formats-oamod oa-platform-locale
   oa-platform-screen-reader
   oa-platform-display-modes oa-platform-display-modes-sdl
@@ -1875,7 +1888,7 @@ endif()
 if(OA_BUILD_PLATFORM)
   add_executable(oa-game ${oa_game_sources})
   target_link_libraries(oa-game PRIVATE oa-app-renderer-live oa-app-renderer-legacy
-    oa-app-renderer-effects oa-app-water-classic
+    oa-app-card-transform oa-app-renderer-effects oa-app-water-classic
     oa-app-bench)
   if(OA_SELF_CHECKS)
     target_link_libraries(oa-game PRIVATE oa-app-renderer-proof)
@@ -2104,8 +2117,9 @@ if(OA_BUILD_PLATFORM)
         --preferences-file "${CMAKE_CURRENT_BINARY_DIR}/native-checks/live-renderer.conf")
       set_tests_properties(native-live-renderer PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
         SKIP_RETURN_CODE 77 ENVIRONMENT "SDL_AUDIO_DRIVER=dummy")
-      # The same check drawn by Legacy 3D (--legacy-3d): its frames, and the
-      # pick that reads its draws' index words, under the same play.
+      # The same check drawn by Legacy 3D (--legacy-3d, which asks for it
+      # with the tier left to the check): its frames, and the pick that
+      # reads its draws' index words, under the same play.
       add_test(NAME native-live-renderer-legacy COMMAND oa-game --game-dir "${OA_GAME_DIR}"
         --check-live-renderer --skip-intro --mute --legacy-3d
         --preferences-file "${CMAKE_CURRENT_BINARY_DIR}/native-checks/live-renderer-legacy.conf")
@@ -4271,14 +4285,14 @@ if(OA_BUILD_PLATFORM)
         SKIP_RETURN_CODE 77
         PASS_REGULAR_EXPRESSION "director render: frames [0-9a-f]+ sound ${oa_director_render_sound}"
         FAIL_REGULAR_EXPRESSION "director render check:")
-      # The same render with --legacy-3d: Legacy 3D, the turned view as 0.9.3
-      # drew it, draws every frame of the turned shot and Full 3D none, as
-      # Full 3D draws them all without it in the render above.
+      # The same render with --renderer=legacy-3d: Legacy 3D, the turned view
+      # as 0.9.3 drew it, draws every frame of the turned shot and Full 3D
+      # none, as Full 3D draws them all without it in the render above.
       set(oa_director_render_legacy_dir "${CMAKE_CURRENT_BINARY_DIR}/native-checks/director-render-legacy")
       file(MAKE_DIRECTORY "${oa_director_render_legacy_dir}")
       file(WRITE "${oa_director_render_legacy_dir}/director-render.conf" "${oa_director_reference_preferences}")
       add_test(NAME native-director-render-legacy COMMAND oa-game --game-dir "${OA_GAME_DIR}"
-        --mute --check-director-render --hardware-acceleration=full --legacy-3d
+        --mute --check-director-render --renderer=legacy-3d
         --preferences-file "${oa_director_render_legacy_dir}/director-render.conf")
       set_tests_properties(native-director-render-legacy PROPERTIES
         TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}

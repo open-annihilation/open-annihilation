@@ -302,10 +302,20 @@ def compile_stage(name, stage, scratch, sources=SHADERS):
         ["spirv-cross", str(spirv), "--msl", "--msl-version", MSL_VERSION,
          "--msl-decoration-binding", "--output", str(msl)],
     ):
+        # Each vertex stage with uniform blocks and storage buffers: Metal's
+        # first buffer after its uniform slots, and its storage buffers.
         metal_storage = {
             "live_marker_vertex": (2, 1),
-            "live_shadow_procedural_vertex": (1, 3),
         }
+        # The live renderer's model and shadow cast stages take the draw's
+        # own uniform slot after the camera's and the markers'; Legacy 3D's
+        # copies of them, as 0.9.3 made them, take none, and its procedural
+        # shadow stage has its own.
+        if sources == SHADERS:
+            metal_storage["live_model_vertex"] = (3, 2)
+            metal_storage["live_shadow_cast_vertex"] = (3, 2)
+        else:
+            metal_storage["live_shadow_procedural_vertex"] = (1, 3)
         # Each compute stage's read-only storage buffers.
         metal_compute = {
             "card_transform_compute": 4,

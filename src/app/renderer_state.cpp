@@ -32,7 +32,9 @@ laid_over(std::vector<DriverRecords> before, const std::vector<DriverRecords>& s
         const bool failed = entry.failed_driver.failure != RecordedFailure::none;
         const bool unusable = entry.accelerated_unusable.failure != RecordedFailure::none;
         const bool full_unusable = entry.full_unusable.failure != RecordedFailure::none;
-        if (!struck && !failed && !unusable && !full_unusable && !entry.scale_level)
+        const bool full_3d_unusable = entry.full_3d_unusable.failure != RecordedFailure::none;
+        if (!struck && !failed && !unusable && !full_unusable && !full_3d_unusable &&
+            !entry.full_3d_checked && !entry.scale_level)
             continue;
         const auto kept =
             std::find_if(before.begin(), before.end(), [&](const DriverRecords& candidate) {
@@ -53,6 +55,10 @@ laid_over(std::vector<DriverRecords> before, const std::vector<DriverRecords>& s
             kept->accelerated_unusable = entry.accelerated_unusable;
         if (full_unusable)
             kept->full_unusable = entry.full_unusable;
+        if (full_3d_unusable)
+            kept->full_3d_unusable = entry.full_3d_unusable;
+        if (entry.full_3d_checked)
+            kept->full_3d_checked = true;
         if (entry.scale_level)
             kept->scale_level = entry.scale_level;
     }

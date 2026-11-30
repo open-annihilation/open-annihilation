@@ -1129,8 +1129,10 @@ struct Options {
     // --frame-times FILE: where --render-script writes how long each drawn
     // frame took, part by part (director_frame_times.hpp); empty for none.
     fs::path director_frame_times;
-    // The turned view draws as Legacy 3D (renderer_legacy_scene.hpp), 0.9.3's
-    // turned view, rather than Full 3D's; for checks and director renders.
+    // --legacy-3d: the turned view draws as Legacy 3D
+    // (renderer_legacy_scene.hpp), 0.9.3's turned view, wherever Full 3D
+    // would draw it, the tier left to the other flags and the setting: the
+    // checks' older form of --renderer=legacy-3d (Runtime::asked_renderer).
     bool legacy_3d = false;
     // --effect NAME=PERCENT, once for each effect it sets: the percent
     // --render-script draws an effect at in place of the run's settings,
@@ -1173,6 +1175,10 @@ struct Options {
     // environment's render driver nor SDL's software renderer locks Hardware
     // acceleration or Vertical sync. It never lifts the 2 GiB rule.
     bool force_capable = false;
+    // --fail-full-3d-check, for checks and the proof of the fallback: Full
+    // 3D's self-check fails as on a card that places a vertex otherwise, so
+    // that the game records full-3d-unusable and steps down to Legacy 3D.
+    bool fail_full_3d_check = false;
     // --display-modes MODES, which only unattended runs take: a made-up
     // monitor in place of the display's own report, for checks on SDL's
     // dummy video driver, whose display reports no modes. MODES lists them

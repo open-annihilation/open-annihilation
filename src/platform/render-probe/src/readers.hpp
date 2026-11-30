@@ -6,9 +6,11 @@
 // caller names one only under the same #if as its definition.
 #pragma once
 
+#include "oa/platform/render_probe/graphics_cards.hpp"
 #include "oa/platform/render_probe.hpp"
 
 #include <string_view>
+#include <vector>
 
 namespace oa::platform::render_probe::readers {
 
@@ -54,6 +56,13 @@ VideoMemory read_direct3d_memory(SDL_Renderer* renderer, std::string_view name);
 ///     only an only adapter
 /// @return the figures; read is false where none were given
 VideoMemory read_dxgi_memory_by_name(std::string_view adapter);
+
+/// Lists DXGI's adapters, from Vista: their names, identifiers and software
+/// flag, through a factory of dxgi.dll looked up at run time.
+///
+/// @param[out] listed the adapters, in DXGI's order
+/// @return false where DXGI is missing or cannot list them
+bool list_dxgi_cards(std::vector<ListedCard>& listed);
 #endif
 
 #if defined(__APPLE__)
@@ -80,6 +89,13 @@ VideoMemory read_metal_memory(SDL_Renderer* renderer);
 ///     only an only device
 /// @return the figures; read is false where none were given
 VideoMemory read_metal_memory_by_name(std::string_view adapter);
+
+/// Lists Metal's devices: every one on macOS (MTLCopyAllDevices), the one
+/// device elsewhere, through the functions of the Metal library SDL brings in.
+///
+/// @param[out] listed the devices, by name
+/// @return false where Metal gives none
+bool list_metal_cards(std::vector<ListedCard>& listed);
 #endif
 
 #if defined(_WIN32) || defined(__linux__)
@@ -110,6 +126,14 @@ VideoMemory read_vulkan_memory(SDL_Renderer* renderer);
 ///     only an only device
 /// @return the figures; read is false where none were given
 VideoMemory read_vulkan_memory_by_name(std::string_view adapter);
+
+/// Lists Vulkan's physical devices through an instance of its own, made with
+/// the Vulkan library SDL loads and destroyed before it returns.
+///
+/// @param[out] listed the devices: names, identifiers, and the CPU type as
+///     the software flag
+/// @return false where there is no Vulkan library or instance
+bool list_vulkan_cards(std::vector<ListedCard>& listed);
 #endif
 
 /// Reads the OpenGL renderer and vendor strings while SDL's context is

@@ -994,7 +994,14 @@ void test_start_tier_on_dummy() {
             memory ? run.tier
                    : "standard tier: the processor draws everything (it needs at least 2 GB of "
                      "memory)";
-        OA_CHECK(!lines.empty() && lines.back() == started + std::string(tier));
+        // The start-up line, then the renderer the run starts as.
+        OA_CHECK(lines.size() >= 2 && lines[lines.size() - 2] == started + std::string(tier));
+        OA_CHECK(
+            !lines.empty() &&
+            lines.back().starts_with("open-annihilation: graphics: renderer asked: ") &&
+            (tier.find("standard tier") == std::string_view::npos ||
+             lines.back().find("; starts as Software") != std::string::npos)
+        );
         OA_CHECK(inputs.renderer && inputs.virtual_video_driver);
         OA_CHECK(inputs.capability == policy::Capability::software_renderer);
         const policy::FunctionTest tested =
@@ -1007,8 +1014,8 @@ void test_start_tier_on_dummy() {
         // A failed test logs what failed before the start-up line.
         OA_CHECK(
             !(run.draws_wrongly && memory) ||
-            (lines.size() >= 2 &&
-             lines[lines.size() - 2] ==
+            (lines.size() >= 3 &&
+             lines[lines.size() - 3] ==
                  "open-annihilation: graphics: the start-up test failed: the known pattern did "
                  "not read back as the processor computes it")
         );
@@ -1180,8 +1187,8 @@ void test_records_on_dummy() {
             OA_CHECK(counted("cannot write renderer-state.conf") == 1);
             OA_CHECK(counted(oa::app::trial_unwritten_log_line()) == 1);
             OA_CHECK(
-                !lines.empty() &&
-                lines.back().ends_with(
+                lines.size() >= 2 &&
+                lines[lines.size() - 2].ends_with(
                     "standard tier: the processor draws everything (the game cannot save its "
                     "files)"
                 )

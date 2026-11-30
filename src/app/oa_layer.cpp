@@ -17,6 +17,7 @@
 #include "brain_seats_room.hpp"
 #include "engine_settings_menu_host.hpp"
 #include "engine_settings_state.hpp"
+#include "graphics_card.hpp"
 #include "render_state.hpp"
 
 #include "controls.hpp"
@@ -1308,6 +1309,12 @@ struct Runtime::SettingsScreen final : LayerScreen {
         bool changed =
             settings::set_acceleration_status(*dialog, runtime_.acceleration_report().status) ==
             settings::DialogAction::redraw;
+        // The machine's graphics cards for the Graphics card row, asked of
+        // the system once in the run: one card locks the row with its name.
+        changed = settings::set_graphics_cards(
+                      *dialog, settings::GraphicsCards{machine_graphics_cards().names}
+                  ) == settings::DialogAction::redraw ||
+                  changed;
         changed = settings::set_touch_controls(*dialog, runtime_.touch_controls_active()) ==
                       settings::DialogAction::redraw ||
                   changed;

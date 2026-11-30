@@ -6,6 +6,7 @@
 #include "renderer_live_lights.hpp"
 #include "renderer_water_appearance.hpp"
 #include "root_prefix_geometry.hpp"
+#include "oa/platform/render_probe/graphics_cards.hpp"
 #include "oa/present/game_text.hpp"
 #include "oa/present/gpu_world/card_rotation.hpp"
 #include "oa/present/photo/photo_tiles.hpp"
@@ -610,6 +611,12 @@ constexpr uint32_t shadow_map_step = 512;
 constexpr uint32_t model_instance_words = 9;
 /// A prefix descriptor's source range, Q30 sine/cosine and fixed root placement.
 constexpr uint32_t root_prefix_pose_words = 7;
+/// The vertex stage's uniform slot that holds a model draw's own numbers
+/// (push_model_draw), after the scene camera's and the markers' slots, so
+/// that pushing it between draws leaves theirs as they are.
+constexpr Uint32 model_draw_slot = 2;
+/// The uniform slots the models' and the casts' vertex stages declare.
+constexpr Uint32 model_draw_slots = model_draw_slot + 1;
 static_assert(root_prefix_coefficient_one == root_prefix_rotation_scale);
 static_assert(sizeof(formats::objects3d::FixedVector3) == 3 * sizeof(uint32_t));
 /// A triangle corner's vertex, and a texture, in ModelDraws::corners; an
@@ -1040,6 +1047,7 @@ bool make_model_pipelines(
         stage_code(device, info, live_model_vertex_spirv, live_model_vertex_msl);
         info.stage = SDL_GPU_SHADERSTAGE_VERTEX;
         info.num_storage_buffers = 2;
+        info.num_uniform_buffers = model_draw_slots;
         models.vertex_shader = SDL_CreateGPUShader(device, &info);
         if (!models.vertex_shader)
             return false;
@@ -1161,6 +1169,7 @@ bool prepare_shadows(ShadowResources& shadows, const ShadowMap& map) {
             stage_code(device, info, live_shadow_cast_vertex_spirv, live_shadow_cast_vertex_msl);
             info.stage = SDL_GPU_SHADERSTAGE_VERTEX;
             info.num_storage_buffers = 2;
+            info.num_uniform_buffers = model_draw_slots;
             shadows.cast_vertex = SDL_CreateGPUShader(device, &info);
         }
         if (!shadows.cast_fragment) {
@@ -1258,6 +1267,21 @@ std::array<float, 4> shadow_map_place(const ShadowMap& map) {
     };
 }
 
+/// Gives the models' or the casts' vertex stage the next draw's own numbers
+/// (the Draw block of live_model_vertex.glsl): where its instances count
+/// from and whether it is a group's. Every such draw starts at instance and
+/// vertex zero, since graphics interfaces differ on whether the stage's
+/// instance and vertex numbers count a draw's first instance and vertex
+/// offset; the numbers come in the uniform instead.
+///
+/// @param command the draw's command buffer
+/// @param first a run's first instance, or a group's first in its list
+/// @param grouped the draw is a group's, each instance one of the list
+void push_model_draw(SDL_GPUCommandBuffer* command, uint32_t first, bool grouped) {
+    const std::array<uint32_t, 4> block{first, grouped ? 1U : 0U, 0, 0};
+    SDL_PushGPUVertexUniformData(command, model_draw_slot, block.data(), sizeof(block));
+}
+
 /// Casts the frame's units' shadows into the shadows' map, cleared to full
 /// light, each cast's triangles at its own depth, into the frame's texels
 /// at its top left.
@@ -1291,12 +1315,12 @@ bool cast_shadows(
     const std::array<SDL_GPUBuffer*, 2> storage{models.corners, models.frame};
     SDL_BindGPUVertexStorageBuffers(pass, 0, storage.data(), uint32_t(storage.size()));
     // The frame holds the casts as the groups list them: a group's draw
-    // takes its cast from its instance.
+    // takes its cast from its instance, counted from the group's first.
     for (const auto& group : draws.cast_groups)
-        if (group.listed_count != 0 && group.corner_count != 0)
-            SDL_DrawGPUPrimitives(
-                pass, group.corner_count, group.listed_count, 0, group.first_listed
-            );
+        if (group.listed_count != 0 && group.corner_count != 0) {
+            push_model_draw(command, group.first_listed, true);
+            SDL_DrawGPUPrimitives(pass, group.corner_count, group.listed_count, 0, 0);
+        }
     SDL_EndGPURenderPass(pass);
     return true;
 }
@@ -1377,7 +1401,7 @@ bool prepare_models(
         draws.piece_frames.size() + draws.textures.size() +
         draws.cast_listed.size() * shadow_cast_words + draws.markers.size() * 16 +
         draws.root_prefix_poses.size() * root_prefix_pose_words +
-        draws.root_prefix_points.size() * 3 + 1 + draws.listed.size()
+        draws.root_prefix_points.size() * 3 + draws.listed.size()
     );
     // The vertices the card places follow the draws in the buffer, from a
     // word whole vertices after the positions' first; they are not uploaded.
@@ -1506,10 +1530,7 @@ bool prepare_models(
     if (!draws.root_prefix_points.empty())
         std::memcpy(at, draws.root_prefix_points.data(), draws.root_prefix_points.size_bytes());
     at += draws.root_prefix_points.size() * 3;
-    // The groups' instances follow an unused word: a group's draw counts
-    // them from one, as a run's draw is instance zero.
     frame[camera_rows + 7] = static_cast<uint32_t>(at - frame - model_frame_header_words);
-    *at++ = 0;
     if (!draws.listed.empty())
         std::memcpy(at, draws.listed.data(), draws.listed.size_bytes());
     if (!draws.indices.empty())
@@ -1553,6 +1574,8 @@ void upload_models(ModelResources& models, const ModelDraws& draws, SDL_GPUCopyP
 /// each run of model draws before its vertex.
 ///
 /// @param pass the render pass, its fragment samplers and uniforms bound
+/// @param command the pass's command buffer, which takes each model draw's
+///     own numbers (push_model_draw)
 /// @param pipeline the frame's vertices' pipeline
 /// @param frame_vertices the buffer of the frame's vertices after the ground
 /// @param frame_count those vertices
@@ -1564,6 +1587,7 @@ void upload_models(ModelResources& models, const ModelDraws& draws, SDL_GPUCopyP
 /// @param groups the model draws' groups
 void draw_frame_and_models(
     SDL_GPURenderPass* pass,
+    SDL_GPUCommandBuffer* command,
     SDL_GPUGraphicsPipeline* pipeline,
     SDL_GPUBuffer* frame_vertices,
     std::size_t frame_count,
@@ -1610,14 +1634,9 @@ void draw_frame_and_models(
         SDL_BindGPUVertexStorageBuffers(pass, 0, storage.data(), uint32_t(storage.size()));
         const SDL_GPUBufferBinding indices{models->indices, 0};
         SDL_BindGPUIndexBuffer(pass, &indices, SDL_GPU_INDEXELEMENTSIZE_32BIT);
-        SDL_DrawGPUIndexedPrimitives(
-            pass,
-            run.index_count,
-            1,
-            run.first_index,
-            int32_t(run.first_instance << model_corner_bits),
-            0
-        );
+        // Its indices count their instances from the run's first.
+        push_model_draw(command, run.first_instance, false);
+        SDL_DrawGPUIndexedPrimitives(pass, run.index_count, 1, run.first_index, 0, 0);
     };
     const auto draw_group = [&](const ModelGroup& group) {
         if (!models || group.listed_count == 0 || group.corner_count == 0)
@@ -1626,10 +1645,8 @@ void draw_frame_and_models(
         SDL_BindGPUGraphicsPipeline(pass, group_pipeline);
         const std::array<SDL_GPUBuffer*, 2> storage{models->corners, models->frame};
         SDL_BindGPUVertexStorageBuffers(pass, 0, storage.data(), uint32_t(storage.size()));
-        // The listed instances count from one: instance zero is a run's.
-        SDL_DrawGPUPrimitives(
-            pass, group.corner_count, group.listed_count, 0, group.first_listed + 1
-        );
+        push_model_draw(command, group.first_listed, true);
+        SDL_DrawGPUPrimitives(pass, group.corner_count, group.listed_count, 0, 0);
     };
     // Before one of the frame's vertices, its runs, then its groups, then
     // its markers.
@@ -1722,6 +1739,7 @@ bool draw_light_surface(
     }
     draw_frame_and_models(
         pass,
+        command,
         lights.surface_pipeline,
         frame_vertices,
         frame_count,
@@ -2137,7 +2155,7 @@ bool model_upload_fits(const ModelDraws& draws) noexcept {
     return add(draws.corners.size()) && add(draws.instances.size(), model_instance_words) &&
            add(draws.root_prefix_poses.size(), root_prefix_pose_words) &&
            add(draws.root_prefix_points.size(), 3) && add(draws.positions.size()) &&
-           add(draws.listed.size() + 1) && add(placed, 3) && add(placed_gap_words) &&
+           add(draws.listed.size()) && add(placed, 3) && add(placed_gap_words) &&
            add(draws.piece_frames.size()) && add(draws.textures.size()) &&
            add(draws.cast_listed.size(), shadow_cast_words) &&
            add(draws.markers.size(), sizeof(MarkerInstance) / sizeof(uint32_t)) &&
@@ -2225,8 +2243,9 @@ bool open_device(Context& context, std::string& error) {
         return true;
     }
     // SDL picks the graphics interface: Metal on Apple systems, Vulkan
-    // elsewhere, or SDL_GPU_DRIVER's.
-    resources.device = SDL_CreateGPUDevice(shader_formats, false, nullptr);
+    // elsewhere, or SDL_GPU_DRIVER's; and the card the Graphics card
+    // setting asks for.
+    resources.device = oa::platform::render_probe::create_gpu_device(shader_formats);
     if (!resources.device) {
         error = std::string("Live GPU unavailable: ") + SDL_GetError();
         context.device_unavailable = true;
@@ -3387,6 +3406,7 @@ Result render(
         marked ? models->marker_runs : std::span<const MarkerRun>{};
     draw_frame_and_models(
         pass,
+        resources.command,
         resources.pipeline,
         resources.vertices,
         frame_vertices.size(),

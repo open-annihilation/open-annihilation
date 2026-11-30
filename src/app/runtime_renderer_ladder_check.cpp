@@ -15,7 +15,10 @@
 // tier's own fallbacks, switched on as --hardware-acceleration=full and
 // --force-capable would: a card call that fails, which drops Full to Basic
 // with a strike, the same in the next run recorded full-unusable and told
-// once, and a raise of the row clearing it; Full's left-over trial, struck
+// once, and a raise of the row clearing it; Full 3D stepping down to
+// Legacy 3D when its turned view cannot start on the card, recorded
+// full-3d-unusable, honoured by the next start and told once; Full's
+// left-over trial, struck
 // once and recorded twice, or once where the first counts; its trial that
 // cannot be written; and a shared game, in which a lower tier applies at
 // once, a higher one from the next game, and every page is made as the
@@ -2620,6 +2623,86 @@ struct Runtime::RendererLadder {
         passed.emplace_back(where);
     }
 
+    /// Full 3D steps down to Legacy 3D when its turned view cannot start on
+    /// the card (--fail-full-3d-check; under SDL's dummy video driver no
+    /// device is made, which steps down the same way): at the first match
+    /// frame Legacy 3D draws and full-3d-unusable is recorded; the next start
+    /// honours the record where no flag names Full 3D and tells it once; the
+    /// dialog's fresh try clears it.
+    void full_3d_record() {
+        using oa::ui::engine_settings::Renderer;
+        constexpr std::string_view where = "records-full-3d";
+        records_defaults();
+        const fs::path folder = records_folder("full-3d");
+        runtime.options_.hardware_acceleration =
+            oa::ui::engine_settings::HardwareAcceleration::full;
+        runtime.options_.renderer = Renderer::full_3d;
+        runtime.options_.fail_full_3d_check = true;
+        start_on(folder, true);
+        menu_frames(1);
+        start_match();
+        full_frame(where);
+        runtime.render();
+        const auto* stepped = entry(render_probe::software_renderer);
+        expect(
+            runtime.active_renderer() == Renderer::legacy_3d && runtime.live_renderer_legacy() &&
+                stepped != nullptr &&
+                stepped->full_3d_unusable.failure != rs::RecordedFailure::none,
+            where,
+            "Full 3D did not step down to Legacy 3D with a full-3d-unusable record"
+        );
+        to_main_menu();
+        expect(
+            records_file(folder).count(
+                std::string(rs::full_3d_unusable_prefix) +
+                std::string(render_probe::software_renderer)
+            ) == 1,
+            where,
+            "the record did not reach the file"
+        );
+        runtime.options_.fail_full_3d_check = false;
+        start_on(folder, true);
+        // A new start makes its device afresh; only the record stands.
+        runtime.renderer_choice_.turned = {};
+        menu_frames(3);
+        expect_notices(where, {rs::NoticeKind::full_3d_unusable});
+        // Asked for by the setting, Full 3D draws as Legacy 3D on the
+        // recorded driver; a flag that names Full 3D tries it again.
+        runtime.options_.hardware_acceleration.reset();
+        runtime.options_.renderer.reset();
+        runtime.engine_settings_state().current.set_renderer(Renderer::full_3d);
+        expect(
+            runtime.turned_card_reason() == renderer_registry::TurnedCardReason::record,
+            where,
+            "the next start did not honour the record"
+        );
+        runtime.options_.hardware_acceleration =
+            oa::ui::engine_settings::HardwareAcceleration::full;
+        runtime.options_.renderer = Renderer::full_3d;
+        expect(
+            runtime.turned_card_reason() == renderer_registry::TurnedCardReason::on_card,
+            where,
+            "--renderer=full-3d did not try Full 3D again"
+        );
+        runtime.options_.hardware_acceleration.reset();
+        runtime.options_.renderer.reset();
+        // The dialog's fresh try clears it.
+        auto* dialog = &runtime.open_engine_settings_dialog();
+        ++dialog->forget_renderer_failures;
+        std::ignore =
+            runtime.take_engine_settings_action(oa::ui::engine_settings::DialogAction::changed);
+        std::ignore =
+            runtime.take_engine_settings_action(oa::ui::engine_settings::DialogAction::accepted);
+        expect(
+            entry(render_probe::software_renderer) == nullptr &&
+                runtime.turned_card_reason() == renderer_registry::TurnedCardReason::on_card,
+            where,
+            "the fresh try did not clear the record"
+        );
+        runtime.engine_settings_state().current.set_renderer(Renderer::hardware_2d);
+        passed.emplace_back(where);
+    }
+
     /// The memory guard with the system's memory forced: free memory just
     /// over its threshold refuses Full's pages, which drops Full to Basic,
     /// nothing struck and Off then On not lifting it; and committed memory
@@ -2763,6 +2846,7 @@ struct Runtime::RendererLadder {
             left_over_full_trial();
             unwritable_full_trial();
             card_failure_record();
+            full_3d_record();
             if (hardware_driver.empty()) {
                 std::cout << "renderer ladder check: SDL has no hardware render driver; the "
                              "cases that record one are left out\n";

@@ -26,6 +26,7 @@
 #include <cstdio>
 #include <initializer_list>
 #include <string>
+#include <tuple>
 #include <string_view>
 #include <vector>
 
@@ -1931,6 +1932,96 @@ void the_sentinel_and_the_trial_through_a_run() {
 
 } // namespace
 
+void full_3d_has_its_record_and_its_cached_check() {
+    using F = rs::RecordedFailure;
+    // The record and the cache have their text and read back as written.
+    rs::Records records = adapter_records();
+    rs::driver_entry(records, "alpha").full_3d_unusable = rs::Record{F::check, false};
+    rs::driver_entry(records, "beta").full_3d_checked = true;
+    rs::driver_entry(records, "gamma").full_3d_unusable = rs::Record{F::card, true};
+    const rs::Values values = rs::format_records(records, version);
+    const rs::Values expected{
+        {"adapter", "Example Graphics 3000"},
+        {"full-3d-checked.beta", "passed Example Graphics 3000 0.6.2"},
+        {"full-3d-unusable.alpha", "check Example Graphics 3000 0.6.2"},
+        {"full-3d-unusable.gamma", "card Example Graphics 3000 0.6.2 told"},
+    };
+    OA_CHECK(values == expected);
+    const rs::ParsedRecords parsed = rs::parse_records(values, version);
+    OA_CHECK(parsed.dropped == 0);
+    OA_CHECK(rs::same_records(parsed.records, records));
+    OA_CHECK(!rs::full_3d_allowed(parsed.records, "alpha", false));
+    OA_CHECK(rs::full_3d_allowed(parsed.records, "alpha", true));
+    OA_CHECK(rs::full_3d_allowed(parsed.records, "beta", false));
+    OA_CHECK(rs::full_3d_checked(parsed.records, "beta"));
+    OA_CHECK(!rs::full_3d_checked(parsed.records, "alpha"));
+    // full-3d-unusable records only a card that could not start Full 3D or
+    // a check that failed; the other records never a check; a cache says
+    // only "passed".
+    for (const char* key : {"full-3d-unusable.alpha", "full-unusable.alpha", "failed-driver.alpha"})
+        for (const char* word : {"stopped", "present", "call", "card", "check"}) {
+            const rs::Values one{
+                {"adapter", std::string(adapter)},
+                {key, std::string(word) + " Example Graphics 3000 0.6.2"}
+            };
+            const std::string_view kind = key;
+            const std::string_view failure = word;
+            const bool kept = kind.starts_with("full-3d-unusable")
+                                  ? failure == "card" || failure == "check"
+                              : kind.starts_with("full-unusable")
+                                  ? failure == "stopped" || failure == "card"
+                                  : failure != "call" && failure != "card" && failure != "check";
+            OA_CHECK(rs::parse_records(one, version).dropped == (kept ? 0U : 1U));
+        }
+    OA_CHECK(
+        rs::parse_records(
+            rs::Values{
+                {"adapter", std::string(adapter)},
+                {"full-3d-checked.alpha", "failed Example Graphics 3000 0.6.2"}
+            },
+            version
+        )
+            .dropped == 1
+    );
+    // Another build drops both, as every key of a driver.
+    OA_CHECK(rs::parse_records(values, "0.7.0").records.drivers.empty());
+
+    // A check that passes is cached, once; one that fails records
+    // full-3d-unusable at once, a new record, and drops the cache; a
+    // device that cannot start records it as a card failure.
+    rs::Records run = adapter_records();
+    rs::Change change = rs::note_full_3d_check(run, "alpha", true);
+    OA_CHECK(change.changed && !change.new_record && rs::full_3d_checked(run, "alpha"));
+    OA_CHECK(!rs::note_full_3d_check(run, "alpha", true).changed);
+    change = rs::note_full_3d_check(run, "alpha", false);
+    OA_CHECK(change.changed && change.new_record);
+    OA_CHECK(!rs::full_3d_checked(run, "alpha") && !rs::full_3d_allowed(run, "alpha", false));
+    OA_CHECK(rs::find_driver(run, "alpha")->full_3d_unusable.failure == F::check);
+    change = rs::note_full_3d_unusable(run, "beta");
+    OA_CHECK(
+        change.new_record && rs::find_driver(run, "beta")->full_3d_unusable.failure == F::card
+    );
+    OA_CHECK(!rs::note_full_3d_unusable(run, "beta").changed);
+
+    // The notice tells it last among a driver's records, then marks it told;
+    // clearing the failures takes it and the cache away.
+    rs::DriverRecords& alpha = rs::driver_entry(run, "alpha");
+    alpha.full_unusable = rs::Record{F::card, false};
+    auto notice = rs::next_notice(run, {});
+    OA_CHECK(notice && notice->driver == "alpha" && notice->kind == rs::NoticeKind::full_unusable);
+    std::ignore = rs::mark_told(run, "alpha");
+    OA_CHECK(rs::find_driver(run, "alpha")->full_3d_unusable.told);
+    notice = rs::next_notice(run, {});
+    OA_CHECK(
+        notice && notice->driver == "beta" && notice->kind == rs::NoticeKind::full_3d_unusable
+    );
+    std::ignore = rs::mark_told(run, "beta");
+    OA_CHECK(!rs::has_untold_record(run) && !rs::next_notice(run, {}));
+    rs::driver_entry(run, "gamma").full_3d_checked = true;
+    OA_CHECK(rs::clear_failures(run).changed);
+    OA_CHECK(!rs::full_3d_checked(run, "gamma") && rs::full_3d_allowed(run, "alpha", false));
+}
+
 int main() {
     crash_evidence_counts_the_first_trial_before_vista_and_on_linux();
     every_key_round_trips();
@@ -1949,6 +2040,7 @@ int main() {
     the_told_mark_and_clearing();
     the_notice_tells_each_new_record_once();
     the_full_tier_has_its_own_path_strike_and_record();
+    full_3d_has_its_record_and_its_cached_check();
     a_left_over_trial_decides_alone();
     a_failure_repeated_in_one_run_counts_once();
     strikes_compare_and_drivers_keep_their_order();

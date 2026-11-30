@@ -20,6 +20,13 @@
 // memory read on Apple systems, and the device's allocations counted in it.
 // On Windows, the test's own executable, which links the probe and SDL,
 // imports no graphics library.
+// where the video driver can make one. On Windows, the test's own
+// executable, which links the probe and SDL, imports no graphics library.
+// The graphics card row's list made from what a system lists: software
+// rasterisers left out, a virtual machine's adapter kept, a card listed
+// twice named once; the machine's own list; and a graphics device made
+// with each preference for a card.
+#include "oa/platform/render_probe/graphics_cards.hpp"
 #include "oa/platform/render_probe.hpp"
 
 #include "oa/test/check.hpp"
@@ -40,6 +47,7 @@
 #include <array>
 #include <cstdint>
 #include <cstdio>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -675,6 +683,86 @@ void test_metal_renderer_video_memory() {
 #endif
 }
 
+/// The row's list: an adapter marked as drawing on the processor, a
+/// software rasteriser and the Microsoft Basic Render Driver are left out;
+/// a virtual machine's adapter stays; the same card listed twice is named
+/// once, two cards of one name with other identifiers twice; names are
+/// cleaned, and one that cleans to nothing is left out.
+void test_card_list() {
+    const std::vector<ListedCard> listed{
+        {"  Intel(R) UHD Graphics 630 ", 0x8086, 0x3e9b, false},
+        {"NVIDIA GeForce RTX 3060 Laptop GPU", 0x10de, 0x2520, false},
+        {"Microsoft Basic Render Driver", 0x1414, 0x008c, true},
+        {"llvmpipe (LLVM 15.0.7, 256 bits)", 0x10005, 0, false},
+        {"Some adapter", 0x1234, 0x5678, true},
+        {"NVIDIA GeForce RTX 3060 Laptop GPU", 0x10de, 0x2520, false},
+        {"\t\n", 0x1, 0x2, false},
+    };
+    const GraphicsCardList list = card_list(listed);
+    OA_CHECK(list.listed);
+    const std::vector<std::string> wanted{
+        "Intel(R) UHD Graphics 630", "NVIDIA GeForce RTX 3060 Laptop GPU"
+    };
+    OA_CHECK(list.names == wanted);
+    OA_CHECK(!list.single());
+    // The Basic Render Driver is known by its identifiers too.
+    const std::vector<ListedCard> renamed{{"Renamed", 0x1414, 0x008c, false}};
+    OA_CHECK(card_list(renamed).names.empty());
+    const std::vector<ListedCard> virtual_machine{{"VMware SVGA 3D", 0x15ad, 0x0405, false}};
+    const GraphicsCardList one = card_list(virtual_machine);
+    OA_CHECK(one.single() && one.names.front() == "VMware SVGA 3D");
+    const std::vector<ListedCard> twins{
+        {"AMD Radeon Pro W6800", 0x1002, 0x73a3, false},
+        {"AMD Radeon Pro W6800", 0x1002, 0x73a5, false}
+    };
+    OA_CHECK(card_list(twins).names.size() == 2);
+    // A list that was never read locks nothing.
+    const GraphicsCardList unread{{"Apple M2"}, false};
+    OA_CHECK(!unread.single());
+    OA_CHECK(card_list({}).listed);
+}
+
+/// The machine's own list, which every Apple system answers with at least
+/// one device; and a graphics device made with each preference for a card,
+/// each made where SDL's own choice is.
+void test_machine_cards() {
+    const GraphicsCardList cards = list_graphics_cards();
+    std::printf("graphics cards listed: %s\n", cards.listed ? "yes" : "no");
+    for (const std::string& name : cards.names)
+        std::printf("  %s\n", name.c_str());
+#if defined(__APPLE__)
+    OA_CHECK(cards.listed && !cards.names.empty());
+#endif
+    OA_CHECK(!device_power_preference().has_value());
+    if (!SDL_Init(SDL_INIT_VIDEO)) {
+        std::fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
+        OA_CHECK(false);
+        return;
+    }
+    constexpr uint32_t formats = SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_MSL;
+    bool default_made = false;
+    for (const std::optional<bool> low_power :
+         {std::optional<bool>{}, std::optional<bool>{true}, std::optional<bool>{false}}) {
+        set_device_power_preference(low_power);
+        OA_CHECK(device_power_preference() == low_power);
+        SDL_GPUDevice* device = create_gpu_device(formats);
+        const std::string adapter = gpu_device_adapter(device);
+        std::printf(
+            "graphics device asking for %s: %s\n",
+            !low_power ? "SDL's choice" : (*low_power ? "least power" : "the fastest"),
+            device != nullptr ? adapter.c_str() : SDL_GetError()
+        );
+        if (!low_power)
+            default_made = device != nullptr;
+        else
+            OA_CHECK(!default_made || device != nullptr);
+        if (device != nullptr)
+            SDL_DestroyGPUDevice(device);
+    }
+    set_device_power_preference(std::nullopt);
+    SDL_Quit();
+}
+
 #if defined(_WIN32)
 /// The libraries of the graphics interfaces the readers reach, which no
 /// Windows build links: Direct3D 9, 11 and 12, DXGI, OpenGL, OpenGL ES 2
@@ -799,6 +887,8 @@ int main() {
     test_no_video_memory();
     test_gpu_device_video_memory();
     test_metal_renderer_video_memory();
+    test_card_list();
+    test_machine_cards();
 #if defined(_WIN32)
     test_no_graphics_library_imported();
 #endif

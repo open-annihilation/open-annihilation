@@ -41,18 +41,25 @@ constexpr int32_t kMessageWidth = 0x140;
     return text == nullptr ? std::string_view{} : std::string_view(text);
 }
 
-/// What the main menu says of an accelerated-unusable record.
+/// What the main menu says of an accelerated-unusable record: the game
+/// steps down to Software.
 constexpr std::string_view kCardUnusableNotice =
-    "The graphics card could not be used, so the processor draws the game. You can try it "
+    "The graphics card could not be used, so the game now uses Software. You can try it "
     "again under Graphics in the OA settings.";
 /// What it says of a failed-driver record, whatever tier the next driver runs.
 constexpr std::string_view kDriverFailedNotice =
     "A graphics driver failed, so the game now uses another one. You can try it again under "
     "Graphics in the OA settings.";
-/// What it says of a full-unusable record: the Basic tier stands.
+/// What it says of a full-unusable record: the game steps down to
+/// Hardware 2D.
 constexpr std::string_view kFullUnusableNotice =
-    "The graphics card could not draw the battlefield, so it only scales it now. You can try "
-    "Full again under Graphics in the OA settings.";
+    "The graphics card could not draw the battlefield, so the game now uses Hardware 2D. You "
+    "can try it again under Graphics in the OA settings.";
+/// What it says of a full-3d-unusable record: the game steps down from Full
+/// 3D to Legacy 3D.
+constexpr std::string_view kFull3dUnusableNotice =
+    "Full 3D could not start on this graphics card, so the game now uses Legacy 3D. You can "
+    "try it again under Graphics in the OA settings.";
 
 /// Returns what the main menu says of a new record.
 ///
@@ -66,6 +73,8 @@ constexpr std::string_view kFullUnusableNotice =
         return kCardUnusableNotice;
     case renderer_state::NoticeKind::full_unusable:
         return kFullUnusableNotice;
+    case renderer_state::NoticeKind::full_3d_unusable:
+        return kFull3dUnusableNotice;
     }
     return kCardUnusableNotice;
 }

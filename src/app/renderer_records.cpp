@@ -28,8 +28,8 @@ constexpr std::array<std::string_view, 10> strike_words{
 
 /// The words of the recorded failures, in the order of RecordedFailure; none
 /// has no word.
-constexpr std::array<std::string_view, 7> failure_words{
-    "", "stopped", "present", "call", "lost", "resets", "card"
+constexpr std::array<std::string_view, 8> failure_words{
+    "", "stopped", "present", "call", "lost", "resets", "card", "check"
 };
 
 /// The kinds of record, each under its own key.
@@ -37,6 +37,7 @@ enum class RecordKind : uint8_t {
     failed_driver,        ///< failed-driver.<driver>
     accelerated_unusable, ///< accelerated-unusable.<driver>
     full_unusable,        ///< full-unusable.<driver>
+    full_3d_unusable,     ///< full-3d-unusable.<driver>
 };
 
 /// Tells whether a strike names the call that failed.
@@ -199,7 +200,9 @@ bool holds_anything(const DriverRecords& entry) noexcept {
     return entry.strike.stage != StrikeStage::none ||
            entry.failed_driver.failure != RecordedFailure::none ||
            entry.accelerated_unusable.failure != RecordedFailure::none ||
-           entry.full_unusable.failure != RecordedFailure::none || entry.scale_level.has_value();
+           entry.full_unusable.failure != RecordedFailure::none ||
+           entry.full_3d_unusable.failure != RecordedFailure::none || entry.full_3d_checked ||
+           entry.scale_level.has_value();
 }
 
 /// Returns a driver's entry for changing it, or none.
@@ -286,15 +289,20 @@ std::string format_strike_stage(const Strike& strike) {
 /// @return true for the failures the kind records: failed-driver a stop, a
 ///     present error, a lost device or resets; accelerated-unusable a
 ///     stop, a failed call, a lost device or resets; full-unusable a stop
-///     or a failed call of the Full tier's own
+///     or a failed call of the Full tier's own; full-3d-unusable a turned
+///     view that could not start on the card or a self-check that failed
 bool records_failure(RecordKind kind, RecordedFailure failure) noexcept {
     switch (kind) {
     case RecordKind::failed_driver:
-        return failure != RecordedFailure::call && failure != RecordedFailure::card;
+        return failure != RecordedFailure::call && failure != RecordedFailure::card &&
+               failure != RecordedFailure::check;
     case RecordKind::accelerated_unusable:
-        return failure != RecordedFailure::present && failure != RecordedFailure::card;
+        return failure != RecordedFailure::present && failure != RecordedFailure::card &&
+               failure != RecordedFailure::check;
     case RecordKind::full_unusable:
         return failure == RecordedFailure::stopped || failure == RecordedFailure::card;
+    case RecordKind::full_3d_unusable:
+        return failure == RecordedFailure::card || failure == RecordedFailure::check;
     }
     return false;
 }
@@ -503,10 +511,25 @@ bool full_allowed(const Records& records, std::string_view driver, bool full_fla
     return entry == nullptr || entry->full_unusable.failure == RecordedFailure::none;
 }
 
+bool full_3d_allowed(const Records& records, std::string_view driver, bool full_3d_flag) noexcept {
+    if (full_3d_flag)
+        return true;
+    const DriverRecords* entry = find_driver(records, driver);
+    return entry == nullptr || entry->full_3d_unusable.failure == RecordedFailure::none;
+}
+
+bool full_3d_checked(const Records& records, std::string_view driver) noexcept {
+    const DriverRecords* entry = find_driver(records, driver);
+    return entry != nullptr && entry->full_3d_checked;
+}
+
 bool has_untold_record(const Records& records) noexcept {
     for (const DriverRecords& entry : records.drivers) {
         for (const Record* record :
-             {&entry.failed_driver, &entry.accelerated_unusable, &entry.full_unusable})
+             {&entry.failed_driver,
+              &entry.accelerated_unusable,
+              &entry.full_unusable,
+              &entry.full_3d_unusable})
             if (record->failure != RecordedFailure::none && !record->told)
                 return true;
     }
@@ -668,6 +691,8 @@ ParsedRecords parse_records(const Values& values, std::string_view engine_versio
               failed_driver_prefix,
               accelerated_unusable_prefix,
               full_unusable_prefix,
+              full_3d_unusable_prefix,
+              full_3d_checked_prefix,
               scale_level_prefix})
             if (whole_key.starts_with(candidate))
                 prefix = candidate;
@@ -698,11 +723,19 @@ ParsedRecords parse_records(const Values& values, std::string_view engine_versio
             rung = parse_whole(words[0], max_scale_rung);
             median = parse_median(words.back());
             trailing = 2;
+        } else if (prefix == full_3d_checked_prefix) {
+            // A cache, not a record: "passed", the adapter and the version.
+            if (words[0] != passed_word) {
+                ++parsed.dropped;
+                continue;
+            }
+            failure = RecordedFailure::none;
         } else {
             const RecordKind kind = prefix == failed_driver_prefix ? RecordKind::failed_driver
                                     : prefix == accelerated_unusable_prefix
                                         ? RecordKind::accelerated_unusable
-                                        : RecordKind::full_unusable;
+                                    : prefix == full_unusable_prefix ? RecordKind::full_unusable
+                                                                     : RecordKind::full_3d_unusable;
             failure = parse_failure(words[0], kind);
             told = words.size() >= 4 && words.back() == told_word;
             if (told)
@@ -740,6 +773,10 @@ ParsedRecords parse_records(const Values& values, std::string_view engine_versio
             entry->accelerated_unusable = Record{*failure, told};
         else if (prefix == full_unusable_prefix)
             entry->full_unusable = Record{*failure, told};
+        else if (prefix == full_3d_unusable_prefix)
+            entry->full_3d_unusable = Record{*failure, told};
+        else if (prefix == full_3d_checked_prefix)
+            entry->full_3d_checked = true;
         else
             ++parsed.dropped; // software is never recorded failed-driver
     }
@@ -788,6 +825,16 @@ Values format_records(const Records& records, std::string_view engine_version) {
         if (entry.full_unusable.failure != RecordedFailure::none)
             values.emplace(
                 std::string(full_unusable_prefix) + entry.driver, record_value(entry.full_unusable)
+            );
+        if (entry.full_3d_unusable.failure != RecordedFailure::none)
+            values.emplace(
+                std::string(full_3d_unusable_prefix) + entry.driver,
+                record_value(entry.full_3d_unusable)
+            );
+        if (entry.full_3d_checked)
+            values.emplace(
+                std::string(full_3d_checked_prefix) + entry.driver,
+                std::string(passed_word) + " " + written_under
             );
         if (entry.scale_level)
             values.emplace(
@@ -963,13 +1010,49 @@ Change note_adapter(Records& records, std::string_view description) {
     return change;
 }
 
+Change note_full_3d_check(Records& records, std::string_view driver, bool passed) {
+    Change change;
+    DriverRecords& entry = driver_entry(records, driver);
+    if (passed) {
+        if (!entry.full_3d_checked) {
+            entry.full_3d_checked = true;
+            change.changed = true;
+        }
+        return change;
+    }
+    if (entry.full_3d_checked) {
+        entry.full_3d_checked = false;
+        change.changed = true;
+    }
+    if (entry.full_3d_unusable.failure != RecordedFailure::check) {
+        entry.full_3d_unusable = Record{RecordedFailure::check, false};
+        change.changed = true;
+        change.new_record = true;
+    }
+    return change;
+}
+
+Change note_full_3d_unusable(Records& records, std::string_view driver) {
+    Change change;
+    DriverRecords& entry = driver_entry(records, driver);
+    if (entry.full_3d_unusable.failure == RecordedFailure::none) {
+        entry.full_3d_unusable = Record{RecordedFailure::card, false};
+        change.changed = true;
+        change.new_record = true;
+    }
+    return change;
+}
+
 Change mark_told(Records& records, std::string_view driver) {
     Change change;
     DriverRecords* entry = find_entry(records, driver);
     if (entry == nullptr)
         return change;
     for (Record* record :
-         {&entry->failed_driver, &entry->accelerated_unusable, &entry->full_unusable}) {
+         {&entry->failed_driver,
+          &entry->accelerated_unusable,
+          &entry->full_unusable,
+          &entry->full_3d_unusable}) {
         if (record->failure != RecordedFailure::none && !record->told) {
             record->told = true;
             change.changed = true;
@@ -1047,12 +1130,16 @@ next_notice(const Records& records, const std::vector<std::string>& passed_over)
                               !entry.accelerated_unusable.told;
         const bool full_unusable =
             entry.full_unusable.failure != RecordedFailure::none && !entry.full_unusable.told;
+        const bool full_3d_unusable =
+            entry.full_3d_unusable.failure != RecordedFailure::none && !entry.full_3d_unusable.told;
         if (failed_driver)
             return PendingNotice{entry.driver, NoticeKind::failed_driver};
         if (unusable)
             return PendingNotice{entry.driver, NoticeKind::accelerated_unusable};
         if (full_unusable)
             return PendingNotice{entry.driver, NoticeKind::full_unusable};
+        if (full_3d_unusable)
+            return PendingNotice{entry.driver, NoticeKind::full_3d_unusable};
     }
     return std::nullopt;
 }

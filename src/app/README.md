@@ -157,6 +157,18 @@ overrides it. The turned view's graphics device asks SDL for the
 high-performance device, a discrete card before the processor's graphics,
 whatever the drivers choose for the window.
 
+The Graphics card setting (Automatic, Power saving, High performance) is
+read with the other start settings before the window opens
+(`ask_for_graphics_card`, `graphics_card.cpp`) and applies from the next
+start: the graphics devices ask SDL for the card through its device
+property, the macOS window's Metal renderer and SDL's `gpu` renderer
+through their hints, and on Windows the game writes the per-program value
+Windows' own graphics settings write, at start and when the row changes
+(`note_graphics_card_change`). Automatic asks for nothing, so every
+renderer and device is made as it was before the setting. The row lists the
+machine's cards (`machine_graphics_cards`, asked of the system once a run),
+and locks on the name of a machine's one card.
+
 ## The start's movies and the menu hum
 
 The game starts with two movies, the logo movie and the intro (the mod

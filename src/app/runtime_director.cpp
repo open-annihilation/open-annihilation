@@ -1118,8 +1118,8 @@ int Runtime::run_render_script() {
         render.first_chunk = first_chunk;
         render.last_chunk = last_chunk;
         render.mute = silent;
-        render.full =
-            options_.hardware_acceleration == oa::ui::engine_settings::HardwareAcceleration::full;
+        render.full = options_.renderer &&
+                      oa::ui::engine_settings::renderer_info(*options_.renderer).can.draws_on_card;
         render.effects = options_.director_effects;
         render.frame_times = options_.director_frame_times;
         render.run.engine_version = OA_ENGINE_VERSION;
@@ -1662,8 +1662,8 @@ int Runtime::check_director_render() {
     // --hardware-acceleration=full draws the frames on the graphics card's
     // Full tier: the sound, the world and the files are checked as on the
     // processor, the frames only for being pictures.
-    const bool card =
-        options_.hardware_acceleration == oa::ui::engine_settings::HardwareAcceleration::full;
+    const bool card = options_.renderer &&
+                      oa::ui::engine_settings::renderer_info(*options_.renderer).can.draws_on_card;
     // On the card the second shot turns the camera: the live renderer draws
     // its frames, and where it can make no device the check skips.
     const bool turn = card;

@@ -862,10 +862,14 @@ std::string Runtime::draw_turned_frame_both_ways() {
 
 bool Runtime::live_renderer_active() const noexcept {
     // A director's turned frame on the graphics card asks for the turn
-    // itself, whatever Allow Full 3D Mode says.
+    // itself, whatever Allow Full 3D Mode says. Only a renderer with a
+    // turned view draws one; a headless check draws it off screen whatever
+    // the tier.
     return (!engine_settings_ || engine_settings_->current.allow_full_3d ||
             director_draws_on_card()) &&
-           (full_presentation() || options_.headless_check) && live_renderer_ &&
+           (oa::ui::engine_settings::renderer_info(active_renderer()).can.turned_view ||
+            options_.headless_check) &&
+           live_renderer_ &&
            (live_renderer_->camera.yaw_degrees != 0 || live_renderer_->camera.pitch_degrees != 0);
 }
 
@@ -1192,6 +1196,18 @@ bool Runtime::live_geometry_shadow_type(const oa::present::model::ModelRef& mode
                    parts.scene.card_types, *model.instance, *model.prepared
                );
            });
+}
+
+void Runtime::use_turned_module(bool on_card) {
+    // A change lets the live renderer go, the other module's device with it,
+    // so the next turned frame makes the chosen module afresh.
+    set_live_renderer_legacy(!on_card);
+}
+
+SDL_GPUDevice* Runtime::open_turned_view_device() {
+    // Full 3D's own parts: the self-check runs only while Full 3D places the
+    // turned view.
+    return renderer_live_gpu::device(ensure_live_renderer().full.gpu);
 }
 
 void Runtime::set_live_models_on_card(bool allowed) noexcept {

@@ -11,6 +11,7 @@
 // 10,000-unit and a 40,000-unit battle draw. No device skips.
 
 #include "card_transform_gpu.hpp"
+#include "full_3d_check.hpp"
 
 #include "oa/formats/hpi.hpp"
 #include "oa/formats/objects3d.hpp"
@@ -503,6 +504,23 @@ void installed_models(CardTransformPass& pass, oa::AssetStore& assets) {
     time_battle(pass, batch, 3'320'000, "40,000-unit battle");
 }
 
+/// Full 3D's self-check passes on the card, quickly, and fails when a
+/// vertex is placed otherwise.
+void full_3d_self_check(SDL_GPUDevice* device) {
+    const oa::app::Full3dCheck passed = oa::app::run_full_3d_check(device, false);
+    std::printf(
+        "full 3d self-check: %zu vertices in %.1f ms: %s\n",
+        passed.vertices,
+        passed.milliseconds,
+        passed.passed ? "passed" : passed.failure.c_str()
+    );
+    OA_CHECK(passed.passed && passed.failure.empty() && passed.vertices > 0);
+    const oa::app::Full3dCheck forced = oa::app::run_full_3d_check(device, true);
+    std::printf("full 3d self-check forced to fail: %s\n", forced.failure.c_str());
+    OA_CHECK(!forced.passed && !forced.failure.empty());
+    OA_CHECK(!oa::app::run_full_3d_check(nullptr, false).passed);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -533,6 +551,7 @@ int main(int argc, char** argv) {
             } else {
                 synthetic_chains(pass);
                 added_types(pass);
+                full_3d_self_check(device);
             }
         }
     }

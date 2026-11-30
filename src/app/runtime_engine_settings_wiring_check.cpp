@@ -4,6 +4,7 @@
 // --check-engine-settings, the settings' part: each setting takes effect,
 // in step with its console command and the command line.
 
+#include "graphics_card.hpp"
 #include "engine_settings_state.hpp"
 #include "render_host.hpp"
 #include "render_run.hpp"
@@ -319,6 +320,9 @@ void Runtime::check_engine_settings_wiring() {
             auto* dialog = engine_settings_dialog();
             require(dialog != nullptr, "the dialog is not open");
             std::ignore = settings::set_acceleration_status(*dialog, acceleration_report().status);
+            std::ignore = settings::set_graphics_cards(
+                *dialog, settings::GraphicsCards{machine_graphics_cards().names}
+            );
             const auto parts = settings::dialog_layout(*dialog);
             return std::any_of(parts.begin(), parts.end(), [&](const auto& part) {
                 return part.text == text;
