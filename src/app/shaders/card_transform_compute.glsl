@@ -4,11 +4,11 @@
 // The card's piece transforms (card_transform_gpu.cpp): each vertex placed
 // through its piece and each parent up to the root exactly as the model
 // runtime's rebuild_transforms places it. It is
-// src/present/gpu-world/src/card_rotation.cpp line for line, in 32-bit
-// integers only: each plane turn's two products are rounded to doubles, their
-// sum is rounded to a double and that to the nearest integer, ties to even,
-// all in words. tools/make_live_shaders.py compiles it for every graphics
-// interface the renderer draws with.
+// src/present/gpu-world/src/card_rotation.cpp line for line but for
+// multiply_words, in 32-bit integers only: each plane turn's two products are
+// rounded to doubles, their sum is rounded to a double and that to the
+// nearest integer, ties to even, all in words. tools/make_live_shaders.py
+// compiles it for every graphics interface the renderer draws with.
 #version 450
 
 layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
@@ -61,19 +61,15 @@ const uint carried_high = 1u << significand_high_bits;
 const uint leading_high = 1u << (significand_high_bits - 1u);
 const uint guard_bits = 10u;
 
-// Two words, low first: x is the low word.
+// Two words, low first: x is the low word. The interface's own 32 by 32 bit
+// product, not the processor's four half-word products: one Vulkan driver's
+// compiler read the top bit of a high word built from those half products
+// wrongly in product() below, and placed most turned vertices elsewhere.
 uvec2 multiply_words(uint first, uint second) {
-    const uint half_bits = 16u;
-    const uint half_mask = 0xffffu;
-    const uint low_low = (first & half_mask) * (second & half_mask);
-    const uint low_high = (first & half_mask) * (second >> half_bits);
-    const uint high_low = (first >> half_bits) * (second & half_mask);
-    const uint high_high = (first >> half_bits) * (second >> half_bits);
-    const uint middle = (low_low >> half_bits) + (low_high & half_mask) + (high_low & half_mask);
-    return uvec2(
-        (middle << half_bits) | (low_low & half_mask),
-        high_high + (low_high >> half_bits) + (high_low >> half_bits) + (middle >> half_bits)
-    );
+    uint high;
+    uint low;
+    umulExtended(first, second, high, low);
+    return uvec2(low, high);
 }
 
 uint leading_zeros(uint value) {
