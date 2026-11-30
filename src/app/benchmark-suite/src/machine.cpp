@@ -173,6 +173,30 @@ std::string first_line(const char* path) {
     std::getline(file, line);
     return trimmed(line);
 }
+
+/// Returns the maker an Arm processor's "CPU implementer" code in
+/// /proc/cpuinfo names, as lscpu's table does; empty for a code not listed.
+std::string arm_implementer(std::string_view code) {
+    static constexpr std::array<std::pair<std::string_view, std::string_view>, 13> makers{{
+        {"0x41", "Arm"},
+        {"0x42", "Broadcom"},
+        {"0x43", "Cavium"},
+        {"0x46", "Fujitsu"},
+        {"0x48", "HiSilicon"},
+        {"0x4e", "NVIDIA"},
+        {"0x50", "APM"},
+        {"0x51", "Qualcomm"},
+        {"0x53", "Samsung"},
+        {"0x61", "Apple"},
+        {"0x69", "Intel"},
+        {"0x6d", "Microsoft"},
+        {"0xc0", "Ampere"},
+    }};
+    for (const auto& [listed, maker] : makers)
+        if (listed == code)
+            return std::string(maker);
+    return {};
+}
 #endif
 
 #if defined(_WIN32)
@@ -341,6 +365,8 @@ Machine read_machine() {
         std::string line;
         std::set<std::pair<std::string, std::string>> cores;
         std::string physical;
+        std::string implementer;
+        std::string part;
         while (std::getline(cpuinfo, line)) {
             const auto colon = line.find(':');
             if (colon == std::string::npos)
@@ -353,8 +379,23 @@ Machine read_machine() {
                 physical = value;
             else if (key == "core id")
                 cores.emplace(physical, value);
+            else if (key == "CPU implementer" && implementer.empty())
+                implementer = value;
+            else if (key == "CPU part" && part.empty())
+                part = value;
         }
         machine.physical_cores = static_cast<uint32_t>(cores.size());
+        // An Arm machine's /proc/cpuinfo, a virtual one's above all, names no
+        // model: its maker and part codes stand in, then the architecture.
+        if (machine.cpu.empty() && !implementer.empty()) {
+            const auto maker = arm_implementer(implementer);
+            machine.cpu =
+                maker.empty() ? "Arm processor, implementer " + implementer : maker + " processor";
+            if (!part.empty())
+                machine.cpu += ", part " + part;
+        }
+        if (machine.cpu.empty() && name.machine[0] != '\0')
+            machine.cpu = std::string(name.machine) + " processor";
     }
 #else
     machine.platform = SDL_GetPlatform();

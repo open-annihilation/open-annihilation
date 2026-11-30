@@ -57,9 +57,11 @@ other number to six places. tools/bench/suite_result.py reads the same file.
 
 `read_machine` describes the machine: on macOS from sysctl, on Windows from
 the registry and the processor and memory calls, on Linux from
-/etc/os-release, /proc/cpuinfo and the DMI or device-tree model, elsewhere
-from SDL. Performance and efficiency cores are told apart where the system
-does (Apple's performance levels; Windows' efficiency classes).
+/etc/os-release, /proc/cpuinfo (an Arm processor that names no model by its
+maker and part codes, then the architecture) and the DMI or device-tree
+model, elsewhere from SDL. Performance and efficiency cores are told apart
+where the system does (Apple's performance levels; Windows' efficiency
+classes).
 `look_at_machine` is one look for the pre-flight: the 1-minute load against
 2 for every 8 logical processors (on Windows the processors' busy share
 over a second against a quarter), the processes over 20% of a core (ps; on
