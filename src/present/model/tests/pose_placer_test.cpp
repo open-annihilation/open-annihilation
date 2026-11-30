@@ -108,11 +108,14 @@ void check_pose_placer() {
             random.between(-8 * pixel, 8 * pixel)
         };
         if (object == 4 || object == 9) {
-            // A box: its corners tie on every axis in an unturned pose.
-            for (const int32_t x : {-3 * pixel, 3 * pixel})
-                for (const int32_t y : {0, 5 * pixel})
-                    for (const int32_t z : {-2 * pixel, 2 * pixel})
-                        source.vertices.push_back({x, y, z});
+            // A box: its corners and the middles of its edges and faces tie
+            // on every axis in an unturned pose, and there are more of them
+            // than the placer visits without a box.
+            for (const int32_t x : {-3 * pixel, 0, 3 * pixel})
+                for (const int32_t y : {0, 5 * pixel / 2, 5 * pixel})
+                    for (const int32_t z : {-2 * pixel, 0, 2 * pixel})
+                        if (x != 0 || y != 5 * pixel / 2 || z != 0)
+                            source.vertices.push_back({x, y, z});
             if (object == 9)
                 source.offset_from_parent = {};
             continue;
