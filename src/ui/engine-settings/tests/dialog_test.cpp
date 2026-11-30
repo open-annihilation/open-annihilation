@@ -664,7 +664,8 @@ void every_part_lies_inside_the_dialog_and_apart() {
                             row.setting == Setting::mod_limits_heading ||
                             row.setting == Setting::weapon_types || row.setting == Setting::sides ||
                             row.setting == Setting::colour_preview || row.content >= 0 ||
-                            row.updates >= 0
+                            row.updates >= 0 ||
+                            geometry::kind_of(row.setting) == geometry::RowKind::heading
                         );
                         continue;
                     }
@@ -830,30 +831,37 @@ void each_section_shows_its_rows() {
     CHECK(bundle_rows[1].setting == Setting::welcome_setup);
     CHECK(bundle_rows[2].setting == Setting::file_types_note);
     CHECK(settings::page_settings(Page::language)[0] == Setting::language);
-    CHECK(settings::page_settings(Page::graphics).size() == 23);
-    CHECK(settings::page_settings(Page::graphics)[0] == Setting::max_frame_rate);
-    CHECK(settings::page_settings(Page::graphics)[1] == Setting::anti_aliasing);
-    CHECK(settings::page_settings(Page::graphics)[2] == Setting::screen_size);
-    CHECK(settings::page_settings(Page::graphics)[3] == Setting::hardware_acceleration);
-    CHECK(settings::page_settings(Page::graphics)[4] == Setting::vertical_sync);
-    CHECK(settings::page_settings(Page::graphics)[5] == Setting::smooth_motion);
+    CHECK(settings::page_settings(Page::graphics).size() == 30);
+    CHECK(settings::page_settings(Page::graphics)[0] == Setting::graphics_mode_heading);
+    CHECK(settings::page_settings(Page::graphics)[1] == Setting::renderer);
+    CHECK(settings::page_settings(Page::graphics)[2] == Setting::graphics_card);
+    CHECK(settings::page_settings(Page::graphics)[3] == Setting::anti_aliasing);
+    CHECK(settings::page_settings(Page::graphics)[4] == Setting::display_heading);
+    CHECK(settings::page_settings(Page::graphics)[5] == Setting::screen_size);
     CHECK(settings::page_settings(Page::graphics)[6] == Setting::native_density);
-    CHECK(settings::page_settings(Page::graphics)[7] == Setting::explosion_flash);
-    CHECK(settings::page_settings(Page::graphics)[8] == Setting::fog_of_war);
-    CHECK(settings::page_settings(Page::graphics)[9] == Setting::zoomed_out_units);
-    CHECK(settings::page_settings(Page::graphics)[10] == Setting::zoomed_out_after);
+    CHECK(settings::page_settings(Page::graphics)[7] == Setting::max_frame_rate);
+    CHECK(settings::page_settings(Page::graphics)[8] == Setting::vertical_sync);
+    CHECK(settings::page_settings(Page::graphics)[9] == Setting::smooth_motion);
+    CHECK(settings::page_settings(Page::graphics)[10] == Setting::camera_heading);
     CHECK(settings::page_settings(Page::graphics)[11] == Setting::allow_full_3d);
     CHECK(settings::page_settings(Page::graphics)[12] == Setting::unlocked_camera);
-    CHECK(settings::page_settings(Page::graphics)[13] == Setting::weapon_lighting);
-    CHECK(settings::page_settings(Page::graphics)[14] == Setting::nanolathe_lighting);
-    CHECK(settings::page_settings(Page::graphics)[15] == Setting::wreck_glow);
-    CHECK(settings::page_settings(Page::graphics)[16] == Setting::heat_distortion);
-    CHECK(settings::page_settings(Page::graphics)[17] == Setting::water_ripples);
-    CHECK(settings::page_settings(Page::graphics)[18] == Setting::coastal_waves);
-    CHECK(settings::page_settings(Page::graphics)[19] == Setting::underwater_shimmer);
-    CHECK(settings::page_settings(Page::graphics)[20] == Setting::naval_reflections);
-    CHECK(settings::page_settings(Page::graphics)[21] == Setting::lighter_far_units);
-    CHECK(settings::page_settings(Page::graphics)[22] == Setting::new_unit_shadows);
+    CHECK(settings::page_settings(Page::graphics)[13] == Setting::units_heading);
+    CHECK(settings::page_settings(Page::graphics)[14] == Setting::zoomed_out_units);
+    CHECK(settings::page_settings(Page::graphics)[15] == Setting::zoomed_out_after);
+    CHECK(settings::page_settings(Page::graphics)[16] == Setting::lighter_far_units);
+    CHECK(settings::page_settings(Page::graphics)[17] == Setting::new_unit_shadows);
+    CHECK(settings::page_settings(Page::graphics)[18] == Setting::effects_heading);
+    CHECK(settings::page_settings(Page::graphics)[19] == Setting::explosion_flash);
+    CHECK(settings::page_settings(Page::graphics)[20] == Setting::fog_of_war);
+    CHECK(settings::page_settings(Page::graphics)[21] == Setting::weapon_lighting);
+    CHECK(settings::page_settings(Page::graphics)[22] == Setting::nanolathe_lighting);
+    CHECK(settings::page_settings(Page::graphics)[23] == Setting::wreck_glow);
+    CHECK(settings::page_settings(Page::graphics)[24] == Setting::heat_distortion);
+    CHECK(settings::page_settings(Page::graphics)[25] == Setting::water_heading);
+    CHECK(settings::page_settings(Page::graphics)[26] == Setting::water_ripples);
+    CHECK(settings::page_settings(Page::graphics)[27] == Setting::coastal_waves);
+    CHECK(settings::page_settings(Page::graphics)[28] == Setting::underwater_shimmer);
+    CHECK(settings::page_settings(Page::graphics)[29] == Setting::naval_reflections);
     CHECK(settings::page_settings(Page::user_interface).size() == 9);
     CHECK(settings::page_settings(Page::user_interface)[0] == Setting::menu_scaling);
     CHECK(settings::page_settings(Page::user_interface)[1] == Setting::window_frame);
@@ -870,10 +878,11 @@ void each_section_shows_its_rows() {
     CHECK(settings::page_settings(Page::developer)[2] == Setting::frame_graph);
     CHECK(settings::page_settings(Page::developer)[3] == Setting::kit_gallery);
     CHECK(settings::page_settings(Page::developer)[4] == Setting::update_channel);
-    // Graphics' twenty-three rows are taller than the view, by 1094 rows.
+    // Graphics' thirty rows, six of them headings, are taller than the
+    // view, by 1389 rows.
     const auto graphics = geometry::place_rows(Page::graphics, {});
-    CHECK(graphics.rows.size() == 23);
-    CHECK(geometry::scroll_limit(geometry::content_height(graphics, 0)) == 1094);
+    CHECK(graphics.rows.size() == 30);
+    CHECK(geometry::scroll_limit(geometry::content_height(graphics, 0)) == 1389);
 
     auto parts = settings::dialog_layout(opened(Page::controls));
     for (const std::string_view text :
@@ -2276,11 +2285,13 @@ void sliders_follow_the_pointer_and_the_arrows() {
     CHECK(dialog.chosen.path_search_nodes == 8 * settings::base_path_search_nodes);
     CHECK(settings::dialog_key(dialog, DialogKey::right) == DialogAction::redraw);
 
+    // Graphics' first row with a control is Renderer, under its heading.
     settings::Dialog graphics = opened(Page::graphics);
     CHECK(settings::dialog_key(graphics, DialogKey::down) == DialogAction::redraw);
-    CHECK(settings::dialog_key(graphics, DialogKey::left) == DialogAction::changed);
-    CHECK(graphics.chosen.max_frame_rate == 115);
-    CHECK(find_part(settings::dialog_layout(graphics), "115 fps", settings::no_control) != nullptr);
+    CHECK(graphics.focused == settings::first_row_control + 1);
+    CHECK(settings::dialog_key(graphics, DialogKey::right) == DialogAction::changed);
+    CHECK(graphics.chosen.renderer == settings::Renderer::hardware_2d);
+    CHECK(graphics.chosen.hardware_acceleration == HardwareAcceleration::basic);
 
     // The unit limit, Engine Limits' first row.
     settings::Dialog gameplay = opened(Page::common_tweaks);
@@ -2309,7 +2320,9 @@ void screen_size_offers_the_displays_sizes() {
         {3440, 1440},
         {3840, 2160},
     };
-    const auto track = geometry::place_rows(Page::graphics, {}).rows[2].control_area;
+    // Scrolled to Screen size, the Display section's first row.
+    dialog.scroll[static_cast<std::size_t>(Page::graphics)] = 273;
+    const auto track = geometry::open_rows(dialog).rows.rows[5].control_area;
     const int32_t row = track.y + track.height / 2;
     CHECK(
         settings::dialog_pointer_down(dialog, track.x + track.width - 1, row) ==
@@ -2321,9 +2334,9 @@ void screen_size_offers_the_displays_sizes() {
     );
     CHECK(settings::dialog_pointer_up(dialog, 0, 0) == DialogAction::redraw);
     // The arrows step through the display's sizes and stop at the ends.
-    for (int32_t press = 0; press < 8 && dialog.focused != settings::first_row_control + 2; ++press)
+    for (int32_t press = 0; press < 8 && dialog.focused != settings::first_row_control + 5; ++press)
         static_cast<void>(settings::dialog_key(dialog, DialogKey::down));
-    CHECK(dialog.focused == settings::first_row_control + 2);
+    CHECK(dialog.focused == settings::first_row_control + 5);
     CHECK(settings::dialog_key(dialog, DialogKey::left) == DialogAction::changed);
     CHECK((dialog.chosen.screen_size == settings::ScreenSize{3440, 1440}));
     CHECK(settings::dialog_key(dialog, DialogKey::left) == DialogAction::changed);
@@ -2362,6 +2375,7 @@ void screen_size_shows_custom_for_a_window_sized_by_hand() {
     };
     dialog.window_screen_size = settings::ScreenSize{1300, 800};
     dialog.custom_screen_size = settings::ScreenSize{1300, 800};
+    dialog.scroll[static_cast<std::size_t>(Page::graphics)] = 273;
     CHECK(dialog.chosen.screen_size == settings::desktop_screen_size);
     CHECK(geometry::value_text(settings::Setting::screen_size, dialog) == "Custom");
     CHECK(geometry::value_text(settings::Setting::screen_size, dialog.chosen) == "Desktop");
@@ -2376,9 +2390,9 @@ void screen_size_shows_custom_for_a_window_sized_by_hand() {
     );
     // The arrows step from the window's size to the listed sizes on each
     // side, which show as sizes, and the setting chosen follows.
-    for (int32_t press = 0; press < 8 && dialog.focused != settings::first_row_control + 2; ++press)
+    for (int32_t press = 0; press < 8 && dialog.focused != settings::first_row_control + 5; ++press)
         static_cast<void>(settings::dialog_key(dialog, DialogKey::down));
-    CHECK(dialog.focused == settings::first_row_control + 2);
+    CHECK(dialog.focused == settings::first_row_control + 5);
     CHECK(settings::dialog_key(dialog, DialogKey::left) == DialogAction::changed);
     CHECK((dialog.chosen.screen_size == settings::ScreenSize{1280, 720}));
     CHECK(!dialog.window_screen_size);
@@ -2390,7 +2404,7 @@ void screen_size_shows_custom_for_a_window_sized_by_hand() {
     CHECK(geometry::value_text(settings::Setting::screen_size, dialog) == "1920 x 1080");
     // A press on the track moves the knob too.
     dialog.window_screen_size = settings::ScreenSize{1300, 800};
-    const auto track = geometry::place_rows(Page::graphics, {}).rows[2].control_area;
+    const auto track = geometry::open_rows(dialog).rows.rows[5].control_area;
     CHECK(
         settings::dialog_pointer_down(dialog, track.x + 1, track.y + track.height / 2) ==
         DialogAction::changed
@@ -2424,11 +2438,13 @@ void screen_size_shows_custom_for_a_window_sized_by_hand() {
 }
 
 void the_level_strip_picks_a_level() {
+    // Scrolled to Enhanced anti-aliasing, Graphics mode's last row.
     settings::Dialog dialog = opened(Page::graphics);
+    dialog.scroll[static_cast<std::size_t>(Page::graphics)] = 179;
     std::vector<const settings::LayoutPart*> levels;
     const auto parts = settings::dialog_layout(dialog);
     for (const auto& part : parts) {
-        if (part.control == settings::first_row_control + 1)
+        if (part.control == settings::first_row_control + 3)
             levels.push_back(&part);
     }
     CHECK(levels.size() == settings::anti_aliasing_levels.size());
@@ -2473,45 +2489,34 @@ void the_level_strip_picks_a_level() {
     const auto in_full = settings::dialog_layout(dialog);
     // The row asks for 16x: four across is fewer than asked, which the
     // second line says.
-    CHECK(
-        find_part(
-            in_full, "In Full the card draws 4x4 samples a pixel the", settings::no_control
-        ) != nullptr
-    );
-    CHECK(
-        find_part(in_full, "most this window allows, scaled down.", settings::no_control) != nullptr
-    );
+    CHECK(shows_wrapped(
+        in_full,
+        "In 3D the card draws 4x4 samples a pixel the most this window allows, scaled down.",
+        dialog
+    ));
     CHECK(find_part(in_full, "Needs a fast CPU.", settings::no_control) == nullptr);
     full.full_supersample = 16;
     CHECK(settings::set_acceleration_status(dialog, full) == DialogAction::redraw);
     const auto at_sixteen = settings::dialog_layout(dialog);
-    CHECK(
-        find_part(
-            at_sixteen, "In Full the card draws 16x16 samples a pixel and", settings::no_control
-        ) != nullptr
-    );
-    CHECK(
-        find_part(at_sixteen, "scales them down for smoother edges.", settings::no_control) !=
-        nullptr
-    );
+    CHECK(shows_wrapped(
+        at_sixteen,
+        "In 3D the card draws 16x16 samples a pixel and scales them down for smoother edges.",
+        dialog
+    ));
     full.full_supersample = 2;
     CHECK(settings::set_acceleration_status(dialog, full) == DialogAction::redraw);
-    CHECK(
-        find_part(
-            settings::dialog_layout(dialog),
-            "In Full the card draws 2x2 samples a pixel the",
-            settings::no_control
-        ) != nullptr
-    );
+    CHECK(shows_wrapped(
+        settings::dialog_layout(dialog),
+        "In 3D the card draws 2x2 samples a pixel the most this window allows, scaled down.",
+        dialog
+    ));
     full.full_supersample = 1;
     CHECK(settings::set_acceleration_status(dialog, full) == DialogAction::redraw);
-    CHECK(
-        find_part(
-            settings::dialog_layout(dialog),
-            "In Full the graphics card draws the view 1:1; a",
-            settings::no_control
-        ) != nullptr
-    );
+    CHECK(shows_wrapped(
+        settings::dialog_layout(dialog),
+        "In 3D the graphics card draws the view 1:1; a level draws it finer for smoother edges.",
+        dialog
+    ));
     full.full_supersample = 0;
     CHECK(settings::set_acceleration_status(dialog, full) == DialogAction::redraw);
     CHECK(
@@ -2523,9 +2528,9 @@ void the_level_strip_picks_a_level() {
     );
 
     // Keys step along the strip and stop at its ends.
-    CHECK(settings::dialog_key(dialog, DialogKey::down) == DialogAction::redraw);
-    CHECK(settings::dialog_key(dialog, DialogKey::down) == DialogAction::redraw);
-    CHECK(dialog.focused == settings::first_row_control + 1);
+    for (int32_t press = 0; press < 8 && dialog.focused != settings::first_row_control + 3; ++press)
+        static_cast<void>(settings::dialog_key(dialog, DialogKey::down));
+    CHECK(dialog.focused == settings::first_row_control + 3);
     CHECK(settings::dialog_key(dialog, DialogKey::right) == DialogAction::redraw);
     CHECK(settings::dialog_key(dialog, DialogKey::left) == DialogAction::changed);
     CHECK(dialog.chosen.anti_aliasing == settings::AntiAliasing::x8);
@@ -2679,7 +2684,8 @@ void check_order(const settings::Dialog& dialog) {
 /// here opens on its first row. Locked Engine Limits and Controller's Steam
 /// Input notice are covered by their own tests.
 int32_t first_tab_target(Page page) {
-    if (page == Page::updates || page == Page::game_content)
+    // Graphics opens with its first section's heading, which takes no focus.
+    if (page == Page::updates || page == Page::game_content || page == Page::graphics)
         return settings::first_row_control + 1;
     return settings::first_row_control;
 }
@@ -2766,8 +2772,9 @@ void locks_show_their_text_and_hold_their_settings() {
     CHECK(find_part(parts, "Set by the host", settings::no_control) != nullptr);
     CHECK(find_part(parts, "Shared game - still running", settings::no_control) == nullptr);
 
-    const auto command_line =
-        settings::settings_locks(settings::GameState{false, false, false, true});
+    settings::GameState renderer_flag{};
+    renderer_flag.renderer_from_command_line = true;
+    const auto command_line = settings::settings_locks(renderer_flag);
     parts = settings::dialog_layout(opened(Page::graphics, command_line));
     CHECK(find_part(parts, "Set on the command line", settings::no_control) != nullptr);
     parts = settings::dialog_layout(opened(Page::graphics));
@@ -2934,7 +2941,7 @@ void sections_that_fit_do_not_scroll() {
     // the view's drop-down are 957.
     // Engine Limits' three sliders, Enhanced Mode, the mod's heading and
     // its two rows are 440. Enhanced Mode's hint wraps to one more line than
-    // the previous sentence, 12 points. Graphics' twenty-three rows are 1314, Language's
+    // the previous sentence, 12 points. Graphics' thirty rows are 1609, Language's
     // drop-down, five switches and slider 424, and User Interface's five
     // strips and switches with the Interface and Window size rows, Reset
     // window positions, Look and Show Play Any Game, whose hint wraps to two
@@ -2943,21 +2950,18 @@ void sections_that_fit_do_not_scroll() {
     const std::array<Page, 5> pages{
         Page::controls, Page::common_tweaks, Page::graphics, Page::language, Page::user_interface
     };
-    const std::array<int32_t, 5> content{957, 440, 1314, 424, 568};
-    const std::array<int32_t, 5> limits{737, 220, 1094, 204, 348};
+    const std::array<int32_t, 5> content{957, 440, 1609, 424, 568};
+    const std::array<int32_t, 5> limits{737, 220, 1389, 204, 348};
     for (std::size_t index = 0; index < content.size(); ++index) {
         const Page page = pages[index];
         if (limits[index] != 0) {
             for (const auto& locks : lock_states()) {
                 const auto at_top = geometry::place_rows(page, locks);
-                // Hardware acceleration's lock drops under its label when
-                // the label, the lock and the strip do not fit, so Graphics
-                // grows by that line while the row is locked.
-                const int32_t grown =
-                    page == Page::graphics && locks.hardware_acceleration != Lock::none ? 18 : 0;
-                const int32_t height = content[index] + grown;
+                // Renderer's lock stands beside its label, its strip under
+                // them, so no lock moves a section's height.
+                const int32_t height = content[index];
                 CHECK(geometry::content_height(at_top, 0) == height);
-                CHECK(geometry::scroll_limit(height) == limits[index] + grown);
+                CHECK(geometry::scroll_limit(height) == limits[index]);
             }
             continue;
         }
@@ -3793,168 +3797,188 @@ int32_t graphics_scroll(const settings::Dialog& dialog) {
 
 /// Graphics' offset at which Smooth motion shows whole with its hint, as
 /// the focus scrolls to it.
-constexpr int32_t smooth_motion_in_view = 147;
+constexpr int32_t smooth_motion_in_view = 361;
 /// Graphics' offset at which Explosion flash shows whole with its hint.
-constexpr int32_t explosion_flash_in_view = 395;
+constexpr int32_t explosion_flash_in_view = 1011;
 /// Graphics' offset at which Fog of War shows whole with its hint.
-constexpr int32_t fog_of_war_in_view = 454;
+constexpr int32_t fog_of_war_in_view = 1070;
 /// Graphics' offset at which Zoomed out units and After zoom show whole
 /// with their hints.
-constexpr int32_t zoomed_out_units_in_view = 454;
+constexpr int32_t zoomed_out_units_in_view = 673;
 
 void the_graphics_page_scrolls_its_rows() {
     settings::EngineSettings rendered{};
     rendered.zoomed_out_units = settings::ZoomedOutUnits::rendered;
     settings::Dialog dialog = graphics_page(rendered);
     const auto open = geometry::open_rows(dialog);
-    CHECK(open.rows.rows.size() == 23);
-    const std::array<int32_t, 23> tops{54,  119,  178,  255,  314,  361,  420, 479,
-                                       538, 597,  656,  735,  782,  829,  882, 935,
-                                       988, 1041, 1094, 1147, 1200, 1253, 1300};
-    const std::array<int32_t, 23> heights{65, 59, 77, 59, 47, 59, 59, 59, 59, 59, 79, 47,
-                                          47, 53, 53, 53, 53, 53, 53, 53, 53, 47, 59};
+    CHECK(open.rows.rows.size() == 30);
+    const std::array<int32_t, 30> tops{54,   89,   166,  233,  292,  327,  404,  463,  528,  575,
+                                       634,  669,  716,  781,  816,  875,  954,  1001, 1060, 1095,
+                                       1154, 1213, 1266, 1319, 1372, 1425, 1460, 1513, 1566, 1619};
+    const std::array<int32_t, 30> heights{35, 77, 67, 59, 35, 77, 59, 65, 47, 59,
+                                          35, 47, 65, 35, 59, 79, 47, 59, 35, 59,
+                                          59, 53, 53, 53, 53, 35, 53, 53, 53, 53};
     for (std::size_t index = 0; index < open.rows.rows.size() && index < tops.size(); ++index) {
         const auto& row = open.rows.rows[index];
         CHECK(row.top == tops[index]);
         CHECK(row.height == heights[index]);
         CHECK(row.control == settings::first_row_control + static_cast<int32_t>(index));
     }
-    CHECK(open.rows.bottom == 1359);
-    CHECK(open.limit == 1094);
-    // Hardware acceleration: a strip of Off, Basic and Full, 34 columns a
-    // level inside its border, with two status lines; Vertical sync a
-    // switch with one hint line.
-    const auto& acceleration = open.rows.rows[3];
-    CHECK(acceleration.setting == Setting::hardware_acceleration);
-    CHECK(acceleration.hint_is_status);
-    CHECK(same_rect(acceleration.label, {158, 264, 197, 16}));
-    CHECK(same_rect(acceleration.control_area, {363, 264, 104, 16}));
-    CHECK(acceleration.hint_lines == 2);
-    CHECK(acceleration.hints[0].y == 282 && acceleration.hints[1].y == 294);
-    const auto& vsync = open.rows.rows[4];
-    CHECK(vsync.setting == Setting::vertical_sync);
-    CHECK(!vsync.hint_is_status);
-    CHECK(same_rect(vsync.label, {158, 323, 249, 16}));
-    CHECK(same_rect(vsync.control_area, {415, 323, 52, 16}));
-    CHECK(vsync.hint_lines == 1 && vsync.hints[0].y == 341);
-    // Smooth motion: a switch whose hint, two lines either way, says what
-    // On and Off draw.
-    const auto& smooth = open.rows.rows[5];
-    CHECK(smooth.setting == Setting::smooth_motion);
-    CHECK(!smooth.hint_is_status);
-    CHECK(same_rect(smooth.label, {158, 370, 249, 16}));
-    CHECK(same_rect(smooth.control_area, {415, 370, 52, 16}));
-    CHECK(smooth.hint_lines == 2);
-    CHECK(smooth.hints[0].y == 388 && smooth.hints[1].y == 400);
-    // Native pixel density, where Menu scaling was: a switch with two hint
-    // lines.
+    CHECK(open.rows.bottom == 1672);
+    CHECK(open.limit == 1407);
+    // The six headings: a label across the column, no control, no hint.
+    for (const std::size_t index : {0, 4, 10, 13, 18, 25}) {
+        const auto& heading = open.rows.rows[index];
+        CHECK(geometry::kind_of(heading.setting) == geometry::RowKind::heading);
+        CHECK(same_rect(heading.label, {158, tops[index] + 9, 309, 16}));
+        CHECK(heading.control_area.width == 0 && heading.hint_lines == 0);
+    }
+    // Renderer: a strip of Software, Hardware 2D, Legacy 3D and Full 3D, 76
+    // columns a level inside its border, on the line under its label, with
+    // two status lines; Graphics card a drop-down under its label with one
+    // hint line.
+    const auto& renderer_row = open.rows.rows[1];
+    CHECK(renderer_row.setting == Setting::renderer);
+    CHECK(renderer_row.hint_is_status);
+    CHECK(same_rect(renderer_row.label, {158, 98, 309, 16}));
+    CHECK(same_rect(renderer_row.control_area, {161, 116, 306, 16}));
+    CHECK(renderer_row.hint_lines == 2);
+    CHECK(renderer_row.hints[0].y == 134 && renderer_row.hints[1].y == 146);
+    const auto& card = open.rows.rows[2];
+    CHECK(card.setting == Setting::graphics_card);
+    CHECK(same_rect(card.label, {158, 175, 309, 16}));
+    CHECK(same_rect(card.control_area, {158, 209, 200, 16}));
+    CHECK(card.hint_lines == 1 && card.hints[0].y == 193);
+    // Display: Native pixel density, Vertical sync and Smooth motion are
+    // switches.
     const auto& density = open.rows.rows[6];
     CHECK(density.setting == Setting::native_density);
-    CHECK(same_rect(density.label, {158, 429, 249, 16}));
-    CHECK(same_rect(density.control_area, {415, 429, 52, 16}));
+    CHECK(same_rect(density.label, {158, 413, 249, 16}));
+    CHECK(same_rect(density.control_area, {415, 413, 52, 16}));
     CHECK(density.hint_lines == 2);
-    CHECK(density.hints[0].y == 447 && density.hints[1].y == 459);
-    // Explosion flash: a strip of Off, Reduced and Full, 50 columns a level
-    // inside its border, with two hint lines.
-    const auto& flash = open.rows.rows[7];
-    CHECK(flash.setting == Setting::explosion_flash);
-    CHECK(!flash.hint_is_status);
-    CHECK(same_rect(flash.label, {158, 488, 149, 16}));
-    CHECK(same_rect(flash.control_area, {315, 488, 152, 16}));
-    CHECK(flash.hint_lines == 2);
-    CHECK(flash.hints[0].y == 506 && flash.hints[1].y == 518);
-    // Fog of War: a strip of Classic and Smooth, 56 columns a level inside
-    // its border, with two hint lines.
-    const auto& fog = open.rows.rows[8];
-    CHECK(fog.setting == Setting::fog_of_war);
-    CHECK(!fog.hint_is_status);
-    CHECK(same_rect(fog.label, {158, 547, 187, 16}));
-    CHECK(same_rect(fog.control_area, {353, 547, 114, 16}));
-    CHECK(fog.hint_lines == 2);
-    CHECK(fog.hints[0].y == 565 && fog.hints[1].y == 577);
-    // Zoomed out units: a strip of Rendered, Dots and Icons, 56 columns a
-    // level inside its border, with two hint lines; After zoom a drop-down
-    // under its label, with two. The camera's switches and the effect
-    // sliders follow it.
-    const auto& zoomed_out = open.rows.rows[9];
+    CHECK(density.hints[0].y == 431 && density.hints[1].y == 443);
+    const auto& vsync = open.rows.rows[8];
+    CHECK(vsync.setting == Setting::vertical_sync);
+    CHECK(!vsync.hint_is_status);
+    CHECK(same_rect(vsync.label, {158, 537, 249, 16}));
+    CHECK(same_rect(vsync.control_area, {415, 537, 52, 16}));
+    CHECK(vsync.hint_lines == 1 && vsync.hints[0].y == 555);
+    const auto& smooth = open.rows.rows[9];
+    CHECK(smooth.setting == Setting::smooth_motion);
+    CHECK(same_rect(smooth.label, {158, 584, 249, 16}));
+    CHECK(same_rect(smooth.control_area, {415, 584, 52, 16}));
+    CHECK(smooth.hint_lines == 2);
+    CHECK(smooth.hints[0].y == 602 && smooth.hints[1].y == 614);
+    // Camera: with Software, 3D camera and Unlocked camera are locked; 3D
+    // camera's lock fits beside its switch, Unlocked camera's drops under
+    // its label.
+    const auto& camera = open.rows.rows[11];
+    CHECK(camera.setting == Setting::allow_full_3d);
+    CHECK(camera.lock == Lock::needs_3d_renderer);
+    CHECK(same_rect(camera.label, {158, 678, 93, 16}));
+    CHECK(same_rect(camera.lock_area, {259, 678, 148, 16}));
+    CHECK(same_rect(camera.control_area, {415, 678, 52, 16}));
+    const auto& unlocked = open.rows.rows[12];
+    CHECK(unlocked.setting == Setting::unlocked_camera);
+    CHECK(unlocked.lock == Lock::needs_3d_renderer);
+    CHECK(same_rect(unlocked.lock_area, {158, 743, 190, 16}));
+    // Units: Zoomed out units a strip of Rendered, Dots and Icons, 56
+    // columns a level, and After zoom a drop-down under its label.
+    const auto& zoomed_out = open.rows.rows[14];
     CHECK(zoomed_out.setting == Setting::zoomed_out_units);
-    CHECK(same_rect(zoomed_out.label, {158, 606, 131, 16}));
-    CHECK(same_rect(zoomed_out.control_area, {297, 606, 170, 16}));
+    CHECK(same_rect(zoomed_out.label, {158, 825, 131, 16}));
+    CHECK(same_rect(zoomed_out.control_area, {297, 825, 170, 16}));
     CHECK(zoomed_out.hint_lines == 2);
-    CHECK(zoomed_out.hints[0].y == 624 && zoomed_out.hints[1].y == 636);
-    const auto& after = open.rows.rows[10];
+    CHECK(zoomed_out.hints[0].y == 843 && zoomed_out.hints[1].y == 855);
+    const auto& after = open.rows.rows[15];
     CHECK(after.setting == Setting::zoomed_out_after);
-    CHECK(same_rect(after.label, {158, 665, 153, 16}));
-    CHECK(same_rect(after.control_area, {158, 711, 200, 16}));
+    CHECK(same_rect(after.label, {158, 884, 153, 16}));
+    CHECK(same_rect(after.control_area, {158, 930, 200, 16}));
     CHECK(after.hint_lines == 2);
-    CHECK(after.hints[0].y == 683 && after.hints[1].y == 695);
+    CHECK(after.hints[0].y == 902 && after.hints[1].y == 914);
+    // Effects: Explosion flash, 50 columns a level, and Fog of War, 56.
+    const auto& flash = open.rows.rows[19];
+    CHECK(flash.setting == Setting::explosion_flash);
+    CHECK(same_rect(flash.label, {158, 1104, 149, 16}));
+    CHECK(same_rect(flash.control_area, {315, 1104, 152, 16}));
+    CHECK(flash.hint_lines == 2);
+    CHECK(flash.hints[0].y == 1122 && flash.hints[1].y == 1134);
+    const auto& fog = open.rows.rows[20];
+    CHECK(fog.setting == Setting::fog_of_war);
+    CHECK(same_rect(fog.label, {158, 1163, 187, 16}));
+    CHECK(same_rect(fog.control_area, {353, 1163, 114, 16}));
+    CHECK(fog.hint_lines == 2);
+    CHECK(fog.hints[0].y == 1181 && fog.hints[1].y == 1193);
 
-    // At the top the first three rows keep their places, and Hardware
-    // acceleration's label line passes the view's foot, so neither it nor its
-    // strip is listed; at the end the closing line is at 265.
+    // At the top Graphics mode's rows show, and the Display heading passes
+    // the view's foot; at the end the closing line is at 265.
     const auto top = settings::dialog_layout(dialog);
-    CHECK(find_part(top, "Screen size", settings::no_control) != nullptr);
-    CHECK(find_part(top, "Hardware acceleration", settings::no_control) == nullptr);
-    CHECK(find_part(top, "Vertical sync", settings::no_control) == nullptr);
-    CHECK(find_part(top, {}, settings::first_row_control + 3) == nullptr);
-    dialog.scroll[static_cast<std::size_t>(Page::graphics)] = 1200;
+    CHECK(find_part(top, "GRAPHICS MODE", settings::no_control) != nullptr);
+    CHECK(find_part(top, "Renderer", settings::no_control) != nullptr);
+    CHECK(find_part(top, "Graphics card", settings::no_control) != nullptr);
+    CHECK(find_part(top, "DISPLAY", settings::no_control) == nullptr);
+    CHECK(find_part(top, "Screen size", settings::no_control) == nullptr);
+    CHECK(find_part(top, {}, settings::first_row_control + 5) == nullptr);
+    dialog.scroll[static_cast<std::size_t>(Page::graphics)] = 2000;
     const auto end = geometry::open_rows(dialog);
-    CHECK(end.scroll == 1094);
+    CHECK(end.scroll == 1407);
     CHECK(end.rows.bottom == 265);
-    CHECK(end.rows.rows[1].control_area.y == -966);
-    CHECK(end.rows.rows[7].label.y == -606);
-    CHECK(end.rows.rows[8].label.y == -547);
-    CHECK(end.rows.rows[9].label.y == -488);
-    CHECK(end.rows.rows[10].label.y == -429);
-    CHECK(end.rows.rows[10].control_area.y == -383);
-    // At the end, the effect sliders show, down to Naval reflections, and
-    // New unit shadows under them.
-    // Menu scaling, Window frame, HUD scaling and Interface size are on
-    // User Interface.
+    CHECK(end.rows.rows[1].control_area.y == -1291);
+    CHECK(end.rows.rows[14].label.y == -582);
+    CHECK(end.rows.rows[15].control_area.y == -477);
+    CHECK(end.rows.rows[19].label.y == -303);
+    CHECK(end.rows.rows[20].label.y == -244);
+    // At the end the Water section shows, down to Naval reflections, locked
+    // with Software. Menu scaling, Window frame, HUD scaling and Interface
+    // size are on User Interface.
     const auto last = settings::dialog_layout(dialog);
+    CHECK(find_part(last, "Coastal waves", settings::no_control) != nullptr);
+    CHECK(find_part(last, "Naval reflections", settings::no_control) != nullptr);
+    CHECK(find_part(last, "Needs Legacy 3D or Full 3D", settings::no_control) != nullptr);
     CHECK(find_part(last, "After zoom", settings::no_control) == nullptr);
+    CHECK(find_part(last, "New unit shadows", settings::no_control) == nullptr);
     CHECK(find_part(last, "Window frame", settings::no_control) == nullptr);
     CHECK(find_part(last, "Interface size", settings::no_control) == nullptr);
-    CHECK(find_part(last, "Naval reflections", settings::no_control) != nullptr);
-    CHECK(find_part(last, "New unit shadows", settings::no_control) != nullptr);
-    CHECK(find_part(last, "Needs Dots", settings::no_control) == nullptr);
 
-    // Tab from no focus: the first three rows at 0, Hardware acceleration at
-    // 41, Vertical sync at 88, Smooth motion at 147, Native pixel density at
-    // 206, Explosion flash at 265, Fog of War at 324 and Zoomed out units at
-    // 383. After zoom, its field locked, takes no focus. Back up, the rows
-    // that still show whole stay at 383, Native pixel density, above the
-    // view's top there, shows at 366, then Smooth motion at 307, Vertical
-    // sync at 260, Hardware acceleration at 201, Screen size at 124 and
-    // Enhanced anti-aliasing at 65.
+    // Tab from no focus passes the headings and the locked rows: Renderer,
+    // Graphics card and Enhanced anti-aliasing at the top, then Display's
+    // five rows, Zoomed out units (After zoom is locked while units are
+    // Rendered), the other two Units rows and the Effects rows, each scrolled
+    // into view. Back up, the rows that still show whole keep the offset.
     settings::Dialog keys = graphics_page(rendered);
-    const std::array<std::pair<int32_t, int32_t>, 10> forward{{
-        {settings::first_row_control, 0},
+    const std::array<std::pair<int32_t, int32_t>, 13> forward{{
         {settings::first_row_control + 1, 0},
         {settings::first_row_control + 2, 0},
-        {settings::first_row_control + 3, 41},
-        {settings::first_row_control + 4, 88},
-        {settings::first_row_control + 5, 147},
-        {settings::first_row_control + 6, 206},
-        {settings::first_row_control + 7, 265},
-        {settings::first_row_control + 8, 324},
-        {settings::first_row_control + 9, 383},
+        {settings::first_row_control + 3, 19},
+        {settings::first_row_control + 5, 131},
+        {settings::first_row_control + 6, 190},
+        {settings::first_row_control + 7, 255},
+        {settings::first_row_control + 8, 302},
+        {settings::first_row_control + 9, 361},
+        {settings::first_row_control + 14, 602},
+        {settings::first_row_control + 16, 728},
+        {settings::first_row_control + 17, 787},
+        {settings::first_row_control + 19, 881},
+        {settings::first_row_control + 20, 940},
     }};
     for (const auto& [control, expected] : forward) {
         CHECK(settings::dialog_key(keys, DialogKey::tab) == DialogAction::redraw);
         CHECK(keys.focused == control);
         CHECK(graphics_scroll(keys) == expected);
     }
-    const std::array<std::pair<int32_t, int32_t>, 9> back{{
-        {settings::first_row_control + 8, 383},
-        {settings::first_row_control + 7, 383},
-        {settings::first_row_control + 6, 366},
-        {settings::first_row_control + 5, 307},
-        {settings::first_row_control + 4, 260},
-        {settings::first_row_control + 3, 201},
-        {settings::first_row_control + 2, 124},
-        {settings::first_row_control + 1, 65},
-        {settings::first_row_control, 0},
+    const std::array<std::pair<int32_t, int32_t>, 12> back{{
+        {settings::first_row_control + 19, 940},
+        {settings::first_row_control + 17, 940},
+        {settings::first_row_control + 16, 900},
+        {settings::first_row_control + 14, 762},
+        {settings::first_row_control + 9, 521},
+        {settings::first_row_control + 8, 474},
+        {settings::first_row_control + 7, 409},
+        {settings::first_row_control + 6, 350},
+        {settings::first_row_control + 5, 273},
+        {settings::first_row_control + 3, 179},
+        {settings::first_row_control + 2, 112},
+        {settings::first_row_control + 1, 35},
     }};
     for (const auto& [control, expected] : back) {
         CHECK(settings::dialog_key(keys, DialogKey::back_tab) == DialogAction::redraw);
@@ -3967,7 +3991,7 @@ void the_graphics_page_scrolls_its_rows() {
     // it is checked at several offsets.
     for (const auto& locks : lock_states()) {
         settings::Dialog locked = graphics_page(rendered, locks);
-        for (int32_t scroll = 0; scroll <= 1094; scroll += 18)
+        for (int32_t scroll = 0; scroll <= 1407; scroll += 18)
             check_dialog_layout_at(locked, scroll);
     }
 
@@ -4135,59 +4159,64 @@ void every_switch_reads_and_sets_through_one_table() {
         CHECK(state == before);
     }
     CHECK(switches == 11);
-    // Hardware acceleration is a strip of Off, Basic and Full, no switch:
-    // set_switch leaves it, and the strip reads and sets it by level, as
-    // Enhanced anti-aliasing's strip does.
+    // Renderer is a strip of Software, Hardware 2D, Legacy 3D and Full 3D,
+    // no switch: set_switch leaves it, and the strip reads and sets it by
+    // level, as Enhanced anti-aliasing's strip does, the level of hardware
+    // acceleration following.
     settings::EngineSettings both{};
-    geometry::set_switch(both, Setting::hardware_acceleration, true);
-    CHECK(both.hardware_acceleration == HardwareAcceleration::off);
-    CHECK(geometry::kind_of(Setting::hardware_acceleration) == geometry::RowKind::levels);
+    geometry::set_switch(both, Setting::renderer, true);
+    CHECK(both.renderer == settings::Renderer::software);
+    CHECK(geometry::kind_of(Setting::renderer) == geometry::RowKind::levels);
     CHECK(geometry::kind_of(Setting::anti_aliasing) == geometry::RowKind::levels);
     CHECK(geometry::kind_of(Setting::vertical_sync) != geometry::RowKind::levels);
-    CHECK(geometry::strip_of(Setting::hardware_acceleration).levels == 3);
-    CHECK(
-        geometry::strip_of(Setting::hardware_acceleration).level_width ==
-        geometry::acceleration_level_width
-    );
+    CHECK(geometry::strip_of(Setting::renderer).levels == 4);
+    CHECK(geometry::strip_of(Setting::renderer).level_width == geometry::renderer_level_width);
     CHECK(
         geometry::strip_of(Setting::anti_aliasing).levels == settings::anti_aliasing_levels.size()
     );
     CHECK(geometry::strip_of(Setting::vertical_sync).levels == 0);
-    CHECK(geometry::strip_caption(Setting::hardware_acceleration, 0) == "Off");
-    CHECK(geometry::strip_caption(Setting::hardware_acceleration, 1) == "Basic");
-    CHECK(geometry::strip_caption(Setting::hardware_acceleration, 2) == "Full");
-    CHECK(geometry::strip_caption(Setting::hardware_acceleration, 3).empty());
+    CHECK(geometry::strip_caption(Setting::renderer, 0) == "Software");
+    CHECK(geometry::strip_caption(Setting::renderer, 1) == "Hardware 2D");
+    CHECK(geometry::strip_caption(Setting::renderer, 2) == "Legacy 3D");
+    CHECK(geometry::strip_caption(Setting::renderer, 3) == "Full 3D");
+    CHECK(geometry::strip_caption(Setting::renderer, 4).empty());
     CHECK(geometry::strip_caption(Setting::anti_aliasing, 1) == "2x");
-    geometry::set_strip_level(both, Setting::hardware_acceleration, 2);
+    geometry::set_strip_level(both, Setting::renderer, 2);
+    CHECK(both.renderer == settings::Renderer::legacy_3d);
     CHECK(both.hardware_acceleration == HardwareAcceleration::full);
-    CHECK(geometry::strip_level(both, Setting::hardware_acceleration) == 2);
-    geometry::set_strip_level(both, Setting::hardware_acceleration, 9);
+    CHECK(geometry::strip_level(both, Setting::renderer) == 2);
+    geometry::set_strip_level(both, Setting::renderer, 3);
+    CHECK(both.renderer == settings::Renderer::full_3d);
     CHECK(both.hardware_acceleration == HardwareAcceleration::full);
-    geometry::set_strip_level(both, Setting::hardware_acceleration, 1);
+    geometry::set_strip_level(both, Setting::renderer, 9);
+    CHECK(both.renderer == settings::Renderer::full_3d);
+    geometry::set_strip_level(both, Setting::renderer, 1);
+    CHECK(both.renderer == settings::Renderer::hardware_2d);
     CHECK(both.hardware_acceleration == HardwareAcceleration::basic);
-    CHECK(geometry::strip_level(both, Setting::hardware_acceleration) == 1);
+    CHECK(geometry::strip_level(both, Setting::renderer) == 1);
     geometry::set_strip_level(both, Setting::vertical_sync, 1);
     CHECK(!both.vertical_sync);
     geometry::set_switch(both, Setting::vertical_sync, true);
-    CHECK(both.hardware_acceleration == HardwareAcceleration::basic && both.vertical_sync);
+    CHECK(both.renderer == settings::Renderer::hardware_2d && both.vertical_sync);
     // The column under each level, and the nearest end outside the strip.
-    const renderer::SourceRect strip_area{363, 264, 104, 16};
-    const auto strip = geometry::strip_of(Setting::hardware_acceleration);
-    CHECK(geometry::level_at(strip_area, strip, 364) == 0);
-    CHECK(geometry::level_at(strip_area, strip, 397) == 0);
-    CHECK(geometry::level_at(strip_area, strip, 398) == 1);
-    CHECK(geometry::level_at(strip_area, strip, 431) == 1);
-    CHECK(geometry::level_at(strip_area, strip, 432) == 2);
-    CHECK(geometry::level_at(strip_area, strip, 466) == 2);
+    const renderer::SourceRect strip_area{161, 116, 306, 16};
+    const auto strip = geometry::strip_of(Setting::renderer);
+    CHECK(geometry::level_at(strip_area, strip, 162) == 0);
+    CHECK(geometry::level_at(strip_area, strip, 237) == 0);
+    CHECK(geometry::level_at(strip_area, strip, 238) == 1);
+    CHECK(geometry::level_at(strip_area, strip, 313) == 1);
+    CHECK(geometry::level_at(strip_area, strip, 314) == 2);
+    CHECK(geometry::level_at(strip_area, strip, 389) == 2);
+    CHECK(geometry::level_at(strip_area, strip, 390) == 3);
+    CHECK(geometry::level_at(strip_area, strip, 466) == 3);
     CHECK(geometry::level_at(strip_area, strip, 0) == 0);
-    CHECK(geometry::level_at(strip_area, strip, 900) == 2);
+    CHECK(geometry::level_at(strip_area, strip, 900) == 3);
 
     // Vertical sync's switch flips on a click anywhere on it, its knob
-    // included, and takes the keys; Hardware acceleration's strip a click on
-    // each level.
-    settings::Dialog dialog = graphics_page();
-    dialog.scroll[static_cast<std::size_t>(Page::graphics)] = 80;
-    const auto rows = geometry::open_rows(dialog).rows.rows;
+    // included, and takes the keys; Renderer's strip a click on each level.
+    settings::Dialog vsync_dialog = graphics_page();
+    vsync_dialog.scroll[static_cast<std::size_t>(Page::graphics)] = 302;
+    const auto vsync_rows = geometry::open_rows(vsync_dialog).rows.rows;
     const auto right_end = [](const renderer::SourceRect& area) {
         return Point{area.x + area.width - 4, area.y + area.height / 2};
     };
@@ -4196,80 +4225,85 @@ void every_switch_reads_and_sets_through_one_table() {
     };
     const auto level_centre = [](const renderer::SourceRect& area, int32_t level) {
         return Point{
-            area.x + 1 + level * geometry::acceleration_level_width +
-                geometry::acceleration_level_width / 2,
+            area.x + 1 + level * geometry::renderer_level_width +
+                geometry::renderer_level_width / 2,
             area.y + area.height / 2
         };
     };
-    CHECK(!dialog.chosen.vertical_sync);
-    CHECK(click(dialog, knob_of(rows[4].control_area, false)) == DialogAction::changed);
-    CHECK(dialog.chosen.vertical_sync);
-    CHECK(click(dialog, knob_of(rows[4].control_area, true)) == DialogAction::changed);
-    CHECK(!dialog.chosen.vertical_sync);
-    CHECK(click(dialog, right_end(rows[4].control_area)) == DialogAction::changed);
-    CHECK(dialog.chosen.vertical_sync);
-    CHECK(click(dialog, right_end(rows[4].control_area)) == DialogAction::changed);
-    CHECK(!dialog.chosen.vertical_sync);
-    CHECK(click(dialog, left_end(rows[4].control_area)) == DialogAction::changed);
-    CHECK(dialog.chosen.vertical_sync);
-    CHECK(click(dialog, left_end(rows[4].control_area)) == DialogAction::changed);
-    CHECK(!dialog.chosen.vertical_sync);
-    CHECK(dialog.forget_renderer_failures == 0);
+    const auto& vsync_area = vsync_rows[8].control_area;
+    CHECK(!vsync_dialog.chosen.vertical_sync);
+    CHECK(click(vsync_dialog, knob_of(vsync_area, false)) == DialogAction::changed);
+    CHECK(vsync_dialog.chosen.vertical_sync);
+    CHECK(click(vsync_dialog, knob_of(vsync_area, true)) == DialogAction::changed);
+    CHECK(!vsync_dialog.chosen.vertical_sync);
+    CHECK(click(vsync_dialog, right_end(vsync_area)) == DialogAction::changed);
+    CHECK(vsync_dialog.chosen.vertical_sync);
+    CHECK(click(vsync_dialog, right_end(vsync_area)) == DialogAction::changed);
+    CHECK(!vsync_dialog.chosen.vertical_sync);
+    CHECK(click(vsync_dialog, left_end(vsync_area)) == DialogAction::changed);
+    CHECK(vsync_dialog.chosen.vertical_sync);
+    CHECK(click(vsync_dialog, left_end(vsync_area)) == DialogAction::changed);
+    CHECK(!vsync_dialog.chosen.vertical_sync);
+    CHECK(vsync_dialog.forget_renderer_failures == 0);
 
-    // Hardware acceleration passing to a higher level, Off to Basic or
-    // Full or Basic to Full, asks for the graphics card to be tried afresh,
-    // once each time; a level kept, and a lower one, keep the count.
-    CHECK(click(dialog, level_centre(rows[3].control_area, 1)) == DialogAction::changed);
-    CHECK(dialog.chosen.hardware_acceleration == HardwareAcceleration::basic);
+    // The renderer passing to a later one, as Software to Hardware 2D or
+    // Legacy 3D to Full 3D, asks for the graphics card to be tried afresh,
+    // once each time; a renderer kept, and an earlier one, keep the count.
+    settings::Dialog dialog = graphics_page();
+    const auto rows = geometry::open_rows(dialog).rows.rows;
+    const auto& strip_row = rows[1].control_area;
+    CHECK(click(dialog, level_centre(strip_row, 1)) == DialogAction::changed);
+    CHECK(dialog.chosen.renderer == settings::Renderer::hardware_2d);
     CHECK(dialog.forget_renderer_failures == 1);
-    CHECK(click(dialog, level_centre(rows[3].control_area, 1)) == DialogAction::redraw);
+    CHECK(click(dialog, level_centre(strip_row, 1)) == DialogAction::redraw);
     CHECK(dialog.forget_renderer_failures == 1);
-    CHECK(click(dialog, level_centre(rows[3].control_area, 2)) == DialogAction::changed);
+    CHECK(click(dialog, level_centre(strip_row, 3)) == DialogAction::changed);
+    CHECK(dialog.chosen.renderer == settings::Renderer::full_3d);
     CHECK(dialog.chosen.hardware_acceleration == HardwareAcceleration::full);
     CHECK(dialog.forget_renderer_failures == 2);
-    CHECK(click(dialog, level_centre(rows[3].control_area, 1)) == DialogAction::changed);
-    CHECK(dialog.chosen.hardware_acceleration == HardwareAcceleration::basic);
+    CHECK(click(dialog, level_centre(strip_row, 2)) == DialogAction::changed);
+    CHECK(dialog.chosen.renderer == settings::Renderer::legacy_3d);
     CHECK(dialog.forget_renderer_failures == 2);
-    CHECK(click(dialog, level_centre(rows[3].control_area, 0)) == DialogAction::changed);
-    CHECK(dialog.chosen.hardware_acceleration == HardwareAcceleration::off);
-    CHECK(dialog.forget_renderer_failures == 2);
-    CHECK(click(dialog, level_centre(rows[3].control_area, 2)) == DialogAction::changed);
-    CHECK(dialog.chosen.hardware_acceleration == HardwareAcceleration::full);
+    CHECK(click(dialog, level_centre(strip_row, 3)) == DialogAction::changed);
+    CHECK(dialog.chosen.renderer == settings::Renderer::full_3d);
     CHECK(dialog.forget_renderer_failures == 3);
-    CHECK(click(dialog, level_centre(rows[3].control_area, 0)) == DialogAction::changed);
+    CHECK(click(dialog, level_centre(strip_row, 0)) == DialogAction::changed);
+    CHECK(dialog.chosen.renderer == settings::Renderer::software);
     CHECK(dialog.chosen.hardware_acceleration == HardwareAcceleration::off);
-    // Through the keys: Tab to it, Right a level up to Full and no further,
-    // Left back down to Off, Space nothing on a strip.
-    for (int32_t press = 0; press < 4; ++press)
-        static_cast<void>(settings::dialog_key(dialog, DialogKey::tab));
-    CHECK(dialog.focused == settings::first_row_control + 3);
-    CHECK(settings::dialog_key(dialog, DialogKey::right) == DialogAction::changed);
-    CHECK(dialog.chosen.hardware_acceleration == HardwareAcceleration::basic);
-    CHECK(dialog.forget_renderer_failures == 4);
-    CHECK(settings::dialog_key(dialog, DialogKey::right) == DialogAction::changed);
-    CHECK(dialog.chosen.hardware_acceleration == HardwareAcceleration::full);
-    CHECK(dialog.forget_renderer_failures == 5);
+    CHECK(dialog.forget_renderer_failures == 3);
+    // Through the keys: Tab to it, past its heading, Right a renderer later
+    // up to Full 3D and no further, Left back down to Software, Space
+    // nothing on a strip.
+    CHECK(settings::dialog_key(dialog, DialogKey::tab) == DialogAction::redraw);
+    CHECK(dialog.focused == settings::first_row_control + 1);
+    for (const auto [expected, count] :
+         {std::pair{settings::Renderer::hardware_2d, 4U},
+          std::pair{settings::Renderer::legacy_3d, 5U},
+          std::pair{settings::Renderer::full_3d, 6U}}) {
+        CHECK(settings::dialog_key(dialog, DialogKey::right) == DialogAction::changed);
+        CHECK(dialog.chosen.renderer == expected);
+        CHECK(dialog.forget_renderer_failures == count);
+    }
     CHECK(settings::dialog_key(dialog, DialogKey::right) == DialogAction::redraw);
-    CHECK(dialog.chosen.hardware_acceleration == HardwareAcceleration::full);
-    CHECK(dialog.forget_renderer_failures == 5);
-    CHECK(settings::dialog_key(dialog, DialogKey::left) == DialogAction::changed);
-    CHECK(dialog.chosen.hardware_acceleration == HardwareAcceleration::basic);
-    CHECK(settings::dialog_key(dialog, DialogKey::left) == DialogAction::changed);
-    CHECK(dialog.chosen.hardware_acceleration == HardwareAcceleration::off);
+    CHECK(dialog.chosen.renderer == settings::Renderer::full_3d);
+    CHECK(dialog.forget_renderer_failures == 6);
+    for (const auto expected :
+         {settings::Renderer::legacy_3d,
+          settings::Renderer::hardware_2d,
+          settings::Renderer::software}) {
+        CHECK(settings::dialog_key(dialog, DialogKey::left) == DialogAction::changed);
+        CHECK(dialog.chosen.renderer == expected);
+    }
     CHECK(settings::dialog_key(dialog, DialogKey::left) == DialogAction::redraw);
     CHECK(settings::dialog_key(dialog, DialogKey::space) == DialogAction::none);
-    CHECK(dialog.chosen.hardware_acceleration == HardwareAcceleration::off);
+    CHECK(dialog.chosen.renderer == settings::Renderer::software);
     CHECK(settings::dialog_key(dialog, DialogKey::right) == DialogAction::changed);
-    CHECK(dialog.forget_renderer_failures == 6);
-    CHECK(settings::dialog_key(dialog, DialogKey::tab) == DialogAction::redraw);
-    CHECK(settings::dialog_key(dialog, DialogKey::space) == DialogAction::changed);
-    CHECK(dialog.chosen.vertical_sync);
-    CHECK(dialog.forget_renderer_failures == 6);
-    // Cancel puts both back.
+    CHECK(dialog.forget_renderer_failures == 7);
+    // Cancel puts it back.
     CHECK(settings::dialog_key(dialog, DialogKey::escape) == DialogAction::cancelled);
     CHECK(
-        dialog.chosen.hardware_acceleration == HardwareAcceleration::off &&
-        !dialog.chosen.vertical_sync
+        dialog.chosen.renderer == settings::Renderer::software &&
+        dialog.chosen.hardware_acceleration == HardwareAcceleration::off
     );
 
     // Restore defaults with the player's own defaults, Hardware acceleration
@@ -4303,13 +4337,13 @@ void the_new_rows_lock_in_their_own_forms() {
     settings::GameState state{};
     state.renderer_from_command_line = true;
     state.acceleration_unavailable = true;
-    CHECK(settings::settings_locks(state).hardware_acceleration == Lock::command_line);
+    CHECK(settings::settings_locks(state).renderer == Lock::command_line);
     state.renderer_from_command_line = false;
-    CHECK(settings::settings_locks(state).hardware_acceleration == Lock::unavailable);
+    CHECK(settings::settings_locks(state).renderer == Lock::unavailable);
     for (const bool shared : {false, true})
         for (const bool replay : {false, true}) {
             const auto locks = settings::settings_locks(settings::GameState{true, shared, replay});
-            CHECK(locks.hardware_acceleration == Lock::none);
+            CHECK(locks.renderer == Lock::none);
             CHECK(locks.vertical_sync == (shared || replay ? Lock::in_game : Lock::none));
         }
     state = {};
@@ -4319,107 +4353,99 @@ void the_new_rows_lock_in_their_own_forms() {
     state.shared_game = true;
     CHECK(settings::settings_locks(state).vertical_sync == Lock::unavailable);
 
-    // Hardware acceleration locked: its strip kept and its label the room
-    // beside the strip; the lock does not fit there, so it stands at the
-    // start of the line under the label. Vertical sync's label does fit
-    // beside its lock and its switch, so the lock stays 8 columns left of
-    // the switch and the label 93 wide.
+    // Renderer locked: its strip kept on the line under its label, and its
+    // lock at the label line's right. Vertical sync's label does fit beside
+    // its lock and its switch, so the lock stays 8 columns left of the
+    // switch and the label 93 wide.
     settings::Locks locks{};
-    locks.hardware_acceleration = Lock::unavailable;
+    locks.renderer = Lock::unavailable;
     locks.vertical_sync = Lock::unavailable;
     settings::EngineSettings current{};
     current.zoomed_out_units = settings::ZoomedOutUnits::rendered;
-    current.set_renderer(settings::renderer_for(HardwareAcceleration::basic));
+    current.set_renderer(settings::Renderer::hardware_2d);
     current.vertical_sync = true;
     settings::Dialog dialog =
         graphics_page(current, locks, {settings::AccelerationState::no_usable_card, {}, false});
     const auto rows = geometry::open_rows(dialog).rows.rows;
-    CHECK(same_rect(rows[3].control_area, {363, 264, 104, 16}));
-    CHECK(same_rect(rows[3].lock_area, {158, 282, 148, 16}));
-    CHECK(same_rect(rows[3].label, {158, 264, 197, 16}));
-    CHECK(same_rect(rows[4].control_area, {415, 341, 52, 16}));
-    CHECK(same_rect(rows[4].lock_area, {259, 341, 148, 16}));
-    CHECK(same_rect(rows[4].label, {158, 341, 93, 16}));
-    // The extra lock line adds 18 pixels to Graphics' 1094-pixel scroll range.
-    CHECK(geometry::open_rows(dialog).limit == 1112);
+    CHECK(same_rect(rows[1].control_area, {161, 116, 306, 16}));
+    CHECK(same_rect(rows[1].lock_area, {319, 98, 148, 16}));
+    CHECK(same_rect(rows[1].label, {158, 98, 153, 16}));
+    CHECK(same_rect(rows[8].control_area, {415, 537, 52, 16}));
+    CHECK(same_rect(rows[8].lock_area, {259, 537, 148, 16}));
+    CHECK(same_rect(rows[8].label, {158, 537, 93, 16}));
+    // The lock takes no line of its own, so Graphics' scroll range stays.
+    CHECK(geometry::open_rows(dialog).limit == 1407);
 
-    // Scrolled down to Native pixel density: both lock texts, the status,
-    // the strip's captions and the kept switch's, each with no control.
-    dialog.scroll[static_cast<std::size_t>(Page::graphics)] = 198;
+    // At the top: Renderer's lock text, the status and the strip's captions,
+    // with no control; scrolled to Vertical sync, its lock text.
     const auto parts = settings::dialog_layout(dialog);
     int32_t lock_texts = 0;
     for (const auto& part : parts) {
         lock_texts += part.text == "Not available here" ? 1 : 0;
-        CHECK(part.control != settings::first_row_control + 3);
-        CHECK(part.control != settings::first_row_control + 4);
+        CHECK(part.control != settings::first_row_control + 1);
     }
-    CHECK(lock_texts == 2);
+    CHECK(lock_texts == 1);
     CHECK(
         find_part(parts, "Not in use: no usable graphics card was found.", settings::no_control) !=
         nullptr
     );
-    CHECK(find_part(parts, "Basic", settings::no_control) != nullptr);
+    CHECK(find_part(parts, "Hardware 2D", settings::no_control) != nullptr);
+    settings::Dialog vsync_view = dialog;
+    vsync_view.scroll[static_cast<std::size_t>(Page::graphics)] = 318;
+    const auto vsync_parts = settings::dialog_layout(vsync_view);
+    CHECK(find_part(vsync_parts, "Not available here", settings::no_control) != nullptr);
+    for (const auto& part : vsync_parts)
+        CHECK(part.control != settings::first_row_control + 8);
     // A press where either control is, and every key, leaves them; the
-    // keys pass from the first three rows to Smooth motion, Native pixel
-    // density, Explosion flash, Fog of War and Zoomed out units. After zoom stays locked while
-    // units are Rendered, and the rows that moved are on User Interface.
-    CHECK(click(dialog, {460, 72}) == DialogAction::none);
-    CHECK(click(dialog, {380, 72}) == DialogAction::none);
-    CHECK(click(dialog, {460, 151}) == DialogAction::none);
+    // keys pass from Graphics card to the rows that are not locked. 3D
+    // camera, Unlocked camera and the water's sliders stay locked with
+    // Hardware 2D, and After zoom while units are Rendered.
+    CHECK(click(dialog, {300, 124}) == DialogAction::none);
+    CHECK(click(dialog, {440, 124}) == DialogAction::none);
+    CHECK(click(vsync_view, {441, 227}) == DialogAction::none);
     CHECK(dialog.chosen == current);
-    for (const int32_t expected :
-         {settings::first_row_control,
-          settings::first_row_control + 1,
-          settings::first_row_control + 2,
-          settings::first_row_control + 5,
-          settings::first_row_control + 6,
-          settings::first_row_control + 7,
-          settings::first_row_control + 8,
-          settings::first_row_control + 9,
-          settings::first_row_control + 11,
-          settings::first_row_control + 12,
-          settings::first_row_control + 13,
-          settings::first_row_control + 14,
-          settings::first_row_control + 15,
-          settings::first_row_control + 16,
-          settings::first_row_control + 21,
-          settings::first_row_control + 22,
-          settings::restore_control}) {
+    CHECK(vsync_view.chosen == current);
+    for (const int32_t row : {2, 3, 5, 6, 7, 9, 14, 16, 17, 19, 20, 21, 22, 23, 24}) {
         CHECK(settings::dialog_key(dialog, DialogKey::tab) == DialogAction::redraw);
-        CHECK(dialog.focused == expected);
+        CHECK(dialog.focused == settings::first_row_control + row);
     }
+    CHECK(settings::dialog_key(dialog, DialogKey::tab) == DialogAction::redraw);
+    CHECK(dialog.focused == settings::restore_control);
     // Restore defaults keeps both locked values.
     CHECK(click(dialog, centre(geometry::restore_button)) == DialogAction::changed);
-    CHECK(
-        dialog.chosen.hardware_acceleration == HardwareAcceleration::basic &&
-        dialog.chosen.vertical_sync
-    );
+    CHECK(dialog.chosen.renderer == settings::Renderer::hardware_2d && dialog.chosen.vertical_sync);
 
     // Under a flag the lock says so, and in a shared game Vertical sync is
-    // locked during the game while Hardware acceleration can still be set.
+    // locked during the game while the renderer can still be set.
     settings::GameState flagged{true, true, false, false};
     flagged.renderer_from_command_line = true;
     settings::Dialog under_flag = graphics_page({}, settings::settings_locks(flagged));
-    under_flag.scroll[static_cast<std::size_t>(Page::graphics)] = 96;
-    const auto flag_parts = settings::dialog_layout(under_flag);
-    CHECK(find_part(flag_parts, "Set on the command line", settings::no_control) != nullptr);
-    CHECK(find_part(flag_parts, "Locked during a game", settings::no_control) != nullptr);
+    CHECK(
+        find_part(
+            settings::dialog_layout(under_flag), "Set on the command line", settings::no_control
+        ) != nullptr
+    );
+    under_flag.scroll[static_cast<std::size_t>(Page::graphics)] = 318;
+    CHECK(
+        find_part(
+            settings::dialog_layout(under_flag), "Locked during a game", settings::no_control
+        ) != nullptr
+    );
     settings::Dialog shared =
         graphics_page({}, settings::settings_locks(settings::GameState{true, true, false, false}));
-    shared.scroll[static_cast<std::size_t>(Page::graphics)] = 80;
     const auto shared_rows = geometry::open_rows(shared).rows.rows;
-    CHECK(shared_rows[3].lock == Lock::none);
-    CHECK(shared_rows[4].lock == Lock::in_game);
+    CHECK(shared_rows[1].lock == Lock::none);
+    CHECK(shared_rows[8].lock == Lock::in_game);
     CHECK(
-        click(shared, {shared_rows[3].control_area.x + 48, shared_rows[3].control_area.y + 8}) ==
+        click(shared, {shared_rows[1].control_area.x + 115, shared_rows[1].control_area.y + 8}) ==
         DialogAction::changed
     );
-    CHECK(shared.chosen.hardware_acceleration == HardwareAcceleration::basic);
+    CHECK(shared.chosen.renderer == settings::Renderer::hardware_2d);
     CHECK(
-        click(shared, {shared_rows[3].control_area.x + 90, shared_rows[3].control_area.y + 8}) ==
+        click(shared, {shared_rows[1].control_area.x + 267, shared_rows[1].control_area.y + 8}) ==
         DialogAction::changed
     );
-    CHECK(shared.chosen.hardware_acceleration == HardwareAcceleration::full);
+    CHECK(shared.chosen.renderer == settings::Renderer::full_3d);
 }
 
 void hardware_acceleration_shows_its_status() {
@@ -4432,18 +4458,17 @@ void hardware_acceleration_shows_its_status() {
         std::string_view second;
     };
 
-    constexpr std::string_view off = "Off: the processor draws and scales the view.";
+    constexpr std::string_view off = "Software: the processor draws every frame.";
     constexpr std::string_view processor = "The processor draws and scales the view.";
-    constexpr std::string_view retry = "Set it to Off and back, or restore defaults.";
+    constexpr std::string_view retry = "Choose Software and back, or restore defaults.";
     constexpr std::string_view needs_memory = "Not in use: it needs at least 2 GB of memory.";
-    constexpr std::string_view takes_effect = "takes effect from the next game.";
-    const std::array<Expected, 18> fixed{{
+    const std::array<Expected, 19> fixed{{
         {AccelerationState::off_driver_skipped, off, "A failed graphics driver is skipped."},
         {AccelerationState::needs_memory_driver_skipped,
          needs_memory,
          "A failed graphics driver is skipped."},
         {AccelerationState::needs_memory, needs_memory, processor},
-        {AccelerationState::off_by_setting, off, "Basic lets the graphics card scale it evenly."},
+        {AccelerationState::off_by_setting, off, "Hardware 2D lets the card scale it evenly."},
         {AccelerationState::off_by_command_line, off, "For this run only. The setting is kept."},
         {AccelerationState::environment_driver,
          "Not in use: the environment names a driver.",
@@ -4452,8 +4477,8 @@ void hardware_acceleration_shows_its_status() {
          "Not in use: there is too little memory.",
          processor},
         {AccelerationState::waiting_for_game_end,
-         "Off for this game: in a shared game, Basic",
-         "takes effect from the next game."},
+         "Software for this shared game.",
+         "Hardware 2D takes effect from the next game."},
         {AccelerationState::engine_error, "Not in use: an error stopped it for this run.", retry},
         {AccelerationState::driver_failed, "Not in use: the graphics driver failed.", retry},
         {AccelerationState::game_stopped, "Not in use: the game stopped while using it.", retry},
@@ -4467,17 +4492,21 @@ void hardware_acceleration_shows_its_status() {
         {AccelerationState::next_start,
          "Takes effect from the next start.",
          "The processor draws and scales the view until then."},
-        {AccelerationState::full_stopped, "Basic in use: Full stopped for this run.", retry},
+        {AccelerationState::full_stopped, "Hardware 2D in use: 3D stopped for this run.", retry},
         {AccelerationState::full_failed_before,
-         "Basic in use: Full failed before on this driver.",
+         "Hardware 2D in use: 3D failed on this driver.",
          retry},
         {AccelerationState::full_waiting_for_game_end,
-         "Basic for this game: in a shared game, Full",
-         takes_effect},
+         "Hardware 2D for this shared game.",
+         "Hardware 2D takes effect from the next game."},
+        {AccelerationState::full_3d_fell_back,
+         "Legacy 3D in use: Full 3D could not start here.",
+         retry},
     }};
     for (const auto& expected : fixed) {
         for (const auto& status : acceleration_statuses()) {
-            // The wait names the level asked for: Basic here, Full below.
+            // The wait names the renderer asked for: Hardware 2D here,
+            // the others below.
             if (status.state != expected.state || status.replay ||
                 status.asked == HardwareAcceleration::full)
                 continue;
@@ -4486,24 +4515,31 @@ void hardware_acceleration_shows_its_status() {
             CHECK(geometry::status_line(status, 2).empty());
         }
     }
-    // In a replay the wait names it, and Full where Full was asked for.
+    // In a replay the wait names it; the second line names the renderer
+    // asked for, Full 3D for a host that names only Full.
     settings::AccelerationStatus replay{AccelerationState::waiting_for_game_end, {}, true};
-    CHECK(geometry::status_line(replay, 0) == "Off for this game: in a replay, Basic");
-    CHECK(geometry::status_line(replay, 1) == "takes effect from the next game.");
+    CHECK(geometry::status_line(replay, 0) == "Software for this replay.");
+    CHECK(geometry::status_line(replay, 1) == "Hardware 2D takes effect from the next game.");
     settings::AccelerationStatus full_wait{
         AccelerationState::waiting_for_game_end, {}, false, HardwareAcceleration::full
     };
-    CHECK(geometry::status_line(full_wait, 0) == "Off for this game: in a shared game, Full");
-    CHECK(geometry::status_line(full_wait, 1) == "takes effect from the next game.");
+    CHECK(geometry::status_line(full_wait, 0) == "Software for this shared game.");
+    CHECK(geometry::status_line(full_wait, 1) == "Full 3D takes effect from the next game.");
     full_wait.replay = true;
-    CHECK(geometry::status_line(full_wait, 0) == "Off for this game: in a replay, Full");
-    CHECK(geometry::status_line(full_wait, 1) == "takes effect from the next game.");
-    // Basic running while Full waits names the match too.
+    full_wait.renderer = settings::Renderer::legacy_3d;
+    CHECK(geometry::status_line(full_wait, 0) == "Software for this replay.");
+    CHECK(geometry::status_line(full_wait, 1) == "Legacy 3D takes effect from the next game.");
+    // A renderer that does not present at the level asked is passed over.
+    full_wait.renderer = settings::Renderer::hardware_2d;
+    CHECK(geometry::status_line(full_wait, 1) == "Full 3D takes effect from the next game.");
+    // Hardware 2D running while 3D waits names the match too.
     settings::AccelerationStatus basic_wait{
         AccelerationState::full_waiting_for_game_end, {}, true, HardwareAcceleration::full
     };
-    CHECK(geometry::status_line(basic_wait, 0) == "Basic for this game: in a replay, Full");
-    CHECK(geometry::status_line(basic_wait, 1) == takes_effect);
+    CHECK(geometry::status_line(basic_wait, 0) == "Hardware 2D for this replay.");
+    CHECK(geometry::status_line(basic_wait, 1) == "Full 3D takes effect from the next game.");
+    basic_wait.renderer = settings::Renderer::legacy_3d;
+    CHECK(geometry::status_line(basic_wait, 1) == "Legacy 3D takes effect from the next game.");
     // Every other state reads the same whichever level was asked for.
     for (const auto& status : acceleration_statuses()) {
         if (status.state == AccelerationState::waiting_for_game_end ||
@@ -4514,27 +4550,24 @@ void hardware_acceleration_shows_its_status() {
         CHECK(geometry::status_line(status, 0) == geometry::status_line(other, 0));
         CHECK(geometry::status_line(status, 1) == geometry::status_line(other, 1));
     }
-    // While it is in use the first line names Basic, the tier that runs, and
-    // the second says what it does here; Full, which the game cannot draw
-    // yet, or which stopped, says Basic is in use in its place.
+    // While it is in use the first line names Hardware 2D, the renderer that
+    // runs, and the second says what it does here; 3D, which the game cannot
+    // draw yet, or which stopped, says Hardware 2D is in use in its place.
     const std::array<std::pair<AccelerationState, std::string_view>, 6> in_use{{
-        {AccelerationState::full_cannot_save, "Basic in use: the game cannot save its files."},
+        {AccelerationState::full_cannot_save, "Hardware 2D in use: the game cannot save files."},
         {AccelerationState::full_too_little_memory,
-         "Basic in use: there is too little memory for Full."},
-        {AccelerationState::full_lacks_feature,
-         "Basic in use: the card lacks a feature Full needs."},
-        {AccelerationState::in_use_on_another_driver,
-         "Basic in use, on another driver: one failed."},
-        {AccelerationState::in_use_no_smoothing,
-         "Basic in use; no smoothing when zoomed out here."},
-        {AccelerationState::in_use, "Basic in use."},
+         "Hardware 2D in use: too little memory for 3D."},
+        {AccelerationState::full_lacks_feature, "Hardware 2D in use: the card lacks a 3D feature."},
+        {AccelerationState::in_use_on_another_driver, "Hardware 2D on another driver: one failed."},
+        {AccelerationState::in_use_no_smoothing, "Hardware 2D; no smoothing when zoomed out here."},
+        {AccelerationState::in_use, "Hardware 2D in use."},
     }};
     const std::array<std::pair<AccelerationReach, std::string_view>, 5> reaches{{
         {AccelerationReach::menus, "It scales the menus and the interface evenly."},
         {AccelerationReach::zoomed_in, "It scales the interface and zoomed-in view evenly."},
         {AccelerationReach::zoomed_out, "It scales evenly and smooths the zoomed-out view."},
         {AccelerationReach::nearest_zoomed_out, "It smooths the zoomed-out view."},
-        {AccelerationReach::nearest_none, "Here the view is drawn as when it is off."},
+        {AccelerationReach::nearest_none, "Here the view is drawn as with Software."},
     }};
     for (const auto& [state, first] : in_use)
         for (const auto& [reach, second] : reaches) {
@@ -4545,7 +4578,7 @@ void hardware_acceleration_shows_its_status() {
     // Full in use names its anti-aliasing on the second line, whatever the
     // reach: none, 2x or 4x; a count between reads as the one below it.
     const std::array<std::pair<AccelerationState, std::string_view>, 1> full_in_use{{
-        {AccelerationState::full_in_use, "Full in use: the graphics card draws the view."},
+        {AccelerationState::full_in_use, "Full 3D in use: the card draws the view."},
     }};
     const std::array<std::pair<uint8_t, std::string_view>, 7> anti_aliasing{{
         {1, "Smoothed at every zoom."},
@@ -4569,20 +4602,20 @@ void hardware_acceleration_shows_its_status() {
         CHECK(!geometry::status_line(status, 0).empty());
         CHECK(!geometry::status_line(status, 1).empty());
         CHECK(
-            geometry::hint_line(Setting::hardware_acceleration, {}, status, 0) ==
+            geometry::hint_line(Setting::renderer, {}, status, 0) ==
             geometry::status_line(status, 0)
         );
     }
-    CHECK(geometry::hint_line_count(Setting::hardware_acceleration) == 2);
+    CHECK(geometry::hint_line_count(Setting::renderer) == 2);
     CHECK(geometry::hint_line_count(Setting::vertical_sync) == 1);
-    CHECK(geometry::hint_is_status(Setting::hardware_acceleration));
+    CHECK(geometry::hint_is_status(Setting::renderer));
     CHECK(!geometry::hint_is_status(Setting::vertical_sync));
     CHECK(geometry::lock_text(Lock::unavailable) == "Not available here");
 
     // The host gives the status at opening and each frame after; only a
     // change asks for a redraw, and the row shows it.
     settings::Dialog dialog = graphics_page({}, {}, {AccelerationState::off_by_setting, {}, false});
-    dialog.scroll[static_cast<std::size_t>(Page::graphics)] = 80;
+    dialog.scroll[static_cast<std::size_t>(Page::graphics)] = 0;
     CHECK(
         settings::set_acceleration_status(
             dialog, {AccelerationState::off_by_setting, AccelerationReach::menus, false}
@@ -4594,7 +4627,7 @@ void hardware_acceleration_shows_its_status() {
         ) == DialogAction::redraw
     );
     const auto parts = settings::dialog_layout(dialog);
-    CHECK(find_part(parts, "Basic in use.", settings::no_control) != nullptr);
+    CHECK(find_part(parts, "Hardware 2D in use.", settings::no_control) != nullptr);
     CHECK(
         find_part(
             parts, "It scales evenly and smooths the zoomed-out view.", settings::no_control
@@ -4607,9 +4640,7 @@ void hardware_acceleration_shows_its_status() {
     );
     CHECK(
         find_part(
-            settings::dialog_layout(dialog),
-            "Off for this game: in a replay, Basic",
-            settings::no_control
+            settings::dialog_layout(dialog), "Software for this replay.", settings::no_control
         ) != nullptr
     );
     CHECK(
@@ -4624,7 +4655,7 @@ void hardware_acceleration_shows_its_status() {
     CHECK(
         find_part(
             settings::dialog_layout(dialog),
-            "Off for this game: in a replay, Full",
+            "Full 3D takes effect from the next game.",
             settings::no_control
         ) != nullptr
     );
@@ -4640,7 +4671,7 @@ void hardware_acceleration_shows_its_status() {
     const auto full_parts = settings::dialog_layout(dialog);
     CHECK(
         find_part(
-            full_parts, "Basic in use: the card lacks a feature Full needs.", settings::no_control
+            full_parts, "Hardware 2D in use: the card lacks a 3D feature.", settings::no_control
         ) != nullptr
     );
     CHECK(
@@ -4711,6 +4742,7 @@ bool rect_has(const Canvas& canvas, const renderer::SourceRect& rect, renderer::
 /// defined with the scroll checks below.
 geometry::ScrolledRows
 rows_as_drawn(const settings::Dialog& dialog, const settings::DialogFonts& fonts);
+const geometry::Row* row_of(const geometry::ScrolledRows& open, Setting setting);
 
 void the_dialog_draws_its_faces_and_accents(const settings::DialogFonts& fonts) {
     Canvas canvas = blank(settings::dialog_width, settings::dialog_height);
@@ -4748,12 +4780,19 @@ void the_dialog_draws_its_faces_and_accents(const settings::DialogFonts& fonts) 
         kAccent
     );
 
-    // A slider's filled track runs to its knob.
+    // A slider's filled track runs to its knob: Maximum frame rate's,
+    // scrolled into view.
     Canvas graphics = blank(settings::dialog_width, settings::dialog_height);
     settings::Dialog shown = opened(Page::graphics);
+    shown.scroll[static_cast<std::size_t>(Page::graphics)] = 409;
     settings::draw_dialog(graphics.surface, {0, 0, 1}, shown, fonts, kNoIcon);
-    const auto track = geometry::place_rows(Page::graphics, {}).rows[0].control_area;
-    CHECK(graphics.at(track.x + 2, track.y + geometry::track_offset + 1) == kAccent);
+    const auto shown_rows = rows_as_drawn(shown, fonts);
+    const geometry::Row* frame_rate = row_of(shown_rows, Setting::max_frame_rate);
+    CHECK(frame_rate != nullptr);
+    if (frame_rate != nullptr) {
+        const auto& track = frame_rate->control_area;
+        CHECK(graphics.at(track.x + 2, track.y + geometry::track_offset + 1) == kAccent);
+    }
 
     // Without the icon, the header shows the OA mark's outlined square in
     // the brand gold, 13 pixels a side in the middle of the icon's place.
@@ -5162,9 +5201,9 @@ void the_dialog_draws_the_scroll_bar_and_clips_the_rows() {
 
 void the_graphics_page_draws_its_locked_rows() {
     const auto fonts = block_fonts();
-    // At the top: the scroll bar, Hardware acceleration's strip whole, Off
-    // chosen with the accent and Basic in the well, and its status cut at
-    // 289.
+    // At the top: the scroll bar, Renderer's strip whole, Software chosen
+    // with the accent and the others in the well, and the view's foot cut
+    // clean.
     settings::Dialog top =
         graphics_page({}, {}, {settings::AccelerationState::off_by_setting, {}, false});
     Canvas at_top = blank(settings::dialog_width, settings::dialog_height);
@@ -5172,18 +5211,18 @@ void the_graphics_page_draws_its_locked_rows() {
     CHECK(at_top.at(473, 70) == kControlHover);
     {
         const auto drawn = rows_as_drawn(top, fonts);
-        const geometry::Row* acceleration = row_of(drawn, Setting::hardware_acceleration);
-        CHECK(acceleration != nullptr && acceleration->control_area.width > 0);
-        if (acceleration != nullptr && acceleration->control_area.width > 0) {
-            // Each level is 34 wide. The caption sits in its middle, so the
-            // fill is the pixel just inside the segment.
-            const renderer::SourceRect& strip = acceleration->control_area;
-            constexpr int32_t level_width = 34;
+        const geometry::Row* strip_row = row_of(drawn, Setting::renderer);
+        CHECK(strip_row != nullptr && strip_row->control_area.width > 0);
+        if (strip_row != nullptr && strip_row->control_area.width > 0) {
+            // Four levels share the strip inside its border. The caption
+            // sits in a level's middle, so the fill is the pixel just inside.
+            const renderer::SourceRect& strip = strip_row->control_area;
+            const int32_t level_width = (strip.width - 2) / 4;
             const int32_t mid = strip.y + strip.height / 2;
             const int32_t origin = strip.x + 1;
             CHECK(at_top.at(origin + 2, mid) == kAccent);
             CHECK(at_top.at(origin + level_width + 2, mid) == kWell);
-            CHECK(at_top.at(origin + 2 * level_width + 2, mid) == kWell);
+            CHECK(at_top.at(origin + 3 * level_width + 2, mid) == kWell);
         }
         bool saw_hint = false;
         for (const geometry::Row& row : drawn.rows.rows)
@@ -5201,60 +5240,66 @@ void the_graphics_page_draws_its_locked_rows() {
             kHint
         );
     }
-    CHECK(at_top.at(159, 291) != kHint);
 
-    // At the end, both locked Not available here: Hardware acceleration's
-    // label line faded, its strip kept and faded, its status at full
-    // strength; Vertical sync faded whole, its switch kept and On without
-    // the accent.
+    // Both locked Not available here: Renderer's label line faded, its
+    // strip kept and faded, its status at full strength; scrolled to it,
+    // Vertical sync faded whole, its switch kept and On without the accent.
     settings::Locks locks{};
-    locks.hardware_acceleration = Lock::unavailable;
+    locks.renderer = Lock::unavailable;
     locks.vertical_sync = Lock::unavailable;
     settings::EngineSettings current{};
-    current.set_renderer(settings::renderer_for(HardwareAcceleration::full));
+    current.set_renderer(settings::Renderer::full_3d);
     current.vertical_sync = true;
     settings::Dialog dialog =
         graphics_page(current, locks, {settings::AccelerationState::no_usable_card, {}, false});
-    dialog.scroll[static_cast<std::size_t>(Page::graphics)] = 96;
     Canvas canvas = blank(settings::dialog_width, settings::dialog_height);
     settings::draw_dialog(canvas.surface, {0, 0, 1}, dialog, fonts, kNoIcon);
     const auto drawn = rows_as_drawn(dialog, fonts);
-    const geometry::Row* acceleration = row_of(drawn, Setting::hardware_acceleration);
-    const geometry::Row* sync = row_of(drawn, Setting::vertical_sync);
-    CHECK(acceleration != nullptr && sync != nullptr);
-    if (acceleration != nullptr && sync != nullptr) {
-        CHECK(rect_has(canvas, acceleration->label, faded(kText)));
-        CHECK(acceleration->hint_lines >= 1 && rect_has(canvas, acceleration->hints[0], kHint));
-        CHECK(acceleration->control_area.width > 0);
-        CHECK(rect_has(canvas, acceleration->control_area, faded(kControlHover)));
-        CHECK(rect_has(canvas, acceleration->control_area, faded(kWell)));
-        CHECK(!rect_has(canvas, acceleration->control_area, kAccent));
-        CHECK(!rect_has(canvas, acceleration->control_area, kWell));
-        CHECK(rect_has(canvas, sync->label, faded(kText)));
-        CHECK(sync->hint_lines >= 1 && rect_has(canvas, sync->hints[0], faded(kHint)));
-        CHECK(rect_has(canvas, sync->control_area, faded(kControlHover)));
-        CHECK(rect_has(canvas, sync->control_area, faded(kKnobOn)));
+    const geometry::Row* strip_row = row_of(drawn, Setting::renderer);
+    CHECK(strip_row != nullptr);
+    if (strip_row != nullptr) {
+        CHECK(rect_has(canvas, strip_row->label, faded(kText)));
+        CHECK(strip_row->hint_lines >= 1 && rect_has(canvas, strip_row->hints[0], kHint));
+        CHECK(strip_row->control_area.width > 0);
+        CHECK(rect_has(canvas, strip_row->control_area, faded(kControlHover)));
+        CHECK(rect_has(canvas, strip_row->control_area, faded(kWell)));
+        CHECK(!rect_has(canvas, strip_row->control_area, kAccent));
+        CHECK(!rect_has(canvas, strip_row->control_area, kWell));
     }
-    // Unlocked, Full and On show the accent, Full's level alone of the strip.
+    const geometry::Row* sync_at_top = row_of(drawn, Setting::vertical_sync);
+    CHECK(sync_at_top != nullptr);
+    if (sync_at_top != nullptr) {
+        settings::Dialog lower = dialog;
+        lower.scroll[static_cast<std::size_t>(Page::graphics)] = sync_at_top->top - 120;
+        Canvas sync_canvas = blank(settings::dialog_width, settings::dialog_height);
+        settings::draw_dialog(sync_canvas.surface, {0, 0, 1}, lower, fonts, kNoIcon);
+        const auto lower_rows = rows_as_drawn(lower, fonts);
+        const geometry::Row* sync = row_of(lower_rows, Setting::vertical_sync);
+        CHECK(sync != nullptr);
+        if (sync != nullptr) {
+            CHECK(rect_has(sync_canvas, sync->label, faded(kText)));
+            CHECK(sync->hint_lines >= 1 && rect_has(sync_canvas, sync->hints[0], faded(kHint)));
+            CHECK(rect_has(sync_canvas, sync->control_area, faded(kControlHover)));
+            CHECK(rect_has(sync_canvas, sync->control_area, faded(kKnobOn)));
+        }
+    }
+    // Unlocked, Full 3D shows the accent, its level alone of the strip.
     settings::Dialog open =
-        graphics_page(current, {}, {settings::AccelerationState::in_use, {}, false});
-    open.scroll[static_cast<std::size_t>(Page::graphics)] = 80;
+        graphics_page(current, {}, {settings::AccelerationState::full_in_use, {}, false});
     Canvas unlocked = blank(settings::dialog_width, settings::dialog_height);
     settings::draw_dialog(unlocked.surface, {0, 0, 1}, open, fonts, kNoIcon);
     const auto unlocked_rows = rows_as_drawn(open, fonts);
-    const geometry::Row* full = row_of(unlocked_rows, Setting::hardware_acceleration);
-    const geometry::Row* on = row_of(unlocked_rows, Setting::vertical_sync);
+    const geometry::Row* full = row_of(unlocked_rows, Setting::renderer);
     CHECK(full != nullptr && full->control_area.width > 0);
     if (full != nullptr && full->control_area.width > 0) {
         const renderer::SourceRect& strip = full->control_area;
-        constexpr int32_t level_width = 34;
+        const int32_t level_width = (strip.width - 2) / 4;
         const int32_t mid = strip.y + strip.height / 2;
         const int32_t origin = strip.x + 1;
         CHECK(unlocked.at(origin + 2, mid) == kWell);
-        CHECK(unlocked.at(origin + level_width + 2, mid) == kWell);
-        CHECK(unlocked.at(origin + 2 * level_width + 2, mid) == kAccent);
+        CHECK(unlocked.at(origin + 2 * level_width + 2, mid) == kWell);
+        CHECK(unlocked.at(origin + 3 * level_width + 2, mid) == kAccent);
     }
-    CHECK(on != nullptr && rect_has(unlocked, on->control_area, kAccent));
 }
 
 /// Draws Graphics at Large on the smooth form at 1.5x, with no modern
@@ -5765,7 +5810,7 @@ void the_kit_gallery_row_moves_only_developers_list() {
         {Page::controls, 0xd493a027214fca9e},
         {Page::common_tweaks, 0x44dc18d94cdd97eb},
         {Page::language, 0xe63020cb8a82f27a},
-        {Page::graphics, 0x3c7f7dedc9a12513},
+        {Page::graphics, 0x522e69ad416f6e76},
         {Page::user_interface, 0xdf73cd4c891b42ca},
         {Page::touch, 0x3b25880baa79dbcf},
         {Page::controller, 0x46f65bde48557898},
@@ -7559,18 +7604,19 @@ void fonts_load_and_every_text_fits_its_place() {
     for (const std::string_view text :
          {"Not in use: the game cannot save its files.",
           "Not in use: it needs at least 2 GB of memory.",
-          "Basic in use, on another driver: one failed.",
-          "Basic in use, with less smoothing: frames were slow.",
-          "Basic in use; no smoothing when zoomed out here.",
-          "Basic in use.",
-          "Off for this game: in a shared game, Basic",
+          "Hardware 2D on another driver: one failed.",
+          "Hardware 2D; no smoothing when zoomed out here.",
+          "Hardware 2D in use.",
+          "Hardware 2D for this shared game.",
+          "Legacy 3D in use: the card draws the view.",
           "It smooths the zoomed-out view.",
-          "Here the view is drawn as when it is off.",
+          "Here the view is drawn as with Software.",
           "Each frame waits for the display: no tearing.",
           "Not available here",
-          "Off",
-          "Basic",
-          "Full"})
+          "Software",
+          "Hardware 2D",
+          "Legacy 3D",
+          "Full 3D"})
         std::cout << "'" << text << "' is " << small_width(text) << " columns\n";
     // The Graphics page at every offset, under every lock and with every
     // status: every text it lists fits its place.
@@ -8859,7 +8905,7 @@ void menu_scaling_and_native_density_show_and_change() {
 
 /// New unit shadows' hint while it is On.
 constexpr std::string_view new_unit_shadows_on_hint =
-    "Softer aircraft shadows, laid under every unit and tree (Full).";
+    "Softer aircraft shadows, laid under every unit and tree (3D).";
 /// New unit shadows' hint while it is Off.
 constexpr std::string_view new_unit_shadows_off_hint =
     "Units cast the original game's shadows, as trees and rocks do.";
@@ -8875,15 +8921,17 @@ void new_unit_shadows_shows_and_changes() {
     geometry::set_switch(state, Setting::new_unit_shadows, false);
     CHECK(!state.new_unit_shadows && !geometry::switch_on(state, Setting::new_unit_shadows));
 
-    // Scrolled to the end, under Naval reflections: its label and On's hint.
+    // Scrolled to the end of the Units section, under Lighter far units:
+    // its label and On's hint.
     settings::Dialog dialog = graphics_page();
-    dialog.scroll[static_cast<std::size_t>(Page::graphics)] = std::numeric_limits<int32_t>::max();
+    dialog.scroll[static_cast<std::size_t>(Page::graphics)] = 818;
     const auto rows = geometry::open_rows(dialog).rows.rows;
-    CHECK(rows.size() == 23);
-    const auto row = rows.back();
+    CHECK(rows.size() == 30);
+    const auto row = rows[17];
     CHECK(row.setting == Setting::new_unit_shadows);
-    CHECK(rows[rows.size() - 2].setting == Setting::lighter_far_units);
-    CHECK(row.control == settings::first_row_control + 22);
+    CHECK(rows[16].setting == Setting::lighter_far_units);
+    CHECK(rows[18].setting == Setting::effects_heading);
+    CHECK(row.control == settings::first_row_control + 17);
     CHECK(inside(row.control_area, geometry::view));
     auto parts = settings::dialog_layout(dialog);
     CHECK(find_part(parts, "New unit shadows", settings::no_control) != nullptr);
@@ -8930,9 +8978,9 @@ void smooth_motion_shows_and_changes() {
     // Scrolled to it, under Vertical sync: its label and On's hint.
     settings::Dialog dialog = graphics_page();
     dialog.scroll[static_cast<std::size_t>(Page::graphics)] = smooth_motion_in_view;
-    const auto row = geometry::open_rows(dialog).rows.rows[5];
+    const auto row = geometry::open_rows(dialog).rows.rows[9];
     CHECK(row.setting == Setting::smooth_motion);
-    CHECK(row.control == settings::first_row_control + 5);
+    CHECK(row.control == settings::first_row_control + 9);
     CHECK(inside(row.control_area, geometry::view));
     auto parts = settings::dialog_layout(dialog);
     CHECK(find_part(parts, "Smooth motion", settings::no_control) != nullptr);
@@ -8945,7 +8993,7 @@ void smooth_motion_shows_and_changes() {
     CHECK(shows_wrapped(parts, smooth_motion_off_hint, dialog));
     CHECK(!shows_wrapped(parts, smooth_motion_on_hint, dialog));
     // Space turns it on and off again.
-    dialog.focused = settings::first_row_control + 5;
+    dialog.focused = settings::first_row_control + 9;
     dialog.focus_shown = true;
     CHECK(settings::dialog_key(dialog, DialogKey::space) == DialogAction::changed);
     CHECK(dialog.chosen.smooth_motion);
@@ -8960,8 +9008,10 @@ void smooth_motion_shows_and_changes() {
     CHECK(dialog.chosen == dialog.opened);
 }
 
-/// Leaving Full turns the four effects off, an effect turned on below Full
-/// stays on, and reaching Full turns all four on at their own defaults.
+/// Leaving the renderers that draw the battlefield on the graphics card
+/// turns the four effects off, an effect turned on below them stays on, and
+/// reaching them turns all four on at their own defaults; Full 3D to Legacy
+/// 3D leaves them.
 void hardware_acceleration_moves_the_effects() {
     const std::array<uint32_t settings::EngineSettings::*, 4> effects{
         &settings::EngineSettings::weapon_lighting,
@@ -8969,14 +9019,17 @@ void hardware_acceleration_moves_the_effects() {
         &settings::EngineSettings::wreck_glow,
         &settings::EngineSettings::heat_distortion,
     };
-    constexpr int32_t acceleration_row = settings::first_row_control + 3;
-    constexpr int32_t wreck_glow_row = settings::first_row_control + 15;
+    constexpr int32_t acceleration_row = settings::first_row_control + 1;
+    constexpr int32_t wreck_glow_row = settings::first_row_control + 23;
     auto dialog = graphics_page();
-    dialog.chosen.set_renderer(settings::renderer_for(settings::HardwareAcceleration::full));
+    dialog.chosen.set_renderer(settings::Renderer::full_3d);
     settings::follow_acceleration_with_effects(dialog.chosen, settings::HardwareAcceleration::off);
     dialog.chosen.wreck_glow = 150;
     dialog.focused = acceleration_row;
     dialog.focus_shown = true;
+    CHECK(settings::dialog_key(dialog, DialogKey::left) == DialogAction::changed);
+    CHECK(dialog.chosen.renderer == settings::Renderer::legacy_3d);
+    CHECK(dialog.chosen.wreck_glow == 150);
     CHECK(settings::dialog_key(dialog, DialogKey::left) == DialogAction::changed);
     CHECK(dialog.chosen.hardware_acceleration == settings::HardwareAcceleration::basic);
     for (const auto field : effects)
@@ -8994,8 +9047,9 @@ void hardware_acceleration_moves_the_effects() {
     CHECK(settings::dialog_key(dialog, DialogKey::left) == DialogAction::changed);
     CHECK(dialog.chosen.hardware_acceleration == settings::HardwareAcceleration::off);
     CHECK(dialog.chosen.wreck_glow == 10);
-    CHECK(settings::dialog_key(dialog, DialogKey::right) == DialogAction::changed);
-    CHECK(settings::dialog_key(dialog, DialogKey::right) == DialogAction::changed);
+    for (int32_t press = 0; press < 3; ++press)
+        CHECK(settings::dialog_key(dialog, DialogKey::right) == DialogAction::changed);
+    CHECK(dialog.chosen.renderer == settings::Renderer::full_3d);
     CHECK(dialog.chosen.hardware_acceleration == settings::HardwareAcceleration::full);
     for (const auto field : effects)
         CHECK(
@@ -9033,8 +9087,12 @@ void visual_effects_show_and_change() {
         settings::follow_acceleration_with_effects(
             dialog.defaults, settings::HardwareAcceleration::off
         );
-        dialog.scroll[static_cast<std::size_t>(Page::graphics)] = 1200;
-        dialog.focused = settings::first_row_control + 13 + static_cast<int32_t>(index);
+        // The four lighting effects, then, past the Water heading, the
+        // water's four.
+        const int32_t effect_row =
+            settings::first_row_control + 21 + static_cast<int32_t>(index) + (index < 4 ? 0 : 1);
+        dialog.scroll[static_cast<std::size_t>(Page::graphics)] = index < 4 ? 1168 : 2000;
+        dialog.focused = effect_row;
         dialog.focus_shown = true;
         CHECK(settings::dialog_key(dialog, DialogKey::right) == DialogAction::changed);
         CHECK(dialog.chosen.*effects[index] == full(index) + 10);
@@ -9042,7 +9100,7 @@ void visual_effects_show_and_change() {
             CHECK(dialog.chosen.*effects[other] == full(other) + (other == index ? 10U : 0U));
         CHECK(click(dialog, centre(geometry::restore_button)) == DialogAction::changed);
         CHECK(dialog.chosen.*effects[index] == full(index));
-        dialog.focused = settings::first_row_control + 13 + static_cast<int32_t>(index);
+        dialog.focused = effect_row;
         dialog.focus_shown = true;
         CHECK(settings::dialog_key(dialog, DialogKey::left) == DialogAction::changed);
         CHECK(dialog.chosen.*effects[index] == full(index) - 10);
@@ -9050,11 +9108,18 @@ void visual_effects_show_and_change() {
         CHECK(dialog.chosen == dialog.opened);
     }
     auto dialog = graphics_page();
-    CHECK(geometry::shown_locks(dialog).water_effects == settings::Lock::needs_full_acceleration);
+    CHECK(geometry::shown_locks(dialog).water_effects == settings::Lock::needs_3d_renderer);
     dialog.chosen.set_renderer(settings::renderer_for(settings::HardwareAcceleration::basic));
-    CHECK(geometry::shown_locks(dialog).water_effects == settings::Lock::needs_full_acceleration);
+    CHECK(geometry::shown_locks(dialog).water_effects == settings::Lock::needs_3d_renderer);
+    CHECK(geometry::shown_locks(dialog).camera_3d == settings::Lock::needs_3d_renderer);
+    CHECK(geometry::shown_locks(dialog).unlocked_camera == settings::Lock::needs_3d_renderer);
+    // Legacy 3D and Full 3D draw the water's effects and the turned view.
+    dialog.chosen.set_renderer(settings::Renderer::legacy_3d);
+    CHECK(geometry::shown_locks(dialog).water_effects == settings::Lock::none);
+    CHECK(geometry::shown_locks(dialog).camera_3d == settings::Lock::none);
     dialog.chosen.set_renderer(settings::renderer_for(settings::HardwareAcceleration::full));
     CHECK(geometry::shown_locks(dialog).water_effects == settings::Lock::none);
+    CHECK(geometry::shown_locks(dialog).camera_3d == settings::Lock::none);
     CHECK(geometry::shown_locks(dialog).unlocked_camera == settings::Lock::none);
     dialog.chosen.allow_full_3d = false;
     CHECK(geometry::shown_locks(dialog).unlocked_camera == settings::Lock::needs_full_3d);
@@ -9091,7 +9156,7 @@ void explosion_flash_shows_and_changes() {
         const auto shown = settings::dialog_layout(dialog);
         const settings::LayoutPart* found = nullptr;
         for (const auto& part : shown)
-            if (part.text == caption && part.control == settings::first_row_control + 7)
+            if (part.text == caption && part.control == settings::first_row_control + 19)
                 found = &part;
         CHECK(found != nullptr);
         return found != nullptr ? click(dialog, centre(found->rect)) : DialogAction::none;
@@ -9115,7 +9180,7 @@ void explosion_flash_shows_and_changes() {
     );
     CHECK(find_part(parts, "mod asks for.", settings::no_control) != nullptr);
     // The keys step it a level at a time.
-    dialog.focused = settings::first_row_control + 7;
+    dialog.focused = settings::first_row_control + 19;
     dialog.focus_shown = true;
     CHECK(settings::dialog_key(dialog, DialogKey::right) == DialogAction::changed);
     CHECK(dialog.chosen.explosion_flash == settings::ExplosionFlash::reduced);
@@ -9162,7 +9227,7 @@ void fog_of_war_shows_and_changes() {
         const auto shown = settings::dialog_layout(dialog);
         const settings::LayoutPart* found = nullptr;
         for (const auto& part : shown)
-            if (part.text == caption && part.control == settings::first_row_control + 8)
+            if (part.text == caption && part.control == settings::first_row_control + 20)
                 found = &part;
         CHECK(found != nullptr);
         return found != nullptr ? click(dialog, centre(found->rect)) : DialogAction::none;
@@ -9173,7 +9238,7 @@ void fog_of_war_shows_and_changes() {
     CHECK(begins(parts, "Hard edges that step from cell to cell"));
     CHECK(!begins(parts, "Soft edges"));
     // The keys step it: Right to Smooth, Left back to Classic.
-    dialog.focused = settings::first_row_control + 8;
+    dialog.focused = settings::first_row_control + 20;
     dialog.focus_shown = true;
     CHECK(settings::dialog_key(dialog, DialogKey::right) == DialogAction::changed);
     CHECK(dialog.chosen.fog_of_war == settings::FogOfWar::smooth);
@@ -9357,14 +9422,14 @@ void zoomed_out_units_show_and_change() {
           "Unit size"})
         CHECK(find_part(parts, text, settings::no_control) != nullptr);
     CHECK(find_part(parts, "Needs Dots", settings::no_control) == nullptr);
-    CHECK(geometry::open_rows(dialog).rows.rows[10].lock == Lock::none);
+    CHECK(geometry::open_rows(dialog).rows.rows[15].lock == Lock::none);
 
     // A click on a caption of the strip: Icons, faded, changes nothing.
     const auto click_caption = [&](std::string_view caption) {
         const auto shown = settings::dialog_layout(dialog);
         const settings::LayoutPart* found = nullptr;
         for (const auto& part : shown)
-            if (part.text == caption && part.control == settings::first_row_control + 9)
+            if (part.text == caption && part.control == settings::first_row_control + 14)
                 found = &part;
         CHECK(found != nullptr);
         return found != nullptr ? click(dialog, centre(found->rect)) : DialogAction::none;
@@ -9374,7 +9439,7 @@ void zoomed_out_units_show_and_change() {
     // Rendered is still an explicit override, and locks the boundary.
     CHECK(click_caption("Rendered") == DialogAction::changed);
     CHECK(dialog.chosen.zoomed_out_units == settings::ZoomedOutUnits::rendered);
-    CHECK(geometry::open_rows(dialog).rows.rows[10].lock == Lock::needs_dots);
+    CHECK(geometry::open_rows(dialog).rows.rows[15].lock == Lock::needs_dots);
     CHECK(
         find_part(settings::dialog_layout(dialog), "Needs Dots", settings::no_control) != nullptr
     );
@@ -9389,20 +9454,20 @@ void zoomed_out_units_show_and_change() {
     CHECK(find_part(parts, "colour, framed while selected.", settings::no_control) != nullptr);
     // With Dots, After zoom is free, and its hint names its choice.
     CHECK(find_part(parts, "Needs Dots", settings::no_control) == nullptr);
-    CHECK(geometry::open_rows(dialog).rows.rows[10].lock == Lock::none);
+    CHECK(geometry::open_rows(dialog).rows.rows[15].lock == Lock::none);
     CHECK(find_part(parts, "Unit size", settings::no_control) != nullptr);
     CHECK(
         geometry::hint_line(Setting::zoomed_out_after, dialog.chosen, {}, 0) ==
         "Models while the average unit is at least 20% larger than a dot. Dots farther out."
     );
     // The keys: Right from Dots reaches no Icons; Left gives Rendered back.
-    dialog.focused = settings::first_row_control + 9;
+    dialog.focused = settings::first_row_control + 14;
     dialog.focus_shown = true;
     CHECK(settings::dialog_key(dialog, DialogKey::right) != DialogAction::changed);
     CHECK(dialog.chosen.zoomed_out_units == settings::ZoomedOutUnits::dots);
     // Down to After zoom: Right steps a choice farther out, Left back.
     CHECK(settings::dialog_key(dialog, DialogKey::down) == DialogAction::redraw);
-    CHECK(dialog.focused == settings::first_row_control + 10);
+    CHECK(dialog.focused == settings::first_row_control + 15);
     CHECK(settings::dialog_key(dialog, DialogKey::right) == DialogAction::changed);
     CHECK(dialog.chosen.zoomed_out_after == settings::ZoomedOutAfter::twice_normal_size);
     CHECK(settings::dialog_key(dialog, DialogKey::left) == DialogAction::changed);
@@ -9424,7 +9489,7 @@ void zoomed_out_units_show_and_change() {
     CHECK(settings::dialog_key(dialog, DialogKey::up) == DialogAction::redraw);
     CHECK(settings::dialog_key(dialog, DialogKey::left) == DialogAction::changed);
     CHECK(dialog.chosen.zoomed_out_units == settings::ZoomedOutUnits::rendered);
-    CHECK(geometry::open_rows(dialog).rows.rows[10].lock == Lock::needs_dots);
+    CHECK(geometry::open_rows(dialog).rows.rows[15].lock == Lock::needs_dots);
 
     // Restore defaults gives Dots and Unit size; Cancel what it opened with.
     CHECK(click(dialog, centre(geometry::restore_button)) == DialogAction::changed);
@@ -9440,7 +9505,7 @@ void enlarged_zoom_thresholds_show_select_and_keep_the_dots_lock() {
     dialog.scroll[static_cast<std::size_t>(Page::graphics)] = zoomed_out_units_in_view;
     dialog.chosen.zoomed_out_units = settings::ZoomedOutUnits::dots;
     dialog.chosen.zoomed_out_after = settings::ZoomedOutAfter::one_half;
-    dialog.focused = settings::first_row_control + 10;
+    dialog.focused = settings::first_row_control + 15;
     dialog.focus_shown = true;
     CHECK(geometry::choice_count(dialog, Setting::zoomed_out_after) == 10);
     const auto check_shown = [&](settings::ZoomedOutAfter choice,
@@ -9451,9 +9516,9 @@ void enlarged_zoom_thresholds_show_select_and_keep_the_dots_lock() {
         CHECK(geometry::choice_index(dialog, Setting::zoomed_out_after) == index);
         const auto parts = settings::dialog_layout(dialog);
         CHECK(find_part(parts, caption, settings::no_control) != nullptr);
-        CHECK(geometry::open_rows(dialog).rows.rows[10].lock == Lock::none);
+        CHECK(geometry::open_rows(dialog).rows.rows[15].lock == Lock::none);
         const auto open = geometry::open_rows(dialog);
-        const auto& row = open.rows.rows[10];
+        const auto& row = open.rows.rows[15];
         CHECK(row.hint_lines == 2);
         CHECK(row.hints[1].y > row.hints[0].y);
         std::string shown_hint;
@@ -9502,7 +9567,7 @@ void enlarged_zoom_thresholds_show_select_and_keep_the_dots_lock() {
         // Keyboard navigation may scroll the badge out of view; show its row
         // again before checking the lock's drawn text.
         dialog.scroll[static_cast<std::size_t>(Page::graphics)] = zoomed_out_units_in_view;
-        CHECK(geometry::open_rows(dialog).rows.rows[10].lock == Lock::needs_dots);
+        CHECK(geometry::open_rows(dialog).rows.rows[15].lock == Lock::needs_dots);
         CHECK(
             find_part(settings::dialog_layout(dialog), "Needs Dots", settings::no_control) !=
             nullptr
@@ -10753,17 +10818,24 @@ void the_steam_input_notice_shows_while_it_applies() {
 
 void a_steam_deck_names_its_screen_rate_under_maximum_frame_rate() {
     // Off a Deck, Maximum frame rate keeps its one hint line and Graphics its
-    // rows' places exactly.
+    // rows' places exactly, down to the Camera section, where the dialog's
+    // own lock on Unlocked camera takes a line of its own.
     settings::Dialog desktop = opened(Page::graphics);
     const auto plain = geometry::open_rows(desktop);
     const auto as_ever = geometry::place_rows(Page::graphics, {});
     CHECK(plain.rows.rows.size() == as_ever.rows.size());
-    for (std::size_t index = 0; index < plain.rows.rows.size() && index < as_ever.rows.size();
+    for (std::size_t index = 0;
+         index < plain.rows.rows.size() && index < as_ever.rows.size() && index < 12;
          ++index) {
         CHECK(plain.rows.rows[index].top == as_ever.rows[index].top);
         CHECK(plain.rows.rows[index].height == as_ever.rows[index].height);
     }
-    CHECK(plain.rows.rows[0].hint_lines == 1);
+    // Maximum frame rate is Display's third row, scrolled into view.
+    constexpr std::size_t frame_rate_row = 7;
+    constexpr int32_t frame_rate_scroll = 409;
+    CHECK(plain.rows.rows[frame_rate_row].setting == Setting::max_frame_rate);
+    CHECK(plain.rows.rows[frame_rate_row].hint_lines == 1);
+    desktop.scroll[static_cast<std::size_t>(Page::graphics)] = frame_rate_scroll;
     auto parts = settings::dialog_layout(desktop);
     CHECK(find_part(parts, "Lower it to save power.", settings::no_control) != nullptr);
     for (const auto& part : parts)
@@ -10772,9 +10844,13 @@ void a_steam_deck_names_its_screen_rate_under_maximum_frame_rate() {
     for (const uint32_t rate : {60U, 90U}) {
         settings::Dialog deck = opened(Page::graphics);
         deck.steam_deck_panel_hz = rate;
+        deck.scroll[static_cast<std::size_t>(Page::graphics)] = frame_rate_scroll;
         const auto rows = geometry::open_rows(deck);
-        CHECK(rows.rows.rows[0].hint_lines == 2);
-        CHECK(rows.rows.rows[0].height == plain.rows.rows[0].height + geometry::hint_line_height);
+        CHECK(rows.rows.rows[frame_rate_row].hint_lines == 2);
+        CHECK(
+            rows.rows.rows[frame_rate_row].height ==
+            plain.rows.rows[frame_rate_row].height + geometry::hint_line_height
+        );
         parts = settings::dialog_layout(deck);
         CHECK(find_part(parts, "Lower it to save power.", settings::no_control) != nullptr);
         const std::string line =
@@ -11284,27 +11360,28 @@ void the_arrows_move_by_geometry() {
     CHECK(files.focused == settings::first_row_control + 1);
     CHECK(files.chosen == files.opened);
 
-    // Graphics: Screen size is the last row the view shows whole. Down from
-    // it reaches Hardware acceleration, which the view cuts, and scrolls the
-    // least that shows it whole; Down again reaches Vertical sync under the
-    // view.
+    // Graphics: Down passes the Graphics mode heading to Renderer, then
+    // Graphics card, the last row the view shows whole. Down from it reaches
+    // Enhanced anti-aliasing, which the view cuts, and scrolls the least
+    // that shows it whole; Down again passes the Display heading to Screen
+    // size under the view.
     settings::Dialog graphics = graphics_page();
-    for (int32_t row = 0; row < 3; ++row)
+    for (int32_t row = 0; row < 2; ++row)
         CHECK(settings::dialog_key(graphics, DialogKey::down) == DialogAction::redraw);
     CHECK(graphics.focused == settings::first_row_control + 2);
     CHECK(graphics_scroll(graphics) == 0);
     CHECK(settings::dialog_key(graphics, DialogKey::down) == DialogAction::redraw);
     CHECK(graphics.focused == settings::first_row_control + 3);
-    CHECK(graphics_scroll(graphics) == 41);
+    CHECK(graphics_scroll(graphics) == 19);
     CHECK(settings::dialog_key(graphics, DialogKey::down) == DialogAction::redraw);
-    CHECK(graphics.focused == settings::first_row_control + 4);
-    CHECK(graphics_scroll(graphics) == 88);
-    CHECK(inside(geometry::open_rows(graphics).rows.rows[4].control_area, geometry::view));
+    CHECK(graphics.focused == settings::first_row_control + 5);
+    CHECK(graphics_scroll(graphics) == 131);
+    CHECK(inside(geometry::open_rows(graphics).rows.rows[5].control_area, geometry::view));
     // A slider takes Left and Right as steps, and keeps the focus.
-    graphics.focused = settings::first_row_control;
+    graphics.focused = settings::first_row_control + 7;
     graphics.focus_shown = true;
     CHECK(settings::dialog_key(graphics, DialogKey::left) == DialogAction::changed);
-    CHECK(graphics.focused == settings::first_row_control);
+    CHECK(graphics.focused == settings::first_row_control + 7);
 
     // From the opening focus, the ring hidden, Up shows it on the close mark
     // and the other arrows on the open section's first control.
@@ -11357,29 +11434,30 @@ void the_arrows_move_by_geometry() {
         tab_round(opened(Page::language)) ==
         then_rest(Page::language, {row, row + 1, row + 3, row + 4, row + 5, row + 6})
     );
-    // Graphics: Unit size is available by default; the water's sliders wait for Full.
+    // Graphics: the headings take no stop; Unit size is available by
+    // default, and with Software the camera's rows and the water's sliders
+    // stay locked.
     CHECK(
         tab_round(opened(Page::graphics)) == then_rest(
                                                  Page::graphics,
-                                                 {row,
-                                                  row + 1,
+                                                 {row + 1,
                                                   row + 2,
                                                   row + 3,
-                                                  row + 4,
                                                   row + 5,
                                                   row + 6,
                                                   row + 7,
                                                   row + 8,
                                                   row + 9,
-                                                  row + 10,
-                                                  row + 11,
-                                                  row + 12,
-                                                  row + 13,
                                                   row + 14,
                                                   row + 15,
                                                   row + 16,
+                                                  row + 17,
+                                                  row + 19,
+                                                  row + 20,
                                                   row + 21,
-                                                  row + 22}
+                                                  row + 22,
+                                                  row + 23,
+                                                  row + 24}
                                              )
     );
     // User Interface: every row takes a change, Interface size, Window size,

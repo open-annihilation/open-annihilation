@@ -2534,8 +2534,13 @@ enum class Lock : uint8_t {
     needs_sticky,
     /// The welcome setup is walked through again only from the main menu.
     main_menu,
-    needs_full_acceleration, ///< Requires Full hardware acceleration.
-    needs_full_3d,           ///< Allow Full 3D Mode is off.
+    /// The renderer chosen cannot use it: only those that draw the
+    /// battlefield on the graphics card, Legacy 3D and Full 3D, can
+    /// (RendererCapabilities).
+    needs_3d_renderer,
+    needs_full_3d, ///< 3D camera is off.
+    /// The host found one graphics card, which the lock names.
+    one_graphics_card,
     /// Colour vision is Achromatopsia: shape cues stay on.
     keeps_shapes,
 };
@@ -2569,18 +2574,24 @@ struct GameState {
 
 /// What the dialog cannot change, and what its header says of the game.
 struct Locks {
-    Lock enhanced_mode{};         ///< Enhanced Mode
-    Lock water_effects{};         ///< Requires Full hardware acceleration.
-    Lock unlocked_camera{};       ///< Requires Allow Full 3D Mode.
-    Lock path_search{};           ///< Pathfinding cycles
-    Lock unit_limit{};            ///< Unit limit
-    Lock skirmish_players{};      ///< Skirmish players
-    Lock max_frame_rate{};        ///< Maximum frame rate
-    bool shared_game{};           ///< the header says the shared game is still running
-    Lock hardware_acceleration{}; ///< Renderer
-    Lock vertical_sync{};         ///< Vertical sync
-    Lock mex_snap{};              ///< the mod options' Mex snap radius
-    Lock wreck_snap{};            ///< the mod options' Wreck snap radius
+    Lock enhanced_mode{};    ///< Enhanced Mode
+    Lock water_effects{};    ///< the water's effects: needs_3d_renderer
+    Lock unlocked_camera{};  ///< Unlocked camera: needs_3d_renderer, needs_full_3d
+    Lock path_search{};      ///< Pathfinding cycles
+    Lock unit_limit{};       ///< Unit limit
+    Lock skirmish_players{}; ///< Skirmish players
+    Lock max_frame_rate{};   ///< Maximum frame rate
+    bool shared_game{};      ///< the header says the shared game is still running
+    Lock renderer{};         ///< Renderer
+    /// Graphics card: the dialog itself locks it one_graphics_card where the
+    /// host found one card.
+    Lock graphics_card{};
+    /// 3D camera: the dialog itself locks it needs_3d_renderer while it
+    /// shows a renderer without the turned view.
+    Lock camera_3d{};
+    Lock vertical_sync{}; ///< Vertical sync
+    Lock mex_snap{};      ///< the mod options' Mex snap radius
+    Lock wreck_snap{};    ///< the mod options' Wreck snap radius
     /// Text size: the dialog itself locks it needs_modern_fonts while it
     /// shows Use modern fonts for game text Off.
     Lock text_size{};

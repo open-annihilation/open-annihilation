@@ -877,12 +877,24 @@ void the_renderer_status_names_what_draws() {
     OA_CHECK(report.renderer.active == Renderer::full_3d);
     OA_CHECK(report.renderer.shortfall == Shortfall::none);
     OA_CHECK(report.status.state == State::full_in_use);
-    // A failed self-check leaves Legacy 3D drawing, and says why.
+    OA_CHECK(report.status.renderer == Renderer::full_3d);
+    // A failed self-check leaves Legacy 3D drawing, and says why; the
+    // status says Full 3D fell back.
     facts.turned = Reason::check_failed;
     report = report_acceleration(facts);
     OA_CHECK(report.renderer.active == Renderer::legacy_3d);
     OA_CHECK(report.renderer.shortfall == Shortfall::turned_on_card);
     OA_CHECK(report.renderer.turned == Reason::check_failed);
+    OA_CHECK(report.status.state == State::full_3d_fell_back);
+    OA_CHECK(report.status.renderer == Renderer::full_3d);
+    // Legacy 3D chosen draws as itself, in use.
+    facts.turned = Reason::on_card;
+    facts.renderer_asked = Renderer::legacy_3d;
+    report = report_acceleration(facts);
+    OA_CHECK(report.status.state == State::full_in_use);
+    OA_CHECK(report.status.renderer == Renderer::legacy_3d);
+    OA_CHECK(report.renderer.active == Renderer::legacy_3d);
+    facts.renderer_asked = Renderer::full_3d;
     // The renderer the runtime says draws is the one named.
     facts.renderer_active = Renderer::hardware_2d;
     facts.tier_full = false;

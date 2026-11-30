@@ -85,6 +85,7 @@ constexpr const Metrics& kMetrics = compact_metrics;
     case RowKind::text_field:
     case RowKind::link:
     case RowKind::text:
+    case RowKind::heading:
         break;
     }
     return 0;
@@ -113,6 +114,7 @@ constexpr const Metrics& kMetrics = compact_metrics;
     case RowKind::link:
         return ControlKind::link;
     case RowKind::text:
+    case RowKind::heading:
         break;
     }
     return ControlKind::area;
@@ -134,6 +136,7 @@ constexpr const Metrics& kMetrics = compact_metrics;
     case RowKind::value_and_button:
     case RowKind::link:
     case RowKind::text:
+    case RowKind::heading:
         break;
     }
     return false;
@@ -156,6 +159,7 @@ constexpr const Metrics& kMetrics = compact_metrics;
     case RowKind::buttons:
     case RowKind::text_field:
     case RowKind::link:
+    case RowKind::heading:
         break;
     }
     return false;
@@ -206,6 +210,7 @@ constexpr const Metrics& kMetrics = compact_metrics;
         return view.text;
     case RowKind::buttons:
     case RowKind::text:
+    case RowKind::heading:
         break;
     }
     return {};
@@ -285,7 +290,9 @@ void push_frame(
     frame.left = placed.left;
     frame.width = placed.right - placed.left;
     frame.label = row.label;
-    frame.label_text = row.view.label;
+    // A heading's words are its own item (push_control).
+    if (row.view.kind != RowKind::heading)
+        frame.label_text = row.view.label;
     if (row.view.label_lines.size() > 1)
         frame.label_lines = row.view.label_lines;
     const bool own_columns = host_text(row.view.kind);
@@ -464,6 +471,20 @@ void push_control(
             view.value,
             view.label.empty() ? Align::left : Align::right,
             colour::hint,
+            clip
+        );
+        break;
+    case RowKind::heading:
+        // The heading's words, in the section heading's look; the frame
+        // draws only the rule over them.
+        push_item(
+            list,
+            Role::heading,
+            row.label,
+            no_control,
+            view.label,
+            {},
+            HeadingLook{view.label},
             clip
         );
         break;
@@ -1019,6 +1040,7 @@ PlacedRows place_rows(std::span<const RowView> views, const RowPlacement& placem
             // The value shares the label's box on the label line.
             row.value = row.label;
             break;
+        case RowKind::heading:
         case RowKind::toggle:
         case RowKind::levels:
         case RowKind::buttons:

@@ -167,6 +167,14 @@ AccelerationReport report_acceleration(const AccelerationFacts& facts) noexcept 
         if (selection.shortfall == renderer_registry::Shortfall::turned_on_card)
             report.renderer.turned = facts.turned;
     }
+    // The status names the renderer asked for (in use, or after the game it
+    // waits for); where the card draws the battlefield as Legacy 3D because
+    // Full 3D could not start, it says so.
+    report.status.renderer = asked_renderer;
+    if (report.status.state == AccelerationState::full_in_use &&
+        asked_renderer == settings::Renderer::full_3d &&
+        report.renderer.active == settings::Renderer::legacy_3d)
+        report.status.state = AccelerationState::full_3d_fell_back;
     return report;
 }
 

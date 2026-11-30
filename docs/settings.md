@@ -119,7 +119,7 @@ keep it. A row's hint says when a setting takes effect later instead:
   alone the mod you play, which changes only in the Library, the changes
   Developer Mode keeps for the standard hacks, and
   any setting that is locked. It also has the graphics card tried afresh (see
-  [Hardware acceleration](#graphics)), turns every install ID in Downloads
+  [Renderer](#graphics-mode)), turns every install ID in Downloads
   back on and sets Check for content updates to Automatically; the
   registries stay as they are. Cancel still puts everything back.
 
@@ -210,7 +210,7 @@ Each of these takes effect at once.
   Automatic by default. How far out the wheel, a pinch, the touch zoom
   buttons and a controller zoom the battlefield. Automatic goes as far as
   the units are drawn whole, as the view always has: half the game's scale,
-  or a sixth while Full hardware acceleration draws the battlefield. Whole
+  or a sixth while Legacy 3D or Full 3D draws the battlefield. Whole
   map zooms out until the whole map fits the battlefield, filling it one
   way and fitting within it the other; each fraction zooms out to that
   share of the game's scale, or
@@ -218,7 +218,7 @@ Each of these takes effect at once.
   processor draws the battlefield in every tier, its terrain reduced so
   that it takes no longer than at half scale, and the units as Zoomed out
   units, in Graphics, says: as models, or as dots past After zoom. The fog
-  grows with the map: on the largest maps, with Hardware acceleration Off,
+  grows with the map: on the largest maps, with the Software renderer,
   it can make a frame of the whole map up to about twice as long as one at
   half scale. Clicks, drags and orders work as ever: a click on a unit's
   dot picks the unit, and a press on the black past the map, at any zoom,
@@ -474,26 +474,76 @@ the game draws its text and how the modern fonts draw it.
 
 ## Graphics
 
-![The top of the Graphics section: Maximum frame rate at 120 fps, Enhanced anti-aliasing Off, Screen size Desktop and Hardware acceleration at Full.](images/settings/graphics-1.png)
+![The top of the Graphics section: the Graphics mode heading, Renderer at Full 3D with its status, Graphics card Automatic and Enhanced anti-aliasing Off.](images/settings/graphics-1.png)
 
-- **Maximum frame rate**, 30 to 120 frames a second in steps of 5, 120 by
-  default. It caps how many pictures the game draws a second; the game
-  itself plays at the same speed whatever it is. Above 30, the game's 30
-  ticks a second, the pictures between two ticks show units and shots on
-  their way from one tick to the next, unless **Smooth motion** is Off.
-  Lower it to save power, heat or battery, or to keep a slow computer's
-  frame rate steady. It takes effect at once.
+The section is in six parts, each under its heading: Graphics mode, Display,
+Camera, Units, Effects and Water.
+
+### Graphics mode
+
+What draws the game, on which graphics card, and how smooth unit edges are.
+
+- **Renderer**, Software, Hardware 2D, Legacy 3D or Full 3D, Full 3D by
+  default with your own preferences file and Software with
+  `--preferences-file`. It says what draws the game:
+  - **Software**: the processor draws and scales every frame, as the game
+    always did.
+  - **Hardware 2D**: the graphics card scales and composes the frames, so
+    the picture fills the window evenly; the processor still draws them.
+  - **Legacy 3D**: the card also draws the battlefield, smoothed at every
+    zoom, and Maximum zoom out's Automatic reaches a sixth of the game's
+    scale, three times as far as the processor's drawing allows. The turned
+    3D view is drawn as 0.9.3 drew it, the processor placing its pieces.
+  - **Full 3D**: as Legacy 3D, with the turned 3D view placed on the
+    graphics card, which keeps it fast with many units on screen.
+
+  Neither 3D renderer yet draws the small lens that a shot of a weapon with
+  render type 2 makes of the ground under it; Hardware 2D and Software do.
+  Rows a renderer cannot use stay in their place, locked with the renderers
+  that can ("Needs Legacy 3D or Full 3D").
+
+  The card is used only where it can do the work and the computer has at
+  least 2 GB of memory. A renderer that cannot start, or that fails, hands
+  over to the next: Full 3D to Legacy 3D, Legacy 3D to Hardware 2D, and
+  Hardware 2D to Software. The row's two status lines say which is in use
+  and, if not the one chosen, why; the main menu says so once. At each
+  start the game first has the card draw a few known patterns and reads
+  them back, and it does not use a card that draws them wrongly. A graphics
+  driver that stopped the game or failed twice in a row is passed over at
+  later starts (once is enough on Linux and on Windows XP, where such a
+  stop can halt the whole computer), and the main menu says so once.
+  Choosing Software and back, or Restore defaults, tries the card again.
+  Each change takes effect at once, except during a multiplayer game or a
+  replay: there Software applies at once, and the others from the next
+  game. Leave it at Full 3D for the smoothest picture and zoom; choose
+  Legacy 3D if the turned view misdraws, and Hardware 2D or Software if the
+  graphics card or its driver misbehaves. A file from an earlier version
+  keeps what it had: Hardware acceleration Off is Software, Basic is
+  Hardware 2D, and Full is Full 3D.
+- **Graphics card**, Automatic, Power saving or High performance,
+  Automatic by default; it applies from the next start. On a computer with
+  two graphics cards, such as a laptop with a built-in and a separate one,
+  it says which the game asks the system for: Power saving the built-in
+  card, which uses less power and keeps the computer cooler, High
+  performance the separate one, which draws faster, and Automatic the
+  system's own choice. Its hint names the cards the game found; with one
+  card the row is locked and names it.
 - **Enhanced anti-aliasing**, Off, 2x, 4x, 8x or 16x, Off by default. It
   smooths the jagged edges of units. While the processor draws the
-  battlefield (Hardware acceleration Off or Basic), units are drawn at that
+  battlefield (Software or Hardware 2D), units are drawn at that
   many times the resolution and scaled down; 8x and 16x need a fast
-  processor. While the graphics card draws it (Full), the card draws the
+  processor. While the graphics card draws it (Legacy 3D or Full 3D), the card draws the
   whole battlefield with that many samples across each pixel, as far as
   the window's size and the card's memory allow, and the hint says when it
   draws fewer. In the turned 3D view the card takes four samples of each
   pixel by its own multisampling, which costs less than drawing the
   battlefield larger, and draws larger only for the rest. Raise it for
   smoother edges if the frame rate holds.
+
+### Display
+
+The window, its frames and how they reach the display.
+
 - **Screen size**, Desktop or any size the display offers from 640x480
   up, such as 2560x1440 or 3840x2160 on a 4K monitor and 3440x1440 on an
   ultrawide, Desktop by default. It applies when you press OK, on the menus
@@ -556,32 +606,23 @@ the game draws its text and how the modern fonts draw it.
   Desktop is a stop on this setting only. Choose a size for the period
   look, for an old monitor, or so that a slow computer has fewer pixels to
   draw.
-- **Hardware acceleration**, Off, Basic or Full, Full by default. It says
-  how much of the drawing the graphics card does:
-  - **Off**: the processor draws and scales every frame, as the game always
-    did.
-  - **Basic**: the graphics card scales and composes the frames, so the
-    picture fills the window evenly; the processor still draws them.
-  - **Full**: the card also draws the battlefield, smoothed at every zoom,
-    and Maximum zoom out's Automatic reaches a sixth of the game's scale,
-    three times as far as the processor's drawing allows. It does not yet
-    draw the small lens that a shot of a weapon with render type 2 makes of
-    the ground under it; Basic and Off do.
-
-  The card is used only where it can do the work and the computer has at
-  least 2 GB of memory. Where Full cannot run, Basic draws in its place;
-  where neither can, the processor does. The row's two status lines say
-  which is in use and, if not the one chosen, why. At each start the game
-  first has the card draw a few known patterns and reads them back, and
-  it does not use a card that draws them wrongly. A graphics driver that
-  stopped the game or failed twice in a row is passed over at later starts
-  (once is enough on Linux and on Windows XP, where such a stop can halt
-  the whole computer), and the main menu says so once. Setting it to Off
-  and back, or Restore defaults, tries the card again. Each change takes
-  effect at once, except during a multiplayer game or a replay: there Off
-  applies at once, and Basic or Full from the next game. Leave it at Full
-  for the smoothest picture and zoom; set it to Basic or Off if the
-  graphics card or its driver misbehaves.
+- **Native pixel density**, Off by default; it applies from the next start.
+  The window opens at the display's own pixel density, the Retina
+  resolution on a Mac, in place of the window system's, so the picture can
+  use every pixel of a high-density display. It needs at least 2 GB of
+  memory, and a run started with `--renderer=software` keeps it off.
+  Turn it on for a sharper picture on such a display, if the frame rate
+  holds. It is always on on an iPhone and an iPad. The setup, this dialog
+  and the menus around the game's picture already lay out in points and
+  draw at the display's density, whether or not this switch is on. The
+  switch is the match and the game's own picture.
+- **Maximum frame rate**, 30 to 120 frames a second in steps of 5, 120 by
+  default. It caps how many pictures the game draws a second; the game
+  itself plays at the same speed whatever it is. Above 30, the game's 30
+  ticks a second, the pictures between two ticks show units and shots on
+  their way from one tick to the next, unless **Smooth motion** is Off.
+  Lower it to save power, heat or battery, or to keep a slow computer's
+  frame rate steady. It takes effect at once.
 - **Vertical sync**, Off by default. Each frame waits for the display, so
   no frame tears, and the frame rate keeps just below the display's. Turn
   it on if you see tearing lines when the view scrolls. It takes effect at
@@ -603,51 +644,35 @@ the game draws its text and how the modern fonts draw it.
   only what your screen shows, never the game, and takes effect at once, in
   a multiplayer game or a replay too. Turn it off if you prefer the original
   game's look.
-- **Native pixel density**, Off by default; it applies from the next start.
-  The window opens at the display's own pixel density, the Retina
-  resolution on a Mac, in place of the window system's, so the picture can
-  use every pixel of a high-density display. It needs at least 2 GB of
-  memory, and a run started with `--no-hardware-acceleration` keeps it off.
-  Turn it on for a sharper picture on such a display, if the frame rate
-  holds. It is always on on an iPhone and an iPad. The setup, this dialog
-  and the menus around the game's picture already lay out in points and
-  draw at the display's density, whether or not this switch is on. The
-  switch is the match and the game's own picture.
-- **Explosion flash**, Off, Reduced or Full, Full by default. Every
-  explosion lights up the ground around it for under a second, brightest at
-  its centre and nearly white where flashes overlap, as the game always
-  drew it; when a unit is destroyed each piece that bursts flashes, so a
-  big battle can light the battlefield white. Reduced lights it at half
-  strength; Off draws no flash at all. A mod can design its explosions to
-  flash less ([ui.explosion-flash](mods/standard-hacks/ui.explosion-flash.md)),
-  and the lower of the two is drawn, so a mod can never make them flash
-  more than you chose. It changes only what your screen shows, never the
-  game, and takes effect at once, in a multiplayer game or a replay too.
-  Choose Reduced or Off if flashing light is uncomfortable for you.
-- **Fog of War**, Classic or Smooth, Smooth by default. It says how the
-  graphics card draws the edges of the fog of war (Hardware acceleration
-  Full): the black over ground never seen, and the greyed ground seen
-  before but out of sight now.
-  - **Classic**: hard edges that step from sight cell to sight cell, drawn
-    through the game's own fog tiles, as the original game drew them. The
-    greyed band along an edge reaches a few pixels past the black, and
-    under the game's dithered fog (`+dither`) that band, like all ground
-    out of sight, has every other pixel blacked out: the thin chequered
-    fringe the original game shows. Zoomed in or out the dither stays one
-    screen pixel fine, as the original game's is at its own scale.
-  - **Smooth**: soft edges that fade across each sight cell.
 
-  Under Smooth the dithered fog darkens ground out of sight evenly, by the
-  tone the original game's dither averages to.
+### Camera
 
-  While the processor draws the battlefield (Hardware acceleration Off or
-  Basic) the fog is always Classic, as the original game drew it. It
-  changes only what your screen shows, never what any player can see, and
-  takes effect at once, in a multiplayer game or a replay too.
+The turned 3D view, which Legacy 3D and Full 3D draw.
 
-  The processor's dither is one screen pixel fine at every zoom too; where
-  the graphics card enlarges the processor's picture (Basic, zoomed in) it
-  is drawn as the even darkening it averages to.
+- **3D camera**, On by default, locked ("Needs Legacy 3D or Full 3D") with
+  Software and Hardware 2D. With Legacy 3D or Full 3D,
+  Alt+drag on the battlefield (Option+drag on a Mac) turns the camera
+  about the point under the pointer, and Alt+Shift+drag pans it; Alt or
+  Option with the middle button turns it too. Alt+R (Option+R) puts the
+  classic view back. A match always starts in the classic top-down view,
+  and Off keeps it there. While an order or a building is armed, Alt+click
+  still places it unsnapped (the click snap's override key) and leaves the
+  camera alone. With Software or Hardware 2D, Alt and its drags,
+  Alt+R and Alt+U keep their classic uses. The rotated view is drawn by the graphics card
+  through Metal on a Mac or Vulkan elsewhere: on Windows 7 to 11 and Linux
+  where the card's driver offers Vulkan, but not on Windows XP or 95 to
+  Me. Where neither can be used, the first turn fails once and the view
+  stays classic, and Alt keeps its other uses for the rest of the run.
+- **Unlocked Camera**, Off by default, locked ("Needs Legacy 3D or Full 3D")
+  with Software and Hardware 2D, and ("Needs 3D camera") while 3D camera
+  is Off. On lets the camera turn beyond the
+  angles at which the game's flat art still looks right. Alt+U (Option+U)
+  turns it On or Off during a match and keeps the choice.
+
+### Units
+
+How units, wrecks and their shadows are drawn.
+
 - **Zoomed out units**, Rendered or Dots, Rendered by default; Icons is
   shown but cannot be chosen yet. It says how units are drawn when the
   view is zoomed out farther than After zoom. Rendered draws every unit,
@@ -665,28 +690,64 @@ the game draws its text and how the modern fonts draw it.
   than this share of the game's scale, units are drawn as dots; closer in,
   as models. 1/6 is about where units stop being told apart. With Maximum
   zoom out at Automatic the view never goes farther out than 1/2, or 1/6
-  with Full hardware acceleration, so choose a farther Maximum zoom out to
+  with Legacy 3D or Full 3D, so choose a farther Maximum zoom out to
   see the dots.
-- **Allow Full 3D Mode**, On by default. With Full hardware acceleration,
-  Alt+drag on the battlefield (Option+drag on a Mac) turns the camera
-  about the point under the pointer, and Alt+Shift+drag pans it; Alt or
-  Option with the middle button turns it too. Alt+R (Option+R) puts the
-  classic view back. A match always starts in the classic top-down view,
-  and Off keeps it there. While an order or a building is armed, Alt+click
-  still places it unsnapped (the click snap's override key) and leaves the
-  camera alone. With Hardware acceleration Off or Basic, Alt and its drags,
-  Alt+R and Alt+U keep their classic uses. The rotated view is drawn by the graphics card
-  through Metal on a Mac or Vulkan elsewhere: on Windows 7 to 11 and Linux
-  where the card's driver offers Vulkan, but not on Windows XP or 95 to
-  Me. Where neither can be used, the first turn fails once and the view
-  stays classic, and Alt keeps its other uses for the rest of the run.
-- **Unlocked Camera**, Off by default, locked ("Needs Allow Full 3D Mode")
-  while Allow Full 3D Mode is Off. On lets the camera turn beyond the
-  angles at which the game's flat art still looks right. Alt+U (Option+U)
-  turns it On or Off during a match and keeps the choice.
+- **New unit shadows**, On by default. It says which shadows units, their
+  wrecks and their shots cast where the graphics card draws the
+  battlefield (Legacy 3D or Full 3D). On, Open Annihilation's: every
+  unit's shadow is laid on the ground under everything that stands on it,
+  so shadows that overlap darken it once and a shadow never falls across a
+  tree or another unit, and an aircraft's shadow has a soft edge. Off, the
+  original game's: each unit casts its shadow as the game drew it, with
+  the unit, darkening the ground and whatever stands under it, the same
+  kind of shadow as the trees and rocks cast, which comes with their own
+  art. With Software or Hardware 2D the processor draws the
+  original game's shadows whatever it says. It changes only what your
+  screen shows, never the game, and takes effect at once, in a multiplayer
+  game or a replay too.
+
+### Effects
+
+The light, glow and fog drawn over the battlefield.
+
+- **Explosion flash**, Off, Reduced or Full, Full by default. Every
+  explosion lights up the ground around it for under a second, brightest at
+  its centre and nearly white where flashes overlap, as the game always
+  drew it; when a unit is destroyed each piece that bursts flashes, so a
+  big battle can light the battlefield white. Reduced lights it at half
+  strength; Off draws no flash at all. A mod can design its explosions to
+  flash less ([ui.explosion-flash](mods/standard-hacks/ui.explosion-flash.md)),
+  and the lower of the two is drawn, so a mod can never make them flash
+  more than you chose. It changes only what your screen shows, never the
+  game, and takes effect at once, in a multiplayer game or a replay too.
+  Choose Reduced or Off if flashing light is uncomfortable for you.
+- **Fog of War**, Classic or Smooth, Smooth by default. It says how the
+  graphics card draws the edges of the fog of war (Legacy 3D or
+  Full 3D): the black over ground never seen, and the greyed ground seen
+  before but out of sight now.
+  - **Classic**: hard edges that step from sight cell to sight cell, drawn
+    through the game's own fog tiles, as the original game drew them. The
+    greyed band along an edge reaches a few pixels past the black, and
+    under the game's dithered fog (`+dither`) that band, like all ground
+    out of sight, has every other pixel blacked out: the thin chequered
+    fringe the original game shows. Zoomed in or out the dither stays one
+    screen pixel fine, as the original game's is at its own scale.
+  - **Smooth**: soft edges that fade across each sight cell.
+
+  Under Smooth the dithered fog darkens ground out of sight evenly, by the
+  tone the original game's dither averages to.
+
+  While the processor draws the battlefield (Software or Hardware 2D) the
+  fog is always Classic, as the original game drew it. It
+  changes only what your screen shows, never what any player can see, and
+  takes effect at once, in a multiplayer game or a replay too.
+
+  The processor's dither is one screen pixel fine at every zoom too; where
+  the graphics card enlarges the processor's picture (Basic, zoomed in) it
+  is drawn as the even darkening it averages to.
 - **Coloured weapon lighting**, **Nanolathe glow**, **Wreck glow** and
   **Heat distortion**, each from 0% to 200% in steps of 10%. By default
-  with Full hardware acceleration, Coloured weapon lighting and Nanolathe
+  with Legacy 3D or Full 3D, Coloured weapon lighting and Nanolathe
   glow are 20%, Wreck glow 30% and Heat distortion 40%; below Full all four
   are 0%, so Off and Basic keep the game's own look. Setting Hardware
   acceleration from Full to Basic or Off turns all four to 0%, and back to
@@ -699,11 +760,16 @@ the game draws its text and how the modern fonts draw it.
   shimmer moves the picture. They apply in the classic and the rotated
   view and take effect at once, in a match too. A saved Off or On from an
   earlier build reads as 0% or 100%.
+
+### Water
+
+The sea's own effects, which Legacy 3D and Full 3D draw.
+
 - **Water ripples**, **Coastal waves**, **Underwater shimmer** and
   **Naval reflections**, each from 0% to 200% in steps of 10%: by default
   Water ripples 60%, Coastal waves 30%, and Underwater shimmer and Naval
-  reflections 100%. They are locked ("Needs Full acceleration") while
-  Hardware acceleration is not Full. They apply in the classic and the
+  reflections 100%. They are locked ("Needs Legacy 3D or Full 3D") with
+  Software and Hardware 2D. They apply in the classic and the
   rotated view, and zero leaves the effect out.
   - **Water ripples** move the map's own water art gently in one direction
     the map keeps, the same after a saved game is loaded: broad swells and
@@ -728,7 +794,7 @@ the game draws its text and how the modern fonts draw it.
     them, even one that goes off on the sea bed, as a hovercraft's does
     when it dies over water. At 0% your own units under the
     water are darkened and tinted blue as the game draws them at every
-    other Hardware acceleration.
+    other renderer.
   - **Naval reflections** draw a faint, soft picture of each visible
     surface ship on the water, mirrored under its hull: each part of the
     ship shows as far below its waterline as it stands above it, fainter
@@ -746,25 +812,12 @@ the game draws its text and how the modern fonts draw it.
   Fine detail fades as the view zooms out, and the reflections of distant
   fleets are kept few. These effects change only what your screen shows,
   never the water's depth, movement or what any player can see. With
-  shadows on, Full hardware acceleration and **New unit shadows** On, an
+  shadows on, Legacy 3D or Full 3D and **New unit shadows** On, an
   aircraft's shadow also has a soft edge, a little wider once it climbs to
   cruise height above the ground or water under it; it keeps the place and
-  the darkness it has at every other Hardware acceleration.
-- **New unit shadows**, On by default. It says which shadows units, their
-  wrecks and their shots cast where the graphics card draws the
-  battlefield (Hardware acceleration Full). On, Open Annihilation's: every
-  unit's shadow is laid on the ground under everything that stands on it,
-  so shadows that overlap darken it once and a shadow never falls across a
-  tree or another unit, and an aircraft's shadow has a soft edge. Off, the
-  original game's: each unit casts its shadow as the game drew it, with
-  the unit, darkening the ground and whatever stands under it, the same
-  kind of shadow as the trees and rocks cast, which comes with their own
-  art. With Hardware acceleration Off or Basic the processor draws the
-  original game's shadows whatever it says. It changes only what your
-  screen shows, never the game, and takes effect at once, in a multiplayer
-  game or a replay too.
+  the darkness it has at every other renderer.
 
-![The end of the Graphics section: the Coastal waves, Underwater shimmer and Naval reflections sliders at their defaults, 30%, 100% and 100%, and New unit shadows On.](images/settings/graphics-2.png)
+![The end of the Graphics section: the Water part, its four sliders at their defaults, 60%, 30%, 100% and 100%.](images/settings/graphics-2.png)
 
 Some computers start with other defaults, which Restore defaults puts back
 and which a value you choose always replaces:
@@ -1513,8 +1566,9 @@ mod." and turns Play now and Switch off off.
 | Option | Setting | For the run |
 |---|---|---|
 | `--max-fps N` | Maximum frame rate | N frames a second, 30 to 1000, or 0 for no limit |
-| `--hardware-acceleration=off`, `=basic` or `=full` | Hardware acceleration | that level; `--hardware-acceleration` alone is Full |
-| `--no-hardware-acceleration` | Hardware acceleration | Off |
+| `--renderer=software`, `=hardware-2d`, `=legacy-3d` or `=full-3d` | Renderer | that renderer |
+| `--hardware-acceleration=off`, `=basic` or `=full` | Renderer | Software, Hardware 2D or Full 3D, as the setting before the renderer named them; `--hardware-acceleration` alone is Full 3D |
+| `--no-hardware-acceleration` | Renderer | Software |
 | `--enhanced-mode[=on\|off]`, `--no-enhanced-mode` | Enhanced Mode | On or Off; no stored choice changes |
 | `--enhanced-revision N`, `--enhanced-features LIST` | Enhanced Mode | On, playing that revision or that feature list; saved games keep their own |
 | `--native-density` | Native pixel density | On |
@@ -1525,8 +1579,8 @@ mod." and turns Play now and Switch off off.
 Two more change what the settings show: `--touch-controls` turns the touch
 controls on, and with them the Touch section, and `--user-folder PATH`
 puts Your files' folder at `PATH`. `SDL_RENDER_DRIVER=software` in the
-environment has the processor draw every frame, and Hardware acceleration
-then says it is not in use.
+environment has the processor draw every frame, and Renderer then says
+the graphics card is not in use.
 
 ## Where the settings are kept
 
@@ -1540,15 +1594,16 @@ A setting you have never changed is not written, and follows its default.
 The registries you add, and the built-in ones you turn off, are kept apart,
 in `Registries.yaml` in your own Open Annihilation folder
 ([where it is all kept](downloads.md#where-it-is-all-kept)).
-To turn Hardware acceleration off for good without starting the game, for
-a graphics driver that stops it, set
-`open-annihilation.hardware-acceleration` to `off` in that file; `basic`
-and `full` name the other levels.
+To have the processor draw for good without starting the game, for a
+graphics driver that stops it, set `open-annihilation.renderer` to
+`software` in that file; `hardware-2d`, `legacy-3d` and `full-3d` name the
+other renderers. `open-annihilation.graphics-card` takes `automatic`,
+`power-saving` or `high-performance`.
 
 `--preferences-file FILE` reads and writes the settings in `FILE` instead.
 Its defaults are then the game's own behaviour on every computer, so that
-a check plays alike everywhere: Escape opens the game menu, Hardware
-acceleration and Use modern fonts for game text all start Off, the
+a check plays alike everywhere: Escape opens the game menu, the renderer
+starts at Software and Use modern fonts for game text Off, the
 language is English, the unit limit is 250 (or the mod's own default when
 a mod is played), and no computer has defaults of its own.
 [The settings' module](../src/ui/engine-settings/README.md) describes the
