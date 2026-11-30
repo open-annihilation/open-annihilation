@@ -1261,6 +1261,28 @@ void RendererHost::decide_start_tier(const TierRequest& request) {
            )
         << '\n'
         << std::flush;
+    // The renderer the run starts with: the one asked for, or the first
+    // along its fallback order that the tier and the records let draw. Full
+    // 3D's device and self-check are tried when its turned view first draws.
+    const renderer_registry::Renderer asked = renderer_registry::renderer_of(
+        request.renderer, render_policy::acceleration_asked(tier_.flag, request.setting)
+    );
+    const bool forced = request.flag.has_value() && asked == renderer_registry::Renderer::full_3d;
+    const bool turned_allowed =
+        renderer_state::full_3d_allowed(records_.records(), facts_.renderer, forced);
+    const renderer_registry::Selection selection = renderer_registry::select_renderer(
+        asked, renderer_registry::offer_for(decision.tier, turned_allowed)
+    );
+    std::cout << graphics_log_prefix
+              << "renderer asked: " << oa::ui::engine_settings::renderer_info(asked).caption
+              << "; starts as " << oa::ui::engine_settings::renderer_info(selection.chosen).caption;
+    if (selection.chosen != asked)
+        std::cout << " ("
+                  << (selection.shortfall == renderer_registry::Shortfall::turned_on_card
+                          ? renderer_registry::describe(renderer_registry::TurnedCardReason::record)
+                          : renderer_registry::describe(selection.shortfall))
+                  << ')';
+    std::cout << '\n' << std::flush;
 }
 
 void RendererHost::test_function() {

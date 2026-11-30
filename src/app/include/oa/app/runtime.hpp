@@ -25,6 +25,7 @@
 #include "world_scaling.hpp"
 #include "far_view.hpp"
 #include "presence_facts.hpp"
+#include "renderer_registry.hpp"
 #include "oa/ui/display_layout.hpp"
 #include "oa/audio/sdl_audio.hpp"
 #include "oa/base/game_loop.hpp"
@@ -1653,6 +1654,22 @@ class Runtime final : public menu::Host,
     ///
     /// @return 64 lower-case hexadecimal digits; empty when no mod is played
     [[nodiscard]] std::string played_mod_digest() const;
+
+    /// Returns the renderer that draws now (renderer_hooks.hpp): Software
+    /// where the graphics card presents nothing, Hardware 2D where it
+    /// presents the frames but does not draw the battlefield, else Full 3D
+    /// where the turned view is placed on the card and Legacy 3D where the
+    /// processor places it.
+    ///
+    /// @return the renderer
+    [[nodiscard]] oa::ui::engine_settings::Renderer active_renderer() const noexcept;
+
+    /// Returns the renderer the run asks for: the renderer flags' where one
+    /// was given, else the renderer setting's (renderer_registry::renderer_of
+    /// reads either beside its level of hardware acceleration).
+    ///
+    /// @return the renderer
+    [[nodiscard]] oa::ui::engine_settings::Renderer asked_renderer() const noexcept;
 
   private:
 
@@ -10988,6 +11005,79 @@ class Runtime final : public menu::Host,
     /// to match. A runtime without the game's renderer keeps the standard
     /// tier.
     void update_render_tier();
+
+    /// The built-in renderers' entries reach the presentation through this
+    /// (runtime_renderers.cpp).
+    friend struct RendererAccess;
+
+    /// What the runtime keeps of the renderers (runtime_renderers.cpp).
+    struct RendererChoice {
+        /// The renderer the last frame was decided to be drawn by.
+        oa::ui::engine_settings::Renderer chosen{oa::ui::engine_settings::Renderer::software};
+        /// The turned view is placed on the graphics card, Full 3D's way;
+        /// false leaves it to the legacy module. Today's default.
+        bool turned_on_card{true};
+        /// What decides whether it may be, as found in this run.
+        renderer_registry::TurnedCardFacts turned{};
+        /// The renderer and the reason last logged, so that each change is
+        /// logged once.
+        std::optional<oa::ui::engine_settings::Renderer> logged{};
+        renderer_registry::TurnedCardReason logged_reason{};
+    };
+
+    /// Returns what keeps Full 3D's turned view off the graphics card in
+    /// this run: its facts with the records' full-3d-unusable record and
+    /// cached self-check (renderer_records.hpp) and the renderer flags.
+    ///
+    /// @return the reason; TurnedCardReason::on_card where nothing does
+    [[nodiscard]] renderer_registry::TurnedCardReason turned_card_reason() const noexcept;
+
+    /// Tells whether a turned view drawn off screen, by a headless check or
+    /// a director, whatever the tier, is placed on the card: by the module
+    /// of the 3D renderer the run asks for, Full 3D's where it asks for none.
+    ///
+    /// @return true for Full 3D's module
+    [[nodiscard]] bool off_screen_turned_on_card() const noexcept;
+
+    /// Switches from the renderers that are up to `chosen` through their
+    /// hooks (renderer_hooks.hpp), and logs a change of renderer.
+    ///
+    /// @param selection the renderer chosen and why
+    void switch_renderer(const renderer_registry::Selection& selection);
+
+    /// Runs each frame hook of the chosen renderer and those it builds on,
+    /// from Software up, before the frame is composed.
+    void run_renderer_frames();
+
+    /// Places the turned view with Full 3D's module, on the graphics card,
+    /// or with the legacy module. The one call that joins the legacy module
+    /// (Runtime::set_live_renderer_legacy) to the registry.
+    ///
+    /// @param on_card true for Full 3D's module
+    void use_turned_module(bool on_card);
+
+    /// Returns the graphics device the turned view draws on, opening it
+    /// where it is not yet open (renderer_live_gpu::device).
+    ///
+    /// @return the device; null where SDL makes none
+    [[nodiscard]] SDL_GPUDevice* open_turned_view_device();
+
+    /// Runs Full 3D's self-check (full_3d_check.hpp) where it is due: Full 3D
+    /// draws, the turned view is about to draw, and neither this run nor the
+    /// records hold its result for the driver. A check that fails, or a
+    /// device that cannot be made, records full-3d-unusable and steps down to
+    /// Legacy 3D at once.
+    void run_full_3d_check_if_due();
+
+    /// Notes that Full 3D's turned view cannot be placed on the card in this
+    /// run, records it against the driver, logs why and steps down to Legacy
+    /// 3D.
+    ///
+    /// @param reason why
+    /// @param what what failed, for the log
+    void step_down_from_full_3d(renderer_registry::TurnedCardReason reason, std::string_view what);
+
+    RendererChoice renderer_choice_{};
 
     /// Notes that a match's loading screen begins. A replay decides its tier
     /// first (update_render_tier), so one that is the first scene begins in

@@ -3191,13 +3191,20 @@ int main() {
             "--render-script takes the frame size from the script, not from --resolution",
         "a render's size is the script's"
     );
-    // A render draws its frames on the processor or on the graphics card's
-    // Full tier; Basic draws none of its own.
+    // A render draws its frames on the processor or with a renderer that
+    // draws the battlefield on the graphics card; Hardware 2D draws none of
+    // its own, by either flag.
+    for (const char* flag : {"--hardware-acceleration=basic", "--renderer=hardware-2d"})
+        expect(
+            rejection({"--render-script", "game.oascript", flag}) ==
+                "--render-script draws its frames on the processor, or on the graphics card "
+                "with --renderer=legacy-3d or full-3d (--hardware-acceleration=full); Hardware "
+                "2D draws no frames of its own",
+            "a render is not drawn by Hardware 2D"
+        );
     expect(
-        rejection({"--render-script", "game.oascript", "--hardware-acceleration=basic"}) ==
-            "--render-script draws its frames on the processor, or on the graphics card with "
-            "--hardware-acceleration=full; Basic draws no frames of its own",
-        "a render is not drawn by Basic"
+        rejection({"--render-script", "game.oascript", "--renderer=legacy-3d"}).empty(),
+        "a render may be drawn by Legacy 3D"
     );
     expect(
         parse({"--render-script", "game.oascript", "--hardware-acceleration=full"})

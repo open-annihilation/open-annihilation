@@ -1496,9 +1496,12 @@ void Runtime::apply_engine_settings(const settings::EngineSettings& chosen) {
     frame_pacing::set_frame_history_seconds(
         frame_stats_.history, static_cast<uint32_t>(chosen.frame_graph)
     );
-    // Off applies at once; so do Basic and Full, but in a shared game or a
-    // replay, which keeps the tier it began with until it ends.
-    if (chosen.hardware_acceleration != before.hardware_acceleration) {
+    // Off applies at once; so do the renderers that use the card, but in a
+    // shared game or a replay, which keeps the tier it began with until it
+    // ends. Legacy 3D and Full 3D share a tier and switch the turned view's
+    // module between them.
+    if (chosen.renderer != before.renderer ||
+        chosen.hardware_acceleration != before.hardware_acceleration) {
         update_render_tier();
         if (!full_presentation() && !options_.headless_check)
             reset_live_renderer();
@@ -1796,6 +1799,9 @@ AccelerationFacts Runtime::acceleration_facts() const {
         );
         facts.asked = hardware_acceleration_asked(options_, setting);
         facts.flag = options_.hardware_acceleration;
+        facts.renderer_asked = asked_renderer();
+        facts.renderer_active = active_renderer();
+        facts.turned = turned_card_reason();
         facts.force_capable = options_.force_capable;
         render_run_->host->fill_record_facts(facts);
         const std::string_view renderer_name = render_run_->host->facts().renderer;
@@ -1814,6 +1820,8 @@ AccelerationFacts Runtime::acceleration_facts() const {
     }
     facts.asked = hardware_acceleration_asked(options_, setting);
     facts.flag = options_.hardware_acceleration;
+    facts.renderer_asked = asked_renderer();
+    facts.turned = turned_card_reason();
     facts.force_capable = options_.force_capable;
     const char* named_driver = SDL_GetHint(SDL_HINT_RENDER_DRIVER);
     const char* video_driver = SDL_GetCurrentVideoDriver();

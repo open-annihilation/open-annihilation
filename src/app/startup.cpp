@@ -692,13 +692,16 @@ void check_director_options(Options& options) {
         throw std::runtime_error(
             "--render-script takes the frame size from the script, not from --resolution"
         );
-    // A render's frames are the processor's, or the graphics card's Full
-    // tier's; Basic presents the processor's frames and draws none itself.
-    if (render &&
-        options.hardware_acceleration == oa::ui::engine_settings::HardwareAcceleration::basic)
+    // A render's frames are the processor's, or those of a renderer that
+    // draws the battlefield on the graphics card; Hardware 2D presents the
+    // processor's frames and draws none itself.
+    if (render && options.renderer &&
+        oa::ui::engine_settings::renderer_info(*options.renderer).can.uses_card &&
+        !oa::ui::engine_settings::renderer_info(*options.renderer).can.draws_on_card)
         throw std::runtime_error(
             "--render-script draws its frames on the processor, or on the graphics card with "
-            "--hardware-acceleration=full; Basic draws no frames of its own"
+            "--renderer=legacy-3d or full-3d (--hardware-acceleration=full); Hardware 2D draws "
+            "no frames of its own"
         );
     const char* run = "--render-script";
     if (generate)
@@ -1121,6 +1124,7 @@ constexpr FlagOption kFlagOptions[] = {
     {"--print-profile", &Options::print_profile},
     {"--accept-unimplemented-hacks", &Options::accept_unimplemented_hacks},
     {"--force-capable", &Options::force_capable},
+    {"--fail-full-3d-check", &Options::fail_full_3d_check},
     {"--native-density", &Options::native_density},
     {"--scroll-camera", &Options::scroll_camera},
     {"--march", &Options::march},

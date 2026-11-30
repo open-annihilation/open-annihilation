@@ -5114,6 +5114,14 @@
 	it=Fermo;
 	}
 
+[Full 3D could not start on this graphics card, so the game now uses Legacy 3D. You can try it again under Graphics in the OA settings.]
+	{
+	de=Full 3D konnte auf dieser Grafikkarte nicht starten, darum verwendet das Spiel jetzt Legacy 3D. Du kannst es unter Grafik in den OA-Einstellungen erneut versuchen.;
+	fr=Full 3D n'a pas pu démarrer sur cette carte graphique, donc le jeu utilise maintenant Legacy 3D. Tu peux réessayer sous Graphismes dans les réglages OA.;
+	es=Full 3D no pudo iniciarse en esta tarjeta gráfica, así que el juego usa ahora Legacy 3D. Puedes probarlo de nuevo en Gráficos, en los ajustes de OA.;
+	it=Full 3D non è potuto partire su questa scheda grafica, quindi ora il gioco usa Legacy 3D. Puoi riprovare in Grafica, nelle impostazioni di OA.;
+	}
+
 [Full awareness]
 	{
 	de=Volle Sicht;
@@ -12418,20 +12426,20 @@
 	it=Il testo proprio del gioco e i nomi delle unità, dove i suoi i dati li hanno nella lingua.;
 	}
 
-[The graphics card could not be used, so the processor draws the game. You can try it again under Graphics in the OA settings.]
+[The graphics card could not be used, so the game now uses Software. You can try it again under Graphics in the OA settings.]
 	{
-	de=Die Grafikkarte ließ sich nicht nutzen, darum zeichnet der Prozessor das Spiel. Du kannst es unter Grafik in den OA-Einstellungen erneut versuchen.;
-	fr=La carte graphique n'a pas pu être utilisée, donc le processeur dessine le jeu. Tu peux réessayer sous Graphismes dans les réglages OA.;
-	es=No se pudo usar la tarjeta gráfica, así que el procesador dibuja el juego. Puedes probarlo de nuevo en Gráficos, en los ajustes de OA.;
-	it=La scheda grafica non si è potuta usare, quindi il processore disegna il gioco. Puoi riprovare in Grafica, nelle impostazioni di OA.;
+	de=Die Grafikkarte ließ sich nicht nutzen, darum verwendet das Spiel jetzt Software. Du kannst es unter Grafik in den OA-Einstellungen erneut versuchen.;
+	fr=La carte graphique n'a pas pu être utilisée, donc le jeu utilise maintenant Software. Tu peux réessayer sous Graphismes dans les réglages OA.;
+	es=No se pudo usar la tarjeta gráfica, así que el juego usa ahora Software. Puedes probarlo de nuevo en Gráficos, en los ajustes de OA.;
+	it=La scheda grafica non si è potuta usare, quindi ora il gioco usa Software. Puoi riprovare in Grafica, nelle impostazioni di OA.;
 	}
 
-[The graphics card could not draw the battlefield, so it only scales it now. You can try Full again under Graphics in the OA settings.]
+[The graphics card could not draw the battlefield, so the game now uses Hardware 2D. You can try it again under Graphics in the OA settings.]
 	{
-	de=Die Grafikkarte konnte das Schlachtfeld nicht zeichnen, darum skaliert sie es jetzt nur. Du kannst Voll unter Grafik in den OA-Einstellungen erneut versuchen.;
-	fr=La carte graphique n'a pas pu dessiner le champ de bataille, donc elle ne fait plus que le mettre à l'échelle. Tu peux réessayer Complet sous Graphismes dans les réglages OA.;
-	es=La tarjeta gráfica no pudo dibujar el campo de batalla, así que ahora solo lo escala. Puedes probar Completo de nuevo en Gráficos, en los ajustes de OA.;
-	it=La scheda grafica non ha potuto disegnare il campo di battaglia, quindi ora lo scala soltanto. Puoi riprovare Completo in Grafica, nelle impostazioni di OA.;
+	de=Die Grafikkarte konnte das Schlachtfeld nicht zeichnen, darum verwendet das Spiel jetzt Hardware 2D. Du kannst es unter Grafik in den OA-Einstellungen erneut versuchen.;
+	fr=La carte graphique n'a pas pu dessiner le champ de bataille, donc le jeu utilise maintenant Hardware 2D. Tu peux réessayer sous Graphismes dans les réglages OA.;
+	es=La tarjeta gráfica no pudo dibujar el campo de batalla, así que el juego usa ahora Hardware 2D. Puedes probarlo de nuevo en Gráficos, en los ajustes de OA.;
+	it=La scheda grafica non ha potuto disegnare il campo di battaglia, quindi ora il gioco usa Hardware 2D. Puoi riprovare in Grafica, nelle impostazioni di OA.;
 	}
 
 [The graphics card draws no farther out than this.]

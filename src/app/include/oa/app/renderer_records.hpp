@@ -59,6 +59,14 @@ inline constexpr std::string_view accelerated_unusable_prefix = "accelerated-unu
 /// Start of the key of a driver's full-unusable record, which keeps the
 /// Full tier off the driver while the Basic tier stands.
 inline constexpr std::string_view full_unusable_prefix = "full-unusable.";
+/// Start of the key of a driver's full-3d-unusable record, which keeps Full
+/// 3D's turned view off the graphics card: the driver draws as Legacy 3D.
+inline constexpr std::string_view full_3d_unusable_prefix = "full-3d-unusable.";
+/// Start of the key that caches Full 3D's self-check as passed on a
+/// driver, under the adapter and engine build every key is written under.
+inline constexpr std::string_view full_3d_checked_prefix = "full-3d-checked.";
+/// The word of a self-check that passed.
+inline constexpr std::string_view passed_word = "passed";
 /// Start of the key of a driver's remembered step-down rung.
 inline constexpr std::string_view scale_level_prefix = "scale-level.";
 /// The one key of renderer-sentinel.conf.
@@ -172,10 +180,12 @@ enum class RecordedFailure : uint8_t {
     call,    ///< accelerated-only calls
     lost,    ///< a lost device
     resets,  ///< repeated device resets
-    card,    ///< calls only the Full tier makes
+    card,    ///< calls only the Full tier makes, or Full 3D's device and placement
+    check,   ///< Full 3D's self-check: the card placed its test scene otherwise
 };
 
-/// A failed-driver, accelerated-unusable or full-unusable record.
+/// A failed-driver, accelerated-unusable, full-unusable or full-3d-unusable
+/// record.
 struct Record {
     RecordedFailure failure{RecordedFailure::none};
     bool told{}; ///< the main menu's notice has shown it
@@ -204,6 +214,13 @@ struct DriverRecords {
     /// The driver stays on the Basic tier where Full is asked for: the
     /// graphics card scales the battlefield but does not draw it.
     Record full_unusable{};
+    /// The driver draws as Legacy 3D where Full 3D is asked for: its turned
+    /// view could not be placed on the graphics card (RecordedFailure::card)
+    /// or Full 3D's self-check failed (RecordedFailure::check).
+    Record full_3d_unusable{};
+    /// Full 3D's self-check passed on the driver, so it does not run again
+    /// until the adapter, the engine build or the records change.
+    bool full_3d_checked{};
     std::optional<ScaleLevel> scale_level{};
 };
 
@@ -302,6 +319,25 @@ find_driver(const Records& records, std::string_view driver) noexcept;
 ///     not given
 [[nodiscard]] bool
 full_allowed(const Records& records, std::string_view driver, bool full_flag) noexcept;
+
+/// Tells whether a driver may place Full 3D's turned view on the graphics
+/// card, as far as the records say.
+///
+/// @param records the records
+/// @param driver the driver's name
+/// @param full_3d_flag --renderer=full-3d, or a hardware acceleration flag
+///     that names Full, was given, which ignores full-3d-unusable records
+/// @return false when the driver is recorded full-3d-unusable and the flag
+///     was not given
+[[nodiscard]] bool
+full_3d_allowed(const Records& records, std::string_view driver, bool full_3d_flag) noexcept;
+
+/// Tells whether Full 3D's self-check is cached as passed on a driver.
+///
+/// @param records the records
+/// @param driver the driver's name
+/// @return true when the driver's full-3d-checked key says it passed
+[[nodiscard]] bool full_3d_checked(const Records& records, std::string_view driver) noexcept;
 
 /// Tells whether a record has not been shown by the main menu's notice yet.
 ///
@@ -554,7 +590,27 @@ Change note_running_failure(
 /// @return what changed
 Change note_adapter(Records& records, std::string_view description);
 
-/// Marks every record of a driver, of the three kinds, as shown by the main
+/// Notes Full 3D's self-check on a driver: one that passed is cached, so
+/// that later starts under the same adapter and build skip it; one that
+/// failed records full-3d-unusable at once, since the check is no crash a
+/// killed start could explain, and drops the cache.
+///
+/// @param[in,out] records the records
+/// @param driver the driver
+/// @param passed the check passed
+/// @return what changed; a new record is one the main menu tells
+Change note_full_3d_check(Records& records, std::string_view driver, bool passed);
+
+/// Notes that Full 3D's turned view could not start on a driver: no
+/// graphics device, or no piece transforms on it. It records
+/// full-3d-unusable at once, as RecordedFailure::card.
+///
+/// @param[in,out] records the records
+/// @param driver the driver
+/// @return what changed
+Change note_full_3d_unusable(Records& records, std::string_view driver);
+
+/// Marks every record of a driver, of the four kinds, as shown by the main
 /// menu's notice.
 ///
 /// @param[in,out] records the records
@@ -658,9 +714,12 @@ enum class NoticeKind : uint8_t {
     /// The graphics card could not be used, so the processor draws the game:
     /// an accelerated-unusable record.
     accelerated_unusable,
-    /// The graphics card could not draw the battlefield, so it only scales
-    /// it now: a full-unusable record.
+    /// The graphics card could not draw the battlefield, so the game now
+    /// uses Hardware 2D: a full-unusable record.
     full_unusable,
+    /// Full 3D could not start on the graphics card, so the game now uses
+    /// Legacy 3D: a full-3d-unusable record.
+    full_3d_unusable,
 };
 
 /// A record the main menu's notice has not shown yet.
@@ -673,7 +732,8 @@ struct PendingNotice {
 ///
 /// A driver with several records has one notice: failed-driver's, since the
 /// game changed driver, else accelerated-unusable's, since the processor
-/// draws the game, else full-unusable's; mark_told then marks them all.
+/// draws the game, else full-unusable's, else full-3d-unusable's; mark_told
+/// then marks them all.
 ///
 /// @param records the records
 /// @param passed_over drivers whose notice the run has dealt with already

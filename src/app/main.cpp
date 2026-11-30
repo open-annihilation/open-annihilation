@@ -580,6 +580,7 @@ struct HostDisplay {
         request.force_capable = options.force_capable;
         request.players_own_profile = !options.preferences_file.has_value();
         request.setting = start.hardware_acceleration;
+        request.renderer = oa::app::renderer_asked(options, start.renderer);
         renderer_host.decide_start_tier(request);
         // The platform finishes the window once it shows the renderer's
         // view; the desktop has no such hook.

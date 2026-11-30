@@ -389,6 +389,8 @@ void Runtime::destroy_live_renderer(LiveRenderer* renderer) noexcept {
 Runtime::LiveRenderer& Runtime::ensure_live_renderer() {
     if (!live_renderer_) {
         live_renderer_.reset(new LiveRenderer{});
+        // The module the chosen renderer places the turned view with.
+        live_renderer_->gpu.placement_allowed = renderer_choice_.turned_on_card;
         // A turned view in the game's window draws on the device the window
         // can present through; a check, a director or a headless run draws
         // on a device of its own and reads its pictures back.
@@ -701,10 +703,14 @@ std::string Runtime::draw_turned_frame_both_ways() {
 
 bool Runtime::live_renderer_active() const noexcept {
     // A director's turned frame on the graphics card asks for the turn
-    // itself, whatever Allow Full 3D Mode says.
+    // itself, whatever Allow Full 3D Mode says. Only a renderer with a
+    // turned view draws one; a headless check draws it off screen whatever
+    // the tier.
     return (!engine_settings_ || engine_settings_->current.allow_full_3d ||
             director_draws_on_card()) &&
-           (full_presentation() || options_.headless_check) && live_renderer_ &&
+           (oa::ui::engine_settings::renderer_info(active_renderer()).can.turned_view ||
+            options_.headless_check) &&
+           live_renderer_ &&
            (live_renderer_->camera.yaw_degrees != 0 || live_renderer_->camera.pitch_degrees != 0);
 }
 
@@ -1002,6 +1008,19 @@ bool Runtime::live_geometry_shadow_type(const oa::present::model::ModelRef& mode
            renderer_live_scene::cached_card_type(
                live_renderer_->scene.card_types, *model.instance, *model.prepared
            );
+}
+
+void Runtime::use_turned_module(bool on_card) {
+    renderer_choice_.turned_on_card = on_card;
+    // Until the legacy module joins (set_live_renderer_legacy(!on_card)),
+    // Legacy 3D's turned view is this one with every model placed by the
+    // processor, as the card without the piece transforms draws it.
+    if (live_renderer_)
+        live_renderer_->gpu.placement_allowed = on_card;
+}
+
+SDL_GPUDevice* Runtime::open_turned_view_device() {
+    return renderer_live_gpu::device(ensure_live_renderer().gpu);
 }
 
 void Runtime::set_live_models_on_card(bool allowed) noexcept {

@@ -384,6 +384,9 @@ struct TierRequest {
     oa::ui::engine_settings::HardwareAcceleration setting{
         oa::ui::engine_settings::HardwareAcceleration::off
     };
+    /// The renderer the run asks for (renderer_asked): a flag's, else the
+    /// setting's, which presents with flag or setting.
+    oa::ui::engine_settings::Renderer renderer{oa::ui::engine_settings::Renderer::software};
 };
 
 /// The game's renderer, made for its window and kept for the run, with what

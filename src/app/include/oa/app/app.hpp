@@ -1161,6 +1161,10 @@ struct Options {
     // environment's render driver nor SDL's software renderer locks Hardware
     // acceleration or Vertical sync. It never lifts the 2 GiB rule.
     bool force_capable = false;
+    // --fail-full-3d-check, for checks and the proof of the fallback: Full
+    // 3D's self-check fails as on a card that places a vertex otherwise, so
+    // that the game records full-3d-unusable and steps down to Legacy 3D.
+    bool fail_full_3d_check = false;
     // --display-modes MODES, which only unattended runs take: a made-up
     // monitor in place of the display's own report, for checks on SDL's
     // dummy video driver, whose display reports no modes. MODES lists them

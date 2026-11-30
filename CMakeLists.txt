@@ -602,8 +602,10 @@ endif()
 # memory judged against thresholds scaled to physical memory, as a pure
 # state machine with no clock. The game uses its walk of the render
 # drivers, with the drivers the records hold failed, its texture limit,
-# the tier each frame is drawn in, the step-down and the memory guard.
-add_library(oa-app-render-policy src/app/render_policy.cpp src/app/memory_guard.cpp)
+# the tier each frame is drawn in, the step-down and the memory guard; and
+# the renderers' selection along their fallback order (renderer_registry.hpp).
+add_library(oa-app-render-policy src/app/render_policy.cpp src/app/memory_guard.cpp
+  src/app/renderer_registry.cpp)
 add_library(oa::app::render_policy ALIAS oa-app-render-policy)
 target_link_libraries(oa-app-render-policy PUBLIC oa-app-headers oa-platform-shims
   PRIVATE oa-options)
@@ -686,17 +688,19 @@ if(OA_BUILD_PLATFORM)
       oa-ui-frontend-renderer)
   endif()
   # The card's piece transforms: a compute pass that places model vertices
-  # on the graphics card as the model runtime does.
-  add_library(oa-app-card-transform src/app/card_transform_gpu.cpp)
+  # on the graphics card as the model runtime does; and Full 3D's
+  # self-check, which holds a small scene the card places to the processor.
+  add_library(oa-app-card-transform src/app/card_transform_gpu.cpp src/app/full_3d_check.cpp)
   add_library(oa::app::card_transform ALIAS oa-app-card-transform)
   target_include_directories(oa-app-card-transform PUBLIC src/app)
   target_link_libraries(oa-app-card-transform PUBLIC SDL3::SDL3 oa-formats-objects3d
-    PRIVATE oa-present-gpu-world oa-options)
+    PRIVATE oa-present-gpu-world oa-sim-model-runtime oa-options)
   if(BUILD_TESTING)
     # Every vertex the card places against rebuild_transforms, for synthetic
-    # piece chains; with game data, for every 3DO model of the installed game,
-    # and the card's and the processor's time over a battle's vertices. A
-    # machine with no graphics device skips both.
+    # piece chains; Full 3D's self-check, passing and forced to fail; with
+    # game data, for every 3DO model of the installed game, and the card's
+    # and the processor's time over a battle's vertices. A machine with no
+    # graphics device skips both.
     add_executable(oa-app-card-transform-gpu-test src/app/card_transform_gpu_test.cpp)
     target_link_libraries(oa-app-card-transform-gpu-test PRIVATE oa-app-card-transform
       oa-present-gpu-world oa-sim-model-runtime oa-formats-hpi oa-test-game-data oa-test-support
@@ -1377,6 +1381,14 @@ if(BUILD_TESTING)
   add_executable(oa-app-render-policy-test src/app/render_policy_test.cpp)
   target_link_libraries(oa-app-render-policy-test PRIVATE oa-app-render-policy oa-test-support oa-options)
   add_test(NAME app-render-policy COMMAND oa-app-render-policy-test)
+  # The renderers' selection (renderer_registry.hpp): each renderer's needs
+  # against what the tier and the turned view offer, the fallback chains,
+  # the renderer chosen for each one asked, and what keeps Full 3D's turned
+  # view off the graphics card.
+  add_executable(oa-app-renderer-registry-test src/app/renderer_registry_test.cpp)
+  target_link_libraries(oa-app-renderer-registry-test PRIVATE oa-app-render-policy oa-test-support
+    oa-options)
+  add_test(NAME app-renderer-registry COMMAND oa-app-renderer-registry-test)
   # The tests that link SDL, when it was found.
   if(TARGET SDL3::SDL3)
     # The frame's conversion into the window's 32-bit pixels: each pixel
@@ -1508,7 +1520,8 @@ set(oa_game_sources src/app/main.cpp src/app/full_screen.cpp src/app/runtime_win
   src/app/runtime_pointer.cpp
   src/app/sticky_edge.cpp src/app/script_faults.cpp
   src/app/runtime_present.cpp src/app/runtime_display.cpp
-  src/app/runtime_accelerated.cpp src/app/runtime_render_tier.cpp src/app/runtime_tier_watch.cpp
+  src/app/runtime_accelerated.cpp src/app/runtime_render_tier.cpp src/app/runtime_renderers.cpp
+  src/app/runtime_tier_watch.cpp
   src/app/runtime_full.cpp src/app/runtime_full_sprites.cpp src/app/runtime_full_overlays.cpp
   src/app/runtime_terrain_filter.cpp src/app/runtime_fog.cpp
   src/app/runtime_pointer_press.cpp
@@ -1828,7 +1841,8 @@ else()
 endif()
 if(OA_BUILD_PLATFORM)
   add_executable(oa-game ${oa_game_sources})
-  target_link_libraries(oa-game PRIVATE oa-app-renderer-live oa-app-renderer-effects oa-app-water-classic
+  target_link_libraries(oa-game PRIVATE oa-app-renderer-live oa-app-card-transform
+    oa-app-renderer-effects oa-app-water-classic
     oa-app-bench)
   if(OA_SELF_CHECKS)
     target_link_libraries(oa-game PRIVATE oa-app-renderer-proof)

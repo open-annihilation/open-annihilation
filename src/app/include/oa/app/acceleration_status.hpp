@@ -11,6 +11,7 @@
 #pragma once
 
 #include "oa/app/render_policy.hpp"
+#include "oa/app/renderer_registry.hpp"
 #include "oa/ui/engine_settings/dialog.hpp"
 
 #include <cstdint>
@@ -53,6 +54,16 @@ struct AccelerationFacts {
     /// The level a flag names (Options::hardware_acceleration); empty for
     /// no flag.
     std::optional<oa::ui::engine_settings::HardwareAcceleration> flag{};
+    /// The renderer asked for (Runtime::asked_renderer), which presents
+    /// with asked; empty reads renderer_for(asked). What it can do says what
+    /// the graphics card is asked to do.
+    std::optional<oa::ui::engine_settings::Renderer> renderer_asked{};
+    /// The renderer that draws now (Runtime::active_renderer); empty where
+    /// not known.
+    std::optional<oa::ui::engine_settings::Renderer> renderer_active{};
+    /// What keeps Full 3D's turned view off the graphics card in the run
+    /// (Runtime::turned_card_reason); TurnedCardReason::on_card for nothing.
+    renderer_registry::TurnedCardReason turned{renderer_registry::TurnedCardReason::on_card};
     /// --force-capable: the renderer counts as able, and neither the
     /// environment's driver nor SDL's software renderer locks a row.
     bool force_capable{};
@@ -136,8 +147,24 @@ struct AccelerationFacts {
 
 /// The Hardware acceleration row's status and the renderer's locks, as the
 /// settings dialog shows them.
+/// What the Graphics page's renderer status says of the renderers: the one
+/// asked for, the one that draws, and why they differ. The page's status
+/// lines name them (the settings page's host hook joins it to them).
+struct RendererStatus {
+    oa::ui::engine_settings::Renderer asked{oa::ui::engine_settings::Renderer::software};
+    oa::ui::engine_settings::Renderer active{oa::ui::engine_settings::Renderer::software};
+    /// Where active is not asked: the first need of the renderer above it
+    /// that was not met (renderer_registry::select_renderer).
+    renderer_registry::Shortfall shortfall{renderer_registry::Shortfall::none};
+    /// Where that need is the turned view on the card: why not.
+    renderer_registry::TurnedCardReason turned{renderer_registry::TurnedCardReason::on_card};
+
+    friend bool operator==(const RendererStatus&, const RendererStatus&) = default;
+};
+
 struct AccelerationReport {
     oa::ui::engine_settings::AccelerationStatus status{}; ///< the row's two status lines
+    RendererStatus renderer{}; ///< the renderer asked for, the one drawing, and why
     /// Nothing in the game could have the graphics card scale this run's
     /// frames (GameState::acceleration_unavailable).
     bool acceleration_unavailable{};
