@@ -26,6 +26,22 @@ only declares `SDL_Renderer`.
   or nothing where SDL gives none, as on SDL 3.2. The `gpu` renderer's
   adapter is read through it, and so is that of the device the 3D view
   draws on, which the game makes itself.
+- `renderer_video_memory(renderer)` and `gpu_device_video_memory(device)`
+  return `VideoMemory`: the bytes of the adapter's memory this process
+  uses, the bytes the system lets it use (0 where not given), and whether
+  the adapter shares the system's memory. Metal gives the device's
+  `currentAllocatedSize`, `recommendedMaxWorkingSetSize` and
+  `hasUnifiedMemory`; Vulkan the usage and budget of the device-local heaps
+  (`VK_EXT_memory_budget`, summed by `sum_device_local_heaps`), read through
+  a Vulkan 1.1 instance the probe makes once and keeps; DXGI the adapter's
+  local `CurrentUsage` and `Budget` (`IDXGIAdapter3`, Windows 10 and later)
+  for Direct3D 11 and 12. SDL gives no native handle of a graphics device,
+  so its adapter is found by the name SDL gives it, or as the only one.
+  OpenGL, Direct3D 9, SDL's software renderer, and a driver that gives no
+  figures read nothing (`read` false): the caller leaves the figures out
+  rather than guess. The readings are cheap but not free (an extension list
+  on Vulkan, a factory on Direct3D 12's graphics device): a caller samples
+  them about once a second, on the thread that draws.
 - `names_software_rasteriser(name, vendor, device)`: true for a name that
   holds, in any letter case, `llvmpipe`, `softpipe`, `lavapipe`, `swrast`,
   `software rasterizer`, `swiftshader`, `gdi generic`, `apple software
