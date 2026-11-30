@@ -1225,8 +1225,8 @@ void Runtime::play_bench() {
             if (sample.segment == segment)
                 times.push_back(sample.frame);
         double total = 0;
-        for (const double time : times)
-            total += time;
+        for (const double milliseconds : times)
+            total += milliseconds;
         const auto spread = bench::spread(times);
         std::printf(
             "bench: SEGMENT %zu ticks %.0f to %.0f frames %zu fps %.2f low1_fps %.2f p50 %.2f "

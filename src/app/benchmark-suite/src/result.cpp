@@ -129,10 +129,10 @@ std::optional<double> number_of(const json::Json* value) {
         return std::nullopt;
     std::istringstream stream(*value->number_text());
     stream.imbue(std::locale::classic());
-    double read{};
-    if (!(stream >> read))
+    double parsed{};
+    if (!(stream >> parsed))
         return std::nullopt;
-    return read;
+    return parsed;
 }
 
 /// Reads a result file, member by member, refusing the first that is
@@ -391,44 +391,44 @@ bool read_result(std::string_view text, Result& result, std::string& error) {
         return false;
     }
     std::string problem;
-    Reader read(problem);
+    Reader reader(problem);
     Result out;
-    if (read.text(*document, "kind") != kResultKind && problem.empty())
+    if (reader.text(*document, "kind") != kResultKind && problem.empty())
         problem = "the result is not a Benchmark Suite's";
-    out.suite = read.text(*document, "suite");
-    out.check = read.boolean(*document, "check");
-    out.runs = static_cast<uint32_t>(read.number(*document, "runs"));
-    out.started = read.text(*document, "started");
-    out.finished = read.text(*document, "finished");
-    if (const auto* engine = read.member(*document, "engine", json::JsonType::object)) {
-        out.engine_version = read.text(*engine, "version");
-        out.engine_build = read.text(*engine, "build");
-        out.version_line = read.text(*engine, "version_line");
+    out.suite = reader.text(*document, "suite");
+    out.check = reader.boolean(*document, "check");
+    out.runs = static_cast<uint32_t>(reader.number(*document, "runs"));
+    out.started = reader.text(*document, "started");
+    out.finished = reader.text(*document, "finished");
+    if (const auto* engine = reader.member(*document, "engine", json::JsonType::object)) {
+        out.engine_version = reader.text(*engine, "version");
+        out.engine_build = reader.text(*engine, "build");
+        out.version_line = reader.text(*engine, "version_line");
     }
-    if (const auto* machine = read.member(*document, "machine", json::JsonType::object)) {
+    if (const auto* machine = reader.member(*document, "machine", json::JsonType::object)) {
         Machine& m = out.machine;
-        m.platform = read.text(*machine, "platform");
-        m.os = read.text(*machine, "os");
-        m.architecture = read.text(*machine, "architecture");
-        m.model = read.text(*machine, "model");
-        m.cpu = read.text(*machine, "cpu");
-        m.logical_cores = static_cast<uint32_t>(read.number(*machine, "logical_cores"));
-        m.physical_cores = static_cast<uint32_t>(read.number(*machine, "physical_cores"));
-        m.performance_cores = static_cast<uint32_t>(read.number(*machine, "performance_cores"));
-        m.efficiency_cores = static_cast<uint32_t>(read.number(*machine, "efficiency_cores"));
-        m.memory_bytes = static_cast<uint64_t>(read.number(*machine, "memory_bytes"));
+        m.platform = reader.text(*machine, "platform");
+        m.os = reader.text(*machine, "os");
+        m.architecture = reader.text(*machine, "architecture");
+        m.model = reader.text(*machine, "model");
+        m.cpu = reader.text(*machine, "cpu");
+        m.logical_cores = static_cast<uint32_t>(reader.number(*machine, "logical_cores"));
+        m.physical_cores = static_cast<uint32_t>(reader.number(*machine, "physical_cores"));
+        m.performance_cores = static_cast<uint32_t>(reader.number(*machine, "performance_cores"));
+        m.efficiency_cores = static_cast<uint32_t>(reader.number(*machine, "efficiency_cores"));
+        m.memory_bytes = static_cast<uint64_t>(reader.number(*machine, "memory_bytes"));
     }
-    out.graphics = read.texts(*document, "graphics");
-    out.settings = read.texts(*document, "settings");
+    out.graphics = reader.texts(*document, "graphics");
+    out.settings = reader.texts(*document, "settings");
     const auto known = full_scenes();
-    if (const auto* scenes = read.member(*document, "scenes", json::JsonType::array))
+    if (const auto* scenes = reader.member(*document, "scenes", json::JsonType::array))
         for (const json::Json& item : scenes->elements()) {
             if (item.type() != json::JsonType::object) {
                 problem = "the result's scenes hold a value that is not an object";
                 break;
             }
             SceneResult scene;
-            scene.scene.name = read.text(item, "name");
+            scene.scene.name = reader.text(item, "name");
             const auto found = std::find_if(known.begin(), known.end(), [&](const Scene& entry) {
                 return entry.name == scene.scene.name;
             });
@@ -436,10 +436,10 @@ bool read_result(std::string_view text, Result& result, std::string& error) {
                 scene.scene = *found;
             else if (problem.empty())
                 problem = "the result names a scene this build does not know: " + scene.scene.name;
-            scene.measured = read.boolean(item, "measured");
-            scene.reason = read.text(item, "reason");
-            const auto medians = read.metrics(item, "median");
-            const auto* spread = read.member(item, "spread", json::JsonType::object);
+            scene.measured = reader.boolean(item, "measured");
+            scene.reason = reader.text(item, "reason");
+            const auto medians = reader.metrics(item, "median");
+            const auto* spread = reader.member(item, "spread", json::JsonType::object);
             for (const Metric& median : medians) {
                 Summary summary{median.name, median.value, median.value, median.value};
                 const auto* range = spread != nullptr ? spread->find(median.name) : nullptr;
@@ -449,53 +449,54 @@ bool read_result(std::string_view text, Result& result, std::string& error) {
                 }
                 scene.summary.push_back(summary);
             }
-            if (const auto* runs = read.member(item, "runs", json::JsonType::array))
+            if (const auto* runs = reader.member(item, "runs", json::JsonType::array))
                 for (const json::Json& entry : runs->elements()) {
                     if (entry.type() != json::JsonType::object) {
                         problem = "the result's runs hold a value that is not an object";
                         break;
                     }
                     Run played;
-                    played.measured = read.boolean(entry, "measured");
-                    played.reason = read.text(entry, "reason");
-                    played.seconds = read.number(entry, "seconds");
+                    played.measured = reader.boolean(entry, "measured");
+                    played.reason = reader.text(entry, "reason");
+                    played.seconds = reader.number(entry, "seconds");
                     if (const auto* quiet =
-                            read.member(entry, "preflight", json::JsonType::object)) {
-                        played.quiet.checked = read.boolean(*quiet, "checked");
-                        played.quiet.quiet = read.boolean(*quiet, "quiet");
-                        played.quiet.waited_seconds = read.number(*quiet, "waited_seconds");
-                        played.quiet.load = read.optional_number(*quiet, "load");
-                        played.quiet.load_limit = read.number(*quiet, "load_limit");
-                        played.quiet.busy_percent = read.optional_number(*quiet, "busy_percent");
-                        if (const auto* busy = read.member(*quiet, "busy", json::JsonType::array))
+                            reader.member(entry, "preflight", json::JsonType::object)) {
+                        played.quiet.checked = reader.boolean(*quiet, "checked");
+                        played.quiet.quiet = reader.boolean(*quiet, "quiet");
+                        played.quiet.waited_seconds = reader.number(*quiet, "waited_seconds");
+                        played.quiet.load = reader.optional_number(*quiet, "load");
+                        played.quiet.load_limit = reader.number(*quiet, "load_limit");
+                        played.quiet.busy_percent = reader.optional_number(*quiet, "busy_percent");
+                        if (const auto* busy = reader.member(*quiet, "busy", json::JsonType::array))
                             for (const json::Json& process : busy->elements())
                                 if (process.type() == json::JsonType::object)
                                     played.quiet.busy.emplace_back(
-                                        read.text(process, "name"), read.number(process, "percent")
+                                        reader.text(process, "name"),
+                                        reader.number(process, "percent")
                                     );
-                        played.quiet.power = read.text(*quiet, "power");
-                        if (const auto battery = read.optional_number(*quiet, "battery_percent"))
+                        played.quiet.power = reader.text(*quiet, "power");
+                        if (const auto battery = reader.optional_number(*quiet, "battery_percent"))
                             played.quiet.battery_percent = static_cast<int64_t>(*battery);
-                        played.quiet.thermal = read.text(*quiet, "thermal");
-                        played.quiet.thermal_detail = read.text(*quiet, "thermal_detail");
+                        played.quiet.thermal = reader.text(*quiet, "thermal");
+                        played.quiet.thermal_detail = reader.text(*quiet, "thermal_detail");
                         if (const auto* low = quiet->find("low_power");
                             low != nullptr && low->boolean())
                             played.quiet.low_power = *low->boolean();
                     }
-                    played.metrics = read.metrics(entry, "metrics");
+                    played.metrics = reader.metrics(entry, "metrics");
                     if (const auto* segments =
-                            read.member(entry, "segments", json::JsonType::array))
+                            reader.member(entry, "segments", json::JsonType::array))
                         for (const json::Json& part : segments->elements()) {
                             if (part.type() != json::JsonType::object)
                                 continue;
                             Segment segment;
                             segment.from_tick =
-                                static_cast<uint32_t>(read.number(part, "from_tick"));
-                            segment.to_tick = static_cast<uint32_t>(read.number(part, "to_tick"));
-                            segment.metrics = read.metrics(part, "metrics");
+                                static_cast<uint32_t>(reader.number(part, "from_tick"));
+                            segment.to_tick = static_cast<uint32_t>(reader.number(part, "to_tick"));
+                            segment.metrics = reader.metrics(part, "metrics");
                             played.segments.push_back(std::move(segment));
                         }
-                    played.device = read.texts(entry, "device");
+                    played.device = reader.texts(entry, "device");
                     scene.runs.push_back(std::move(played));
                 }
             out.scenes.push_back(std::move(scene));
