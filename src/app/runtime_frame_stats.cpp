@@ -1291,7 +1291,10 @@ void Runtime::check_console_stats(const std::function<void(const char*)>& enter_
     show_frame_stats(false);
     before = capture();
     show_frame_stats(true);
+    // Over the two seconds of frames, so that its picture shows times.
+    frame_stats_ = synthetic;
     const auto small = capture();
+    frame_stats_ = kept;
     const auto small_place = check_panel(small, "fitted");
     write_stats_png(reports / "native-console-stats-640x480.png", small);
     if (small_place.scale != 1 || small_place.left_out == 0 || small_place.graph.width != 0)
