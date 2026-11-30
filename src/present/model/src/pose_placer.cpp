@@ -344,14 +344,8 @@ bool PosePlacer::extremes(
     constexpr std::size_t lanes = 4;
     static_assert(kinds <= lanes);
     using Lanes = std::array<float, lanes>;
-
-    struct Weights {
-        Lanes x{}, y{}, z{}, constant{};
-        std::array<std::array<double, 3>, kinds> column{}; ///< the weights before floats
-        std::array<double, kinds> offset{};                ///< the constant before floats
-        std::array<double, kinds> magnitude{};             ///< the weights' magnitudes, summed
-        std::array<double, kinds> constant_magnitude{};
-    };
+    // A piece's weights, made once a call (weighed).
+    weights_.resize(std::max(weights_.size(), count));
 
     const auto weigh = [&](const Piece& rough, Weights& weights) {
         for (std::size_t kind = 0; kind < kinds; ++kind) {
@@ -463,8 +457,7 @@ bool PosePlacer::extremes(
                 kept[kind * 3 + 2] = directions[kind].slack;
             }
         } else {
-            Weights weights;
-            weigh(rough, weights);
+            const Weights& weights = weights_[piece];
             Lanes low{};
             Lanes high{};
             low.fill(std::numeric_limits<float>::infinity());
@@ -495,6 +488,7 @@ bool PosePlacer::extremes(
     // have, and its float sums lie within float_reach of the real ones, as
     // these sums' doubles do of theirs.
     constexpr uint32_t no_piece = 0xffff'ffffU;
+    constexpr std::size_t few_vertices = 8;
     std::array<uint32_t, kinds> deepest{};
     std::array<uint32_t, kinds> highest{};
     std::array<double, kinds> deepest_reach{};
@@ -506,21 +500,23 @@ bool PosePlacer::extremes(
     for (uint32_t piece = 0; piece < count; ++piece) {
         if (chosen[piece] == 0)
             continue;
-        if (objects[instance_->pieces()[piece].object_index].vertices.empty())
+        const auto& vertices = objects[instance_->pieces()[piece].object_index].vertices;
+        if (vertices.empty())
             continue;
-        const VertexBox* box = box_of(piece);
+        const Piece& rough = rough_of(piece);
+        weigh(rough, weights_[piece]);
+        // A piece of a few vertices costs less to visit than to bound.
+        const VertexBox* box = vertices.size() > few_vertices ? box_of(piece) : nullptr;
         if (box == nullptr) {
             visit(piece, -1);
             continue;
         }
-        const Piece& rough = rough_of(piece);
         const double farthest = box_farthest(*box);
         if (may_wrap(rough, farthest)) {
             visit(piece, farthest);
             continue;
         }
-        Weights weights;
-        weigh(rough, weights);
+        const Weights& weights = weights_[piece];
         double* kept = values_.data() + std::size_t{piece} * kinds * 3;
         for (std::size_t kind = 0; kind < kinds; ++kind) {
             double low = weights.offset[kind];
@@ -610,6 +606,9 @@ bool PosePlacer::extremes(
     // Every vertex whose value could reach an extreme, placed exactly; a
     // piece none of whose rough sums can reach one holds none. A vertex that
     // only an image row's slack lets reach one waits for its row settled.
+    uint32_t row_kinds = 0;
+    for (std::size_t kind = 0; kind < kinds; ++kind)
+        row_kinds |= directions[kind].image_row != 0 ? 1U << kind : 0U;
     for (uint32_t piece = 0; piece < count; ++piece) {
         if (visited_[piece] != visited)
             continue;
@@ -627,9 +626,7 @@ bool PosePlacer::extremes(
             continue;
         const bool exact = exact_from_[piece] != no_exact_points;
         const Piece& rough = pieces_[piece];
-        Weights weights;
-        if (!exact)
-            weigh(rough, weights);
+        const Weights& weights = weights_[piece];
         for (uint32_t vertex = 0; vertex < vertices.size(); ++vertex) {
             bool candidate = false;
             uint32_t rows = 0;
@@ -643,14 +640,13 @@ bool PosePlacer::extremes(
                 }
             } else {
                 const auto sums = rough_sums(weights, vertices[vertex]);
-                for (std::size_t kind = 0; kind < kinds; ++kind) {
-                    if (!(sums[kind] <= below[kind] || sums[kind] >= above[kind]))
-                        continue;
-                    if (directions[kind].image_row != 0)
-                        rows |= 1U << kind;
-                    else
-                        candidate = true;
-                }
+                uint32_t reached = 0;
+                for (std::size_t kind = 0; kind < kinds; ++kind)
+                    reached |= sums[kind] <= below[kind] || sums[kind] >= above[kind]
+                                   ? 1U << kind
+                                   : 0U;
+                candidate = (reached & ~row_kinds) != 0;
+                rows = reached;
             }
             if (candidate)
                 points.push_back(

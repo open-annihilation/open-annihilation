@@ -161,6 +161,16 @@ class PosePlacer {
         std::vector<formats::objects3d::FixedVector3>& points
     );
 
+    /// A piece's weights for one call's directions, a lane each: they turn
+    /// its loaded vertices into their rough sums.
+    struct Weights {
+        std::array<float, 4> x{}, y{}, z{}, constant{};
+        std::array<std::array<double, 3>, 4> column{}; ///< the weights before floats
+        std::array<double, 4> offset{};                ///< the constant before floats
+        std::array<double, 4> magnitude{};             ///< the weights' magnitudes, summed
+        std::array<double, 4> constant_magnitude{};
+    };
+
     /// A vertex that may hold an image row's least or greatest, with the
     /// rows its rough point allows, a direction each.
     struct RowCandidate {
@@ -183,6 +193,7 @@ class PosePlacer {
     std::vector<formats::objects3d::FixedVector3> exact_; ///< exactly placed vertices
     std::vector<uint8_t> visited_; ///< a piece's vertices were visited, a byte a piece
     std::vector<RowCandidate> row_candidates_;
+    std::vector<Weights> weights_; ///< a chosen piece's, for the call's directions
     std::size_t visited_vertices_{}; ///< vertices the last extreme_points visited
 };
 
