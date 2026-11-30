@@ -311,6 +311,51 @@ void view_refuses_what_it_cannot_read() {
     OA_CHECK(refusal("yaw 1\nyaw 2") == "line 2: yaw is given twice");
 }
 
+/// A view's tour lines are one tour keyed to the span's ticks, read by the
+/// showcase's parser, its refusals naming the file's lines; a tour sets the
+/// camera alone and needs the span's ticks.
+void view_tours_by_ticks() {
+    oa::app::bench::View view;
+    std::string error;
+    OA_CHECK(
+        oa::app::bench::parse_view(
+            "label flyover\nmeasure_ticks 1800\n# the front, then the centre\n"
+            "tour 0 cut 5120 1500 .6 0 -40\ntour 450 move 5120 8700 .6 0 -40\n"
+            "warmup_ticks 600\ntour 1800 move 5120 5120 .4 90 -40\n",
+            view,
+            error
+        )
+    );
+    OA_CHECK(error.empty() && view.tour.size() == 3);
+    if (view.tour.size() == 3) {
+        OA_CHECK(view.tour[0].at == 0 && view.tour[1].at == 450 && view.tour[2].at == 1800);
+        OA_CHECK(view.tour[1].transition == oa::app::ShowcaseTransition::move);
+        OA_CHECK(view.tour[2].view.zoom == .4 && view.tour[2].view.yaw == 90);
+    }
+    OA_CHECK(refusal("tour 0 cut 1 2 .5 4 5") == "a camera tour needs measured ticks");
+    OA_CHECK(
+        refusal("measure_ticks 60\n\ntour 0 cut 1 2 .5 4 5\ntour 61 move 1 2 .5 4 5") ==
+        "line 4: camera view ticks must be within the measured ticks"
+    );
+    OA_CHECK(
+        refusal("measure_ticks 60\ntour 0 cut 1 2 .5 4 5\ntour 30.5 move 1 2 .5 4 5") ==
+        "line 3: camera view ticks must be whole ticks"
+    );
+    OA_CHECK(
+        refusal("measure_ticks 60\ntour 0 slide 1 2 .5 4 5") ==
+        "line 2: a camera transition must be cut or move"
+    );
+    OA_CHECK(refusal("measure_ticks 60\ntour") == "line 2: tour has no value");
+    for (const auto* camera :
+         {"centre_x 1", "centre_z 1", "zoom 1", "yaw 1", "pitch 1", "turn_rate 1"})
+        OA_CHECK(
+            refusal(std::string("measure_ticks 60\ntour 0 cut 1 2 .5 4 5\n") + camera) ==
+            "a tour sets the camera; " +
+                std::string(camera).substr(0, std::string(camera).find(' ')) +
+                " cannot be given with it"
+        );
+}
+
 /// read_view names the run after its file and takes a relative stage from
 /// the file's folder; an absolute stage stays as it is.
 void view_file_takes_its_folder() {
@@ -679,6 +724,7 @@ int main() {
     view_refuses_invalid_revisions_and_feature_lists();
     gameplay_view_checks_only_the_starting_population();
     view_refuses_what_it_cannot_read();
+    view_tours_by_ticks();
     view_file_takes_its_folder();
     spread_takes_percentiles_and_the_slowest();
     slowest_frames_are_the_slowest_one_percent();

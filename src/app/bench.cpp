@@ -262,12 +262,21 @@ bool parse_view(std::string_view text, View& view, std::string& error) {
     std::set<std::string, std::less<>> given;
     std::size_t line_number = 0;
     std::size_t features_line = 0;
+    std::string tour_text;
+    bool tour_given = false;
     while (!text.empty()) {
         ++line_number;
         const auto end = text.find('\n');
         const std::string_view line =
             trimmed(end == std::string_view::npos ? text : text.substr(0, end));
         text = end == std::string_view::npos ? std::string_view{} : text.substr(end + 1);
+        // The tour's keys keep their file's line numbers: every other line
+        // is a blank line of the tour's text.
+        if (line.starts_with("tour") && (line.size() == 4 || line[4] == ' ' || line[4] == '\t')) {
+            tour_text += trimmed(line.substr(4));
+            tour_given = true;
+        }
+        tour_text += '\n';
         if (line.empty() || line.front() == '#')
             continue;
         const auto blank = line.find_first_of(" \t");
@@ -275,6 +284,13 @@ bool parse_view(std::string_view text, View& view, std::string& error) {
         const std::string_view value =
             blank == std::string_view::npos ? std::string_view{} : trimmed(line.substr(blank));
         const std::string where = "line " + std::to_string(line_number) + ": ";
+        if (key == "tour") {
+            if (value.empty()) {
+                error = where + "tour has no value";
+                return false;
+            }
+            continue;
+        }
         if (!given.emplace(key).second) {
             error = where + std::string(key) + " is given twice";
             return false;
@@ -417,6 +433,30 @@ bool parse_view(std::string_view text, View& view, std::string& error) {
             error = "line " + std::to_string(features_line) + ": " + error;
             return false;
         }
+    }
+    if (tour_given) {
+        for (const std::string_view camera :
+             {"centre_x",
+              "centre_z",
+              "zoom",
+              "yaw",
+              "pitch",
+              "turn_rate",
+              "require_paused",
+              "require_gameplay"})
+            if (given.contains(camera)) {
+                error =
+                    "a tour sets the camera; " + std::string(camera) + " cannot be given with it";
+                return false;
+            }
+        if (!parse_camera_tour(
+                tour_text,
+                TourClock::ticks,
+                static_cast<double>(view.measure_ticks),
+                view.tour,
+                error
+            ))
+            return false;
     }
     if (view.require_paused &&
         (view.warmup_ticks != 0 || view.measure_ticks != 0 || view.turn_rate != 0)) {

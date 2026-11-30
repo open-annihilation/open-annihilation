@@ -699,6 +699,7 @@ a comment. Every key may be left out:
 | `yaw D`, `pitch D` | The camera's turn and tilt from the classic view, in degrees; both 0 keep the classic view. | 0, 0 |
 | `zoom Z` | The battlefield's zoom, within the view's limits; 0 is the farthest out. | 1 |
 | `turn_rate D` | Degrees of yaw a second through the span. | 0 |
+| `tour TICK cut\|move X Z ZOOM YAW PITCH` | One key of a camera tour through the span, given once for each key: the showcase tour's key lines ([camera tours](capture.md#camera-tours)), timed by the span's match ticks instead of seconds. The first key is at tick 0, the keys' ticks are whole and strictly increase, and the last is at most `measure_ticks`, which a tour needs. The warm-up holds the first key's view. A tour sets the camera alone: `centre_x`, `centre_z`, `zoom`, `yaw`, `pitch`, `turn_rate`, `require_paused` and `require_gameplay` cannot be given with it. | none |
 | `hold_after S` | Seconds the match plays on after the span, before the game closes. | 0 |
 | `stage_timers 0` | Measures the frames with the stage timers off. | 1, on |
 | `frame_log 1` | Prints `FRAME` and `SIM_FRAME` lines for each frame of the span once it ends. | 0, off |
@@ -745,6 +746,12 @@ clock or capture. Turned frames must remain on the graphics card without
 readback. A lost focus, fallback renderer, changed camera or mismatch with
 the requested output size ends the run with an error.
 
+A tour's camera is placed each frame at the span's tick the match has
+reached and the part of a tick the wall clock has gone since that tick
+began, so a machine that runs the battle slowly shows the same moment of
+the battle at each key, only later, and the frames between ticks still
+move the camera.
+
 The `GAMEPLAY` rate counts successful presentations separately from loop
 iterations. It also reports achieved simulation ticks per wall second and
 the minimum and final actual game-speed settings alongside the requested
@@ -762,6 +769,7 @@ its log (or into the folder `--log-dir` names), each beginning `bench:`:
 | Line | What it says |
 |---|---|
 | `WARMUP label=NAME to tick N` | The warm-up has begun. |
+| `DEVICE output WxH pixels WxH refresh R density S vsync V max_fps N driver=D turned_driver=T adapter=A turned_adapter=B` | Before the span: the renderer's output and the window's pixels, the display's refresh rate, the window's pixel density, the vertical sync and frame cap in effect, SDL's render driver and the turned view's graphics device driver, and their adapters' names (`-` where none was read). |
 | `MEASURING label=NAME tick=N seconds=S` | The span begins at match tick N. |
 | `SEC N frames F frame MS sim MS draw MS units A+B vertices V tick T` | Each second of the span: its frames, their mean frame, simulation and drawing times, the live units of the local player and of the others, the turned view's vertices in the last frame and the match tick. |
 | `INITIAL ... enhanced_mode B revision R features F requested_revision R2 requested_features F2` | Every run's actual Enhanced Mode state, revision and feature names, plus the view file's request. A feature list is names separated by commas, or `-` when none was asked or none is on. A requested revision of 0 and requested features of `-` mean the view file named neither. Gameplay also reports `units`, `owner0`, `owner1`, `seed`, `controller0`, `controller1` and `setup_clock_reanchored 1`: its staged population, seed and controller statuses, with synchronous setup excluded from the game clock. |
@@ -773,6 +781,8 @@ its log (or into the folder `--log-dir` names), each beginning `bench:`:
 | `SHOT label=NAME` | Outside gameplay mode, the moment for a screenshot of the window, which `tools/bench/run.sh` takes. |
 | `RESULT label=NAME seconds S frames F fps R low1_fps L ticks T (R/s) game speed A of B` | The span: its length, its frames, its frame rate, the frame rate of its slowest 1% of frames, its match ticks and their rate, and the game speed it ended at. |
 | `AWAY label=NAME frames N of F: ...` | Printed only when the window was away (without the focus, minimised or in the background) for N of the span's frames: another window may have covered it, or the system slowed it, so the run may not measure what a player sees. |
+| `PATH label=NAME frames F turned T fallback X` | The span's frames, those the turned view drew, and those the requested path did not draw: not presented on the graphics card, not the Full tier, a turned view that failed or was not there, or a view drawn turned or classic other than as the camera asked. |
+| `SEGMENT N ticks A to B frames F fps R low1_fps L p50 P p99 Q` | With a tour, each of its segments, from one key to the next: the frames whose moment of the battle fell between the keys' ticks (the last segment keeps the frames past its end), their frame rate, the frame rate of their slowest 1%, and their median and 99th percentile frame times in milliseconds. |
 | `MEASURE NAME min M avg A p50 P p95 P p99 P low1 L max X` | The spread of a time over the span's frames, in milliseconds: the least, the mean, the median, the 95th and 99th percentiles, the mean of the slowest 1% of frames (at least one) and the most. `frame` is from the end of one frame to the end of the next, `work` the loop's pass without its wait, `sim(per frame)` the match ticks the frame ran, `draw` composing the frame and `present` uploading and presenting it. `MEASURE tick(per tick) avg MS` is the mean time of a match tick. |
 | `MEASURE presented interval ...` | Gameplay's intervals between successful presentation timestamps. Classic Full also reports `classic Full stage+upload` and `classic Full first execute`; these are wall spans, not isolated GPU execution time. |
 | `STAGE NAME MS` | Each stage timer's mean milliseconds a frame, in a fixed order, the parts of a stage indented under it: the match frame (`frame(render_match_surface)`), the turned view (`live_total`) and its scene (`scene_build`: the terrain's survey and plan, the terrain, the effect cards on the ground, the units' shadows, the foundations, the models, the projectiles, the effect cards, the particles, and the water and the rest; the passes after the terrain run at once on the drawing threads, so each of their lines is the time the pass took on the threads it ran on, and together they come to more than `scene_build`), the graphics card's frame (`gpu_total`: the vertices' check, the upload, the submission and the waits, the download), the picture's copy, the pick's triangles, the effects with the depth they test against (the processor's part: where the graphics card adds the lights, which its frame then includes, the lights' projection alone, and no depth), the overlays, the parts of the match frame one after another (`ds_setup`, `ds_hud`, `ds_plan`, `ds_post`, `ds_live`, `ds_after`), the pointer's pick, and the overlay of a turned frame the graphics card keeps, sent for the card to add (`overlay_on_card`; the card's frame is then submitted and not waited for, so `submit+wait` holds no wait and nothing is downloaded or copied). Left out with `stage_timers 0`. The names stay the same from one release to the next, so that runs of different builds compare. |

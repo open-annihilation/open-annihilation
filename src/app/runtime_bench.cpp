@@ -16,6 +16,7 @@
 #include "plan_work_counts.hpp"
 #include "root_prefix_counts.hpp"
 #include "oa/app/frame_coordinates.hpp"
+#include "oa/app/frame_pacing.hpp"
 
 #include "oa/core/unit.h"
 #include "oa/base/sha256.hpp"
@@ -77,6 +78,7 @@ struct FrameSample {
     plan_work::PlanWorkCounts plan_work{};    ///< raw optional planner diagnostics
     RootPrefixActivationCounts root_prefix{}; ///< completed Scene and backend recipe ownership
     uint64_t deferred_geometry{}; ///< invisible model updates deferred during this frame
+    uint32_t segment{};           ///< the tour's segment the frame drew, from 0; 0 without a tour
 };
 
 /// Enables planner clocks only within an explicitly requested diagnostic frame.
@@ -524,29 +526,54 @@ void Runtime::play_bench() {
     // revision the span starts from is the frame before's.
     bench_timers::reset(view.stage_timers);
     double applied_yaw = std::numeric_limits<double>::quiet_NaN();
+    double applied_pitch = std::numeric_limits<double>::quiet_NaN();
     float applied_zoom = -1;
-    // Holds the view at the file's zoom and centre, and turns the camera to
-    // a yaw at the file's pitch; yaw and pitch 0 keep the classic view.
-    const auto aim = [&](double yaw) {
+    double applied_x = std::numeric_limits<double>::quiet_NaN();
+    double applied_z = std::numeric_limits<double>::quiet_NaN();
+    // Holds the view at a zoom and centre, and turns the camera to a yaw at
+    // a pitch; yaw and pitch 0 keep the classic view. A zoom of 0 is the
+    // farthest out; any other is held within the view's limits.
+    const auto place_view = [&](const StageView& wanted) {
         const float zoom =
-            view.zoom <= 0
+            wanted.zoom <= 0
                 ? least_match_zoom()
-                : std::clamp(static_cast<float>(view.zoom), least_match_zoom(), most_match_zoom());
-        if (zoom != applied_zoom) {
+                : std::clamp(
+                      static_cast<float>(wanted.zoom), least_match_zoom(), most_match_zoom()
+                  );
+        if (zoom != applied_zoom || wanted.centre_x != applied_x || wanted.centre_z != applied_z) {
             match_zoom_ = match_zoom_target_ = zoom;
             place_match_view(
-                view.centre_x - match_layout_.battlefield_width() / (2.0 * zoom),
-                view.centre_z - match_layout_.battlefield_height() / (2.0 * zoom)
+                wanted.centre_x - match_layout_.battlefield_width() / (2.0 * zoom),
+                wanted.centre_z - match_layout_.battlefield_height() / (2.0 * zoom)
             );
             applied_zoom = zoom;
+            applied_x = wanted.centre_x;
+            applied_z = wanted.centre_z;
         }
-        const bool turned = yaw != 0 || view.pitch != 0;
-        if (turned && (yaw != applied_yaw || !live_renderer_active())) {
-            if (!turn_live_camera(static_cast<float>(yaw), static_cast<float>(view.pitch)) &&
+        const bool turned = wanted.yaw != 0 || wanted.pitch != 0;
+        if (turned && (wanted.yaw != applied_yaw || wanted.pitch != applied_pitch ||
+                       !live_renderer_active())) {
+            if (!turn_live_camera(
+                    static_cast<float>(wanted.yaw), static_cast<float>(wanted.pitch)
+                ) &&
                 (view.require_paused || view.require_gameplay))
                 fail("the requested turned camera is unavailable");
-            applied_yaw = yaw;
+            applied_yaw = wanted.yaw;
+            applied_pitch = wanted.pitch;
         }
+    };
+    // The file's still or turning view, turned to a yaw.
+    const auto aim = [&](double yaw) {
+        place_view({view.centre_x, view.centre_z, view.zoom, yaw, view.pitch});
+    };
+    // Where the tour has the camera at a time in ticks of the span.
+    const auto tour_view = [&](double ticks) { return *sample_camera_tour(view.tour, ticks); };
+    // The view the warm-up holds: the file's, or its tour's first.
+    const auto aim_at_start = [&] {
+        if (view.tour.empty())
+            aim(view.yaw);
+        else
+            place_view(tour_view(0));
     };
     // The pointer rests over the middle of the battlefield, as a player's
     // does, so that the frame's pick of the unit under it is a player's.
@@ -569,13 +596,13 @@ void Runtime::play_bench() {
     };
     std::printf("bench: WARMUP label=%s to tick %u\n", label, view.warmup_ticks);
     std::fflush(stdout);
-    aim(view.yaw);
+    aim_at_start();
     point_at_battle();
     const double warmup_end = now() + view.measure_seconds;
     while (match_timing_.tick < view.warmup_ticks) {
         if (view.require_gameplay && now() >= warmup_end)
             break;
-        aim(view.yaw);
+        aim_at_start();
         frame();
         if (screen_ != Screen::match)
             fail("the match ended in the warm-up");
@@ -622,7 +649,7 @@ void Runtime::play_bench() {
     check_roster();
     check_paused();
     for (uint32_t index = 0; index < view.warmup_frames; ++index) {
-        aim(view.yaw);
+        aim_at_start();
         frame();
         if (screen_ != Screen::match || !match_)
             fail("the match ended in the frame warm-up");
@@ -643,7 +670,7 @@ void Runtime::play_bench() {
         const bool raised = was_away && SDL_RaiseWindow(sdl_.window);
         uint32_t readiness_frames{};
         while ((window_away() || !has_input_focus()) && now() - readiness_start < 1.0) {
-            aim(view.yaw);
+            aim_at_start();
             frame();
             ++readiness_frames;
             if (screen_ != Screen::match || !match_)
@@ -830,6 +857,31 @@ void Runtime::play_bench() {
             unsigned(first_tick >= view.warmup_ticks)
         );
     }
+    {
+        // What drew the span and where it was shown, for a result that
+        // names the machine's graphics card and display.
+        int width{}, height{}, pixels_width{}, pixels_height{}, vsync{};
+        std::ignore = SDL_GetRenderOutputSize(sdl_.renderer, &width, &height);
+        std::ignore = SDL_GetWindowSizeInPixels(sdl_.window, &pixels_width, &pixels_height);
+        std::ignore = SDL_GetRenderVSync(sdl_.renderer, &vsync);
+        const auto* mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(sdl_.window));
+        std::printf(
+            "bench: DEVICE output %dx%d pixels %dx%d refresh %.3f density %.3f vsync %d "
+            "max_fps %u driver=%s turned_driver=%s adapter=%s turned_adapter=%s\n",
+            width,
+            height,
+            pixels_width,
+            pixels_height,
+            mode ? double(mode->refresh_rate) : 0.0,
+            double(SDL_GetWindowPixelDensity(sdl_.window)),
+            vsync,
+            options_.max_frames_per_second,
+            renderer_driver_.empty() ? "-" : renderer_driver_.c_str(),
+            turned_driver_.empty() ? "-" : turned_driver_.c_str(),
+            renderer_adapter_.empty() ? "-" : renderer_adapter_.c_str(),
+            turned_adapter_.empty() ? "-" : turned_adapter_.c_str()
+        );
+    }
     std::printf(
         "bench: MEASURING label=%s tick=%u seconds=%.0f\n", label, first_tick, view.measure_seconds
     );
@@ -844,13 +896,37 @@ void Runtime::play_bench() {
     // covered or the system may have slowed.
     std::size_t away_frames = 0;
     std::size_t second_first = 0;
+    // Frames the requested path did not draw: not on the card, not the Full
+    // tier, or not turned when the view is.
+    std::size_t fallback_frames = 0;
+    std::size_t turned_frames = 0;
+    // The tour's place: the span's ticks, and the part of a tick the wall
+    // clock has gone since the match's tick last changed, so that a slow
+    // machine shows the same moment of the battle at each key, only later.
+    uint32_t seen_tick = first_tick;
+    double seen_tick_at = start;
     for (;;) {
         const double elapsed = now() - start;
         if (elapsed >= view.measure_seconds ||
             (view.measure_frames != 0 && samples.size() >= view.measure_frames) ||
             (view.measure_ticks != 0 && match_timing_.tick - first_tick >= view.measure_ticks))
             break;
-        aim(view.yaw + view.turn_rate * elapsed);
+        uint32_t segment = 0;
+        if (view.tour.empty()) {
+            aim(view.yaw + view.turn_rate * elapsed);
+        } else {
+            const double at_frame = now();
+            if (match_timing_.tick != seen_tick) {
+                seen_tick = match_timing_.tick;
+                seen_tick_at = at_frame;
+            }
+            const double part =
+                std::clamp((at_frame - seen_tick_at) * frame_pacing::kTicksPerSecond, 0.0, 0.999);
+            const double at = double(match_timing_.tick - first_tick) + part;
+            place_view(tour_view(at));
+            while (segment + 2 < view.tour.size() && view.tour[segment + 1].at <= at)
+                ++segment;
+        }
         const auto phases = phase_times_;
         const auto totals_before = bench_timers::timers.totals;
         bench_timers::clear_ground_index_builds();
@@ -886,6 +962,15 @@ void Runtime::play_bench() {
              ms((phase_times_.upload - phases.upload) + (phase_times_.present - phases.present))}
         );
         samples.back().simulation = simulation;
+        samples.back().segment = segment;
+        if (screen_ == Screen::match && match_) {
+            const auto angles = live_camera_angles();
+            const bool turned_wanted = angles[0] != 0 || angles[1] != 0;
+            turned_frames += live_renderer_active();
+            fallback_frames += !accelerated_presentation() || !full_presentation() ||
+                               live_renderer_failed() || live_renderer_unavailable() ||
+                               live_renderer_active() != turned_wanted;
+        }
         {
             const auto& settings = engine_settings();
             auto& sample = samples.back();
@@ -1127,6 +1212,35 @@ void Runtime::play_bench() {
             away_frames,
             frames
         );
+    std::printf(
+        "bench: PATH label=%s frames %zu turned %zu fallback %zu\n",
+        label,
+        frames,
+        turned_frames,
+        fallback_frames
+    );
+    for (std::size_t segment = 0; segment + 1 < view.tour.size(); ++segment) {
+        std::vector<double> times;
+        for (const auto& sample : samples)
+            if (sample.segment == segment)
+                times.push_back(sample.frame);
+        double total = 0;
+        for (const double time : times)
+            total += time;
+        const auto spread = bench::spread(times);
+        std::printf(
+            "bench: SEGMENT %zu ticks %.0f to %.0f frames %zu fps %.2f low1_fps %.2f p50 %.2f "
+            "p99 %.2f\n",
+            segment,
+            view.tour[segment].at,
+            view.tour[segment + 1].at,
+            times.size(),
+            total > 0 ? double(times.size()) * kMillisecondsPerSecond / total : 0.0,
+            bench::frames_per_second(spread.low1),
+            spread.p50,
+            spread.p99
+        );
+    }
     double sim_total = 0;
     for (const auto& sample : samples)
         sim_total += sample.sim;

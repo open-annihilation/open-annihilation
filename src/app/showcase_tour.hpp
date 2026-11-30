@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// A showcase's camera tour, sampled in elapsed presentation seconds.
+// A camera tour: a showcase's, keyed to elapsed presentation seconds, and a
+// bench view's, keyed to the match ticks of its measured span.
 #pragma once
 
 #include "stage_view.hpp"
@@ -22,9 +23,15 @@ namespace oa::app {
 /// How the camera reaches the view named by a keyframe.
 enum class ShowcaseTransition { move, cut };
 
-/// One camera view at a time measured from the showcase's start.
+/// What a tour's keys are timed by.
+enum class TourClock {
+    seconds, ///< a showcase's elapsed presentation seconds
+    ticks    ///< whole match ticks from the start of a bench's measured span
+};
+
+/// One camera view at a time measured from the tour's start.
 struct ShowcaseKeyframe {
-    double seconds{};                ///< elapsed presentation seconds
+    double at{};                     ///< the key's time, in the tour's clock
     ShowcaseTransition transition{}; ///< move from the preceding view, or cut at this time
     StageView view{};                ///< the camera at this time
 };
@@ -34,27 +41,38 @@ inline constexpr std::size_t max_showcase_tour_bytes = 65'536;
 /// The most camera views a showcase tour accepts.
 inline constexpr std::size_t max_showcase_tour_keyframes = 512;
 
-/// Reads one "SECONDS cut|move X Z ZOOM YAW PITCH" camera view per line.
+/// Reads one "TIME cut|move X Z ZOOM YAW PITCH" camera view per line.
 ///
 /// Blank lines and lines whose first nonspace character is # are skipped.
 /// Times must start at zero, strictly increase, and fit within the positive
-/// finite duration. Camera values follow read_stage_view's bounds. The output
-/// is replaced only when the entire tour is valid, and error is cleared then.
+/// finite length; a tour timed by ticks takes whole ticks only. Camera values
+/// follow read_stage_view's bounds. The output is replaced only when the
+/// entire tour is valid, and error is cleared then. A showcase tour and a
+/// bench view's tour are read by this one parser.
 ///
 /// @param text the camera tour's text
-/// @param duration the showcase's duration, in presentation seconds
+/// @param clock what the times count: presentation seconds or match ticks
+/// @param length the tour's length, in its clock
 /// @param[out] out the parsed camera views, unchanged on failure
 /// @param[out] error why the tour was refused, with a line number for a bad line
 /// @return true when the complete tour was read
-inline bool parse_showcase_tour(
-    std::string_view text, double duration, std::vector<ShowcaseKeyframe>& out, std::string& error
+inline bool parse_camera_tour(
+    std::string_view text,
+    TourClock clock,
+    double length,
+    std::vector<ShowcaseKeyframe>& out,
+    std::string& error
 ) {
-    if (!std::isfinite(duration) || duration <= 0) {
-        error = "the showcase duration must be finite and positive";
+    const bool ticks = clock == TourClock::ticks;
+    const std::string unit = ticks ? "ticks" : "seconds";
+    const std::string span = ticks ? "the measured ticks" : "the showcase duration";
+    if (!std::isfinite(length) || length <= 0) {
+        error = ticks ? "a camera tour needs measured ticks"
+                      : "the showcase duration must be finite and positive";
         return false;
     }
     if (text.size() > max_showcase_tour_bytes) {
-        error = "the showcase tour exceeds its text limit";
+        error = "the camera tour exceeds its text limit";
         return false;
     }
     std::vector<ShowcaseKeyframe> parsed;
@@ -70,15 +88,17 @@ inline bool parse_showcase_tour(
             return false;
         };
         if (parsed.size() == max_showcase_tour_keyframes)
-            return refuse("the showcase tour exceeds its keyframe limit");
+            return refuse("the camera tour exceeds its keyframe limit");
         ShowcaseKeyframe frame;
         std::string transition;
-        if (!(line >> frame.seconds >> transition) || !std::isfinite(frame.seconds))
-            return refuse("a camera view needs finite seconds and a cut or move transition");
-        if (frame.seconds < 0 || frame.seconds > duration)
-            return refuse("camera view seconds must be within the showcase duration");
-        if (parsed.empty() ? frame.seconds != 0 : frame.seconds <= parsed.back().seconds)
-            return refuse("camera view seconds must start at zero and strictly increase");
+        if (!(line >> frame.at >> transition) || !std::isfinite(frame.at))
+            return refuse("a camera view needs finite " + unit + " and a cut or move transition");
+        if (ticks && frame.at != std::floor(frame.at))
+            return refuse("camera view ticks must be whole ticks");
+        if (frame.at < 0 || frame.at > length)
+            return refuse("camera view " + unit + " must be within " + span);
+        if (parsed.empty() ? frame.at != 0 : frame.at <= parsed.back().at)
+            return refuse("camera view " + unit + " must start at zero and strictly increase");
         if (transition == "cut")
             frame.transition = ShowcaseTransition::cut;
         else if (transition == "move")
@@ -92,12 +112,25 @@ inline bool parse_showcase_tour(
         parsed.push_back(frame);
     }
     if (parsed.empty()) {
-        error = "the showcase tour needs at least one camera view";
+        error = "the camera tour needs at least one camera view";
         return false;
     }
     out = std::move(parsed);
     error.clear();
     return true;
+}
+
+/// Reads a showcase's tour, timed by presentation seconds (parse_camera_tour).
+///
+/// @param text the camera tour's text
+/// @param duration the showcase's duration, in presentation seconds
+/// @param[out] out the parsed camera views, unchanged on failure
+/// @param[out] error why the tour was refused, with a line number for a bad line
+/// @return true when the complete tour was read
+inline bool parse_showcase_tour(
+    std::string_view text, double duration, std::vector<ShowcaseKeyframe>& out, std::string& error
+) {
+    return parse_camera_tour(text, TourClock::seconds, duration, out, error);
 }
 
 /// Samples a parsed camera tour without reading or changing the match.
@@ -109,25 +142,26 @@ inline bool parse_showcase_tour(
 /// turn. Intermediate yaw may differ from a stored yaw by whole turns.
 ///
 /// @param frames the views of a successfully parsed tour
-/// @param elapsed elapsed presentation seconds
+/// @param elapsed the time in the tour's clock: elapsed presentation seconds,
+///        or ticks into a bench's span with the part of a tick since its start
 /// @return the camera, or no view for an empty tour or nonfinite elapsed time
 inline std::optional<StageView>
-sample_showcase_tour(std::span<const ShowcaseKeyframe> frames, double elapsed) {
+sample_camera_tour(std::span<const ShowcaseKeyframe> frames, double elapsed) {
     if (frames.empty() || !std::isfinite(elapsed))
         return std::nullopt;
-    if (elapsed <= frames.front().seconds)
+    if (elapsed <= frames.front().at)
         return frames.front().view;
-    if (elapsed >= frames.back().seconds)
+    if (elapsed >= frames.back().at)
         return frames.back().view;
     const auto next = std::upper_bound(
-        frames.begin(), frames.end(), elapsed, [](double seconds, const ShowcaseKeyframe& frame) {
-            return seconds < frame.seconds;
+        frames.begin(), frames.end(), elapsed, [](double at, const ShowcaseKeyframe& frame) {
+            return at < frame.at;
         }
     );
     const auto& previous = *(next - 1);
-    if (elapsed == previous.seconds || next->transition == ShowcaseTransition::cut)
+    if (elapsed == previous.at || next->transition == ShowcaseTransition::cut)
         return previous.view;
-    const double u = (elapsed - previous.seconds) / (next->seconds - previous.seconds);
+    const double u = (elapsed - previous.at) / (next->at - previous.at);
     const double eased = u * u * (3 - 2 * u);
     const auto& from = previous.view;
     const auto& to = next->view;
@@ -142,6 +176,16 @@ sample_showcase_tour(std::span<const ShowcaseKeyframe> frames, double elapsed) {
         yaw + turn * eased,
         std::lerp(from.pitch, to.pitch, eased)
     };
+}
+
+/// Samples a showcase's tour at elapsed presentation seconds (sample_camera_tour).
+///
+/// @param frames the views of a successfully parsed tour
+/// @param elapsed elapsed presentation seconds
+/// @return the camera, or no view for an empty tour or nonfinite elapsed time
+inline std::optional<StageView>
+sample_showcase_tour(std::span<const ShowcaseKeyframe> frames, double elapsed) {
+    return sample_camera_tour(frames, elapsed);
 }
 
 } // namespace oa::app
