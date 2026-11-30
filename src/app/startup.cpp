@@ -298,6 +298,7 @@ void check_game_files_options(Options& options) {
         {options.check_scroll_bars, "--check-scroll-bars"},
         {options.check_engine_settings, "--check-engine-settings"},
         {options.check_registered_kit, "--check-registered-kit"},
+        {options.check_brain_lab, "--check-brain-lab"},
         {options.check_kit_gallery, "--check-kit-gallery"},
         {options.check_user_folder, "--check-user-folder"},
         {options.check_mod_switch, "--check-mod-switch"},
@@ -803,6 +804,7 @@ void check_director_options(Options& options) {
         {options.check_unit_playout, "--check-unit-playout"},
         {options.check_engine_settings, "--check-engine-settings"},
         {options.check_registered_kit, "--check-registered-kit"},
+        {options.check_brain_lab, "--check-brain-lab"},
         {options.check_kit_gallery, "--check-kit-gallery"},
         {options.check_user_folder, "--check-user-folder"},
         {options.check_mod_switch, "--check-mod-switch"},
@@ -954,6 +956,7 @@ void refuse_left_out_self_checks([[maybe_unused]] const Options& options) {
             {options.check_unit_playout, "--check-unit-playout"},
             {options.check_engine_settings, "--check-engine-settings"},
             {options.check_registered_kit, "--check-registered-kit"},
+            {options.check_brain_lab, "--check-brain-lab"},
             {options.check_kit_gallery, "--check-kit-gallery"},
             {options.check_user_folder, "--check-user-folder"},
             {options.check_mod_switch, "--check-mod-switch"},
@@ -1132,6 +1135,7 @@ constexpr FlagOption kFlagOptions[] = {
     {"--check-scroll-bars", &Options::check_scroll_bars},
     {"--check-engine-settings", &Options::check_engine_settings},
     {"--check-registered-kit", &Options::check_registered_kit},
+    {"--check-brain-lab", &Options::check_brain_lab},
     {"--check-kit-gallery", &Options::check_kit_gallery},
     {"--check-user-folder", &Options::check_user_folder},
     {"--check-mod-switch", &Options::check_mod_switch},
@@ -2093,7 +2097,7 @@ void write_startup_line(std::string_view text) {
                      "[--check-multiplayer-menu] "
                      "[--check-load-save] [--check-frontend-controls] "
                      "[--check-scroll-bars] [--check-engine-settings [--force-capable]] "
-                     "[--check-registered-kit] [--check-kit-gallery] "
+                     "[--check-registered-kit] [--check-brain-lab] [--check-kit-gallery] "
                      "[--check-user-folder] [--check-mod-switch] [--check-map-packs] "
                      "[--check-map-pack-lists] [--check-mod-map-settings] "
                      "[--check-map-browser] [--check-key-editor] [--check-replay-viewer] "
@@ -2547,10 +2551,10 @@ void write_startup_line(std::string_view text) {
         result.headless_check || result.check_match_layers || result.check_render_tiers ||
         result.check_match_dialogs || result.check_load_save || result.check_frontend_controls ||
         result.check_scroll_bars || result.check_engine_settings || result.check_registered_kit ||
-        result.check_kit_gallery || result.check_user_folder || result.check_mod_switch ||
-        result.check_mod_warning || result.check_mod_install || result.check_language_install ||
-        result.check_challenge || result.check_registries || result.check_library ||
-        result.check_library_install || result.check_library_map_previews ||
+        result.check_brain_lab || result.check_kit_gallery || result.check_user_folder ||
+        result.check_mod_switch || result.check_mod_warning || result.check_mod_install ||
+        result.check_language_install || result.check_challenge || result.check_registries ||
+        result.check_library || result.check_library_install || result.check_library_map_previews ||
         result.check_library_content || result.check_library_update_question ||
         result.check_renderer_ladder || result.check_match_orders || result.check_factory_orders ||
         result.check_unit_speech || result.check_mutator_layer || result.check_mutator_verdicts ||

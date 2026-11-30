@@ -1726,7 +1726,8 @@ set(oa_game_self_check_sources src/app/runtime_checks.cpp src/app/runtime_order_
   src/app/runtime_team_panel_check.cpp src/app/runtime_scroll_bar_check.cpp
   src/app/runtime_interpolation_check.cpp src/app/runtime_unit_playout_check.cpp
   src/app/runtime_engine_settings_wiring_check.cpp src/app/runtime_engine_settings_check.cpp
-  src/app/runtime_registered_kit_check.cpp src/app/runtime_kit_gallery_check.cpp
+  src/app/runtime_registered_kit_check.cpp src/app/runtime_brain_lab_check.cpp
+  src/app/runtime_kit_gallery_check.cpp
   src/app/oa_layer_check.cpp
   src/app/runtime_engine_settings_match_check.cpp src/app/runtime_engine_settings_dialog_check.cpp
   src/app/runtime_renderer_ladder_check.cpp src/app/runtime_visual_rules_check.cpp
@@ -5573,6 +5574,15 @@ endforeach()
           --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
           --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
         set_tests_properties(native-brain-match PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
+        # --brain-lab plays 2 and 10 computer seats headless, reports the same
+        # lines twice, ends at a time limit, refuses a missing map, a missing
+        # brain and bad setups, and starts in a window; --check-brain-lab
+        # starts one from the Library's Brains tab and watches it.
+        add_test(NAME native-brain-lab COMMAND ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_brain_lab.py"
+          --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
+          --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
+        set_tests_properties(native-brain-lab PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
         # A skirmish a Lua brain played, recorded as a .oademo and a .tad, is
         # watched through the Library with that brain the same, changed, gone or
         # still remembered on its seat. A ten-player one is refused, saying why.

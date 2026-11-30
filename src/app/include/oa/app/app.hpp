@@ -882,6 +882,10 @@ struct Options {
     // window sizes, the screen opened by name, and the notice, the prompt
     // and the saves notice one at a time. Needs --preferences-file.
     bool check_registered_kit = false;
+    // Starts a Brain Lab match from Library › Brains › Open in Brain Lab
+    // with three seats, and checks the watcher's view, its keys, that
+    // nothing selects a seat's unit, and Restart.
+    bool check_brain_lab = false;
     // Opens the UI kit gallery from Settings › Developer on 640x480,
     // 1280x720 and 1920x1080 windows: its size class and scale, its pixels
     // over the darkened main menu, Tab through every control, and Escape

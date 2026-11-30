@@ -10327,6 +10327,10 @@ class Runtime final : public menu::Host,
     /// notice and prompt, hosted from inside the engine.
     void check_registered_kit();
 
+    /// Runs --check-brain-lab: a Brain Lab match started from the Library's
+    /// Brains tab, watched, and restarted (runtime_brain_lab_check.cpp).
+    void check_brain_lab();
+
     /// Runs --check-kit-gallery: the UI kit gallery opened from Settings ›
     /// Developer on 640x480, 1280x720 and 1920x1080 windows, its size class,
     /// scale, pixels and focus, and Escape back to Developer

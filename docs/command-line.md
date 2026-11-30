@@ -529,6 +529,7 @@ Network play's own checks, the last rows, are in every build.
 | `--check-scroll-bars` | Drives the scroll bars of the lists and the options. |
 | `--check-engine-settings` | Drives Open Annihilation's own settings. |
 | `--check-registered-kit` | Drives a settings page, a screen, a notice and a prompt registered from inside the engine. |
+| `--check-brain-lab` | Starts a Brain Lab match from the Library's Brains tab and checks how it is watched. |
 | `--check-kit-gallery` | Opens the UI kit's gallery at three window sizes. |
 | `--check-user-folder` | Drives your Open Annihilation folder and its buttons in Settings. |
 | `--check-mod-switch` | Switches the mod thirteen times and checks the memory in use stays level. |

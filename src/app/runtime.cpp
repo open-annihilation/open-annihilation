@@ -789,6 +789,11 @@ int Runtime::run() {
             flush_preferences();
             return 0;
         }
+        if (options_.check_brain_lab) {
+            check_brain_lab();
+            flush_preferences();
+            return 0;
+        }
         if (options_.check_kit_gallery) {
             check_kit_gallery();
             flush_preferences();
