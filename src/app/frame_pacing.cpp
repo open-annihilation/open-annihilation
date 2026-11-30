@@ -748,9 +748,14 @@ void set_memory_row(FrameStatsRow& row, const FrameStatsMemory& memory) noexcept
     const char* const available_unit = available_in_gigabytes == used_in_gigabytes ? ""
                                        : available_in_gigabytes                    ? " GB"
                                                                                    : " MB";
-    std::snprintf(
+    const int written = std::snprintf(
         note.data(), note.size(), "%llu %s of %llu%s", used, used_unit, available, available_unit
     );
+    // Figures too wide for the cell read as unknown rather than cut short.
+    if (written < 0 || static_cast<std::size_t>(written) >= note.size()) {
+        set_text(row.note, "--");
+        return;
+    }
     // The share used, rounded to the nearest whole percent; past what the
     // system offers it reads above 100.
     const uint64_t percent =
@@ -862,15 +867,17 @@ FrameStatsTable frame_stats_table(
 
     // The draw target, and the anti-aliasing it is drawn with.
     auto& target = table.rows[at.target];
-    if (display.target_width > 0 && display.target_height > 0)
-        std::snprintf(
-            target.label.text.data(),
-            target.label.text.size(),
-            "target %dx%d",
-            static_cast<int>(display.target_width),
-            static_cast<int>(display.target_height)
-        );
-    else
+    const int written = display.target_width > 0 && display.target_height > 0
+                            ? std::snprintf(
+                                  target.label.text.data(),
+                                  target.label.text.size(),
+                                  "target %dx%d",
+                                  static_cast<int>(display.target_width),
+                                  static_cast<int>(display.target_height)
+                              )
+                            : -1;
+    // A size too wide for the cell reads as unknown rather than cut short.
+    if (written < 0 || static_cast<std::size_t>(written) >= target.label.text.size())
         set_text(target.label, "target --");
     if (!renderer.anti_aliasing.empty()) {
         JoinedLabel samples{};

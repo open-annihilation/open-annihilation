@@ -4276,7 +4276,7 @@ void every_switch_reads_and_sets_through_one_table() {
     // nothing on a strip.
     CHECK(settings::dialog_key(dialog, DialogKey::tab) == DialogAction::redraw);
     CHECK(dialog.focused == settings::first_row_control + 1);
-    for (const auto [expected, count] :
+    for (const auto& [expected, count] :
          {std::pair{settings::Renderer::hardware_2d, 4U},
           std::pair{settings::Renderer::legacy_3d, 5U},
           std::pair{settings::Renderer::full_3d, 6U}}) {
