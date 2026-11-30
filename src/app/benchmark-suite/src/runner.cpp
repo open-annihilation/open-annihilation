@@ -276,14 +276,18 @@ int run(const Request& request, std::ostream& out) {
             } else {
                 read_bench_output(run_output(folder), played);
             }
-            if (ended.timed_out)
+            if (ended.timed_out) {
+                played.measured = false;
                 played.reason =
                     "the run took longer than " +
                     std::to_string(request.check ? kCheckRunTimeoutSeconds : kRunTimeoutSeconds) +
                     " s and was stopped";
-            if (ended.started && !ended.timed_out && ended.status != 0 && played.measured) {
+            }
+            if (ended.started && !ended.timed_out && ended.status != 0) {
+                const std::string status =
+                    "the game ended with status " + std::to_string(ended.status);
+                played.reason = played.measured ? status : played.reason + " (" + status + ")";
                 played.measured = false;
-                played.reason = "the game ended with status " + std::to_string(ended.status);
             }
             if (!played.measured) {
                 keep_work = true;
