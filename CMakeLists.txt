@@ -431,6 +431,12 @@ add_library(oa::app::brain_match ALIAS oa-app-brain-match)
 target_link_libraries(oa-app-brain-match PUBLIC oa-app-headers
   PRIVATE oa-formats-oabrain oa-options)
 target_link_libraries(oa-app-game-options PRIVATE oa-app-brain-match)
+# A Brain Lab match: its setup and setup file, when it ends, and the lines a
+# headless one prints (brain_lab.hpp).
+add_library(oa-app-brain-lab src/app/brain_lab.cpp)
+add_library(oa::app::brain_lab ALIAS oa-app-brain-lab)
+target_link_libraries(oa-app-brain-lab PUBLIC oa-app-headers
+  PRIVATE oa-formats-oabrain oa-formats-oascript oa-options)
 # Brains seated on this machine's computer players (brain_seats.hpp).
 add_library(oa-app-brain-seats src/app/brain_seats.cpp)
 add_library(oa::app::brain_seats ALIAS oa-app-brain-seats)
@@ -1126,6 +1132,13 @@ if(BUILD_TESTING)
     oa-options)
   add_test(NAME app-brain-match COMMAND oa-app-brain-match-test)
   set_tests_properties(app-brain-match PROPERTIES TIMEOUT 30)
+  # A Brain Lab setup's seats and file, the tick its match ends on, and the
+  # report's lines.
+  add_executable(oa-app-brain-lab-test src/app/brain_lab_test.cpp)
+  target_link_libraries(oa-app-brain-lab-test PRIVATE oa-app-brain-lab oa-test-support
+    oa-options)
+  add_test(NAME app-brain-lab COMMAND oa-app-brain-lab-test)
+  set_tests_properties(app-brain-lab PROPERTIES TIMEOUT 30)
 
   # The check match: the game's unit types, the commander at the centre, and
   # what the brain reads. It needs the installed game.
