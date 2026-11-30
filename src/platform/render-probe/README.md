@@ -130,6 +130,12 @@ on with the player's choice of card.
   rank their devices by it, and Direct3D 12 asks DXGI for the adapter by
   it. The 3D view's device and the one the window presents through while
   it is shown are both made through it.
+  `gpu_device_interface(shader_formats)` names the interface
+  `create_gpu_device` would make its device on without making one:
+  `SDL_GPU_DRIVER`'s where it names one that can, else the first of SDL's
+  interfaces, in SDL's order, that `SDL_GPUSupportsProperties` accepts with
+  the same properties, which is how SDL picks; empty where none would. The
+  renderer records name Full 3D's device by it before it exists.
 
 ## How each interface is read
 
