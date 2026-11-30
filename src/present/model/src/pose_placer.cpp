@@ -139,6 +139,94 @@ int64_t image_row_of(const formats::objects3d::FixedVector3& point, uint32_t sam
     return whole_samples(negate(point.z), samples) - (whole_samples(point.y, samples) >> 1);
 }
 
+/// Four directions' weights of a piece's loaded coordinates, lane by lane,
+/// and their constants, in floats (PosePlacer::extreme_points' rough sums).
+struct RoughLanes {
+    std::array<float, 4> x{}, y{}, z{}, constant{};
+};
+
+/// Returns a loaded vertex's rough sums, four directions at a time.
+std::array<float, 4>
+rough_sums(const RoughLanes& weights, const formats::objects3d::FixedVector3& vertex) noexcept {
+    const float x = static_cast<float>(vertex.x);
+    const float y = static_cast<float>(vertex.y);
+    const float z = static_cast<float>(vertex.z);
+    std::array<float, 4> sums{};
+    for (std::size_t lane = 0; lane < sums.size(); ++lane)
+        sums[lane] =
+            weights.x[lane] * x + weights.y[lane] * y + weights.z[lane] * z + weights.constant[lane];
+    return sums;
+}
+
+/// Returns a bit a lane whose rough sum of a loaded vertex is at most its
+/// lane of `below` or at least its lane of `above`.
+uint32_t reached_lanes(
+    const RoughLanes& weights,
+    const formats::objects3d::FixedVector3& vertex,
+    const std::array<float, 4>& below,
+    const std::array<float, 4>& above
+) noexcept {
+    const auto sums = rough_sums(weights, vertex);
+    uint32_t reached = 0;
+    for (std::size_t lane = 0; lane < sums.size(); ++lane)
+        reached |= sums[lane] <= below[lane] || sums[lane] >= above[lane] ? 1U << lane : 0U;
+    return reached;
+}
+
+/// Returns the greatest float no greater than a double.
+float float_below(double value) noexcept {
+    const float near = static_cast<float>(value);
+    return static_cast<double>(near) > value
+               ? std::nextafter(near, -std::numeric_limits<float>::infinity())
+               : near;
+}
+
+/// Returns the least float no less than a double.
+float float_above(double value) noexcept {
+    const float near = static_cast<float>(value);
+    return static_cast<double>(near) < value
+               ? std::nextafter(near, std::numeric_limits<float>::infinity())
+               : near;
+}
+
+/// Takes the least and greatest rough sums of a piece's loaded vertices, and
+/// the largest magnitude of their coordinates made floats.
+///
+/// @param vertices the loaded vertices
+/// @param weights the piece's weights
+/// @param[out] low the least sum, a lane each
+/// @param[out] high the greatest sum, a lane each
+/// @return the largest magnitude of a coordinate made a float
+float rough_range(
+    std::span<const formats::objects3d::FixedVector3> vertices,
+    const RoughLanes& weights,
+    std::array<float, 4>& low,
+    std::array<float, 4>& high
+) noexcept {
+    std::array<float, 4> least{};
+    std::array<float, 4> greatest{};
+    least.fill(std::numeric_limits<float>::infinity());
+    greatest.fill(-std::numeric_limits<float>::infinity());
+    float farthest = 0;
+    for (const auto& vertex : vertices) {
+        farthest = std::max(
+            farthest,
+            std::max(
+                std::abs(static_cast<float>(vertex.x)),
+                std::max(std::abs(static_cast<float>(vertex.y)), std::abs(static_cast<float>(vertex.z)))
+            )
+        );
+        const auto sums = rough_sums(weights, vertex);
+        for (std::size_t lane = 0; lane < sums.size(); ++lane) {
+            least[lane] = std::min(least[lane], sums[lane]);
+            greatest[lane] = std::max(greatest[lane], sums[lane]);
+        }
+    }
+    low = least;
+    high = greatest;
+    return farthest;
+}
+
 /// The sine and cosine prepare_integer_rotation gives every angle word, by
 /// the word as unsigned, made the first time a placer needs them.
 const std::vector<std::array<double, 2>>& prepared_coefficients() {
@@ -369,17 +457,6 @@ bool PosePlacer::extremes(
             weights.constant_magnitude[kind] = std::abs(constant);
         }
     };
-    const auto rough_sums = [](const Weights& weights,
-                               const formats::objects3d::FixedVector3& vertex) {
-        const float x = static_cast<float>(vertex.x);
-        const float y = static_cast<float>(vertex.y);
-        const float z = static_cast<float>(vertex.z);
-        Lanes sums{};
-        for (std::size_t lane = 0; lane < lanes; ++lane)
-            sums[lane] = weights.x[lane] * x + weights.y[lane] * y + weights.z[lane] * z +
-                         weights.constant[lane];
-        return sums;
-    };
     // How far a float sum may stray from its real value, for a piece whose
     // loaded coordinates are at most `farthest`.
     constexpr double float_place = 0x1p-24;
@@ -418,34 +495,13 @@ bool PosePlacer::extremes(
         double* kept = values_.data() + std::size_t{piece} * kinds * 3;
         bool wraps = farthest >= 0 && may_wrap(rough, farthest);
         if (!wraps) {
-            // The weights apart from the piece's record, where they stay in
-            // registers.
-            const Weights& weights = weights_[piece];
-            const Lanes x_weight = weights.x;
-            const Lanes y_weight = weights.y;
-            const Lanes z_weight = weights.z;
-            const Lanes constant = weights.constant;
+            const auto& weights = weights_[piece];
             Lanes low{};
             Lanes high{};
-            low.fill(std::numeric_limits<float>::infinity());
-            high.fill(-std::numeric_limits<float>::infinity());
             const bool measure = farthest < 0;
-            float farthest_float = 0;
-            for (const auto& vertex : vertices) {
-                const float x = static_cast<float>(vertex.x);
-                const float y = static_cast<float>(vertex.y);
-                const float z = static_cast<float>(vertex.z);
-                if (measure)
-                    farthest_float = std::max(
-                        farthest_float, std::max(std::abs(x), std::max(std::abs(y), std::abs(z)))
-                    );
-                for (std::size_t lane = 0; lane < lanes; ++lane) {
-                    const float sum = x_weight[lane] * x + y_weight[lane] * y +
-                                      z_weight[lane] * z + constant[lane];
-                    low[lane] = std::min(low[lane], sum);
-                    high[lane] = std::max(high[lane], sum);
-                }
-            }
+            const float farthest_float = rough_range(
+                vertices, RoughLanes{weights.x, weights.y, weights.z, weights.constant}, low, high
+            );
             if (measure) {
                 // A float keeps a coordinate to within one part in 2^24.
                 farthest = static_cast<double>(farthest_float) * (1 + 2 * float_place);
@@ -635,7 +691,19 @@ bool PosePlacer::extremes(
             continue;
         const bool exact = exact_from_[piece] != no_exact_points;
         const Piece& rough = pieces_[piece];
-        const Weights weights = weights_[piece];
+        const RoughLanes weights{
+            weights_[piece].x, weights_[piece].y, weights_[piece].z, weights_[piece].constant
+        };
+        // A float sum is at most a double exactly when it is at most the
+        // greatest float no greater; lanes past the directions reach nothing.
+        std::array<float, 4> float_least{};
+        std::array<float, 4> float_greatest{};
+        float_least.fill(-std::numeric_limits<float>::infinity());
+        float_greatest.fill(std::numeric_limits<float>::infinity());
+        for (std::size_t kind = 0; kind < kinds; ++kind) {
+            float_least[kind] = float_below(below[kind]);
+            float_greatest[kind] = float_above(above[kind]);
+        }
         for (uint32_t vertex = 0; vertex < vertices.size(); ++vertex) {
             bool candidate = false;
             uint32_t rows = 0;
@@ -648,12 +716,8 @@ bool PosePlacer::extremes(
                     candidate |= sum <= below[kind] || sum >= above[kind];
                 }
             } else {
-                const auto sums = rough_sums(weights, vertices[vertex]);
-                uint32_t reached = 0;
-                for (std::size_t kind = 0; kind < kinds; ++kind)
-                    reached |= sums[kind] <= below[kind] || sums[kind] >= above[kind]
-                                   ? 1U << kind
-                                   : 0U;
+                const uint32_t reached =
+                    reached_lanes(weights, vertices[vertex], float_least, float_greatest);
                 candidate = (reached & ~row_kinds) != 0;
                 rows = reached;
             }
