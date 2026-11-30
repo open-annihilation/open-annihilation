@@ -20,7 +20,7 @@ layout(set = 0, binding = 0, std430) readonly buffer Corners {
 // camera's first four rows, where each part begins and the shadows' map,
 // then the instances, nine words each, the vertices, the pieces' words,
 // the textures, the shadows cast (live_shadow_cast_vertex.glsl) and the
-// instances the groups list, from the second word.
+// instances the groups list.
 layout(set = 0, binding = 1, std430) readonly buffer Frame {
     vec4 horizontal;
     vec4 vertical;
@@ -38,6 +38,19 @@ layout(set = 0, binding = 1, std430) readonly buffer Frame {
     uint words[];
 }
 frame;
+
+// The draw's own numbers, pushed before each draw into the vertex stage's
+// third uniform slot, after the scene camera's and the markers': the
+// instance a run's indices count from, or a group's first instance in the
+// list, and whether the draw is a group's. Every draw starts at instance
+// and vertex zero, since graphics interfaces differ on whether
+// gl_InstanceIndex and gl_VertexIndex count a draw's first instance and
+// vertex offset.
+layout(set = 1, binding = 2, std140) uniform Draw {
+    uint first;
+    uint grouped;
+}
+draw;
 
 // Root-prefix products use two 32-bit words, low word first. Four 16-bit
 // partial products keep every operation in Vulkan 1.0 and Metal 2.1 integers.
@@ -172,15 +185,17 @@ layout(location = 7) flat out uint out_model_flags;
 
 void main() {
     const float depth_limit = 65536.0;
-    // A group's draw takes its instance from those listed, from the second,
-    // and counts its type's corners. A run's draw is the one instance, the
-    // first: its index names the instance above its corner bits, the run's
-    // first instance coming as the draw's base.
-    const uint listed = uint(gl_InstanceIndex);
+    // A group's draw takes its instance from those listed, from its first,
+    // and counts its type's corners. A run's draw is one instance: its index
+    // names the instance above its corner bits, counted from the run's first.
+    const bool grouped = draw.grouped != 0u;
     const uint index = uint(gl_VertexIndex);
     const uint instance =
-        frame.instances + (listed != 0u ? frame.words[frame.listed + listed] : index >> 16) * 9u;
-    const uint corner_at = (frame.words[instance] + (listed != 0u ? index : index & 0xffffu)) * 2u;
+        frame.instances +
+        (grouped ? frame.words[frame.listed + draw.first + uint(gl_InstanceIndex)]
+                 : draw.first + (index >> 16)) *
+            9u;
+    const uint corner_at = (frame.words[instance] + (grouped ? index : index & 0xffffu)) * 2u;
     const uint place = corners[corner_at];
     const uint drawn = corners[corner_at + 1u];
     const vec3 origin = vec3(
@@ -199,7 +214,7 @@ void main() {
     // does not draw, of a texture with no frame, or of the image key where
     // the instance draws its picture, goes outside the picture with the rest
     // of its polygon, which is then drawn nowhere.
-    const bool clear = listed != 0u &&
+    const bool clear = grouped &&
                        ((piece & 2u) == 0u || ((piece & 4u) != 0u && (drawn & 0x40000000u) != 0u) ||
                         uintBitsToFloat(frame.words[texture]) < 0.0);
     const uint corner = (drawn >> 28) & 3u;
@@ -214,7 +229,7 @@ void main() {
     out_world = world;
     out_modulation = vec3(1.0);
     const uint model_cull_back_faces = 1u;
-    out_model_flags = listed != 0u || frame.words[instance + 8u] != 0u ? model_cull_back_faces : 0u;
+    out_model_flags = grouped || frame.words[instance + 8u] != 0u ? model_cull_back_faces : 0u;
     if (clear) {
         gl_Position = vec4(2.0, 2.0, 0.5, 1.0);
         return;

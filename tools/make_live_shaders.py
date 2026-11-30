@@ -284,8 +284,12 @@ def compile_stage(name, stage, scratch):
         ["spirv-cross", str(spirv), "--msl", "--msl-version", MSL_VERSION,
          "--msl-decoration-binding", "--output", str(msl)],
     ):
+        # Each vertex stage with uniform blocks and storage buffers: Metal's
+        # first buffer after its uniform slots, and its storage buffers.
         metal_storage = {
             "live_marker_vertex": (2, 1),
+            "live_model_vertex": (3, 2),
+            "live_shadow_cast_vertex": (3, 2),
         }
         # Each compute stage's read-only storage buffers.
         metal_compute = {

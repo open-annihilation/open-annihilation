@@ -45,6 +45,17 @@ layout(set = 0, binding = 1, std430) readonly buffer Frame {
 }
 frame;
 
+// The draw's own numbers, as live_model_vertex.glsl takes them: its group's
+// first cast in the frame's casts, which every draw lists (grouped is
+// always set), pushed into the vertex stage's third uniform slot. The draw
+// starts at instance zero, since graphics interfaces differ on whether
+// gl_InstanceIndex counts a draw's first instance.
+layout(set = 1, binding = 2, std140) uniform Draw {
+    uint first;
+    uint grouped;
+}
+draw;
+
 // Root-prefix products use two 32-bit words, low word first. Four 16-bit
 // partial products keep every operation in Vulkan 1.0 and Metal 2.1 integers.
 uvec2 prefix_product(uint first, uint second) {
@@ -173,9 +184,9 @@ layout(location = 1) flat out vec2 out_cast;
 void main() {
     // The game lays a shadow this far right of its model.
     const float shadow_offset_x = 5.0;
-    // A group's draw takes its cast from its instance and counts its
-    // type's corners.
-    const uint record = frame.casts + uint(gl_InstanceIndex) * 9u;
+    // A group's draw takes its cast from its instance, counted from the
+    // group's first, and counts its type's corners.
+    const uint record = frame.casts + (draw.first + uint(gl_InstanceIndex)) * 9u;
     const uint instance = frame.instances + frame.words[record] * 9u;
     const uint kind = frame.words[record + 1u];
     const uint corner_at = (frame.words[instance] + uint(gl_VertexIndex)) * 2u;
