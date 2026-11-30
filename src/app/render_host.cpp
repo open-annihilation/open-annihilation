@@ -19,6 +19,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdlib>
+#include <exception>
 #include <iostream>
 #include <stdexcept>
 #include <tuple>
@@ -919,8 +920,11 @@ void RendererHost::create(
     window_ = window;
     faults_ = faults;
     adapter_asked_ = false;
-    // A start decides its tier afresh.
+    // A start decides its tier afresh, and names Full 3D's device afresh.
     tier_ = {};
+    full_3d_device_.clear();
+    full_3d_adapter_.clear();
+    full_3d_device_noted_ = false;
     machine_.legacy_windows = oa::platform::running_on_windows_before_vista();
     if (records)
         open_records(*records);
@@ -1267,9 +1271,10 @@ void RendererHost::decide_start_tier(const TierRequest& request) {
     const renderer_registry::Renderer asked = renderer_registry::renderer_of(
         request.renderer, render_policy::acceleration_asked(tier_.flag, request.setting)
     );
+    // Full 3D's record is its 3D device's, not the window driver's: before
+    // the device is made its interface is the one SDL would pick.
     const bool forced = request.flag.has_value() && asked == renderer_registry::Renderer::full_3d;
-    const bool turned_allowed =
-        renderer_state::full_3d_allowed(records_.records(), facts_.renderer, forced);
+    const bool turned_allowed = forced || !full_3d_recorded();
     const renderer_registry::Selection selection = renderer_registry::select_renderer(
         asked, renderer_registry::offer_for(decision.tier, turned_allowed)
     );
@@ -1492,6 +1497,61 @@ renderer_state::Change RendererHost::note_running_failure(const renderer_state::
         std::ignore = records_.write_records();
     sync_record_facts();
     return change;
+}
+
+std::string_view RendererHost::full_3d_device() {
+    if (full_3d_device_.empty()) {
+        // The live renderer's stages come as SPIR-V and Metal shading
+        // language, as card_device's do.
+        const std::string gpu_interface = render_probe::gpu_device_interface(
+            SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_MSL
+        );
+        oa::base::float_precision::restore_program_float_control();
+        full_3d_device_ = renderer_state::full_3d_device(gpu_interface);
+    }
+    return full_3d_device_;
+}
+
+bool RendererHost::full_3d_recorded() noexcept {
+    try {
+        const renderer_state::Records& records = records_.records();
+        return renderer_state::holds_full_3d_record(records) &&
+               !renderer_state::full_3d_allowed(records, full_3d_device(), false);
+    } catch (const std::exception&) {
+        // Short of memory the record is not read: Full 3D is tried, and what
+        // it finds decides.
+        return false;
+    }
+}
+
+bool RendererHost::full_3d_checked() const noexcept {
+    return full_3d_device_noted_ &&
+           renderer_state::full_3d_checked(records_.records(), full_3d_device_);
+}
+
+void RendererHost::note_full_3d_device(SDL_GPUDevice* device) {
+    if (device == nullptr)
+        return;
+    const char* const gpu_interface = SDL_GetGPUDeviceDriver(device);
+    full_3d_device_ = renderer_state::full_3d_device(gpu_interface != nullptr ? gpu_interface : "");
+    full_3d_adapter_ = render_probe::gpu_device_adapter(device);
+    full_3d_device_noted_ = true;
+    if (renderer_state::note_full_3d_device(records_.records(), full_3d_device_, full_3d_adapter_)
+            .changed)
+        std::ignore = records_.write_records();
+}
+
+void RendererHost::note_full_3d_check(bool passed) {
+    const std::string device(full_3d_device());
+    if (renderer_state::note_full_3d_check(records_.records(), device, full_3d_adapter_, passed)
+            .changed)
+        std::ignore = records_.write_records();
+}
+
+void RendererHost::note_full_3d_unusable() {
+    const std::string device(full_3d_device());
+    if (renderer_state::note_full_3d_unusable(records_.records(), device, full_3d_adapter_).changed)
+        std::ignore = records_.write_records();
 }
 
 renderer_state::Change RendererHost::clear_records() {

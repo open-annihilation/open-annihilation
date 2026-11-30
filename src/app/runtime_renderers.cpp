@@ -23,7 +23,6 @@
 #include <iostream>
 #include <string>
 #include <string_view>
-#include <tuple>
 
 namespace oa::app {
 
@@ -177,12 +176,12 @@ registry::TurnedCardReason Runtime::turned_card_reason() const noexcept {
     // A flag that names Full 3D ignores the record, as the Full flag ignores
     // full-unusable.
     facts.forced = options_.hardware_acceleration && asked_renderer() == Renderer::full_3d;
+    // The record and the cache are the turned view's 3D device's, not the
+    // window driver's (RendererHost::full_3d_device).
     if (render_run_ && render_run_->host != nullptr) {
-        const auto& records = render_run_->host->records().records();
-        const std::string_view driver = render_run_->host->facts().renderer;
-        facts.record = !renderer_state::full_3d_allowed(records, driver, false);
-        if (facts.check == registry::SelfCheck::not_run &&
-            renderer_state::full_3d_checked(records, driver))
+        RendererHost& host = *render_run_->host;
+        facts.record = host.full_3d_recorded();
+        if (facts.check == registry::SelfCheck::not_run && host.full_3d_checked())
             facts.check = registry::SelfCheck::passed;
     }
     return registry::decide_turned_on_card(facts);
@@ -259,26 +258,27 @@ void Runtime::run_full_3d_check_if_due() {
     if (!render_run_ || render_run_->host == nullptr ||
         (render_run_->host->tier_inputs().virtual_video_driver && !options_.fail_full_3d_check))
         return;
-    // Cached for the driver under this adapter and build.
-    if (render_run_ && render_run_->host != nullptr &&
-        renderer_state::full_3d_checked(
-            render_run_->host->records().records(), render_run_->host->facts().renderer
-        )) {
-        turned.check = registry::SelfCheck::passed;
-        return;
-    }
     // A match that can turn its view: the check runs at its first frame,
     // before any turn, so that a step down never cuts a turned view short,
     // and never at the game's first frame.
     if (screen_ != Screen::match || !match_ ||
         (engine_settings_ && !engine_settings_->current.allow_full_3d && !director_draws_on_card()))
         return;
+    RendererHost& host = *render_run_->host;
     SDL_GPUDevice* const device = open_turned_view_device();
     if (device == nullptr) {
         turned.device_refused = true;
         step_down_from_full_3d(
             registry::TurnedCardReason::device_refused, "no graphics device could be made"
         );
+        return;
+    }
+    // The device names the records from here, and a record or cache made on
+    // another card drops; a pass cached for its interface, adapter and this
+    // build skips the check.
+    host.note_full_3d_device(device);
+    if (host.full_3d_checked()) {
+        turned.check = registry::SelfCheck::passed;
         return;
     }
     const Full3dCheck result = run_full_3d_check(device, options_.fail_full_3d_check);
@@ -288,14 +288,7 @@ void Runtime::run_full_3d_check_if_due() {
               << '\n'
               << std::flush;
     turned.check = result.passed ? registry::SelfCheck::passed : registry::SelfCheck::failed;
-    if (render_run_ && render_run_->host != nullptr) {
-        auto& records = render_run_->host->records();
-        const renderer_state::Change change = renderer_state::note_full_3d_check(
-            records.records(), render_run_->host->facts().renderer, result.passed
-        );
-        if (change.changed)
-            std::ignore = records.write_records();
-    }
+    host.note_full_3d_check(result.passed);
     if (!result.passed)
         step_down_from_full_3d(registry::TurnedCardReason::check_failed, result.failure);
 }
@@ -305,16 +298,11 @@ void Runtime::step_down_from_full_3d(registry::TurnedCardReason reason, std::str
               << what << "); the game uses Legacy 3D\n"
               << std::flush;
     // A check that failed has recorded itself; a device or a placement that
-    // could not be made records full-3d-unusable here.
+    // could not be made records full-3d-unusable here, against the 3D
+    // device SDL would have made, or did.
     if (reason != registry::TurnedCardReason::check_failed && render_run_ &&
-        render_run_->host != nullptr) {
-        auto& records = render_run_->host->records();
-        if (renderer_state::note_full_3d_unusable(
-                records.records(), render_run_->host->facts().renderer
-            )
-                .changed)
-            std::ignore = records.write_records();
-    }
+        render_run_->host != nullptr)
+        render_run_->host->note_full_3d_unusable();
     // The frame about to be composed already draws as Legacy 3D.
     if (renderer_choice_.chosen == Renderer::full_3d) {
         renderer_hooks(Renderer::full_3d).detach(*this);

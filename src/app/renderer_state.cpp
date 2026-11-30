@@ -55,6 +55,14 @@ laid_over(std::vector<DriverRecords> before, const std::vector<DriverRecords>& s
             kept->accelerated_unusable = entry.accelerated_unusable;
         if (full_unusable)
             kept->full_unusable = entry.full_unusable;
+        // A 3D device's record and cache made since on another adapter
+        // replace those of the adapter before.
+        if ((full_3d_unusable || entry.full_3d_checked) &&
+            kept->device_adapter != entry.device_adapter) {
+            kept->full_3d_unusable = Record{};
+            kept->full_3d_checked = false;
+            kept->device_adapter = entry.device_adapter;
+        }
         if (full_3d_unusable)
             kept->full_3d_unusable = entry.full_3d_unusable;
         if (entry.full_3d_checked)

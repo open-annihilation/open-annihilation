@@ -4034,7 +4034,19 @@ prompts, Settings › Updates and the headers name one state with one size.
   from (`OA_ENGINE_BUILD`, written by `cmake/OaEngineBuild.cmake` on every
   build), and those of another adapter or build are dropped, so that a new
   build starts free of an older one's failures; the `native-density` key
-  stays with the engine's version. `clear_failures` gives every driver a fresh try, as
+  stays with the engine's version. Full 3D's `full-3d-unusable` record and
+  `full-3d-checked` cache are kept against the graphics device its turned
+  view draws on, not the window's driver: under `gpu-<interface>`, SDL's
+  name for the device's interface (`gpu-vulkan`, `gpu-metal`, `gpu-none`
+  where SDL would make it on none), with the device's own adapter and the
+  build in the value. A start names the device before making it
+  (`RendererHost::full_3d_device`, `render_probe::gpu_device_interface`);
+  the device made later drops a record or cache of its name made on another
+  adapter (`note_full_3d_device`); the window's adapter does not judge them;
+  and keys of either kind under a window driver's name, which earlier
+  development builds of 0.9.4 wrote, are dropped as the file is read (see
+  [pluggable renderers](../../docs/development/pluggable-renderers.md)).
+  `clear_failures` gives every driver and device a fresh try, as
   Off and back and Restore defaults do. The sentinel of the stage a start has
   reached is kept apart in `renderer-sentinel.conf`; `sentinel_step` moves it
   and the trial through a run, from `create` to `running` and each path's

@@ -126,7 +126,8 @@ enum class SelfCheck : uint8_t {
 
 /// What decides whether the turned view can be placed on the graphics card.
 struct TurnedCardFacts {
-    /// The driver has a full-3d-unusable record (renderer_records.hpp).
+    /// The turned view's 3D device has a full-3d-unusable record
+    /// (renderer_records.hpp).
     bool record{};
     /// --renderer=full-3d (or --hardware-acceleration=full) was given, which
     /// ignores that record, as the Full flag ignores full-unusable.

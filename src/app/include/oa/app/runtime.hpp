@@ -11150,7 +11150,8 @@ class Runtime final : public menu::Host,
 
     /// Returns what keeps Full 3D's turned view off the graphics card in
     /// this run: its facts with the records' full-3d-unusable record and
-    /// cached self-check (renderer_records.hpp) and the renderer flags.
+    /// cached self-check of its 3D device (renderer_records.hpp,
+    /// RendererHost::full_3d_device) and the renderer flags.
     ///
     /// @return the reason; TurnedCardReason::on_card where nothing does
     [[nodiscard]] renderer_registry::TurnedCardReason turned_card_reason() const noexcept;
@@ -11187,14 +11188,15 @@ class Runtime final : public menu::Host,
 
     /// Runs Full 3D's self-check (full_3d_check.hpp) where it is due: Full 3D
     /// draws a match whose view can turn, and neither this run nor the
-    /// records hold its result for the driver. A check that fails, or a
-    /// device that cannot be made, records full-3d-unusable and steps down to
-    /// Legacy 3D at once.
+    /// records hold its result for the 3D device, made then and noted with
+    /// its adapter (RendererHost::note_full_3d_device). A check that fails,
+    /// or a device that cannot be made, records full-3d-unusable against the
+    /// device and steps down to Legacy 3D at once.
     void run_full_3d_check_if_due();
 
     /// Notes that Full 3D's turned view cannot be placed on the card in this
-    /// run, records it against the driver, logs why and steps down to Legacy
-    /// 3D.
+    /// run, records it against the 3D device, logs why and steps down to
+    /// Legacy 3D.
     ///
     /// @param reason why
     /// @param what what failed, for the log
