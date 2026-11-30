@@ -13,6 +13,7 @@
 #include "oa/sim/sprite_animation.hpp"
 #include "oa/formats/objects3d.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -63,9 +64,19 @@ struct PreparedPrimitive {
     sim::sprite_animation::Cursor cursor{}; // animated, not team
 };
 
+/// The least and greatest of an object's loaded vertex coordinates, which
+/// let a pose placer pass over a piece none of whose vertices can reach an
+/// extreme (PosePlacer).
+struct VertexBox {
+    std::array<int32_t, 3> least{};    ///< least loaded x, y and z
+    std::array<int32_t, 3> greatest{}; ///< greatest loaded x, y and z
+    bool measured{}; ///< measured from an object with a vertex; else it bounds nothing
+};
+
 struct PreparedObject {
     std::vector<PreparedPrimitive> primitives; // load-time draw order
     bool skips_first{};                        // the first record is the selection primitive
+    VertexBox vertex_box{};                    // its loaded vertices' box
 };
 
 struct PreparedModel {
@@ -133,6 +144,12 @@ void recolour_team_textures(TextureLibrary& library, std::span<const uint8_t> pa
 /// @param object 3DO object
 /// @param[out] order primitive indices in draw order
 void sort_object_primitives(const formats::objects3d::Object& object, std::vector<uint32_t>& order);
+
+/// Measures the box of an object's loaded vertices.
+///
+/// @param object 3DO object
+/// @return its vertices' least and greatest coordinates, measured when it has a vertex
+[[nodiscard]] VertexBox measure_vertex_box(const formats::objects3d::Object& object) noexcept;
 
 /// Binds every primitive of a model to its texture and registers animated textures for stepping.
 ///

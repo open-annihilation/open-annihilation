@@ -237,6 +237,23 @@ void recolour_team_textures(TextureLibrary& library, std::span<const uint8_t> pa
     library.team_colours_applied = true;
 }
 
+VertexBox measure_vertex_box(const formats::objects3d::Object& object) noexcept {
+    VertexBox box;
+    if (object.vertices.empty())
+        return box;
+    const auto& first = object.vertices.front();
+    box.least = box.greatest = {first.x, first.y, first.z};
+    for (const auto& vertex : object.vertices) {
+        const std::array coordinates{vertex.x, vertex.y, vertex.z};
+        for (std::size_t axis = 0; axis < coordinates.size(); ++axis) {
+            box.least[axis] = std::min(box.least[axis], coordinates[axis]);
+            box.greatest[axis] = std::max(box.greatest[axis], coordinates[axis]);
+        }
+    }
+    box.measured = true;
+    return box;
+}
+
 void sort_object_primitives(
     const formats::objects3d::Object& object, std::vector<uint32_t>& order
 ) {
@@ -287,6 +304,7 @@ const PreparedModel& prepare_model(
         const auto& object = model.objects[oi];
         auto& out = prepared->objects[oi];
         out.skips_first = object.selection_primitive != -1 && !object.primitives.empty();
+        out.vertex_box = measure_vertex_box(object);
         sort_object_primitives(object, order);
         out.primitives.resize(order.size());
         for (std::size_t pi = 0; pi < order.size(); ++pi) {
