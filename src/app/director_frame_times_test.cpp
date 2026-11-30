@@ -163,8 +163,13 @@ void file_holds_header_lines_and_summary() {
         const auto summary = file.finish();
         OA_CHECK(summary.frames == 2 && near(summary.draw_ms, 5.0));
     }
-    std::ifstream in(path);
-    const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    // Read and closed before the folder is removed: Windows will not remove a
+    // file that is still open.
+    std::string text;
+    {
+        std::ifstream in(path);
+        text.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    }
     OA_CHECK(text.rfind(oa::app::frame_times_header(), 0) == 0);
     OA_CHECK(text.find("\n0 0 0 0.000 0.000 4.000 ") != std::string::npos);
     OA_CHECK(text.find("\n1 0 0 0.000 0.000 6.000 ") != std::string::npos);
