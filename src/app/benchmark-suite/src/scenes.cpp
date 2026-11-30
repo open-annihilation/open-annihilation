@@ -54,7 +54,10 @@ constexpr uint32_t kCheckSeconds = 120;
 /// first and last unit centres across and down at which the aligned
 /// patrol's 48-pixel grid found every light kbot's footprint clear.
 struct Block {
-    int32_t left, right, top, bottom;
+    int32_t left{};   ///< the first unit centre across
+    int32_t right{};  ///< the last
+    int32_t top{};    ///< the first unit centre down
+    int32_t bottom{}; ///< the last
 };
 
 /// ARM's blocks, the front's first: the centre of the front, its north and
@@ -75,13 +78,13 @@ constexpr std::array<Block, 9> kBlocks{{
 
 /// One side of the battle.
 struct Side {
-    int player;               ///< its player number in the stage
+    int player{};             ///< its player number in the stage
     std::string_view group;   ///< its group's name
     std::string_view troops;  ///< its light kbot
     std::string_view rockets; ///< its rocket kbot
     std::string_view facing;  ///< the way it faces the enemy
-    bool mirrored;            ///< whether its blocks mirror ARM's
-    int32_t patrol_x;         ///< the map pixel across it patrols to
+    bool mirrored{};          ///< whether its blocks mirror ARM's
+    int32_t patrol_x{};       ///< the map pixel across it patrols to
 };
 
 /// ARM, the computer player in the west, and CORE, the local player in the east.
@@ -94,8 +97,8 @@ constexpr std::array<Side, 2> kSides{{
 /// from north to south, to the centre, round it, in to CORE's army, held,
 /// and out.
 struct TourKey {
-    uint32_t tick;
-    std::string_view rest;
+    uint32_t tick{};       ///< the key's tick in the tour
+    std::string_view rest; ///< its transition and camera, as a tour line writes them
 };
 
 constexpr std::array<TourKey, 8> kTour{{

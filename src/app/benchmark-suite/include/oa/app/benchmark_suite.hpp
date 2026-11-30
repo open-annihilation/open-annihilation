@@ -324,7 +324,7 @@ void summarise(SceneResult& scene);
 
 /// What --benchmark-suite plays.
 struct Request {
-    Choice choice;                  ///< the scenes and their runs
+    Choice choice{};                ///< the scenes and their runs
     std::filesystem::path out;      ///< the result file
     bool check{};                   ///< a check's run (--benchmark-check)
     std::string program;            ///< the game's executable
