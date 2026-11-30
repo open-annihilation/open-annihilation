@@ -595,7 +595,7 @@ enum class FolderButton : uint8_t {
 /// The number of buttons the Your files row has.
 inline constexpr std::size_t folder_button_count = 3;
 
-/// What Hardware acceleration's status says: whether the graphics card
+/// What Renderer's status says: whether the graphics card
 /// scales the frames, and why not when it does not. The states keep the
 /// order the host tests them in; the first that applies is shown. Basic or
 /// Full, by the setting or a flag, asks for the graphics card; Off does not.
@@ -668,7 +668,7 @@ enum class AccelerationReach : uint8_t {
     nearest_none, ///< it scales nothing: the frames look as with it off
 };
 
-/// Hardware acceleration's status, as the host reports it. It names no
+/// Renderer's status, as the host reports it. It names no
 /// graphics interface and no driver.
 struct AccelerationStatus {
     AccelerationState state{AccelerationState::off_by_setting}; ///< what runs, or why not
@@ -1638,7 +1638,7 @@ void set_registered_pages(
 /// @param locks what cannot be changed now
 /// @param version the header's version text
 /// @param page the section to show
-/// @param acceleration Hardware acceleration's status
+/// @param acceleration Renderer's status
 /// @param highest_offered_unit the classic profile's highest offered unit
 ///     limit, in units per player, before Enhanced Mode raises it
 /// @param profile_hacks every standard hack as the profile the game plays
@@ -1751,7 +1751,7 @@ void open_language_text_dialog(
 /// folder's path at without the fonts, in source pixels.
 inline constexpr int32_t estimated_character_width = oa::ui::kit::estimated_character_width;
 
-/// Gives the dialog Hardware acceleration's status as it is now; a host
+/// Gives the dialog Renderer's status as it is now; a host
 /// calls it each frame while the dialog is open.
 ///
 /// @param[in,out] dialog the dialog

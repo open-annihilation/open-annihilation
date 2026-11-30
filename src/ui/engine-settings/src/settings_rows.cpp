@@ -1458,7 +1458,7 @@ constexpr Stepper kInterfaceSizeStepper{
     &interface_size_id,
 };
 
-// Hardware acceleration's status.
+// Renderer's status.
 
 /// The texts of the renderer's status, two lines for each state; an empty
 /// second line is the reach line, which says what the graphics card does
@@ -1695,8 +1695,7 @@ std::string max_zoom_out_hint(const SettingsModel& model, std::size_t line) {
     switch (model.settings->max_zoom_out) {
     case ZoomOutLimit::automatic:
         return line_of(
-            {"As far as the view always went: 1/6 of normal size with Full hardware acceleration, "
-             "else 1/2."},
+            {"As far as the view always went: 1/6 of normal size with a 3D renderer, else 1/2."},
             line
         );
     case ZoomOutLimit::whole_map:
@@ -1823,26 +1822,26 @@ std::string anti_aliasing_hint(const SettingsModel& model, std::size_t line) {
         // allows no more at this window's size.
         const bool capped = drawn >= 2 && drawn < static_cast<uint8_t>(settings.anti_aliasing);
         if (drawn >= 16)
-            return capped ? "In Full the card draws 16x16 samples a pixel the most this window "
+            return capped ? "In 3D the card draws 16x16 samples a pixel the most this window "
                             "allows, scaled down."
-                          : "In Full the card draws 16x16 samples a pixel and scales them down for "
+                          : "In 3D the card draws 16x16 samples a pixel and scales them down for "
                             "smoother edges.";
         if (drawn >= 8)
-            return capped ? "In Full the card draws 8x8 samples a pixel the most this window "
+            return capped ? "In 3D the card draws 8x8 samples a pixel the most this window "
                             "allows, scaled down."
-                          : "In Full the card draws 8x8 samples a pixel and scales them down for "
+                          : "In 3D the card draws 8x8 samples a pixel and scales them down for "
                             "smoother edges.";
         if (drawn >= 4)
-            return capped ? "In Full the card draws 4x4 samples a pixel the most this window "
+            return capped ? "In 3D the card draws 4x4 samples a pixel the most this window "
                             "allows, scaled down."
-                          : "In Full the card draws 4x4 samples a pixel and scales them down for "
+                          : "In 3D the card draws 4x4 samples a pixel and scales them down for "
                             "smoother edges.";
         if (drawn >= 2)
-            return capped ? "In Full the card draws 2x2 samples a pixel the most this window "
+            return capped ? "In 3D the card draws 2x2 samples a pixel the most this window "
                             "allows, scaled down."
-                          : "In Full the card draws 2x2 samples a pixel and scales them down for "
+                          : "In 3D the card draws 2x2 samples a pixel and scales them down for "
                             "smoother edges.";
-        return "In Full the graphics card draws the view 1:1; a level draws it finer for smoother "
+        return "In 3D the graphics card draws the view 1:1; a level draws it finer for smoother "
                "edges.";
     }
     if (settings.anti_aliasing == AntiAliasing::x16)
@@ -1852,7 +1851,7 @@ std::string anti_aliasing_hint(const SettingsModel& model, std::size_t line) {
     return "Units drawn at higher resolution and scaled down for smoother edges.";
 }
 
-/// Returns a line of Hardware acceleration's status.
+/// Returns a line of Renderer's status.
 std::string renderer_hint(const SettingsModel& model, std::size_t line) {
     // Its hint is its status, which the host keeps up to date.
     return std::string(status_line(acceleration_of(model), line));
@@ -1902,7 +1901,7 @@ std::string fog_of_war_hint(const SettingsModel& model, std::size_t line) {
     case FogOfWar::classic:
         return line_of({"Hard edges that step from cell to cell, as the game drew the fog."}, line);
     case FogOfWar::smooth:
-        return line_of({"Soft edges where the graphics card draws the battlefield (Full)."}, line);
+        return line_of({"Soft edges where the graphics card draws the battlefield (3D)."}, line);
     }
     return {};
 }
@@ -1923,7 +1922,7 @@ std::string new_unit_shadows_hint(const SettingsModel& model, std::size_t line) 
     // Which shadows units cast where the graphics card draws the
     // battlefield; the processor always casts the game's own.
     if (model.settings->new_unit_shadows)
-        return line_of({"Softer aircraft shadows, laid under every unit and tree (Full)."}, line);
+        return line_of({"Softer aircraft shadows, laid under every unit and tree (3D)."}, line);
     return line_of({"Units cast the original game's shadows, as trees and rocks do."}, line);
 }
 
@@ -3780,12 +3779,12 @@ const SettingRow& entry(Setting setting) noexcept {
 
 /// Returns a dialog that offers loose settings what a dialog offers its
 /// rows: the unit limit slider's highest stop, the Screen size slider's
-/// stops, Hardware acceleration's status and what it shows beyond each
+/// stops, Renderer's status and what it shows beyond each
 /// setting's rows.
 ///
 /// @param highest_offered_unit the unit limit slider's highest stop
 /// @param offered_sizes the Screen size slider's stops
-/// @param acceleration Hardware acceleration's status
+/// @param acceleration Renderer's status
 /// @param context the Steam Input notice and a Steam Deck's rate
 /// @return the dialog
 Dialog offering(

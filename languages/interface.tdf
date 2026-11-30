@@ -2466,12 +2466,12 @@
 	it=Gli archivi sono sparsi nella cartella di Open Annihilation. Riunirli in Total Annihilation?;
 	}
 
-[As far as the view always went: 1/6 of normal size with Full hardware acceleration, else 1/2.]
+[As far as the view always went: 1/6 of normal size with a 3D renderer, else 1/2.]
 	{
-	de=So weit, wie die Ansicht immer ging: 1/6 der normalen Größe mit Hardwarebeschleunigung Voll, sonst 1/2.;
-	fr=Aussi loin que la vue allait toujours : 1/6 de la normale taille avec l'accélération matérielle Complet, sinon 1/2.;
-	es=Tan lejos como la vista siempre llegaba: 1/6 de lo normal tamaño con aceleración por hardware Completo, si no 1/2.;
-	it=Fin dove la vista arrivava sempre: 1/6 del normale dimensione con accelerazione hardware Completo, altrimenti 1/2.;
+	de=So weit, wie die Ansicht immer ging: 1/6 der normalen Größe mit einem 3D-Renderer, sonst 1/2.;
+	fr=Aussi loin que la vue allait toujours : 1/6 de la taille normale avec un moteur de rendu 3D, sinon 1/2.;
+	es=Tan lejos como la vista siempre llegaba: 1/6 del tamaño normal con un renderizador 3D, si no 1/2.;
+	it=Fin dove la vista arrivava sempre: 1/6 della dimensione normale con un renderer 3D, altrimenti 1/2.;
 	}
 
 [Asks for]
@@ -6082,84 +6082,84 @@
 	it=Ignora le morti dell'unità 0;
 	}
 
+[In 3D the card draws 16x16 samples a pixel and scales them down for smoother edges.]
+	{
+	de=In 3D zeichnet die Grafikkarte 16x16 Abtastungen je Pixel und skaliert sie für glattere Kanten herunter.;
+	fr=En 3D, la carte dessine 16x16 échantillons par pixel et les réduit pour des bords plus lisses.;
+	es=En 3D, la tarjeta dibuja 16x16 muestras por píxel y las reduce para bordes más suaves.;
+	it=In 3D la scheda disegna 16x16 campioni per pixel e le riduce per bordi più lisci.;
+	}
+
+[In 3D the card draws 16x16 samples a pixel the most this window allows, scaled down.]
+	{
+	de=In 3D zeichnet die Grafikkarte 16x16 Abtastungen je Pixel das meiste, was dieses Fenster erlaubt, herunterskaliert.;
+	fr=En 3D, la carte dessine 16x16 échantillons par pixel le plus que cette fenêtre permet, réduit.;
+	es=En 3D, la tarjeta dibuja 16x16 muestras por píxel lo máximo que permite esta ventana, reducido.;
+	it=In 3D la scheda disegna 16x16 campioni per pixel il massimo che questa finestra permette, ridotto.;
+	}
+
+[In 3D the card draws 2x2 samples a pixel and scales them down for smoother edges.]
+	{
+	de=In 3D zeichnet die Grafikkarte 2x2 Abtastungen je Pixel und skaliert sie für glattere Kanten herunter.;
+	fr=En 3D, la carte dessine 2x2 échantillons par pixel et les réduit pour des bords plus lisses.;
+	es=En 3D, la tarjeta dibuja 2x2 muestras por píxel y las reduce para bordes más suaves.;
+	it=In 3D la scheda disegna 2x2 campioni per pixel e le riduce per bordi più lisci.;
+	}
+
+[In 3D the card draws 2x2 samples a pixel the most this window allows, scaled down.]
+	{
+	de=In 3D zeichnet die Grafikkarte 2x2 Abtastungen je Pixel das meiste, was dieses Fenster erlaubt, herunterskaliert.;
+	fr=En 3D, la carte dessine 2x2 échantillons par pixel le plus que cette fenêtre permet, réduit.;
+	es=En 3D, la tarjeta dibuja 2x2 muestras por píxel lo máximo que permite esta ventana, reducido.;
+	it=In 3D la scheda disegna 2x2 campioni per pixel il massimo che questa finestra permette, ridotto.;
+	}
+
+[In 3D the card draws 4x4 samples a pixel and scales them down for smoother edges.]
+	{
+	de=In 3D zeichnet die Grafikkarte 4x4 Abtastungen je Pixel und skaliert sie für glattere Kanten herunter.;
+	fr=En 3D, la carte dessine 4x4 échantillons par pixel et les réduit pour des bords plus lisses.;
+	es=En 3D, la tarjeta dibuja 4x4 muestras por píxel y las reduce para bordes más suaves.;
+	it=In 3D la scheda disegna 4x4 campioni per pixel e le riduce per bordi più lisci.;
+	}
+
+[In 3D the card draws 4x4 samples a pixel the most this window allows, scaled down.]
+	{
+	de=In 3D zeichnet die Grafikkarte 4x4 Abtastungen je Pixel das meiste, was dieses Fenster erlaubt, herunterskaliert.;
+	fr=En 3D, la carte dessine 4x4 échantillons par pixel le plus que cette fenêtre permet, réduit.;
+	es=En 3D, la tarjeta dibuja 4x4 muestras por píxel lo máximo que permite esta ventana, reducido.;
+	it=In 3D la scheda disegna 4x4 campioni per pixel il massimo che questa finestra permette, ridotto.;
+	}
+
+[In 3D the card draws 8x8 samples a pixel and scales them down for smoother edges.]
+	{
+	de=In 3D zeichnet die Grafikkarte 8x8 Abtastungen je Pixel und skaliert sie für glattere Kanten herunter.;
+	fr=En 3D, la carte dessine 8x8 échantillons par pixel et les réduit pour des bords plus lisses.;
+	es=En 3D, la tarjeta dibuja 8x8 muestras por píxel y las reduce para bordes más suaves.;
+	it=In 3D la scheda disegna 8x8 campioni per pixel e le riduce per bordi più lisci.;
+	}
+
+[In 3D the card draws 8x8 samples a pixel the most this window allows, scaled down.]
+	{
+	de=In 3D zeichnet die Grafikkarte 8x8 Abtastungen je Pixel das meiste, was dieses Fenster erlaubt, herunterskaliert.;
+	fr=En 3D, la carte dessine 8x8 échantillons par pixel le plus que cette fenêtre permet, réduit.;
+	es=En 3D, la tarjeta dibuja 8x8 muestras por píxel lo máximo que permite esta ventana, reducido.;
+	it=In 3D la scheda disegna 8x8 campioni per pixel il massimo che questa finestra permette, ridotto.;
+	}
+
+[In 3D the graphics card draws the view 1:1; a level draws it finer for smoother edges.]
+	{
+	de=In 3D zeichnet die Grafikkarte die Ansicht 1:1, eine Stufe zeichnet es feiner für glattere Kanten.;
+	fr=En 3D, la carte graphique dessine la vue en 1:1, un niveau le dessine plus fin pour des bords plus lisses.;
+	es=En 3D, la tarjeta gráfica dibuja la vista a 1:1, un nivel lo dibuja más fino para bordes más suaves.;
+	it=In 3D la scheda grafica disegna la vista 1:1, un livello lo disegna più fine per bordi più lisci.;
+	}
+
 [In Enhanced Mode games, draws far units with simpler animated bodies on the graphics card. Changes how they look.]
 	{
 	de=In Spielen mit dem Erweiterten Modus zeichnet ferne Einheiten mit einfacheren bewegten Körpern auf der Grafikkarte. Das ändert, wie sie aussehen.;
 	fr=Dans les parties en mode amélioré, dessine les unités lointaines avec des corps animés plus simples sur la carte graphique. Ça change leur aspect.;
 	es=En partidas con el modo mejorado, dibuja las unidades lejanas con cuerpos animados más simples en la tarjeta gráfica. Cambia cómo se ven.;
 	it=Nelle partite in modalità avanzata, disegna le unità lontane con corpi animati più semplici sulla scheda grafica. Cambia come appaiono.;
-	}
-
-[In Full the card draws 16x16 samples a pixel and scales them down for smoother edges.]
-	{
-	de=Bei Voll zeichnet die Karte 16x16 Abtastungen je Pixel und skaliert sie für glattere Kanten herunter.;
-	fr=En Complet la carte dessine 16x16 échantillons par pixel et les réduit pour des bords plus lisses.;
-	es=En Completo la tarjeta dibuja 16x16 muestras por píxel y las reduce para bordes más suaves.;
-	it=In Completo la scheda disegna 16x16 campioni per pixel e le riduce per bordi più lisci.;
-	}
-
-[In Full the card draws 16x16 samples a pixel the most this window allows, scaled down.]
-	{
-	de=Bei Voll zeichnet die Karte 16x16 Abtastungen je Pixel das meiste, was dieses Fenster erlaubt, herunterskaliert.;
-	fr=En Complet la carte dessine 16x16 échantillons par pixel le plus que cette fenêtre permet, réduit.;
-	es=En Completo la tarjeta dibuja 16x16 muestras por píxel lo máximo que permite esta ventana, reducido.;
-	it=In Completo la scheda disegna 16x16 campioni per pixel il massimo che questa finestra permette, ridotto.;
-	}
-
-[In Full the card draws 2x2 samples a pixel and scales them down for smoother edges.]
-	{
-	de=Bei Voll zeichnet die Karte 2x2 Abtastungen je Pixel und skaliert sie für glattere Kanten herunter.;
-	fr=En Complet la carte dessine 2x2 échantillons par pixel et les réduit pour des bords plus lisses.;
-	es=En Completo la tarjeta dibuja 2x2 muestras por píxel y las reduce para bordes más suaves.;
-	it=In Completo la scheda disegna 2x2 campioni per pixel e le riduce per bordi più lisci.;
-	}
-
-[In Full the card draws 2x2 samples a pixel the most this window allows, scaled down.]
-	{
-	de=Bei Voll zeichnet die Karte 2x2 Abtastungen je Pixel das meiste, was dieses Fenster erlaubt, herunterskaliert.;
-	fr=En Complet la carte dessine 2x2 échantillons par pixel le plus que cette fenêtre permet, réduit.;
-	es=En Completo la tarjeta dibuja 2x2 muestras por píxel lo máximo que permite esta ventana, reducido.;
-	it=In Completo la scheda disegna 2x2 campioni per pixel il massimo che questa finestra permette, ridotto.;
-	}
-
-[In Full the card draws 4x4 samples a pixel and scales them down for smoother edges.]
-	{
-	de=Bei Voll zeichnet die Karte 4x4 Abtastungen je Pixel und skaliert sie für glattere Kanten herunter.;
-	fr=En Complet la carte dessine 4x4 échantillons par pixel et les réduit pour des bords plus lisses.;
-	es=En Completo la tarjeta dibuja 4x4 muestras por píxel y las reduce para bordes más suaves.;
-	it=In Completo la scheda disegna 4x4 campioni per pixel e le riduce per bordi più lisci.;
-	}
-
-[In Full the card draws 4x4 samples a pixel the most this window allows, scaled down.]
-	{
-	de=Bei Voll zeichnet die Karte 4x4 Abtastungen je Pixel das meiste, was dieses Fenster erlaubt, herunterskaliert.;
-	fr=En Complet la carte dessine 4x4 échantillons par pixel le plus que cette fenêtre permet, réduit.;
-	es=En Completo la tarjeta dibuja 4x4 muestras por píxel lo máximo que permite esta ventana, reducido.;
-	it=In Completo la scheda disegna 4x4 campioni per pixel il massimo che questa finestra permette, ridotto.;
-	}
-
-[In Full the card draws 8x8 samples a pixel and scales them down for smoother edges.]
-	{
-	de=Bei Voll zeichnet die Karte 8x8 Abtastungen je Pixel und skaliert sie für glattere Kanten herunter.;
-	fr=En Complet la carte dessine 8x8 échantillons par pixel et les réduit pour des bords plus lisses.;
-	es=En Completo la tarjeta dibuja 8x8 muestras por píxel y las reduce para bordes más suaves.;
-	it=In Completo la scheda disegna 8x8 campioni per pixel e le riduce per bordi più lisci.;
-	}
-
-[In Full the card draws 8x8 samples a pixel the most this window allows, scaled down.]
-	{
-	de=Bei Voll zeichnet die Karte 8x8 Abtastungen je Pixel das meiste, was dieses Fenster erlaubt, herunterskaliert.;
-	fr=En Complet la carte dessine 8x8 échantillons par pixel le plus que cette fenêtre permet, réduit.;
-	es=En Completo la tarjeta dibuja 8x8 muestras por píxel lo máximo que permite esta ventana, reducido.;
-	it=In Completo la scheda disegna 8x8 campioni per pixel il massimo che questa finestra permette, ridotto.;
-	}
-
-[In Full the graphics card draws the view 1:1; a level draws it finer for smoother edges.]
-	{
-	de=Bei Voll zeichnet die Grafikkarte die Ansicht 1:1. eine Stufe zeichnet es feiner für glattere Kanten.;
-	fr=En Complet la carte graphique dessine la vue en 1:1. un niveau le dessine plus fin pour des bords plus lisses.;
-	es=En Completo la tarjeta gráfica dibuja la vista a 1:1. un nivel lo dibuja más fino para bordes más suaves.;
-	it=In Completo la scheda grafica disegna la vista 1:1. un livello lo disegna più fine per bordi più lisci.;
 	}
 
 [In to 2x normal size at most. The wheel, a pinch and a controller stop there.]
@@ -11562,20 +11562,20 @@
 	it=Tasto per ignorare l'aggancio;
 	}
 
-[Soft edges where the graphics card draws the battlefield (Full).]
+[Soft edges where the graphics card draws the battlefield (3D).]
 	{
-	de=Weiche Kanten, wo die Grafikkarte das Schlachtfeld zeichnet (Voll).;
-	fr=Bords doux là où la carte graphique dessine le champ de bataille (Complet).;
-	es=Bordes suaves donde la tarjeta gráfica dibuja el campo de batalla (Completo).;
-	it=Bordi morbidi dove la scheda grafica disegna il campo di battaglia (Completo).;
+	de=Weiche Kanten, wo die Grafikkarte das Schlachtfeld zeichnet (3D).;
+	fr=Bords doux là où la carte graphique dessine le champ de bataille (3D).;
+	es=Bordes suaves donde la tarjeta gráfica dibuja el campo de batalla (3D).;
+	it=Bordi morbidi dove la scheda grafica disegna il campo di battaglia (3D).;
 	}
 
-[Softer aircraft shadows, laid under every unit and tree (Full).]
+[Softer aircraft shadows, laid under every unit and tree (3D).]
 	{
-	de=Weichere Schatten der Luftfahrzeuge, unter jeder Einheit und jedem Baum (Voll).;
-	fr=Ombres des aéronefs plus douces, posées sous chaque unité et chaque arbre (Complet).;
-	es=Sombras de aeronaves más suaves, bajo cada unidad y cada árbol (Completo).;
-	it=Ombre degli aerei più morbide, stese sotto ogni unità e ogni albero (Completo).;
+	de=Weichere Schatten der Luftfahrzeuge, unter jeder Einheit und jedem Baum (3D).;
+	fr=Ombres des aéronefs plus douces, posées sous chaque unité et chaque arbre (3D).;
+	es=Sombras de aeronaves más suaves, bajo cada unidad y cada árbol (3D).;
+	it=Ombre degli aerei più morbide, stese sotto ogni unità e ogni albero (3D).;
 	}
 
 [Software]

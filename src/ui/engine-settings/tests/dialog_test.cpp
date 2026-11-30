@@ -2489,45 +2489,34 @@ void the_level_strip_picks_a_level() {
     const auto in_full = settings::dialog_layout(dialog);
     // The row asks for 16x: four across is fewer than asked, which the
     // second line says.
-    CHECK(
-        find_part(
-            in_full, "In Full the card draws 4x4 samples a pixel the", settings::no_control
-        ) != nullptr
-    );
-    CHECK(
-        find_part(in_full, "most this window allows, scaled down.", settings::no_control) != nullptr
-    );
+    CHECK(shows_wrapped(
+        in_full,
+        "In 3D the card draws 4x4 samples a pixel the most this window allows, scaled down.",
+        dialog
+    ));
     CHECK(find_part(in_full, "Needs a fast CPU.", settings::no_control) == nullptr);
     full.full_supersample = 16;
     CHECK(settings::set_acceleration_status(dialog, full) == DialogAction::redraw);
     const auto at_sixteen = settings::dialog_layout(dialog);
-    CHECK(
-        find_part(
-            at_sixteen, "In Full the card draws 16x16 samples a pixel and", settings::no_control
-        ) != nullptr
-    );
-    CHECK(
-        find_part(at_sixteen, "scales them down for smoother edges.", settings::no_control) !=
-        nullptr
-    );
+    CHECK(shows_wrapped(
+        at_sixteen,
+        "In 3D the card draws 16x16 samples a pixel and scales them down for smoother edges.",
+        dialog
+    ));
     full.full_supersample = 2;
     CHECK(settings::set_acceleration_status(dialog, full) == DialogAction::redraw);
-    CHECK(
-        find_part(
-            settings::dialog_layout(dialog),
-            "In Full the card draws 2x2 samples a pixel the",
-            settings::no_control
-        ) != nullptr
-    );
+    CHECK(shows_wrapped(
+        settings::dialog_layout(dialog),
+        "In 3D the card draws 2x2 samples a pixel the most this window allows, scaled down.",
+        dialog
+    ));
     full.full_supersample = 1;
     CHECK(settings::set_acceleration_status(dialog, full) == DialogAction::redraw);
-    CHECK(
-        find_part(
-            settings::dialog_layout(dialog),
-            "In Full the graphics card draws the view 1:1; a",
-            settings::no_control
-        ) != nullptr
-    );
+    CHECK(shows_wrapped(
+        settings::dialog_layout(dialog),
+        "In 3D the graphics card draws the view 1:1; a level draws it finer for smoother edges.",
+        dialog
+    ));
     full.full_supersample = 0;
     CHECK(settings::set_acceleration_status(dialog, full) == DialogAction::redraw);
     CHECK(
@@ -8916,7 +8905,7 @@ void menu_scaling_and_native_density_show_and_change() {
 
 /// New unit shadows' hint while it is On.
 constexpr std::string_view new_unit_shadows_on_hint =
-    "Softer aircraft shadows, laid under every unit and tree (Full).";
+    "Softer aircraft shadows, laid under every unit and tree (3D).";
 /// New unit shadows' hint while it is Off.
 constexpr std::string_view new_unit_shadows_off_hint =
     "Units cast the original game's shadows, as trees and rocks do.";

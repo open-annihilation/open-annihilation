@@ -1162,7 +1162,7 @@ struct RowContext {
 /// label line and that control, so the status keeps its strength.
 ///
 /// @param setting the setting
-/// @return true for Hardware acceleration, whose hint lines are its status
+/// @return true for Renderer, whose hint lines are its status
 [[nodiscard]] bool hint_is_status(Setting setting) noexcept;
 
 /// Returns the settings a section shows, a check's own section's when given.
@@ -1761,7 +1761,7 @@ struct HintLine {
 ///
 /// @param setting the setting
 /// @param settings the settings shown; the anti-aliasing hint depends on its level
-/// @param acceleration Hardware acceleration's status, which is its hint
+/// @param acceleration Renderer's status, which is its hint
 /// @param line the line, from 0
 /// @return the line; empty past the hint's last
 [[nodiscard]] std::string hint_line(
@@ -1771,7 +1771,7 @@ struct HintLine {
     std::size_t line
 );
 
-/// Returns a line of Hardware acceleration's status: the first says what
+/// Returns a line of Renderer's status: the first says what
 /// runs, or why not; the second what draws the view, what the player can
 /// do, or, while it is in use, what it does on this machine.
 ///
