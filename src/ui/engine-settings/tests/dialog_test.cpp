@@ -4276,7 +4276,7 @@ void every_switch_reads_and_sets_through_one_table() {
     // Full: every press asks once more, and reports a change though none
     // moved.
     settings::EngineSettings own{};
-    own.hardware_acceleration = HardwareAcceleration::full;
+    own.set_renderer(settings::renderer_for(HardwareAcceleration::full));
     settings::open_dialog(dialog, own, own, {}, "v0.2.0", Page::graphics);
     CHECK(click(dialog, centre(geometry::restore_button)) == DialogAction::changed);
     CHECK(dialog.chosen == own);
@@ -4290,7 +4290,7 @@ void every_switch_reads_and_sets_through_one_table() {
     CHECK(dialog.chosen.hardware_acceleration == HardwareAcceleration::full);
     CHECK(dialog.forget_renderer_failures == 1);
     settings::EngineSettings basic{};
-    basic.hardware_acceleration = HardwareAcceleration::basic;
+    basic.set_renderer(settings::renderer_for(HardwareAcceleration::basic));
     settings::open_dialog(dialog, basic, own, {}, "v0.2.0", Page::graphics);
     CHECK(click(dialog, centre(geometry::restore_button)) == DialogAction::changed);
     CHECK(dialog.chosen.hardware_acceleration == HardwareAcceleration::full);
@@ -4329,7 +4329,7 @@ void the_new_rows_lock_in_their_own_forms() {
     locks.vertical_sync = Lock::unavailable;
     settings::EngineSettings current{};
     current.zoomed_out_units = settings::ZoomedOutUnits::rendered;
-    current.hardware_acceleration = HardwareAcceleration::basic;
+    current.set_renderer(settings::renderer_for(HardwareAcceleration::basic));
     current.vertical_sync = true;
     settings::Dialog dialog =
         graphics_page(current, locks, {settings::AccelerationState::no_usable_card, {}, false});
@@ -5211,7 +5211,7 @@ void the_graphics_page_draws_its_locked_rows() {
     locks.hardware_acceleration = Lock::unavailable;
     locks.vertical_sync = Lock::unavailable;
     settings::EngineSettings current{};
-    current.hardware_acceleration = HardwareAcceleration::full;
+    current.set_renderer(settings::renderer_for(HardwareAcceleration::full));
     current.vertical_sync = true;
     settings::Dialog dialog =
         graphics_page(current, locks, {settings::AccelerationState::no_usable_card, {}, false});
@@ -8972,7 +8972,7 @@ void hardware_acceleration_moves_the_effects() {
     constexpr int32_t acceleration_row = settings::first_row_control + 3;
     constexpr int32_t wreck_glow_row = settings::first_row_control + 15;
     auto dialog = graphics_page();
-    dialog.chosen.hardware_acceleration = settings::HardwareAcceleration::full;
+    dialog.chosen.set_renderer(settings::renderer_for(settings::HardwareAcceleration::full));
     settings::follow_acceleration_with_effects(dialog.chosen, settings::HardwareAcceleration::off);
     dialog.chosen.wreck_glow = 150;
     dialog.focused = acceleration_row;
@@ -9025,8 +9025,8 @@ void visual_effects_show_and_change() {
     for (std::size_t index = 0; index < effects.size(); ++index) {
         auto dialog = graphics_page();
         // Full, as the player's own file starts: each effect at its default.
-        dialog.chosen.hardware_acceleration = settings::HardwareAcceleration::full;
-        dialog.defaults.hardware_acceleration = settings::HardwareAcceleration::full;
+        dialog.chosen.set_renderer(settings::renderer_for(settings::HardwareAcceleration::full));
+        dialog.defaults.set_renderer(settings::renderer_for(settings::HardwareAcceleration::full));
         settings::follow_acceleration_with_effects(
             dialog.chosen, settings::HardwareAcceleration::off
         );
@@ -9051,9 +9051,9 @@ void visual_effects_show_and_change() {
     }
     auto dialog = graphics_page();
     CHECK(geometry::shown_locks(dialog).water_effects == settings::Lock::needs_full_acceleration);
-    dialog.chosen.hardware_acceleration = settings::HardwareAcceleration::basic;
+    dialog.chosen.set_renderer(settings::renderer_for(settings::HardwareAcceleration::basic));
     CHECK(geometry::shown_locks(dialog).water_effects == settings::Lock::needs_full_acceleration);
-    dialog.chosen.hardware_acceleration = settings::HardwareAcceleration::full;
+    dialog.chosen.set_renderer(settings::renderer_for(settings::HardwareAcceleration::full));
     CHECK(geometry::shown_locks(dialog).water_effects == settings::Lock::none);
     CHECK(geometry::shown_locks(dialog).unlocked_camera == settings::Lock::none);
     dialog.chosen.allow_full_3d = false;

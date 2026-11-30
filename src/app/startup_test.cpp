@@ -651,14 +651,15 @@ const std::vector<ValueCase>& value_cases() {
 }
 
 // The other options: --check-navigation and --check-photo, which take a
-// group's name when one follows them, and the hardware acceleration flags,
-// which must agree.
+// group's name when one follows them, and the renderer flags, which must
+// agree.
 constexpr const char* kOtherOptions[] = {
     "--enhanced-mode",
     "--no-enhanced-mode",
     "--version",
     "--check-navigation",
     "--check-photo",
+    "--renderer",
     "--hardware-acceleration",
     "--no-hardware-acceleration",
 };
@@ -1898,30 +1899,56 @@ int main() {
     );
     expect(parse({"--max-fps", "0"}).max_frames_per_second == 0, "--max-fps 0 is no limit");
 
-    // Hardware acceleration's flags decide the setting for the run: a
-    // level named, Full for the bare flag, Off for --no-hardware-acceleration.
+    // The renderer flags decide the renderer for the run: --renderer names
+    // one; the hardware acceleration flags stay as its older forms, a level
+    // named as the renderer it stood for, Full 3D for the bare flag,
+    // Software for --no-hardware-acceleration. Each sets the level the
+    // renderer presents with beside it.
     using oa::ui::engine_settings::HardwareAcceleration;
-    expect(!plain.hardware_acceleration, "no acceleration flag, none given");
+    using oa::ui::engine_settings::Renderer;
+    const auto asks =
+        [](std::initializer_list<const char*> line, Renderer renderer, HardwareAcceleration level) {
+            const auto options = parse(line);
+            return options.renderer == renderer && options.hardware_acceleration == level;
+        };
+    expect(!plain.renderer && !plain.hardware_acceleration, "no renderer flag, none given");
     expect(
-        parse({"--hardware-acceleration"}).hardware_acceleration == HardwareAcceleration::full,
-        "--hardware-acceleration asks for Full"
+        asks({"--renderer=software"}, Renderer::software, HardwareAcceleration::off) &&
+            asks({"--renderer=hardware-2d"}, Renderer::hardware_2d, HardwareAcceleration::basic) &&
+            asks({"--renderer=legacy-3d"}, Renderer::legacy_3d, HardwareAcceleration::full) &&
+            asks({"--renderer=full-3d"}, Renderer::full_3d, HardwareAcceleration::full),
+        "--renderer names each renderer, at the level it presents with"
     );
     expect(
-        parse({"--hardware-acceleration=full"}).hardware_acceleration == HardwareAcceleration::full,
-        "--hardware-acceleration=full asks for Full"
+        asks({"--hardware-acceleration"}, Renderer::full_3d, HardwareAcceleration::full),
+        "--hardware-acceleration asks for Full 3D"
     );
     expect(
-        parse({"--hardware-acceleration=basic"}).hardware_acceleration ==
-            HardwareAcceleration::basic,
-        "--hardware-acceleration=basic asks for Basic"
+        asks({"--hardware-acceleration=full"}, Renderer::full_3d, HardwareAcceleration::full),
+        "--hardware-acceleration=full asks for Full 3D"
     );
     expect(
-        parse({"--hardware-acceleration=off"}).hardware_acceleration == HardwareAcceleration::off,
-        "--hardware-acceleration=off turns it off"
+        asks({"--hardware-acceleration=basic"}, Renderer::hardware_2d, HardwareAcceleration::basic),
+        "--hardware-acceleration=basic asks for Hardware 2D"
     );
     expect(
-        parse({"--no-hardware-acceleration"}).hardware_acceleration == HardwareAcceleration::off,
-        "--no-hardware-acceleration turns it off"
+        asks({"--hardware-acceleration=off"}, Renderer::software, HardwareAcceleration::off),
+        "--hardware-acceleration=off asks for Software"
+    );
+    expect(
+        asks({"--no-hardware-acceleration"}, Renderer::software, HardwareAcceleration::off),
+        "--no-hardware-acceleration asks for Software"
+    );
+    expect(
+        rejection({"--renderer=3d"}) ==
+                "--renderer takes software, hardware-2d, legacy-3d or full-3d" &&
+            rejection({"--renderer="}) ==
+                "--renderer takes software, hardware-2d, legacy-3d or full-3d" &&
+            rejection({"--renderer"}) ==
+                "--renderer takes software, hardware-2d, legacy-3d or full-3d" &&
+            rejection({"--renderer=Full-3D"}) ==
+                "--renderer takes software, hardware-2d, legacy-3d or full-3d",
+        "a renderer that is not one of the four is refused"
     );
     expect(
         rejection({"--hardware-acceleration=high"}) ==
@@ -1952,25 +1979,39 @@ int main() {
         "flags that name different levels are refused"
     );
     expect(
-        parse({"--hardware-acceleration", "--hardware-acceleration"}).hardware_acceleration ==
-                HardwareAcceleration::full &&
-            parse({"--hardware-acceleration=off", "--no-hardware-acceleration"})
-                    .hardware_acceleration == HardwareAcceleration::off &&
-            parse({"--hardware-acceleration", "--hardware-acceleration=full"})
-                    .hardware_acceleration == HardwareAcceleration::full,
-        "flags that name one level are taken"
+        rejection({"--renderer=legacy-3d", "--hardware-acceleration=full"}) ==
+                "--hardware-acceleration=full and --renderer=legacy-3d cannot be used together" &&
+            rejection({"--renderer=full-3d", "--renderer=legacy-3d"}) ==
+                "--renderer=full-3d and --renderer=legacy-3d cannot be used together" &&
+            rejection({"--no-hardware-acceleration", "--renderer=hardware-2d"}) ==
+                "--no-hardware-acceleration and --renderer=hardware-2d cannot be used together",
+        "flags that name different renderers are refused"
     );
     expect(
-        parse({"--headless-check", "--no-hardware-acceleration"}).hardware_acceleration ==
-                HardwareAcceleration::off &&
-            parse({"--headless-check", "--hardware-acceleration"}).headless_check,
-        "a headless run takes either flag"
+        parse({"--hardware-acceleration", "--hardware-acceleration"}).renderer ==
+                Renderer::full_3d &&
+            parse({"--hardware-acceleration=off", "--no-hardware-acceleration"}).renderer ==
+                Renderer::software &&
+            parse({"--hardware-acceleration", "--hardware-acceleration=full"}).renderer ==
+                Renderer::full_3d &&
+            parse({"--renderer=full-3d", "--hardware-acceleration"}).renderer ==
+                Renderer::full_3d &&
+            parse({"--hardware-acceleration=basic", "--renderer=hardware-2d"}).renderer ==
+                Renderer::hardware_2d,
+        "flags that name one renderer are taken"
+    );
+    expect(
+        parse({"--headless-check", "--no-hardware-acceleration"}).renderer == Renderer::software &&
+            parse({"--headless-check", "--hardware-acceleration"}).headless_check &&
+            parse({"--headless-check", "--renderer=legacy-3d"}).renderer == Renderer::legacy_3d,
+        "a headless run takes any renderer flag"
     );
     expect(
         oa::app::hardware_acceleration_asked(plain, HardwareAcceleration::basic) ==
                 HardwareAcceleration::basic &&
             oa::app::hardware_acceleration_asked(plain, HardwareAcceleration::off) ==
-                HardwareAcceleration::off,
+                HardwareAcceleration::off &&
+            oa::app::renderer_asked(plain, Renderer::legacy_3d) == Renderer::legacy_3d,
         "without a flag the setting decides"
     );
     expect(
@@ -1982,7 +2023,11 @@ int main() {
             ) == HardwareAcceleration::basic &&
             oa::app::hardware_acceleration_asked(
                 parse({"--no-hardware-acceleration"}), HardwareAcceleration::full
-            ) == HardwareAcceleration::off,
+            ) == HardwareAcceleration::off &&
+            oa::app::renderer_asked(parse({"--renderer=legacy-3d"}), Renderer::full_3d) ==
+                Renderer::legacy_3d &&
+            oa::app::renderer_asked(parse({"--hardware-acceleration"}), Renderer::software) ==
+                Renderer::full_3d,
         "a flag decides over the setting"
     );
     expect(!plain.force_capable, "no --force-capable, none given");

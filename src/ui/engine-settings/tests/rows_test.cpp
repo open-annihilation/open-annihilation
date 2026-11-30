@@ -569,7 +569,7 @@ constexpr std::array<StoredChoice, 37> kStoredChoices{{
     {Setting::view_past_map_edge, settings::key::view_past_map_edge},
     {Setting::window_edge, settings::key::window_edge},
     {Setting::anti_aliasing, settings::key::anti_aliasing},
-    {Setting::hardware_acceleration, settings::key::hardware_acceleration},
+    {Setting::hardware_acceleration, settings::key::renderer},
     {Setting::language, settings::key::language},
     {Setting::touch_drag, settings::key::touch_drag},
     {Setting::touch_latches, settings::key::touch_latches},

@@ -52,6 +52,8 @@ namespace {
 
 /// The flag that names a level of hardware acceleration, before its value.
 constexpr std::string_view kAccelerationLevelFlag = "--hardware-acceleration=";
+/// The flag that names a renderer, before its value.
+constexpr std::string_view kRendererFlag = "--renderer=";
 
 constexpr std::size_t kMaximumRunFrames = 10'000'000;
 
@@ -1023,6 +1025,11 @@ oa::ui::engine_settings::HardwareAcceleration hardware_acceleration_asked(
     return options.hardware_acceleration.value_or(setting);
 }
 
+oa::ui::engine_settings::Renderer
+renderer_asked(const Options& options, oa::ui::engine_settings::Renderer setting) noexcept {
+    return options.renderer.value_or(setting);
+}
+
 namespace {
 
 /// Reads --render-fault's value: a failure's name, optionally followed by
@@ -1986,27 +1993,29 @@ void write_startup_line(std::string_view text) {
     // split the command line, honouring its quotes.
     std::vector<const char*> switch_words;
     uint32_t extension_effects = 0;
-    // The acceleration flags, wherever they stand, must name one level: the
-    // first given and the first that names another are refused once the
-    // line is read.
-    using oa::ui::engine_settings::HardwareAcceleration;
+    // The renderer flags, --renderer and the hardware acceleration ones,
+    // wherever they stand, must name one renderer: the first given and the
+    // first that names another are refused once the line is read.
+    using oa::ui::engine_settings::Renderer;
 
-    struct AccelerationFlagGiven {
+    struct RendererFlagGiven {
         std::string text;
-        HardwareAcceleration level{};
+        Renderer renderer{};
     };
 
-    std::optional<AccelerationFlagGiven> acceleration_first;
-    std::optional<AccelerationFlagGiven> acceleration_differing;
+    std::optional<RendererFlagGiven> renderer_first;
+    std::optional<RendererFlagGiven> renderer_differing;
     // --host, --join and --net-loopback-check belong to the netgame extension.
     // Noting them here does not consume them.
     bool battle_room = false;
-    const auto take_acceleration = [&](std::string_view text, HardwareAcceleration level) {
-        result.hardware_acceleration = level;
-        if (!acceleration_first)
-            acceleration_first = AccelerationFlagGiven{std::string(text), level};
-        else if (acceleration_first->level != level && !acceleration_differing)
-            acceleration_differing = AccelerationFlagGiven{std::string(text), level};
+    const auto take_renderer = [&](std::string_view text, Renderer renderer) {
+        result.renderer = renderer;
+        result.hardware_acceleration =
+            oa::ui::engine_settings::renderer_info(renderer).acceleration;
+        if (!renderer_first)
+            renderer_first = RendererFlagGiven{std::string(text), renderer};
+        else if (renderer_first->renderer != renderer && !renderer_differing)
+            renderer_differing = RendererFlagGiven{std::string(text), renderer};
     };
     for (int index = 1; index < argc; ++index) {
         const std::string_view argument(argv[index]);
@@ -2015,17 +2024,26 @@ void write_startup_line(std::string_view text) {
         // by its whole name, so no two of them can take the same argument.
         if (take_engine_option(argument, cursor, result))
             continue;
-        if (argument == "--hardware-acceleration") {
-            take_acceleration(argument, HardwareAcceleration::full);
+        if (argument.starts_with(kRendererFlag) || argument == "--renderer") {
+            const auto renderer = oa::ui::engine_settings::renderer_from_text(
+                argument.substr(std::min(argument.size(), kRendererFlag.size()))
+            );
+            if (!renderer)
+                throw std::runtime_error(
+                    "--renderer takes software, hardware-2d, legacy-3d or full-3d"
+                );
+            take_renderer(argument, *renderer);
+        } else if (argument == "--hardware-acceleration") {
+            take_renderer(argument, Renderer::full_3d);
         } else if (argument.starts_with(kAccelerationLevelFlag)) {
             const auto level = oa::ui::engine_settings::hardware_acceleration_from_text(
                 argument.substr(kAccelerationLevelFlag.size())
             );
             if (!level)
                 throw std::runtime_error("--hardware-acceleration takes off, basic or full");
-            take_acceleration(argument, *level);
+            take_renderer(argument, oa::ui::engine_settings::renderer_for(*level));
         } else if (argument == "--no-hardware-acceleration") {
-            take_acceleration(argument, HardwareAcceleration::off);
+            take_renderer(argument, Renderer::software);
         } else if (argument == "--help" || (argument == "-h" && index + 1 == argc)) {
             // -h with nothing after it is the help flag; with a word after
             // it, it is the game's "-h NAME".
@@ -2123,7 +2141,8 @@ void write_startup_line(std::string_view text) {
                   << extension_text(extension, ExtensionText::usage_checks, "")
                   << "[--debug-order-lines] "
                      "[--max-fps N] "
-                     "[--hardware-acceleration[=off|basic|full] | --no-hardware-acceleration] "
+                     "[--renderer=software|hardware-2d|legacy-3d|full-3d | "
+                     "--hardware-acceleration[=off|basic|full] | --no-hardware-acceleration] "
                      "[--experimental-3d] [--prototype-root-prefix] "
                      "[--native-density] [--display-modes MODES] "
                      "[--enhanced-mode[=on|off] | --no-enhanced-mode] "
@@ -2281,10 +2300,10 @@ void write_startup_line(std::string_view text) {
         throw std::runtime_error("--roll-back-case needs --check-update-roll-back");
     if (!result.keys.empty() && result.keys_reset)
         throw std::runtime_error("--keys and --keys-reset cannot be used together");
-    if (acceleration_differing) {
+    if (renderer_differing) {
         // Named in one order whichever came first.
-        const std::string& first = acceleration_first->text;
-        const std::string& second = acceleration_differing->text;
+        const std::string& first = renderer_first->text;
+        const std::string& second = renderer_differing->text;
         throw std::runtime_error(
             std::min(first, second) + " and " + std::max(first, second) + " cannot be used together"
         );

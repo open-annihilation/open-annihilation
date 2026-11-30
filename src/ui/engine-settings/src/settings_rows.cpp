@@ -2512,18 +2512,45 @@ constexpr Spec game_files_location_row() noexcept {
     );
 }
 
+/// Hardware acceleration's levels: each chooses the renderer it stands for
+/// (renderer_for), which the preferences keep.
+struct AccelerationStrip : LevelStrip<
+                               HardwareAcceleration,
+                               3,
+                               hardware_acceleration_levels,
+                               &EngineSettings::hardware_acceleration,
+                               kAccelerationCaptions,
+                               &text_word<&hardware_acceleration_text, HardwareAcceleration>> {
+    /// Sets the renderer a level stands for.
+    static void set(SettingsModel& model, int32_t level) {
+        if (level < 0 || static_cast<std::size_t>(level) >= hardware_acceleration_levels.size())
+            return;
+        model.settings->set_renderer(
+            renderer_for(hardware_acceleration_levels[static_cast<std::size_t>(level)])
+        );
+    }
+
+    /// Returns a level's id: the stored word of the renderer it stands for.
+    static std::string id(const SettingsModel&, int32_t level) {
+        if (level < 0 || static_cast<std::size_t>(level) >= hardware_acceleration_levels.size())
+            return {};
+        return std::string(renderer_text(
+            renderer_for(hardware_acceleration_levels[static_cast<std::size_t>(level)])
+        ));
+    }
+
+    /// Returns its stepper.
+    static constexpr Stepper stepper() noexcept {
+        return {&count, &get, &set, &caption, nullptr, &id};
+    }
+};
+
 /// Hardware acceleration: a strip whose two hint lines are its status.
 constexpr Spec hardware_acceleration_row() noexcept {
     Spec spec = kit::levels(
         "hardware-acceleration",
         "Hardware acceleration",
-        LevelStrip<
-            HardwareAcceleration,
-            3,
-            hardware_acceleration_levels,
-            &EngineSettings::hardware_acceleration,
-            kAccelerationCaptions,
-            &text_word<&hardware_acceleration_text, HardwareAcceleration>>::stepper(),
+        AccelerationStrip::stepper(),
         acceleration_level_width
     );
     spec.hint_is_status = true;
