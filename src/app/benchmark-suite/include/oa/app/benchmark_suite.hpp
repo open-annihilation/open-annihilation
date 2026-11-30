@@ -141,8 +141,8 @@ struct RunFiles {
 };
 
 /// Returns the files one run of a scene plays from: its stage, its bench
-/// view, its pinned preferences and, for a battle past Off's base unit
-/// limit, the profile that raises it.
+/// view, its pinned preferences and, for a scaled battle Off plays, the
+/// profile that raises Off's unit limit.
 ///
 /// @param scene the scene
 /// @param check whether the run is a check's: a tenth of the units, 30

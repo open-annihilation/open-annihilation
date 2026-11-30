@@ -838,9 +838,9 @@ settings are neither read nor changed. The preferences are pinned: the
 Full tier with 4x anti-aliasing, the 3D camera, vertical sync off, units
 drawn rendered at every zoom, Lighter far units off, the scene's Enhanced
 Mode choice and a unit limit of half its units, and the run is played in a
-1920x1080 window with no frame cap (`--max-fps 0`). Off's battles past its
-base unit limit play with a profile that raises it to 6,553 a side, which
-is all it changes. A scene plays the player's frame: an interactive
+1920x1080 window with no frame cap (`--max-fps 0`). Off's scaled battles
+play with a profile that raises the unit limit to 6,553 a side, which is
+all it changes, so that every count plays the same way. A scene plays the player's frame: an interactive
 frame's choices, never the director's render policy. A ticks scene plays
 the simulation on the one thread this build has.
 
