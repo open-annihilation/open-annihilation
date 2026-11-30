@@ -115,7 +115,6 @@ sim::model_runtime::RotationWords turning_words(
     return rotation;
 }
 
-
 /// Tells whether a piece hangs under the instance root, which the transforms
 /// walk; a root-level sibling does not.
 bool under_root(const sim::model_runtime::Instance& instance, uint32_t piece) {
@@ -153,8 +152,8 @@ rough_sums(const RoughLanes& weights, const formats::objects3d::FixedVector3& ve
     const float z = static_cast<float>(vertex.z);
     std::array<float, 4> sums{};
     for (std::size_t lane = 0; lane < sums.size(); ++lane)
-        sums[lane] =
-            weights.x[lane] * x + weights.y[lane] * y + weights.z[lane] * z + weights.constant[lane];
+        sums[lane] = weights.x[lane] * x + weights.y[lane] * y + weights.z[lane] * z +
+                     weights.constant[lane];
     return sums;
 }
 
@@ -213,7 +212,9 @@ float rough_range(
             farthest,
             std::max(
                 std::abs(static_cast<float>(vertex.x)),
-                std::max(std::abs(static_cast<float>(vertex.y)), std::abs(static_cast<float>(vertex.z)))
+                std::max(
+                    std::abs(static_cast<float>(vertex.y)), std::abs(static_cast<float>(vertex.z))
+                )
             )
         );
         const auto sums = rough_sums(weights, vertex);
@@ -596,8 +597,7 @@ bool PosePlacer::extremes(
             const double reach = float_reach(weights, kind, farthest);
             kept[kind * 3] = low - 2 * reach;
             kept[kind * 3 + 1] = high + 2 * reach;
-            kept[kind * 3 + 2] =
-                lengths[kind] * rough.error + reach + directions[kind].slack;
+            kept[kind * 3 + 2] = lengths[kind] * rough.error + reach + directions[kind].slack;
             if (kept[kind * 3] - kept[kind * 3 + 2] < deepest_reach[kind]) {
                 deepest_reach[kind] = kept[kind * 3] - kept[kind * 3 + 2];
                 deepest[kind] = piece;
@@ -641,7 +641,8 @@ bool PosePlacer::extremes(
                                  const formats::objects3d::FixedVector3& vertex,
                                  RowCandidate& candidate) {
         const std::array<double, 3> loaded{
-            -static_cast<double>(vertex.x), static_cast<double>(vertex.y),
+            -static_cast<double>(vertex.x),
+            static_cast<double>(vertex.y),
             -static_cast<double>(vertex.z)
         };
         std::array<int64_t, 3> low{};
@@ -760,9 +761,9 @@ bool PosePlacer::extremes(
     for (const auto& waiting : row_candidates_) {
         bool holds = false;
         for (std::size_t kind = 0; kind < kinds; ++kind)
-            holds |= (waiting.rows >> kind & 1U) != 0 &&
-                     (waiting.least[kind] <= least_row[kind] ||
-                      waiting.greatest[kind] >= greatest_row[kind]);
+            holds |=
+                (waiting.rows >> kind & 1U) != 0 && (waiting.least[kind] <= least_row[kind] ||
+                                                     waiting.greatest[kind] >= greatest_row[kind]);
         if (holds)
             points.push_back(point(waiting.piece, waiting.vertex));
     }

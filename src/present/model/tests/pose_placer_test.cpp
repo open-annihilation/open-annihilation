@@ -60,8 +60,7 @@ int64_t whole_samples(int32_t word, uint32_t samples) {
 /// A placed vertex's image row at `samples` a pixel, as an image's frame
 /// measures it.
 int64_t image_row(const FixedVector3& point, uint32_t samples) {
-    return whole_samples(scalar_negate(point.z), samples) -
-           (whole_samples(point.y, samples) >> 1);
+    return whole_samples(scalar_negate(point.z), samples) - (whole_samples(point.y, samples) >> 1);
 }
 
 /// The pose placer places every vertex where rebuild_transforms leaves it,
@@ -266,7 +265,10 @@ void check_pose_placer() {
                 grid
             },
             PoseDirection{
-                0, -1.0 * samples / 131072, -1.0 * samples / 65536, 1.5,
+                0,
+                -1.0 * samples / 131072,
+                -1.0 * samples / 65536,
+                1.5,
                 trial % 3 != 0 ? samples : 0
             },
             PoseDirection{1, 0, 0, aside}

@@ -193,7 +193,7 @@ class PosePlacer {
     std::vector<formats::objects3d::FixedVector3> exact_; ///< exactly placed vertices
     std::vector<uint8_t> visited_; ///< a piece's vertices were visited, a byte a piece
     std::vector<RowCandidate> row_candidates_;
-    std::vector<Weights> weights_; ///< a chosen piece's, for the call's directions
+    std::vector<Weights> weights_;   ///< a chosen piece's, for the call's directions
     std::size_t visited_vertices_{}; ///< vertices the last extreme_points visited
 };
 
