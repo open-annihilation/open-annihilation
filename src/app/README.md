@@ -3276,8 +3276,8 @@ prompts, Settings › Updates and the headers name one state with one size.
   `battle_counts::count_known_units`), noted "+ others", so the panel
   tells no more than the battlefield does; alone, against the computer and
   in a replay it counts every live unit. "Drawing": the renderer, named as
-  the Graphics page names it ("Software", "Hardware 2D", "Full 3D";
-  `Runtime::frame_stats_renderer_name`) with SDL's render driver, as in
+  the Graphics page names it ("Software", "Hardware 2D", "Legacy 3D",
+  "Full 3D"; `Runtime::frame_stats_renderer_name`) with SDL's render driver, as in
   "Full 3D: metal", and the adapter's name, or "sprite memory full" while
   the card leaves out of a frame what its pages may not hold; the
   adapter's memory, when the card draws ("VRAM", or "unified" for memory

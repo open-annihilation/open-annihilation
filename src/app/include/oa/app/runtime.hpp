@@ -24540,9 +24540,9 @@ class Runtime final : public menu::Host,
     void take_frame_stats_census();
 
     /// Returns the name of the renderer frames are drawn with, as the
-    /// "+stats" overlay's renderer row names it: "Full 3D" while the card
-    /// draws the battlefield, "Hardware 2D" while it scales and composes
-    /// the processor's pictures, "Software" otherwise.
+    /// "+stats" overlay's renderer row names it: the active renderer's name
+    /// on the Graphics page ("Software", "Hardware 2D", "Legacy 3D" or
+    /// "Full 3D").
     ///
     /// @return the name
     [[nodiscard]] std::string_view frame_stats_renderer_name() const noexcept;

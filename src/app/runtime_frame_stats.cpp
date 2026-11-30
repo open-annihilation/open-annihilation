@@ -453,12 +453,8 @@ frame_pacing::FrameStatsRenderer Runtime::frame_stats_renderer() {
 }
 
 std::string_view Runtime::frame_stats_renderer_name() const noexcept {
-    // The tiers by the renderers the Graphics page names: the card drawing
-    // the battlefield is Full 3D, the card scaling and composing the
-    // processor's pictures Hardware 2D, and the processor alone Software.
-    if (full_presentation())
-        return "Full 3D";
-    return accelerated_presentation() ? "Hardware 2D" : "Software";
+    // The renderer that draws now, by its name on the Graphics page.
+    return oa::ui::engine_settings::renderer_info(active_renderer()).caption;
 }
 
 frame_pacing::FrameStatsGame Runtime::frame_stats_game() const {
