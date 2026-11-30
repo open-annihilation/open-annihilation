@@ -42,7 +42,16 @@ src/app/renderer_live_shaders.inc. The card's piece transforms
   card_transform_compute.glsl each vertex placed through its pieces as the
                               model runtime places it, in 32-bit integers
 
-in src/app/card_transform_shaders.inc, made the same way:
+in src/app/card_transform_shaders.inc, made the same way. Legacy 3D
+(src/app/renderer_legacy_gpu.cpp), the turned view as 0.9.3 drew it, keeps
+0.9.3's stages in src/app/shaders/legacy-3d/, with
+
+  live_shadow_procedural_vertex.glsl
+                              the units' shadows cast from mixed retained
+                              corner patterns
+
+beside its own copies of the stages above, in
+src/app/renderer_legacy_shaders.inc. Each file is made the same way:
 
   SPIR-V    glslangValidator compiles the source for Vulkan 1.0, its
             functions inlined (-Os) so that no form names the copies of
@@ -79,6 +88,8 @@ ROOT = Path(__file__).resolve().parents[1]
 SHADERS = ROOT / "src" / "app" / "shaders"
 OUTPUT = ROOT / "src" / "app" / "renderer_live_shaders.inc"
 CARD_OUTPUT = ROOT / "src" / "app" / "card_transform_shaders.inc"
+LEGACY_SHADERS = SHADERS / "legacy-3d"
+LEGACY_OUTPUT = ROOT / "src" / "app" / "renderer_legacy_shaders.inc"
 # Each stage: the source's name, its stage for glslangValidator, and the
 # name of the arrays the file gives it.
 STAGES = (
@@ -98,10 +109,16 @@ STAGES = (
     ("live_shadow_fragment", "frag"),
 )
 CARD_STAGES = (("card_transform_compute", "comp"),)
-# Each file: where it goes, its stages and what its first lines say of it.
+# Legacy 3D's stages: 0.9.3's, in its order.
+LEGACY_STAGES = STAGES[:12] + (("live_shadow_procedural_vertex", "vert"),) + STAGES[12:]
+# Each file: where it goes, its stages, what its first lines say of it and
+# the folder its sources are in.
 OUTPUTS = (
-    (OUTPUT, STAGES, ("The live renderer's shaders", "renderer_live_gpu.cpp")),
-    (CARD_OUTPUT, CARD_STAGES, ("The card transform's shaders", "card_transform_gpu.cpp")),
+    (OUTPUT, STAGES, ("The live renderer's shaders", "renderer_live_gpu.cpp", SHADERS)),
+    (CARD_OUTPUT, CARD_STAGES,
+     ("The card transform's shaders", "card_transform_gpu.cpp", SHADERS)),
+    (LEGACY_OUTPUT, LEGACY_STAGES,
+     ("Legacy 3D's shaders", "renderer_legacy_gpu.cpp", LEGACY_SHADERS)),
 )
 TOOLS = ("glslangValidator", "spirv-val", "spirv-cross")
 # The Metal shading language version spirv-cross writes, as it takes it:
@@ -128,7 +145,7 @@ SPIRV_CAPABILITY_INT64_ATOMICS = 12
 SPIRV_WIDE_CAPABILITIES = frozenset((SPIRV_CAPABILITY_FLOAT64, SPIRV_CAPABILITY_INT64,
                                     SPIRV_CAPABILITY_INT64_ATOMICS))
 ROOT_PREFIX_STAGES = frozenset(("live_model_vertex", "live_shadow_cast_vertex",
-                                "card_transform_compute"))
+                                "live_shadow_procedural_vertex", "card_transform_compute"))
 SPIRV_DECORATION_BINDING = 33
 SPIRV_DECORATION_DESCRIPTOR_SET = 34
 
@@ -266,15 +283,16 @@ def check_root_prefix_widths(name, spirv, msl):
         raise RuntimeError(f"{name}: root-prefix arithmetic requires a wide Metal type")
 
 
-def compile_stage(name, stage, scratch):
+def compile_stage(name, stage, scratch, sources=SHADERS):
     """Compiles one stage into its two forms.
 
     @param name the source's name, without .glsl
     @param stage its stage for glslangValidator
     @param scratch a directory for the tools' files
+    @param sources the folder the source is in
     @return (the SPIR-V's bytes, the MSL's text)
     """
-    source = SHADERS / f"{name}.glsl"
+    source = sources / f"{name}.glsl"
     spirv = scratch / f"{name}.spv"
     msl = scratch / f"{name}.metal"
     for command in (
@@ -286,6 +304,7 @@ def compile_stage(name, stage, scratch):
     ):
         metal_storage = {
             "live_marker_vertex": (2, 1),
+            "live_shadow_procedural_vertex": (1, 3),
         }
         # Each compute stage's read-only storage buffers.
         metal_compute = {
@@ -338,16 +357,18 @@ def file_text(versions, forms, described=OUTPUTS[0][2]):
 
     @param versions the tools' versions, one line each
     @param forms each stage's name, SPIR-V and MSL, in its stages' order
-    @param described what the file holds and the source that includes it
+    @param described what the file holds, the source that includes it and the
+        folder its sources are in
     @return the file's text
     """
-    holds, includer = described
+    holds, includer, sources = described
     out = [
         "// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT",
         "// SPDX-License-Identifier: GPL-3.0-only",
         "",
         f"// {holds}, made by tools/make_live_shaders.py from",
-        "// src/app/shaders/*.glsl; make them again rather than editing them here.",
+        f"// {sources.relative_to(ROOT).as_posix()}/*.glsl; make them again rather than editing "
+        "them here.",
         f"// {includer} includes this in its own namespace. Made with:",
     ]
     out += [f"//   {line}" for line in versions]
@@ -381,11 +402,13 @@ def make(stages=STAGES, described=OUTPUTS[0][2]):
     """Makes a file's text from the sources.
 
     @param stages the file's stages
-    @param described what the file holds and the source that includes it
+    @param described what the file holds, the source that includes it and the
+        folder its sources are in
     @return the text
     """
     with tempfile.TemporaryDirectory() as scratch:
-        forms = [(name, *compile_stage(name, stage, Path(scratch))) for name, stage in stages]
+        forms = [(name, *compile_stage(name, stage, Path(scratch), described[2]))
+                 for name, stage in stages]
     return file_text(tool_versions(), forms, described)
 
 

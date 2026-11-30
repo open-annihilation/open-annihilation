@@ -1120,6 +1120,9 @@ struct Options {
     // --frame-times FILE: where --render-script writes how long each drawn
     // frame took, part by part (director_frame_times.hpp); empty for none.
     fs::path director_frame_times;
+    // The turned view draws as Legacy 3D (renderer_legacy_scene.hpp), 0.9.3's
+    // turned view, rather than Full 3D's; for checks and director renders.
+    bool legacy_3d = false;
     // --effect NAME=PERCENT, once for each effect it sets: the percent
     // --render-script draws an effect at in place of the run's settings,
     // one entry for each of engine_settings::effect_sliders, in its order;
