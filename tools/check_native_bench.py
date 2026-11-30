@@ -75,6 +75,19 @@ zoom 1
 stage_timers {timers}
 frame_log {timers}
 """
+# A view whose camera tours the battle by the ticks of its span: a cut, then
+# two moves, which are the span's two segments.
+TOUR_VIEW = """label toured
+stage {stage}
+menu_seconds 0
+warmup_ticks {warmup}
+measure_ticks 60
+measure_seconds 120
+stage_timers 0
+tour 0 cut 1980 2080 1 20 -53
+tour 30 move 2200 2080 1.5 60 -45
+tour 60 move 1980 2300 1 100 -53
+"""
 # The stage timers' names, in the order the STAGE lines give them: the names
 # stay the same from one release to the next, so that runs compare.
 STAGES = (
@@ -102,6 +115,13 @@ SEC = re.compile(
     rf"units (\d+)\+(\d+) vertices (\d+) tick (\d+)$")
 COUNTS = re.compile(r"^bench: COUNTS units (\d+) \(player0 (\d+), others (\d+)\) drawn (\d+) ")
 AWAY = re.compile(r"^bench: AWAY label=check frames (\d+) of (\d+): the window was away, .+$")
+DEVICE = re.compile(
+    rf"^bench: DEVICE output (\d+)x(\d+) pixels (\d+)x(\d+) refresh {NUMBER} density {NUMBER} "
+    r"vsync -?\d+ max_fps \d+ driver=\S+ turned_driver=\S+ adapter=.+ turned_adapter=.+$")
+PATH_LINE = re.compile(r"^bench: PATH label=\S+ frames (\d+) turned (\d+) fallback (\d+)$")
+SEGMENT = re.compile(
+    rf"^bench: SEGMENT (\d+) ticks (\d+) to (\d+) frames (\d+) fps {NUMBER} low1_fps {NUMBER} "
+    rf"p50 {NUMBER} p99 {NUMBER}$")
 GROUND = re.compile(r"^bench: GROUND revisions (\d+) in (\d+) frames$")
 ATLAS = re.compile(r"^bench: ATLAS terrain_packs [\d.]+ a frame, atlas_resets (\d+) in (\d+) frames$")
 SLOW = re.compile(
@@ -951,6 +971,14 @@ def check_lines(result, timers, revision=0, features="-", requested_revision=0,
     if away and not AWAY.match(away[0]):
         fail(result, f"the AWAY line does not read: {away[0]}")
     lines = [line for line in lines if not line.startswith("bench: AWAY")]
+    # What drew the span, the frames the requested path did not draw and a
+    # tour's segments are read on their own (check_path_lines).
+    for tag, pattern in (("bench: DEVICE", DEVICE), ("bench: PATH", PATH_LINE),
+                         ("bench: SEGMENT", SEGMENT)):
+        if any(not pattern.fullmatch(line) for line in lines if line.startswith(tag + " ")):
+            fail(result, f"a {tag.split()[1]} line does not read")
+    lines = [line for line in lines
+             if not line.startswith(("bench: DEVICE ", "bench: PATH ", "bench: SEGMENT "))]
     original = lines
     lines = check_render_work_records(result, lines)
     lines = check_scene_work_records(result, lines)
@@ -1018,6 +1046,23 @@ def check_lines(result, timers, revision=0, features="-", requested_revision=0,
     return original
 
 
+def check_path_lines(result):
+    """Checks a finished run's one DEVICE line, before MEASURING, and its one
+    PATH line, after RESULT, which counts the span's frames."""
+    lines = [line for line in result.stdout.splitlines() if line.startswith("bench: ")]
+    tags = [line.split()[1] for line in lines]
+    if tags.count("DEVICE") != 1 or tags.count("PATH") != 1:
+        fail(result, "the bench did not print one DEVICE and one PATH line")
+    if not tags.index("WARMUP") < tags.index("DEVICE") < tags.index("MEASURING") or \
+            not tags.index("RESULT") < tags.index("PATH"):
+        fail(result, "the DEVICE or PATH line is out of its place")
+    path = PATH_LINE.fullmatch(lines[tags.index("PATH")])
+    frames = re.search(r" frames (\d+) ", lines[tags.index("RESULT")])
+    if not path or not frames or path.group(1) != frames.group(1) or \
+            int(path.group(2)) > int(path.group(1)) or int(path.group(3)) > int(path.group(1)):
+        fail(result, "the PATH line does not count the span's frames")
+
+
 def check_slow_and_frame_lines(result, lines, frames, frame_spread):
     """Checks the SLOW lines of the slowest 1% of frames and the FRAME lines of every frame."""
     slow = next((SLOW.match(line) for line in lines if SLOW.match(line)), None)
@@ -1065,6 +1110,7 @@ def main():
             timed = run_bench(arguments.native, arguments.game_dir, workdir, "timed", VIEW.format(
                 stage=stage, warmup=WARMUP_TICKS, seconds=MEASURE_SECONDS, timers=1))
             lines = check_lines(timed, True)
+            check_path_lines(timed)
             check_work_record_presence(timed, lines)
             for family in ("GROUND_INDEX", "POSE", "MATERIAL"):
                 if not any(line.split()[1] == family for line in lines):
@@ -1096,6 +1142,23 @@ def main():
             if untimed.returncode != 0 or "bench: DONE label=check" not in untimed.stdout:
                 fail(untimed, "the bench with its timers off did not finish")
             check_initial(untimed)
+            # The toured span's frames fall in its two segments, keyed to
+            # its ticks.
+            toured = run_bench(arguments.native, arguments.game_dir, workdir, "toured",
+                               TOUR_VIEW.format(stage=stage, warmup=WARMUP_TICKS))
+            if toured.returncode != 0 or "bench: DONE label=toured" not in toured.stdout:
+                fail(toured, "the toured bench did not finish")
+            check_path_lines(toured)
+            segments = [SEGMENT.fullmatch(line) for line in toured.stdout.splitlines()
+                        if line.startswith("bench: SEGMENT ")]
+            span = re.search(r"^bench: RESULT label=toured .* frames (\d+) .* ticks (\d+) ",
+                             toured.stdout, re.M)
+            if len(segments) != 2 or not all(segments) or not span or \
+                    [(m.group(1), m.group(2), m.group(3)) for m in segments] != \
+                    [("0", "0", "30"), ("1", "30", "60")] or \
+                    sum(int(m.group(4)) for m in segments) != int(span.group(1)) or \
+                    int(span.group(2)) < 60:
+                fail(toured, "the toured span's segments do not hold its frames by its ticks")
             refused = run_bench(arguments.native, arguments.game_dir, workdir, "refused",
                                 "label refused\nspeed 3\n")
             view = workdir / "refused" / "refused.bench"

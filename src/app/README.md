@@ -3446,8 +3446,18 @@ prompts, Settings › Updates and the headers name one state with one size.
   out over its match. `place PLAYER TYPE X Z [FACING]` places a finished
   unit at map pixel X, Z, turned a quarter (`east`), half (`north`) or
   three quarters (`west`) from the way its type is built facing (`south`,
-  the default); `group NAME` gathers the units the stage places after it,
-  by `unit` or `place`, into a group, and `group` alone stops gathering.
+  the default); `formation PLAYER TYPE COUNT X Z COLUMNS SPACING [FACING]`
+  (`stage_formation.hpp`) places COUNT finished units of a type in rows of
+  COLUMNS, the first at map pixel X, Z, each SPACING map pixels across from
+  the one before it and each row SPACING map pixels below the one before
+  it, the last row short, at the map pixels and in the order the COUNT
+  place lines a generator would write place them (`native-stage-formation`
+  checks 20,000 of them); it places 1 to 65,535 units, 1 to 4,096 map
+  pixels apart, refuses a block that is not all on the map before it
+  places any, and prints one line, `stage: formation COUNT TYPE of player
+  PLAYER from X,Z to X2,Z2: units FIRST to LAST`, X2, Z2 its far corner;
+  `group NAME` gathers the units the stage places after it,
+  by `unit`, `place` or `formation`, into a group, and `group` alone stops gathering.
   `group-add UNIT` adds an existing live unit's slot to the current named group,
   removing its earlier group membership; it refuses an absent group or
   a slot without a live unit.

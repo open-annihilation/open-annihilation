@@ -604,6 +604,10 @@ one, for the engine's developers.
 |---|---|
 | `--benchmark FRAMES` | Draws a skirmish and a campaign mission, each still and scrolling, for `FRAMES` frames each, at the zoom `--zoom` gives, and reports the zoom, the frame times and the memory in use. |
 | `--bench FILE` | Plays a staged skirmish in the game's window, the camera where the view file `FILE` says, and reports its frame rate, its frame times and how long each part of the frame took. [Below](#--bench). |
+| `--benchmark-suite quick\|full\|SCENE[,SCENE...]` | Plays the Benchmark Suite, or the scenes named, each run in a fresh child process of the game, and writes one result file. It needs `--benchmark-out`. [Below](#--benchmark-suite). |
+| `--benchmark-out FILE` | Where `--benchmark-suite` writes its result (schema 1, JSON). |
+| `--benchmark-runs N` | Plays each scene of `--benchmark-suite` N times, 1 to 100; Quick plays each once, any other suite three times. |
+| `--benchmark-check` | Plays `--benchmark-suite`'s scenes as the engine's checks do: a tenth of their units, 30 ticks of warm-up and a short span, with no rests and no wait for a quiet machine. Its numbers measure nothing. |
 | `--match-ticks N` | With `--headless-check`, plays a skirmish, a campaign mission or a recording for `N` ticks. |
 | `--campaign NAME` | The campaign of the mission a headless run plays. It needs `--mission`. |
 | `--mission N` | The mission of `--campaign` a headless run plays. |
@@ -702,6 +706,7 @@ a comment. Every key may be left out:
 | `yaw D`, `pitch D` | The camera's turn and tilt from the classic view, in degrees; both 0 keep the classic view. | 0, 0 |
 | `zoom Z` | The battlefield's zoom, within the view's limits; 0 is the farthest out. | 1 |
 | `turn_rate D` | Degrees of yaw a second through the span. | 0 |
+| `tour TICK cut\|move X Z ZOOM YAW PITCH` | One key of a camera tour through the span, given once for each key: the showcase tour's key lines ([camera tours](capture.md#camera-tours)), timed by the span's match ticks instead of seconds. The first key is at tick 0, the keys' ticks are whole and strictly increase, and the last is at most `measure_ticks`, which a tour needs. The warm-up holds the first key's view. A tour sets the camera alone: `centre_x`, `centre_z`, `zoom`, `yaw`, `pitch`, `turn_rate`, `require_paused` and `require_gameplay` cannot be given with it. | none |
 | `hold_after S` | Seconds the match plays on after the span, before the game closes. | 0 |
 | `stage_timers 0` | Measures the frames with the stage timers off. | 1, on |
 | `frame_log 1` | Prints `FRAME` and `SIM_FRAME` lines for each frame of the span once it ends. | 0, off |
@@ -748,6 +753,12 @@ clock or capture. Turned frames must remain on the graphics card without
 readback. A lost focus, fallback renderer, changed camera or mismatch with
 the requested output size ends the run with an error.
 
+A tour's camera is placed each frame at the span's tick the match has
+reached and the part of a tick the wall clock has gone since that tick
+began, so a machine that runs the battle slowly shows the same moment of
+the battle at each key, only later, and the frames between ticks still
+move the camera.
+
 The `GAMEPLAY` rate counts successful presentations separately from loop
 iterations. It also reports achieved simulation ticks per wall second and
 the minimum and final actual game-speed settings alongside the requested
@@ -765,6 +776,7 @@ its log (or into the folder `--log-dir` names), each beginning `bench:`:
 | Line | What it says |
 |---|---|
 | `WARMUP label=NAME to tick N` | The warm-up has begun. |
+| `DEVICE output WxH pixels WxH refresh R density S vsync V max_fps N driver=D turned_driver=T adapter=A turned_adapter=B` | Before the span: the renderer's output and the window's pixels, the display's refresh rate, the window's pixel density, the vertical sync and frame cap in effect, SDL's render driver and the turned view's graphics device driver, and their adapters' names (`-` where none was read). |
 | `MEASURING label=NAME tick=N seconds=S` | The span begins at match tick N. |
 | `SEC N frames F frame MS sim MS draw MS units A+B vertices V tick T` | Each second of the span: its frames, their mean frame, simulation and drawing times, the live units of the local player and of the others, the turned view's vertices in the last frame and the match tick. |
 | `INITIAL ... enhanced_mode B revision R features F requested_revision R2 requested_features F2` | Every run's actual Enhanced Mode state, revision and feature names, plus the view file's request. A feature list is names separated by commas, or `-` when none was asked or none is on. A requested revision of 0 and requested features of `-` mean the view file named neither. Gameplay also reports `units`, `owner0`, `owner1`, `seed`, `controller0`, `controller1` and `setup_clock_reanchored 1`: its staged population, seed and controller statuses, with synchronous setup excluded from the game clock. |
@@ -776,6 +788,8 @@ its log (or into the folder `--log-dir` names), each beginning `bench:`:
 | `SHOT label=NAME` | Outside gameplay mode, the moment for a screenshot of the window, which `tools/bench/run.sh` takes. |
 | `RESULT label=NAME seconds S frames F fps R low1_fps L ticks T (R/s) game speed A of B` | The span: its length, its frames, its frame rate, the frame rate of its slowest 1% of frames, its match ticks and their rate, and the game speed it ended at. |
 | `AWAY label=NAME frames N of F: ...` | Printed only when the window was away (without the focus, minimised or in the background) for N of the span's frames: another window may have covered it, or the system slowed it, so the run may not measure what a player sees. |
+| `PATH label=NAME frames F turned T fallback X` | The span's frames, those the turned view drew, and those the requested path did not draw: not presented on the graphics card, not the Full tier, a turned view that failed or was not there, or a view drawn turned or classic other than as the camera asked. |
+| `SEGMENT N ticks A to B frames F fps R low1_fps L p50 P p99 Q` | With a tour, each of its segments, from one key to the next: the frames whose moment of the battle fell between the keys' ticks (the last segment keeps the frames past its end), their frame rate, the frame rate of their slowest 1%, and their median and 99th percentile frame times in milliseconds. |
 | `MEASURE NAME min M avg A p50 P p95 P p99 P low1 L max X` | The spread of a time over the span's frames, in milliseconds: the least, the mean, the median, the 95th and 99th percentiles, the mean of the slowest 1% of frames (at least one) and the most. `frame` is from the end of one frame to the end of the next, `work` the loop's pass without its wait, `sim(per frame)` the match ticks the frame ran, `draw` composing the frame and `present` uploading and presenting it. `MEASURE tick(per tick) avg MS` is the mean time of a match tick. |
 | `MEASURE presented interval ...` | Gameplay's intervals between successful presentation timestamps. Classic Full also reports `classic Full stage+upload` and `classic Full first execute`; these are wall spans, not isolated GPU execution time. |
 | `STAGE NAME MS` | Each stage timer's mean milliseconds a frame, in a fixed order, the parts of a stage indented under it: the match frame (`frame(render_match_surface)`), the turned view (`live_total`) and its scene (`scene_build`: the terrain's survey and plan, the terrain, the effect cards on the ground, the units' shadows, the foundations, the models, the projectiles, the effect cards, the particles, and the water and the rest; the passes after the terrain run at once on the drawing threads, so each of their lines is the time the pass took on the threads it ran on, and together they come to more than `scene_build`), the graphics card's frame (`gpu_total`: the vertices' check, the upload, the submission and the waits, the download), the picture's copy, the pick's triangles, the effects with the depth they test against (the processor's part: where the graphics card adds the lights, which its frame then includes, the lights' projection alone, and no depth), the overlays, the parts of the match frame one after another (`ds_setup`, `ds_hud`, `ds_plan`, `ds_post`, `ds_live`, `ds_after`), the pointer's pick, and the overlay of a turned frame the graphics card keeps, sent for the card to add (`overlay_on_card`; the card's frame is then submitted and not waited for, so `submit+wait` holds no wait and nothing is downloaded or copied). Left out with `stage_timers 0`. The names stay the same from one release to the next, so that runs of different builds compare. |
@@ -790,6 +804,74 @@ its log (or into the folder `--log-dir` names), each beginning `bench:`:
 
 The stage timers measure only in a bench: in any other run each costs one
 test of a flag.
+
+#### `--benchmark-suite`
+
+```sh
+open-annihilation --game-dir "/path/to/Total Annihilation" --benchmark-suite quick --benchmark-out quick.json
+```
+
+The Benchmark Suite plays a fixed ladder of staged battles the same way on
+every machine and every build, and writes one result file any two machines
+or builds can be compared by. Every scene but the classic and idle ones
+plays one battle scaled to its count (`battle_stage` in
+[src/app/benchmark-suite](../src/app/benchmark-suite/README.md)): on Core Prime
+Industrial Area, a CORE army against a computer ARM, light kbots with rocket
+kbots behind them, placed by `formation` lines and sent on patrol through
+each other. Every scene plays seed 7 and 600 ticks before it measures.
+
+| Scene | Units | Rules | Camera | Measures |
+|---|---|---|---|---|
+| `ticks-UNITS-RULES` | 2,000, 5,000, 10,000, 20,000 | `off` and `r1` to 10,000, `r1` at 20,000 | none: `--battle-benchmark` headless, 900 ticks | tick times at the median, 95th and 99th percentiles, ticks over budget, each phase's mean |
+| `classic-low-across`, `classic-turning` | 550 | `off` | [tools/bench](../tools/bench/README.md)'s views, built in | the frame bench's numbers, for continuity with earlier releases |
+| `overview-UNITS-RULES` | as the ticks scenes | as the ticks scenes | still, the whole battle, as far out as the view goes | frame rate, 1% low, frame, work and draw times, stage timers, counts, for 750 ticks |
+| `flyover-UNITS-RULES` | as the ticks scenes | as the ticks scenes | a 60-second tour keyed to the battle's ticks: along the front, round its centre, in to CORE's army and out | as above, and each of the tour's seven segments |
+| `close-2000-r1` | 2,000 | `r1` | zoom 2 over the middle of the clash | as the overview |
+| `idle` | the two commanders | `off` | tools/bench's idle view | the frame's fixed cost |
+
+`quick` plays the overview and the fly-over at 2,000 and 5,000 units,
+Revision 1, once each; `full` plays every scene three times; scene names
+separated by commas play those, three times each. `--benchmark-runs`
+changes the runs.
+
+Each run is the game started again with `--bench` (or `--battle-benchmark`
+for a ticks scene) in a folder of its own under the system's temporary
+folder: its own preferences, data and log folders, so that the player's
+settings are neither read nor changed. The preferences are pinned: the
+Full tier with 4x anti-aliasing, the 3D camera, vertical sync off, units
+drawn rendered at every zoom, Lighter far units off, the scene's Enhanced
+Mode choice and a unit limit of half its units, and the run is played in a
+1920x1080 window with no frame cap (`--max-fps 0`). Off's scaled battles
+play with a profile that raises the unit limit to 6,553 a side, which is
+all it changes, so that every count plays the same way. A scene plays the player's frame: an interactive
+frame's choices, never the director's render policy. A ticks scene plays
+the simulation on the one thread this build has.
+
+Before each run the suite waits up to five minutes for a quiet machine:
+a 1-minute load under 2 for every 8 logical processors (on Windows,
+processors under a quarter busy over a second) and no process using more
+than 20% of a core. It records what it saw, with the power source, the
+battery and, where the system says, its thermal state and low-power mode,
+and plays the run anyway once the wait is up, marked busy. Between runs it
+rests 10 seconds. A run whose window was away for any frame, whose frames
+the Full tier's card path did not all draw, or whose game stopped, is not
+measured, and the result says why; its folder is kept and named. The
+drawn scenes need the system's own video driver: under a dummy one every
+drawn run falls back.
+
+The result file is JSON, `"schema": 1`: the engine's version and commit;
+the machine's platform, system, architecture, model, processor and its
+cores, and memory; the graphics card, driver and display the first drawn
+run reported; the settings every run held to; and for each scene its
+pinned preferences, each run's pre-flight, numbers and segments, and each
+number's median and spread over the runs that measured it. The suite
+writes the file after every scene, so a stopped suite leaves the scenes it
+finished. `tools/bench/suite_result.py` checks a result, prints its tables
+and compares two:
+
+```sh
+tools/bench/suite_result.py before.json after.json
+```
 
 #### `--trace-input`
 

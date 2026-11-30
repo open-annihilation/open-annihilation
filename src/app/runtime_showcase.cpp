@@ -380,13 +380,13 @@ void Runtime::run_battle_showcase() {
         frame();
         const double finished = now();
         while (tour_view && next_tour_key < tour.size() &&
-               tour[next_tour_key].seconds <= camera_elapsed) {
+               tour[next_tour_key].at <= camera_elapsed) {
             const auto& key = tour[next_tour_key];
             const auto place = match_view_place();
             const auto angles = live_camera_angles();
             report(
                 "TOUR_KEY " + std::to_string(next_tour_key) + " planned_seconds " +
-                std::to_string(key.seconds) + " elapsed_seconds " + std::to_string(camera_elapsed) +
+                std::to_string(key.at) + " elapsed_seconds " + std::to_string(camera_elapsed) +
                 " tick " + std::to_string(match_timing_.tick) + " centre " +
                 std::to_string(tour_view->centre_x) + "," + std::to_string(tour_view->centre_z) +
                 " requested_zoom " + std::to_string(tour_view->zoom) + " presented_zoom " +

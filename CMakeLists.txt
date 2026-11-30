@@ -235,6 +235,7 @@ add_subdirectory(src/formats/url)
 add_subdirectory(src/data/mod-profile)
 add_subdirectory(src/data/enhanced-mode)
 add_subdirectory(src/app/battle-benchmark)
+add_subdirectory(src/app/benchmark-suite)
 add_subdirectory(src/data/map-pack)
 add_subdirectory(src/data/mutator-library)
 add_subdirectory(src/data/key-library)
@@ -357,8 +358,8 @@ add_library(oa::app::game_options ALIAS oa-app-game-options)
 target_link_libraries(oa-app-game-options PUBLIC oa-app-headers)
 target_link_libraries(oa-app-game-options PUBLIC oa-ui-frontend-renderer oa-ui-frontend-state oa-sim-scenario
   oa-ui-screen-registry oa-app-command-line oa-platform-preferences oa-app-mod-profile
-  PRIVATE oa-app-bench oa-app-package-install oa-platform-job-pool oa-platform-display-modes
-  oa-options oa-data-content-bundles oa-data-mutators oa-base-signing)
+  PRIVATE oa-app-bench oa-app-benchmark-suite oa-app-package-install oa-platform-job-pool
+  oa-platform-display-modes oa-options oa-data-content-bundles oa-data-mutators oa-base-signing)
 # oa-game's game folder: --game-dir, the remembered folder, a folder found
 # where Steam, Heroic or Lutris put it, or the folder dialog's choice, the
 # installation checks, and the installer of the Total Annihilation demo
@@ -562,6 +563,11 @@ if(BUILD_TESTING)
   add_executable(oa-app-stage-view-test src/app/stage_view_test.cpp)
   target_link_libraries(oa-app-stage-view-test PRIVATE oa-test-support oa-options)
   add_test(NAME app-stage-view COMMAND oa-app-stage-view-test)
+  # A formation line's values and refusals, and its units at the map pixels
+  # the place lines a generator writes for them name.
+  add_executable(oa-app-stage-formation-test src/app/stage_formation_test.cpp)
+  target_link_libraries(oa-app-stage-formation-test PRIVATE oa-test-support oa-options)
+  add_test(NAME app-stage-formation COMMAND oa-app-stage-formation-test)
   add_executable(oa-app-showcase-tour-test src/app/showcase_tour_test.cpp)
   target_link_libraries(oa-app-showcase-tour-test PRIVATE oa-test-support oa-options)
   add_test(NAME app-showcase-tour COMMAND oa-app-showcase-tour-test)
@@ -1810,7 +1816,7 @@ set_property(SOURCE src/app/runtime_director.cpp src/app/runtime_engine_settings
   PROPERTY COMPILE_DEFINITIONS "OA_ENGINE_VERSION=\"${PROJECT_VERSION}\"")
 set(oa_game_libraries oa-formats-hpi oa-formats-json oa-app-game-options oa-app-game-directory oa-app-mod-profile
   oa-data-enhanced-mode
-  oa-app-battle-benchmark
+  oa-app-battle-benchmark oa-app-benchmark-suite
   oa-app-user-folder
   oa-app-view-rules
   oa-app-window-icon
@@ -5574,6 +5580,14 @@ endforeach()
           --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
           --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
         set_tests_properties(native-stage PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
+        # A stage's formation lines place 20,000 units of a headless skirmish
+        # where the place lines a generator writes for them place them: the
+        # same digest and the same units at every tick.
+        add_test(NAME native-stage-formation COMMAND ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_stage_formation.py"
+          --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
+          --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
+        set_tests_properties(native-stage-formation PROPERTIES TIMEOUT 1200)
         # --bench plays the frame bench's battle (tools/bench) in the window
         # for a few seconds and prints its lines, each well formed and in
         # order, with every stage timer under its name; with its timers off
@@ -5583,6 +5597,14 @@ endforeach()
           --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
           --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
         set_tests_properties(native-bench PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
+        # --benchmark-suite plays the Quick suite's short check runs, each in a
+        # child process of the game, and a ticks scene and the classic view,
+        # and writes result schema 1, which tools/bench/suite_result.py reads.
+        add_test(NAME native-benchmark-suite COMMAND ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_benchmark_suite.py"
+          --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
+          --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
+        set_tests_properties(native-benchmark-suite PROPERTIES TIMEOUT 1800)
         # --replay-index writes a recorded loopback game's index: twice the
         # same bytes, a length equal to the last tick --play-demo reaches, and
         # for a copy cut at half its packets, a replay that ended cut on a

@@ -427,6 +427,15 @@ struct Options {
     bool benchmark_layout_named{};
     /// The stage scenario's crossing lines, each NAME=X0,Z0,X1,Z1 as given.
     std::vector<std::string> benchmark_crossings{};
+    /// --benchmark-suite: quick, full, or scene names separated by commas;
+    /// empty for a run that plays no suite (oa::app::benchmark_suite).
+    std::string benchmark_suite{};
+    /// The suite's result file (--benchmark-out).
+    fs::path benchmark_out{};
+    /// The runs of each scene (--benchmark-runs); 0 for the suite's own.
+    uint32_t benchmark_runs{};
+    /// The suite's short runs for the engine's checks (--benchmark-check).
+    bool benchmark_check{};
     // Headless in-match run: ticks to simulate, output size, per-side army.
     std::optional<std::size_t> match_ticks;
     // Two seats of a headless brain match: installed ids, folders or builtin

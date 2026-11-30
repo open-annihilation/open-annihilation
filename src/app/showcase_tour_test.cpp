@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Showcase camera files, transactional refusals, timed cuts and eased movement.
+// Showcase camera files, transactional refusals, timed cuts and eased movement,
+// and the same tours keyed to a bench's measured ticks.
 #include "showcase_tour.hpp"
 #include "oa/test/check.hpp"
 
@@ -37,9 +38,9 @@ void complete_camera_file() {
     OA_CHECK(frames.size() == 3);
     if (frames.size() != 3)
         return;
-    OA_CHECK(frames[0].seconds == 0 && frames[0].transition == ShowcaseTransition::cut);
-    OA_CHECK(frames[1].seconds == 60 && frames[1].transition == ShowcaseTransition::move);
-    OA_CHECK(frames[2].seconds == 90 && frames[2].transition == ShowcaseTransition::cut);
+    OA_CHECK(frames[0].at == 0 && frames[0].transition == ShowcaseTransition::cut);
+    OA_CHECK(frames[1].at == 60 && frames[1].transition == ShowcaseTransition::move);
+    OA_CHECK(frames[2].at == 90 && frames[2].transition == ShowcaseTransition::cut);
     OA_CHECK(same_view(frames[0].view, {5120, 5120, .25, 20, -53}));
     OA_CHECK(same_view(frames[2].view, {8000, 1888, .8, 0, -20}));
 }
@@ -73,7 +74,7 @@ void malformed_camera_files_preserve_output() {
         OA_CHECK(frames.size() == sentinel.size());
         if (frames.size() != sentinel.size())
             continue;
-        OA_CHECK(frames[0].seconds == sentinel[0].seconds);
+        OA_CHECK(frames[0].at == sentinel[0].at);
         OA_CHECK(frames[0].transition == sentinel[0].transition);
         OA_CHECK(same_view(frames[0].view, sentinel[0].view));
     }
@@ -84,7 +85,7 @@ void malformed_camera_files_preserve_output() {
           std::numeric_limits<double>::infinity(),
           std::numeric_limits<double>::quiet_NaN()}) {
         OA_CHECK(!parse_showcase_tour("0 cut 1 2 .5 4 5", duration, frames, error));
-        OA_CHECK(frames.size() == 1 && frames[0].seconds == 17);
+        OA_CHECK(frames.size() == 1 && frames[0].at == 17);
     }
 }
 
@@ -190,6 +191,44 @@ void finite_camera_extremes() {
     }
 }
 
+/// Reads a bench's tour by whole ticks of its measured span, and samples it
+/// between ticks as a showcase's is between seconds.
+void tick_tours() {
+    std::vector<ShowcaseKeyframe> frames;
+    std::string error;
+    OA_CHECK(parse_camera_tour(
+        "0 cut 5120 1500 .6 0 -40\n450 move 5120 8700 .6 0 -40\n1800 cut 7400 5120 2 330 -30\n",
+        TourClock::ticks,
+        1800,
+        frames,
+        error
+    ));
+    OA_CHECK(error.empty() && frames.size() == 3);
+    if (frames.size() != 3)
+        return;
+    OA_CHECK(frames[1].at == 450 && frames[2].at == 1800);
+    // Halfway through the move: half of the pan, eased.
+    const auto half = sample_camera_tour(frames, 225);
+    OA_CHECK(half && near(half->centre_z, 5100) && half->centre_x == 5120);
+    // A tick's fraction moves the camera on between ticks.
+    const auto between = sample_camera_tour(frames, 225.5);
+    OA_CHECK(between && half && between->centre_z > half->centre_z);
+    // The cut holds the move's end until its tick.
+    const auto held = sample_camera_tour(frames, 1799.9);
+    OA_CHECK(held && held->centre_z == 8700);
+    for (const auto* text :
+         {"0 cut 1 2 .5 4 5\n1.5 move 2 3 .75 4 5",
+          "0 cut 1 2 .5 4 5\n1801 move 2 3 .75 4 5",
+          "0.5 cut 1 2 .5 4 5"}) {
+        error.clear();
+        OA_CHECK(!parse_camera_tour(text, TourClock::ticks, 1800, frames, error));
+        OA_CHECK(error.starts_with("line ") && error.find("ticks") != std::string::npos);
+        OA_CHECK(frames.size() == 3);
+    }
+    OA_CHECK(!parse_camera_tour("0 cut 1 2 .5 4 5", TourClock::ticks, 0, frames, error));
+    OA_CHECK(error == "a camera tour needs measured ticks");
+}
+
 } // namespace
 
 int main() {
@@ -199,5 +238,6 @@ int main() {
     eased_camera_movement();
     cuts_single_views_and_absent_tours();
     finite_camera_extremes();
+    tick_tours();
     return oa::test::check_exit_status();
 }

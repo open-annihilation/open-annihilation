@@ -3,6 +3,7 @@
 
 // Command-line parsing for oa-game.
 #include "oa/app/app.hpp"
+#include "oa/app/benchmark_suite.hpp"
 #include "bench.hpp"
 #include "oa/data/limits.hpp"
 #include "oa/data/enhanced_mode.hpp"
@@ -1139,6 +1140,7 @@ constexpr FlagOption kFlagOptions[] = {
     {"--skip-intro", &Options::skip_intro},
     {"--first-run", &Options::first_run},
     {"--headless-check", &Options::headless_check},
+    {"--benchmark-check", &Options::benchmark_check},
     {"--mute", &Options::mute},
     {"--check-match-dialogs", &Options::check_match_dialogs},
     {"--check-load-save", &Options::check_load_save},
@@ -1396,6 +1398,23 @@ take_frame_option(std::string_view argument, ArgumentCursor& cursor, Options& op
         if (options.enhanced_features && *options.enhanced_features != text)
             throw std::runtime_error("--enhanced-features cannot name different feature lists");
         options.enhanced_features = text;
+        return true;
+    }
+    if (argument == "--benchmark-suite") {
+        const std::string request(option_value(cursor));
+        options.benchmark_suite =
+            options.benchmark_suite.empty() ? request : options.benchmark_suite + "," + request;
+        return true;
+    }
+    if (argument == "--benchmark-out") {
+        options.benchmark_out = path_from_utf8(option_value(cursor));
+        return true;
+    }
+    if (argument == "--benchmark-runs") {
+        const auto runs = parse_count(option_value(cursor));
+        if (runs == 0 || runs > 100)
+            throw std::runtime_error("--benchmark-runs expects 1 through 100 runs");
+        options.benchmark_runs = static_cast<uint32_t>(runs);
         return true;
     }
     if (argument == "--battle-benchmark") {
@@ -2165,7 +2184,9 @@ void write_startup_line(std::string_view text) {
                      "[--benchmark-warmup N] "
                      "[--enhanced-revision N] [--enhanced-features LIST] "
                      "[--benchmark-map NAME] [--benchmark-crossing NAME=X0,Z0,X1,Z1]...] "
-                     "[--benchmark FRAMES] [--bench FILE] [--match-ticks N "
+                     "[--benchmark FRAMES] [--bench FILE] "
+                     "[--benchmark-suite quick|full|SCENE[,SCENE...] --benchmark-out FILE "
+                     "[--benchmark-runs N] [--benchmark-check]] [--match-ticks N "
                      "[--frame-rate FPS [--frame-log FILE] [--scroll-camera] [--march] "
                      "[--follow] [--frame-clock MS]]] "
                      "[--campaign NAME --mission N [--past-outcome] [--restart-at TICK]] "
@@ -2320,6 +2341,49 @@ void write_startup_line(std::string_view text) {
         const std::string& second = renderer_differing->text;
         throw std::runtime_error(
             std::min(first, second) + " and " + std::max(first, second) + " cannot be used together"
+        );
+    }
+    // The suite plays its runs in child processes of the game, each with its
+    // own options, so it takes none that would set up a run of its own.
+    if (!result.benchmark_suite.empty()) {
+        if (result.benchmark_out.empty())
+            throw std::runtime_error("--benchmark-suite needs --benchmark-out FILE");
+        oa::app::benchmark_suite::Choice choice;
+        if (std::string error; !oa::app::benchmark_suite::choose_scenes(
+                result.benchmark_suite, result.benchmark_runs, choice, error
+            ))
+            throw std::runtime_error(error);
+        for (const auto& [name, member] : kFlagOptions)
+            if (result.*member && member != &Options::benchmark_check &&
+                (std::string_view(name).starts_with("--check-") || name == "--headless-check"))
+                throw std::runtime_error(
+                    std::string("--benchmark-suite cannot be used with ") + std::string(name)
+                );
+        const std::pair<bool, const char*> refused[] = {
+            {!result.battle_benchmark_report.empty(), "--battle-benchmark"},
+            {result.benchmark_frames.has_value(), "--benchmark"},
+            {!result.bench_file.empty(), "--bench"},
+            {!result.stage_file.empty(), "--stage"},
+            {result.match_ticks.has_value(), "--match-ticks"},
+            {result.showcase != Showcase::none, "--showcase"},
+            {!result.capture_video.empty(), "--capture-video"},
+            {!result.render_script.empty(), "--render-script"},
+            {!result.generate_script.empty(), "--generate-script"},
+            {!result.replay_index.empty(), "--replay-index"},
+            {!result.brain_match.empty(), "--brain-match"},
+            {!result.load_file.empty(), "--load"},
+            {result.seed.has_value(), "--seed"},
+        };
+        for (const auto& [given, name] : refused)
+            if (given)
+                throw std::runtime_error(
+                    std::string("--benchmark-suite cannot be used with ") + name
+                );
+    } else if (
+        !result.benchmark_out.empty() || result.benchmark_runs != 0 || result.benchmark_check
+    ) {
+        throw std::runtime_error(
+            "--benchmark-out, --benchmark-runs and --benchmark-check need --benchmark-suite"
         );
     }
     if (!result.battle_benchmark_report.empty()) {
