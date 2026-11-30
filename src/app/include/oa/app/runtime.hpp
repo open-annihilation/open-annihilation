@@ -10366,6 +10366,10 @@ class Runtime final : public menu::Host,
     /// their types' models: once the card has drawn a frame and adds the
     /// lights itself, unless set_live_models_on_card(false) said not to.
     [[nodiscard]] bool live_models_on_card() const noexcept;
+    /// Returns whether the live frames have the card place the models it
+    /// draws from their pieces' records (renderer_live_gpu::draws_placements),
+    /// as well as drawing them (live_models_on_card).
+    [[nodiscard]] bool live_models_placed_on_card() const noexcept;
     /// Checks the retained GPU type before a ground unit defers its image pixels.
     /// @param model the current ordinary or interpolated model and piece order
     /// @return true when the retained type still supports its geometry

@@ -20,12 +20,15 @@
 #include "oa/sim/effect_particles.hpp"
 #include "oa/sim/model_runtime/instance.hpp"
 #include "oa/present/model/model_library.hpp"
+#include "oa/present/model/pose_placer.hpp"
 #include "oa/present/surface.hpp"
 #include "oa/present/model/sprite_placement.hpp"
 
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <vector>
 
 namespace oa::present::model {
@@ -223,7 +226,27 @@ struct ModelRenderer {
     /// does; else a ShadowTable's (shadow_fade.hpp), which draws them
     /// lighter as the view zooms out.
     const uint8_t* shadow_table{};
+    /// A unit readied for an image of metadata alone (prepare_linked_draw)
+    /// keeps its transforms as they are: its root's shift is taken and any
+    /// rebuild it is due stays due, and its image is measured from
+    /// unbuilt_points. Its draw is placed elsewhere from its pieces' pose; a
+    /// unit that carries others, or an image of pixels, still has its
+    /// transforms rebuilt.
+    bool leave_transforms_unbuilt{};
+    /// With leave_transforms_unbuilt, vertices of the unit's visible pieces
+    /// placed from their pose under its root's shift, among them every one
+    /// that can hold an edge of its image (image_edge_directions).
+    std::span<const formats::objects3d::FixedVector3> unbuilt_points{};
 };
+
+/// Returns the directions along which a model's image has its edges, as
+/// sums of its placed vertices' 16.16 words (PosePlacer):
+/// across, its x, whose whole part in samples rises with it; down, -z less
+/// half the height, within a sample and a half of the image's row.
+///
+/// @param samples samples a game pixel (ModelRenderer::samples)
+/// @return the across and down directions
+[[nodiscard]] std::array<PoseDirection, 2> image_edge_directions(uint32_t samples) noexcept;
 
 /// What one draw of a unit and its carried units draws with (prepare_linked_draw).
 struct LinkedDraw {

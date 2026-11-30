@@ -438,6 +438,16 @@ struct SpatialParticle {
 };
 
 /// A unit or a 3D feature, as plan_unit_supersampled planned it.
+/// The least and greatest placed coordinates of a model's visible vertices,
+/// in signed 16.16, as its plan worked them out from its pieces' pose where
+/// it left its transforms unbuilt (ModelDraw::unbuilt_root).
+struct PosedExtent {
+    std::array<int32_t, 3> least{};
+    std::array<int32_t, 3> greatest{};
+    bool bounded{};  ///< a visible piece has a vertex
+    bool measured{}; ///< the plan worked them out; else the scene does
+};
+
 struct ModelDraw {
     oa::present::model::ModelRef model{};
     /// A 3D feature draws through a stand-in unit record
@@ -458,6 +468,14 @@ struct ModelDraw {
     /// A proved invisible ordinary unit retained for indices and type verification.
     /// Its false linked plan emits no body, marker or shadow geometry.
     bool preplan_omitted{};
+    /// The root rotation the plan would have rebuilt its instance's
+    /// transforms with, where it left them unbuilt for the card to place the
+    /// model from its pose: the instance's transformed vertices are then not
+    /// this draw's, and every reader places them from the pieces' pose under
+    /// this root (present::model::PosePlacer), as the rebuild would have.
+    std::optional<oa::sim::model_runtime::RotationWords> unbuilt_root{};
+    /// With an unbuilt root, its visible vertices' extent, where measured.
+    PosedExtent unbuilt_extent{};
 };
 
 /// A projectile drawn as a 3DO object (render types 1, 3 and 6): its ground

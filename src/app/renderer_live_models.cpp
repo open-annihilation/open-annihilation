@@ -833,17 +833,37 @@ formats::objects3d::FixedVector3 placed_point(
 
 } // namespace
 
-int64_t card_placement(
+namespace {
+
+/// Places an instance's vertices on the card, as card_placement and
+/// card_pose_placement describe, its records written from the built pose or
+/// from `placer`'s.
+///
+/// @param[in,out] cards the frame's model draws
+/// @param type_index the type's place in the scene's kept types
+/// @param type the kept type
+/// @param instance the instance
+/// @param placer null to place the transforms last built; else a placer
+///     reset to the instance's pose and `root`
+/// @param root with a placer, the root rotation the instance's transforms
+///     would be built with
+/// @param known_box with a placer, the box of the visible pieces' placed
+///     vertices where already known, or null
+/// @return the placement's index, or -1, adding nothing
+int64_t place_on_card(
     ModelCards& cards,
     uint32_t type_index,
     const CardType& type,
-    const sim::model_runtime::Instance& instance
+    const sim::model_runtime::Instance& instance,
+    model::PosePlacer* placer,
+    const sim::model_runtime::RotationWords* root,
+    const std::array<std::array<int32_t, 3>, 2>* known_box
 ) {
     using Point = formats::objects3d::FixedVector3;
     const auto pieces = instance.pieces();
-    if (!instance.transforms_built() || !type.drawable || !instance.model_handle() ||
-        type.objects.size() != pieces.size() || type.piece_vertices.size() != pieces.size() + 1 ||
-        type.piece_vertices.front() != 0 ||
+    if ((placer == nullptr && !instance.transforms_built()) || !type.drawable ||
+        !instance.model_handle() || type.objects.size() != pieces.size() ||
+        type.piece_vertices.size() != pieces.size() + 1 || type.piece_vertices.front() != 0 ||
         (type.body_detail && (type.source_vertex_counts.size() != pieces.size() ||
                               type.source_vertices.size() != type.piece_vertices.back())))
         return -1;
@@ -851,14 +871,16 @@ int64_t card_placement(
     // piece's transformed vertices are its object's, placed.
     const auto& model = instance.model();
     for (std::size_t piece = 0; piece < pieces.size(); ++piece) {
-        const auto& posed = pieces[piece].transformed_vertices;
         if (pieces[piece].object_index != type.objects[piece] ||
-            type.objects[piece] >= model.objects.size() ||
-            posed.size() != model.objects[type.objects[piece]].vertices.size() ||
+            type.objects[piece] >= model.objects.size())
+            return -1;
+        const auto posed = placer != nullptr ? model.objects[type.objects[piece]].vertices.size()
+                                             : pieces[piece].transformed_vertices.size();
+        if (posed != model.objects[type.objects[piece]].vertices.size() ||
             type.piece_vertices[piece + 1] < type.piece_vertices[piece] ||
             (type.body_detail
-                 ? type.source_vertex_counts[piece] != posed.size()
-                 : type.piece_vertices[piece + 1] - type.piece_vertices[piece] != posed.size()))
+                 ? type.source_vertex_counts[piece] != posed
+                 : type.piece_vertices[piece + 1] - type.piece_vertices[piece] != posed))
             return -1;
     }
     const std::size_t count = type.piece_vertices.back();
@@ -869,7 +891,9 @@ int64_t card_placement(
         first_word / card::card_piece_words + pieces.size() >= card::card_no_piece)
         return -1;
     const auto first = static_cast<uint32_t>(first_word / card::card_piece_words);
-    if (!card::card_built_piece_records(instance, first, cards.piece_records))
+    if (placer != nullptr)
+        card::card_piece_records(instance, *root, first, cards.piece_records);
+    else if (!card::card_built_piece_records(instance, first, cards.piece_records))
         return -1;
     const std::size_t words = cards.piece_records.size() - first_word;
     // A placement of the type with the same records places the same
@@ -923,15 +947,55 @@ int64_t card_placement(
         low = {std::min(low[0], point.x), std::min(low[1], point.y), std::min(low[2], point.z)};
         high = {std::max(high[0], point.x), std::max(high[1], point.y), std::max(high[2], point.z)};
     };
-    for (std::size_t piece = 0; piece < pieces.size(); ++piece) {
-        const auto& posed = pieces[piece].transformed_vertices;
-        if (type.body_detail)
+    if (placer != nullptr && !type.body_detail) {
+        // Only the vertices that can hold the box's corners are placed: of
+        // every piece, or of the pieces a known box of the visible ones
+        // leaves out.
+        thread_local std::vector<uint8_t> chosen;
+        thread_local std::vector<Point> extremes;
+        chosen.resize(pieces.size());
+        bool any = false;
+        for (std::size_t piece = 0; piece < pieces.size(); ++piece) {
+            chosen[piece] = known_box == nullptr ||
+                            (pieces[piece].flags &
+                             static_cast<uint16_t>(sim::model_runtime::PieceFlag::visible)) == 0;
+            any |= chosen[piece] != 0;
+        }
+        if (known_box != nullptr) {
+            low = (*known_box)[0];
+            high = (*known_box)[1];
+        }
+        constexpr std::array axes{
+            model::PoseDirection{1, 0, 0, 0},
+            model::PoseDirection{0, 1, 0, 0},
+            model::PoseDirection{0, 0, 1, 0}
+        };
+        if (any)
+            placer->extreme_points(chosen, axes, extremes);
+        else
+            extremes.clear();
+        for (const auto& point : extremes)
+            take(point);
+    } else if (placer != nullptr) {
+        thread_local std::vector<Point> posed;
+        for (std::size_t piece = 0; piece < pieces.size(); ++piece) {
+            placer->piece_points(static_cast<uint32_t>(piece), posed);
             for (auto point = type.piece_vertices[piece]; point < type.piece_vertices[piece + 1];
                  ++point)
                 take(posed[type.source_vertices[point]]);
-        else
-            for (const auto& point : posed)
-                take(point);
+        }
+    } else {
+        for (std::size_t piece = 0; piece < pieces.size(); ++piece) {
+            const auto& posed = pieces[piece].transformed_vertices;
+            if (type.body_detail)
+                for (auto point = type.piece_vertices[piece];
+                     point < type.piece_vertices[piece + 1];
+                     ++point)
+                    take(posed[type.source_vertices[point]]);
+            else
+                for (const auto& point : posed)
+                    take(point);
+        }
     }
     if (count == 0)
         low = high = {};
@@ -948,6 +1012,29 @@ int64_t card_placement(
     if (empty != cards.placement_slots.size())
         cards.placement_slots[empty] = {digest, index, cards.placement_epoch};
     return index;
+}
+
+} // namespace
+
+int64_t card_placement(
+    ModelCards& cards,
+    uint32_t type_index,
+    const CardType& type,
+    const sim::model_runtime::Instance& instance
+) {
+    return place_on_card(cards, type_index, type, instance, nullptr, nullptr, nullptr);
+}
+
+int64_t card_pose_placement(
+    ModelCards& cards,
+    uint32_t type_index,
+    const CardType& type,
+    const sim::model_runtime::Instance& instance,
+    sim::model_runtime::RotationWords root_rotation,
+    model::PosePlacer& placer,
+    const std::array<std::array<int32_t, 3>, 2>* known_box
+) {
+    return place_on_card(cards, type_index, type, instance, &placer, &root_rotation, known_box);
 }
 
 int64_t card_root_prefix(

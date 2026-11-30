@@ -7380,6 +7380,247 @@ void placed_models_match_processor_floats() {
     OA_CHECK(same_on_card(scenes[2], scenes[0], in));
 }
 
+/// Checks that two scenes drew the same: the same frame, casts, card
+/// draws with their pick bounds and corners, placements, instances and
+/// their points, and the same detail planned for every draw.
+void same_scene_drawn(const live::Scene& a, const live::Scene& b) {
+    OA_CHECK(same_frame(a, b));
+    OA_CHECK(a.model_count == b.model_count && a.shadow_count == b.shadow_count);
+    OA_CHECK(a.cards.casts.size() == b.cards.casts.size());
+    if (a.cards.casts.size() == b.cards.casts.size() && !a.cards.casts.empty())
+        OA_CHECK(
+            std::memcmp(
+                a.cards.casts.data(),
+                b.cards.casts.data(),
+                a.cards.casts.size() * sizeof(a.cards.casts[0])
+            ) == 0
+        );
+    OA_CHECK(a.cards.piece_records == b.cards.piece_records);
+    OA_CHECK(a.cards.positions.size() == b.cards.positions.size());
+    if (a.cards.positions.size() == b.cards.positions.size() && !a.cards.positions.empty())
+        OA_CHECK(
+            std::memcmp(
+                a.cards.positions.data(),
+                b.cards.positions.data(),
+                a.cards.positions.size() * sizeof(float)
+            ) == 0
+        );
+    OA_CHECK(a.cards.placements.size() == b.cards.placements.size());
+    for (std::size_t at = 0; at < std::min(a.cards.placements.size(), b.cards.placements.size());
+         ++at) {
+        const auto& x = a.cards.placements[at];
+        const auto& y = b.cards.placements[at];
+        OA_CHECK(
+            x.type_vertex == y.type_vertex && x.record == y.record &&
+            x.vertex_count == y.vertex_count && x.first_vertex == y.first_vertex &&
+            same_bits(x.low, y.low) && same_bits(x.high, y.high)
+        );
+    }
+    OA_CHECK(a.cards.units.size() == b.cards.units.size());
+    for (std::size_t at = 0; at < std::min(a.cards.units.size(), b.cards.units.size()); ++at) {
+        const auto& x = a.cards.units[at];
+        const auto& y = b.cards.units[at];
+        OA_CHECK(
+            x.unit_id == y.unit_id && x.vertex == y.vertex && x.instance == y.instance &&
+            x.type == y.type && x.index_count == y.index_count && x.listed == y.listed &&
+            x.bounded == y.bounded && x.marker == y.marker
+        );
+        OA_CHECK(same_bits(
+            std::array{x.left, x.top, x.right, x.bottom},
+            std::array{y.left, y.top, y.right, y.bottom}
+        ));
+        if (x.marker || !x.listed)
+            continue;
+        std::vector<uint32_t> corners;
+        live::card_unit_corners(a.card_types, a.cards, x, corners);
+        for (const uint32_t corner : corners) {
+            const auto p = live::card_corner(a.card_types, a.cards, x, corner);
+            const auto q = live::card_corner(b.card_types, b.cards, y, corner);
+            OA_CHECK(same_bits(
+                std::array{p.x, p.height, p.z, p.u, p.v}, std::array{q.x, q.height, q.z, q.u, q.v}
+            ));
+        }
+    }
+    OA_CHECK(a.cards.instances.size() == b.cards.instances.size());
+    for (std::size_t at = 0; at < std::min(a.cards.instances.size(), b.cards.instances.size());
+         ++at) {
+        const auto& x = a.cards.instances[at];
+        const auto& y = b.cards.instances[at];
+        OA_CHECK(
+            x.corners == y.corners && x.corner_count == y.corner_count &&
+            x.positions == y.positions && x.position_count == y.position_count &&
+            x.pieces == y.pieces && x.piece_count == y.piece_count && x.textures == y.textures &&
+            x.brightness == y.brightness && x.origin == y.origin && x.placement == y.placement
+        );
+        for (uint32_t point = 0; point < x.position_count; ++point)
+            OA_CHECK(same_bits(
+                live::card_instance_point(a.card_types, a.cards, static_cast<uint32_t>(at), point),
+                live::card_instance_point(b.card_types, b.cards, static_cast<uint32_t>(at), point)
+            ));
+    }
+    OA_CHECK(a.unit_detail.size() == b.unit_detail.size());
+    for (std::size_t at = 0; at < std::min(a.unit_detail.size(), b.unit_detail.size()); ++at) {
+        const auto& x = a.unit_detail[at];
+        const auto& y = b.unit_detail[at];
+        OA_CHECK(
+            x.surface == y.surface && x.shadow == y.shadow && x.eligible == y.eligible &&
+            x.marker == y.marker && x.surface_outside == y.surface_outside &&
+            x.shadow_outside == y.shadow_outside && x.distance_marker == y.distance_marker &&
+            x.budget_marker == y.budget_marker
+        );
+        OA_CHECK(same_bits(
+            std::array{x.pixels, x.brightness, x.center[0], x.center[1], x.center[2]},
+            std::array{y.pixels, y.brightness, y.center[0], y.center[1], y.center[2]}
+        ));
+    }
+}
+
+/// A frame whose units' plans left their transforms unbuilt, each draw
+/// naming the root its transforms would be built with, is the frame of the
+/// same units built: on the card and placed from the pieces' pose, placed
+/// on the processor where the card does not place, and in the vertices
+/// without the card; with shadows fading far out, a nanolathe's light that
+/// leaves one unit to the vertices, detail planned with and without
+/// markers, the Enhanced rotation's transforms, a building and hidden
+/// pieces, and extents measured by the plan or by the scene. The
+/// instances' stale transforms, built under another root, are never read,
+/// and drawing leaves them as they were.
+void unbuilt_models_match_built() {
+    namespace models = oa::formats::objects3d;
+    namespace drawing = oa::present::model;
+    namespace runtime = oa::sim::model_runtime;
+    namespace camera = oa::app::renderer_live_camera;
+    constexpr int32_t fixed = models::kThreeDoUnitsPerWorldUnit;
+    constexpr std::size_t population = 8;
+    PlacedModel fixture;
+    std::array<Fixture, 2> battles;
+    std::array<std::array<runtime::Instance, population>, 2> instances{};
+    std::array<std::array<oa::Unit, population>, 2> units{};
+    std::array<std::array<drawing::ModelState, 2>, 2> pictures{};
+    std::array<runtime::RotationWords, population> roots{};
+    for (std::size_t index = 0; index < population; ++index)
+        roots[index] = {
+            static_cast<int16_t>(index * 911 % 600 - 300),
+            static_cast<int16_t>(index * 7919 - 20000),
+            static_cast<int16_t>(index * 313 % 500 - 250)
+        };
+    for (std::size_t kind = 0; kind < battles.size(); ++kind) {
+        auto& battle = battles[kind];
+        auto& map = battle.map;
+        map.attribute_width = map.attribute_height = 16;
+        map.tile_width = map.tile_height = 8;
+        map.tile_indices.assign(64, 0);
+        map.attributes.resize(256);
+        for (std::size_t cell = 0; cell < map.attributes.size(); ++cell)
+            map.attributes[cell].height = static_cast<uint8_t>(cell * 5 % 7);
+        auto& in = battle.inputs;
+        in.right = in.bottom = 256;
+        in.sight.mapping = in.sight.line_of_sight = false;
+        in.clip_width = in.clip_height = 128;
+        OA_CHECK(
+            camera::projection({30, -40, true}, {128, 0, 128, 64, 64, 0.5F}, in.clip_projection)
+        );
+        in.view_direction = {in.clip_projection[8], in.clip_projection[9], in.clip_projection[10]};
+        in.graphics_flags = drawing::graphics_shadows | drawing::graphics_vehicle_shadows;
+        in.detail_scale = 0.5F;
+        in.nanolathe_lighting = true;
+        for (auto& picture : pictures[kind])
+            for (auto* image : {&picture.image, &picture.shadow}) {
+                *image = oa::present::create_sprite(10, 8);
+                image->sprite.key = 1;
+                for (std::size_t pixel = 0; pixel < image->pixels.size(); ++pixel)
+                    image->pixels[pixel] = pixel % 3 == 0 ? 1 : 2;
+            }
+        battle.draws.models.resize(population);
+        for (std::size_t index = 0; index < population; ++index) {
+            auto& instance = instances[kind][index];
+            instance = runtime::make_instance(fixture.source);
+            instance.pieces()[1].rotation = {
+                static_cast<int16_t>(index * 300), static_cast<int16_t>(index * 4500 - 9000), 0
+            };
+            instance.pieces()[2].translation = {
+                0, fixed / 3, static_cast<int32_t>(index) * fixed / 4
+            };
+            // Two hide their barrels, which their boxes on the card still hold.
+            if (index == 4 || index == 5)
+                instance.pieces()[2].flags &=
+                    static_cast<uint16_t>(~static_cast<uint16_t>(runtime::PieceFlag::visible));
+            // The built frame's transforms are its own; the other's were
+            // built under another root and are stale.
+            if (kind == 0)
+                instance.rebuild_transforms(roots[index], index % 2 == 0);
+            else
+                instance.rebuild_transforms({1000, 1000, 1000});
+            auto& unit = units[kind][index];
+            unit.id = static_cast<uint16_t>(index + 1);
+            unit.position = {
+                static_cast<int32_t>(24 + index * 26) * fixed + fixed / 5,
+                static_cast<int32_t>(index % 3) * fixed,
+                static_cast<int32_t>(30 + index * 47 % 190) * fixed - fixed / 7
+            };
+            auto& draw = battle.draws.models[index];
+            draw.model.unit = &unit;
+            draw.model.instance = &instance;
+            draw.model.prepared = &fixture.prepared;
+            draw.model.state = &pictures[kind][index % pictures[kind].size()];
+            draw.plan.linked.drawn = true;
+            draw.plan.model.from_image = true;
+            if (kind == 1)
+                draw.unbuilt_root = roots[index];
+        }
+        units[kind][2].flags = OA_UNIT_FLAG_BUILDING;
+        battle.draws.spatial_particles.push_back(
+            {{units[kind][6].position.x + 3 * fixed,
+              units[kind][6].position.y + fixed,
+              units[kind][6].position.z},
+             {200, 220, 90},
+             true}
+        );
+    }
+    // Half the draws carry the extent their plans measured; the scene
+    // measures the others' itself.
+    for (std::size_t index = 0; index < population; index += 2) {
+        auto& extent = battles[1].draws.models[index].unbuilt_extent;
+        extent.least.fill(std::numeric_limits<int32_t>::max());
+        extent.greatest.fill(std::numeric_limits<int32_t>::min());
+        for (const auto& piece : instances[0][index].pieces())
+            if ((piece.flags & static_cast<uint16_t>(runtime::PieceFlag::visible)) != 0)
+                for (const auto& point : piece.transformed_vertices) {
+                    const std::array coordinates{point.x, point.y, point.z};
+                    for (std::size_t axis = 0; axis < 3; ++axis) {
+                        extent.least[axis] = std::min(extent.least[axis], coordinates[axis]);
+                        extent.greatest[axis] = std::max(extent.greatest[axis], coordinates[axis]);
+                    }
+                    extent.bounded = true;
+                }
+        extent.measured = true;
+    }
+    const auto stale = instances[1][3].pieces()[1].transformed_vertices;
+    std::array<live::Scene, 2> scenes;
+    const auto both = [&](float markers, bool on_card, bool placed) {
+        for (std::size_t kind = 0; kind < battles.size(); ++kind) {
+            auto& in = battles[kind].inputs;
+            in.unit_marker_pixels = markers;
+            in.models_on_card = on_card;
+            in.models_placed_on_card = placed;
+            OA_CHECK(live::build(in, scenes[kind], battles[kind].error));
+        }
+        same_scene_drawn(scenes[0], scenes[1]);
+    };
+    both(0, true, true);
+    OA_CHECK(!scenes[1].cards.placements.empty() && !scenes[1].cards.casts.empty());
+    both(1, true, true);
+    both(1000, true, true);
+    both(1, true, false);
+    OA_CHECK(scenes[1].cards.placements.empty() && !scenes[1].cards.positions.empty());
+    both(1, false, false);
+    const auto& after = instances[1][3].pieces()[1].transformed_vertices;
+    OA_CHECK(
+        after.size() == stale.size() &&
+        std::memcmp(after.data(), stale.data(), stale.size() * sizeof(stale[0])) == 0
+    );
+}
+
 /// A listed draw keeps exact world corners for every face of the pieces it
 /// draws, turned away or not, and pick bounds over those pieces' vertices.
 void indexed_model_vertex_projection() {
@@ -11776,6 +12017,7 @@ int main() {
     shared_model_coordinate_rounding();
     card_placement_records();
     placed_models_match_processor_floats();
+    unbuilt_models_match_built();
     indexed_model_vertex_projection();
     high_indexed_model_vertex_projection();
     strategic_unit_markers_without_models();

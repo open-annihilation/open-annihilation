@@ -4755,6 +4755,50 @@ struct BasePiece {
     float bottom{-std::numeric_limits<float>::infinity()};
 };
 
+/// Counts the scenes built, so that what a drawing thread worked out for a
+/// draw in one build is not taken for another's (unbuilt_placer).
+std::atomic<uint64_t> scene_builds{};
+
+/// Returns this drawing thread's placer, reset to a draw whose plan left its
+/// instance's transforms unbuilt (ModelDraw::unbuilt_root): it places the
+/// draw's vertices from the pieces' pose as the rebuild would have.
+///
+/// @param draw the draw, with an unbuilt root
+/// @return the placer, until this thread resets it again
+model::PosePlacer& unbuilt_placer(const ModelDraw& draw) {
+    thread_local model::PosePlacer placer;
+    thread_local const ModelDraw* placed{};
+    thread_local uint64_t placed_build{};
+    // Within a build no draw's pose changes, so the placer keeps what it
+    // has worked out for the draw it was last reset to.
+    const uint64_t current = scene_builds.load(std::memory_order_relaxed);
+    if (placed != &draw || placed_build != current) {
+        placer.reset(*draw.model.instance, *draw.unbuilt_root);
+        placed = &draw;
+        placed_build = current;
+    }
+    return placer;
+}
+
+/// Returns a draw's posed points of one piece: those its plan took, its
+/// instance's transformed vertices, or, where its plan left them unbuilt,
+/// the piece's vertices placed from its pose into `scratch`.
+///
+/// @param draw the draw
+/// @param piece the piece, among its instance's
+/// @param[out] scratch holds the placed points of an unbuilt draw
+/// @return the points, valid until `scratch` changes
+std::span<const formats::objects3d::FixedVector3> drawn_piece_points(
+    const ModelDraw& draw, std::size_t piece, std::vector<formats::objects3d::FixedVector3>& scratch
+) {
+    if (piece < draw.shown_vertices.size())
+        return draw.shown_vertices[piece];
+    if (!draw.unbuilt_root)
+        return draw.model.instance->pieces()[piece].transformed_vertices;
+    unbuilt_placer(draw).piece_points(static_cast<uint32_t>(piece), scratch);
+    return scratch;
+}
+
 /// Measures a structure's base piece as the models pass draws it: every face
 /// but the selection plate, at the piece's pose this frame. The other pieces
 /// move (guns, doors, hatches) and may sink below the ground by design, so
@@ -4779,8 +4823,8 @@ BasePiece base_piece(const ModelDraw& draw, float x, float z) {
         piece.object_index >= objects.size() ||
         piece.object_index >= reference.prepared->objects.size())
         return result;
-    const auto& points =
-        root < draw.shown_vertices.size() ? draw.shown_vertices[root] : piece.transformed_vertices;
+    thread_local std::vector<formats::objects3d::FixedVector3> placed;
+    const auto points = drawn_piece_points(draw, root, placed);
     const auto& object = objects[piece.object_index];
     for (const auto& primitive : reference.prepared->objects[piece.object_index].primitives) {
         if (static_cast<int32_t>(primitive.source_index) == object.selection_primitive ||
@@ -5514,12 +5558,17 @@ bool marker_has_face(
 ) {
     const bool image = uses_model_image(draw);
     const auto pieces = draw.model.instance->pieces();
+    // A draw left unbuilt places only the corners it tests.
+    auto* placer = draw.unbuilt_root ? &unbuilt_placer(draw) : nullptr;
     for (std::size_t index = 0; index < pieces.size(); ++index) {
         const auto& piece = pieces[index];
         if ((piece.flags & static_cast<uint16_t>(sim::model_runtime::PieceFlag::visible)) == 0)
             continue;
-        const auto& points = index < draw.shown_vertices.size() ? draw.shown_vertices[index]
-                                                                : piece.transformed_vertices;
+        const auto points =
+            placer != nullptr ? std::span<const formats::objects3d::FixedVector3>{}
+            : index < draw.shown_vertices.size()
+                ? std::span<const formats::objects3d::FixedVector3>{draw.shown_vertices[index]}
+                : std::span<const formats::objects3d::FixedVector3>{piece.transformed_vertices};
         const auto& object = draw.model.instance->model().objects.at(piece.object_index);
         const bool first = shows_first_frame(
             draw,
@@ -5546,7 +5595,11 @@ bool marker_has_face(
             }
             corners.clear();
             for (const auto vertex : face.vertex_indices) {
-                const auto& point = points.at(vertex);
+                if (vertex >= (placer != nullptr ? object.vertices.size() : points.size()))
+                    throw std::out_of_range("a face names a vertex past its piece's");
+                const auto point = placer != nullptr
+                                       ? placer->point(static_cast<uint32_t>(index), vertex)
+                                       : points[vertex];
                 corners.push_back(
                     {point.x / fixed_scale, point.y / fixed_scale, -point.z / fixed_scale}
                 );
@@ -5690,7 +5743,7 @@ void prefetch_detail_pieces(const ModelDraw& draw) noexcept {
 /// Asks for the points of a draw's visible pieces, which its detail pose
 /// bounds and compares.
 void prefetch_detail_points(const ModelDraw& draw) noexcept {
-    if (draw.model.instance == nullptr)
+    if (draw.model.instance == nullptr || draw.unbuilt_root)
         return;
     const auto pieces = draw.model.instance->pieces();
     for (std::size_t piece = 0; piece < pieces.size(); ++piece)
@@ -6128,7 +6181,8 @@ void measure_body_geometry(
                 }
             }
         } else {
-            for (const auto& point : detail_points(draw, piece)) {
+            thread_local std::vector<formats::objects3d::FixedVector3> placed;
+            for (const auto& point : drawn_piece_points(draw, piece, placed)) {
                 const std::array position{
                     point.x / fixed_scale, point.y / fixed_scale, -(point.z / fixed_scale)
                 };
@@ -6248,6 +6302,49 @@ void plan_body_detail(
                                   : uint8_t{};
         detail.desired_body_lod = desired_body_detail(detail.pixels, previous);
     }
+}
+
+/// Measures the extrema of a draw's visible points as detail_pose does,
+/// where its plan left its instance's transforms unbuilt: as its plan
+/// measured them, or from only the points that can hold an extreme, placed
+/// from the pieces' pose, whose extrema are those of every point.
+///
+/// @param draw the draw, with an unbuilt root
+/// @return its pose, unshared, its face not yet checked
+DetailPose unbuilt_detail_pose(const ModelDraw& draw) {
+    DetailPose result;
+    result.prepared = draw.model.prepared;
+    result.model = &draw.model.instance->model();
+    if (draw.unbuilt_extent.measured) {
+        result.least = draw.unbuilt_extent.least;
+        result.greatest = draw.unbuilt_extent.greatest;
+        result.bounded = draw.unbuilt_extent.bounded;
+        return result;
+    }
+    result.least.fill(std::numeric_limits<int32_t>::max());
+    result.greatest.fill(std::numeric_limits<int32_t>::min());
+    thread_local std::vector<uint8_t> visible;
+    thread_local std::vector<formats::objects3d::FixedVector3> extremes;
+    const auto pieces = draw.model.instance->pieces();
+    visible.resize(pieces.size());
+    for (std::size_t piece = 0; piece < pieces.size(); ++piece)
+        visible[piece] = (pieces[piece].flags &
+                          static_cast<uint16_t>(sim::model_runtime::PieceFlag::visible)) != 0;
+    constexpr std::array axes{
+        model::PoseDirection{1, 0, 0, 0},
+        model::PoseDirection{0, 1, 0, 0},
+        model::PoseDirection{0, 0, 1, 0}
+    };
+    unbuilt_placer(draw).extreme_points(visible, axes, extremes);
+    for (const auto& point : extremes) {
+        const std::array coordinates{point.x, point.y, point.z};
+        for (std::size_t axis = 0; axis < coordinates.size(); ++axis) {
+            result.least[axis] = std::min(result.least[axis], coordinates[axis]);
+            result.greatest[axis] = std::max(result.greatest[axis], coordinates[axis]);
+        }
+    }
+    result.bounded = !extremes.empty();
+    return result;
 }
 
 /// Summarizes the declared root-body policy from at most one box per visible piece.
@@ -6399,7 +6496,11 @@ bool plan_unit_details(
         DetailPose unshared;
         if (draw.root_prefix)
             unshared = root_prefix_detail_pose(in, scene, draw, *unit, index);
-        auto& pose = draw.root_prefix ? unshared : detail_pose(in, memo, draw, *unit, unshared);
+        else if (draw.unbuilt_root)
+            unshared = unbuilt_detail_pose(draw);
+        auto& pose = draw.root_prefix || draw.unbuilt_root
+                         ? unshared
+                         : detail_pose(in, memo, draw, *unit, unshared);
         // Translate the extrema before finding their centre or extent. This
         // keeps the same rounding as translating every vertex separately.
         const std::array low{
@@ -6967,16 +7068,45 @@ int64_t card_instance(
     const int64_t prefix =
         draw.root_prefix ? card_root_prefix(cards, type_index, type, *draw.root_prefix) : -1;
     // The card places a model whose pieces' transformed vertices are its
-    // instance's, built from the pose its records give; vertices taken
-    // before the instance could build them again stay the processor's.
-    const int64_t placement =
-        !draw.root_prefix && in.models_placed_on_card && draw.shown_vertices.empty()
-            ? card_placement(cards, type_index, type, *draw.model.instance)
-            : -1;
+    // instance's, built from the pose its records give, or, where its plan
+    // left them unbuilt, from its pose as it is; vertices taken before the
+    // instance could build them again stay the processor's.
+    const bool placed =
+        !draw.root_prefix && in.models_placed_on_card && draw.shown_vertices.empty();
+    // The extent its plan measured is the box of its visible pieces.
+    std::optional<std::array<std::array<int32_t, 3>, 2>> known_box;
+    if (placed && draw.unbuilt_root && draw.unbuilt_extent.measured && draw.unbuilt_extent.bounded)
+        known_box = std::array{draw.unbuilt_extent.least, draw.unbuilt_extent.greatest};
+    const int64_t placement = !placed ? -1
+                              : draw.unbuilt_root
+                                  ? card_pose_placement(
+                                        cards,
+                                        type_index,
+                                        type,
+                                        *draw.model.instance,
+                                        *draw.unbuilt_root,
+                                        unbuilt_placer(draw),
+                                        known_box ? &*known_box : nullptr
+                                    )
+                                  : card_placement(cards, type_index, type, *draw.model.instance);
+    // The processor's floats of a draw left unbuilt are its points placed
+    // from its pose.
+    thread_local std::vector<std::vector<formats::objects3d::FixedVector3>> unbuilt_points;
+    if (!draw.root_prefix && placement < 0 && draw.unbuilt_root) {
+        unbuilt_points.resize(pieces.size());
+        auto& placer = unbuilt_placer(draw);
+        for (std::size_t piece = 0; piece < pieces.size(); ++piece)
+            placer.piece_points(static_cast<uint32_t>(piece), unbuilt_points[piece]);
+    }
+    const auto shown =
+        !draw.root_prefix && placement < 0 && draw.unbuilt_root
+            ? std::span<const std::vector<
+                  formats::objects3d::FixedVector3>>{unbuilt_points.data(), pieces.size()}
+            : std::span<const std::vector<formats::objects3d::FixedVector3>>{draw.shown_vertices};
     const int64_t first_position =
         draw.root_prefix ? (prefix >= 0 ? 0 : -1)
         : placement >= 0 ? cards.placements[static_cast<std::size_t>(placement)].first_vertex
-                         : card_positions(cards, type_index, type, pieces, draw.shown_vertices);
+                         : card_positions(cards, type_index, type, pieces, shown);
     if (first_position < 0)
         return -1;
     // Each piece's first frame or its running one.
@@ -7009,6 +7139,29 @@ int64_t card_instance(
     return cards.draw_instance;
 }
 
+/// Returns how far from its instance's origin, in map pixels, a placement's
+/// vertices lie at most on any axis, a pixel to spare.
+///
+/// @param placement the placement, its box that of its vertices
+/// @return the distance
+double placement_reach(const renderer_live_gpu::ModelPlacement& placement) {
+    double reach = 0;
+    for (std::size_t axis = 0; axis < placement.low.size(); ++axis)
+        reach = std::max(
+            {reach, std::abs(double{placement.low[axis]}), std::abs(double{placement.high[axis]})}
+        );
+    return reach + 1;
+}
+
+/// Returns a placed vertex as the card writes it before its instance's
+/// origin is added.
+///
+/// @param posed the vertex in signed 16.16
+/// @return its x/65536, height/65536 and -(z/65536)
+std::array<float, 3> card_local(const formats::objects3d::FixedVector3& posed) {
+    return {posed.x / fixed_scale, posed.y / fixed_scale, -(posed.z / fixed_scale)};
+}
+
 /// Returns a point of a card instance's type as the card has it before its
 /// instance's origin is added: from the processor's floats, or, for an
 /// instance the card places, from the draw's posed vertex, as the card
@@ -7020,6 +7173,8 @@ int64_t card_instance(
 /// @param draw the model's draw
 /// @param piece the point's piece
 /// @param point the point, among its type's
+/// @param placer for a draw its plan left unbuilt (ModelDraw::unbuilt_root),
+///     a placer reset to it, which places the point; else null
 /// @return the point's x/65536, height/65536 and -(z/65536)
 std::array<float, 3> card_point(
     const ModelCards& cards,
@@ -7027,16 +7182,20 @@ std::array<float, 3> card_point(
     const CardType& type,
     const ModelDraw& draw,
     std::size_t piece,
-    std::size_t point
+    std::size_t point,
+    model::PosePlacer* placer
 ) {
     if (instance.placement == 0) {
         const float* local = cards.positions.data() + (std::size_t{instance.positions} + point) * 3;
         return {local[0], local[1], local[2]};
     }
-    const auto& posed =
-        draw.model.instance->pieces()[piece].transformed_vertices
-            [type.body_detail ? type.source_vertices[point] : point - type.piece_vertices[piece]];
-    return {posed.x / fixed_scale, posed.y / fixed_scale, -(posed.z / fixed_scale)};
+    const auto vertex =
+        type.body_detail ? type.source_vertices[point] : point - type.piece_vertices[piece];
+    return card_local(
+        placer != nullptr
+            ? placer->point(static_cast<uint32_t>(piece), static_cast<uint32_t>(vertex))
+            : draw.model.instance->pieces()[piece].transformed_vertices[vertex]
+    );
 }
 
 /// Calls an action with every point of a card instance's type, as card_point
@@ -7046,6 +7205,7 @@ std::array<float, 3> card_point(
 /// @param instance the draw's instance
 /// @param type its type
 /// @param draw the model's draw
+/// @param placer as card_point takes it
 /// @param action takes a point; false stops the visit
 /// @return false where the action stopped it
 template <typename Action>
@@ -7054,12 +7214,13 @@ bool visit_card_points(
     const renderer_live_gpu::ModelInstance& instance,
     const CardType& type,
     const ModelDraw& draw,
+    model::PosePlacer* placer,
     Action&& action
 ) {
     for (std::size_t piece = 0; piece + 1 < type.piece_vertices.size(); ++piece)
         for (std::size_t point = type.piece_vertices[piece]; point < type.piece_vertices[piece + 1];
              ++point)
-            if (!action(card_point(cards, instance, type, draw, piece, point)))
+            if (!action(card_point(cards, instance, type, draw, piece, point, placer)))
                 return false;
     return true;
 }
@@ -7129,7 +7290,7 @@ void cast_on_card(
             top = bounds->low[2] - (bounds->high[1] - base) * 0.5F;
             bottom = bounds->high[2] - (bounds->low[1] - base) * 0.5F;
         } else {
-            visit_card_points(cards, record, type, draw, [&](const std::array<float, 3>& local) {
+            const auto take_corner = [&](const std::array<float, 3>& local) {
                 const float corner_across = record.origin[0] + local[0];
                 const float corner_height = record.origin[1] + local[1];
                 const float corner_z = record.origin[2] + local[2];
@@ -7139,7 +7300,40 @@ void cast_on_card(
                 top = std::min(top, corner_down);
                 bottom = std::max(bottom, corner_down);
                 return true;
-            });
+            };
+            auto* placer = draw.unbuilt_root ? &unbuilt_placer(draw) : nullptr;
+            const bool finite =
+                std::isfinite(base) &&
+                std::all_of(record.origin.begin(), record.origin.end(), [](float value) {
+                    return std::isfinite(value);
+                });
+            if (placer != nullptr && record.placement != 0 && !type.body_detail && finite) {
+                // A draw left unbuilt takes only the points that can hold an
+                // edge: across rises with x; down lies within its float
+                // sum's rounding, sixteen units in the last place of the
+                // largest its terms can be, of the exact sum.
+                constexpr double last_place = 0x1p-24;
+                const double local_reach = placement_reach(cards.placements[record.placement - 1]);
+                const double largest = std::abs(double{record.origin[2]}) + local_reach +
+                                       std::abs(double{record.origin[1]}) + local_reach +
+                                       std::abs(double{base});
+                const std::array edges{
+                    model::PoseDirection{1, 0, 0, 0},
+                    model::PoseDirection{
+                        0,
+                        -0.5 / double{fixed_scale},
+                        -1.0 / double{fixed_scale},
+                        16.0 * last_place * largest
+                    }
+                };
+                thread_local std::vector<uint8_t> every;
+                thread_local std::vector<formats::objects3d::FixedVector3> extremes;
+                every.assign(pieces.size(), 1);
+                placer->extreme_points(every, edges, extremes);
+                for (const auto& point : extremes)
+                    take_corner(card_local(point));
+            } else
+                visit_card_points(cards, record, type, draw, placer, take_corner);
         }
         const float diameter = std::min(right - left, bottom - top) * in.detail_scale;
         opacity *= std::clamp((diameter - 0.25F) / 0.75F, 0.0F, 1.0F);
@@ -7365,6 +7559,7 @@ bool draw_on_card(
     const auto pieces = reference.instance->pieces();
     const auto& made_instance = cards.instances[instance];
     const auto& origin = made_instance.origin;
+    auto* placer = draw.unbuilt_root ? &unbuilt_placer(draw) : nullptr;
     // A nanolathe particle within a light's reach of a vertex would light
     // it; such a model's surface stays in the vertices. A particle that far
     // from the box around the vertices reaches none of them, as the
@@ -7381,7 +7576,7 @@ bool draw_on_card(
             }
         } else
             visit_card_points(
-                cards, made_instance, type, draw, [&](const std::array<float, 3>& local) {
+                cards, made_instance, type, draw, placer, [&](const std::array<float, 3>& local) {
                     for (std::size_t axis = 0; axis < low.size(); ++axis) {
                         const float coordinate = origin[axis] + local[axis];
                         low[axis] = std::min(low[axis], coordinate);
@@ -7398,7 +7593,12 @@ bool draw_on_card(
             if (gap[0] * gap[0] + gap[1] * gap[1] + gap[2] * gap[2] >= light_radius * light_radius)
                 continue;
             if (!visit_card_points(
-                    cards, made_instance, type, draw, [&](const std::array<float, 3>& local) {
+                    cards,
+                    made_instance,
+                    type,
+                    draw,
+                    placer,
+                    [&](const std::array<float, 3>& local) {
                         const float dx = (origin[0] + local[0]) - light[0];
                         const float dy = (origin[1] + local[1]) - light[1];
                         const float dz = (origin[2] + local[2]) - light[2];
@@ -7422,6 +7622,31 @@ bool draw_on_card(
         -std::numeric_limits<float>::infinity(),
         -std::numeric_limits<float>::infinity()
     };
+    const auto take_bounds = [&](const std::array<float, 3>& local) {
+        const float x = origin[0] + local[0];
+        const float height = origin[1] + local[1];
+        const float z = origin[2] + local[2];
+        const float across = camera[0] * x + camera[1] * height + camera[2] * z + camera[3];
+        const float down = camera[4] * x + camera[5] * height + camera[6] * z + camera[7];
+        bounds = {
+            std::min(bounds[0], across),
+            std::min(bounds[1], down),
+            std::max(bounds[2], across),
+            std::max(bounds[3], down)
+        };
+    };
+    // A draw left unbuilt takes only the points that can hold a side of
+    // the bounds, placed from its pose.
+    const bool few_bounds =
+        placer != nullptr && made_instance.placement != 0 && !type.body_detail &&
+        !draw.root_prefix &&
+        std::all_of(
+            camera.begin(), camera.begin() + 8, [](float value) { return std::isfinite(value); }
+        ) &&
+        std::all_of(origin.begin(), origin.end(), [](float value) { return std::isfinite(value); });
+    thread_local std::vector<uint8_t> bounded_pieces;
+    if (few_bounds)
+        bounded_pieces.assign(pieces.size(), 0);
     uint32_t corner_count = 0;
     for (std::size_t piece = 0; piece < pieces.size(); ++piece) {
         if (type.body_detail &&
@@ -7450,21 +7675,39 @@ bool draw_on_card(
                 (image ? renderer_live_gpu::model_piece_picture : 0);
         if (draw.root_prefix)
             continue;
+        if (few_bounds) {
+            bounded_pieces[piece] = 1;
+            continue;
+        }
         for (std::size_t point = type.piece_vertices[piece]; point < type.piece_vertices[piece + 1];
-             ++point) {
-            const auto local = card_point(cards, made_instance, type, draw, piece, point);
-            const float x = origin[0] + local[0];
-            const float height = origin[1] + local[1];
-            const float z = origin[2] + local[2];
-            const float across = camera[0] * x + camera[1] * height + camera[2] * z + camera[3];
-            const float down = camera[4] * x + camera[5] * height + camera[6] * z + camera[7];
-            bounds = {
-                std::min(bounds[0], across),
-                std::min(bounds[1], down),
-                std::max(bounds[2], across),
-                std::max(bounds[3], down)
+             ++point)
+            take_bounds(card_point(cards, made_instance, type, draw, piece, point, placer));
+    }
+    if (few_bounds) {
+        // Each side lies within its float sum's rounding of the exact sum:
+        // at most sixteen units in the last place of the largest the terms
+        // can be, a local coordinate within its placement's box.
+        constexpr float last_place = 0x1p-24F;
+        const double local_reach = placement_reach(cards.placements[made_instance.placement - 1]);
+        constexpr double rounding_room = 16.0 * last_place;
+        std::array<model::PoseDirection, 2> sides{};
+        for (std::size_t row = 0; row < sides.size(); ++row) {
+            const float* m = camera.data() + row * 4;
+            double largest = std::abs(double{m[3]});
+            for (std::size_t axis = 0; axis < 3; ++axis)
+                largest +=
+                    std::abs(double{m[axis]}) * (std::abs(double{origin[axis]}) + local_reach);
+            sides[row] = {
+                m[0] / double{fixed_scale},
+                m[1] / double{fixed_scale},
+                -m[2] / double{fixed_scale},
+                rounding_room * largest
             };
         }
+        thread_local std::vector<formats::objects3d::FixedVector3> extremes;
+        placer->extreme_points(bounded_pieces, sides, extremes);
+        for (const auto& point : extremes)
+            take_bounds(card_local(point));
     }
     cards.listings.push_back({vertex, type_index, instance});
     const bool picked = !draw.on_map && unit.id != 0;
@@ -7783,14 +8026,29 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
         float min_y = min_x, max_x = -min_x, max_y = -min_x;
         bool bounded = true;
         std::size_t bounds_piece = 0;
+        // A draw left unbuilt places its points one at a time, as far as
+        // the bounds need them.
+        auto* bounds_placer = draw.unbuilt_root ? &unbuilt_placer(draw) : nullptr;
         for (const auto& piece : reference.instance->pieces()) {
-            const auto& points = bounds_piece < draw.shown_vertices.size()
-                                     ? draw.shown_vertices[bounds_piece]
-                                     : piece.transformed_vertices;
+            const auto points =
+                bounds_placer != nullptr ? std::span<const formats::objects3d::FixedVector3>{}
+                : bounds_piece < draw.shown_vertices.size()
+                    ? std::span<
+                          const formats::objects3d::FixedVector3>{draw.shown_vertices[bounds_piece]}
+                    : std::span<const formats::objects3d::FixedVector3>{piece.transformed_vertices};
+            const auto point_count =
+                bounds_placer != nullptr
+                    ? reference.instance->model().objects[piece.object_index].vertices.size()
+                    : points.size();
+            const auto placed_piece = static_cast<uint32_t>(bounds_piece);
             ++bounds_piece;
             if ((piece.flags & static_cast<uint16_t>(sim::model_runtime::PieceFlag::visible)) == 0)
                 continue;
-            for (const auto& point : points) {
+            for (std::size_t at = 0; at < point_count; ++at) {
+                const auto point =
+                    bounds_placer != nullptr
+                        ? bounds_placer->point(placed_piece, static_cast<uint32_t>(at))
+                        : points[at];
                 const float height = h + point.y / fixed_scale;
                 constexpr float maximum_ground_height = 255;
                 if (!screen_bounds && (height < 0 || height > maximum_ground_height)) {
@@ -7878,10 +8136,9 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
         };
         std::vector<Vertex> reflected_faces;
         std::size_t piece_index = 0;
+        std::vector<formats::objects3d::FixedVector3> placed;
         for (const auto& piece : reference.instance->pieces()) {
-            const auto& points = piece_index < draw.shown_vertices.size()
-                                     ? draw.shown_vertices[piece_index]
-                                     : piece.transformed_vertices;
+            const auto points = drawn_piece_points(draw, piece_index, placed);
             ++piece_index;
             if ((piece.flags & static_cast<uint16_t>(sim::model_runtime::PieceFlag::visible)) == 0)
                 continue;
@@ -7989,7 +8246,9 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                 std::vector<Vertex> corners;
                 corners.reserve(source.vertex_indices.size());
                 for (std::size_t index = 0; index < source.vertex_indices.size(); ++index) {
-                    const auto& point = points.at(source.vertex_indices[index]);
+                    if (source.vertex_indices[index] >= points.size())
+                        throw std::out_of_range("a face names a vertex past its piece's");
+                    const auto& point = points[source.vertex_indices[index]];
                     corners.push_back(
                         {x + point.x / fixed_scale,
                          h + point.y / fixed_scale,
@@ -11433,6 +11692,7 @@ bool root_prefix_supported(
 }
 
 bool build(const Inputs& supplied, Scene& scene, std::string& error) {
+    scene_builds.fetch_add(1, std::memory_order_relaxed);
     std::optional<Inputs> owned_inputs;
     const Inputs* selected = &supplied;
     if (supplied.root_prefix_enabled) {

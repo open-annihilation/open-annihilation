@@ -699,6 +699,100 @@ void deferred_pixels_keep_the_cached_frame() {
     }
 }
 
+/// A unit readied for an image of metadata with its transforms left unbuilt
+/// keeps them due, takes the same root shift and measures the same frame
+/// from the vertices that can hold its edges, placed from its pieces' pose,
+/// as one whose transforms were rebuilt, in poses turned at the root and at
+/// the top piece; an image of pixels has them rebuilt all the same.
+void metadata_frames_from_the_pose() {
+    for (int32_t pose = 0; pose < 40; ++pose) {
+        Scene built(false, false);
+        Scene left(false, false);
+        for (Scene* scene : {&built, &left}) {
+            auto& carrier = scene->world->units[carrier_slot];
+            carrier.attach_first_child = 0;
+            carrier.heading = static_cast<decltype(carrier.heading)>(pose * 7919);
+            carrier.bank = static_cast<int16_t>(pose * 613 % 4000 - 2000);
+            carrier.pitch = static_cast<int16_t>(pose * 211 % 3000 - 1500);
+            auto& top = scene->instances[0].pieces()[1];
+            top.rotation = {
+                static_cast<int16_t>(pose * 1009), static_cast<int16_t>(pose * 3001), 0
+            };
+            top.translation = {
+                pose * unit_fixed / 3, pose * unit_fixed / 5, -pose * unit_fixed / 7
+            };
+            scene->begin();
+        }
+        left.renderer.leave_transforms_unbuilt = true;
+        for (const auto mode : {ModelImagePlan::metadata, ModelImagePlan::pixels}) {
+            SupersampledUnitPlan reference;
+            SupersampledUnitPlan unbuilt;
+            for (Scene* scene : {&built, &left}) {
+                scene->states[0].cache.draws = 0;
+                scene->states[0].transforms_dirty = true;
+            }
+            plan_unit_supersampled(
+                built.renderer,
+                built.bridge,
+                built.carrier(),
+                whole_frame,
+                false,
+                UnitSupersampling::off,
+                reference,
+                mode
+            );
+            // The planner places the vertices that can hold the image's
+            // edges from the pose, under the shift the rebuild would take.
+            const auto& carrier = left.world->units[carrier_slot];
+            set_model_shift(
+                left.carrier(), {carrier.bank, static_cast<int16_t>(carrier.heading), carrier.pitch}
+            );
+            oa::present::model::PosePlacer placer;
+            placer.reset(left.instances[0], left.states[0].shift);
+            std::vector<uint8_t> visible;
+            for (const auto& piece : left.instances[0].pieces())
+                visible.push_back(
+                    (piece.flags &
+                     static_cast<uint16_t>(oa::sim::model_runtime::PieceFlag::visible)) != 0
+                );
+            std::vector<oa::formats::objects3d::FixedVector3> edges;
+            CHECK(placer.extreme_points(visible, image_edge_directions(1), edges));
+            left.renderer.unbuilt_points = edges;
+            plan_unit_supersampled(
+                left.renderer,
+                left.bridge,
+                left.carrier(),
+                whole_frame,
+                false,
+                UnitSupersampling::off,
+                unbuilt,
+                mode
+            );
+            const auto& kept = built.states[0];
+            const auto& measured = left.states[0];
+            CHECK(!kept.transforms_dirty && !built.instances[0].transforms_dirty());
+            CHECK(
+                measured.transforms_dirty == (mode == ModelImagePlan::metadata) &&
+                (mode == ModelImagePlan::metadata || !left.instances[0].transforms_dirty())
+            );
+            CHECK(
+                measured.shift.xy == kept.shift.xy && measured.shift.xz == kept.shift.xz &&
+                measured.shift.yz == kept.shift.yz
+            );
+            if (mode != ModelImagePlan::metadata)
+                continue;
+            CHECK(kept.deferred_image.has_value() && measured.deferred_image.has_value());
+            if (kept.deferred_image && measured.deferred_image)
+                CHECK(
+                    kept.deferred_image->width == measured.deferred_image->width &&
+                    kept.deferred_image->height == measured.deferred_image->height &&
+                    kept.deferred_image->origin_x == measured.deferred_image->origin_x &&
+                    kept.deferred_image->origin_y == measured.deferred_image->origin_y
+                );
+        }
+    }
+}
+
 /// An image above the ordinary allocation bound has no logical image either.
 void metadata_rejects_an_oversized_image() {
     constexpr int32_t oversized_side = 8192;
@@ -774,6 +868,7 @@ int main() {
     deferred_pixels_keep_the_cached_frame();
     metadata_rejects_an_oversized_image();
     metadata_keeps_an_all_hidden_image();
+    metadata_frames_from_the_pose();
     if (failures != 0) {
         std::fprintf(stderr, "%d failure(s)\n", failures);
         return EXIT_FAILURE;

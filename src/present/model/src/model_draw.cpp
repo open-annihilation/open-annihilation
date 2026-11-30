@@ -277,6 +277,15 @@ void allocate_planes(present::SpriteBuffer& buffer, int32_t width, int32_t heigh
     std::memset(sprite.data, image_key, size);
 }
 
+// Tells whether a unit readied for an image keeps its transforms
+// unbuilt (ModelRenderer::leave_transforms_unbuilt).
+bool leaves_transforms(
+    const ModelRenderer& renderer, const ModelRef& model, ModelImagePlan image_plan
+) noexcept {
+    return renderer.leave_transforms_unbuilt && image_plan == ModelImagePlan::metadata &&
+           model.unit->attach_first_child == 0;
+}
+
 // Measures a model's visible pieces as measure_model_bounds does, `samples`
 // to a game pixel, the margin included.
 ImageFrame measure_bounds_at(
@@ -310,6 +319,33 @@ ImageFrame measure_bounds_at(
             min_y = sy < min_y ? sy : min_y;
             max_y = max_y < sy ? sy : max_y;
         }
+    }
+    const int32_t margin = margin_at(samples);
+    return {
+        (max_x - (min_x - margin)) + margin,
+        (max_y - (min_y - margin)) + margin,
+        -(min_x - margin),
+        -(min_y - margin)
+    };
+}
+
+// Measures a model's image as measure_bounds_at does, from vertices among
+// which lie every visible vertex that can hold an edge, placed where
+// rebuild_transforms would place them (ModelRenderer::unbuilt_points).
+ImageFrame measure_posed_bounds(std::span<const FixedVector3> points, uint32_t samples) {
+    int32_t min_x = 0;
+    int32_t max_x = 0;
+    int32_t min_y = 0;
+    int32_t max_y = 0;
+    for (const FixedVector3& v : points) {
+        const int32_t x = hi_at(v.x, samples);
+        const int32_t y = hi_at(v.y, samples);
+        const int32_t z = hi_at(wrap_sub(0, v.z), samples);
+        const int32_t sy = z - (y >> 1);
+        min_x = x < min_x ? x : min_x;
+        max_x = max_x < x ? x : max_x;
+        min_y = sy < min_y ? sy : min_y;
+        max_y = max_y < sy ? sy : max_y;
     }
     const int32_t margin = margin_at(samples);
     return {
@@ -763,6 +799,16 @@ void set_model_light(ModelRenderer& renderer, int32_t x, int32_t y, int32_t z) n
     renderer.light[2] = static_cast<float>(static_cast<double>(z) * light_input_scale);
 }
 
+std::array<PoseDirection, 2> image_edge_directions(uint32_t samples) noexcept {
+    // The whole parts of -z and of half the height, in samples, lie within
+    // one sample below and half a sample above their sum's.
+    const double scale = samples;
+    constexpr double fraction_reach = 1.5;
+    return {
+        PoseDirection{1, 0, 0, 0}, PoseDirection{0, -scale / 131072, -scale / 65536, fraction_reach}
+    };
+}
+
 ImageFrame
 measure_model_bounds(const sim::model_runtime::Instance& instance, const FixedVector3* offset) {
     return measure_bounds_at(instance, offset, 1);
@@ -929,7 +975,11 @@ bool prepare_model_image(
 ) {
     ModelState& state = *model.state;
     if (image_plan == ModelImagePlan::metadata) {
-        const ImageFrame frame = measure_bounds_at(*model.instance, nullptr, renderer.samples);
+        const ImageFrame frame =
+            leaves_transforms(renderer, model, image_plan) &&
+                    (state.transforms_dirty || model.instance->transforms_dirty())
+                ? measure_posed_bounds(renderer.unbuilt_points, renderer.samples)
+                : measure_bounds_at(*model.instance, nullptr, renderer.samples);
         state.image = {};
         state.deferred_image.reset();
         state.deferred_image_depth = false;
@@ -1842,7 +1892,10 @@ LinkedDraw prepare_linked_draw(
     const Unit& unit = *model.unit;
     if (unit.attach_parent != 0)
         return {};
-    update_linked_transforms(renderer, model);
+    if (leaves_transforms(renderer, model, image_plan))
+        set_model_shift(model, {unit.bank, static_cast<int16_t>(unit.heading), unit.pitch});
+    else
+        update_linked_transforms(renderer, model);
     ModelState& state = *model.state;
     // The build finished since the image was built: the image goes, as the
     // build's end drops it.

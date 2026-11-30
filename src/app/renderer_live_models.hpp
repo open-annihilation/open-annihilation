@@ -14,6 +14,7 @@
 #include "body_lod_geometry.hpp"
 #include "oa/formats/objects3d.hpp"
 #include "oa/present/model/model_library.hpp"
+#include "oa/present/model/pose_placer.hpp"
 #include "oa/sim/model_runtime/instance.hpp"
 
 #include <cstddef>
@@ -431,6 +432,33 @@ void unmark_cards(ModelCards& cards) noexcept;
     uint32_t type_index,
     const CardType& type,
     const sim::model_runtime::Instance& instance
+);
+
+/// Places an instance's vertices on the card as card_placement does, from
+/// its pieces' pose as it is now under a root rotation
+/// (present::gpu_world::card_piece_records), whatever its transforms hold:
+/// each lands where rebuild_transforms would place it under that root. The
+/// box takes only the vertices that can hold its corners, placed by `placer`.
+///
+/// @param[in,out] cards the frame's model draws and retained lookup memory
+/// @param type_index the type's place in the scene's kept types
+/// @param type the kept type, made for the instance's model and pieces
+/// @param instance the instance
+/// @param root_rotation the root rotation its transforms would be rebuilt with
+/// @param[in,out] placer reset to the instance and root_rotation
+/// @param known_box the least and greatest coordinates of the vertices of
+///     the instance's visible pieces, placed, where already known; null to
+///     find them
+/// @return the placement's index in cards.placements, or -1, adding nothing,
+///     for sizes that do not match the type's or vertex capacity
+[[nodiscard]] int64_t card_pose_placement(
+    ModelCards& cards,
+    uint32_t type_index,
+    const CardType& type,
+    const sim::model_runtime::Instance& instance,
+    sim::model_runtime::RotationWords root_rotation,
+    present::model::PosePlacer& placer,
+    const std::array<std::array<int32_t, 3>, 2>* known_box
 );
 
 /// Retains a compact unplaced prefix range and one owned draw recipe.

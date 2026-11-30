@@ -662,6 +662,10 @@ struct UnitPlanFrame {
     bool defer_geometry{};
     /// An explicit Enhanced Full prototype may draw owned Q30 root-prefix recipes.
     bool root_prefix_enabled{};
+    /// The card places the frame's models from their pieces' poses, and
+    /// nothing else in the frame reads a drawn unit's transforms: a plan
+    /// may leave a model's transforms unbuilt (ModelDraw::unbuilt_root).
+    bool unbuilt_allowed{};
 };
 
 /// Checks a completed copy's ownership and storage before replacing its raw pose.
@@ -824,7 +828,9 @@ bool omit_completed_model(
     PreplanningVisibility::Worker* worker
 ) {
     const plan_work::Span work_span(plan_work::Phase::omission_proof);
-    if (!worker || !frame.preplanning || !frame.preplanning->view ||
+    // The proof bounds the transforms a plan built; a draw left unbuilt
+    // keeps its ordinary plan.
+    if (plan.draw.unbuilt_root || !worker || !frame.preplanning || !frame.preplanning->view ||
         !frame.preplanning->budget_safe || !frame.preplanning_sight || plan.from_copies ||
         models.presentation.fraction != whole_tick || plan.linked || !plan.carried.empty() ||
         frame.snapshot_unlinked_vertices || !frame.shadow_type_supported ||
@@ -1008,6 +1014,63 @@ oa::Rect32 model_region(
     return unit_region(renderer, model, terrain_height(&models, model.unit->position));
 }
 
+/// Places, from an instance's pose, the vertices of its visible pieces that
+/// can hold the edges of its image (model_render::image_edge_directions) or
+/// the least or greatest of a coordinate, as rebuild_transforms would place
+/// them under a root rotation; every visible vertex where a coordinate could
+/// wrap.
+///
+/// @param instance the instance
+/// @param root_rotation the root rotation its transforms would be built with
+/// @param samples samples a game pixel its image is measured at
+/// @param[out] points the vertices placed
+/// @return the least and greatest coordinates of its visible vertices
+PosedExtent measure_unbuilt(
+    const oa::sim::model_runtime::Instance& instance,
+    oa::sim::model_runtime::RotationWords root_rotation,
+    uint32_t samples,
+    std::vector<oa::formats::objects3d::FixedVector3>& points
+) {
+    thread_local model_render::PosePlacer placer;
+    thread_local std::vector<uint8_t> visible;
+    placer.reset(instance, root_rotation);
+    const auto pieces = instance.pieces();
+    visible.resize(pieces.size());
+    for (std::size_t piece = 0; piece < pieces.size(); ++piece)
+        visible[piece] = (pieces[piece].flags &
+                          static_cast<uint16_t>(oa::sim::model_runtime::PieceFlag::visible)) != 0;
+    const auto image = model_render::image_edge_directions(samples);
+    const std::array directions{
+        image[0],
+        model_render::PoseDirection{0, 1, 0, 0},
+        model_render::PoseDirection{0, 0, 1, 0},
+        image[1]
+    };
+    if (!placer.extreme_points(visible, directions, points)) {
+        // The whole parts no longer follow the sums: every visible vertex.
+        points.clear();
+        thread_local std::vector<oa::formats::objects3d::FixedVector3> piece_points;
+        for (uint32_t piece = 0; piece < pieces.size(); ++piece)
+            if (visible[piece] != 0) {
+                placer.piece_points(piece, piece_points);
+                points.insert(points.end(), piece_points.begin(), piece_points.end());
+            }
+    }
+    PosedExtent extent;
+    extent.least.fill(std::numeric_limits<int32_t>::max());
+    extent.greatest.fill(std::numeric_limits<int32_t>::min());
+    for (const auto& point : points) {
+        const std::array coordinates{point.x, point.y, point.z};
+        for (std::size_t axis = 0; axis < coordinates.size(); ++axis) {
+            extent.least[axis] = std::min(extent.least[axis], coordinates[axis]);
+            extent.greatest[axis] = std::max(extent.greatest[axis], coordinates[axis]);
+        }
+    }
+    extent.bounded = !points.empty();
+    extent.measured = true;
+    return extent;
+}
+
 /// Readies a model and works out its draw for the frame's list
 /// (plan_unit_supersampled), with what the live renderer draws it from.
 ///
@@ -1021,6 +1084,10 @@ oa::Rect32 model_region(
 /// @param stand_in the place of a 3D feature's stand-in record in the list;
 ///     -1 for a unit
 /// @param snapshot_vertices captures transforms that later planning may change
+/// @param leave_unbuilt the card may place the model from its pieces' pose:
+///     where it draws at the game's pixels from an image of metadata alone,
+///     its transforms are left unbuilt and its draw says the root they would
+///     be built with (ModelDraw::unbuilt_root)
 /// @param[out] drawn its draw, made afresh; the vertex buffers it holds are
 ///     reused for its pieces' vertices
 /// @param[out] carried a record of each unit it carries where the live
@@ -1035,6 +1102,7 @@ void plan_model(
     model_render::UnitSupersampling level,
     int32_t stand_in,
     bool snapshot_vertices,
+    bool leave_unbuilt,
     ModelDraw& drawn,
     std::vector<ModelDraw>& carried
 ) {
@@ -1060,20 +1128,77 @@ void plan_model(
                                 ? plan_work::Phase::model_plan_metadata
                                 : plan_work::Phase::model_plan_pixels;
     const auto builds_before = plan_work::recording() ? model.state->image_builds : 0;
+    // Its transforms stay unbuilt only where its image is measured, not drawn.
+    const bool unbuilt = leave_unbuilt && stand_in < 0 && !snapshot_vertices &&
+                         level == model_render::UnitSupersampling::off &&
+                         image_plan == model_render::ModelImagePlan::metadata;
+    // The vertices that can hold its image's edges or its extent, placed
+    // from its pose under the shift a rebuild would take.
+    thread_local std::vector<oa::formats::objects3d::FixedVector3> posed;
+    PosedExtent extent;
+    bool due = false;
+    if (unbuilt) {
+        const auto& unit = *model.unit;
+        model_render::set_model_shift(
+            model, {unit.bank, static_cast<int16_t>(unit.heading), unit.pitch}
+        );
+        due = model.state->transforms_dirty || model.instance->transforms_dirty();
+        if (due)
+            extent = measure_unbuilt(*model.instance, model.state->shift, renderer.samples, posed);
+    }
+
+    struct Leaving {
+        model_render::ModelRenderer& renderer;
+
+        Leaving(
+            model_render::ModelRenderer& planner,
+            bool leave,
+            std::span<const oa::formats::objects3d::FixedVector3> points
+        )
+            : renderer(planner) {
+            renderer.leave_transforms_unbuilt = leave;
+            renderer.unbuilt_points = points;
+        }
+
+        Leaving(const Leaving&) = delete;
+        Leaving& operator=(const Leaving&) = delete;
+
+        ~Leaving() {
+            renderer.leave_transforms_unbuilt = false;
+            renderer.unbuilt_points = {};
+        }
+    };
+
     plan_work::Span work_span(work_phase);
-    model_render::plan_unit_supersampled(
-        renderer,
-        bridge,
-        model,
-        region,
-        idle,
-        level,
-        drawn.plan,
-        image_plan,
-        verified_geometry_shadow ? model_render::ModelShadowSource::verified_geometry
-                                 : model_render::ModelShadowSource::cached_image
-    );
+    {
+        const Leaving leaving(renderer, unbuilt, posed);
+        model_render::plan_unit_supersampled(
+            renderer,
+            bridge,
+            model,
+            region,
+            idle,
+            level,
+            drawn.plan,
+            image_plan,
+            verified_geometry_shadow ? model_render::ModelShadowSource::verified_geometry
+                                     : model_render::ModelShadowSource::cached_image
+        );
+    }
     work_span.stop();
+    if (due) {
+        // The rebuild that is due is owed by the instance alone, kept dirty,
+        // and the draw state is left as a rebuild leaves it: should a unit
+        // effect rebuild the instance under its exact attitude before the
+        // next frame, that frame draws what the effect placed, as it would
+        // have after this frame's rebuild.
+        model.state->transforms_dirty = false;
+        model.instance->mark_transforms_dirty();
+        if (drawn.plan.linked.drawn) {
+            drawn.unbuilt_root = model.state->shift;
+            drawn.unbuilt_extent = extent;
+        }
+    }
     // Carried and finer images have their own states; this counts the model's state only.
     if (plan_work::recording())
         plan_work::count(
@@ -1157,7 +1282,21 @@ void plan_unit_model(
                          : nullptr;
     if (deferred)
         deferred->observe_fresh(*model.instance);
-    const auto update = [&](const model_render::ModelRef& shown) {
+    // The card places the drawn model of a unit drawn on its own, whole,
+    // opaque and away from the water from its pieces' pose, and nothing
+    // else in the frame reads its transforms: they are left unbuilt
+    // (plan_model). The scene places the few vertices it needs.
+    const auto leaves_unbuilt = [&](const model_render::ModelRef& shown) {
+        if (!frame.unbuilt_allowed || plan.linked || plan.unit_index == frame.probe_unit ||
+            shown.unit == nullptr || shown.def == nullptr)
+            return false;
+        const auto& unit = *shown.unit;
+        return unit.build_remaining == 0.0F && unit.attach_parent == 0 &&
+               unit.attach_first_child == 0 && (unit.flags & OA_UNIT_FLAG_BUILDING) == 0 &&
+               (unit.state_flags & model_render::unit_state_cloaked) == 0 &&
+               (shown.def->flags & OA_UNIT_DEF_FLAG_FLOATER) == 0;
+    };
+    const auto update = [&](const model_render::ModelRef& shown, bool leave_unbuilt) {
         const bool original = shown.instance == model.instance;
         const plan_work::Span work_span(
             original ? plan_work::Phase::source_update : plan_work::Phase::copy_update
@@ -1167,6 +1306,14 @@ void plan_unit_model(
                 original ? plan_work::Work::source_updates_dirty
                          : plan_work::Work::copy_updates_dirty
             );
+        if (leave_unbuilt) {
+            // Only the root's shift, which the scene places the model under.
+            const auto& unit = *shown.unit;
+            model_render::set_model_shift(
+                shown, {unit.bank, static_cast<int16_t>(unit.heading), unit.pitch}
+            );
+            return;
+        }
         if (plan.linked || transforms == nullptr) {
             model_render::update_linked_transforms(renderer, shown);
             return;
@@ -1223,7 +1370,7 @@ void plan_unit_model(
         if (deferred->fresh_geometry)
             model.state->transforms_dirty = true;
         if (fresh)
-            update(model);
+            update(model, false);
         deferred->fresh_geometry = false;
         deferred->revision = model.instance->materialization_revision();
     };
@@ -1289,7 +1436,7 @@ void plan_unit_model(
             consume_original();
             note(model);
             if (!carried)
-                update(model);
+                update(model, false);
         } else {
             // Tracking the inexpensive effective root keeps the rejection proof
             // and fresh ingress on the same thresholded orientation.
@@ -1339,14 +1486,15 @@ void plan_unit_model(
             } else {
                 consume_original();
                 note(model);
-                update(model);
+                update(model, false);
             }
             consume_copy();
             note(plan.shown);
         }
         if (omitted)
             return;
-        update(plan.shown);
+        const bool copy_unbuilt = leaves_unbuilt(plan.shown);
+        update(plan.shown, copy_unbuilt);
         plan_model(
             renderer,
             models.bridge,
@@ -1357,6 +1505,7 @@ void plan_unit_model(
             frame.level,
             -1,
             plan.linked || frame.snapshot_unlinked_vertices,
+            copy_unbuilt,
             plan.draw,
             plan.carried
         );
@@ -1369,8 +1518,9 @@ void plan_unit_model(
         return;
     consume_original();
     note(model);
+    const bool unbuilt = leaves_unbuilt(model);
     if (!plan.linked && transforms != nullptr)
-        update(model);
+        update(model, unbuilt);
     plan_model(
         renderer,
         models.bridge,
@@ -1381,6 +1531,7 @@ void plan_unit_model(
         frame.level,
         -1,
         plan.linked || frame.snapshot_unlinked_vertices,
+        unbuilt,
         plan.draw,
         plan.carried
     );
@@ -2969,6 +3120,16 @@ bool Runtime::draw_match_surface() {
         drawing.deferred_geometry,
         drawing.root_prefix && full_presentation() && geometry_shadow_metadata &&
             !options_.debug_order_lines && world_record.game.debug_overlay == 0 &&
+            !models.preplanning_visibility.force_ordinary,
+        // The scene measures coarse bodies piece by piece and draws every
+        // unit in its vertices under the debug overlay, and the proofs that
+        // omit or defer an offscreen unit's planning bound and keep its
+        // built transforms: each reads transforms. Ordinary planning, which
+        // those proofs are held to, builds them too.
+        live_world && live_renderer_active() && live_models_placed_on_card() &&
+            unit_level == model_render::UnitSupersampling::off &&
+            !models.unit_plans.snapshot_unlinked_vertices && !drawing.body_detail &&
+            world_record.game.debug_overlay == 0 && !models.preplanning_visibility.view &&
             !models.preplanning_visibility.force_ordinary
     };
     if (live_world && dots)
@@ -2994,6 +3155,7 @@ bool Runtime::draw_match_surface() {
             level,
             stand_in,
             true,
+            false,
             drawn,
             carried_draws
         );

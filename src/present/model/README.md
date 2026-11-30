@@ -24,6 +24,15 @@ Namespace `oa::present::model`, headers in `include/oa/present/model/`:
 - `unit_supersampling.hpp`: enhanced anti-aliasing of units, drawn at several
   samples a pixel and reduced into the frame.
 - `rgb_bridge.hpp`: the bridge between the 8-bit surfaces and the RGB frame.
+- `pose_placer.hpp`: `PosePlacer` places a model instance's vertices where
+  `rebuild_transforms` would, from its pieces' pose under a root rotation,
+  without building or changing the instance: one vertex, one piece, or only
+  the vertices that can hold the least or greatest of some values along
+  given directions (`extreme_points`), found by placing every vertex roughly
+  first and exactly only those near an extreme. The turned view uses it for
+  units the graphics card places from their pose; `ModelRenderer::
+  leave_transforms_unbuilt` and `unbuilt_points` let such a unit's image be
+  measured from those vertices (`image_edge_directions`).
 - `shadow_fade.hpp`: how dark shadows are drawn at a zoom (`shadow_strength`,
   `shadow_level`): the game's own at zoom 1 and closer, easing on a
   smoothstep of the halvings of the zoom toward none at a quarter, none once
@@ -160,7 +169,13 @@ textured quads, twisted ones among them, whole and band by band.
 `model_draw_test.cpp` holds `ground_shadow` to the pixels the draw darkens:
 a vehicle's, an aircraft's and a building's shadows, a vehicle half under
 the water and a digger whose square lies under the water or the ground and
-whose barrel casts alone, and the cases that cast none. The native
+whose barrel casts alone, and the cases that cast none.
+`pose_placer_test.cpp` holds `PosePlacer` to `rebuild_transforms` over
+random poses of a four-level model: every vertex placed, and the extremes of
+axes, of a rounded projection and of the image's row over any choice of
+pieces, tied corners, clusters a few 1/65536 of a pixel wide and poses far
+enough to wrap among them. `planned_draw_test.cpp` measures a unit's image
+from its pose as from its rebuilt transforms. The native
 checks and the director render pin the frames the match draws through the
 bridge; `native-draw-threads` draws a fight on 1 to 7 bands.
 

@@ -997,6 +997,10 @@ bool Runtime::live_models_on_card() const noexcept {
            renderer_live_gpu::draws_lights(live_renderer_->gpu);
 }
 
+bool Runtime::live_models_placed_on_card() const noexcept {
+    return live_models_on_card() && renderer_live_gpu::draws_placements(live_renderer_->gpu);
+}
+
 bool Runtime::live_geometry_shadow_type(const oa::present::model::ModelRef& model) const noexcept {
     return live_models_on_card() && model.instance != nullptr && model.prepared != nullptr &&
            renderer_live_scene::cached_card_type(
@@ -1460,8 +1464,7 @@ bool Runtime::render_live_match_surface() {
         // surfaces among the frame's own triangles.
         inputs.models_on_card = live_models_on_card();
         // The card places the vertices of the models it draws where it can.
-        inputs.models_placed_on_card =
-            inputs.models_on_card && renderer_live_gpu::draws_placements(live.gpu);
+        inputs.models_placed_on_card = live_models_placed_on_card();
         inputs.body_lod_enabled = drawing.body_detail;
         inputs.root_prefix_enabled = drawing.root_prefix && inputs.models_on_card;
         // Keep this policy enabled through a resource failure: any image
