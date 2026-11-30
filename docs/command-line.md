@@ -217,8 +217,9 @@ with, is [Keys](keys.md). `--keys` and `--keys-reset` together are refused with 
 | `--first-run` | Shows the welcome at the first main menu again, even when it is done ([first run](first-run.md)). |
 | `--resolution WxH` | Opens the window at that size, for this run only, such as `--resolution 1280x720`. |
 | `--max-fps N` | The most frames a second, from 30 through 1000, or 0 for no limit, for this run. |
-| `--hardware-acceleration[=off\|basic\|full]` | Sets Hardware acceleration for this run; alone it is `full`. |
-| `--no-hardware-acceleration` | Turns Hardware acceleration off for this run. |
+| `--renderer=software\|hardware-2d\|legacy-3d\|full-3d` | Sets the renderer for this run. |
+| `--hardware-acceleration[=off\|basic\|full]` | Sets the renderer for this run as the setting before it named it: `off` is Software, `basic` Hardware 2D, `full` Full 3D; alone it is Full 3D. |
+| `--no-hardware-acceleration` | Sets the Software renderer for this run. |
 | `--experimental-3d` | Accepted for older launch scripts; camera access is now controlled by Graphics → Allow Full 3D Mode, On by default. |
 | `--prototype-root-prefix` | Enables the experimental [Q30 body rendering policy](development/root-prefix-rendering.md) for eligible local ground units in an Enhanced Mode match that also has Graphics → Lighter far units on, using Full 3D. Off by default; its GPU transforms and picking follow the linked policy. |
 | `--native-density` | Opens the window at the display's own pixel density for this run. |

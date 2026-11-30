@@ -1642,6 +1642,14 @@
 	it=aggiornamento 3.1c;
 	}
 
+[3D camera]
+	{
+	de=3D-Kamera;
+	fr=Caméra 3D;
+	es=Cámara 3D;
+	it=Telecamera 3D;
+	}
+
 [4]
 	{
 	de=4;
@@ -2314,20 +2322,20 @@
 	it=Consente angoli fuori dall'intervallo ideale per la grafica di TA.;
 	}
 
-[Allow full 3D mode]
-	{
-	de=Vollen 3D-Modus erlauben;
-	fr=Autoriser le mode 3D complet;
-	es=Permitir el modo 3D completo;
-	it=Consenti la modalità 3D completa;
-	}
-
 [Alongside, {incoming} goes in a folder of its own:]
 	{
 	de=Daneben kommt {incoming} in einen eigenen Ordner:;
 	fr=À côté, {incoming} va dans un dossier à lui :;
 	es=Al lado, {incoming} va a una carpeta propia:;
 	it=Accanto, {incoming} va in una cartella sua:;
+	}
+
+[Alt and a drag turn and tilt the view.]
+	{
+	de=Alt + Ziehen dreht und neigt die Ansicht.;
+	fr=Alt + glisser tourne et incline la vue.;
+	es=Alt + arrastrar gira e inclina la vista.;
+	it=Alt + trascinare ruota e inclina la vista.;
 	}
 
 [Always]
@@ -2434,6 +2442,14 @@
 	it=Si applica alla prossima partita;
 	}
 
+[Applies from the next start.]
+	{
+	de=Gilt ab dem nächsten Start.;
+	fr=S'applique dès le prochain démarrage.;
+	es=Se aplica desde el próximo inicio.;
+	it=Si applica dal prossimo avvio.;
+	}
+
 [Applying your changes]
 	{
 	de=Deine Änderungen werden übernommen;
@@ -2450,12 +2466,12 @@
 	it=Gli archivi sono sparsi nella cartella di Open Annihilation. Riunirli in Total Annihilation?;
 	}
 
-[As far as the view always went: 1/6 of normal size with Full hardware acceleration, else 1/2.]
+[As far as the view always went: 1/6 of normal size with a 3D renderer, else 1/2.]
 	{
-	de=So weit, wie die Ansicht immer ging: 1/6 der normalen Größe mit Hardwarebeschleunigung Voll, sonst 1/2.;
-	fr=Aussi loin que la vue allait toujours : 1/6 de la normale taille avec l'accélération matérielle Complet, sinon 1/2.;
-	es=Tan lejos como la vista siempre llegaba: 1/6 de lo normal tamaño con aceleración por hardware Completo, si no 1/2.;
-	it=Fin dove la vista arrivava sempre: 1/6 del normale dimensione con accelerazione hardware Completo, altrimenti 1/2.;
+	de=So weit, wie die Ansicht immer ging: 1/6 der normalen Größe mit einem 3D-Renderer, sonst 1/2.;
+	fr=Aussi loin que la vue allait toujours : 1/6 de la taille normale avec un moteur de rendu 3D, sinon 1/2.;
+	es=Tan lejos como la vista siempre llegaba: 1/6 del tamaño normal con un renderizador 3D, si no 1/2.;
+	it=Fin dove la vista arrivava sempre: 1/6 della dimensione normale con un renderer 3D, altrimenti 1/2.;
 	}
 
 [Asks for]
@@ -2706,94 +2722,6 @@
 	it=Base;
 	}
 
-[Basic for this game: in a replay, Full]
-	{
-	de=Einfach für dieses Spiel: in einer Aufzeichnung, Voll;
-	fr=Basique pour cette partie : dans un visionnage, Complet;
-	es=Básico para esta partida: en una repetición, Completo;
-	it=Base per questa partita: in una ripetizione, Completo;
-	}
-
-[Basic for this game: in a shared game, Full]
-	{
-	de=Einfach für dieses Spiel: in einem gemeinsamen Spiel, Voll;
-	fr=Basique pour cette partie : dans une partie partagée, Complet;
-	es=Básico para esta partida: en una partida compartida, Completo;
-	it=Base per questa partita: in una partita condivisa, Completo;
-	}
-
-[Basic in use, on another driver: one failed.]
-	{
-	de=Einfach in Verwendung, auf einem anderen Treiber: einer ist fehlgeschlagen.;
-	fr=Basique en cours, sur un autre pilote : l'un a échoué.;
-	es=Básico en uso, en otro controlador: uno falló.;
-	it=Base in uso, su un altro driver: uno non è riuscito.;
-	}
-
-[Basic in use.]
-	{
-	de=Einfach in Verwendung.;
-	fr=Basique en cours.;
-	es=Básico en uso.;
-	it=Base in uso.;
-	}
-
-[Basic in use: Full failed before on this driver.]
-	{
-	de=Einfach in Verwendung: Voll ist auf diesem Treiber schon fehlgeschlagen.;
-	fr=Basique en cours : Complet a déjà échoué sur ce pilote.;
-	es=Básico en uso: Completo ya falló en este controlador.;
-	it=Base in uso: Completo è già fallito su questo driver.;
-	}
-
-[Basic in use: Full stopped for this run.]
-	{
-	de=Einfach in Verwendung: Voll wurde für diesen Lauf beendet.;
-	fr=Basique en cours : Complet s'est arrêté pour cette session.;
-	es=Básico en uso: Completo se detuvo en esta sesión.;
-	it=Base in uso: Completo si è fermato per questa sessione.;
-	}
-
-[Basic in use: the card lacks a feature Full needs.]
-	{
-	de=Einfach in Verwendung: der Karte fehlt eine Funktion, die Voll braucht.;
-	fr=Basique en cours : la carte n'a pas une fonction dont Complet a besoin.;
-	es=Básico en uso: a la tarjeta le falta una función que Completo necesita.;
-	it=Base in uso: alla scheda manca una funzione che Completo richiede.;
-	}
-
-[Basic in use: the game cannot save its files.]
-	{
-	de=Einfach in Verwendung: das Spiel kann seine Dateien nicht speichern.;
-	fr=Basique en cours : le jeu ne peut pas enregistrer ses fichiers.;
-	es=Básico en uso: el juego no puede guardar sus archivos.;
-	it=Base in uso: il gioco non può salvare i suoi file.;
-	}
-
-[Basic in use: there is too little memory for Full.]
-	{
-	de=Einfach in Verwendung: für Voll ist zu wenig Speicher da.;
-	fr=Basique en cours : il n'y a pas assez de mémoire pour Complet.;
-	es=Básico en uso: hay poca memoria para Completo.;
-	it=Base in uso: c'è troppa poca memoria per Completo.;
-	}
-
-[Basic in use; no smoothing when zoomed out here.]
-	{
-	de=Einfach in Verwendung, hier keine Glättung beim Herauszoomen.;
-	fr=Basique en cours, pas de lissage en dézoomant ici.;
-	es=Básico en uso, sin suavizado al alejar aquí.;
-	it=Base in uso, niente smussatura quando ti allontani qui.;
-	}
-
-[Basic lets the graphics card scale it evenly.]
-	{
-	de=Einfach lässt die Grafikkarte es gleichmäßig skalieren.;
-	fr=Basique laisse la carte graphique le mettre à l'échelle régulièrement.;
-	es=Básico deja que la tarjeta gráfica lo escale de forma uniforme.;
-	it=Base lascia che la scheda grafica lo scali in modo uniforme.;
-	}
-
 [Battle room]
 	{
 	de=Gefechtsraum;
@@ -3024,6 +2952,14 @@
 	fr=C;
 	es=C;
 	it=C;
+	}
+
+[CAMERA]
+	{
+	de=KAMERA;
+	fr=CAMÉRA;
+	es=CÁMARA;
+	it=TELECAMERA;
 	}
 
 [CANCEL]
@@ -3464,6 +3400,14 @@
 	fr=Vérification… {percent} %;
 	es=Comprobando… {percent} %;
 	it=Controllo… {percent} %;
+	}
+
+[Choose Software and back, or restore defaults.]
+	{
+	de=Wähle Software und zurück oder stell die Standards wieder her.;
+	fr=Choisis Logiciel puis reviens, ou réinitialise les réglages.;
+	es=Elige Software y vuelve, o restaura los predeterminados.;
+	it=Scegli Software e poi torna, o ripristina i predefiniti.;
 	}
 
 [Choose a folder or an installer]
@@ -4042,6 +3986,14 @@
 	it=SVILUPPATORE;
 	}
 
+[DISPLAY]
+	{
+	de=ANZEIGE;
+	fr=AFFICHAGE;
+	es=PANTALLA;
+	it=SCHERMO;
+	}
+
 [DONE]
 	{
 	de=FERTIG;
@@ -4472,6 +4424,14 @@
 	fr=Téléchargements, mises à jour et un nombre que toi seul détiens;
 	es=Descargas, actualizaciones y un número que solo tú tienes;
 	it=Download, aggiornamenti e un numero che hai solo tu;
+	}
+
+[EFFECTS]
+	{
+	de=EFFEKTE;
+	fr=EFFETS;
+	es=EFECTOS;
+	it=EFFETTI;
 	}
 
 [ENEMY: {action}]
@@ -5130,6 +5090,30 @@
 	it=Completo;
 	}
 
+[Full 3D]
+	{
+	de=Voll-3D;
+	fr=3D complète;
+	es=3D completo;
+	it=3D completo;
+	}
+
+[Full 3D in use: the card draws the view.]
+	{
+	de=Voll-3D in Verwendung: die Grafikkarte zeichnet.;
+	fr=3D complète en cours : la carte dessine la vue.;
+	es=3D completo en uso: la tarjeta dibuja la vista.;
+	it=3D completo in uso: la scheda disegna la vista.;
+	}
+
+[Full 3D takes effect from the next game.]
+	{
+	de=Voll-3D wirkt ab der nächsten Partie.;
+	fr=3D complète prend effet à la prochaine partie.;
+	es=3D completo tiene efecto desde la próxima partida.;
+	it=3D completo ha effetto dalla prossima partita.;
+	}
+
 [Full in use: the graphics card draws the view.]
 	{
 	de=Voll in Verwendung: die Grafikkarte zeichnet die Ansicht.;
@@ -5280,6 +5264,14 @@
 	fr=GRAPHISMES;
 	es=GRÁFICOS;
 	it=GRAFICA;
+	}
+
+[GRAPHICS MODE]
+	{
+	de=GRAFIKMODUS;
+	fr=MODE GRAPHIQUE;
+	es=MODO GRÁFICO;
+	it=MODALITÀ GRAFICA;
 	}
 
 [GUARD]
@@ -5490,6 +5482,22 @@
 	it=Grafica;
 	}
 
+[Graphics card]
+	{
+	de=Grafikkarte;
+	fr=Carte graphique;
+	es=Tarjeta gráfica;
+	it=Scheda grafica;
+	}
+
+[Graphics cards here: {cards}]
+	{
+	de=Vorhandene Grafikkarten: {cards};
+	fr=Cartes graphiques ici : {cards};
+	es=Tarjetas gráficas aquí: {cards};
+	it=Schede grafiche qui: {cards};
+	}
+
 [Grid]
 	{
 	de=Raster;
@@ -5618,6 +5626,110 @@
 	it=Bordi netti che avanzano di cella in cella, come il gioco ha disegnato la nebbia.;
 	}
 
+[Hardware 2D]
+	{
+	de=Hardware-2D;
+	fr=Matériel 2D;
+	es=Hardware 2D;
+	it=Hardware 2D;
+	}
+
+[Hardware 2D for this replay.]
+	{
+	de=Hardware-2D für dieses Replay.;
+	fr=Matériel 2D pour ce replay.;
+	es=Hardware 2D para esta repetición.;
+	it=Hardware 2D per questo replay.;
+	}
+
+[Hardware 2D for this shared game.]
+	{
+	de=Hardware-2D für diese gemeinsame Partie.;
+	fr=Matériel 2D pour cette partie partagée.;
+	es=Hardware 2D para esta partida compartida.;
+	it=Hardware 2D per questa partita condivisa.;
+	}
+
+[Hardware 2D in use.]
+	{
+	de=Hardware-2D in Verwendung.;
+	fr=Matériel 2D en cours.;
+	es=Hardware 2D en uso.;
+	it=Hardware 2D in uso.;
+	}
+
+[Hardware 2D in use: 3D failed on this driver.]
+	{
+	de=Hardware-2D in Verwendung: 3D-Fehler mit diesem Treiber.;
+	fr=Matériel 2D en cours : la 3D a échoué sur ce pilote.;
+	es=Hardware 2D en uso: el 3D falló en este controlador.;
+	it=Hardware 2D in uso: il 3D è fallito su questo driver.;
+	}
+
+[Hardware 2D in use: 3D stopped for this run.]
+	{
+	de=Hardware-2D in Verwendung: 3D für diesen Lauf beendet.;
+	fr=Matériel 2D en cours : 3D arrêtée pour cette session.;
+	es=Hardware 2D en uso: el 3D se detuvo en esta sesión.;
+	it=Hardware 2D in uso: 3D fermato per questa sessione.;
+	}
+
+[Hardware 2D in use: the card lacks a 3D feature.]
+	{
+	de=Hardware-2D in Verwendung: Grafikkarte ohne 3D-Funktion.;
+	fr=Matériel 2D en cours : fonction 3D absente de la carte.;
+	es=Hardware 2D en uso: a la tarjeta le falta una función 3D.;
+	it=Hardware 2D in uso: alla scheda manca una funzione 3D.;
+	}
+
+[Hardware 2D in use: the game cannot save files.]
+	{
+	de=Hardware-2D in Verwendung: das Spiel kann nicht speichern.;
+	fr=Matériel 2D en cours : le jeu ne peut rien enregistrer.;
+	es=Hardware 2D en uso: el juego no puede guardar archivos.;
+	it=Hardware 2D in uso: il gioco non può salvare file.;
+	}
+
+[Hardware 2D in use: too little memory for 3D.]
+	{
+	de=Hardware-2D in Verwendung: zu wenig Speicher für 3D.;
+	fr=Matériel 2D en cours : trop peu de mémoire pour la 3D.;
+	es=Hardware 2D en uso: poca memoria para el 3D.;
+	it=Hardware 2D in uso: troppo poca memoria per il 3D.;
+	}
+
+[Hardware 2D lets the card scale it evenly.]
+	{
+	de=Hardware-2D: die Grafikkarte skaliert gleichmäßig.;
+	fr=Matériel 2D : mise à l'échelle uniforme par la carte.;
+	es=Hardware 2D: la tarjeta la escala uniformemente.;
+	it=Hardware 2D: la scheda la scala in modo uniforme.;
+	}
+
+[Hardware 2D on another driver: one failed.]
+	{
+	de=Hardware-2D auf anderem Treiber: einer schlug fehl.;
+	fr=Matériel 2D sur un autre pilote : l'un a échoué.;
+	es=Hardware 2D en otro controlador: uno falló.;
+	it=Hardware 2D su un altro driver: uno è fallito.;
+	}
+
+[Hardware 2D takes effect from the next game.]
+	{
+	de=Hardware-2D wirkt ab der nächsten Partie.;
+	fr=Matériel 2D prend effet à la prochaine partie.;
+	es=Hardware 2D tiene efecto desde la próxima partida.;
+	it=Hardware 2D ha effetto dalla prossima partita.;
+	}
+
+[Hardware 2D; no smoothing when zoomed out here.]
+	{
+	de=Hardware-2D, hier keine Glättung beim Herauszoomen.;
+	fr=Matériel 2D, pas de lissage en dézoomant ici.;
+	es=Hardware 2D, sin suavizado al alejar aquí.;
+	it=Hardware 2D, niente smussatura quando ti allontani qui.;
+	}
+
 [Hardware acceleration]
 	{
 	de=Hardwarebeschleunigung;
@@ -5658,12 +5770,12 @@
 	it=Tenuto, un clic non si aggancia.;
 	}
 
-[Here the view is drawn as when it is off.]
+[Here the view is drawn as with Software.]
 	{
-	de=Hier wird die Ansicht gezeichnet, wie wenn es aus ist.;
-	fr=Ici la vue est dessinée comme lorsqu'il est éteint.;
-	es=Aquí la vista se dibuja como cuando está apagado.;
-	it=Qui la vista è disegnata come quando è spento.;
+	de=Hier wird die Ansicht wie mit Software gezeichnet.;
+	fr=Ici la vue est dessinée comme avec Logiciel.;
+	es=Aquí la vista se dibuja como con Software.;
+	it=Qui la vista è disegnata come con Software.;
 	}
 
 [Heroic]
@@ -5688,6 +5800,14 @@
 	fr=Élevé;
 	es=Alto;
 	it=Alto;
+	}
+
+[High performance]
+	{
+	de=Hohe Leistung;
+	fr=Hautes performances;
+	es=Alto rendimiento;
+	it=Alte prestazioni;
 	}
 
 [High-Arc Ballistics]
@@ -5962,84 +6082,84 @@
 	it=Ignora le morti dell'unità 0;
 	}
 
+[In 3D the card draws 16x16 samples a pixel and scales them down for smoother edges.]
+	{
+	de=In 3D zeichnet die Grafikkarte 16x16 Abtastungen je Pixel und skaliert sie für glattere Kanten herunter.;
+	fr=En 3D, la carte dessine 16x16 échantillons par pixel et les réduit pour des bords plus lisses.;
+	es=En 3D, la tarjeta dibuja 16x16 muestras por píxel y las reduce para bordes más suaves.;
+	it=In 3D la scheda disegna 16x16 campioni per pixel e le riduce per bordi più lisci.;
+	}
+
+[In 3D the card draws 16x16 samples a pixel the most this window allows, scaled down.]
+	{
+	de=In 3D zeichnet die Grafikkarte 16x16 Abtastungen je Pixel das meiste, was dieses Fenster erlaubt, herunterskaliert.;
+	fr=En 3D, la carte dessine 16x16 échantillons par pixel le plus que cette fenêtre permet, réduit.;
+	es=En 3D, la tarjeta dibuja 16x16 muestras por píxel lo máximo que permite esta ventana, reducido.;
+	it=In 3D la scheda disegna 16x16 campioni per pixel il massimo che questa finestra permette, ridotto.;
+	}
+
+[In 3D the card draws 2x2 samples a pixel and scales them down for smoother edges.]
+	{
+	de=In 3D zeichnet die Grafikkarte 2x2 Abtastungen je Pixel und skaliert sie für glattere Kanten herunter.;
+	fr=En 3D, la carte dessine 2x2 échantillons par pixel et les réduit pour des bords plus lisses.;
+	es=En 3D, la tarjeta dibuja 2x2 muestras por píxel y las reduce para bordes más suaves.;
+	it=In 3D la scheda disegna 2x2 campioni per pixel e le riduce per bordi più lisci.;
+	}
+
+[In 3D the card draws 2x2 samples a pixel the most this window allows, scaled down.]
+	{
+	de=In 3D zeichnet die Grafikkarte 2x2 Abtastungen je Pixel das meiste, was dieses Fenster erlaubt, herunterskaliert.;
+	fr=En 3D, la carte dessine 2x2 échantillons par pixel le plus que cette fenêtre permet, réduit.;
+	es=En 3D, la tarjeta dibuja 2x2 muestras por píxel lo máximo que permite esta ventana, reducido.;
+	it=In 3D la scheda disegna 2x2 campioni per pixel il massimo che questa finestra permette, ridotto.;
+	}
+
+[In 3D the card draws 4x4 samples a pixel and scales them down for smoother edges.]
+	{
+	de=In 3D zeichnet die Grafikkarte 4x4 Abtastungen je Pixel und skaliert sie für glattere Kanten herunter.;
+	fr=En 3D, la carte dessine 4x4 échantillons par pixel et les réduit pour des bords plus lisses.;
+	es=En 3D, la tarjeta dibuja 4x4 muestras por píxel y las reduce para bordes más suaves.;
+	it=In 3D la scheda disegna 4x4 campioni per pixel e le riduce per bordi più lisci.;
+	}
+
+[In 3D the card draws 4x4 samples a pixel the most this window allows, scaled down.]
+	{
+	de=In 3D zeichnet die Grafikkarte 4x4 Abtastungen je Pixel das meiste, was dieses Fenster erlaubt, herunterskaliert.;
+	fr=En 3D, la carte dessine 4x4 échantillons par pixel le plus que cette fenêtre permet, réduit.;
+	es=En 3D, la tarjeta dibuja 4x4 muestras por píxel lo máximo que permite esta ventana, reducido.;
+	it=In 3D la scheda disegna 4x4 campioni per pixel il massimo che questa finestra permette, ridotto.;
+	}
+
+[In 3D the card draws 8x8 samples a pixel and scales them down for smoother edges.]
+	{
+	de=In 3D zeichnet die Grafikkarte 8x8 Abtastungen je Pixel und skaliert sie für glattere Kanten herunter.;
+	fr=En 3D, la carte dessine 8x8 échantillons par pixel et les réduit pour des bords plus lisses.;
+	es=En 3D, la tarjeta dibuja 8x8 muestras por píxel y las reduce para bordes más suaves.;
+	it=In 3D la scheda disegna 8x8 campioni per pixel e le riduce per bordi più lisci.;
+	}
+
+[In 3D the card draws 8x8 samples a pixel the most this window allows, scaled down.]
+	{
+	de=In 3D zeichnet die Grafikkarte 8x8 Abtastungen je Pixel das meiste, was dieses Fenster erlaubt, herunterskaliert.;
+	fr=En 3D, la carte dessine 8x8 échantillons par pixel le plus que cette fenêtre permet, réduit.;
+	es=En 3D, la tarjeta dibuja 8x8 muestras por píxel lo máximo que permite esta ventana, reducido.;
+	it=In 3D la scheda disegna 8x8 campioni per pixel il massimo che questa finestra permette, ridotto.;
+	}
+
+[In 3D the graphics card draws the view 1:1; a level draws it finer for smoother edges.]
+	{
+	de=In 3D zeichnet die Grafikkarte die Ansicht 1:1, eine Stufe zeichnet es feiner für glattere Kanten.;
+	fr=En 3D, la carte graphique dessine la vue en 1:1, un niveau le dessine plus fin pour des bords plus lisses.;
+	es=En 3D, la tarjeta gráfica dibuja la vista a 1:1, un nivel lo dibuja más fino para bordes más suaves.;
+	it=In 3D la scheda grafica disegna la vista 1:1, un livello lo disegna più fine per bordi più lisci.;
+	}
+
 [In Enhanced Mode games, draws far units with simpler animated bodies on the graphics card. Changes how they look.]
 	{
 	de=In Spielen mit dem Erweiterten Modus zeichnet ferne Einheiten mit einfacheren bewegten Körpern auf der Grafikkarte. Das ändert, wie sie aussehen.;
 	fr=Dans les parties en mode amélioré, dessine les unités lointaines avec des corps animés plus simples sur la carte graphique. Ça change leur aspect.;
 	es=En partidas con el modo mejorado, dibuja las unidades lejanas con cuerpos animados más simples en la tarjeta gráfica. Cambia cómo se ven.;
 	it=Nelle partite in modalità avanzata, disegna le unità lontane con corpi animati più semplici sulla scheda grafica. Cambia come appaiono.;
-	}
-
-[In Full the card draws 16x16 samples a pixel and scales them down for smoother edges.]
-	{
-	de=Bei Voll zeichnet die Karte 16x16 Abtastungen je Pixel und skaliert sie für glattere Kanten herunter.;
-	fr=En Complet la carte dessine 16x16 échantillons par pixel et les réduit pour des bords plus lisses.;
-	es=En Completo la tarjeta dibuja 16x16 muestras por píxel y las reduce para bordes más suaves.;
-	it=In Completo la scheda disegna 16x16 campioni per pixel e le riduce per bordi più lisci.;
-	}
-
-[In Full the card draws 16x16 samples a pixel the most this window allows, scaled down.]
-	{
-	de=Bei Voll zeichnet die Karte 16x16 Abtastungen je Pixel das meiste, was dieses Fenster erlaubt, herunterskaliert.;
-	fr=En Complet la carte dessine 16x16 échantillons par pixel le plus que cette fenêtre permet, réduit.;
-	es=En Completo la tarjeta dibuja 16x16 muestras por píxel lo máximo que permite esta ventana, reducido.;
-	it=In Completo la scheda disegna 16x16 campioni per pixel il massimo che questa finestra permette, ridotto.;
-	}
-
-[In Full the card draws 2x2 samples a pixel and scales them down for smoother edges.]
-	{
-	de=Bei Voll zeichnet die Karte 2x2 Abtastungen je Pixel und skaliert sie für glattere Kanten herunter.;
-	fr=En Complet la carte dessine 2x2 échantillons par pixel et les réduit pour des bords plus lisses.;
-	es=En Completo la tarjeta dibuja 2x2 muestras por píxel y las reduce para bordes más suaves.;
-	it=In Completo la scheda disegna 2x2 campioni per pixel e le riduce per bordi più lisci.;
-	}
-
-[In Full the card draws 2x2 samples a pixel the most this window allows, scaled down.]
-	{
-	de=Bei Voll zeichnet die Karte 2x2 Abtastungen je Pixel das meiste, was dieses Fenster erlaubt, herunterskaliert.;
-	fr=En Complet la carte dessine 2x2 échantillons par pixel le plus que cette fenêtre permet, réduit.;
-	es=En Completo la tarjeta dibuja 2x2 muestras por píxel lo máximo que permite esta ventana, reducido.;
-	it=In Completo la scheda disegna 2x2 campioni per pixel il massimo che questa finestra permette, ridotto.;
-	}
-
-[In Full the card draws 4x4 samples a pixel and scales them down for smoother edges.]
-	{
-	de=Bei Voll zeichnet die Karte 4x4 Abtastungen je Pixel und skaliert sie für glattere Kanten herunter.;
-	fr=En Complet la carte dessine 4x4 échantillons par pixel et les réduit pour des bords plus lisses.;
-	es=En Completo la tarjeta dibuja 4x4 muestras por píxel y las reduce para bordes más suaves.;
-	it=In Completo la scheda disegna 4x4 campioni per pixel e le riduce per bordi più lisci.;
-	}
-
-[In Full the card draws 4x4 samples a pixel the most this window allows, scaled down.]
-	{
-	de=Bei Voll zeichnet die Karte 4x4 Abtastungen je Pixel das meiste, was dieses Fenster erlaubt, herunterskaliert.;
-	fr=En Complet la carte dessine 4x4 échantillons par pixel le plus que cette fenêtre permet, réduit.;
-	es=En Completo la tarjeta dibuja 4x4 muestras por píxel lo máximo que permite esta ventana, reducido.;
-	it=In Completo la scheda disegna 4x4 campioni per pixel il massimo che questa finestra permette, ridotto.;
-	}
-
-[In Full the card draws 8x8 samples a pixel and scales them down for smoother edges.]
-	{
-	de=Bei Voll zeichnet die Karte 8x8 Abtastungen je Pixel und skaliert sie für glattere Kanten herunter.;
-	fr=En Complet la carte dessine 8x8 échantillons par pixel et les réduit pour des bords plus lisses.;
-	es=En Completo la tarjeta dibuja 8x8 muestras por píxel y las reduce para bordes más suaves.;
-	it=In Completo la scheda disegna 8x8 campioni per pixel e le riduce per bordi più lisci.;
-	}
-
-[In Full the card draws 8x8 samples a pixel the most this window allows, scaled down.]
-	{
-	de=Bei Voll zeichnet die Karte 8x8 Abtastungen je Pixel das meiste, was dieses Fenster erlaubt, herunterskaliert.;
-	fr=En Complet la carte dessine 8x8 échantillons par pixel le plus que cette fenêtre permet, réduit.;
-	es=En Completo la tarjeta dibuja 8x8 muestras por píxel lo máximo que permite esta ventana, reducido.;
-	it=In Completo la scheda disegna 8x8 campioni per pixel il massimo che questa finestra permette, ridotto.;
-	}
-
-[In Full the graphics card draws the view 1:1; a level draws it finer for smoother edges.]
-	{
-	de=Bei Voll zeichnet die Grafikkarte die Ansicht 1:1. eine Stufe zeichnet es feiner für glattere Kanten.;
-	fr=En Complet la carte graphique dessine la vue en 1:1. un niveau le dessine plus fin pour des bords plus lisses.;
-	es=En Completo la tarjeta gráfica dibuja la vista a 1:1. un nivel lo dibuja más fino para bordes más suaves.;
-	it=In Completo la scheda grafica disegna la vista 1:1. un livello lo disegna più fine per bordi più lisci.;
 	}
 
 [In to 2x normal size at most. The wheel, a pinch and a controller stop there.]
@@ -7386,6 +7506,38 @@
 	it=Vecchio;
 	}
 
+[Legacy 3D]
+	{
+	de=Klassik-3D;
+	fr=3D ancienne;
+	es=3D clásico;
+	it=3D classico;
+	}
+
+[Legacy 3D in use: Full 3D could not start here.]
+	{
+	de=Klassik-3D in Verwendung: Voll-3D konnte hier nicht starten.;
+	fr=3D ancienne en cours : 3D complète n'a pas pu démarrer ici.;
+	es=3D clásico en uso: 3D completo no pudo iniciarse aquí.;
+	it=3D classico in uso: 3D completo non si è potuto avviare qui.;
+	}
+
+[Legacy 3D in use: the card draws the view.]
+	{
+	de=Klassik-3D in Verwendung: die Grafikkarte zeichnet.;
+	fr=3D ancienne en cours : la carte dessine la vue.;
+	es=3D clásico en uso: la tarjeta dibuja la vista.;
+	it=3D classico in uso: la scheda disegna la vista.;
+	}
+
+[Legacy 3D takes effect from the next game.]
+	{
+	de=Klassik-3D wirkt ab der nächsten Partie.;
+	fr=3D ancienne prend effet à la prochaine partie.;
+	es=3D clásico tiene efecto desde la próxima partida.;
+	it=3D classico ha effetto dalla prossima partita.;
+	}
+
 [Level]
 	{
 	de=Stufe;
@@ -8226,6 +8378,14 @@
 	it=Richiede;
 	}
 
+[Needs 3D camera]
+	{
+	de=Braucht die 3D-Kamera;
+	fr=Requiert la caméra 3D;
+	es=Necesita la cámara 3D;
+	it=Richiede la telecamera 3D;
+	}
+
 [Needs Allow full 3D mode]
 	{
 	de=Braucht vollen 3D-Modus;
@@ -8256,6 +8416,14 @@
 	fr=Requiert l'accélération complète;
 	es=Necesita aceleración completa;
 	it=Richiede l'accelerazione completa;
+	}
+
+[Needs Legacy 3D or Full 3D]
+	{
+	de=Braucht Klassik-3D oder Voll-3D;
+	fr=Requiert 3D ancienne ou 3D complète;
+	es=Necesita 3D clásico o 3D completo;
+	it=Richiede 3D classico o 3D completo;
 	}
 
 [Needs Open Annihilation {range}]
@@ -9154,22 +9322,6 @@
 	it=Spento;
 	}
 
-[Off for this game: in a replay, Basic]
-	{
-	de=Für diese Partie aus: in einer Wiederholung, Einfach;
-	fr=Éteint pour cette partie : dans une rediffusion, Basique;
-	es=Apagado para esta partida: en una repetición, Básico;
-	it=Spento per questa partita: in un replay, Base;
-	}
-
-[Off for this game: in a replay, Full]
-	{
-	de=Für diese Partie aus: in einer Wiederholung, Voll;
-	fr=Éteint pour cette partie : dans une rediffusion, Complet;
-	es=Apagado para esta partida: en una repetición, Completo;
-	it=Spento per questa partita: in un replay, Completo;
-	}
-
 [Off for this game: in a shared game, Basic]
 	{
 	de=Für diese Partie aus: in einer gemeinsamen Partie, Einfach;
@@ -9272,6 +9424,14 @@
 	fr=Une action;
 	es=Una acción;
 	it=Un'azione;
+	}
+
+[One graphics card]
+	{
+	de=Nur eine Grafikkarte;
+	fr=Une seule carte;
+	es=Una sola tarjeta;
+	it=Una sola scheda;
 	}
 
 [One hand]
@@ -9954,6 +10114,14 @@
 	it=Velocità del puntatore;
 	}
 
+[Power saving]
+	{
+	de=Energie sparen;
+	fr=Économie d'énergie;
+	es=Ahorro de energía;
+	it=Risparmio energia;
+	}
+
 [Prebuilt Base]
 	{
 	de=Vorgebaute Basis;
@@ -10410,6 +10578,14 @@
 	it=Disegnato;
 	}
 
+[Renderer]
+	{
+	de=Renderer;
+	fr=Moteur de rendu;
+	es=Renderizador;
+	it=Renderer;
+	}
+
 [Repair]
 	{
 	de=Reparieren;
@@ -10464,14 +10640,6 @@
 	fr=Remplacer {name} de {old} par celui de {new} ?;
 	es=¿Reemplazar {name} de {old} por el de {new}?;
 	it=Sostituire {name} da {old} con quello da {new}?;
-	}
-
-[Requires Full hardware acceleration.]
-	{
-	de=Erfordert volle Hardwarebeschleunigung.;
-	fr=Nécessite l'accélération matérielle complète.;
-	es=Requiere aceleración por hardware completa.;
-	it=Richiede l'accelerazione hardware completa.;
 	}
 
 [Resource Panel]
@@ -11066,14 +11234,6 @@
 	it=Impostato dal mod. Tutti i giocatori di una partita hanno lo stesso valore.;
 	}
 
-[Set it to Off and back, or restore defaults.]
-	{
-	de=Stell es auf Aus und wieder zurück, oder stell die Standards wieder her.;
-	fr=Mets-le sur Arrêt puis reviens, ou restaure les valeurs par défaut.;
-	es=Ponlo en Apagado y vuelve, o restaura los valores predeterminados.;
-	it=Mettilo su Spento e torna indietro, o ripristina i predefiniti.;
-	}
-
 [Set on the command line]
 	{
 	de=Auf der Befehlszeile gesetzt;
@@ -11402,20 +11562,52 @@
 	it=Tasto per ignorare l'aggancio;
 	}
 
-[Soft edges where the graphics card draws the battlefield (Full).]
+[Soft edges where the graphics card draws the battlefield (3D).]
 	{
-	de=Weiche Kanten, wo die Grafikkarte das Schlachtfeld zeichnet (Voll).;
-	fr=Bords doux là où la carte graphique dessine le champ de bataille (Complet).;
-	es=Bordes suaves donde la tarjeta gráfica dibuja el campo de batalla (Completo).;
-	it=Bordi morbidi dove la scheda grafica disegna il campo di battaglia (Completo).;
+	de=Weiche Kanten, wo die Grafikkarte das Schlachtfeld zeichnet (3D).;
+	fr=Bords doux là où la carte graphique dessine le champ de bataille (3D).;
+	es=Bordes suaves donde la tarjeta gráfica dibuja el campo de batalla (3D).;
+	it=Bordi morbidi dove la scheda grafica disegna il campo di battaglia (3D).;
 	}
 
-[Softer aircraft shadows, laid under every unit and tree (Full).]
+[Softer aircraft shadows, laid under every unit and tree (3D).]
 	{
-	de=Weichere Schatten der Luftfahrzeuge, unter jeder Einheit und jedem Baum (Voll).;
-	fr=Ombres des aéronefs plus douces, posées sous chaque unité et chaque arbre (Complet).;
-	es=Sombras de aeronaves más suaves, bajo cada unidad y cada árbol (Completo).;
-	it=Ombre degli aerei più morbide, stese sotto ogni unità e ogni albero (Completo).;
+	de=Weichere Schatten der Luftfahrzeuge, unter jeder Einheit und jedem Baum (3D).;
+	fr=Ombres des aéronefs plus douces, posées sous chaque unité et chaque arbre (3D).;
+	es=Sombras de aeronaves más suaves, bajo cada unidad y cada árbol (3D).;
+	it=Ombre degli aerei più morbide, stese sotto ogni unità e ogni albero (3D).;
+	}
+
+[Software]
+	{
+	de=Software;
+	fr=Logiciel;
+	es=Software;
+	it=Software;
+	}
+
+[Software for this replay.]
+	{
+	de=Software für dieses Replay.;
+	fr=Logiciel pour ce replay.;
+	es=Software para esta repetición.;
+	it=Software per questo replay.;
+	}
+
+[Software for this shared game.]
+	{
+	de=Software für diese gemeinsame Partie.;
+	fr=Logiciel pour cette partie partagée.;
+	es=Software para esta partida compartida.;
+	it=Software per questa partita condivisa.;
+	}
+
+[Software: the processor draws every frame.]
+	{
+	de=Software: der Prozessor zeichnet jedes Bild.;
+	fr=Logiciel : le processeur dessine chaque image.;
+	es=Software: el procesador dibuja cada fotograma.;
+	it=Software: il processore disegna ogni fotogramma.;
 	}
 
 [Solid]
@@ -13498,6 +13690,14 @@
 	it=DISFA;
 	}
 
+[UNITS]
+	{
+	de=EINHEITEN;
+	fr=UNITÉS;
+	es=UNIDADES;
+	it=UNITÀ;
+	}
+
 [UNLOAD]
 	{
 	de=ABLADEN;
@@ -14152,6 +14352,14 @@
 	fr=W;
 	es=W;
 	it=W;
+	}
+
+[WATER]
+	{
+	de=WASSER;
+	fr=EAU;
+	es=AGUA;
+	it=ACQUA;
 	}
 
 [WELCOME]
@@ -15904,14 +16112,6 @@
 	fr=fichier système;
 	es=archivo del sistema;
 	it=file di sistema;
-	}
-
-[takes effect from the next game.]
-	{
-	de=wirkt ab der nächsten Partie.;
-	fr=prend effet à la prochaine partie.;
-	es=tiene efecto desde la próxima partida.;
-	it=ha effetto dalla prossima partita.;
 	}
 
 [that package is already being downloaded]

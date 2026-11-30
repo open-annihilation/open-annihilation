@@ -210,31 +210,32 @@ void hardware_acceleration_reads_its_words_and_the_switchs_numbers() {
         }
         CHECK(read(settings::key::vertical_sync, "off") == defaults);
     }
-    // Written as its word, and Vertical sync as 1 or 0, only when changed;
-    // Restore defaults erases each at its default, the player's own file's
-    // Full included.
+    // Written as the renderer's word, and Vertical sync as 1 or 0, only
+    // when changed; Restore defaults erases each at its default, the
+    // player's own file's Full 3D included.
     const auto own = settings::default_settings(players_own_on_linux);
     auto off = own;
-    off.hardware_acceleration = HardwareAcceleration::off;
+    off.set_renderer(settings::Renderer::software);
     settings::follow_acceleration_with_effects(off, own.hardware_acceleration);
     off.vertical_sync = true;
     Values values;
     settings::write_settings(values, own, off, own, false);
     CHECK(values.size() == 2);
-    CHECK(values.at(std::string{settings::key::hardware_acceleration}) == "off");
+    CHECK(values.at(std::string{settings::key::renderer}) == "software");
     CHECK(values.at(std::string{settings::key::vertical_sync}) == "1");
     CHECK(settings::read_settings(values, players_own_on_linux, false) == off);
     settings::write_settings(values, off, own, own, true);
     CHECK(values.empty());
-    // Back to Full by hand, on the player's own file, writes full over the
-    // switch's 0; Basic writes basic.
+    // Back to Full 3D by hand, on the player's own file, writes full-3d and
+    // erases the switch's 0; Hardware 2D writes hardware-2d.
     values = one_key(settings::key::hardware_acceleration, "0");
     settings::write_settings(values, off, own, own, false);
-    CHECK(values.at(std::string{settings::key::hardware_acceleration}) == "full");
+    CHECK(values.at(std::string{settings::key::renderer}) == "full-3d");
+    CHECK(!values.contains(std::string{settings::key::hardware_acceleration}));
     auto basic = own;
-    basic.hardware_acceleration = HardwareAcceleration::basic;
+    basic.set_renderer(settings::Renderer::hardware_2d);
     settings::write_settings(values, own, basic, own, false);
-    CHECK(values.at(std::string{settings::key::hardware_acceleration}) == "basic");
+    CHECK(values.at(std::string{settings::key::renderer}) == "hardware-2d");
     CHECK(settings::read_settings(values, players_own_on_linux, false) == basic);
     // A file that still holds the switch's 1 reads as the player's own
     // default, so Restore defaults then OK erases it.
@@ -242,6 +243,175 @@ void hardware_acceleration_reads_its_words_and_the_switchs_numbers() {
     CHECK(settings::read_settings(values, players_own_on_linux, false) == own);
     settings::write_settings(values, own, own, own, true);
     CHECK(values.empty());
+}
+
+void the_renderer_reads_its_words_and_the_earlier_acceleration() {
+    using settings::Renderer;
+    // The table: each renderer's word, caption, level and fallback.
+    CHECK(settings::renderer_text(Renderer::software) == "software");
+    CHECK(settings::renderer_text(Renderer::hardware_2d) == "hardware-2d");
+    CHECK(settings::renderer_text(Renderer::legacy_3d) == "legacy-3d");
+    CHECK(settings::renderer_text(Renderer::full_3d) == "full-3d");
+    CHECK(settings::renderer_info(Renderer::software).caption == "Software");
+    CHECK(settings::renderer_info(Renderer::hardware_2d).caption == "Hardware 2D");
+    CHECK(settings::renderer_info(Renderer::legacy_3d).caption == "Legacy 3D");
+    CHECK(settings::renderer_info(Renderer::full_3d).caption == "Full 3D");
+    for (const Renderer renderer : settings::renderers) {
+        CHECK(settings::renderer_info(renderer).renderer == renderer);
+        CHECK(settings::renderer_from_text(settings::renderer_text(renderer)) == renderer);
+    }
+    for (const char* text : {"", "Software", "FULL-3D", "full", "3d", " full-3d", "full_3d", "1"})
+        CHECK(!settings::renderer_from_text(text));
+    CHECK(settings::renderer_info(Renderer::software).acceleration == HardwareAcceleration::off);
+    CHECK(
+        settings::renderer_info(Renderer::hardware_2d).acceleration == HardwareAcceleration::basic
+    );
+    CHECK(settings::renderer_info(Renderer::legacy_3d).acceleration == HardwareAcceleration::full);
+    CHECK(settings::renderer_info(Renderer::full_3d).acceleration == HardwareAcceleration::full);
+    CHECK(settings::renderer_info(Renderer::full_3d).fallback == Renderer::legacy_3d);
+    CHECK(settings::renderer_info(Renderer::legacy_3d).fallback == Renderer::hardware_2d);
+    CHECK(settings::renderer_info(Renderer::hardware_2d).fallback == Renderer::software);
+    CHECK(!settings::renderer_info(Renderer::software).fallback);
+    // Only the two 3D renderers turn the view; only Full 3D places it on
+    // the graphics card; only Software leaves the card alone.
+    const auto& software = settings::renderer_info(Renderer::software).can;
+    const auto& two_d = settings::renderer_info(Renderer::hardware_2d).can;
+    const auto& legacy = settings::renderer_info(Renderer::legacy_3d).can;
+    const auto& full = settings::renderer_info(Renderer::full_3d).can;
+    CHECK(!software.uses_card && two_d.uses_card && legacy.uses_card && full.uses_card);
+    CHECK(!software.draws_on_card && !two_d.draws_on_card);
+    CHECK(legacy.draws_on_card && full.draws_on_card);
+    CHECK(!software.turned_view && !two_d.turned_view && legacy.turned_view && full.turned_view);
+    CHECK(!legacy.turned_on_card && full.turned_on_card);
+    CHECK(!software.effects && !two_d.effects && legacy.effects && full.effects);
+    CHECK(settings::renderer_for(HardwareAcceleration::off) == Renderer::software);
+    CHECK(settings::renderer_for(HardwareAcceleration::basic) == Renderer::hardware_2d);
+    CHECK(settings::renderer_for(HardwareAcceleration::full) == Renderer::full_3d);
+
+    // set_renderer keeps the level with the renderer.
+    settings::EngineSettings chosen{};
+    for (const Renderer renderer : settings::renderers) {
+        chosen.set_renderer(renderer);
+        CHECK(chosen.renderer == renderer);
+        CHECK(chosen.hardware_acceleration == settings::renderer_info(renderer).acceleration);
+    }
+
+    for (const auto& inputs : {settings::Inputs{}, players_own_on_linux}) {
+        const auto defaults = settings::default_settings(inputs);
+        CHECK(
+            defaults.hardware_acceleration ==
+            settings::renderer_info(defaults.renderer).acceleration
+        );
+        const auto read = [&](const Values& values) {
+            return settings::read_settings(values, inputs, false);
+        };
+        // The renderer's own key, each word.
+        for (const Renderer renderer : settings::renderers) {
+            const auto got = read(
+                one_key(settings::key::renderer, std::string{settings::renderer_text(renderer)})
+            );
+            CHECK(got.renderer == renderer);
+            CHECK(got.hardware_acceleration == settings::renderer_info(renderer).acceleration);
+        }
+        // Without it the earlier key decides: Off, Basic and Full, and the
+        // switch's numbers, as the renderer each stood for.
+        const auto earlier = [&](const char* text) {
+            return read(one_key(settings::key::hardware_acceleration, text)).renderer;
+        };
+        CHECK(earlier("off") == Renderer::software);
+        CHECK(earlier("basic") == Renderer::hardware_2d);
+        CHECK(earlier("full") == Renderer::full_3d);
+        CHECK(earlier("1") == Renderer::full_3d);
+        CHECK(earlier("0") == Renderer::software);
+        CHECK(earlier("Full") == defaults.renderer);
+        // The renderer's key decides over the earlier one.
+        Values both = one_key(settings::key::renderer, "legacy-3d");
+        both[std::string{settings::key::hardware_acceleration}] = "off";
+        CHECK(read(both).renderer == Renderer::legacy_3d);
+        // A word the renderer's key does not know leaves the earlier key to
+        // decide, and with neither the default holds.
+        both[std::string{settings::key::renderer}] = "Legacy-3D";
+        CHECK(read(both).renderer == Renderer::software);
+        CHECK(read(one_key(settings::key::renderer, "turned")).renderer == defaults.renderer);
+        CHECK(read({}).renderer == defaults.renderer);
+    }
+
+    // Legacy 3D written over a file that holds the earlier key: the
+    // renderer's key is written and the earlier one erased, and it reads back.
+    const auto own = settings::default_settings(players_own_on_linux);
+    auto legacy_chosen = own;
+    legacy_chosen.set_renderer(Renderer::legacy_3d);
+    Values values = one_key(settings::key::hardware_acceleration, "full");
+    settings::write_settings(values, own, legacy_chosen, own, false);
+    CHECK(values.size() == 1);
+    CHECK(values.at(std::string{settings::key::renderer}) == "legacy-3d");
+    CHECK(settings::read_settings(values, players_own_on_linux, false) == legacy_chosen);
+    // An unchanged renderer leaves the earlier key, which reads the same.
+    values = one_key(settings::key::hardware_acceleration, "basic");
+    auto from_basic = settings::read_settings(values, players_own_on_linux, false);
+    CHECK(from_basic.renderer == Renderer::hardware_2d);
+    auto other = from_basic;
+    other.vertical_sync = !other.vertical_sync;
+    settings::write_settings(values, from_basic, other, own, false);
+    CHECK(values.at(std::string{settings::key::hardware_acceleration}) == "basic");
+    CHECK(!values.contains(std::string{settings::key::renderer}));
+    CHECK(settings::read_settings(values, players_own_on_linux, false) == other);
+    // Restore defaults at Full 3D erases the earlier key with the renderer's,
+    // so that it cannot decide again.
+    values = one_key(settings::key::hardware_acceleration, "basic");
+    settings::write_settings(values, from_basic, own, own, true);
+    CHECK(values.empty());
+    // A named file's Software default: Full 3D chosen writes it, Software
+    // chosen again erases it on Restore defaults.
+    const auto named = settings::default_settings({});
+    CHECK(named.renderer == Renderer::software);
+    auto full_chosen = named;
+    full_chosen.set_renderer(Renderer::full_3d);
+    values.clear();
+    settings::write_settings(values, named, full_chosen, named, false);
+    CHECK(values.at(std::string{settings::key::renderer}) == "full-3d");
+}
+
+void the_graphics_card_reads_and_writes_its_words() {
+    using settings::GraphicsCard;
+    CHECK(settings::graphics_card_text(GraphicsCard::automatic) == "automatic");
+    CHECK(settings::graphics_card_text(GraphicsCard::power_saving) == "power-saving");
+    CHECK(settings::graphics_card_text(GraphicsCard::high_performance) == "high-performance");
+    for (const GraphicsCard card : settings::graphics_cards)
+        CHECK(settings::graphics_card_from_text(settings::graphics_card_text(card)) == card);
+    for (const char* text : {"", "Automatic", "integrated", "discrete", "1", "power_saving"})
+        CHECK(!settings::graphics_card_from_text(text));
+    for (const auto& inputs : {settings::Inputs{}, players_own_on_linux}) {
+        const auto defaults = settings::default_settings(inputs);
+        CHECK(defaults.graphics_card == GraphicsCard::automatic);
+        for (const GraphicsCard card : settings::graphics_cards)
+            CHECK(
+                settings::read_settings(
+                    one_key(
+                        settings::key::graphics_card,
+                        std::string{settings::graphics_card_text(card)}
+                    ),
+                    inputs,
+                    false
+                )
+                    .graphics_card == card
+            );
+        CHECK(
+            settings::read_settings(
+                one_key(settings::key::graphics_card, "fastest"), inputs, false
+            ) == defaults
+        );
+        // Written as its word when changed; Restore defaults erases it.
+        auto chosen = defaults;
+        chosen.graphics_card = GraphicsCard::high_performance;
+        Values values;
+        settings::write_settings(values, defaults, chosen, defaults, false);
+        CHECK(values.size() == 1);
+        CHECK(values.at(std::string{settings::key::graphics_card}) == "high-performance");
+        CHECK(settings::read_settings(values, inputs, false) == chosen);
+        settings::write_settings(values, chosen, defaults, defaults, true);
+        CHECK(values.empty());
+    }
 }
 
 void escape_opens_the_menu_by_default_only_on_macos_with_the_players_own_file() {
@@ -569,7 +739,7 @@ settings::EngineSettings changed_settings() {
     chosen.frame_stats = true;
     chosen.frame_graph = settings::FrameGraphSpan::seconds_30;
     chosen.screen_size = {1024, 768};
-    chosen.hardware_acceleration = HardwareAcceleration::basic;
+    chosen.set_renderer(settings::renderer_for(HardwareAcceleration::basic));
     chosen.vertical_sync = true;
     chosen.modern_fonts = true;
     chosen.text_outline = false;
@@ -602,7 +772,7 @@ void only_changed_settings_are_written() {
     CHECK(values.at(std::string{settings::key::frame_stats}) == "1");
     CHECK(values.at(std::string{settings::key::frame_graph}) == "30");
     CHECK(values.at(std::string{settings::key::screen_size}) == "1024x768");
-    CHECK(values.at(std::string{settings::key::hardware_acceleration}) == "basic");
+    CHECK(values.at(std::string{settings::key::renderer}) == "hardware-2d");
     CHECK(values.at(std::string{settings::key::vertical_sync}) == "1");
     CHECK(values.at(std::string{settings::key::modern_fonts}) == "1");
     CHECK(values.at(std::string{settings::key::text_outline}) == "0");
@@ -829,7 +999,7 @@ void the_round_trip_keeps_every_value() {
         const auto own = settings::default_settings(players_own_on_linux);
         chosen.vertical_sync = false;
         for (const auto acceleration : settings::hardware_acceleration_levels) {
-            chosen.hardware_acceleration = acceleration;
+            chosen.set_renderer(settings::renderer_for(acceleration));
             Values against_own;
             settings::write_settings(against_own, own, chosen, own, false);
             CHECK(
@@ -1007,7 +1177,7 @@ void a_game_locks_the_next_game_settings() {
     CHECK(command_line.max_frame_rate == settings::Lock::command_line);
     CHECK(command_line.path_search == settings::Lock::none);
     // --max-fps locks only its own row.
-    CHECK(command_line.hardware_acceleration == settings::Lock::none);
+    CHECK(command_line.renderer == settings::Lock::none);
     CHECK(command_line.vertical_sync == settings::Lock::none);
 }
 
@@ -1019,13 +1189,13 @@ void the_renderer_settings_lock_by_the_flags_and_the_renderer() {
         for (const bool shared : {false, true})
             for (const bool replay : {false, true}) {
                 settings::GameState state{in_game, shared, replay, false};
-                CHECK(settings::settings_locks(state).hardware_acceleration == Lock::none);
+                CHECK(settings::settings_locks(state).renderer == Lock::none);
                 state.acceleration_unavailable = true;
-                CHECK(settings::settings_locks(state).hardware_acceleration == Lock::unavailable);
+                CHECK(settings::settings_locks(state).renderer == Lock::unavailable);
                 state.renderer_from_command_line = true;
-                CHECK(settings::settings_locks(state).hardware_acceleration == Lock::command_line);
+                CHECK(settings::settings_locks(state).renderer == Lock::command_line);
                 state.acceleration_unavailable = false;
-                CHECK(settings::settings_locks(state).hardware_acceleration == Lock::command_line);
+                CHECK(settings::settings_locks(state).renderer == Lock::command_line);
                 // Neither touches Vertical sync or the other rows.
                 const auto locks = settings::settings_locks(state);
                 const auto plain =
@@ -1047,7 +1217,7 @@ void the_renderer_settings_lock_by_the_flags_and_the_renderer() {
             settings::GameState state{in_game, shared, false, false};
             state.vertical_sync_unavailable = true;
             CHECK(settings::settings_locks(state).vertical_sync == Lock::unavailable);
-            CHECK(settings::settings_locks(state).hardware_acceleration == Lock::none);
+            CHECK(settings::settings_locks(state).renderer == Lock::none);
         }
 }
 
@@ -3113,16 +3283,16 @@ void effects_follow_hardware_acceleration() {
     // player chose; reaching Full turns them on at their own defaults.
     auto chosen = own;
     chosen.weapon_lighting = 150;
-    chosen.hardware_acceleration = HardwareAcceleration::basic;
+    chosen.set_renderer(settings::renderer_for(HardwareAcceleration::basic));
     settings::follow_acceleration_with_effects(chosen, HardwareAcceleration::full);
     for (const auto field : effects)
         CHECK(chosen.*field == 0);
     CHECK(chosen.water_ripples == own.water_ripples);
     chosen.wreck_glow = 60;
-    chosen.hardware_acceleration = HardwareAcceleration::off;
+    chosen.set_renderer(settings::renderer_for(HardwareAcceleration::off));
     settings::follow_acceleration_with_effects(chosen, HardwareAcceleration::basic);
     CHECK(chosen.wreck_glow == 60);
-    chosen.hardware_acceleration = HardwareAcceleration::full;
+    chosen.set_renderer(settings::renderer_for(HardwareAcceleration::full));
     settings::follow_acceleration_with_effects(chosen, HardwareAcceleration::off);
     for (const auto field : effects)
         CHECK(chosen.*field == own.*field);
@@ -3130,18 +3300,18 @@ void effects_follow_hardware_acceleration() {
     // An effect turned on below Full is stored and read back; one that is
     // what the acceleration gives an unset effect leaves no key.
     auto basic = own;
-    basic.hardware_acceleration = HardwareAcceleration::basic;
+    basic.set_renderer(settings::renderer_for(HardwareAcceleration::basic));
     settings::follow_acceleration_with_effects(basic, own.hardware_acceleration);
     basic.heat_distortion = 100;
     Values values;
     settings::write_settings(values, own, basic, own, false);
     CHECK(values.size() == 2);
-    CHECK(values.at(std::string{settings::key::hardware_acceleration}) == "basic");
+    CHECK(values.at(std::string{settings::key::renderer}) == "hardware-2d");
     CHECK(values.at(std::string{settings::key::heat_distortion_intensity}) == "100");
     CHECK(settings::read_settings(values, players_own_on_linux, false) == basic);
     // Acceleration moved with the effects left as they were still reads back.
     auto moved = own;
-    moved.hardware_acceleration = HardwareAcceleration::off;
+    moved.set_renderer(settings::renderer_for(HardwareAcceleration::off));
     values.clear();
     settings::write_settings(values, own, moved, own, false);
     CHECK(settings::read_settings(values, players_own_on_linux, false) == moved);
@@ -3201,14 +3371,14 @@ void effects_take_their_own_defaults() {
     for (const HardwareAcceleration below :
          {HardwareAcceleration::basic, HardwareAcceleration::off}) {
         auto chosen = own;
-        chosen.hardware_acceleration = below;
+        chosen.set_renderer(settings::renderer_for(below));
         settings::follow_acceleration_with_effects(chosen, HardwareAcceleration::full);
         for (std::size_t index = 0; index < defaults.size(); ++index)
             CHECK(
                 chosen.*defaults[index].field ==
                 (settings::effect_sliders[index].follows_acceleration ? 0 : defaults[index].full)
             );
-        chosen.hardware_acceleration = HardwareAcceleration::full;
+        chosen.set_renderer(settings::renderer_for(HardwareAcceleration::full));
         settings::follow_acceleration_with_effects(chosen, below);
         CHECK(chosen == own);
     }
@@ -3220,7 +3390,7 @@ void effects_take_their_own_defaults() {
     CHECK(values.empty());
     settings::write_settings(values, basic, own, own, false);
     CHECK(values.size() == 1);
-    CHECK(values.at(std::string{settings::key::hardware_acceleration}) == "full");
+    CHECK(values.at(std::string{settings::key::renderer}) == "full-3d");
     CHECK(settings::read_settings(values, players_own_on_linux, false) == own);
 
     // A stored percent, the earlier 100% among them, is kept on Full, by an
@@ -3857,6 +4027,8 @@ void the_access_rows_read_and_round_trip() {
 }
 
 int main() {
+    the_renderer_reads_its_words_and_the_earlier_acceleration();
+    the_graphics_card_reads_and_writes_its_words();
     effects_follow_hardware_acceleration();
     effects_take_their_own_defaults();
     unset_effects_follow_a_runs_acceleration();

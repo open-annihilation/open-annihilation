@@ -45,6 +45,9 @@ enum class RowKind : uint8_t {
     text_field,       ///< a field the player types in, on its own line under the hints
     link,             ///< a link alone on the label line, where the label would be
     text,             ///< a label and a value on the label line, with no control
+    /// The heading of the rows that follow it, in the section heading's
+    /// look, with no control.
+    heading,
 };
 
 /// What a row's button or link asks its screen to do. The screen numbers them.
@@ -197,6 +200,9 @@ struct RowSpec {
     /// The hint lines are the row's status: locked, a control on the label
     /// line gives way to the lock, and only the label line fades.
     bool hint_is_status{};
+    /// A strip too wide to stand beside its label stands on the line under
+    /// it, at whatever width the font gives its captions.
+    bool control_below{};
     /// Returns how many hint lines the row shows now, at most
     /// most_notice_lines; null counts hint's lines.
     std::size_t (*hint_lines)(const Model&){};
@@ -655,6 +661,20 @@ text(std::string_view id, std::string_view label, std::string (*value)(const Mod
     return spec;
 }
 
+/// Makes the heading of the rows that follow it: its label alone, drawn as
+/// a section's heading is, with no control.
+///
+/// @param id the row's word
+/// @param label the heading, in English
+/// @return the spec
+template <class Model>
+[[nodiscard]] constexpr RowSpec<Model>
+heading(std::string_view id, std::string_view label) noexcept {
+    RowSpec<Model> spec(RowKind::heading, id);
+    spec.label = label;
+    return spec;
+}
+
 /// Returns how many buttons a row's captions give: those before the first
 /// empty caption.
 ///
@@ -929,6 +949,7 @@ view_of(const RowSpec<Model>& spec, const Model& model, const ShownText& shown) 
             view.lock = shown_copy(shown, lock);
     }
     view.hint_is_status = spec.hint_is_status;
+    view.control_below = spec.control_below;
     view.control_width = spec.control_width;
     view.enabled = row_enabled(spec, model);
     view.danger = spec.danger;
@@ -980,6 +1001,8 @@ view_of(const RowSpec<Model>& spec, const Model& model, const ShownText& shown) 
     case RowKind::text:
         if (spec.value != nullptr)
             view.value = shown_copy(shown, spec.value(model));
+        break;
+    case RowKind::heading:
         break;
     }
     return view;
@@ -1254,6 +1277,7 @@ RowResult step(const RowSpec<Model>& spec, Model& model, bool up, std::size_t& m
     case RowKind::text_field:
     case RowKind::link:
     case RowKind::text:
+    case RowKind::heading:
         break;
     }
     return {};
@@ -1304,6 +1328,7 @@ RowResult activate(const RowSpec<Model>& spec, Model& model, std::size_t marked_
     case RowKind::levels:
     case RowKind::text_field:
     case RowKind::text:
+    case RowKind::heading:
         break;
     }
     return {};
@@ -1363,6 +1388,7 @@ RowResult press(const RowSpec<Model>& spec, Model& model, const PlacedRow& place
     }
     case RowKind::text_field:
     case RowKind::text:
+    case RowKind::heading:
         break;
     }
     return {};

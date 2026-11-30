@@ -256,6 +256,23 @@ std::optional<HardwareAcceleration> stored_acceleration(std::string_view text) {
     return number->value > 0 ? HardwareAcceleration::full : HardwareAcceleration::off;
 }
 
+/// Returns the renderer the preferences keep: the renderer key's word, else
+/// the renderer the hardware acceleration key the setting was before stood
+/// for (renderer_for).
+///
+/// @param values the preferences
+/// @return the renderer; nothing when neither key holds a value read so
+std::optional<Renderer> stored_renderer(const oa::platform::preferences::Values& values) {
+    if (const auto found = values.find(std::string{key::renderer}); found != values.end())
+        if (const auto renderer = renderer_from_text(found->second))
+            return renderer;
+    if (const auto found = values.find(std::string{key::hardware_acceleration});
+        found != values.end())
+        if (const auto level = stored_acceleration(found->second))
+            return renderer_for(*level);
+    return std::nullopt;
+}
+
 /// A switch of the Language, the Touch, the Controller or the Game files
 /// section: its key and the member of EngineSettings it is.
 struct TextSwitch {
@@ -432,6 +449,12 @@ constexpr std::array<ChoiceWord<UpdateCheck>, 3> update_check_words{{
     {UpdateCheck::when_asked, "when-asked"},
     {UpdateCheck::never, "never"},
 }};
+/// Graphics card's words, in the order the Graphics page lists them.
+constexpr std::array<ChoiceWord<GraphicsCard>, 3> graphics_card_words{{
+    {GraphicsCard::automatic, graphics_card_text(GraphicsCard::automatic)},
+    {GraphicsCard::power_saving, graphics_card_text(GraphicsCard::power_saving)},
+    {GraphicsCard::high_performance, graphics_card_text(GraphicsCard::high_performance)},
+}};
 /// Install updates' words, in the order the Updates page lists them.
 constexpr std::array<ChoiceWord<UpdateInstall>, 2> update_install_words{{
     {UpdateInstall::ask, "ask"},
@@ -443,10 +466,10 @@ constexpr std::array<ChoiceWord<UpdateInstall>, 2> update_install_words{{
 EngineSettings default_settings(const Inputs& inputs) {
     EngineSettings settings{};
     settings.escape_opens_menu = inputs.macos && inputs.players_own_profile;
-    // Full for the player's own file on every machine: whether the graphics
-    // card is used is decided apart, so the default never moves with it.
-    settings.hardware_acceleration =
-        inputs.players_own_profile ? HardwareAcceleration::full : HardwareAcceleration::off;
+    // Full 3D for the player's own file on every machine: whether the
+    // graphics card is used is decided apart, so the default never moves
+    // with it.
+    settings.set_renderer(inputs.players_own_profile ? Renderer::full_3d : Renderer::software);
     for (const EffectSlider& slider : effect_sliders)
         settings.*slider.percent =
             default_effect_intensity(slider.percent, settings.hardware_acceleration);
@@ -796,10 +819,8 @@ EngineSettings read_settings(
         settings.frame_graph = frame_graph_from_number(*number);
     if (const auto found = values.find(std::string{key::screen_size}); found != values.end())
         settings.screen_size = screen_size_from_text(found->second).value_or(settings.screen_size);
-    if (const auto found = values.find(std::string{key::hardware_acceleration});
-        found != values.end())
-        settings.hardware_acceleration =
-            stored_acceleration(found->second).value_or(settings.hardware_acceleration);
+    settings.set_renderer(stored_renderer(values).value_or(settings.renderer));
+    read_word(values, key::graphics_card, graphics_card_words, settings.graphics_card);
     if (const auto number = stored_number(values, key::vertical_sync))
         settings.vertical_sync = *number > 0;
     if (const auto number = stored_number(values, key::allow_full_3d))
@@ -1277,12 +1298,28 @@ void write_settings(
         chosen.screen_size == defaults.screen_size,
         restored
     );
+    // The renderer: writing or erasing its key erases the hardware
+    // acceleration key it was before, which would otherwise decide again
+    // where the key is absent.
+    const bool renderer_changed = chosen.renderer != opened.renderer;
+    const bool renderer_at_default = chosen.renderer == defaults.renderer;
     store(
         values,
-        key::hardware_acceleration,
-        std::string{hardware_acceleration_text(chosen.hardware_acceleration)},
-        chosen.hardware_acceleration != opened.hardware_acceleration,
-        chosen.hardware_acceleration == defaults.hardware_acceleration,
+        key::renderer,
+        std::string{renderer_text(chosen.renderer)},
+        renderer_changed,
+        renderer_at_default,
+        restored
+    );
+    if (renderer_changed || (restored && renderer_at_default))
+        values.erase(std::string{key::hardware_acceleration});
+    store_word(
+        values,
+        key::graphics_card,
+        graphics_card_words,
+        opened.graphics_card,
+        chosen.graphics_card,
+        defaults.graphics_card,
         restored
     );
     store(
@@ -1976,9 +2013,9 @@ Locks settings_locks(const GameState& state) noexcept {
     locks.shared_game = state.in_game && state.shared_game;
     // A game never locks hardware acceleration: Off must stay possible in a
     // shared game, where On waits for the match to end.
-    locks.hardware_acceleration = state.renderer_from_command_line ? Lock::command_line
-                                  : state.acceleration_unavailable ? Lock::unavailable
-                                                                   : Lock::none;
+    locks.renderer = state.renderer_from_command_line ? Lock::command_line
+                     : state.acceleration_unavailable ? Lock::unavailable
+                                                      : Lock::none;
     locks.vertical_sync = state.vertical_sync_unavailable                        ? Lock::unavailable
                           : state.in_game && (state.shared_game || state.replay) ? Lock::in_game
                                                                                  : Lock::none;

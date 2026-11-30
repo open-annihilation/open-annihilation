@@ -1141,10 +1141,15 @@ struct Options {
     // --max-fps was given: its rate holds for the run whatever the settings
     // say, and is never saved.
     bool max_frames_per_second_given = false;
-    // --hardware-acceleration=off|basic|full, --hardware-acceleration (Full)
-    // or --no-hardware-acceleration (Off): decides the Hardware acceleration
-    // setting for the run whatever the settings say, and is never saved;
-    // empty when no flag was given.
+    // --renderer=software|hardware-2d|legacy-3d|full-3d, or its older
+    // forms --hardware-acceleration=off|basic|full (Software, Hardware 2D,
+    // Full 3D), --hardware-acceleration (Full 3D) and
+    // --no-hardware-acceleration (Software): decides the renderer for the
+    // run whatever the settings say, and is never saved; empty when no flag
+    // was given.
+    std::optional<oa::ui::engine_settings::Renderer> renderer;
+    // The level of hardware acceleration the renderer flags' renderer
+    // presents with (RendererInfo::acceleration); empty with renderer.
     std::optional<oa::ui::engine_settings::HardwareAcceleration> hardware_acceleration;
     /// Accepts the legacy 3D launch flag; Graphics settings now control camera access.
     bool experimental_3d{};
@@ -1294,14 +1299,23 @@ void release_launch_window();
 [[nodiscard]] Options parse_options(int argc, char** argv, const Extension& extension);
 
 /// Returns the level of hardware acceleration the run asks for: a flag
-/// decides, else the Hardware acceleration setting does.
+/// decides, else the renderer setting does.
 ///
 /// @param options the parsed command line (Options::hardware_acceleration)
-/// @param setting the setting in effect
+/// @param setting the level the setting in effect presents with
 /// @return Off, Basic or Full
 [[nodiscard]] oa::ui::engine_settings::HardwareAcceleration hardware_acceleration_asked(
     const Options& options, oa::ui::engine_settings::HardwareAcceleration setting
 ) noexcept;
+
+/// Returns the renderer the run asks for: a flag decides, else the
+/// renderer setting does.
+///
+/// @param options the parsed command line (Options::renderer)
+/// @param setting the setting in effect
+/// @return the renderer
+[[nodiscard]] oa::ui::engine_settings::Renderer
+renderer_asked(const Options& options, oa::ui::engine_settings::Renderer setting) noexcept;
 
 /// Whether two paths name one file: the same file on disk when both are
 /// there, else the same absolute path once normalised.
