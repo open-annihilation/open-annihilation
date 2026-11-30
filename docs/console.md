@@ -13,9 +13,16 @@ input method is composing another script is in [typing.md](typing.md).
 opens the debug commands and the F11 debug keys. It does not allow cheat
 codes when the game has them off.
 
-`+stats` shows or hides the frame times over the battlefield, with the
-graphics card each part of the picture is drawn on
-([on a laptop](troubleshooting.md#a-slow-frame-rate-on-a-laptop)), and
-saves the choice, as the performance setting does. `+stats 1` and `+stats 0`
+`+stats` shows or hides a panel over the battlefield in three sections:
+the game mode (Standard 3.1 or Enhanced Mode's revision, and the mod); the
+frame times, the units in the game and the unit scripts running; and how
+the game draws, with the graphics card each part of the picture is drawn on
+and its memory
+([on a laptop](troubleshooting.md#a-slow-frame-rate-on-a-laptop)), then a
+graph of the latest frames. In a multiplayer game the units counted are
+your own and the ones you can see, marked "+ others", unless Developer Mode
+is on. On a small window the panel leaves out the graph, and then the
+least needed rows, to fit. `+stats` saves the choice, as the performance
+setting does. `+stats 1` and `+stats 0`
 show and hide them for this game without saving. It is an option: it
 needs no passphrase and its echo stays on your machine.
