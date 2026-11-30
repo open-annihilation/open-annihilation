@@ -297,6 +297,7 @@ void Runtime::teardown_match() {
     // the match; the resource panel keeps its place.
     watched_player_ = OA_PLAYER_COUNT;
     watched_sight_ = WatchedSight::game;
+    forget_brain_lab_match();
     resource_panel_.viewed_slot = 0;
     resource_panel_.locked_slot = 0;
     resource_panel_.dragging = false;
@@ -452,7 +453,8 @@ void Runtime::enter_match_view() {
 }
 
 void Runtime::select_local_commander() {
-    if (!match_)
+    // A Brain Lab match's first seat is a computer's, not the person's.
+    if (!match_ || brain_lab_running())
         return;
     for (auto& slot : match_->world().slots) {
         if (slot.unit_index == 0 || slot.unit == nullptr ||

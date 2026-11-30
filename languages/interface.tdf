@@ -30693,3 +30693,139 @@
 	es=ventana;
 	it=finestra;
 	}
+
+[Brain Lab]
+	{
+	de=Brain Lab;
+	fr=Brain Lab;
+	es=Brain Lab;
+	it=Brain Lab;
+	}
+
+[Every seat is a computer player]
+	{
+	de=Jeder Platz ist ein Computerspieler;
+	fr=Chaque place est un joueur ordinateur;
+	es=Cada puesto es un jugador de ordenador;
+	it=Ogni posto è un giocatore computer;
+	}
+
+[{map} · up to {players} players]
+	{
+	de={map} · bis zu {players} Spieler;
+	fr={map} · jusqu'à {players} joueurs;
+	es={map} · hasta {players} jugadores;
+	it={map} · fino a {players} giocatori;
+	}
+
+[Seats]
+	{
+	de=Plätze;
+	fr=Places;
+	es=Puestos;
+	it=Posti;
+	}
+
+[Seat {number}]
+	{
+	de=Platz {number};
+	fr=Place {number};
+	es=Puesto {number};
+	it=Posto {number};
+	}
+
+[No team]
+	{
+	de=Kein Team;
+	fr=Sans équipe;
+	es=Sin equipo;
+	it=Nessuna squadra;
+	}
+
+[Team {number}]
+	{
+	de=Team {number};
+	fr=Équipe {number};
+	es=Equipo {number};
+	it=Squadra {number};
+	}
+
+[Previous map]
+	{
+	de=Vorherige Karte;
+	fr=Carte précédente;
+	es=Mapa anterior;
+	it=Mappa precedente;
+	}
+
+[Next map]
+	{
+	de=Nächste Karte;
+	fr=Carte suivante;
+	es=Mapa siguiente;
+	it=Mappa successiva;
+	}
+
+[Fewer seats]
+	{
+	de=Weniger Plätze;
+	fr=Moins de places;
+	es=Menos puestos;
+	it=Meno posti;
+	}
+
+[More seats]
+	{
+	de=Mehr Plätze;
+	fr=Plus de places;
+	es=Más puestos;
+	it=Più posti;
+	}
+
+[Start]
+	{
+	de=Starten;
+	fr=Démarrer;
+	es=Empezar;
+	it=Avvia;
+	}
+
+[This map has start positions for {players} players.]
+	{
+	de=Diese Karte hat Startpositionen für {players} Spieler.;
+	fr=Cette carte a des positions de départ pour {players} joueurs.;
+	es=Este mapa tiene posiciones de salida para {players} jugadores.;
+	it=Questa mappa ha posizioni di partenza per {players} giocatori.;
+	}
+
+[Every seat is on one team. Put them on two teams or more.]
+	{
+	de=Alle Plätze sind in einem Team. Verteile sie auf zwei Teams oder mehr.;
+	fr=Toutes les places sont dans une seule équipe. Répartissez-les sur deux équipes ou plus.;
+	es=Todos los puestos están en un solo equipo. Repártelos en dos equipos o más.;
+	it=Tutti i posti sono in una sola squadra. Dividili in due squadre o più.;
+	}
+
+[No skirmish map is installed.]
+	{
+	de=Es ist keine Gefechtskarte installiert.;
+	fr=Aucune carte d'escarmouche n'est installée.;
+	es=No hay ningún mapa de escaramuza instalado.;
+	it=Non è installata alcuna mappa per schermaglia.;
+	}
+
+[In the match, Tab and Shift+Tab show each seat's view, and Q the whole map.]
+	{
+	de=In der Partie zeigen Tab und Umschalt+Tab die Sicht jedes Platzes und Q die ganze Karte.;
+	fr=Pendant la partie, Tab et Maj+Tab montrent la vue de chaque place, et Q toute la carte.;
+	es=En la partida, Tab y Mayús+Tab muestran la vista de cada puesto, y Q todo el mapa.;
+	it=Nella partita, Tab e Maiusc+Tab mostrano la vista di ogni posto, e Q tutta la mappa.;
+	}
+
+[Open in Brain Lab]
+	{
+	de=Im Brain Lab öffnen;
+	fr=Ouvrir dans le Brain Lab;
+	es=Abrir en Brain Lab;
+	it=Apri nel Brain Lab;
+	}

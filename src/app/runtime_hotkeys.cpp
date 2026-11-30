@@ -514,6 +514,18 @@ bool Runtime::handle_match_action(const keys::ActionEvent& action) {
         // here, including C, Q and the pinned bar.
         if (photo_mode())
             return true;
+        // A Brain Lab match takes the view keys and the pause; it has no
+        // playback to step, so the other keys do nothing.
+        if (brain_lab_running()) {
+            if (id == "watch.replay-pause") {
+                keys::ActionEvent pause = action;
+                pause.action = "game.pause";
+                return handle_match_action(pause);
+            }
+            if (action.phase == keys::Phase::pressed)
+                std::ignore = brain_lab_view_action(id);
+            return true;
+        }
         if (action.phase == keys::Phase::pressed)
             static_cast<void>(replay_viewer_command(id));
         return true;
@@ -1100,8 +1112,9 @@ bool Runtime::handle_match_hotkey(const SDL_KeyboardEvent& key) {
         return handle_match_action(*back);
     if (match_paused_)
         return false;
-    // A replay's view and camera keys win over a match key on the same letter.
-    if ((current_extension_state() & extension_state::replay) != 0) {
+    // A replay's view and camera keys win over a match key on the same
+    // letter, and so do a Brain Lab match's.
+    if ((current_extension_state() & extension_state::replay) != 0 || brain_lab_running()) {
         for (const keys::ActionEvent& fed : events) {
             if (fed.phase != keys::Phase::pressed)
                 continue;
@@ -1168,7 +1181,7 @@ bool Runtime::press_build_cell(int cell) {
 }
 
 void Runtime::select_match_unit(float x, float y, int32_t clicks) {
-    if (!match_)
+    if (!match_ || brain_lab_running())
         return;
     update_pointer(x, y);
     auto& world = match_->state();
@@ -1237,7 +1250,8 @@ void Runtime::adopt_selected_units() {
 }
 
 void Runtime::box_select_units(int x0, int y0, int x1, int y1, bool add) {
-    if (!match_)
+    // No seat of a Brain Lab match is the person's.
+    if (!match_ || brain_lab_running())
         return;
     auto& world = match_->state();
     world.game.local_player_index = match_local_player_;

@@ -317,6 +317,7 @@ void game_files_options() {
         {{"--check-pad-controls"}, "--check-pad-controls"},
         {{"--check-engine-settings"}, "--check-engine-settings"},
         {{"--check-registered-kit"}, "--check-registered-kit"},
+        {{"--check-brain-lab"}, "--check-brain-lab"},
         {{"--check-kit-gallery"}, "--check-kit-gallery"},
         {{"--check-mod-switch"}, "--check-mod-switch"},
         {{"--check-navigation"}, "--check-navigation"},
@@ -393,6 +394,7 @@ const std::vector<FlagCase>& flag_cases() {
         {"--check-scroll-bars", &Options::check_scroll_bars, {}},
         {"--check-engine-settings", &Options::check_engine_settings, {}},
         {"--check-registered-kit", &Options::check_registered_kit, {}},
+        {"--check-brain-lab", &Options::check_brain_lab, {}},
         {"--check-kit-gallery", &Options::check_kit_gallery, {}},
         {"--check-user-folder", &Options::check_user_folder, {}},
         {"--check-mod-switch", &Options::check_mod_switch, {}},
@@ -597,6 +599,7 @@ const std::vector<ValueCase>& value_cases() {
         {"--brain-map",
          "Ashap Plateau",
          {"--headless-check", "--match-ticks", "60", "--brain-match", "builtin,builtin"}},
+        {"--brain-lab", "lab.yaml", {}},
         {"--brain-record", "records.txt", {"--headless-check", "--match-ticks", "60"}},
         {"--brain-shadow", "steady-commander", {}},
         {"--brain-shadow-log", "shadow-logs", {"--brain-shadow", "steady-commander"}},
@@ -2274,6 +2277,36 @@ int main() {
     expect(
         rejection({"--brain-levels", "easy,hard"}) == "--brain-levels needs --brain-match",
         "--brain-levels needs --brain-match"
+    );
+    expect(parse({"--brain-lab", "lab.yaml"}).brain_lab == "lab.yaml", "--brain-lab in a window");
+    expect(
+        parse({"--headless-check", "--match-ticks", "60", "--brain-lab", "lab.yaml"}).brain_lab ==
+            "lab.yaml",
+        "--brain-lab headless"
+    );
+    expect(
+        rejection({"--headless-check", "--brain-lab", "lab.yaml"}) ==
+            "--brain-lab needs --match-ticks with --headless-check",
+        "a headless --brain-lab needs --match-ticks"
+    );
+    expect(
+        rejection(
+            {"--headless-check",
+             "--match-ticks",
+             "60",
+             "--brain-lab",
+             "lab.yaml",
+             "--brain-match",
+             "builtin,builtin",
+             "--brain-map",
+             "Ashap Plateau"}
+        ) == "--brain-lab cannot be used with --brain-match",
+        "--brain-lab and --brain-match"
+    );
+    expect(
+        rejection({"--brain-lab", "lab.yaml", "--load", "a.sav"}) ==
+            "--brain-lab cannot be used with --load",
+        "--brain-lab and --load"
     );
     expect(
         rejection({"--brain-map", "Ashap Plateau"}) == "--brain-map needs --brain-match",

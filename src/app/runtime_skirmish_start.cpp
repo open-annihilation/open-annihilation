@@ -1135,11 +1135,12 @@ void Runtime::bootstrap_match(const MatchBootstrap& bootstrap) {
     std::vector<oa::sim::map_runtime::CollisionPlot>().swap(prepared_map_->collision_plots);
     const auto counter =
         static_cast<uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count());
-    const auto random_seed = options_.seed.value_or(
+    // A Brain Lab setup's seed wins over --seed for the match it starts.
+    const auto random_seed = next_match_seed_.value_or(options_.seed.value_or(
         options_.fixed_clock
             ? kFixedRandomSeed
             : static_cast<uint32_t>(counter) + static_cast<uint32_t>(counter >> 32U)
-    );
+    ));
     brain_match_seed_ = static_cast<uint32_t>(random_seed);
     // A campaign plays under the rules block its mission loader wrote, a
     // skirmish under its own settings; the session flags apply either.

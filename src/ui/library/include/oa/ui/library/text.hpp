@@ -85,6 +85,9 @@ inline constexpr std::string_view action_check_with_mod = "Check with this mod";
 /// On an installed brain that is not the default, and on the built-in
 /// computer player while it is not. It makes that player the default.
 inline constexpr std::string_view action_use_by_default = "Use by default";
+/// On an installed brain and on the built-in computer player. It opens the
+/// Brain Lab setup with that player in the first seat.
+inline constexpr std::string_view action_open_in_brain_lab = "Open in Brain Lab";
 /// Use on a key layout. The question's button uses the same word.
 inline constexpr std::string_view action_use = "Use";
 /// Edit keys… on the layout in use.
