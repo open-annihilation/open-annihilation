@@ -386,6 +386,9 @@ const std::vector<FlagCase>& flag_cases() {
         {"--skip-intro", &Options::skip_intro, {}},
         {"--first-run", &Options::first_run, {}},
         {"--headless-check", &Options::headless_check, {}},
+        {"--benchmark-check",
+         &Options::benchmark_check,
+         {"--benchmark-suite", "quick", "--benchmark-out", "quick.json"}},
         {"--mute", &Options::mute, {}},
         {"--check-match-dialogs", &Options::check_match_dialogs, {}},
         {"--check-load-save", &Options::check_load_save, {}},
@@ -549,6 +552,9 @@ const std::vector<ValueCase>& value_cases() {
         {"--enhanced-revision", "1", {}},
         {"--enhanced-features", "capacity", {}},
         {"--battle-benchmark", "report.json", {}},
+        {"--benchmark-suite", "quick", {"--benchmark-out", "quick.json"}},
+        {"--benchmark-out", "quick.json", {"--benchmark-suite", "quick"}},
+        {"--benchmark-runs", "3", {"--benchmark-suite", "quick", "--benchmark-out", "quick.json"}},
         {"--benchmark-units", "128", {"--battle-benchmark", "report.json"}},
         {"--benchmark-warmup", "30", {"--battle-benchmark", "report.json"}},
         {"--benchmark-scenario", "idle", {"--battle-benchmark", "report.json"}},
@@ -1065,6 +1071,72 @@ void enhanced_revision_options() {
 
 // Enhanced rules are independent of graphics; battle benchmarks choose a
 // fixed simulation workload and refuse options belonging to other run modes.
+// --benchmark-suite names a suite or scenes and a result file; it plays its
+// runs in child processes, so it takes no option that sets up a run.
+void benchmark_suite_options() {
+    const auto quick = parse({"--benchmark-suite", "quick", "--benchmark-out", "quick.json"});
+    expect(
+        quick.benchmark_suite == "quick" && quick.benchmark_out == "quick.json" &&
+            quick.benchmark_runs == 0 && !quick.benchmark_check && !quick.headless_check,
+        "--benchmark-suite quick names the suite and its result file"
+    );
+    const auto scenes = parse(
+        {"--benchmark-suite",
+         "idle",
+         "--benchmark-suite",
+         "overview-2000-r1,flyover-2000-r1",
+         "--benchmark-out",
+         "scenes.json",
+         "--benchmark-runs",
+         "5",
+         "--benchmark-check",
+         "--game-dir",
+         "ta"}
+    );
+    expect(
+        scenes.benchmark_suite == "idle,overview-2000-r1,flyover-2000-r1" &&
+            scenes.benchmark_runs == 5 && scenes.benchmark_check,
+        "--benchmark-suite given twice names the scenes of both"
+    );
+    expect(
+        rejection({"--benchmark-suite", "quick"}) == "--benchmark-suite needs --benchmark-out FILE",
+        "a suite needs its result file"
+    );
+    expect(
+        rejection({"--benchmark-suite", "overview-3000-r1", "--benchmark-out", "q.json"})
+            .starts_with(
+                "--benchmark-suite takes quick, full or scenes separated by commas, "
+                "not overview-3000-r1; the scenes are ticks-2000-off"
+            ),
+        "a scene the suite does not have is refused with the scenes it has"
+    );
+    expect(
+        rejection({"--benchmark-out", "q.json"}) ==
+            "--benchmark-out, --benchmark-runs and --benchmark-check need --benchmark-suite",
+        "--benchmark-out needs a suite"
+    );
+    expect(
+        rejection(
+            {"--benchmark-suite", "quick", "--benchmark-out", "q.json", "--benchmark-runs", "0"}
+        ) == "--benchmark-runs expects 1 through 100 runs",
+        "a suite plays each scene at least once"
+    );
+    for (const auto& [extra, named] : std::vector<std::pair<std::vector<const char*>, std::string>>{
+             {{"--seed", "3"}, "--seed"},
+             {{"--headless-check"}, "--headless-check"},
+             {{"--bench", "low.bench"}, "--bench"},
+             {{"--battle-benchmark", "r.json"}, "--battle-benchmark"},
+             {{"--stage", "s.stage"}, "--stage"}
+         }) {
+        std::vector<const char*> line{"--benchmark-suite", "quick", "--benchmark-out", "q.json"};
+        line.insert(line.end(), extra.begin(), extra.end());
+        expect(
+            rejection(line) == "--benchmark-suite cannot be used with " + named,
+            ("--benchmark-suite refuses " + named).c_str()
+        );
+    }
+}
+
 void enhanced_benchmark_options() {
     expect(!parse({}).enhanced_mode.has_value(), "Enhanced Mode defaults to the stored choice");
     expect(parse({"--enhanced-mode"}).enhanced_mode == true, "the bare flag enables Enhanced Mode");
@@ -1873,6 +1945,7 @@ int main() {
     prototype_root_prefix_options();
     enhanced_revision_options();
     enhanced_benchmark_options();
+    benchmark_suite_options();
     mutator_options();
     key_layout_options();
     const auto plain = parse({"--headless-check"});

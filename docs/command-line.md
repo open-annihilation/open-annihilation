@@ -602,6 +602,10 @@ one, for the engine's developers.
 |---|---|
 | `--benchmark FRAMES` | Draws a skirmish and a campaign mission, each still and scrolling, for `FRAMES` frames each, at the zoom `--zoom` gives, and reports the zoom, the frame times and the memory in use. |
 | `--bench FILE` | Plays a staged skirmish in the game's window, the camera where the view file `FILE` says, and reports its frame rate, its frame times and how long each part of the frame took. [Below](#--bench). |
+| `--benchmark-suite quick\|full\|SCENE[,SCENE...]` | Plays the Benchmark Suite, or the scenes named, each run in a fresh child process of the game, and writes one result file. It needs `--benchmark-out`. [Below](#--benchmark-suite). |
+| `--benchmark-out FILE` | Where `--benchmark-suite` writes its result (schema 1, JSON). |
+| `--benchmark-runs N` | Plays each scene of `--benchmark-suite` N times, 1 to 100; Quick plays each once, any other suite three times. |
+| `--benchmark-check` | Plays `--benchmark-suite`'s scenes as the engine's checks do: a tenth of their units, 30 ticks of warm-up and a short span, with no rests and no wait for a quiet machine. Its numbers measure nothing. |
 | `--match-ticks N` | With `--headless-check`, plays a skirmish, a campaign mission or a recording for `N` ticks. |
 | `--campaign NAME` | The campaign of the mission a headless run plays. It needs `--mission`. |
 | `--mission N` | The mission of `--campaign` a headless run plays. |
@@ -797,6 +801,74 @@ its log (or into the folder `--log-dir` names), each beginning `bench:`:
 
 The stage timers measure only in a bench: in any other run each costs one
 test of a flag.
+
+#### `--benchmark-suite`
+
+```sh
+open-annihilation --game-dir "/path/to/Total Annihilation" --benchmark-suite quick --benchmark-out quick.json
+```
+
+The Benchmark Suite plays a fixed ladder of staged battles the same way on
+every machine and every build, and writes one result file any two machines
+or builds can be compared by. Every scene but the classic and idle ones
+plays one battle scaled to its count (`battle_stage` in
+[src/app/benchmark-suite](../src/app/benchmark-suite/README.md)): on Core Prime
+Industrial Area, a CORE army against a computer ARM, light kbots with rocket
+kbots behind them, placed by `formation` lines and sent on patrol through
+each other. Every scene plays seed 7 and 600 ticks before it measures.
+
+| Scene | Units | Rules | Camera | Measures |
+|---|---|---|---|---|
+| `ticks-UNITS-RULES` | 2,000, 5,000, 10,000, 20,000 | `off` and `r1` to 10,000, `r1` at 20,000 | none: `--battle-benchmark` headless, 900 ticks | tick times at the median, 95th and 99th percentiles, ticks over budget, each phase's mean |
+| `classic-low-across`, `classic-turning` | 550 | `off` | [tools/bench](../tools/bench/README.md)'s views, built in | the frame bench's numbers, for continuity with earlier releases |
+| `overview-UNITS-RULES` | as the ticks scenes | as the ticks scenes | still, the whole battle, as far out as the view goes | frame rate, 1% low, frame, work and draw times, stage timers, counts, for 750 ticks |
+| `flyover-UNITS-RULES` | as the ticks scenes | as the ticks scenes | a 60-second tour keyed to the battle's ticks: along the front, round its centre, in to CORE's army and out | as above, and each of the tour's seven segments |
+| `close-2000-r1` | 2,000 | `r1` | zoom 2 over the middle of the clash | as the overview |
+| `idle` | the two commanders | `off` | tools/bench's idle view | the frame's fixed cost |
+
+`quick` plays the overview and the fly-over at 2,000 and 5,000 units,
+Revision 1, once each; `full` plays every scene three times; scene names
+separated by commas play those, three times each. `--benchmark-runs`
+changes the runs.
+
+Each run is the game started again with `--bench` (or `--battle-benchmark`
+for a ticks scene) in a folder of its own under the system's temporary
+folder: its own preferences, data and log folders, so that the player's
+settings are neither read nor changed. The preferences are pinned: the
+Full tier with 4x anti-aliasing, the 3D camera, vertical sync off, units
+drawn rendered at every zoom, Lighter far units off, the scene's Enhanced
+Mode choice and a unit limit of half its units, and the run is played in a
+1920x1080 window with no frame cap (`--max-fps 0`). Off's battles past its
+base unit limit play with a profile that raises it to 6,553 a side, which
+is all it changes. A scene plays the player's frame: an interactive
+frame's choices, never the director's render policy. A ticks scene plays
+the simulation on the one thread this build has.
+
+Before each run the suite waits up to five minutes for a quiet machine:
+a 1-minute load under 2 for every 8 logical processors (on Windows,
+processors under a quarter busy over a second) and no process using more
+than 20% of a core. It records what it saw, with the power source, the
+battery and, where the system says, its thermal state and low-power mode,
+and plays the run anyway once the wait is up, marked busy. Between runs it
+rests 10 seconds. A run whose window was away for any frame, whose frames
+the Full tier's card path did not all draw, or whose game stopped, is not
+measured, and the result says why; its folder is kept and named. The
+drawn scenes need the system's own video driver: under a dummy one every
+drawn run falls back.
+
+The result file is JSON, `"schema": 1`: the engine's version and commit;
+the machine's platform, system, architecture, model, processor and its
+cores, and memory; the graphics card, driver and display the first drawn
+run reported; the settings every run held to; and for each scene its
+pinned preferences, each run's pre-flight, numbers and segments, and each
+number's median and spread over the runs that measured it. The suite
+writes the file after every scene, so a stopped suite leaves the scenes it
+finished. `tools/bench/suite_result.py` checks a result, prints its tables
+and compares two:
+
+```sh
+tools/bench/suite_result.py before.json after.json
+```
 
 #### `--trace-input`
 

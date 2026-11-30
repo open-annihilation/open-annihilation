@@ -235,6 +235,7 @@ add_subdirectory(src/formats/url)
 add_subdirectory(src/data/mod-profile)
 add_subdirectory(src/data/enhanced-mode)
 add_subdirectory(src/app/battle-benchmark)
+add_subdirectory(src/app/benchmark-suite)
 add_subdirectory(src/data/map-pack)
 add_subdirectory(src/data/mutator-library)
 add_subdirectory(src/data/key-library)
@@ -357,8 +358,8 @@ add_library(oa::app::game_options ALIAS oa-app-game-options)
 target_link_libraries(oa-app-game-options PUBLIC oa-app-headers)
 target_link_libraries(oa-app-game-options PUBLIC oa-ui-frontend-renderer oa-ui-frontend-state oa-sim-scenario
   oa-ui-screen-registry oa-app-command-line oa-platform-preferences oa-app-mod-profile
-  PRIVATE oa-app-bench oa-app-package-install oa-platform-job-pool oa-platform-display-modes
-  oa-options oa-data-content-bundles oa-data-mutators oa-base-signing)
+  PRIVATE oa-app-bench oa-app-benchmark-suite oa-app-package-install oa-platform-job-pool
+  oa-platform-display-modes oa-options oa-data-content-bundles oa-data-mutators oa-base-signing)
 # oa-game's game folder: --game-dir, the remembered folder, a folder found
 # where Steam, Heroic or Lutris put it, or the folder dialog's choice, the
 # installation checks, and the installer of the Total Annihilation demo
@@ -1757,7 +1758,7 @@ set_property(SOURCE src/app/runtime_director.cpp src/app/runtime_engine_settings
   PROPERTY COMPILE_DEFINITIONS "OA_ENGINE_VERSION=\"${PROJECT_VERSION}\"")
 set(oa_game_libraries oa-formats-hpi oa-formats-json oa-app-game-options oa-app-game-directory oa-app-mod-profile
   oa-data-enhanced-mode
-  oa-app-battle-benchmark
+  oa-app-battle-benchmark oa-app-benchmark-suite
   oa-app-user-folder
   oa-app-view-rules
   oa-app-window-icon
