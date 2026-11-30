@@ -23,6 +23,7 @@
 #include "renderer_live_sight.hpp"
 #include "renderer_live_frame.hpp"
 #include "renderer_live_scene.hpp"
+#include "renderer_legacy_scene.hpp"
 #include "root_prefix_model_plan.hpp"
 #include "renderer_weapon_style.hpp"
 #include "xrgb_conversion.hpp"
@@ -1622,12 +1623,15 @@ build_preview_bands(const model_render::ModelRef& model, uint32_t pulse_tick, bo
     return bands;
 }
 
-} // namespace
-
-void resolve_root_prefix_fallbacks(MatchModels& models, const renderer_live_scene::Inputs& inputs) {
+/// Makes the draws whose root-prefix recipe a turned view's scene refuses
+/// ordinary pixel plans (resolve_root_prefix_fallbacks).
+///
+/// @param[in,out] models the current match renderer and its completed draw list
+/// @param supported whether the scene takes a draw's recipe
+template <class Supported>
+void resolve_refused_root_prefixes(MatchModels& models, const Supported& supported) {
     for (auto& draw : models.draws.models) {
-        if (!draw.root_prefix ||
-            renderer_live_scene::root_prefix_supported(inputs, draw, *draw.root_prefix))
+        if (!draw.root_prefix || supported(draw, *draw.root_prefix))
             continue;
         const auto model = draw.model;
         if (!model.instance || !model.state || !model.unit)
@@ -1650,6 +1654,22 @@ void resolve_root_prefix_fallbacks(MatchModels& models, const renderer_live_scen
             plan_work::Work::pixel_image_builds, model.state->image_builds - builds_before
         );
     }
+}
+
+} // namespace
+
+void resolve_root_prefix_fallbacks(MatchModels& models, const renderer_live_scene::Inputs& inputs) {
+    resolve_refused_root_prefixes(models, [&inputs](const auto& draw, const auto& recipe) {
+        return renderer_live_scene::root_prefix_supported(inputs, draw, recipe);
+    });
+}
+
+void resolve_root_prefix_fallbacks(
+    MatchModels& models, const renderer_legacy_scene::Inputs& inputs
+) {
+    resolve_refused_root_prefixes(models, [&inputs](const auto& draw, const auto& recipe) {
+        return renderer_legacy_scene::root_prefix_supported(inputs, draw, recipe);
+    });
 }
 
 void classic_overlay_check::begin(bool reference) noexcept {

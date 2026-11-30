@@ -1857,7 +1857,8 @@ else()
 endif()
 if(OA_BUILD_PLATFORM)
   add_executable(oa-game ${oa_game_sources})
-  target_link_libraries(oa-game PRIVATE oa-app-renderer-live oa-app-renderer-effects oa-app-water-classic
+  target_link_libraries(oa-game PRIVATE oa-app-renderer-live oa-app-renderer-legacy
+    oa-app-renderer-effects oa-app-water-classic
     oa-app-bench)
   if(OA_SELF_CHECKS)
     target_link_libraries(oa-game PRIVATE oa-app-renderer-proof)

@@ -43,6 +43,10 @@ namespace renderer_live_scene {
 struct Inputs;
 }
 
+namespace renderer_legacy_scene {
+struct Inputs;
+}
+
 /// One drawing band's share of a tick's unit capture (observe_match_tick):
 /// the runs of unit slots it took, which no other band reads or writes.
 struct SlotCaptureBand {
@@ -273,6 +277,15 @@ struct MatchModels {
 /// @param[in,out] models the current match renderer and its completed draw list
 /// @param inputs complete immutable Scene policy, camera, sight and effect inputs
 void resolve_root_prefix_fallbacks(MatchModels& models, const renderer_live_scene::Inputs& inputs);
+
+/// Resolves root-prefix recipes Legacy 3D's scene refuses, as the other
+/// overload does Full 3D's.
+///
+/// @param[in,out] models the current match renderer and its completed draw list
+/// @param inputs complete immutable Scene policy, camera, sight and effect inputs
+void resolve_root_prefix_fallbacks(
+    MatchModels& models, const renderer_legacy_scene::Inputs& inputs
+);
 
 /// Returns the moment of the unit playout a frame drawn part of the way
 /// through the current tick shows: that part of the way from the tick

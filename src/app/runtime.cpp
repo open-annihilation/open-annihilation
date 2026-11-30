@@ -381,6 +381,7 @@ Runtime::Runtime(
     : options_(std::move(options)), assets_(assets), extension_(extension),
       unit_sound_catalog_(oa::audio::game_audio::UnitSoundCatalog::load(assets)),
       audio_player_(assets), offline_effects_(effect_boundary_, effect_boundary_) {
+    live_renderer_legacy_ = options_.legacy_3d;
     // The C library's generator draws the choices made outside the
     // simulation, such as random start positions and the battle room's
     // random picks. Each start of the game seeds it from the clock, so they
