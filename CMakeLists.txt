@@ -711,7 +711,7 @@ if(OA_BUILD_PLATFORM)
     oa-app-renderer-live oa-app-full-models oa-formats-tnt oa-app-renderer-water
     oa-platform-job-pool oa-app-renderer-effects
     PRIVATE oa-present oa-present-photo oa-sim-visibility-state
-    oa-base-float-precision oa-options)
+    oa-base-float-precision oa-platform-render-probe oa-options)
   if(BUILD_TESTING)
     foreach(oa_legacy_part scene gpu)
       add_executable(oa-app-renderer-legacy-${oa_legacy_part}-test

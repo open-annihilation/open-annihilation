@@ -9,6 +9,7 @@
 #include "renderer_water_appearance.hpp"
 #include "root_prefix_geometry.hpp"
 #include "renderer_legacy_shadow_index_validation.hpp"
+#include "oa/platform/render_probe/graphics_cards.hpp"
 #include "oa/present/game_text.hpp"
 #include "oa/present/photo/photo_tiles.hpp"
 
@@ -2538,8 +2539,9 @@ bool open_device(Context& context, std::string& error) {
         return true;
     }
     // SDL picks the graphics interface: Metal on Apple systems, Vulkan
-    // elsewhere, or SDL_GPU_DRIVER's.
-    resources.device = SDL_CreateGPUDevice(shader_formats, false, nullptr);
+    // elsewhere, or SDL_GPU_DRIVER's; and the card the Graphics card
+    // setting asks for.
+    resources.device = oa::platform::render_probe::create_gpu_device(shader_formats);
     if (!resources.device) {
         error = std::string("Live GPU unavailable: ") + SDL_GetError();
         context.device_unavailable = true;
