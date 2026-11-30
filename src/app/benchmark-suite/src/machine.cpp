@@ -23,6 +23,10 @@
 #include <vector>
 
 #if defined(_WIN32)
+// windows.h's min and max macros would replace std::min and std::max.
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include <windows.h>
 #include <tlhelp32.h>
 #elif defined(__APPLE__)
@@ -237,7 +241,7 @@ std::map<DWORD, std::pair<std::string, uint64_t>> process_times() {
         if (GetProcessTimes(process, &created, &exited, &kernel, &user)) {
             const int length =
                 WideCharToMultiByte(CP_UTF8, 0, entry.szExeFile, -1, nullptr, 0, nullptr, nullptr);
-            std::string name(static_cast<std::size_t>(std::max(length, 1)) - 1, '\0');
+            std::string name(static_cast<std::size_t>(std::max(length, 1) - 1), '\0');
             if (length > 1)
                 WideCharToMultiByte(
                     CP_UTF8, 0, entry.szExeFile, -1, name.data(), length, nullptr, nullptr
