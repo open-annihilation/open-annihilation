@@ -165,8 +165,8 @@ enum class TurnedCardReason : uint8_t {
 
 /// Returns a one-line description of a shortfall for the log.
 ///
-/// @param shortfall the shortfall
+/// @param missing the shortfall
 /// @return its words, such as "the graphics card cannot draw the battlefield"
-[[nodiscard]] std::string_view describe(Shortfall shortfall) noexcept;
+[[nodiscard]] std::string_view describe(Shortfall missing) noexcept;
 
 } // namespace oa::app::renderer_registry
