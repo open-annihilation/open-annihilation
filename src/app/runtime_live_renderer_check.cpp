@@ -602,6 +602,9 @@ int Runtime::check_live_renderer() {
         post_match_message("Fusion Reactor: Under Attack", oa::sim::messages::kind_status);
         const auto differences = draw_turned_frame_both_ways();
         const auto operations = turned_overlay_operation_count();
+        // The processor's drawing of the frame, the +stats panel on it with
+        // the card's memory and the turned view's device.
+        save_picture("frame-stats.png", match_world_cpu_);
         frame_stats_shown_ = false;
         text.modern_fonts = modern;
         oa::sim::messages::clear_messages(match_->state().game);

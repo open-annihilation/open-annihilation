@@ -1243,9 +1243,9 @@ void Runtime::check_console_stats(const std::function<void(const char*)>& enter_
         );
 
     // The same frames over the longest span the player may choose: the
-    // panel, its columns and its graph stay where they were, and the title
-    // names the span after it in the notes' gray, which the default span
-    // leaves out.
+    // panel, its columns and its graph stay where they were, and the
+    // timings' heading names the span after its column names in the notes'
+    // gray, which the default span leaves out.
     note_seconds(frame_pacing::kMostFrameGraphSeconds);
     const auto spanned = capture();
     frame_stats_ = kept;

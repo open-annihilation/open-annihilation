@@ -39,8 +39,8 @@ inline constexpr int kGraphEdge = 1;
 /// Source pixels across each column of the graph.
 inline constexpr int kBarWidth = 1;
 /// Source pixels of the graph's height: three for every four milliseconds up
-/// to kGraphTopNs, so that the panel, with the units' picture's row, still
-/// fits a quarter of a 640x480 battlefield.
+/// to kGraphTopNs, so that the whole panel fits a quarter of a 1280x720
+/// battlefield at scale 1.
 inline constexpr int kGraphHeight = 30;
 /// The frame time a bar of the graph's whole height stands for, in
 /// nanoseconds; a longer frame's bar stops there.
@@ -87,7 +87,7 @@ struct PanelLayout {
     /// The row of the rule under each section heading; negative under the
     /// other rows.
     std::array<int, frame_pacing::kFrameStatsRowsMost> rule_y{};
-    int label_x{};    ///< the labels' and the title's left edge, and the rule's
+    int label_x{};    ///< the labels' and the headings' left edge, and the rules'
     int rule_width{}; ///< columns of the rule, as wide as the table and graph
     /// Each value column's right edge, where its values end.
     std::array<int, frame_pacing::kFrameStatsValueColumns> value_right{};
