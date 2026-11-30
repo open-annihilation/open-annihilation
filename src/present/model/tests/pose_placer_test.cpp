@@ -182,6 +182,16 @@ void check_pose_placer() {
                 random.between(-reach, reach)
             };
         }
+        if (trial % 5 == 2 && !far) {
+            // Quarter turns, under which the pieces' boxes are as tight as
+            // their vertices along the axes.
+            for (auto& piece : instance.pieces())
+                piece.rotation = {
+                    static_cast<int16_t>(random.next() % 4 * 0x4000),
+                    static_cast<int16_t>(random.next() % 4 * 0x4000),
+                    static_cast<int16_t>(random.next() % 4 * 0x4000)
+                };
+        }
         if (trial % 5 == 0) {
             // The box's copy lies on it: their vertices tie whole.
             instance.pieces()[9].rotation = {};
@@ -241,8 +251,10 @@ void check_pose_placer() {
         }
         // Axes, as detail planning bounds a unit; a projection whose value
         // is rounded down to steps of its slack; the classic picture's row,
-        // named or held by its slack alone.
+        // named or held by its slack alone; an axis whose value lies a whole
+        // slack to either side of its sum, a side a vertex.
         const double grid = (random.next() % 5) * 0.5;
+        const double aside = (1 + random.next() % 4) * pixel;
         const std::array directions{
             PoseDirection{1, 0, 0, 0},
             PoseDirection{0, 1, 0, 0},
@@ -256,7 +268,14 @@ void check_pose_placer() {
             PoseDirection{
                 0, -1.0 * samples / 131072, -1.0 * samples / 65536, 1.5,
                 trial % 3 != 0 ? samples : 0
-            }
+            },
+            PoseDirection{1, 0, 0, aside}
+        };
+        const auto side = [](const FixedVector3& point) {
+            const uint32_t mixed = std::bit_cast<uint32_t>(point.x) * 2654435761U ^
+                                   std::bit_cast<uint32_t>(point.y) * 2246822519U ^
+                                   std::bit_cast<uint32_t>(point.z) * 3266489917U;
+            return (mixed >> 31) != 0 ? 1.0 : -1.0;
         };
         const auto value = [&](std::size_t kind, const FixedVector3& point) {
             const auto& direction = directions[kind];
@@ -272,8 +291,10 @@ void check_pose_placer() {
                     direction.x * point.x + direction.y * point.y + direction.z * point.z;
                 return grid == 0 ? sum : std::floor(sum / grid) * grid;
             }
-            default:
+            case 4:
                 return double(image_row(point, samples));
+            default:
+                return point.x + aside * side(point);
             }
         };
         // The row first at times, so that it shares its four with others.

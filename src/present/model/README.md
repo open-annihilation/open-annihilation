@@ -172,9 +172,11 @@ the water and a digger whose square lies under the water or the ground and
 whose barrel casts alone, and the cases that cast none.
 `pose_placer_test.cpp` holds `PosePlacer` to `rebuild_transforms` over
 random poses of a four-level model: every vertex placed, and the extremes of
-axes, of a rounded projection and of the image's row over any choice of
-pieces, tied corners, clusters a few 1/65536 of a pixel wide and poses far
-enough to wrap among them. `planned_draw_test.cpp` measures a unit's image
+axes, of a rounded projection, of the image's row and of a value a whole
+slack to either side of its sum over any choice of pieces, with the pieces'
+vertex boxes and without, tied corners, a piece tied whole with its copy,
+empty and single-vertex pieces, clusters a few 1/65536 of a pixel wide, rows
+a few words from a whole sample and poses far enough to wrap among them. `planned_draw_test.cpp` measures a unit's image
 from its pose as from its rebuilt transforms. The native
 checks and the director render pin the frames the match draws through the
 bridge; `native-draw-threads` draws a fight on 1 to 7 bands.
