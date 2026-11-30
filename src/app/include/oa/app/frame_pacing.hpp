@@ -449,23 +449,54 @@ struct FrameStatsNotes {
     uint64_t model_bytes{};             ///< bytes the units' picture holds, both blocks together
     uint64_t model_budget{};            ///< the most the units' picture may hold; 0 for no limit
     bool units_as_dots{};               ///< the last frame drew the units as dots
+    /// The units in the game: every live unit, or, where the count is held
+    /// to what the player may know (units_others), the player's own and the
+    /// others' units the player sees.
+    uint32_t units{};
+    /// The count leaves out the others' units the player does not see, as in
+    /// a multiplayer game without Developer Mode: the row notes "+ others".
+    bool units_others{};
+    uint32_t scripted_units{}; ///< live units that run a script
+    uint32_t script_threads{}; ///< the script threads running in them
+};
+
+/// The game mode the "+stats" table names.
+struct FrameStatsGame {
+    /// Enhanced Mode's revision, "Enhanced R1"; 0 for the original rules,
+    /// "Standard 3.1".
+    uint32_t enhanced_revision{};
+    std::string_view mod_name{};    ///< the loaded mod's name; empty without a mod
+    std::string_view mod_version{}; ///< the mod's version; empty for none
+};
+
+/// One graphics adapter's memory, as a memory row of the "+stats" table
+/// shows it.
+struct FrameStatsMemory {
+    bool shown{};         ///< the adapter's memory was read, so the row shows
+    uint64_t used{};      ///< bytes the game has allocated on the adapter
+    uint64_t available{}; ///< bytes the system lets the game use; 0 when not known
+    bool unified{};       ///< the adapter shares the computer's memory (Apple silicon)
 };
 
 /// What the "+stats" table's renderer rows name: the window's renderer and,
-/// while one is open, the graphics device the turned (3D) view draws on.
-/// The tier, its anti-aliasing and the driver, joined, the device's driver
-/// after "3D: ", and each adapter are each cut to one of the table's texts,
-/// never inside a character (whole_characters).
+/// while one is open, the graphics device the turned (3D) view draws on,
+/// and the memory of each one's adapter. The renderer's name and the
+/// driver, joined, the device's driver after "3D: ", and each adapter are
+/// each cut to one of the table's texts, never inside a character
+/// (whole_characters).
 struct FrameStatsRenderer {
-    std::string_view tier{}; ///< the tier frames are drawn in: "standard", "basic" or "full"
-    /// The anti-aliasing the full tier draws the battlefield with, "2x" or
-    /// "4x", after the tier; empty with none or in another tier.
+    /// The renderer the frames are drawn with: "Software", "Hardware 2D",
+    /// "Legacy 3D" or "Full 3D" (Runtime::frame_stats_renderer_name).
+    std::string_view tier{};
+    /// The anti-aliasing the battlefield is drawn with, the samples a pixel
+    /// across by down ("2x2", "4x4"), which the draw target's row notes;
+    /// empty with none.
     std::string_view anti_aliasing{};
     std::string_view driver{};  ///< SDL's name for the render driver; empty without a renderer
     std::string_view adapter{}; ///< the adapter's name; empty where none was read
-    /// A limit of the machine the tier draws within, which the row's note
-    /// names in place of the adapter: "sprite memory full" while the full
-    /// tier leaves out of a frame what its pages may not hold; empty for none.
+    /// A limit of the machine the renderer draws within, which the row's
+    /// note names in place of the adapter: "sprite memory full" while the
+    /// card leaves out of a frame what its pages may not hold; empty for none.
     std::string_view limit{};
     /// A graphics device the turned view draws on is open, which adds its
     /// row under the renderer's.
@@ -475,6 +506,12 @@ struct FrameStatsRenderer {
     std::string_view turned_driver{};
     /// That device's adapter's name; empty where none was read.
     std::string_view turned_adapter{};
+    /// The memory of the window renderer's adapter; not shown for the
+    /// software renderer, or where it could not be read.
+    FrameStatsMemory memory{};
+    /// The memory of the turned view's device's adapter, shown only where
+    /// that is another adapter than the window renderer's.
+    FrameStatsMemory turned_memory{};
 };
 
 /// How the game's window shows the screen, as the "+stats" table's display
@@ -486,8 +523,9 @@ enum class FrameStatsScreen : uint8_t {
     exclusive,   ///< full screen at a display mode of the game's own
 };
 
-/// What the "+stats" table's display row names: how the window shows the
-/// screen, the size the match is drawn at, the display's mode and its scale.
+/// What the "+stats" table's display and draw target rows name: how the
+/// window shows the screen, the size the match is drawn at, the display's
+/// mode and its scale, and the picture the battlefield is drawn into.
 struct FrameStatsDisplay {
     FrameStatsScreen screen{}; ///< a window, or full screen and how
     /// The frame the match is laid out and drawn at, in its own pixels: the
@@ -503,6 +541,11 @@ struct FrameStatsDisplay {
     /// system's scale for text and controls (SDL_GetWindowDisplayScale):
     /// 2 on a Retina display, 1.5 at Windows' 150%; 0 when not known.
     float display_scale{};
+    /// The picture the battlefield is drawn into, in its own pixels: the
+    /// card's world target at its anti-aliasing, the turned view's
+    /// projected picture, or the scene the processor draws; 0 when not known.
+    int32_t target_width{};
+    int32_t target_height{}; ///< the picture's height, as target_width
 };
 
 /// What a frame's drawing showed of the units. The loop clears it before each
@@ -528,11 +571,14 @@ inline constexpr std::size_t kFrameStatsLeastColumn = 0;
 inline constexpr std::size_t kFrameStatsMeanColumn = 1;
 /// The value column of a measure's most time.
 inline constexpr std::size_t kFrameStatsMostColumn = 2;
-/// Rows of the "+stats" table: the title, the column names, the frames a
-/// second, one for each measure, the units drawn, the units' picture, the
-/// renderer, the turned view's graphics device and the display. Without
-/// that device the table has one row fewer.
-inline constexpr std::size_t kFrameStatsRowsMost = 3 + kFrameMeasureCount + 5;
+/// Rows of the "+stats" table at most: three section headings; under "Game
+/// mode" the mode; under "Timings" the frames a second, one for each
+/// measure, the units in the game and the scripts; under "Drawing" the
+/// renderer and its adapter's memory, the turned view's graphics device
+/// and its adapter's memory, the display, the draw target, the units drawn
+/// and the units' picture. The memory rows and the device's row come and go
+/// (FrameStatsShape).
+inline constexpr std::size_t kFrameStatsRowsMost = 3 + 1 + 1 + kFrameMeasureCount + 2 + 8;
 
 /// Returns the start of a UTF-8 text that fits in a number of bytes and
 /// does not end inside a character: the whole text when it fits, else the
@@ -556,23 +602,37 @@ struct FrameStatsText {
 
 /// What a row of the "+stats" table shows.
 enum class FrameStatsRowKind : uint8_t {
-    title,   ///< the table's title and the unit of its times
-    heading, ///< the value columns' names
+    /// a section's name, "Game mode", "Timings" or "Drawing", and over the
+    /// timings the value columns' names, "min", "avg" and "max", with the
+    /// graph's span as the note; a rule runs under it
+    heading,
+    /// the game mode, "Standard 3.1" or "Enhanced R1", with the loaded mod
+    /// as the note; it runs on and is cut as the renderer row is
+    mode,
     rate,    ///< the frames drawn in the last second, and the rate the loop keeps
     measure, ///< a measure's least, mean and most time, in milliseconds
-    count,   ///< the units the last frame drew, and those drawn between two ticks
-    /// the tier frames are drawn in and the render driver, which run on
-    /// across the columns as the title does, and the adapter as the note;
-    /// the panel cuts the row where it would pass its width
+    /// a number in the mean column and what it counts as the note: the
+    /// units in the game, the scripts, the units the last frame drew and the
+    /// units' picture's megabytes
+    count,
+    /// an adapter's memory: the share of what the game may use that it uses
+    /// in the mean column, graded, and the megabytes as the note
+    memory,
+    /// the renderer frames are drawn with and the render driver, which run
+    /// on across the columns, and the adapter as the note; the panel cuts
+    /// the row where it would pass its width
     renderer,
     /// "3D" and the driver of the graphics device the turned view draws on,
-    /// with its adapter as the note, while such a device is open; it runs on
-    /// and is cut as the renderer row is
+    /// with its adapter as the note, while such a device is open; it runs
+    /// on and is cut as the renderer row is
     turned_device,
     /// how the window shows the screen and the size the match is drawn at,
     /// with the display's mode, refresh rate and scale as the note; it runs
     /// on and is cut as the renderer row is
     display,
+    /// the size of the picture the battlefield is drawn into, with the
+    /// anti-aliasing as the note; it runs on and is cut as the renderer row is
+    target,
 };
 
 /// Tells whether a row of the "+stats" table runs on across the columns
@@ -580,61 +640,114 @@ enum class FrameStatsRowKind : uint8_t {
 /// and keeps no room in the columns.
 ///
 /// @param kind what the row shows
-/// @return true for the renderer, turned view's device and display rows
+/// @return true for the mode, renderer, turned view's device, display and
+///     draw target rows
 [[nodiscard]] constexpr bool runs_on(FrameStatsRowKind kind) noexcept {
-    return kind == FrameStatsRowKind::renderer || kind == FrameStatsRowKind::turned_device ||
-           kind == FrameStatsRowKind::display;
+    return kind == FrameStatsRowKind::mode || kind == FrameStatsRowKind::renderer ||
+           kind == FrameStatsRowKind::turned_device || kind == FrameStatsRowKind::display ||
+           kind == FrameStatsRowKind::target;
+}
+
+/// The detail the "+stats" panel leaves out, in this order, where the whole
+/// panel does not fit the battlefield's bottom right quarter at any scale:
+/// first the graph, then the units' picture, the draw target, the display,
+/// the adapters' memory, the turned view's device, the units drawn and the
+/// work measure. Every other row always shows.
+enum class FrameStatsDetail : uint8_t {
+    kept,          ///< always shown
+    graph,         ///< the graph of the latest frames
+    models,        ///< the units' picture's row
+    target,        ///< the draw target's row
+    display,       ///< the display's row
+    memory,        ///< the adapters' memory rows
+    turned_device, ///< the turned view's device's row
+    drawn,         ///< the units drawn's row
+    work,          ///< the work measure's row
+};
+
+/// Kinds of detail the panel may leave out (FrameStatsDetail past kept).
+inline constexpr std::size_t kFrameStatsDetails = 8;
+
+/// Tells whether a row or the graph shows with some detail left out.
+///
+/// @param detail the detail it is
+/// @param left_out how many kinds of detail are left out, in
+///     FrameStatsDetail's order: 0 for none
+/// @return true when it shows
+[[nodiscard]] constexpr bool detail_shown(FrameStatsDetail detail, std::size_t left_out) noexcept {
+    return detail == FrameStatsDetail::kept || static_cast<std::size_t>(detail) > left_out;
 }
 
 /// One row of the "+stats" table: a label, up to three right-aligned
 /// values, and a note after the row's last value.
 struct FrameStatsRow {
     FrameStatsRowKind kind{};                                     ///< what the row shows
+    FrameStatsDetail detail{};                                    ///< kept, or detail left out
     FrameStatsText label{};                                       ///< the left column
     std::array<FrameStatsText, kFrameStatsValueColumns> values{}; ///< empty where none shows
     FrameStatsText note{}; ///< after the last value the row shows; empty for none
+};
+
+/// Which of the "+stats" table's rows that come and go it has.
+struct FrameStatsShape {
+    bool memory{};        ///< the window renderer's adapter's memory
+    bool turned_device{}; ///< the turned view's graphics device
+    bool turned_memory{}; ///< that device's adapter's memory, another adapter's
+
+    /// Compares two shapes.
+    friend bool operator==(const FrameStatsShape&, const FrameStatsShape&) = default;
 };
 
 /// The "+stats" overlay's table, which its drawing lays out and colours.
 struct FrameStatsTable {
     std::array<FrameStatsRow, kFrameStatsRowsMost> rows{}; ///< top to bottom
     std::size_t row_count{};                               ///< rows in use
+    FrameStatsShape shape{};                               ///< which rows that come and go it has
 };
 
-/// Describes the "+stats" overlay's table.
+/// Describes the "+stats" overlay's table, in three sections.
 ///
-/// The title, "Frame stats (ms)", with the graph's span as its note, as
-/// "graph 10 s", when the history spans other than
-/// kDefaultFrameGraphSeconds; the value columns' names, "min", "avg"
-/// and "max"; the frames drawn in the last whole second as the mean
-/// column's value, graded by the mean frame time against the mean of the
-/// frames' allowances, and the rate the loop keeps as the note ("limit
-/// 120", "idle 30" or "no limit"); the frame, work, tick, draw and present
-/// rows with their least, mean and most times in milliseconds, the least
-/// and the most graded as they were when they were taken and the mean
-/// against the mean of its samples' allowances, the tick row noting the
-/// ticks a second; the units the last frame drew as the mean column's
-/// value, with how many were drawn between two ticks as the note; and the
-/// renderer: the tier and the render driver as "standard: metal", or the
-/// tier alone without a driver, with the adapter as the note, each cut to
-/// the kFrameStatsTextBytes - 1 bytes of a text, never inside a character;
-/// while a graphics device of the turned view is open, that device under
-/// it: "3D" and its driver as "3D: vulkan", with its adapter as the note,
-/// cut in the same way; and the display (display_row_texts). Before the
-/// first whole second, and for a measure with no sample in it, the mean
-/// column reads "--".
+/// "Game mode": the mode, "Standard 3.1" or "Enhanced R" and Enhanced
+/// Mode's revision, with the loaded mod's name and version as the note.
+///
+/// "Timings", with the value columns' names, "min", "avg" and "max", and
+/// the graph's span as its note, as "graph 10 s", when the history spans
+/// other than kDefaultFrameGraphSeconds: the frames drawn in the last whole
+/// second as the mean column's value, graded by the mean frame time against
+/// the mean of the frames' allowances, and the rate the loop keeps as the
+/// note ("limit 120", "idle 30" or "no limit"); the frame, work, tick, draw
+/// and present rows with their least, mean and most times in milliseconds,
+/// the least and the most graded as they were when they were taken and the
+/// mean against the mean of its samples' allowances, the tick row noting
+/// the ticks a second; the units in the game, noting "+ others" where the
+/// count leaves the unseen out; and the scripted units, noting the threads
+/// they run as "120 threads". Before the first whole second, and for a
+/// measure with no sample in it, the mean column reads "--".
+///
+/// "Drawing": the renderer and the render driver as "Full 3D: metal", or
+/// the renderer alone without a driver, with the adapter as the note, or a
+/// limit the renderer draws within in its place; the adapter's memory
+/// (memory_row_texts); while a graphics device of the turned view is open,
+/// that device: "3D" and its driver as "3D: vulkan", with its adapter as
+/// the note, and its adapter's memory where that is another adapter; the
+/// display (set_display_row); the draw target, as "target 2560x1440" with
+/// the anti-aliasing as "2x2 AA"; the units the last frame drew, with how
+/// many were drawn between two ticks as the note; and the units' picture's
+/// megabytes, with its budget as the note. The names are each cut to the
+/// kFrameStatsTextBytes - 1 bytes of a text, never inside a character.
 ///
 /// @param window the statistics
 /// @param notes the rates and counts to show beside them
-/// @param renderer the renderer and the turned view's device to name
-/// @param display the window and the display to name
-/// @return the table: kFrameStatsRowsMost rows with the turned view's
-///     device, one fewer without
+/// @param renderer the renderer, the turned view's device and their memory
+/// @param display the window, the display and the draw target to name
+/// @param game the game mode and the mod to name
+/// @return the table, of the shape the renderer gives
 [[nodiscard]] FrameStatsTable frame_stats_table(
     const FrameStatsWindow& window,
     const FrameStatsNotes& notes,
     const FrameStatsRenderer& renderer,
-    const FrameStatsDisplay& display = {}
+    const FrameStatsDisplay& display = {},
+    const FrameStatsGame& game = {}
 ) noexcept;
 
 /// Fills the "+stats" table's display row: as its label, how the window
@@ -650,18 +763,42 @@ struct FrameStatsTable {
 /// @param display the window and the display to name
 void set_display_row(FrameStatsRow& row, const FrameStatsDisplay& display) noexcept;
 
-/// Describes the "+stats" table with the widest text each of its cells
-/// shows in play, which its layout reserves room for: the rows of
-/// frame_stats_table, the title's note "graph 00 s", each time "000.00",
-/// the frames a second "0000" with "limit 0000", the ticks a second
-/// "000/s", and "0000" units with "0000 between ticks". A time of a second or more, or a count past these, runs
-/// past its column. The renderer, turned view's device and display rows hold
-/// no text: no room is kept for them, and the panel cuts their texts where
-/// they would pass its width, so the panel is as wide whatever they name.
+/// Fills a memory row of the "+stats" table: as its label "VRAM", or
+/// "unified" for an adapter that shares the computer's memory; in the mean
+/// column the share of the memory the game may use that it uses, as "65%",
+/// graded within the frame under 80%, within a tick under 95% and over a
+/// tick from there; and as its note the megabytes used and available, as
+/// "2021 MB of 3072", or gigabytes once the larger is 100000 MB or more,
+/// as "12 GB of 161". Without a figure for what is available the mean
+/// column stays empty and the note names what is used alone.
 ///
-/// @param turned_device the table has the turned view's device's row
-///     (FrameStatsRenderer::turned_device)
-/// @return the table, with as many rows as frame_stats_table's
-[[nodiscard]] FrameStatsTable frame_stats_widest_table(bool turned_device = false) noexcept;
+/// @param[out] row the row; its kind is set to FrameStatsRowKind::memory
+/// @param memory the adapter's memory
+void set_memory_row(FrameStatsRow& row, const FrameStatsMemory& memory) noexcept;
+
+/// Describes the "+stats" table of a shape with the widest text each of its
+/// cells shows in play, which its layout reserves room for: the rows of
+/// frame_stats_table, the timings heading's note "graph 00 s", each time
+/// "000.00", the frames a second "0000" with "limit 0000", the ticks a
+/// second "000/s", "00000" units with "+ others", "00000" scripts with
+/// "00000 threads", "100%" of memory with "99999 MB of 99999", "0000"
+/// units drawn with "0000 between ticks", and "0000" megabytes with "MB of
+/// 0000, dots". A time of a second or more, or a count past these, runs
+/// past its column. The rows that run on hold no text: no room is kept for
+/// them, and the panel cuts their texts where they would pass its width, so
+/// the panel is as wide whatever they name.
+///
+/// @param shape the rows that come and go, as the shown table has them
+/// @return the table, with as many rows as frame_stats_table's of that shape
+[[nodiscard]] FrameStatsTable frame_stats_widest_table(const FrameStatsShape& shape = {}) noexcept;
+
+/// Leaves detail out of a "+stats" table: the rows whose detail is among
+/// the first kinds of FrameStatsDetail (detail_shown).
+///
+/// @param table the table
+/// @param left_out how many kinds of detail are left out: 0 for none
+/// @return the rows that show, in their order, of the same shape
+[[nodiscard]] FrameStatsTable
+leave_out_detail(const FrameStatsTable& table, std::size_t left_out) noexcept;
 
 } // namespace oa::app::frame_pacing

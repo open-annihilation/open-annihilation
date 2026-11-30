@@ -24280,9 +24280,61 @@ class Runtime final : public menu::Host,
         int scale{};                          ///< canvas pixels to a source pixel
         /// Each value column's right edge, where its values end.
         std::array<int, frame_pacing::kFrameStatsValueColumns> value_right{};
-        /// Each row's top: the tops of its glyphs.
+        /// Each row's top: the tops of its glyphs, of the rows that show.
         std::array<int, frame_pacing::kFrameStatsRowsMost> row_top{};
+        /// Kinds of detail the panel left out to fit
+        /// (frame_stats_panel::fit_panel); 0 for none. Without the graph,
+        /// graph is 0 by 0.
+        std::size_t left_out{};
     };
+
+    /// What the "+stats" overlay counts once a second rather than each
+    /// frame: the units, the scripts and the adapters' memory.
+    struct FrameStatsCensus {
+        bool taken{}; ///< it was taken
+        /// The start of the statistics' second it was taken in
+        /// (FrameStatsWindow::measuring_since_ns).
+        uint64_t second_ns{};
+        const void* match{};       ///< the match it counted; null for none
+        uint32_t units{};          ///< FrameStatsNotes::units
+        bool units_others{};       ///< FrameStatsNotes::units_others
+        uint32_t scripted_units{}; ///< FrameStatsNotes::scripted_units
+        uint32_t script_threads{}; ///< FrameStatsNotes::script_threads
+        /// The window renderer's adapter's memory, as read; not shown for
+        /// the Software renderer or where it was not read.
+        frame_pacing::FrameStatsMemory memory{};
+        /// The turned view's device's adapter's memory, as read.
+        frame_pacing::FrameStatsMemory turned_memory{};
+    };
+
+    /// Takes the "+stats" overlay's census (frame_stats_census_) when the
+    /// statistics have started another second since the last, or the match
+    /// is another: the live
+    /// units in the game, or, in a game played with other machines and
+    /// neither replayed nor in Developer Mode, the player's own and the
+    /// others' units the player is shown (Match::unit_shown), noting that
+    /// others are left out; the units whose type runs a script, as the
+    /// match ticks them, and the script threads running in them; and the
+    /// memory the window renderer's adapter and the turned view's device's
+    /// adapter give (render_probe::renderer_video_memory,
+    /// render_probe::gpu_device_video_memory), the window renderer's left
+    /// out for the Software renderer.
+    void take_frame_stats_census();
+
+    /// Returns the name of the renderer frames are drawn with, as the
+    /// "+stats" overlay's renderer row names it: "Full 3D" while the card
+    /// draws the battlefield, "Hardware 2D" while it scales and composes
+    /// the processor's pictures, "Software" otherwise.
+    ///
+    /// @return the name
+    [[nodiscard]] std::string_view frame_stats_renderer_name() const noexcept;
+
+    /// Returns the game mode the "+stats" overlay names: Enhanced Mode's
+    /// revision (enhanced_mode_choice), 0 for Standard 3.1, and the loaded
+    /// mod's name and version.
+    ///
+    /// @return the game, valid while the mod's profile is kept
+    [[nodiscard]] frame_pacing::FrameStatsGame frame_stats_game() const;
 
     /// Returns what the "+stats" overlay shows besides the measures: the
     /// rates the loop keeps and the units the frame's drawing drew.
@@ -24291,19 +24343,24 @@ class Runtime final : public menu::Host,
     ///     as the rate it keeps
     [[nodiscard]] frame_pacing::FrameStatsNotes frame_stats_notes() const;
 
-    /// Returns what the "+stats" overlay's renderer rows name: the tier, and
-    /// the render driver and adapter the runtime was handed
-    /// (take_renderer_names), or that it named when it made its own; and,
-    /// while the turned view has a graphics device open, that device's
-    /// driver and adapter, named once for each device.
+    /// Returns what the "+stats" overlay's renderer rows name: the renderer
+    /// (frame_stats_renderer_name) and its anti-aliasing, and the render
+    /// driver and adapter the runtime was handed (take_renderer_names), or
+    /// that it named when it made its own; while the turned view has a
+    /// graphics device open, that device's driver and adapter, named once
+    /// for each device; and the adapters' memory the census read, the turned
+    /// device's only where it is another adapter than the window's.
     ///
     /// @return the names, valid while the runtime keeps them
     [[nodiscard]] frame_pacing::FrameStatsRenderer frame_stats_renderer();
 
-    /// Returns what the "+stats" overlay's display row names: whether the
-    /// window is a window, full screen on the display's desktop mode or at a
-    /// mode of its own, the size the match is laid out and drawn at, and the
-    /// mode, refresh rate and scale of the display the window is on.
+    /// Returns what the "+stats" overlay's display and draw target rows
+    /// name: whether the window is a window, full screen on the display's
+    /// desktop mode or at a mode of its own, the size the match is laid out
+    /// and drawn at, the mode, refresh rate and scale of the display the
+    /// window is on, and the picture the battlefield is drawn into: the Full
+    /// tier's world target where it draws through one, else the scene the
+    /// frame draws the battlefield at (world_scaling).
     ///
     /// @return the display; FrameStatsScreen::none without a window
     [[nodiscard]] frame_pacing::FrameStatsDisplay frame_stats_display() const;
@@ -24315,15 +24372,17 @@ class Runtime final : public menu::Host,
     ///
     /// The panel is laid out for the widest texts its table shows
     /// (frame_stats_panel::lay_out_panel), so nothing in it moves from frame
-    /// to frame, and is drawn at hud_text_scale(), or at the largest whole
-    /// scale below it at which it fits the battlefield's bottom right
-    /// quarter (frame_stats_panel::place_panel). It darkens the battlefield
-    /// under it and has a black outline and a raised edge in the GUI
-    /// palette's light and dark edge colours. On it, the table
-    /// frame_stats_table describes: the title in the text's white, with
-    /// the graph's span after it in a mid gray where the player chose a
-    /// longer one, the column names in a mid gray over a rule, labels and
-    /// the units count in a light gray, and each time in a green, the
+    /// to frame, and is drawn whole at hud_text_scale(), or at the largest
+    /// whole scale below it at which it fits the battlefield's bottom right
+    /// quarter, or, where it fits at none, at scale 1 with detail left out,
+    /// the graph first, until it fits (frame_stats_panel::fit_panel). It
+    /// darkens the battlefield under it and has a black outline and a raised
+    /// edge in the GUI palette's light and dark edge colours. On it, the
+    /// table frame_stats_table describes, in its sections: each section's
+    /// name in a mid gray over a rule, with the column names and the graph's
+    /// span where the player chose another over the timings, labels and
+    /// counts in a light gray, an adapter's memory in its grade's colour,
+    /// and each time in a green, the
     /// health bar's yellow or its red as it graded within the frame's
     /// allowance, within a tick or over a tick when it was taken
     /// (time_severity), a time over a tick on a red cell too. Under the
@@ -24346,7 +24405,11 @@ class Runtime final : public menu::Host,
     /// edge, darkened fill and graph, at its inset from the battlefield's
     /// bottom right corner and inside its bottom right quarter, changing
     /// nothing outside the panel; at window sizes from 640x480 to 3840x2160
-    /// the panel fits that quarter, at scale 2 from 1280x960. Over two
+    /// the panel fits that quarter, whole from 1024x768 and at scale 2 from
+    /// 2560x1440, and at 640x480 without its graph and the detail it leaves
+    /// out after it. Shown at 1280x720 and at 640x480, the panel names the
+    /// game mode, the renderer and the units; at 640x480 it draws no graph.
+    /// At 1280x720, over two
     /// seconds of frames on time, over the frame's allowance, over a tick
     /// and past the graph's top, nothing in the panel moves; every column of
     /// the graph has its longest frame's height and grade's colour, the
@@ -24355,8 +24418,9 @@ class Runtime final : public menu::Host,
     /// ends the frame row's times at their columns' right edges and puts a
     /// red cell behind a time over a tick. The same frames over the longest
     /// span of the graph leave the panel, its columns and its graph where
-    /// they were, and add the span after the title, which the default span
-    /// leaves out. Typed again, it takes the overlay away, leaving the frame
+    /// they were, and add the span after the timings' column names, which
+    /// the default span leaves out. Pictures of the panel at both sizes go
+    /// to local/reports. Typed again, it takes the overlay away, leaving the frame
     /// as it was.
     ///
     /// @param enter_line types a line into the chat line and submits it
@@ -24409,6 +24473,8 @@ class Runtime final : public menu::Host,
     std::string turned_adapter_{}; ///< its adapter's name (stats_device_adapter_name)
     /// Where the last frame drew the "+stats" overlay; empty when it drew none.
     std::optional<FrameStatsPlace> frame_stats_place_{};
+    /// What the "+stats" overlay counted last (take_frame_stats_census).
+    FrameStatsCensus frame_stats_census_{};
     uint64_t frame_time_ns_{};       ///< the time the frame being run stands for
     bool loop_frame_time_ = false;   ///< begin_loop_frame gave frame_time_ns_ for this frame
     uint64_t loop_frame_start_ns_{}; ///< when the loop's frame started, on the steady clock
