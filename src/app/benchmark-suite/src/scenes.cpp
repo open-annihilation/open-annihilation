@@ -128,9 +128,16 @@ uint32_t run_units(const Scene& scene, bool check) {
 
 /// Returns a whole number's text with a thousands comma.
 std::string grouped(uint32_t number) {
-    std::string text = std::to_string(number);
-    for (auto at = static_cast<std::ptrdiff_t>(text.size()) - 3; at > 0; at -= 3)
-        text.insert(static_cast<std::size_t>(at), ",");
+    // Appended digit by digit: GCC 12 reports a std::string insert here as
+    // an overlapping copy, a false warning that stops a build with warnings
+    // as errors.
+    const std::string digits = std::to_string(number);
+    std::string text;
+    for (std::size_t index = 0; index < digits.size(); ++index) {
+        if (index != 0 && (digits.size() - index) % 3 == 0)
+            text += ',';
+        text += digits[index];
+    }
     return text;
 }
 
