@@ -178,8 +178,8 @@ PreferenceLines pinned_over(PreferenceLines lines, const PreferenceLines& pinned
 /// with the lines added.
 std::string view_with(std::string_view text, const std::vector<std::string>& lines) {
     std::set<std::string> replaced;
-    for (const auto& line : lines)
-        replaced.insert(line.substr(0, line.find(' ')));
+    for (const auto& added : lines)
+        replaced.insert(added.substr(0, added.find(' ')));
     std::string out;
     std::istringstream input{std::string(text)};
     std::string line;
@@ -188,8 +188,8 @@ std::string view_with(std::string_view text, const std::vector<std::string>& lin
         if (!replaced.contains(key))
             out += line + "\n";
     }
-    for (const auto& line : lines)
-        out += line + "\n";
+    for (const auto& added : lines)
+        out += added + "\n";
     return out;
 }
 

@@ -42,8 +42,6 @@ namespace {
 constexpr double kProcessorsPerLoad = 4;
 /// Bytes in a mebibyte.
 constexpr uint64_t kBytesPerMebibyte = 1024 * 1024;
-/// The most bytes read of a command's output.
-constexpr std::size_t kMostOutputBytes = 1 << 20;
 
 /// Returns a text without blanks at either end.
 std::string trimmed(std::string_view text) {
@@ -90,6 +88,9 @@ std::string built_architecture() {
 }
 
 #if !defined(_WIN32)
+/// The most bytes read of a command's output.
+constexpr std::size_t kMostOutputBytes = 1 << 20;
+
 /// Returns what a command printed, at most kMostOutputBytes; empty when it
 /// cannot run.
 std::string command_output(const char* command) {
@@ -210,6 +211,10 @@ std::string registry_text(const wchar_t* key, const wchar_t* name) {
     return trimmed(text);
 }
 
+// GetSystemTimes, GetProcessTimes and GetLogicalProcessorInformation are
+// Windows XP's; a build for Windows 95 (_WIN32_WINNT 0x0400) leaves the
+// processors' busy share, the busy processes and the core count unread.
+#if _WIN32_WINNT >= 0x0501
 /// Returns a FILETIME as a count of 100-nanosecond steps.
 uint64_t steps(const FILETIME& time) {
     return (static_cast<uint64_t>(time.dwHighDateTime) << 32) | time.dwLowDateTime;
@@ -244,6 +249,7 @@ std::map<DWORD, std::pair<std::string, uint64_t>> process_times() {
     CloseHandle(snapshot);
     return times;
 }
+#endif
 #endif
 
 } // namespace
@@ -293,6 +299,7 @@ Machine read_machine() {
     machine.cpu = registry_text(
         L"HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0", L"ProcessorNameString"
     );
+#if _WIN32_WINNT >= 0x0501
     // Windows XP's call: the cores, without the efficiency classes later
     // releases tell apart.
     DWORD bytes = 0;
@@ -305,10 +312,7 @@ Machine read_machine() {
             for (const auto& entry : entries)
                 machine.physical_cores += entry.Relationship == RelationProcessorCore;
     }
-    MEMORYSTATUSEX memory{};
-    memory.dwLength = sizeof memory;
-    if (GlobalMemoryStatusEx(&memory))
-        machine.memory_bytes = memory.ullTotalPhys;
+#endif
 #elif defined(__linux__)
     machine.platform = "linux";
     {
@@ -363,6 +367,7 @@ Quiet look_at_machine() {
     read_power(quiet);
     quiet.thermal = "unknown";
 #if defined(_WIN32)
+#if _WIN32_WINNT >= 0x0501
     // Windows reports no load average: the processors' busy share over a
     // second stands in for it, the quiet limit the same share of them.
     FILETIME idle_before{}, kernel_before{}, user_before{};
@@ -391,6 +396,7 @@ Quiet look_at_machine() {
     std::sort(quiet.busy.begin(), quiet.busy.end(), [](const auto& first, const auto& second) {
         return first.second > second.second;
     });
+#endif
     quiet.quiet = quiet.busy.empty() &&
                   (!quiet.busy_percent || *quiet.busy_percent < 100.0 / kProcessorsPerLoad);
 #else

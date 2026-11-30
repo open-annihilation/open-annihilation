@@ -244,9 +244,9 @@ int run(const Request& request, std::ostream& out) {
                 SDL_Delay(rest_seconds * kMillisecondsPerSecond);
             }
             first = false;
-            Run run;
+            Run played;
             if (!request.check)
-                run.quiet = wait_for_quiet(out);
+                played.quiet = wait_for_quiet(out);
             const fs::path folder = work / (scene.name + "-" + std::to_string(index + 1));
             fs::create_directories(folder / "data", error);
             fs::create_directories(folder / "logs", error);
@@ -268,40 +268,41 @@ int run(const Request& request, std::ostream& out) {
                 folder / "stdout.txt",
                 request.check ? kCheckRunTimeoutSeconds : kRunTimeoutSeconds
             );
-            run.seconds = seconds_since(start);
+            played.seconds = seconds_since(start);
             if (!ended.started) {
-                run.reason = std::string("the game could not be started: ") + SDL_GetError();
+                played.reason = std::string("the game could not be started: ") + SDL_GetError();
             } else if (scene.kind == SceneKind::ticks) {
-                read_battle_report(file_text(place.report), run);
+                read_battle_report(file_text(place.report), played);
             } else {
-                read_bench_output(run_output(folder), run);
+                read_bench_output(run_output(folder), played);
             }
             if (ended.timed_out)
-                run.reason =
+                played.reason =
                     "the run took longer than " +
                     std::to_string(request.check ? kCheckRunTimeoutSeconds : kRunTimeoutSeconds) +
                     " s and was stopped";
-            if (ended.started && !ended.timed_out && ended.status != 0 && run.measured) {
-                run.measured = false;
-                run.reason = "the game ended with status " + std::to_string(ended.status);
+            if (ended.started && !ended.timed_out && ended.status != 0 && played.measured) {
+                played.measured = false;
+                played.reason = "the game ended with status " + std::to_string(ended.status);
             }
-            if (!run.measured) {
+            if (!played.measured) {
                 keep_work = true;
-                run.reason += " (its files: " + oa::platform::path_to_utf8(folder) + ")";
-                out << "benchmark-suite: " << scene.name << " not measured: " << run.reason << '\n';
-            } else if (const auto fps = metric(run.metrics, "fps")) {
+                played.reason += " (its files: " + oa::platform::path_to_utf8(folder) + ")";
+                out << "benchmark-suite: " << scene.name << " not measured: " << played.reason
+                    << '\n';
+            } else if (const auto fps = metric(played.metrics, "fps")) {
                 out << "benchmark-suite: " << scene.name << " " << *fps << " fps, 1% low "
-                    << metric(run.metrics, "low1_fps").value_or(0) << " fps, frame p99 "
-                    << metric(run.metrics, "frame_p99_ms").value_or(0) << " ms\n";
+                    << metric(played.metrics, "low1_fps").value_or(0) << " fps, frame p99 "
+                    << metric(played.metrics, "frame_p99_ms").value_or(0) << " ms\n";
             } else {
                 out << "benchmark-suite: " << scene.name << " tick p50 "
-                    << metric(run.metrics, "tick_p50_ms").value_or(0) << " ms, p99 "
-                    << metric(run.metrics, "tick_p99_ms").value_or(0) << " ms\n";
+                    << metric(played.metrics, "tick_p50_ms").value_or(0) << " ms, p99 "
+                    << metric(played.metrics, "tick_p99_ms").value_or(0) << " ms\n";
             }
             out << std::flush;
-            if (result.graphics.empty() && !run.device.empty())
-                result.graphics = run.device;
-            scene_result.runs.push_back(std::move(run));
+            if (result.graphics.empty() && !played.device.empty())
+                result.graphics = played.device;
+            scene_result.runs.push_back(std::move(played));
         }
         summarise(scene_result);
         result.scenes.push_back(std::move(scene_result));

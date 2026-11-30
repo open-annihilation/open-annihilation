@@ -341,21 +341,21 @@ std::string result_json(const Result& result) {
         out.end_object();
         out.key("runs");
         out.begin_array();
-        for (const Run& run : scene.runs) {
+        for (const Run& each : scene.runs) {
             out.begin_object();
             out.key("measured");
-            out.boolean(run.measured);
+            out.boolean(each.measured);
             out.key("reason");
-            out.string(run.reason);
+            out.string(each.reason);
             out.key("seconds");
-            number(out, run.seconds);
+            number(out, each.seconds);
             out.key("preflight");
-            preflight(out, run.quiet);
+            preflight(out, each.quiet);
             out.key("metrics");
-            metrics(out, run.metrics);
+            metrics(out, each.metrics);
             out.key("segments");
             out.begin_array();
-            for (const Segment& segment : run.segments) {
+            for (const Segment& segment : each.segments) {
                 out.begin_object();
                 out.key("from_tick");
                 out.integer(segment.from_tick);
@@ -367,7 +367,7 @@ std::string result_json(const Result& result) {
             }
             out.end_array();
             out.key("device");
-            texts(out, run.device);
+            texts(out, each.device);
             out.end_object();
         }
         out.end_array();
@@ -455,34 +455,34 @@ bool read_result(std::string_view text, Result& result, std::string& error) {
                         problem = "the result's runs hold a value that is not an object";
                         break;
                     }
-                    Run run;
-                    run.measured = read.boolean(entry, "measured");
-                    run.reason = read.text(entry, "reason");
-                    run.seconds = read.number(entry, "seconds");
+                    Run played;
+                    played.measured = read.boolean(entry, "measured");
+                    played.reason = read.text(entry, "reason");
+                    played.seconds = read.number(entry, "seconds");
                     if (const auto* quiet =
                             read.member(entry, "preflight", json::JsonType::object)) {
-                        run.quiet.checked = read.boolean(*quiet, "checked");
-                        run.quiet.quiet = read.boolean(*quiet, "quiet");
-                        run.quiet.waited_seconds = read.number(*quiet, "waited_seconds");
-                        run.quiet.load = read.optional_number(*quiet, "load");
-                        run.quiet.load_limit = read.number(*quiet, "load_limit");
-                        run.quiet.busy_percent = read.optional_number(*quiet, "busy_percent");
+                        played.quiet.checked = read.boolean(*quiet, "checked");
+                        played.quiet.quiet = read.boolean(*quiet, "quiet");
+                        played.quiet.waited_seconds = read.number(*quiet, "waited_seconds");
+                        played.quiet.load = read.optional_number(*quiet, "load");
+                        played.quiet.load_limit = read.number(*quiet, "load_limit");
+                        played.quiet.busy_percent = read.optional_number(*quiet, "busy_percent");
                         if (const auto* busy = read.member(*quiet, "busy", json::JsonType::array))
                             for (const json::Json& process : busy->elements())
                                 if (process.type() == json::JsonType::object)
-                                    run.quiet.busy.emplace_back(
+                                    played.quiet.busy.emplace_back(
                                         read.text(process, "name"), read.number(process, "percent")
                                     );
-                        run.quiet.power = read.text(*quiet, "power");
+                        played.quiet.power = read.text(*quiet, "power");
                         if (const auto battery = read.optional_number(*quiet, "battery_percent"))
-                            run.quiet.battery_percent = static_cast<int64_t>(*battery);
-                        run.quiet.thermal = read.text(*quiet, "thermal");
-                        run.quiet.thermal_detail = read.text(*quiet, "thermal_detail");
+                            played.quiet.battery_percent = static_cast<int64_t>(*battery);
+                        played.quiet.thermal = read.text(*quiet, "thermal");
+                        played.quiet.thermal_detail = read.text(*quiet, "thermal_detail");
                         if (const auto* low = quiet->find("low_power");
                             low != nullptr && low->boolean())
-                            run.quiet.low_power = *low->boolean();
+                            played.quiet.low_power = *low->boolean();
                     }
-                    run.metrics = read.metrics(entry, "metrics");
+                    played.metrics = read.metrics(entry, "metrics");
                     if (const auto* segments =
                             read.member(entry, "segments", json::JsonType::array))
                         for (const json::Json& part : segments->elements()) {
@@ -493,10 +493,10 @@ bool read_result(std::string_view text, Result& result, std::string& error) {
                                 static_cast<uint32_t>(read.number(part, "from_tick"));
                             segment.to_tick = static_cast<uint32_t>(read.number(part, "to_tick"));
                             segment.metrics = read.metrics(part, "metrics");
-                            run.segments.push_back(std::move(segment));
+                            played.segments.push_back(std::move(segment));
                         }
-                    run.device = read.texts(entry, "device");
-                    scene.runs.push_back(std::move(run));
+                    played.device = read.texts(entry, "device");
+                    scene.runs.push_back(std::move(played));
                 }
             out.scenes.push_back(std::move(scene));
         }

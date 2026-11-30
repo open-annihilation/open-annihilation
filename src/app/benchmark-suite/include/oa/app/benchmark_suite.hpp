@@ -276,8 +276,8 @@ struct Result {
 /// the reason.
 ///
 /// @param text the run's output, its bench: lines among others
-/// @param[out] run the run's numbers, measured or not
-void read_bench_output(std::string_view text, Run& run);
+/// @param[out] played the run's numbers, measured or not
+void read_bench_output(std::string_view text, Run& played);
 
 /// Reads a ticks scene's battle report (--battle-benchmark) into a run:
 /// tick times at the median, 95th and 99th percentiles, the over-budget
@@ -285,8 +285,8 @@ void read_bench_output(std::string_view text, Run& run);
 /// leaves the run not measured, with the reason.
 ///
 /// @param text the report's JSON
-/// @param[out] run the run's numbers, measured or not
-void read_battle_report(std::string_view text, Run& run);
+/// @param[out] played the run's numbers, measured or not
+void read_battle_report(std::string_view text, Run& played);
 
 /// Fills a scene's medians and spread from its measured runs, and whether
 /// any measured it.
