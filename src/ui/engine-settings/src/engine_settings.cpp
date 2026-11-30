@@ -2013,9 +2013,9 @@ Locks settings_locks(const GameState& state) noexcept {
     locks.shared_game = state.in_game && state.shared_game;
     // A game never locks hardware acceleration: Off must stay possible in a
     // shared game, where On waits for the match to end.
-    locks.hardware_acceleration = state.renderer_from_command_line ? Lock::command_line
-                                  : state.acceleration_unavailable ? Lock::unavailable
-                                                                   : Lock::none;
+    locks.renderer = state.renderer_from_command_line ? Lock::command_line
+                     : state.acceleration_unavailable ? Lock::unavailable
+                                                      : Lock::none;
     locks.vertical_sync = state.vertical_sync_unavailable                        ? Lock::unavailable
                           : state.in_game && (state.shared_game || state.replay) ? Lock::in_game
                                                                                  : Lock::none;

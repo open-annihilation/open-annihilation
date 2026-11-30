@@ -151,12 +151,12 @@ constexpr std::array<WindowLayout, 5> kWindowLayouts{{
 }};
 static_assert(kWindowLayouts.size() == kWindowSizes.size(), "one layout for each window size");
 
-/// Graphics' scroll limit at Compact: its twenty-three rows, Smooth motion,
-/// Fog of War, Lighter far units and New unit shadows among them, after Menu
-/// scaling, Window frame, HUD scaling and Interface size left for User Interface.
-constexpr int32_t kGraphicsScrollLimit = 1094;
+/// Graphics' scroll limit at Compact: its thirty rows in six sections under
+/// their headings, after Menu scaling, Window frame, HUD scaling and
+/// Interface size left for User Interface.
+constexpr int32_t kGraphicsScrollLimit = 1407;
 /// Graphics' scroll limit at Large, whose taller view holds more of its rows.
-constexpr int32_t kGraphicsLargeScrollLimit = 720;
+constexpr int32_t kGraphicsLargeScrollLimit = 1015;
 /// Interface size's place on User Interface, from the section's first row.
 constexpr int32_t kInterfaceSizeRow = 3;
 
@@ -395,8 +395,22 @@ std::string_view label_of(settings::Setting setting) {
         return "Show performance statistics";
     case settings::Setting::frame_graph:
         return "Performance graph";
-    case settings::Setting::hardware_acceleration:
-        return "Hardware acceleration";
+    case settings::Setting::renderer:
+        return "Renderer";
+    case settings::Setting::graphics_card:
+        return "Graphics card";
+    case settings::Setting::graphics_mode_heading:
+        return "GRAPHICS MODE";
+    case settings::Setting::display_heading:
+        return "DISPLAY";
+    case settings::Setting::camera_heading:
+        return "CAMERA";
+    case settings::Setting::units_heading:
+        return "UNITS";
+    case settings::Setting::effects_heading:
+        return "EFFECTS";
+    case settings::Setting::water_heading:
+        return "WATER";
     case settings::Setting::vertical_sync:
         return "Vertical sync";
     case settings::Setting::smooth_motion:
@@ -474,7 +488,7 @@ std::string_view label_of(settings::Setting setting) {
     case settings::Setting::heat_distortion:
         return "Heat distortion";
     case settings::Setting::allow_full_3d:
-        return "Allow full 3D mode";
+        return "3D camera";
     case settings::Setting::unlocked_camera:
         return "Unlocked camera";
     case settings::Setting::mod_limits_heading:
@@ -1224,7 +1238,22 @@ void Runtime::check_engine_settings_dialog() {
     );
 
     click(settings::page_control(settings::Page::graphics), {}, "Graphics' entry");
-    focus(settings::first_row_control, "Maximum frame rate");
+    // Renderer, Off with a named preferences file, says the processor draws,
+    // or, under 2 GiB, that the machine needs more memory, at the top of the
+    // section; the other rows follow in their sections.
+    {
+        const auto* top = engine_settings_dialog();
+        const bool enough = enough_memory_for_acceleration(acceleration_facts().physical_memory);
+        require(
+            shows_text(
+                settings::dialog_layout(*top),
+                enough ? "Software: the processor draws every frame."
+                       : "Not in use: it needs at least 2 GB of memory."
+            ),
+            "Graphics at its top does not show the renderer's status"
+        );
+    }
+    focus(settings::first_row_control + 7, "Maximum frame rate");
     tap(SDLK_LEFT);
     chosen.max_frame_rate = kChosenFrameRate;
     expect("Maximum frame rate one stop down");
@@ -1233,7 +1262,8 @@ void Runtime::check_engine_settings_dialog() {
             options_.max_frames_per_second == kChosenFrameRate,
             "Maximum frame rate did not set the frame rate"
         );
-    click(settings::first_row_control + 1, "4x", "Enhanced anti-aliasing's 4x");
+    focus(settings::first_row_control + 3, "Enhanced anti-aliasing");
+    click(settings::first_row_control + 3, "4x", "Enhanced anti-aliasing's 4x");
     chosen.anti_aliasing = kChosenAntiAliasing;
     expect("Enhanced anti-aliasing at 4x");
     require(
@@ -1256,7 +1286,7 @@ void Runtime::check_engine_settings_dialog() {
             std::find(offered.begin(), offered.end(), kChosenScreenSize) != offered.end(),
             "the display does not offer 1280x720"
         );
-        focus(settings::first_row_control + 2, "Screen size");
+        focus(settings::first_row_control + 5, "Screen size");
         for (std::size_t step = 0; step <= offered.size(); ++step)
             tap(SDLK_RIGHT);
         shown_screen_size = offered.back();
@@ -1294,14 +1324,13 @@ void Runtime::check_engine_settings_dialog() {
     require(
         dialog->acceleration.state == (memory ? settings::AccelerationState::off_by_setting
                                               : settings::AccelerationState::needs_memory),
-        "Hardware acceleration's status does not say it is Off, or why not under 2 GiB"
+        "Renderer's status does not say it is Software, or why not under 2 GiB"
     );
     const bool ruled_out =
         !memory || (!facts.force_capable && (facts.software_renderer || facts.environment_driver));
     require(
-        dialog->locks.hardware_acceleration ==
-            (ruled_out ? settings::Lock::unavailable : settings::Lock::none),
-        "Hardware acceleration is not locked as the renderer and the memory give it"
+        dialog->locks.renderer == (ruled_out ? settings::Lock::unavailable : settings::Lock::none),
+        "Renderer is not locked as the SDL renderer and the memory give it"
     );
     // Vertical sync: Down to it scrolls Graphics to show it whole, and Right
     // turns it On, in effect at once: the renderer waits for the display. On
@@ -1314,18 +1343,11 @@ void Runtime::check_engine_settings_dialog() {
     );
     if (vertical_sync) {
         require(!renderer_waits(sdl_.renderer), "the renderer waits for the display at Off");
-        focus(settings::first_row_control + 4, "Vertical sync");
+        focus(settings::first_row_control + 8, "Vertical sync");
+        const auto vsync_parts = settings::dialog_layout(*dialog);
         require(
-            dialog->scroll[static_cast<std::size_t>(settings::Page::graphics)] == 88,
+            find_part(vsync_parts, settings::first_row_control + 8, "Off") != nullptr,
             "the focus on Vertical sync did not scroll Graphics to show it"
-        );
-        require(
-            shows_text(
-                settings::dialog_layout(*dialog),
-                memory ? "Off: the processor draws and scales the view."
-                       : "Not in use: it needs at least 2 GB of memory."
-            ),
-            "Graphics at its end does not show Hardware acceleration's status"
         );
         tap(SDLK_RIGHT);
         chosen.vertical_sync = true;
@@ -1369,8 +1391,8 @@ void Runtime::check_engine_settings_dialog() {
     );
     // Smooth motion: Off draws the next frame, and every frame after it, at
     // the latest tick (present_frame_between_ticks), and its hint says so.
-    focus(settings::first_row_control + 5, "Smooth motion");
-    click(settings::first_row_control + 5, "Off", "Smooth motion's Off");
+    focus(settings::first_row_control + 9, "Smooth motion");
+    click(settings::first_row_control + 9, "Off", "Smooth motion's Off");
     chosen.smooth_motion = false;
     expect("Smooth motion Off");
     require(
@@ -1398,8 +1420,8 @@ void Runtime::check_engine_settings_dialog() {
         "Native pixel density On changed the open window, or does not say when it applies"
     );
     // Explosion flash: Reduced is the level the next frame draws.
-    focus(settings::first_row_control + 7, "Explosion flash");
-    click(settings::first_row_control + 7, "Reduced", "Explosion flash's Reduced");
+    focus(settings::first_row_control + 19, "Explosion flash");
+    click(settings::first_row_control + 19, "Reduced", "Explosion flash's Reduced");
     chosen.explosion_flash = settings::ExplosionFlash::reduced;
     expect("Explosion flash Reduced");
     require(
@@ -1407,8 +1429,8 @@ void Runtime::check_engine_settings_dialog() {
         "Explosion flash Reduced is not the level the frames draw"
     );
     // Fog of War: Classic is the fog the next frame draws, and its hint says so.
-    focus(settings::first_row_control + 8, "Fog of War");
-    click(settings::first_row_control + 8, "Classic", "Fog of War's Classic");
+    focus(settings::first_row_control + 20, "Fog of War");
+    click(settings::first_row_control + 20, "Classic", "Fog of War's Classic");
     chosen.fog_of_war = settings::FogOfWar::classic;
     expect("Fog of War Classic");
     require(

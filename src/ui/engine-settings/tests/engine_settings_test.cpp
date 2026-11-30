@@ -1177,7 +1177,7 @@ void a_game_locks_the_next_game_settings() {
     CHECK(command_line.max_frame_rate == settings::Lock::command_line);
     CHECK(command_line.path_search == settings::Lock::none);
     // --max-fps locks only its own row.
-    CHECK(command_line.hardware_acceleration == settings::Lock::none);
+    CHECK(command_line.renderer == settings::Lock::none);
     CHECK(command_line.vertical_sync == settings::Lock::none);
 }
 
@@ -1189,13 +1189,13 @@ void the_renderer_settings_lock_by_the_flags_and_the_renderer() {
         for (const bool shared : {false, true})
             for (const bool replay : {false, true}) {
                 settings::GameState state{in_game, shared, replay, false};
-                CHECK(settings::settings_locks(state).hardware_acceleration == Lock::none);
+                CHECK(settings::settings_locks(state).renderer == Lock::none);
                 state.acceleration_unavailable = true;
-                CHECK(settings::settings_locks(state).hardware_acceleration == Lock::unavailable);
+                CHECK(settings::settings_locks(state).renderer == Lock::unavailable);
                 state.renderer_from_command_line = true;
-                CHECK(settings::settings_locks(state).hardware_acceleration == Lock::command_line);
+                CHECK(settings::settings_locks(state).renderer == Lock::command_line);
                 state.acceleration_unavailable = false;
-                CHECK(settings::settings_locks(state).hardware_acceleration == Lock::command_line);
+                CHECK(settings::settings_locks(state).renderer == Lock::command_line);
                 // Neither touches Vertical sync or the other rows.
                 const auto locks = settings::settings_locks(state);
                 const auto plain =
@@ -1217,7 +1217,7 @@ void the_renderer_settings_lock_by_the_flags_and_the_renderer() {
             settings::GameState state{in_game, shared, false, false};
             state.vertical_sync_unavailable = true;
             CHECK(settings::settings_locks(state).vertical_sync == Lock::unavailable);
-            CHECK(settings::settings_locks(state).hardware_acceleration == Lock::none);
+            CHECK(settings::settings_locks(state).renderer == Lock::none);
         }
 }
 

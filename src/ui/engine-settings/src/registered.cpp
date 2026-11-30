@@ -204,6 +204,7 @@ void append_registered_content(
         case kit::RowKind::buttons:
         case kit::RowKind::link:
         case kit::RowKind::text:
+        case kit::RowKind::heading:
             break;
         }
     }

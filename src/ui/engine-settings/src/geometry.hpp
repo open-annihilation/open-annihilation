@@ -157,10 +157,13 @@ inline constexpr int32_t switch_width = oa::ui::kit::compact_metrics.switch_widt
 /// Enhanced anti-aliasing's level strip's segment width, inside the strip's
 /// 1-pixel border.
 inline constexpr int32_t level_width = 23;
-/// Hardware acceleration's level strip's segment width, inside the strip's
-/// 1-pixel border: room for Basic, its widest caption, with three clear
-/// columns each side.
+/// A strip of three levels from Off's segment width, inside the strip's
+/// 1-pixel border: room for Basic, with three clear columns each side.
 inline constexpr int32_t acceleration_level_width = 34;
+/// Renderer's level strip's segment width, inside the strip's 1-pixel
+/// border, on the line under its label: room for Hardware 2D, its widest
+/// caption in the game's own small font, with three clear columns each side.
+inline constexpr int32_t renderer_level_width = 76;
 /// One-finger drag's level strip's segment width, inside the strip's
 /// 1-pixel border: room for Automatic, its widest caption, with three clear
 /// columns each side.
