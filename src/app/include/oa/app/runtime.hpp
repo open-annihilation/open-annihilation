@@ -2549,6 +2549,19 @@ class Runtime final : public menu::Host,
     /// Plays the running Brain Lab match's setup again from its start.
     void restart_brain_lab();
 
+    /// Opens the Brain Lab setup on the OA layer, over the Library.
+    ///
+    /// It opens on the last setup of this run, else on two built-in players
+    /// on the skirmish's map. A brain named here takes the first seat at its
+    /// first level, and an empty one puts the built-in player there. Refused
+    /// during a match, while a front-end dialog is up, without the layer's
+    /// fonts, or while the setup is already open.
+    ///
+    /// @param first_brain the first seat's brain: an installed brain's id,
+    ///     or empty for the built-in player
+    /// @return false when the setup cannot open
+    bool open_brain_lab_setup(std::string_view first_brain);
+
     /// Tells why a Brain Lab match did not start: on standard error, and in
     /// a window in a message box over the main menu.
     ///
@@ -9084,8 +9097,9 @@ class Runtime final : public menu::Host,
     /// The list comes from the feed: the runtime's own feed lists the brains
     /// installed in the player's Brains folder. That feed is installed the
     /// first time, unless a check has replaced it. Refused during a match,
-    /// while a front-end dialog is up, while a modal OA screen is up, without
-    /// the layer's fonts, or while the picker is already open.
+    /// while a front-end dialog is up, while a modal OA screen other than the
+    /// Brain Lab setup is on top, without the layer's fonts, or while the
+    /// picker is already open.
     ///
     /// @param request the setup, the seat, the choice it opens on, and what it hands back
     /// @return false when the picker cannot open
@@ -9789,6 +9803,10 @@ class Runtime final : public menu::Host,
 
     /// The brain picker, a screen of the OA layer named brain-picker.
     struct BrainPickerScreen;
+
+    /// The Brain Lab setup, a screen of the OA layer named brain-lab
+    /// (runtime_brain_lab_screen.cpp).
+    struct BrainLabScreen;
 
     /// The Mutators button on the skirmish setup and the campaign launch, one
     /// of the room's own on and off buttons with the OA stamp, a screen of

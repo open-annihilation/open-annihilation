@@ -601,6 +601,25 @@ inline constexpr std::string_view interface_words[] = {
     "{file} in {folder} is not Total Annihilation's own. The Boneyards launches and reports games "
     "only on Total Annihilation's own files. Leave the Boneyards and repair it in Settings › Game "
     "Content.",
+    "Brain Lab",
+    "Every seat is a computer player",
+    "{map} · up to {players} players",
+    "Seats",
+    "Seat {number}",
+    "No team",
+    "Team {number}",
+    "Easy",
+    "Medium",
+    "Hard",
+    "Previous map",
+    "Next map",
+    "Fewer seats",
+    "More seats",
+    "Start",
+    "This map has start positions for {players} players.",
+    "Every seat is on one team. Put them on two teams or more.",
+    "No skirmish map is installed.",
+    "In the match, Tab and Shift+Tab show each seat's view, and Q the whole map.",
 };
 
 } // namespace oa::app

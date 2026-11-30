@@ -1544,6 +1544,7 @@ set(oa_game_sources src/app/main.cpp src/app/full_screen.cpp src/app/runtime_win
   src/app/runtime_mutators.cpp
   src/app/runtime_brains.cpp
   src/app/runtime_brain_lab.cpp
+  src/app/runtime_brain_lab_screen.cpp
   src/app/runtime_brain_match.cpp
   src/app/runtime_brain_logs.cpp
   src/app/runtime_brain_facts.cpp

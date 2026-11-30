@@ -4359,6 +4359,13 @@ struct Runtime::LibraryScreen final : LayerScreen {
                 host.rebuild(runtime_);
             }
             return false;
+        case library::Action::open_brain_lab:
+            if (entry != nullptr) {
+                const std::string_view first =
+                    library::is_built_in_brain(entry->id) ? std::string_view{} : entry->id.key;
+                std::ignore = runtime_.open_brain_lab_setup(first);
+            }
+            return false;
         case library::Action::add_expansion:
             // G22 opens the locator. This press does not.
             return false;

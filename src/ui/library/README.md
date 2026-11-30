@@ -116,8 +116,8 @@ and `export_tad_bytes` are the sizes, and 0 while a replay is not ready.
     or "default", and on no other tab or filter, and it is left out of
     every count. It is marked Default unless `Inputs::default_brain` names
     an installed brain. It reads Built in where a package reads its version.
-    While it is not the default it offers Use by default, and while it is
-    the default it offers nothing. Keys lists OA default first
+    While it is not the default it offers Use by default, and it always
+    offers Open in Brain Lab (off during a game). Keys lists OA default first
     (`@oa-default`), then every key layout the player has or a registry
     lists. OA default is not a package: it shows on Keys under All and
     Installed only, and it is left out of every count. While it is the
@@ -240,9 +240,12 @@ and `export_tad_bytes` are the sizes, and 0 while a replay is not ready.
     verdict does not turn Get or Update off. A brain offers Get or Update
     (Cancel while queued, Retry after a failure that can be retried; each
     stays on when the brain does not fit), then Use by default when an
-    installed copy is not the default, then Check with this mod when an
+    installed copy is not the default, then Open in Brain Lab when it is
+    installed (off during a game), then Check with this mod when an
     installed copy's verdict is set (off during a game and while a check
-    runs), then Uninstall, Open folder and Homepage. The host's check loads
+    runs), then Uninstall, Open folder and Homepage. Open in Brain Lab hands
+    the host the brain, which opens the Brain Lab setup with it in the
+    first seat. The host's check loads
     the brain on the Library's worker and runs fits against the game being
     played. It does not seat the brain. Use by default writes
     `open-annihilation.brain.default`, or erases it for the built-in player;
