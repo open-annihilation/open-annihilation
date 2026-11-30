@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 add_library(oa-present-model src/mesh_raster.cpp src/model_library.cpp src/model_draw.cpp src/rgb_bridge.cpp
-  src/shadow_fade.cpp src/sprite_placement.cpp src/unit_supersampling.cpp)
+  src/pose_placer.cpp src/shadow_fade.cpp src/sprite_placement.cpp src/unit_supersampling.cpp)
 add_library(oa::present::model ALIAS oa-present-model)
 target_link_libraries(oa-present-model PRIVATE oa-base-game-math)
 target_include_directories(oa-present-model PUBLIC include)

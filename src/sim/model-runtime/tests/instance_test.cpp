@@ -1117,6 +1117,16 @@ int main() {
             "runtime vertex sign/offset transform differs"
         );
         require(!instance.transforms_dirty(), "transform rebuild did not clear dirty state");
+        const auto marked = instance.pieces()[2].transformed_vertices;
+        instance.mark_transforms_dirty();
+        require(
+            instance.transforms_dirty() &&
+                instance.pieces()[2].transformed_vertices.size() == marked.size() &&
+                same_vector(instance.pieces()[2].transformed_vertices[0], marked[0]),
+            "marking the transforms dirty changed them or left them clean"
+        );
+        instance.rebuild_transforms();
+        require(!instance.transforms_dirty(), "a rebuild left marked transforms dirty");
 
         // piece_box takes in the vertices rebuild_transforms gives under the
         // same root rotation, whatever the instance last rebuilt, and changes

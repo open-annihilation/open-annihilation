@@ -173,6 +173,10 @@ class Instance {
     /// Returns whether a piece moved or turned since the last rebuild_transforms.
     [[nodiscard]] bool transforms_dirty() const noexcept { return transforms_dirty_; }
 
+    /// Marks the transforms dirty, as a moved piece does, without changing
+    /// them: a reader that rebuilds dirty transforms rebuilds them first.
+    void mark_transforms_dirty() noexcept { transforms_dirty_ = true; }
+
     /// Returns the revision of the pieces' translations and rotations
     /// (PoseRevision): equal nonzero revisions read from this instance mean
     /// no piece moved or turned through ModelHost or take_pose between the reads.
