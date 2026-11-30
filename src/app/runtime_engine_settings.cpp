@@ -6,6 +6,7 @@
 // main menu and in a match.
 
 #include "engine_settings_state.hpp"
+#include "graphics_card.hpp"
 #include "library_host.hpp"
 #include "mod_install_state.hpp"
 #include "oa_layer.hpp"
@@ -1476,6 +1477,10 @@ void Runtime::apply_engine_settings(const settings::EngineSettings& chosen) {
     // The next new game plays at a changed limit; a running game keeps its own.
     if (chosen.unit_limit != before.unit_limit)
         frontend_game().max_units_setting = chosen.unit_limit;
+    // The graphics card applies from the next start; Windows' own value for
+    // the game is written now, so that the next start already has it.
+    if (chosen.graphics_card != before.graphics_card)
+        note_graphics_card_change(chosen.graphics_card, !options_.preferences_file.has_value());
     // --max-fps holds for the run.
     if (!options_.max_frames_per_second_given)
         options_.max_frames_per_second = chosen.max_frame_rate;

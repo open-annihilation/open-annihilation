@@ -662,7 +662,7 @@ if(OA_BUILD_PLATFORM)
     oa-app-full-models oa-formats-tnt oa-app-renderer-water oa-platform-job-pool
     oa-app-renderer-effects
     PRIVATE oa-app-card-transform oa-present oa-present-photo oa-sim-visibility-state
-    oa-base-float-precision oa-options)
+    oa-base-float-precision oa-platform-render-probe oa-options)
   if(BUILD_TESTING)
     foreach(oa_live_part camera scene gpu lights overlay picking)
       add_executable(oa-app-renderer-live-${oa_live_part}-test
@@ -1480,7 +1480,7 @@ if(BUILD_TESTING)
   endif()
 endif()
 set(oa_game_sources src/app/main.cpp src/app/full_screen.cpp src/app/runtime_window.cpp
-  src/app/screen_size.cpp
+  src/app/screen_size.cpp src/app/graphics_card.cpp
   src/app/screen_mode.cpp src/app/runtime_screen_size.cpp
   src/app/game_directory_dialog.cpp src/app/runtime.cpp
   src/app/runtime_builtin_screens.cpp
@@ -1763,7 +1763,7 @@ set(oa_game_libraries oa-formats-hpi oa-formats-json oa-app-game-options oa-app-
   oa-ui-services oa-sim-mission-units oa-sim-match-runtime-mission-units oa-sim-selection oa-sim-messages oa-sim-speed
   oa-data-campaign-assets oa-sim-profile oa-sim-state-hash oa-app-extensions
   oa-ui-engine-settings oa-platform-app-menu oa-platform-text-font oa-platform-job-pool
-  oa-platform-render-probe oa-app-render-policy oa-ui-decoded oa-base-bytes oa-base-float-precision oa-base-text
+  oa-platform-render-probe oa-platform-graphics-preference-user oa-app-render-policy oa-ui-decoded oa-base-bytes oa-base-float-precision oa-base-text
   oa-app-acceleration-status oa-formats-png oa-data-languages oa-formats-oamod oa-platform-locale
   oa-platform-screen-reader
   oa-platform-display-modes oa-platform-display-modes-sdl

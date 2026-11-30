@@ -48,6 +48,10 @@ constexpr GUID kDxgiDeviceInterface{
 constexpr GUID kDxgiAdapter1Interface{
     0x29038f61, 0x3839, 0x4626, {0x91, 0xfd, 0x08, 0x68, 0x79, 0x01, 0x1a, 0x05}
 };
+/// The IDXGIFactory1 interface's identifier.
+constexpr GUID kDxgiFactory1Interface{
+    0x770aae78, 0xf26f, 0x4dba, {0xa8, 0x29, 0x25, 0x3c, 0x83, 0xd1, 0xb3, 0x87}
+};
 #if defined(OA_RENDER_PROBE_DIRECT3D12)
 /// The IDXGIFactory4 interface's identifier.
 constexpr GUID kDxgiFactory4Interface{
@@ -273,6 +277,34 @@ DeviceState direct3d9_device_state(SDL_Renderer* renderer) noexcept {
     if (device == nullptr)
         return DeviceState::unknown;
     return device_state_from_result(static_cast<int32_t>(device->TestCooperativeLevel()));
+}
+
+bool list_dxgi_cards(std::vector<ListedCard>& listed) {
+    // dxgi.dll comes with Vista; a Windows before it lists nothing. The
+    // library stays loaded, as SDL's own Direct3D renderers keep it.
+    const HMODULE library = LoadLibraryW(L"dxgi.dll");
+    if (library == nullptr)
+        return false;
+    using CreateFactory = HRESULT(WINAPI*)(REFIID, void**);
+    const auto create_factory = reinterpret_cast<CreateFactory>(
+        reinterpret_cast<void*>(GetProcAddress(library, "CreateDXGIFactory1"))
+    );
+    if (create_factory == nullptr)
+        return false;
+    Reference<IDXGIFactory1> factory;
+    if (FAILED(create_factory(kDxgiFactory1Interface, factory.out_untyped())) ||
+        factory.get() == nullptr)
+        return false;
+    for (UINT index = 0;; ++index) {
+        Reference<IDXGIAdapter1> adapter;
+        if (FAILED(factory->EnumAdapters1(index, adapter.out())) || adapter.get() == nullptr)
+            break;
+        AdapterFacts facts;
+        if (!read_dxgi_adapter(adapter.get(), facts))
+            continue;
+        listed.push_back({facts.adapter, facts.vendor_id, facts.device_id, facts.software_flag});
+    }
+    return true;
 }
 
 bool running_under_wine() {

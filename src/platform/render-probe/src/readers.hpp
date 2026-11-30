@@ -6,7 +6,10 @@
 // caller names one only under the same #if as its definition.
 #pragma once
 
+#include "oa/platform/render_probe/graphics_cards.hpp"
 #include "oa/platform/render_probe.hpp"
+
+#include <vector>
 
 namespace oa::platform::render_probe::readers {
 
@@ -32,6 +35,13 @@ DeviceState direct3d9_device_state(SDL_Renderer* renderer) noexcept;
 ///
 /// @return true under Wine
 bool running_under_wine();
+
+/// Lists DXGI's adapters, from Vista: their names, identifiers and software
+/// flag, through a factory of dxgi.dll looked up at run time.
+///
+/// @param[out] listed the adapters, in DXGI's order
+/// @return false where DXGI is missing or cannot list them
+bool list_dxgi_cards(std::vector<ListedCard>& listed);
 #endif
 
 #if defined(__APPLE__)
@@ -41,6 +51,13 @@ bool running_under_wine();
 /// @param[in,out] facts the facts; the adapter's name is filled where read
 /// @return true when the device was named
 bool read_metal_adapter(SDL_Renderer* renderer, AdapterFacts& facts);
+
+/// Lists Metal's devices: every one on macOS (MTLCopyAllDevices), the one
+/// device elsewhere, through the functions of the Metal library SDL brings in.
+///
+/// @param[out] listed the devices, by name
+/// @return false where Metal gives none
+bool list_metal_cards(std::vector<ListedCard>& listed);
 #endif
 
 #if defined(_WIN32) || defined(__linux__)
@@ -52,6 +69,14 @@ bool read_metal_adapter(SDL_Renderer* renderer, AdapterFacts& facts);
 ///     software flag and device texture limit are filled where read
 /// @return true when the device was read
 bool read_vulkan_adapter(SDL_Renderer* renderer, AdapterFacts& facts);
+
+/// Lists Vulkan's physical devices through an instance of its own, made with
+/// the Vulkan library SDL loads and destroyed before it returns.
+///
+/// @param[out] listed the devices: names, identifiers, and the CPU type as
+///     the software flag
+/// @return false where there is no Vulkan library or instance
+bool list_vulkan_cards(std::vector<ListedCard>& listed);
 #endif
 
 /// Reads the OpenGL renderer and vendor strings while SDL's context is

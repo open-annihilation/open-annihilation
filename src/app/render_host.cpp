@@ -7,6 +7,7 @@
 #include "oa/app/acceleration_status.hpp"
 #include "oa/app/scaled_world.hpp"
 #include "oa/base/float_precision.hpp"
+#include "oa/platform/render_probe/graphics_cards.hpp"
 #include "oa/platform/machine.hpp"
 #include "oa/platform/memory_status.hpp"
 #include "oa/present/world_renderer/scene_filter.hpp"
@@ -1112,9 +1113,9 @@ SDL_GPUDevice* RendererHost::card_device() {
     }
     // The live renderer's stages come as SPIR-V and Metal shading language:
     // SDL picks Metal on Apple systems and Vulkan elsewhere, or
-    // SDL_GPU_DRIVER's.
+    // SDL_GPU_DRIVER's, on the card the Graphics card setting asks for.
     card_device_ =
-        SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_MSL, false, nullptr);
+        render_probe::create_gpu_device(SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_MSL);
     oa::base::float_precision::restore_program_float_control();
     if (card_device_ == nullptr) {
         card_device_refused_ = true;

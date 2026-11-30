@@ -7,6 +7,7 @@
 #include "oa/app/runtime.hpp"
 #include "folder_chooser_screen.hpp"
 #include "game_files_check.hpp"
+#include "graphics_card.hpp"
 #include "game_files_screen.hpp"
 #include "mod_install_watch.hpp"
 #include "pad_state.hpp"
@@ -433,6 +434,9 @@ struct HostDisplay {
         // either exists.
         const auto desktop = desktop_size(options);
         const auto start = start_settings(options, desktop);
+        // The graphics card the window's renderer and the graphics devices
+        // ask for, which a change applies to from the next start.
+        ask_for_graphics_card(start.graphics_card, !options.preferences_file.has_value());
         // A stored size the display does not offer shows the desktop's
         // for this run.
         const auto screen = shown_screen_size(options, starting_screen_size(options, start));
