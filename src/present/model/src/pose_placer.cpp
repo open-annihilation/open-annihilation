@@ -29,37 +29,31 @@ constexpr double unwrapped_reach = 1073741824.0;
 // No exact points for a piece (PosePlacer::exact_from_).
 constexpr uint32_t no_exact_points = 0xffff'ffffU;
 
-/// Multiplies two 3 by 3 matrices kept row by row.
-std::array<double, 9> multiply(const std::array<double, 9>& a, const std::array<double, 9>& b) {
-    std::array<double, 9> product{};
-    for (std::size_t row = 0; row < 3; ++row)
-        for (std::size_t column = 0; column < 3; ++column)
-            product[row * 3 + column] = a[row * 3] * b[column] + a[row * 3 + 1] * b[3 + column] +
-                                        a[row * 3 + 2] * b[6 + column];
-    return product;
-}
-
-/// Returns the matrix of a piece's turns, xy, yz, then xz, as rotate_pair
-/// turns a pair without rounding: first * cos - second * sin and
-/// first * sin + second * cos. A turn of no angle leaves the pair as it is.
-std::array<double, 9>
-turn_matrix(const std::array<base::game_math::PreparedIntegerRotation, 3>& turns) {
-    const double c_xy = turns[0].cosine, s_xy = turns[0].sine;
-    const double c_yz = turns[1].cosine, s_yz = turns[1].sine;
-    const double c_xz = turns[2].cosine, s_xz = turns[2].sine;
-    std::array<double, 9> matrix{1, 0, 0, 0, 1, 0, 0, 0, 1};
-    bool turned = false;
-    const auto turn = [&](const std::array<double, 9>& by) {
-        matrix = turned ? multiply(by, matrix) : by;
-        turned = true;
+/// Turns a matrix kept row by row by a piece's turns, as multiplying it on
+/// the right by their matrix does: a point is turned xy, yz, then xz, as
+/// rotate_pair turns a pair without rounding, first * cos - second * sin and
+/// first * sin + second * cos. A turn of no angle leaves it as it is.
+void turn_columns(
+    std::array<double, 9>& matrix,
+    const std::array<base::game_math::PreparedIntegerRotation, 3>& turns
+) {
+    const auto turn = [&matrix](
+                          std::size_t first,
+                          std::size_t second,
+                          const base::game_math::PreparedIntegerRotation& rotation
+                      ) {
+        if (rotation.angle == 0)
+            return;
+        for (std::size_t row = 0; row < 3; ++row) {
+            const double a = matrix[row * 3 + first];
+            const double b = matrix[row * 3 + second];
+            matrix[row * 3 + first] = a * rotation.cosine + b * rotation.sine;
+            matrix[row * 3 + second] = b * rotation.cosine - a * rotation.sine;
+        }
     };
-    if (turns[0].angle != 0)
-        turn({c_xy, -s_xy, 0, s_xy, c_xy, 0, 0, 0, 1});
-    if (turns[1].angle != 0)
-        turn({1, 0, 0, 0, c_yz, -s_yz, 0, s_yz, c_yz});
-    if (turns[2].angle != 0)
-        turn({c_xz, 0, -s_xz, 0, 1, 0, s_xz, 0, c_xz});
-    return matrix;
+    turn(0, 2, turns[2]);
+    turn(1, 2, turns[1]);
+    turn(0, 1, turns[0]);
 }
 
 // A coordinate outside 32 bits keeps its low 32 bits.
@@ -121,6 +115,16 @@ sim::model_runtime::RotationWords turning_words(
     return rotation;
 }
 
+
+/// Tells whether a piece hangs under the instance root, which the transforms
+/// walk; a root-level sibling does not.
+bool under_root(const sim::model_runtime::Instance& instance, uint32_t piece) {
+    const auto pieces = instance.pieces();
+    auto top = piece;
+    while (pieces[top].parent != sim::model_runtime::kNoPiece)
+        top = pieces[top].parent;
+    return top == instance.root_piece();
+}
 } // namespace
 
 namespace {
@@ -189,10 +193,7 @@ const PosePlacer::Piece& PosePlacer::turns_of(uint32_t piece) {
             };
         };
         kept.turns = {prepare(words.xy), prepare(words.yz), prepare(words.xz)};
-        // Under the instance root when its parent is, or when it is the root.
-        const auto parent = instance_->pieces()[piece].parent;
-        kept.placed = parent == sim::model_runtime::kNoPiece ? piece == instance_->root_piece()
-                                                             : turns_of(parent).placed;
+        kept.placed = under_root(*instance_, piece);
         kept.turns_round = round_;
     }
     return kept;
@@ -218,17 +219,16 @@ const PosePlacer::Piece& PosePlacer::rough_of(uint32_t piece) {
         double rounding = 0;
         for (const auto& turn : kept.turns)
             rounding += turn.angle != 0 ? turn_rounding_reach : 0;
-        const bool turned = rounding != 0;
         const double step = std::abs(moved[0]) + std::abs(moved[1]) + std::abs(moved[2]);
         if (state.parent == sim::model_runtime::kNoPiece) {
-            if (turned)
-                kept.matrix = turn_matrix(kept.turns);
+            turn_columns(kept.matrix, kept.turns);
             kept.offset = moved;
             kept.error = rounding + rough_rounding_reach;
             kept.reach = step + rounding;
         } else {
             const Piece& parent = rough_of(state.parent);
-            kept.matrix = turned ? multiply(parent.matrix, turn_matrix(kept.turns)) : parent.matrix;
+            kept.matrix = parent.matrix;
+            turn_columns(kept.matrix, kept.turns);
             for (std::size_t row = 0; row < 3; ++row)
                 kept.offset[row] = parent.matrix[row * 3] * moved[0] +
                                    parent.matrix[row * 3 + 1] * moved[1] +
@@ -415,24 +415,52 @@ bool PosePlacer::extremes(
     const auto visit = [&](uint32_t piece, double farthest) {
         const auto& vertices = objects[instance_->pieces()[piece].object_index].vertices;
         const Piece& rough = rough_of(piece);
-        if (farthest < 0) {
-            float farthest_float = 0;
-            for (const auto& vertex : vertices)
-                farthest_float = std::max(
-                    farthest_float,
-                    std::max(
-                        std::abs(static_cast<float>(vertex.x)),
-                        std::max(
-                            std::abs(static_cast<float>(vertex.y)),
-                            std::abs(static_cast<float>(vertex.z))
-                        )
-                    )
-                );
-            // A float keeps a coordinate to within one part in 2^24.
-            farthest = static_cast<double>(farthest_float) * (1 + 2 * float_place);
-        }
         double* kept = values_.data() + std::size_t{piece} * kinds * 3;
-        if (may_wrap(rough, farthest)) {
+        bool wraps = farthest >= 0 && may_wrap(rough, farthest);
+        if (!wraps) {
+            // The weights apart from the piece's record, where they stay in
+            // registers.
+            const Weights& weights = weights_[piece];
+            const Lanes x_weight = weights.x;
+            const Lanes y_weight = weights.y;
+            const Lanes z_weight = weights.z;
+            const Lanes constant = weights.constant;
+            Lanes low{};
+            Lanes high{};
+            low.fill(std::numeric_limits<float>::infinity());
+            high.fill(-std::numeric_limits<float>::infinity());
+            const bool measure = farthest < 0;
+            float farthest_float = 0;
+            for (const auto& vertex : vertices) {
+                const float x = static_cast<float>(vertex.x);
+                const float y = static_cast<float>(vertex.y);
+                const float z = static_cast<float>(vertex.z);
+                if (measure)
+                    farthest_float = std::max(
+                        farthest_float, std::max(std::abs(x), std::max(std::abs(y), std::abs(z)))
+                    );
+                for (std::size_t lane = 0; lane < lanes; ++lane) {
+                    const float sum = x_weight[lane] * x + y_weight[lane] * y +
+                                      z_weight[lane] * z + constant[lane];
+                    low[lane] = std::min(low[lane], sum);
+                    high[lane] = std::max(high[lane], sum);
+                }
+            }
+            if (measure) {
+                // A float keeps a coordinate to within one part in 2^24.
+                farthest = static_cast<double>(farthest_float) * (1 + 2 * float_place);
+                wraps = may_wrap(rough, farthest);
+            }
+            if (!wraps)
+                for (std::size_t kind = 0; kind < kinds; ++kind) {
+                    kept[kind * 3] = low[kind];
+                    kept[kind * 3 + 1] = high[kind];
+                    kept[kind * 3 + 2] = lengths[kind] * rough.error +
+                                         float_reach(weights, kind, farthest) +
+                                         directions[kind].slack;
+                }
+        }
+        if (wraps) {
             // A coordinate could keep its low 32 bits: every vertex exactly.
             near = false;
             exact_from_[piece] = static_cast<uint32_t>(exact_.size());
@@ -455,25 +483,6 @@ bool PosePlacer::extremes(
                 kept[kind * 3] = exact_low[kind];
                 kept[kind * 3 + 1] = exact_high[kind];
                 kept[kind * 3 + 2] = directions[kind].slack;
-            }
-        } else {
-            const Weights& weights = weights_[piece];
-            Lanes low{};
-            Lanes high{};
-            low.fill(std::numeric_limits<float>::infinity());
-            high.fill(-std::numeric_limits<float>::infinity());
-            for (const auto& vertex : vertices) {
-                const auto sums = rough_sums(weights, vertex);
-                for (std::size_t lane = 0; lane < lanes; ++lane) {
-                    low[lane] = std::min(low[lane], sums[lane]);
-                    high[lane] = std::max(high[lane], sums[lane]);
-                }
-            }
-            for (std::size_t kind = 0; kind < kinds; ++kind) {
-                kept[kind * 3] = low[kind];
-                kept[kind * 3 + 1] = high[kind];
-                kept[kind * 3 + 2] = lengths[kind] * rough.error +
-                                     float_reach(weights, kind, farthest) + directions[kind].slack;
             }
         }
         for (std::size_t kind = 0; kind < kinds; ++kind) {
@@ -626,7 +635,7 @@ bool PosePlacer::extremes(
             continue;
         const bool exact = exact_from_[piece] != no_exact_points;
         const Piece& rough = pieces_[piece];
-        const Weights& weights = weights_[piece];
+        const Weights weights = weights_[piece];
         for (uint32_t vertex = 0; vertex < vertices.size(); ++vertex) {
             bool candidate = false;
             uint32_t rows = 0;
