@@ -685,6 +685,35 @@ if(OA_BUILD_PLATFORM)
     target_link_libraries(oa-app-renderer-live-overlay-test PRIVATE oa-present
       oa-ui-frontend-renderer)
   endif()
+  # Legacy 3D: the turned view as 0.9.3 drew it, its scene, model cards,
+  # card renderer and shaders (src/app/shaders/legacy-3d) kept apart from
+  # the live renderer's. It shares the live renderer's camera, lights and
+  # overlay.
+  add_library(oa-app-renderer-legacy src/app/renderer_legacy_gpu.cpp
+    src/app/renderer_legacy_models.cpp src/app/renderer_legacy_scene.cpp)
+  add_library(oa::app::renderer_legacy ALIAS oa-app-renderer-legacy)
+  target_include_directories(oa-app-renderer-legacy PUBLIC src/app)
+  target_link_libraries(oa-app-renderer-legacy PUBLIC SDL3::SDL3 oa-app-headers
+    oa-app-renderer-live oa-app-full-models oa-formats-tnt oa-app-renderer-water
+    oa-platform-job-pool oa-app-renderer-effects
+    PRIVATE oa-present oa-present-photo oa-sim-visibility-state
+    oa-base-float-precision oa-options)
+  if(BUILD_TESTING)
+    foreach(oa_legacy_part scene gpu)
+      add_executable(oa-app-renderer-legacy-${oa_legacy_part}-test
+        src/app/renderer_legacy_${oa_legacy_part}_test.cpp)
+      target_link_libraries(oa-app-renderer-legacy-${oa_legacy_part}-test PRIVATE
+        oa-app-renderer-legacy oa-test-support oa-options)
+      add_test(NAME app-renderer-legacy-${oa_legacy_part}
+        COMMAND oa-app-renderer-legacy-${oa_legacy_part}-test)
+      set_tests_properties(app-renderer-legacy-${oa_legacy_part} PROPERTIES TIMEOUT 60)
+    endforeach()
+    set_tests_properties(app-renderer-legacy-gpu PROPERTIES SKIP_RETURN_CODE 77)
+    # As the live scene's: Debug runs its cases about eight times slower.
+    set_tests_properties(app-renderer-legacy-scene PROPERTIES
+      TIMEOUT $<IF:$<CONFIG:Debug>,180,60>)
+    target_link_libraries(oa-app-renderer-legacy-scene-test PRIVATE oa-sim-unit-movement)
+  endif()
   # The card's piece transforms: a compute pass that places model vertices
   # on the graphics card as the model runtime does.
   add_library(oa-app-card-transform src/app/card_transform_gpu.cpp)
