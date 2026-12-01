@@ -1667,6 +1667,17 @@ bool Runtime::open_unit_info() {
         try {
             const auto picture =
                 oa::ui::decoded::require(oa::decode_pcx(assets_.read(path).bytes), path);
+            // Where the picture lands, cut to the frame.
+            const int left = std::max(0, static_cast<int>(picture_area->common.x));
+            const int top = std::max(0, static_cast<int>(picture_area->common.y));
+            const int right = static_cast<int>(std::min<int64_t>(
+                int64_t{picture_area->common.x} + picture.width, int64_t{panel.frame.width}
+            ));
+            const int bottom = static_cast<int>(std::min<int64_t>(
+                int64_t{picture_area->common.y} + picture.height, int64_t{panel.frame.height}
+            ));
+            if (left < right && top < bottom)
+                panel.picture = {left, top, right - left, bottom - top};
             const auto& palette = panel.screen->background.palette;
             for (uint32_t row = 0; row < picture.height; ++row)
                 for (uint32_t column = 0; column < picture.width; ++column) {
@@ -1851,6 +1862,43 @@ void Runtime::draw_unit_info_panel() {
         root.y,
         root.width,
         root.height
+    );
+    // The unit's picture is drawn again by the processor's filter for the
+    // interface's pictures, over the pixels NEAREST gave it: the text and
+    // the frame around it stay as they are drawn. At a whole-number scale
+    // NEAREST is that filter.
+    const auto& picture = unit_info_panel_->picture;
+    if (picture.width <= 0 || picture.height <= 0 || root.width <= 0 || root.height <= 0 ||
+        render_policy::processor_chrome_filter(match_layout_.scale) ==
+            render_policy::ScaleFilter::nearest)
+        return;
+    // The panel's columns from the picture's first to past its last, and
+    // the first pixel NEAREST draws from each: pixel i shows the column
+    // i * width / area width, rounded down.
+    const auto first_pixel = [](int64_t column, int64_t pixels, int64_t columns) {
+        return static_cast<int>((column * pixels + columns - 1) / columns);
+    };
+    const int64_t left = int64_t{picture.x} - root.x;
+    const int64_t top = int64_t{picture.y} - root.y;
+    if (left < 0 || top < 0 || left + picture.width > root.width ||
+        top + picture.height > root.height)
+        return;
+    const int x0 = first_pixel(left, area->width, root.width);
+    const int x1 = first_pixel(left + picture.width, area->width, root.width);
+    const int y0 = first_pixel(top, area->height, root.height);
+    const int y1 = first_pixel(top + picture.height, area->height, root.height);
+    scale_chrome_blit(
+        paint_target(),
+        unit_info_panel_->frame,
+        {picture.x,
+         picture.y,
+         picture.width,
+         picture.height,
+         at.x + x0,
+         at.y + y0,
+         x1 - x0,
+         y1 - y0},
+        match_layout_.scale
     );
 }
 

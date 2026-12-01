@@ -58,6 +58,11 @@
 // rectangle maps to the middle of the frame's edge pixel, where SDL reckons
 // half a pixel as well. PIXELART, which the standard tier asks for, draws
 // the frame as NEAREST on that renderer.
+//
+// The processor's sharp-bilinear for the interface's pictures: a build
+// picture enlarged 1.5 times shows each of its columns as one whole pixel
+// and half of the next, where NEAREST draws every other column twice as
+// wide.
 #include "oa/app/scaled_world.hpp"
 
 #include "oa/present/world_renderer/scene_filter.hpp"
@@ -1704,6 +1709,53 @@ void test_overlay_over_a_picture() {
 
 } // namespace card
 
+/// The processor's sharp-bilinear for the interface's pictures
+/// (software_linear_rgb24 with a factor, processor_chrome_filter).
+namespace interface_pictures {
+using card::Picture;
+using oa::app::render_policy::ScaleFilter;
+
+/// A build picture of 64 by 64 enlarged 1.5 times, to 96 pixels, as the
+/// processor scales the interface at 1280 by 720: each of its columns
+/// shows as one whole pixel and half of the next, the same share of the
+/// window for every column, where NEAREST would draw every other column
+/// two pixels wide and the rest one.
+void test_interface_pictures_enlarge_evenly() {
+    constexpr double scale = 1.5;
+    constexpr uint32_t picture_edge = 64;
+    constexpr int drawn_edge = 96;
+    constexpr uint8_t lit = 255;
+    OA_CHECK(oa::app::render_policy::processor_chrome_filter(scale) == ScaleFilter::sharp_bilinear);
+    const uint32_t factor = oa::app::render_policy::processor_prescale_factor(scale);
+    OA_CHECK(factor == 2);
+    for (uint32_t column = 0; column < picture_edge; ++column) {
+        // The picture dark but for one lit column, one row tall.
+        Picture picture{picture_edge, 1, std::vector<uint8_t>(std::size_t{picture_edge} * 3U, 0)};
+        for (uint32_t channel = 0; channel < 3; ++channel)
+            picture.rgb[std::size_t{column} * 3U + channel] = lit;
+        Picture window{
+            static_cast<uint32_t>(drawn_edge),
+            1,
+            std::vector<uint8_t>(static_cast<std::size_t>(drawn_edge) * 3U, 0)
+        };
+        oa::app::software_linear_rgb24(
+            picture.source(), factor, {0, 0, drawn_edge, 1}, window.target()
+        );
+        int whole_pixels = 0;
+        int light = 0;
+        for (int pixel = 0; pixel < drawn_edge; ++pixel) {
+            const uint8_t level = window.rgb[static_cast<std::size_t>(pixel) * 3U];
+            whole_pixels += level == lit ? 1 : 0;
+            light += level;
+        }
+        // One whole pixel, and the half of a neighbour the column shares.
+        OA_CHECK(whole_pixels == 1);
+        OA_CHECK(std::abs(light / double{lit} - scale) <= 0.01);
+    }
+}
+
+} // namespace interface_pictures
+
 /// The menus' frame under each way of Menu scaling.
 namespace frame_presentation {
 using oa::app::render_policy::MenuScaling;
@@ -1948,6 +2000,7 @@ int main() {
     layer_tiles::gutters_hold_neighbours_edges();
     layer_tiles::alpha_layers_keep_their_blending();
     layer_tiles::rects_update_as_the_picture_they_make();
+    interface_pictures::test_interface_pictures_enlarge_evenly();
     if (!SDL_Init(0)) {
         std::fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
         return EXIT_FAILURE;
