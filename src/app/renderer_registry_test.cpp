@@ -169,6 +169,19 @@ void what_keeps_the_turned_view_off_the_card() {
         registry::decide_turned_on_card({.check = registry::SelfCheck::passed}) ==
         TurnedCardReason::on_card
     );
+    // What this run found is named before the record its failure writes.
+    OA_CHECK(
+        registry::decide_turned_on_card({.record = true, .check = registry::SelfCheck::failed}) ==
+        TurnedCardReason::check_failed
+    );
+    OA_CHECK(
+        registry::decide_turned_on_card({.record = true, .device_refused = true}) ==
+        TurnedCardReason::device_refused
+    );
+    OA_CHECK(
+        registry::decide_turned_on_card({.record = true, .check = registry::SelfCheck::passed}) ==
+        TurnedCardReason::record
+    );
     // A forced flag does not lift a check that failed.
     OA_CHECK(
         registry::decide_turned_on_card({.forced = true, .check = registry::SelfCheck::failed}) ==

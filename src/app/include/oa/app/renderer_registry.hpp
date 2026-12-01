@@ -152,10 +152,15 @@ enum class TurnedCardReason : uint8_t {
 /// Decides whether the turned view can be placed on the graphics card. A
 /// self-check not yet run does not keep it off: it runs before the first
 /// turned frame placed on the card, and what it finds decides from then.
+/// What this run found on the device is named before a record: no device,
+/// no piece transforms, then a failed self-check, which only this run can
+/// find (a cached result is a pass), so that the failure that writes the
+/// record is not named as one from before.
 ///
 /// @param facts the facts
-/// @return the first reason, in TurnedCardReason's order, that keeps it off,
-///     else TurnedCardReason::on_card
+/// @return the first reason, in that order and then a full-3d-unusable
+///     record without the flag, that keeps it off, else
+///     TurnedCardReason::on_card
 [[nodiscard]] TurnedCardReason decide_turned_on_card(const TurnedCardFacts& facts) noexcept;
 
 /// Returns a one-line description of a reason for the log.

@@ -69,14 +69,16 @@ Renderer renderer_of(Renderer kept, HardwareAcceleration level) noexcept {
 }
 
 TurnedCardReason decide_turned_on_card(const TurnedCardFacts& facts) noexcept {
-    if (facts.record && !facts.forced)
-        return TurnedCardReason::record;
+    // What this run found on the device comes first: the record a failure
+    // writes would otherwise name it as one from before.
     if (facts.device_refused)
         return TurnedCardReason::device_refused;
     if (facts.placement_refused)
         return TurnedCardReason::placement_refused;
     if (facts.check == SelfCheck::failed)
         return TurnedCardReason::check_failed;
+    if (facts.record && !facts.forced)
+        return TurnedCardReason::record;
     return TurnedCardReason::on_card;
 }
 
