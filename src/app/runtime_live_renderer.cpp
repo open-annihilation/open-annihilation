@@ -1537,7 +1537,16 @@ bool Runtime::render_live_match_surface() {
         std::cerr << "3D view: the planned view changed; the frame is drawn classically\n";
         return false;
     };
-    if ((!engine_settings().allow_full_3d && !director_draws_on_card()) || !match_ ||
+    // Below Full presentation the view never turns in the window, so
+    // Software and Hardware 2D draw as with the 3D camera off and open no
+    // graphics device for it, putting back the classic place a turn left
+    // when the renderer changed; a check or a director turns it off screen
+    // whatever the tier.
+    const bool turns =
+        full_presentation() || options_.headless_check || director_ != nullptr;
+    if (!turns)
+        restore_classic_place_after_turn();
+    if ((!engine_settings().allow_full_3d && !director_draws_on_card()) || !turns || !match_ ||
         !selected_tnt_)
         return omitted ? retry_classic() : true;
     ensure_live_renderer();
