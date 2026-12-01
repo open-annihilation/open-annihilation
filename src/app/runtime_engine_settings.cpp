@@ -1943,6 +1943,35 @@ std::optional<std::string> Runtime::save_engine_settings(
     return EngineSettingsState::flush(*this);
 }
 
+bool Runtime::choose_enhanced_mode(bool on) {
+    if (engine_settings_dialog() != nullptr || enhanced_mode_lock() != settings::Lock::none)
+        return false;
+    const settings::EngineSettings opened = engine_settings();
+    if (opened.enhanced_mode == on)
+        return true;
+    settings::EngineSettings chosen = opened;
+    // The unit limit offered without Enhanced Mode, as the dialog offers it.
+    settings::choose_enhanced_mode(
+        chosen,
+        on,
+        settings::highest_offered_unit_limit(
+            options_.mod_profile ? options_.mod_profile->limits.units_per_player
+                                 : oa::data::limits::Limits{}.units_per_player
+        )
+    );
+    try {
+        apply_engine_settings(chosen);
+    } catch (const std::exception& error) {
+        // A mod whose own rules need Enhanced Mode cannot play Off.
+        std::cerr << "open-annihilation: Enhanced Mode: " << error.what() << '\n';
+        apply_engine_settings(opened);
+        return false;
+    }
+    if (const auto failure = save_engine_settings(opened, chosen, false))
+        EngineSettingsState::report_failed_save(*this, *failure);
+    return true;
+}
+
 std::optional<oa::platform::file_types::OpenerReport> show_system_openers(settings::Dialog& dialog);
 
 void show_replay_opener(settings::Dialog& dialog);

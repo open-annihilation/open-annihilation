@@ -2234,6 +2234,19 @@ Visitor and an Open Annihilation Visitor without a revision each turning
 the room Off with its line; the line beside START while a record is on its
 way; a Boneyards room starting Off; and the lines in each language 3.1c
 ships with. It writes `enhanced-room-<state>-<w>x<h>.png`.
+`native-enhanced-skirmish` (`--check-enhanced-skirmish`) opens the
+skirmish setup and checks its Enhanced Mode switch at 640x480, 1280x720
+and 2560x1440: the label over the switch right of SKIRMISH SETUP, at the
+head of the rules column with Commander's edges, meeting no gadget and no
+other part of the layer; its automation text, lamp (red Off, green On) and
+card; a press, Return, Space, the pad's A and a finger turning Settings'
+Enhanced Mode and saving it; Tab after Previous Menu and Up from Commander;
+Settings showing the switch's choice both ways; and a skirmish started On
+recording Revision 1 and one started Off recording 3.1c's rules.
+`native-enhanced-skirmish-locked` runs it with `--enhanced-mode`: the
+switch grayed on the run's choice, its card and description saying "Set on
+the command line", nothing saved. Each writes
+`enhanced-skirmish-<state>-<w>x<h>.png`.
 `native-net-room-enhanced` (`tools/check_native_room_enhanced.py`) runs a
 host and two guests as three programs: whatever the guests' own settings,
 all three play Revision 1, START waits for every hash, and both guests'

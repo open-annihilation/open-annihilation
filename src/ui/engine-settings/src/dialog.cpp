@@ -1478,6 +1478,10 @@ std::string_view lock_text(Lock lock) noexcept {
 
 } // namespace geometry
 
+std::string_view lock_words(Lock lock) noexcept {
+    return geometry::lock_text(lock);
+}
+
 std::string key_layout_summary_text(std::string_view name, int32_t changes) {
     if (changes <= 0)
         return std::string(name);

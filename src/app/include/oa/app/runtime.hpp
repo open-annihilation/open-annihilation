@@ -6879,6 +6879,21 @@ class Runtime final : public menu::Host,
         bool restored
     );
 
+    /// Turns Settings › Engine Limits › Enhanced Mode on or off from outside
+    /// the dialog, as the dialog's switch and OK do: Off holds the unit limit
+    /// to the highest one offered without Enhanced Mode
+    /// (choose_enhanced_mode), the settings are put in effect, and the
+    /// preferences file is written. The skirmish setup's switch calls it.
+    /// Nothing changes while the settings' lock holds Enhanced Mode
+    /// (enhanced_mode_lock), or while the dialog is open.
+    ///
+    /// @param on whether Enhanced Mode is chosen
+    /// @return false when nothing changed: the setting is locked, the dialog
+    ///     is open, or the rules cannot be played with the choice, which then
+    ///     stays as it was; a failed save is reported as the dialog's is and
+    ///     keeps the choice in effect
+    bool choose_enhanced_mode(bool on);
+
     /// Opens the dialog over the settings in effect, with the locks the
     /// game puts on them, on the section it showed last; or, as the mod
     /// options dialog (ui.options-dialog), over the player's view settings
@@ -9865,6 +9880,31 @@ class Runtime final : public menu::Host,
     /// shows: pushes it when the layer has none. follow_room_enhanced calls it.
     void keep_enhanced_room_screen();
 
+    /// The skirmish setup's Enhanced Mode switch, a screen of the OA layer
+    /// named enhanced-skirmish: a label "Enhanced Mode" over a switch drawn
+    /// as the setup's own on and off buttons, with the OA stamp, reading
+    /// "Revision 1" or "Off", right of SKIRMISH SETUP at the head of the
+    /// rules column. It turns Settings › Engine Limits › Enhanced Mode
+    /// (choose_enhanced_mode).
+    struct EnhancedSkirmishScreen;
+
+    /// Keeps the skirmish setup's Enhanced Mode switch on the OA layer while
+    /// the skirmish setup shows: pushes it when the layer has none.
+    /// OaLayer::tick calls it once a frame.
+    void keep_enhanced_skirmish_screen();
+
+    /// Runs --check-enhanced-skirmish: the skirmish setup's Enhanced Mode
+    /// switch at 640x480, 1280x720 and 2560x1440, its place, words, lamp,
+    /// card, focus and finger; a press and Return turning Settings' choice,
+    /// saved and shown by Settings, and Settings' choice shown by the switch;
+    /// a skirmish started with it On playing Revision 1 and with it Off
+    /// playing 3.1c's rules; and the switch locked by --enhanced-mode or
+    /// --no-enhanced-mode. Writes enhanced-skirmish-<state>-<w>x<h>.png in
+    /// the working folder.
+    ///
+    /// Throws std::runtime_error naming the first step that failed.
+    void check_enhanced_skirmish();
+
     /// Runs --check-enhanced-room: a battle room hosted alone at 640x480 and
     /// 1280x720, the switch's place, words, lamp and states, a seated 3.1c
     /// Visitor and an Open Annihilation Visitor without a revision each
@@ -11026,6 +11066,15 @@ class Runtime final : public menu::Host,
     ///
     /// @return the locks
     [[nodiscard]] oa::ui::engine_settings::Locks engine_settings_locks() const;
+
+    /// Returns the lock on Enhanced Mode, as engine_settings_locks gives it:
+    /// in_game during a match, set_by_host in a shared match, a replay or the
+    /// multiplayer screens, command_line while --enhanced-mode or
+    /// --no-enhanced-mode decides it for the run, else none. It asks nothing
+    /// of the renderer, so the skirmish setup's switch reads it every frame.
+    ///
+    /// @return the lock
+    [[nodiscard]] oa::ui::engine_settings::Lock enhanced_mode_lock() const;
 
     /// Returns the base game and expansions this run plays.
     ///

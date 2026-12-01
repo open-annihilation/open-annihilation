@@ -26,6 +26,7 @@
 #include <TargetConditionals.h>
 #endif
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -1086,9 +1087,49 @@ void enhanced_mode_offers_ten_thousand_units_without_developer_mode() {
     }
 }
 
+// The skirmish setup's switch chooses Enhanced Mode through
+// choose_enhanced_mode, and shows a lock in lock_words: both as the row does.
+void the_setups_switch_chooses_and_locks_as_the_row_does() {
+    for (const uint16_t classic_limit : {uint16_t{1500}, uint16_t{5000}, uint16_t{6553}}) {
+        for (const uint16_t limit : {uint16_t{250}, classic_limit, uint16_t{10'000}}) {
+            for (const bool on : {false, true}) {
+                settings::EngineSettings current{};
+                current.enhanced_mode = !on;
+                current.unit_limit = limit;
+                settings::Dialog dialog;
+                settings::open_dialog(
+                    dialog,
+                    current,
+                    {},
+                    {},
+                    "v0.9.0",
+                    settings::Page::common_tweaks,
+                    {},
+                    classic_limit
+                );
+                settings::EngineSettings chosen = dialog.chosen;
+                const uint16_t before = chosen.unit_limit;
+                geometry::SettingsModel model{&dialog.chosen, &dialog};
+                kit::set_row_on(geometry::row_spec(Setting::enhanced_mode), model, on);
+                settings::choose_enhanced_mode(chosen, on, classic_limit);
+                OA_CHECK(chosen == dialog.chosen);
+                OA_CHECK(chosen.enhanced_mode == on);
+                OA_CHECK(chosen.unit_limit == (on ? before : std::min(before, classic_limit)));
+            }
+        }
+    }
+    for (const Lock lock :
+         {Lock::none, Lock::in_game, Lock::set_by_host, Lock::command_line, Lock::set_by_mod}) {
+        OA_CHECK(settings::lock_words(lock) == geometry::lock_text(lock));
+        OA_CHECK(settings::lock_words(lock).empty() == (lock == Lock::none));
+    }
+    OA_CHECK(settings::lock_words(Lock::command_line) == "Set on the command line");
+}
+
 } // namespace
 
 int main() {
+    the_setups_switch_chooses_and_locks_as_the_row_does();
     enhanced_mode_offers_ten_thousand_units_without_developer_mode();
     a_loaded_match_shows_its_mode_without_writing_the_preference();
     enhanced_mode_changes_only_the_new_game_rules_choice();

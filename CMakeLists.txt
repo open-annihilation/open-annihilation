@@ -1677,6 +1677,7 @@ set(oa_game_sources src/app/main.cpp src/app/full_screen.cpp src/app/runtime_win
   src/app/runtime_mutator_button.cpp
   src/app/runtime_mutator_room.cpp
   src/app/runtime_enhanced_room_button.cpp
+  src/app/runtime_enhanced_skirmish_button.cpp
   src/app/runtime_engine_settings_app_menu.cpp
   src/app/runtime_view_rules.cpp src/app/runtime_game_text.cpp src/app/runtime_language.cpp
   src/app/runtime_language_notice.cpp
@@ -1787,6 +1788,7 @@ set(oa_game_self_check_sources src/app/runtime_checks.cpp src/app/runtime_order_
   src/app/runtime_mutator_button_check.cpp
   src/app/runtime_mutator_room_check.cpp
   src/app/runtime_enhanced_room_check.cpp
+  src/app/runtime_enhanced_skirmish_check.cpp
   src/app/runtime_brain_room_check.cpp
   src/app/runtime_mod_warning_check.cpp src/app/runtime_mod_install_check.cpp
   src/app/runtime_language_install_check.cpp src/app/runtime_challenge_check.cpp
@@ -3214,6 +3216,41 @@ if(OA_BUILD_PLATFORM)
         WORKING_DIRECTORY "${oa_enhanced_room_dir}"
         ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software"
         FIXTURES_REQUIRED enhanced-room-clean)
+      # The skirmish setup's Enhanced Mode switch at 640x480, 1280x720 and
+      # 2560x1440: the label "Enhanced Mode" over the switch right of
+      # SKIRMISH SETUP, at the head of the rules column with Commander's
+      # edges, meeting no gadget; its words, lamp, card, Tab, Up, Return,
+      # Space, the pad's A and a finger; Settings' choice turned and saved,
+      # and shown by Settings both ways; a skirmish started On recording
+      # Revision 1 and one started Off recording 3.1c's rules. A second run
+      # with --enhanced-mode requires the switch grayed on the run's choice,
+      # with Settings' lock words. Each writes enhanced-skirmish-<state>-
+      # <w>x<h>.png in its folder for review, and starts from a clean folder.
+      foreach(oa_enhanced_skirmish_run IN ITEMS enhanced-skirmish enhanced-skirmish-locked)
+        set(oa_enhanced_skirmish_dir
+          "${CMAKE_CURRENT_BINARY_DIR}/native-checks/${oa_enhanced_skirmish_run}")
+        file(MAKE_DIRECTORY "${oa_enhanced_skirmish_dir}")
+        add_test(NAME ${oa_enhanced_skirmish_run}-clean COMMAND ${CMAKE_COMMAND} -E rm -rf
+          "${oa_enhanced_skirmish_dir}/Open Annihilation" "${oa_enhanced_skirmish_dir}/data"
+          "${oa_enhanced_skirmish_dir}/enhanced-skirmish.conf")
+        set_tests_properties(${oa_enhanced_skirmish_run}-clean PROPERTIES
+          FIXTURES_SETUP ${oa_enhanced_skirmish_run}-clean)
+        set(oa_enhanced_skirmish_flag)
+        if(oa_enhanced_skirmish_run STREQUAL "enhanced-skirmish-locked")
+          set(oa_enhanced_skirmish_flag --enhanced-mode)
+        endif()
+        add_test(NAME native-${oa_enhanced_skirmish_run} COMMAND oa-game
+          --game-dir "${OA_GAME_DIR}" --skip-intro --mute --check-enhanced-skirmish
+          ${oa_enhanced_skirmish_flag}
+          --preferences-file "${oa_enhanced_skirmish_dir}/enhanced-skirmish.conf"
+          --user-folder "${oa_enhanced_skirmish_dir}/Open Annihilation"
+          --data-dir "${oa_enhanced_skirmish_dir}/data")
+        set_tests_properties(native-${oa_enhanced_skirmish_run} PROPERTIES
+          TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
+          WORKING_DIRECTORY "${oa_enhanced_skirmish_dir}"
+          ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software"
+          FIXTURES_REQUIRED ${oa_enhanced_skirmish_run}-clean)
+      endforeach()
       # A two-map pack installed from the check's own registry after the
       # skirmish list has been shown and the battle room's list has been
       # read. One stem has a space, an apostrophe and parentheses and the

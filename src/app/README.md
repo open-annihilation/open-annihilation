@@ -1679,6 +1679,55 @@ room holds.
   FIXTURES_SETUP test (`enhanced-room-clean`) clears its folders before
   each run.
 
+## The skirmish setup's Enhanced Mode
+
+`runtime_enhanced_skirmish_button.cpp`. The skirmish setup has a switch of
+its own for Settings › Engine Limits › Enhanced Mode, drawn as the battle
+room's is, in the setup's own art and fonts.
+
+- **The switch.** A screen of the OA layer named `enhanced-skirmish`,
+  which `OaLayer::tick` keeps (`keep_enhanced_skirmish_screen`) while the
+  skirmish setup shows with no match and no front-end dialog: a label
+  "Enhanced Mode" over one of the setup's on and off buttons, with the OA
+  stamp, reading "Revision 1" or "Off", its lamp green while On and red
+  while Off. It stands right of SKIRMISH SETUP, as high in the title's
+  strip as the battle room's stands right of BATTLE ROOM (the label at
+  frame row 13, the switch at row 26), at the head of the rules column:
+  as large as the column's first rule (CommanderDeath, 120 by 20 frame
+  pixels) and with its edges. Where a setup's own gadgets meet that place
+  it stands just over the column instead. Its place is worked out from the
+  gadgets on every window, and scales with the setup's picture.
+- **What it turns.** `Runtime::choose_enhanced_mode`, which turns the
+  setting as the dialog's switch and OK do: Off holds the unit limit to
+  the highest offered without Enhanced Mode (`choose_enhanced_mode` in
+  [src/ui/engine-settings](../ui/engine-settings/README.md), which the
+  dialog's row calls too), the settings are put in effect, and the
+  preferences file is written. While `enhanced_mode_lock` holds the
+  setting, as `--enhanced-mode` and `--no-enhanced-mode` do for a run, the
+  switch shows the run's choice grayed and changes nothing; its card and
+  description give the lock's words as Settings gives them (`lock_words`:
+  "Set on the command line").
+- **Keys and the pointer.** Tab reaches it at the head of the setup's
+  order, after Previous Menu, and leaves it for Commander; Shift+Tab goes
+  back; Up from Commander reaches it, and the arrows leave it for the
+  nearest record. A press, Return, Space, the pad's A and a finger turn
+  it; while it is locked they show its card instead. Resting on it shows
+  the card: "Enhanced Mode", "Revision 1" or "Off", and "Click to change."
+  or the lock's words.
+- **Automation.** `oa.enhanced-mode`, as the battle room's: a switch named
+  "Enhanced Mode", checked while On, its text "Enhanced Mode · Revision 1"
+  or "Enhanced Mode · off", its description the lock's words; and
+  `oa.enhanced-mode.label`.
+- **The check.** `--check-enhanced-skirmish` (`native-enhanced-skirmish`)
+  opens the setup at 640x480, 1280x720 and 2560x1440 and checks the
+  switch's place against every gadget and every other part of the layer,
+  its words, lamp and card, Tab, Up, Return, Space, the pad's A and a
+  finger, the saved setting, Settings showing it both ways, and the rules
+  a skirmish started On and Off records. `native-enhanced-skirmish-locked`
+  runs it with `--enhanced-mode` and checks the lock. Each writes
+  `enhanced-skirmish-<state>-<w>x<h>.png`, and its FIXTURES_SETUP test
+  clears its folders before each run.
+
 ## The mutator picker
 
 The mutator picker is one modal screen on the OA layer (`mutator-picker`),

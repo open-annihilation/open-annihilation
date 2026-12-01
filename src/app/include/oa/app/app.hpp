@@ -994,6 +994,14 @@ struct Options {
     // a revision each turning the room Off with its line, and the lines in
     // each language 3.1c ships with.
     bool check_enhanced_room = false;
+    // On the skirmish setup at 640x480, 1280x720 and 2560x1440, requires the
+    // Enhanced Mode switch right of SKIRMISH SETUP at the head of the rules
+    // column: its place, words, lamp, card, focus and finger; a press and
+    // Return turning Settings' choice, saved and shown by Settings; a
+    // skirmish started On playing Revision 1 and Off playing 3.1c's rules.
+    // With --enhanced-mode or --no-enhanced-mode, requires the switch locked
+    // showing the run's choice.
+    bool check_enhanced_skirmish = false;
     // Sends no Enhanced Mode revision in the battle room's presence record,
     // as Open Annihilation 0.9.2 and older do. For the battle room's checks.
     bool presence_without_enhanced_mode = false;
