@@ -592,6 +592,26 @@ inline constexpr std::size_t kFrameStatsRowsMost = 1 + 2 + 1 + kFrameMeasureCoun
 /// @return the start of text
 [[nodiscard]] std::string_view whole_characters(std::string_view text, std::size_t bytes) noexcept;
 
+/// Returns an adapter's name without its maker's name at its start, as
+/// "Tesla T4" for "NVIDIA Tesla T4" or "UHD Graphics" for "Intel(R) UHD
+/// Graphics": the makers are AMD, Apple, ARM, ATI, Intel, Intel(R),
+/// Microsoft, NVIDIA, Qualcomm and Qualcomm(R), in any case, followed by a
+/// space and more. Any other name is returned whole.
+///
+/// @param adapter the adapter's name
+/// @return the end of the name
+[[nodiscard]] std::string_view adapter_model(std::string_view adapter) noexcept;
+
+/// Tells whether two names are the one adapter's, as two graphics
+/// interfaces name it: the same, in any case, once each leaves out its
+/// maker's name (adapter_model), so that "NVIDIA Tesla T4" from one
+/// interface and "Tesla T4" from another are one card.
+///
+/// @param first one name
+/// @param second the other
+/// @return true when they name one adapter
+[[nodiscard]] bool same_adapter(std::string_view first, std::string_view second) noexcept;
+
 /// One text of the "+stats" table and the grade of the time it shows.
 struct FrameStatsText {
     std::array<char, kFrameStatsTextBytes> text{}; ///< zero-terminated; empty for none

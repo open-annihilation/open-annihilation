@@ -316,6 +316,41 @@ void test_mode_row_fits_the_panel() {
     CHECK(font_fit.note_bytes == mode_row.note.view().size());
 }
 
+// A note that does not fit whole leaves out its maker's name first: after
+// "Hardware 2D: direct3d11", 16 characters fit at six pixels each, so
+// "NVIDIA GeForce GTX 1650" shows as "GeForce GTX 1650", whole; a note
+// with no maker's name is cut as it is.
+void test_note_leaves_out_its_maker() {
+    frame_pacing::FrameStatsTable table{};
+    add_row(table, frame_pacing::FrameStatsRowKind::measure, "frame", "8.00", "8.50", "9.00", "");
+    add_row(
+        table,
+        frame_pacing::FrameStatsRowKind::renderer,
+        "Hardware 2D: direct3d11",
+        "",
+        "",
+        "",
+        "NVIDIA Tesla T4"
+    );
+    int pixels = 6;
+    const panel::TextWidthHooks measure{&pixels, fixed_width};
+    const auto layout = panel::lay_out_panel(table, measure, kRowHeight);
+    CHECK(layout.width == 2 * kInner + kFramedGraph);
+    auto& row = table.rows[1];
+    // A name that fits is shown whole, its maker's name kept.
+    auto fit = panel::fit_run_on_row(row, measure, layout);
+    CHECK(fit.note_x == kInner + 23 * pixels + panel::kColumnGap);
+    CHECK(fit.note_start == 0 && fit.note_bytes == 15);
+    put(row.note, "NVIDIA GeForce GTX 1650");
+    fit = panel::fit_run_on_row(row, measure, layout);
+    CHECK(fit.note_start == 7);
+    CHECK(fit.note_bytes == 16);
+    CHECK(row.note.view().substr(fit.note_start, fit.note_bytes) == "GeForce GTX 1650");
+    put(row.note, "Radeon RX 7600 XT Gaming");
+    fit = panel::fit_run_on_row(row, measure, layout);
+    CHECK(fit.note_start == 0 && fit.note_bytes == 16);
+}
+
 // Twenty pixels a character: the table is wider than the graph, which ends
 // at the right padding; nothing moves. A table with no column names has no
 // rule.
@@ -367,7 +402,8 @@ void test_renderer_row_sets_no_width() {
     CHECK(fit.note_x == kInner + 90 + kGap);
     CHECK(fit.note_bytes == 8);
     // At twenty the measure row sets the width, 100 + 3 * (8 + 80) = 364:
-    // the label, 300, fits, and two characters of the note in the 56 left.
+    // the label, 300, fits, and two characters of the note in the 56 left:
+    // "M2", the note without its maker's name.
     pixels = 20;
     layout = panel::lay_out_panel(table, measure, kRowHeight);
     without = panel::lay_out_panel(alone, measure, kRowHeight);
@@ -378,6 +414,7 @@ void test_renderer_row_sets_no_width() {
     fit = panel::fit_run_on_row(table.rows[1], measure, layout);
     CHECK(fit.label_bytes == 15);
     CHECK(fit.note_x == kInner + 300 + kGap);
+    CHECK(fit.note_start == 6);
     CHECK(fit.note_bytes == 2);
     // A label wider than the panel: 18 characters fit in 364, and no note.
     put(table.rows[1].label, "standard: a-render-driv");
@@ -437,15 +474,22 @@ void test_renderer_row_fits_the_panel() {
         const int label_end = layout.label_x + console_width(nullptr, label);
         CHECK(label_end <= right);
         CHECK(fit.note_x == label_end + panel::kColumnGap);
-        const auto shown = note.substr(0, fit.note_bytes);
+        // A name that does not fit whole leaves out its maker's name first,
+        // and what is left is cut where one more character would pass the
+        // padding.
+        const auto kept = note.substr(fit.note_start);
+        const auto shown = kept.substr(0, fit.note_bytes);
         CHECK(fit.note_x + console_width(nullptr, shown) <= right);
-        CHECK((fit.note_bytes < note.size()) == names.cut);
-        if (fit.note_bytes < note.size()) {
-            CHECK(frame_pacing::whole_characters(note, fit.note_bytes).size() == fit.note_bytes);
+        CHECK((fit.note_start != 0 || fit.note_bytes < note.size()) == names.cut);
+        if (names.cut)
+            CHECK(fit.note_x + console_width(nullptr, note) > right);
+        CHECK(fit.note_start == 0 || kept == frame_pacing::adapter_model(note));
+        if (fit.note_bytes < kept.size()) {
+            CHECK(frame_pacing::whole_characters(kept, fit.note_bytes).size() == fit.note_bytes);
             std::size_t next = fit.note_bytes + 1;
-            while (frame_pacing::whole_characters(note, next).size() != next)
+            while (frame_pacing::whole_characters(kept, next).size() != next)
                 ++next;
-            CHECK(fit.note_x + console_width(nullptr, note.substr(0, next)) > right);
+            CHECK(fit.note_x + console_width(nullptr, kept.substr(0, next)) > right);
         }
     }
 }
@@ -899,6 +943,7 @@ int main() {
     test_without_a_measure();
     test_sections();
     test_mode_row_fits_the_panel();
+    test_note_leaves_out_its_maker();
     test_graph_span_after_the_column_names();
     test_renderer_row_sets_no_width();
     test_renderer_row_fits_the_panel();

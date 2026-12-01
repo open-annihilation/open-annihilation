@@ -151,7 +151,10 @@ struct TextWidthHooks {
 struct RunOnFit {
     std::size_t label_bytes{}; ///< the bytes of the label drawn, from the labels' left edge
     int note_x{};              ///< where the note starts: kColumnGap after the label drawn
-    std::size_t note_bytes{};  ///< the bytes of the note drawn; 0 when the label was cut
+    /// the bytes left out at the note's start: its maker's name, where the
+    /// whole note does not fit (frame_pacing::adapter_model); 0 otherwise
+    std::size_t note_start{};
+    std::size_t note_bytes{}; ///< the bytes of the note drawn; 0 when the label was cut
 };
 
 /// Fits a row that runs on, the renderer's, the turned view's device's, the
@@ -160,7 +163,9 @@ struct RunOnFit {
 /// labels' left edge (label_x), and its note kColumnGap after the label.
 /// Each is cut, never inside a character (frame_pacing::whole_characters),
 /// where it would pass the panel's padding at the right; a cut label leaves
-/// no room for the note.
+/// no room for the note. A note that does not fit whole leaves out its
+/// maker's name first (frame_pacing::adapter_model), so that an adapter
+/// reads "Tesla T4" rather than "NVIDIA Tesla T".
 ///
 /// @param row the row as frame_stats_table describes it
 /// @param measure the widths of the table's texts, as the drawing draws them

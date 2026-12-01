@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -649,6 +650,32 @@ std::string_view whole_characters(std::string_view text, std::size_t bytes) noex
            (static_cast<unsigned char>(text[length]) & kUtf8LeadMask) == kUtf8Continuation)
         --length;
     return text.substr(0, length);
+}
+
+std::string_view adapter_model(std::string_view adapter) noexcept {
+    constexpr std::array<std::string_view, 10> kMakers{
+        "AMD", "Apple", "ARM", "ATI", "Intel", "Intel(R)", "Microsoft", "NVIDIA", "Qualcomm",
+        "Qualcomm(R)"
+    };
+    for (const std::string_view maker : kMakers) {
+        if (adapter.size() <= maker.size() + 1 || adapter[maker.size()] != ' ')
+            continue;
+        if (std::equal(maker.begin(), maker.end(), adapter.begin(), [](char a, char b) {
+                return std::tolower(static_cast<unsigned char>(a)) ==
+                       std::tolower(static_cast<unsigned char>(b));
+            }))
+            return adapter.substr(maker.size() + 1);
+    }
+    return adapter;
+}
+
+bool same_adapter(std::string_view first, std::string_view second) noexcept {
+    const auto a = adapter_model(first);
+    const auto b = adapter_model(second);
+    return std::equal(a.begin(), a.end(), b.begin(), b.end(), [](char x, char y) {
+        return std::tolower(static_cast<unsigned char>(x)) ==
+               std::tolower(static_cast<unsigned char>(y));
+    });
 }
 
 std::string_view FrameStatsText::view() const noexcept {

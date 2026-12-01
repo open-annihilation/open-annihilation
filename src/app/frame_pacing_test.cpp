@@ -1217,6 +1217,32 @@ void test_game_mode_row() {
     );
 }
 
+// An adapter's name without its maker's name, and two interfaces' names
+// for one adapter: the window's interface names a T4 "NVIDIA Tesla T4" and
+// the turned view's "Tesla T4".
+void test_adapter_names() {
+    using oa::app::frame_pacing::adapter_model;
+    using oa::app::frame_pacing::same_adapter;
+    CHECK(adapter_model("NVIDIA Tesla T4") == "Tesla T4");
+    CHECK(adapter_model("Intel(R) UHD Graphics") == "UHD Graphics");
+    CHECK(adapter_model("AMD Radeon RX 7600") == "Radeon RX 7600");
+    CHECK(adapter_model("nvidia GeForce RTX 4070") == "GeForce RTX 4070");
+    CHECK(adapter_model("Apple M2") == "M2");
+    // No maker's name, or nothing after it, keeps the whole name.
+    CHECK(adapter_model("Tesla T4") == "Tesla T4");
+    CHECK(adapter_model("Intelligent Graphics") == "Intelligent Graphics");
+    CHECK(adapter_model("NVIDIA") == "NVIDIA");
+    CHECK(adapter_model("NVIDIA ") == "NVIDIA ");
+    CHECK(adapter_model("").empty());
+    CHECK(same_adapter("NVIDIA Tesla T4", "Tesla T4"));
+    CHECK(same_adapter("NVIDIA L4", "NVIDIA L4"));
+    CHECK(same_adapter("Apple M2", "apple m2"));
+    CHECK(same_adapter("", ""));
+    CHECK(!same_adapter("NVIDIA Tesla T4", "Intel(R) UHD Graphics"));
+    CHECK(!same_adapter("AMD Radeon Graphics", "AMD Radeon RX 7600"));
+    CHECK(!same_adapter("NVIDIA Tesla T4", ""));
+}
+
 // The units in the game, noting "+ others" where the count holds to what
 // the player may know; the scripts, noting their threads.
 void test_units_and_scripts_rows() {
@@ -1868,6 +1894,7 @@ int main() {
     test_scroll_distance();
     test_frame_stats();
     test_game_mode_row();
+    test_adapter_names();
     test_units_and_scripts_rows();
     test_memory_row();
     test_target_row();

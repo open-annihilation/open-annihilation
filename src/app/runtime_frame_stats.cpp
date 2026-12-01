@@ -461,9 +461,10 @@ frame_pacing::FrameStatsRenderer Runtime::frame_stats_renderer() {
     renderer.turned_adapter = turned_adapter_;
     // The adapters' memory, the turned device's where it is another adapter
     // than the window's: one adapter's memory is the same whichever of the
-    // two reads it.
+    // two reads it, and two interfaces may name one adapter differently.
     renderer.memory = frame_stats_census_.memory;
-    if (renderer.turned_device && (!renderer.memory.shown || turned_adapter_ != renderer_adapter_))
+    if (renderer.turned_device &&
+        (!renderer.memory.shown || !frame_pacing::same_adapter(turned_adapter_, renderer_adapter_)))
         renderer.turned_memory = frame_stats_census_.turned_memory;
     return renderer;
 }
@@ -808,7 +809,7 @@ void Runtime::draw_frame_stats() {
             text(
                 fit_row.note_x * scale,
                 row_y * scale,
-                row.note.view().substr(0, fit_row.note_bytes),
+                row.note.view().substr(fit_row.note_start, fit_row.note_bytes),
                 kNoteSlot
             );
             continue;

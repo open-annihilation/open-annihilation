@@ -178,8 +178,14 @@ RunOnFit fit_run_on_row(
     fit.label_bytes = fitting_bytes(measure, label, right - layout.label_x);
     fit.note_x =
         layout.label_x + text_width(measure, label.substr(0, fit.label_bytes)) + kColumnGap;
-    if (fit.label_bytes == label.size())
+    if (fit.label_bytes == label.size()) {
         fit.note_bytes = fitting_bytes(measure, note, right - fit.note_x);
+        if (fit.note_bytes < note.size()) {
+            const auto model = frame_pacing::adapter_model(note);
+            fit.note_start = note.size() - model.size();
+            fit.note_bytes = fitting_bytes(measure, model, right - fit.note_x);
+        }
+    }
     return fit;
 }
 
