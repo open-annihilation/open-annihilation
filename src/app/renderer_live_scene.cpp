@@ -6426,6 +6426,8 @@ bool plan_unit_details(
             ground_shadow_outside(in, draw, shadow, shadow_map, origin, low, high))
             detail.shadow_outside = true;
         const auto& p = in.clip_projection;
+        detail.depth =
+            p[11] + p[8] * detail.center[0] + p[9] * detail.center[1] + p[10] * detail.center[2];
         // Project the containing box, using all three axes; animated
         // extended pieces can only increase this conservative diameter.
         bool outside = false;
@@ -6560,6 +6562,26 @@ void plan_unit_detail(const Inputs& in, Scene& scene) {
     }
 }
 
+/// Orders two units the budget may draw in full: the nearer the viewer
+/// first, since the turned view's projection draws a unit one size at every
+/// depth, then the larger on screen, then the lower unit ID, independently
+/// of planning order.
+///
+/// @param in the frame's inputs
+/// @param scene the scene, its unit details planned
+/// @param a one unit's draw
+/// @param b the other's
+/// @return true when a keeps its model before b
+bool keeps_model_before(const Inputs& in, const Scene& scene, std::size_t a, std::size_t b) {
+    const auto& left = scene.unit_detail[a];
+    const auto& right = scene.unit_detail[b];
+    if (left.depth != right.depth)
+        return left.depth > right.depth;
+    if (left.pixels != right.pixels)
+        return left.pixels > right.pixels;
+    return in.draws->models[a].model.unit->id < in.draws->models[b].model.unit->id;
+}
+
 /// Bounds distinct posed points even when every unit has a unique animation.
 /// Omitted pieces still belong to a coarse type's shared point layout.
 std::size_t body_position_allowance(const Scene& scene, std::size_t index, uint8_t detail) {
@@ -6616,11 +6638,7 @@ void budget_physical_bodies(const Inputs& in, Scene& scene, std::size_t rest) {
                                                       : detail.desired_body_lod;
     }
     std::sort(near.begin(), near.end(), [&](std::size_t a, std::size_t b) {
-        const auto& left = scene.unit_detail[a];
-        const auto& right = scene.unit_detail[b];
-        return left.pixels != right.pixels
-                   ? left.pixels > right.pixels
-                   : in.draws->models[a].model.unit->id < in.draws->models[b].model.unit->id;
+        return keeps_model_before(in, scene, a, b);
     });
     // Exceptional models may still exceed a frame's physical minimum. Give
     // room back from the farthest hulls first; every such marker is reported.
@@ -6673,9 +6691,9 @@ void budget_physical_bodies(const Inputs& in, Scene& scene, std::size_t rest) {
     }
 }
 
-/// Reserves every marker first, then keeps the largest full models that
-/// fit both the remaining surface allowance and the shadow index limit.
-/// Unit ID breaks equal-size ties independently of planning order.
+/// Reserves every marker first, then keeps the nearest full models that fit
+/// both the remaining surface allowance and the shadow index limit, the
+/// larger first at one depth (keeps_model_before).
 void budget_unit_detail(const Inputs& in, Scene& scene, std::size_t rest) {
     if (in.body_lod_enabled) {
         budget_physical_bodies(in, scene, rest);
@@ -6697,11 +6715,7 @@ void budget_unit_detail(const Inputs& in, Scene& scene, std::size_t rest) {
         }
     }
     std::sort(near.begin(), near.end(), [&](std::size_t a, std::size_t b) {
-        const auto& left = scene.unit_detail[a];
-        const auto& right = scene.unit_detail[b];
-        return left.pixels != right.pixels
-                   ? left.pixels > right.pixels
-                   : in.draws->models[a].model.unit->id < in.draws->models[b].model.unit->id;
+        return keeps_model_before(in, scene, a, b);
     });
     if (surface > maximum_vertices || shadow > maximum_vertices)
         throw GeometryFull();

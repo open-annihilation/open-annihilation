@@ -249,6 +249,9 @@ struct UnitDetail {
     std::size_t surface{};
     std::size_t shadow{};
     float pixels{};
+    /// How near the viewer its centre is, by the projection's depth row:
+    /// larger is nearer, as renderer_live_camera's depths are.
+    float depth{};
     float brightness{1};
     std::array<float, 3> center{};
     bool eligible{};

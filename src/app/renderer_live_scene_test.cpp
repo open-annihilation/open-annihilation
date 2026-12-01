@@ -9042,6 +9042,38 @@ void crowded_unit_detail() {
     OA_CHECK(battle.scene.unit_detail.front().marker);
     OA_CHECK(!battle.scene.unit_detail.back().marker);
     OA_CHECK(battle.scene.unit_ranges.size() + battle.scene.cards.units.size() == population);
+    // The turned view draws a unit one size at every depth, so nearness
+    // comes first: with the later half of the units, of higher IDs, nearer
+    // the viewer, they keep their models before the first half, whatever
+    // the draw order.
+    std::reverse(battle.draws.models.begin(), battle.draws.models.end());
+    const auto flat = battle.inputs.clip_projection;
+    battle.inputs.clip_projection[8] = battle.inputs.clip_projection[9] = 0;
+    battle.inputs.clip_projection[10] = 1;
+    battle.inputs.clip_projection[11] = 0;
+    for (uint32_t index = population / 2; index < population; ++index)
+        units[index].position.z = 48 * fixed;
+    // No far unit keeps its model while a near one draws a dot, and the
+    // budget leaves some of each.
+    const auto nearest_kept = [&] {
+        bool near_marker = false, near_model = false, far_model = false, far_marker = false;
+        for (std::size_t index = 0; index < population; ++index) {
+            const bool marker = battle.scene.unit_detail[index].marker;
+            const bool near = battle.draws.models[index].model.unit->position.z == 48 * fixed;
+            (near ? (marker ? near_marker : near_model) : (marker ? far_marker : far_model)) = true;
+        }
+        return near_model && far_marker && !(near_marker && far_model);
+    };
+    OA_CHECK(live::build(battle.inputs, battle.scene, battle.error));
+    OA_CHECK(nearest_kept());
+    std::reverse(battle.draws.models.begin(), battle.draws.models.end());
+    OA_CHECK(live::build(battle.inputs, battle.scene, battle.error));
+    OA_CHECK(nearest_kept());
+    std::reverse(battle.draws.models.begin(), battle.draws.models.end());
+    battle.inputs.clip_projection = flat;
+    for (uint32_t index = population / 2; index < population; ++index)
+        units[index].position.z = 16 * fixed;
+    std::reverse(battle.draws.models.begin(), battle.draws.models.end());
     // Far out, every unit is a cheap marker: no model positions, surface
     // indices or shadows at all.
     battle.inputs.clip_projection[0] *= 0.25F;
