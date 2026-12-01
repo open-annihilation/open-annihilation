@@ -534,9 +534,14 @@ kit::RowView row_view(
     kit::RowView shown =
         kit::view_of(row_spec(setting), reading(dialog.chosen, dialog), &shown_text);
     // The lock the dialog puts on the row, looked up as the dialog has
-    // always drawn it, and a switch a language sets showing On.
-    shown.lock =
-        lock == Lock::none ? std::string() : std::string(shown_text(shown_text(lock_text(lock))));
+    // always drawn it, and a switch a language sets showing On. The one
+    // graphics card the host found is named as the system names it, as
+    // row_lock_text names it.
+    if (lock == Lock::one_graphics_card && dialog.graphics_cards.names.size() == 1)
+        shown.lock = dialog.graphics_cards.names.front();
+    else
+        shown.lock = lock == Lock::none ? std::string()
+                                        : std::string(shown_text(shown_text(lock_text(lock))));
     shown.hint_is_status = status;
     if (lock == Lock::set_by_language)
         shown.on = true;
