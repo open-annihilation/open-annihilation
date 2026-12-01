@@ -214,9 +214,8 @@ PreferenceLines common_pins() {
         {"open-annihilation.first-run", "done"},
         {"open-annihilation.update-check", "never"},
         {"open-annihilation.content-updates", "never"},
-        // The Full tier. The renderer's own key, once the engine has it,
-        // takes full-3d here.
-        {"open-annihilation.hardware-acceleration", "full"},
+        // Full 3D, the renderer that draws the turned view on the card.
+        {"open-annihilation.renderer", "full-3d"},
         {"open-annihilation.anti-aliasing", "4"},
         {"open-annihilation.allow-full-3d", "1"},
         {"open-annihilation.unlocked-camera", "1"},
@@ -600,9 +599,9 @@ run_arguments(const Scene& scene, const RunFiles& files, const RunPlace& place) 
         arguments.end(),
         {"--bench",
          in_folder(files.view),
-         "--hardware-acceleration=full",
+         "--renderer=full-3d",
          "--resolution",
-         std::string(scene_resolution),
+         place.resolution,
          "--max-fps",
          "0"}
     );

@@ -607,6 +607,7 @@ one, for the engine's developers.
 | `--benchmark-suite quick\|full\|SCENE[,SCENE...]` | Plays the Benchmark Suite, or the scenes named, each run in a fresh child process of the game, and writes one result file. It needs `--benchmark-out`. [Below](#--benchmark-suite). |
 | `--benchmark-out FILE` | Where `--benchmark-suite` writes its result (schema 1, JSON). |
 | `--benchmark-runs N` | Plays each scene of `--benchmark-suite` N times, 1 to 100; Quick plays each once, any other suite three times. |
+| `--benchmark-resolution WxH` | Plays `--benchmark-suite`'s drawn scenes in a window of this size, 640x480 to 7680x4320, in place of 1920x1080: one that every machine of a comparison holds, such as 1280x720 for a laptop's screen. |
 | `--benchmark-check` | Plays `--benchmark-suite`'s scenes as the engine's checks do: a tenth of their units, 30 ticks of warm-up and a short span, with no rests and no wait for a quiet machine. Its numbers measure nothing. |
 | `--match-ticks N` | With `--headless-check`, plays a skirmish, a campaign mission or a recording for `N` ticks. |
 | `--campaign NAME` | The campaign of the mission a headless run plays. It needs `--mission`. |
@@ -776,7 +777,7 @@ its log (or into the folder `--log-dir` names), each beginning `bench:`:
 | Line | What it says |
 |---|---|
 | `WARMUP label=NAME to tick N` | The warm-up has begun. |
-| `DEVICE output WxH pixels WxH refresh R density S vsync V max_fps N driver=D turned_driver=T adapter=A turned_adapter=B` | Before the span: the renderer's output and the window's pixels, the display's refresh rate, the window's pixel density, the vertical sync and frame cap in effect, SDL's render driver and the turned view's graphics device driver, and their adapters' names (`-` where none was read). |
+| `DEVICE output WxH pixels WxH refresh R density S vsync V max_fps N vram_mb M turned_vram_mb T unified U driver=D turned_driver=T adapter=A turned_adapter=B` | Before the span: the renderer's output and the window's pixels, the display's refresh rate, the window's pixel density, the vertical sync and frame cap in effect, the video memory in megabytes the system lets the game use on the renderer's adapter and on the turned view's (0 where its interface does not say), 1 where that is memory shared with the computer, SDL's render driver and the turned view's graphics device driver, and their adapters' names (`-` where none was read). |
 | `MEASURING label=NAME tick=N seconds=S` | The span begins at match tick N. |
 | `SEC N frames F frame MS sim MS draw MS units A+B vertices V tick T` | Each second of the span: its frames, their mean frame, simulation and drawing times, the live units of the local player and of the others, the turned view's vertices in the last frame and the match tick. |
 | `INITIAL ... enhanced_mode B revision R features F requested_revision R2 requested_features F2` | Every run's actual Enhanced Mode state, revision and feature names, plus the view file's request. A feature list is names separated by commas, or `-` when none was asked or none is on. A requested revision of 0 and requested features of `-` mean the view file named neither. Gameplay also reports `units`, `owner0`, `owner1`, `seed`, `controller0`, `controller1` and `setup_clock_reanchored 1`: its staged population, seed and controller statuses, with synchronous setup excluded from the game clock. |
@@ -837,11 +838,12 @@ changes the runs.
 Each run is the game started again with `--bench` (or `--battle-benchmark`
 for a ticks scene) in a folder of its own under the system's temporary
 folder: its own preferences, data and log folders, so that the player's
-settings are neither read nor changed. The preferences are pinned: the
-Full tier with 4x anti-aliasing, the 3D camera, vertical sync off, units
-drawn rendered at every zoom, Lighter far units off, the scene's Enhanced
-Mode choice and a unit limit of half its units, and the run is played in a
-1920x1080 window with no frame cap (`--max-fps 0`). Off's scaled battles
+settings are neither read nor changed. The preferences are pinned: Full
+3D with 4x anti-aliasing, the 3D camera, vertical sync off, units drawn
+rendered at every zoom, Lighter far units off, the scene's Enhanced Mode
+choice and a unit limit of half its units, and the run is played in a
+1920x1080 window (or the size `--benchmark-resolution` names) with no frame
+cap (`--max-fps 0`). Off's scaled battles
 play with a profile that raises the unit limit to 6,553 a side, which is
 all it changes, so that every count plays the same way. A scene plays the player's frame: an interactive
 frame's choices, never the director's render policy. A ticks scene plays
@@ -861,16 +863,24 @@ drawn run falls back.
 
 The result file is JSON, `"schema": 1`: the engine's version and commit;
 the machine's platform, system, architecture, model, processor and its
-cores, and memory; the graphics card, driver and display the first drawn
-run reported; the settings every run held to; and for each scene its
-pinned preferences, each run's pre-flight, numbers and segments, and each
-number's median and spread over the runs that measured it. The suite
-writes the file after every scene, so a stopped suite leaves the scenes it
-finished. `tools/bench/suite_result.py` checks a result, prints its tables
-and compares two:
+cores, and memory; the graphics card, driver, display and the video memory
+the game may use (`vram_mb`, and the turned view's card's
+`turned_vram_mb`; `unified` where it is the computer's own memory) the
+first drawn run reported; the settings every run held to; and for each
+scene its pinned preferences, each run's pre-flight, numbers and segments,
+and each number's median and spread over the runs that measured it. A
+drawn scene's numbers include `fps`, its mean frame rate, and `fps_min` and
+`fps_max`, the frames drawn in its slowest and its fastest whole second.
+The suite writes the file after every scene, so a stopped suite leaves the
+scenes it finished. `tools/bench/suite_result.py` checks a result, prints
+its tables, compares two, and with `--matrix` sets the results of several
+machines side by side, a row each with its processor, cores, memory,
+graphics card and video memory and each drawn scene's FPS min, average and
+max:
 
 ```sh
 tools/bench/suite_result.py before.json after.json
+tools/bench/suite_result.py --matrix --labels "Mac Studio,MacBook Pro" studio.json laptop.json
 ```
 
 #### `--trace-input`

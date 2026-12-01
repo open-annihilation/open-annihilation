@@ -434,6 +434,9 @@ struct Options {
     fs::path benchmark_out{};
     /// The runs of each scene (--benchmark-runs); 0 for the suite's own.
     uint32_t benchmark_runs{};
+    /// The drawn scenes' window, WIDTHxHEIGHT (--benchmark-resolution); empty
+    /// for the suite's own, 1920x1080.
+    std::string benchmark_resolution{};
     /// The suite's short runs for the engine's checks (--benchmark-check).
     bool benchmark_check{};
     // Headless in-match run: ticks to simulate, output size, per-side army.

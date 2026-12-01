@@ -21,6 +21,7 @@
 #include "oa/core/unit.h"
 #include "oa/base/sha256.hpp"
 #include "oa/data/enhanced_mode.hpp"
+#include "oa/platform/render_probe.hpp"
 #include "oa/sim/state_hash.hpp"
 #include "oa/ui/console/game_fields.hpp"
 
@@ -865,9 +866,20 @@ void Runtime::play_bench() {
         std::ignore = SDL_GetWindowSizeInPixels(sdl_.window, &pixels_width, &pixels_height);
         std::ignore = SDL_GetRenderVSync(sdl_.renderer, &vsync);
         const auto* mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(sdl_.window));
+        // The memory the system lets the game use on the window's adapter and
+        // on the turned view's, in megabytes; 0 where the adapter's interface
+        // does not say.
+        namespace probe = oa::platform::render_probe;
+        const probe::VideoMemory memory = probe::renderer_video_memory(sdl_.renderer);
+        SDL_GPUDevice* const turned_device = turned_view_device();
+        const probe::VideoMemory turned_memory = turned_device != nullptr
+                                                     ? probe::gpu_device_video_memory(turned_device)
+                                                     : probe::VideoMemory{};
+        constexpr uint64_t kMegabyte = uint64_t{1} << 20;
         std::printf(
             "bench: DEVICE output %dx%d pixels %dx%d refresh %.3f density %.3f vsync %d "
-            "max_fps %u driver=%s turned_driver=%s adapter=%s turned_adapter=%s\n",
+            "max_fps %u vram_mb %llu turned_vram_mb %llu unified %u driver=%s turned_driver=%s "
+            "adapter=%s turned_adapter=%s\n",
             width,
             height,
             pixels_width,
@@ -876,6 +888,9 @@ void Runtime::play_bench() {
             double(SDL_GetWindowPixelDensity(sdl_.window)),
             vsync,
             options_.max_frames_per_second,
+            static_cast<unsigned long long>(memory.available / kMegabyte),
+            static_cast<unsigned long long>(turned_memory.available / kMegabyte),
+            unsigned(memory.unified || turned_memory.unified),
             renderer_driver_.empty() ? "-" : renderer_driver_.c_str(),
             turned_driver_.empty() ? "-" : turned_driver_.c_str(),
             renderer_adapter_.empty() ? "-" : renderer_adapter_.c_str(),

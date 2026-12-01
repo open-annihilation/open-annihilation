@@ -169,8 +169,7 @@ void run_files_play_each_scene() {
                 preferences.find("\"open-annihilation.vertical-sync\" \"0\"") != std::string::npos
             );
             OA_CHECK(
-                preferences.find("\"open-annihilation.hardware-acceleration\" \"full\"") !=
-                std::string::npos
+                preferences.find("\"open-annihilation.renderer\" \"full-3d\"") != std::string::npos
             );
             const bool scaled =
                 scene.kind != suite::SceneKind::classic && scene.kind != suite::SceneKind::idle;
@@ -253,7 +252,18 @@ void run_command_lines() {
     OA_CHECK(after(drawn, "--seed") == "7" && after(drawn, "--max-fps") == "0");
     OA_CHECK(after(drawn, "--resolution") == "1920x1080");
     OA_CHECK(after(drawn, "--preferences-file") == in(place.folder, "preferences.conf"));
-    OA_CHECK(holds(drawn, "--enhanced-mode") && holds(drawn, "--hardware-acceleration=full"));
+    OA_CHECK(holds(drawn, "--enhanced-mode") && holds(drawn, "--renderer=full-3d"));
+    // A smaller window, which every machine of a comparison holds.
+    auto smaller = place;
+    smaller.resolution = "1280x720";
+    OA_CHECK(
+        after(
+            suite::run_arguments(
+                choice.scenes[0], suite::run_files(choice.scenes[0], false), smaller
+            ),
+            "--resolution"
+        ) == "1280x720"
+    );
     OA_CHECK(holds(drawn, "--skip-intro") && holds(drawn, "--mute") && !holds(drawn, "--mod"));
     const auto off =
         suite::run_arguments(choice.scenes[1], suite::run_files(choice.scenes[1], false), place);
@@ -279,9 +289,12 @@ constexpr std::string_view kBenchLines =
     "requested_features -\n"
     "bench: WARMUP label=flyover-2000-r1 to tick 600\n"
     "bench: DEVICE output 1920x1080 pixels 3840x2160 refresh 60.000 density 2.000 vsync 0 "
-    "max_fps 0 driver=metal turned_driver=metal adapter=Apple M2 Ultra turned_adapter=Apple M2 "
-    "Ultra\n"
+    "max_fps 0 vram_mb 147456 turned_vram_mb 147456 unified 1 driver=metal turned_driver=metal "
+    "adapter=Apple M2 Ultra turned_adapter=Apple M2 Ultra\n"
     "bench: MEASURING label=flyover-2000-r1 tick=600 seconds=600\n"
+    "bench: SEC 0 frames 92 frame 10.9 sim 1.0 draw 8.0 units 1000+1000 vertices 830000 tick 630\n"
+    "bench: SEC 1 frames 41 frame 24.4 sim 1.0 draw 20.0 units 1000+1000 vertices 830000 tick 660\n"
+    "bench: SEC 2 frames 118 frame 8.5 sim 1.0 draw 6.0 units 1000+1000 vertices 830000 tick 690\n"
     "bench: RESULT label=flyover-2000-r1 seconds 61.20 frames 5508 fps 90.00 low1_fps 45.50 "
     "ticks 1800 (29.4/s) game speed 10 of 10\n"
     "bench: PATH label=flyover-2000-r1 frames 5508 turned 5508 fallback 0\n"
@@ -307,6 +320,8 @@ void bench_lines_read_back() {
     suite::read_bench_output(kBenchLines, run);
     OA_CHECK(run.measured && run.reason.empty());
     OA_CHECK(metric(run.metrics, "fps") == 90 && metric(run.metrics, "low1_fps") == 45.5);
+    // The slowest and fastest whole seconds, from the SEC lines.
+    OA_CHECK(metric(run.metrics, "fps_min") == 41 && metric(run.metrics, "fps_max") == 118);
     OA_CHECK(metric(run.metrics, "frames") == 5508 && metric(run.metrics, "ticks") == 1800);
     OA_CHECK(
         metric(run.metrics, "frame_p99_ms") == 20 && metric(run.metrics, "frame_p50_ms") == 10.9
@@ -329,6 +344,8 @@ void bench_lines_read_back() {
     OA_CHECK(device.at("output") == "1920x1080" && device.at("refresh") == "60.000");
     OA_CHECK(device.at("adapter") == "Apple M2 Ultra" && device.at("driver") == "metal");
     OA_CHECK(device.at("turned_adapter") == "Apple M2 Ultra");
+    OA_CHECK(device.at("vram_mb") == "147456" && device.at("turned_vram_mb") == "147456");
+    OA_CHECK(device.at("unified") == "1");
 
     std::string lines(kBenchLines);
     suite::Run away;

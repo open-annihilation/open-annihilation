@@ -39,7 +39,10 @@ With `check`, a run plays a tenth of the units, 30 ticks of warm-up and a
 30-tick span (60 for a tour, which keeps its keys in proportion).
 
 `read_bench_output` takes a run's numbers from the bench's RESULT, MEASURE,
-STAGE, COUNTS, SEGMENT and DEVICE lines. A run is measured only when its
+STAGE, COUNTS, SEGMENT, SEC and DEVICE lines: the SEC lines' fewest and
+most frames in a whole second as `fps_min` and `fps_max`, and DEVICE's
+video memory the game may use, `vram_mb` and `turned_vram_mb`, with
+`unified` for memory the adapter shares with the computer. A run is measured only when its
 bench printed RESULT and DONE, no AWAY line, and a PATH line whose fallback
 frames are 0; otherwise `reason` says why. `read_battle_report` takes a
 ticks run's tick and phase times from the battle report, measured only when

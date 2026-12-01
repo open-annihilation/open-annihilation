@@ -1417,6 +1417,21 @@ take_frame_option(std::string_view argument, ArgumentCursor& cursor, Options& op
         options.benchmark_runs = static_cast<uint32_t>(runs);
         return true;
     }
+    if (argument == "--benchmark-resolution") {
+        const auto text = std::string(option_value(cursor));
+        const auto separator = text.find('x');
+        if (separator == std::string::npos)
+            throw std::runtime_error("--benchmark-resolution expects WIDTHxHEIGHT");
+        const auto width = parse_count(text.substr(0, separator));
+        const auto height = parse_count(text.substr(separator + 1));
+        if (width < 640 || height < 480 || width > 7680 || height > 4320)
+            throw std::runtime_error(
+                "--benchmark-resolution expects a width from 640 to 7680 and a height from 480 to "
+                "4320"
+            );
+        options.benchmark_resolution = std::to_string(width) + "x" + std::to_string(height);
+        return true;
+    }
     if (argument == "--battle-benchmark") {
         options.battle_benchmark_report = path_from_utf8(option_value(cursor));
         return true;
@@ -2186,7 +2201,8 @@ void write_startup_line(std::string_view text) {
                      "[--benchmark-map NAME] [--benchmark-crossing NAME=X0,Z0,X1,Z1]...] "
                      "[--benchmark FRAMES] [--bench FILE] "
                      "[--benchmark-suite quick|full|SCENE[,SCENE...] --benchmark-out FILE "
-                     "[--benchmark-runs N] [--benchmark-check]] [--match-ticks N "
+                     "[--benchmark-runs N] [--benchmark-resolution WxH] [--benchmark-check]] "
+                     "[--match-ticks N "
                      "[--frame-rate FPS [--frame-log FILE] [--scroll-camera] [--march] "
                      "[--follow] [--frame-clock MS]]] "
                      "[--campaign NAME --mission N [--past-outcome] [--restart-at TICK]] "
@@ -2380,10 +2396,12 @@ void write_startup_line(std::string_view text) {
                     std::string("--benchmark-suite cannot be used with ") + name
                 );
     } else if (
-        !result.benchmark_out.empty() || result.benchmark_runs != 0 || result.benchmark_check
+        !result.benchmark_out.empty() || result.benchmark_runs != 0 || result.benchmark_check ||
+        !result.benchmark_resolution.empty()
     ) {
         throw std::runtime_error(
-            "--benchmark-out, --benchmark-runs and --benchmark-check need --benchmark-suite"
+            "--benchmark-out, --benchmark-runs, --benchmark-resolution and --benchmark-check need "
+            "--benchmark-suite"
         );
     }
     if (!result.battle_benchmark_report.empty()) {

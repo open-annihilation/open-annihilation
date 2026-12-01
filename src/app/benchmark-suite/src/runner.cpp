@@ -183,14 +183,14 @@ std::optional<double> metric(const std::vector<Metric>& metrics, std::string_vie
 }
 
 /// Returns the settings the whole suite holds to.
-std::vector<std::pair<std::string, std::string>> suite_settings() {
+std::vector<std::pair<std::string, std::string>> suite_settings(const Choice& choice) {
     return {
-        {"resolution", std::string(scene_resolution)},
+        {"resolution", choice.resolution},
         {"seed", std::to_string(scene_seed)},
         {"warmup_ticks", std::to_string(warmup_ticks)},
         {"max_fps", "0 (no cap)"},
         {"vertical_sync", "off"},
-        {"renderer", "Full tier (hardware-acceleration full)"},
+        {"renderer", "Full 3D (renderer full-3d)"},
         {"anti_aliasing", "4"},
         {"draw_threads", "automatic"},
         {"simulation_threads", "1 (this build's simulation runs on one thread)"},
@@ -214,7 +214,7 @@ int run(const Request& request, std::ostream& out) {
     result.engine_build = request.engine_build;
     result.version_line = request.version_line;
     result.machine = read_machine();
-    result.settings = suite_settings();
+    result.settings = suite_settings(request.choice);
     std::error_code error;
     const fs::path work =
         fs::temp_directory_path(error) /
@@ -259,6 +259,7 @@ int run(const Request& request, std::ostream& out) {
             place.game_dir = request.game_dir;
             place.mod_dir = request.mod_dir;
             place.report = folder / "report.json";
+            place.resolution = request.choice.resolution;
             out << "benchmark-suite: " << scene.name << " run " << index + 1 << " of "
                 << request.choice.runs << '\n'
                 << std::flush;

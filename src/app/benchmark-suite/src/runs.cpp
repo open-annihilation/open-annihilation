@@ -104,6 +104,9 @@ void read_bench_output(std::string_view text, Run& played) {
     std::optional<double> away;
     std::optional<double> fallback;
     std::optional<double> path_frames;
+    // The frames each whole second of the span drew (its SEC lines).
+    std::optional<double> fewest_frames;
+    std::optional<double> most_frames;
     std::size_t at = 0;
     while (at < text.size()) {
         const auto end = text.find('\n', at);
@@ -135,6 +138,11 @@ void read_bench_output(std::string_view text, Run& played) {
                 const auto seconds = after(words, "seconds");
                 if (seconds && *seconds > 0)
                     played.metrics.push_back({"ticks_per_second", *ticks / *seconds});
+            }
+        } else if (tag == "SEC") {
+            if (const auto frames = after(words, "frames")) {
+                fewest_frames = std::min(fewest_frames.value_or(*frames), *frames);
+                most_frames = std::max(most_frames.value_or(*frames), *frames);
             }
         } else if (tag == "AWAY") {
             away = after(words, "frames");
@@ -184,7 +192,15 @@ void read_bench_output(std::string_view text, Run& played) {
             // Numbers by their words, then driver=..., the adapters last:
             // an adapter's name holds blanks.
             for (const std::string_view field :
-                 {"output", "pixels", "refresh", "density", "vsync", "max_fps"})
+                 {"output",
+                  "pixels",
+                  "refresh",
+                  "density",
+                  "vsync",
+                  "max_fps",
+                  "vram_mb",
+                  "turned_vram_mb",
+                  "unified"})
                 for (std::size_t index = 0; index + 1 < words.size(); ++index)
                     if (words[index] == field)
                         played.device.emplace_back(
@@ -209,6 +225,11 @@ void read_bench_output(std::string_view text, Run& played) {
                 );
             }
         }
+    }
+    // The slowest and the fastest whole second, beside the span's mean.
+    if (fewest_frames && most_frames) {
+        played.metrics.push_back({"fps_min", *fewest_frames});
+        played.metrics.push_back({"fps_max", *most_frames});
     }
     if (!failed.empty()) {
         played.reason = "the bench stopped: " + failed;

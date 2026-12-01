@@ -24,7 +24,8 @@ inline constexpr int64_t result_schema = 1;
 inline constexpr uint32_t scene_seed = 7;
 /// The match ticks every scene plays before it measures.
 inline constexpr uint32_t warmup_ticks = 600;
-/// The window every drawn scene plays in, in the size --resolution takes.
+/// The window every drawn scene plays in unless --benchmark-resolution names
+/// another, in the size --resolution takes.
 inline constexpr std::string_view scene_resolution = "1920x1080";
 /// The map every scaled battle is played on, 10,240 map pixels square.
 inline constexpr std::string_view battle_map = "Core Prime Industrial Area";
@@ -101,6 +102,9 @@ struct Choice {
     std::string suite;         ///< quick, full, or scenes for a list of scenes
     std::vector<Scene> scenes; ///< the scenes, in the order they play
     uint32_t runs{};           ///< the runs of each scene
+    /// The drawn scenes' window, WIDTHxHEIGHT (--benchmark-resolution): one a
+    /// smaller display holds, so that machines can be compared at one size.
+    std::string resolution{scene_resolution};
 };
 
 /// Reads --benchmark-suite's value: quick, full, or scene names separated
@@ -165,11 +169,13 @@ struct RunPlace {
     std::filesystem::path game_dir; ///< --game-dir to pass; empty for none
     std::filesystem::path mod_dir;  ///< --mod-dir to pass; empty for none
     std::filesystem::path report;   ///< a ticks scene's battle report
+    /// The drawn scene's window, WIDTHxHEIGHT (Choice::resolution).
+    std::string resolution{scene_resolution};
 };
 
 /// Returns the command line of one run of a scene: the game with the run's
-/// files, its own data and log folders, the seed, and for a drawn scene the
-/// Full tier in a window of scene_resolution with no frame cap.
+/// files, its own data and log folders, the seed, and for a drawn scene
+/// Full 3D in a window of the place's resolution with no frame cap.
 ///
 /// @param scene the scene
 /// @param files the run's files (run_files)

@@ -65,6 +65,11 @@ def read(out, result):
                             str(out)], check=False, capture_output=True, text=True)
     if table.returncode != 0 or "| scene | measured |" not in table.stdout:
         fail(result, "suite_result.py did not print the result's table")
+    matrix = subprocess.run([sys.executable, str(HERE / "bench" / "suite_result.py"), "--matrix",
+                             "--labels", "check", str(out)], check=False, capture_output=True,
+                            text=True)
+    if matrix.returncode != 0 or "| check |" not in matrix.stdout:
+        fail(result, "suite_result.py did not print the result's matrix")
     return json.loads(out.read_text(encoding="utf-8"))
 
 

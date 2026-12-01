@@ -557,6 +557,9 @@ const std::vector<ValueCase>& value_cases() {
         {"--benchmark-suite", "quick", {"--benchmark-out", "quick.json"}},
         {"--benchmark-out", "quick.json", {"--benchmark-suite", "quick"}},
         {"--benchmark-runs", "3", {"--benchmark-suite", "quick", "--benchmark-out", "quick.json"}},
+        {"--benchmark-resolution",
+         "1280x720",
+         {"--benchmark-suite", "quick", "--benchmark-out", "quick.json"}},
         {"--benchmark-units", "128", {"--battle-benchmark", "report.json"}},
         {"--benchmark-warmup", "30", {"--battle-benchmark", "report.json"}},
         {"--benchmark-scenario", "idle", {"--battle-benchmark", "report.json"}},
@@ -1116,8 +1119,40 @@ void benchmark_suite_options() {
     );
     expect(
         rejection({"--benchmark-out", "q.json"}) ==
-            "--benchmark-out, --benchmark-runs and --benchmark-check need --benchmark-suite",
+            "--benchmark-out, --benchmark-runs, --benchmark-resolution and --benchmark-check need "
+            "--benchmark-suite",
         "--benchmark-out needs a suite"
+    );
+    expect(
+        parse({"--benchmark-suite",
+               "quick",
+               "--benchmark-out",
+               "q.json",
+               "--benchmark-resolution",
+               "1280x720"})
+                .benchmark_resolution == "1280x720",
+        "--benchmark-resolution names the drawn scenes' window"
+    );
+    expect(
+        rejection({"--benchmark-suite",
+                   "quick",
+                   "--benchmark-out",
+                   "q.json",
+                   "--benchmark-resolution",
+                   "320x200"})
+            .starts_with("--benchmark-resolution expects a width from 640"),
+        "a suite's window is at least 640x480"
+    );
+    expect(
+        rejection(
+            {"--benchmark-suite",
+             "quick",
+             "--benchmark-out",
+             "q.json",
+             "--benchmark-resolution",
+             "1280"}
+        ) == "--benchmark-resolution expects WIDTHxHEIGHT",
+        "a suite's window names its width and height"
     );
     expect(
         rejection(

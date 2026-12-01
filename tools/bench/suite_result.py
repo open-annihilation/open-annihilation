@@ -8,6 +8,7 @@
     tools/bench/suite_result.py BEFORE.json AFTER.json
     tools/bench/suite_result.py --check RESULT.json
     tools/bench/suite_result.py --metrics fps,frame_p99_ms --runs RESULT.json
+    tools/bench/suite_result.py --matrix [--labels A,B,...] RESULT.json RESULT.json ...
 
 `open-annihilation --benchmark-suite quick|full|SCENE,... --benchmark-out FILE`
 writes the file (docs/command-line.md#--benchmark-suite). One file prints the machine, the
@@ -17,6 +18,14 @@ have side by side, and the change from the first to the second: for a rate
 (fps, low1_fps, ticks_per_second) higher is better, for a time lower is
 better. --check only checks that every file is a well-formed result of
 schema 1 and prints nothing else; any other run checks the same first.
+--matrix takes any number of files, one a machine, and prints one table: a
+row for each machine with its processor, cores, memory, graphics card and
+the video memory the game may use (the turned view's card; "unified" where
+it shares the computer's memory), then each drawn scene's slowest whole
+second, mean and fastest whole second in frames a second (fps_min, fps,
+fps_max). --labels names the rows, in the files' order; else each row is
+named by its machine's model. Files played at different window sizes are
+named under the table, since their frame rates do not compare.
 The exit status is 0, or 2 for a file that is not such a result.
 """
 import argparse
@@ -27,11 +36,11 @@ import sys
 SCHEMA = 1
 KIND = "open-annihilation-benchmark-suite"
 # The metrics a table shows unless --metrics names others, by kind of scene.
-DRAWN = ("fps", "low1_fps", "frame_p50_ms", "frame_p99_ms", "work_p50_ms", "draw_p50_ms",
-         "tick_ms")
+DRAWN = ("fps_min", "fps", "fps_max", "low1_fps", "frame_p50_ms", "frame_p99_ms", "work_p50_ms",
+         "draw_p50_ms", "tick_ms")
 TICKS = ("tick_p50_ms", "tick_p99_ms", "over_budget_ticks", "ticks_per_second")
 # Metrics where a larger number is better.
-RATES = {"fps", "low1_fps", "ticks_per_second"}
+RATES = {"fps", "fps_min", "fps_max", "low1_fps", "ticks_per_second"}
 
 
 class Refused(Exception):
@@ -209,15 +218,81 @@ def compare(before, after, names):
             print(f"| {scene['name']} | {metric} | {shown(first)} | {shown(second)} | {change} |")
 
 
+def hardware(result):
+    """Returns a machine's processor, cores, memory, graphics card and video
+    memory as the matrix shows them."""
+    machine, graphics = result["machine"], result["graphics"]
+    cores = f"{machine['physical_cores']} cores, {machine['logical_cores']} threads"
+    if machine["performance_cores"]:
+        cores = (f"{machine['physical_cores']} cores ({machine['performance_cores']}P+"
+                 f"{machine['efficiency_cores']}E)")
+    memory = f"{machine['memory_bytes'] / 2 ** 30:.0f} GB"
+    card = graphics.get("turned_adapter") or graphics.get("adapter") or "-"
+    if card == "-":
+        card = graphics.get("adapter", "-")
+    budget = graphics.get("turned_vram_mb") or graphics.get("vram_mb") or "0"
+    try:
+        megabytes = int(budget)
+    except ValueError:
+        megabytes = 0
+    vram = "-" if megabytes == 0 else (f"{megabytes / 1024:.1f} GB" if megabytes >= 1024
+                                        else f"{megabytes} MB")
+    if graphics.get("unified") == "1" and vram != "-":
+        vram = f"unified, {vram}"
+    return machine["cpu"] or "-", cores, memory, card, vram
+
+
+def matrix(results, labels):
+    """Prints a row for each machine: its hardware, then each drawn scene's
+    slowest second, mean and fastest second in frames a second."""
+    scenes = []
+    for result in results:
+        for scene in result["scenes"]:
+            if scene["kind"] != "ticks" and scene["name"] not in scenes:
+                scenes.append(scene["name"])
+    print("| machine | CPU | cores | memory | GPU | VRAM | " +
+          " | ".join(f"{name} FPS min / avg / max" for name in scenes) + " |")
+    print("|---|---|---|---|---|---|" + "---|" * len(scenes))
+    for index, result in enumerate(results):
+        label = labels[index] if index < len(labels) else (
+            result["machine"]["model"] or result["machine"]["platform"])
+        cells = []
+        played = {scene["name"]: scene for scene in result["scenes"]}
+        for name in scenes:
+            scene = played.get(name)
+            if scene is None:
+                cells.append("-")
+            elif not scene["measured"]:
+                cells.append("not measured")
+            else:
+                median = scene["median"]
+                cells.append(" / ".join(f"{median[metric]:.0f}" if metric in median else "-"
+                                        for metric in ("fps_min", "fps", "fps_max")))
+        print(f"| {label} | " + " | ".join(hardware(result)) + " | " + " | ".join(cells) + " |")
+    sizes = {result["settings"].get("resolution", "-") for result in results}
+    pixels = {result["graphics"].get("pixels", "-") for result in results}
+    print()
+    print(f"Window {', '.join(sorted(sizes))}; drawn at {', '.join(sorted(pixels))} pixels; "
+          f"FPS min and max are the slowest and fastest whole second of each scene's span, "
+          f"avg its mean, each the median of the scene's runs.")
+    if len(sizes) > 1:
+        print("The files were played at different window sizes, so their frame rates do not "
+              "compare.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("results", nargs="+", help="one result file, or two to compare")
+    parser.add_argument("results", nargs="+",
+                        help="one result file, two to compare, or any number with --matrix")
     parser.add_argument("--check", action="store_true", help="only check the files")
     parser.add_argument("--metrics", help="the metrics to show, separated by commas")
     parser.add_argument("--runs", action="store_true", help="show each run and segment too")
+    parser.add_argument("--matrix", action="store_true",
+                        help="a row for each file's machine: its hardware and frame rates")
+    parser.add_argument("--labels", help="with --matrix, the rows' names separated by commas")
     arguments = parser.parse_args()
-    if len(arguments.results) > 2:
-        parser.error("give one result, or two to compare")
+    if len(arguments.results) > 2 and not arguments.matrix:
+        parser.error("give one result, or two to compare, or --matrix")
     results = []
     for path in arguments.results:
         try:
@@ -228,7 +303,9 @@ def main():
     if arguments.check:
         return 0
     names = tuple(arguments.metrics.split(",")) if arguments.metrics else ()
-    if len(results) == 1:
+    if arguments.matrix:
+        matrix(results, arguments.labels.split(",") if arguments.labels else [])
+    elif len(results) == 1:
         describe(results[0])
         table(results[0], names, arguments.runs)
     else:

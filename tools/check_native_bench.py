@@ -117,7 +117,8 @@ COUNTS = re.compile(r"^bench: COUNTS units (\d+) \(player0 (\d+), others (\d+)\)
 AWAY = re.compile(r"^bench: AWAY label=check frames (\d+) of (\d+): the window was away, .+$")
 DEVICE = re.compile(
     rf"^bench: DEVICE output (\d+)x(\d+) pixels (\d+)x(\d+) refresh {NUMBER} density {NUMBER} "
-    r"vsync -?\d+ max_fps \d+ driver=\S+ turned_driver=\S+ adapter=.+ turned_adapter=.+$")
+    r"vsync -?\d+ max_fps \d+ vram_mb \d+ turned_vram_mb \d+ unified [01] driver=\S+ "
+    r"turned_driver=\S+ adapter=.+ turned_adapter=.+$")
 PATH_LINE = re.compile(r"^bench: PATH label=\S+ frames (\d+) turned (\d+) fallback (\d+)$")
 SEGMENT = re.compile(
     rf"^bench: SEGMENT (\d+) ticks (\d+) to (\d+) frames (\d+) fps {NUMBER} low1_fps {NUMBER} "
