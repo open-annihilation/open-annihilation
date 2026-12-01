@@ -815,6 +815,15 @@ struct KeyLayoutChoice {
 /// @return the text
 [[nodiscard]] std::string key_layout_summary_text(std::string_view name, int32_t changes);
 
+/// Returns the words a row shows while a lock holds it, in English, as the
+/// dialog shows them: "Locked during a game", "Set by the host", "Set on
+/// the command line" and the others. The skirmish setup's Enhanced Mode
+/// switch gives the same words for the same lock.
+///
+/// @param lock the lock
+/// @return the words; empty for Lock::none
+[[nodiscard]] std::string_view lock_words(Lock lock) noexcept;
+
 /// One of the Library's tabs, as the dialog asks the host to open it
 /// (DialogAction::open_library). It mirrors the Library's own tabs, so that
 /// the dialog needs nothing of the Library.

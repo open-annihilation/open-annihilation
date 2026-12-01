@@ -908,6 +908,11 @@ int Runtime::run() {
             flush_preferences();
             return 0;
         }
+        if (options_.check_enhanced_skirmish) {
+            check_enhanced_skirmish();
+            flush_preferences();
+            return 0;
+        }
         if (options_.check_mod_map_settings) {
             check_mod_map_settings();
             flush_preferences();

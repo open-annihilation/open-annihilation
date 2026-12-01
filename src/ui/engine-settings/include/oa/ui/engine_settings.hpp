@@ -2039,6 +2039,15 @@ struct Inputs {
                : oa::data::limits::highest_units_per_player;
 }
 
+/// Turns Enhanced Mode on or off for new games, as its switch under Engine
+/// Limits does and the skirmish setup's switch does: Off holds the unit
+/// limit to the highest one offered without Enhanced Mode.
+///
+/// @param[in,out] settings the settings
+/// @param on whether Enhanced Mode is chosen
+/// @param classic_ceiling the highest unit limit offered with Enhanced Mode off
+void choose_enhanced_mode(EngineSettings& settings, bool on, uint16_t classic_ceiling) noexcept;
+
 /// Returns the settings a player has before changing any.
 ///
 /// Escape opens the game menu by default on macOS with the player's own
@@ -2512,9 +2521,11 @@ enum class Lock : uint8_t {
     none,        ///< it can be changed
     in_game,     ///< a game is running; it can be changed outside a game
     set_by_host, ///< a shared game or a replay decides it
-    /// --max-fps decides the frame rate, or --renderer,
+    /// --max-fps decides the frame rate, --renderer,
     /// --hardware-acceleration, in any of its forms, or
-    /// --no-hardware-acceleration decides the renderer, for this run
+    /// --no-hardware-acceleration decides the renderer, or --enhanced-mode,
+    /// in any of its forms, or --no-enhanced-mode decides Enhanced Mode,
+    /// for this run
     command_line,
     unavailable, ///< nothing in the game could make the setting help this run
     set_by_mod,  ///< the mod allows no other value

@@ -373,8 +373,11 @@ Each of these takes effect at once.
   changes what a code would set. A count you already stored stays, including
   one outside 2 to 10, until you move the slider.
 - **Enhanced Mode**, Off or On, Off by default. On plays Enhanced Mode,
-  Revision 1, in skirmishes, campaigns and the battle rooms you host. It
-  applies from the next game and is locked during a match. A saved game
+  Revision 1, in skirmishes, campaigns and the battle rooms you host. The
+  skirmish setup's Enhanced Mode switch is the same setting: turning
+  either turns the other. It applies from the next game and is locked
+  during a match, and while `--enhanced-mode` or `--no-enhanced-mode`
+  decides it for the run ("Set on the command line"). A saved game
   and a recording keep the revision and the features they were played with.
   With it on, a player may field 10,000 units, and the match holds at most
   32,767 units and 32,767 shots. Graphics settings stay separate. Lighter

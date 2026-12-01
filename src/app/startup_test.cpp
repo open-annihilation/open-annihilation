@@ -472,6 +472,7 @@ const std::vector<FlagCase>& flag_cases() {
         {"--check-simulation-hash", &Options::check_simulation_hash, {}},
         {"--check-enhanced-mode", &Options::check_enhanced_mode, {}},
         {"--check-enhanced-room", &Options::check_enhanced_room, {}},
+        {"--check-enhanced-skirmish", &Options::check_enhanced_skirmish, {}},
         {"--presence-without-enhanced-mode", &Options::presence_without_enhanced_mode, {}},
         {"--check-zoom-memory", &Options::check_zoom_memory, {}},
         {"--check-language-switch", &Options::check_language_switch, {}},

@@ -311,8 +311,8 @@ def expect_one(title, order, options):
 
 
 def skirmish_order():
-    """The rules, two full player rows, the other eight players, then the footer."""
-    order = list(RULES)
+    """Enhanced Mode, the rules, two full player rows, the other eight players, the footer."""
+    order = ["enhanced-mode", *RULES]
     for slot in range(2):
         order.extend(f"{part}{slot}" for part in SKIRMISH_ROW)
     order.extend(f"Player{slot}" for slot in range(2, 10))

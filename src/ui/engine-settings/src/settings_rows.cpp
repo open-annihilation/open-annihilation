@@ -953,10 +953,7 @@ uint16_t classic_unit_limit_ceiling(const SettingsModel& model) {
 /// @param[in,out] model the settings and dialog shown
 /// @param on whether Enhanced Mode is chosen
 void set_enhanced_mode(SettingsModel& model, bool on) {
-    model.settings->enhanced_mode = on;
-    if (!on)
-        model.settings->unit_limit =
-            std::min(model.settings->unit_limit, classic_unit_limit_ceiling(model));
+    choose_enhanced_mode(*model.settings, on, classic_unit_limit_ceiling(model));
 }
 
 /// Makes the row of a switch of the mod options.

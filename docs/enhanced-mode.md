@@ -1,9 +1,10 @@
 # Enhanced Mode
 
 Enhanced Mode is an optional set of engine rules. Choose it in Settings,
-under Engine Limits, before a game starts. It starts Off. The choice
-applies to the next game; a match that is already running keeps the rules
-it started with. The selected mod keeps its units, its files and its other
+under Engine Limits, or with the switch on the skirmish setup, before a
+game starts; the two are one setting. It starts Off. The choice applies
+to the next game; a match that is already running keeps the rules it
+started with. The selected mod keeps its units, its files and its other
 rules.
 
 Off plays as Total Annihilation 3.1c. The same profiles, the same
@@ -128,6 +129,18 @@ A skirmish, a campaign or a benchmark may play Revision 1 with a feature
 list: names, or `+name` and `-name` against the revision. The match records
 the set it actually plays. A name this build will not play is refused. A
 battle room plays a revision, the whole set, and refuses a feature list.
+
+## Skirmish setup
+
+The skirmish setup has the switch too, right of SKIRMISH SETUP over the
+rules column, labelled Enhanced Mode, reading Revision 1 or Off. It is the
+setting under Settings › Engine Limits: a press turns that setting and
+saves it, and Settings shows what the switch shows. Turning it off holds
+the unit limit to the highest one offered without Enhanced Mode, as
+Settings does. A start with `--enhanced-mode` or `--no-enhanced-mode`
+decides the mode for that run: the switch shows the run's choice grayed,
+resting on it says "Set on the command line", and nothing is saved. The
+skirmish the setup starts records the mode it plays, as every match does.
 
 ## Battle rooms
 

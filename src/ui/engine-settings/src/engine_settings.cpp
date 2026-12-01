@@ -1983,6 +1983,12 @@ installation_unit_limit(std::string_view ini_text, const oa::data::limits::Units
     return std::nullopt;
 }
 
+void choose_enhanced_mode(EngineSettings& settings, bool on, uint16_t classic_ceiling) noexcept {
+    settings.enhanced_mode = on;
+    if (!on)
+        settings.unit_limit = std::min(settings.unit_limit, classic_ceiling);
+}
+
 int32_t path_search_multiplier(int32_t nodes) noexcept {
     const int64_t nearest = (int64_t{nodes} + base_path_search_nodes / 2) / base_path_search_nodes;
     return clamped(nearest, int32_t{1}, highest_path_search_multiplier);
