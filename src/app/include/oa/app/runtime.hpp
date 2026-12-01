@@ -14428,6 +14428,29 @@ class Runtime final : public menu::Host,
     /// @return each strip's canvas rectangle and source rectangle
     std::array<HudStrip, 4> match_hud_strips() const;
 
+    /// Scales a source rectangle of an RGB surface onto a destination
+    /// rectangle, clipped to the destination, by the processor's filter for
+    /// the interface's pictures at the chrome's scale
+    /// (render_policy::processor_chrome_filter): at a whole-number scale
+    /// each pixel repeated, as scale_blit draws it; at any other each pixel
+    /// enlarged by nearest replication the scale rounded up times and the
+    /// enlargement filtered LINEAR to the rectangle, as SDL's software
+    /// renderer draws it (software_linear_rgb24), so that every pixel is as
+    /// wide as the next. LINEAR reads no pixel beyond the source rectangle.
+    /// A source rectangle that reaches beyond the surface is drawn as
+    /// scale_blit draws it.
+    ///
+    /// @param[in,out] destination RGB surface
+    /// @param source RGB surface
+    /// @param strip the source rectangle, and the destination rectangle it lands on
+    /// @param chrome_scale the chrome's scale (MatchLayout::scale), above 0
+    void scale_chrome_blit(
+        renderer::Surface& destination,
+        const renderer::Surface& source,
+        const HudStrip& strip,
+        double chrome_scale
+    );
+
     /// Composes the HUD strips and the world layer on the match canvas, black where the chrome
     /// stops short of the window, before the display gamma.
     ///
@@ -14764,6 +14787,17 @@ class Runtime final : public menu::Host,
     /// @return the scale mode
     [[nodiscard]] SDL_ScaleMode standard_frame_scale_mode(int width);
 
+    /// Returns the scale mode the standard tier draws the HUD strips with
+    /// (render_policy::hud_filter at the chrome's scale on the display, the
+    /// layout's scale times match_display_density): NEAREST at a
+    /// whole-number scale; at any other PIXELART where the renderer's
+    /// pixel-art scale mode works (frame_pixelart_works), else NEAREST. A
+    /// scaled frame under Menu scaling's Unfiltered keeps NEAREST, as the
+    /// frame's other layers do.
+    ///
+    /// @return the scale mode
+    [[nodiscard]] SDL_ScaleMode standard_hud_scale_mode();
+
     /// Tells whether the renderer's pixel-art scale mode works, for the
     /// frames the standard tier draws; found once a renderer and kept until
     /// its textures are forgotten. The start-up function test's finding
@@ -14914,6 +14948,20 @@ class Runtime final : public menu::Host,
     /// Throws AccelerationError when the card refuses one, or a path's
     /// trial cannot be written.
     void ensure_accelerated_match_textures();
+
+    /// Makes the HUD layer's prescale target where the chrome's filter at
+    /// the chrome's scale on the display draws the strips sharp-bilinear: at
+    /// the layer's size times the factor the scale asks for, made larger
+    /// only when a taller build page needs it, where the memory guard
+    /// allows it. Basic's and Full's frames make it with the rest of their
+    /// textures (ensure_accelerated_match_textures); a turned view the card
+    /// keeps, presented through present_match_layers, makes it alone.
+    ///
+    /// Throws AccelerationError when the card refuses it, or the prescale
+    /// path's trial cannot be written.
+    ///
+    /// @param density the display's pixels per layout pixel (match_display_density)
+    void ensure_hud_prescale(double density);
 
     /// Returns how the card scales a layer at a scale by a filter: the
     /// prescale factor a target already made allows sharp-bilinear, which
@@ -24113,6 +24161,10 @@ class Runtime final : public menu::Host,
         // The panel's rectangle in the frame: centred right of the HUD strip.
         oa::ui::gui_layout::CommonFields root{};
         std::string picture_path{}; // unitpics\<name>.PCX, empty once released
+        // The unit's picture's rectangle in the frame, cut to the frame;
+        // empty while it shows none. It is scaled apart from the panel's
+        // text and frame (draw_unit_info_panel).
+        oa::ui::display_layout::Rect picture{};
     };
 
     std::optional<UnitInfoPanel> unit_info_panel_{};

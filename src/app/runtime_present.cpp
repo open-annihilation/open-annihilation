@@ -838,6 +838,10 @@ void Runtime::compose_match_layers(renderer::Surface& frame) {
     if (!photo_bare)
         PhoneHudAccess::prepare_frame(*this);
     // In placed mode the HUD's pieces go over the full-bleed battlefield.
+    // The strips repeat each pixel of the HUD layer (NEAREST) at every
+    // scale, so that the frame holds the game's own colours, as a
+    // screenshot, a film frame and the checks read them; the window filters
+    // them as it presents them (present_match_layers).
     const bool placed = oa::ui::display_layout::placed_mode(match_layout_);
     if (!placed && !photo_bare)
         for (const auto& strip : match_hud_strips())
@@ -1078,6 +1082,24 @@ void Runtime::present_match_layers() {
         match_hud_tex_w_,
         match_hud_tex_h_
     );
+    // The HUD strips of a turned view the card keeps, which Legacy 3D and
+    // Full 3D present here, are drawn by the chrome's filter, as those
+    // renderers draw them over a view that is not turned; the standard
+    // tier's by its filter for the HUD, found before any of the frame is
+    // drawn. In placed mode the HUD's pieces are drawn after the world
+    // (finish_match_layers).
+    const bool placed = oa::ui::display_layout::placed_mode(match_layout_);
+    bool card_hud = !placed && accelerated_presentation();
+    if (card_hud) {
+        try {
+            ensure_hud_prescale(match_display_density());
+        } catch (const AccelerationError& error) {
+            take_acceleration_error(error);
+            card_hud = false;
+        }
+    }
+    const SDL_ScaleMode hud_mode =
+        placed || card_hud ? SDL_SCALEMODE_NEAREST : standard_hud_scale_mode();
     const auto upload_start = std::chrono::steady_clock::now();
     // A turned frame the card keeps is drawn from the card, with what was
     // painted over it added there; any other battlefield is uploaded. A look
@@ -1109,9 +1131,9 @@ void Runtime::present_match_layers() {
     // (1280x1024) size: under the side column.
     if (!SDL_SetRenderDrawColor(sdl_.renderer, 0, 0, 0, 255) || !SDL_RenderClear(sdl_.renderer))
         throw_present_error("SDL_RenderClear");
-    // A scaled frame's layers take the frame's filter; a mode the texture
-    // refuses leaves it NEAREST.
-    if (!SDL_SetTextureScaleMode(match_hud_tex_, scaled_frame_mode_))
+    // The HUD strips take the HUD's filter, and a scaled frame's world the
+    // frame's; a mode the texture refuses leaves it NEAREST.
+    if (!SDL_SetTextureScaleMode(match_hud_tex_, hud_mode))
         std::ignore = SDL_SetTextureScaleMode(match_hud_tex_, SDL_SCALEMODE_NEAREST);
     if (card_world != nullptr) {
         if (!SDL_SetTextureScaleMode(card_world, scaled_frame_mode_))
@@ -1119,9 +1141,16 @@ void Runtime::present_match_layers() {
     } else if (!match_world_tex_.set_scale_mode(scaled_frame_mode_)) {
         std::ignore = match_world_tex_.set_scale_mode(SDL_SCALEMODE_NEAREST);
     }
-    // In placed mode the HUD's pieces are drawn after the world
-    // (finish_match_layers).
-    if (!oa::ui::display_layout::placed_mode(match_layout_))
+    if (card_hud) {
+        try {
+            draw_accelerated_hud_strips();
+        } catch (const AccelerationError& error) {
+            // The strips are drawn again as the standard tier draws them.
+            take_acceleration_error(error);
+            card_hud = false;
+        }
+    }
+    if (!placed && !card_hud)
         for (const auto& strip : match_hud_strips()) {
             if (strip.w <= 0 || strip.h <= 0 || strip.source_w <= 0 || strip.source_h <= 0)
                 continue;
@@ -1153,10 +1182,10 @@ void Runtime::present_match_layers() {
     finish_match_layers(frame_format, dialogs, upload_start, present_start);
     // Once the frame is presented the textures go back to NEAREST, as the
     // accelerated tier draws them.
-    if (scaled_frame_mode_ != SDL_SCALEMODE_NEAREST) {
+    if (hud_mode != SDL_SCALEMODE_NEAREST)
         std::ignore = SDL_SetTextureScaleMode(match_hud_tex_, SDL_SCALEMODE_NEAREST);
+    if (scaled_frame_mode_ != SDL_SCALEMODE_NEAREST)
         std::ignore = match_world_tex_.set_scale_mode(SDL_SCALEMODE_NEAREST);
-    }
 }
 
 void Runtime::finish_match_layers(
@@ -1490,6 +1519,15 @@ SDL_ScaleMode Runtime::standard_frame_scale_mode(int width) {
     const bool pixelart =
         render_policy::frame_wants_pixelart(scaling, scale) && frame_pixelart_works();
     return direct_scale_mode(render_policy::frame_filter(scaling, nullptr, pixelart, scale));
+}
+
+SDL_ScaleMode Runtime::standard_hud_scale_mode() {
+    if (scaled_frame_width_ > 0 && menu_scaling() == render_policy::MenuScaling::unfiltered)
+        return SDL_SCALEMODE_NEAREST;
+    const double scale = match_layout_.scale * match_display_density();
+    // The pixel-art mode is looked for only where the strips would take it.
+    const bool pixelart = render_policy::hud_wants_pixelart(scale) && frame_pixelart_works();
+    return direct_scale_mode(render_policy::hud_filter(nullptr, pixelart, scale));
 }
 
 bool Runtime::frame_pixelart_works() {

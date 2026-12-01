@@ -455,6 +455,55 @@ void Runtime::scale_blit(
     }
 }
 
+void Runtime::scale_chrome_blit(
+    renderer::Surface& destination,
+    const renderer::Surface& source,
+    const HudStrip& strip,
+    double chrome_scale
+) {
+    if (strip.w <= 0 || strip.h <= 0 || strip.source_w <= 0 || strip.source_h <= 0)
+        return;
+    const bool within =
+        strip.source_x >= 0 && strip.source_y >= 0 &&
+        int64_t{strip.source_x} + strip.source_w <= int64_t{source.width} &&
+        int64_t{strip.source_y} + strip.source_h <= int64_t{source.height} &&
+        source.rgb.size() >= std::size_t{source.width} * source.height * 3U &&
+        destination.rgb.size() >= std::size_t{destination.width} * destination.height * 3U;
+    if (!within || render_policy::processor_chrome_filter(chrome_scale) ==
+                       render_policy::ScaleFilter::nearest) {
+        scale_blit(
+            destination,
+            source,
+            strip.x,
+            strip.y,
+            strip.w,
+            strip.h,
+            strip.source_x,
+            strip.source_y,
+            strip.source_w,
+            strip.source_h
+        );
+        return;
+    }
+    const oa::present::world_renderer::RgbSource from{
+        source.rgb.data() + (static_cast<std::size_t>(strip.source_y) * source.width +
+                             static_cast<std::size_t>(strip.source_x)) *
+                                3U,
+        static_cast<uint32_t>(strip.source_w),
+        static_cast<uint32_t>(strip.source_h),
+        source.width
+    };
+    const oa::present::world_renderer::RgbTarget into{
+        destination.rgb.data(), destination.width, destination.height, destination.width
+    };
+    software_linear_rgb24(
+        from,
+        render_policy::processor_prescale_factor(chrome_scale),
+        SDL_Rect{strip.x, strip.y, strip.w, strip.h},
+        into
+    );
+}
+
 void Runtime::blit_rect(
     renderer::Surface& destination,
     const renderer::Surface& source,

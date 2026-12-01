@@ -2998,8 +2998,10 @@ prompts, Settings › Updates and the headers name one state with one size.
   logical presentation, so the processor draws what it draws on any other
   window of that size, and the scene and its budget do not grow; the front
   end's letterbox is unchanged. The standard tier's layers are enlarged
-  NEAREST; the accelerated tier draws its scaled layers at the display's
-  scale, the layout's scale times the density, with NEAREST kept where that
+  NEAREST, but for its HUD strips, which take the HUD's filter at the
+  display's scale (`standard_hud_scale_mode`); the accelerated tier draws
+  its scaled layers at the display's scale, the layout's scale times the
+  density, with NEAREST kept where that
   product is a whole number (`world_display_scale`, `chrome_filter`), and
   its layers laid out 1:1 NEAREST at a whole-number density and by the
   chrome's filter at any other, plain LINEAR where that filter would need a
@@ -3739,7 +3741,30 @@ prompts, Settings › Updates and the headers name one state with one size.
   is the mod's data fault: it is logged once (`report_data_fault`), naming
   the unit, the page and the files, never put up as an alert, and PREV,
   NEXT, the page keys and a selection pass it over for the unit's next page
-  (`turn_match_build_page`).
+  (`turn_match_build_page`). The HUD layer is drawn at the game's own size
+  and scaled to the window at the chrome's scale (`match_hud_strips`): the
+  side column with its minimap and build pictures, and the top and bottom
+  bars, by the HUD's filter (`render_policy::hud_filter`). At a
+  whole-number scale each pixel is repeated (NEAREST), as the game drew
+  them at 1x. At any other, Hardware 2D, Legacy 3D and Full 3D draw them by
+  the chrome's filter, over a turned view the card keeps too
+  (`present_match_layers`), and the standard tier by the renderer's
+  PIXELART where it works (`standard_hud_scale_mode`), else NEAREST, as
+  it draws the 640x480 screens. A frame the processor composes whole
+  (`compose_match_layers`: a headless run's, a screenshot's, a film
+  frame's, a director's on the processor) keeps the strips NEAREST at every
+  scale, the game's own colours, which the checks and the 8-bit
+  screenshots read. The unit info panel's picture, which the processor
+  draws over the battlefield in every tier and nothing scales after it
+  (`draw_unit_info_panel`), takes the processor's filter for the
+  interface's pictures (`scale_chrome_blit`,
+  `render_policy::processor_chrome_filter`): NEAREST at a whole-number
+  scale, otherwise sharp-bilinear, each pixel enlarged by nearest
+  replication the scale rounded up times and the enlargement filtered
+  LINEAR to its size (`software_linear_rgb24`), so that at 1280 by 720's
+  1.5 no column of its 64 by 64 picture is drawn twice as wide as the next.
+  The panel's text and frame, and the panels over the battlefield
+  (`draw_battlefield_panel`), keep NEAREST.
 - `runtime_messages.cpp`: the in-game message log (`Game.chat_lines`) drawn
   over the battlefield, and the speed and message part of `--check-navigation`.
 - `runtime_seat_chat.cpp`: chat a computer seat on this machine reads and

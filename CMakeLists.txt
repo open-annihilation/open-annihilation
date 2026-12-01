@@ -950,9 +950,11 @@ if(OA_BUILD_PLATFORM)
     # made or drawn again needlessly; new textures read back cleared, and
     # the column and row past an upload's corner and past a prescale
     # target's enlarged source, one larger source drawn into it before,
-    # hold the picture's edge; and the menus' frame under each way of
+    # hold the picture's edge; the menus' frame under each way of
     # Menu scaling, its rectangle whole, centred and where it is drawn, and
-    # the pointer mapped onto it there.
+    # the pointer mapped onto it there; and the processor's sharp-bilinear
+    # for the interface's pictures, giving a build picture enlarged 1.5
+    # times the same share of the window for every column.
     add_executable(oa-app-scaled-world-test src/app/scaled_world_test.cpp)
     target_link_libraries(oa-app-scaled-world-test PRIVATE oa-app-render-host
       oa-present-world-renderer SDL3::SDL3 oa-test-support oa-options)
@@ -1422,8 +1424,9 @@ if(BUILD_TESTING)
   # driver walk and its framebuffer hint, strikes and records, their values
   # written and read back, the sentinel and the trial through a run, present
   # stalls, the starting rung and the step-down fed synthetic frames, the
-  # window's density, the chrome's filter at the display's scale, the
-  # prescale budget and the tile grids; and acting on
+  # window's density, the chrome's filter at the display's scale, the HUD
+  # strips' filter in each tier and the processor's for the interface's
+  # pictures, the prescale budget and the tile grids; and acting on
   # the tier as the game does: a player's run through the setting, a shared
   # game and a failed function test, beside the runs that stay standard.
   add_executable(oa-app-render-policy-test src/app/render_policy_test.cpp)
