@@ -427,6 +427,18 @@ struct Options {
     bool benchmark_layout_named{};
     /// The stage scenario's crossing lines, each NAME=X0,Z0,X1,Z1 as given.
     std::vector<std::string> benchmark_crossings{};
+    /// --benchmark-suite: quick, full, or scene names separated by commas;
+    /// empty for a run that plays no suite (oa::app::benchmark_suite).
+    std::string benchmark_suite{};
+    /// The suite's result file (--benchmark-out).
+    fs::path benchmark_out{};
+    /// The runs of each scene (--benchmark-runs); 0 for the suite's own.
+    uint32_t benchmark_runs{};
+    /// The drawn scenes' window, WIDTHxHEIGHT (--benchmark-resolution); empty
+    /// for the suite's own, 1920x1080.
+    std::string benchmark_resolution{};
+    /// The suite's short runs for the engine's checks (--benchmark-check).
+    bool benchmark_check{};
     // Headless in-match run: ticks to simulate, output size, per-side army.
     std::optional<std::size_t> match_ticks;
     // Two seats of a headless brain match: installed ids, folders or builtin
@@ -437,6 +449,11 @@ struct Options {
     std::string brain_levels;
     // The map the brain match plays (--brain-map).
     std::string brain_map;
+    // A Brain Lab setup file (--brain-lab): a match where every seat is a
+    // computer player. Headless it plays --match-ticks ticks and prints a
+    // report; in a window it starts once the main menu shows. Empty means
+    // this run starts none.
+    std::string brain_lab;
     // A brain that runs beside every computer seat (--brain-shadow). Empty
     // means this run has no shadow. An id, or a folder path.
     std::string brain_shadow;
@@ -877,6 +894,10 @@ struct Options {
     // window sizes, the screen opened by name, and the notice, the prompt
     // and the saves notice one at a time. Needs --preferences-file.
     bool check_registered_kit = false;
+    // Starts a Brain Lab match from Library › Brains › Open in Brain Lab
+    // with three seats, and checks the watcher's view, its keys, that
+    // nothing selects a seat's unit, and Restart.
+    bool check_brain_lab = false;
     // Opens the UI kit gallery from Settings › Developer on 640x480,
     // 1280x720 and 1920x1080 windows: its size class and scale, its pixels
     // over the darkened main menu, Tab through every control, and Escape
@@ -1120,6 +1141,11 @@ struct Options {
     // --frame-times FILE: where --render-script writes how long each drawn
     // frame took, part by part (director_frame_times.hpp); empty for none.
     fs::path director_frame_times;
+    // --legacy-3d: the turned view draws as Legacy 3D
+    // (renderer_legacy_scene.hpp), 0.9.3's turned view, wherever Full 3D
+    // would draw it, the tier left to the other flags and the setting: the
+    // checks' older form of --renderer=legacy-3d (Runtime::asked_renderer).
+    bool legacy_3d = false;
     // --effect NAME=PERCENT, once for each effect it sets: the percent
     // --render-script draws an effect at in place of the run's settings,
     // one entry for each of engine_settings::effect_sliders, in its order;
@@ -1138,10 +1164,15 @@ struct Options {
     // --max-fps was given: its rate holds for the run whatever the settings
     // say, and is never saved.
     bool max_frames_per_second_given = false;
-    // --hardware-acceleration=off|basic|full, --hardware-acceleration (Full)
-    // or --no-hardware-acceleration (Off): decides the Hardware acceleration
-    // setting for the run whatever the settings say, and is never saved;
-    // empty when no flag was given.
+    // --renderer=software|hardware-2d|legacy-3d|full-3d, or its older
+    // forms --hardware-acceleration=off|basic|full (Software, Hardware 2D,
+    // Full 3D), --hardware-acceleration (Full 3D) and
+    // --no-hardware-acceleration (Software): decides the renderer for the
+    // run whatever the settings say, and is never saved; empty when no flag
+    // was given.
+    std::optional<oa::ui::engine_settings::Renderer> renderer;
+    // The level of hardware acceleration the renderer flags' renderer
+    // presents with (RendererInfo::acceleration); empty with renderer.
     std::optional<oa::ui::engine_settings::HardwareAcceleration> hardware_acceleration;
     /// Accepts the legacy 3D launch flag; Graphics settings now control camera access.
     bool experimental_3d{};
@@ -1156,6 +1187,10 @@ struct Options {
     // environment's render driver nor SDL's software renderer locks Hardware
     // acceleration or Vertical sync. It never lifts the 2 GiB rule.
     bool force_capable = false;
+    // --fail-full-3d-check, for checks and the proof of the fallback: Full
+    // 3D's self-check fails as on a card that places a vertex otherwise, so
+    // that the game records full-3d-unusable and steps down to Legacy 3D.
+    bool fail_full_3d_check = false;
     // --display-modes MODES, which only unattended runs take: a made-up
     // monitor in place of the display's own report, for checks on SDL's
     // dummy video driver, whose display reports no modes. MODES lists them
@@ -1291,14 +1326,23 @@ void release_launch_window();
 [[nodiscard]] Options parse_options(int argc, char** argv, const Extension& extension);
 
 /// Returns the level of hardware acceleration the run asks for: a flag
-/// decides, else the Hardware acceleration setting does.
+/// decides, else the renderer setting does.
 ///
 /// @param options the parsed command line (Options::hardware_acceleration)
-/// @param setting the setting in effect
+/// @param setting the level the setting in effect presents with
 /// @return Off, Basic or Full
 [[nodiscard]] oa::ui::engine_settings::HardwareAcceleration hardware_acceleration_asked(
     const Options& options, oa::ui::engine_settings::HardwareAcceleration setting
 ) noexcept;
+
+/// Returns the renderer the run asks for: a flag decides, else the
+/// renderer setting does.
+///
+/// @param options the parsed command line (Options::renderer)
+/// @param setting the setting in effect
+/// @return the renderer
+[[nodiscard]] oa::ui::engine_settings::Renderer
+renderer_asked(const Options& options, oa::ui::engine_settings::Renderer setting) noexcept;
 
 /// Whether two paths name one file: the same file on disk when both are
 /// there, else the same absolute path once normalised.

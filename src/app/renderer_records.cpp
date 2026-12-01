@@ -28,8 +28,8 @@ constexpr std::array<std::string_view, 10> strike_words{
 
 /// The words of the recorded failures, in the order of RecordedFailure; none
 /// has no word.
-constexpr std::array<std::string_view, 7> failure_words{
-    "", "stopped", "present", "call", "lost", "resets", "card"
+constexpr std::array<std::string_view, 8> failure_words{
+    "", "stopped", "present", "call", "lost", "resets", "card", "check"
 };
 
 /// The kinds of record, each under its own key.
@@ -37,6 +37,7 @@ enum class RecordKind : uint8_t {
     failed_driver,        ///< failed-driver.<driver>
     accelerated_unusable, ///< accelerated-unusable.<driver>
     full_unusable,        ///< full-unusable.<driver>
+    full_3d_unusable,     ///< full-3d-unusable.<3D device>
 };
 
 /// Tells whether a strike names the call that failed.
@@ -199,7 +200,9 @@ bool holds_anything(const DriverRecords& entry) noexcept {
     return entry.strike.stage != StrikeStage::none ||
            entry.failed_driver.failure != RecordedFailure::none ||
            entry.accelerated_unusable.failure != RecordedFailure::none ||
-           entry.full_unusable.failure != RecordedFailure::none || entry.scale_level.has_value();
+           entry.full_unusable.failure != RecordedFailure::none ||
+           entry.full_3d_unusable.failure != RecordedFailure::none || entry.full_3d_checked ||
+           entry.scale_level.has_value();
 }
 
 /// Returns a driver's entry for changing it, or none.
@@ -220,6 +223,33 @@ DriverRecords* find_entry(Records& records, std::string_view driver) noexcept {
 /// @return the adapter key's value, or unknown_adapter when there is none
 std::string_view written_adapter(const Records& records) noexcept {
     return records.adapter.empty() ? unknown_adapter : std::string_view(records.adapter);
+}
+
+/// Returns the adapter a 3D device's records are written under.
+///
+/// @param entry the device's entry
+/// @return its adapter, or unknown_adapter when it has none
+std::string_view written_device_adapter(const DriverRecords& entry) noexcept {
+    return entry.device_adapter.empty() ? unknown_adapter : std::string_view(entry.device_adapter);
+}
+
+/// Takes a 3D device's adapter into its entry: a record or cache made on
+/// another adapter, or where no device was made, is dropped, so that the
+/// device's present card gets a fresh try.
+///
+/// @param[in,out] entry the device's entry
+/// @param description the device's adapter as SDL names it
+/// @param[in,out] change what changed
+void take_device_adapter(DriverRecords& entry, std::string_view description, Change& change) {
+    std::string adapter = normalise_adapter(description);
+    if (adapter == unknown_adapter || adapter == entry.device_adapter)
+        return;
+    if (entry.full_3d_unusable.failure != RecordedFailure::none || entry.full_3d_checked) {
+        entry.full_3d_unusable = Record{};
+        entry.full_3d_checked = false;
+    }
+    entry.device_adapter = std::move(adapter);
+    change.changed = true;
 }
 
 /// The stage words of a strike value and where its adapter starts.
@@ -286,15 +316,20 @@ std::string format_strike_stage(const Strike& strike) {
 /// @return true for the failures the kind records: failed-driver a stop, a
 ///     present error, a lost device or resets; accelerated-unusable a
 ///     stop, a failed call, a lost device or resets; full-unusable a stop
-///     or a failed call of the Full tier's own
+///     or a failed call of the Full tier's own; full-3d-unusable a turned
+///     view that could not start on the card or a self-check that failed
 bool records_failure(RecordKind kind, RecordedFailure failure) noexcept {
     switch (kind) {
     case RecordKind::failed_driver:
-        return failure != RecordedFailure::call && failure != RecordedFailure::card;
+        return failure != RecordedFailure::call && failure != RecordedFailure::card &&
+               failure != RecordedFailure::check;
     case RecordKind::accelerated_unusable:
-        return failure != RecordedFailure::present && failure != RecordedFailure::card;
+        return failure != RecordedFailure::present && failure != RecordedFailure::card &&
+               failure != RecordedFailure::check;
     case RecordKind::full_unusable:
         return failure == RecordedFailure::stopped || failure == RecordedFailure::card;
+    case RecordKind::full_3d_unusable:
+        return failure == RecordedFailure::card || failure == RecordedFailure::check;
     }
     return false;
 }
@@ -421,15 +456,6 @@ void clear_startup_strike(
         set_strike(*entry, Strike{}, change);
 }
 
-/// Merges one change into another.
-///
-/// @param[in,out] into the change kept
-/// @param from the change merged in
-void merge(Change& into, const Change& from) noexcept {
-    into.changed = into.changed || from.changed;
-    into.new_record = into.new_record || from.new_record;
-}
-
 } // namespace
 
 CrashEvidence crash_evidence(bool windows_before_vista, bool linux_system) noexcept {
@@ -503,10 +529,44 @@ bool full_allowed(const Records& records, std::string_view driver, bool full_fla
     return entry == nullptr || entry->full_unusable.failure == RecordedFailure::none;
 }
 
+std::string full_3d_device(std::string_view gpu_interface) {
+    std::string device(gpu_device_prefix);
+    device += gpu_interface;
+    if (gpu_interface.empty() || !valid_driver_name(device))
+        return std::string(gpu_device_prefix) + std::string(no_gpu_interface);
+    return device;
+}
+
+bool is_full_3d_device(std::string_view name) noexcept {
+    return name.size() > gpu_device_prefix.size() && name.starts_with(gpu_device_prefix);
+}
+
+bool holds_full_3d_record(const Records& records) noexcept {
+    return std::any_of(records.drivers.begin(), records.drivers.end(), [](const auto& entry) {
+        return is_full_3d_device(entry.driver) &&
+               entry.full_3d_unusable.failure != RecordedFailure::none;
+    });
+}
+
+bool full_3d_allowed(const Records& records, std::string_view device, bool full_3d_flag) noexcept {
+    if (full_3d_flag)
+        return true;
+    const DriverRecords* entry = find_driver(records, device);
+    return entry == nullptr || entry->full_3d_unusable.failure == RecordedFailure::none;
+}
+
+bool full_3d_checked(const Records& records, std::string_view device) noexcept {
+    const DriverRecords* entry = find_driver(records, device);
+    return entry != nullptr && entry->full_3d_checked;
+}
+
 bool has_untold_record(const Records& records) noexcept {
     for (const DriverRecords& entry : records.drivers) {
         for (const Record* record :
-             {&entry.failed_driver, &entry.accelerated_unusable, &entry.full_unusable})
+             {&entry.failed_driver,
+              &entry.accelerated_unusable,
+              &entry.full_unusable,
+              &entry.full_3d_unusable})
             if (record->failure != RecordedFailure::none && !record->told)
                 return true;
     }
@@ -668,11 +728,19 @@ ParsedRecords parse_records(const Values& values, std::string_view engine_versio
               failed_driver_prefix,
               accelerated_unusable_prefix,
               full_unusable_prefix,
+              full_3d_unusable_prefix,
+              full_3d_checked_prefix,
               scale_level_prefix})
             if (whole_key.starts_with(candidate))
                 prefix = candidate;
         const std::string_view driver = whole_key.substr(prefix.size());
-        if (prefix.empty() || !valid_driver_name(driver) || !split_words(value, words)) {
+        // Full 3D's keys go under a 3D device, every other under a window
+        // driver; a Full 3D key under a window driver's name, as earlier
+        // development builds of 0.9.4 wrote it, is dropped.
+        const bool full_3d_key =
+            prefix == full_3d_unusable_prefix || prefix == full_3d_checked_prefix;
+        if (prefix.empty() || !valid_driver_name(driver) || !split_words(value, words) ||
+            full_3d_key != is_full_3d_device(driver)) {
             ++parsed.dropped;
             continue;
         }
@@ -698,11 +766,19 @@ ParsedRecords parse_records(const Values& values, std::string_view engine_versio
             rung = parse_whole(words[0], max_scale_rung);
             median = parse_median(words.back());
             trailing = 2;
+        } else if (prefix == full_3d_checked_prefix) {
+            // A cache, not a record: "passed", the adapter and the version.
+            if (words[0] != passed_word) {
+                ++parsed.dropped;
+                continue;
+            }
+            failure = RecordedFailure::none;
         } else {
             const RecordKind kind = prefix == failed_driver_prefix ? RecordKind::failed_driver
                                     : prefix == accelerated_unusable_prefix
                                         ? RecordKind::accelerated_unusable
-                                        : RecordKind::full_unusable;
+                                    : prefix == full_unusable_prefix ? RecordKind::full_unusable
+                                                                     : RecordKind::full_3d_unusable;
             failure = parse_failure(words[0], kind);
             told = words.size() >= 4 && words.back() == told_word;
             if (told)
@@ -716,13 +792,26 @@ ParsedRecords parse_records(const Values& values, std::string_view engine_versio
             continue;
         }
         const size_t version_index = words.size() - trailing;
+        // A 3D device's keys carry the device's own adapter, which the
+        // window's adapter key does not judge.
+        const std::string written_adapter_words = join_words(words, adapter_start, version_index);
         if (words[version_index] != engine_version ||
-            join_words(words, adapter_start, version_index) != adapter) {
+            (!full_3d_key && written_adapter_words != adapter)) {
             // Written under another engine version or another adapter.
             ++parsed.dropped;
             continue;
         }
         DriverRecords* entry = find_entry(records, driver);
+        std::string device_adapter;
+        if (full_3d_key) {
+            // A device's record and cache were made on one adapter.
+            device_adapter = normalise_adapter(written_adapter_words);
+            if (entry != nullptr && !entry->device_adapter.empty() &&
+                entry->device_adapter != device_adapter) {
+                ++parsed.dropped;
+                continue;
+            }
+        }
         if (entry == nullptr) {
             if (records.drivers.size() == max_drivers) {
                 ++parsed.dropped;
@@ -730,6 +819,8 @@ ParsedRecords parse_records(const Values& values, std::string_view engine_versio
             }
             entry = &driver_entry(records, driver);
         }
+        if (full_3d_key)
+            entry->device_adapter = std::move(device_adapter);
         if (prefix == strike_prefix)
             entry->strike = strike;
         else if (prefix == scale_level_prefix)
@@ -740,6 +831,10 @@ ParsedRecords parse_records(const Values& values, std::string_view engine_versio
             entry->accelerated_unusable = Record{*failure, told};
         else if (prefix == full_unusable_prefix)
             entry->full_unusable = Record{*failure, told};
+        else if (prefix == full_3d_unusable_prefix)
+            entry->full_3d_unusable = Record{*failure, told};
+        else if (prefix == full_3d_checked_prefix)
+            entry->full_3d_checked = true;
         else
             ++parsed.dropped; // software is never recorded failed-driver
     }
@@ -763,14 +858,30 @@ Values format_records(const Records& records, std::string_view engine_version) {
         );
     const std::string written_under =
         std::string(written_adapter(records)) + " " + std::string(engine_version);
-    const auto record_value = [&](const Record& record) {
-        std::string text =
-            std::string(failure_words[static_cast<size_t>(record.failure)]) + " " + written_under;
+    const auto record_value = [&](const Record& record, std::string_view under) {
+        std::string text = std::string(failure_words[static_cast<size_t>(record.failure)]) + " " +
+                           std::string(under);
         if (record.told)
             text += " " + std::string(told_word);
         return text;
     };
     for (const DriverRecords& entry : records.drivers) {
+        if (is_full_3d_device(entry.driver)) {
+            // A 3D device's records, under its own adapter; it has no other.
+            const std::string device_under =
+                std::string(written_device_adapter(entry)) + " " + std::string(engine_version);
+            if (entry.full_3d_unusable.failure != RecordedFailure::none)
+                values.emplace(
+                    std::string(full_3d_unusable_prefix) + entry.driver,
+                    record_value(entry.full_3d_unusable, device_under)
+                );
+            if (entry.full_3d_checked)
+                values.emplace(
+                    std::string(full_3d_checked_prefix) + entry.driver,
+                    std::string(passed_word) + " " + device_under
+                );
+            continue;
+        }
         if (entry.strike.stage != StrikeStage::none)
             values.emplace(
                 std::string(strike_prefix) + entry.driver,
@@ -778,17 +889,20 @@ Values format_records(const Records& records, std::string_view engine_version) {
             );
         if (entry.failed_driver.failure != RecordedFailure::none)
             values.emplace(
-                std::string(failed_driver_prefix) + entry.driver, record_value(entry.failed_driver)
+                std::string(failed_driver_prefix) + entry.driver,
+                record_value(entry.failed_driver, written_under)
             );
         if (entry.accelerated_unusable.failure != RecordedFailure::none)
             values.emplace(
                 std::string(accelerated_unusable_prefix) + entry.driver,
-                record_value(entry.accelerated_unusable)
+                record_value(entry.accelerated_unusable, written_under)
             );
         if (entry.full_unusable.failure != RecordedFailure::none)
             values.emplace(
-                std::string(full_unusable_prefix) + entry.driver, record_value(entry.full_unusable)
+                std::string(full_unusable_prefix) + entry.driver,
+                record_value(entry.full_unusable, written_under)
             );
+        // A window driver has no Full 3D records: they go under a 3D device.
         if (entry.scale_level)
             values.emplace(
                 std::string(scale_level_prefix) + entry.driver,
@@ -958,8 +1072,62 @@ Change note_adapter(Records& records, std::string_view description) {
     const bool known_before = !records.adapter.empty() && records.adapter != unknown_adapter;
     records.adapter = std::move(adapter);
     change.changed = true;
+    // The 3D devices' records carry their own adapter and stay.
     if (known_before)
-        merge(change, clear_failures(records));
+        std::erase_if(records.drivers, [](const DriverRecords& entry) {
+            return !is_full_3d_device(entry.driver);
+        });
+    return change;
+}
+
+Change
+note_full_3d_device(Records& records, std::string_view device, std::string_view description) {
+    Change change;
+    DriverRecords* entry = find_entry(records, device);
+    if (entry == nullptr)
+        return change;
+    take_device_adapter(*entry, description, change);
+    // A device whose record and cache were dropped leaves no entry behind.
+    std::erase_if(records.drivers, [&](const DriverRecords& candidate) {
+        return candidate.driver == device && !holds_anything(candidate);
+    });
+    return change;
+}
+
+Change note_full_3d_check(
+    Records& records, std::string_view device, std::string_view adapter, bool passed
+) {
+    Change change;
+    DriverRecords& entry = driver_entry(records, device);
+    take_device_adapter(entry, adapter, change);
+    if (passed) {
+        if (!entry.full_3d_checked) {
+            entry.full_3d_checked = true;
+            change.changed = true;
+        }
+        return change;
+    }
+    if (entry.full_3d_checked) {
+        entry.full_3d_checked = false;
+        change.changed = true;
+    }
+    if (entry.full_3d_unusable.failure != RecordedFailure::check) {
+        entry.full_3d_unusable = Record{RecordedFailure::check, false};
+        change.changed = true;
+        change.new_record = true;
+    }
+    return change;
+}
+
+Change note_full_3d_unusable(Records& records, std::string_view device, std::string_view adapter) {
+    Change change;
+    DriverRecords& entry = driver_entry(records, device);
+    take_device_adapter(entry, adapter, change);
+    if (entry.full_3d_unusable.failure == RecordedFailure::none) {
+        entry.full_3d_unusable = Record{RecordedFailure::card, false};
+        change.changed = true;
+        change.new_record = true;
+    }
     return change;
 }
 
@@ -969,7 +1137,10 @@ Change mark_told(Records& records, std::string_view driver) {
     if (entry == nullptr)
         return change;
     for (Record* record :
-         {&entry->failed_driver, &entry->accelerated_unusable, &entry->full_unusable}) {
+         {&entry->failed_driver,
+          &entry->accelerated_unusable,
+          &entry->full_unusable,
+          &entry->full_3d_unusable}) {
         if (record->failure != RecordedFailure::none && !record->told) {
             record->told = true;
             change.changed = true;
@@ -1047,12 +1218,16 @@ next_notice(const Records& records, const std::vector<std::string>& passed_over)
                               !entry.accelerated_unusable.told;
         const bool full_unusable =
             entry.full_unusable.failure != RecordedFailure::none && !entry.full_unusable.told;
+        const bool full_3d_unusable =
+            entry.full_3d_unusable.failure != RecordedFailure::none && !entry.full_3d_unusable.told;
         if (failed_driver)
             return PendingNotice{entry.driver, NoticeKind::failed_driver};
         if (unusable)
             return PendingNotice{entry.driver, NoticeKind::accelerated_unusable};
         if (full_unusable)
             return PendingNotice{entry.driver, NoticeKind::full_unusable};
+        if (full_3d_unusable)
+            return PendingNotice{entry.driver, NoticeKind::full_3d_unusable};
     }
     return std::nullopt;
 }

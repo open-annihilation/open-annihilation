@@ -173,11 +173,42 @@ void test_counting_is_read_only() {
     OA_CHECK(std::memcmp(units_before.data(), fixture.units.data(), units_before.size()) == 0);
 }
 
+/// Counts every live unit, or, held to what a player may know, the player's
+/// own and the others' units the player is shown, asking only of the others'.
+void test_known_units_hold_to_what_the_player_sees() {
+    Fixture fixture;
+    fixture.units[1] = live_unit(0);
+    fixture.units[2] = live_unit(0);
+    fixture.units[3] = live_unit(1);
+    fixture.units[4] = live_unit(1);
+    fixture.units[5] = live_unit(2);
+    fixture.units[6] = live_unit(2, 0);
+    fixture.units[7] = live_unit(1);
+    fixture.units[7].flags |= OA_UNIT_FLAG_DEATH_PENDING;
+    std::array<bool, unit_slots> asked{};
+    const auto shown = [&](uint32_t slot) {
+        asked[slot] = true;
+        return slot == 4;
+    };
+    OA_CHECK(battle::count_known_units(fixture.world, false, 0, shown) == 5);
+    const std::array<bool, unit_slots> none{};
+    OA_CHECK(asked == none);
+    OA_CHECK(battle::count_known_units(fixture.world, true, 0, shown) == 3);
+    OA_CHECK(!asked[1] && !asked[2] && asked[3] && asked[4] && asked[5] && !asked[6]);
+    // The other player's view: its own two and the first player's none.
+    asked = {};
+    const auto hidden = [](uint32_t) { return false; };
+    OA_CHECK(battle::count_known_units(fixture.world, true, 1, hidden) == 2);
+    oa::World unbound{};
+    OA_CHECK(battle::count_known_units(unbound, true, 0, shown) == 0);
+}
+
 } // namespace
 
 /// Runs the live army census regressions.
 int main() {
     test_only_living_typed_units_count();
+    test_known_units_hold_to_what_the_player_sees();
     test_owner_boundaries();
     test_reserved_slot_and_table_bounds();
     test_construction_health_and_player_counter_independence();

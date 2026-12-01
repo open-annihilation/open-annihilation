@@ -4,13 +4,20 @@
 // open_web_address through a stub opener: an http or https address reaches
 // the opener unchanged, and every other scheme is refused without a call.
 // web_address_available follows the machine: no on a Steam Deck in Game Mode.
+// An extension's address goes to the opener the runtime installed, nowhere
+// without one, and the recorded web links keep it and write it to standard
+// error instead of opening a browser.
 #include "web_address.hpp"
 
 #include "oa/app/extension.hpp"
+#include "oa/app/web_link.hpp"
 #include "oa/platform/machine.hpp"
 #include "oa/test/check.hpp"
 
+#include <iostream>
+#include <sstream>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -123,6 +130,55 @@ void availability_follows_the_machine() {
     );
 }
 
+/// Without an installed opener, an extension's address opens nothing.
+void nothing_opens_without_an_installed_opener() {
+    oa::app::install_web_address_opener(oa::app::WebAddressOpener{});
+    OA_CHECK(oa::app::installed_web_address_opener().open == nullptr);
+    OA_CHECK(!oa::app::open_web_address("https://example.com"));
+}
+
+/// An extension's address reaches the installed opener, by the same scheme rules.
+void the_installed_opener_takes_extension_addresses() {
+    Opened opened{};
+    oa::app::install_web_address_opener(stub_opener(opened));
+    OA_CHECK(oa::app::installed_web_address_opener().context == &opened);
+    // A Steam Deck in Game Mode hands no address on.
+    const bool available = oa::app::web_address_available();
+    OA_CHECK(oa::app::open_web_address("https://example.com/register") == available);
+    OA_CHECK(opened.calls == (available ? 1 : 0));
+    if (available)
+        OA_CHECK(opened.address == "https://example.com/register");
+    OA_CHECK(!oa::app::open_web_address("file:///tmp/page"));
+    OA_CHECK(opened.calls == (available ? 1 : 0));
+    oa::app::install_web_address_opener(oa::app::WebAddressOpener{});
+}
+
+/// The recorded web links keep an extension's address and write it on standard error.
+void recorded_links_keep_and_tell_the_address() {
+    if (!oa::app::web_address_available())
+        return;
+    std::vector<std::string> requests;
+    const oa::app::WebLinkHooks hooks = oa::app::recorded_web_links(requests);
+    oa::app::WebAddressOpener opener{};
+    opener.context = hooks.context;
+    opener.open = hooks.open;
+    oa::app::install_web_address_opener(opener);
+    std::ostringstream told;
+    std::streambuf* const before = std::cerr.rdbuf(told.rdbuf());
+    const bool opened = oa::app::open_web_address("https://example.test/register");
+    const bool refused = !oa::app::open_web_address("steam://open");
+    std::cerr.rdbuf(before);
+    oa::app::install_web_address_opener(oa::app::WebAddressOpener{});
+    OA_CHECK(opened);
+    OA_CHECK(refused);
+    OA_CHECK(requests.size() == 1 && requests[0] == "https://example.test/register");
+    OA_CHECK(
+        told.str() ==
+        std::string(oa::app::recorded_web_link_line) + "https://example.test/register\n"
+    );
+    OA_CHECK(told.str() == "open-annihilation: link: would open https://example.test/register\n");
+}
+
 } // namespace
 
 int main() {
@@ -131,5 +187,8 @@ int main() {
     an_opener_that_cannot_open_is_still_told();
     a_null_opener_opens_nothing();
     availability_follows_the_machine();
+    nothing_opens_without_an_installed_opener();
+    the_installed_opener_takes_extension_addresses();
+    recorded_links_keep_and_tell_the_address();
     return oa::test::check_exit_status();
 }

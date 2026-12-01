@@ -15,6 +15,13 @@
 // tier never runs, nothing of that tier is struck or recorded, and what a
 // run with more memory left of it stays for a start from 2 GiB.
 //
+// Full 3D's records, full-3d-unusable and the full-3d-checked cache, are not
+// the window's: they go under the graphics device Full 3D's turned view
+// draws on, by the name of its interface on SDL's GPU interface
+// (full_3d_device: gpu-vulkan, gpu-metal), and carry that device's adapter,
+// so that a change of the window's driver or adapter leaves them, and a
+// device on another card tries again.
+//
 // Everything here is pure: the text of each key and value, the rules that
 // turn what a start or a run saw into strikes and records, and the sentinel
 // and the trial through a run, from `create` to `running` and each path's
@@ -59,6 +66,25 @@ inline constexpr std::string_view accelerated_unusable_prefix = "accelerated-unu
 /// Start of the key of a driver's full-unusable record, which keeps the
 /// Full tier off the driver while the Basic tier stands.
 inline constexpr std::string_view full_unusable_prefix = "full-unusable.";
+/// Start of the key of a 3D device's full-3d-unusable record, which keeps
+/// Full 3D's turned view off the graphics card: Full 3D draws as Legacy 3D.
+/// The 3D device's name follows (full_3d_device); the value names the
+/// device's adapter, not the window's, and the engine build. A key of this
+/// kind under a window driver's name, as earlier development builds of
+/// 0.9.4 wrote it, is dropped as the file is read.
+inline constexpr std::string_view full_3d_unusable_prefix = "full-3d-unusable.";
+/// Start of the key that caches Full 3D's self-check as passed on a 3D
+/// device, under the device's adapter and the engine build, as
+/// full_3d_unusable_prefix's key is written.
+inline constexpr std::string_view full_3d_checked_prefix = "full-3d-checked.";
+/// Start of a 3D device's name, in the keys of Full 3D's records: SDL's name
+/// for the device's interface on SDL's GPU interface follows, such as vulkan.
+inline constexpr std::string_view gpu_device_prefix = "gpu-";
+/// The interface word of the 3D device where SDL makes none and would pick
+/// none: gpu-none.
+inline constexpr std::string_view no_gpu_interface = "none";
+/// The word of a self-check that passed.
+inline constexpr std::string_view passed_word = "passed";
 /// Start of the key of a driver's remembered step-down rung.
 inline constexpr std::string_view scale_level_prefix = "scale-level.";
 /// The one key of renderer-sentinel.conf.
@@ -172,10 +198,12 @@ enum class RecordedFailure : uint8_t {
     call,    ///< accelerated-only calls
     lost,    ///< a lost device
     resets,  ///< repeated device resets
-    card,    ///< calls only the Full tier makes
+    card,    ///< calls only the Full tier makes, or Full 3D's device and placement
+    check,   ///< Full 3D's self-check: the card placed its test scene otherwise
 };
 
-/// A failed-driver, accelerated-unusable or full-unusable record.
+/// A failed-driver, accelerated-unusable, full-unusable or full-3d-unusable
+/// record.
 struct Record {
     RecordedFailure failure{RecordedFailure::none};
     bool told{}; ///< the main menu's notice has shown it
@@ -191,8 +219,14 @@ struct ScaleLevel {
     uint32_t median_thousandths{};
 };
 
-/// The strike, records and remembered rung of one driver.
+/// The strike, records and remembered rung of one driver, or Full 3D's
+/// records of one 3D device.
+///
+/// A window driver's entry holds everything but Full 3D's records; a 3D
+/// device's entry, named by full_3d_device, holds only those and its
+/// adapter.
 struct DriverRecords {
+    /// The driver's name; for a 3D device, its name (full_3d_device).
     std::string driver{};
     Strike strike{};
     /// The strike was made in this run, so the same failure again in this
@@ -204,6 +238,19 @@ struct DriverRecords {
     /// The driver stays on the Basic tier where Full is asked for: the
     /// graphics card scales the battlefield but does not draw it.
     Record full_unusable{};
+    /// For a 3D device: Full 3D draws as Legacy 3D where it is asked for,
+    /// since its turned view could not be placed on the device
+    /// (RecordedFailure::card) or Full 3D's self-check failed on it
+    /// (RecordedFailure::check).
+    Record full_3d_unusable{};
+    /// For a 3D device: Full 3D's self-check passed on it, so it does not run
+    /// again until the device's adapter, the engine build or the records
+    /// change.
+    bool full_3d_checked{};
+    /// For a 3D device: the adapter its record and cache were made on, as
+    /// normalise_adapter keeps it; unknown_adapter, or empty, where no device
+    /// was made or SDL did not name it.
+    std::string device_adapter{};
     std::optional<ScaleLevel> scale_level{};
 };
 
@@ -230,6 +277,11 @@ struct NativeDensity {
 /// adapter and the running engine's build, its version and the commit it was
 /// built from, and those of another adapter or build are dropped as the file
 /// is read, so that a new build starts free of what an older one recorded.
+/// Full 3D's records are written with their 3D device's own adapter
+/// (DriverRecords::device_adapter) in its place, which the `adapter` key
+/// does not judge: those of another build are dropped as the file is read,
+/// and those of another adapter when a device of the same name is made on
+/// it (note_full_3d_device).
 struct Records {
     std::string adapter{};        ///< empty when the probe never described one
     std::optional<Trial> trial{}; ///< a stage under way, or left over
@@ -302,6 +354,55 @@ find_driver(const Records& records, std::string_view driver) noexcept;
 ///     not given
 [[nodiscard]] bool
 full_allowed(const Records& records, std::string_view driver, bool full_flag) noexcept;
+
+/// Returns the name Full 3D's records of a 3D device go under.
+///
+/// @param gpu_interface SDL's name for the interface the device was made on
+///     (SDL_GetGPUDeviceDriver), or the one SDL would make it on; empty
+///     where SDL would make it on none
+/// @return gpu_device_prefix and the interface, such as gpu-vulkan; gpu-none
+///     for an empty name or one that cannot be kept (valid_driver_name)
+[[nodiscard]] std::string full_3d_device(std::string_view gpu_interface);
+
+/// Tells whether a name in the records is a 3D device's (full_3d_device)
+/// rather than a window driver's.
+///
+/// @param name the name
+/// @return true when it starts with gpu_device_prefix and has an interface
+[[nodiscard]] bool is_full_3d_device(std::string_view name) noexcept;
+
+/// Tells whether the records hold a full-3d-unusable record of any 3D
+/// device, so that a start that would not otherwise name its device need
+/// not ask SDL which interface it would be made on.
+///
+/// @param records the records
+/// @return true when one does
+[[nodiscard]] bool holds_full_3d_record(const Records& records) noexcept;
+
+/// Tells whether Full 3D may place its turned view on a 3D device, as far as
+/// the records say.
+///
+/// Before the device is made its adapter cannot be read, so the record of
+/// the device's name counts whatever adapter it names; a device made on
+/// another adapter drops it (note_full_3d_device).
+///
+/// @param records the records
+/// @param device the 3D device's name (full_3d_device)
+/// @param full_3d_flag --renderer=full-3d, or a hardware acceleration flag
+///     that names Full, was given, which ignores full-3d-unusable records
+/// @return false when the device is recorded full-3d-unusable and the flag
+///     was not given
+[[nodiscard]] bool
+full_3d_allowed(const Records& records, std::string_view device, bool full_3d_flag) noexcept;
+
+/// Tells whether Full 3D's self-check is cached as passed on a 3D device.
+/// Call it once note_full_3d_device has noted the device made, which drops a
+/// cache of another adapter.
+///
+/// @param records the records
+/// @param device the 3D device's name (full_3d_device)
+/// @return true when the device's full-3d-checked key says it passed
+[[nodiscard]] bool full_3d_checked(const Records& records, std::string_view device) noexcept;
 
 /// Tells whether a record has not been shown by the main menu's notice yet.
 ///
@@ -546,15 +647,57 @@ Change note_running_failure(
 ///
 /// An adapter that cannot be read changes nothing. A different adapter from
 /// the one the records were written under replaces it and clears every
-/// strike, record and remembered rung, so that the new adapter gets a fresh
-/// try; an adapter where none was known before is only kept.
+/// strike, record and remembered rung of the window's drivers, so that the
+/// new adapter gets a fresh try; an adapter where none was known before is
+/// only kept. Full 3D's records stay: they carry their 3D device's adapter.
 ///
 /// @param[in,out] records the records
 /// @param description the probe's description of the adapter
 /// @return what changed
 Change note_adapter(Records& records, std::string_view description);
 
-/// Marks every record of a driver, of the three kinds, as shown by the main
+/// Takes note of the adapter of a 3D device made for Full 3D's turned view.
+///
+/// An adapter that cannot be read changes nothing. Where the device's
+/// record or cache was made on another adapter, or where no device could be
+/// made, they are dropped, so that the card the device is now on gets a
+/// fresh try, and the device's entry keeps the new adapter.
+///
+/// @param[in,out] records the records
+/// @param device the 3D device's name (full_3d_device)
+/// @param description the device's adapter as SDL names it
+///     (render_probe::gpu_device_adapter)
+/// @return what changed
+Change note_full_3d_device(Records& records, std::string_view device, std::string_view description);
+
+/// Notes Full 3D's self-check on a 3D device: one that passed is cached, so
+/// that later starts under the same device, adapter and build skip it; one
+/// that failed records full-3d-unusable at once, since the check is no crash
+/// a killed start could explain, and drops the cache. The device's adapter
+/// is noted first (note_full_3d_device).
+///
+/// @param[in,out] records the records
+/// @param device the 3D device's name (full_3d_device)
+/// @param adapter the device's adapter as SDL names it
+/// @param passed the check passed
+/// @return what changed; a new record is one the main menu tells
+Change note_full_3d_check(
+    Records& records, std::string_view device, std::string_view adapter, bool passed
+);
+
+/// Notes that Full 3D's turned view could not start on a 3D device: no
+/// device could be made, or no piece transforms on it. It records
+/// full-3d-unusable at once, as RecordedFailure::card. The device's adapter
+/// is noted first (note_full_3d_device).
+///
+/// @param[in,out] records the records
+/// @param device the 3D device's name (full_3d_device)
+/// @param adapter the device's adapter as SDL names it; empty where no
+///     device was made
+/// @return what changed
+Change note_full_3d_unusable(Records& records, std::string_view device, std::string_view adapter);
+
+/// Marks every record of a driver, of the four kinds, as shown by the main
 /// menu's notice.
 ///
 /// @param[in,out] records the records
@@ -563,9 +706,10 @@ Change note_adapter(Records& records, std::string_view description);
 Change mark_told(Records& records, std::string_view driver);
 
 /// Clears every strike, failed-driver, accelerated-unusable and
-/// full-unusable record and remembered rung, as switching the setting Off
-/// then On, raising it from Basic to Full and Restore defaults do, so that
-/// every driver gets a fresh try.
+/// full-unusable record and remembered rung, and Full 3D's records of every
+/// 3D device, as switching the setting Off then On, raising it from Basic
+/// to Full and Restore defaults do, so that every driver and device gets a
+/// fresh try.
 ///
 /// The adapter, the native-density key and a standing trial stay: they
 /// describe the machine and this start, not failures.
@@ -658,14 +802,17 @@ enum class NoticeKind : uint8_t {
     /// The graphics card could not be used, so the processor draws the game:
     /// an accelerated-unusable record.
     accelerated_unusable,
-    /// The graphics card could not draw the battlefield, so it only scales
-    /// it now: a full-unusable record.
+    /// The graphics card could not draw the battlefield, so the game now
+    /// uses Hardware 2D: a full-unusable record.
     full_unusable,
+    /// Full 3D could not start on the graphics card, so the game now uses
+    /// Legacy 3D: a full-3d-unusable record.
+    full_3d_unusable,
 };
 
 /// A record the main menu's notice has not shown yet.
 struct PendingNotice {
-    std::string driver{}; ///< the driver the record is against
+    std::string driver{}; ///< the driver, or the 3D device, the record is against
     NoticeKind kind{NoticeKind::failed_driver};
 };
 
@@ -673,7 +820,8 @@ struct PendingNotice {
 ///
 /// A driver with several records has one notice: failed-driver's, since the
 /// game changed driver, else accelerated-unusable's, since the processor
-/// draws the game, else full-unusable's; mark_told then marks them all.
+/// draws the game, else full-unusable's, else full-3d-unusable's; mark_told
+/// then marks them all.
 ///
 /// @param records the records
 /// @param passed_over drivers whose notice the run has dealt with already

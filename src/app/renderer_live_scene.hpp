@@ -249,6 +249,9 @@ struct UnitDetail {
     std::size_t surface{};
     std::size_t shadow{};
     float pixels{};
+    /// How near the viewer its centre is, by the projection's depth row:
+    /// larger is nearer, as renderer_live_camera's depths are.
+    float depth{};
     float brightness{1};
     std::array<float, 3> center{};
     bool eligible{};
@@ -326,6 +329,7 @@ struct GroundIndexLayout {
     double edge{}, inverse_edge{};
     std::size_t columns{}, rows{};
     std::array<std::size_t, 2> listed_reach{};
+    std::array<double, 2> listed_extent{}; ///< a listed triangle's greatest extent along each axis
 };
 
 /// Exact world coordinates of one rendered ground vertex, without its GPU attributes.
@@ -335,10 +339,11 @@ struct GroundCoordinate {
 
 static_assert(sizeof(GroundCoordinate) == 3 * sizeof(float));
 
-/// Restores an index only while its retained geometry and query axes match.
+/// Restores the index only while its retained geometry matches. The index
+/// lies along world x and z, so the camera's turning never changes it.
 struct GroundIndexCache {
     GroundIndexKey key{};
-    std::array<GroundIndexLayout, 2> layouts{};
+    GroundIndexLayout layout{};
     bool valid{};
     uint64_t attempts{}; ///< Scene-cache-local build attempts, including unfinished ones
 };
@@ -581,6 +586,15 @@ struct Scene {
     /// materials keep. They begin in unused rows after a colored effect
     /// spills, or when the atlas is emptied for the frame's materials.
     uint32_t frame_rows{};
+    /// The room the terrain leaves the other materials, at least, since the
+    /// frame's own last found too few rows and the atlas was emptied for
+    /// them: the rows they were then given and half again the rows of the
+    /// materials kept from frame to frame (material_rows); none before, or
+    /// once the frame's rows are given up. Without it a battle's tall effects, needing more
+    /// rows than the others' room holds under ground that takes the rest,
+    /// would empty the atlas and have the ground packed again frame after
+    /// frame.
+    uint64_t frame_material_room{};
     /// The frame's own materials packed into frame_rows.
     FramePacking frame{};
     /// The area of the last whole frame's own materials, which frame_rows
@@ -607,6 +621,14 @@ struct Scene {
     /// The area the frame being built has packed for materials other than
     /// terrain and its own (FramePacking::material_area).
     uint64_t packed_material_area{};
+    /// The rows of the atlas the materials other than terrain took, all
+    /// packed by the last frame that started from an emptied atlas: each
+    /// one's rows below the rows packed before it. Tall pictures take far
+    /// more rows than their area fills.
+    uint32_t material_rows{};
+    /// The rows the frame being built has taken for materials other than
+    /// terrain, as material_rows counts them.
+    uint32_t packed_material_rows{};
     /// The most squares of ground a frame draws before it draws them from
     /// fewer height samples: lowered when a frame's triangles do not fit.
     uint64_t terrain_square_limit{400'000};
@@ -647,9 +669,8 @@ struct Scene {
     PaletteBytes terrain_palette{};
     PaletteBytes terrain_grey_palette{};
     std::size_t terrain_vertex_count{};
-    /// The ground's triangles listed along world x and z, and along the
-    /// effect cards' axes.
-    std::array<GroundIndexMemory, 2> ground_index_memory{};
+    /// The ground's triangles listed along world x and z.
+    GroundIndexMemory ground_index_memory{};
     GroundIndexCache ground_index_cache{};
     /// Coordinates copied while one final kept ground is produced, never lazily
     /// from a retained vertex arena. A zero revision selects the original vertices.
@@ -779,11 +800,6 @@ struct Inputs {
     /// Optional same-frame CPU sidecar, seeded by caller-thread admission only.
     RootPrefixBoundsMemo* root_prefix_bounds{};
     uint64_t root_prefix_bounds_epoch{};
-    /// Retains exact uniform shadow index runs; false keeps expanded packets.
-    bool shadow_index_templates{};
-    /// Keeps each ordinary cast run while sharing its individual local corner
-    /// sequences. The backend retains the exact indexed capability fallback.
-    bool shadow_index_procedural{};
     std::array<std::array<uint8_t, 3>, full::team_colour_players> owner_colors{};
     /// Painted map rectangle needed by the camera, clipped to the map.
     int32_t left{};
@@ -831,6 +847,14 @@ struct Inputs {
     /// a building, lit by nanolathe particles, or of a model the card cannot
     /// hold stays in the vertices.
     bool models_on_card{};
+    /// The card places the vertices of the models it draws
+    /// (renderer_live_gpu::draws_placements): each model on the card whose
+    /// pieces' transformed vertices its instance last built gives the card
+    /// its pieces' records instead of its vertices. A draw whose vertices
+    /// were taken before its instance could build them again
+    /// (ModelDraw::shown_vertices), or whose instance never built them, gives
+    /// its vertices as before.
+    bool models_placed_on_card{true};
     /// Accept deferred image frames only for verified ordinary ground
     /// shadows cast from the current GPU model type. A missing type makes
     /// the frame fail so its caller can plan genuine pixels instead.
@@ -897,26 +921,23 @@ void begin_root_prefix_bounds(
 /// @return true when the frame can be rendered
 [[nodiscard]] bool build(const Inputs& inputs, Scene& scene, std::string& error);
 
-/// Prepares ground-effect query indices from one successfully published retained frame.
+/// Prepares the ground-effect query index from one successfully published retained frame.
 ///
 /// This explicit preparation changes only the Scene's owned query cache and its
 /// work counters. It does not build a frame, read the World or submit GPU work.
 /// The caller owns the Scene exclusively after build has returned; no drawing
 /// job or query may still use its index buffers. Ordinary build calls remain
-/// lazy. Later geometry, view-axis or floating-point changes retain the normal
-/// exact-key invalidation and first-query rebuild.
+/// lazy. Later geometry or floating-point changes retain the normal exact-key
+/// invalidation and first-query rebuild; the camera's view never changes the
+/// index.
 ///
 /// Preparation spends the index build cost here, including bounded allocation,
 /// rather than at a later effect. Failure leaves the ordinary lazy path available.
 ///
 /// @param[in,out] scene the successful frame and its owned retained terrain prefix
-/// @param view_direction the actual effect view's direction, in x,height,z order
 /// @param pool a free drawing pool, or null to prepare on the calling thread
-/// @return true only when both required indices match the exact current key
-[[nodiscard]] bool prepare_ground_queries(
-    Scene& scene,
-    const std::array<float, 3>& view_direction,
-    platform::job_pool::Pool* pool = nullptr
-) noexcept;
+/// @return true only when the index matches the exact current key
+[[nodiscard]] bool
+prepare_ground_queries(Scene& scene, platform::job_pool::Pool* pool = nullptr) noexcept;
 
 } // namespace oa::app::renderer_live_scene

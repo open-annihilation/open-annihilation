@@ -13,6 +13,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -123,6 +124,59 @@ struct AdapterReader {
 /// @param device the device; null names none
 /// @return the name; empty where SDL gives none, as before SDL 3.4
 [[nodiscard]] std::string gpu_device_adapter(SDL_GPUDevice* device);
+
+/// How much of a graphics adapter's memory the game uses, and how much the
+/// system lets it use.
+struct VideoMemory {
+    bool read{};          ///< the adapter's interface gave the figures; all else is 0 when false
+    uint64_t used{};      ///< bytes this process has allocated on the adapter
+    uint64_t available{}; ///< bytes the system lets this process use (its budget); 0 when not known
+    bool unified{};       ///< the adapter shares the system's memory (Apple silicon)
+};
+
+/// Reads how much memory of the adapter behind a renderer the game uses and
+/// may use, through the objects SDL made for it, with cheap queries only:
+/// the Metal device's allocated size and recommended working set, a Vulkan
+/// physical device's memory budget over its device-local heaps
+/// (VK_EXT_memory_budget), a Direct3D 11 or 12 device's DXGI adapter's local
+/// video memory (IDXGIAdapter3::QueryVideoMemoryInfo), and for SDL's gpu
+/// renderer its graphics device (gpu_device_video_memory). Every other
+/// renderer (SDL's software renderer, OpenGL, Direct3D 9), a driver that
+/// does not give the figures, and a system without a reader, reads nothing.
+/// A caller samples it now and then, as once a second, not every frame.
+///
+/// @param renderer the renderer; null reads nothing
+/// @return the figures; read is false where none were given
+[[nodiscard]] VideoMemory renderer_video_memory(SDL_Renderer* renderer);
+
+/// Reads how much memory of the adapter behind one of SDL's graphics
+/// devices (SDL_CreateGPUDevice) the game uses and may use. SDL gives no
+/// native handle of the device, so its adapter is found by the name SDL
+/// gives it (gpu_device_adapter), or as the only one there is: on Metal
+/// among the system's Metal devices; on Vulkan among the physical devices of
+/// a Vulkan instance the probe makes once and keeps; on Direct3D 12 among
+/// the adapters of a DXGI factory. The figures are then read as
+/// renderer_video_memory reads them, and they are the whole process's on
+/// that adapter, the window renderer's included where it shares it.
+///
+/// @param device the device; null reads nothing
+/// @return the figures; read is false where none were given
+[[nodiscard]] VideoMemory gpu_device_video_memory(SDL_GPUDevice* device);
+
+/// Sums a Vulkan memory budget (VK_EXT_memory_budget) over the device-local
+/// heaps, those whose flags hold VK_MEMORY_HEAP_DEVICE_LOCAL_BIT (1): each
+/// heap's usage, this process's use of it, and its budget, what the process
+/// may use. Heaps past the shortest of the three spans are left out.
+///
+/// @param heap_flags each heap's flags
+/// @param usage each heap's usage, bytes
+/// @param budget each heap's budget, bytes
+/// @return the sums; read only where a device-local heap has a budget above 0
+[[nodiscard]] VideoMemory sum_device_local_heaps(
+    std::span<const uint32_t> heap_flags,
+    std::span<const uint64_t> usage,
+    std::span<const uint64_t> budget
+) noexcept;
 
 /// Says whether an adapter's name, or its PCI identifiers, mark a software
 /// or virtual rasteriser: a name holding, in any letter case, llvmpipe,

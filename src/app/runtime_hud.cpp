@@ -1645,18 +1645,26 @@ void Runtime::blit_match_minimap() {
             const oa::Unit* unit = oa::world_unit_at(&world, hot.unit_id);
             if (unit == nullptr || unit->type_index == 0 || unit->owner_index >= OA_PLAYER_COUNT)
                 continue;
-            if (unit->damage_countdown != 0 && !blink)
-                continue;
+            // A unit hit in the last few seconds flashes as radar_compose_final
+            // draws it: its bright blip is the one erased, and its marker
+            // takes a lighter ink.
+            const bool flashing = unit->damage_countdown != 0 && !blink;
             const int anchor_x = hot.x - off_x;
             const int anchor_y = hot.y - off_y;
             const uint8_t colour = oa::ui::hud::player_dot_color(world, unit->owner_index);
-            const auto ink = palette_rgb(colour);
+            auto ink = palette_rgb(colour);
+            if (flashing)
+                for (auto& channel : ink)
+                    channel = static_cast<uint8_t>((channel + 255) / 2);
             const Player* owner = oa::world_player(&world, unit->owner_index);
             const PlayerSetupInfo* info =
                 owner != nullptr ? oa::world_player_info(&world, owner) : nullptr;
             const int frame = info != nullptr ? static_cast<int>(info->color) : -1;
             std::vector<uint8_t> indices;
             const oa::Sprite* logo = oa::present::gaf_frame(radar.sprites.unit_logos, frame);
+            if (flashing)
+                if (const oa::Sprite* bright = oa::present::gaf_frame(radar.sprites.cursor_logo, 0))
+                    logo = bright;
             if (decode(logo, indices) && mapped != nullptr) {
                 const int left = anchor_x - logo->origin_x;
                 const int top = anchor_y - logo->origin_y;

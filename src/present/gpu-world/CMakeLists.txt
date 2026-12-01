@@ -5,18 +5,20 @@
 # assets, one library whose parts each have their own header, source and
 # test, so that a part lands and is tested alone. Nothing draws from them
 # yet.
-add_library(oa-present-gpu-world src/terrain_atlas.cpp src/sprite_pages.cpp src/model_meshes.cpp)
+add_library(oa-present-gpu-world src/terrain_atlas.cpp src/sprite_pages.cpp src/model_meshes.cpp
+  src/card_rotation.cpp)
 add_library(oa::present::gpu_world ALIAS oa-present-gpu-world)
 target_include_directories(oa-present-gpu-world PUBLIC include)
 # The terrain atlas reads a parsed TNT map and the palette bytes; the sprite
 # pages read rendered GAF frames and the present layer's surfaces; the model
 # meshes read loaded 3DO models with the primitives the model library
 # prepares for them, and place corners as the model runtime transforms a
-# piece's vertices.
+# piece's vertices; the card rotation writes a model instance's pieces as the
+# card's records and turns them as the game's arithmetic does.
 target_link_libraries(oa-present-gpu-world
   PUBLIC oa-present oa-present-model oa-formats-gaf oa-formats-hpi oa-formats-objects3d oa-formats-tnt
-    oa-core-types
-  PRIVATE oa-sim-model-runtime oa-base-geometry oa-base-game-math oa-options)
+    oa-core-types oa-sim-model-runtime
+  PRIVATE oa-base-geometry oa-base-game-math oa-options)
 target_compile_features(oa-present-gpu-world PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
@@ -71,4 +73,17 @@ if(BUILD_TESTING)
   set_tests_properties(present-gpu-world-model-meshes PROPERTIES TIMEOUT 120)
   oa_add_game_data_test(present-gpu-world-model-meshes-data oa-present-gpu-world-model-meshes-test --data)
   set_tests_properties(present-gpu-world-model-meshes-data PROPERTIES TIMEOUT 300)
+
+  # The card rotation: the angle table against the game's sines and cosines,
+  # the pair turn against rotate_pair and llrint for every angle word and for
+  # random pairs, and every vertex of synthetic piece chains in random poses
+  # against rebuild_transforms; with --data, every 3DO model of the installed
+  # game in random poses.
+  add_executable(oa-present-gpu-world-card-rotation-test tests/card_rotation_test.cpp)
+  target_link_libraries(oa-present-gpu-world-card-rotation-test PRIVATE oa-present-gpu-world
+    oa-sim-model-runtime oa-base-game-math oa-formats-hpi oa-test-game-data oa-test-support)
+  add_test(NAME present-gpu-world-card-rotation COMMAND oa-present-gpu-world-card-rotation-test)
+  set_tests_properties(present-gpu-world-card-rotation PROPERTIES TIMEOUT 120)
+  oa_add_game_data_test(present-gpu-world-card-rotation-data oa-present-gpu-world-card-rotation-test --data)
+  set_tests_properties(present-gpu-world-card-rotation-data PROPERTIES TIMEOUT 300)
 endif()

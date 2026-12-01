@@ -2128,6 +2128,7 @@ std::vector<ActionButton> entry_actions(const Library& library, const Entry& ent
     if (is_built_in_brain(entry.id)) {
         if (!entry.is_default)
             add(Action::use_by_default, true);
+        add(Action::open_brain_lab, !in_match);
         return buttons;
     }
     // A brain is got, made the default, checked, uninstalled and opened.
@@ -2143,6 +2144,8 @@ std::vector<ActionButton> entry_actions(const Library& library, const Entry& ent
         }
         if (entry.installed != nullptr && !entry.is_default)
             add(Action::use_by_default, true);
+        if (entry.installed != nullptr)
+            add(Action::open_brain_lab, !in_match);
         const BrainFacts* brain = brain_facts(entry);
         if (entry.installed != nullptr && brain != nullptr && brain->verdict) {
             const bool checking = brain->verdict->state == Verdict::State::checking;

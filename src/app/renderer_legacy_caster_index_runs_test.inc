@@ -4,7 +4,7 @@
 namespace {
 
 /// Expands the ordinary polygon shadow loop without using cached ranges.
-std::vector<uint32_t> polygon_shadow_corners(const oa::app::renderer_live_scene::CardType& type) {
+std::vector<uint32_t> polygon_shadow_corners(const oa::app::renderer_legacy_scene::CardType& type) {
     std::vector<uint32_t> result;
     for (std::size_t piece = 0; piece < type.objects.size(); ++piece)
         for (uint32_t at = type.piece_polygons[piece]; at < type.piece_polygons[piece + 1]; ++at) {
@@ -18,7 +18,7 @@ std::vector<uint32_t> polygon_shadow_corners(const oa::app::renderer_live_scene:
 }
 
 /// Expands only the prepared ordinary shadow ranges, piece by piece.
-std::vector<uint32_t> cached_shadow_corners(const oa::app::renderer_live_scene::CardType& type) {
+std::vector<uint32_t> cached_shadow_corners(const oa::app::renderer_legacy_scene::CardType& type) {
     std::vector<uint32_t> result;
     for (std::size_t piece = 0; piece < type.objects.size(); ++piece)
         for (uint32_t at = type.piece_shadow_runs[piece]; at < type.piece_shadow_runs[piece + 1];
@@ -32,7 +32,7 @@ std::vector<uint32_t> cached_shadow_corners(const oa::app::renderer_live_scene::
 
 /// Full and coarse types retain exact ordered shadow corners and clear-key gaps.
 void caster_index_runs_tests() {
-    namespace cards = oa::app::renderer_live_scene;
+    namespace cards = oa::app::renderer_legacy_scene;
     namespace models = oa::formats::objects3d;
     namespace drawing = oa::present::model;
     namespace runtime = oa::sim::model_runtime;
@@ -188,7 +188,7 @@ void caster_index_runs_tests() {
     refuses([](auto& type) { type.record_count = std::numeric_limits<uint32_t>::max(); });
 
     // The largest representable triangle-corner span stays one bounded run.
-    constexpr uint32_t corner_limit = uint32_t{1} << oa::app::renderer_live_gpu::model_corner_bits;
+    constexpr uint32_t corner_limit = uint32_t{1} << oa::app::renderer_legacy_gpu::model_corner_bits;
     constexpr uint32_t triangle_corners = 3;
     cards::CardType limit;
     limit.drawable = true;

@@ -72,6 +72,13 @@ void Runtime::handle_match_left_click(float x, float y, int32_t clicks) {
             replay_follow_unit(hovered_match_unit_);
         return;
     }
+    // A Brain Lab click does not select or give an order either. A
+    // double-click keeps the unit under the pointer in the middle.
+    if (brain_lab_running()) {
+        if (clicks >= 2 && hovered_match_unit_ != 0)
+            begin_match_tracking(hovered_match_unit_);
+        return;
+    }
     if (selection_shortcut_double_click(x, y, clicks))
         return;
     const uint16_t target = hovered_match_unit_;

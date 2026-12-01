@@ -438,8 +438,9 @@ if(BUILD_TESTING AND TARGET oa-game AND IS_DIRECTORY "${oa_boneyards_game_dir}")
       # Every lobby console, driven through MCP against four replays; an
       # ordinary account opens the Locator and QuickPlay, and the Beta
       # Tester's also opens Matchmaking. Each launch logs in as a registered
-      # player. The client drops OA_BY_USER and
-      # OA_BY_PASSWORD itself.
+      # player. The registration page's OPEN IN BROWSER logs its address and
+      # opens no browser. The client drops OA_BY_USER and OA_BY_PASSWORD
+      # itself.
       add_test(NAME native-mcp-lobby COMMAND ${Python3_EXECUTABLE}
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_mcp_lobby.py"
         --native "$<TARGET_FILE:oa-game>"

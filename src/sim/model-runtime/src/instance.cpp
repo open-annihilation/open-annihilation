@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <bit>
 #include <cmath>
 #include <cstdint>
@@ -30,6 +31,10 @@ bool equal_fold_ascii(std::string_view a, std::string_view b) {
     }
     return true;
 }
+
+// The first revision of the next series PoseRevision::start hands out. Only
+// readers of poses use the revisions; the simulation never reads them.
+std::atomic<uint64_t> next_pose_series{pose_revisions_per_series};
 
 // A coordinate outside 32 bits keeps its low 32 bits.
 int32_t low32(int64_t value) noexcept {
@@ -58,6 +63,10 @@ int32_t negate(int32_t value) noexcept {
 }
 
 } // namespace
+
+void PoseRevision::start() noexcept {
+    value_ = next_pose_series.fetch_add(pose_revisions_per_series, std::memory_order_relaxed);
+}
 
 oa::formats::objects3d::FixedVector3
 rotate_vector(oa::formats::objects3d::FixedVector3 value, RotationWords words) {
@@ -131,12 +140,14 @@ Instance make_instance(
         Instance empty;
         empty.model_ = std::move(model);
         empty.owner_token_ = owner_token;
+        empty.pose_revision_.start();
         return empty;
     }
 
     Instance instance;
     instance.model_ = std::move(model);
     instance.owner_token_ = owner_token;
+    instance.pose_revision_.start();
     instance.pieces_.reserve(instance.model_->objects.size());
     for (uint32_t oi = 0; oi < instance.model_->objects.size(); ++oi) {
         const auto& object = instance.model_->objects[oi];
@@ -657,10 +668,15 @@ void Instance::take_pose(const Instance& from) {
     }
     if (!same_pieces) {
         const uint64_t previous_revision = materialization_revision_;
+        // The copy does not make this instance the other: it keeps its own
+        // pose revision, which moves on.
+        PoseRevision pose_revision = std::move(pose_revision_);
         *this = from;
         materialization_revision_ = previous_revision + 1;
         if (materialization_revision_ == 0)
             ++materialization_revision_;
+        pose_revision_ = std::move(pose_revision);
+        pose_revision_.note_change();
         transforms_dirty_ = true;
         return;
     }
@@ -674,6 +690,7 @@ void Instance::take_pose(const Instance& from) {
     }
     spare_piece_ = from.spare_piece_;
     owner_token_ = from.owner_token_;
+    pose_revision_.note_change();
     transforms_dirty_ = true;
 }
 

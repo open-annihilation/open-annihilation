@@ -387,6 +387,7 @@ inline constexpr std::string_view interface_words[] = {
     words::active_command_line_needs,
     words::action_check_with_mod,
     words::action_use_by_default,
+    words::action_open_in_brain_lab,
     words::fact_levels,
     words::level_easy,
     words::level_medium,

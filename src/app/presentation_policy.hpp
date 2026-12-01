@@ -34,7 +34,6 @@ struct PresentationPolicy {
     bool root_pose_capture{};
     bool compact_markers{};
     bool body_detail{};
-    bool shadow_templates{};
     bool deferred_geometry{};
     bool root_prefix{};
     bool full_display_cadence{};
@@ -74,7 +73,6 @@ presentation_policy(const PresentationInputs& inputs) noexcept {
     policy.compact_markers =
         marker_frame && (inputs.explicit_check || (!inputs.headless && inputs.enhanced));
     policy.body_detail = lighter && !inputs.director && !inputs.photo;
-    policy.shadow_templates = policy.body_detail;
     policy.deferred_geometry = lighter && !inputs.photo;
     policy.root_prefix = policy.body_detail && inputs.prototype_root_prefix;
     policy.full_display_cadence = inputs.enhanced;

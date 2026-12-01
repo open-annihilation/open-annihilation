@@ -55,17 +55,6 @@ struct CardPolygon {
     bool body_lod{}; ///< body_vertices replace the source polygon corners
 };
 
-/// Consecutive type-local triangle corners with the same shadow eligibility.
-struct CardCornerRun {
-    uint32_t first{};
-    uint32_t count{};
-
-    /// Compares the first type-local corner and its count.
-    /// @param other the other run
-    /// @return true for identical corner ranges
-    [[nodiscard]] bool operator==(const CardCornerRun& other) const = default;
-};
-
 /// A model type the card keeps: a model, with its pieces in an instance's
 /// order, and the textures its primitives were prepared with.
 struct CardType {
@@ -87,83 +76,27 @@ struct CardType {
     std::vector<CardSlot> slots{};
     uint32_t first_record{}; ///< its first triangle corner in CardTypes::records
     uint32_t record_count{};
-    /// Per-piece ordinary shadow corners, excluding clear image-key polygons.
-    /// Empty pieces retain an offset; adjacent runs never cross a piece boundary.
-    std::vector<CardCornerRun> shadow_runs{};
-    std::vector<uint32_t> piece_shadow_runs{};
-    bool shadow_runs_ready{}; ///< all polygon ranges were validated before caching
+    /// Its first vertex in CardTypes::vertices, which hold its points in
+    /// their order (piece_vertices): none of a type the card cannot draw.
+    uint32_t first_vertex{};
+    /// Each piece's triangle corners a shadow casts: in a picture's shadow,
+    /// those of its polygons but the image key's; in a building's
+    /// silhouette, all of them.
+    std::vector<uint32_t> piece_picture_corners{};
+    std::vector<uint32_t> piece_silhouette_corners{};
     /// The card draws the model; one it cannot is kept, its pieces alone,
     /// so that a frame finds that at once.
     bool drawable{};
 };
 
-/// The exact ordinary piece selection of one immutable shadow index pattern.
-struct ShadowIndexKey {
-    uint64_t type_revision{};
-    uint32_t type{};
-    uint64_t selected_mask{};
-    bool walls{};
-
-    /// Compares the type, selected pieces and image-key wall rule.
-    [[nodiscard]] bool operator==(const ShadowIndexKey&) const = default;
-};
-
-/// Ownership identity of one authoritative append lineage.
-struct ShadowIndexOwner {};
-
-/// Copying a registry starts a different append lineage; moving transfers it.
-struct ShadowIndexAppendOwner {
-    std::shared_ptr<const ShadowIndexOwner> value{};
-    /// Starts without an append identity, allocated when first prepared.
-    ShadowIndexAppendOwner() = default;
-
-    /// A copied registry receives a new identity when next prepared.
-    ShadowIndexAppendOwner(const ShadowIndexAppendOwner&) noexcept {}
-
-    /// Replacing a registry relinquishes its previous append identity.
-    ShadowIndexAppendOwner& operator=(const ShadowIndexAppendOwner& source) noexcept {
-        if (this != &source)
-            value.reset();
-        return *this;
-    }
-
-    /// Moving transfers the single append identity with the registry.
-    ShadowIndexAppendOwner(ShadowIndexAppendOwner&&) noexcept = default;
-    /// Moving assignment transfers the registry's append authority.
-    ShadowIndexAppendOwner& operator=(ShadowIndexAppendOwner&&) noexcept = default;
-};
-
-/// An immutable snapshot, retaining IDs and complete prefixes when patterns append.
-/// A new type registry or reset receives a different revision and snapshot.
-struct ShadowIndexPatterns {
+/// The types find_card_types found for an instance: complete, low and
+/// medium (-1 for none), under a revision of the types, for its prepared
+/// model and model.
+struct CardInstanceTypes {
     uint64_t revision{};
-    uint64_t type_revision{};
-    std::weak_ptr<const ShadowIndexOwner> append_owner{};
-    std::vector<ShadowIndexKey> keys{};
-    std::vector<renderer_live_gpu::ShadowIndexPattern> patterns{};
-    std::vector<uint32_t> indices{};
-};
-
-/// One frame's compact shadow stream. Immutable snapshots also keep older
-/// frame references valid while the following frame admits a new pattern.
-struct ShadowIndexStream {
-    bool enabled{};
-    bool procedural{};
-    std::shared_ptr<const ShadowIndexPatterns> patterns{};
-    std::vector<uint32_t> indices{};
-    std::vector<renderer_live_gpu::ShadowIndexRun> runs{};
-    std::vector<renderer_live_gpu::ShadowIndexCast> casts{};
-    std::size_t logical_indices{};
-    std::array<ShadowIndexKey, renderer_live_gpu::shadow_template_pattern_limit> candidates{};
-    uint32_t candidate_count{};
-};
-
-/// Compact stream state before a draw that can pause for missing materials.
-struct ShadowIndexMark {
-    std::size_t indices{}, runs{}, logical_indices{};
-    uint32_t candidates{};
-    renderer_live_gpu::ShadowIndexRun last_run{};
-    std::size_t casts{};
+    const present::model::PreparedModel* prepared{};
+    const formats::objects3d::Model* model{};
+    std::array<int32_t, 3> types{-1, -1, -1};
 };
 
 /// The model types the card keeps, and their triangle corners, as
@@ -173,6 +106,11 @@ struct CardTypes {
     /// The types made from each model, by its address.
     std::unordered_map<const formats::objects3d::Model*, std::vector<uint32_t>> by_model{};
     std::vector<uint32_t> records{}; ///< two words a triangle corner, type after type
+    /// Every drawable type's points as the card's piece transforms take
+    /// them (present::gpu_world::card_type_vertices), type after type: four
+    /// words a point, its piece and its x, y and z as loaded, x and z
+    /// negated. Kept and changed as records are.
+    std::vector<uint32_t> vertices{};
     /// Changes whenever records are made afresh: never the same in two
     /// scenes. Zero before any type is made.
     uint64_t revision{};
@@ -183,9 +121,10 @@ struct CardTypes {
     /// Coarse variants found before workers start; -1 where unavailable.
     std::vector<int32_t> body_draw_types_low{};
     std::vector<int32_t> body_draw_types_medium{};
-    /// Published only between completed frames; worker passes retain a snapshot.
-    std::shared_ptr<const ShadowIndexPatterns> shadow_patterns{};
-    ShadowIndexAppendOwner shadow_pattern_owner{};
+    /// Each instance's types as a frame found them, so that a later frame
+    /// drawing the same instance of the same model need not compare its
+    /// pieces with every type's again.
+    std::unordered_map<const sim::model_runtime::Instance*, CardInstanceTypes> by_instance{};
 };
 
 /// A type and team whose textures a frame has found: where they start in
@@ -199,15 +138,17 @@ struct CardTable {
 /// A frame's model draw on the card, for the pick: the unit it draws, where
 /// it falls among the frame's vertices and the indices of its triangles.
 struct CardUnit {
-    uint16_t unit_id{};     ///< 0 for a feature or a unit the pick never takes
-    std::size_t vertex{};   ///< the frame's vertex it is drawn before
-    uint32_t instance{};    ///< its instance in ModelCards::instances
-    uint32_t type{};        ///< its type in CardTypes::types
-    uint32_t first_index{}; ///< its first index in ModelCards::indices
-    uint32_t index_count{}; ///< its indices, three a triangle
+    uint16_t unit_id{};   ///< 0 for a feature or a unit the pick never takes
+    std::size_t vertex{}; ///< the frame's vertex it is drawn before
+    uint32_t instance{};  ///< its instance in ModelCards::instances
+    uint32_t type{};      ///< its type in CardTypes::types
+    /// Its first index in ModelCards::indices, and its indices, three a
+    /// triangle; for one listed, zero and the corners card_unit_corners finds.
+    uint32_t first_index{};
+    uint32_t index_count{};
     /// The bounds of the corners it draws through the frame's camera, in
-    /// its picture's pixels: those the pick takes from vertices drawn. Left
-    /// past right where it draws none.
+    /// its picture's pixels: those the pick takes from vertices drawn, or a
+    /// listed draw's pieces' vertices. Left past right where it draws none.
     float left{1};
     float top{1};
     float right{};
@@ -217,7 +158,10 @@ struct CardUnit {
     /// triangle's; false where one is a sliver, which the pick tests
     /// wherever the pointer is.
     bool bounded{true};
-    bool marker{};      ///< instance names ModelCards::markers rather than a model
+    bool marker{}; ///< instance names ModelCards::markers rather than a model
+    /// Drawn in its type's group (ModelCards::groups): the card culls its
+    /// triangles facing away, and card_unit_corners finds its corners again.
+    bool listed{};
     bool body_lod{};    ///< the emitted draw uses a coarse animated body type
     bool root_prefix{}; ///< the declared body-triangle picking policy uses an owned root recipe
     std::array<float, 2> displayed_anchor{}; ///< rounded displayed origin in picture pixels
@@ -233,16 +177,24 @@ struct CardMark {
     std::size_t runs{};
     std::size_t units{};
     std::size_t casts{};
-    std::size_t cast_indices{};
-    std::size_t cast_runs{};
+    std::size_t cast_corners{};
     uint32_t cast_depths{};
     std::size_t vertices{};
     std::size_t markers{};
     std::size_t marker_runs{};
     uint32_t marker_first_index{};
     std::array<float, 2> marker_uv{};
-    ShadowIndexMark shadow_indices{};
     std::size_t root_prefix_points{}, root_prefix_poses{}, root_prefix_ranges{};
+    std::size_t listings{};
+    std::size_t piece_records{}, placements{}, placed_vertices{};
+};
+
+/// A model draw the card draws in its type's group: the frame's vertex it
+/// is drawn before, its type in CardTypes::types and its instance.
+struct CardListing {
+    std::size_t vertex{};
+    uint32_t type{};
+    uint32_t instance{};
 };
 
 /// One immutable prefix gathered once in a complete or coarse type's point order.
@@ -286,6 +238,18 @@ struct ModelCards {
     std::vector<CardRootPrefixRange> root_prefix_ranges{};
     /// At most eight probes find one of 1,024 owner/type ranges; UINT32_MAX is a tombstone.
     std::vector<uint32_t> root_prefix_slots{};
+    /// The pieces of the instances the card places (card_placement), eight
+    /// words a piece, their parents' records counted from the first; the
+    /// placements; and the vertices they place, in all.
+    std::vector<uint32_t> piece_records{};
+    std::vector<renderer_live_gpu::ModelPlacement> placements{};
+    std::size_t placed_vertices{};
+    /// The placements instances of a type with the same records share: at
+    /// most eight probes of 2,048 slots find one, and a placement made where
+    /// the probes find no empty slot is not shared. An earlier epoch's slot
+    /// is empty.
+    std::vector<CardPoseSlot> placement_slots{};
+    uint32_t placement_epoch{};
     std::vector<uint32_t> piece_frames{};
     /// The textures of each type and team the frame draws, four atlas places
     /// a slot, in CardTable order.
@@ -295,6 +259,11 @@ struct ModelCards {
     std::vector<CardTable> tables{};
     std::vector<uint32_t> indices{};
     std::vector<renderer_live_gpu::ModelRun> runs{};
+    /// The draws drawn in their types' groups, in the order the pass lists
+    /// them, and the groups group_card_listings makes of them.
+    std::vector<CardListing> listings{};
+    std::vector<uint32_t> listed{};
+    std::vector<renderer_live_gpu::ModelGroup> groups{};
     std::vector<CardUnit> units{};
     std::vector<renderer_live_gpu::MarkerInstance> markers{};
     std::vector<renderer_live_gpu::MarkerRun> marker_runs{};
@@ -304,13 +273,17 @@ struct ModelCards {
     /// here, which the geometry budget counts as if they were.
     std::size_t vertices{};
     /// The units' shadows cast from their instances into the shadows' map
-    /// (renderer_live_gpu::ShadowCast), their triangles and runs, and the
-    /// depths given out so far, a picture and the silhouette it is taken out
-    /// of sharing one.
+    /// (renderer_live_gpu::ShadowCast), in the order the pass lists them,
+    /// each one's type in CardTypes::types, the triangle corners they take
+    /// of their types', and the depths given out so far, a picture and the
+    /// silhouette it is taken out of sharing one; then the casts in their
+    /// types' groups, which group_card_casts makes of them.
     std::vector<renderer_live_gpu::ShadowCast> casts{};
-    std::vector<uint32_t> cast_indices{};
-    std::vector<renderer_live_gpu::ModelRun> cast_runs{};
+    std::vector<uint32_t> cast_types{};
+    std::size_t cast_corners{};
     uint32_t cast_depths{};
+    std::vector<uint32_t> cast_listed{};
+    std::vector<renderer_live_gpu::ShadowGroup> cast_groups{};
     /// The shadows' map, and where the shadows lie among the frame's
     /// vertices, once the frame is built.
     renderer_live_gpu::ShadowMap shadow_map{};
@@ -328,49 +301,7 @@ struct ModelCards {
     std::vector<CardPoseSlot> pose_slots{};
     std::vector<CardPoseRecent> recent_poses{};
     uint32_t pose_epoch{};
-    /// Disabled retains the original cast_indices/cast_runs representation.
-    ShadowIndexStream shadow_indices{};
 };
-
-/// Returns the unchanged logical shadow budget for either representation.
-/// @param cards the frame or worker's owned packets
-/// @return shadow triangle corners, including template-backed corners
-[[nodiscard]] inline std::size_t shadow_index_count(const ModelCards& cards) noexcept {
-    return cards.shadow_indices.enabled ? cards.shadow_indices.logical_indices
-                                        : cards.cast_indices.size();
-}
-
-/// Starts a cache snapshot for the current immutable type registry, if possible.
-/// Allocation failure leaves ordinary dynamic shadows available.
-/// @param[in,out] types the retained registry and optional shadow patterns
-void prepare_shadow_index_patterns(CardTypes& types) noexcept;
-
-/// Publishes a bounded set of new patterns after a successful frame. The
-/// completed frame keeps its previous snapshot, so cold casts stay dynamic.
-/// @param[in,out] types the immutable type registry and next-frame cache
-/// @param candidates exact keys collected in ordinary drawing order
-void admit_shadow_index_patterns(
-    CardTypes& types, std::span<const ShadowIndexKey> candidates
-) noexcept;
-
-/// Finds an exact warm pattern in this frame's immutable snapshot.
-/// @param stream the frame's compact packets and retained pattern snapshot
-/// @param key current type and selected ordinary pieces
-/// @return descriptor index plus one, or zero for a cold/unknown pattern
-[[nodiscard]] uint32_t
-shadow_index_pattern(const ShadowIndexStream& stream, ShadowIndexKey key) noexcept;
-
-/// Remembers a cold key without allocating or exceeding the fixed candidate list.
-/// @param[in,out] stream the frame or worker's compact packets
-/// @param key exact ordinary selection to consider after a successful frame
-void remember_shadow_index_key(ShadowIndexStream& stream, ShadowIndexKey key) noexcept;
-
-/// Converts a pending whole run to its exact original packed dynamic words.
-/// Allocation failure precedes changes to the run or its logical budget.
-/// @param[in,out] stream this frame's owned packets
-/// @param run the final pending run; earlier dynamic runs are already materialized
-/// @return false for an invalid snapshot/range; true after exact expansion
-[[nodiscard]] bool materialize_shadow_index_run(ShadowIndexStream& stream, std::size_t run);
 
 /// A model draw's triangle corner, as the card draws it: its world place and
 /// its atlas place.
@@ -425,15 +356,6 @@ struct CardCorner {
     const present::model::PreparedModel& prepared
 ) noexcept;
 
-/// Prepares optional, bounded per-piece ordinary shadow corner ranges.
-///
-/// Every polygon, including clear image-key walls, must cover the next
-/// contiguous type-local range. Unsupported data or allocation failure leaves
-/// shadow_runs_ready false so the ordinary polygon path remains responsible.
-///
-/// @param[in,out] type the immutable drawable topology receiving derived ranges
-void prepare_shadow_runs(CardType& type) noexcept;
-
 /// The most triangle corners the types keep: past it, a frame forgets them
 /// all before it draws (trim_card_types).
 inline constexpr std::size_t card_records_kept = std::size_t{1} << 20;
@@ -463,6 +385,9 @@ void unmark_cards(ModelCards& cards) noexcept;
 
 /// Lists a model's exact posed vertices once for matching instances in a frame.
 ///
+/// A frame whose card places vertices (card_placement) lists here only a
+/// draw's vertices taken while it was planned, or an instance's never built.
+///
 /// Returns model-relative x, height and negated z coordinates; an instance adds
 /// its own world translation when the coordinates are read. Shown vertices
 /// replace the corresponding pieces' transformed vertices. Invalid piece
@@ -483,6 +408,31 @@ void unmark_cards(ModelCards& cards) noexcept;
     std::span<const std::vector<formats::objects3d::FixedVector3>> shown
 );
 
+/// Places an instance's vertices on the card: its pieces' records, from the
+/// pose its transforms were last built from
+/// (present::gpu_world::card_built_piece_records), and a placement of its
+/// type's points through them, which lands each on its piece's transformed
+/// vertex, with the box of those vertices. An instance of the same type
+/// whose records are the same as one placed before in the frame shares its
+/// placement. The model draws' readers on the processor take the vertices
+/// from the instance's pose, or through the records after the frame
+/// (card_corner).
+///
+/// @param[in,out] cards the frame's model draws and retained lookup memory
+/// @param type_index the type's place in the scene's kept types
+/// @param type the kept type, made for the instance's model and pieces
+/// @param instance the instance, whose pieces' transformed vertices are
+///     those the card places
+/// @return the placement's index in cards.placements, or -1, adding
+///     nothing, for an instance whose transforms were never built, sizes
+///     that do not match the type's or vertex capacity
+[[nodiscard]] int64_t card_placement(
+    ModelCards& cards,
+    uint32_t type_index,
+    const CardType& type,
+    const sim::model_runtime::Instance& instance
+);
+
 /// Retains a compact unplaced prefix range and one owned draw recipe.
 /// @param[in,out] cards the frame or worker's owned card packets
 /// @param type_index the retained complete or coarse type
@@ -491,6 +441,51 @@ void unmark_cards(ModelCards& cards) noexcept;
 /// @return zero-based descriptor index, or -1 when shape or bounded storage refuses it
 [[nodiscard]] int64_t card_root_prefix(
     ModelCards& cards, uint32_t type_index, const CardType& type, const RootPrefixRecipe& recipe
+);
+
+/// Makes the groups of the draws listed so far (ModelCards::listings): at
+/// each of the frame's vertices, one group a type, in the order each type is
+/// first listed there, its instances in their order.
+///
+/// @param[in,out] cards the frame's model draws, their groups made again
+/// @param vertex_base added to each listing's vertex
+void group_card_listings(ModelCards& cards, std::size_t vertex_base);
+
+/// Makes the groups of the frame's casts (ModelCards::cast_groups): one a
+/// type, in the order each type first casts, its casts in their order.
+///
+/// @param[in,out] cards the frame's model draws, their casts' groups made again
+void group_card_casts(ModelCards& cards);
+
+/// Finds the triangle corners a draw drawn in its type's group draws, as
+/// its indices would name them: those of the pieces it draws, but not of a
+/// texture with no frame, nor of the image key where it draws its picture.
+/// Triangles facing away are among them, as the card culls them.
+///
+/// @param types the types kept
+/// @param cards the frame's model draws
+/// @param unit the draw, listed
+/// @param[out] corners its corners, three a triangle, counted from its type's first
+void card_unit_corners(
+    const CardTypes& types,
+    const ModelCards& cards,
+    const CardUnit& unit,
+    std::vector<uint32_t>& corners
+);
+
+/// Returns a point of a frame's model instance as the card has it, before
+/// the instance's origin is added: from the processor's floats, from its
+/// root-prefix recipe, or, for one the card places, through the frame's
+/// piece records with the model runtime's own turns, exactly where the card
+/// places it.
+///
+/// @param types the types kept
+/// @param cards the frame's model draws
+/// @param instance the instance's place in cards.instances
+/// @param point the point, among its type's
+/// @return the point's x, height and z, z negated, over 65536
+[[nodiscard]] std::array<float, 3> card_instance_point(
+    const CardTypes& types, const ModelCards& cards, uint32_t instance, uint32_t point
 );
 
 /// Returns a triangle corner of a frame's model draw as the card draws it.

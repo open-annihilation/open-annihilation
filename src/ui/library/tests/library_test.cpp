@@ -4714,7 +4714,9 @@ void test_brains() {
         OA_CHECK(built_in->is_default);
         OA_CHECK(built_in->listing == nullptr && built_in->installed == nullptr);
         OA_CHECK(built_in->can_act && built_in->blocked.empty() && !built_in->not_compatible);
-        OA_CHECK(actions_of(library, *built_in).empty());
+        // The default built-in player offers only Brain Lab.
+        const std::vector<std::pair<Action, bool>> brain_lab_only{{Action::open_brain_lab, true}};
+        OA_CHECK(actions_of(library, *built_in) == brain_lab_only);
         OA_CHECK_TEXT(lib::entry_name(*built_in), "Built-in computer player");
         OA_CHECK_TEXT(
             lib::entry_summary(*built_in),
@@ -4807,7 +4809,9 @@ void test_brains() {
     OA_CHECK(named_default != nullptr && named_default->is_default);
     OA_CHECK(named_built_in != nullptr && !named_built_in->is_default);
     if (named_built_in != nullptr) {
-        const std::vector<std::pair<Action, bool>> use_default{{Action::use_by_default, true}};
+        const std::vector<std::pair<Action, bool>> use_default{
+            {Action::use_by_default, true}, {Action::open_brain_lab, true}
+        };
         OA_CHECK(actions_of(library, *named_built_in) == use_default);
     }
     if (named_default != nullptr) {
@@ -6007,7 +6011,9 @@ void test_brain_details() {
             OA_CHECK(facts[1].long_value == "Any mod" && facts[1].mark == Mark::none);
             same_forms(facts[1]);
         }
-        OA_CHECK(actions_of(built_in_library, *built_in).empty());
+        OA_CHECK(
+            actions_of(built_in_library, *built_in) == Buttons({{Action::open_brain_lab, true}})
+        );
         OA_CHECK_TEXT(lib::status_line(built_in_library, *built_in), "Built in · Default");
     }
 
@@ -6128,6 +6134,7 @@ void test_brain_details() {
             OA_CHECK(
                 actions_of(library, *entry) == Buttons(
                                                    {{Action::use_by_default, true},
+                                                    {Action::open_brain_lab, true},
                                                     {Action::uninstall, true},
                                                     {Action::open_folder, true},
                                                     {Action::homepage, true}}
@@ -6148,6 +6155,7 @@ void test_brain_details() {
             OA_CHECK(
                 actions_of(library, *entry) == Buttons(
                                                    {{Action::use_by_default, true},
+                                                    {Action::open_brain_lab, true},
                                                     {Action::check_with_mod, true},
                                                     {Action::uninstall, true},
                                                     {Action::open_folder, true},
@@ -6162,7 +6170,8 @@ void test_brain_details() {
         if (entry != nullptr) {
             OA_CHECK(
                 actions_of(library, *entry) == Buttons(
-                                                   {{Action::check_with_mod, true},
+                                                   {{Action::open_brain_lab, true},
+                                                    {Action::check_with_mod, true},
                                                     {Action::uninstall, true},
                                                     {Action::open_folder, true},
                                                     {Action::homepage, true}}
@@ -6173,7 +6182,10 @@ void test_brain_details() {
         const lib::Entry* player = lib::find_entry(library, lib::built_in_brain_id());
         OA_CHECK(player != nullptr && !player->is_default);
         if (player != nullptr) {
-            OA_CHECK(actions_of(library, *player) == Buttons({{Action::use_by_default, true}}));
+            OA_CHECK(
+                actions_of(library, *player) ==
+                Buttons({{Action::use_by_default, true}, {Action::open_brain_lab, true}})
+            );
             OA_CHECK_TEXT(lib::status_line(library, *player), "Built in");
         }
     }
@@ -6229,6 +6241,7 @@ void test_brain_details() {
             OA_CHECK(
                 actions_of(library, *entry) == Buttons(
                                                    {{Action::update, true},
+                                                    {Action::open_brain_lab, true},
                                                     {Action::check_with_mod, true},
                                                     {Action::uninstall, true},
                                                     {Action::open_folder, true},

@@ -7,7 +7,7 @@ namespace {
 void check_shadow_template_frame(const live::Scene& ordinary, const live::Scene& compact) {
     const auto draws = live::card_draws(compact.card_types, compact.cards);
     OA_CHECK(
-        draws.shadow_index_encoding == oa::app::renderer_live_gpu::ShadowIndexEncoding::compact
+        draws.shadow_index_encoding == oa::app::renderer_legacy_gpu::ShadowIndexEncoding::compact
     );
     OA_CHECK(compact.cards.cast_indices.empty() && compact.cards.cast_runs.empty());
     const auto expanded = expanded_shadow_templates(draws);
@@ -42,7 +42,7 @@ void shadow_template_population(ShadowViewFixture& fixture) {
 
 /// Cold, short and complete ordinary runs retain their exact logical budgets.
 void shadow_index_template_runs() {
-    namespace gpu = oa::app::renderer_live_gpu;
+    namespace gpu = oa::app::renderer_legacy_gpu;
     for (const uint32_t population : {15U, 16U, 256U, 260U}) {
         ShadowViewFixture fixture(population);
         shadow_template_population(fixture);
@@ -149,9 +149,9 @@ void shadow_index_template_piece_policy() {
         OA_CHECK(ordinary.cards.cast_indices.size() % units.size() == 0);
         const auto corners_per_cast = ordinary.cards.cast_indices.size() / units.size();
         const auto pattern_bytes =
-            corners_per_cast * oa::app::renderer_live_gpu::model_run_instances * sizeof(uint32_t);
+            corners_per_cast * oa::app::renderer_legacy_gpu::model_run_instances * sizeof(uint32_t);
         if (scale < 1) {
-            OA_CHECK(pattern_bytes <= oa::app::renderer_live_gpu::shadow_template_admission_bytes);
+            OA_CHECK(pattern_bytes <= oa::app::renderer_legacy_gpu::shadow_template_admission_bytes);
             OA_CHECK(compact.cards.shadow_indices.runs[0].pattern != 0);
         } else {
             size_t source_corners{};
@@ -160,8 +160,8 @@ void shadow_index_template_piece_policy() {
                     for (const auto& face : fixture.source->objects[piece].primitives)
                         source_corners += (face.vertex_indices.size() - 2) * 3;
             OA_CHECK(source_corners == 2016 && corners_per_cast == source_corners);
-            OA_CHECK(pattern_bytes > oa::app::renderer_live_gpu::shadow_template_admission_bytes);
-            OA_CHECK(pattern_bytes <= oa::app::renderer_live_gpu::shadow_template_byte_limit);
+            OA_CHECK(pattern_bytes > oa::app::renderer_legacy_gpu::shadow_template_admission_bytes);
+            OA_CHECK(pattern_bytes <= oa::app::renderer_legacy_gpu::shadow_template_byte_limit);
             OA_CHECK(compact.cards.shadow_indices.runs[0].pattern == 0);
             OA_CHECK(compact.cards.shadow_indices.indices == ordinary.cards.cast_indices);
         }
@@ -180,9 +180,9 @@ void shadow_index_template_piece_policy() {
         for (const auto& run : compact.cards.shadow_indices.runs)
             OA_CHECK(run.pattern == 0);
         for (size_t at = 0; at + 1 < compact.cards.casts.size(); at += 2) {
-            OA_CHECK(compact.cards.casts[at].kind == oa::app::renderer_live_gpu::shadow_cast_cut);
+            OA_CHECK(compact.cards.casts[at].kind == oa::app::renderer_legacy_gpu::shadow_cast_cut);
             OA_CHECK(
-                compact.cards.casts[at + 1].kind == oa::app::renderer_live_gpu::shadow_cast_sheared
+                compact.cards.casts[at + 1].kind == oa::app::renderer_legacy_gpu::shadow_cast_sheared
             );
             OA_CHECK(compact.cards.casts[at].depth == compact.cards.casts[at + 1].depth);
         }
@@ -247,7 +247,7 @@ void shadow_index_template_candidates() {
     stream.enabled = true;
     ground_allocations = refused_ground_allocations = 0;
     watch_ground_allocations = true;
-    for (uint32_t at = 0; at < oa::app::renderer_live_gpu::shadow_template_pattern_limit + 3;
+    for (uint32_t at = 0; at < oa::app::renderer_legacy_gpu::shadow_template_pattern_limit + 3;
          ++at) {
         const live::ShadowIndexKey key{23, at, 1, false};
         live::remember_shadow_index_key(stream, key);
@@ -255,7 +255,7 @@ void shadow_index_template_candidates() {
     }
     watch_ground_allocations = false;
     OA_CHECK(ground_allocations == 0);
-    OA_CHECK(stream.candidate_count == oa::app::renderer_live_gpu::shadow_template_pattern_limit);
+    OA_CHECK(stream.candidate_count == oa::app::renderer_legacy_gpu::shadow_template_pattern_limit);
     for (uint32_t at = 0; at < stream.candidate_count; ++at)
         OA_CHECK((stream.candidates[at] == live::ShadowIndexKey{23, at, 1, false}));
 }

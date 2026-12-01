@@ -4,6 +4,7 @@
 // --check-engine-settings, the settings' part: each setting takes effect,
 // in step with its console command and the command line.
 
+#include "graphics_card.hpp"
 #include "engine_settings_state.hpp"
 #include "render_host.hpp"
 #include "render_run.hpp"
@@ -229,7 +230,7 @@ void Runtime::check_engine_settings_wiring() {
         require(!waited, "Vertical sync reached SDL's software renderer");
         require(
             software_locks.vertical_sync == settings::Lock::unavailable &&
-                software_locks.hardware_acceleration == settings::Lock::unavailable,
+                software_locks.renderer == settings::Lock::unavailable,
             "SDL's software renderer under the dummy video driver does not lock both rows"
         );
     }
@@ -250,9 +251,9 @@ void Runtime::check_engine_settings_wiring() {
         const auto basic = engine_settings_locks();
         options_.hardware_acceleration = kept_flag;
         require(
-            off.hardware_acceleration == settings::Lock::command_line &&
-                on.hardware_acceleration == settings::Lock::command_line &&
-                basic.hardware_acceleration == settings::Lock::command_line,
+            off.renderer == settings::Lock::command_line &&
+                on.renderer == settings::Lock::command_line &&
+                basic.renderer == settings::Lock::command_line,
             "an acceleration flag does not lock Hardware acceleration"
         );
         // Under 2 GiB the status says the machine needs more memory first,
@@ -268,10 +269,10 @@ void Runtime::check_engine_settings_wiring() {
         const bool ruled_out = !memory || (!facts.force_capable &&
                                            (facts.software_renderer || facts.environment_driver));
         require(
-            engine_settings_locks().hardware_acceleration ==
-                (options_.hardware_acceleration ? settings::Lock::command_line
-                 : ruled_out                    ? settings::Lock::unavailable
-                                                : settings::Lock::none),
+            engine_settings_locks().renderer == (options_.hardware_acceleration
+                                                     ? settings::Lock::command_line
+                                                 : ruled_out ? settings::Lock::unavailable
+                                                             : settings::Lock::none),
             "Hardware acceleration's lock did not go back"
         );
     }
@@ -291,20 +292,17 @@ void Runtime::check_engine_settings_wiring() {
         auto& host = *render_run_->host;
         auto& inputs = host.tier_inputs();
         const auto graphics = settings::page_settings(settings::Page::graphics);
-        const auto row =
-            std::find(graphics.begin(), graphics.end(), settings::Setting::hardware_acceleration);
+        const auto row = std::find(graphics.begin(), graphics.end(), settings::Setting::renderer);
         require(row != graphics.end(), "Hardware acceleration is not in the Graphics section");
         const int32_t row_control =
             settings::first_row_control + static_cast<int32_t>(row - graphics.begin());
         // Clicks the middle of the dialog's part that shows a control, with
         // a text where it is given, and does what the click asks, the
-        // section a page down from its top, where Hardware acceleration's
-        // row shows whole.
+        // section at its top, where Renderer's row shows whole.
         const auto click = [&](int32_t control, std::string_view text) {
             auto* dialog = engine_settings_dialog();
             require(dialog != nullptr, "the dialog is not open");
             std::ignore = settings::dialog_key(*dialog, settings::DialogKey::home);
-            std::ignore = settings::dialog_key(*dialog, settings::DialogKey::page_down);
             const auto parts = settings::dialog_layout(*dialog);
             const auto part = std::find_if(parts.begin(), parts.end(), [&](const auto& shown) {
                 return shown.control == control && (text.empty() || shown.text == text);
@@ -322,20 +320,23 @@ void Runtime::check_engine_settings_wiring() {
             auto* dialog = engine_settings_dialog();
             require(dialog != nullptr, "the dialog is not open");
             std::ignore = settings::set_acceleration_status(*dialog, acceleration_report().status);
+            std::ignore = settings::set_graphics_cards(
+                *dialog, settings::GraphicsCards{machine_graphics_cards().names}
+            );
             const auto parts = settings::dialog_layout(*dialog);
             return std::any_of(parts.begin(), parts.end(), [&](const auto& part) {
                 return part.text == text;
             });
         };
         const auto off_then_on = [&] {
-            click(row_control, "Off");
+            click(row_control, "Software");
             require(!accelerated_presentation(), "Off did not switch the accelerated tier off");
-            click(row_control, "Basic");
+            click(row_control, "Hardware 2D");
         };
         require(!accelerated_presentation(), "the accelerated tier drew before it was asked for");
         state.last_page = settings::Page::graphics;
         std::ignore = open_engine_settings_dialog();
-        click(row_control, "Basic");
+        click(row_control, "Hardware 2D");
         require(
             engine_settings().hardware_acceleration == settings::HardwareAcceleration::basic &&
                 accelerated_presentation() &&
@@ -353,7 +354,7 @@ void Runtime::check_engine_settings_wiring() {
             "Hardware acceleration Basic does not say it is in use"
         );
         // Full draws on the card at once, and the status says so.
-        click(row_control, "Full");
+        click(row_control, "Full 3D");
         require(
             engine_settings().hardware_acceleration == settings::HardwareAcceleration::full &&
                 full_presentation(),
@@ -361,16 +362,16 @@ void Runtime::check_engine_settings_wiring() {
         );
         require(
             acceleration_report().status.state == settings::AccelerationState::full_in_use &&
-                shows_dialog_text("Full in use: the graphics card draws the view."),
+                shows_dialog_text("Full 3D in use: the card draws the view."),
             "Hardware acceleration Full does not say it is in use"
         );
-        click(row_control, "Off");
+        click(row_control, "Software");
         require(
             !accelerated_presentation(),
             "Hardware acceleration Off did not draw in the standard tier at once"
         );
         // A drop: the standard tier, the failure said, the row within reach.
-        click(row_control, "Basic");
+        click(row_control, "Hardware 2D");
         drop_acceleration("the engine settings check drops it");
         update_render_tier();
         const auto dropped = acceleration_report();

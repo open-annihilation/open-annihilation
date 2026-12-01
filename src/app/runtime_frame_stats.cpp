@@ -8,6 +8,7 @@
 // times and the latest frames' graph, with its console check.
 #include "oa/app/runtime.hpp"
 #include "oa/app/hook_call.hpp"
+#include "battle_counts.hpp"
 #include "device_state.hpp"
 #include "frame_stats_panel.hpp"
 #include "display_frame_pacing.hpp"
@@ -16,11 +17,19 @@
 #include "match_clock.hpp"
 #include "match_models.hpp"
 #include "pad_state.hpp"
+#include "oa/app/enhanced_mode.hpp"
+#include "oa/app/extension.hpp"
 #include "oa/app/frame_pacing.hpp"
 #include "oa/app/match_console.hpp"
+#include "oa/data/mod_profile.hpp"
+#include "oa/formats/png.hpp"
+#include "oa/platform/files.hpp"
 #include "oa/platform/render_probe.hpp"
+#include "oa/sim/match_runtime/script.hpp"
+#include "oa/sim/match_runtime/unit.hpp"
 #include "oa/ui/console/console.hpp"
 #include "oa/ui/console/game_fields.hpp"
+#include "oa/ui/frontend/main_menu.hpp"
 #include "oa/ui/gadget_render.hpp"
 #include "oa/ui/hud/health_bar.hpp"
 
@@ -30,10 +39,13 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 #include <tuple>
+#include <vector>
 
 namespace oa::app {
 
@@ -59,6 +71,21 @@ using frame_pacing::TimeSeverity;
 using frame_pacing::vsync_frame_cap;
 
 namespace {
+
+/// Returns this build's version as the main menu names it after the
+/// program's name: "v0.9.4", or "v0.9.4-dev" for a development build.
+///
+/// @return the version
+std::string_view engine_version_text() {
+    static const std::string version = [] {
+        std::string line = oa::ui::frontend::main_menu_version_text();
+        const std::string_view program = oa::ui::frontend::kMainMenuProgramName;
+        if (line.size() > program.size() && line.compare(0, program.size(), program) == 0)
+            line.erase(0, program.size() + 1);
+        return line;
+    }();
+    return version;
+}
 
 /// GUI palette slot of a raised gadget's light top and left edges, the
 /// panel's and the graph's.
@@ -100,6 +127,33 @@ constexpr uint64_t kReadoutEasesPerSecond = kDefaultMaxFramesPerSecond;
 /// The most eases one frame takes; a longer gap since the last starts afresh
 /// with one.
 constexpr uint64_t kMostReadoutEases = 8;
+
+/// The window the "+stats" console check sees the whole panel at.
+constexpr int kWholeWidth = 1280;
+constexpr int kWholeHeight = 720; ///< its height
+
+/// Writes a frame the "+stats" console check drew as a PNG file.
+///
+/// @param path the file
+/// @param frame the frame
+void write_stats_png(const fs::path& path, const renderer::Surface& frame) {
+    std::vector<uint8_t> file;
+    const oa::formats::png::Header header{
+        frame.width, frame.height, 8, oa::formats::png::ColorType::rgb, {}
+    };
+    std::error_code ignored;
+    fs::create_directories(path.parent_path(), ignored);
+    if (!oa::formats::png::write(oa::formats::png::Image{header, {}, frame.rgb}, &file))
+        throw std::runtime_error(
+            "console check: cannot encode " + oa::platform::path_to_utf8(path)
+        );
+    std::ofstream output(path, std::ios::binary | std::ios::trunc);
+    output.write(
+        reinterpret_cast<const char*>(file.data()), static_cast<std::streamsize>(file.size())
+    );
+    if (!output)
+        throw std::runtime_error("console check: cannot write " + oa::platform::path_to_utf8(path));
+}
 
 /// Tells whether an event comes from the player's keyboard, pointer, touch or controller.
 ///
@@ -369,9 +423,7 @@ void Runtime::show_frame_stats(bool shown) {
 
 frame_pacing::FrameStatsRenderer Runtime::frame_stats_renderer() {
     frame_pacing::FrameStatsRenderer renderer{};
-    renderer.tier = full_presentation()          ? full_tier_name
-                    : accelerated_presentation() ? basic_tier_name
-                                                 : standard_tier_name;
+    renderer.tier = frame_stats_renderer_name();
     // The full tier's anti-aliasing, where the world target draws it: the
     // samples a pixel, across by down.
     constexpr std::string_view twice = "2x2";
@@ -407,13 +459,98 @@ frame_pacing::FrameStatsRenderer Runtime::frame_stats_renderer() {
     renderer.turned_device = turned_named_device_ != nullptr;
     renderer.turned_driver = turned_driver_;
     renderer.turned_adapter = turned_adapter_;
+    // The adapters' memory, the turned device's where it is another adapter
+    // than the window's: one adapter's memory is the same whichever of the
+    // two reads it, and two interfaces may name one adapter differently.
+    renderer.memory = frame_stats_census_.memory;
+    if (renderer.turned_device &&
+        (!renderer.memory.shown || !frame_pacing::same_adapter(turned_adapter_, renderer_adapter_)))
+        renderer.turned_memory = frame_stats_census_.turned_memory;
     return renderer;
+}
+
+std::string_view Runtime::frame_stats_renderer_name() const noexcept {
+    // The renderer that draws now, by its name on the Graphics page.
+    return oa::ui::engine_settings::renderer_info(active_renderer()).caption;
+}
+
+frame_pacing::FrameStatsGame Runtime::frame_stats_game() const {
+    frame_pacing::FrameStatsGame game{};
+    game.enhanced_revision = enhanced_mode_choice(*this).revision;
+    game.engine_version = engine_version_text();
+    if (const auto* mod = options_.mod_profile.get(); mod != nullptr) {
+        game.mod_name = mod->name;
+        game.mod_version = mod->version;
+    }
+    return game;
+}
+
+void Runtime::take_frame_stats_census() {
+    // Taken again as the statistics start another second, so that the
+    // frames of one second, and the two drawings of one frame a check
+    // compares, show the same figures.
+    auto& census = frame_stats_census_;
+    if (census.taken && census.match == match_.get() &&
+        census.second_ns == frame_stats_.measuring_since_ns)
+        return;
+    census = {};
+    census.taken = true;
+    census.second_ns = frame_stats_.measuring_since_ns;
+    census.match = match_.get();
+    namespace probe = oa::platform::render_probe;
+    // The Software renderer draws on the processor: its window renderer's
+    // adapter, where it has one, only uploads.
+    if (accelerated_presentation() && sdl_.renderer != nullptr) {
+        const probe::VideoMemory read = probe::renderer_video_memory(sdl_.renderer);
+        census.memory = {read.read, read.used, read.available, read.unified};
+    }
+    if (SDL_GPUDevice* const device = turned_view_device(); device != nullptr) {
+        const probe::VideoMemory read = probe::gpu_device_video_memory(device);
+        census.turned_memory = {read.read, read.used, read.available, read.unified};
+    }
+    if (!match_)
+        return;
+    // In a game played with other machines, the count holds to what the
+    // player may know, unless Developer Mode is on: the player's own units
+    // and the others' the player is shown. A replay, and a match against
+    // the computer, count every unit.
+    const uint32_t state = current_extension_state();
+    census.units_others = !developer_mode() && (state & extension_state::shared_match) != 0 &&
+                          (state & extension_state::replay) == 0;
+    const uint8_t viewer = match_view_player();
+    const oa::World& world = match_->state();
+    census.units =
+        battle_counts::count_known_units(world, census.units_others, viewer, [&](uint32_t slot) {
+            return match_->unit_shown(viewer, static_cast<uint16_t>(slot));
+        });
+    // The scripts as the match ticks them: each typed unit whose type runs
+    // one, with the threads its interpreter runs.
+    for (uint32_t slot = 1; slot < world.unit_slot_count; ++slot) {
+        auto& spawned = match_->spawn_slot(slot);
+        if (spawned.unit == nullptr ||
+            !(spawned.unit->record.type_index && spawned.unit->script_present))
+            continue;
+        ++census.scripted_units;
+        if (auto* instance = match_->instance(static_cast<uint16_t>(slot));
+            instance != nullptr && instance->script() != nullptr)
+            census.script_threads += static_cast<uint32_t>(instance->script()->vm().active_count());
+    }
 }
 
 frame_pacing::FrameStatsDisplay Runtime::frame_stats_display() const {
     frame_pacing::FrameStatsDisplay display{};
     display.frame_width = match_layout_.width;
     display.frame_height = match_layout_.height;
+    // The picture the battlefield is drawn into: the card's world target
+    // where the Full tier draws through one, else the scene the frame draws.
+    if (full_presentation() && full_->world_target_factor != 0 && full_->world_target_width != 0) {
+        display.target_width = static_cast<int32_t>(full_->world_target_width);
+        display.target_height = static_cast<int32_t>(full_->world_target_height);
+    } else {
+        const WorldScaling scaling = world_scaling();
+        display.target_width = scaling.scene_width;
+        display.target_height = scaling.scene_height;
+    }
     if (sdl_.window == nullptr)
         return display;
     const SDL_WindowFlags flags = SDL_GetWindowFlags(sdl_.window);
@@ -445,6 +582,10 @@ FrameStatsNotes Runtime::frame_stats_notes() const {
         notes.model_bytes = models->bridge.pixels.capacity() + models->bridge.baseline.capacity();
         notes.model_budget = models->bridge.byte_budget;
     }
+    notes.units = frame_stats_census_.units;
+    notes.units_others = frame_stats_census_.units_others;
+    notes.scripted_units = frame_stats_census_.scripted_units;
+    notes.script_threads = frame_stats_census_.script_threads;
     return notes;
 }
 
@@ -459,37 +600,50 @@ void Runtime::draw_frame_stats() {
     if (font == nullptr)
         return;
     ensure_ui_colors();
-    const frame_pacing::FrameStatsRenderer renderer = frame_stats_renderer();
-    const FrameStatsTable table = frame_pacing::frame_stats_table(
-        frame_stats_, frame_stats_notes(), renderer, frame_stats_display()
+    take_frame_stats_census();
+    const FrameStatsTable whole = frame_pacing::frame_stats_table(
+        frame_stats_,
+        frame_stats_notes(),
+        frame_stats_renderer(),
+        frame_stats_display(),
+        frame_stats_game()
     );
     LabelFont label_font{font};
     panel::TextWidthHooks measure{};
     measure.context = &label_font;
     measure.width = label_width;
-    // Laid out for the rows the table has, the turned view's device's
-    // among them while it is open.
-    const auto layout = panel::lay_out_panel(
-        frame_pacing::frame_stats_widest_table(renderer.turned_device),
+    // Laid out for the rows the table has, the turned view's device's and
+    // the adapters' memory among them while they show, and fitted to the
+    // battlefield's bottom right quarter, with detail left out where the
+    // whole panel fits at no scale.
+    const auto fit = panel::fit_panel(
+        frame_pacing::frame_stats_widest_table(whole.shape),
         measure,
-        static_cast<int>(oa::formats::fnt::line_height(*font))
+        static_cast<int>(oa::formats::fnt::line_height(*font)),
+        match_layout_,
+        hud_text_scale()
     );
-    const auto placed = panel::place_panel(layout, match_layout_, hud_text_scale());
+    const FrameStatsTable table = frame_pacing::leave_out_detail(whole, fit.left_out);
+    const auto& layout = fit.layout;
+    const auto& placed = fit.place;
     const int scale = placed.scale;
     const int left = placed.panel.x;
     const int top = placed.panel.y;
+    const bool graph_shown = layout.graph.width > 0;
     FrameStatsPlace place{};
     place.panel = placed.panel;
-    place.graph = {
-        left + layout.graph.x * scale,
-        top + layout.graph.y * scale,
-        layout.graph.width * scale,
-        layout.graph.height * scale
-    };
+    if (graph_shown)
+        place.graph = {
+            left + layout.graph.x * scale,
+            top + layout.graph.y * scale,
+            layout.graph.width * scale,
+            layout.graph.height * scale
+        };
     place.scale = scale;
+    place.left_out = fit.left_out;
     for (std::size_t column = 0; column < place.value_right.size(); ++column)
         place.value_right[column] = left + layout.value_right[column] * scale;
-    for (std::size_t row = 0; row < place.row_top.size(); ++row)
+    for (std::size_t row = 0; row < table.row_count; ++row)
         place.row_top[row] = top + layout.row_y[row] * scale;
     frame_stats_place_ = place;
 
@@ -525,80 +679,90 @@ void Runtime::draw_frame_stats() {
     edge_run(panel_width - 2, 2, 1, panel_height - 3, kDarkEdgeSlot);
     edge_run(2, panel_height - 2, panel_width - 4, 1, kDarkEdgeSlot);
 
-    // The graph: a darker well in a 3.1c gadget's one-pixel sunken edge,
-    // dark at the top and left and light at the bottom and right; behind
-    // the bars, a line at a tick and a fainter dotted one at the frame's
-    // allowance; and a bar for each column of the latest frames, the newest
-    // at the right, capped in white where it stops at the graph's top.
-    static_assert(panel::kGraphEdge == 1);
-    const int frame_left = layout.graph.x - 1;
-    const int frame_top = layout.graph.y - 1;
-    const int frame_right = layout.graph.x + layout.graph.width;
-    const int frame_bottom = layout.graph.y + layout.graph.height;
-    fill(
-        frame_left * scale,
-        frame_top * scale,
-        (frame_right - frame_left + 1) * scale,
-        (frame_bottom - frame_top + 1) * scale,
-        kDarkEdgeSlot,
-        kGraphOpacity
-    );
-    edge_run(frame_left, frame_top, frame_right - frame_left + 1, 1, kDarkEdgeSlot);
-    edge_run(frame_left, frame_top, 1, frame_bottom - frame_top + 1, kDarkEdgeSlot);
-    edge_run(frame_right, frame_top + 1, 1, frame_bottom - frame_top, kLightEdgeSlot);
-    edge_run(frame_left + 1, frame_bottom, frame_right - frame_left, 1, kLightEdgeSlot);
-    const int graph_x = layout.graph.x * scale;
-    const int graph_width = layout.graph.width * scale;
-    const int floor_y = (layout.graph.y + layout.graph.height) * scale;
-    const auto line_y = [&](uint64_t ns) { return floor_y - panel::line_rise(ns) * scale; };
-    fill(
-        graph_x,
-        line_y(frame_pacing::kTickBudgetNs),
-        graph_width,
-        scale,
-        kGraphLineSlot,
-        kTickLineOpacity
-    );
-    const uint64_t allowance = frame_stats_.allowance_ns;
-    if (allowance < frame_pacing::kTickBudgetNs)
-        for (int x = 0; x < graph_width; x += panel::kDotPitch * scale)
-            fill(
-                graph_x + x, line_y(allowance), scale, scale, kGraphLineSlot, kAllowanceLineOpacity
-            );
-    const int bar = panel::kBarWidth * scale;
-    const std::size_t columns = std::min(
-        frame_pacing::kFrameGraphColumns,
-        static_cast<std::size_t>(layout.graph.width / panel::kBarWidth)
-    );
-    for (std::size_t age = 0; age < columns; ++age) {
-        const auto column = frame_pacing::frame_history_column(frame_stats_.history, age);
-        if (column.severity == TimeSeverity::none)
-            continue;
-        const int rise = panel::bar_height(column.frame_ns) * scale;
-        const int x = graph_x + graph_width - static_cast<int>(age + 1) * bar;
+    if (graph_shown) {
+        // The graph: a darker well in a 3.1c gadget's one-pixel sunken edge,
+        // dark at the top and left and light at the bottom and right; behind
+        // the bars, a line at a tick and a fainter dotted one at the frame's
+        // allowance; and a bar for each column of the latest frames, the newest
+        // at the right, capped in white where it stops at the graph's top.
+        static_assert(panel::kGraphEdge == 1);
+        const int frame_left = layout.graph.x - 1;
+        const int frame_top = layout.graph.y - 1;
+        const int frame_right = layout.graph.x + layout.graph.width;
+        const int frame_bottom = layout.graph.y + layout.graph.height;
         fill(
-            x,
-            floor_y - rise,
-            bar,
-            rise,
-            panel::severity_slot(column.severity, kNoteSlot),
-            renderer::blend_opaque
+            frame_left * scale,
+            frame_top * scale,
+            (frame_right - frame_left + 1) * scale,
+            (frame_bottom - frame_top + 1) * scale,
+            kDarkEdgeSlot,
+            kGraphOpacity
         );
-        if (column.frame_ns >= panel::kGraphTopNs)
+        edge_run(frame_left, frame_top, frame_right - frame_left + 1, 1, kDarkEdgeSlot);
+        edge_run(frame_left, frame_top, 1, frame_bottom - frame_top + 1, kDarkEdgeSlot);
+        edge_run(frame_right, frame_top + 1, 1, frame_bottom - frame_top, kLightEdgeSlot);
+        edge_run(frame_left + 1, frame_bottom, frame_right - frame_left, 1, kLightEdgeSlot);
+        const int graph_x = layout.graph.x * scale;
+        const int graph_width = layout.graph.width * scale;
+        const int floor_y = (layout.graph.y + layout.graph.height) * scale;
+        const auto line_y = [&](uint64_t ns) { return floor_y - panel::line_rise(ns) * scale; };
+        fill(
+            graph_x,
+            line_y(frame_pacing::kTickBudgetNs),
+            graph_width,
+            scale,
+            kGraphLineSlot,
+            kTickLineOpacity
+        );
+        const uint64_t allowance = frame_stats_.allowance_ns;
+        if (allowance < frame_pacing::kTickBudgetNs)
+            for (int x = 0; x < graph_width; x += panel::kDotPitch * scale)
+                fill(
+                    graph_x + x,
+                    line_y(allowance),
+                    scale,
+                    scale,
+                    kGraphLineSlot,
+                    kAllowanceLineOpacity
+                );
+        const int bar = panel::kBarWidth * scale;
+        const std::size_t columns = std::min(
+            frame_pacing::kFrameGraphColumns,
+            static_cast<std::size_t>(layout.graph.width / panel::kBarWidth)
+        );
+        for (std::size_t age = 0; age < columns; ++age) {
+            const auto column = frame_pacing::frame_history_column(frame_stats_.history, age);
+            if (column.severity == TimeSeverity::none)
+                continue;
+            const int rise = panel::bar_height(column.frame_ns) * scale;
+            const int x = graph_x + graph_width - static_cast<int>(age + 1) * bar;
             fill(
                 x,
                 floor_y - rise,
                 bar,
-                scale,
-                static_cast<uint8_t>(kUiColorText),
+                rise,
+                panel::severity_slot(column.severity, kNoteSlot),
                 renderer::blend_opaque
             );
+            if (column.frame_ns >= panel::kGraphTopNs)
+                fill(
+                    x,
+                    floor_y - rise,
+                    bar,
+                    scale,
+                    static_cast<uint8_t>(kUiColorText),
+                    renderer::blend_opaque
+                );
+        }
     }
 
-    // The table: the title in the text's white; the column names in a mid
-    // gray over a rule; labels in a light gray; values right-aligned in
-    // their columns, each time in its grade's colour and one over a tick on
-    // a red cell as well; notes after them.
+    // The table: at the top right the game mode in a light gray and the
+    // build's version in a mid gray, with the mod at the left; each
+    // section's name in a mid gray over a rule, and over the timings the
+    // column names and the graph's span; labels in a light gray; values
+    // right-aligned in their columns, each time and an adapter's memory in
+    // its grade's colour and one over a tick on a red cell as well; notes
+    // after them.
     const auto text = [&](int x, int y, std::string_view view, uint8_t slot) {
         if (!view.empty())
             paint_text(*font, at.x + x, at.y + y, view, ui_color_rgb(slot), scale);
@@ -607,39 +771,58 @@ void Runtime::draw_frame_stats() {
     for (std::size_t index = 0; index < table.row_count; ++index) {
         const auto& row = table.rows[index];
         const int row_y = layout.row_y[index];
-        if (row.kind == FrameStatsRowKind::title) {
+        if (row.kind == FrameStatsRowKind::mode) {
+            const auto fit_mode = panel::fit_mode_row(row, measure, layout);
             text(
                 layout.label_x * scale,
                 row_y * scale,
-                row.label.view(),
-                static_cast<uint8_t>(kUiColorText)
+                row.note.view().substr(0, fit_mode.note_bytes),
+                kNoteSlot
             );
-            // The graph's span, where the player chose a longer one.
-            text(layout.note_x[index] * scale, row_y * scale, row.note.view(), kNoteSlot);
-            continue;
-        }
-        if (frame_pacing::runs_on(row.kind)) {
-            // The renderer's names, the turned view's device's and the
-            // display's, cut where they would pass the panel.
-            const auto fit = panel::fit_run_on_row(row, measure, layout);
             text(
-                layout.label_x * scale,
+                fit_mode.mode_x * scale,
                 row_y * scale,
-                row.label.view().substr(0, fit.label_bytes),
+                row.label.view().substr(0, fit_mode.mode_bytes),
                 kLabelSlot
             );
             text(
-                fit.note_x * scale,
+                fit_mode.version_x * scale,
                 row_y * scale,
-                row.note.view().substr(0, fit.note_bytes),
+                row.values[frame_pacing::kFrameStatsMostColumn].view().substr(
+                    0, fit_mode.version_bytes
+                ),
+                kNoteSlot
+            );
+            continue;
+        }
+        if (frame_pacing::runs_on(row.kind)) {
+            // The renderer's names, the turned view's device's, the
+            // display's and the draw target's, cut where they would pass
+            // the panel.
+            const auto fit_row = panel::fit_run_on_row(row, measure, layout);
+            text(
+                layout.label_x * scale,
+                row_y * scale,
+                row.label.view().substr(0, fit_row.label_bytes),
+                kLabelSlot
+            );
+            text(
+                fit_row.note_x * scale,
+                row_y * scale,
+                row.note.view().substr(fit_row.note_start, fit_row.note_bytes),
                 kNoteSlot
             );
             continue;
         }
         const bool heading = row.kind == FrameStatsRowKind::heading;
-        if (heading && layout.rule_y >= 0)
-            edge_run(layout.label_x, layout.rule_y, layout.rule_width, 1, kRuleSlot);
-        text(layout.label_x * scale, row_y * scale, row.label.view(), kLabelSlot);
+        if (heading && layout.rule_y[index] >= 0)
+            edge_run(layout.label_x, layout.rule_y[index], layout.rule_width, 1, kRuleSlot);
+        text(
+            layout.label_x * scale,
+            row_y * scale,
+            row.label.view(),
+            heading ? kNoteSlot : kLabelSlot
+        );
         const uint8_t ungraded = row.kind == FrameStatsRowKind::count ? kLabelSlot : kNoteSlot;
         for (std::size_t column = 0; column < row.values.size(); ++column) {
             const auto& value = row.values[column];
@@ -707,8 +890,13 @@ void Runtime::check_console_stats(const std::function<void(const char*)>& enter_
             renderer::blend_rect(one, 0, 0, 1, 1, color, opacity);
             return std::array<uint8_t, 3>{one.rgb[0], one.rgb[1], one.rgb[2]};
         };
+    // The panel is checked at 1280x720, where it shows whole, then at
+    // 640x480, where it leaves its graph out; the window's own layout comes
+    // back at the end.
+    const auto saved_layout = match_layout_;
+    match_layout_ = lay_out_match(kWholeWidth, kWholeHeight);
     show_frame_stats(false);
-    const auto before = capture();
+    auto before = capture();
     // An option: it runs without the passphrase and echoes to this machine
     // alone.
     const auto flags = console::console_flags(game);
@@ -726,66 +914,90 @@ void Runtime::check_console_stats(const std::function<void(const char*)>& enter_
         throw std::runtime_error("console check: Stats is not an option echoed to this machine");
 
     // At every window size, the panel and its inset fit the battlefield's
-    // bottom right quarter, at the HUD's text scale where they can: 1 at
-    // 640x480, 2 at 1280x960 and above.
+    // bottom right quarter, with every shape of its table: whole at the
+    // HUD's text scale where they can, 2 from 2560x1440; whole at scale 1
+    // from 960x720 while at most one adapter's memory shows; and at 640x480
+    // without the graph.
     const oa::formats::fnt::Font* font = match_label_font();
     if (font == nullptr)
         throw std::runtime_error("console check: +stats has no font to lay its panel out in");
     LabelFont label_font{font};
     const panel::TextWidthHooks measure{&label_font, label_width};
-    const auto layout = panel::lay_out_panel(
-        frame_pacing::frame_stats_widest_table(),
-        measure,
-        static_cast<int>(oa::formats::fnt::line_height(*font))
-    );
+    const int row_height = static_cast<int>(oa::formats::fnt::line_height(*font));
 
     struct WindowScale {
         int width{};       ///< the window's width, pixels
         int height{};      ///< its height, pixels
         int panel_scale{}; ///< the panel's scale there; 0 for any that fits
+        bool whole{};      ///< the panel leaves nothing out there with one adapter
+        bool graph{true};  ///< the panel keeps its graph there
     };
 
     constexpr std::array kWindows{
-        WindowScale{640, 480, 1},
-        WindowScale{800, 600, 0},
-        WindowScale{960, 720, 0},
-        WindowScale{1024, 768, 0},
-        WindowScale{1280, 720, 0},
-        WindowScale{1280, 960, 2},
-        WindowScale{1280, 1024, 2},
-        WindowScale{1600, 900, 0},
-        WindowScale{1920, 1080, 2},
-        WindowScale{2560, 1440, 2},
-        WindowScale{3840, 2160, 2},
+        WindowScale{640, 480, 1, false, false},
+        WindowScale{800, 600, 1, false, false},
+        WindowScale{960, 720, 1, true},
+        WindowScale{1024, 768, 1, true},
+        WindowScale{kWholeWidth, kWholeHeight, 1, true},
+        WindowScale{1280, 960, 1, true},
+        WindowScale{1280, 1024, 1, true},
+        WindowScale{1600, 900, 1, true},
+        WindowScale{1920, 1080, 1, true},
+        WindowScale{2560, 1440, 2, true},
+        WindowScale{3840, 2160, 2, true},
+    };
+    constexpr std::array kShapes{
+        frame_pacing::FrameStatsShape{},
+        frame_pacing::FrameStatsShape{true, false, false},
+        frame_pacing::FrameStatsShape{true, true, false},
+        frame_pacing::FrameStatsShape{true, true, true},
     };
     const auto inside = [](const oa::ui::display_layout::Rect& box,
                            const oa::ui::display_layout::Rect& area) {
         return box.x >= area.x && box.y >= area.y && box.x + box.width <= area.x + area.width &&
                box.y + box.height <= area.y + area.height;
     };
-    for (const auto& window : kWindows) {
-        const auto match = oa::ui::display_layout::make_match_layout(window.width, window.height);
-        // The HUD's text scale there, as hud_text_scale() reads it.
-        const int text_scale = std::max(1, static_cast<int>(std::lround(match.scale)));
-        const auto placed = panel::place_panel(layout, match, text_scale);
-        if (!inside(placed.panel, panel::battlefield_quarter(match)) || placed.scale < 1 ||
-            placed.scale > text_scale ||
-            (window.panel_scale != 0 && placed.scale != window.panel_scale))
-            throw std::runtime_error(
-                "console check: +stats at " + std::to_string(window.width) + "x" +
-                std::to_string(window.height) + " placed its panel at scale " +
-                std::to_string(placed.scale) + " outside the battlefield's bottom right quarter"
+    for (const auto& window : kWindows)
+        for (const auto& shape : kShapes) {
+            const auto match =
+                oa::ui::display_layout::make_match_layout(window.width, window.height);
+            // The HUD's text scale there, as hud_text_scale() reads it.
+            const int text_scale = std::max(1, static_cast<int>(std::lround(match.scale)));
+            const auto fit = panel::fit_panel(
+                frame_pacing::frame_stats_widest_table(shape),
+                measure,
+                row_height,
+                match,
+                text_scale
             );
-    }
+            const bool one_adapter = !shape.turned_memory;
+            const bool graph =
+                frame_pacing::detail_shown(frame_pacing::FrameStatsDetail::graph, fit.left_out);
+            if (!inside(fit.place.panel, panel::battlefield_quarter(match)) ||
+                fit.place.scale < 1 || fit.place.scale > text_scale ||
+                (window.panel_scale != 0 && fit.place.scale != window.panel_scale) ||
+                (one_adapter && window.whole && fit.left_out != 0) ||
+                (window.graph ? one_adapter && !graph : graph) ||
+                graph != (fit.layout.graph.width > 0))
+                throw std::runtime_error(
+                    "console check: +stats at " + std::to_string(window.width) + "x" +
+                    std::to_string(window.height) + " placed its panel at scale " +
+                    std::to_string(fit.place.scale) + " with " + std::to_string(fit.left_out) +
+                    " kinds of detail left out, outside the battlefield's bottom right quarter "
+                    "or not as laid down"
+                );
+        }
 
     // The panel sits kInset in from the battlefield's bottom right corner,
     // inside the battlefield's bottom right quarter, and nothing outside the
     // panel changes.
-    const auto quarter = panel::battlefield_quarter(match_layout_);
     const auto light = ui_color_rgb(kLightEdgeSlot);
     const auto dark = ui_color_rgb(kDarkEdgeSlot);
     const auto check_panel = [&](const renderer::Surface& shown, const char* state) {
-        const std::string what = std::string("console check: +stats ") + state;
+        const std::string what = std::string("console check: +stats ") + state + " at " +
+                                 std::to_string(match_layout_.width) + "x" +
+                                 std::to_string(match_layout_.height);
+        const auto quarter = panel::battlefield_quarter(match_layout_);
         if (!frame_stats_place_)
             throw std::runtime_error(what + " noted no place for its panel");
         const auto& place = *frame_stats_place_;
@@ -830,8 +1042,11 @@ void Runtime::check_console_stats(const std::function<void(const char*)>& enter_
         if (pixel(shown, padding_x, middle_y) !=
             blend_over(pixel(before, padding_x, middle_y), dark, kPanelOpacity))
             throw std::runtime_error(what + " did not darken the battlefield under its panel");
-        // The graph: a sunken edge, light at the bottom, under the table.
+        // The graph: a sunken edge, light at the bottom, under the table,
+        // unless the panel left it out to fit.
         const auto& graph = place.graph;
+        if (graph.width == 0 && place.left_out != 0)
+            return place;
         if (!inside(graph, box) ||
             pixel(shown, graph.x + graph.width / 2, graph.y + graph.height) != light ||
             pixel(shown, graph.x - 1, graph.y + graph.height / 2) != dark)
@@ -839,6 +1054,11 @@ void Runtime::check_console_stats(const std::function<void(const char*)>& enter_
         return place;
     };
     const auto first_place = check_panel(capture(), "shown");
+    if (first_place.left_out != 0 || first_place.graph.width == 0)
+        throw std::runtime_error(
+            "console check: +stats left detail out at " + std::to_string(kWholeWidth) + "x" +
+            std::to_string(kWholeHeight)
+        );
 
     // Two seconds of frames, most on time, some over the frame's allowance,
     // some over a tick and some past the graph's top, ending with one just
@@ -878,6 +1098,8 @@ void Runtime::check_console_stats(const std::function<void(const char*)>& enter_
     const auto synthetic = frame_stats_;
     const auto stressed = capture();
     frame_stats_ = kept;
+    const fs::path reports = "local/reports";
+    write_stats_png(reports / "native-console-stats-1280x720.png", stressed);
     const auto place = check_panel(stressed, "with late frames");
     // The panel and its columns stay where they were, whatever the figures.
     const auto same_box = [](const oa::ui::display_layout::Rect& a,
@@ -972,19 +1194,52 @@ void Runtime::check_console_stats(const std::function<void(const char*)>& enter_
             );
     }
     const auto table = frame_pacing::frame_stats_table(
-        synthetic, frame_stats_notes(), frame_stats_renderer(), frame_stats_display()
+        synthetic,
+        frame_stats_notes(),
+        frame_stats_renderer(),
+        frame_stats_display(),
+        frame_stats_game()
     );
-    // The last row names how the screen is shown and the frame the match is
-    // drawn at: here a window, or none in a headless run.
-    const auto& display_row = table.rows[table.row_count - 1];
+    const auto row_of = [&](FrameStatsRowKind kind, std::string_view label = {}) {
+        for (std::size_t index = 0; index < table.row_count; ++index)
+            if (table.rows[index].kind == kind &&
+                (label.empty() || table.rows[index].label.view() == label))
+                return index;
+        throw std::runtime_error("console check: +stats showed no row of a kind it always shows");
+    };
+    // The game mode with the build's version, the renderer and the units in
+    // the game.
+    const uint32_t revision = enhanced_mode_choice(*this).revision;
+    const std::string mode =
+        revision == 0 ? std::string("Standard 3.1") : "Enhanced R" + std::to_string(revision);
+    const auto& renderer_label = table.rows[row_of(FrameStatsRowKind::renderer)].label.view();
+    const auto& units_row = table.rows[row_of(FrameStatsRowKind::count, "units")];
+    const auto& mode_row = table.rows[row_of(FrameStatsRowKind::mode)];
+    if (mode_row.label.view() != mode ||
+        mode_row.values[frame_pacing::kFrameStatsMostColumn].view() !=
+            "[" + std::string(engine_version_text()) + "]" ||
+        renderer_label.substr(0, frame_stats_renderer_name().size()) !=
+            frame_stats_renderer_name() ||
+        frame_stats_census_.units == 0 ||
+        units_row.values[frame_pacing::kFrameStatsMeanColumn].view() !=
+            std::to_string(frame_stats_census_.units))
+        throw std::runtime_error(
+            "console check: +stats named the mode \"" + std::string(mode_row.label.view()) + " " +
+            std::string(mode_row.values[frame_pacing::kFrameStatsMostColumn].view()) +
+            "\", the renderer \"" + std::string(renderer_label) + "\" or the units \"" +
+            std::string(units_row.values[frame_pacing::kFrameStatsMeanColumn].view()) +
+            "\" other than as the game has them"
+        );
+    // A row names how the screen is shown and the frame the match is drawn
+    // at: here a window, or none in a headless run.
+    const auto& display_row = table.rows[row_of(FrameStatsRowKind::display)];
     const std::string shown_screen = sdl_.window == nullptr
                                          ? std::string("no window")
                                          : "window " + std::to_string(match_layout_.width) + "x" +
                                                std::to_string(match_layout_.height);
     const bool windowed =
         sdl_.window == nullptr || (SDL_GetWindowFlags(sdl_.window) & SDL_WINDOW_FULLSCREEN) == 0;
-    if (display_row.kind != FrameStatsRowKind::display ||
-        (windowed && display_row.label.view() != shown_screen))
+    if (windowed && display_row.label.view() != shown_screen)
         throw std::runtime_error(
             "console check: +stats named the screen as \"" + std::string(display_row.label.view()) +
             "\", not \"" + shown_screen + "\""
@@ -1032,9 +1287,9 @@ void Runtime::check_console_stats(const std::function<void(const char*)>& enter_
         );
 
     // The same frames over the longest span the player may choose: the
-    // panel, its columns and its graph stay where they were, and the title
-    // names the span after it in the notes' gray, which the default span
-    // leaves out.
+    // panel, its columns and its graph stay where they were, and the
+    // timings' heading names the span after its column names in the notes'
+    // gray, which the default span leaves out.
     note_seconds(frame_pacing::kMostFrameGraphSeconds);
     const auto spanned = capture();
     frame_stats_ = kept;
@@ -1044,11 +1299,20 @@ void Runtime::check_console_stats(const std::function<void(const char*)>& enter_
         spanned_place.value_right != first_place.value_right ||
         spanned_place.row_top != first_place.row_top)
         throw std::runtime_error("console check: +stats moved its panel or its columns for a span");
-    const int note_x = place.panel.x + layout.note_x[0] * scale;
+    const auto layout = panel::fit_panel(
+                            frame_pacing::frame_stats_widest_table(table.shape),
+                            measure,
+                            row_height,
+                            match_layout_,
+                            hud_text_scale()
+    )
+                            .layout;
+    const std::size_t timings = row_of(FrameStatsRowKind::heading, "Timings");
+    const int note_x = place.panel.x + layout.note_x[timings] * scale;
     const int note_right =
         place.panel.x + place.panel.width - (panel::kBevel + panel::kPadding) * scale;
     const oa::ui::display_layout::Rect span_note{
-        note_x, place.row_top[0], note_right - note_x, glyph_rows
+        note_x, place.row_top[timings], note_right - note_x, glyph_rows
     };
     const auto note_pixels = [&](const renderer::Surface& shown) {
         const auto color = ui_color_rgb(kNoteSlot);
@@ -1060,7 +1324,27 @@ void Runtime::check_console_stats(const std::function<void(const char*)>& enter_
     };
     if (note_pixels(spanned) == 0 || note_pixels(stressed) != 0)
         throw std::runtime_error(
-            "console check: +stats did not name a longer span after its title, and only then"
+            "console check: +stats did not name a longer span after the timings' column names, "
+            "and only then"
+        );
+
+    // At 640x480 the panel leaves its graph out, and the detail after it
+    // until it fits, at scale 1, at its inset in the bottom right quarter,
+    // changing nothing outside it.
+    match_layout_ = lay_out_match(kCanvasWidth, kCanvasHeight);
+    show_frame_stats(false);
+    before = capture();
+    show_frame_stats(true);
+    // Over the two seconds of frames, so that its picture shows times.
+    frame_stats_ = synthetic;
+    const auto small = capture();
+    frame_stats_ = kept;
+    const auto small_place = check_panel(small, "fitted");
+    write_stats_png(reports / "native-console-stats-640x480.png", small);
+    if (small_place.scale != 1 || small_place.left_out == 0 || small_place.graph.width != 0)
+        throw std::runtime_error(
+            "console check: +stats at 640x480 kept its graph or drew at scale " +
+            std::to_string(small_place.scale)
         );
 
     enter_line("+stats 0");
@@ -1072,6 +1356,8 @@ void Runtime::check_console_stats(const std::function<void(const char*)>& enter_
     enter_line("+stats");
     if (frame_stats_shown_ || changed(before, capture()) != 0)
         throw std::runtime_error("console check: +stats typed again left the statistics drawn");
+    match_layout_ = saved_layout;
+    render_match_surface();
 }
 
 } // namespace oa::app

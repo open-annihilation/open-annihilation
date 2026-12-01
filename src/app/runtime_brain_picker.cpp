@@ -874,7 +874,9 @@ bool Runtime::open_brain_picker(BrainPickerRequest request) {
         return false;
     if (dialogs::dialog_count() != 0)
         return false;
-    if (oa_layer().modal_shown(false))
+    // The Brain Lab setup is modal and opens the picker for its seats.
+    if (oa_layer().modal_shown(false) &&
+        (oa_layer().top() == nullptr || oa_layer().top()->name() != "brain-lab"))
         return false;
     if (oa_layer().screen_fonts() == nullptr)
         return false;

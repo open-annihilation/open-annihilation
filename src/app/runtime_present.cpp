@@ -1560,10 +1560,12 @@ void Runtime::render() {
     if (sdl_.renderer != nullptr && frontend_texture_.tile_count() == 0 &&
         screen_ != Screen::match && screen_ != Screen::loading)
         apply_output_mode();
-    // The frame's tier decides how its battlefield is drawn, so it comes
-    // before the frame is composed; the memory guard may drop it first.
+    // The frame's tier and renderer decide how its battlefield is drawn, so
+    // they come before the frame is composed; then each renderer's part of
+    // the frame: Hardware 2D's memory guard, which may drop the tier, and
+    // Full 3D's self-check where it is due.
     update_render_tier();
-    watch_accelerated_memory();
+    run_renderer_frames();
     // The window presents a turned view through the card's device.
     follow_card_presentation();
     const auto compose_start = std::chrono::steady_clock::now();

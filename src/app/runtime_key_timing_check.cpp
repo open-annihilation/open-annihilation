@@ -408,15 +408,18 @@ void Runtime::check_key_timing() {
         chosen.repeat_delay_ms = 200;
         chosen.repeat_rate = 10;
         apply_access(chosen);
+        // The ninth repeat is due 1000 ms after the press and the tenth 1100
+        // ms after it. Waiting to 1050 ms counts nine even when the press is
+        // timed a few milliseconds after `began`, as it is on a busy machine.
         const uint64_t began = SDL_GetTicks();
         key_event(SDL_SCANCODE_RIGHT, SDLK_RIGHT, true);
-        while (SDL_GetTicks() - began < 1000)
+        while (SDL_GetTicks() - began < 1050)
             SDL_Delay(1);
         const uint64_t elapsed = SDL_GetTicks() - began;
         require(elapsed < 1100, "the clock passed 1100 ms before the repeat advance");
         advance_input_actions(running);
         const int repeats = count_phase("camera.pan-right", keys::Phase::repeated);
-        require(repeats == 9, "Right held 1 s fired " + std::to_string(repeats) + " repeats");
+        require(repeats == 9, "Right held 1050 ms fired " + std::to_string(repeats) + " repeats");
         key_event(SDL_SCANCODE_RIGHT, SDLK_RIGHT, false);
     }
 

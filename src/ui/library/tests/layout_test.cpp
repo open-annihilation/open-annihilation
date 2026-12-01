@@ -397,7 +397,8 @@ bool designed_name(const std::string& name) {
         "+|detail\\.tag\\.[a-z0-9-]+|"
         "list|row\\.[a-z0-9-]+(\\.[a-z0-9-]+)?(\\.(get|update))?|action|"
         "action\\.(get|update|update-all|cancel|retry|roll-back|play-now|switch-off|"
-        "check-with-mod|use-by-default|use|edit-keys|uninstall|open-folder|homepage|watch|keep|"
+        "check-with-mod|use-by-default|open-in-brain-lab|use|edit-keys|uninstall|open-folder|"
+        "homepage|watch|keep|"
         "turn-on-recording|open-replay-file|download|browse-core-prime|export|delete|"
         "sign-in|sign-out|share|open-shared)|"
         "replays\\.(kind|sort|status|planet)(\\.[a-z0-9-]+)?|"
@@ -601,6 +602,8 @@ std::string_view word_of(lib::Action action) {
         return "check-with-mod";
     case lib::Action::use_by_default:
         return "use-by-default";
+    case lib::Action::open_brain_lab:
+        return "open-in-brain-lab";
     case lib::Action::get_with:
         return "get-with";
     case lib::Action::use_layout:
@@ -5550,8 +5553,8 @@ void brain_actions_and_full_awareness() {
     if (steady == nullptr)
         return;
     const std::vector<lib::ActionButton> actions = lib::entry_actions(library, *steady);
-    OA_CHECK(actions.size() == 6);
-    if (actions.size() != 6)
+    OA_CHECK(actions.size() == 7);
+    if (actions.size() != 7)
         return;
     for (const fixture::NamedFrame& named : fixture::frames()) {
         const kit::Frame& frame = named.frame;

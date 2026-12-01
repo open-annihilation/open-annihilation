@@ -6,6 +6,7 @@
 
 #include "app.hpp"
 #include "oa/app/automation_host.hpp"
+#include "oa/app/brain_lab.hpp"
 #include "director_presentation.hpp"
 #include "presentation_policy.hpp"
 #include "expansion_entry.hpp"
@@ -25,6 +26,7 @@
 #include "world_scaling.hpp"
 #include "far_view.hpp"
 #include "presence_facts.hpp"
+#include "renderer_registry.hpp"
 #include "oa/ui/display_layout.hpp"
 #include "oa/audio/sdl_audio.hpp"
 #include "oa/base/game_loop.hpp"
@@ -822,6 +824,22 @@ class Runtime final : public menu::Host,
     /// restart calls it, so that the next one on the same renderer starts
     /// from what the start left.
     void release_renderer_textures();
+
+    /// Selects the module that draws the turned view: Legacy 3D
+    /// (renderer_legacy_scene.hpp, renderer_legacy_gpu.hpp), the turned
+    /// view as 0.9.3 drew it, or Full 3D (renderer_live_scene.hpp,
+    /// renderer_live_gpu.hpp). A change lets the live renderer go, so the
+    /// next turned frame starts the module chosen afresh. The renderer
+    /// chosen selects it (use_turned_module); --renderer=legacy-3d, or
+    /// --legacy-3d, selects Legacy 3D from the start.
+    ///
+    /// @param legacy true for Legacy 3D, false for Full 3D
+    void set_live_renderer_legacy(bool legacy);
+
+    /// Reports which module draws the turned view.
+    ///
+    /// @return true for Legacy 3D (set_live_renderer_legacy)
+    [[nodiscard]] bool live_renderer_legacy() const noexcept { return live_renderer_legacy_; }
 
     /// Returns the mod profile the game plays (--mod), which every view of
     /// the rules starts from: the lobby, the HUD, the console, network play
@@ -1653,6 +1671,22 @@ class Runtime final : public menu::Host,
     ///
     /// @return 64 lower-case hexadecimal digits; empty when no mod is played
     [[nodiscard]] std::string played_mod_digest() const;
+
+    /// Returns the renderer that draws now (renderer_hooks.hpp): Software
+    /// where the graphics card presents nothing, Hardware 2D where it
+    /// presents the frames but does not draw the battlefield, else Full 3D
+    /// where the turned view is placed on the card and Legacy 3D where the
+    /// processor places it.
+    ///
+    /// @return the renderer
+    [[nodiscard]] oa::ui::engine_settings::Renderer active_renderer() const noexcept;
+
+    /// Returns the renderer the run asks for: the renderer flags' where one
+    /// was given, else the renderer setting's (renderer_registry::renderer_of
+    /// reads either beside its level of hardware acceleration).
+    ///
+    /// @return the renderer
+    [[nodiscard]] oa::ui::engine_settings::Renderer asked_renderer() const noexcept;
 
   private:
 
@@ -2501,6 +2535,97 @@ class Runtime final : public menu::Host,
     /// @param ticks ticks to run at most
     /// @return 0 when the match played, 1 when it did not
     int run_headless_brain_match(std::size_t ticks);
+
+    /// Plays the headless Brain Lab match the `--brain-lab` setup file names.
+    ///
+    /// The match stops when its end rule holds, at its time limit, when the
+    /// game's own victory rule ends it, or after `ticks` ticks, and prints
+    /// the Brain Lab report. It returns 0 when the match played to that end,
+    /// and 1 when the file cannot be read or the match cannot start, with the
+    /// reason on a report line.
+    ///
+    /// @param ticks ticks to run at most
+    /// @return 0 when the match played, 1 when it did not
+    int run_headless_brain_lab(std::size_t ticks);
+
+    /// Starts a Brain Lab match: a skirmish on this machine where every seat
+    /// is a computer player, watched with the whole map shown.
+    ///
+    /// The skirmish setup is entered as its own button does, and the
+    /// player's own skirmish seats come back once the match ends. Each seat
+    /// is the built-in player at its level or a brain, with its side, team
+    /// and colour. The match plays at the run's unit limit and with the
+    /// setup's seed. The view is a watcher's that owns no seat: every unit
+    /// is a radar contact in the whole view, a seat's own view shows that
+    /// seat's sight, and nothing selects a seat's unit. A map that is not
+    /// installed or has too few start positions, a side the game lacks, a
+    /// match that cannot be built and a brain that cannot be seated refuse
+    /// the start and leave no match.
+    ///
+    /// @param setup the setup
+    /// @return empty when the match started; otherwise why it did not
+    std::string start_brain_lab(const BrainLabSetup& setup);
+
+    /// Builds a Brain Lab match over the skirmish setup the front end shows:
+    /// start_brain_lab after its clicks, and a Brain Lab restart.
+    ///
+    /// @param setup the setup, already checked
+    /// @return empty when the match started; otherwise why it did not
+    std::string build_brain_lab(const BrainLabSetup& setup);
+
+    /// Asks for a Brain Lab match that starts once the main menu shows and
+    /// stays, with no dialog or modal screen over it.
+    ///
+    /// @param setup the setup
+    void start_brain_lab_when_free(BrainLabSetup setup);
+
+    /// Plays the running Brain Lab match's setup again from its start.
+    void restart_brain_lab();
+
+    /// Opens the Brain Lab setup on the OA layer, over the Library.
+    ///
+    /// It opens on the last setup of this run, else on two built-in players
+    /// on the skirmish's map. A brain named here takes the first seat at its
+    /// first level, and an empty one puts the built-in player there. Refused
+    /// during a match, while a front-end dialog is up, without the layer's
+    /// fonts, or while the setup is already open.
+    ///
+    /// @param first_brain the first seat's brain: an installed brain's id,
+    ///     or empty for the built-in player
+    /// @return false when the setup cannot open
+    bool open_brain_lab_setup(std::string_view first_brain);
+
+    /// Tells why a Brain Lab match did not start: on standard error, and in
+    /// a window in a message box over the main menu.
+    ///
+    /// @param reason one sentence
+    void refuse_brain_lab(std::string_view reason);
+
+    /// Tells whether the match on screen is a Brain Lab match.
+    ///
+    /// @return true while one runs
+    [[nodiscard]] bool brain_lab_running() const noexcept;
+
+    /// Notes that no Brain Lab match is on screen. The match's teardown calls it.
+    void forget_brain_lab_match() noexcept;
+
+    /// Runs once a frame: starts a Brain Lab match that is due once the main
+    /// menu is free, and in a running one keeps every seat's units
+    /// unselected and ends the match when its end rule holds or the game's
+    /// own victory rule ended it, logging the end on standard error.
+    void tick_brain_lab();
+
+    /// Takes a watcher's view key in a Brain Lab match: the next or previous
+    /// view, going round the whole map and each seat in order, or the whole map.
+    ///
+    /// @param id `watch.next-player-view`, `watch.previous-player-view` or `watch.whole-view`
+    /// @return true when the key was a Brain Lab view key and a match runs
+    bool brain_lab_view_action(std::string_view id);
+
+    /// Counts each player's units, nanoframes included.
+    ///
+    /// @return units per player; all 0 without a match
+    [[nodiscard]] std::array<uint32_t, OA_PLAYER_COUNT> brain_lab_live_units() const;
 
     /// Runs the --campaign mission headless with the computer player active.
     ///
@@ -5984,6 +6109,15 @@ class Runtime final : public menu::Host,
     /// it (finish_match_outcome()), with no input asked for.
     void present_match_outcome();
 
+    /// Finishes the match with an outcome: pauses it, drops the armed
+    /// command and keeps the outcome for the title the next frame draws.
+    ///
+    /// present_match_outcome calls it with the match's own outcome, and a
+    /// Brain Lab match with its end rule's.
+    ///
+    /// @param result victory or defeat
+    void show_match_outcome(sim::scenario::Outcome result);
+
     /// Leaves the finished match for the end-of-game screen once the extension is ready.
     ///
     /// Every finished game, skirmish and multiplayer included, goes to the
@@ -8996,8 +9130,9 @@ class Runtime final : public menu::Host,
     /// The list comes from the feed: the runtime's own feed lists the brains
     /// installed in the player's Brains folder. That feed is installed the
     /// first time, unless a check has replaced it. Refused during a match,
-    /// while a front-end dialog is up, while a modal OA screen is up, without
-    /// the layer's fonts, or while the picker is already open.
+    /// while a front-end dialog is up, while a modal OA screen other than the
+    /// Brain Lab setup is on top, without the layer's fonts, or while the
+    /// picker is already open.
     ///
     /// @param request the setup, the seat, the choice it opens on, and what it hands back
     /// @return false when the picker cannot open
@@ -9702,6 +9837,10 @@ class Runtime final : public menu::Host,
     /// The brain picker, a screen of the OA layer named brain-picker.
     struct BrainPickerScreen;
 
+    /// The Brain Lab setup, a screen of the OA layer named brain-lab
+    /// (runtime_brain_lab_screen.cpp).
+    struct BrainLabScreen;
+
     /// The Mutators button on the skirmish setup and the campaign launch, one
     /// of the room's own on and off buttons with the OA stamp, a screen of
     /// the OA layer named mutators-button. It reads "Mutators". Its lamp is
@@ -10220,6 +10359,10 @@ class Runtime final : public menu::Host,
     /// Runs --check-registered-kit: a registered settings page, kit screen,
     /// notice and prompt, hosted from inside the engine.
     void check_registered_kit();
+
+    /// Runs --check-brain-lab: a Brain Lab match started from the Library's
+    /// Brains tab, watched, and restarted (runtime_brain_lab_check.cpp).
+    void check_brain_lab();
 
     /// Runs --check-kit-gallery: the UI kit gallery opened from Settings ›
     /// Developer on 640x480, 1280x720 and 1920x1080 windows, its size class,
@@ -10988,6 +11131,78 @@ class Runtime final : public menu::Host,
     /// to match. A runtime without the game's renderer keeps the standard
     /// tier.
     void update_render_tier();
+
+    /// The built-in renderers' entries reach the presentation through this
+    /// (runtime_renderers.cpp).
+    friend struct RendererAccess;
+
+    /// What the runtime keeps of the renderers (runtime_renderers.cpp).
+    struct RendererChoice {
+        /// The renderer the last frame was decided to be drawn by.
+        oa::ui::engine_settings::Renderer chosen{oa::ui::engine_settings::Renderer::software};
+        /// What decides whether it may be, as found in this run.
+        renderer_registry::TurnedCardFacts turned{};
+        /// The renderer and the reason last logged, so that each change is
+        /// logged once.
+        std::optional<oa::ui::engine_settings::Renderer> logged{};
+        renderer_registry::TurnedCardReason logged_reason{};
+    };
+
+    /// Returns what keeps Full 3D's turned view off the graphics card in
+    /// this run: its facts with the records' full-3d-unusable record and
+    /// cached self-check of its 3D device (renderer_records.hpp,
+    /// RendererHost::full_3d_device) and the renderer flags.
+    ///
+    /// @return the reason; TurnedCardReason::on_card where nothing does
+    [[nodiscard]] renderer_registry::TurnedCardReason turned_card_reason() const noexcept;
+
+    /// Tells whether a turned view drawn off screen, by a headless check or
+    /// a director, whatever the tier, is placed on the card: by the module
+    /// of the 3D renderer the run asks for, Full 3D's where it asks for none.
+    ///
+    /// @return true for Full 3D's module
+    [[nodiscard]] bool off_screen_turned_on_card() const noexcept;
+
+    /// Switches from the renderers that are up to `chosen` through their
+    /// hooks (renderer_hooks.hpp), and logs a change of renderer.
+    ///
+    /// @param selection the renderer chosen and why
+    void switch_renderer(const renderer_registry::Selection& selection);
+
+    /// Runs each frame hook of the chosen renderer and those it builds on,
+    /// from Software up, before the frame is composed.
+    void run_renderer_frames();
+
+    /// Places the turned view with Full 3D's module, on the graphics card,
+    /// or with Legacy 3D's (set_live_renderer_legacy): the one call that
+    /// joins the modules to the registry.
+    ///
+    /// @param on_card true for Full 3D's module
+    void use_turned_module(bool on_card);
+
+    /// Returns the graphics device the turned view draws on, opening it
+    /// where it is not yet open (renderer_live_gpu::device).
+    ///
+    /// @return the device; null where SDL makes none
+    [[nodiscard]] SDL_GPUDevice* open_turned_view_device();
+
+    /// Runs Full 3D's self-check (full_3d_check.hpp) where it is due: Full 3D
+    /// draws a match whose view can turn, and neither this run nor the
+    /// records hold its result for the 3D device, made then and noted with
+    /// its adapter (RendererHost::note_full_3d_device). A check that fails,
+    /// or a device that cannot be made, records full-3d-unusable against the
+    /// device and steps down to Legacy 3D at once.
+    void run_full_3d_check_if_due();
+
+    /// Notes that Full 3D's turned view cannot be placed on the card in this
+    /// run, records it against the 3D device, logs why and steps down to
+    /// Legacy 3D.
+    ///
+    /// @param reason why
+    /// @param what what failed, for the log
+    void step_down_from_full_3d(renderer_registry::TurnedCardReason reason, std::string_view what);
+
+    RendererChoice renderer_choice_{};
 
     /// Notes that a match's loading screen begins. A replay decides its tier
     /// first (update_render_tier), so one that is the first scene begins in
@@ -22544,15 +22759,15 @@ class Runtime final : public menu::Host,
     /// @param address address to open
     void open_web_link(std::string_view address);
 
-    /// Chooses the web link hooks: the browser, or in a run nobody watches (an unattended run,
-    /// CI, or the dummy or offscreen video driver) a record of the requests.
+    /// Chooses the web link hooks, which an extension's open_web_address uses too: the browser, or
+    /// in a run nobody watches (unattended, headless, remote controlled, CI, dummy video) a record.
     void choose_web_links();
 
     // The web link hooks the run chose and the requests a record of them
     // keeps (web_link_state.hpp, runtime_notices.cpp).
     struct WebLinkState;
 
-    /// Frees a web link state.
+    /// Frees a web link state, and the extensions' opener when its hooks are that state's.
     ///
     /// @param state state to free; null is allowed
     static void destroy_web_link_state(WebLinkState* state) noexcept;
@@ -24082,6 +24297,11 @@ class Runtime final : public menu::Host,
     std::unique_ptr<LiveRenderer, void (*)(LiveRenderer*) noexcept> live_renderer_{
         nullptr, &destroy_live_renderer
     };
+    /// Legacy 3D draws the turned view (set_live_renderer_legacy).
+    bool live_renderer_legacy_{};
+    /// The turned frames each module drew in the run, Full 3D's then
+    /// Legacy 3D's, which the director render check reads.
+    std::array<uint64_t, 2> turned_module_frames_{};
     /// The Full tier's presentation; null until the tier first switches on
     /// in the run. Declared after sdl_, so its pages and targets go before
     /// the renderer.
@@ -24280,9 +24500,61 @@ class Runtime final : public menu::Host,
         int scale{};                          ///< canvas pixels to a source pixel
         /// Each value column's right edge, where its values end.
         std::array<int, frame_pacing::kFrameStatsValueColumns> value_right{};
-        /// Each row's top: the tops of its glyphs.
+        /// Each row's top: the tops of its glyphs, of the rows that show.
         std::array<int, frame_pacing::kFrameStatsRowsMost> row_top{};
+        /// Kinds of detail the panel left out to fit
+        /// (frame_stats_panel::fit_panel); 0 for none. Without the graph,
+        /// graph is 0 by 0.
+        std::size_t left_out{};
     };
+
+    /// What the "+stats" overlay counts once a second rather than each
+    /// frame: the units, the scripts and the adapters' memory.
+    struct FrameStatsCensus {
+        bool taken{}; ///< it was taken
+        /// The start of the statistics' second it was taken in
+        /// (FrameStatsWindow::measuring_since_ns).
+        uint64_t second_ns{};
+        const void* match{};       ///< the match it counted; null for none
+        uint32_t units{};          ///< FrameStatsNotes::units
+        bool units_others{};       ///< FrameStatsNotes::units_others
+        uint32_t scripted_units{}; ///< FrameStatsNotes::scripted_units
+        uint32_t script_threads{}; ///< FrameStatsNotes::script_threads
+        /// The window renderer's adapter's memory, as read; not shown for
+        /// the Software renderer or where it was not read.
+        frame_pacing::FrameStatsMemory memory{};
+        /// The turned view's device's adapter's memory, as read.
+        frame_pacing::FrameStatsMemory turned_memory{};
+    };
+
+    /// Takes the "+stats" overlay's census (frame_stats_census_) when the
+    /// statistics have started another second since the last, or the match
+    /// is another: the live
+    /// units in the game, or, in a game played with other machines and
+    /// neither replayed nor in Developer Mode, the player's own and the
+    /// others' units the player is shown (Match::unit_shown), noting that
+    /// others are left out; the units whose type runs a script, as the
+    /// match ticks them, and the script threads running in them; and the
+    /// memory the window renderer's adapter and the turned view's device's
+    /// adapter give (render_probe::renderer_video_memory,
+    /// render_probe::gpu_device_video_memory), the window renderer's left
+    /// out for the Software renderer.
+    void take_frame_stats_census();
+
+    /// Returns the name of the renderer frames are drawn with, as the
+    /// "+stats" overlay's renderer row names it: the active renderer's name
+    /// on the Graphics page ("Software", "Hardware 2D", "Legacy 3D" or
+    /// "Full 3D").
+    ///
+    /// @return the name
+    [[nodiscard]] std::string_view frame_stats_renderer_name() const noexcept;
+
+    /// Returns the game mode the "+stats" overlay names: Enhanced Mode's
+    /// revision (enhanced_mode_choice), 0 for Standard 3.1, and the loaded
+    /// mod's name and version.
+    ///
+    /// @return the game, valid while the mod's profile is kept
+    [[nodiscard]] frame_pacing::FrameStatsGame frame_stats_game() const;
 
     /// Returns what the "+stats" overlay shows besides the measures: the
     /// rates the loop keeps and the units the frame's drawing drew.
@@ -24291,19 +24563,24 @@ class Runtime final : public menu::Host,
     ///     as the rate it keeps
     [[nodiscard]] frame_pacing::FrameStatsNotes frame_stats_notes() const;
 
-    /// Returns what the "+stats" overlay's renderer rows name: the tier, and
-    /// the render driver and adapter the runtime was handed
-    /// (take_renderer_names), or that it named when it made its own; and,
-    /// while the turned view has a graphics device open, that device's
-    /// driver and adapter, named once for each device.
+    /// Returns what the "+stats" overlay's renderer rows name: the renderer
+    /// (frame_stats_renderer_name) and its anti-aliasing, and the render
+    /// driver and adapter the runtime was handed (take_renderer_names), or
+    /// that it named when it made its own; while the turned view has a
+    /// graphics device open, that device's driver and adapter, named once
+    /// for each device; and the adapters' memory the census read, the turned
+    /// device's only where it is another adapter than the window's.
     ///
     /// @return the names, valid while the runtime keeps them
     [[nodiscard]] frame_pacing::FrameStatsRenderer frame_stats_renderer();
 
-    /// Returns what the "+stats" overlay's display row names: whether the
-    /// window is a window, full screen on the display's desktop mode or at a
-    /// mode of its own, the size the match is laid out and drawn at, and the
-    /// mode, refresh rate and scale of the display the window is on.
+    /// Returns what the "+stats" overlay's display and draw target rows
+    /// name: whether the window is a window, full screen on the display's
+    /// desktop mode or at a mode of its own, the size the match is laid out
+    /// and drawn at, the mode, refresh rate and scale of the display the
+    /// window is on, and the picture the battlefield is drawn into: the Full
+    /// tier's world target where it draws through one, else the scene the
+    /// frame draws the battlefield at (world_scaling).
     ///
     /// @return the display; FrameStatsScreen::none without a window
     [[nodiscard]] frame_pacing::FrameStatsDisplay frame_stats_display() const;
@@ -24315,15 +24592,17 @@ class Runtime final : public menu::Host,
     ///
     /// The panel is laid out for the widest texts its table shows
     /// (frame_stats_panel::lay_out_panel), so nothing in it moves from frame
-    /// to frame, and is drawn at hud_text_scale(), or at the largest whole
-    /// scale below it at which it fits the battlefield's bottom right
-    /// quarter (frame_stats_panel::place_panel). It darkens the battlefield
-    /// under it and has a black outline and a raised edge in the GUI
-    /// palette's light and dark edge colours. On it, the table
-    /// frame_stats_table describes: the title in the text's white, with
-    /// the graph's span after it in a mid gray where the player chose a
-    /// longer one, the column names in a mid gray over a rule, labels and
-    /// the units count in a light gray, and each time in a green, the
+    /// to frame, and is drawn whole at hud_text_scale(), or at the largest
+    /// whole scale below it at which it fits the battlefield's bottom right
+    /// quarter, or, where it fits at none, at scale 1 with detail left out,
+    /// the graph first, until it fits (frame_stats_panel::fit_panel). It
+    /// darkens the battlefield under it and has a black outline and a raised
+    /// edge in the GUI palette's light and dark edge colours. On it, the
+    /// table frame_stats_table describes, in its sections: each section's
+    /// name in a mid gray over a rule, with the column names and the graph's
+    /// span where the player chose another over the timings, labels and
+    /// counts in a light gray, an adapter's memory in its grade's colour,
+    /// and each time in a green, the
     /// health bar's yellow or its red as it graded within the frame's
     /// allowance, within a tick or over a tick when it was taken
     /// (time_severity), a time over a tick on a red cell too. Under the
@@ -24346,7 +24625,11 @@ class Runtime final : public menu::Host,
     /// edge, darkened fill and graph, at its inset from the battlefield's
     /// bottom right corner and inside its bottom right quarter, changing
     /// nothing outside the panel; at window sizes from 640x480 to 3840x2160
-    /// the panel fits that quarter, at scale 2 from 1280x960. Over two
+    /// the panel fits that quarter, whole from 1024x768 and at scale 2 from
+    /// 2560x1440, and at 640x480 without its graph and the detail it leaves
+    /// out after it. Shown at 1280x720 and at 640x480, the panel names the
+    /// game mode, the renderer and the units; at 640x480 it draws no graph.
+    /// At 1280x720, over two
     /// seconds of frames on time, over the frame's allowance, over a tick
     /// and past the graph's top, nothing in the panel moves; every column of
     /// the graph has its longest frame's height and grade's colour, the
@@ -24355,8 +24638,9 @@ class Runtime final : public menu::Host,
     /// ends the frame row's times at their columns' right edges and puts a
     /// red cell behind a time over a tick. The same frames over the longest
     /// span of the graph leave the panel, its columns and its graph where
-    /// they were, and add the span after the title, which the default span
-    /// leaves out. Typed again, it takes the overlay away, leaving the frame
+    /// they were, and add the span after the timings' column names, which
+    /// the default span leaves out. Pictures of the panel at both sizes go
+    /// to local/reports. Typed again, it takes the overlay away, leaving the frame
     /// as it was.
     ///
     /// @param enter_line types a line into the chat line and submits it
@@ -24409,6 +24693,8 @@ class Runtime final : public menu::Host,
     std::string turned_adapter_{}; ///< its adapter's name (stats_device_adapter_name)
     /// Where the last frame drew the "+stats" overlay; empty when it drew none.
     std::optional<FrameStatsPlace> frame_stats_place_{};
+    /// What the "+stats" overlay counted last (take_frame_stats_census).
+    FrameStatsCensus frame_stats_census_{};
     uint64_t frame_time_ns_{};       ///< the time the frame being run stands for
     bool loop_frame_time_ = false;   ///< begin_loop_frame gave frame_time_ns_ for this frame
     uint64_t loop_frame_start_ns_{}; ///< when the loop's frame started, on the steady clock
@@ -25134,6 +25420,23 @@ class Runtime final : public menu::Host,
     bool brain_seats_failure_logged_{};
     /// The seed of the match being started, copied into a brain's log.
     uint32_t brain_match_seed_{};
+    /// The seed the next match plays, taken once ahead of `--seed`: a Brain
+    /// Lab setup's. Empty plays `--seed`, or the clock's.
+    std::optional<uint32_t> next_match_seed_{};
+    /// What Brain Lab keeps between frames (runtime_brain_lab.cpp). Null
+    /// until Brain Lab is first asked for.
+    struct BrainLabState;
+    /// Frees Brain Lab's state.
+    ///
+    /// @param state the state; null does nothing
+    static void destroy_brain_lab_state(BrainLabState* state) noexcept;
+    std::unique_ptr<BrainLabState, void (*)(BrainLabState*) noexcept> brain_lab_{
+        nullptr, destroy_brain_lab_state
+    };
+    /// Returns Brain Lab's state, made on first use.
+    ///
+    /// @return the state
+    BrainLabState& brain_lab_state();
     /// True once this match's facts are stored for its brains. Cleared as
     /// each match configures its computer players.
     bool brain_game_facts_stored_{};

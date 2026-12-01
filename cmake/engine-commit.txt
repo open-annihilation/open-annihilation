@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+# SPDX-License-Identifier: GPL-3.0-only
+
+# The commit a `git archive` of the engine was made from, which git writes
+# in place of the line below (export-subst in .gitattributes). A build of
+# such a copy, which holds no repository, names its commit from here
+# (cmake/OaEngineBuild.cmake); in a checkout the line stays as it is.
+$Format:%H$

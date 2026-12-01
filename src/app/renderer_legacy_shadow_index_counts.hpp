@@ -1,10 +1,13 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
+
+// What Legacy 3D's shadow index encodings drew and sent, a frame at a time.
+
 #pragma once
 
 #include <cstdint>
 
-namespace oa::app {
+namespace oa::app::renderer_legacy_gpu {
 
 /// Counts shadow index draws and uploads of the last successful backend frame.
 ///
@@ -35,4 +38,4 @@ struct ShadowIndexCounts {
     uint64_t mapping_uploaded_words{};
 };
 
-} // namespace oa::app
+} // namespace oa::app::renderer_legacy_gpu

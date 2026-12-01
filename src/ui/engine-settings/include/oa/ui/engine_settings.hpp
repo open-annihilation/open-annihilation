@@ -126,10 +126,18 @@ inline constexpr std::string_view expansions_prefix = "open-annihilation.expansi
 /// went off (the content choice). Absent, no such note is waiting. The
 /// sentence is chosen from this token.
 inline constexpr std::string_view content_note = "open-annihilation.content-note";
-/// "off", "basic" or "full" (EngineSettings::hardware_acceleration). A
-/// whole number reads as the On and Off switch the setting was before: 1
-/// or any number above 0 is "full", 0 or below "off".
+/// "software", "hardware-2d", "legacy-3d" or "full-3d"
+/// (EngineSettings::renderer). Absent, hardware_acceleration decides.
+inline constexpr std::string_view renderer = "open-annihilation.renderer";
+/// The setting before the renderer: "off", "basic" or "full". A whole
+/// number reads as the On and Off switch it was before that: 1 or any
+/// number above 0 is "full", 0 or below "off". Read only where renderer is
+/// absent (Off as Software, Basic as Hardware 2D, Full as Full 3D), and
+/// erased whenever renderer is written.
 inline constexpr std::string_view hardware_acceleration = "open-annihilation.hardware-acceleration";
+/// "automatic", "power-saving" or "high-performance"
+/// (EngineSettings::graphics_card). Read before the window opens.
+inline constexpr std::string_view graphics_card = "open-annihilation.graphics-card";
 /// 1 or 0 (EngineSettings::vertical_sync).
 inline constexpr std::string_view vertical_sync = "open-annihilation.vertical-sync";
 /// 1 or 0 (EngineSettings::smooth_motion).
@@ -780,12 +788,190 @@ enum class HardwareAcceleration : uint8_t {
     full,
 };
 
-/// The levels of hardware acceleration, in the order the dialog offers them.
+/// The levels of hardware acceleration, from the least the graphics card
+/// takes on to the most.
 inline constexpr std::array<HardwareAcceleration, 3> hardware_acceleration_levels{
     HardwareAcceleration::off,
     HardwareAcceleration::basic,
     HardwareAcceleration::full,
 };
+
+/// The renderer: what draws the game and presents its frames. Each presents
+/// at one level of HardwareAcceleration (RendererInfo::acceleration), and
+/// renderer_info tells what it can do.
+enum class Renderer : uint8_t {
+    software,    ///< the processor draws and scales every frame (Off)
+    hardware_2d, ///< the graphics card scales and composes the frames (Basic)
+    /// The graphics card draws the battlefield, and the turned 3D view as
+    /// 0.9.3 drew it: the processor places its pieces.
+    legacy_3d,
+    /// The graphics card draws the battlefield, and the turned 3D view
+    /// placed on the graphics card.
+    full_3d,
+};
+
+/// What a renderer can do.
+struct RendererCapabilities {
+    bool uses_card{};      ///< the graphics card presents the frames
+    bool draws_on_card{};  ///< the graphics card draws the battlefield
+    bool turned_view{};    ///< the turned 3D view (3D camera, Unlocked camera)
+    bool turned_on_card{}; ///< the turned view is placed on the graphics card
+    /// Coloured weapon lighting, Nanolathe glow, Wreck glow, Heat
+    /// distortion and the water's effects.
+    bool effects{};
+};
+
+/// A renderer as the preferences, the command line and the Graphics page
+/// name it, what it can do, and what takes over when it cannot start.
+struct RendererInfo {
+    Renderer renderer{};
+    /// The word the preferences and --renderer keep it as.
+    std::string_view word;
+    /// Its name on the Graphics page, in English (the interface words
+    /// translate it).
+    std::string_view caption;
+    /// The level of hardware acceleration it presents with.
+    HardwareAcceleration acceleration{};
+    RendererCapabilities can;
+    /// The renderer the game uses when this one cannot start or fails;
+    /// nothing for Software, which always can.
+    std::optional<Renderer> fallback;
+};
+
+/// Every renderer, in the order of Renderer and of the Graphics page.
+inline constexpr std::array<RendererInfo, 4> renderer_table{{
+    {Renderer::software, "software", "Software", HardwareAcceleration::off, {}, std::nullopt},
+    {Renderer::hardware_2d,
+     "hardware-2d",
+     "Hardware 2D",
+     HardwareAcceleration::basic,
+     {.uses_card = true},
+     Renderer::software},
+    {Renderer::legacy_3d,
+     "legacy-3d",
+     "Legacy 3D",
+     HardwareAcceleration::full,
+     {.uses_card = true, .draws_on_card = true, .turned_view = true, .effects = true},
+     Renderer::hardware_2d},
+    {Renderer::full_3d,
+     "full-3d",
+     "Full 3D",
+     HardwareAcceleration::full,
+     {.uses_card = true,
+      .draws_on_card = true,
+      .turned_view = true,
+      .turned_on_card = true,
+      .effects = true},
+     Renderer::legacy_3d},
+}};
+
+// renderer_info finds an entry by its renderer's number, and each fallback
+// lies lower in the order, so that a fall ends at Software.
+static_assert([] {
+    for (std::size_t index = 0; index < renderer_table.size(); ++index) {
+        const RendererInfo& info = renderer_table[index];
+        if (static_cast<std::size_t>(info.renderer) != index)
+            return false;
+        if (info.fallback ? static_cast<std::size_t>(*info.fallback) >= index : index != 0)
+            return false;
+    }
+    return true;
+}());
+
+/// The renderers, in the order the Graphics page offers them.
+inline constexpr std::array<Renderer, 4> renderers{
+    Renderer::software,
+    Renderer::hardware_2d,
+    Renderer::legacy_3d,
+    Renderer::full_3d,
+};
+
+/// Returns what a renderer is and can do.
+///
+/// @param renderer the renderer
+/// @return its entry in renderer_table
+[[nodiscard]] constexpr const RendererInfo& renderer_info(Renderer renderer) noexcept {
+    return renderer_table[static_cast<std::size_t>(renderer)];
+}
+
+/// Returns the renderer a level of hardware acceleration stood for before
+/// the renderer setting: the stored setting, and the --hardware-acceleration
+/// flags, read so.
+///
+/// @param level the level
+/// @return Software for Off, Hardware 2D for Basic, Full 3D for Full
+[[nodiscard]] constexpr Renderer renderer_for(HardwareAcceleration level) noexcept {
+    switch (level) {
+    case HardwareAcceleration::off:
+        return Renderer::software;
+    case HardwareAcceleration::basic:
+        return Renderer::hardware_2d;
+    case HardwareAcceleration::full:
+        return Renderer::full_3d;
+    }
+    return Renderer::software;
+}
+
+/// Returns the word the preferences and --renderer keep a renderer as.
+///
+/// @param renderer the renderer
+/// @return "software", "hardware-2d", "legacy-3d" or "full-3d"
+[[nodiscard]] constexpr std::string_view renderer_text(Renderer renderer) noexcept {
+    return renderer_info(renderer).word;
+}
+
+/// Returns the renderer a word names.
+///
+/// @param text the word, in lower case as renderer_text gives it
+/// @return the renderer; nothing for any other text
+[[nodiscard]] constexpr std::optional<Renderer> renderer_from_text(std::string_view text) noexcept {
+    for (const RendererInfo& info : renderer_table)
+        if (info.word == text)
+            return info.renderer;
+    return std::nullopt;
+}
+
+/// Which graphics card the game asks the system for, from the next start.
+enum class GraphicsCard : uint8_t {
+    automatic,        ///< the system's choice, as without the setting
+    power_saving,     ///< the card that uses the least power: the built-in one
+    high_performance, ///< the fastest card: the separate one
+};
+
+/// The graphics card choices, in the order the Graphics page offers them.
+inline constexpr std::array<GraphicsCard, 3> graphics_cards{
+    GraphicsCard::automatic,
+    GraphicsCard::power_saving,
+    GraphicsCard::high_performance,
+};
+
+/// Returns the word the preferences keep a graphics card choice as.
+///
+/// @param card the choice
+/// @return "automatic", "power-saving" or "high-performance"
+[[nodiscard]] constexpr std::string_view graphics_card_text(GraphicsCard card) noexcept {
+    switch (card) {
+    case GraphicsCard::automatic:
+        return "automatic";
+    case GraphicsCard::power_saving:
+        return "power-saving";
+    case GraphicsCard::high_performance:
+        return "high-performance";
+    }
+    return {};
+}
+
+/// Returns the graphics card choice a word names.
+///
+/// @param text the word, in lower case as graphics_card_text gives it
+/// @return the choice; nothing for any other text
+[[nodiscard]] constexpr std::optional<GraphicsCard>
+graphics_card_from_text(std::string_view text) noexcept {
+    for (const GraphicsCard card : graphics_cards)
+        if (graphics_card_text(card) == text)
+            return card;
+    return std::nullopt;
+}
 
 /// Menu scaling: how the menus and the other screens the game draws at
 /// 640x480 are enlarged to the window.
@@ -1550,9 +1736,15 @@ struct EngineSettings {
     bool game_files_backed_up{};
     /// The window's size, and the screen's in full screen, from the next start.
     ScreenSize screen_size{desktop_screen_size};
-    /// How much of each frame the graphics card may take on, where it is
-    /// able to.
+    /// The renderer, where it is able to start. Change it with
+    /// set_renderer, which keeps hardware_acceleration with it.
+    Renderer renderer{Renderer::software};
+    /// The level of hardware acceleration the renderer presents with,
+    /// always renderer_info(renderer).acceleration: it follows renderer,
+    /// is never stored, and is kept for the code that asks the level.
     HardwareAcceleration hardware_acceleration{HardwareAcceleration::off};
+    /// Which graphics card the game asks the system for, from the next start.
+    GraphicsCard graphics_card{GraphicsCard::automatic};
     /// Each frame waits for the display to be ready for it, so that no frame
     /// tears, and the frame rate keeps just below the display's.
     bool vertical_sync{};
@@ -1780,6 +1972,15 @@ struct EngineSettings {
     /// A whole number above 0 is on. Absent is off.
     bool always_show_focus{false};
 
+    /// Chooses the renderer, and with it the level of hardware acceleration
+    /// it presents with.
+    ///
+    /// @param chosen the renderer
+    constexpr void set_renderer(Renderer chosen) noexcept {
+        renderer = chosen;
+        hardware_acceleration = renderer_info(chosen).acceleration;
+    }
+
     friend bool operator==(const EngineSettings&, const EngineSettings&) = default;
 };
 
@@ -1849,9 +2050,9 @@ struct Inputs {
 /// maximum frame rate is light_machine_frame_rate, enhanced anti-aliasing is
 /// off and the screen size is light_machine_screen_size, or
 /// small_desktop_screen_size on a known desktop narrower or shorter than it.
-/// Hardware acceleration is Full with the player's own file, on every
-/// machine, and Off with a named one; whether the graphics card is used is
-/// decided apart from the setting. Look is Modern with the player's own
+/// The renderer is Full 3D with the player's own file, on every machine,
+/// and Software with a named one; whether the graphics card is used is
+/// decided apart from the setting. The graphics card is Automatic. Look is Modern with the player's own
 /// file, a file written before the setting existed among them, and
 /// Classic, the game's own fonts, with a named one. Vertical sync is Off everywhere. Menu
 /// scaling is Sharp everywhere. Mouse wheel zoom is On, Maximum zoom out
@@ -1973,9 +2174,12 @@ void follow_acceleration_with_unset_effects(
 /// stops is kept as stored. The screen size is "desktop" or a size as
 /// "WIDTHxHEIGHT" (screen_size_from_text); any other value gives the
 /// default.
-/// Hardware acceleration is "off", "basic" or "full"
-/// (hardware_acceleration_from_text), or a whole number as the switch it
-/// was before: Full above 0, else Off; any other value gives the default.
+/// The renderer is its word (renderer_from_text). Where that key is absent
+/// or holds any other text, the hardware acceleration key the setting was
+/// before decides: "off" is Software, "basic" Hardware 2D, "full" or a
+/// whole number above 0 Full 3D, and 0 or below Software; any other value,
+/// or neither key, gives the default. The graphics card is its word
+/// (graphics_card_from_text); any other value gives the default.
 /// The mod is the stored folder, and the picked folder the one
 /// remembered_picked_folder gives; a mod folder the game folder does not
 /// offer is the picked folder whatever that key holds, so that the
@@ -2308,9 +2512,9 @@ enum class Lock : uint8_t {
     none,        ///< it can be changed
     in_game,     ///< a game is running; it can be changed outside a game
     set_by_host, ///< a shared game or a replay decides it
-    /// --max-fps decides the frame rate, or --hardware-acceleration, in any
-    /// of its forms, or --no-hardware-acceleration decides hardware
-    /// acceleration, for this run
+    /// --max-fps decides the frame rate, or --renderer,
+    /// --hardware-acceleration, in any of its forms, or
+    /// --no-hardware-acceleration decides the renderer, for this run
     command_line,
     unavailable, ///< nothing in the game could make the setting help this run
     set_by_mod,  ///< the mod allows no other value
@@ -2330,8 +2534,13 @@ enum class Lock : uint8_t {
     needs_sticky,
     /// The welcome setup is walked through again only from the main menu.
     main_menu,
-    needs_full_acceleration, ///< Requires Full hardware acceleration.
-    needs_full_3d,           ///< Allow Full 3D Mode is off.
+    /// The renderer chosen cannot use it: only those that draw the
+    /// battlefield on the graphics card, Legacy 3D and Full 3D, can
+    /// (RendererCapabilities).
+    needs_3d_renderer,
+    needs_full_3d, ///< 3D camera is off.
+    /// The host found one graphics card, which the lock names.
+    one_graphics_card,
     /// Colour vision is Achromatopsia: shape cues stay on.
     keeps_shapes,
 };
@@ -2342,7 +2551,7 @@ struct GameState {
     bool shared_game{};                  ///< the match is played with other machines
     bool replay{};                       ///< the match replays a recording
     bool frame_rate_from_command_line{}; ///< --max-fps was given
-    /// --hardware-acceleration, in any of its forms, or
+    /// --renderer, --hardware-acceleration, in any of its forms, or
     /// --no-hardware-acceleration was given.
     bool renderer_from_command_line{};
     /// Nothing in the game could have the graphics card scale this run's
@@ -2365,18 +2574,24 @@ struct GameState {
 
 /// What the dialog cannot change, and what its header says of the game.
 struct Locks {
-    Lock enhanced_mode{};         ///< Enhanced Mode
-    Lock water_effects{};         ///< Requires Full hardware acceleration.
-    Lock unlocked_camera{};       ///< Requires Allow Full 3D Mode.
-    Lock path_search{};           ///< Pathfinding cycles
-    Lock unit_limit{};            ///< Unit limit
-    Lock skirmish_players{};      ///< Skirmish players
-    Lock max_frame_rate{};        ///< Maximum frame rate
-    bool shared_game{};           ///< the header says the shared game is still running
-    Lock hardware_acceleration{}; ///< Hardware acceleration
-    Lock vertical_sync{};         ///< Vertical sync
-    Lock mex_snap{};              ///< the mod options' Mex snap radius
-    Lock wreck_snap{};            ///< the mod options' Wreck snap radius
+    Lock enhanced_mode{};    ///< Enhanced Mode
+    Lock water_effects{};    ///< the water's effects: needs_3d_renderer
+    Lock unlocked_camera{};  ///< Unlocked camera: needs_3d_renderer, needs_full_3d
+    Lock path_search{};      ///< Pathfinding cycles
+    Lock unit_limit{};       ///< Unit limit
+    Lock skirmish_players{}; ///< Skirmish players
+    Lock max_frame_rate{};   ///< Maximum frame rate
+    bool shared_game{};      ///< the header says the shared game is still running
+    Lock renderer{};         ///< Renderer
+    /// Graphics card: the dialog itself locks it one_graphics_card where the
+    /// host found one card.
+    Lock graphics_card{};
+    /// 3D camera: the dialog itself locks it needs_3d_renderer while it
+    /// shows a renderer without the turned view.
+    Lock camera_3d{};
+    Lock vertical_sync{}; ///< Vertical sync
+    Lock mex_snap{};      ///< the mod options' Mex snap radius
+    Lock wreck_snap{};    ///< the mod options' Wreck snap radius
     /// Text size: the dialog itself locks it needs_modern_fonts while it
     /// shows Use modern fonts for game text Off.
     Lock text_size{};
@@ -2408,7 +2623,7 @@ struct Locks {
 ///
 /// Enhanced Mode, Pathfinding cycles, Unit limit and Skirmish players are
 /// locked during any game, as set_by_host in a shared game or a replay; the maximum frame rate is
-/// locked while --max-fps decides it. Hardware acceleration is locked
+/// locked while --max-fps decides it. The renderer is locked
 /// command_line while a flag decides it, else unavailable when nothing in
 /// the game could help, and never by a game, so that it can always be set
 /// to Off. Vertical sync is locked unavailable where the renderer

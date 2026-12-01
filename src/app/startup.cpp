@@ -3,6 +3,7 @@
 
 // Command-line parsing for oa-game.
 #include "oa/app/app.hpp"
+#include "oa/app/benchmark_suite.hpp"
 #include "bench.hpp"
 #include "oa/data/limits.hpp"
 #include "oa/data/enhanced_mode.hpp"
@@ -52,6 +53,8 @@ namespace {
 
 /// The flag that names a level of hardware acceleration, before its value.
 constexpr std::string_view kAccelerationLevelFlag = "--hardware-acceleration=";
+/// The flag that names a renderer, before its value.
+constexpr std::string_view kRendererFlag = "--renderer=";
 
 constexpr std::size_t kMaximumRunFrames = 10'000'000;
 
@@ -298,6 +301,7 @@ void check_game_files_options(Options& options) {
         {options.check_scroll_bars, "--check-scroll-bars"},
         {options.check_engine_settings, "--check-engine-settings"},
         {options.check_registered_kit, "--check-registered-kit"},
+        {options.check_brain_lab, "--check-brain-lab"},
         {options.check_kit_gallery, "--check-kit-gallery"},
         {options.check_user_folder, "--check-user-folder"},
         {options.check_mod_switch, "--check-mod-switch"},
@@ -690,13 +694,16 @@ void check_director_options(Options& options) {
         throw std::runtime_error(
             "--render-script takes the frame size from the script, not from --resolution"
         );
-    // A render's frames are the processor's, or the graphics card's Full
-    // tier's; Basic presents the processor's frames and draws none itself.
-    if (render &&
-        options.hardware_acceleration == oa::ui::engine_settings::HardwareAcceleration::basic)
+    // A render's frames are the processor's, or those of a renderer that
+    // draws the battlefield on the graphics card; Hardware 2D presents the
+    // processor's frames and draws none itself.
+    if (render && options.renderer &&
+        oa::ui::engine_settings::renderer_info(*options.renderer).can.uses_card &&
+        !oa::ui::engine_settings::renderer_info(*options.renderer).can.draws_on_card)
         throw std::runtime_error(
             "--render-script draws its frames on the processor, or on the graphics card with "
-            "--hardware-acceleration=full; Basic draws no frames of its own"
+            "--renderer=legacy-3d or full-3d (--hardware-acceleration=full); Hardware 2D draws "
+            "no frames of its own"
         );
     const char* run = "--render-script";
     if (generate)
@@ -803,6 +810,7 @@ void check_director_options(Options& options) {
         {options.check_unit_playout, "--check-unit-playout"},
         {options.check_engine_settings, "--check-engine-settings"},
         {options.check_registered_kit, "--check-registered-kit"},
+        {options.check_brain_lab, "--check-brain-lab"},
         {options.check_kit_gallery, "--check-kit-gallery"},
         {options.check_user_folder, "--check-user-folder"},
         {options.check_mod_switch, "--check-mod-switch"},
@@ -954,6 +962,7 @@ void refuse_left_out_self_checks([[maybe_unused]] const Options& options) {
             {options.check_unit_playout, "--check-unit-playout"},
             {options.check_engine_settings, "--check-engine-settings"},
             {options.check_registered_kit, "--check-registered-kit"},
+            {options.check_brain_lab, "--check-brain-lab"},
             {options.check_kit_gallery, "--check-kit-gallery"},
             {options.check_user_folder, "--check-user-folder"},
             {options.check_mod_switch, "--check-mod-switch"},
@@ -1021,6 +1030,11 @@ oa::ui::engine_settings::HardwareAcceleration hardware_acceleration_asked(
     const Options& options, oa::ui::engine_settings::HardwareAcceleration setting
 ) noexcept {
     return options.hardware_acceleration.value_or(setting);
+}
+
+oa::ui::engine_settings::Renderer
+renderer_asked(const Options& options, oa::ui::engine_settings::Renderer setting) noexcept {
+    return options.renderer.value_or(setting);
 }
 
 namespace {
@@ -1114,6 +1128,7 @@ constexpr FlagOption kFlagOptions[] = {
     {"--print-profile", &Options::print_profile},
     {"--accept-unimplemented-hacks", &Options::accept_unimplemented_hacks},
     {"--force-capable", &Options::force_capable},
+    {"--fail-full-3d-check", &Options::fail_full_3d_check},
     {"--native-density", &Options::native_density},
     {"--scroll-camera", &Options::scroll_camera},
     {"--march", &Options::march},
@@ -1125,6 +1140,7 @@ constexpr FlagOption kFlagOptions[] = {
     {"--skip-intro", &Options::skip_intro},
     {"--first-run", &Options::first_run},
     {"--headless-check", &Options::headless_check},
+    {"--benchmark-check", &Options::benchmark_check},
     {"--mute", &Options::mute},
     {"--check-match-dialogs", &Options::check_match_dialogs},
     {"--check-load-save", &Options::check_load_save},
@@ -1132,6 +1148,7 @@ constexpr FlagOption kFlagOptions[] = {
     {"--check-scroll-bars", &Options::check_scroll_bars},
     {"--check-engine-settings", &Options::check_engine_settings},
     {"--check-registered-kit", &Options::check_registered_kit},
+    {"--check-brain-lab", &Options::check_brain_lab},
     {"--check-kit-gallery", &Options::check_kit_gallery},
     {"--check-user-folder", &Options::check_user_folder},
     {"--check-mod-switch", &Options::check_mod_switch},
@@ -1251,6 +1268,7 @@ constexpr FlagOption kFlagOptions[] = {
     {"--trace-input", &Options::trace_input},
     {"--keys-reset", &Options::keys_reset},
     {"--debug-order-lines", &Options::debug_order_lines},
+    {"--legacy-3d", &Options::legacy_3d},
 };
 
 /// Turns on the member of an option kFlagOptions lists.
@@ -1380,6 +1398,38 @@ take_frame_option(std::string_view argument, ArgumentCursor& cursor, Options& op
         if (options.enhanced_features && *options.enhanced_features != text)
             throw std::runtime_error("--enhanced-features cannot name different feature lists");
         options.enhanced_features = text;
+        return true;
+    }
+    if (argument == "--benchmark-suite") {
+        const std::string request(option_value(cursor));
+        options.benchmark_suite =
+            options.benchmark_suite.empty() ? request : options.benchmark_suite + "," + request;
+        return true;
+    }
+    if (argument == "--benchmark-out") {
+        options.benchmark_out = path_from_utf8(option_value(cursor));
+        return true;
+    }
+    if (argument == "--benchmark-runs") {
+        const auto runs = parse_count(option_value(cursor));
+        if (runs == 0 || runs > 100)
+            throw std::runtime_error("--benchmark-runs expects 1 through 100 runs");
+        options.benchmark_runs = static_cast<uint32_t>(runs);
+        return true;
+    }
+    if (argument == "--benchmark-resolution") {
+        const auto text = std::string(option_value(cursor));
+        const auto separator = text.find('x');
+        if (separator == std::string::npos)
+            throw std::runtime_error("--benchmark-resolution expects WIDTHxHEIGHT");
+        const auto width = parse_count(text.substr(0, separator));
+        const auto height = parse_count(text.substr(separator + 1));
+        if (width < 640 || height < 480 || width > 7680 || height > 4320)
+            throw std::runtime_error(
+                "--benchmark-resolution expects a width from 640 to 7680 and a height from 480 to "
+                "4320"
+            );
+        options.benchmark_resolution = std::to_string(width) + "x" + std::to_string(height);
         return true;
     }
     if (argument == "--battle-benchmark") {
@@ -1581,6 +1631,10 @@ take_match_option(std::string_view argument, ArgumentCursor& cursor, Options& op
     }
     if (argument == "--brain-map") {
         options.brain_map = option_value(cursor);
+        return true;
+    }
+    if (argument == "--brain-lab") {
+        options.brain_lab = option_value(cursor);
         return true;
     }
     if (argument == "--brain-shadow") {
@@ -1986,27 +2040,29 @@ void write_startup_line(std::string_view text) {
     // split the command line, honouring its quotes.
     std::vector<const char*> switch_words;
     uint32_t extension_effects = 0;
-    // The acceleration flags, wherever they stand, must name one level: the
-    // first given and the first that names another are refused once the
-    // line is read.
-    using oa::ui::engine_settings::HardwareAcceleration;
+    // The renderer flags, --renderer and the hardware acceleration ones,
+    // wherever they stand, must name one renderer: the first given and the
+    // first that names another are refused once the line is read.
+    using oa::ui::engine_settings::Renderer;
 
-    struct AccelerationFlagGiven {
+    struct RendererFlagGiven {
         std::string text;
-        HardwareAcceleration level{};
+        Renderer renderer{};
     };
 
-    std::optional<AccelerationFlagGiven> acceleration_first;
-    std::optional<AccelerationFlagGiven> acceleration_differing;
+    std::optional<RendererFlagGiven> renderer_first;
+    std::optional<RendererFlagGiven> renderer_differing;
     // --host, --join and --net-loopback-check belong to the netgame extension.
     // Noting them here does not consume them.
     bool battle_room = false;
-    const auto take_acceleration = [&](std::string_view text, HardwareAcceleration level) {
-        result.hardware_acceleration = level;
-        if (!acceleration_first)
-            acceleration_first = AccelerationFlagGiven{std::string(text), level};
-        else if (acceleration_first->level != level && !acceleration_differing)
-            acceleration_differing = AccelerationFlagGiven{std::string(text), level};
+    const auto take_renderer = [&](std::string_view text, Renderer renderer) {
+        result.renderer = renderer;
+        result.hardware_acceleration =
+            oa::ui::engine_settings::renderer_info(renderer).acceleration;
+        if (!renderer_first)
+            renderer_first = RendererFlagGiven{std::string(text), renderer};
+        else if (renderer_first->renderer != renderer && !renderer_differing)
+            renderer_differing = RendererFlagGiven{std::string(text), renderer};
     };
     for (int index = 1; index < argc; ++index) {
         const std::string_view argument(argv[index]);
@@ -2015,17 +2071,26 @@ void write_startup_line(std::string_view text) {
         // by its whole name, so no two of them can take the same argument.
         if (take_engine_option(argument, cursor, result))
             continue;
-        if (argument == "--hardware-acceleration") {
-            take_acceleration(argument, HardwareAcceleration::full);
+        if (argument.starts_with(kRendererFlag) || argument == "--renderer") {
+            const auto renderer = oa::ui::engine_settings::renderer_from_text(
+                argument.substr(std::min(argument.size(), kRendererFlag.size()))
+            );
+            if (!renderer)
+                throw std::runtime_error(
+                    "--renderer takes software, hardware-2d, legacy-3d or full-3d"
+                );
+            take_renderer(argument, *renderer);
+        } else if (argument == "--hardware-acceleration") {
+            take_renderer(argument, Renderer::full_3d);
         } else if (argument.starts_with(kAccelerationLevelFlag)) {
             const auto level = oa::ui::engine_settings::hardware_acceleration_from_text(
                 argument.substr(kAccelerationLevelFlag.size())
             );
             if (!level)
                 throw std::runtime_error("--hardware-acceleration takes off, basic or full");
-            take_acceleration(argument, *level);
+            take_renderer(argument, oa::ui::engine_settings::renderer_for(*level));
         } else if (argument == "--no-hardware-acceleration") {
-            take_acceleration(argument, HardwareAcceleration::off);
+            take_renderer(argument, Renderer::software);
         } else if (argument == "--help" || (argument == "-h" && index + 1 == argc)) {
             // -h with nothing after it is the help flag; with a word after
             // it, it is the game's "-h NAME".
@@ -2089,7 +2154,7 @@ void write_startup_line(std::string_view text) {
                      "[--check-multiplayer-menu] "
                      "[--check-load-save] [--check-frontend-controls] "
                      "[--check-scroll-bars] [--check-engine-settings [--force-capable]] "
-                     "[--check-registered-kit] [--check-kit-gallery] "
+                     "[--check-registered-kit] [--check-brain-lab] [--check-kit-gallery] "
                      "[--check-user-folder] [--check-mod-switch] [--check-map-packs] "
                      "[--check-map-pack-lists] [--check-mod-map-settings] "
                      "[--check-map-browser] [--check-key-editor] [--check-replay-viewer] "
@@ -2123,7 +2188,8 @@ void write_startup_line(std::string_view text) {
                   << extension_text(extension, ExtensionText::usage_checks, "")
                   << "[--debug-order-lines] "
                      "[--max-fps N] "
-                     "[--hardware-acceleration[=off|basic|full] | --no-hardware-acceleration] "
+                     "[--renderer=software|hardware-2d|legacy-3d|full-3d | "
+                     "--hardware-acceleration[=off|basic|full] | --no-hardware-acceleration] "
                      "[--experimental-3d] [--prototype-root-prefix] "
                      "[--native-density] [--display-modes MODES] "
                      "[--enhanced-mode[=on|off] | --no-enhanced-mode] "
@@ -2133,7 +2199,10 @@ void write_startup_line(std::string_view text) {
                      "[--benchmark-warmup N] "
                      "[--enhanced-revision N] [--enhanced-features LIST] "
                      "[--benchmark-map NAME] [--benchmark-crossing NAME=X0,Z0,X1,Z1]...] "
-                     "[--benchmark FRAMES] [--bench FILE] [--match-ticks N "
+                     "[--benchmark FRAMES] [--bench FILE] "
+                     "[--benchmark-suite quick|full|SCENE[,SCENE...] --benchmark-out FILE "
+                     "[--benchmark-runs N] [--benchmark-resolution WxH] [--benchmark-check]] "
+                     "[--match-ticks N "
                      "[--frame-rate FPS [--frame-log FILE] [--scroll-camera] [--march] "
                      "[--follow] [--frame-clock MS]]] "
                      "[--campaign NAME --mission N [--past-outcome] [--restart-at TICK]] "
@@ -2150,7 +2219,8 @@ void write_startup_line(std::string_view text) {
                   << extension_text(extension, ExtensionText::usage_runs, "")
                   << "[--save-after TICK] "
                      "[--save-file PATH.sav] [--load PATH.sav] [--give-orders] [--seed N] "
-                     "[--brain-match A,B] [--brain-levels L1,L2] [--brain-map NAME] "
+                     "[--brain-match A,B] [--brain-levels L1,L2] [--brain-map NAME] [--brain-lab "
+                     "SETUP] "
                      "[--brain-shadow BRAIN [--brain-shadow-sections LIST] "
                      "[--brain-shadow-log DIR]] "
                      "[--brain-trace FILE] [--brain-record FILE] "
@@ -2281,12 +2351,57 @@ void write_startup_line(std::string_view text) {
         throw std::runtime_error("--roll-back-case needs --check-update-roll-back");
     if (!result.keys.empty() && result.keys_reset)
         throw std::runtime_error("--keys and --keys-reset cannot be used together");
-    if (acceleration_differing) {
+    if (renderer_differing) {
         // Named in one order whichever came first.
-        const std::string& first = acceleration_first->text;
-        const std::string& second = acceleration_differing->text;
+        const std::string& first = renderer_first->text;
+        const std::string& second = renderer_differing->text;
         throw std::runtime_error(
             std::min(first, second) + " and " + std::max(first, second) + " cannot be used together"
+        );
+    }
+    // The suite plays its runs in child processes of the game, each with its
+    // own options, so it takes none that would set up a run of its own.
+    if (!result.benchmark_suite.empty()) {
+        if (result.benchmark_out.empty())
+            throw std::runtime_error("--benchmark-suite needs --benchmark-out FILE");
+        oa::app::benchmark_suite::Choice choice;
+        if (std::string error; !oa::app::benchmark_suite::choose_scenes(
+                result.benchmark_suite, result.benchmark_runs, choice, error
+            ))
+            throw std::runtime_error(error);
+        for (const auto& [name, member] : kFlagOptions)
+            if (result.*member && member != &Options::benchmark_check &&
+                (std::string_view(name).starts_with("--check-") || name == "--headless-check"))
+                throw std::runtime_error(
+                    std::string("--benchmark-suite cannot be used with ") + std::string(name)
+                );
+        const std::pair<bool, const char*> refused[] = {
+            {!result.battle_benchmark_report.empty(), "--battle-benchmark"},
+            {result.benchmark_frames.has_value(), "--benchmark"},
+            {!result.bench_file.empty(), "--bench"},
+            {!result.stage_file.empty(), "--stage"},
+            {result.match_ticks.has_value(), "--match-ticks"},
+            {result.showcase != Showcase::none, "--showcase"},
+            {!result.capture_video.empty(), "--capture-video"},
+            {!result.render_script.empty(), "--render-script"},
+            {!result.generate_script.empty(), "--generate-script"},
+            {!result.replay_index.empty(), "--replay-index"},
+            {!result.brain_match.empty(), "--brain-match"},
+            {!result.load_file.empty(), "--load"},
+            {result.seed.has_value(), "--seed"},
+        };
+        for (const auto& [given, name] : refused)
+            if (given)
+                throw std::runtime_error(
+                    std::string("--benchmark-suite cannot be used with ") + name
+                );
+    } else if (
+        !result.benchmark_out.empty() || result.benchmark_runs != 0 || result.benchmark_check ||
+        !result.benchmark_resolution.empty()
+    ) {
+        throw std::runtime_error(
+            "--benchmark-out, --benchmark-runs, --benchmark-resolution and --benchmark-check need "
+            "--benchmark-suite"
         );
     }
     if (!result.battle_benchmark_report.empty()) {
@@ -2320,6 +2435,7 @@ void write_startup_line(std::string_view text) {
             {!result.save_file.empty(), "--save-file"},
             {!result.campaign.empty() || result.campaign_mission.has_value(), "--campaign"},
             {!result.brain_match.empty(), "--brain-match"},
+            {!result.brain_lab.empty(), "--brain-lab"},
             {!result.generate_script.empty(), "--generate-script"},
             {!result.render_script.empty(), "--render-script"},
             {result.showcase != Showcase::none, "--showcase"},
@@ -2462,6 +2578,26 @@ void write_startup_line(std::string_view text) {
         if (!parse_brain_match(result.brain_match, result.brain_levels, error))
             throw std::runtime_error(error);
     }
+    if (!result.brain_lab.empty()) {
+        if (result.headless_check && !result.match_ticks)
+            throw std::runtime_error("--brain-lab needs --match-ticks with --headless-check");
+        if (!result.brain_match.empty())
+            throw std::runtime_error("--brain-lab cannot be used with --brain-match");
+        if (!result.stage_file.empty())
+            throw std::runtime_error("--brain-lab cannot be used with --stage");
+        if (result.combat_units != 0)
+            throw std::runtime_error("--brain-lab cannot be used with --combat");
+        if (!result.load_file.empty())
+            throw std::runtime_error("--brain-lab cannot be used with --load");
+        if (result.save_after)
+            throw std::runtime_error("--brain-lab cannot be used with --save-after");
+        if (!result.campaign.empty())
+            throw std::runtime_error("--brain-lab cannot be used with --campaign");
+        if (result.frame_rate)
+            throw std::runtime_error("--brain-lab cannot be used with --frame-rate");
+        if (result.benchmark_frames)
+            throw std::runtime_error("--brain-lab cannot be used with --benchmark");
+    }
     if (result.check_render_tiers && result.headless_check)
         throw std::runtime_error(
             "--check-render-tiers draws in a window and cannot be used with --headless-check"
@@ -2521,10 +2657,10 @@ void write_startup_line(std::string_view text) {
         result.headless_check || result.check_match_layers || result.check_render_tiers ||
         result.check_match_dialogs || result.check_load_save || result.check_frontend_controls ||
         result.check_scroll_bars || result.check_engine_settings || result.check_registered_kit ||
-        result.check_kit_gallery || result.check_user_folder || result.check_mod_switch ||
-        result.check_mod_warning || result.check_mod_install || result.check_language_install ||
-        result.check_challenge || result.check_registries || result.check_library ||
-        result.check_library_install || result.check_library_map_previews ||
+        result.check_brain_lab || result.check_kit_gallery || result.check_user_folder ||
+        result.check_mod_switch || result.check_mod_warning || result.check_mod_install ||
+        result.check_language_install || result.check_challenge || result.check_registries ||
+        result.check_library || result.check_library_install || result.check_library_map_previews ||
         result.check_library_content || result.check_library_update_question ||
         result.check_renderer_ladder || result.check_match_orders || result.check_factory_orders ||
         result.check_unit_speech || result.check_mutator_layer || result.check_mutator_verdicts ||

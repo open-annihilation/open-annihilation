@@ -11,11 +11,82 @@
 #include <memory>
 #include <span>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace oa::sim::model_runtime {
 
 inline constexpr uint32_t kNoPiece = 0xffff'ffffU;
+
+/// The changes one series of pose revisions counts before the instance takes
+/// another series.
+inline constexpr uint64_t pose_revisions_per_series = uint64_t{1} << 32;
+
+/// The revision of an instance's piece poses, which tells a reader whether the
+/// translations and rotations it read are still the instance's. The
+/// simulation never reads it.
+///
+/// An instance make_instance makes starts on a series of revisions that no
+/// other instance is given, and each change ModelHost or take_pose makes to a
+/// piece's translation or rotation moves it on by one. A copy holds 0, as
+/// does an instance made otherwise: untracked, never moved on, so a reader
+/// takes its poses as unknown. A move hands the revision over and leaves 0
+/// behind. A nonzero revision therefore names one instance's poses between
+/// two changes. Writes through the mutable pieces() span are not counted.
+class PoseRevision {
+  public:
+
+    PoseRevision() noexcept = default;
+
+    /// Makes an untracked revision: a copy is not the instance it copies.
+    PoseRevision(const PoseRevision&) noexcept {}
+
+    /// Takes the revision over, leaving the source untracked.
+    ///
+    /// @param from the revision moved from
+    PoseRevision(PoseRevision&& from) noexcept : value_(std::exchange(from.value_, 0)) {}
+
+    /// Becomes untracked: the instance now holds a copy's poses.
+    ///
+    /// @return this revision
+    PoseRevision& operator=(const PoseRevision&) noexcept {
+        value_ = 0;
+        return *this;
+    }
+
+    /// Takes the revision over, leaving the source untracked.
+    ///
+    /// @param from the revision moved from
+    /// @return this revision
+    PoseRevision& operator=(PoseRevision&& from) noexcept {
+        if (this != &from)
+            value_ = std::exchange(from.value_, 0);
+        return *this;
+    }
+
+    ~PoseRevision() = default;
+
+    /// Returns the revision.
+    ///
+    /// @return 0 when untracked; otherwise a value no other instance holds
+    [[nodiscard]] uint64_t value() const noexcept { return value_; }
+
+    /// Starts a series of revisions no other instance is given.
+    void start() noexcept;
+
+    /// Counts one change of a piece's translation or rotation. An untracked
+    /// revision stays untracked; a series that runs out starts another.
+    void note_change() noexcept {
+        if (value_ == 0)
+            return;
+        if (++value_ % pose_revisions_per_series == 0)
+            start();
+    }
+
+  private:
+
+    uint64_t value_{};
+};
 
 // Angle words cover one full turn across the signed 16-bit range. Names
 // describe the coordinate pair each word rotates in rotate_vector; they do not
@@ -101,6 +172,13 @@ class Instance {
 
     /// Returns whether a piece moved or turned since the last rebuild_transforms.
     [[nodiscard]] bool transforms_dirty() const noexcept { return transforms_dirty_; }
+
+    /// Returns the revision of the pieces' translations and rotations
+    /// (PoseRevision): equal nonzero revisions read from this instance mean
+    /// no piece moved or turned through ModelHost or take_pose between the reads.
+    ///
+    /// @return 0 for an untracked instance (a copy, or one not made by make_instance)
+    [[nodiscard]] uint64_t pose_revision() const noexcept { return pose_revision_.value(); }
 
     /// Returns the piece a COB piece operand names, when the instance has it.
     ///
@@ -244,6 +322,15 @@ class Instance {
     [[nodiscard]] bool
     reuse_root_prefix_transforms(const Instance& from, RotationWords root_rotation) noexcept;
 
+    /// Tells whether rebuild_transforms or one of the reuses has filled the
+    /// transforms, so that each piece's built translation and rotation and
+    /// built_root() say what the transformed vertices were worked out from.
+    [[nodiscard]] bool transforms_built() const noexcept { return transforms_built_; }
+
+    /// Returns the root rotation the transformed vertices were worked out
+    /// with; meaningful once transforms_built().
+    [[nodiscard]] RotationWords built_root() const noexcept { return built_root_; }
+
     /// Returns the revision of the instance's last completed geometry write.
     /// @return a monotonically advancing nonzero revision after a completed write
     [[nodiscard]] uint64_t materialization_revision() const noexcept {
@@ -279,7 +366,8 @@ class Instance {
     /// keeps its own transforms and what they were worked out from, so that
     /// the next rebuild_transforms works out again only the pieces whose
     /// pose differs from them; otherwise it takes the other's transforms
-    /// too. Either way the transforms are marked dirty.
+    /// too. Either way the transforms are marked dirty and this instance's
+    /// pose revision moves on.
     ///
     /// @param from the instance whose pose to take; must not be this one
     void take_pose(const Instance& from);
@@ -309,6 +397,7 @@ class Instance {
     PieceState spare_piece_{}; // what piece_for_script_index gives for an index past the pieces
     uint32_t root_piece_{kNoPiece};
     uintptr_t owner_token_{};
+    PoseRevision pose_revision_{};
     bool transforms_dirty_{true};
     uint64_t materialization_revision_{}; ///< completed derived-geometry writes
     /// The transforms have been rebuilt, so that each piece's built
@@ -350,7 +439,8 @@ model_hierarchy_error(const std::shared_ptr<const oa::formats::objects3d::Model>
 /// are then moved, case-insensitively, into COB order and the links rebuilt.
 ///
 /// A model that model_hierarchy_error refuses gives an instance with no pieces
-/// and no root piece, which keeps the model and the owner token.
+/// and no root piece, which keeps the model and the owner token. Either way
+/// the instance starts a series of pose revisions of its own (PoseRevision).
 ///
 /// @param model the model; null gives an instance whose model() must not be read
 /// @param owner_token opaque owner association kept on the instance

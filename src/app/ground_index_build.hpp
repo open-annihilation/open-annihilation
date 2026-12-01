@@ -9,13 +9,11 @@
 
 namespace oa::app::renderer_live_scene {
 
-/// Exact inputs of indices over one retained, possibly foundation-cut ground.
+/// Exact inputs of the index over one retained, possibly foundation-cut ground.
 struct GroundIndexKey {
     uint64_t revision{};
     std::size_t vertices{};
-    std::array<uint64_t, 4> card_axes{};
     std::array<uint64_t, 3> float_control{};
-    bool card{};
 
     /// Compares every scalar source, including floating-point bit patterns.
     /// @param other the other index's source
@@ -23,14 +21,13 @@ struct GroundIndexKey {
     [[nodiscard]] bool operator==(const GroundIndexKey& other) const = default;
 };
 
-/// Reasons a requested ground index cannot reuse the retained index.
+/// Reasons a requested ground index cannot reuse the retained index, one
+/// bit each in a reason mask; 16 and 32 are unused.
 enum class GroundIndexMiss : uint32_t {
     index_invalid = 1,
     index_uncached = 2,
     index_revision = 4,
     index_vertices = 8,
-    index_card = 16,
-    index_axes = 32,
     index_float_control = 64
 };
 
@@ -40,8 +37,7 @@ struct GroundIndexBuild {
     uint64_t previous_attempts{};
     uint32_t reasons{};
     bool was_valid{}, completed{};
-    bool constructors_parallel{}; ///< independently timed world/card dispatch, allowing overlap
-    uint64_t bounds_nanoseconds{}, world_nanoseconds{}, card_nanoseconds{}, total_nanoseconds{};
+    uint64_t bounds_nanoseconds{}, world_nanoseconds{}, total_nanoseconds{};
 };
 
 /// Bounded build records; excess attempts are counted rather than allocated.

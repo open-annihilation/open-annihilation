@@ -1118,8 +1118,8 @@ int Runtime::run_render_script() {
         render.first_chunk = first_chunk;
         render.last_chunk = last_chunk;
         render.mute = silent;
-        render.full =
-            options_.hardware_acceleration == oa::ui::engine_settings::HardwareAcceleration::full;
+        render.full = options_.renderer &&
+                      oa::ui::engine_settings::renderer_info(*options_.renderer).can.draws_on_card;
         render.effects = options_.director_effects;
         render.frame_times = options_.director_frame_times;
         render.run.engine_version = OA_ENGINE_VERSION;
@@ -1662,8 +1662,8 @@ int Runtime::check_director_render() {
     // --hardware-acceleration=full draws the frames on the graphics card's
     // Full tier: the sound, the world and the files are checked as on the
     // processor, the frames only for being pictures.
-    const bool card =
-        options_.hardware_acceleration == oa::ui::engine_settings::HardwareAcceleration::full;
+    const bool card = options_.renderer &&
+                      oa::ui::engine_settings::renderer_info(*options_.renderer).can.draws_on_card;
     // On the card the second shot turns the camera: the live renderer draws
     // its frames, and where it can make no device the check skips.
     const bool turn = card;
@@ -1840,6 +1840,21 @@ int Runtime::check_director_render() {
         full->turned_frames == (turn ? turned_frames : 0),
         "the render drew " + std::to_string(full->turned_frames) + " frames from a turned camera"
     );
+    // The module chosen (--legacy-3d) drew those frames, and the other none.
+    const uint64_t chosen_frames = turned_module_frames_[live_renderer_legacy_ ? 1 : 0];
+    const uint64_t other_frames = turned_module_frames_[live_renderer_legacy_ ? 0 : 1];
+    const char* const chosen = live_renderer_legacy_ ? "Legacy 3D" : "Full 3D";
+    require(
+        other_frames == 0 && chosen_frames >= full->turned_frames,
+        std::string(chosen) + " drew " + std::to_string(chosen_frames) +
+            " turned frames and the other module " + std::to_string(other_frames)
+    );
+    if (turn)
+        std::printf(
+            "director render: the turned view drew %llu frames as %s\n",
+            static_cast<unsigned long long>(chosen_frames),
+            chosen
+        );
     if (card) {
         // A frame the card failed to draw or to read back reads as the same
         // picture every time; the camera moves and dissolves on every frame.

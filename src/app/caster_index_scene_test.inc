@@ -5,17 +5,23 @@
 
 namespace {
 
-/// Requires identical shadow placement, instance naming and ordered source corners.
-/// @param ordinary the complete reference emitter's retained payload
-/// @param enhanced the optimized emitter's retained payload
+/// Requires identical shadow placement, instances, groups and the corners
+/// each cast takes.
+/// @param ordinary the frame without physical detail
+/// @param enhanced the frame with it
 void check_caster_index_payload(const live::Scene& ordinary, const live::Scene& enhanced) {
-    OA_CHECK(enhanced.cards.cast_indices == ordinary.cards.cast_indices);
+    OA_CHECK(
+        cast_corner_list(enhanced.card_types, enhanced.cards) ==
+        cast_corner_list(ordinary.card_types, ordinary.cards)
+    );
+    OA_CHECK(enhanced.cards.cast_corners == ordinary.cards.cast_corners);
     OA_CHECK(enhanced.cards.casts.size() == ordinary.cards.casts.size());
-    OA_CHECK(enhanced.cards.positions == ordinary.cards.positions);
+    OA_CHECK(same_card_points(enhanced.cards, ordinary.cards));
     OA_CHECK(enhanced.cards.piece_frames == ordinary.cards.piece_frames);
     OA_CHECK(enhanced.cards.cast_depths == ordinary.cards.cast_depths);
+    OA_CHECK(enhanced.cards.cast_listed == ordinary.cards.cast_listed);
     OA_CHECK(enhanced.shadow_count == ordinary.shadow_count);
-    OA_CHECK(enhanced.cards.cast_runs.size() == ordinary.cards.cast_runs.size());
+    OA_CHECK(enhanced.cards.cast_groups.size() == ordinary.cards.cast_groups.size());
     for (std::size_t at = 0;
          at < std::min(ordinary.cards.casts.size(), enhanced.cards.casts.size());
          ++at) {
@@ -47,15 +53,13 @@ void check_caster_index_payload(const live::Scene& ordinary, const live::Scene& 
         );
     }
     for (std::size_t at = 0;
-         at < std::min(ordinary.cards.cast_runs.size(), enhanced.cards.cast_runs.size());
+         at < std::min(ordinary.cards.cast_groups.size(), enhanced.cards.cast_groups.size());
          ++at) {
-        const auto& expected = ordinary.cards.cast_runs[at];
-        const auto& actual = enhanced.cards.cast_runs[at];
+        const auto& expected = ordinary.cards.cast_groups[at];
+        const auto& actual = enhanced.cards.cast_groups[at];
         OA_CHECK(
-            std::tie(
-                expected.vertex, expected.first_index, expected.index_count, expected.first_instance
-            ) ==
-            std::tie(actual.vertex, actual.first_index, actual.index_count, actual.first_instance)
+            std::tie(expected.first_listed, expected.listed_count, expected.corner_count) ==
+            std::tie(actual.first_listed, actual.listed_count, actual.corner_count)
         );
     }
     OA_CHECK(enhanced.cards.instances.size() == ordinary.cards.instances.size());
@@ -75,7 +79,8 @@ void check_caster_index_payload(const live::Scene& ordinary, const live::Scene& 
                 expected.textures,
                 expected.texture_count,
                 expected.brightness,
-                expected.origin
+                expected.origin,
+                expected.placement
             ) ==
             std::tie(
                 actual.corners,
@@ -87,7 +92,8 @@ void check_caster_index_payload(const live::Scene& ordinary, const live::Scene& 
                 actual.textures,
                 actual.texture_count,
                 actual.brightness,
-                actual.origin
+                actual.origin,
+                actual.placement
             )
         );
     }
@@ -95,8 +101,8 @@ void check_caster_index_payload(const live::Scene& ordinary, const live::Scene& 
 }
 
 /// Compares complete caster payloads with physical detail selection disabled.
-/// @param inputs the same immutable world and presentation for both emitters
-/// @param index_count the source faces that the casting policy includes
+/// @param inputs the same immutable world and presentation for both frames
+/// @param index_count the triangle corners that the casting policy includes
 /// @param cast_count the ordinary picture, cut and sheared records expected
 /// @return the Enhanced frame for additional policy checks
 live::Scene
@@ -112,31 +118,27 @@ caster_index_frame(const live::Inputs& inputs, std::size_t index_count, std::siz
     OA_CHECK(live::build(enhanced_inputs, enhanced, enhanced_error));
     OA_CHECK(ordinary_error.empty() && enhanced_error.empty());
     OA_CHECK(enhanced.card_types.draw_types.size() == inputs.draws->models.size());
-    for (const auto type_index : enhanced.card_types.draw_types) {
+    for (const auto type_index : enhanced.card_types.draw_types)
         OA_CHECK(type_index >= 0);
-        if (type_index < 0)
-            continue;
-        const auto& type = enhanced.card_types.types[static_cast<std::size_t>(type_index)];
-        OA_CHECK(type.shadow_runs_ready);
-        OA_CHECK(type.piece_shadow_runs.size() == type.objects.size() + 1);
-    }
-    if (ordinary.cards.cast_indices.size() != index_count)
+    const auto corners = cast_corner_list(ordinary.card_types, ordinary.cards).size();
+    if (corners != index_count)
         std::fprintf(
             stderr,
             "caster source count: expected %zu, actual %zu, cast records %zu, instances %zu\n",
             index_count,
-            ordinary.cards.cast_indices.size(),
+            corners,
             ordinary.cards.casts.size(),
             ordinary.cards.instances.size()
         );
-    OA_CHECK(ordinary.cards.cast_indices.size() == index_count);
+    OA_CHECK(corners == index_count);
+    OA_CHECK(ordinary.cards.cast_corners == index_count);
     OA_CHECK(ordinary.cards.casts.size() == cast_count);
     OA_CHECK(enhanced.body_lod_counts.body_lod_models == 0);
     check_caster_index_payload(ordinary, enhanced);
     return enhanced;
 }
 
-/// Cached, moving and hidden pieces keep the same ordered source corners.
+/// Cached, moving and hidden pieces cast as the game's picture holds them.
 void caster_index_piece_policy() {
     namespace drawing = oa::present::model;
     namespace runtime = oa::sim::model_runtime;
@@ -180,7 +182,7 @@ void caster_index_piece_policy() {
             );
     }
     // Textured triangles are unsupported; the source face disappears from
-    // both ordinary casting and the cached run when its colour is removed.
+    // the cast when its colour is removed.
     fixture.prepared.objects[0].primitives[0].flags = 0;
     (void)caster_index_frame(battle.inputs, root + child - 3, 1);
     // A genuine four-corner texture face remains in the shadow even when
@@ -216,8 +218,8 @@ void caster_index_building_walls() {
     }
 }
 
-/// The next shadow run restarts instance naming without changing corner order.
-void caster_index_run_boundary() {
+/// Casts of one type, however many, are cast in one group, in their order.
+void caster_index_one_group() {
     constexpr uint32_t population = oa::app::renderer_live_gpu::model_run_instances + 4;
     ShadowViewFixture fixture(population);
     fixture.inputs.unit_marker_pixels = 0;
@@ -226,18 +228,18 @@ void caster_index_run_boundary() {
         static_cast<uint16_t>(oa::sim::model_runtime::PieceFlag::cached);
     const auto indices = std::size_t{population} * fixture.source->objects[0].primitives.size() * 6;
     const auto frame = caster_index_frame(fixture.inputs, indices, population);
-    OA_CHECK(frame.cards.cast_runs.size() == 2);
-    if (frame.cards.cast_runs.size() == 2) {
-        OA_CHECK(frame.cards.cast_runs[0].first_instance == 0);
-        OA_CHECK(
-            frame.cards.cast_runs[1].first_instance ==
-            oa::app::renderer_live_gpu::model_run_instances
-        );
+    OA_CHECK(frame.cards.cast_groups.size() == 1);
+    if (frame.cards.cast_groups.size() == 1) {
+        OA_CHECK(frame.cards.cast_groups[0].first_listed == 0);
+        OA_CHECK(frame.cards.cast_groups[0].listed_count == population);
+        for (uint32_t at = 0; at < frame.cards.cast_listed.size(); ++at)
+            OA_CHECK(frame.cards.cast_listed[at] == at);
     }
 }
 
-/// Exhausted fast-path capacity retains the ordinary scene outcome and index stream.
-void caster_index_capacity_fallback() {
+/// Casts whose corners pass the frame's geometry budget are cast all the
+/// same: grouped casts take nothing of it.
+void caster_index_past_the_budget() {
     constexpr uint32_t population = 12000;
     constexpr auto capacity = oa::app::renderer_live_gpu::largest_vertex_count;
     BodyLodFixture fixture;
@@ -260,44 +262,20 @@ void caster_index_capacity_fallback() {
         std::size_t{population} * fixture.source->objects[0].primitives.size() * 3;
     OA_CHECK(expected > capacity);
     OA_CHECK(population < oa::app::renderer_live_gpu::largest_model_instance_count);
-    live::Scene ordinary, enhanced;
-    std::string ordinary_error, enhanced_error;
-    battle.inputs.body_lod_enabled = false;
-    const bool ordinary_built = live::build(battle.inputs, ordinary, ordinary_error);
-    battle.inputs.body_lod_enabled = true;
-    const bool enhanced_built = live::build(battle.inputs, enhanced, enhanced_error);
-    OA_CHECK(ordinary_built == enhanced_built);
-    OA_CHECK(ordinary_error == enhanced_error && ordinary.out_of_room == enhanced.out_of_room);
-    OA_CHECK(enhanced.card_types.draw_types.size() == population);
-    if (!enhanced.card_types.draw_types.empty()) {
-        const auto type = enhanced.card_types.draw_types[0];
-        OA_CHECK(type >= 0);
-        if (type >= 0)
-            OA_CHECK(enhanced.card_types.types[static_cast<std::size_t>(type)].shadow_runs_ready);
-    }
-    if (ordinary_built && enhanced_built) {
-        OA_CHECK(ordinary.cards.cast_indices.size() == expected);
-        OA_CHECK(enhanced.cards.cast_indices == ordinary.cards.cast_indices);
-        OA_CHECK(enhanced.cards.positions == ordinary.cards.positions);
-        OA_CHECK(ordinary.cards.casts.size() == population);
-        OA_CHECK(enhanced.cards.casts.size() == ordinary.cards.casts.size());
-        OA_CHECK(enhanced.cards.cast_depths == ordinary.cards.cast_depths);
-        OA_CHECK(enhanced.shadow_count == ordinary.shadow_count);
-        OA_CHECK(ordinary.cards.units.empty() && enhanced.cards.units.empty());
-    } else if (!ordinary_built && !enhanced_built) {
-        // A later geometry check may reject the same oversized legacy frame.
-        OA_CHECK(ordinary.out_of_room && !ordinary_error.empty());
-        OA_CHECK(ordinary_error.find("geometry budget") != std::string::npos);
-        OA_CHECK(ordinary.cards.cast_indices.empty() && enhanced.cards.cast_indices.empty());
-        OA_CHECK(
-            ordinary.passes.models.cards.cast_indices == enhanced.passes.models.cards.cast_indices
-        );
-        OA_CHECK(ordinary.model_count == 0 && enhanced.model_count == 0);
-        OA_CHECK(ordinary.shadow_count == 0 && enhanced.shadow_count == 0);
+    for (const bool physical : {false, true}) {
+        live::Scene scene;
+        std::string error;
+        battle.inputs.body_lod_enabled = physical;
+        OA_CHECK(live::build(battle.inputs, scene, error));
+        OA_CHECK(error.empty() && !scene.out_of_room);
+        OA_CHECK(scene.cards.casts.size() == population);
+        OA_CHECK(scene.cards.cast_corners == expected);
+        OA_CHECK(cast_corner_list(scene.card_types, scene.cards).size() == expected);
+        OA_CHECK(scene.cards.units.empty());
     }
 }
 
-/// Reduced bodies keep identical shadow streams when only the emitter cache differs.
+/// Reduced bodies cast the pieces their bodies draw, the same in two frames.
 void caster_index_coarse_equivalence() {
     namespace runtime = oa::sim::model_runtime;
     constexpr auto visible = static_cast<uint16_t>(runtime::PieceFlag::visible);
@@ -311,11 +289,6 @@ void caster_index_coarse_equivalence() {
         fixture.instance.pieces()[1].flags = visible;
         fixture.projection(scale);
         live::Scene ordinary, enhanced;
-        OA_CHECK(live::build(battle.inputs, ordinary, battle.error));
-        // This optional cache changes only the index emitter. Both frames
-        // retain Enhanced Mode and the same animated physical body quality.
-        for (auto& type : ordinary.card_types.types)
-            type.shadow_runs_ready = false;
         OA_CHECK(live::build(battle.inputs, ordinary, battle.error));
         OA_CHECK(live::build(battle.inputs, enhanced, battle.error));
         OA_CHECK(ordinary.unit_detail.size() == 1 && enhanced.unit_detail.size() == 1);
@@ -336,14 +309,18 @@ void caster_index_coarse_equivalence() {
             OA_CHECK(std::popcount(enhanced.unit_detail[0].body_medium_piece_mask) == 8);
         OA_CHECK(ordinary.body_lod_counts.body_lod_models == 1);
         OA_CHECK(enhanced.body_lod_counts.body_lod_models == 1);
-        OA_CHECK(!ordinary.cards.cast_indices.empty());
+        OA_CHECK(ordinary.cards.cast_corners != 0);
         OA_CHECK(ordinary.cards.units.size() == 1 && enhanced.cards.units.size() == 1);
         if (ordinary.cards.units.size() == 1 && enhanced.cards.units.size() == 1) {
-            const auto& reference = ordinary.cards.units[0];
-            const auto& actual = enhanced.cards.units[0];
-            OA_CHECK(reference.body_lod && actual.body_lod);
-            OA_CHECK(!ordinary.card_types.types[reference.type].shadow_runs_ready);
-            OA_CHECK(enhanced.card_types.types[actual.type].shadow_runs_ready);
+            OA_CHECK(ordinary.cards.units[0].body_lod && enhanced.cards.units[0].body_lod);
+            // Only the pieces its body draws cast.
+            const auto mask = expected == 1 ? enhanced.unit_detail[0].body_piece_mask
+                                            : enhanced.unit_detail[0].body_medium_piece_mask;
+            const auto& instance = enhanced.cards.instances[enhanced.cards.units[0].instance];
+            for (uint32_t piece = 0; piece < instance.piece_count; ++piece)
+                if ((enhanced.cards.piece_frames[instance.pieces + piece] &
+                     oa::app::renderer_live_gpu::model_piece_cast) != 0)
+                    OA_CHECK(piece < 64 && (mask & (uint64_t{1} << piece)) != 0);
         }
         check_caster_index_payload(ordinary, enhanced);
     }

@@ -8,6 +8,7 @@
 #pragma once
 
 #include "bench_timers.hpp"
+#include "showcase_tour.hpp"
 
 #include "oa/data/enhanced_mode.hpp"
 
@@ -60,10 +61,14 @@ struct View {
     double pitch{};            ///< its tilt, in degrees; yaw and pitch 0 is the classic view
     double zoom = 1;           ///< the battlefield's zoom; 0 for the farthest out
     double turn_rate{};        ///< degrees of yaw a second through the span
-    double hold_after{};       ///< seconds the match plays on after the span
-    bool stage_timers = true;  ///< whether the stage timers measure
-    bool frame_log{};          ///< whether a FRAME line is printed for each frame of the span
-    bool plan_work{};          ///< whether model planning work is recorded with the frame log
+    /// The camera's tour through the span, keyed to its match ticks, from
+    /// the file's `tour` lines; empty for the still or turning view the
+    /// centre, zoom, yaw, pitch and turn rate set.
+    std::vector<ShowcaseKeyframe> tour;
+    double hold_after{};      ///< seconds the match plays on after the span
+    bool stage_timers = true; ///< whether the stage timers measure
+    bool frame_log{};         ///< whether a FRAME line is printed for each frame of the span
+    bool plan_work{};         ///< whether model planning work is recorded with the frame log
 };
 
 /// Reads a view file's text: one "KEY VALUE" a line; blank lines and lines
@@ -71,7 +76,12 @@ struct View {
 ///
 /// Every key may be left out. A stage's path is kept as written. A key the
 /// bench does not know, a number that does not read, one outside its range
-/// and a key given twice are errors.
+/// and a key given twice are errors. `tour` is the one key given more than
+/// once: each is a key of the camera's tour, `TICK cut|move X Z ZOOM YAW
+/// PITCH`, read by the showcase tour's parser (parse_camera_tour) by the
+/// ticks of the measured span. A tour needs `measure_ticks` and sets the
+/// camera alone: centre_x, centre_z, zoom, yaw, pitch, turn_rate,
+/// require_paused and require_gameplay are refused beside it.
 ///
 /// @param text the file's text
 /// @param[in,out] view the values before the file; those its keys name are

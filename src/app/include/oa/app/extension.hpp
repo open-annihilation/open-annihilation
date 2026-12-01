@@ -1488,16 +1488,16 @@ void defer_inactive_loop_release(bool defer);
 /// Accepts an address whose scheme is http or https, in either letter case,
 /// with a body after "://", and refuses a null or empty address, any other
 /// scheme, a missing scheme and a body that holds an ASCII control or a
-/// space. A refused address is not handed to the browser. The address that
-/// is handed over is the one given, unchanged. A machine that cannot open
-/// one (web_address_available is false) opens nothing. An accepted address
-/// is handed to the system's browser through SDL.
+/// space. A refused address is not handed on. The address handed on is the
+/// one given, unchanged. A machine that cannot open one
+/// (web_address_available is false) opens nothing. In a run nobody watches
+/// (a check, --mcp, --fark, CI, no real video) it is logged, not opened.
 ///
 /// It is not a hook: the engine does not call it, and no extension fills it.
 /// A call may come from any hook.
 ///
 /// @param address the address, read for this call only; null is refused
-/// @return true when the browser was asked to open the address and could
+/// @return true when the address was opened, or recorded in a run nobody watches
 [[nodiscard]] bool open_web_address(const char* address);
 
 /// One font of the modern text stack. The values match the font stack's

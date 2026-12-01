@@ -38,11 +38,13 @@ namespace oa::app {
 
 namespace {
 
-/// Graphics' scroll limit in a game at Compact: its twenty-three rows, Smooth
-/// motion, Fog of War, Lighter far units and New unit shadows among them, now
-/// that User Interface holds Menu scaling, Window frame, HUD scaling and
-/// Interface size. The dialog check pins the same end.
-constexpr int32_t kMatchGraphicsEnd = 1094;
+/// Graphics' scroll limit in a game at Compact: its thirty rows in six
+/// sections under their headings, now that User Interface holds Menu
+/// scaling, Window frame, HUD scaling and Interface size. The dialog check
+/// pins the same end.
+constexpr int32_t kMatchGraphicsEnd = 1407;
+/// The rows Graphics moves at a time while the check looks for a row's lock.
+constexpr int32_t kLockSearchStep = 60;
 
 namespace fs = std::filesystem;
 namespace settings = oa::ui::engine_settings;
@@ -837,9 +839,9 @@ void Runtime::check_engine_settings_in_match() {
                 "End did not scroll Graphics to its end (" + std::to_string(limit) + ")" + on
             );
             require(
-                graphics->locks.hardware_acceleration != settings::Lock::in_game &&
+                graphics->locks.renderer != settings::Lock::in_game &&
                     graphics->locks.vertical_sync != settings::Lock::in_game,
-                "a game played alone locks Hardware acceleration or Vertical sync" + on
+                "a game played alone locks the renderer or Vertical sync" + on
             );
         }
         // No snapshot here: a frame drawn while the game is paused would move
@@ -1002,15 +1004,12 @@ void Runtime::check_engine_settings_in_match() {
         );
         expect_locks("Set by the host", "match-dialog-shared", shot, on);
         expect_mod_locked(on);
-        // Graphics in a shared game, a page down to show both rows at
-        // Compact, whose view a larger class's holds from its top: Vertical
-        // sync is locked during the game, its value set before the game kept
-        // in effect; Hardware acceleration can still be set, and Basic or
-        // Full waits for the game to end, so the processor keeps drawing.
-        // Escape then puts Off back.
+        // Graphics in a shared game: Vertical sync, paged down to, is locked
+        // during the game, its value set before the game kept in effect; at
+        // the top Renderer can still be set, and Hardware 2D or Full 3D waits
+        // for the game to end, so the processor keeps drawing. Escape then
+        // puts Software back.
         show_page(settings::Page::graphics, on);
-        if (engine_settings_dialog()->size_class == kit::SizeClass::compact)
-            tap_key(SDLK_PAGEDOWN, SDL_KMOD_NONE);
         dialog = engine_settings_dialog();
         require(
             dialog->locks.vertical_sync ==
@@ -1018,67 +1017,76 @@ void Runtime::check_engine_settings_in_match() {
             "a shared game does not lock Vertical sync" + on
         );
         require(
-            dialog->locks.hardware_acceleration == settings::Lock::none ||
-                dialog->locks.hardware_acceleration == settings::Lock::unavailable,
-            "a shared game locks Hardware acceleration" + on
+            dialog->locks.renderer == settings::Lock::none ||
+                dialog->locks.renderer == settings::Lock::unavailable,
+            "a shared game locks the renderer" + on
         );
-        require(
-            shows_text(settings::dialog_layout(*dialog), "Locked during a game") ||
-                !options_.force_capable,
-            "Vertical sync does not say it is locked during the game" + on
-        );
-        if (dialog->locks.hardware_acceleration == settings::Lock::none) {
-            // Each level of the strip, Full then Basic, waits for the game's
-            // end and says which level then takes effect.
+        if (options_.force_capable) {
+            // Down the section a step at a time until Vertical sync's lock
+            // shows, whatever the class's view holds, then back to its top,
+            // where Renderer's strip shows.
+            auto& scroll = dialog->scroll[static_cast<std::size_t>(settings::Page::graphics)];
+            const int32_t limit = settings::scroll_limit(*dialog);
+            bool locked_shown = false;
+            for (int32_t at = 0; !locked_shown && at <= limit + kLockSearchStep;
+                 at += kLockSearchStep) {
+                scroll = std::min(at, limit);
+                locked_shown = shows_text(settings::dialog_layout(*dialog), "Locked during a game");
+            }
+            require(locked_shown, "Vertical sync does not say it is locked during the game" + on);
+            scroll = 0;
+        }
+        if (dialog->locks.renderer == settings::Lock::none) {
+            // Each renderer of the strip, Full 3D then Hardware 2D, waits for
+            // the game's end and says which renderer then takes effect.
             const auto choose = [&](std::string_view caption,
-                                    settings::HardwareAcceleration level,
+                                    settings::Renderer renderer,
                                     std::string_view waiting) {
                 // The layout outlives the loop: segment points into it.
                 const auto strip_layout = settings::dialog_layout(*dialog);
                 const settings::LayoutPart* segment = nullptr;
                 for (const auto& part : strip_layout)
-                    if (part.control == settings::first_row_control + 3 && part.text == caption)
+                    if (part.control == settings::first_row_control + 1 && part.text == caption)
                         segment = &part;
                 require(
-                    segment != nullptr,
-                    "Hardware acceleration's " + std::string(caption) + " does not show" + on
+                    segment != nullptr, "Renderer's " + std::string(caption) + " does not show" + on
                 );
                 const auto rect = segment->rect;
                 click_dialog(rect);
                 tick_screen_packages();
                 dialog = engine_settings_dialog();
                 require(
-                    dialog != nullptr && engine_settings().hardware_acceleration == level,
-                    "Hardware acceleration was not set to " + std::string(caption) +
-                        " in a shared game" + on
+                    dialog != nullptr && engine_settings().renderer == renderer,
+                    "Renderer was not set to " + std::string(caption) + " in a shared game" + on
                 );
                 require(
                     dialog->acceleration.state == settings::AccelerationState::waiting_for_game_end,
-                    "Hardware acceleration " + std::string(caption) +
+                    "Renderer " + std::string(caption) +
                         " in a shared game does not wait for its end" + on
                 );
+                const auto parts = settings::dialog_layout(*dialog);
                 require(
-                    shows_text(settings::dialog_layout(*dialog), waiting),
+                    shows_text(parts, "Software for this shared game.") &&
+                        shows_text(parts, waiting),
                     "the status does not say " + std::string(caption) + " waits for the next game" +
                         on
                 );
             };
             choose(
-                "Full",
-                settings::HardwareAcceleration::full,
-                "Off for this game: in a shared game, Full"
+                "Full 3D", settings::Renderer::full_3d, "Full 3D takes effect from the next game."
             );
             choose(
-                "Basic",
-                settings::HardwareAcceleration::basic,
-                "Off for this game: in a shared game, Basic"
+                "Hardware 2D",
+                settings::Renderer::hardware_2d,
+                "Hardware 2D takes effect from the next game."
             );
             snapshot("match-dialog-shared-graphics", shot);
         }
         tap_key(SDLK_ESCAPE, SDL_KMOD_NONE);
         require(
-            engine_settings().hardware_acceleration == settings::HardwareAcceleration::off,
-            "Escape did not put Hardware acceleration back Off" + on
+            engine_settings().renderer == settings::Renderer::software &&
+                engine_settings().hardware_acceleration == settings::HardwareAcceleration::off,
+            "Escape did not put the renderer back to Software" + on
         );
         require(engine_settings_dialog() == nullptr, "Escape did not close the dialog" + on);
         extension_ = saved_extension;
@@ -1135,8 +1143,9 @@ void Runtime::check_engine_settings_in_match() {
         const uint32_t tick = match_timing_.tick;
         const auto digest = world_digest();
         show_page(settings::Page::graphics, " for the Screen size");
+        // Screen size, the Display section's first row.
         for (int press = 0;
-             press < 16 && engine_settings_dialog()->focused != settings::first_row_control + 2;
+             press < 16 && engine_settings_dialog()->focused != settings::first_row_control + 5;
              ++press)
             tap_key(SDLK_DOWN, SDL_KMOD_NONE);
         for (int press = 0;

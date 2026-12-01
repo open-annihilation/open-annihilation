@@ -7,6 +7,7 @@
 #include "oa/app/runtime.hpp"
 #include "folder_chooser_screen.hpp"
 #include "game_files_check.hpp"
+#include "graphics_card.hpp"
 #include "game_files_screen.hpp"
 #include "mod_install_watch.hpp"
 #include "pad_state.hpp"
@@ -26,6 +27,7 @@
 #include "oa/app/disk_image_source.hpp"
 #include "oa/app/game_files_import.hpp"
 #include "oa/app/input_hints.hpp"
+#include "oa/app/benchmark_suite.hpp"
 #include "oa/app/package_install.hpp"
 #include "oa/app/package_install/handoff.hpp"
 #include "oa/app/package_install/inbox.hpp"
@@ -433,6 +435,9 @@ struct HostDisplay {
         // either exists.
         const auto desktop = desktop_size(options);
         const auto start = start_settings(options, desktop);
+        // The graphics card the window's renderer and the graphics devices
+        // ask for, which a change applies to from the next start.
+        ask_for_graphics_card(start.graphics_card, !options.preferences_file.has_value());
         // A stored size the display does not offer shows the desktop's
         // for this run.
         const auto screen = shown_screen_size(options, starting_screen_size(options, start));
@@ -576,6 +581,7 @@ struct HostDisplay {
         request.force_capable = options.force_capable;
         request.players_own_profile = !options.preferences_file.has_value();
         request.setting = start.hardware_acceleration;
+        request.renderer = oa::app::renderer_asked(options, start.renderer);
         renderer_host.decide_start_tier(request);
         // The platform finishes the window once it shows the renderer's
         // view; the desktop has no such hook.
@@ -2706,6 +2712,31 @@ int main(int argc, char** argv) {
             // JSON still finds it at the start of the output.
             std::cout << running_engine_version_line() << '\n';
             return status;
+        }
+        // --benchmark-suite plays each run in a child process of this
+        // program, with its own preferences, data and log folders; this
+        // process opens no window and touches no game files of its own.
+        if (!parsed.benchmark_suite.empty()) {
+            namespace suite = oa::app::benchmark_suite;
+            suite::Request request;
+            std::string refusal;
+            if (!suite::choose_scenes(
+                    parsed.benchmark_suite, parsed.benchmark_runs, request.choice, refusal
+                ))
+                throw std::runtime_error(refusal);
+            if (!parsed.benchmark_resolution.empty())
+                request.choice.resolution = parsed.benchmark_resolution;
+            request.out = parsed.benchmark_out;
+            request.check = parsed.benchmark_check;
+            request.program = oa::platform::program_executable();
+            request.game_dir = parsed.game_dir;
+            request.mod_dir = parsed.mod_dir;
+#ifdef OA_ENGINE_VERSION
+            request.engine_version = OA_ENGINE_VERSION;
+#endif
+            request.engine_build = OA_ENGINE_BUILD;
+            request.version_line = running_engine_version_line();
+            return suite::run(request, std::cout);
         }
         if (!parsed.check_content_copy.empty())
             return run_content_copy_check(parsed.check_content_copy);

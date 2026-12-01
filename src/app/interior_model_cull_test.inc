@@ -52,7 +52,7 @@ struct InteriorCullSignature {
         word(input.size());
         for (const auto& instance : input) {
             OA_CHECK(instance.root_prefix == 0);
-            const std::array<uint32_t, 12> ordinary_words{
+            const std::array<uint32_t, 13> ordinary_words{
                 instance.corners,
                 instance.corner_count,
                 instance.positions,
@@ -64,7 +64,8 @@ struct InteriorCullSignature {
                 std::bit_cast<uint32_t>(instance.brightness),
                 std::bit_cast<uint32_t>(instance.origin[0]),
                 std::bit_cast<uint32_t>(instance.origin[1]),
-                std::bit_cast<uint32_t>(instance.origin[2])
+                std::bit_cast<uint32_t>(instance.origin[2]),
+                instance.placement
             };
             bytes(std::as_bytes(std::span{ordinary_words}));
         }
@@ -84,7 +85,8 @@ struct InteriorCullSignature {
 uint64_t interior_cull_signature(const live::Scene& scene, const live::Inputs& in) {
     namespace gpu = oa::app::renderer_live_gpu;
     static_assert(sizeof(gpu::Vertex) == 18 * sizeof(float));
-    static_assert(sizeof(gpu::ModelInstance) == 13 * sizeof(uint32_t));
+    static_assert(sizeof(gpu::ModelInstance) == 14 * sizeof(uint32_t));
+    static_assert(sizeof(gpu::ModelPlacement) == 10 * sizeof(uint32_t));
     static_assert(gpu::ModelInstance{}.root_prefix == 0);
     static_assert(sizeof(gpu::ShadowCast) == 9 * sizeof(uint32_t));
     static_assert(sizeof(gpu::MarkerInstance) == 16 * sizeof(float));
@@ -107,6 +109,8 @@ uint64_t interior_cull_signature(const live::Scene& scene, const live::Inputs& i
     const auto& cards = scene.cards;
     result.instances(cards.instances);
     result.plain(cards.positions);
+    result.plain(cards.piece_records);
+    result.plain(cards.placements);
     result.plain(cards.piece_frames);
     result.plain(cards.textures);
     result.plain(cards.slot_states);
@@ -119,8 +123,10 @@ uint64_t interior_cull_signature(const live::Scene& scene, const live::Inputs& i
     result.plain(cards.indices);
     result.runs(cards.runs);
     result.plain(cards.casts);
-    result.plain(cards.cast_indices);
-    result.runs(cards.cast_runs);
+    result.plain(cards.cast_types);
+    result.word(cards.cast_corners);
+    result.plain(cards.cast_listed);
+    result.plain(cards.cast_groups);
     result.plain(cards.markers);
     result.word(cards.marker_runs.size());
     for (const auto& run : cards.marker_runs) {
@@ -217,7 +223,7 @@ void interior_model_cull_tests() {
         }
         if (expected == Expected::body) {
             OA_CHECK(first.body_lod_counts.body_lod_models != 0);
-            OA_CHECK(!first.cards.units.empty() && !first.cards.cast_indices.empty());
+            OA_CHECK(!first.cards.units.empty() && first.cards.cast_corners != 0);
         } else if (expected == Expected::full) {
             OA_CHECK(first.body_lod_counts.full_mesh_models != 0);
             OA_CHECK(first.body_lod_counts.body_lod_models == 0);

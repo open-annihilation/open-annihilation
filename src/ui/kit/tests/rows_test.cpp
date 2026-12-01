@@ -1865,8 +1865,61 @@ void a_row_names_its_caption_and_puts_the_value_beside_it() {
     OA_CHECK(field_entry != nullptr && field_entry->value_text.empty());
 }
 
+/// A heading row names the rows under it: its label alone, in the section
+/// heading's look, over the rule every row draws, with no control, no
+/// focus and no name. A strip whose spec asks for it stands under its label.
+void a_heading_names_the_rows_under_it() {
+    Sample sample;
+    kit::RowSpec<Sample> strip =
+        kit::levels("detail", "Detail", kDetail, 34, {"How much is drawn.", {}});
+    strip.control_below = true;
+    const std::array<kit::RowSpec<Sample>, 2> specs{
+        kit::heading<Sample>("drawing", "DRAWING"),
+        strip,
+    };
+    const auto views = views_of(specs, sample);
+    OA_CHECK(views[0].kind == kit::RowKind::heading && views[0].label == "DRAWING");
+    OA_CHECK(views[0].hints.empty() && views[1].control_below);
+    const kit::PlacedRows placed = kit::place_rows(views, dialog_column(false));
+    const kit::PlacedRow& heading = placed.rows[0];
+    OA_CHECK(heading.control_area.width == 0 && heading.label.width > 0);
+    OA_CHECK(heading.hints.empty());
+    // The strip under its label: its own line, at the column's right.
+    const kit::PlacedRow& under = placed.rows[1];
+    OA_CHECK(under.control_area.y > under.label.y);
+    OA_CHECK(under.control_area.x + under.control_area.width == placed.right);
+    kit::DisplayList list;
+    kit::RowsState state;
+    state.name_prefix = "settings";
+    kit::add_rows(list, placed, state);
+    OA_CHECK(kit::name_problem(list).empty());
+    OA_CHECK(list.controls.size() == 1 && list.controls.front().name == "settings.detail");
+    OA_CHECK(list.tab_order.size() == 1);
+    const auto heading_item =
+        std::find_if(list.items.begin(), list.items.end(), [](const kit::Item& item) {
+            return item.role == kit::Role::heading;
+        });
+    OA_CHECK(heading_item != list.items.end());
+    if (heading_item != list.items.end()) {
+        const auto* look = std::get_if<kit::HeadingLook>(&heading_item->look);
+        OA_CHECK(look != nullptr && look->text == "DRAWING");
+        OA_CHECK(same(heading_item->rect, heading.label));
+    }
+    // The frame keeps the rule over the heading and draws no label of its own.
+    const auto frame =
+        std::find_if(list.items.begin(), list.items.end(), [](const kit::Item& item) {
+            return item.role == kit::Role::row_frame;
+        });
+    OA_CHECK(frame != list.items.end());
+    if (frame != list.items.end()) {
+        const auto* look = std::get_if<kit::RowFrame>(&frame->look);
+        OA_CHECK(look != nullptr && look->label_text.empty());
+    }
+}
+
 int main() {
     every_kind_lies_by_the_rows_rules();
+    a_heading_names_the_rows_under_it();
     rows_shaped_as_controls_lie_where_the_dialog_places_them();
     rows_shaped_as_graphics_lie_where_the_dialog_places_them();
     a_lock_drops_under_a_label_it_does_not_fit_beside();

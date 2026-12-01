@@ -317,6 +317,7 @@ void game_files_options() {
         {{"--check-pad-controls"}, "--check-pad-controls"},
         {{"--check-engine-settings"}, "--check-engine-settings"},
         {{"--check-registered-kit"}, "--check-registered-kit"},
+        {{"--check-brain-lab"}, "--check-brain-lab"},
         {{"--check-kit-gallery"}, "--check-kit-gallery"},
         {{"--check-mod-switch"}, "--check-mod-switch"},
         {{"--check-navigation"}, "--check-navigation"},
@@ -386,6 +387,9 @@ const std::vector<FlagCase>& flag_cases() {
         {"--skip-intro", &Options::skip_intro, {}},
         {"--first-run", &Options::first_run, {}},
         {"--headless-check", &Options::headless_check, {}},
+        {"--benchmark-check",
+         &Options::benchmark_check,
+         {"--benchmark-suite", "quick", "--benchmark-out", "quick.json"}},
         {"--mute", &Options::mute, {}},
         {"--check-match-dialogs", &Options::check_match_dialogs, {}},
         {"--check-load-save", &Options::check_load_save, {}},
@@ -393,6 +397,7 @@ const std::vector<FlagCase>& flag_cases() {
         {"--check-scroll-bars", &Options::check_scroll_bars, {}},
         {"--check-engine-settings", &Options::check_engine_settings, {}},
         {"--check-registered-kit", &Options::check_registered_kit, {}},
+        {"--check-brain-lab", &Options::check_brain_lab, {}},
         {"--check-kit-gallery", &Options::check_kit_gallery, {}},
         {"--check-user-folder", &Options::check_user_folder, {}},
         {"--check-mod-switch", &Options::check_mod_switch, {}},
@@ -549,6 +554,12 @@ const std::vector<ValueCase>& value_cases() {
         {"--enhanced-revision", "1", {}},
         {"--enhanced-features", "capacity", {}},
         {"--battle-benchmark", "report.json", {}},
+        {"--benchmark-suite", "quick", {"--benchmark-out", "quick.json"}},
+        {"--benchmark-out", "quick.json", {"--benchmark-suite", "quick"}},
+        {"--benchmark-runs", "3", {"--benchmark-suite", "quick", "--benchmark-out", "quick.json"}},
+        {"--benchmark-resolution",
+         "1280x720",
+         {"--benchmark-suite", "quick", "--benchmark-out", "quick.json"}},
         {"--benchmark-units", "128", {"--battle-benchmark", "report.json"}},
         {"--benchmark-warmup", "30", {"--battle-benchmark", "report.json"}},
         {"--benchmark-scenario", "idle", {"--battle-benchmark", "report.json"}},
@@ -597,6 +608,7 @@ const std::vector<ValueCase>& value_cases() {
         {"--brain-map",
          "Ashap Plateau",
          {"--headless-check", "--match-ticks", "60", "--brain-match", "builtin,builtin"}},
+        {"--brain-lab", "lab.yaml", {}},
         {"--brain-record", "records.txt", {"--headless-check", "--match-ticks", "60"}},
         {"--brain-shadow", "steady-commander", {}},
         {"--brain-shadow-log", "shadow-logs", {"--brain-shadow", "steady-commander"}},
@@ -651,14 +663,15 @@ const std::vector<ValueCase>& value_cases() {
 }
 
 // The other options: --check-navigation and --check-photo, which take a
-// group's name when one follows them, and the hardware acceleration flags,
-// which must agree.
+// group's name when one follows them, and the renderer flags, which must
+// agree.
 constexpr const char* kOtherOptions[] = {
     "--enhanced-mode",
     "--no-enhanced-mode",
     "--version",
     "--check-navigation",
     "--check-photo",
+    "--renderer",
     "--hardware-acceleration",
     "--no-hardware-acceleration",
 };
@@ -1065,6 +1078,104 @@ void enhanced_revision_options() {
 
 // Enhanced rules are independent of graphics; battle benchmarks choose a
 // fixed simulation workload and refuse options belonging to other run modes.
+// --benchmark-suite names a suite or scenes and a result file; it plays its
+// runs in child processes, so it takes no option that sets up a run.
+void benchmark_suite_options() {
+    const auto quick = parse({"--benchmark-suite", "quick", "--benchmark-out", "quick.json"});
+    expect(
+        quick.benchmark_suite == "quick" && quick.benchmark_out == "quick.json" &&
+            quick.benchmark_runs == 0 && !quick.benchmark_check && !quick.headless_check,
+        "--benchmark-suite quick names the suite and its result file"
+    );
+    const auto scenes = parse(
+        {"--benchmark-suite",
+         "idle",
+         "--benchmark-suite",
+         "overview-2000-r1,flyover-2000-r1",
+         "--benchmark-out",
+         "scenes.json",
+         "--benchmark-runs",
+         "5",
+         "--benchmark-check",
+         "--game-dir",
+         "ta"}
+    );
+    expect(
+        scenes.benchmark_suite == "idle,overview-2000-r1,flyover-2000-r1" &&
+            scenes.benchmark_runs == 5 && scenes.benchmark_check,
+        "--benchmark-suite given twice names the scenes of both"
+    );
+    expect(
+        rejection({"--benchmark-suite", "quick"}) == "--benchmark-suite needs --benchmark-out FILE",
+        "a suite needs its result file"
+    );
+    expect(
+        rejection({"--benchmark-suite", "overview-3000-r1", "--benchmark-out", "q.json"})
+            .starts_with(
+                "--benchmark-suite takes quick, full or scenes separated by commas, "
+                "not overview-3000-r1; the scenes are ticks-2000-off"
+            ),
+        "a scene the suite does not have is refused with the scenes it has"
+    );
+    expect(
+        rejection({"--benchmark-out", "q.json"}) ==
+            "--benchmark-out, --benchmark-runs, --benchmark-resolution and --benchmark-check need "
+            "--benchmark-suite",
+        "--benchmark-out needs a suite"
+    );
+    expect(
+        parse({"--benchmark-suite",
+               "quick",
+               "--benchmark-out",
+               "q.json",
+               "--benchmark-resolution",
+               "1280x720"})
+                .benchmark_resolution == "1280x720",
+        "--benchmark-resolution names the drawn scenes' window"
+    );
+    expect(
+        rejection({"--benchmark-suite",
+                   "quick",
+                   "--benchmark-out",
+                   "q.json",
+                   "--benchmark-resolution",
+                   "320x200"})
+            .starts_with("--benchmark-resolution expects a width from 640"),
+        "a suite's window is at least 640x480"
+    );
+    expect(
+        rejection(
+            {"--benchmark-suite",
+             "quick",
+             "--benchmark-out",
+             "q.json",
+             "--benchmark-resolution",
+             "1280"}
+        ) == "--benchmark-resolution expects WIDTHxHEIGHT",
+        "a suite's window names its width and height"
+    );
+    expect(
+        rejection(
+            {"--benchmark-suite", "quick", "--benchmark-out", "q.json", "--benchmark-runs", "0"}
+        ) == "--benchmark-runs expects 1 through 100 runs",
+        "a suite plays each scene at least once"
+    );
+    for (const auto& [extra, named] : std::vector<std::pair<std::vector<const char*>, std::string>>{
+             {{"--seed", "3"}, "--seed"},
+             {{"--headless-check"}, "--headless-check"},
+             {{"--bench", "low.bench"}, "--bench"},
+             {{"--battle-benchmark", "r.json"}, "--battle-benchmark"},
+             {{"--stage", "s.stage"}, "--stage"}
+         }) {
+        std::vector<const char*> line{"--benchmark-suite", "quick", "--benchmark-out", "q.json"};
+        line.insert(line.end(), extra.begin(), extra.end());
+        expect(
+            rejection(line) == "--benchmark-suite cannot be used with " + named,
+            ("--benchmark-suite refuses " + named).c_str()
+        );
+    }
+}
+
 void enhanced_benchmark_options() {
     expect(!parse({}).enhanced_mode.has_value(), "Enhanced Mode defaults to the stored choice");
     expect(parse({"--enhanced-mode"}).enhanced_mode == true, "the bare flag enables Enhanced Mode");
@@ -1873,6 +1984,7 @@ int main() {
     prototype_root_prefix_options();
     enhanced_revision_options();
     enhanced_benchmark_options();
+    benchmark_suite_options();
     mutator_options();
     key_layout_options();
     const auto plain = parse({"--headless-check"});
@@ -1898,30 +2010,56 @@ int main() {
     );
     expect(parse({"--max-fps", "0"}).max_frames_per_second == 0, "--max-fps 0 is no limit");
 
-    // Hardware acceleration's flags decide the setting for the run: a
-    // level named, Full for the bare flag, Off for --no-hardware-acceleration.
+    // The renderer flags decide the renderer for the run: --renderer names
+    // one; the hardware acceleration flags stay as its older forms, a level
+    // named as the renderer it stood for, Full 3D for the bare flag,
+    // Software for --no-hardware-acceleration. Each sets the level the
+    // renderer presents with beside it.
     using oa::ui::engine_settings::HardwareAcceleration;
-    expect(!plain.hardware_acceleration, "no acceleration flag, none given");
+    using oa::ui::engine_settings::Renderer;
+    const auto asks =
+        [](std::initializer_list<const char*> line, Renderer renderer, HardwareAcceleration level) {
+            const auto options = parse(line);
+            return options.renderer == renderer && options.hardware_acceleration == level;
+        };
+    expect(!plain.renderer && !plain.hardware_acceleration, "no renderer flag, none given");
     expect(
-        parse({"--hardware-acceleration"}).hardware_acceleration == HardwareAcceleration::full,
-        "--hardware-acceleration asks for Full"
+        asks({"--renderer=software"}, Renderer::software, HardwareAcceleration::off) &&
+            asks({"--renderer=hardware-2d"}, Renderer::hardware_2d, HardwareAcceleration::basic) &&
+            asks({"--renderer=legacy-3d"}, Renderer::legacy_3d, HardwareAcceleration::full) &&
+            asks({"--renderer=full-3d"}, Renderer::full_3d, HardwareAcceleration::full),
+        "--renderer names each renderer, at the level it presents with"
     );
     expect(
-        parse({"--hardware-acceleration=full"}).hardware_acceleration == HardwareAcceleration::full,
-        "--hardware-acceleration=full asks for Full"
+        asks({"--hardware-acceleration"}, Renderer::full_3d, HardwareAcceleration::full),
+        "--hardware-acceleration asks for Full 3D"
     );
     expect(
-        parse({"--hardware-acceleration=basic"}).hardware_acceleration ==
-            HardwareAcceleration::basic,
-        "--hardware-acceleration=basic asks for Basic"
+        asks({"--hardware-acceleration=full"}, Renderer::full_3d, HardwareAcceleration::full),
+        "--hardware-acceleration=full asks for Full 3D"
     );
     expect(
-        parse({"--hardware-acceleration=off"}).hardware_acceleration == HardwareAcceleration::off,
-        "--hardware-acceleration=off turns it off"
+        asks({"--hardware-acceleration=basic"}, Renderer::hardware_2d, HardwareAcceleration::basic),
+        "--hardware-acceleration=basic asks for Hardware 2D"
     );
     expect(
-        parse({"--no-hardware-acceleration"}).hardware_acceleration == HardwareAcceleration::off,
-        "--no-hardware-acceleration turns it off"
+        asks({"--hardware-acceleration=off"}, Renderer::software, HardwareAcceleration::off),
+        "--hardware-acceleration=off asks for Software"
+    );
+    expect(
+        asks({"--no-hardware-acceleration"}, Renderer::software, HardwareAcceleration::off),
+        "--no-hardware-acceleration asks for Software"
+    );
+    expect(
+        rejection({"--renderer=3d"}) ==
+                "--renderer takes software, hardware-2d, legacy-3d or full-3d" &&
+            rejection({"--renderer="}) ==
+                "--renderer takes software, hardware-2d, legacy-3d or full-3d" &&
+            rejection({"--renderer"}) ==
+                "--renderer takes software, hardware-2d, legacy-3d or full-3d" &&
+            rejection({"--renderer=Full-3D"}) ==
+                "--renderer takes software, hardware-2d, legacy-3d or full-3d",
+        "a renderer that is not one of the four is refused"
     );
     expect(
         rejection({"--hardware-acceleration=high"}) ==
@@ -1952,25 +2090,39 @@ int main() {
         "flags that name different levels are refused"
     );
     expect(
-        parse({"--hardware-acceleration", "--hardware-acceleration"}).hardware_acceleration ==
-                HardwareAcceleration::full &&
-            parse({"--hardware-acceleration=off", "--no-hardware-acceleration"})
-                    .hardware_acceleration == HardwareAcceleration::off &&
-            parse({"--hardware-acceleration", "--hardware-acceleration=full"})
-                    .hardware_acceleration == HardwareAcceleration::full,
-        "flags that name one level are taken"
+        rejection({"--renderer=legacy-3d", "--hardware-acceleration=full"}) ==
+                "--hardware-acceleration=full and --renderer=legacy-3d cannot be used together" &&
+            rejection({"--renderer=full-3d", "--renderer=legacy-3d"}) ==
+                "--renderer=full-3d and --renderer=legacy-3d cannot be used together" &&
+            rejection({"--no-hardware-acceleration", "--renderer=hardware-2d"}) ==
+                "--no-hardware-acceleration and --renderer=hardware-2d cannot be used together",
+        "flags that name different renderers are refused"
     );
     expect(
-        parse({"--headless-check", "--no-hardware-acceleration"}).hardware_acceleration ==
-                HardwareAcceleration::off &&
-            parse({"--headless-check", "--hardware-acceleration"}).headless_check,
-        "a headless run takes either flag"
+        parse({"--hardware-acceleration", "--hardware-acceleration"}).renderer ==
+                Renderer::full_3d &&
+            parse({"--hardware-acceleration=off", "--no-hardware-acceleration"}).renderer ==
+                Renderer::software &&
+            parse({"--hardware-acceleration", "--hardware-acceleration=full"}).renderer ==
+                Renderer::full_3d &&
+            parse({"--renderer=full-3d", "--hardware-acceleration"}).renderer ==
+                Renderer::full_3d &&
+            parse({"--hardware-acceleration=basic", "--renderer=hardware-2d"}).renderer ==
+                Renderer::hardware_2d,
+        "flags that name one renderer are taken"
+    );
+    expect(
+        parse({"--headless-check", "--no-hardware-acceleration"}).renderer == Renderer::software &&
+            parse({"--headless-check", "--hardware-acceleration"}).headless_check &&
+            parse({"--headless-check", "--renderer=legacy-3d"}).renderer == Renderer::legacy_3d,
+        "a headless run takes any renderer flag"
     );
     expect(
         oa::app::hardware_acceleration_asked(plain, HardwareAcceleration::basic) ==
                 HardwareAcceleration::basic &&
             oa::app::hardware_acceleration_asked(plain, HardwareAcceleration::off) ==
-                HardwareAcceleration::off,
+                HardwareAcceleration::off &&
+            oa::app::renderer_asked(plain, Renderer::legacy_3d) == Renderer::legacy_3d,
         "without a flag the setting decides"
     );
     expect(
@@ -1982,7 +2134,11 @@ int main() {
             ) == HardwareAcceleration::basic &&
             oa::app::hardware_acceleration_asked(
                 parse({"--no-hardware-acceleration"}), HardwareAcceleration::full
-            ) == HardwareAcceleration::off,
+            ) == HardwareAcceleration::off &&
+            oa::app::renderer_asked(parse({"--renderer=legacy-3d"}), Renderer::full_3d) ==
+                Renderer::legacy_3d &&
+            oa::app::renderer_asked(parse({"--hardware-acceleration"}), Renderer::software) ==
+                Renderer::full_3d,
         "a flag decides over the setting"
     );
     expect(!plain.force_capable, "no --force-capable, none given");
@@ -2229,6 +2385,36 @@ int main() {
     expect(
         rejection({"--brain-levels", "easy,hard"}) == "--brain-levels needs --brain-match",
         "--brain-levels needs --brain-match"
+    );
+    expect(parse({"--brain-lab", "lab.yaml"}).brain_lab == "lab.yaml", "--brain-lab in a window");
+    expect(
+        parse({"--headless-check", "--match-ticks", "60", "--brain-lab", "lab.yaml"}).brain_lab ==
+            "lab.yaml",
+        "--brain-lab headless"
+    );
+    expect(
+        rejection({"--headless-check", "--brain-lab", "lab.yaml"}) ==
+            "--brain-lab needs --match-ticks with --headless-check",
+        "a headless --brain-lab needs --match-ticks"
+    );
+    expect(
+        rejection(
+            {"--headless-check",
+             "--match-ticks",
+             "60",
+             "--brain-lab",
+             "lab.yaml",
+             "--brain-match",
+             "builtin,builtin",
+             "--brain-map",
+             "Ashap Plateau"}
+        ) == "--brain-lab cannot be used with --brain-match",
+        "--brain-lab and --brain-match"
+    );
+    expect(
+        rejection({"--brain-lab", "lab.yaml", "--load", "a.sav"}) ==
+            "--brain-lab cannot be used with --load",
+        "--brain-lab and --load"
     );
     expect(
         rejection({"--brain-map", "Ashap Plateau"}) == "--brain-map needs --brain-match",
@@ -3146,13 +3332,20 @@ int main() {
             "--render-script takes the frame size from the script, not from --resolution",
         "a render's size is the script's"
     );
-    // A render draws its frames on the processor or on the graphics card's
-    // Full tier; Basic draws none of its own.
+    // A render draws its frames on the processor or with a renderer that
+    // draws the battlefield on the graphics card; Hardware 2D draws none of
+    // its own, by either flag.
+    for (const char* flag : {"--hardware-acceleration=basic", "--renderer=hardware-2d"})
+        expect(
+            rejection({"--render-script", "game.oascript", flag}) ==
+                "--render-script draws its frames on the processor, or on the graphics card "
+                "with --renderer=legacy-3d or full-3d (--hardware-acceleration=full); Hardware "
+                "2D draws no frames of its own",
+            "a render is not drawn by Hardware 2D"
+        );
     expect(
-        rejection({"--render-script", "game.oascript", "--hardware-acceleration=basic"}) ==
-            "--render-script draws its frames on the processor, or on the graphics card with "
-            "--hardware-acceleration=full; Basic draws no frames of its own",
-        "a render is not drawn by Basic"
+        rejection({"--render-script", "game.oascript", "--renderer=legacy-3d"}).empty(),
+        "a render may be drawn by Legacy 3D"
     );
     expect(
         parse({"--render-script", "game.oascript", "--hardware-acceleration=full"})

@@ -25,6 +25,9 @@
 #include "renderer_live_overlay.hpp"
 #include "renderer_live_picking.hpp"
 #include "renderer_live_scene.hpp"
+#include "renderer_legacy_gpu.hpp"
+#include "renderer_legacy_picking.hpp"
+#include "renderer_legacy_scene.hpp"
 #include "runtime_ground_query_check.hpp"
 #include "renderer_water_surface.hpp"
 #include "xrgb_conversion.hpp"
@@ -43,10 +46,14 @@
 #include <cmath>
 #include <iostream>
 #include <limits>
+#include <memory>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 namespace oa::app {
@@ -59,10 +66,11 @@ thread_local ground_query_check::State ground_query_observations{};
 
 /// Hashes the same live object's emitted and picking inputs around a check-only attempt.
 /// Object bytes, including unchanged padding, are compared only before/after that call.
+/// @param parts the turned view's module, whose scene the frame built (TurnedParts)
 /// @param live the private renderer whose completed frame the check observes
 /// @return a digest of Scene-owned GPU payload, projection, readback and picking storage
-template <class Live>
-uint64_t ground_query_frame_digest(const Live& live) noexcept {
+template <class Parts, class Live>
+uint64_t ground_query_frame_digest(const Parts& parts, const Live& live) noexcept {
     constexpr uint64_t factor = 1099511628211ULL;
     uint64_t hash = 14695981039346656037ULL;
     const auto bytes = [&](const auto& values) {
@@ -74,7 +82,7 @@ uint64_t ground_query_frame_digest(const Live& live) noexcept {
         word(values.size());
         bytes(values);
     };
-    const auto& scene = live.scene;
+    const auto& scene = parts.scene;
     range(scene.vertices);
     range(scene.translucent_vertices);
     range(scene.unit_ranges);
@@ -100,20 +108,34 @@ uint64_t ground_query_frame_digest(const Live& live) noexcept {
     word(atlas.frame_first_row);
     word(atlas.frame_end_row);
     range(atlas.regions);
-    const auto cards = renderer_live_scene::card_draws(scene.card_types, scene.cards);
+    const auto cards = Parts::card_draws(scene.card_types, scene.cards);
     range(cards.corners);
     word(cards.corners_revision);
     range(cards.instances);
     range(cards.positions);
     range(cards.root_prefix_points);
     range(cards.root_prefix_poses);
+    if constexpr (!Parts::legacy) {
+        range(cards.type_vertices);
+        word(cards.type_vertices_revision);
+        range(cards.piece_records);
+        range(cards.placements);
+    }
     range(cards.piece_frames);
     range(cards.textures);
     range(cards.indices);
     range(cards.runs);
-    range(cards.casts);
-    range(cards.cast_indices);
-    range(cards.cast_runs);
+    if constexpr (Parts::legacy) {
+        range(cards.casts);
+        range(cards.cast_indices);
+        range(cards.cast_runs);
+    } else {
+        range(cards.listed);
+        range(cards.groups);
+        range(cards.casts);
+        range(cards.cast_listed);
+        range(cards.cast_groups);
+    }
     word(cards.shadow_map.left);
     word(cards.shadow_map.top);
     word(cards.shadow_map.scale);
@@ -239,6 +261,98 @@ ground_query_check::State ground_query_check::read() noexcept {
     return ground_query_observations;
 }
 
+namespace {
+/// Full 3D, the turned view on the card: its scene (renderer_live_scene),
+/// card renderer (renderer_live_gpu) and pick (renderer_live_picking).
+/// Legacy 3D (LegacyTurned) gives the same names for its own, so that one
+/// body of the runtime drives either (Runtime::LiveRenderer::turned).
+struct FullTurned {
+    using Scene = renderer_live_scene::Scene;
+    using Inputs = renderer_live_scene::Inputs;
+    using CardCorner = renderer_live_scene::CardCorner;
+    using Context = renderer_live_gpu::Context;
+    using Result = renderer_live_gpu::Result;
+    using Lights = renderer_live_gpu::Lights;
+    using DepthCue = renderer_live_gpu::DepthCue;
+    using Overlay = renderer_live_gpu::Overlay;
+    static constexpr bool legacy = false;
+    static constexpr auto largest_vertex_count = renderer_live_gpu::largest_vertex_count;
+    static constexpr auto build = &renderer_live_scene::build;
+    static constexpr auto card_draws = &renderer_live_scene::card_draws;
+
+    /// Starts a frame's root-prefix bounds, at the scene's default byte limit.
+    static void begin_root_prefix_bounds(Inputs& inputs, Scene& scene) noexcept {
+        renderer_live_scene::begin_root_prefix_bounds(inputs, scene);
+    }
+
+    static constexpr auto cached_card_type = &renderer_live_scene::cached_card_type;
+    static constexpr auto card_corner = &renderer_live_scene::card_corner;
+    static constexpr auto render = &renderer_live_gpu::render;
+    static constexpr auto read_picture = &renderer_live_gpu::read_picture;
+    static constexpr auto compose_overlay = &renderer_live_gpu::compose_overlay;
+    static constexpr auto composed = &renderer_live_gpu::composed;
+    static constexpr auto read_composed = &renderer_live_gpu::read_composed;
+    static constexpr auto device = &renderer_live_gpu::device;
+    static constexpr auto opened_device = &renderer_live_gpu::opened_device;
+    static constexpr auto device_multisamples = &renderer_live_gpu::device_multisamples;
+    static constexpr auto draws_lights = &renderer_live_gpu::draws_lights;
+    static constexpr auto draws_markers = &renderer_live_gpu::draws_markers;
+    static constexpr auto draws_models = &renderer_live_gpu::draws_models;
+    static constexpr auto ground_coordinates = &renderer_live_picking::ground_coordinates;
+    static constexpr auto project_block = &renderer_live_picking::project_block;
+};
+
+/// Legacy 3D, the turned view as 0.9.3 drew it: its scene
+/// (renderer_legacy_scene), card renderer (renderer_legacy_gpu) and pick
+/// (renderer_legacy_picking), by FullTurned's names.
+struct LegacyTurned {
+    using Scene = renderer_legacy_scene::Scene;
+    using Inputs = renderer_legacy_scene::Inputs;
+    using CardCorner = renderer_legacy_scene::CardCorner;
+    using Context = renderer_legacy_gpu::Context;
+    using Result = renderer_legacy_gpu::Result;
+    using Lights = renderer_legacy_gpu::Lights;
+    using DepthCue = renderer_legacy_gpu::DepthCue;
+    using Overlay = renderer_legacy_gpu::Overlay;
+    static constexpr bool legacy = true;
+    static constexpr auto largest_vertex_count = renderer_legacy_gpu::largest_vertex_count;
+    static constexpr auto build = &renderer_legacy_scene::build;
+    static constexpr auto card_draws = &renderer_legacy_scene::card_draws;
+
+    /// Starts a frame's root-prefix bounds, at the scene's default byte limit.
+    static void begin_root_prefix_bounds(Inputs& inputs, Scene& scene) noexcept {
+        renderer_legacy_scene::begin_root_prefix_bounds(inputs, scene);
+    }
+
+    static constexpr auto cached_card_type = &renderer_legacy_scene::cached_card_type;
+    static constexpr auto card_corner = &renderer_legacy_scene::card_corner;
+    static constexpr auto render = &renderer_legacy_gpu::render;
+    static constexpr auto read_picture = &renderer_legacy_gpu::read_picture;
+    static constexpr auto compose_overlay = &renderer_legacy_gpu::compose_overlay;
+    static constexpr auto composed = &renderer_legacy_gpu::composed;
+    static constexpr auto read_composed = &renderer_legacy_gpu::read_composed;
+    static constexpr auto device = &renderer_legacy_gpu::device;
+    static constexpr auto opened_device = &renderer_legacy_gpu::opened_device;
+    static constexpr auto device_multisamples = &renderer_legacy_gpu::device_multisamples;
+    static constexpr auto draws_lights = &renderer_legacy_gpu::draws_lights;
+    static constexpr auto draws_markers = &renderer_legacy_gpu::draws_markers;
+    static constexpr auto draws_models = &renderer_legacy_gpu::draws_models;
+    static constexpr auto ground_coordinates = &renderer_legacy_picking::ground_coordinates;
+    static constexpr auto project_block = &renderer_legacy_picking::project_block;
+};
+
+/// A turned view module's scene, the window's scene set aside while a
+/// turned photo packs its own from a fresh one, and its card renderer.
+///
+/// @tparam Module FullTurned or LegacyTurned
+template <class Module>
+struct TurnedParts : Module {
+    typename Module::Scene scene{};
+    std::optional<typename Module::Scene> parked_scene{};
+    typename Module::Context gpu{};
+};
+} // namespace
+
 struct Runtime::LiveRenderer {
     renderer_live_camera::State camera{};
     renderer_live_camera::Matrix projection{};
@@ -273,15 +387,18 @@ struct Runtime::LiveRenderer {
     ViewHold classic_hold{};
     double pulled_x{};
     double pulled_z{};
-    renderer_live_scene::Scene scene{};
+    /// Full 3D's scene, set-aside scene and card renderer, which draw the
+    /// turned view unless Legacy 3D's do. The window's scene is set aside
+    /// while a turned photo packs its own from a fresh one, and put back
+    /// before the window's frame is drawn.
+    TurnedParts<FullTurned> full{};
+    /// Legacy 3D's, which draw the turned view in Full 3D's place: made
+    /// with the renderer while Runtime::set_live_renderer_legacy selects it.
+    std::unique_ptr<TurnedParts<LegacyTurned>> legacy{};
     /// One initial retained-ground preparation attempt in this Scene/match lifetime.
     bool initial_ground_queries_attempted{};
     bool scene_built{};                  ///< the last frame's scene was built
     uint64_t root_prefix_source_frame{}; ///< observed planner frame successfully drawn by the GPU
-    /// The window's scene, set aside while a turned photo packs its own
-    /// from a fresh one, and put back before the window's frame is drawn.
-    std::optional<renderer_live_scene::Scene> parked_scene{};
-    renderer_live_gpu::Context gpu{};
     std::vector<uint8_t> rgba{};
     std::vector<std::array<float, 3>> projected{};
     std::vector<uint16_t> triangle_units{};
@@ -366,14 +483,39 @@ struct Runtime::LiveRenderer {
     };
 
     Overlay overlay{};
+
+    /// Calls visit with the parts of the module that draws the turned view:
+    /// Legacy 3D's when it is made, Full 3D's otherwise.
+    ///
+    /// @param visit takes the module's TurnedParts; it returns the same type for either
+    /// @return what visit returns
+    template <class Visit>
+    decltype(auto) turned(Visit&& visit) {
+        if (legacy)
+            return visit(*legacy);
+        return visit(full);
+    }
+
+    /// Calls visit with the parts of the module that draws the turned view.
+    ///
+    /// @param visit takes the module's TurnedParts; it returns the same type for either
+    /// @return what visit returns
+    template <class Visit>
+    decltype(auto) turned(Visit&& visit) const {
+        if (legacy)
+            return visit(std::as_const(*legacy));
+        return visit(full);
+    }
 };
 
 void Runtime::drop_live_team_frames() {
     if (live_renderer_ == nullptr)
         return;
     // The ground stays. The units' texels are packed again from the recoloured frames.
-    live_renderer_->scene.materials.clear();
-    ++live_renderer_->scene.texture_revision;
+    live_renderer_->turned([](auto& parts) {
+        parts.scene.materials.clear();
+        ++parts.scene.texture_revision;
+    });
 }
 
 void Runtime::destroy_live_renderer(LiveRenderer* renderer) noexcept {
@@ -383,14 +525,26 @@ void Runtime::destroy_live_renderer(LiveRenderer* renderer) noexcept {
 Runtime::LiveRenderer& Runtime::ensure_live_renderer() {
     if (!live_renderer_) {
         live_renderer_.reset(new LiveRenderer{});
+        if (live_renderer_legacy_)
+            live_renderer_->legacy = std::make_unique<TurnedParts<LegacyTurned>>();
         // A turned view in the game's window draws on the device the window
         // can present through; a check, a director or a headless run draws
         // on a device of its own and reads its pictures back.
         if (render_run_ && render_run_->host != nullptr && sdl_.window != nullptr &&
-            director_ == nullptr && !options_.headless_check)
-            live_renderer_->gpu.shared_device = render_run_->host->card_device();
+            director_ == nullptr && !options_.headless_check) {
+            SDL_GPUDevice* const shared = render_run_->host->card_device();
+            live_renderer_->turned([shared](auto& parts) { parts.gpu.shared_device = shared; });
+        }
     }
     return *live_renderer_;
+}
+
+void Runtime::set_live_renderer_legacy(bool legacy) {
+    if (legacy == live_renderer_legacy_)
+        return;
+    live_renderer_legacy_ = legacy;
+    // The next turned frame makes the renderer again, with the module chosen.
+    release_live_renderer();
 }
 
 void Runtime::release_live_renderer() noexcept {
@@ -412,7 +566,9 @@ void Runtime::follow_card_presentation() {
     const bool wanted =
         !card_presentation_refused_ && director_ == nullptr && !options_.headless_check &&
         screen_ == Screen::match && match_ && live_renderer_active() && !live_renderer_failed() &&
-        live_renderer_->gpu.shared_device != nullptr && !live_renderer_->gpu.device_unavailable;
+        live_renderer_->turned([](const auto& parts) {
+            return parts.gpu.shared_device != nullptr && !parts.gpu.device_unavailable;
+        });
     if (wanted == host.presenting_on_card())
         return;
     // Every texture made on the renderer goes with it, and each is made
@@ -488,8 +644,11 @@ bool Runtime::turned_card_picture(renderer::Surface& world) {
         return false;
     auto& live = *live_renderer_;
     std::string error;
-    if (renderer_live_gpu::read_picture(live.gpu, live.rgba, error) !=
-        renderer_live_gpu::Result::success) {
+    const bool read = live.turned([&](auto& parts) {
+        using Parts = std::remove_cvref_t<decltype(parts)>;
+        return Parts::read_picture(parts.gpu, live.rgba, error) == Parts::Result::success;
+    });
+    if (!read) {
         std::cerr << "3D view: " << error << '\n';
         return false;
     }
@@ -558,16 +717,18 @@ bool Runtime::send_turned_overlay(std::string& error) {
     );
     renderer_live_overlay::pack(held.operations, width, height, held.packed);
     const bool palette = match_palette_ != oa::PaletteBytes{};
-    const renderer_live_gpu::Overlay painted{
-        held.words,
-        held.bands,
-        xrgb_band_rows,
-        &held.packed,
-        palette ? std::span<const uint8_t>(match_palette_) : std::span<const uint8_t>{},
-        gamma_identity_ ? nullptr : &gamma_table_
-    };
-    return renderer_live_gpu::compose_overlay(live.gpu, painted, error) ==
-           renderer_live_gpu::Result::success;
+    return live.turned([&](auto& parts) {
+        using Parts = std::remove_cvref_t<decltype(parts)>;
+        const typename Parts::Overlay painted{
+            held.words,
+            held.bands,
+            xrgb_band_rows,
+            &held.packed,
+            palette ? std::span<const uint8_t>(match_palette_) : std::span<const uint8_t>{},
+            gamma_identity_ ? nullptr : &gamma_table_
+        };
+        return Parts::compose_overlay(parts.gpu, painted, error) == Parts::Result::success;
+    });
 }
 
 SDL_Texture* Runtime::compose_turned_overlay() {
@@ -580,8 +741,10 @@ SDL_Texture* Runtime::compose_turned_overlay() {
     const uint32_t width = match_world_cpu_.width;
     const uint32_t height = match_world_cpu_.height;
     std::string error;
-    SDL_GPUTexture* composed =
-        send_turned_overlay(error) ? renderer_live_gpu::composed(live.gpu) : nullptr;
+    SDL_GPUTexture* composed = send_turned_overlay(error) ? live.turned([](auto& parts) {
+        return std::remove_cvref_t<decltype(parts)>::composed(parts.gpu);
+    })
+                                                          : nullptr;
 #if SDL_VERSION_ATLEAST(3, 4, 0)
     if (composed != nullptr && (turned_world_tex_ == nullptr || turned_world_source_ != composed ||
                                 turned_world_tex_->w != static_cast<int>(width) ||
@@ -656,9 +819,13 @@ std::string Runtime::draw_turned_frame_both_ways() {
     std::vector<uint8_t> shown;
     const bool on_card = live.overlay.painted;
     std::string error;
-    if (on_card &&
-        (!send_turned_overlay(error) || renderer_live_gpu::read_composed(live.gpu, shown, error) !=
-                                            renderer_live_gpu::Result::success)) {
+    const auto read_composed = [&] {
+        return live.turned([&](auto& parts) {
+            using Parts = std::remove_cvref_t<decltype(parts)>;
+            return Parts::read_composed(parts.gpu, shown, error) == Parts::Result::success;
+        });
+    };
+    if (on_card && (!send_turned_overlay(error) || !read_composed())) {
         live.overlay.painted = false;
         match_world_cpu_ = expected;
         return "the card did not add the overlay: " + error;
@@ -695,16 +862,22 @@ std::string Runtime::draw_turned_frame_both_ways() {
 
 bool Runtime::live_renderer_active() const noexcept {
     // A director's turned frame on the graphics card asks for the turn
-    // itself, whatever Allow Full 3D Mode says.
+    // itself, whatever Allow Full 3D Mode says. Only a renderer with a
+    // turned view draws one; a headless check draws it off screen whatever
+    // the tier.
     return (!engine_settings_ || engine_settings_->current.allow_full_3d ||
             director_draws_on_card()) &&
-           (full_presentation() || options_.headless_check) && live_renderer_ &&
+           (oa::ui::engine_settings::renderer_info(active_renderer()).can.turned_view ||
+            options_.headless_check) &&
+           live_renderer_ &&
            (live_renderer_->camera.yaw_degrees != 0 || live_renderer_->camera.pitch_degrees != 0);
 }
 
 bool Runtime::photo_card_keeps_depth() const noexcept {
     return live_renderer_active() && live_renderer_ &&
-           renderer_live_gpu::draws_lights(live_renderer_->gpu);
+           live_renderer_->turned([](const auto& parts) {
+               return std::remove_cvref_t<decltype(parts)>::draws_lights(parts.gpu);
+           });
 }
 
 std::string Runtime::photo_turn_reason() {
@@ -720,7 +893,9 @@ std::string Runtime::photo_turn_reason() {
     // Opening the device is what tells a software renderer from Metal or Vulkan.
     // The setting is already on, so a machine with no device is not that line.
     auto& live = ensure_live_renderer();
-    if (renderer_live_gpu::device(live.gpu) == nullptr)
+    if (live.turned([](auto& parts) {
+            return std::remove_cvref_t<decltype(parts)>::device(parts.gpu);
+        }) == nullptr)
         return std::string(oa::data::languages::interface_text("Not available here"));
     return {};
 }
@@ -769,9 +944,11 @@ bool Runtime::aim_live_view_at_match(bool quiet_ground, std::size_t& terrain_ver
     live.aimed_view = live.view;
     live.aimed_projection = live.projection;
     live.aimed_pivot = live.pivot_held;
-    terrain_vertices = live.scene.terrain_vertex_count;
-    if (quiet_ground)
-        live.scene.terrain_vertex_count = 0;
+    live.turned([&](auto& parts) {
+        terrain_vertices = parts.scene.terrain_vertex_count;
+        if (quiet_ground)
+            parts.scene.terrain_vertex_count = 0;
+    });
     const auto place = match_view_place();
     const float zoom = match_zoom() <= 0.0F ? 1.0F : match_zoom();
     const float width = static_cast<float>(match_layout_.battlefield_width());
@@ -791,7 +968,9 @@ void Runtime::restore_live_ground(std::size_t terrain_vertices) {
     if (live_renderer_ == nullptr)
         return;
     auto& live = *live_renderer_;
-    live.scene.terrain_vertex_count = terrain_vertices;
+    live.turned([terrain_vertices](auto& parts) {
+        parts.scene.terrain_vertex_count = terrain_vertices;
+    });
     if (!live.aimed_kept)
         return;
     live.view = live.aimed_view;
@@ -918,9 +1097,12 @@ Runtime::TurnedFrameSampling Runtime::turned_frame_sampling() const noexcept {
     TurnedFrameSampling sampling;
     if (live_renderer_ == nullptr)
         return sampling;
-    sampling.supersample = live_renderer_->gpu.actual_supersample;
-    sampling.multisample = live_renderer_->gpu.actual_multisample;
-    sampling.device_multisamples = renderer_live_gpu::device_multisamples(live_renderer_->gpu);
+    live_renderer_->turned([&sampling](const auto& parts) {
+        sampling.supersample = parts.gpu.actual_supersample;
+        sampling.multisample = parts.gpu.actual_multisample;
+        sampling.device_multisamples =
+            std::remove_cvref_t<decltype(parts)>::device_multisamples(parts.gpu);
+    });
     return sampling;
 }
 
@@ -929,30 +1111,38 @@ bool Runtime::live_renderer_unavailable() const noexcept {
 }
 
 SDL_GPUDevice* Runtime::turned_view_device() const noexcept {
-    return live_renderer_ ? renderer_live_gpu::opened_device(live_renderer_->gpu) : nullptr;
+    return live_renderer_ ? live_renderer_->turned([](const auto& parts) {
+        return std::remove_cvref_t<decltype(parts)>::opened_device(parts.gpu);
+    })
+                          : nullptr;
 }
 
 std::size_t Runtime::live_renderer_vertex_count() const noexcept {
-    return live_renderer_ ? live_renderer_->scene.vertices.size() : 0;
+    return live_renderer_ ? live_renderer_->turned([](const auto& parts) {
+        return parts.scene.vertices.size();
+    })
+                          : 0;
 }
 
 std::size_t Runtime::live_renderer_emissive_vertex_count() const noexcept {
     if (!live_renderer_)
         return 0;
-    return static_cast<std::size_t>(std::count_if(
-        live_renderer_->scene.vertices.begin(),
-        live_renderer_->scene.vertices.end(),
-        [](const auto& vertex) {
-            return vertex.emission_r > 0 || vertex.emission_g > 0 || vertex.emission_b > 0;
-        }
-    ));
+    return live_renderer_->turned([](const auto& parts) {
+        return static_cast<std::size_t>(std::count_if(
+            parts.scene.vertices.begin(), parts.scene.vertices.end(), [](const auto& vertex) {
+                return vertex.emission_r > 0 || vertex.emission_g > 0 || vertex.emission_b > 0;
+            }
+        ));
+    });
 }
 
 std::size_t Runtime::live_renderer_card_model_count() const noexcept {
     if (!live_renderer_)
         return 0;
-    const auto& cards = live_renderer_->scene.cards;
-    return cards.units.size() - std::min(cards.units.size(), cards.markers.size());
+    return live_renderer_->turned([](const auto& parts) {
+        const auto& cards = parts.scene.cards;
+        return cards.units.size() - std::min(cards.units.size(), cards.markers.size());
+    });
 }
 
 RootPrefixActivationCounts
@@ -960,25 +1150,31 @@ Runtime::live_root_prefix_activation_counts(uint64_t source_frame) const noexcep
     if (!live_renderer_active() || live_renderer_->failed || !live_renderer_->scene_built ||
         source_frame == 0 || source_frame != live_renderer_->root_prefix_source_frame)
         return {};
-    const auto& live = *live_renderer_;
-    return {
-        static_cast<uint64_t>(live.scene.cards.root_prefix_poses.size()),
-        live.gpu.root_prefix_counts.instances,
-        live.gpu.root_prefix_counts.surface_indices
-    };
+    return live_renderer_->turned([](const auto& parts) {
+        return RootPrefixActivationCounts{
+            static_cast<uint64_t>(parts.scene.cards.root_prefix_poses.size()),
+            parts.gpu.root_prefix_counts.instances,
+            parts.gpu.root_prefix_counts.surface_indices
+        };
+    });
 }
 
 std::size_t Runtime::live_renderer_marker_count() const noexcept {
-    return live_renderer_ ? live_renderer_->scene.cards.markers.size() : 0;
+    return live_renderer_ ? live_renderer_->turned([](const auto& parts) {
+        return parts.scene.cards.markers.size();
+    })
+                          : 0;
 }
 
 bool Runtime::live_markers_on_card() const noexcept {
-    return live_models_on_card() && renderer_live_gpu::draws_markers(live_renderer_->gpu);
+    return live_models_on_card() && live_renderer_->turned([](const auto& parts) {
+        return std::remove_cvref_t<decltype(parts)>::draws_markers(parts.gpu);
+    });
 }
 
 void Runtime::set_live_markers_on_card(bool allowed) noexcept {
     if (live_renderer_)
-        live_renderer_->gpu.markers_allowed = allowed;
+        live_renderer_->turned([allowed](auto& parts) { parts.gpu.markers_allowed = allowed; });
 }
 
 void Runtime::fail_live_markers_once() noexcept {
@@ -987,25 +1183,47 @@ void Runtime::fail_live_markers_once() noexcept {
 }
 
 bool Runtime::live_models_on_card() const noexcept {
-    return live_renderer_ && renderer_live_gpu::draws_models(live_renderer_->gpu) &&
-           renderer_live_gpu::draws_lights(live_renderer_->gpu);
+    return live_renderer_ && live_renderer_->turned([](const auto& parts) {
+        using Parts = std::remove_cvref_t<decltype(parts)>;
+        return Parts::draws_models(parts.gpu) && Parts::draws_lights(parts.gpu);
+    });
 }
 
 bool Runtime::live_geometry_shadow_type(const oa::present::model::ModelRef& model) const noexcept {
     return live_models_on_card() && model.instance != nullptr && model.prepared != nullptr &&
-           renderer_live_scene::cached_card_type(
-               live_renderer_->scene.card_types, *model.instance, *model.prepared
-           );
+           live_renderer_->turned([&model](const auto& parts) {
+               return std::remove_cvref_t<decltype(parts)>::cached_card_type(
+                   parts.scene.card_types, *model.instance, *model.prepared
+               );
+           });
+}
+
+void Runtime::use_turned_module(bool on_card) {
+    // A change lets the live renderer go, the other module's device with it,
+    // so the next turned frame makes the chosen module afresh.
+    set_live_renderer_legacy(!on_card);
+}
+
+SDL_GPUDevice* Runtime::open_turned_view_device() {
+    // Full 3D's own parts: the self-check runs only while Full 3D places the
+    // turned view.
+    return renderer_live_gpu::device(ensure_live_renderer().full.gpu);
 }
 
 void Runtime::set_live_models_on_card(bool allowed) noexcept {
-    if (!live_renderer_)
+    if (!live_renderer_) {
         live_renderer_.reset(new LiveRenderer{});
-    live_renderer_->gpu.models_allowed = allowed;
+        if (live_renderer_legacy_)
+            live_renderer_->legacy = std::make_unique<TurnedParts<LegacyTurned>>();
+    }
+    live_renderer_->turned([allowed](auto& parts) { parts.gpu.models_allowed = allowed; });
 }
 
 std::size_t Runtime::live_renderer_nano_particle_count() const noexcept {
-    return live_renderer_ ? live_renderer_->scene.nano_particle_count : 0;
+    return live_renderer_ ? live_renderer_->turned([](const auto& parts) {
+        return parts.scene.nano_particle_count;
+    })
+                          : 0;
 }
 
 void Runtime::apply_live_camera_settings(bool allowed, bool unlocked) {
@@ -1036,7 +1254,8 @@ bool Runtime::answer_live_view_key(std::string_view action) {
     if (action != "camera.classic-view" && action != "camera.unlocked")
         return false;
     // Where no rotated view can be drawn, Alt and its keys stay the game's.
-    if ((live_renderer_ && live_renderer_->gpu.device_unavailable) ||
+    if ((live_renderer_ &&
+         live_renderer_->turned([](const auto& parts) { return parts.gpu.device_unavailable; })) ||
         !engine_settings().allow_full_3d || screen_ != Screen::match || !match_ || !selected_tnt_)
         return false;
     if (!full_presentation() && !options_.headless_check)
@@ -1069,7 +1288,8 @@ bool Runtime::live_renderer_take_event(SDL_Event& event) {
     // Where no rotated view can be drawn, Alt and its clicks and keys stay
     // the game's: below Full hardware acceleration, which never draws it,
     // and once SDL has made no device for it, for the rest of the run.
-    if ((live_renderer_ && live_renderer_->gpu.device_unavailable) ||
+    if ((live_renderer_ &&
+         live_renderer_->turned([](const auto& parts) { return parts.gpu.device_unavailable; })) ||
         !engine_settings().allow_full_3d || screen_ != Screen::match || !match_ || !selected_tnt_)
         return false;
     if (!full_presentation() && !options_.headless_check) {
@@ -1317,17 +1537,27 @@ bool Runtime::render_live_match_surface() {
         std::cerr << "3D view: the planned view changed; the frame is drawn classically\n";
         return false;
     };
-    if ((!engine_settings().allow_full_3d && !director_draws_on_card()) || !match_ ||
+    // Below Full presentation the view never turns in the window, so
+    // Software and Hardware 2D draw as with the 3D camera off and open no
+    // graphics device for it, putting back the classic place a turn left
+    // when the renderer changed; a check or a director turns it off screen
+    // whatever the tier.
+    const bool turns = full_presentation() || options_.headless_check || director_ != nullptr;
+    if (!turns)
+        restore_classic_place_after_turn();
+    if ((!engine_settings().allow_full_3d && !director_draws_on_card()) || !turns || !match_ ||
         !selected_tnt_)
         return omitted ? retry_classic() : true;
     ensure_live_renderer();
     auto& live = *live_renderer_;
     if (live.match != match_.get()) {
-        live.scene = {};
+        live.turned([](auto& parts) {
+            parts.scene = {};
+            parts.parked_scene.reset();
+        });
         live.initial_ground_queries_attempted = false;
         if (options_.check_live_renderer && ground_query_observations.watching)
             ++ground_query_observations.scenes;
-        live.parked_scene.reset();
         live.drawn = {};
         live.pivot_held = false;
         live.match = match_.get();
@@ -1340,17 +1570,19 @@ bool Runtime::render_live_match_surface() {
     // scene is put back before its frame is drawn again. The card still
     // holds the photo's atlas, so the restored revision moves on and that
     // frame is sent whole.
-    if (live.parked_scene.has_value() && !photo_isolate_scene_) {
-        live.scene = std::move(*live.parked_scene);
-        live.parked_scene.reset();
-        live.scene.texture_revision += 0x100000ULL;
-        live.scene_built = true;
-    }
-    if (photo_isolate_scene_ && !live.parked_scene.has_value()) {
-        live.parked_scene = std::move(live.scene);
-        live.scene = {};
-        live.scene_built = false;
-    }
+    live.turned([&](auto& parts) {
+        if (parts.parked_scene.has_value() && !photo_isolate_scene_) {
+            parts.scene = std::move(*parts.parked_scene);
+            parts.parked_scene.reset();
+            parts.scene.texture_revision += 0x100000ULL;
+            live.scene_built = true;
+        }
+        if (photo_isolate_scene_ && !parts.parked_scene.has_value()) {
+            parts.parked_scene = std::move(parts.scene);
+            parts.scene = {};
+            live.scene_built = false;
+        }
+    });
     const auto& map = *selected_tnt_;
     // A turn from a classic place past this zoom's limits is pulled in
     // before the frame is built, including a turn that did not pass through
@@ -1403,541 +1635,572 @@ bool Runtime::render_live_match_surface() {
     // renderer has shows it again.
     const auto last_picture_read = [&] {
         std::string unread;
-        if (renderer_live_gpu::read_picture(live.gpu, live.rgba, unread) !=
-            renderer_live_gpu::Result::success)
+        const bool read = live.turned([&](auto& parts) {
+            using Parts = std::remove_cvref_t<decltype(parts)>;
+            return Parts::read_picture(parts.gpu, live.rgba, unread) == Parts::Result::success;
+        });
+        if (!read)
             live.rgba.clear();
         return live.rgba.size() == match_world_cpu_.rgb.size() / 3 * 4;
     };
     if (live_renderer_active() && !live.failed) {
-        auto& models = match_models();
-        renderer_live_scene::Inputs inputs{};
-        inputs.map = &map;
-        inputs.palette = &match_palette_;
-        inputs.draws = &models.draws;
-        inputs.graphics_flags = models.renderer.graphics_flags;
-        inputs.moving_pieces_once_built = models.renderer.moving_pieces_once_built;
-        inputs.shade_table = models.display.shade;
-        inputs.light = {
-            models.renderer.light[0], models.renderer.light[1], models.renderer.light[2]
-        };
-        inputs.light_scale = models.renderer.light_scale;
-        inputs.sea_level = map.sea_level;
-        inputs.detail_scale = zoom;
-        // The sliders' strengths, which a lava sea leaves at none.
-        const auto levels = water_levels();
-        inputs.water = {
-            levels.ripples,
-            levels.coast,
-            levels.shimmer,
-            levels.reflections,
-            float(map.sea_level),
-            float(match_->simulation().tick % 108000U) / 30.0F,
-            std::clamp((zoom - 0.25F) / 0.25F, 0.0F, 1.0F)
-        };
-        inputs.water.wind = water_wind();
-        inputs.water.fine_detail = renderer_water_surface::fine_detail(zoom);
-        inputs.water_surface = water_surface();
-        inputs.water_disturbances = water_disturbances();
-        inputs.nanolathe_lighting = engine_settings().nanolathe_lighting > 0;
-        inputs.nanolathe_intensity = engine_settings().nanolathe_lighting / 100.0F;
-        inputs.tick = match_->simulation().tick;
-        inputs.translucent_units = match_->state().game.debug_overlay != 0;
-        inputs.new_unit_shadows = engine_settings().new_unit_shadows;
-        // A recording draws each frame at the plan's detail.
-        inputs.tiles_hold_while_moving = director_ == nullptr;
-        const auto drawing = frame_presentation(frame_draws_.units_as_dots);
-        inputs.ground_holds_contained_views = drawing.ground_holds;
-        inputs.ground_index_before_passes = drawing.ground_index_before_passes;
-        inputs.pool = draw_pool_.get();
-        // The card draws the models it can from their types' models where
-        // it adds the lights too: the processor's lights find their
-        // surfaces among the frame's own triangles.
-        inputs.models_on_card = live_models_on_card();
-        inputs.body_lod_enabled = drawing.body_detail;
-        inputs.root_prefix_enabled = drawing.root_prefix && inputs.models_on_card;
-        inputs.shadow_index_templates = drawing.shadow_templates;
-        live.gpu.shadow_templates_allowed = inputs.shadow_index_templates;
-        inputs.shadow_index_procedural = drawing.shadow_templates;
-        live.gpu.shadow_procedural_allowed = inputs.shadow_index_procedural;
-        // Keep this policy enabled through a resource failure: any image
-        // already deferred must force a genuine-pixel replan if its type
-        // can no longer cast the frame's shadow on the card.
-        inputs.geometry_shadow_metadata = local_geometry_shadow_frame(
-            match_->state().game,
-            drawing.geometry_shadow_metadata,
-            director_ != nullptr || photo_mode()
-        );
-        inputs.geometry_shadows_in_view = inputs.geometry_shadow_metadata;
-        inputs.markers_on_card = drawing.compact_markers;
-        inputs.view_direction = {live.projection[8], live.projection[9], live.projection[10]};
-        inputs.clip_projection = live.projection;
-        if (tiling) {
-            inputs.clip_width = static_cast<uint32_t>(photo_tile_whole_width_);
-            inputs.clip_height = static_cast<uint32_t>(photo_tile_whole_height_);
-        } else {
-            inputs.clip_width = match_world_cpu_.width;
-            inputs.clip_height = match_world_cpu_.height;
-        }
-        inputs.unit_marker_pixels = drawing.distance_markers ? unit_marker_pixels : 0.0F;
-        for (uint8_t owner = 0; owner < inputs.owner_colors.size(); ++owner) {
-            const auto index = oa::ui::hud::player_dot_color(match_->state(), owner);
-            std::copy_n(
-                match_palette_.begin() + index * palette_entry_bytes,
-                3,
-                inputs.owner_colors[owner].begin()
-            );
-        }
-        inputs.camera_x = models.renderer.camera_x;
-        inputs.camera_y = models.renderer.camera_y;
-        std::copy_n(
-            models.renderer.team_colors, full::team_colour_players, inputs.team_colors.begin()
-        );
-        const auto& sight = match_->sight();
-        inputs.sight.coverage = match_->player_coverage(match_view_player());
-        inputs.sight.player_bits = sight.player_bits;
-        inputs.sight.width = sight.width;
-        inputs.sight.height = sight.height;
-        inputs.sight.shared_bits = allied_mapped_bits();
-        inputs.sight.mapped_bits = static_cast<uint16_t>(
-            (1U << (sight.viewpoint_player & 0x1fU)) | inputs.sight.shared_bits
-        );
-        inputs.sight.mapping = match_mapping_on();
-        inputs.sight.line_of_sight = match_line_of_sight_on();
-        inputs.sight.dithered =
-            (match_->state().game.graphics_flags & init::preference_flags::dithered_fog) != 0;
-        inputs.left = prepared.crop[0];
-        inputs.top = prepared.crop[1];
-        inputs.right = prepared.crop[2];
-        inputs.bottom = prepared.crop[3];
-        renderer_live_scene::begin_root_prefix_bounds(inputs, live.scene);
-        resolve_root_prefix_fallbacks(models, inputs);
-        std::string error;
-        Span building(Stage::scene_build);
-        // A frame a check draws again on the card takes the scene drawn
-        // last, unchanged, so that the frames after it are as they would be.
-        uint64_t checked_kept_revision{}, checked_ahead_revision{};
-        if (options_.check_live_renderer) {
-            checked_kept_revision = live.scene.kept_ground_revision;
-            if (live.scene.ground_ahead.placed)
-                checked_ahead_revision = live.scene.ground_ahead.revision;
-        }
-        // A turned-view photo packs the scene once, for the whole photo.
-        // Later tiles draw that packing, so the detail does not change
-        // where the tiles meet.
-        bool built =
-            tiling && photo_tile_hold_scene_ && live.scene_built
-                ? true
-                : (turned_overlay_checked_ ? live.scene_built
-                                           : renderer_live_scene::build(inputs, live.scene, error));
-        live.scene_built = built;
-        // The windowless native check must reach a real hot kept-ground
-        // producer, rather than accepting a compact path only in fixtures.
-        // An ahead takeover and a first cut may legitimately use vertices.
-        if (options_.check_live_renderer && built && !turned_overlay_checked_ &&
-            live.scene.ground_kept && live.scene.terrain_vertex_count != 0 &&
-            live.scene.kept_ground_revision != checked_kept_revision &&
-            live.scene.kept_ground_revision != checked_ahead_revision &&
-            live.scene.ground_revision == live.scene.kept_ground_revision) {
-            if (live.scene.ground_points_revision != live.scene.ground_revision ||
-                live.scene.ground_points.size() != live.scene.terrain_vertex_count)
-                throw std::runtime_error(
-                    "live renderer check: fresh kept ground has no coordinates"
-                );
-            std::cout << "live renderer check: compact ground " << live.scene.ground_points.size()
-                      << " points, revision " << live.scene.ground_points_revision << '\n';
-        }
-        if (tiling) {
-            live.projection[3] -= static_cast<float>(photo_tile_shift_x_);
-            live.projection[7] -= static_cast<float>(photo_tile_shift_y_);
-        }
-        building.stop();
-        const auto note_scene = [&] {
-            bench_timers::note_scene(
-                {static_cast<double>(
-                     live.scene.vertices.size() + live.scene.cards.markers.size() * 6
-                 ),
-                 static_cast<double>(live.scene.terrain_vertex_count),
-                 static_cast<double>(live.scene.model_count),
-                 static_cast<double>(live.scene.sprite_count),
-                 static_cast<double>(live.scene.particle_count),
-                 static_cast<double>(live.scene.nano_particle_count),
-                 static_cast<double>(live.scene.shadow_count),
-                 static_cast<double>(inputs.right - inputs.left) / terrain_cell_edge *
-                     static_cast<double>(inputs.bottom - inputs.top) / terrain_cell_edge,
-                 bench_timers::timers.last.supersample,
-                 static_cast<double>(live_renderer_card_model_count())},
-                live.scene.ground_revision
-            );
-        };
-        note_scene();
-        // Picking reads only the frame's triangles, so a frame that draws
-        // rebuilds it while the card draws them.
-        const auto rebuild_picking = [this] {
-            const Span picking(Stage::picking);
-            rebuild_live_picking();
-        };
-        // The kept ground, and the next one's share sent to the card ahead.
-        const auto& ground = live.scene.card_ground;
-        // The lights and heat over the frame, found before the card draws it
-        // so that it adds them; a card that cannot leaves them to the
-        // processor, which adds them to the picture read back.
-        Span lighting(Stage::effects);
-        const float effect_row = tiling ? static_cast<float>(photo_tile_shift_y_) : 0.0F;
-        const auto lights = project_match_effects(
-            match_world_cpu_.width, match_world_cpu_.height, 0, 0, 1, 1, true, effect_row
-        );
-        const renderer_live_gpu::Lights card_lights{
-            lights, match_effect_settings(), static_cast<double>(match_->simulation().tick) / 30.0
-        };
-        lighting.stop();
-        // A frame drawn to be presented, in a window that presents through
-        // the device the card draws on, stays on the card: the painters
-        // paint the overlay canvas and the card adds it as the window
-        // presents the frame. Any other frame is read back. A photo's own
-        // frame is read back too, so the picture can be saved.
-        live.gpu.keep_on_card =
-            !photo_capture_live_ &&
-            ((presenting_frame_ && match_use_layers_ && director_ == nullptr &&
-              !options_.headless_check && render_run_ && render_run_->host != nullptr &&
-              render_run_->host->presenting_on_card() &&
-              sdl_.renderer == render_run_->host->renderer()) ||
-             turned_overlay_checked_);
-        // A look needs the picture in memory. A frozen frame whose camera
-        // and look are unchanged keeps the card's picture and presents the
-        // filtered copy. A held picture is that copy, not a new read-back.
-        if (photo_look_active() && !photo_picture_held() &&
-            (photo_look_preview_due() || !photo_look_cpu_valid_))
-            live.gpu.keep_on_card = false;
-        // The ground under the middle of the window, remembered for the
-        // depth pass. A photo drawn larger than the window keeps this point:
-        // its own picture was not what the frame before projected.
-        if (photo_mode() && photo_ != nullptr && !photo_capture_live_ && !photo_tile_frame_ &&
-            live.projected_width == match_layout_.width &&
-            live.projected_height == match_layout_.height) {
-            const float centre_x = static_cast<float>(match_layout_.left) +
-                                   static_cast<float>(match_layout_.width) * 0.5F;
-            const float centre_y = static_cast<float>(match_layout_.top) +
-                                   static_cast<float>(match_layout_.height) * 0.5F;
-            if (const auto ground_hit = live_ground_hit(centre_x, centre_y)) {
-                constexpr float fixed_scale = 65536.0F;
-                live.focus_x = static_cast<float>((*ground_hit)[0]) / fixed_scale;
-                live.focus_height = static_cast<float>((*ground_hit)[1]) / fixed_scale;
-                live.focus_z = static_cast<float>((*ground_hit)[2]) / fixed_scale;
-                live.focus_held = true;
-            }
-        }
-        renderer_live_gpu::DepthCue depth_cue{};
-        const renderer_live_gpu::DepthCue* depth_ptr = nullptr;
-        int drawn_blur = 0;
-        int drawn_haze = 0;
-        // Play, and a director's frames, pass no cue. A photo asks only
-        // while its depth of field or its haze is on.
-        if (photo_mode() && photo_ != nullptr) {
-            namespace photo = oa::present::photo;
-            const int dof = std::clamp(photo_->look_depth_of_field, 0, 32);
-            const int haze_amount = std::clamp(photo_->look_haze, 0, 100);
-            // A photo is drawn at its size times smooth edges' step, and
-            // reduced by the step after, so the blur in the drawn picture
-            // grows by both: the saved photo then matches the preview.
-            const int times = photo_capture_live_ ? std::clamp(photo_->size_factor, 1, 4) *
-                                                        std::clamp(photo_->smooth_factor, 1, 4)
-                                                  : 1;
-            const int blur_px = photo::photo_tilt_radius(dof, times);
-            const bool want_dof = blur_px > 0 && live.focus_held;
-            const bool want_haze = haze_amount > 0;
-            if (want_dof || want_haze) {
-                const auto& rows = live.projection;
-                const float gradient =
-                    std::sqrt(rows[8] * rows[8] + rows[9] * rows[9] + rows[10] * rows[10]);
-                const float step = std::max(gradient, 1.0e-4F);
-                const float focus = rows[8] * live.focus_x + rows[9] * live.focus_height +
-                                    rows[10] * live.focus_z + rows[11];
-                depth_cue.focus = focus;
-                depth_cue.range = want_dof ? 48.0F * step : 0.0F;
-                depth_cue.max_blur = want_dof ? static_cast<float>(blur_px) : 0.0F;
-                depth_cue.blur_scale = depth_cue.max_blur / std::max(400.0F * step, 1.0e-4F);
-                depth_cue.haze = static_cast<float>(haze_amount) / 100.0F;
-                const photo::HazeField air{};
-                depth_cue.haze_red = static_cast<float>(air.red) / 255.0F;
-                depth_cue.haze_green = static_cast<float>(air.green) / 255.0F;
-                depth_cue.haze_blue = static_cast<float>(air.blue) / 255.0F;
-                depth_cue.near_depth = live.focus_held ? focus : 0.0F;
-                depth_cue.depth_span = std::max(800.0F * step, 1.0e-3F);
-                depth_ptr = &depth_cue;
-                if (want_dof)
-                    drawn_blur = blur_px;
-                if (want_haze)
-                    drawn_haze = haze_amount;
-            }
-        }
-        // The lights were placed in the tile. The card draws the whole
-        // photo's pixels and clips them to the tile, so a vertex rounds
-        // where it does in the photo drawn whole. Putting the shift back
-        // leaves that projection for the card.
-        if (tiling) {
-            live.projection[3] += static_cast<float>(photo_tile_shift_x_);
-            live.projection[7] += static_cast<float>(photo_tile_shift_y_);
-            live.gpu.tile_origin_x = static_cast<uint32_t>(photo_tile_shift_x_);
-            live.gpu.tile_origin_y = static_cast<uint32_t>(photo_tile_shift_y_);
-            live.gpu.tile_span_x = static_cast<uint32_t>(photo_tile_whole_width_);
-            live.gpu.tile_span_y = static_cast<uint32_t>(photo_tile_whole_height_);
-        }
-        live.gpu.viewport_limit = photo_check_viewport_limit_ > 0
-                                      ? static_cast<uint32_t>(photo_check_viewport_limit_)
-                                      : 0U;
-        const auto draw = [&] {
-            if (live.marker_failure_once && inputs.markers_on_card) {
-                live.marker_failure_once = false;
-                live.gpu.markers_allowed = false;
-                error = "the native check rejected optional marker resources";
-                return renderer_live_gpu::Result::failed;
-            }
-            const auto model_draws =
-                renderer_live_scene::card_draws(live.scene.card_types, live.scene.cards);
-            const Span drawing(Stage::gpu_total);
-            return built ? renderer_live_gpu::render(
-                               live.gpu,
-                               live.scene.vertices,
-                               live.scene.texture_rgba,
-                               live.scene.texture_width,
-                               live.scene.texture_height,
-                               live.scene.texture_revision,
-                               match_world_cpu_.width,
-                               match_world_cpu_.height,
-                               live.projection,
-                               live.rgba,
-                               error,
-                               tiling && photo_tile_supersample_ > 0
-                                   ? photo_tile_supersample_
-                                   : static_cast<uint32_t>(engine_settings().anti_aliasing),
-                               &live.scene.atlas_update,
-                               &inputs.water,
-                               &ground,
-                               rebuild_picking,
-                               &card_lights,
-                               &model_draws,
-                               depth_ptr
-                           )
-                         : renderer_live_gpu::Result::failed;
-        };
-        auto result = draw();
-        // Optional marker resources can fail independently of the ordinary
-        // pipeline. Rebuild the same frame's triangles without another tick.
-        if (result != renderer_live_gpu::Result::success && inputs.markers_on_card &&
-            !live.gpu.markers_allowed) {
-            inputs.markers_on_card = false;
-            {
-                const Span rebuilding(Stage::scene_build);
-                built = renderer_live_scene::build(inputs, live.scene, error);
-            }
-            live.scene_built = built;
-            note_scene();
-            result = draw();
-        }
-        if (tiling && result == renderer_live_gpu::Result::success) {
-            ++photo_check_tiles_drawn_;
-            if (live.gpu.tile_shifted)
-                ++photo_check_tiles_shifted_;
-            photo_check_widest_tile_viewport_ =
-                std::max(photo_check_widest_tile_viewport_, live.gpu.tile_viewport_side);
-        }
-        live.gpu.tile_origin_x = 0;
-        live.gpu.tile_origin_y = 0;
-        live.gpu.tile_span_x = 0;
-        live.gpu.tile_span_y = 0;
-        live.gpu.viewport_limit = 0;
-        // A tile is not the window, even when it happens to be the same
-        // size. The next frame must not take the tile's focus for the
-        // window's.
-        if (photo_tile_frame_) {
-            live.projected_width = 0;
-            live.projected_height = 0;
-        } else {
-            live.projected_width = match_layout_.width;
-            live.projected_height = match_layout_.height;
-        }
-        if (photo_ != nullptr) {
-            if (result == renderer_live_gpu::Result::success && live.gpu.depth_drawn) {
-                photo_->card_dof_pixels = drawn_blur;
-                photo_->card_haze = drawn_haze;
+        // The module chosen builds the frame's scene and draws it: what
+        // this returns, the frame returns at once.
+        const auto returned = live.turned([&](auto& parts) -> std::optional<bool> {
+            using Parts = std::remove_cvref_t<decltype(parts)>;
+            auto& models = match_models();
+            typename Parts::Inputs inputs{};
+            inputs.map = &map;
+            inputs.palette = &match_palette_;
+            inputs.draws = &models.draws;
+            inputs.graphics_flags = models.renderer.graphics_flags;
+            inputs.moving_pieces_once_built = models.renderer.moving_pieces_once_built;
+            inputs.shade_table = models.display.shade;
+            inputs.light = {
+                models.renderer.light[0], models.renderer.light[1], models.renderer.light[2]
+            };
+            inputs.light_scale = models.renderer.light_scale;
+            inputs.sea_level = map.sea_level;
+            inputs.detail_scale = zoom;
+            // The sliders' strengths, which a lava sea leaves at none.
+            const auto levels = water_levels();
+            inputs.water = {
+                levels.ripples,
+                levels.coast,
+                levels.shimmer,
+                levels.reflections,
+                float(map.sea_level),
+                float(match_->simulation().tick % 108000U) / 30.0F,
+                std::clamp((zoom - 0.25F) / 0.25F, 0.0F, 1.0F)
+            };
+            inputs.water.wind = water_wind();
+            inputs.water.fine_detail = renderer_water_surface::fine_detail(zoom);
+            inputs.water_surface = water_surface();
+            inputs.water_disturbances = water_disturbances();
+            inputs.nanolathe_lighting = engine_settings().nanolathe_lighting > 0;
+            inputs.nanolathe_intensity = engine_settings().nanolathe_lighting / 100.0F;
+            inputs.tick = match_->simulation().tick;
+            inputs.translucent_units = match_->state().game.debug_overlay != 0;
+            inputs.new_unit_shadows = engine_settings().new_unit_shadows;
+            // A recording draws each frame at the plan's detail.
+            inputs.tiles_hold_while_moving = director_ == nullptr;
+            const auto drawing = frame_presentation(frame_draws_.units_as_dots);
+            inputs.ground_holds_contained_views = drawing.ground_holds;
+            inputs.ground_index_before_passes = drawing.ground_index_before_passes;
+            inputs.pool = draw_pool_.get();
+            // The card draws the models it can from their types' models where
+            // it adds the lights too: the processor's lights find their
+            // surfaces among the frame's own triangles.
+            inputs.models_on_card = live_models_on_card();
+            if constexpr (Parts::legacy) {
+                // Legacy 3D's shadow index encodings, which 0.9.3 took wherever
+                // it took the bodies' detail.
+                inputs.shadow_index_templates = drawing.body_detail;
+                parts.gpu.shadow_templates_allowed = inputs.shadow_index_templates;
+                inputs.shadow_index_procedural = drawing.body_detail;
+                parts.gpu.shadow_procedural_allowed = inputs.shadow_index_procedural;
             } else {
-                photo_->card_dof_pixels = 0;
-                photo_->card_haze = 0;
+                // The card places the vertices of the models it draws where it can.
+                inputs.models_placed_on_card =
+                    inputs.models_on_card && renderer_live_gpu::draws_placements(parts.gpu);
             }
-        }
-        if (result == renderer_live_gpu::Result::success) {
-            live.root_prefix_source_frame = plan_work::source_frame();
-            bench_timers::body_counts = live.scene.body_lod_counts;
-            bench_timers::scene_model_work_counts = live.scene.model_work_counts;
-            bench_timers::shadow_index_counts = live.gpu.shadow_index_counts;
-        }
-        auto* check = options_.check_live_renderer && ground_query_observations.watching
-                          ? &ground_query_observations
-                          : nullptr;
-        const bool initial_ground_queries =
-            frame_presentation().initial_ground_queries && !live.initial_ground_queries_attempted;
-        if (result == renderer_live_gpu::Result::success && (initial_ground_queries || check)) {
-            const auto& scene = live.scene;
-            const auto count = scene.terrain_vertex_count;
-            const bool retained_base = scene.ground_revision == scene.kept_ground_revision &&
-                                       scene.ground_vertices.size() == count;
-            const bool retained_cut = scene.cut_source == scene.kept_ground_revision &&
-                                      scene.cut_revision == scene.ground_revision &&
-                                      scene.cut_ground.size() == count;
-            const bool retained = scene.frame_palette == nullptr && scene.ground_kept &&
-                                  scene.kept_ground_revision != 0 && scene.ground_revision != 0 &&
-                                  (retained_base || retained_cut) && count != 0 && count % 3 == 0 &&
-                                  count <= renderer_live_gpu::largest_vertex_count &&
-                                  count <= scene.vertices.size() &&
-                                  scene.card_ground.revision == scene.ground_revision &&
-                                  scene.card_ground.vertex_count == count;
-            if (check != nullptr) {
-                check->retained = retained;
-                check->cache_valid = scene.ground_index_cache.valid;
-                check->index_attempts = scene.ground_index_cache.attempts;
-                check->ground_revision = scene.ground_revision;
-                check->query_revision = scene.ground_index_cache.key.revision;
-                check->terrain_vertices = count;
+            inputs.body_lod_enabled = drawing.body_detail;
+            inputs.root_prefix_enabled = drawing.root_prefix && inputs.models_on_card;
+            // Keep this policy enabled through a resource failure: any image
+            // already deferred must force a genuine-pixel replan if its type
+            // can no longer cast the frame's shadow on the card.
+            inputs.geometry_shadow_metadata = local_geometry_shadow_frame(
+                match_->state().game,
+                drawing.geometry_shadow_metadata,
+                director_ != nullptr || photo_mode()
+            );
+            inputs.geometry_shadows_in_view = inputs.geometry_shadow_metadata;
+            inputs.markers_on_card = drawing.compact_markers;
+            inputs.view_direction = {live.projection[8], live.projection[9], live.projection[10]};
+            inputs.clip_projection = live.projection;
+            if (tiling) {
+                inputs.clip_width = static_cast<uint32_t>(photo_tile_whole_width_);
+                inputs.clip_height = static_cast<uint32_t>(photo_tile_whole_height_);
+            } else {
+                inputs.clip_width = match_world_cpu_.width;
+                inputs.clip_height = match_world_cpu_.height;
             }
-            if (initial_ground_queries) {
-                if (retained) {
-                    // This initial transition owns one attempt, including an
-                    // optional allocation failure. Ordinary later invalidation
-                    // and recovery remain at the first real effect query.
-                    live.initial_ground_queries_attempted = true;
-                    const uint64_t before = check != nullptr ? ground_query_frame_digest(live) : 0;
-                    if (check != nullptr) {
-                        ++check->attempts;
-                        check->last_attempt_scene = check->scenes;
-                        check->consumed_before_call = live.initial_ground_queries_attempted;
-                    }
-                    if (check != nullptr && check->fail_next) {
-                        // A caller-boundary simulation, not an API invocation
-                        // or an actual failed allocation. The CPU Scene suite
-                        // separately refuses each real allocation in the API.
-                        check->fail_next = false;
-                        ++check->simulated_failures;
-                    } else {
-                        if (check != nullptr)
-                            ++check->api_calls;
-                        const bool queries_prepared = renderer_live_scene::prepare_ground_queries(
-                            live.scene, inputs.view_direction, inputs.pool
-                        );
-                        if (check != nullptr) {
-                            check->successes += queries_prepared;
-                            check->failures += !queries_prepared;
-                        }
-                    }
-                    if (check != nullptr) {
-                        check->unchanged &= ground_query_frame_digest(live) == before;
-                        check->cache_valid = scene.ground_index_cache.valid;
-                        check->index_attempts = scene.ground_index_cache.attempts;
-                        check->query_revision = scene.ground_index_cache.key.revision;
-                    }
-                } else if (check != nullptr) {
-                    ++check->waiting_frames;
+            inputs.unit_marker_pixels = drawing.distance_markers ? unit_marker_pixels : 0.0F;
+            for (uint8_t owner = 0; owner < inputs.owner_colors.size(); ++owner) {
+                const auto index = oa::ui::hud::player_dot_color(match_->state(), owner);
+                std::copy_n(
+                    match_palette_.begin() + index * palette_entry_bytes,
+                    3,
+                    inputs.owner_colors[owner].begin()
+                );
+            }
+            inputs.camera_x = models.renderer.camera_x;
+            inputs.camera_y = models.renderer.camera_y;
+            std::copy_n(
+                models.renderer.team_colors, full::team_colour_players, inputs.team_colors.begin()
+            );
+            const auto& sight = match_->sight();
+            inputs.sight.coverage = match_->player_coverage(match_view_player());
+            inputs.sight.player_bits = sight.player_bits;
+            inputs.sight.width = sight.width;
+            inputs.sight.height = sight.height;
+            inputs.sight.shared_bits = allied_mapped_bits();
+            inputs.sight.mapped_bits = static_cast<uint16_t>(
+                (1U << (sight.viewpoint_player & 0x1fU)) | inputs.sight.shared_bits
+            );
+            inputs.sight.mapping = match_mapping_on();
+            inputs.sight.line_of_sight = match_line_of_sight_on();
+            inputs.sight.dithered =
+                (match_->state().game.graphics_flags & init::preference_flags::dithered_fog) != 0;
+            inputs.left = prepared.crop[0];
+            inputs.top = prepared.crop[1];
+            inputs.right = prepared.crop[2];
+            inputs.bottom = prepared.crop[3];
+            Parts::begin_root_prefix_bounds(inputs, parts.scene);
+            resolve_root_prefix_fallbacks(models, inputs);
+            std::string error;
+            Span building(Stage::scene_build);
+            // A frame a check draws again on the card takes the scene drawn
+            // last, unchanged, so that the frames after it are as they would be.
+            uint64_t checked_kept_revision{}, checked_ahead_revision{};
+            if (options_.check_live_renderer) {
+                checked_kept_revision = parts.scene.kept_ground_revision;
+                if (parts.scene.ground_ahead.placed)
+                    checked_ahead_revision = parts.scene.ground_ahead.revision;
+            }
+            // A turned-view photo packs the scene once, for the whole photo.
+            // Later tiles draw that packing, so the detail does not change
+            // where the tiles meet.
+            bool built = tiling && photo_tile_hold_scene_ && live.scene_built
+                             ? true
+                             : (turned_overlay_checked_ ? live.scene_built
+                                                        : Parts::build(inputs, parts.scene, error));
+            live.scene_built = built;
+            // The windowless native check must reach a real hot kept-ground
+            // producer, rather than accepting a compact path only in fixtures.
+            // An ahead takeover and a first cut may legitimately use vertices.
+            if (options_.check_live_renderer && built && !turned_overlay_checked_ &&
+                parts.scene.ground_kept && parts.scene.terrain_vertex_count != 0 &&
+                parts.scene.kept_ground_revision != checked_kept_revision &&
+                parts.scene.kept_ground_revision != checked_ahead_revision &&
+                parts.scene.ground_revision == parts.scene.kept_ground_revision) {
+                if (parts.scene.ground_points_revision != parts.scene.ground_revision ||
+                    parts.scene.ground_points.size() != parts.scene.terrain_vertex_count)
+                    throw std::runtime_error(
+                        "live renderer check: fresh kept ground has no coordinates"
+                    );
+                std::cout << "live renderer check: compact ground "
+                          << parts.scene.ground_points.size() << " points, revision "
+                          << parts.scene.ground_points_revision << '\n';
+            }
+            if (tiling) {
+                live.projection[3] -= static_cast<float>(photo_tile_shift_x_);
+                live.projection[7] -= static_cast<float>(photo_tile_shift_y_);
+            }
+            building.stop();
+            const auto note_scene = [&] {
+                bench_timers::note_scene(
+                    {static_cast<double>(
+                         parts.scene.vertices.size() + parts.scene.cards.markers.size() * 6
+                     ),
+                     static_cast<double>(parts.scene.terrain_vertex_count),
+                     static_cast<double>(parts.scene.model_count),
+                     static_cast<double>(parts.scene.sprite_count),
+                     static_cast<double>(parts.scene.particle_count),
+                     static_cast<double>(parts.scene.nano_particle_count),
+                     static_cast<double>(parts.scene.shadow_count),
+                     static_cast<double>(inputs.right - inputs.left) / terrain_cell_edge *
+                         static_cast<double>(inputs.bottom - inputs.top) / terrain_cell_edge,
+                     bench_timers::timers.last.supersample,
+                     static_cast<double>(live_renderer_card_model_count())},
+                    parts.scene.ground_revision
+                );
+            };
+            note_scene();
+            // Picking reads only the frame's triangles, so a frame that draws
+            // rebuilds it while the card draws them.
+            const auto rebuild_picking = [this] {
+                const Span picking(Stage::picking);
+                rebuild_live_picking();
+            };
+            // The kept ground, and the next one's share sent to the card ahead.
+            const auto& ground = parts.scene.card_ground;
+            // The lights and heat over the frame, found before the card draws it
+            // so that it adds them; a card that cannot leaves them to the
+            // processor, which adds them to the picture read back.
+            Span lighting(Stage::effects);
+            const float effect_row = tiling ? static_cast<float>(photo_tile_shift_y_) : 0.0F;
+            const auto lights = project_match_effects(
+                match_world_cpu_.width, match_world_cpu_.height, 0, 0, 1, 1, true, effect_row
+            );
+            const typename Parts::Lights card_lights{
+                lights,
+                match_effect_settings(),
+                static_cast<double>(match_->simulation().tick) / 30.0
+            };
+            lighting.stop();
+            // A frame drawn to be presented, in a window that presents through
+            // the device the card draws on, stays on the card: the painters
+            // paint the overlay canvas and the card adds it as the window
+            // presents the frame. Any other frame is read back. A photo's own
+            // frame is read back too, so the picture can be saved.
+            parts.gpu.keep_on_card =
+                !photo_capture_live_ &&
+                ((presenting_frame_ && match_use_layers_ && director_ == nullptr &&
+                  !options_.headless_check && render_run_ && render_run_->host != nullptr &&
+                  render_run_->host->presenting_on_card() &&
+                  sdl_.renderer == render_run_->host->renderer()) ||
+                 turned_overlay_checked_);
+            // A look needs the picture in memory. A frozen frame whose camera
+            // and look are unchanged keeps the card's picture and presents the
+            // filtered copy. A held picture is that copy, not a new read-back.
+            if (photo_look_active() && !photo_picture_held() &&
+                (photo_look_preview_due() || !photo_look_cpu_valid_))
+                parts.gpu.keep_on_card = false;
+            // The ground under the middle of the window, remembered for the
+            // depth pass. A photo drawn larger than the window keeps this point:
+            // its own picture was not what the frame before projected.
+            if (photo_mode() && photo_ != nullptr && !photo_capture_live_ && !photo_tile_frame_ &&
+                live.projected_width == match_layout_.width &&
+                live.projected_height == match_layout_.height) {
+                const float centre_x = static_cast<float>(match_layout_.left) +
+                                       static_cast<float>(match_layout_.width) * 0.5F;
+                const float centre_y = static_cast<float>(match_layout_.top) +
+                                       static_cast<float>(match_layout_.height) * 0.5F;
+                if (const auto ground_hit = live_ground_hit(centre_x, centre_y)) {
+                    constexpr float fixed_scale = 65536.0F;
+                    live.focus_x = static_cast<float>((*ground_hit)[0]) / fixed_scale;
+                    live.focus_height = static_cast<float>((*ground_hit)[1]) / fixed_scale;
+                    live.focus_z = static_cast<float>((*ground_hit)[2]) / fixed_scale;
+                    live.focus_held = true;
                 }
             }
-        }
-        bench_timers::note_supersample(live.gpu.actual_supersample);
-        const auto& last = live.drawn;
-        const bool at_last =
-            live.went_back || (last.held && last.camera.yaw_degrees == live.camera.yaw_degrees &&
-                               last.camera.pitch_degrees == live.camera.pitch_degrees &&
-                               last.place == place && last.zoom == zoom);
-        live.went_back = false;
-        if (result == renderer_live_gpu::Result::success && live.gpu.kept_on_card) {
-            live.drawn = {true, live.camera, live.view, place, zoom, view_hold_};
-            live.out_of_room = false;
-            // The battlefield layer is the overlay canvas, cleared to the key
-            // colour; the card holds the picture with its lights.
-            auto& overlay = live.overlay;
-            overlay.painted = true;
-            overlay.key = full_overlay_key();
-            overlay.operations.clear();
-            overlay.lines = 0;
-            fill_rgb24(match_world_cpu_.rgb.data(), match_world_cpu_.rgb.size() / 3, overlay.key);
-        } else if (result == renderer_live_gpu::Result::success) {
-            live.drawn = {true, live.camera, live.view, place, zoom, view_hold_};
-            live.out_of_room = false;
-            Span copying(Stage::rgb_copy);
-            for (std::size_t pixel = 0; pixel < match_world_cpu_.rgb.size() / 3; ++pixel)
-                std::copy_n(
-                    live.rgba.data() + pixel * 4, 3, match_world_cpu_.rgb.data() + pixel * 3
-                );
-            copying.stop();
-            if (!live.gpu.lights_drawn) {
-                const Span effects(Stage::effects);
-                compose_projected_match_effects(
-                    match_world_cpu_.rgb,
-                    match_world_cpu_.width,
-                    match_world_cpu_.height,
-                    match_world_cpu_.width * 3,
-                    3,
-                    0,
-                    0,
-                    1,
-                    1,
-                    true,
-                    lights
-                );
+            typename Parts::DepthCue depth_cue{};
+            const typename Parts::DepthCue* depth_ptr = nullptr;
+            int drawn_blur = 0;
+            int drawn_haze = 0;
+            // Play, and a director's frames, pass no cue. A photo asks only
+            // while its depth of field or its haze is on.
+            if (photo_mode() && photo_ != nullptr) {
+                namespace photo = oa::present::photo;
+                const int dof = std::clamp(photo_->look_depth_of_field, 0, 32);
+                const int haze_amount = std::clamp(photo_->look_haze, 0, 100);
+                // A photo is drawn at its size times smooth edges' step, and
+                // reduced by the step after, so the blur in the drawn picture
+                // grows by both: the saved photo then matches the preview.
+                const int times = photo_capture_live_ ? std::clamp(photo_->size_factor, 1, 4) *
+                                                            std::clamp(photo_->smooth_factor, 1, 4)
+                                                      : 1;
+                const int blur_px = photo::photo_tilt_radius(dof, times);
+                const bool want_dof = blur_px > 0 && live.focus_held;
+                const bool want_haze = haze_amount > 0;
+                if (want_dof || want_haze) {
+                    const auto& rows = live.projection;
+                    const float gradient =
+                        std::sqrt(rows[8] * rows[8] + rows[9] * rows[9] + rows[10] * rows[10]);
+                    const float step = std::max(gradient, 1.0e-4F);
+                    const float focus = rows[8] * live.focus_x + rows[9] * live.focus_height +
+                                        rows[10] * live.focus_z + rows[11];
+                    depth_cue.focus = focus;
+                    depth_cue.range = want_dof ? 48.0F * step : 0.0F;
+                    depth_cue.max_blur = want_dof ? static_cast<float>(blur_px) : 0.0F;
+                    depth_cue.blur_scale = depth_cue.max_blur / std::max(400.0F * step, 1.0e-4F);
+                    depth_cue.haze = static_cast<float>(haze_amount) / 100.0F;
+                    const photo::HazeField air{};
+                    depth_cue.haze_red = static_cast<float>(air.red) / 255.0F;
+                    depth_cue.haze_green = static_cast<float>(air.green) / 255.0F;
+                    depth_cue.haze_blue = static_cast<float>(air.blue) / 255.0F;
+                    depth_cue.near_depth = live.focus_held ? focus : 0.0F;
+                    depth_cue.depth_span = std::max(800.0F * step, 1.0e-3F);
+                    depth_ptr = &depth_cue;
+                    if (want_dof)
+                        drawn_blur = blur_px;
+                    if (want_haze)
+                        drawn_haze = haze_amount;
+                }
             }
-        } else if (photo_capture_live_) {
-            // A photo that did not draw is refused. The play camera stays
-            // where it was, and the live renderer is not marked failed.
-            return false;
-        } else if (
-            !built && live.scene.out_of_room && last.held && director_ == nullptr &&
-            (!at_last || last_picture_read())
-        ) {
-            // A frame that needs more room than the renderer has is no
-            // failure of the card: the view goes back to the last camera
-            // drawn, its angle, height, place and zoom, and the frame is
-            // drawn again from there, so that a turn or a zoom stops at
-            // that limit instead of the view going back to classic.
-            if (!live.out_of_room)
-                std::cerr << "3D view: " << error << "; the view stays where it was last drawn\n";
-            live.out_of_room = true;
-            if (at_last) {
-                // The camera last drawn no longer fits either, as when more
-                // comes into view: its last picture stays, with nothing to
-                // pick in it, and the lights the card added to it.
-                rebuild_live_picking();
+            // The lights were placed in the tile. The card draws the whole
+            // photo's pixels and clips them to the tile, so a vertex rounds
+            // where it does in the photo drawn whole. Putting the shift back
+            // leaves that projection for the card.
+            if (tiling) {
+                live.projection[3] += static_cast<float>(photo_tile_shift_x_);
+                live.projection[7] += static_cast<float>(photo_tile_shift_y_);
+                parts.gpu.tile_origin_x = static_cast<uint32_t>(photo_tile_shift_x_);
+                parts.gpu.tile_origin_y = static_cast<uint32_t>(photo_tile_shift_y_);
+                parts.gpu.tile_span_x = static_cast<uint32_t>(photo_tile_whole_width_);
+                parts.gpu.tile_span_y = static_cast<uint32_t>(photo_tile_whole_height_);
+            }
+            parts.gpu.viewport_limit = photo_check_viewport_limit_ > 0
+                                           ? static_cast<uint32_t>(photo_check_viewport_limit_)
+                                           : 0U;
+            const auto draw = [&] {
+                if (live.marker_failure_once && inputs.markers_on_card) {
+                    live.marker_failure_once = false;
+                    parts.gpu.markers_allowed = false;
+                    error = "the native check rejected optional marker resources";
+                    return Parts::Result::failed;
+                }
+                const auto model_draws =
+                    Parts::card_draws(parts.scene.card_types, parts.scene.cards);
+                const Span drawing(Stage::gpu_total);
+                return built ? Parts::render(
+                                   parts.gpu,
+                                   parts.scene.vertices,
+                                   parts.scene.texture_rgba,
+                                   parts.scene.texture_width,
+                                   parts.scene.texture_height,
+                                   parts.scene.texture_revision,
+                                   match_world_cpu_.width,
+                                   match_world_cpu_.height,
+                                   live.projection,
+                                   live.rgba,
+                                   error,
+                                   tiling && photo_tile_supersample_ > 0
+                                       ? photo_tile_supersample_
+                                       : static_cast<uint32_t>(engine_settings().anti_aliasing),
+                                   &parts.scene.atlas_update,
+                                   &inputs.water,
+                                   &ground,
+                                   rebuild_picking,
+                                   &card_lights,
+                                   &model_draws,
+                                   depth_ptr
+                               )
+                             : Parts::Result::failed;
+            };
+            auto result = draw();
+            // Optional marker resources can fail independently of the ordinary
+            // pipeline. Rebuild the same frame's triangles without another tick.
+            if (result != Parts::Result::success && inputs.markers_on_card &&
+                !parts.gpu.markers_allowed) {
+                inputs.markers_on_card = false;
+                {
+                    const Span rebuilding(Stage::scene_build);
+                    built = Parts::build(inputs, parts.scene, error);
+                }
+                live.scene_built = built;
+                note_scene();
+                result = draw();
+            }
+            if (tiling && result == Parts::Result::success) {
+                ++photo_check_tiles_drawn_;
+                if (parts.gpu.tile_shifted)
+                    ++photo_check_tiles_shifted_;
+                photo_check_widest_tile_viewport_ =
+                    std::max(photo_check_widest_tile_viewport_, parts.gpu.tile_viewport_side);
+            }
+            parts.gpu.tile_origin_x = 0;
+            parts.gpu.tile_origin_y = 0;
+            parts.gpu.tile_span_x = 0;
+            parts.gpu.tile_span_y = 0;
+            parts.gpu.viewport_limit = 0;
+            // A tile is not the window, even when it happens to be the same
+            // size. The next frame must not take the tile's focus for the
+            // window's.
+            if (photo_tile_frame_) {
+                live.projected_width = 0;
+                live.projected_height = 0;
+            } else {
+                live.projected_width = match_layout_.width;
+                live.projected_height = match_layout_.height;
+            }
+            if (photo_ != nullptr) {
+                if (result == Parts::Result::success && parts.gpu.depth_drawn) {
+                    photo_->card_dof_pixels = drawn_blur;
+                    photo_->card_haze = drawn_haze;
+                } else {
+                    photo_->card_dof_pixels = 0;
+                    photo_->card_haze = 0;
+                }
+            }
+            if (result == Parts::Result::success) {
+                ++turned_module_frames_[Parts::legacy ? 1 : 0];
+                live.root_prefix_source_frame = plan_work::source_frame();
+                bench_timers::body_counts = parts.scene.body_lod_counts;
+                bench_timers::scene_model_work_counts = parts.scene.model_work_counts;
+            }
+            auto* check = options_.check_live_renderer && ground_query_observations.watching
+                              ? &ground_query_observations
+                              : nullptr;
+            const bool initial_ground_queries = frame_presentation().initial_ground_queries &&
+                                                !live.initial_ground_queries_attempted;
+            if (result == Parts::Result::success && (initial_ground_queries || check)) {
+                const auto& scene = parts.scene;
+                const auto count = scene.terrain_vertex_count;
+                const bool retained_base = scene.ground_revision == scene.kept_ground_revision &&
+                                           scene.ground_vertices.size() == count;
+                const bool retained_cut = scene.cut_source == scene.kept_ground_revision &&
+                                          scene.cut_revision == scene.ground_revision &&
+                                          scene.cut_ground.size() == count;
+                const bool retained =
+                    scene.frame_palette == nullptr && scene.ground_kept &&
+                    scene.kept_ground_revision != 0 && scene.ground_revision != 0 &&
+                    (retained_base || retained_cut) && count != 0 && count % 3 == 0 &&
+                    count <= Parts::largest_vertex_count && count <= scene.vertices.size() &&
+                    scene.card_ground.revision == scene.ground_revision &&
+                    scene.card_ground.vertex_count == count;
+                if (check != nullptr) {
+                    check->retained = retained;
+                    check->cache_valid = scene.ground_index_cache.valid;
+                    check->index_attempts = scene.ground_index_cache.attempts;
+                    check->ground_revision = scene.ground_revision;
+                    check->query_revision = scene.ground_index_cache.key.revision;
+                    check->terrain_vertices = count;
+                }
+                if (initial_ground_queries) {
+                    if (retained) {
+                        // This initial transition owns one attempt, including an
+                        // optional allocation failure. Ordinary later invalidation
+                        // and recovery remain at the first real effect query.
+                        live.initial_ground_queries_attempted = true;
+                        const uint64_t before =
+                            check != nullptr ? ground_query_frame_digest(parts, live) : 0;
+                        if (check != nullptr) {
+                            ++check->attempts;
+                            check->last_attempt_scene = check->scenes;
+                            check->consumed_before_call = live.initial_ground_queries_attempted;
+                        }
+                        if (check != nullptr && check->fail_next) {
+                            // A caller-boundary simulation, not an API invocation
+                            // or an actual failed allocation. The CPU Scene suite
+                            // separately refuses each real allocation in the API.
+                            check->fail_next = false;
+                            ++check->simulated_failures;
+                        } else {
+                            if (check != nullptr)
+                                ++check->api_calls;
+                            bool queries_prepared{};
+                            if constexpr (Parts::legacy)
+                                queries_prepared = renderer_legacy_scene::prepare_ground_queries(
+                                    parts.scene, inputs.view_direction, inputs.pool
+                                );
+                            else
+                                queries_prepared = renderer_live_scene::prepare_ground_queries(
+                                    parts.scene, inputs.pool
+                                );
+                            if (check != nullptr) {
+                                check->successes += queries_prepared;
+                                check->failures += !queries_prepared;
+                            }
+                        }
+                        if (check != nullptr) {
+                            check->unchanged &= ground_query_frame_digest(parts, live) == before;
+                            check->cache_valid = scene.ground_index_cache.valid;
+                            check->index_attempts = scene.ground_index_cache.attempts;
+                            check->query_revision = scene.ground_index_cache.key.revision;
+                        }
+                    } else if (check != nullptr) {
+                        ++check->waiting_frames;
+                    }
+                }
+            }
+            bench_timers::note_supersample(parts.gpu.actual_supersample);
+            const auto& last = live.drawn;
+            const bool at_last = live.went_back ||
+                                 (last.held && last.camera.yaw_degrees == live.camera.yaw_degrees &&
+                                  last.camera.pitch_degrees == live.camera.pitch_degrees &&
+                                  last.place == place && last.zoom == zoom);
+            live.went_back = false;
+            if (result == Parts::Result::success && parts.gpu.kept_on_card) {
+                live.drawn = {true, live.camera, live.view, place, zoom, view_hold_};
+                live.out_of_room = false;
+                // The battlefield layer is the overlay canvas, cleared to the key
+                // colour; the card holds the picture with its lights.
+                auto& overlay = live.overlay;
+                overlay.painted = true;
+                overlay.key = full_overlay_key();
+                overlay.operations.clear();
+                overlay.lines = 0;
+                fill_rgb24(
+                    match_world_cpu_.rgb.data(), match_world_cpu_.rgb.size() / 3, overlay.key
+                );
+            } else if (result == Parts::Result::success) {
+                live.drawn = {true, live.camera, live.view, place, zoom, view_hold_};
+                live.out_of_room = false;
+                Span copying(Stage::rgb_copy);
                 for (std::size_t pixel = 0; pixel < match_world_cpu_.rgb.size() / 3; ++pixel)
                     std::copy_n(
                         live.rgba.data() + pixel * 4, 3, match_world_cpu_.rgb.data() + pixel * 3
                     );
-                if (!live.gpu.lights_drawn)
-                    compose_match_effects(match_world_cpu_, true);
+                copying.stop();
+                if (!parts.gpu.lights_drawn) {
+                    const Span effects(Stage::effects);
+                    compose_projected_match_effects(
+                        match_world_cpu_.rgb,
+                        match_world_cpu_.width,
+                        match_world_cpu_.height,
+                        match_world_cpu_.width * 3,
+                        3,
+                        0,
+                        0,
+                        1,
+                        1,
+                        true,
+                        lights
+                    );
+                }
+            } else if (photo_capture_live_) {
+                // A photo that did not draw is refused. The play camera stays
+                // where it was, and the live renderer is not marked failed.
+                return false;
+            } else if (
+                !built && parts.scene.out_of_room && last.held && director_ == nullptr &&
+                (!at_last || last_picture_read())
+            ) {
+                // A frame that needs more room than the renderer has is no
+                // failure of the card: the view goes back to the last camera
+                // drawn, its angle, height, place and zoom, and the frame is
+                // drawn again from there, so that a turn or a zoom stops at
+                // that limit instead of the view going back to classic.
+                if (!live.out_of_room)
+                    std::cerr << "3D view: " << error
+                              << "; the view stays where it was last drawn\n";
+                live.out_of_room = true;
+                if (at_last) {
+                    // The camera last drawn no longer fits either, as when more
+                    // comes into view: its last picture stays, with nothing to
+                    // pick in it, and the lights the card added to it.
+                    rebuild_live_picking();
+                    for (std::size_t pixel = 0; pixel < match_world_cpu_.rgb.size() / 3; ++pixel)
+                        std::copy_n(
+                            live.rgba.data() + pixel * 4, 3, match_world_cpu_.rgb.data() + pixel * 3
+                        );
+                    if (!parts.gpu.lights_drawn)
+                        compose_match_effects(match_world_cpu_, true);
+                } else {
+                    const auto back = last;
+                    live.camera = back.camera;
+                    live.view = back.view;
+                    live.pivot_held = true;
+                    match_zoom_ = match_zoom_target_ = back.zoom;
+                    place_match_view(back.place[0], back.place[1]);
+                    view_hold_ = back.view_hold;
+                    live.went_back = true;
+                    // render_match_surface draws the frame again, from there.
+                    return false;
+                }
             } else {
-                const auto back = last;
-                live.camera = back.camera;
-                live.view = back.view;
-                live.pivot_held = true;
-                match_zoom_ = match_zoom_target_ = back.zoom;
-                place_match_view(back.place[0], back.place[1]);
-                view_hold_ = back.view_hold;
-                live.went_back = true;
-                // render_match_surface draws the frame again, from there.
+                live.failed = true;
+                live.unavailable = result == Parts::Result::unavailable;
+                // The fallback must also restore classic input, including wheel zoom.
+                // A later camera gesture can retry from the new position and scale.
+                renderer_live_camera::reset(live.camera);
+                live.dragging = false;
+                live.drag_button = 0;
+                live.pivot_held = false;
+                // The turn was not drawn. The classic place comes back with the
+                // classic view.
+                restore_classic_place_after_turn();
+                std::cerr << "3D view: " << error << '\n';
+                // This frame left out the classic raster: render_match_surface
+                // draws the frame again, once, classically.
                 return false;
             }
-        } else {
-            live.failed = true;
-            live.unavailable = result == renderer_live_gpu::Result::unavailable;
-            // The fallback must also restore classic input, including wheel zoom.
-            // A later camera gesture can retry from the new position and scale.
-            renderer_live_camera::reset(live.camera);
-            live.dragging = false;
-            live.drag_button = 0;
-            live.pivot_held = false;
-            // The turn was not drawn. The classic place comes back with the
-            // classic view.
-            restore_classic_place_after_turn();
-            std::cerr << "3D view: " << error << '\n';
-            // This frame left out the classic raster: render_match_surface
-            // draws the frame again, once, classically.
-            return false;
-        }
+            return std::nullopt;
+        });
+        if (returned)
+            return *returned;
     }
     if (!live_renderer_active())
         return true;
@@ -2000,101 +2263,110 @@ bool Runtime::scroll_live_match_view(double screen_dx, double screen_dy) {
 
 void Runtime::rebuild_live_picking() {
     auto& live = *live_renderer_;
-    // Every vertex through the camera, and each block of triangles' bounds,
-    // in bands on the drawing threads, which are idle while the card draws.
-    // The kept ground, the same vertices while its revision is, keeps its
-    // corners and its whole blocks from the frame before through the same
-    // camera.
-    const auto& vertices = live.scene.vertices;
-    const std::size_t ground = live.scene.terrain_vertex_count;
-    const bool ground_held = live.scene.ground_revision != 0 &&
-                             live.picked_ground_revision == live.scene.ground_revision &&
-                             live.picked_ground_vertices == ground &&
-                             live.picked_projection == live.projection &&
-                             live.projected.size() >= ground;
-    live.projected.resize(vertices.size());
-    const std::size_t triangles = vertices.size() / 3;
-    const std::size_t blocks = (triangles + pick_block_triangles - 1) / pick_block_triangles;
-    live.pick_blocks.resize(blocks);
-    const std::size_t first_projected = ground_held ? ground / 3 / pick_block_triangles : 0;
-    const auto coordinates = renderer_live_picking::ground_coordinates(
-        live.scene, frame_presentation().compact_picking_coordinates
-    );
-    oa::platform::job_pool::run_bands(
-        draw_pool_.get(),
-        static_cast<uint32_t>(
-            (blocks - std::min(blocks, first_projected) + pick_band_blocks - 1) / pick_band_blocks
-        ),
-        [&](uint32_t band) {
-            const std::size_t first_block = first_projected + std::size_t{band} * pick_band_blocks;
-            const std::size_t end_block = std::min(blocks, first_block + pick_band_blocks);
-            for (std::size_t block = first_block; block < end_block; ++block) {
-                const std::size_t first = block * pick_block_triangles * 3;
-                const std::size_t end = std::min(triangles * 3, first + pick_block_triangles * 3);
-                live.pick_blocks[block] = renderer_live_picking::project_block(
-                    vertices, coordinates, live.projection, first, end, live.projected
+    live.turned([&](auto& parts) {
+        using Parts = std::remove_cvref_t<decltype(parts)>;
+        // Every vertex through the camera, and each block of triangles' bounds,
+        // in bands on the drawing threads, which are idle while the card draws.
+        // The kept ground, the same vertices while its revision is, keeps its
+        // corners and its whole blocks from the frame before through the same
+        // camera.
+        const auto& vertices = parts.scene.vertices;
+        const std::size_t ground = parts.scene.terrain_vertex_count;
+        const bool ground_held = parts.scene.ground_revision != 0 &&
+                                 live.picked_ground_revision == parts.scene.ground_revision &&
+                                 live.picked_ground_vertices == ground &&
+                                 live.picked_projection == live.projection &&
+                                 live.projected.size() >= ground;
+        live.projected.resize(vertices.size());
+        const std::size_t triangles = vertices.size() / 3;
+        const std::size_t blocks = (triangles + pick_block_triangles - 1) / pick_block_triangles;
+        live.pick_blocks.resize(blocks);
+        const std::size_t first_projected = ground_held ? ground / 3 / pick_block_triangles : 0;
+        const auto coordinates = Parts::ground_coordinates(
+            parts.scene, frame_presentation().compact_picking_coordinates
+        );
+        oa::platform::job_pool::run_bands(
+            draw_pool_.get(),
+            static_cast<uint32_t>(
+                (blocks - std::min(blocks, first_projected) + pick_band_blocks - 1) /
+                pick_band_blocks
+            ),
+            [&](uint32_t band) {
+                const std::size_t first_block =
+                    first_projected + std::size_t{band} * pick_band_blocks;
+                const std::size_t end_block = std::min(blocks, first_block + pick_band_blocks);
+                for (std::size_t block = first_block; block < end_block; ++block) {
+                    const std::size_t first = block * pick_block_triangles * 3;
+                    const std::size_t end =
+                        std::min(triangles * 3, first + pick_block_triangles * 3);
+                    live.pick_blocks[block] = Parts::project_block(
+                        vertices, coordinates, live.projection, first, end, live.projected
+                    );
+                }
+            }
+        );
+        live.triangle_units.resize(triangles);
+        // Terrain has no unit ranges. Kept terrain therefore keeps its zero IDs.
+        const std::size_t first_cleared = ground_held ? std::min(ground / 3, triangles) : 0;
+        std::fill(
+            live.triangle_units.begin() + static_cast<std::ptrdiff_t>(first_cleared),
+            live.triangle_units.end(),
+            0
+        );
+        live.picked_ground_revision = parts.scene.ground_revision;
+        live.picked_ground_vertices = ground;
+        live.picked_projection = live.projection;
+        live.unit_bounds.begin_frame();
+        for (const auto& range : parts.scene.unit_ranges) {
+            if (range.unit_id == 0 || range.vertex_count == 0 ||
+                range.first_vertex + range.vertex_count > live.projected.size() ||
+                !match_->unit_shown(match_view_player(), range.unit_id))
+                continue;
+            auto& bounds = live.unit_bounds.touch(range.unit_id);
+            for (std::size_t index = range.first_vertex;
+                 index < range.first_vertex + range.vertex_count;
+                 ++index) {
+                const auto& point = live.projected[index];
+                bounds.x1 = std::min(
+                    bounds.x1, static_cast<int32_t>(std::floor(point[0])) + match_layout_.left
                 );
+                bounds.y1 = std::min(
+                    bounds.y1, static_cast<int32_t>(std::floor(point[1])) + match_layout_.top
+                );
+                bounds.x2 = std::max(
+                    bounds.x2, static_cast<int32_t>(std::ceil(point[0])) + match_layout_.left
+                );
+                bounds.y2 = std::max(
+                    bounds.y2, static_cast<int32_t>(std::ceil(point[1])) + match_layout_.top
+                );
+                live.triangle_units[index / 3] = range.unit_id;
             }
         }
-    );
-    live.triangle_units.resize(triangles);
-    // Terrain has no unit ranges. Kept terrain therefore keeps its zero IDs.
-    const std::size_t first_cleared = ground_held ? std::min(ground / 3, triangles) : 0;
-    std::fill(
-        live.triangle_units.begin() + static_cast<std::ptrdiff_t>(first_cleared),
-        live.triangle_units.end(),
-        0
-    );
-    live.picked_ground_revision = live.scene.ground_revision;
-    live.picked_ground_vertices = ground;
-    live.picked_projection = live.projection;
-    live.unit_bounds.begin_frame();
-    for (const auto& range : live.scene.unit_ranges) {
-        if (range.unit_id == 0 || range.vertex_count == 0 ||
-            range.first_vertex + range.vertex_count > live.projected.size() ||
-            !match_->unit_shown(match_view_player(), range.unit_id))
-            continue;
-        auto& bounds = live.unit_bounds.touch(range.unit_id);
-        for (std::size_t index = range.first_vertex;
-             index < range.first_vertex + range.vertex_count;
-             ++index) {
-            const auto& point = live.projected[index];
-            bounds.x1 = std::min(
-                bounds.x1, static_cast<int32_t>(std::floor(point[0])) + match_layout_.left
-            );
-            bounds.y1 =
-                std::min(bounds.y1, static_cast<int32_t>(std::floor(point[1])) + match_layout_.top);
-            bounds.x2 =
-                std::max(bounds.x2, static_cast<int32_t>(std::ceil(point[0])) + match_layout_.left);
-            bounds.y2 =
-                std::max(bounds.y2, static_cast<int32_t>(std::ceil(point[1])) + match_layout_.top);
-            live.triangle_units[index / 3] = range.unit_id;
+        // The models the card draws: each one's bounds over the corners it
+        // draws, which the scene worked out through the same camera as these
+        // vertices.
+        const auto& cards = parts.scene.cards;
+        live.card_bounds.assign(cards.units.size(), oa::Rect32{1, 1, 0, 0});
+        for (std::size_t at = 0; at < cards.units.size(); ++at) {
+            const auto& drawn = cards.units[at];
+            if (drawn.index_count == 0)
+                continue;
+            const oa::Rect32 bounds{
+                static_cast<int32_t>(std::floor(drawn.left)) + match_layout_.left,
+                static_cast<int32_t>(std::floor(drawn.top)) + match_layout_.top,
+                static_cast<int32_t>(std::ceil(drawn.right)) + match_layout_.left,
+                static_cast<int32_t>(std::ceil(drawn.bottom)) + match_layout_.top
+            };
+            live.card_bounds[at] = bounds;
+            if (drawn.unit_id == 0 || !match_->unit_shown(match_view_player(), drawn.unit_id))
+                continue;
+            auto& merged = live.unit_bounds.touch(drawn.unit_id);
+            merged.x1 = std::min(merged.x1, bounds.x1);
+            merged.y1 = std::min(merged.y1, bounds.y1);
+            merged.x2 = std::max(merged.x2, bounds.x2);
+            merged.y2 = std::max(merged.y2, bounds.y2);
         }
-    }
-    // The models the card draws: each one's bounds over the corners it
-    // draws, which the scene worked out through the same camera as these
-    // vertices.
-    const auto& cards = live.scene.cards;
-    live.card_bounds.assign(cards.units.size(), oa::Rect32{1, 1, 0, 0});
-    for (std::size_t at = 0; at < cards.units.size(); ++at) {
-        const auto& drawn = cards.units[at];
-        if (drawn.index_count == 0)
-            continue;
-        const oa::Rect32 bounds{
-            static_cast<int32_t>(std::floor(drawn.left)) + match_layout_.left,
-            static_cast<int32_t>(std::floor(drawn.top)) + match_layout_.top,
-            static_cast<int32_t>(std::ceil(drawn.right)) + match_layout_.left,
-            static_cast<int32_t>(std::ceil(drawn.bottom)) + match_layout_.top
-        };
-        live.card_bounds[at] = bounds;
-        if (drawn.unit_id == 0 || !match_->unit_shown(match_view_player(), drawn.unit_id))
-            continue;
-        auto& merged = live.unit_bounds.touch(drawn.unit_id);
-        merged.x1 = std::min(merged.x1, bounds.x1);
-        merged.y1 = std::min(merged.y1, bounds.y1);
-        merged.x2 = std::max(merged.x2, bounds.x2);
-        merged.y2 = std::max(merged.y2, bounds.y2);
-    }
+    });
 }
 
 std::optional<oa::Rect32> Runtime::live_unit_bounds(uint16_t id) const {
@@ -2158,201 +2430,222 @@ std::optional<oa::sim::ground_orders::Point> Runtime::live_ground_hit(float x, f
     if (!live_renderer_ || live_renderer_->failed || !battlefield_contains(x, y))
         return std::nullopt;
     const auto& live = *live_renderer_;
-    float best_depth = -std::numeric_limits<float>::infinity();
-    std::optional<oa::sim::ground_orders::Point> result;
-    constexpr float fixed_scale = 65536;
-    const float picture_x = x - match_layout_.left;
-    const float picture_y = y - match_layout_.top;
-    const std::size_t block_vertices = pick_block_triangles * 3;
-    for (std::size_t index = 0;
-         index + 2 < live.scene.terrain_vertex_count && index + 2 < live.projected.size();
-         index += 3) {
-        // A block none of whose triangles can hold the point is passed over.
-        if (index % block_vertices == 0 && index / block_vertices < live.pick_blocks.size() &&
-            !pick_bounds_hold(live.pick_blocks[index / block_vertices], picture_x, picture_y)) {
-            index += block_vertices - 3;
-            continue;
+    return live.turned([&](const auto& parts) {
+        float best_depth = -std::numeric_limits<float>::infinity();
+        std::optional<oa::sim::ground_orders::Point> result;
+        constexpr float fixed_scale = 65536;
+        const float picture_x = x - match_layout_.left;
+        const float picture_y = y - match_layout_.top;
+        const std::size_t block_vertices = pick_block_triangles * 3;
+        for (std::size_t index = 0;
+             index + 2 < parts.scene.terrain_vertex_count && index + 2 < live.projected.size();
+             index += 3) {
+            // A block none of whose triangles can hold the point is passed over.
+            if (index % block_vertices == 0 && index / block_vertices < live.pick_blocks.size() &&
+                !pick_bounds_hold(live.pick_blocks[index / block_vertices], picture_x, picture_y)) {
+                index += block_vertices - 3;
+                continue;
+            }
+            std::array<float, 3> weights{};
+            float depth{};
+            if (!renderer_live_camera::triangle_hit(
+                    {live.projected[index], live.projected[index + 1], live.projected[index + 2]},
+                    picture_x,
+                    picture_y,
+                    weights,
+                    depth
+                ) ||
+                depth <= best_depth)
+                continue;
+            float world_x{}, height{}, world_z{};
+            for (std::size_t corner = 0; corner < weights.size(); ++corner) {
+                const auto& vertex = parts.scene.vertices[index + corner];
+                world_x += vertex.x * weights[corner];
+                height += vertex.height * weights[corner];
+                world_z += vertex.z * weights[corner];
+            }
+            // The drawn coastal relief may extend beyond the last simulation cell.
+            if (world_x < 0 || world_z < 0 ||
+                world_x >= selected_tnt_->attribute_width * terrain_cell_edge ||
+                world_z >= selected_tnt_->attribute_height * terrain_cell_edge)
+                continue;
+            best_depth = depth;
+            result = oa::sim::ground_orders::Point{
+                static_cast<int32_t>(world_x * fixed_scale),
+                static_cast<int32_t>(height * fixed_scale),
+                static_cast<int32_t>(world_z * fixed_scale)
+            };
         }
-        std::array<float, 3> weights{};
-        float depth{};
-        if (!renderer_live_camera::triangle_hit(
-                {live.projected[index], live.projected[index + 1], live.projected[index + 2]},
-                picture_x,
-                picture_y,
-                weights,
-                depth
-            ) ||
-            depth <= best_depth)
-            continue;
-        float world_x{}, height{}, world_z{};
-        for (std::size_t corner = 0; corner < weights.size(); ++corner) {
-            const auto& vertex = live.scene.vertices[index + corner];
-            world_x += vertex.x * weights[corner];
-            height += vertex.height * weights[corner];
-            world_z += vertex.z * weights[corner];
-        }
-        // The drawn coastal relief may extend beyond the last simulation cell.
-        if (world_x < 0 || world_z < 0 ||
-            world_x >= selected_tnt_->attribute_width * terrain_cell_edge ||
-            world_z >= selected_tnt_->attribute_height * terrain_cell_edge)
-            continue;
-        best_depth = depth;
-        result = oa::sim::ground_orders::Point{
-            static_cast<int32_t>(world_x * fixed_scale),
-            static_cast<int32_t>(height * fixed_scale),
-            static_cast<int32_t>(world_z * fixed_scale)
-        };
-    }
-    return result;
+        return result;
+    });
 }
 
 uint16_t Runtime::live_unit_under(float x, float y) const {
     if (!live_renderer_ || live_renderer_->failed || !battlefield_contains(x, y))
         return 0;
     const auto& live = *live_renderer_;
-    uint16_t picked{};
-    float best_depth = -std::numeric_limits<float>::infinity();
-    const float picture_x = x - match_layout_.left;
-    const float picture_y = y - match_layout_.top;
-    // The models the card draws whose triangles can hold the pointer are
-    // tested where their triangles fall among the frame's, as their
-    // vertices would have been.
-    const auto& cards = live.scene.cards;
-    std::vector<std::size_t> held;
-    for (std::size_t at = 0; at < cards.units.size(); ++at) {
-        const auto& drawn = cards.units[at];
-        if (drawn.index_count != 0 &&
-            ((!drawn.root_prefix && !drawn.bounded) ||
-             pick_bounds_hold(
-                 {drawn.left, drawn.top, drawn.right, drawn.bottom}, picture_x, picture_y
-             )))
-            held.push_back(at);
-    }
-    std::size_t next_held = 0;
-    const auto& m = live.projection;
-    const auto test_held = [&](std::size_t before) {
-        for (; next_held < held.size() && cards.units[held[next_held]].vertex <= before;
-             ++next_held) {
-            const auto& drawn = cards.units[held[next_held]];
-            const auto indices = std::span<const uint32_t>(cards.indices)
-                                     .subspan(drawn.first_index, drawn.index_count);
-            for (std::size_t first = 0; first + 2 < indices.size(); first += 3) {
-                std::array<renderer_live_scene::CardCorner, 3> corners{};
-                std::array<std::array<float, 3>, 3> points{};
-                for (std::size_t corner = 0; corner < corners.size(); ++corner) {
-                    const auto& made = corners[corner] = renderer_live_scene::card_corner(
-                        live.scene.card_types, cards, drawn, indices[first + corner]
-                    );
-                    points[corner] = {
-                        m[0] * made.x + m[1] * made.height + m[2] * made.z + m[3],
-                        m[4] * made.x + m[5] * made.height + m[6] * made.z + m[7],
-                        m[8] * made.x + m[9] * made.height + m[10] * made.z + m[11]
-                    };
+    return live.turned([&](const auto& parts) {
+        using Parts = std::remove_cvref_t<decltype(parts)>;
+        uint16_t picked{};
+        float best_depth = -std::numeric_limits<float>::infinity();
+        const float picture_x = x - match_layout_.left;
+        const float picture_y = y - match_layout_.top;
+        // The models the card draws whose triangles can hold the pointer are
+        // tested where their triangles fall among the frame's, as their
+        // vertices would have been.
+        const auto& cards = parts.scene.cards;
+        std::vector<std::size_t> held;
+        for (std::size_t at = 0; at < cards.units.size(); ++at) {
+            const auto& drawn = cards.units[at];
+            if (drawn.index_count != 0 &&
+                ((!drawn.root_prefix && !drawn.bounded) ||
+                 pick_bounds_hold(
+                     {drawn.left, drawn.top, drawn.right, drawn.bottom}, picture_x, picture_y
+                 )))
+                held.push_back(at);
+        }
+        std::size_t next_held = 0;
+        const auto& m = live.projection;
+        std::vector<uint32_t> listed_corners;
+        const auto test_held = [&](std::size_t before) {
+            for (; next_held < held.size() && cards.units[held[next_held]].vertex <= before;
+                 ++next_held) {
+                const auto& drawn = cards.units[held[next_held]];
+                // Full 3D draws some in their types' groups, whose corners
+                // card_unit_corners finds again; Legacy 3D gives every draw its
+                // triangles' index words.
+                bool listed = false;
+                if constexpr (!Parts::legacy) {
+                    listed = drawn.listed;
+                    if (listed)
+                        renderer_live_scene::card_unit_corners(
+                            parts.scene.card_types, cards, drawn, listed_corners
+                        );
                 }
-                std::array<float, 3> weights{};
-                float depth{};
-                if (drawn.root_prefix) {
-                    // The recipe's surface draws only clockwise triangles.
-                    // Picture coordinates run down, so their signed area is positive.
-                    const double area = (double(points[1][0]) - points[0][0]) *
-                                            (double(points[2][1]) - points[0][1]) -
-                                        (double(points[1][1]) - points[0][1]) *
-                                            (double(points[2][0]) - points[0][0]);
-                    if (!(area > 0))
+                const auto indices = listed ? std::span<const uint32_t>(listed_corners)
+                                            : std::span<const uint32_t>(cards.indices)
+                                                  .subspan(drawn.first_index, drawn.index_count);
+                // The card culls the triangles of a listed or root-prefix draw
+                // facing away, and the pick takes the rest only inside their bounds.
+                const bool culled = listed || drawn.root_prefix;
+                for (std::size_t first = 0; first + 2 < indices.size(); first += 3) {
+                    std::array<typename Parts::CardCorner, 3> corners{};
+                    std::array<std::array<float, 3>, 3> points{};
+                    for (std::size_t corner = 0; corner < corners.size(); ++corner) {
+                        const auto& made = corners[corner] = Parts::card_corner(
+                            parts.scene.card_types, cards, drawn, indices[first + corner]
+                        );
+                        points[corner] = {
+                            m[0] * made.x + m[1] * made.height + m[2] * made.z + m[3],
+                            m[4] * made.x + m[5] * made.height + m[6] * made.z + m[7],
+                            m[8] * made.x + m[9] * made.height + m[10] * made.z + m[11]
+                        };
+                    }
+                    std::array<float, 3> weights{};
+                    float depth{};
+                    if (culled) {
+                        // The card draws only clockwise triangles.
+                        // Picture coordinates run down, so their signed area is positive.
+                        const double area = (double(points[1][0]) - points[0][0]) *
+                                                (double(points[2][1]) - points[0][1]) -
+                                            (double(points[1][1]) - points[0][1]) *
+                                                (double(points[2][0]) - points[0][0]);
+                        if (!(area > 0))
+                            continue;
+                    }
+                    const bool hit = culled ? renderer_live_camera::triangle_hit_inside_bounds(
+                                                  points, picture_x, picture_y, weights, depth
+                                              )
+                                            : renderer_live_camera::triangle_hit(
+                                                  points, picture_x, picture_y, weights, depth
+                                              );
+                    if (!hit || depth <= best_depth)
                         continue;
+                    float u{}, v{}, opacity{};
+                    for (std::size_t corner = 0; corner < weights.size(); ++corner) {
+                        u += corners[corner].u * weights[corner];
+                        v += corners[corner].v * weights[corner];
+                        opacity += 1.0F * weights[corner];
+                    }
+                    const auto column = std::clamp(
+                        static_cast<int32_t>(u * parts.scene.texture_width),
+                        0,
+                        static_cast<int32_t>(parts.scene.texture_width) - 1
+                    );
+                    const auto row = std::clamp(
+                        static_cast<int32_t>(v * parts.scene.texture_height),
+                        0,
+                        static_cast<int32_t>(parts.scene.texture_height) - 1
+                    );
+                    const auto alpha_index =
+                        (static_cast<std::size_t>(row) * parts.scene.texture_width + column) * 4 +
+                        3;
+                    const auto id = drawn.unit_id;
+                    if (alpha_index >= parts.scene.texture_rgba.size() ||
+                        parts.scene.texture_rgba[alpha_index] * (id != 0 ? 1.0F : opacity) < 128)
+                        continue;
+                    if (id != 0 && !live_unit_bounds(id))
+                        continue;
+                    best_depth = depth;
+                    picked = id;
                 }
-                const bool hit = drawn.root_prefix
-                                     ? renderer_live_camera::triangle_hit_inside_bounds(
-                                           points, picture_x, picture_y, weights, depth
-                                       )
-                                     : renderer_live_camera::triangle_hit(
-                                           points, picture_x, picture_y, weights, depth
-                                       );
-                if (!hit || depth <= best_depth)
-                    continue;
-                float u{}, v{}, opacity{};
-                for (std::size_t corner = 0; corner < weights.size(); ++corner) {
-                    u += corners[corner].u * weights[corner];
-                    v += corners[corner].v * weights[corner];
-                    opacity += 1.0F * weights[corner];
-                }
-                const auto column = std::clamp(
-                    static_cast<int32_t>(u * live.scene.texture_width),
-                    0,
-                    static_cast<int32_t>(live.scene.texture_width) - 1
-                );
-                const auto row = std::clamp(
-                    static_cast<int32_t>(v * live.scene.texture_height),
-                    0,
-                    static_cast<int32_t>(live.scene.texture_height) - 1
-                );
-                const auto alpha_index =
-                    (static_cast<std::size_t>(row) * live.scene.texture_width + column) * 4 + 3;
-                const auto id = drawn.unit_id;
-                if (alpha_index >= live.scene.texture_rgba.size() ||
-                    live.scene.texture_rgba[alpha_index] * (id != 0 ? 1.0F : opacity) < 128)
-                    continue;
-                if (id != 0 && !live_unit_bounds(id))
-                    continue;
-                best_depth = depth;
-                picked = id;
             }
+        };
+        const std::size_t block_vertices = pick_block_triangles * 3;
+        for (std::size_t index = 0; index + 2 < live.projected.size(); index += 3) {
+            if (next_held < held.size())
+                test_held(index);
+            // A block none of whose triangles can hold the pointer is passed
+            // over; the models among its triangles are tested before the next.
+            if (index % block_vertices == 0 && index / block_vertices < live.pick_blocks.size() &&
+                !pick_bounds_hold(live.pick_blocks[index / block_vertices], picture_x, picture_y)) {
+                index += block_vertices - 3;
+                continue;
+            }
+            std::array<float, 3> weights{};
+            float depth{};
+            if (!renderer_live_camera::triangle_hit(
+                    {live.projected[index], live.projected[index + 1], live.projected[index + 2]},
+                    picture_x,
+                    picture_y,
+                    weights,
+                    depth
+                ) ||
+                depth <= best_depth)
+                continue;
+            float u{}, v{}, opacity{};
+            for (std::size_t corner = 0; corner < weights.size(); ++corner) {
+                const auto& vertex = parts.scene.vertices[index + corner];
+                u += vertex.u * weights[corner];
+                v += vertex.v * weights[corner];
+                opacity += vertex.opacity * weights[corner];
+            }
+            const auto column = std::clamp(
+                static_cast<int32_t>(u * parts.scene.texture_width),
+                0,
+                static_cast<int32_t>(parts.scene.texture_width) - 1
+            );
+            const auto row = std::clamp(
+                static_cast<int32_t>(v * parts.scene.texture_height),
+                0,
+                static_cast<int32_t>(parts.scene.texture_height) - 1
+            );
+            const auto alpha_index =
+                (static_cast<std::size_t>(row) * parts.scene.texture_width + column) * 4 + 3;
+            // Smoke and translucent ground overlays do not block gameplay picks;
+            // a unit is picked wherever its texels cover, a cloaked one too.
+            const auto id = live.triangle_units[index / 3];
+            if (alpha_index >= parts.scene.texture_rgba.size() ||
+                parts.scene.texture_rgba[alpha_index] * (id != 0 ? 1.0F : opacity) < 128)
+                continue;
+            if (id != 0 && !live_unit_bounds(id))
+                continue;
+            best_depth = depth;
+            picked = id;
         }
-    };
-    const std::size_t block_vertices = pick_block_triangles * 3;
-    for (std::size_t index = 0; index + 2 < live.projected.size(); index += 3) {
-        if (next_held < held.size())
-            test_held(index);
-        // A block none of whose triangles can hold the pointer is passed
-        // over; the models among its triangles are tested before the next.
-        if (index % block_vertices == 0 && index / block_vertices < live.pick_blocks.size() &&
-            !pick_bounds_hold(live.pick_blocks[index / block_vertices], picture_x, picture_y)) {
-            index += block_vertices - 3;
-            continue;
-        }
-        std::array<float, 3> weights{};
-        float depth{};
-        if (!renderer_live_camera::triangle_hit(
-                {live.projected[index], live.projected[index + 1], live.projected[index + 2]},
-                picture_x,
-                picture_y,
-                weights,
-                depth
-            ) ||
-            depth <= best_depth)
-            continue;
-        float u{}, v{}, opacity{};
-        for (std::size_t corner = 0; corner < weights.size(); ++corner) {
-            const auto& vertex = live.scene.vertices[index + corner];
-            u += vertex.u * weights[corner];
-            v += vertex.v * weights[corner];
-            opacity += vertex.opacity * weights[corner];
-        }
-        const auto column = std::clamp(
-            static_cast<int32_t>(u * live.scene.texture_width),
-            0,
-            static_cast<int32_t>(live.scene.texture_width) - 1
-        );
-        const auto row = std::clamp(
-            static_cast<int32_t>(v * live.scene.texture_height),
-            0,
-            static_cast<int32_t>(live.scene.texture_height) - 1
-        );
-        const auto alpha_index =
-            (static_cast<std::size_t>(row) * live.scene.texture_width + column) * 4 + 3;
-        // Smoke and translucent ground overlays do not block gameplay picks;
-        // a unit is picked wherever its texels cover, a cloaked one too.
-        const auto id = live.triangle_units[index / 3];
-        if (alpha_index >= live.scene.texture_rgba.size() ||
-            live.scene.texture_rgba[alpha_index] * (id != 0 ? 1.0F : opacity) < 128)
-            continue;
-        if (id != 0 && !live_unit_bounds(id))
-            continue;
-        best_depth = depth;
-        picked = id;
-    }
-    test_held(std::numeric_limits<std::size_t>::max());
-    return picked;
+        test_held(std::numeric_limits<std::size_t>::max());
+        return picked;
+    });
 }
 
 std::vector<uint8_t> Runtime::live_terrain_visibility_mask() const {
@@ -2391,280 +2684,288 @@ void Runtime::live_scene_visibility(
         return;
     const bool bounded = !row_left.empty();
     const auto& live = *live_renderer_;
-    if (live.scene.texture_width == 0 || live.scene.texture_height == 0)
-        return;
-    const std::size_t count = static_cast<std::size_t>(width) * height;
-    if (!requested_pixels.empty() && requested_pixels.size() != count)
-        return;
-    visibility.resize(count);
-    depths.assign(count, -std::numeric_limits<float>::infinity());
-    // Most scene triangles lie outside the small islands reached by lights.
-    // Reject against short row bands before preparing barycentric coefficients.
-    constexpr uint32_t rows_per_band = 16;
-    const uint32_t band_count = (height + rows_per_band - 1) / rows_per_band;
-    auto& lists = live_renderer_->visibility_lists;
-    auto& band_left = lists.band_left;
-    auto& band_right = lists.band_right;
-    uint32_t requested_left = width, requested_right = 0;
-    uint32_t requested_top = height, requested_bottom = 0;
-    if (bounded) {
-        band_left.assign(band_count, width);
-        band_right.assign(band_count, 0);
-        for (uint32_t y = 0; y < height; ++y) {
-            const uint32_t left = std::min(row_left[y], width);
-            const uint32_t right = std::min(row_right[y], width);
-            if (left >= right)
-                continue;
-            const auto band = y / rows_per_band;
-            band_left[band] = std::min(band_left[band], left);
-            band_right[band] = std::max(band_right[band], right);
-            requested_left = std::min(requested_left, left);
-            requested_right = std::max(requested_right, right);
-            requested_top = std::min(requested_top, y);
-            requested_bottom = y + 1;
-        }
-        if (requested_left >= requested_right)
+    live.turned([&](const auto& parts) {
+        if (parts.scene.texture_width == 0 || parts.scene.texture_height == 0)
             return;
-    }
-
-    // Each band of rows takes the triangles that reach it in their order and
-    // writes its own rows alone, so each pixel takes the triangles in the
-    // same order whatever the bands and threads. One thread takes the rows
-    // as one band.
-    const uint32_t raster_band_rows =
-        draw_pool_ && draw_pool_->threads() > 1 ? rows_per_band : height;
-    const uint32_t raster_bands = platform::job_pool::bands_of_rows(height, raster_band_rows);
-
-    // Runs of triangles are bounded on the pool, each run into its own list,
-    // which the run then sorts by the bands its triangles reach, keeping
-    // their order within each band.
-    const auto vertex_count = std::min(live.projected.size(), live.scene.vertices.size());
-    constexpr std::size_t triangles_per_run = 4096;
-    const std::size_t triangle_count = vertex_count / 3;
-    const auto runs =
-        static_cast<uint32_t>((triangle_count + triangles_per_run - 1) / triangles_per_run);
-    if (lists.found.size() < runs) {
-        lists.found.resize(runs);
-        lists.by_band.resize(runs);
-    }
-    const std::size_t starts_per_run = static_cast<std::size_t>(raster_bands) + 1;
-    lists.band_starts.resize(runs * starts_per_run);
-    platform::job_pool::run_bands(draw_pool_.get(), runs, [&](uint32_t run) {
-        auto& found = lists.found[run];
-        found.clear();
-        const std::size_t run_end =
-            std::min(triangle_count, (static_cast<std::size_t>(run) + 1) * triangles_per_run) * 3;
-        for (std::size_t index = static_cast<std::size_t>(run) * triangles_per_run * 3;
-             index < run_end;
-             index += 3) {
-            const std::array triangle{
-                live.projected[index], live.projected[index + 1], live.projected[index + 2]
-            };
-            const float left = std::min({triangle[0][0], triangle[1][0], triangle[2][0]});
-            const float right = std::max({triangle[0][0], triangle[1][0], triangle[2][0]});
-            const float top = std::min({triangle[0][1], triangle[1][1], triangle[2][1]});
-            const float bottom = std::max({triangle[0][1], triangle[1][1], triangle[2][1]});
-            if (!std::isfinite(left) || !std::isfinite(right) || !std::isfinite(top) ||
-                !std::isfinite(bottom))
-                continue;
-            if (bounded && (right <= requested_left || left >= requested_right ||
-                            bottom <= requested_top || top >= requested_bottom))
-                continue;
-            const int x0 = static_cast<int>(std::clamp(std::floor(left), 0.0F, float(width)));
-            const int x1 = static_cast<int>(std::clamp(std::ceil(right), 0.0F, float(width)));
-            const int y0 = static_cast<int>(std::clamp(std::floor(top), 0.0F, float(height)));
-            const int y1 = static_cast<int>(std::clamp(std::ceil(bottom), 0.0F, float(height)));
-            if (x0 >= x1 || y0 >= y1)
-                continue;
-            if (bounded) {
-                bool intersects = false;
-                for (auto band = static_cast<uint32_t>(y0) / rows_per_band;
-                     band <= static_cast<uint32_t>(y1 - 1) / rows_per_band;
-                     ++band) {
-                    if (x1 > static_cast<int>(band_left[band]) &&
-                        x0 < static_cast<int>(band_right[band])) {
-                        intersects = true;
-                        break;
-                    }
-                }
-                if (!intersects)
+        const std::size_t count = static_cast<std::size_t>(width) * height;
+        if (!requested_pixels.empty() && requested_pixels.size() != count)
+            return;
+        visibility.resize(count);
+        depths.assign(count, -std::numeric_limits<float>::infinity());
+        // Most scene triangles lie outside the small islands reached by lights.
+        // Reject against short row bands before preparing barycentric coefficients.
+        constexpr uint32_t rows_per_band = 16;
+        const uint32_t band_count = (height + rows_per_band - 1) / rows_per_band;
+        auto& lists = live_renderer_->visibility_lists;
+        auto& band_left = lists.band_left;
+        auto& band_right = lists.band_right;
+        uint32_t requested_left = width, requested_right = 0;
+        uint32_t requested_top = height, requested_bottom = 0;
+        if (bounded) {
+            band_left.assign(band_count, width);
+            band_right.assign(band_count, 0);
+            for (uint32_t y = 0; y < height; ++y) {
+                const uint32_t left = std::min(row_left[y], width);
+                const uint32_t right = std::min(row_right[y], width);
+                if (left >= right)
                     continue;
+                const auto band = y / rows_per_band;
+                band_left[band] = std::min(band_left[band], left);
+                band_right[band] = std::max(band_right[band], right);
+                requested_left = std::min(requested_left, left);
+                requested_right = std::max(requested_right, right);
+                requested_top = std::min(requested_top, y);
+                requested_bottom = y + 1;
             }
-            found.push_back({index, x0, x1, y0, y1});
+            if (requested_left >= requested_right)
+                return;
         }
-        // The run's places in each band, counted, then filled in order.
-        uint32_t* const starts = lists.band_starts.data() + run * starts_per_run;
-        std::fill(starts, starts + starts_per_run, 0U);
-        for (const auto& reach : found)
-            for (auto band = static_cast<uint32_t>(reach.y0) / raster_band_rows;
-                 band <= static_cast<uint32_t>(reach.y1 - 1) / raster_band_rows;
-                 ++band)
-                ++starts[band + 1];
-        for (uint32_t band = 0; band < raster_bands; ++band)
-            starts[band + 1] += starts[band];
-        auto& by_band = lists.by_band[run];
-        by_band.resize(starts[raster_bands]);
-        for (uint32_t place = 0; place < found.size(); ++place)
-            for (auto band = static_cast<uint32_t>(found[place].y0) / raster_band_rows;
-                 band <= static_cast<uint32_t>(found[place].y1 - 1) / raster_band_rows;
-                 ++band)
-                by_band[starts[band]++] = place;
-        // Each band's start has moved on to the next band's: move them back.
-        std::copy_backward(starts, starts + raster_bands, starts + starts_per_run);
-        starts[0] = 0;
-    });
-    platform::job_pool::run_bands(draw_pool_.get(), raster_bands, [&](uint32_t band) {
-        // The band's own copies of what each pixel reads, which the pixels'
-        // writes cannot change.
-        const auto& vertices = live.scene.vertices;
-        const std::size_t terrain_vertex_count = live.scene.terrain_vertex_count;
-        const uint32_t texture_width = live.scene.texture_width;
-        const uint32_t texture_height = live.scene.texture_height;
-        const uint8_t* const texture = live.scene.texture_rgba.data();
-        const std::size_t texture_size = live.scene.texture_rgba.size();
-        const uint8_t* const requested =
-            requested_pixels.empty() ? nullptr : requested_pixels.data();
-        float* const pixel_depths = depths.data();
-        uint8_t* const pixel_visibility = visibility.data();
-        const int band_top = static_cast<int>(band * raster_band_rows);
-        const int band_end = std::min(static_cast<int>(height), band_top + int(raster_band_rows));
-        // The pixels a triangle hits, each weighed before any is drawn, so
-        // that no pixel waits for the answer of the one before.
-        constexpr int most_hits = 128;
-        std::array<uint32_t, most_hits> hit_pixels;
-        std::array<renderer_live_camera::PreparedHit, most_hits> hits;
-        // A triangle's rows in the band, a few at a time: each row's first
-        // column and the column past its last, and one place more for the
-        // first column after the last row.
-        constexpr int most_spans = 16;
-        std::array<int, most_spans + 1> span_rows{}, span_firsts{}, span_ends{};
-        constexpr float pixel_centre = 0.5F;
-        for (uint32_t run = 0; run < runs; ++run) {
-            const uint32_t* const starts = lists.band_starts.data() + run * starts_per_run;
-            const uint32_t* const places = lists.by_band[run].data();
-            const VisibilityReach* const found = lists.found[run].data();
-            for (uint32_t slot = starts[band]; slot < starts[band + 1]; ++slot) {
-                const auto [index, x0, x1, y0, y1] = found[places[slot]];
+
+        // Each band of rows takes the triangles that reach it in their order and
+        // writes its own rows alone, so each pixel takes the triangles in the
+        // same order whatever the bands and threads. One thread takes the rows
+        // as one band.
+        const uint32_t raster_band_rows =
+            draw_pool_ && draw_pool_->threads() > 1 ? rows_per_band : height;
+        const uint32_t raster_bands = platform::job_pool::bands_of_rows(height, raster_band_rows);
+
+        // Runs of triangles are bounded on the pool, each run into its own list,
+        // which the run then sorts by the bands its triangles reach, keeping
+        // their order within each band.
+        const auto vertex_count = std::min(live.projected.size(), parts.scene.vertices.size());
+        constexpr std::size_t triangles_per_run = 4096;
+        const std::size_t triangle_count = vertex_count / 3;
+        const auto runs =
+            static_cast<uint32_t>((triangle_count + triangles_per_run - 1) / triangles_per_run);
+        if (lists.found.size() < runs) {
+            lists.found.resize(runs);
+            lists.by_band.resize(runs);
+        }
+        const std::size_t starts_per_run = static_cast<std::size_t>(raster_bands) + 1;
+        lists.band_starts.resize(runs * starts_per_run);
+        platform::job_pool::run_bands(draw_pool_.get(), runs, [&](uint32_t run) {
+            auto& found = lists.found[run];
+            found.clear();
+            const std::size_t run_end =
+                std::min(triangle_count, (static_cast<std::size_t>(run) + 1) * triangles_per_run) *
+                3;
+            for (std::size_t index = static_cast<std::size_t>(run) * triangles_per_run * 3;
+                 index < run_end;
+                 index += 3) {
                 const std::array triangle{
                     live.projected[index], live.projected[index + 1], live.projected[index + 2]
                 };
-                renderer_live_camera::PreparedTriangle preparing;
-                if (!renderer_live_camera::prepare_triangle(triangle, preparing))
+                const float left = std::min({triangle[0][0], triangle[1][0], triangle[2][0]});
+                const float right = std::max({triangle[0][0], triangle[1][0], triangle[2][0]});
+                const float top = std::min({triangle[0][1], triangle[1][1], triangle[2][1]});
+                const float bottom = std::max({triangle[0][1], triangle[1][1], triangle[2][1]});
+                if (!std::isfinite(left) || !std::isfinite(right) || !std::isfinite(top) ||
+                    !std::isfinite(bottom))
                     continue;
-                // A copy of its own, as of the corners' attributes below.
-                const auto prepared = preparing;
-                // A triangle a few columns wide has no row to narrow.
-                const auto narrowing = x1 - x0 > renderer_live_camera::most_columns_left_whole
-                                           ? renderer_live_camera::prepare_narrowing(prepared)
-                                           : renderer_live_camera::RowNarrowing{};
-                // The corners' texture places, opacities and brightnesses.
-                std::array<float, 3> corner_u{}, corner_v{}, corner_opacity{}, corner_brightness{};
-                for (std::size_t corner = 0; corner < corner_u.size(); ++corner) {
-                    const auto& vertex = vertices[index + corner];
-                    corner_u[corner] = vertex.u;
-                    corner_v[corner] = vertex.v;
-                    corner_opacity[corner] = vertex.opacity;
-                    corner_brightness[corner] = vertex.brightness;
-                }
-                // Unmapped black terrain must not reveal its contours.
-                const bool lit = !terrain_only || index < terrain_vertex_count;
-                // Draws the first pixels hit, in order.
-                const auto draw = [&](int hit_count) {
-                    for (int at = 0; at < hit_count; ++at) {
-                        const uint32_t pixel = hit_pixels[at];
-                        if (requested != nullptr && requested[pixel] == 0)
-                            continue;
-                        const auto& weights = hits[at].weights;
-                        const float depth = hits[at].depth;
-                        if (depth <= pixel_depths[pixel])
-                            continue;
-                        float u{}, v{}, opacity{}, brightness{};
-                        for (std::size_t corner = 0; corner < weights.size(); ++corner) {
-                            u += corner_u[corner] * weights[corner];
-                            v += corner_v[corner] * weights[corner];
-                            opacity += corner_opacity[corner] * weights[corner];
-                            brightness += corner_brightness[corner] * weights[corner];
+                if (bounded && (right <= requested_left || left >= requested_right ||
+                                bottom <= requested_top || top >= requested_bottom))
+                    continue;
+                const int x0 = static_cast<int>(std::clamp(std::floor(left), 0.0F, float(width)));
+                const int x1 = static_cast<int>(std::clamp(std::ceil(right), 0.0F, float(width)));
+                const int y0 = static_cast<int>(std::clamp(std::floor(top), 0.0F, float(height)));
+                const int y1 = static_cast<int>(std::clamp(std::ceil(bottom), 0.0F, float(height)));
+                if (x0 >= x1 || y0 >= y1)
+                    continue;
+                if (bounded) {
+                    bool intersects = false;
+                    for (auto band = static_cast<uint32_t>(y0) / rows_per_band;
+                         band <= static_cast<uint32_t>(y1 - 1) / rows_per_band;
+                         ++band) {
+                        if (x1 > static_cast<int>(band_left[band]) &&
+                            x0 < static_cast<int>(band_right[band])) {
+                            intersects = true;
+                            break;
                         }
-                        constexpr float opaque_alpha = 128;
-                        constexpr float full_alpha = 255;
-                        if (!std::isfinite(u) || !std::isfinite(v) || !std::isfinite(opacity) ||
-                            opacity * full_alpha < opaque_alpha)
-                            continue;
-                        const auto column = static_cast<uint32_t>(
-                            std::clamp(u * texture_width, 0.0F, float(texture_width - 1))
-                        );
-                        const auto row = static_cast<uint32_t>(
-                            std::clamp(v * texture_height, 0.0F, float(texture_height - 1))
-                        );
-                        const auto alpha =
-                            (static_cast<std::size_t>(row) * texture_width + column) * 4 + 3;
-                        if (alpha >= texture_size || texture[alpha] * opacity < opaque_alpha)
-                            continue;
-                        pixel_depths[pixel] = depth;
-                        // Known terrain carries the same smooth fog attenuation as its draw.
-                        pixel_visibility[pixel] =
-                            lit && std::isfinite(brightness)
-                                ? static_cast<uint8_t>(
-                                      std::clamp(brightness, 0.0F, 1.0F) * full_alpha
-                                  )
-                                : 0;
                     }
-                };
-                int hit_count = 0;
-                int y = std::max(y0, band_top);
-                const int rows_end = std::min(y1, band_end);
-                while (y < rows_end) {
-                    // The columns the triangle can cover on its next rows,
-                    // rows it cannot cover left out.
-                    int spans = 0;
-                    int columns = 0;
-                    for (const int spans_end = std::min(rows_end, y + most_spans); y < spans_end;
-                         ++y) {
-                        int left_limit =
-                            bounded ? std::max(x0, static_cast<int>(std::min(row_left[y], width)))
-                                    : x0;
-                        int right_limit =
-                            bounded ? std::min(x1, static_cast<int>(std::min(row_right[y], width)))
-                                    : x1;
-                        renderer_live_camera::narrow_row(
-                            narrowing, y + pixel_centre, pixel_centre, left_limit, right_limit
-                        );
-                        const int span_columns = std::max(0, right_limit - left_limit);
-                        span_rows[spans] = y;
-                        span_firsts[spans] = left_limit;
-                        span_ends[spans] = right_limit;
-                        columns += span_columns;
-                        spans += span_columns > 0 ? 1 : 0;
-                    }
-                    // Their pixels in one run, row after row: the next row is
-                    // taken up by choosing values, not by a loop of its own,
-                    // so the weighing does not stall at the end of each row.
-                    int span = 0;
-                    int x = span_firsts[0];
-                    for (int column = 0; column < columns; ++column) {
-                        if (hit_count == most_hits) {
-                            draw(hit_count);
-                            hit_count = 0;
-                        }
-                        const int row = span_rows[span];
-                        hit_pixels[hit_count] =
-                            static_cast<uint32_t>(row) * width + static_cast<uint32_t>(x);
-                        hits[hit_count] = renderer_live_camera::weigh_prepared(
-                            prepared, x + pixel_centre, row + pixel_centre
-                        );
-                        // Each place is written whether or not the triangle
-                        // hits it; only a hit moves on to the next.
-                        hit_count += hits[hit_count].hit;
-                        ++x;
-                        const bool row_done = x == span_ends[span];
-                        span += row_done ? 1 : 0;
-                        x = row_done ? span_firsts[span] : x;
-                    }
+                    if (!intersects)
+                        continue;
                 }
-                if (hit_count > 0)
-                    draw(hit_count);
+                found.push_back({index, x0, x1, y0, y1});
             }
-        }
+            // The run's places in each band, counted, then filled in order.
+            uint32_t* const starts = lists.band_starts.data() + run * starts_per_run;
+            std::fill(starts, starts + starts_per_run, 0U);
+            for (const auto& reach : found)
+                for (auto band = static_cast<uint32_t>(reach.y0) / raster_band_rows;
+                     band <= static_cast<uint32_t>(reach.y1 - 1) / raster_band_rows;
+                     ++band)
+                    ++starts[band + 1];
+            for (uint32_t band = 0; band < raster_bands; ++band)
+                starts[band + 1] += starts[band];
+            auto& by_band = lists.by_band[run];
+            by_band.resize(starts[raster_bands]);
+            for (uint32_t place = 0; place < found.size(); ++place)
+                for (auto band = static_cast<uint32_t>(found[place].y0) / raster_band_rows;
+                     band <= static_cast<uint32_t>(found[place].y1 - 1) / raster_band_rows;
+                     ++band)
+                    by_band[starts[band]++] = place;
+            // Each band's start has moved on to the next band's: move them back.
+            std::copy_backward(starts, starts + raster_bands, starts + starts_per_run);
+            starts[0] = 0;
+        });
+        platform::job_pool::run_bands(draw_pool_.get(), raster_bands, [&](uint32_t band) {
+            // The band's own copies of what each pixel reads, which the pixels'
+            // writes cannot change.
+            const auto& vertices = parts.scene.vertices;
+            const std::size_t terrain_vertex_count = parts.scene.terrain_vertex_count;
+            const uint32_t texture_width = parts.scene.texture_width;
+            const uint32_t texture_height = parts.scene.texture_height;
+            const uint8_t* const texture = parts.scene.texture_rgba.data();
+            const std::size_t texture_size = parts.scene.texture_rgba.size();
+            const uint8_t* const requested =
+                requested_pixels.empty() ? nullptr : requested_pixels.data();
+            float* const pixel_depths = depths.data();
+            uint8_t* const pixel_visibility = visibility.data();
+            const int band_top = static_cast<int>(band * raster_band_rows);
+            const int band_end =
+                std::min(static_cast<int>(height), band_top + int(raster_band_rows));
+            // The pixels a triangle hits, each weighed before any is drawn, so
+            // that no pixel waits for the answer of the one before.
+            constexpr int most_hits = 128;
+            std::array<uint32_t, most_hits> hit_pixels;
+            std::array<renderer_live_camera::PreparedHit, most_hits> hits;
+            // A triangle's rows in the band, a few at a time: each row's first
+            // column and the column past its last, and one place more for the
+            // first column after the last row.
+            constexpr int most_spans = 16;
+            std::array<int, most_spans + 1> span_rows{}, span_firsts{}, span_ends{};
+            constexpr float pixel_centre = 0.5F;
+            for (uint32_t run = 0; run < runs; ++run) {
+                const uint32_t* const starts = lists.band_starts.data() + run * starts_per_run;
+                const uint32_t* const places = lists.by_band[run].data();
+                const VisibilityReach* const found = lists.found[run].data();
+                for (uint32_t slot = starts[band]; slot < starts[band + 1]; ++slot) {
+                    const auto [index, x0, x1, y0, y1] = found[places[slot]];
+                    const std::array triangle{
+                        live.projected[index], live.projected[index + 1], live.projected[index + 2]
+                    };
+                    renderer_live_camera::PreparedTriangle preparing;
+                    if (!renderer_live_camera::prepare_triangle(triangle, preparing))
+                        continue;
+                    // A copy of its own, as of the corners' attributes below.
+                    const auto prepared = preparing;
+                    // A triangle a few columns wide has no row to narrow.
+                    const auto narrowing = x1 - x0 > renderer_live_camera::most_columns_left_whole
+                                               ? renderer_live_camera::prepare_narrowing(prepared)
+                                               : renderer_live_camera::RowNarrowing{};
+                    // The corners' texture places, opacities and brightnesses.
+                    std::array<float, 3> corner_u{}, corner_v{}, corner_opacity{},
+                        corner_brightness{};
+                    for (std::size_t corner = 0; corner < corner_u.size(); ++corner) {
+                        const auto& vertex = vertices[index + corner];
+                        corner_u[corner] = vertex.u;
+                        corner_v[corner] = vertex.v;
+                        corner_opacity[corner] = vertex.opacity;
+                        corner_brightness[corner] = vertex.brightness;
+                    }
+                    // Unmapped black terrain must not reveal its contours.
+                    const bool lit = !terrain_only || index < terrain_vertex_count;
+                    // Draws the first pixels hit, in order.
+                    const auto draw = [&](int hit_count) {
+                        for (int at = 0; at < hit_count; ++at) {
+                            const uint32_t pixel = hit_pixels[at];
+                            if (requested != nullptr && requested[pixel] == 0)
+                                continue;
+                            const auto& weights = hits[at].weights;
+                            const float depth = hits[at].depth;
+                            if (depth <= pixel_depths[pixel])
+                                continue;
+                            float u{}, v{}, opacity{}, brightness{};
+                            for (std::size_t corner = 0; corner < weights.size(); ++corner) {
+                                u += corner_u[corner] * weights[corner];
+                                v += corner_v[corner] * weights[corner];
+                                opacity += corner_opacity[corner] * weights[corner];
+                                brightness += corner_brightness[corner] * weights[corner];
+                            }
+                            constexpr float opaque_alpha = 128;
+                            constexpr float full_alpha = 255;
+                            if (!std::isfinite(u) || !std::isfinite(v) || !std::isfinite(opacity) ||
+                                opacity * full_alpha < opaque_alpha)
+                                continue;
+                            const auto column = static_cast<uint32_t>(
+                                std::clamp(u * texture_width, 0.0F, float(texture_width - 1))
+                            );
+                            const auto row = static_cast<uint32_t>(
+                                std::clamp(v * texture_height, 0.0F, float(texture_height - 1))
+                            );
+                            const auto alpha =
+                                (static_cast<std::size_t>(row) * texture_width + column) * 4 + 3;
+                            if (alpha >= texture_size || texture[alpha] * opacity < opaque_alpha)
+                                continue;
+                            pixel_depths[pixel] = depth;
+                            // Known terrain carries the same smooth fog attenuation as its draw.
+                            pixel_visibility[pixel] =
+                                lit && std::isfinite(brightness)
+                                    ? static_cast<uint8_t>(
+                                          std::clamp(brightness, 0.0F, 1.0F) * full_alpha
+                                      )
+                                    : 0;
+                        }
+                    };
+                    int hit_count = 0;
+                    int y = std::max(y0, band_top);
+                    const int rows_end = std::min(y1, band_end);
+                    while (y < rows_end) {
+                        // The columns the triangle can cover on its next rows,
+                        // rows it cannot cover left out.
+                        int spans = 0;
+                        int columns = 0;
+                        for (const int spans_end = std::min(rows_end, y + most_spans);
+                             y < spans_end;
+                             ++y) {
+                            int left_limit =
+                                bounded
+                                    ? std::max(x0, static_cast<int>(std::min(row_left[y], width)))
+                                    : x0;
+                            int right_limit =
+                                bounded
+                                    ? std::min(x1, static_cast<int>(std::min(row_right[y], width)))
+                                    : x1;
+                            renderer_live_camera::narrow_row(
+                                narrowing, y + pixel_centre, pixel_centre, left_limit, right_limit
+                            );
+                            const int span_columns = std::max(0, right_limit - left_limit);
+                            span_rows[spans] = y;
+                            span_firsts[spans] = left_limit;
+                            span_ends[spans] = right_limit;
+                            columns += span_columns;
+                            spans += span_columns > 0 ? 1 : 0;
+                        }
+                        // Their pixels in one run, row after row: the next row is
+                        // taken up by choosing values, not by a loop of its own,
+                        // so the weighing does not stall at the end of each row.
+                        int span = 0;
+                        int x = span_firsts[0];
+                        for (int column = 0; column < columns; ++column) {
+                            if (hit_count == most_hits) {
+                                draw(hit_count);
+                                hit_count = 0;
+                            }
+                            const int row = span_rows[span];
+                            hit_pixels[hit_count] =
+                                static_cast<uint32_t>(row) * width + static_cast<uint32_t>(x);
+                            hits[hit_count] = renderer_live_camera::weigh_prepared(
+                                prepared, x + pixel_centre, row + pixel_centre
+                            );
+                            // Each place is written whether or not the triangle
+                            // hits it; only a hit moves on to the next.
+                            hit_count += hits[hit_count].hit;
+                            ++x;
+                            const bool row_done = x == span_ends[span];
+                            span += row_done ? 1 : 0;
+                            x = row_done ? span_firsts[span] : x;
+                        }
+                    }
+                    if (hit_count > 0)
+                        draw(hit_count);
+                }
+            }
+        });
     });
 }
 

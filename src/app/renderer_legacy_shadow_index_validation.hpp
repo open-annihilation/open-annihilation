@@ -1,14 +1,18 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
+
+// Legacy 3D's checks of its shadow index runs and patterns before the card
+// draws them, as 0.9.3 made them.
+
 #pragma once
 
-#include "renderer_live_gpu.hpp"
+#include "renderer_legacy_gpu.hpp"
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
 
-namespace oa::app::renderer_live_gpu::shadow_index_detail {
+namespace oa::app::renderer_legacy_gpu::shadow_index_detail {
 
 inline constexpr uint32_t local_corner_mask = (uint32_t{1} << model_corner_bits) - 1;
 
@@ -222,13 +226,13 @@ valid_pattern_repetitions(const ModelDraws& draws, const ShadowIndexPattern& pat
 /// @param admitted the patterns available from this frame's successful upload
 /// @param procedural_runs the final procedural selection for each original run
 /// @return logical corner counts and requests for the chosen complete runs
-[[nodiscard]] inline oa::app::ShadowIndexCounts procedural_draw_counts(
+[[nodiscard]] inline oa::app::renderer_legacy_gpu::ShadowIndexCounts procedural_draw_counts(
     const ModelDraws& draws,
     const std::array<bool, shadow_template_pattern_limit>& resident,
     const std::array<bool, shadow_template_pattern_limit>& admitted,
     std::span<const uint8_t> procedural_runs
 ) noexcept {
-    oa::app::ShadowIndexCounts counts;
+    oa::app::renderer_legacy_gpu::ShadowIndexCounts counts;
     if (procedural_runs.size() != draws.shadow_index_runs.size())
         return counts;
     counts.logical_indices = draws.logical_shadow_index_count;
@@ -261,13 +265,13 @@ valid_pattern_repetitions(const ModelDraws& draws, const ShadowIndexPattern& pat
 
 /// Counts the chosen final draw path after valid_compact_draws accepted its ranges.
 /// A fallback after an earlier resident request is counted from its final choice.
-[[nodiscard]] inline oa::app::ShadowIndexCounts draw_counts(
+[[nodiscard]] inline oa::app::renderer_legacy_gpu::ShadowIndexCounts draw_counts(
     const ModelDraws& draws,
     const std::array<bool, shadow_template_pattern_limit>& resident,
     const std::array<bool, shadow_template_pattern_limit>& admitted,
     bool templates_available
 ) noexcept {
-    oa::app::ShadowIndexCounts counts;
+    oa::app::renderer_legacy_gpu::ShadowIndexCounts counts;
     counts.logical_indices = draws.logical_shadow_index_count;
     for (const auto& run : draws.shadow_index_runs) {
         const bool requested = run.pattern != 0;
@@ -291,4 +295,4 @@ valid_pattern_repetitions(const ModelDraws& draws, const ShadowIndexPattern& pat
     return counts;
 }
 
-} // namespace oa::app::renderer_live_gpu::shadow_index_detail
+} // namespace oa::app::renderer_legacy_gpu::shadow_index_detail

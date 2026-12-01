@@ -381,6 +381,10 @@ Runtime::Runtime(
     : options_(std::move(options)), assets_(assets), extension_(extension),
       unit_sound_catalog_(oa::audio::game_audio::UnitSoundCatalog::load(assets)),
       audio_player_(assets), offline_effects_(effect_boundary_, effect_boundary_) {
+    // The turned view's module the run asks for; the renderer chosen keeps
+    // it in step from the first frame (use_turned_module).
+    live_renderer_legacy_ =
+        options_.legacy_3d || options_.renderer == oa::ui::engine_settings::Renderer::legacy_3d;
     // The C library's generator draws the choices made outside the
     // simulation, such as random start positions and the battle room's
     // random picks. Each start of the game seeds it from the clock, so they
@@ -722,6 +726,11 @@ int Runtime::run() {
             flush_preferences();
             return status;
         }
+        if (!options_.brain_lab.empty()) {
+            const int status = run_headless_brain_lab(options_.match_ticks.value_or(0));
+            flush_preferences();
+            return status;
+        }
         if (options_.match_ticks) {
             if (options_.frame_rate)
                 run_headless_frames(*options_.match_ticks, *options_.frame_rate);
@@ -781,6 +790,11 @@ int Runtime::run() {
         }
         if (options_.check_registered_kit) {
             check_registered_kit();
+            flush_preferences();
+            return 0;
+        }
+        if (options_.check_brain_lab) {
+            check_brain_lab();
             flush_preferences();
             return 0;
         }
@@ -1728,6 +1742,8 @@ void Runtime::idle_tick() {
     step_match_frame();
     if (screen_ == Screen::match && match_)
         present_match_outcome();
+    // A Brain Lab match ends by its own rule, and one that is due starts.
+    tick_brain_lab();
     // The frame is drawn between the ticks at the fraction the clock step
     // chose; whatever draws after it shows whole ticks.
     frame_draws_.units_drawn = 0;

@@ -4,7 +4,9 @@
 // The engine's own way to open one web address: the scheme rules, then an
 // opener the caller gives. An extension does not see this. It calls
 // web_address_available and open_web_address(const char*) in extension.hpp,
-// and those hand an accepted address to the system's browser.
+// and those hand an accepted address to the opener the runtime installed:
+// the system's browser in a run someone watches, else a record of the
+// request (Runtime::choose_web_links).
 #pragma once
 
 namespace oa::app {
@@ -32,5 +34,25 @@ struct WebAddressOpener {
 /// @param opener the opener; a null open function refuses the address
 /// @return true when the opener opened the address
 [[nodiscard]] bool open_web_address_with(const char* address, const WebAddressOpener& opener);
+
+/// Installs the opener open_web_address(const char*) hands an accepted
+/// address to, in place of the one installed before.
+///
+/// The runtime installs its web link hooks as it starts
+/// (Runtime::choose_web_links) and installs an empty opener as it ends. An
+/// empty opener, which is also the one before any is installed, opens
+/// nothing, so an address asked for without a running game reaches no
+/// browser.
+///
+/// @param opener the opener; it is copied, and its context must outlive the
+///     installation
+void install_web_address_opener(const WebAddressOpener& opener) noexcept;
+
+/// Returns the opener open_web_address(const char*) hands an accepted
+/// address to.
+///
+/// @return the opener install_web_address_opener installed last, or an empty
+///     one
+[[nodiscard]] WebAddressOpener installed_web_address_opener() noexcept;
 
 } // namespace oa::app

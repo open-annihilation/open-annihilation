@@ -87,6 +87,17 @@ struct RotatedPair {
 /// @return first * cos - second * sin and first * sin + second * cos
 [[nodiscard]] RotatedPair rotate_pair(int32_t first, int32_t second, int16_t angle) noexcept;
 
+/// Returns the sine and cosine rotate_pair turns by.
+///
+/// They are sine_cosine of the angle word times the game's radians-per-word
+/// constant, rounded to a double; a negative word's sine is negated. The
+/// graphics card's copy of the table (oa::present::gpu_world's card
+/// rotation) is built from these.
+///
+/// @param angle angle word, 65536 per turn
+/// @return the sine and cosine, each at a 64-bit significand
+[[nodiscard]] SineCosine angle_word_sine_cosine(int16_t angle) noexcept;
+
 /// Coefficients for rounding rotated integer coordinates.
 ///
 /// Keep this value unchanged after prepare_integer_rotation returns it, and

@@ -75,6 +75,19 @@ zoom 1
 stage_timers {timers}
 frame_log {timers}
 """
+# A view whose camera tours the battle by the ticks of its span: a cut, then
+# two moves, which are the span's two segments.
+TOUR_VIEW = """label toured
+stage {stage}
+menu_seconds 0
+warmup_ticks {warmup}
+measure_ticks 60
+measure_seconds 120
+stage_timers 0
+tour 0 cut 1980 2080 1 20 -53
+tour 30 move 2200 2080 1.5 60 -45
+tour 60 move 1980 2300 1 100 -53
+"""
 # The stage timers' names, in the order the STAGE lines give them: the names
 # stay the same from one release to the next, so that runs compare.
 STAGES = (
@@ -102,6 +115,14 @@ SEC = re.compile(
     rf"units (\d+)\+(\d+) vertices (\d+) tick (\d+)$")
 COUNTS = re.compile(r"^bench: COUNTS units (\d+) \(player0 (\d+), others (\d+)\) drawn (\d+) ")
 AWAY = re.compile(r"^bench: AWAY label=check frames (\d+) of (\d+): the window was away, .+$")
+DEVICE = re.compile(
+    rf"^bench: DEVICE output (\d+)x(\d+) pixels (\d+)x(\d+) refresh {NUMBER} density {NUMBER} "
+    r"vsync -?\d+ max_fps \d+ vram_mb \d+ turned_vram_mb \d+ unified [01] driver=\S+ "
+    r"turned_driver=\S+ adapter=.+ turned_adapter=.+$")
+PATH_LINE = re.compile(r"^bench: PATH label=\S+ frames (\d+) turned (\d+) fallback (\d+)$")
+SEGMENT = re.compile(
+    rf"^bench: SEGMENT (\d+) ticks (\d+) to (\d+) frames (\d+) fps {NUMBER} low1_fps {NUMBER} "
+    rf"p50 {NUMBER} p99 {NUMBER}$")
 GROUND = re.compile(r"^bench: GROUND revisions (\d+) in (\d+) frames$")
 ATLAS = re.compile(r"^bench: ATLAS terrain_packs [\d.]+ a frame, atlas_resets (\d+) in (\d+) frames$")
 SLOW = re.compile(
@@ -215,10 +236,9 @@ POSE = re.compile(r"^bench: POSE units (\d+) pieces (\d+) vm_triplets (\d+)$")
 POSE_FRAME = re.compile(r"^bench: POSE_FRAME (\d+) units (\d+) pieces (\d+) vm_triplets (\d+)$")
 MATERIAL = re.compile(r"^bench: MATERIAL (\S+) insertions (\d+) texels (\d+) row_texels (\d+)$")
 MATERIAL_FRAME = re.compile(r"^bench: MATERIAL_FRAME (\d+) (\S+) insertions (\d+) texels (\d+) row_texels (\d+)$")
-HEX_AXES = r"[0-9a-f]{16}(?:,[0-9a-f]{16}){3}"
 HEX_CONTROL = r"[0-9a-f]{1,16}(?:,[0-9a-f]{1,16}){2}"
 INDEX_BUILD_CAPACITY = 8
-# Three phase clocks and their wall are independently rounded to three places.
+# Two phase clocks and their wall are independently rounded to three places.
 INDEX_BUILD_ROUNDING_MS = 0.0021
 INDEX_BUILD = re.compile(
     r"^bench: GROUND_INDEX_BUILD_FRAME (?P<frame>\d+) ordinal (?P<ordinal>\d+) "
@@ -226,11 +246,9 @@ INDEX_BUILD = re.compile(
     r"completed (?P<completed>[01]) reason_mask (?P<reasons>\d+) "
     r"old_revision (?P<old_revision>\d+) revision (?P<revision>\d+) "
     r"old_vertices (?P<old_vertices>\d+) vertices (?P<vertices>\d+) "
-    r"old_card (?P<old_card>[01]) card (?P<card>[01])(?: parallel (?P<parallel>[01]))? "
-    rf"old_axes (?P<old_axes>{HEX_AXES}) axes (?P<axes>{HEX_AXES}) "
     rf"old_fp (?P<old_fp>{HEX_CONTROL}) fp (?P<fp>{HEX_CONTROL}) "
     r"bounds_ms (?P<bounds>\d+(?:\.\d+)?) world_ms (?P<world>\d+(?:\.\d+)?) "
-    r"card_ms (?P<card_ms>\d+(?:\.\d+)?) wall_ms (?P<wall>\d+(?:\.\d+)?)$")
+    r"wall_ms (?P<wall>\d+(?:\.\d+)?)$")
 INDEX_DROPPED = re.compile(r"^bench: GROUND_INDEX_BUILD_DROPPED_FRAME (\d+) count (\d+)$")
 
 QUEUED = re.compile(r"^stage: unit \d+ queues (\d+) (\S+)$", re.M)
@@ -558,14 +576,15 @@ def check_render_work_records(result, lines):
 
 
 def check_work_record_presence(result, lines, plan_enabled=False):
-    """Require current native producers while general parsers continue to admit older logs."""
+    """Require current native producers while general parsers continue to admit older logs.
+
+    The engine no longer prints shadow index rows, which older logs may hold.
+    """
     frames = sum(line.startswith("bench: FRAME ") for line in lines)
-    shadows = [SHADOW_INDEX_FRAME.fullmatch(line) for line in lines
-               if line.startswith("bench: SHADOW_INDEX_FRAME")]
     plans = [PLAN_WORK_FRAME.fullmatch(line) for line in lines
              if line.startswith("bench: PLAN_WORK_FRAME")]
-    if frames == 0 or len(shadows) != frames or not all(shadows):
-        fail(result, "the native frame log omitted its shadow index coverage")
+    if frames == 0:
+        fail(result, "the native frame log has no frames")
     if not plan_enabled:
         if plans:
             fail(result, "the native frame log enabled planning work without an opt-in")
@@ -855,9 +874,8 @@ def check_renderer_records(result, lines, frames, timers):
                     "BUILD vertices are not complete triangles")
             expected = (0 if int(row["was_valid"]) else 1) | (2 if int(row["revision"]) == 0 else 0)
             for bit, old, new in ((4, "old_revision", "revision"), (8, "old_vertices", "vertices"),
-                                  (16, "old_card", "card"), (32, "old_axes", "axes"),
                                   (64, "old_fp", "fp")):
-                if old.endswith(("axes", "fp")):
+                if old.endswith("fp"):
                     before = tuple(int(word, 16) for word in row[old].split(","))
                     requested = tuple(int(word, 16) for word in row[new].split(","))
                 else:
@@ -866,17 +884,11 @@ def check_renderer_records(result, lines, frames, timers):
             require(int(row["reasons"]) == expected and expected != 0, "BUILD reason mask disagrees with keys")
             require(not int(row["was_valid"]) or int(row["previous_attempts"]) != 0,
                     "valid cache has no previous attempt")
-            bounds, world, card_ms, wall = (float(row[name]) for name in
-                                            ("bounds", "world", "card_ms", "wall"))
-            require(all(0 <= value < float("inf") for value in (bounds, world, card_ms, wall)),
+            bounds, world, wall = (float(row[name]) for name in ("bounds", "world", "wall"))
+            require(all(0 <= value < float("inf") for value in (bounds, world, wall)),
                     "BUILD spans are not finite nonnegative times")
-            if row["parallel"] == "1":
-                require(row["card"] == "1", "parallel BUILD has no card constructor")
-                require(bounds + max(world, card_ms) <= wall + INDEX_BUILD_ROUNDING_MS,
-                        "parallel BUILD spans exceed wall time")
-            else:
-                require(abs(bounds + world + card_ms - wall) <= INDEX_BUILD_ROUNDING_MS,
-                        "BUILD subspans do not partition wall time")
+            require(abs(bounds + world - wall) <= INDEX_BUILD_ROUNDING_MS,
+                    "BUILD subspans do not partition wall time")
             records.append(row)
             cursor += 1
         dropped = 0
@@ -960,6 +972,14 @@ def check_lines(result, timers, revision=0, features="-", requested_revision=0,
     if away and not AWAY.match(away[0]):
         fail(result, f"the AWAY line does not read: {away[0]}")
     lines = [line for line in lines if not line.startswith("bench: AWAY")]
+    # What drew the span, the frames the requested path did not draw and a
+    # tour's segments are read on their own (check_path_lines).
+    for tag, pattern in (("bench: DEVICE", DEVICE), ("bench: PATH", PATH_LINE),
+                         ("bench: SEGMENT", SEGMENT)):
+        if any(not pattern.fullmatch(line) for line in lines if line.startswith(tag + " ")):
+            fail(result, f"a {tag.split()[1]} line does not read")
+    lines = [line for line in lines
+             if not line.startswith(("bench: DEVICE ", "bench: PATH ", "bench: SEGMENT "))]
     original = lines
     lines = check_render_work_records(result, lines)
     lines = check_scene_work_records(result, lines)
@@ -1027,6 +1047,23 @@ def check_lines(result, timers, revision=0, features="-", requested_revision=0,
     return original
 
 
+def check_path_lines(result):
+    """Checks a finished run's one DEVICE line, before MEASURING, and its one
+    PATH line, after RESULT, which counts the span's frames."""
+    lines = [line for line in result.stdout.splitlines() if line.startswith("bench: ")]
+    tags = [line.split()[1] for line in lines]
+    if tags.count("DEVICE") != 1 or tags.count("PATH") != 1:
+        fail(result, "the bench did not print one DEVICE and one PATH line")
+    if not tags.index("WARMUP") < tags.index("DEVICE") < tags.index("MEASURING") or \
+            not tags.index("RESULT") < tags.index("PATH"):
+        fail(result, "the DEVICE or PATH line is out of its place")
+    path = PATH_LINE.fullmatch(lines[tags.index("PATH")])
+    frames = re.search(r" frames (\d+) ", lines[tags.index("RESULT")])
+    if not path or not frames or path.group(1) != frames.group(1) or \
+            int(path.group(2)) > int(path.group(1)) or int(path.group(3)) > int(path.group(1)):
+        fail(result, "the PATH line does not count the span's frames")
+
+
 def check_slow_and_frame_lines(result, lines, frames, frame_spread):
     """Checks the SLOW lines of the slowest 1% of frames and the FRAME lines of every frame."""
     slow = next((SLOW.match(line) for line in lines if SLOW.match(line)), None)
@@ -1074,6 +1111,7 @@ def main():
             timed = run_bench(arguments.native, arguments.game_dir, workdir, "timed", VIEW.format(
                 stage=stage, warmup=WARMUP_TICKS, seconds=MEASURE_SECONDS, timers=1))
             lines = check_lines(timed, True)
+            check_path_lines(timed)
             check_work_record_presence(timed, lines)
             for family in ("GROUND_INDEX", "POSE", "MATERIAL"):
                 if not any(line.split()[1] == family for line in lines):
@@ -1105,6 +1143,23 @@ def main():
             if untimed.returncode != 0 or "bench: DONE label=check" not in untimed.stdout:
                 fail(untimed, "the bench with its timers off did not finish")
             check_initial(untimed)
+            # The toured span's frames fall in its two segments, keyed to
+            # its ticks.
+            toured = run_bench(arguments.native, arguments.game_dir, workdir, "toured",
+                               TOUR_VIEW.format(stage=stage, warmup=WARMUP_TICKS))
+            if toured.returncode != 0 or "bench: DONE label=toured" not in toured.stdout:
+                fail(toured, "the toured bench did not finish")
+            check_path_lines(toured)
+            segments = [SEGMENT.fullmatch(line) for line in toured.stdout.splitlines()
+                        if line.startswith("bench: SEGMENT ")]
+            span = re.search(r"^bench: RESULT label=toured .* frames (\d+) .* ticks (\d+) ",
+                             toured.stdout, re.M)
+            if len(segments) != 2 or not all(segments) or not span or \
+                    [(m.group(1), m.group(2), m.group(3)) for m in segments] != \
+                    [("0", "0", "30"), ("1", "30", "60")] or \
+                    sum(int(m.group(4)) for m in segments) != int(span.group(1)) or \
+                    int(span.group(2)) < 60:
+                fail(toured, "the toured span's segments do not hold its frames by its ticks")
             refused = run_bench(arguments.native, arguments.game_dir, workdir, "refused",
                                 "label refused\nspeed 3\n")
             view = workdir / "refused" / "refused.bench"
