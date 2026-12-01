@@ -654,7 +654,15 @@ std::string_view whole_characters(std::string_view text, std::size_t bytes) noex
 
 std::string_view adapter_model(std::string_view adapter) noexcept {
     constexpr std::array<std::string_view, 10> kMakers{
-        "AMD", "Apple", "ARM", "ATI", "Intel", "Intel(R)", "Microsoft", "NVIDIA", "Qualcomm",
+        "AMD",
+        "Apple",
+        "ARM",
+        "ATI",
+        "Intel",
+        "Intel(R)",
+        "Microsoft",
+        "NVIDIA",
+        "Qualcomm",
         "Qualcomm(R)"
     };
     for (const std::string_view maker : kMakers) {

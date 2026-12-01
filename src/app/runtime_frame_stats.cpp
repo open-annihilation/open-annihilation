@@ -1224,8 +1224,8 @@ void Runtime::check_console_stats(const std::function<void(const char*)>& enter_
         units_row.values[frame_pacing::kFrameStatsMeanColumn].view() !=
             std::to_string(frame_stats_census_.units))
         throw std::runtime_error(
-            "console check: +stats named the mode \"" + std::string(mode_row.label.view()) +
-            " " + std::string(mode_row.values[frame_pacing::kFrameStatsMostColumn].view()) +
+            "console check: +stats named the mode \"" + std::string(mode_row.label.view()) + " " +
+            std::string(mode_row.values[frame_pacing::kFrameStatsMostColumn].view()) +
             "\", the renderer \"" + std::string(renderer_label) + "\" or the units \"" +
             std::string(units_row.values[frame_pacing::kFrameStatsMeanColumn].view()) +
             "\" other than as the game has them"

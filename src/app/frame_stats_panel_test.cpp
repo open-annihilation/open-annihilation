@@ -215,7 +215,13 @@ void test_columns_under_a_wider_graph() {
 void test_sections() {
     frame_pacing::FrameStatsTable table{};
     add_row(
-        table, frame_pacing::FrameStatsRowKind::mode, "Standard 3.1", "", "", "[v0.9.4]", "TA Zero 5b"
+        table,
+        frame_pacing::FrameStatsRowKind::mode,
+        "Standard 3.1",
+        "",
+        "",
+        "[v0.9.4]",
+        "TA Zero 5b"
     );
     add_row(table, frame_pacing::FrameStatsRowKind::heading, "Timings", "min", "avg", "max", "");
     add_row(table, frame_pacing::FrameStatsRowKind::measure, "frame", "8.00", "8.50", "9.00", "");
@@ -250,7 +256,13 @@ void test_sections() {
 void test_mode_row_fits_the_panel() {
     frame_pacing::FrameStatsTable table{};
     add_row(
-        table, frame_pacing::FrameStatsRowKind::mode, "Standard 3.1", "", "", "[v0.9.4]", "TA Zero 5b"
+        table,
+        frame_pacing::FrameStatsRowKind::mode,
+        "Standard 3.1",
+        "",
+        "",
+        "[v0.9.4]",
+        "TA Zero 5b"
     );
     add_row(table, frame_pacing::FrameStatsRowKind::measure, "frame", "8.00", "8.50", "9.00", "");
     constexpr int kGap = panel::kColumnGap;

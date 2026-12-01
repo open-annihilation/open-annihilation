@@ -1542,8 +1542,7 @@ bool Runtime::render_live_match_surface() {
     // graphics device for it, putting back the classic place a turn left
     // when the renderer changed; a check or a director turns it off screen
     // whatever the tier.
-    const bool turns =
-        full_presentation() || options_.headless_check || director_ != nullptr;
+    const bool turns = full_presentation() || options_.headless_check || director_ != nullptr;
     if (!turns)
         restore_classic_place_after_turn();
     if ((!engine_settings().allow_full_3d && !director_draws_on_card()) || !turns || !match_ ||
