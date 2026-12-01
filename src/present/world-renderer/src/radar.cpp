@@ -357,13 +357,16 @@ uint32_t radar_compose_final(
             continue;
         const auto x = radar_column(game, unit.position);
         const auto y = radar_row(game, unit.position);
-        if (unit.damage_countdown == 0 || blink)
-            ::oa::present::draw_sprite(
-                &target,
-                ::oa::present::gaf_frame(sprites.unit_logos, player_color(world, unit.owner_index)),
-                x,
-                y
-            );
+        // A unit hit in the last few seconds flashes between its player's
+        // blip and the bright one the unit under the cursor takes. 3.1c drew
+        // nothing in place of the bright blip, which in a large battle took
+        // most of a fighting army off the minimap at every other blink.
+        const ::oa::Sprite* blip =
+            ::oa::present::gaf_frame(sprites.unit_logos, player_color(world, unit.owner_index));
+        if (unit.damage_countdown != 0 && !blink)
+            if (const ::oa::Sprite* bright = ::oa::present::gaf_frame(sprites.cursor_logo, 0))
+                blip = bright;
+        ::oa::present::draw_sprite(&target, blip, x, y);
         if (unit.id == game.cursor_unit_id)
             ::oa::present::draw_sprite(
                 &target, ::oa::present::gaf_frame(sprites.cursor_logo, 0), x, y
