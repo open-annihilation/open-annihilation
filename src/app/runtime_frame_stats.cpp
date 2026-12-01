@@ -29,6 +29,7 @@
 #include "oa/sim/match_runtime/unit.hpp"
 #include "oa/ui/console/console.hpp"
 #include "oa/ui/console/game_fields.hpp"
+#include "oa/ui/frontend/main_menu.hpp"
 #include "oa/ui/gadget_render.hpp"
 #include "oa/ui/hud/health_bar.hpp"
 
@@ -70,6 +71,21 @@ using frame_pacing::TimeSeverity;
 using frame_pacing::vsync_frame_cap;
 
 namespace {
+
+/// Returns this build's version as the main menu names it after the
+/// program's name: "v0.9.4", or "v0.9.4-dev" for a development build.
+///
+/// @return the version
+std::string_view engine_version_text() {
+    static const std::string version = [] {
+        std::string line = oa::ui::frontend::main_menu_version_text();
+        const std::string_view program = oa::ui::frontend::kMainMenuProgramName;
+        if (line.size() > program.size() && line.compare(0, program.size(), program) == 0)
+            line.erase(0, program.size() + 1);
+        return line;
+    }();
+    return version;
+}
 
 /// GUI palette slot of a raised gadget's light top and left edges, the
 /// panel's and the graph's.
@@ -460,6 +476,7 @@ std::string_view Runtime::frame_stats_renderer_name() const noexcept {
 frame_pacing::FrameStatsGame Runtime::frame_stats_game() const {
     frame_pacing::FrameStatsGame game{};
     game.enhanced_revision = enhanced_mode_choice(*this).revision;
+    game.engine_version = engine_version_text();
     if (const auto* mod = options_.mod_profile.get(); mod != nullptr) {
         game.mod_name = mod->name;
         game.mod_version = mod->version;
@@ -738,11 +755,13 @@ void Runtime::draw_frame_stats() {
         }
     }
 
-    // The table: each section's name in a mid gray over a rule, and over
-    // the timings the column names and the graph's span; labels in a light
-    // gray; values right-aligned in their columns, each time and an
-    // adapter's memory in its grade's colour and one over a tick on a red
-    // cell as well; notes after them.
+    // The table: at the top right the game mode in a light gray and the
+    // build's version in a mid gray, with the mod at the left; each
+    // section's name in a mid gray over a rule, and over the timings the
+    // column names and the graph's span; labels in a light gray; values
+    // right-aligned in their columns, each time and an adapter's memory in
+    // its grade's colour and one over a tick on a red cell as well; notes
+    // after them.
     const auto text = [&](int x, int y, std::string_view view, uint8_t slot) {
         if (!view.empty())
             paint_text(*font, at.x + x, at.y + y, view, ui_color_rgb(slot), scale);
@@ -751,10 +770,34 @@ void Runtime::draw_frame_stats() {
     for (std::size_t index = 0; index < table.row_count; ++index) {
         const auto& row = table.rows[index];
         const int row_y = layout.row_y[index];
+        if (row.kind == FrameStatsRowKind::mode) {
+            const auto fit_mode = panel::fit_mode_row(row, measure, layout);
+            text(
+                layout.label_x * scale,
+                row_y * scale,
+                row.note.view().substr(0, fit_mode.note_bytes),
+                kNoteSlot
+            );
+            text(
+                fit_mode.mode_x * scale,
+                row_y * scale,
+                row.label.view().substr(0, fit_mode.mode_bytes),
+                kLabelSlot
+            );
+            text(
+                fit_mode.version_x * scale,
+                row_y * scale,
+                row.values[frame_pacing::kFrameStatsMostColumn].view().substr(
+                    0, fit_mode.version_bytes
+                ),
+                kNoteSlot
+            );
+            continue;
+        }
         if (frame_pacing::runs_on(row.kind)) {
-            // The game mode, the renderer's names, the turned view's
-            // device's, the display's and the draw target's, cut where they
-            // would pass the panel.
+            // The renderer's names, the turned view's device's, the
+            // display's and the draw target's, cut where they would pass
+            // the panel.
             const auto fit_row = panel::fit_run_on_row(row, measure, layout);
             text(
                 layout.label_x * scale,
@@ -1163,21 +1206,25 @@ void Runtime::check_console_stats(const std::function<void(const char*)>& enter_
                 return index;
         throw std::runtime_error("console check: +stats showed no row of a kind it always shows");
     };
-    // The game mode, the renderer and the units in the game.
+    // The game mode with the build's version, the renderer and the units in
+    // the game.
     const uint32_t revision = enhanced_mode_choice(*this).revision;
     const std::string mode =
         revision == 0 ? std::string("Standard 3.1") : "Enhanced R" + std::to_string(revision);
     const auto& renderer_label = table.rows[row_of(FrameStatsRowKind::renderer)].label.view();
     const auto& units_row = table.rows[row_of(FrameStatsRowKind::count, "units")];
-    if (table.rows[row_of(FrameStatsRowKind::mode)].label.view() != mode ||
+    const auto& mode_row = table.rows[row_of(FrameStatsRowKind::mode)];
+    if (mode_row.label.view() != mode ||
+        mode_row.values[frame_pacing::kFrameStatsMostColumn].view() !=
+            "[" + std::string(engine_version_text()) + "]" ||
         renderer_label.substr(0, frame_stats_renderer_name().size()) !=
             frame_stats_renderer_name() ||
         frame_stats_census_.units == 0 ||
         units_row.values[frame_pacing::kFrameStatsMeanColumn].view() !=
             std::to_string(frame_stats_census_.units))
         throw std::runtime_error(
-            "console check: +stats named the mode \"" +
-            std::string(table.rows[row_of(FrameStatsRowKind::mode)].label.view()) +
+            "console check: +stats named the mode \"" + std::string(mode_row.label.view()) +
+            " " + std::string(mode_row.values[frame_pacing::kFrameStatsMostColumn].view()) +
             "\", the renderer \"" + std::string(renderer_label) + "\" or the units \"" +
             std::string(units_row.values[frame_pacing::kFrameStatsMeanColumn].view()) +
             "\" other than as the game has them"

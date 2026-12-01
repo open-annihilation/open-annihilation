@@ -467,6 +467,9 @@ struct FrameStatsGame {
     uint32_t enhanced_revision{};
     std::string_view mod_name{};    ///< the loaded mod's name; empty without a mod
     std::string_view mod_version{}; ///< the mod's version; empty for none
+    /// This build's version as the main menu names it, "v0.9.4" or
+    /// "v0.9.4-dev"; empty for none.
+    std::string_view engine_version{};
 };
 
 /// One graphics adapter's memory, as a memory row of the "+stats" table
@@ -571,14 +574,14 @@ inline constexpr std::size_t kFrameStatsLeastColumn = 0;
 inline constexpr std::size_t kFrameStatsMeanColumn = 1;
 /// The value column of a measure's most time.
 inline constexpr std::size_t kFrameStatsMostColumn = 2;
-/// Rows of the "+stats" table at most: three section headings; under "Game
-/// mode" the mode; under "Timings" the frames a second, one for each
+/// Rows of the "+stats" table at most: the game mode's line at the top; two
+/// section headings; under "Timings" the frames a second, one for each
 /// measure, the units in the game and the scripts; under "Drawing" the
 /// renderer and its adapter's memory, the turned view's graphics device
 /// and its adapter's memory, the display, the draw target, the units drawn
 /// and the units' picture. The memory rows and the device's row come and go
 /// (FrameStatsShape).
-inline constexpr std::size_t kFrameStatsRowsMost = 3 + 1 + 1 + kFrameMeasureCount + 2 + 8;
+inline constexpr std::size_t kFrameStatsRowsMost = 1 + 2 + 1 + kFrameMeasureCount + 2 + 8;
 
 /// Returns the start of a UTF-8 text that fits in a number of bytes and
 /// does not end inside a character: the whole text when it fits, else the
@@ -602,12 +605,16 @@ struct FrameStatsText {
 
 /// What a row of the "+stats" table shows.
 enum class FrameStatsRowKind : uint8_t {
-    /// a section's name, "Game mode", "Timings" or "Drawing", and over the
-    /// timings the value columns' names, "min", "avg" and "max", with the
-    /// graph's span as the note; a rule runs under it
+    /// a section's name, "Timings" or "Drawing", and over the timings the
+    /// value columns' names, "min", "avg" and "max", with the graph's span
+    /// as the note; a rule runs under it
     heading,
-    /// the game mode, "Standard 3.1" or "Enhanced R1", with the loaded mod
-    /// as the note; it runs on and is cut as the renderer row is
+    /// the panel's top line, apart from the sections: the game mode,
+    /// "Standard 3.1" or "Enhanced R1", as the label, and this build's
+    /// version in square brackets, "[v0.9.4]", as the last value, the two
+    /// at the panel's top right; the loaded mod as the note, at the left. It
+    /// sets no width, as the rows that run on do, and is fitted where it is
+    /// drawn (frame_stats_panel::fit_mode_row)
     mode,
     rate,    ///< the frames drawn in the last second, and the rate the loop keeps
     measure, ///< a measure's least, mean and most time, in milliseconds
@@ -635,9 +642,9 @@ enum class FrameStatsRowKind : uint8_t {
     target,
 };
 
-/// Tells whether a row of the "+stats" table runs on across the columns
-/// from the labels' left edge, cut where it would pass the panel's width,
-/// and keeps no room in the columns.
+/// Tells whether a row of the "+stats" table keeps no room in the columns
+/// and is cut where it would pass the panel's width: the rows that run on
+/// across the columns from the labels' left edge, and the mode's line.
 ///
 /// @param kind what the row shows
 /// @return true for the mode, renderer, turned view's device, display and
@@ -705,10 +712,11 @@ struct FrameStatsTable {
     FrameStatsShape shape{};                               ///< which rows that come and go it has
 };
 
-/// Describes the "+stats" overlay's table, in three sections.
+/// Describes the "+stats" overlay's table: a top line, then two sections.
 ///
-/// "Game mode": the mode, "Standard 3.1" or "Enhanced R" and Enhanced
-/// Mode's revision, with the loaded mod's name and version as the note.
+/// The top line: the mode, "Standard 3.1" or "Enhanced R" and Enhanced
+/// Mode's revision, then this build's version in square brackets, with the
+/// loaded mod's name and version as the note.
 ///
 /// "Timings", with the value columns' names, "min", "avg" and "max", and
 /// the graph's span as its note, as "graph 10 s", when the history spans
@@ -740,7 +748,7 @@ struct FrameStatsTable {
 /// @param notes the rates and counts to show beside them
 /// @param renderer the renderer, the turned view's device and their memory
 /// @param display the window, the display and the draw target to name
-/// @param game the game mode and the mod to name
+/// @param game the game mode, the build's version and the mod to name
 /// @return the table, of the shape the renderer gives
 [[nodiscard]] FrameStatsTable frame_stats_table(
     const FrameStatsWindow& window,

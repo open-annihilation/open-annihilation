@@ -183,6 +183,34 @@ RunOnFit fit_run_on_row(
     return fit;
 }
 
+ModeFit fit_mode_row(
+    const frame_pacing::FrameStatsRow& row, const TextWidthHooks& measure, const PanelLayout& layout
+) noexcept {
+    const int right = layout.width - kBevel - kPadding;
+    const auto mode = row.label.view();
+    const auto version = row.values[frame_pacing::kFrameStatsMostColumn].view();
+    const int space = version.empty() ? 0 : text_width(measure, " ");
+    const int version_width = text_width(measure, version);
+    const int whole = text_width(measure, mode) + space + version_width;
+    ModeFit fit{};
+    if (whole <= right - layout.label_x) {
+        // At the top right, with the mod at the left up to a gap before it.
+        fit.mode_x = right - whole;
+        fit.mode_bytes = mode.size();
+        fit.version_x = right - version_width;
+        fit.version_bytes = version.size();
+        fit.note_bytes =
+            fitting_bytes(measure, row.note.view(), fit.mode_x - kColumnGap - layout.label_x);
+        return fit;
+    }
+    fit.mode_x = layout.label_x;
+    fit.mode_bytes = fitting_bytes(measure, mode, right - layout.label_x);
+    fit.version_x = layout.label_x + text_width(measure, mode.substr(0, fit.mode_bytes)) + space;
+    if (fit.mode_bytes == mode.size())
+        fit.version_bytes = fitting_bytes(measure, version, right - fit.version_x);
+    return fit;
+}
+
 oa::ui::display_layout::Rect
 battlefield_quarter(const oa::ui::display_layout::MatchLayout& match) noexcept {
     const int half_width = match.battlefield_width() / 2;

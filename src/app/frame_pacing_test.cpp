@@ -985,48 +985,45 @@ void test_frame_stats() {
     CHECK(!roll_frame_stats(window, kClockStart));
     FrameStatsTable table = oa::app::frame_pacing::frame_stats_table(window, notes, renderer);
     // Without a graphics device of the turned view or an adapter's memory,
-    // three rows fewer than most, in three sections.
+    // three rows fewer than most: the mode's line, then two sections.
     CHECK(table.row_count == oa::app::frame_pacing::kFrameStatsRowsMost - 3);
-    CHECK(table.row_count == 17);
+    CHECK(table.row_count == 16);
     CHECK(table.shape == oa::app::frame_pacing::FrameStatsShape{});
-    CHECK(table.rows[0].kind == FrameStatsRowKind::heading);
-    CHECK(row_reads(table.rows[0], "Game mode", "", "", "", ""));
-    CHECK(table.rows[1].kind == FrameStatsRowKind::mode);
-    CHECK(row_reads(table.rows[1], "Standard 3.1", "", "", "", ""));
-    CHECK(table.rows[2].kind == FrameStatsRowKind::heading);
-    CHECK(row_reads(table.rows[2], "Timings", "min", "avg", "max", ""));
-    CHECK(table.rows[3].kind == FrameStatsRowKind::rate);
-    CHECK(row_reads(table.rows[3], "FPS", "", "--", "", "limit 120"));
-    CHECK(table.rows[3].values[1].severity == TimeSeverity::none);
-    CHECK(table.rows[4].kind == FrameStatsRowKind::measure);
-    CHECK(row_reads(table.rows[4], "frame", "", "--", "", ""));
-    CHECK(row_reads(table.rows[6], "tick", "", "--", "", ""));
-    CHECK(row_reads(table.rows[8], "present", "", "--", "", ""));
+    CHECK(table.rows[0].kind == FrameStatsRowKind::mode);
+    CHECK(row_reads(table.rows[0], "Standard 3.1", "", "", "", ""));
+    CHECK(table.rows[1].kind == FrameStatsRowKind::heading);
+    CHECK(row_reads(table.rows[1], "Timings", "min", "avg", "max", ""));
+    CHECK(table.rows[2].kind == FrameStatsRowKind::rate);
+    CHECK(row_reads(table.rows[2], "FPS", "", "--", "", "limit 120"));
+    CHECK(table.rows[2].values[1].severity == TimeSeverity::none);
+    CHECK(table.rows[3].kind == FrameStatsRowKind::measure);
+    CHECK(row_reads(table.rows[3], "frame", "", "--", "", ""));
+    CHECK(row_reads(table.rows[5], "tick", "", "--", "", ""));
+    CHECK(row_reads(table.rows[7], "present", "", "--", "", ""));
     // The units in the game and the scripts show from the start, so the
     // panel keeps its height.
+    CHECK(table.rows[8].kind == FrameStatsRowKind::count);
+    CHECK(row_reads(table.rows[8], "units", "", "0", "", ""));
     CHECK(table.rows[9].kind == FrameStatsRowKind::count);
-    CHECK(row_reads(table.rows[9], "units", "", "0", "", ""));
-    CHECK(table.rows[10].kind == FrameStatsRowKind::count);
-    CHECK(row_reads(table.rows[10], "scripts", "", "0", "", "0 threads"));
-    CHECK(table.rows[11].kind == FrameStatsRowKind::heading);
-    CHECK(row_reads(table.rows[11], "Drawing", "", "", "", ""));
+    CHECK(row_reads(table.rows[9], "scripts", "", "0", "", "0 threads"));
+    CHECK(table.rows[10].kind == FrameStatsRowKind::heading);
+    CHECK(row_reads(table.rows[10], "Drawing", "", "", "", ""));
     // The renderer row: the renderer and the driver, and the adapter as its note.
-    CHECK(table.rows[12].kind == FrameStatsRowKind::renderer);
-    CHECK(row_reads(table.rows[12], "Software: metal", "", "", "", "Apple M2"));
+    CHECK(table.rows[11].kind == FrameStatsRowKind::renderer);
+    CHECK(row_reads(table.rows[11], "Software: metal", "", "", "", "Apple M2"));
     // The display row: no window was named.
-    CHECK(table.rows[13].kind == FrameStatsRowKind::display);
-    CHECK(row_reads(table.rows[13], "no window", "", "", "", ""));
+    CHECK(table.rows[12].kind == FrameStatsRowKind::display);
+    CHECK(row_reads(table.rows[12], "no window", "", "", "", ""));
     // The draw target: none named, and no anti-aliasing.
-    CHECK(table.rows[14].kind == FrameStatsRowKind::target);
-    CHECK(row_reads(table.rows[14], "target --", "", "", "", ""));
+    CHECK(table.rows[13].kind == FrameStatsRowKind::target);
+    CHECK(row_reads(table.rows[13], "target --", "", "", "", ""));
     // The units drawn and the units' picture: nothing held, and no budget named.
+    CHECK(table.rows[14].kind == FrameStatsRowKind::count);
+    CHECK(row_reads(table.rows[14], "drawn", "", "0", "", "0 between ticks"));
     CHECK(table.rows[15].kind == FrameStatsRowKind::count);
-    CHECK(row_reads(table.rows[15], "drawn", "", "0", "", "0 between ticks"));
-    CHECK(table.rows[16].kind == FrameStatsRowKind::count);
-    CHECK(row_reads(table.rows[16], "models", "", "0", "", "MB"));
+    CHECK(row_reads(table.rows[15], "models", "", "0", "", "MB"));
     // What each row is when the panel leaves detail out.
     constexpr std::array kDetails{
-        FrameStatsDetail::kept,
         FrameStatsDetail::kept,
         FrameStatsDetail::kept,
         FrameStatsDetail::kept,
@@ -1055,28 +1052,28 @@ void test_frame_stats() {
         turned.turned_driver = "metal";
         turned.turned_adapter = "Apple M2";
         const auto with_device = oa::app::frame_pacing::frame_stats_table(window, notes, turned);
-        CHECK(with_device.row_count == 18);
+        CHECK(with_device.row_count == 17);
         CHECK(with_device.shape.turned_device && !with_device.shape.memory);
-        CHECK(row_reads(with_device.rows[12], "Software: metal", "", "", "", "Apple M2"));
-        CHECK(with_device.rows[13].kind == FrameStatsRowKind::turned_device);
-        CHECK(with_device.rows[13].detail == FrameStatsDetail::turned_device);
-        CHECK(row_reads(with_device.rows[13], "3D: metal", "", "", "", "Apple M2"));
-        CHECK(with_device.rows[14].kind == FrameStatsRowKind::display);
+        CHECK(row_reads(with_device.rows[11], "Software: metal", "", "", "", "Apple M2"));
+        CHECK(with_device.rows[12].kind == FrameStatsRowKind::turned_device);
+        CHECK(with_device.rows[12].detail == FrameStatsDetail::turned_device);
+        CHECK(row_reads(with_device.rows[12], "3D: metal", "", "", "", "Apple M2"));
+        CHECK(with_device.rows[13].kind == FrameStatsRowKind::display);
         turned.memory = {true, uint64_t{512} << 20, uint64_t{4096} << 20, false};
         turned.turned_memory = {true, uint64_t{1} << 30, uint64_t{8} << 30, false};
         const auto most = oa::app::frame_pacing::frame_stats_table(window, notes, turned);
         CHECK(most.row_count == oa::app::frame_pacing::kFrameStatsRowsMost);
-        CHECK(row_reads(most.rows[13], "VRAM", "", "13%", "", "512 MB of 4096"));
-        CHECK(most.rows[13].detail == FrameStatsDetail::memory);
-        CHECK(most.rows[14].kind == FrameStatsRowKind::turned_device);
-        CHECK(row_reads(most.rows[15], "VRAM", "", "13%", "", "1024 MB of 8192"));
-        CHECK(most.rows[15].detail == FrameStatsDetail::memory);
-        CHECK(most.rows[16].kind == FrameStatsRowKind::display);
-        CHECK(most.rows[19].kind == FrameStatsRowKind::count);
+        CHECK(row_reads(most.rows[12], "VRAM", "", "13%", "", "512 MB of 4096"));
+        CHECK(most.rows[12].detail == FrameStatsDetail::memory);
+        CHECK(most.rows[13].kind == FrameStatsRowKind::turned_device);
+        CHECK(row_reads(most.rows[14], "VRAM", "", "13%", "", "1024 MB of 8192"));
+        CHECK(most.rows[14].detail == FrameStatsDetail::memory);
+        CHECK(most.rows[15].kind == FrameStatsRowKind::display);
+        CHECK(most.rows[18].kind == FrameStatsRowKind::count);
         // The turned device's memory shows only with the device.
         turned.turned_device = false;
         const auto no_device = oa::app::frame_pacing::frame_stats_table(window, notes, turned);
-        CHECK(no_device.row_count == 18);
+        CHECK(no_device.row_count == 17);
         CHECK(!no_device.shape.turned_memory);
         CHECK(row_at(no_device, FrameStatsRowKind::memory, {}, 1) == no_device.row_count);
     }
@@ -1098,32 +1095,32 @@ void test_frame_stats() {
     CHECK(!roll_frame_stats(window, kClockStart + kNanosecondsPerSecond - 1));
     CHECK(roll_frame_stats(window, kClockStart + kNanosecondsPerSecond));
     table = oa::app::frame_pacing::frame_stats_table(window, notes, renderer);
-    CHECK(row_reads(table.rows[3], "FPS", "", "120", "", "limit 120"));
-    CHECK(row_reads(table.rows[4], "frame", "8.00", "8.50", "9.00", ""));
-    CHECK(row_reads(table.rows[5], "work", "5.00", "5.00", "5.00", ""));
-    CHECK(row_reads(table.rows[6], "tick", "2.00", "3.00", "4.00", "30/s"));
-    CHECK(row_reads(table.rows[7], "draw", "3.00", "3.00", "3.00", ""));
-    CHECK(row_reads(table.rows[8], "present", "1.00", "1.00", "1.00", ""));
+    CHECK(row_reads(table.rows[2], "FPS", "", "120", "", "limit 120"));
+    CHECK(row_reads(table.rows[3], "frame", "8.00", "8.50", "9.00", ""));
+    CHECK(row_reads(table.rows[4], "work", "5.00", "5.00", "5.00", ""));
+    CHECK(row_reads(table.rows[5], "tick", "2.00", "3.00", "4.00", "30/s"));
+    CHECK(row_reads(table.rows[6], "draw", "3.00", "3.00", "3.00", ""));
+    CHECK(row_reads(table.rows[7], "present", "1.00", "1.00", "1.00", ""));
     // Each time graded against 8.33 ms and its half a millisecond of slack:
     // the longest frame, 9 ms, is over it, and every other time within it.
-    CHECK(table.rows[3].values[1].severity == TimeSeverity::within_frame);
-    for (std::size_t row = 4; row < 9; ++row)
+    CHECK(table.rows[2].values[1].severity == TimeSeverity::within_frame);
+    for (std::size_t row = 3; row < 8; ++row)
         for (std::size_t column = 0; column < table.rows[row].values.size(); ++column)
             CHECK(
                 table.rows[row].values[column].severity ==
-                (row == 4 && column == 2 ? TimeSeverity::within_tick : TimeSeverity::within_frame)
+                (row == 3 && column == 2 ? TimeSeverity::within_tick : TimeSeverity::within_frame)
             );
-    CHECK(table.rows[2].values[0].severity == TimeSeverity::none);
+    CHECK(table.rows[1].values[0].severity == TimeSeverity::none);
     // The next second starts empty; the shown one stays until it ends.
     CHECK(window.measuring[0].count == 0);
     // Idle, no limit, and the units the drawing reports.
     table = oa::app::frame_pacing::frame_stats_table(window, {120, 30, 0, 0}, renderer);
-    CHECK(table.rows[3].note.view() == "idle 30");
+    CHECK(table.rows[2].note.view() == "idle 30");
     table = oa::app::frame_pacing::frame_stats_table(window, {0, 0, 0, 0}, renderer);
-    CHECK(table.rows[3].note.view() == "no limit");
+    CHECK(table.rows[2].note.view() == "no limit");
     table = oa::app::frame_pacing::frame_stats_table(window, {120, 120, 40, 38}, renderer);
-    CHECK(row_reads(table.rows[15], "drawn", "", "40", "", "38 between ticks"));
-    CHECK(table.rows[15].values[1].severity == TimeSeverity::none);
+    CHECK(row_reads(table.rows[14], "drawn", "", "40", "", "38 between ticks"));
+    CHECK(table.rows[14].values[1].severity == TimeSeverity::none);
     // The units' picture in whole megabytes rounded up, against its budget,
     // and "dots" when the frame drew the units as dots.
     {
@@ -1131,33 +1128,33 @@ void test_frame_stats() {
         held.model_bytes = (uint64_t{48} << 20) + 1;
         held.model_budget = uint64_t{512} << 20;
         table = oa::app::frame_pacing::frame_stats_table(window, held, renderer);
-        CHECK(row_reads(table.rows[16], "models", "", "49", "", "MB of 512"));
+        CHECK(row_reads(table.rows[15], "models", "", "49", "", "MB of 512"));
         held.units_as_dots = true;
         table = oa::app::frame_pacing::frame_stats_table(window, held, renderer);
-        CHECK(row_reads(table.rows[16], "models", "", "49", "", "MB of 512, dots"));
+        CHECK(row_reads(table.rows[15], "models", "", "49", "", "MB of 512, dots"));
         held.model_budget = 0;
         table = oa::app::frame_pacing::frame_stats_table(window, held, renderer);
-        CHECK(row_reads(table.rows[16], "models", "", "49", "", "MB, dots"));
+        CHECK(row_reads(table.rows[15], "models", "", "49", "", "MB, dots"));
     }
     // The rate shown beside them grades nothing: each time keeps the grade
     // it had when it was taken.
     table = oa::app::frame_pacing::frame_stats_table(window, {240, 240, 0, 0}, renderer);
-    CHECK(table.rows[5].values[1].severity == TimeSeverity::within_frame);
-    CHECK(table.rows[4].values[2].severity == TimeSeverity::within_tick);
+    CHECK(table.rows[4].values[1].severity == TimeSeverity::within_frame);
+    CHECK(table.rows[3].values[2].severity == TimeSeverity::within_tick);
     // A second with no tick (a paused match) shows none.
     CHECK(roll_frame_stats(window, kClockStart + 2 * kNanosecondsPerSecond));
     table = oa::app::frame_pacing::frame_stats_table(window, notes, renderer);
-    CHECK(row_reads(table.rows[6], "tick", "", "--", "", "0/s"));
-    CHECK(row_reads(table.rows[3], "FPS", "", "0", "", "limit 120"));
+    CHECK(row_reads(table.rows[5], "tick", "", "--", "", "0/s"));
+    CHECK(row_reads(table.rows[2], "FPS", "", "0", "", "limit 120"));
     // A slow second: frames over a tick grade over it, in every column.
     for (uint32_t frame = 0; frame < 10; ++frame)
         note_frame_measure(window, FrameMeasure::frame, 50 * kNanosecondsPerMillisecond);
     CHECK(roll_frame_stats(window, kClockStart + 3 * kNanosecondsPerSecond));
     table = oa::app::frame_pacing::frame_stats_table(window, notes, renderer);
-    CHECK(row_reads(table.rows[3], "FPS", "", "10", "", "limit 120"));
-    CHECK(table.rows[3].values[1].severity == TimeSeverity::over_tick);
-    CHECK(row_reads(table.rows[4], "frame", "50.00", "50.00", "50.00", ""));
-    for (const auto& value : table.rows[4].values)
+    CHECK(row_reads(table.rows[2], "FPS", "", "10", "", "limit 120"));
+    CHECK(table.rows[2].values[1].severity == TimeSeverity::over_tick);
+    CHECK(row_reads(table.rows[3], "frame", "50.00", "50.00", "50.00", ""));
+    for (const auto& value : table.rows[3].values)
         CHECK(value.severity == TimeSeverity::over_tick);
     // A second that goes idle and back: ten idle frames of 34 ms graded
     // against 30 a second and the idle wait's slack, then 8 ms frames and a
@@ -1173,18 +1170,19 @@ void test_frame_stats() {
     note_frame_measure(window, FrameMeasure::frame, 20 * kNanosecondsPerMillisecond);
     CHECK(roll_frame_stats(window, kClockStart + 4 * kNanosecondsPerSecond));
     table = oa::app::frame_pacing::frame_stats_table(window, notes, renderer);
-    CHECK(row_reads(table.rows[4], "frame", "8.00", "11.83", "34.00", ""));
-    CHECK(table.rows[4].values[0].severity == TimeSeverity::within_frame);
-    CHECK(table.rows[4].values[1].severity == TimeSeverity::within_frame);
-    CHECK(table.rows[4].values[2].severity == TimeSeverity::within_frame);
+    CHECK(row_reads(table.rows[3], "frame", "8.00", "11.83", "34.00", ""));
+    CHECK(table.rows[3].values[0].severity == TimeSeverity::within_frame);
+    CHECK(table.rows[3].values[1].severity == TimeSeverity::within_frame);
+    CHECK(table.rows[3].values[2].severity == TimeSeverity::within_frame);
     const auto newest = oa::app::frame_pacing::frame_history_column(window.history, 0);
     CHECK(newest.frame_ns == 20 * kNanosecondsPerMillisecond);
     CHECK(newest.severity == TimeSeverity::within_tick);
 }
 
 // The game mode reads "Standard 3.1" without Enhanced Mode and "Enhanced
-// R" and its revision with it, the loaded mod's name and version as its
-// note, cut to one of the table's texts.
+// R" and its revision with it, the build's version in square brackets as
+// its last value, and the loaded mod's name and version as its note, each
+// cut to one of the table's texts.
 void test_game_mode_row() {
     using oa::app::frame_pacing::FrameStatsGame;
     using oa::app::frame_pacing::runs_on;
@@ -1198,6 +1196,19 @@ void test_game_mode_row() {
     CHECK(row_reads(mode_of({1, {}, {}}), "Enhanced R1", "", "", "", ""));
     CHECK(row_reads(mode_of({12, "TA Zero", "5b"}), "Enhanced R12", "", "", "", "TA Zero 5b"));
     CHECK(row_reads(mode_of({0, "MechWars", {}}), "Standard 3.1", "", "", "", "MechWars"));
+    CHECK(row_reads(mode_of({0, {}, {}, "v0.9.4"}), "Standard 3.1", "", "", "[v0.9.4]", ""));
+    CHECK(row_reads(
+        mode_of({1, "TA Zero", "5b", "v0.9.4-dev"}),
+        "Enhanced R1",
+        "",
+        "",
+        "[v0.9.4-dev]",
+        "TA Zero 5b"
+    ));
+    CHECK(
+        mode_of({0, {}, {}, "v0.9.4-a-very-long-label"}).values[2].view() ==
+        "[v0.9.4-a-very-long-lab"
+    );
     // A version without a name names nothing; a long name is cut.
     CHECK(mode_of({0, {}, "1.0"}).note.view().empty());
     CHECK(
@@ -1307,7 +1318,7 @@ void test_target_row() {
 
 // Leaving detail out keeps the rows in their order, drops the detail's
 // rows in FrameStatsDetail's order, keeps the shape, and with every kind
-// left out keeps the headings, the mode, the frame, tick, draw and present
+// left out keeps the mode, the headings, the frame, tick, draw and present
 // rows, the units, the scripts and the renderer.
 void test_leave_out_detail() {
     using oa::app::frame_pacing::detail_shown;
@@ -1341,9 +1352,8 @@ void test_leave_out_detail() {
             CHECK(detail_shown(kept.rows[row].detail, left_out));
     }
     const auto least = leave_out_detail(whole, kFrameStatsDetails);
-    CHECK(least.row_count == 12);
-    constexpr std::array<std::string_view, 12> kLabels{
-        "Game mode",
+    CHECK(least.row_count == 11);
+    constexpr std::array<std::string_view, 11> kLabels{
         "Standard 3.1",
         "Timings",
         "FPS",
@@ -1370,7 +1380,7 @@ void test_renderer_row() {
     const oa::app::frame_pacing::FrameStatsWindow window{};
     const oa::app::frame_pacing::FrameStatsNotes notes{120, 120, 0, 0};
     // The renderer's row, under the drawing's heading.
-    constexpr std::size_t kRendererRow = 12;
+    constexpr std::size_t kRendererRow = 11;
     constexpr std::size_t kTextCharacters = kFrameStatsTextBytes - 1;
     FrameStatsRenderer renderer{};
     renderer.tier = "Software";
@@ -1431,8 +1441,8 @@ void test_turned_device_row() {
     using oa::app::frame_pacing::runs_on;
     const oa::app::frame_pacing::FrameStatsWindow window{};
     const oa::app::frame_pacing::FrameStatsNotes notes{120, 120, 0, 0};
-    constexpr std::size_t kRendererRow = 12;
-    constexpr std::size_t kDeviceRow = 13;
+    constexpr std::size_t kRendererRow = 11;
+    constexpr std::size_t kDeviceRow = 12;
     constexpr std::size_t kTextCharacters = kFrameStatsTextBytes - 1;
     FrameStatsRenderer renderer{};
     renderer.tier = "Full 3D";
@@ -1472,11 +1482,11 @@ void test_turned_device_row() {
     CHECK(row.note.view() == "Radeon Graphics 012345");
     // The widest table keeps the row, empty, only where the table has it.
     const auto widest = oa::app::frame_pacing::frame_stats_widest_table({false, true, false});
-    CHECK(widest.row_count == 18);
+    CHECK(widest.row_count == 17);
     CHECK(widest.rows[kDeviceRow].kind == FrameStatsRowKind::turned_device);
     CHECK(row_reads(widest.rows[kDeviceRow], "", "", "", "", ""));
     const auto without = oa::app::frame_pacing::frame_stats_widest_table();
-    CHECK(without.row_count == 17);
+    CHECK(without.row_count == 16);
     CHECK(without.rows[kDeviceRow].kind == FrameStatsRowKind::display);
     for (std::size_t index = 0; index < without.row_count; ++index)
         CHECK(without.rows[index].kind != FrameStatsRowKind::turned_device);
@@ -1511,7 +1521,7 @@ void test_display_row() {
     const oa::app::frame_pacing::FrameStatsNotes notes{120, 120, 0, 0};
     // The display's row, under the renderer's in a table without a
     // graphics device of the turned view.
-    constexpr std::size_t kDisplayRow = 13;
+    constexpr std::size_t kDisplayRow = 12;
     const auto row_of = [&](const FrameStatsDisplay& display) {
         return oa::app::frame_pacing::frame_stats_table(window, notes, {}, display)
             .rows[kDisplayRow];
@@ -1820,7 +1830,7 @@ void test_frame_history_spans() {
 void test_graph_span_over_the_timings() {
     const oa::app::frame_pacing::FrameStatsNotes notes{120, 120, 0, 0};
     oa::app::frame_pacing::FrameStatsWindow window{};
-    constexpr std::size_t kTimings = 2;
+    constexpr std::size_t kTimings = 1;
     FrameStatsTable table = oa::app::frame_pacing::frame_stats_table(window, notes, {});
     CHECK(row_reads(table.rows[kTimings], "Timings", "min", "avg", "max", ""));
     for (const uint32_t seconds : {5U, 10U, 30U}) {

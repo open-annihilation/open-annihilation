@@ -153,8 +153,8 @@ struct RowPlaces {
 /// The place of a row a table's shape leaves out.
 constexpr std::size_t kNoRow = kFrameStatsRowsMost;
 
-/// Starts the "+stats" table: every row's kind, detail and label, the
-/// section headings and the value columns' names.
+/// Starts the "+stats" table: every row's kind, detail and label, the mode's
+/// line, the section headings and the value columns' names.
 ///
 /// @param shape the rows that come and go
 /// @param[out] at where each row sits
@@ -172,7 +172,6 @@ FrameStatsTable table_rows(const FrameStatsShape& shape, RowPlaces& at) noexcept
         set_text(row.label, label);
         return next++;
     };
-    add(FrameStatsRowKind::heading, "Game mode");
     at.mode = add(FrameStatsRowKind::mode, "");
     at.timings = add(FrameStatsRowKind::heading, "Timings");
     auto& names = table.rows[at.timings].values;
@@ -788,7 +787,8 @@ FrameStatsTable frame_stats_table(
     RowPlaces at{};
     FrameStatsTable table = table_rows(shape_of(renderer), at);
 
-    // The game mode, and the mod with its version.
+    // The game mode, the build's version in square brackets, and the mod
+    // with its version.
     auto& mode = table.rows[at.mode];
     if (game.enhanced_revision == 0)
         set_text(mode.label, "Standard 3.1");
@@ -796,6 +796,13 @@ FrameStatsTable frame_stats_table(
         std::snprintf(
             mode.label.text.data(), mode.label.text.size(), "Enhanced R%u", game.enhanced_revision
         );
+    if (!game.engine_version.empty()) {
+        JoinedLabel version{};
+        version.append("[");
+        version.append(game.engine_version);
+        version.append("]");
+        set_text(mode.values[kFrameStatsMostColumn], version.whole());
+    }
     JoinedLabel mod{};
     mod.append(game.mod_name);
     if (!game.mod_name.empty() && !game.mod_version.empty()) {

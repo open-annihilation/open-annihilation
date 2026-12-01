@@ -3262,10 +3262,14 @@ prompts, Settings › Updates and the headers name one state with one size.
   shows a panel at the battlefield's bottom right: the battlefield
   darkened under it, a black outline and a raised edge in the GUI
   palette's light and dark edge colours, and on it a table
-  (`frame_stats_table`) in three sections, each named in the notes' gray
-  over a rule. "Game mode": "Standard 3.1", or "Enhanced R" and Enhanced
-  Mode's revision (`enhanced_mode_choice`), with the loaded mod's name and
-  version, as in "Enhanced R1 TA Zero 5b". "Timings", over the column names
+  (`frame_stats_table`): a top line, apart from the sections, and two
+  sections, each named in the notes' gray over a rule. At the top right,
+  the game mode, "Standard 3.1", or "Enhanced R" and Enhanced Mode's
+  revision (`enhanced_mode_choice`), then this build's version as the main
+  menu names it, in square brackets in the notes' gray, as in "Enhanced R1
+  [v0.9.4]", so that a screenshot shows which build took it; at the left of
+  that line, the loaded mod's name and version, as in "TA Zero 5b", cut
+  before the mode (`frame_stats_panel::fit_mode_row`). "Timings", over the column names
   "min", "avg" and "max": the frames a second of the last second, with the
   rate the loop keeps; the frame, work, tick, draw and present times'
   least, mean and most; the units in the game; and the units whose type

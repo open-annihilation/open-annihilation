@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The "+stats" overlay's panel laid out over texts of known widths: each
-// section's heading over a rule, the timings' column names and the graph's
+// The "+stats" overlay's panel laid out over texts of known widths: the
+// game mode and the build's version at the top right, each section's
+// heading over a rule, the timings' column names and the graph's
 // span after them, labels at the left, values right-aligned in columns as
 // wide as their widest text, each note after its row's last value, the
 // columns moved right together when the graph is the wider, the graph under
@@ -209,12 +210,13 @@ void test_columns_under_a_wider_graph() {
     CHECK(bare.height == layout.row_y[3] + kRowHeight + kInner);
 }
 
-// Section headings without column names: each name sets no column, and a
-// rule under each.
+// The mode's line and section headings without column names: the line
+// and each name set no column, and a rule runs under each heading only.
 void test_sections() {
     frame_pacing::FrameStatsTable table{};
-    add_row(table, frame_pacing::FrameStatsRowKind::heading, "Game mode", "", "", "", "");
-    add_row(table, frame_pacing::FrameStatsRowKind::mode, "Standard 3.1", "", "", "", "TA Zero 5b");
+    add_row(
+        table, frame_pacing::FrameStatsRowKind::mode, "Standard 3.1", "", "", "[v0.9.4]", "TA Zero 5b"
+    );
     add_row(table, frame_pacing::FrameStatsRowKind::heading, "Timings", "min", "avg", "max", "");
     add_row(table, frame_pacing::FrameStatsRowKind::measure, "frame", "8.00", "8.50", "9.00", "");
     add_row(table, frame_pacing::FrameStatsRowKind::heading, "Drawing", "", "", "", "");
@@ -222,9 +224,11 @@ void test_sections() {
     int pixels = 6;
     const panel::TextWidthHooks measure{&pixels, fixed_width};
     const auto layout = panel::lay_out_panel(table, measure, kRowHeight);
-    // The labels are "frame" and "drawn", five characters; "Game mode" and
-    // "Drawing" are wider and set nothing.
+    // The labels are "frame" and "drawn", five characters; "Standard 3.1"
+    // and "Drawing" are wider and set nothing, and the version sets no
+    // column either.
     CHECK(layout.value_right[0] == layout.value_right[1] - panel::kColumnGap - 4 * pixels);
+    CHECK(layout.value_right[2] == layout.value_right[1] + panel::kColumnGap + 4 * pixels);
     int y = kInner;
     for (std::size_t row = 0; row < table.row_count; ++row) {
         CHECK(layout.row_y[row] == y);
@@ -236,7 +240,80 @@ void test_sections() {
             y += 1 + panel::kRuleGap;
         }
     }
-    CHECK(layout.note_x[1] == layout.label_x);
+    CHECK(layout.note_x[0] == layout.label_x);
+}
+
+// The mode's line: the game mode and, a space after it, the build's version
+// end at the panel's right padding, and the mod starts at the labels' left
+// edge, cut a gap before the mode. Mode and version wider than the room
+// start at the left and are cut there, with no mod.
+void test_mode_row_fits_the_panel() {
+    frame_pacing::FrameStatsTable table{};
+    add_row(
+        table, frame_pacing::FrameStatsRowKind::mode, "Standard 3.1", "", "", "[v0.9.4]", "TA Zero 5b"
+    );
+    add_row(table, frame_pacing::FrameStatsRowKind::measure, "frame", "8.00", "8.50", "9.00", "");
+    constexpr int kGap = panel::kColumnGap;
+    int pixels = 6;
+    const panel::TextWidthHooks measure{&pixels, fixed_width};
+    // At six pixels a character the graph sets the width, 242: the mode, 72,
+    // a space, 6, and the version, 48, end at the right; the mod, 60, fits
+    // in the 108 before the mode's gap.
+    auto layout = panel::lay_out_panel(table, measure, kRowHeight);
+    CHECK(layout.width == 2 * kInner + kFramedGraph);
+    const int right = layout.width - kInner;
+    auto fit = panel::fit_mode_row(table.rows[0], measure, layout);
+    CHECK(fit.mode_x == right - 126);
+    CHECK(fit.mode_bytes == 12);
+    CHECK(fit.version_x == right - 48);
+    CHECK(fit.version_bytes == 8);
+    CHECK(fit.note_bytes == 10);
+    // A longer mod is cut to the 18 characters that fit before the gap.
+    auto& row = table.rows[0];
+    put(row.note, "Axis and Allies Total A");
+    fit = panel::fit_mode_row(row, measure, layout);
+    CHECK(fit.note_bytes == 18);
+    CHECK(kInner + 18 * pixels <= fit.mode_x - kGap);
+    // Without a version the mode alone ends at the right.
+    put(row.values[2], "");
+    fit = panel::fit_mode_row(row, measure, layout);
+    CHECK(fit.mode_x == right - 72);
+    CHECK(fit.version_bytes == 0);
+    // At twenty the measure row sets the width, 364: the mode and the
+    // version, 420 with the space, do not fit, so the mode starts at the
+    // left, the version 20 after it, cut to the five characters left, and
+    // no mod.
+    put(row.values[2], "[v0.9.4]");
+    pixels = 20;
+    layout = panel::lay_out_panel(table, measure, kRowHeight);
+    CHECK(layout.width == 2 * kInner + 364);
+    fit = panel::fit_mode_row(row, measure, layout);
+    CHECK(fit.mode_x == kInner);
+    CHECK(fit.mode_bytes == 12);
+    CHECK(fit.version_x == kInner + 240 + 20);
+    CHECK(fit.version_bytes == 5);
+    CHECK(fit.note_bytes == 0);
+    // In the match label font the longest mode and a development build's
+    // version fit at the top right of the panel the widest table lays out,
+    // with room for a mod's name before them.
+    const panel::TextWidthHooks console{nullptr, console_width};
+    const auto widest = frame_pacing::frame_stats_widest_table();
+    const auto font_layout = panel::lay_out_panel(widest, console, kRowHeight);
+    frame_pacing::FrameStatsGame game{};
+    game.enhanced_revision = 12;
+    game.mod_name = "TA Zero";
+    game.mod_version = "5b";
+    game.engine_version = "v0.9.14-dev";
+    const auto shown = frame_pacing::frame_stats_table({}, {}, {}, {}, game);
+    const auto& mode_row = shown.rows[row_of(shown, frame_pacing::FrameStatsRowKind::mode)];
+    const auto font_fit = panel::fit_mode_row(mode_row, console, font_layout);
+    CHECK(font_fit.mode_bytes == mode_row.label.view().size());
+    CHECK(font_fit.version_bytes == mode_row.values[2].view().size());
+    CHECK(
+        font_fit.version_x + console_width(nullptr, mode_row.values[2].view()) ==
+        font_layout.width - kInner
+    );
+    CHECK(font_fit.note_bytes == mode_row.note.view().size());
 }
 
 // Twenty pixels a character: the table is wider than the graph, which ends
@@ -400,7 +477,7 @@ void test_turned_device_row_fits_the_panel() {
         renderer.turned_driver = driver;
         renderer.turned_adapter = "NVIDIA GeForce RTX 4070 Laptop GPU";
         const auto table = frame_pacing::frame_stats_table({}, {}, renderer);
-        CHECK(table.row_count == 18);
+        CHECK(table.row_count == 17);
         const std::size_t device_row =
             row_of(table, frame_pacing::FrameStatsRowKind::turned_device);
         const auto& row = table.rows[device_row];
@@ -507,7 +584,7 @@ void test_graph_span_after_the_column_names() {
 
     const panel::TextWidthHooks measure{nullptr, console_width};
     const auto widest = frame_pacing::frame_stats_widest_table();
-    const std::size_t timings = 2;
+    const std::size_t timings = 1;
     CHECK(widest.rows[timings].note.view() == "graph 00 s");
     auto bare = widest;
     put(bare.rows[timings].note, "");
@@ -653,8 +730,8 @@ void test_fit_leaves_detail_out() {
     };
 
     constexpr std::array kExpected{
-        Expected{640, 480, 1, 1, 4, 6},
-        Expected{800, 600, 1, 1, 1, 2},
+        Expected{640, 480, 1, 1, 3, 5},
+        Expected{800, 600, 1, 1, 1, 1},
         Expected{960, 720, 2, 1, 0, 0},
         Expected{1024, 768, 2, 1, 0, 0},
         Expected{1280, 720, 2, 1, 0, 0},
@@ -821,6 +898,7 @@ int main() {
     test_graph_under_a_wider_table();
     test_without_a_measure();
     test_sections();
+    test_mode_row_fits_the_panel();
     test_graph_span_after_the_column_names();
     test_renderer_row_sets_no_width();
     test_renderer_row_fits_the_panel();

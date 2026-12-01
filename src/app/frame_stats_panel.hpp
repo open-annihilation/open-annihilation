@@ -154,8 +154,9 @@ struct RunOnFit {
     std::size_t note_bytes{};  ///< the bytes of the note drawn; 0 when the label was cut
 };
 
-/// Fits a row that runs on, the mode's, the renderer's, the turned view's
-/// device's, the display's or the draw target's (frame_pacing::runs_on), to a panel laid out by lay_out_panel, whose width it never changes: its label from the
+/// Fits a row that runs on, the renderer's, the turned view's device's, the
+/// display's or the draw target's (frame_pacing::runs_on), to a panel laid
+/// out by lay_out_panel, whose width it never changes: its label from the
 /// labels' left edge (label_x), and its note kColumnGap after the label.
 /// Each is cut, never inside a character (frame_pacing::whole_characters),
 /// where it would pass the panel's padding at the right; a cut label leaves
@@ -166,6 +167,36 @@ struct RunOnFit {
 /// @param layout the panel's layout
 /// @return how much of each text is drawn, and where the note starts
 [[nodiscard]] RunOnFit fit_run_on_row(
+    const frame_pacing::FrameStatsRow& row, const TextWidthHooks& measure, const PanelLayout& layout
+) noexcept;
+
+/// How the mode's line, the panel's top line, fits the panel.
+struct ModeFit {
+    int mode_x{};                ///< where the game mode starts
+    std::size_t mode_bytes{};    ///< the bytes of the mode drawn
+    int version_x{};             ///< where the build's version starts
+    std::size_t version_bytes{}; ///< the bytes of the version drawn
+    /// the bytes of the note, the mod, drawn from the labels' left edge; 0
+    /// when none of it fits
+    std::size_t note_bytes{};
+};
+
+/// Fits the mode's line (frame_pacing::FrameStatsRowKind::mode) to a panel
+/// laid out by lay_out_panel, whose width it never changes. The game mode
+/// (the row's label) and, a space after it, the build's version (its last
+/// value) end at the panel's padding at the right; the mod (its note)
+/// starts at the labels' left edge and is cut, never inside a character
+/// (frame_pacing::whole_characters), kColumnGap before the mode. Where the
+/// mode and the version are wider together than the room, they start at
+/// the labels' left edge and are cut at the right padding as a row that
+/// runs on is, and the mod is left out.
+///
+/// @param row the row as frame_stats_table describes it
+/// @param measure the widths of the table's texts, as the drawing draws them
+/// @param layout the panel's layout
+/// @return where the mode and the version start, and how much of each text
+///     is drawn
+[[nodiscard]] ModeFit fit_mode_row(
     const frame_pacing::FrameStatsRow& row, const TextWidthHooks& measure, const PanelLayout& layout
 ) noexcept;
 
