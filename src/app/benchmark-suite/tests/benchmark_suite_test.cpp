@@ -253,6 +253,18 @@ void run_command_lines() {
     OA_CHECK(after(drawn, "--resolution") == "1920x1080");
     OA_CHECK(after(drawn, "--preferences-file") == in(place.folder, "preferences.conf"));
     OA_CHECK(holds(drawn, "--enhanced-mode") && holds(drawn, "--renderer=full-3d"));
+    // No screenshot unless the suite keeps them; then the run's own file.
+    OA_CHECK(!holds(drawn, "--bench-shot"));
+    auto shooting = place;
+    shooting.shot = place.folder / "shot.png";
+    OA_CHECK(
+        after(
+            suite::run_arguments(
+                choice.scenes[0], suite::run_files(choice.scenes[0], false), shooting
+            ),
+            "--bench-shot"
+        ) == in(place.folder, "shot.png")
+    );
     // A smaller window, which every machine of a comparison holds.
     auto smaller = place;
     smaller.resolution = "1280x720";

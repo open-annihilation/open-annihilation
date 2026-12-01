@@ -560,6 +560,10 @@ const std::vector<ValueCase>& value_cases() {
         {"--benchmark-resolution",
          "1280x720",
          {"--benchmark-suite", "quick", "--benchmark-out", "quick.json"}},
+        {"--benchmark-shots",
+         "shots",
+         {"--benchmark-suite", "quick", "--benchmark-out", "quick.json"}},
+        {"--bench-shot", "shot.png", {"--bench", "view.bench"}},
         {"--benchmark-units", "128", {"--battle-benchmark", "report.json"}},
         {"--benchmark-warmup", "30", {"--battle-benchmark", "report.json"}},
         {"--benchmark-scenario", "idle", {"--battle-benchmark", "report.json"}},
@@ -1119,8 +1123,8 @@ void benchmark_suite_options() {
     );
     expect(
         rejection({"--benchmark-out", "q.json"}) ==
-            "--benchmark-out, --benchmark-runs, --benchmark-resolution and --benchmark-check need "
-            "--benchmark-suite",
+            "--benchmark-out, --benchmark-runs, --benchmark-resolution, --benchmark-shots and "
+            "--benchmark-check need --benchmark-suite",
         "--benchmark-out needs a suite"
     );
     expect(
@@ -1132,6 +1136,20 @@ void benchmark_suite_options() {
                "1280x720"})
                 .benchmark_resolution == "1280x720",
         "--benchmark-resolution names the drawn scenes' window"
+    );
+    expect(
+        parse({"--benchmark-suite",
+               "quick",
+               "--benchmark-out",
+               "q.json",
+               "--benchmark-shots",
+               "shots"})
+                .benchmark_shots == std::filesystem::path("shots"),
+        "--benchmark-shots names the screenshots' folder"
+    );
+    expect(
+        rejection({"--bench-shot", "shot.png"}) == "--bench-shot needs --bench",
+        "a bench's screenshot needs a bench"
     );
     expect(
         rejection({"--benchmark-suite",

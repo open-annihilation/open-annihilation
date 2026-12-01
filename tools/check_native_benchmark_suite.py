@@ -13,8 +13,9 @@ engine and the machine, and hold the four scenes in order, each with one
 run whose bench finished: its frame rate, its frame times and, for a
 fly-over, the tour's seven segments. The dummy driver draws on the
 processor, so each run must be either measured or not measured because the
-Full tier's card path did not draw its frames; never anything else. A
-second suite plays a ticks scene with Enhanced Mode Off, through the suite's
+Full tier's card path did not draw its frames; never anything else. With
+--benchmark-shots each drawn run leaves the frame it presented once its
+span ended, a PNG of the window's size, as SCENE-1.png. A second suite plays a ticks scene with Enhanced Mode Off, through the suite's
 unit-limit profile and the battle report, and the frame bench's turning
 view, built into the game. A suite without --benchmark-out, or naming a
 scene it does not know, is refused before it plays anything.
@@ -104,8 +105,9 @@ def main():
         arguments.scratch_root.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=arguments.scratch_root) as scratch:
         workdir = Path(scratch)
+        shots = workdir / "shots"
         out, played = suite(arguments.native, arguments.game_dir, workdir, "quick", "quick",
-                            "--benchmark-check")
+                            "--benchmark-check", "--benchmark-shots", str(shots))
         result = read(out, played)
         if result["suite"] != "quick" or not result["check"] or result["runs"] != 1 or \
                 not result["finished"] or not result["engine"]["version_line"] or \
@@ -122,6 +124,9 @@ def main():
                 fail(played, f"{scene['name']} did not pin its map and vertical sync")
             run = scene["runs"][0]
             check_run(played, scene, run, True)
+            shot = shots / f"{scene['name']}-1.png"
+            if not shot.is_file() or shot.read_bytes()[:8] != b"\x89PNG\r\n\x1a\n":
+                fail(played, f"{scene['name']} left no screenshot at {shot}")
             if scene["name"].startswith("flyover") and \
                     [(part["from_tick"], part["to_tick"]) for part in run["segments"]] != \
                     [(0, 15), (15, 20), (20, 27), (27, 35), (35, 45), (45, 55), (55, 60)]:

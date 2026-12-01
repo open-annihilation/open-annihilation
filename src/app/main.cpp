@@ -2726,6 +2726,7 @@ int main(int argc, char** argv) {
                 throw std::runtime_error(refusal);
             if (!parsed.benchmark_resolution.empty())
                 request.choice.resolution = parsed.benchmark_resolution;
+            request.choice.shots = parsed.benchmark_shots;
             request.out = parsed.benchmark_out;
             request.check = parsed.benchmark_check;
             request.program = oa::platform::program_executable();

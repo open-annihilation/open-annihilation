@@ -105,6 +105,10 @@ struct Choice {
     /// The drawn scenes' window, WIDTHxHEIGHT (--benchmark-resolution): one a
     /// smaller display holds, so that machines can be compared at one size.
     std::string resolution{scene_resolution};
+    /// Where each drawn scene's runs leave the frame they presented once
+    /// their span ended, as SCENE-RUN.png (--benchmark-shots); empty for
+    /// none.
+    std::filesystem::path shots;
 };
 
 /// Reads --benchmark-suite's value: quick, full, or scene names separated
@@ -171,6 +175,9 @@ struct RunPlace {
     std::filesystem::path report;   ///< a ticks scene's battle report
     /// The drawn scene's window, WIDTHxHEIGHT (Choice::resolution).
     std::string resolution{scene_resolution};
+    /// The file the bench writes the frame after its span to
+    /// (--bench-shot); empty for none.
+    std::filesystem::path shot;
 };
 
 /// Returns the command line of one run of a scene: the game with the run's

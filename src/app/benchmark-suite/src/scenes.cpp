@@ -605,6 +605,8 @@ run_arguments(const Scene& scene, const RunFiles& files, const RunPlace& place) 
          "--max-fps",
          "0"}
     );
+    if (!place.shot.empty())
+        arguments.insert(arguments.end(), {"--bench-shot", oa::platform::path_to_utf8(place.shot)});
     return arguments;
 }
 

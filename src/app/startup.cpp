@@ -1417,6 +1417,10 @@ take_frame_option(std::string_view argument, ArgumentCursor& cursor, Options& op
         options.benchmark_runs = static_cast<uint32_t>(runs);
         return true;
     }
+    if (argument == "--benchmark-shots") {
+        options.benchmark_shots = path_from_utf8(option_value(cursor));
+        return true;
+    }
     if (argument == "--benchmark-resolution") {
         const auto text = std::string(option_value(cursor));
         const auto separator = text.find('x');
@@ -1490,6 +1494,10 @@ take_frame_option(std::string_view argument, ArgumentCursor& cursor, Options& op
     }
     if (argument == "--bench") {
         options.bench_file = path_from_utf8(option_value(cursor));
+        return true;
+    }
+    if (argument == "--bench-shot") {
+        options.bench_shot_file = path_from_utf8(option_value(cursor));
         return true;
     }
     if (argument == "--max-fps") {
@@ -2199,9 +2207,10 @@ void write_startup_line(std::string_view text) {
                      "[--benchmark-warmup N] "
                      "[--enhanced-revision N] [--enhanced-features LIST] "
                      "[--benchmark-map NAME] [--benchmark-crossing NAME=X0,Z0,X1,Z1]...] "
-                     "[--benchmark FRAMES] [--bench FILE] "
+                     "[--benchmark FRAMES] [--bench FILE [--bench-shot FILE]] "
                      "[--benchmark-suite quick|full|SCENE[,SCENE...] --benchmark-out FILE "
-                     "[--benchmark-runs N] [--benchmark-resolution WxH] [--benchmark-check]] "
+                     "[--benchmark-runs N] [--benchmark-resolution WxH] [--benchmark-shots DIR] "
+                     "[--benchmark-check]] "
                      "[--match-ticks N "
                      "[--frame-rate FPS [--frame-log FILE] [--scroll-camera] [--march] "
                      "[--follow] [--frame-clock MS]]] "
@@ -2397,11 +2406,11 @@ void write_startup_line(std::string_view text) {
                 );
     } else if (
         !result.benchmark_out.empty() || result.benchmark_runs != 0 || result.benchmark_check ||
-        !result.benchmark_resolution.empty()
+        !result.benchmark_resolution.empty() || !result.benchmark_shots.empty()
     ) {
         throw std::runtime_error(
-            "--benchmark-out, --benchmark-runs, --benchmark-resolution and --benchmark-check need "
-            "--benchmark-suite"
+            "--benchmark-out, --benchmark-runs, --benchmark-resolution, --benchmark-shots and "
+            "--benchmark-check need --benchmark-suite"
         );
     }
     if (!result.battle_benchmark_report.empty()) {
@@ -2752,6 +2761,8 @@ void write_startup_line(std::string_view text) {
             );
         if (!result.seed)
             result.seed = kFixedRandomSeed;
+    } else if (!result.bench_shot_file.empty()) {
+        throw std::runtime_error("--bench-shot needs --bench");
     }
     if ((result.showcase_seconds || !result.showcase_tour.empty()) &&
         (result.showcase != Showcase::skirmish_battle || result.stage_file.empty() ||

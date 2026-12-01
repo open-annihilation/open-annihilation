@@ -260,6 +260,8 @@ int run(const Request& request, std::ostream& out) {
             place.mod_dir = request.mod_dir;
             place.report = folder / "report.json";
             place.resolution = request.choice.resolution;
+            if (!request.choice.shots.empty() && scene.kind != SceneKind::ticks)
+                place.shot = folder / "shot.png";
             out << "benchmark-suite: " << scene.name << " run " << index + 1 << " of "
                 << request.choice.runs << '\n'
                 << std::flush;
@@ -289,6 +291,18 @@ int run(const Request& request, std::ostream& out) {
                     "the game ended with status " + std::to_string(ended.status);
                 played.reason = played.measured ? status : played.reason + " (" + status + ")";
                 played.measured = false;
+            }
+            // The frame the run presented after its span, kept beside the
+            // result whether or not the run measured.
+            if (!place.shot.empty() && fs::exists(place.shot, error)) {
+                fs::create_directories(request.choice.shots, error);
+                const fs::path kept =
+                    request.choice.shots / (scene.name + "-" + std::to_string(index + 1) + ".png");
+                fs::copy_file(place.shot, kept, fs::copy_options::overwrite_existing, error);
+                if (!error)
+                    out << "benchmark-suite: " << scene.name << " screenshot "
+                        << oa::platform::path_to_utf8(kept) << '\n';
+                error.clear();
             }
             if (!played.measured) {
                 keep_work = true;

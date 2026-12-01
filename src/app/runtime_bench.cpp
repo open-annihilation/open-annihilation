@@ -21,6 +21,8 @@
 #include "oa/core/unit.h"
 #include "oa/base/sha256.hpp"
 #include "oa/data/enhanced_mode.hpp"
+#include "oa/formats/png.hpp"
+#include "oa/platform/files.hpp"
 #include "oa/platform/render_probe.hpp"
 #include "oa/sim/state_hash.hpp"
 #include "oa/ui/console/game_fields.hpp"
@@ -32,6 +34,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <exception>
+#include <fstream>
 #include <limits>
 #include <stdexcept>
 #include <string>
@@ -1543,6 +1546,35 @@ void Runtime::play_bench() {
         }
     std::fflush(stdout);
     bench_timers::reset(false);
+    // The frame presented once the span has ended, as the player saw it,
+    // its +stats panel among it: taken after the measures, so it costs them
+    // nothing.
+    if (!options_.bench_shot_file.empty()) {
+        renderer::Surface shot;
+        capture_frame_ = &shot;
+        frame();
+        capture_frame_ = nullptr;
+        std::vector<uint8_t> png;
+        const oa::formats::png::Header header{
+            shot.width, shot.height, 8, oa::formats::png::ColorType::rgb, {}
+        };
+        const bool encoded =
+            shot.width != 0 && shot.height != 0 &&
+            oa::formats::png::write(oa::formats::png::Image{header, {}, shot.rgb}, &png);
+        std::ofstream file(options_.bench_shot_file, std::ios::binary | std::ios::trunc);
+        if (encoded && file)
+            file.write(reinterpret_cast<const char*>(png.data()), std::streamsize(png.size()));
+        if (encoded && file)
+            std::printf(
+                "bench: SHOT_FILE label=%s %ux%u %s\n",
+                label,
+                shot.width,
+                shot.height,
+                oa::platform::path_to_utf8(options_.bench_shot_file).c_str()
+            );
+        else
+            std::printf("bench: SHOT_FILE label=%s none: no frame was saved\n", label);
+    }
     const double hold_end = now() + view.hold_after;
     while (now() < hold_end)
         frame();

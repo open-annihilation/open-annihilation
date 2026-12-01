@@ -437,6 +437,9 @@ struct Options {
     /// The drawn scenes' window, WIDTHxHEIGHT (--benchmark-resolution); empty
     /// for the suite's own, 1920x1080.
     std::string benchmark_resolution{};
+    /// Where the suite's drawn scenes leave their screenshots
+    /// (--benchmark-shots); empty for none.
+    fs::path benchmark_shots{};
     /// The suite's short runs for the engine's checks (--benchmark-check).
     bool benchmark_check{};
     // Headless in-match run: ticks to simulate, output size, per-side army.
@@ -1270,6 +1273,9 @@ struct Options {
     // the game's window, played in place of a player (runtime_bench.cpp);
     // empty for none.
     fs::path bench_file;
+    /// --bench-shot FILE: the frame the bench presents once its span has
+    /// ended, as the player saw it, written as a PNG; empty for none.
+    fs::path bench_shot_file;
     // The game switches: every argument that is not one of the options above.
     oa::app::command_line::Switches launch{};
 };
