@@ -53,10 +53,18 @@ void TickHost::queue_default_mission(oa::World&, oa::Unit& record) {
     // past the table has none.
     if (!kind || kind >= data::mission_types::registered_count)
         return;
+    // The new order ends the idle stretch, so the mark is read first.
+    const bool reported = match.bridge_->runtime(record).idle_reported;
     auto& order = match.insert_ground_order(slot(u).unit_index, kind);
     owned(order).extra.command_flags |= command_overlay;
     // A frame waiting for its builder is not idle, and GetBuilt is that wait.
+    // A default mission that ends at once is queued again on every pass, as
+    // in 3.1c, while the unit does nothing; it is reported idle once, until
+    // another order reaches it.
     if (record.build_remaining == 0.0F && kind != get_built_kind) {
+        match.bridge_->runtime(record).idle_reported = true;
+        if (reported)
+            return;
         const auto unit_slot = static_cast<uint16_t>(oa::world_unit_slot(&match.state(), &record));
         match.emit_event<&EventHooks::unit_idle>(match.state(), unit_slot);
     }

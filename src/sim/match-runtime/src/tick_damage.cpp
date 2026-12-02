@@ -135,6 +135,9 @@ const Match::RuntimeOrder* Match::runtime_order(const sim::simulation_state::Ord
 
 Match::RuntimeOrder& Match::adopt_order(std::unique_ptr<RuntimeOrder> entry) {
     auto& record = *entry;
+    // An order reaching the unit ends its idle stretch (unit_idle).
+    if (record.unit)
+        bridge_->runtime(record.unit->record).idle_reported = false;
     if (enhanced_ && enhanced_->order_ownership)
         prepare_order_ownership(orders_, *enhanced_->order_ownership, simulation_.tick);
     orders_.push_back(std::move(entry));

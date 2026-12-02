@@ -973,6 +973,7 @@ void Match::report_created(const sim::unit_spawn::Slot* slot, bool finished, uin
         }
     }
     bridge_->runtime(slots_.at(unit)).finished_reported = false;
+    bridge_->runtime(slots_.at(unit)).idle_reported = false;
     const auto& world = state();
     emit_event<&EventHooks::unit_created>(world, unit);
     emit_event<&EventHooks::unit_created_by>(world, unit, builder);
