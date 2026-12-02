@@ -23,7 +23,7 @@ using namespace oa;
 namespace {
 constexpr uint8_t vtol_follow = 49, vtol_move = 55, vtol_patrol = 56, vtol_pickup = 57,
                   vtol_unload = 65;
-constexpr uint16_t aircraft_type = 1, ground_type = 2, pad_type = 3;
+constexpr uint16_t aircraft_type = 1, ground_type = 2, pad_type = 3, fighter_type = 4;
 
 struct Services : oa::test::QuietServices {
     std::vector<std::pair<uint16_t, uint32_t>> speech;
@@ -71,7 +71,7 @@ int main() {
     script->scripts = {{"Create", 0}};
     script->entry_points = {0};
     script->piece_names = {"root"};
-    constexpr std::size_t type_count = 4;
+    constexpr std::size_t type_count = 5;
     std::array<sim::unit_spawn::LoadedType, type_count> loaded;
     std::array<sim::unit_spawn::Type, type_count> types;
     std::array<data::unit_definitions::UnitDefinition, type_count> defs;
@@ -100,10 +100,15 @@ int main() {
         fields[i].target_masks = &target_masks;
         fields[i].movement_class = 0;
     }
-    types[aircraft_type].simulation.flags |= OA_UNIT_DEF_FLAG_CAN_FLY;
-    defs[aircraft_type].can_fly = true;
-    defs[aircraft_type].cruise_altitude = 60;
+    for (const auto flier : {aircraft_type, fighter_type}) {
+        types[flier].simulation.flags |= OA_UNIT_DEF_FLAG_CAN_FLY;
+        defs[flier].can_fly = true;
+        defs[flier].cruise_altitude = 60;
+    }
     defs[aircraft_type].transport_size = 2;
+    // The fighter carries a 300-unit gun.
+    types[fighter_type].simulation.flags |= OA_UNIT_DEF_FLAG_HAS_WEAPONS;
+    defs[fighter_type].weapon1 = "PADGUN";
     // The ground type's model stands 10 units high.
     auto ground_model = std::make_shared<formats::objects3d::Model>(*model);
     ground_model->objects[0].vertices = {{0, 0, 0}, {0, 10 << 16, 0}};
@@ -116,6 +121,10 @@ int main() {
         loaded[i].type = types[i];
     std::vector<sim::spatial_state::Plot> collision_plots(32 * 32);
     sim::combat_state::WeaponRegistry weapons;
+    (void)sim::combat_state::install_weapon_text(
+        weapons,
+        "[PADGUN]{id=1; reloadtime=1; range=300; weaponvelocity=100; [DAMAGE]{default=10;}}"
+    );
     Services services;
     Scenario scenario;
     sim::match_runtime::OfflineInputs input{
@@ -304,6 +313,50 @@ int main() {
     CHECK(repair_pad->record.economy.energy.accepted == 1.0F);
     CHECK(repaired->record.economy.energy.requested == 0.0F);
     CHECK(repaired->record.economy.energy.accepted == 0.0F);
+
+    // An aircraft waiting for an occupied pad circles it at its first
+    // weapon's range. One without weapons circles at Guard's fixed radius,
+    // 320 world units, where 3.1c hovers over the pad. An armed unit whose
+    // first slot is empty takes the range of the weapon record the slot
+    // holds, as 3.1c does: record 0, which no weapon took here, so 0.
+    const auto waiting_radius = [&](uint16_t type, bool armed) {
+        auto* flier = arrived.create({0, type, at(256, 256), true, 1, 0});
+        auto* base = arrived.create({0, pad_type, at(288, 256), true, 1, 0});
+        CHECK(flier && base);
+        if (armed)
+            flier->record.flags |= OA_UNIT_FLAG_HAS_WEAPONS;
+        CHECK(((flier->record.flags & OA_UNIT_FLAG_HAS_WEAPONS) != 0) == armed);
+        auto& land = arrived.issue_order(
+            flier->unit_index,
+            sim::ground_orders::vtol_landing_kind,
+            false,
+            base->unit_index,
+            nullptr,
+            0,
+            0
+        );
+        CHECK(land.kind == sim::ground_orders::vtol_landing_kind);
+        sim::match_runtime::MatchTickAccess host(arrived);
+        CHECK(host.dispatch_mission(arrived.state(), flier->record, land, 0) == 1);
+        ++land.phase;
+        CHECK(host.dispatch_mission(arrived.state(), flier->record, land, 0) == 2);
+        CHECK(land.phase == 1);
+        const auto* driver = arrived.air_driver(flier->unit_index);
+        CHECK(driver && driver->goal);
+        const int64_t dx = (driver->goal->point.x - base->record.position.x) >> 16;
+        const int64_t dz = (driver->goal->point.z - base->record.position.z) >> 16;
+        const auto squared = dx * dx + dz * dz;
+        arrived.stop_orders(flier->unit_index);
+        return squared;
+    };
+    // Within two world units of the radius.
+    const auto near = [](int64_t squared, int64_t radius) {
+        const int64_t least = radius > 2 ? radius - 2 : 0;
+        return squared >= least * least && squared <= (radius + 2) * (radius + 2);
+    };
+    CHECK(near(waiting_radius(fighter_type, true), 300));
+    CHECK(near(waiting_radius(aircraft_type, false), 320));
+    CHECK(near(waiting_radius(aircraft_type, true), 0));
 
     std::cout << "vtol missions ok\n";
     return 0;
