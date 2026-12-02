@@ -314,11 +314,10 @@ int main() {
     CHECK(repaired->record.economy.energy.requested == 0.0F);
     CHECK(repaired->record.economy.energy.accepted == 0.0F);
 
-    // An aircraft waiting for an occupied pad circles it at its first
-    // weapon's range. One without weapons circles at Guard's fixed radius,
-    // 320 world units, where 3.1c hovers over the pad. An armed unit whose
-    // first slot is empty takes the range of the weapon record the slot
-    // holds, as 3.1c does: record 0, which no weapon took here, so 0.
+    // An armed aircraft waiting for an occupied pad circles it at its first
+    // weapon's range, with no timer. An armed unit whose first slot is empty
+    // takes the range of the weapon record the slot holds, as 3.1c does:
+    // record 0, which no weapon took here, so 0.
     const auto waiting_radius = [&](uint16_t type, bool armed) {
         auto* flier = arrived.create({0, type, at(256, 256), true, 1, 0});
         auto* base = arrived.create({0, pad_type, at(288, 256), true, 1, 0});
@@ -341,6 +340,7 @@ int main() {
         ++land.phase;
         CHECK(host.dispatch_mission(arrived.state(), flier->record, land, 0) == 2);
         CHECK(land.phase == 1);
+        CHECK((land.wait_events & 1u) == 0);
         const auto* driver = arrived.air_driver(flier->unit_index);
         CHECK(driver && driver->goal);
         const int64_t dx = (driver->goal->point.x - base->record.position.x) >> 16;
@@ -355,8 +355,58 @@ int main() {
         return squared >= least * least && squared <= (radius + 2) * (radius + 2);
     };
     CHECK(near(waiting_radius(fighter_type, true), 300));
-    CHECK(near(waiting_radius(aircraft_type, false), 320));
     CHECK(near(waiting_radius(aircraft_type, true), 0));
+
+    // Of the aircraft without weapons waiting for one pad, the first waits
+    // over it, as 3.1c leaves them all (record 0's range, 0 here); the next
+    // circles at Guard's fixed radius, 320 world units, and looks at the pad
+    // every 15 ticks. Woken by that timer alone, with the pad still taken,
+    // it keeps to its leg of the circle.
+    {
+        auto* first = arrived.create({0, aircraft_type, at(256, 256), true, 1, 0});
+        auto* second = arrived.create({0, aircraft_type, at(224, 256), true, 1, 0});
+        auto* base = arrived.create({0, pad_type, at(288, 256), true, 1, 0});
+        CHECK(first && second && base);
+        sim::match_runtime::MatchTickAccess host(arrived);
+        const auto wait = [&](sim::unit_spawn::Slot& flier) -> sim::simulation_state::Order& {
+            auto& land = arrived.issue_order(
+                flier.unit_index,
+                sim::ground_orders::vtol_landing_kind,
+                false,
+                base->unit_index,
+                nullptr,
+                0,
+                0
+            );
+            CHECK(host.dispatch_mission(arrived.state(), flier.record, land, 0) == 1);
+            ++land.phase;
+            CHECK(host.dispatch_mission(arrived.state(), flier.record, land, 0) == 2);
+            CHECK(land.phase == 1);
+            return land;
+        };
+        const auto distance_squared = [&](sim::unit_spawn::Slot& flier) {
+            const auto* driver = arrived.air_driver(flier.unit_index);
+            CHECK(driver && driver->goal);
+            const int64_t dx = (driver->goal->point.x - base->record.position.x) >> 16;
+            const int64_t dz = (driver->goal->point.z - base->record.position.z) >> 16;
+            return dx * dx + dz * dz;
+        };
+        auto& hover = wait(*first);
+        CHECK((hover.wait_events & 1u) == 0);
+        CHECK(near(distance_squared(*first), 0));
+        auto& circle = wait(*second);
+        CHECK(near(distance_squared(*second), 320));
+        CHECK(circle.wake_tick == arrived.simulation().tick + 15);
+        const auto leg = arrived.air_driver(second->unit_index)->goal->point;
+        circle.wait_events = 0;
+        CHECK(host.dispatch_mission(arrived.state(), second->record, circle, 1) == 2);
+        CHECK(circle.phase == 1 && (circle.wait_events & 1u) != 0);
+        CHECK(circle.wake_tick == arrived.simulation().tick + 15);
+        const auto* goal = arrived.air_driver(second->unit_index)->goal;
+        CHECK(goal && goal->point.x == leg.x && goal->point.z == leg.z);
+        arrived.stop_orders(first->unit_index);
+        arrived.stop_orders(second->unit_index);
+    }
 
     std::cout << "vtol missions ok\n";
     return 0;
