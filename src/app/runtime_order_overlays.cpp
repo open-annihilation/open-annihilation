@@ -4,9 +4,13 @@
 // The order overlays the battlefield draws while Shift is held: the
 // order-overlay module over the match's order queues, drawn into the
 // battlefield frame, dragging one of those queued build sites, and the
-// ShowRanges check.
+// ShowRanges check. A queued build site's box has two bands on each side,
+// each as thick as the build ghost's outline at the zoom (at least as
+// thick as the window's rows are of the game's 480, with the graphics card
+// drawing), and lying against each other.
 #include "oa/app/runtime.hpp"
 #include "match_models.hpp"
+#include "world_draws.hpp"
 
 #include "oa/formats/gaf.hpp"
 #include "oa/sim/match_runtime.hpp"
@@ -101,12 +105,20 @@ Runtime::OrderOverlayPass Runtime::draw_order_overlays(
         load_game_cursors();
     oa::World& world = match_->state();
     const float scale = viewport.scale == 0.0F ? 1.0F : viewport.scale;
+    // The pixels each band of a queued site's box is thick: the game draws
+    // its lines one pixel wide, which the build ghost's outline widens
+    // with the zoom; the card's frame is the window's size.
+    const int outline_width = build_site_outline_width(viewport.scale);
+    const int site_width = live_renderer_active()
+                               ? full_site_band_width(outline_width, match_layout_.height)
+                               : outline_width;
 
     struct Frame {
         Runtime* runtime{};
         oa::present::world_renderer::Surface* destination{};
         const oa::present::world_renderer::BattlefieldViewport* viewport{};
         float scale{};
+        int site_width{};
         OrderOverlayPass* pass{};
         std::deque<OverlayQueue> queues;
         std::vector<OverlayLabel> labels;
@@ -122,7 +134,7 @@ Runtime::OrderOverlayPass Runtime::draw_order_overlays(
                     static_cast<int32_t>(std::lround((y - hud::kBattlefieldTop) * scale))
             };
         }
-    } frame{this, &destination, &viewport, scale, &pass, {}, {}, {}};
+    } frame{this, &destination, &viewport, scale, site_width, &pass, {}, {}, {}};
 
     for (std::size_t index = 0; index < frame.sequences.size(); ++index)
         if (const auto* sequence = cursor_sequence(static_cast<uint8_t>(index));
@@ -171,6 +183,24 @@ Runtime::OrderOverlayPass Runtime::draw_order_overlays(
             );
             ++self.pass->lines;
         };
+    context.sink.site_line = [](void* user, const hud::SiteLine& site) {
+        auto& self = *static_cast<Frame*>(user);
+        const auto from = self.at(site.x0, site.y0);
+        const auto to = self.at(site.x1, site.y1);
+        self.runtime->draw_match_site_band(
+            *self.destination,
+            from.x,
+            from.y,
+            to.x,
+            to.y,
+            site.outward_x,
+            site.outward_y,
+            site.outer,
+            self.site_width,
+            self.runtime->palette_rgb(site.color)
+        );
+        ++self.pass->lines;
+    };
     context.sink.label = [](void* user, const char* text, int32_t x, int32_t y) {
         auto& self = *static_cast<Frame*>(user);
         const auto at = self.at(x, y);

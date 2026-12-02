@@ -440,7 +440,7 @@ Network play's own checks, the last rows, are in every build.
 | `--check-match-dialogs` | Opens the help dialog over a live match, then the briefing and the in-game dialogs, in the language the preferences file names, such as an installed pack's. |
 | `--check-match-layers` | Checks the presented match frame against the processor's composition. |
 | `--check-render-tiers` | Checks the accelerated drawing of the main menu and a skirmish against the processor's. |
-| `--check-match-orders` | Clicks the order page's buttons and checks what the units do. |
+| `--check-match-orders` | Clicks the order page's buttons and checks what the units do, and that Shift draws a queued building's box as bands of the width the zoom asks for. |
 | `--check-side-orders` | Clicks each side's order page buttons, whatever prefix their names carry, and checks what the units do. |
 | `--check-skirmish-sides` | Clicks the skirmish Side button through every offered side, and back when the game has more than five, and checks the face each side shows. |
 | `--check-mod-limits` | Opens Settings on Engine Limits at the menu and in a two-slot skirmish and checks the weapon-type and side rows. |
