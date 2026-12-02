@@ -70,7 +70,7 @@ struct Expected {
 // choices are those of a dialog of the engine's settings opened over the
 // defaults: Language offers System default and the built-in languages.
 // clang-format off
-constexpr std::array<Expected, 151> kExpected{{
+constexpr std::array<Expected, 152> kExpected{{
     {Setting::path_search, RowKind::slider, "Pathfinding cycles", 1, 1, 8, 0, 0, false, Lock::in_game, &Locks::path_search},
     {Setting::wheel_zoom, RowKind::toggle, "Mouse wheel zoom", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::max_zoom_out, RowKind::choice, "Maximum zoom out", 1, 1, 7, 200, 0, false, Lock::none, nullptr},
@@ -226,11 +226,12 @@ constexpr std::array<Expected, 151> kExpected{{
     {Setting::effects_heading, RowKind::heading, "EFFECTS", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::water_heading, RowKind::heading, "WATER", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::play_any_game, RowKind::toggle, "Show Play Any Game", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::cursor_size, RowKind::choice, "Cursor size", 1, 1, 5, 200, 0, false, Lock::none, nullptr},
 }};
 // clang-format on
 
 static_assert(
-    kExpected.size() == static_cast<std::size_t>(Setting::play_any_game) + 1,
+    kExpected.size() == static_cast<std::size_t>(Setting::cursor_size) + 1,
     "every setting has its row"
 );
 
@@ -559,7 +560,7 @@ struct StoredChoice {
 };
 
 /// Every strip's and drop-down's setting, with its key.
-constexpr std::array<StoredChoice, 38> kStoredChoices{{
+constexpr std::array<StoredChoice, 39> kStoredChoices{{
     {Setting::key_layout_for_mod, "open-annihilation.keys.layout.ridge"},
     {Setting::max_zoom_out, settings::key::max_zoom_out},
     {Setting::max_zoom_in, settings::key::max_zoom_in},
@@ -598,6 +599,7 @@ constexpr std::array<StoredChoice, 38> kStoredChoices{{
     {Setting::screen_reader, settings::key::screen_reader},
     {Setting::speak_chat, settings::key::speak_chat},
     {Setting::frame_graph, settings::key::frame_graph},
+    {Setting::cursor_size, settings::key::cursor_size},
 }};
 
 void every_row_and_choice_has_an_id_of_one_word() {
@@ -721,6 +723,10 @@ void every_row_and_choice_has_an_id_of_one_word() {
     OA_CHECK(
         ids_of(Setting::interface_size) ==
         (std::vector<std::string>{"automatic", "100", "200", "300", "400"})
+    );
+    OA_CHECK(
+        ids_of(Setting::cursor_size) ==
+        (std::vector<std::string>{"100", "150", "200", "300", "400"})
     );
     OA_CHECK(!ids_of(Setting::language).empty() && ids_of(Setting::language)[0] == "system");
     // A tag's capitals and a value's slash become name form.

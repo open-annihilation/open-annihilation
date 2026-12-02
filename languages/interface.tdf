@@ -842,6 +842,14 @@
 	it=Ctrl;
 	}
 
+[Cursor size]
+	{
+	de=Zeigergröße;
+	fr=Taille du curseur;
+	es=Tamaño del cursor;
+	it=Dimensione del cursore;
+	}
+
 [Destruct]
 	{
 	de=Sprengen;
@@ -5920,6 +5928,14 @@
 	fr=La taille des écrans propres à Open Annihilation sont dessinées. Auto convient à la hauteur de la fenêtre.;
 	es=Qué tamaño tienen las pantallas propias de Open Annihilation se dibujan. Auto se ajusta a la altura de la ventana.;
 	it=Quanto sono grandi le schermate proprie di Open Annihilation vengono disegnate. Auto si adatta all'altezza della finestra.;
+	}
+
+[How large the mouse cursor is drawn. 100% is the original game's size.]
+	{
+	de=Wie groß der Mauszeiger gezeichnet wird. 100% ist die Größe des ursprünglichen Spiels.;
+	fr=La taille du curseur de la souris. 100% est la taille du jeu d'origine.;
+	es=Qué tamaño tiene el cursor del ratón. 100% es el tamaño del juego original.;
+	it=Quanto è grande il cursore del mouse. 100% è la dimensione del gioco originale.;
 	}
 
 [How long a finger or button is held for a hold.]

@@ -159,6 +159,9 @@ constexpr int32_t kGraphicsScrollLimit = 1407;
 constexpr int32_t kGraphicsLargeScrollLimit = 1015;
 /// Interface size's place on User Interface, from the section's first row.
 constexpr int32_t kInterfaceSizeRow = 3;
+/// The most pages down that bring Interface size's row into view on User
+/// Interface at any size class.
+constexpr int kInterfaceSizePages = 6;
 
 /// The window the Interface size is chosen on, through its drop-down.
 constexpr std::pair<int, int> kInterfaceSizeWindow{1920, 1080};
@@ -553,6 +556,8 @@ std::string_view label_of(settings::Setting setting) {
         return "Enhanced Mode";
     case settings::Setting::play_any_game:
         return "Show Play Any Game";
+    case settings::Setting::cursor_size:
+        return "Cursor size";
     case settings::Setting::record_games:
         return "Record my games";
     case settings::Setting::keep_replays:
@@ -3203,6 +3208,19 @@ void Runtime::check_engine_settings_window_sizes() {
                 const auto parts_now = settings::dialog_layout(*engine_settings_dialog());
                 click_part(find_part(parts_now, control, text), what);
             };
+        // Scrolls User Interface from its top, a page down at a time, to
+        // where Interface size's field shows: the rows under it, Cursor size's
+        // among them, run on past what a view shows, and how far its field
+        // lies down the page depends on the size class.
+        const auto scroll_to_interface_size = [&](settings::Dialog& shown_dialog, int32_t control) {
+            shown_dialog.scroll[static_cast<std::size_t>(settings::Page::user_interface)] = 0;
+            for (int pages = 0; pages < kInterfaceSizePages; ++pages) {
+                const auto shown_parts = settings::dialog_layout(shown_dialog);
+                if (find_part(shown_parts, control, {}) != nullptr)
+                    return;
+                tap(SDLK_PAGEDOWN);
+            }
+        };
         // Interface size, chosen through its drop-down on User Interface: it
         // takes effect as it is chosen, the dialog staying open at the class
         // and scale it gives. OK stores it, and the dialog opens again drawn
@@ -3220,9 +3238,8 @@ void Runtime::check_engine_settings_window_sizes() {
                 sized->page == settings::Page::user_interface,
                 "a click on User Interface's entry did not show it" + on
             );
-            // A page down shows Interface size's row whole at every class.
-            tap(SDLK_PAGEDOWN);
             const int32_t row_control = settings::first_row_control + kInterfaceSizeRow;
+            scroll_to_interface_size(*sized, row_control);
             click_control(row_control, {}, "Interface size's field");
             require(
                 sized->open_list == row_control,
@@ -3371,13 +3388,13 @@ void Runtime::check_engine_settings_window_sizes() {
         // Large, 1x; then Auto goes back.
         const std::string fractional = "Interface size 150%" + on;
         const int32_t size_row = settings::first_row_control + kInterfaceSizeRow;
-        // Opens Interface size's drop-down on User Interface, a page down,
-        // where the field shows whole.
+        // Opens Interface size's drop-down on User Interface, a page down at
+        // a time to where the field shows.
         const auto open_sizes = [&](settings::Dialog& shown_dialog) {
             click_control(
                 settings::page_control(settings::Page::user_interface), {}, "User Interface's entry"
             );
-            tap(SDLK_PAGEDOWN);
+            scroll_to_interface_size(shown_dialog, size_row);
             click_control(size_row, {}, "Interface size's field");
             require(
                 shown_dialog.open_list == size_row,

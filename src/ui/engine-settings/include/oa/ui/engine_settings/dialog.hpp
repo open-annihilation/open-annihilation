@@ -69,7 +69,7 @@ enum class Page : uint8_t {
     language,      ///< Language & Text: the language and how game text is drawn
     graphics,      ///< Graphics
     /// User Interface: menu scaling, the window's frame, HUD scaling,
-    /// Interface size, and whether Escape opens the game menu
+    /// Interface size, whether Escape opens the game menu, and Cursor size
     user_interface,
     /// Touch: how the touch controls answer a finger; listed only while the
     /// game has touch controls (Dialog::touch)
@@ -463,7 +463,10 @@ enum class Setting : uint8_t {
     units_heading,         ///< Units: the heading over how units are drawn
     effects_heading,       ///< Effects: the heading over the light and fog effects
     water_heading,         ///< Water: the heading over the water's effects
-    play_any_game,         ///< Show Play Any Game: a switch, User Interface's last row
+    play_any_game,         ///< Show Play Any Game: a switch
+    /// Cursor size: a drop-down of 100%, 150%, 200%, 300% and 400%, User
+    /// Interface's last row
+    cursor_size,
 };
 
 /// Returns the settings a section shows, top to bottom.

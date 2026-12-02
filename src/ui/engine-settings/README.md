@@ -87,7 +87,8 @@ the locks a running game puts on them (`settings_locks`).
 | | Reset window positions: Reset puts every window the player moved back in the middle, at once (`Dialog::window_reset_asked`); the row then says so (`Dialog::window_places_reset`). Cancel does not move them again | | | none. The host forgets every `open-annihilation.window.*` key |
 | | Escape opens the game menu | Off, On | On on macOS, Off elsewhere and with `--preferences-file` | `open-annihilation.escape-opens-menu` |
 | | Look, as it is chosen, the open dialog among them: the letters of Open Annihilation's own screens and overlays (Settings, the Library, the key editor, the pickers, the notices and prompts, the overlays in a match). Modern draws them in Barlow, tracked titles and headings in Barlow Condensed, at the kit's type scale, with DejaVu Sans, the endonym face and Noto Emoji drawing what Barlow lacks; Classic in the game's own two fonts. The 3.1c game's own screens keep the game's fonts either way. Cancel puts back the look the dialog opened with | Modern, Classic | Modern with the player's own file, one written before the setting existed among them; Classic with `--preferences-file` | `open-annihilation.ui.look` (`modern` or `classic`; absent or any other text is the default) |
-| | Show Play Any Game, the section's last row: whether Single Player shows Play Any Game, the screen that starts any mission of a campaign, from the start. Off, it shows only once DRDEATH, typed on Single Player, has unlocked every mission, as in 3.1c | Off, On | On | `open-annihilation.play-any-game` |
+| | Show Play Any Game: whether Single Player shows Play Any Game, the screen that starts any mission of a campaign, from the start. Off, it shows only once DRDEATH, typed on Single Player, has unlocked every mission, as in 3.1c | Off, On | On | `open-annihilation.play-any-game` |
+| | Cursor size, a drop-down, as it is chosen, the section's last row: how large the game's cursor is drawn, in a match and on every screen, the sprite's hot spot staying on the pointer's point. 100% is the original game's size, and every screen of the original game is drawn as it was at that size | 100%, 150%, 200%, 300%, 400% | 100% | `open-annihilation.cursor-size` (`100`, `150`, `200`, `300` or `400`; absent, or any other text, `0` and `auto` among them, reads as 100%) |
 | Accessibility, listed in every dialog of the engine's settings, after Controls and before Touch, with its practice pad ([The practice pad](#the-practice-pad)) | Colour vision, a drop-down, as it is chosen: the player colours, the minimap, the bars, the war map and the status colours for that eye, on this machine only. A mode other than Off turns Shape cues on; Off leaves them as they are | Off, Protanopia, Deuteranopia, Tritanopia, Achromatopsia | Off | `open-annihilation.access.colour-vision` (`off`, `protanopia`, `deuteranopia`, `tritanopia` or `achromatopsia`) |
 | | Shape cues, as it is chosen: a shape with each player colour, side symbols, notched bars and a mark on every status. Locked on, "Achromatopsia keeps shape cues on", while Colour vision shows Achromatopsia (`Lock::keeps_shapes`) | Off, On | Off | `open-annihilation.access.shape-cues`; Achromatopsia writes `1` |
 | | Preview: the ten player colours, then OK, caution, danger and information, in the mode Colour vision shows, from the colour-vision module (`preview_player_srgb`, `semantic_colours`). Chips and words, no control and no Tab stop | | | none |
@@ -421,6 +422,19 @@ OA layer lays its screens out again at the new size from the next frame
 no part of a game's interface (HUD scaling) and no 3.1c menu (Menu
 scaling). In a match the in-game Settings starts from it too, held to the
 side column's scale ([Sizes](#sizes)).
+
+Cursor size is never locked: it changes nothing a match or a replay
+shares. A size chosen in its drop-down applies as it is chosen, the open
+dialog among them, and Cancel puts back the size the dialog opened with: the
+cursor is drawn at it from the next frame (`Runtime::cursor_size_percent`). It is no
+part of Interface size or HUD scaling, and no resolution changes it: only
+the player's choice does, and 100%, the default, draws the 3.1c screens and
+matches exactly as before. Above 100% the application draws the sprite
+that many times larger, nearest-neighbour, with its hot spot on the pointer's
+point; the screens of the original game's front end no longer take the
+cursor in their 640 by 480 picture, and it is drawn above the picture
+instead, at the picture's scale times the choice
+([The OA layer](../../app/README.md#the-oa-layer)).
 
 150% is drawn in the modern fonts, as the game's bitmap fonts take only
 whole steps, so the drop-down offers it, between 100% and 200%, only while
@@ -1546,7 +1560,10 @@ with and without the player's own file, its six words each read and
 written alone, `150` with the modern fonts On, and as 100% read with them
 Off from the key or from a named file's default, the words it refuses
 (`0` among them) read as Auto, other keys left as they were, and Restore
-defaults; and the eight file-type switches: on by default, only `off`
+defaults; and Cursor size: its key, 100% by default with and without the
+player's own file, its five words each read and written alone, the words it
+refuses (`0` among them) read as 100%, other keys left as they were
+(Interface size's included), and Restore defaults; and the eight file-type switches: on by default, only `off`
 turning one off, the launch file's switch stored alone as `off` and as `on`
 with the other seven keys untouched, and erased by Restore defaults;
 `ui-engine-settings-file-types` that each file-type switch stands for its

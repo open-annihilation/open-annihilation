@@ -1311,17 +1311,27 @@ void Runtime::present_software_cursor(bool match_layers) {
     if (!rendered.ok())
         return;
     const auto& frame = *rendered.frame;
+    // Cursor size draws the sprite that many times larger, its hot spot
+    // still on the pointer's point.
+    const int32_t size_percent = cursor_size_percent();
+    const bool enlarged = size_percent > 100;
+    const float size = static_cast<float>(size_percent) / 100.0F;
     // Above an OA screen the cursor is stamped into a texture the size of
     // the picture, at the same whole pixels as the cursor in the picture,
     // and enlarged with the picture, while the whole sprite sits inside that
     // picture. A texture of the cursor alone, scaled on its own rectangle,
     // does not land on those pixels. A sprite that crosses the picture, as
     // the pointer does over a footer in the letterbox, is drawn in the
-    // window's own pixels on the rectangle the picture is drawn in.
-    const bool over_layer = !match_layers && screen_ != Screen::match && oa_layer().shows(false);
+    // window's own pixels on the rectangle the picture is drawn in. So is
+    // an enlarged cursor, over an OA screen or not: its pixels are not the
+    // picture's, so it is never stamped, and tick_and_draw_cursor left it
+    // out of the picture.
+    const bool front_end = !match_layers && screen_ != Screen::match;
+    const bool over_layer = front_end && oa_layer().shows(false);
+    const bool above_picture = over_layer || (front_end && enlarged);
     const int sprite_x = static_cast<int>(cursor_x) - frame.origin_x;
     const int sprite_y = static_cast<int>(cursor_y) - frame.origin_y;
-    const bool stamp_in_picture = over_layer && sprite_x >= 0 && sprite_y >= 0 &&
+    const bool stamp_in_picture = over_layer && !enlarged && sprite_x >= 0 && sprite_y >= 0 &&
                                   sprite_x + static_cast<int>(frame.width) <= output_texture_w_ &&
                                   sprite_y + static_cast<int>(frame.height) <= output_texture_h_;
     const int canvas_w = stamp_in_picture ? output_texture_w_ : static_cast<int>(frame.width);
@@ -1400,7 +1410,7 @@ void Runtime::present_software_cursor(bool match_layers) {
         }
     }
     SDL_UnlockTexture(match_cursor_tex_);
-    if (over_layer && !stamp_in_picture) {
+    if (above_picture && !stamp_in_picture) {
         int logical_w = 0;
         int logical_h = 0;
         SDL_RendererLogicalPresentation presentation = SDL_LOGICAL_PRESENTATION_DISABLED;
@@ -1412,18 +1422,26 @@ void Runtime::present_software_cursor(bool match_layers) {
             SDL_GetRenderLogicalPresentationRect(sdl_.renderer, &reckoned) && reckoned.w > 0.0F &&
             reckoned.h > 0.0F) {
             // The picture's filter, read before the window-pixel state drops
-            // the logical presentation this lookup needs.
-            const SDL_ScaleMode picture_mode = standard_frame_scale_mode(output_texture_w_);
+            // the logical presentation this lookup needs. An enlarged cursor
+            // is sampled nearest-neighbour whatever the picture's is.
+            const SDL_ScaleMode picture_mode =
+                enlarged ? SDL_SCALEMODE_NEAREST : standard_frame_scale_mode(output_texture_w_);
             RenderState window_pixels(sdl_.renderer);
             window_pixels.use_window_pixels();
             const SDL_Rect picture = drawn_frame_rect(reckoned);
             const float scale_x = static_cast<float>(picture.w) / static_cast<float>(logical_w);
             const float scale_y = static_cast<float>(picture.h) / static_cast<float>(logical_h);
+            // The sprite's corner, in the picture's pixels: the pointer's
+            // whole pixel less the hot spot's distance from it, enlarged.
+            const float sprite_left = static_cast<float>(static_cast<int>(cursor_x)) -
+                                      static_cast<float>(frame.origin_x) * size;
+            const float sprite_top = static_cast<float>(static_cast<int>(cursor_y)) -
+                                     static_cast<float>(frame.origin_y) * size;
             const SDL_FRect outside{
-                static_cast<float>(picture.x) + static_cast<float>(sprite_x) * scale_x,
-                static_cast<float>(picture.y) + static_cast<float>(sprite_y) * scale_y,
-                static_cast<float>(frame.width) * scale_x,
-                static_cast<float>(frame.height) * scale_y
+                static_cast<float>(picture.x) + sprite_left * scale_x,
+                static_cast<float>(picture.y) + sprite_top * scale_y,
+                static_cast<float>(frame.width) * size * scale_x,
+                static_cast<float>(frame.height) * size * scale_y
             };
             const bool filtered = picture_mode != SDL_SCALEMODE_NEAREST;
             if (filtered)
@@ -1457,22 +1475,36 @@ void Runtime::present_software_cursor(bool match_layers) {
         return;
     }
     const SDL_FRect dest{
-        cursor_x - static_cast<float>(frame.origin_x),
-        cursor_y - static_cast<float>(frame.origin_y),
-        static_cast<float>(frame.width),
-        static_cast<float>(frame.height)
+        cursor_x - static_cast<float>(frame.origin_x) * size,
+        cursor_y - static_cast<float>(frame.origin_y) * size,
+        static_cast<float>(frame.width) * size,
+        static_cast<float>(frame.height) * size
     };
+    SDL_ScaleMode kept_mode = SDL_SCALEMODE_NEAREST;
+    const bool put_back = enlarged && SDL_GetTextureScaleMode(match_cursor_tex_, &kept_mode) &&
+                          kept_mode != SDL_SCALEMODE_NEAREST;
     // On a window at native density, and over a scaled frame, the cursor
     // over the match goes to the display's pixels with the match's layers;
-    // any other frame keeps SDL's LINEAR. A mode the texture refuses leaves
-    // it as it was.
-    if (native_density_window() || scaled_frame_width_ > 0)
+    // any other frame keeps SDL's LINEAR. An enlarged cursor is sampled
+    // nearest-neighbour instead, and the texture's own mode put back after
+    // the draw, so that going back to 100% draws as before. A mode the
+    // texture refuses leaves it as it was.
+    if (enlarged)
+        std::ignore = SDL_SetTextureScaleMode(match_cursor_tex_, SDL_SCALEMODE_NEAREST);
+    else if (native_density_window() || scaled_frame_width_ > 0)
         std::ignore = SDL_SetTextureScaleMode(
             match_cursor_tex_, match_layers ? one_to_one_scale_mode() : SDL_SCALEMODE_LINEAR
         );
     // A cursor the renderer refuses is missing from this frame alone: the
     // next frame draws it again.
     std::ignore = SDL_RenderTexture(sdl_.renderer, match_cursor_tex_, nullptr, &dest);
+    if (put_back) {
+        // An older SDL draws a queued texture with the scale mode it has
+        // when the queue runs.
+        if (SDL_GetVersion() < SDL_VERSIONNUM(3, 2, 10))
+            std::ignore = SDL_FlushRenderer(sdl_.renderer);
+        std::ignore = SDL_SetTextureScaleMode(match_cursor_tex_, kept_mode);
+    }
 }
 
 bool Runtime::native_density_window() const noexcept {
@@ -1750,8 +1782,11 @@ void Runtime::present_front_end() {
     if (sharp_menu_buttons)
         present_menu_icon_buttons();
     // The cursor was left out of the picture so the window-pixel buttons
-    // could replace it. It goes above those buttons.
-    if (menu_button_cursor_held())
+    // could replace it. It goes above those buttons. A cursor larger than
+    // the sprite's own is always left out of the picture, and goes above it
+    // here, or above the OA layer's screens below.
+    if (menu_button_cursor_held() ||
+        (screen_ != Screen::match && cursor_size_percent() > 100 && !oa_layer().shows(false)))
         present_software_cursor(false);
     // Open Annihilation's own screens go over the picture in the window's own
     // pixels, and the software cursor over them (tick_and_draw_cursor left it

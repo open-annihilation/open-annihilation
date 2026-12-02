@@ -40,7 +40,8 @@ Every document in the repository, by what you want to do.
   what every setting in Controls (the key layout card), Accessibility (the
   input helpers and the practice pad), Touch, Controller, Graphics, User
   Interface (Menu scaling, Window frame, HUD scaling, Interface size,
-  Window size, Reset window positions and Escape opens the game menu),
+  Window size, Reset window positions, Escape opens the game menu and
+  Cursor size),
   Language & Text, Game files, Downloads, Updates, Game Content, Engine
   Limits, System and Developer does, its default, when it takes effect and
   when to change it; the command-line options that set them for one run,

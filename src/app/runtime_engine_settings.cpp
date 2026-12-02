@@ -1414,6 +1414,11 @@ double Runtime::match_chrome_most_scale() const noexcept {
                                                                       : 1.0;
 }
 
+int32_t Runtime::cursor_size_percent() const noexcept {
+    return engine_settings_ ? settings::cursor_size_percent(engine_settings_->current.cursor_size)
+                            : 100;
+}
+
 const settings::EngineSettings& Runtime::engine_settings() {
     EngineSettingsState::take_live_settings(*this);
     return engine_settings_state().current;

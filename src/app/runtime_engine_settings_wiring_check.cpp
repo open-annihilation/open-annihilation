@@ -463,6 +463,20 @@ void Runtime::check_engine_settings_wiring() {
         "Performance graph 2 s did not bring the graph back to two seconds"
     );
 
+    // Cursor size is the scale the game's cursor is drawn at: 100% until it
+    // is chosen, the chosen size from the next frame, and 100% again when it
+    // is put back.
+    require(cursor_size_percent() == 100, "Cursor size is not 100% by default");
+    chosen.cursor_size = settings::CursorSize::size_300;
+    apply_engine_settings(chosen);
+    require(cursor_size_percent() == 300, "Cursor size 300% did not set the cursor's scale");
+    chosen.cursor_size = settings::CursorSize::size_150;
+    apply_engine_settings(chosen);
+    require(cursor_size_percent() == 150, "Cursor size 150% did not set the cursor's scale");
+    chosen.cursor_size = settings::CursorSize::size_100;
+    apply_engine_settings(chosen);
+    require(cursor_size_percent() == 100, "Cursor size 100% did not put the cursor's scale back");
+
     // Select groups without Alt is 3.1c's SwitchAlt, in the match and in the
     // preferences, and saved under its own key.
     const auto switch_alt_on = [&] {
