@@ -1523,10 +1523,11 @@ class TickHost::GroundMissions {
     ///     self-destruct queued), 8 (failed: no path) or 7 (invalid: carried).
     uint32_t attack_kamikaze();
     /// Runs one step of Park: moves clear of the build area around the unit;
-    /// an aircraft turns the order into VTOL_Move.
+    /// an aircraft turns the order into VTOL_Move, and a unit whose type
+    /// cannot move is done at once.
     ///
-    /// @return 1 (next phase), 0 (restart), 5 (done: arrived, or another order
-    ///     follows) or 7 (invalid).
+    /// @return 1 (next phase), 0 (restart), 5 (done: arrived, another order
+    ///     follows, or the unit cannot move) or 7 (invalid).
     uint32_t park();
     /// Runs one step of Ground_Pickup: the transport script lifts the target
     /// aboard; between attempts the transport closes in on it, giving up after
