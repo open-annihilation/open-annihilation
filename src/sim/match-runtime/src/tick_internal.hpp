@@ -671,9 +671,8 @@ class TickHost final : public sim::simulation_state::Host,
         wake_weapon(unit_view(record), index);
     }
 
-    /// Queues a unit's type's default mission when the match runs its handler.
-    ///
-    /// A unit without a movement object gets only GetBuilt.
+    /// Queues a unit's type's default mission, a structure's as well as a
+    /// mobile unit's, and reports a finished unit idle.
     ///
     /// @param record the unit, whose queue is empty
     void queue_default_mission(oa::World&, oa::Unit& record) override;

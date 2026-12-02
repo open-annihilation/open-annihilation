@@ -280,11 +280,15 @@ through:
   type, owner and position are cleared: each death once, settled here or
   elsewhere.
 - `unit_idle` when a finished unit simulated here runs out of orders and is
-  given its default mission (`TickHost::queue_default_mission`). A unit
-  without a movement object, and a default mission the match does not run,
-  are not reported, so a building is never idle. A frame waiting for its
-  builder is not idle. The report fires once each time the unit runs out of
-  orders, not on every tick it stands by.
+  given its default mission (`TickHost::queue_default_mission`). As in
+  3.1c, every unit whose type names a `DefaultMissionType` gets it, a
+  structure as much as a mobile unit: a defence its Guard_NoMove, a mine its
+  Standby_Mine, a nano tower its RepairPatrol. A unit whose type names none
+  is not reported, so a factory or a power plant is never idle. A frame
+  waiting for its builder is not idle. The report fires once each time the
+  unit runs out of orders, not on every tick it stands by; a default mission
+  that ends at once, as Attack_NoMove does with no target, runs out on every
+  pass of the queue, and each is reported.
 - `order_ended` just before the scheduler removes an order its handler
   ended, with the order's mission kind and whether it was done or failed.
   Done is a handler result of 5; failed is 8, a 9 that gives way to the next
