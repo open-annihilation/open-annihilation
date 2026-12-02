@@ -1368,6 +1368,56 @@ void nano_tower_repairs_on_its_default_patrol() {
     std::cout << "nano tower repairs on its default patrol passed\n";
 }
 
+// A default mission that ends at once, as Attack_NoMove does with no
+// target, is queued again on every pass of the queue, as in 3.1c, but the
+// unit is reported idle once, until another order reaches it.
+void idle_once_while_a_default_mission_ends_at_once() {
+    Fixture f;
+    std::array<uint8_t, 10> allies{};
+    allies[0] = 1;
+    f.match->configure_outcomes(0, allies, false);
+
+    struct Counts {
+        int idle{};
+        int ended{};
+    } counts;
+
+    sim::match_runtime::EventHooks hooks;
+    hooks.context = &counts;
+    hooks.unit_idle = [](void* context, const oa::World&, uint16_t) {
+        ++static_cast<Counts*>(context)->idle;
+    };
+    hooks.order_ended = [](void* context, const oa::World&, uint16_t, uint8_t kind, bool) {
+        if (kind == sim::match_runtime::attack_no_move_kind)
+            ++static_cast<Counts*>(context)->ended;
+    };
+    CHECK(f.match->add_event_listener(hooks) != 0);
+    f.match->state().unit_defs[tank_type].default_mission_type =
+        sim::match_runtime::attack_no_move_kind;
+    const auto run = [&](uint32_t ticks) {
+        for (uint32_t passed = 0; passed < ticks; ++passed) {
+            ++f.match->simulation().tick;
+            f.match->tick();
+        }
+    };
+    auto& tank = f.spawn(0, tank_type, 100, 100);
+    run(60);
+    CHECK(counts.ended >= 50);
+    CHECK(counts.idle == 1);
+    // A move is something to do: once it ends the tank is idle again.
+    const auto move = f.match->issue_ground_move(tank.unit_index, point(120, 100), false).kind;
+    CHECK(move != sim::match_runtime::attack_no_move_kind);
+    bool idle_again = false;
+    for (uint32_t passed = 0; passed < 1200 && !idle_again; ++passed) {
+        run(1);
+        idle_again = counts.idle == 2;
+    }
+    CHECK(idle_again);
+    run(60);
+    CHECK(counts.idle == 2);
+    std::cout << "idle once while a default mission ends at once passed\n";
+}
+
 void built_factory_produces() {
     struct Carry {
         uint16_t unit{};
@@ -2062,6 +2112,7 @@ int main() {
         finished_defence_guards();
         defence_drops_a_target_that_left();
         nano_tower_repairs_on_its_default_patrol();
+        idle_once_while_a_default_mission_ends_at_once();
         new_units_name_their_builder();
         factory_move_hands_off();
         repair_orders();

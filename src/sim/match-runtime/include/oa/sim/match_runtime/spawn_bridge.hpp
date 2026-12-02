@@ -24,6 +24,11 @@ struct SlotRuntime {
     // creation was reported, so no path reports it twice; the simulation
     // never reads it.
     bool finished_reported{};
+    // Whether Match::event_hooks reported the slot's unit idle since an order
+    // last reached it or its creation was reported, so that a default
+    // mission queued again on every pass reports it once; the simulation
+    // never reads it.
+    bool idle_reported{};
 };
 
 // Engine operations unit creation calls out to. These are required
