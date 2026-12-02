@@ -840,10 +840,10 @@ and which a value you choose always replaces:
 
 The User Interface section says how Open Annihilation's own screens, the
 window and the side panel are drawn, where OA's windows stand, whether
-Escape opens the game menu, and the look of OA's own letters. Each
-setting takes effect at once, except Window size, which applies when you
-press OK; Interface size and Look show at once and are kept when you
-press OK.
+Escape opens the game menu, the look of OA's own letters, and the size of
+the cursor. Each setting takes effect at once, except Window size, which
+applies when you press OK; Interface size and Look show at once and are
+kept when you press OK.
 
 - **Menu scaling**, Sharp, Whole steps or Unfiltered, Sharp by default. It
   says how the menus, drawn at 640x480, fill the window, and how a game in
@@ -974,6 +974,18 @@ press OK.
   typed on the Single Player menu ([Other codes](cheats.md#other-codes));
   with the setting Off, Open Annihilation does the same. The setting is
   `open-annihilation.play-any-game`, `1` or `0`.
+- **Cursor size**, 100%, 150%, 200%, 300% or 400%, 100% by default: how
+  large the game's cursor is drawn, in a game and on every screen, with
+  its point where the pointer is. 100% is the original game's size, and
+  the 3.1c screens and games look exactly as they did. Choose a larger
+  size if the cursor is small on a large or high-resolution display; no
+  resolution changes it by itself. In a game the cursor is that many
+  times the size of its sprite, in your display's own pixels. On the menus
+  it is drawn above the picture instead of in it, that many times the
+  size Menu scaling makes it. It takes effect as you choose it, and Cancel
+  puts back the size the dialog opened with. The setting is
+  `open-annihilation.cursor-size`, `100`, `150`, `200`, `300` or `400`;
+  any other text reads as `100`.
 
 ## Accessibility
 

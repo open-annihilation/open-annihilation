@@ -46,7 +46,7 @@ using Stepper = kit::Stepper<SettingsModel>;
 using Hint = std::array<std::string_view, 2>;
 
 /// The number of settings: Setting's enumerators.
-constexpr std::size_t kSettingCount = static_cast<std::size_t>(Setting::play_any_game) + 1;
+constexpr std::size_t kSettingCount = static_cast<std::size_t>(Setting::cursor_size) + 1;
 
 // ---------------------------------------------------------------------------
 // The sections' rows.
@@ -127,10 +127,10 @@ constexpr std::array<Setting, 30> kGraphicsRows{
 /// HUD's scaling, the size Open Annihilation's own screens are drawn at and
 /// the size class their windows take, putting moved windows back, whether
 /// Escape opens the game menu, the letters those screens are drawn in, then
-/// whether Single Player shows Play Any Game. Look and Show Play Any Game
-/// come last, so every row before them keeps its place and its control's
-/// number.
-constexpr std::array<Setting, 9> kUserInterfaceRows{
+/// whether Single Player shows Play Any Game, then how large the cursor is
+/// drawn. Look, Show Play Any Game and Cursor size come last, so every row
+/// before them keeps its place and its control's number.
+constexpr std::array<Setting, 10> kUserInterfaceRows{
     Setting::menu_scaling,
     Setting::window_frame,
     Setting::hud_scaling,
@@ -140,6 +140,7 @@ constexpr std::array<Setting, 9> kUserInterfaceRows{
     Setting::escape_opens_menu,
     Setting::look,
     Setting::play_any_game,
+    Setting::cursor_size,
 };
 /// Accessibility's rows: colour, speech and the focus ring, then the helpers.
 constexpr std::array<Setting, 23> kAccessibilityRows{
@@ -500,6 +501,13 @@ constexpr std::array<std::string_view, 6> kInterfaceSizeCaptions{
 static_assert(
     kInterfaceSizeCaptions.size() == interface_size_choices.size(),
     "every Interface size has its caption"
+);
+/// Cursor size's captions, in cursor_size_choices' order.
+constexpr std::array<std::string_view, 5> kCursorSizeCaptions{
+    "100%", "150%", "200%", "300%", "400%"
+};
+static_assert(
+    kCursorSizeCaptions.size() == cursor_size_choices.size(), "every Cursor size has its caption"
 );
 /// Window size's captions, in window_size_choices' order.
 constexpr std::array<std::string_view, 4> kWindowSizeCaptions{
@@ -3564,6 +3572,11 @@ constexpr std::array<SettingRow, kSettingCount> kDeclared{{
          {"Single Player shows Play Any Game, to start any mission of a campaign. Off, typing "
           "DRDEATH there shows it.",
           {}})},
+    {.setting = S::cursor_size,
+     .spec = wide(kit::choice("cursor-size", "Cursor size",
+                              DropDown<CursorSize, 5, cursor_size_choices, &E::cursor_size, kCursorSizeCaptions, &text_word<&cursor_size_text, CursorSize>>::stepper(),
+                              {"How large the mouse cursor is drawn. 100% is the original game's size."}),
+                  choice_width)},
 }};
 // clang-format on
 
@@ -3721,6 +3734,7 @@ constexpr std::array<std::string_view, kSettingCount> kSettingNames{
     "effects",
     "water",
     "play-any-game",
+    "cursor-size",
 };
 
 /// Tells whether every row stands at its setting's place and is named by

@@ -65,13 +65,16 @@ struct LayerPointer {
 /// Returns the pointer resting at a point of the front end's picture as the
 /// window shows it: the point through the picture's rectangle, and
 /// layer_cursor_reach picture pixels as the picture's letterbox scale makes
-/// them, rounded up.
+/// them, rounded up, and as many times that as Cursor size enlarges the
+/// cursor.
 ///
 /// @param view what the layer's screens are placed on (OaLayer::view)
 /// @param picture_point the pointer, in the picture's pixels
+/// @param cursor_percent the cursor's size in percent (Runtime::cursor_size_percent)
 /// @return the pointer, in window pixels
-[[nodiscard]] LayerPointer
-window_pointer(const LayerView& view, oa::ui::display_layout::Point picture_point) noexcept;
+[[nodiscard]] LayerPointer window_pointer(
+    const LayerView& view, oa::ui::display_layout::Point picture_point, int32_t cursor_percent = 100
+) noexcept;
 
 /// Returns the window frame expected while a screen of the OA layer shows
 /// over the front end: the frame presented with no OA screen open, every

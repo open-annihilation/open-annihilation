@@ -657,6 +657,29 @@ std::optional<InterfaceSize> interface_size_from_text(std::string_view text) noe
     return std::nullopt;
 }
 
+std::string_view cursor_size_text(CursorSize size) noexcept {
+    switch (size) {
+    case CursorSize::size_100:
+        return "100";
+    case CursorSize::size_150:
+        return "150";
+    case CursorSize::size_200:
+        return "200";
+    case CursorSize::size_300:
+        return "300";
+    case CursorSize::size_400:
+        return "400";
+    }
+    return {};
+}
+
+std::optional<CursorSize> cursor_size_from_text(std::string_view text) noexcept {
+    for (const CursorSize size : cursor_size_choices)
+        if (text == cursor_size_text(size))
+            return size;
+    return std::nullopt;
+}
+
 std::string_view touch_drag_text(TouchDrag drag) noexcept {
     switch (drag) {
     case TouchDrag::automatic:
@@ -874,6 +897,8 @@ EngineSettings read_settings(
     if (const auto found = values.find(std::string{key::interface_size}); found != values.end())
         settings.interface_size =
             interface_size_from_text(found->second).value_or(settings.interface_size);
+    if (const auto found = values.find(std::string{key::cursor_size}); found != values.end())
+        settings.cursor_size = cursor_size_from_text(found->second).value_or(settings.cursor_size);
     for (const TextSwitch& entry : text_switches)
         if (const auto number = stored_number(values, entry.key))
             settings.*entry.member = *number > 0;
@@ -1528,6 +1553,14 @@ void write_settings(
         std::string{interface_size_text(chosen.interface_size)},
         chosen.interface_size != opened.interface_size,
         chosen.interface_size == defaults.interface_size,
+        restored
+    );
+    store(
+        values,
+        key::cursor_size,
+        std::string{cursor_size_text(chosen.cursor_size)},
+        chosen.cursor_size != opened.cursor_size,
+        chosen.cursor_size == defaults.cursor_size,
         restored
     );
     store_word(

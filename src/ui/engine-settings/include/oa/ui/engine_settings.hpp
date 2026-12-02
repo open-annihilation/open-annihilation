@@ -204,6 +204,9 @@ inline constexpr std::string_view hud_scaling = "open-annihilation.hud-scaling";
 /// "automatic", or the percent "100", "200", "300" or "400"
 /// (EngineSettings::interface_size).
 inline constexpr std::string_view interface_size = "open-annihilation.interface-size";
+/// The percent "100", "150", "200", "300" or "400" (EngineSettings::cursor_size).
+/// Absent, or any other text, is 100.
+inline constexpr std::string_view cursor_size = "open-annihilation.cursor-size";
 /// "auto", "compact", "regular" or "large" (EngineSettings::window_size);
 /// absent, or any other word, is Auto.
 inline constexpr std::string_view window_size = "open-annihilation.ui.window-size";
@@ -1065,6 +1068,47 @@ interface_size_with_fonts(InterfaceSize size, bool modern_fonts) noexcept {
     return 0;
 }
 
+/// Cursor size: how large the game's cursor is drawn, as a multiple of its
+/// sprite's own size. The sprite's hot spot stays on the pointer's point at
+/// every size. 100% is the original game's, and the original game's screens
+/// and matches are drawn as they were at that size.
+enum class CursorSize : uint8_t {
+    size_100, ///< the sprite's own size
+    size_150, ///< one and a half times
+    size_200, ///< twice
+    size_300, ///< three times
+    size_400, ///< four times
+};
+
+/// The Cursor sizes, in the order the dialog offers them.
+inline constexpr std::array<CursorSize, 5> cursor_size_choices{
+    CursorSize::size_100,
+    CursorSize::size_150,
+    CursorSize::size_200,
+    CursorSize::size_300,
+    CursorSize::size_400,
+};
+
+/// Returns the scale a Cursor size draws the cursor at.
+///
+/// @param size the Cursor size
+/// @return the scale in percent: 100, 150, 200, 300 or 400
+[[nodiscard]] constexpr int32_t cursor_size_percent(CursorSize size) noexcept {
+    switch (size) {
+    case CursorSize::size_100:
+        break;
+    case CursorSize::size_150:
+        return 150;
+    case CursorSize::size_200:
+        return 200;
+    case CursorSize::size_300:
+        return 300;
+    case CursorSize::size_400:
+        return 400;
+    }
+    return 100;
+}
+
 /// Explosion flash: how strongly the flash of each explosion lights the
 /// battlefield under it.
 enum class ExplosionFlash : uint8_t {
@@ -1828,6 +1872,11 @@ struct EngineSettings {
     /// takes effect when the dialog's OK is pressed, and changes no game
     /// text, HUD or menu.
     InterfaceSize interface_size{InterfaceSize::automatic};
+    /// How large the game's cursor is drawn, in a match and on every
+    /// screen. 100% draws it as the original game does and changes no
+    /// screen of it. It applies as it is chosen, the open dialog among
+    /// them.
+    CursorSize cursor_size{CursorSize::size_100};
     /// Game text is drawn in the modern fonts, which hold the letters of
     /// many languages, rather than the game's own 8-bit fonts. On by default
     /// with the player's own preferences file (default_settings).
@@ -2070,7 +2119,8 @@ void choose_enhanced_mode(EngineSettings& settings, bool on, uint16_t classic_ce
 /// Off, but On where the platform opens every window at native density.
 /// Explosion flash is Full everywhere, as 3.1c draws it. Zoomed out units
 /// are Rendered and After zoom 1/6 everywhere. Window frame is Hidden in
-/// play, HUD scaling On and Interface size Auto everywhere. Modern
+/// play, HUD scaling On, Interface size Auto and Cursor size 100%
+/// everywhere. Modern
 /// fonts for game text are On with the player's own file and Off with a
 /// named one; their outline and shadow are On, their background Off and
 /// their size default_text_size everywhere. The language is the operating
@@ -2236,8 +2286,9 @@ void follow_acceleration_with_unset_effects(
 /// default. Interface size reads the words interface_size_text writes, and
 /// any other value, "0" and an empty one among them, gives Auto; "150" read
 /// while Use modern fonts for game text reads Off gives 100%
-/// (interface_size_with_fonts). A stored value always wins over a Steam
-/// Deck's defaults.
+/// (interface_size_with_fonts). Cursor size reads the words cursor_size_text
+/// writes, and any other value gives 100%. A stored value always wins over a
+/// Steam Deck's defaults.
 ///
 /// @param values the preferences
 /// @param inputs the platform, the preferences file and the installation
@@ -2448,6 +2499,18 @@ hardware_acceleration_from_text(std::string_view text) noexcept;
 /// @param text the word, as interface_size_text gives it
 /// @return the size; nothing for any other text, "0" among them
 [[nodiscard]] std::optional<InterfaceSize> interface_size_from_text(std::string_view text) noexcept;
+
+/// Returns the word the preferences keep a Cursor size as.
+///
+/// @param size the Cursor size
+/// @return "100", "150", "200", "300" or "400"
+[[nodiscard]] std::string_view cursor_size_text(CursorSize size) noexcept;
+
+/// Returns the Cursor size a word names.
+///
+/// @param text the word, as cursor_size_text gives it
+/// @return the size; nothing for any other text
+[[nodiscard]] std::optional<CursorSize> cursor_size_from_text(std::string_view text) noexcept;
 
 /// Returns the word the preferences keep a way of One-finger drag as.
 ///

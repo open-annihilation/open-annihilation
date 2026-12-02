@@ -597,6 +597,12 @@ void Runtime::tick_and_draw_cursor() {
         return;
     if (match_use_layers_ && screen_ == Screen::match)
         return;
+    // A cursor larger than the sprite's own (Cursor size) is never stamped
+    // into a front end's picture, whose pixels are not the window's: it is
+    // presented above the picture (present_software_cursor).
+    const int32_t size_percent = cursor_size_percent();
+    if (screen_ != Screen::match && size_percent > 100)
+        return;
     // Over a screen of the OA layer the cursor is presented above the layer
     // (present_front_end), never under it in the frame. Over a main-menu
     // button a larger window draws again, it is presented above that button
@@ -624,15 +630,23 @@ void Runtime::tick_and_draw_cursor() {
         return;
     const auto& frame = *rendered.frame;
     const auto& pal = match_palette_.size() >= 1024 ? match_palette_ : resources_.gui_palette;
-    const int destination_x = static_cast<int>(cursor_x) - frame.origin_x;
-    const int destination_y = static_cast<int>(cursor_y) - frame.origin_y;
-    for (std::size_t row = 0; row < frame.height; ++row) {
-        for (std::size_t column = 0; column < frame.width; ++column) {
-            const auto offset = row * frame.width + column;
+    // The picture of a match drawn without layers is the window's own
+    // pixels: an enlarged cursor is each sprite pixel repeated over the
+    // pixels it covers, its hot spot on the pointer's point.
+    const auto enlarged = [size_percent](int pixels) { return pixels * size_percent / 100; };
+    const int destination_x = static_cast<int>(cursor_x) - enlarged(frame.origin_x);
+    const int destination_y = static_cast<int>(cursor_y) - enlarged(frame.origin_y);
+    for (int row = 0; row < enlarged(frame.height); ++row) {
+        // The sprite row and column whose middle the picture's pixel falls on.
+        const auto source_row = static_cast<std::size_t>((2 * row + 1) * 100 / (2 * size_percent));
+        for (int column = 0; column < enlarged(frame.width); ++column) {
+            const auto source_column =
+                static_cast<std::size_t>((2 * column + 1) * 100 / (2 * size_percent));
+            const auto offset = source_row * frame.width + source_column;
             if (offset >= frame.coverage.size() || frame.coverage[offset] == 0)
                 continue;
-            const int x = destination_x + static_cast<int>(column);
-            const int y = destination_y + static_cast<int>(row);
+            const int x = destination_x + column;
+            const int y = destination_y + row;
             if (x < 0 || y < 0 || x >= static_cast<int>(surface_.width) ||
                 y >= static_cast<int>(surface_.height))
                 continue;

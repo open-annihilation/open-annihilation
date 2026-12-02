@@ -17,6 +17,7 @@
 // defaults, words, the speeds' ranges and stops, unknown values, and the
 // round trip. Interface size: its key, its default Auto, its five words,
 // the words it refuses and its round trip, which leaves other keys alone.
+// Cursor size: the same, with 100% as its default and its five words.
 
 #include "oa/ui/engine_settings.hpp"
 
@@ -3773,6 +3774,124 @@ void the_interface_size_default_read_and_round_trip() {
     CHECK(read_back.text_size == 120);
 }
 
+/// Cursor size: 100% everywhere by default, with the player's own file and
+/// with a named one, a file written before it included; each of its five
+/// words reads its size and round-trips alone; any other text, 0 and Auto
+/// among them, reads 100%; writing it leaves every other key as it is, and
+/// Restore defaults then OK erases its key.
+void the_cursor_size_default_read_and_round_trip() {
+    using settings::CursorSize;
+    CHECK(settings::key::cursor_size == "open-annihilation.cursor-size");
+    settings::Inputs own_mac = players_own_on_linux;
+    own_mac.macos = true;
+    settings::Inputs light = players_own_on_linux;
+    light.light_machine = true;
+    settings::Inputs deck = players_own_on_linux;
+    deck.steam_deck_panel_hz = 90;
+    for (const auto& inputs : {settings::Inputs{}, players_own_on_linux, own_mac, light, deck}) {
+        const auto defaults = settings::default_settings(inputs);
+        CHECK(defaults.cursor_size == CursorSize::size_100);
+        CHECK(settings::read_settings({}, inputs, false) == defaults);
+    }
+    CHECK(settings::EngineSettings{}.cursor_size == CursorSize::size_100);
+
+    // The dialog's order, each size's word and percent, and back.
+    CHECK(
+        settings::cursor_size_choices == (std::array<CursorSize, 5>{
+                                             CursorSize::size_100,
+                                             CursorSize::size_150,
+                                             CursorSize::size_200,
+                                             CursorSize::size_300,
+                                             CursorSize::size_400,
+                                         })
+    );
+    constexpr std::array<std::string_view, 5> words{"100", "150", "200", "300", "400"};
+    constexpr std::array<int32_t, 5> percents{100, 150, 200, 300, 400};
+    for (std::size_t index = 0; index < words.size(); ++index) {
+        const CursorSize size = settings::cursor_size_choices[index];
+        CHECK(settings::cursor_size_text(size) == words[index]);
+        CHECK(settings::cursor_size_from_text(words[index]) == size);
+        CHECK(settings::cursor_size_percent(size) == percents[index]);
+        CHECK(read_one(settings::key::cursor_size, std::string{words[index]}).cursor_size == size);
+    }
+
+    // Any other text reads 100%, as an absent key does: 0 is no size, and
+    // Interface size's words mean nothing here.
+    const auto size_of = [](const char* text) {
+        return read_one(settings::key::cursor_size, text).cursor_size;
+    };
+    for (const char* text :
+         {"0",
+          "",
+          "Auto",
+          "automatic",
+          "100%",
+          " 150",
+          "150 ",
+          "1",
+          "2",
+          "250",
+          "500",
+          "-100",
+          "1000",
+          "0100",
+          "1/2"}) {
+        CHECK(!settings::cursor_size_from_text(text));
+        CHECK(size_of(text) == CursorSize::size_100);
+    }
+    auto expected = settings::read_settings({}, {}, false);
+    expected.cursor_size = CursorSize::size_300;
+    CHECK(read_one(settings::key::cursor_size, "300") == expected);
+
+    // Each size chosen alone writes its word alone and reads back; 100%
+    // chosen again by hand is written as its word; Restore defaults then OK
+    // erases the key.
+    const auto defaults = settings::default_settings(players_own_on_linux);
+    for (const CursorSize size : settings::cursor_size_choices) {
+        if (size == CursorSize::size_100)
+            continue;
+        auto chosen = defaults;
+        chosen.cursor_size = size;
+        Values values;
+        settings::write_settings(values, defaults, chosen, defaults, false);
+        CHECK(values.size() == 1);
+        CHECK(
+            values.at(std::string{settings::key::cursor_size}) == settings::cursor_size_text(size)
+        );
+        CHECK(settings::read_settings(values, players_own_on_linux, false) == chosen);
+        settings::write_settings(values, chosen, defaults, defaults, false);
+        CHECK(values.at(std::string{settings::key::cursor_size}) == "100");
+        CHECK(settings::read_settings(values, players_own_on_linux, false) == defaults);
+        settings::write_settings(values, defaults, chosen, defaults, false);
+        settings::write_settings(values, chosen, defaults, defaults, true);
+        CHECK(values.empty());
+    }
+
+    // Writing it leaves every other key as it was: another setting's, a
+    // key of the game's own and one the settings do not know. Interface
+    // size is a key of its own.
+    Values values;
+    values[std::string{settings::key::interface_size}] = "200";
+    values[std::string{settings::key::hud_scaling}] = "0";
+    values[std::string{settings::key::text_size}] = "120";
+    values["Total Annihilation|SwitchAlt"] = "1";
+    values["open-annihilation.not-a-setting"] = "kept";
+    const Values others = values;
+    const auto opened = settings::read_settings(values, players_own_on_linux, false);
+    auto chosen = opened;
+    chosen.cursor_size = CursorSize::size_200;
+    settings::write_settings(values, opened, chosen, defaults, false);
+    CHECK(values.size() == others.size() + 1);
+    for (const auto& [key, value] : others)
+        CHECK(values.contains(key) && values.at(key) == value);
+    CHECK(values.at(std::string{settings::key::cursor_size}) == "200");
+    const auto read_back = settings::read_settings(values, players_own_on_linux, false);
+    CHECK(read_back.cursor_size == CursorSize::size_200);
+    CHECK(read_back.interface_size == settings::InterfaceSize::size_200);
+    CHECK(!read_back.hud_scaling);
+    CHECK(read_back.text_size == 120);
+}
+
 void menu_scaling_and_native_density_default_read_and_round_trip() {
     CHECK(settings::key::menu_scaling == "open-annihilation.menu-scaling");
     CHECK(settings::key::native_density == "open-annihilation.native-density");
@@ -4104,6 +4223,7 @@ int main() {
     visual_effect_switches_round_trip();
     water_effects_round_trip();
     the_interface_size_default_read_and_round_trip();
+    the_cursor_size_default_read_and_round_trip();
     the_access_rows_read_and_round_trip();
     the_zoom_limits_default_read_and_round_trip();
     the_view_past_the_map_edge_defaults_reads_and_round_trips();

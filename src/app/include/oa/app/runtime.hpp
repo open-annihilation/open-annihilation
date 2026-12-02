@@ -14826,6 +14826,15 @@ class Runtime final : public menu::Host,
     /// @return the scale; kMaxChromeScale before the settings are read
     [[nodiscard]] double match_chrome_most_scale() const noexcept;
 
+    /// Returns the scale the game's cursor is drawn at, as Cursor size sets
+    /// it. Above 100 the sprite is drawn that much larger, nearest-neighbour,
+    /// with its hot spot on the pointer's point, in the window's own pixels:
+    /// over a match, and above a front-end picture instead of in it.
+    ///
+    /// @return the scale in percent: 100, 150, 200, 300 or 400; 100 before
+    ///     the settings are read
+    [[nodiscard]] int32_t cursor_size_percent() const noexcept;
+
     /// Returns the scale mode the standard tier draws a frame over the
     /// logical presentation with (render_policy::frame_filter): PIXELART
     /// where Menu scaling and the frame's scale ask for it and the

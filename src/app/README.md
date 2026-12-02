@@ -755,6 +755,34 @@ latched the closing key and drew a backdrop.
   `native-key-latches` also clicks the chip with each button on both
   interfaces, drags from it and presses it with the order wheel on, none
   of which orders or selects, and clicks just under it, which orders.
+- **The cursor's size.** Settings › User Interface's **Cursor size**
+  (`EngineSettings::cursor_size`, `Runtime::cursor_size_percent`: 100%,
+  the default, 150%, 200%, 300% or 400%) draws the game's cursor that many
+  times the size of its sprite, nearest-neighbour, its hot spot on the
+  pointer's point, as it is chosen. At 100% nothing changes anywhere: the
+  cursor goes into the front end's 640 by 480 picture (`tick_and_draw_cursor`),
+  or above an OA screen into a texture the picture's size at the picture's
+  own scale, and over a match's layers into the window's own pixels
+  (`present_software_cursor`). Above 100% the front end's picture never
+  takes it: it is presented above the picture and above the OA layer's
+  screens, placed through the picture's rectangle as the cursor over a
+  screen is, at the picture's scale times the choice, so the 3.1c menus are
+  drawn as they were and the cursor is as sharp as the choice makes it. In a
+  match, over the layers, it is the sprite times the choice in the window's
+  own pixels, and a match drawn without layers (the headless checks') puts
+  the enlarged sprite into its frame. The touch controls' cursor at the
+  finger and photo mode's pointer take the same size, since they are drawn
+  by the same code. `check_clear_screens` holds the front end's window with
+  the cursor at 200% and 300%, the arrow and a sprite of the check's own
+  whose hot spot is off its corner, to the window without a cursor with the
+  sprite's pixels laid over it, each repeated over the window's pixels it
+  covers with the hot spot at the pointer, and the cursor above a screen
+  that draws nothing to the cursor with none (`cursor_square_differences`;
+  `window_pointer`'s reach, the square the checks leave out when they
+  compare frames, grows with the size). `check_match_redraws` holds a
+  match's window the same way, over the match's layers, at 100%, 200% and
+  300%, in the cursor's square: the bars of a match draw a clock that
+  frames do not hold still.
 - **The in-game OA Settings button.** The in-game menu has one OA button,
   under Resume, as wide as it from its left edge (`match_button_rect`, 96
   by 24 source pixels at (14, 455), placed in the column at its own scale,
