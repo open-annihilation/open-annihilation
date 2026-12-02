@@ -14,6 +14,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 #include "oa/test/match_services.hpp"
 
@@ -1303,7 +1304,8 @@ void defence_drops_a_target_that_left() {
 
 // A builder that cannot move and whose type's default mission is
 // RepairPatrol, as a nano tower's is, gets that mission and repairs a
-// damaged ally within its sight from where it stands.
+// damaged ally within its sight from where it stands. One built through
+// GetBuilt ends Park at once, as it cannot move, and takes the mission.
 void nano_tower_repairs_on_its_default_patrol() {
     Fixture f;
     std::array<uint8_t, 10> allies{};
@@ -1334,6 +1336,35 @@ void nano_tower_repairs_on_its_default_patrol() {
     CHECK(patrolled);
     CHECK(repaired);
     CHECK(nano.record.position.x == stand.x && nano.record.position.z == stand.z);
+
+    std::vector<std::pair<uint16_t, uint8_t>> ended;
+    sim::match_runtime::EventHooks hooks;
+    hooks.context = &ended;
+    hooks.order_ended =
+        [](void* context, const oa::World&, uint16_t unit, uint8_t kind, bool done) {
+            if (done)
+                static_cast<std::vector<std::pair<uint16_t, uint8_t>>*>(context)->emplace_back(
+                    unit, kind
+                );
+        };
+    CHECK(f.match->add_event_listener(hooks) != 0);
+    auto& built = f.spawn(0, nano_type, 300, 300, false);
+    (void)f.order(built.unit_index, get_built_kind);
+    run(30);
+    built.record.build_remaining = 0.0F;
+    // GetBuilt's timer wakes it 300 ticks after it started.
+    bool patrolling = false;
+    for (uint32_t passed = 0; passed < 600 && !patrolling; ++passed) {
+        run(1);
+        patrolling = f.head(built.unit_index) &&
+                     f.head(built.unit_index)->kind == sim::match_runtime::repair_patrol_kind;
+    }
+    CHECK(patrolling);
+    std::vector<uint8_t> built_ended;
+    for (const auto& [unit, kind] : ended)
+        if (unit == built.unit_index)
+            built_ended.push_back(kind);
+    CHECK((built_ended == std::vector<uint8_t>{get_built_kind, park_kind}));
     std::cout << "nano tower repairs on its default patrol passed\n";
 }
 

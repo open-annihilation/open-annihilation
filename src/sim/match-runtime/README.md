@@ -587,6 +587,18 @@ height over water and slopes between the legs of an attack or a search
 into their target's list of observing orders and lose the target when it
 dies.
 
+A unit whose order queue runs empty gets its type's `DefaultMissionType`,
+whatever the mission and whether or not the unit has a movement object
+(`TickHost::queue_default_mission`), as in 3.1c. A finished unit with a
+movement object that its factory gives no orders goes on Park first, which
+moves it to the edge of an area around where it stands and ends there. A
+unit whose type cannot move (`canmove` 0), such as a repair tower its pad
+builds and holds, ends Park at once and takes its default mission. In 3.1c
+Park holds such a unit until it stands on the edge, which it reaches only
+if it already stands there: for a unit of no footprint, only when the cell
+its footprint is filed under, rounded to the nearest, is the cell its
+position falls in.
+
 ## Combat
 
 The weapon tick resolves a slot's target (the SweetSpot piece centre, or the
