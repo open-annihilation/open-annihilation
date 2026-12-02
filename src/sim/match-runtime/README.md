@@ -706,11 +706,15 @@ with a point free and unclaimed instead, the first in the list of pads
 equally near, and keeps its pad while there is none. In 3.1c an
 aircraft keeps the pad it drew and every aircraft waiting for a pad makes
 for it once it is free. An aircraft waiting for its pad circles it at its
-first weapon's range, as in 3.1c; one without weapons, such as a
-construction aircraft or a transport, circles it at the radius Guard
-circles a guarded unit at, 320 world units. 3.1c takes the range of the
-weapon record an empty slot holds, record 0 (the game's NOWEAPON, 16 world
-units), and leaves it hovering over the pad with every other one waiting.
+first weapon's range, as in 3.1c. For one without weapons, such as a
+construction aircraft or a transport, that is the range of the weapon
+record its empty slot holds, record 0 (the game's NOWEAPON, 16 world
+units), which leaves it hovering over the pad; 3.1c leaves every one
+waiting there. Here only the first unit without weapons waiting for the pad
+does so (`first_unarmed_waiting`: the earliest VTOL_Landing still circling,
+then the lowest slot); the others circle it at the radius Guard circles a
+guarded unit at, 320 world units, and look at the pad every 15 ticks as
+well as at each point of their circle, keeping to their leg in between.
 Offline matches run the wind from the OTA `MinWindSpeed` and
 `MaxWindSpeed`.
 

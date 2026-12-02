@@ -21,6 +21,7 @@ constexpr uint8_t vtol_reclaim_unit_kind = 59;
 constexpr uint8_t vtol_repair_unit_kind = 61;
 constexpr uint8_t vtol_seek_guard_kind = 63;
 
+constexpr uint32_t timer_event = 0x01;
 constexpr uint32_t order_destroyed_event = 0x02; // dispatched when the order is torn down
 constexpr uint32_t target_lost_event = 0x08;     // ? order target unlinked
 constexpr uint32_t guard_alert_event = 0x10;     // the guarded unit took a hit
@@ -73,6 +74,9 @@ constexpr uint8_t ground_mode = 1;
 constexpr uint32_t guard_wait = 0x1e;
 constexpr uint32_t patrol_wait = 0x1e;
 constexpr uint32_t pad_settle_wait = 0x0f;
+// How often an aircraft without weapons, circling a pad at Guard's radius,
+// looks at the pad between the points of its circle.
+constexpr uint32_t pad_recheck_wait = 0x0f;
 
 // Landing search: the random box's side and half offset (world units) grow
 // after each rejected probe until the side passes the limit.
@@ -397,6 +401,35 @@ class TickHost::VtolMissions {
                 ++claims;
         }
         return claims;
+    }
+
+    /// Tells whether no other unit of the same owner without weapons has
+    /// waited longer for a pad: none has a VTOL_Landing on it still circling
+    /// (phase 1) that was issued earlier or, on the same tick, from a lower
+    /// slot. The owner's units are all simulated where this unit is.
+    ///
+    /// @param pad Air pad.
+    /// @return True when this unit is the first unarmed one waiting for it.
+    bool first_unarmed_waiting(const sim::simulation_state::Unit& pad) {
+        for (auto& other : match().slots_) {
+            if (!other.unit || other.unit == s.unit || other.record.type_index == 0 ||
+                other.record.owner_index != s.record.owner_index ||
+                (other.record.flags & OA_UNIT_FLAG_HAS_WEAPONS))
+                continue;
+            auto* landing = other.unit->primary;
+            if (!landing || landing->kind != sim::ground_orders::vtol_landing_kind ||
+                landing->phase != 1)
+                continue;
+            const auto& wait = host.owned(*landing);
+            const auto* waited =
+                wait.construction.target ? wait.construction.target : wait.attack.target;
+            if (waited != &pad)
+                continue;
+            if (landing->issue_tick < order.issue_tick ||
+                (landing->issue_tick == order.issue_tick && other.unit_index < s.unit_index))
+                return false;
+        }
+        return true;
     }
 
     /// Counts the different free landing points QueryLandingPad returns for
@@ -1099,8 +1132,10 @@ class TickHost::VtolMissions {
         }
     }
 
-    /// Runs one step of VTOL_Landing: circles the pad, at its first weapon's
-    /// range or, without weapons, at Guard's fixed radius, until it has a
+    /// Runs one step of VTOL_Landing: circles the pad at its first weapon's
+    /// range (the first of the units without weapons waiting for it) or at
+    /// Guard's fixed radius with a look at the pad every pad_recheck_wait
+    /// ticks (the others), until it has a
     /// landing point free that no other unit is making for (pad_unclaimed),
     /// unless another pad in reach has one, which becomes the order's pad
     /// (nearest_free_pad);
@@ -1142,18 +1177,28 @@ class TickHost::VtolMissions {
                 order.phase = 2;
                 return 2;
             }
-            // The waiting circle's radius is the first weapon's range. A unit
-            // without weapons circles at Guard's fixed radius; 3.1c takes the
-            // range of the weapon record its empty slot holds (NOWEAPON's 16)
-            // and leaves it hovering over the pad.
+            // The waiting circle's radius is the first weapon's range, as in
+            // 3.1c. For a unit without weapons that is the range of the
+            // weapon record its empty slot holds (NOWEAPON's 16), which
+            // leaves it hovering over the pad; only the first one waiting
+            // does so, ready to land, and the others circle at Guard's fixed
+            // radius, looking at the pad on a timer as well as at each point
+            // of the circle and keeping to their leg in between.
+            const bool armed = (s.record.flags & OA_UNIT_FLAG_HAS_WEAPONS) != 0;
+            const bool circling = !armed && !first_unarmed_waiting(*pad);
+            if (circling && (events & vtol::goal_events) == 0 && (events & vtol::timer_event)) {
+                order.wait_events = vtol::goal_events | vtol::target_lost_event;
+                wait_ticks(vtol::pad_recheck_wait);
+                return 2;
+            }
             const auto heading = static_cast<uint16_t>(piece);
-            const auto radius = (s.record.flags & OA_UNIT_FLAG_HAS_WEAPONS)
-                                    ? int32_t{weapon_range(0)} << 16
-                                    : vtol::guard_orbit;
+            const auto radius = circling ? vtol::guard_orbit : int32_t{weapon_range(0)} << 16;
             const auto circle = vtol::behind(vtol::position_of(pad->record), heading, radius);
             piece = std::bit_cast<int32_t>(std::bit_cast<uint32_t>(piece) + vtol::pad_orbit_turn);
             goal_at(circle, vtol::pad_orbit_arrival);
             order.wait_events = vtol::goal_events | vtol::target_lost_event;
+            if (circling)
+                wait_ticks(vtol::pad_recheck_wait);
             order.phase = 1;
             return 2;
         }
