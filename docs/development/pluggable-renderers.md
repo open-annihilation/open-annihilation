@@ -342,6 +342,10 @@ Mouse-wheel and fractional trackpad scrolling zoom around the terrain point
 under the pointer. Unlocked Camera allows wider angles without changing the
 starting orientation. Reset returns to the classic renderer while preserving zoom.
 Hold Shift to show projected order paths, range rings and queued build sites;
+a queued site's box is two colour bands on each side, as in the classic view,
+each as thick as the build outline at the zoom and at least as many pixels as
+the window's rows are of the game's 480, so that it is not a hairline on a
+tall window or a zoomed-in view;
 queued build-site dragging follows the rotated view. Backtick toggles health
 bars at the projected unit positions; squad digits and self-destruct counts
 also follow the units. A complete building ghost remains incomplete. Returning

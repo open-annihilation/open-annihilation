@@ -29,6 +29,9 @@ struct Sprite {
 
 struct Recorder {
     std::vector<Line> lines;
+    /// The lines of a queued site's box, taken when `thick_site_lines` is set.
+    std::vector<SiteLine> site_lines;
+    bool thick_site_lines = false;
     std::vector<std::string> labels;
     std::vector<Sprite> sprites;
     int32_t ground = 0;
@@ -43,6 +46,10 @@ struct Recorder {
         s.line = [](void* u, int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint8_t c) {
             static_cast<Recorder*>(u)->lines.push_back({x0, y0, x1, y1, c});
         };
+        if (thick_site_lines)
+            s.site_line = [](void* u, const SiteLine& site) {
+                static_cast<Recorder*>(u)->site_lines.push_back(site);
+            };
         s.label = [](void* u, const char* text, int32_t, int32_t) {
             static_cast<Recorder*>(u)->labels.emplace_back(text);
         };
@@ -66,6 +73,7 @@ struct Recorder {
 
     void clear() {
         lines.clear();
+        site_lines.clear();
         labels.clear();
         sprites.clear();
         visited.clear();
@@ -115,9 +123,21 @@ void test_world_projection() {
     order.position = {fx(100), 0, fx(100)};
     FixedVec3 point{};
     draw_build_site_overlay(context, order, point);
-    CHECK(scene.recorder.lines.size() == 4);
-    CHECK(scene.recorder.lines[0].x0 == 168 && scene.recorder.lines[0].y0 == 0);
-    CHECK(scene.recorder.lines[0].x1 == 200 && scene.recorder.lines[0].y1 == -32);
+    // The four outer lines, then the four inner ones, left, right, top and
+    // bottom; the box is the model bounds, 84 to 116 across and down.
+    CHECK(scene.recorder.lines.size() == 8);
+    const auto& left_inner = scene.recorder.lines[4];
+    CHECK(
+        left_inner.x0 == 168 && left_inner.y0 == 0 && left_inner.x1 == 200 && left_inner.y1 == 32
+    );
+    const auto& top_inner = scene.recorder.lines[6];
+    CHECK(top_inner.x0 == 168 && top_inner.y0 == 0 && top_inner.x1 == 200 && top_inner.y1 == -32);
+    // An outer line is its inner line a map pixel beyond it and a pixel
+    // longer at each end: the left one is at x 83, z 83 to 117.
+    const auto& left_outer = scene.recorder.lines[0];
+    CHECK(
+        left_outer.x0 == 166 && left_outer.y0 == 0 && left_outer.x1 == 200 && left_outer.y1 == 34
+    );
     BuildSiteBounds bounds{};
     build_site_overlay_bounds(
         context.view, scene.match.world->unit_defs[2], order.position, bounds
@@ -165,6 +185,121 @@ void test_build_site() {
     point = {7, 7, 7};
     draw_build_site_overlay(context, order, point);
     CHECK(scene.recorder.lines.empty() && point.x == 7);
+}
+
+// A sink that takes the lines of a queued building's box as bands is told
+// the inner line of each side, which way the outer line lies, and the same
+// eight lines in the same order as a sink without it draws.
+void test_site_lines() {
+    Scene scene;
+    auto& builder = scene.match.spawn(1, 1);
+    builder.flags |= OA_UNIT_FLAG_SELECTED;
+    OrderOverlay order{};
+    order.unit = &builder;
+    order.parameter = 2;
+    order.position = {fx(100), 0, fx(100)};
+    FixedVec3 point{};
+    const auto context = scene.context();
+    draw_build_site_overlay(context, order, point);
+    const auto plain = scene.recorder.lines;
+    CHECK(plain.size() == 8);
+
+    scene.recorder.clear();
+    scene.recorder.thick_site_lines = true;
+    const auto hooked = scene.context();
+    draw_build_site_overlay(hooked, order, point);
+    CHECK(scene.recorder.lines.empty());
+    const auto& sites = scene.recorder.site_lines;
+    CHECK(sites.size() == 8);
+    // Left, right, top and bottom, each side's outer line before any inner
+    // one; the box is 212 to 244 across and 116 to 148 down, drawn in the
+    // selected unit's slots 3 and 10.
+    constexpr int32_t across[] = {-1, 1, 0, 0};
+    constexpr int32_t down[] = {0, 0, -1, 1};
+    for (std::size_t side = 0; side < 4; ++side) {
+        const auto& outer = sites[side];
+        const auto& inner = sites[4 + side];
+        CHECK(outer.outer && outer.color == 0xa3);
+        CHECK(!inner.outer && inner.color == 0xaa);
+        CHECK(inner.outward_x == static_cast<float>(across[side]));
+        CHECK(inner.outward_y == static_cast<float>(down[side]));
+        CHECK(outer.outward_x == inner.outward_x && outer.outward_y == inner.outward_y);
+        // The outer call names the inner line of its side, which is the
+        // inner line the plain sink gets; its own outer line is that line
+        // one pixel beyond, a pixel longer at each end.
+        const auto& plain_inner = plain[4 + side];
+        const auto& plain_outer = plain[side];
+        for (const auto* site : {&outer, &inner}) {
+            CHECK(site->x0 == plain_inner.x0 && site->y0 == plain_inner.y0);
+            CHECK(site->x1 == plain_inner.x1 && site->y1 == plain_inner.y1);
+        }
+        CHECK(plain_outer.color == outer.color && plain_inner.color == inner.color);
+        const bool vertical = across[side] != 0;
+        CHECK(plain_outer.x0 == plain_inner.x0 + across[side] - (vertical ? 0 : 1));
+        CHECK(plain_outer.x1 == plain_inner.x1 + across[side] + (vertical ? 0 : 1));
+        CHECK(plain_outer.y0 == plain_inner.y0 + down[side] - (vertical ? 1 : 0));
+        CHECK(plain_outer.y1 == plain_inner.y1 + down[side] + (vertical ? 1 : 0));
+    }
+    CHECK(sites[4].x0 == 212 && sites[4].y0 == 116 && sites[4].y1 == 148);
+    CHECK(sites[6].x0 == 212 && sites[6].x1 == 244 && sites[6].y0 == 116);
+
+    // Ten ticks later each side has swapped places with the opposite one:
+    // the left side's inner line is at the right edge, and its outer line,
+    // still to its left, inside the box.
+    scene.recorder.clear();
+    scene.match.game().tick = 25;
+    order.issue_tick = 15;
+    draw_build_site_overlay(hooked, order, point);
+    CHECK(sites.size() == 8 && sites[4].x0 == 244 && sites[4].outward_x == -1.0F);
+    CHECK(sites[5].x0 == 212 && sites[5].outward_x == 1.0F);
+    CHECK(sites[6].y0 == 148 && sites[7].y0 == 116);
+    scene.recorder.thick_site_lines = false;
+    scene.recorder.clear();
+    draw_build_site_overlay(scene.context(), order, point);
+    CHECK(scene.recorder.lines[0].x0 == 243 && scene.recorder.lines[1].x0 == 213);
+    CHECK(scene.recorder.lines[2].y0 == 147 && scene.recorder.lines[3].y0 == 117);
+}
+
+// In a view with a projection the box is the world's, and a side's outward
+// direction is where the projection leads the world's, in unit length.
+void test_projected_site() {
+    Scene scene;
+    scene.recorder.thick_site_lines = true;
+    OrderOverlay order{};
+    order.parameter = 2;
+    order.position = {fx(100), 0, fx(100)};
+    FixedVec3 point{};
+    auto context = scene.context();
+    // A quarter turn, doubled: world x goes up the frame, world z across it.
+    context.view.project = [](void*, const FixedVec3& p) {
+        return ScreenPoint{static_cast<int32_t>(p.z) / 32768, -static_cast<int32_t>(p.x) / 32768};
+    };
+    draw_build_site_overlay(context, order, point);
+    const auto& sites = scene.recorder.site_lines;
+    CHECK(sites.size() == 8);
+    // The left side is x 84, z 84 to 116: across 168 to 232, up at 168.
+    CHECK(sites[4].x0 == 168 && sites[4].y0 == -168 && sites[4].x1 == 232 && sites[4].y1 == -168);
+    // World -x is down the frame, world -z to its left.
+    CHECK(sites[4].outward_x == 0.0F && sites[4].outward_y == 1.0F);
+    CHECK(sites[5].outward_x == 0.0F && sites[5].outward_y == -1.0F);
+    CHECK(sites[6].outward_x == -1.0F && sites[6].outward_y == 0.0F);
+    CHECK(sites[7].outward_x == 1.0F && sites[7].outward_y == 0.0F);
+
+    // Closing in halfway moves the left side to the middle of the box.
+    scene.recorder.clear();
+    scene.match.game().tick = 20;
+    order.issue_tick = 15;
+    draw_build_site_overlay(context, order, point);
+    CHECK(sites[4].y0 == -200 && sites[5].y0 == -200);
+    CHECK(sites[6].x0 == 200 && sites[7].x0 == 200);
+
+    // A projection that leads every point to one pixel gives no direction:
+    // the world's axes are used.
+    scene.recorder.clear();
+    context.view.project = [](void*, const FixedVec3&) { return ScreenPoint{7, 7}; };
+    draw_build_site_overlay(context, order, point);
+    CHECK(sites.size() == 8 && sites[4].outward_x == -1.0F && sites[4].outward_y == 0.0F);
+    CHECK(sites[6].outward_x == 0.0F && sites[6].outward_y == -1.0F);
 }
 
 void test_range_circle() {
@@ -379,6 +514,8 @@ int main() {
     test_world_projection();
     test_mission_table();
     test_build_site();
+    test_site_lines();
+    test_projected_site();
     test_range_circle();
     test_path_and_target();
     test_ranges_and_ring();

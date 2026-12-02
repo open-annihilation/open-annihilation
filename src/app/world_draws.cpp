@@ -16,6 +16,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -114,6 +115,120 @@ void draw_world_line(
             y0 += sy;
         }
     }
+}
+
+void draw_world_site_band(
+    const WorldTarget& target,
+    int x0,
+    int y0,
+    int x1,
+    int y1,
+    float outward_x,
+    float outward_y,
+    bool outer,
+    int width,
+    const std::array<uint8_t, 3>& color
+) noexcept {
+    width = std::max(width, 1);
+    // The band is a rectangle laid on the inner line: `along` the line, and
+    // `across` it toward the outer line. The inner band is the pixels whose
+    // centres lie within a width of the line on the side away from the outer
+    // band, the outer band those within a width beyond it, so the two share
+    // no pixel and leave no gap whichever way the line runs.
+    const double run_x = static_cast<double>(x1) - x0;
+    const double run_y = static_cast<double>(y1) - y0;
+    const double length = std::hypot(run_x, run_y);
+    double along_x = 0.0;
+    double along_y = 0.0;
+    double across_x = 1.0;
+    double across_y = 0.0;
+    if (length > 0.0) {
+        along_x = run_x / length;
+        along_y = run_y / length;
+        across_x = along_y;
+        across_y = -along_x;
+        if (across_x * outward_x + across_y * outward_y < 0.0) {
+            across_x = -across_x;
+            across_y = -across_y;
+        }
+    } else {
+        // A point lies across whichever way it is told the outer band is.
+        const double size =
+            std::hypot(static_cast<double>(outward_x), static_cast<double>(outward_y));
+        if (size > 0.0) {
+            across_x = outward_x / size;
+            across_y = outward_y / size;
+        }
+        along_x = -across_y;
+        along_y = across_x;
+    }
+    const double across_first = outer ? 0.5 : 0.5 - width;
+    const double across_end = outer ? 0.5 + width : 0.5;
+    // The outer line reaches `width` pixels past each end of the inner one.
+    const double reach = outer ? width : 0.0;
+    const double along_first = -0.5 - reach;
+    const double along_end = length + 0.5 + reach;
+
+    // The rows and columns the rectangle can touch, within the visible world
+    // rectangle and the frame, as draw_world_line clips to them.
+    const auto left = static_cast<int64_t>(std::max(target.clip_x, 0));
+    const auto top = static_cast<int64_t>(std::max(target.clip_y, 0));
+    const auto right =
+        std::min<int64_t>(static_cast<int64_t>(target.clip_x) + target.clip_width, target.width) -
+        1;
+    const auto bottom =
+        std::min<int64_t>(static_cast<int64_t>(target.clip_y) + target.clip_height, target.height) -
+        1;
+    if (right < left || bottom < top)
+        return;
+    double low_y = std::numeric_limits<double>::infinity();
+    double high_y = -std::numeric_limits<double>::infinity();
+    for (const double along : {along_first, along_end})
+        for (const double across : {across_first, across_end}) {
+            const double y = y0 + along * along_y + across * across_y;
+            low_y = std::min(low_y, y);
+            high_y = std::max(high_y, y);
+        }
+    const auto first_row = std::max<int64_t>(top, static_cast<int64_t>(std::floor(low_y)));
+    const auto last_row = std::min<int64_t>(bottom, static_cast<int64_t>(std::ceil(high_y)));
+    for (int64_t row = first_row; row <= last_row; ++row) {
+        // Along a row, how far across and how far along the line a pixel
+        // lies each change by a fixed step, so each limit of the rectangle
+        // is a column the row crosses it at.
+        const double down = static_cast<double>(row) - y0;
+        auto first = left;
+        auto last = right;
+        bool crosses = true;
+        const auto limit = [&](double step, double offset, double low, double high) {
+            if (std::abs(step) < 1e-12) {
+                crosses = crosses && offset >= low && offset < high;
+                return;
+            }
+            const double at_low = x0 + (low - offset) / step;
+            const double at_high = x0 + (high - offset) / step;
+            if (step > 0.0) {
+                first = std::max(first, static_cast<int64_t>(std::ceil(at_low)));
+                last = std::min(last, static_cast<int64_t>(std::ceil(at_high)) - 1);
+            } else {
+                last = std::min(last, static_cast<int64_t>(std::floor(at_low)));
+                first = std::max(first, static_cast<int64_t>(std::floor(at_high)) + 1);
+            }
+        };
+        limit(across_x, across_y * down, across_first, across_end);
+        limit(along_x, along_y * down, along_first, along_end);
+        if (!crosses)
+            continue;
+        for (auto column = first; column <= last; ++column)
+            put_world_pixel(target, static_cast<int>(column), static_cast<int>(row), color);
+    }
+}
+
+int full_site_band_width(int outline_width, int screen_height) noexcept {
+    // The game's frame is 480 rows tall.
+    constexpr double game_rows = 480.0;
+    const auto screen =
+        static_cast<int>(std::lround(static_cast<double>(screen_height) / game_rows));
+    return std::max({outline_width, screen, 1});
 }
 
 void blit_world_frame(

@@ -22,11 +22,13 @@
 #include "presentation_interpolation.hpp"
 #include "plan_work_counts.hpp"
 #include "root_prefix_counts.hpp"
+#include "world_draws.hpp"
 #include "oa/formats/png.hpp"
 #include "oa/data/defs/layout.hpp"
 #include "oa/core/weapon_def.h"
 #include "oa/sim/messages.hpp"
 #include "oa/ui/hud/health_bar.hpp"
+#include "oa/ui/hud/order_overlays.hpp"
 #include "oa/platform/job_pool.hpp"
 
 #include <SDL3/SDL.h>
@@ -58,6 +60,9 @@ namespace {
 /// Target dimensions used to exercise render target replacement.
 [[maybe_unused]] constexpr int resized_width = 960;
 [[maybe_unused]] constexpr int resized_height = 640;
+/// The window the queued building's box is checked in: 1080 rows.
+constexpr int tall_width = 1920;
+constexpr int tall_height = 1080;
 /// Exit code where SDL makes no graphics device the live renderer can draw with.
 constexpr int unavailable_exit = 77;
 
@@ -2459,9 +2464,87 @@ int Runtime::check_live_renderer() {
     require(site.has_value(), "no legal construction site was available near the commander");
     (void)match_->issue_mobile_build(commander, solar, site->world, false);
     const auto shift_before_build = shift_held_by_check_;
+    // A window of 1080 rows, where the card's bands are two pixels thick at zoom 1.
+    const auto layout_before_build = match_layout_;
+    match_layout_ = lay_out_match(tall_width, tall_height);
+    center_camera_on_unit(commander);
+    shift_held_by_check_ = false;
+    const auto unqueued_picture = snapshot();
     shift_held_by_check_ = true;
-    save_picture("build-queue.png", snapshot());
+    const auto queued_picture = snapshot();
+    save_picture("build-queue.png", queued_picture);
     shift_held_by_check_ = shift_before_build;
+    // With Shift held the queued building's box has two bands on each side, each as thick as
+    // the card draws them (full_site_band_width), against each other, along every side of
+    // the turned view: the colours of a selected unit's box cover about as many pixels as
+    // the box's four sides and the band's thickness say, and not as many as one-pixel lines.
+    {
+        std::array<oa::sim::match_runtime::Match::OrderRecordView, 1> head{};
+        require(
+            match_->queue_records(commander, false, head.data(), head.size()) == 1,
+            "the build order did not queue"
+        );
+        const auto& def = match_->state().unit_defs[solar];
+        const auto corner = [&](int32_t x, int32_t z) {
+            const auto frame_point = live_project_world(
+                static_cast<float>(x) / 65536.0F,
+                static_cast<float>(head[0].point[1]) / 65536.0F,
+                static_cast<float>(z) / 65536.0F
+            );
+            return std::array<double, 2>{
+                static_cast<double>(frame_point.x), static_cast<double>(frame_point.y)
+            };
+        };
+        const int32_t box_left = head[0].point[0] + def.bounds_min_x;
+        const int32_t box_right = head[0].point[0] + def.bounds_max_x;
+        const int32_t box_top = head[0].point[2] + def.bounds_min_z;
+        const int32_t box_bottom = head[0].point[2] + def.bounds_max_z;
+        const auto top_left = corner(box_left, box_top);
+        const auto top_right = corner(box_right, box_top);
+        const auto bottom_left = corner(box_left, box_bottom);
+        const double perimeter =
+            2.0 * (std::hypot(top_right[0] - top_left[0], top_right[1] - top_left[1]) +
+                   std::hypot(bottom_left[0] - top_left[0], bottom_left[1] - top_left[1]));
+        const int band =
+            full_site_band_width(build_site_outline_width(match_zoom()), match_layout_.height);
+        const auto outer = ui_color_rgb(oa::ui::hud::kUiColorSiteOuterSelected);
+        const auto inner = ui_color_rgb(oa::ui::hud::kUiColorSiteInnerSelected);
+        require(
+            queued_picture.width == unqueued_picture.width &&
+                queued_picture.height == unqueued_picture.height,
+            "Shift changed the size of the rotated battlefield"
+        );
+        double outer_pixels = 0.0;
+        double inner_pixels = 0.0;
+        for (std::size_t at = 0; at + 2 < queued_picture.rgb.size(); at += 3) {
+            const std::array<uint8_t, 3> now{
+                queued_picture.rgb[at], queued_picture.rgb[at + 1], queued_picture.rgb[at + 2]
+            };
+            const std::array<uint8_t, 3> before{
+                unqueued_picture.rgb[at], unqueued_picture.rgb[at + 1], unqueued_picture.rgb[at + 2]
+            };
+            if (now == before)
+                continue;
+            outer_pixels += now == outer ? 1.0 : 0.0;
+            inner_pixels += now == inner ? 1.0 : 0.0;
+        }
+        // A band of the thickness over every side covers about the side's length times it; the
+        // lines the game draws would cover the half of that, at a thickness of 2.
+        const double wanted = perimeter * band;
+        const std::string drawn =
+            "the rotated queued building's box has " + std::to_string(outer_pixels) +
+            " outer and " + std::to_string(inner_pixels) + " inner pixels, not about " +
+            std::to_string(wanted) + " of each for " + std::to_string(band) +
+            "-pixel bands around " + std::to_string(perimeter) + " pixels of sides";
+        require(
+            outer_pixels >= wanted * 0.75 && outer_pixels <= wanted * 1.5 + 16.0 * band * band &&
+                inner_pixels >= wanted * 0.75 && inner_pixels <= wanted * 1.5,
+            drawn.c_str()
+        );
+        require(band >= 2, "the queued building's box was not checked at a band over one pixel");
+    }
+    match_layout_ = layout_before_build;
+    snapshot();
     constexpr int construction_start_ticks = 300;
     bool building{};
     for (int frame = 0; frame < construction_start_ticks && !building; ++frame) {

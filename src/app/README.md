@@ -2377,6 +2377,22 @@ prompts, Settings › Updates and the headers name one state with one size.
   flags, and each frame is rendered from the file's bytes as it is drawn,
   through a cache of 32 MiB that lets the frame drawn longest ago go first
   (`effect_frame`, `GafFrameCache` in `world_draws.hpp`).
+- `runtime_order_overlays.cpp`, `world_draws.cpp`: the order overlays the
+  battlefield draws while Shift is held (`draw_order_overlays`) pass the
+  order-overlay module a sink; its lines go through `draw_match_line`, and a
+  queued building's box, which has two lines on each side in 3.1c (an outer
+  one a pixel beyond the inner one), through `draw_match_site_band`
+  (`draw_world_site_band`). Each side's two bands are
+  `build_site_outline_width` pixels thick, the zoom's outline, and lie
+  against each other, where drawing each line thicker leaves them apart or
+  over each other at a zoom; at zoom 1 they are 3.1c's two one-pixel lines,
+  pixel for pixel. A band is the pixels whose centres lie in a rectangle laid
+  on the side's inner line, so a side the turned camera draws at an angle is
+  solid. With the Full tier drawing, each band is also at least as many
+  pixels as the window's rows are of 480 (`full_site_band_width`), and the
+  module takes the box through the camera's projection, in the world, with
+  the closing-in the classic view has. `native-match-orders` checks the processor's bands at zoom
+  1, 2 and 4 and `native-live-renderer` the Full tier's.
 - `world_draws.hpp`, `world_draws.cpp`, `runtime_match_render.cpp`: the
   battlefield drawn in horizontal bands. `render_match_surface` first works
   out the frame's draws in their order (`WorldDrawList` in `MatchModels`):

@@ -12453,7 +12453,8 @@ class Runtime final : public menu::Host,
     /// Zoomed in, each is as many pixels wide as the zoom rounded to the
     /// nearest whole step (two from zoom 1.5, three from zoom 2.5), so the
     /// rectangle stays as easy to see over the magnified terrain; zoomed out,
-    /// each stays one pixel wide.
+    /// each stays one pixel wide. The bands of a queued building's box, which
+    /// Shift shows, are as thick.
     static constexpr int kBuildSiteOutlinePixelsPerZoomStep = 1;
 
     /// Returns how many screen pixels wide each outline of the build rectangle is drawn.
@@ -12553,6 +12554,16 @@ class Runtime final : public menu::Host,
     /// In 3.1c the smoke covers them, and the fog blacks them out on
     /// never-mapped ground and grays them on ground out of sight.
     /// The engine differs from 3.1c here on purpose.
+    ///
+    /// A queued building's box is two bands on each side, an outer and an
+    /// inner one that 3.1c draws as lines of one pixel. Each band is
+    /// build_site_outline_width() pixels thick, so that at zoom 1 the frame is
+    /// 3.1c's pixel for pixel and a zoomed view keeps the box as solid as it
+    /// magnifies the map; with the Full tier drawing, each band is also at least
+    /// as many pixels as the window's rows are of the game's 480
+    /// (full_site_band_width).
+    /// The bands lie against each other and are counted in OrderOverlayPass::lines
+    /// as the two lines they are.
     ///
     /// @param[in,out] destination battlefield frame
     /// @param viewport battlefield viewport
@@ -12709,6 +12720,37 @@ class Runtime final : public menu::Host,
         int y0,
         int x1,
         int y1,
+        const std::array<uint8_t, 3>& color
+    );
+
+    /// Draws one band of a queued building's box on the battlefield frame, clipped to the
+    /// visible world rectangle first.
+    ///
+    /// The order overlays' two lines of each side of the box, an inner one and an outer
+    /// one beside it, are drawn as two bands of `width` pixels that lie against each other
+    /// (draw_world_site_band), where drawing each line thicker would leave them apart or
+    /// over each other at a zoom.
+    ///
+    /// @param[in,out] destination battlefield frame
+    /// @param x0 first endpoint column of the side's inner line
+    /// @param y0 first endpoint row
+    /// @param x1 second endpoint column
+    /// @param y1 second endpoint row
+    /// @param outward_x unit vector from the inner line toward the outer one
+    /// @param outward_y the same, down the frame
+    /// @param outer true draws the outer band, false the inner one
+    /// @param width pixels each band is thick; 1 draws the game's lines
+    /// @param color RGB colour
+    void draw_match_site_band(
+        oa::present::world_renderer::Surface& destination,
+        int x0,
+        int y0,
+        int x1,
+        int y1,
+        float outward_x,
+        float outward_y,
+        bool outer,
+        int width,
         const std::array<uint8_t, 3>& color
     );
 
@@ -18951,6 +18993,43 @@ class Runtime final : public menu::Host,
     /// @param commander local commander
     /// @param scout local unit that maps the ground; the check dismisses it
     void check_order_overlays_over_fog(uint16_t commander, uint16_t scout);
+
+    /// Checks the bands of a queued building's box in the processor's frame, at zoom 1, 2 and 4.
+    ///
+    /// The commander, selected, is ordered to build an ARMSOLAR on a clear site, and the
+    /// frames drawn with and without Shift are compared. Each side of the box is two bands
+    /// of build_site_outline_width() pixels (1, 2 and 4 at those zooms) against each other,
+    /// the inner one ending at the line the game draws, with the colours of a selected
+    /// unit's box, and at zoom 1 the box is the two one-pixel rectangles the game draws and
+    /// nothing else. The zoom and the camera are restored. Throws std::runtime_error on a
+    /// failure.
+    ///
+    /// @param commander local commander
+    void check_queued_site_bands(uint16_t commander);
+
+    /// Returns what is wrong with the bands of a queued building's box in a picture.
+    ///
+    /// The box has begun to close in by no tick, so each side's inner line lies where the
+    /// box's edge does. Along the middle of each side, from outside the box in: the ground
+    /// as the frame without Shift draws it, `width` pixels of the outer colour, `width` of
+    /// the inner colour and the ground again; the outer ring's corners are filled and the
+    /// pixels beyond them are the ground.
+    ///
+    /// @param plain the battlefield frame without Shift held
+    /// @param queued the frame with it held
+    /// @param box the box's left, top, right and bottom inner lines, in frame pixels
+    /// @param width pixels each band is thick
+    /// @param outer the outer lines' colour
+    /// @param inner the inner lines' colour
+    /// @return the first thing wrong, or empty when the bands are as they should be
+    [[nodiscard]] static std::string queued_site_band_fault(
+        const renderer::Surface& plain,
+        const renderer::Surface& queued,
+        const std::array<int32_t, 4>& box,
+        int width,
+        const std::array<uint8_t, 3>& outer,
+        const std::array<uint8_t, 3>& inner
+    );
 
     /// Checks factory MOVE and PATROL orders and what the built unit does with them.
     ///

@@ -96,6 +96,60 @@ void draw_world_line(
     const WorldTarget& target, int x0, int y0, int x1, int y1, const std::array<uint8_t, 3>& color
 ) noexcept;
 
+/// Draws one band of a queued building's box on the battlefield frame: the
+/// inner line of one of its sides, or the outer line beside it, `width`
+/// pixels thick, clipped like draw_world_line.
+///
+/// A side of the box is an inner line and an outer line one pixel beyond it,
+/// away from the box's middle in the game, a pixel longer at each end.
+/// Given the inner line alone, the two bands lie against each other at any
+/// thickness: the inner band is the `width` pixels that end at the inner
+/// line, counted away from the outer one, and the outer band the `width`
+/// after it, reaching `width` pixels past each end of the inner line. At
+/// width 1 and a vertical or horizontal line the bands are the two lines
+/// the game draws, pixel for pixel. A band is the pixels whose centres lie
+/// in a rectangle laid on the line, so that a diagonal side of a turned
+/// camera's view is solid and its two bands share no pixel and leave none
+/// between them.
+///
+/// @param target the frame and what may be written
+/// @param x0 first endpoint column of the side's inner line
+/// @param y0 first endpoint row
+/// @param x1 second endpoint column
+/// @param y1 second endpoint row
+/// @param outward_x the unit vector from the inner line toward the outer
+///     one; only its direction across the line is used
+/// @param outward_y the same, down the frame
+/// @param outer true draws the outer band, false the inner one
+/// @param width the pixels each band is thick; under 1 is 1
+/// @param color RGB colour
+void draw_world_site_band(
+    const WorldTarget& target,
+    int x0,
+    int y0,
+    int x1,
+    int y1,
+    float outward_x,
+    float outward_y,
+    bool outer,
+    int width,
+    const std::array<uint8_t, 3>& color
+) noexcept;
+
+/// Returns how many pixels each band of a queued building's box is thick
+/// when the graphics card draws the battlefield.
+///
+/// The card draws at the window's size, where the game's one-pixel lines
+/// would be hairlines on a tall window. A band is as thick as a build
+/// ghost's outline at the zoom, and at least as many pixels as the window's
+/// rows are of the game's 480: a window of 1080 rows draws two.
+///
+/// @param outline_width pixels each outline of a build ghost is at the
+///     zoom (Runtime::build_site_outline_width); at least 1
+/// @param screen_height rows of the window's frame
+/// @return the band's thickness in pixels, at least 1
+[[nodiscard]] int full_site_band_width(int outline_width, int screen_height) noexcept;
+
 /// Blits the covered pixels of a rendered GAF frame onto the battlefield frame, scaled nearest-pixel.
 ///
 /// @param target the frame and what may be written

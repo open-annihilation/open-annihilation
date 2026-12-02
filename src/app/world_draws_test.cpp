@@ -26,7 +26,15 @@
 // one over the decoded threshold; its frames render from the file's bytes as
 // decoded, through a cache that keeps them within its budget, the frame
 // drawn longest ago going first, draws a frame larger than its budget
-// without keeping it, and does not read a frame that failed again.
+// without keeping it, and does not read a frame that failed again. A queued
+// building's box (draw_world_site_band) is drawn as two bands against each
+// other: at width 1 the two pixel-wide lines the game draws, byte for byte,
+// at each width as the rectangles that lie side by side at that thickness,
+// on every side, the inner bands ending at the inner lines and the outer
+// ones beyond them, and along a diagonal side without a hole or a gap
+// between the bands. The Full tier's bands are as thick as the build ghost's
+// outline at the zoom, and at least as many pixels as the window's rows are
+// of the game's 480.
 #include "world_draws.hpp"
 
 #include "oa/platform/job_pool.hpp"
@@ -1382,7 +1390,338 @@ void test_explosion_record_points() {
 
 } // namespace
 
+/// The frame a queued building's box is drawn in.
+constexpr int32_t site_frame_width = 120;
+constexpr int32_t site_frame_height = 100;
+constexpr std::array<uint8_t, 3> site_ground{10, 20, 30};
+constexpr std::array<uint8_t, 3> site_outer_colour{200, 60, 60};
+constexpr std::array<uint8_t, 3> site_inner_colour{60, 200, 60};
+
+/// A frame of the ground a box is drawn in, with a target over all of it.
+struct SiteFrame {
+    std::vector<uint8_t> rgb;
+    oa::app::WorldTarget target;
+
+    SiteFrame() : rgb(std::size_t{site_frame_width} * site_frame_height * 3U) {
+        for (std::size_t pixel = 0; pixel < rgb.size() / 3U; ++pixel)
+            for (std::size_t channel = 0; channel < 3; ++channel)
+                rgb[pixel * 3U + channel] = site_ground[channel];
+        target = {
+            rgb.data(),
+            site_frame_width,
+            site_frame_height,
+            0,
+            0,
+            site_frame_width,
+            site_frame_height,
+            0,
+            site_frame_height
+        };
+    }
+
+    [[nodiscard]] std::array<uint8_t, 3> at(int32_t x, int32_t y) const {
+        const std::size_t index =
+            (static_cast<std::size_t>(y) * site_frame_width + static_cast<std::size_t>(x)) * 3U;
+        return {rgb[index], rgb[index + 1], rgb[index + 2]};
+    }
+
+    /// Paints the pixels of a rectangle that lie in the frame.
+    void paint(
+        int32_t left,
+        int32_t top,
+        int32_t right,
+        int32_t bottom,
+        const std::array<uint8_t, 3>& colour
+    ) {
+        for (int32_t y = std::max(top, 0); y <= std::min(bottom, site_frame_height - 1); ++y)
+            for (int32_t x = std::max(left, 0); x <= std::min(right, site_frame_width - 1); ++x)
+                for (std::size_t channel = 0; channel < 3; ++channel)
+                    rgb[(static_cast<std::size_t>(y) * site_frame_width +
+                         static_cast<std::size_t>(x)) *
+                            3U +
+                        channel] = colour[channel];
+    }
+};
+
+/// A side of a box: its inner line and the direction of its outer line.
+struct SiteSide {
+    Line inner;
+    float outward_x{};
+    float outward_y{};
+};
+
+/// Returns the sides of a box in the order the game draws them: left, right,
+/// top and bottom, each a distance in from the box's own side. The left
+/// line starts `inset_x` columns right of the box's left edge, the right
+/// line that far left of its right edge, and the same down.
+std::array<SiteSide, 4> box_sides(
+    int32_t left, int32_t top, int32_t right, int32_t bottom, int32_t inset_x, int32_t inset_y
+) {
+    return {{
+        {{left + inset_x, top, left + inset_x, bottom}, -1.0F, 0.0F},
+        {{right - inset_x, top, right - inset_x, bottom}, 1.0F, 0.0F},
+        {{left, top + inset_y, right, top + inset_y}, 0.0F, -1.0F},
+        {{left, bottom - inset_y, right, bottom - inset_y}, 0.0F, 1.0F},
+    }};
+}
+
+/// Draws the eight lines of a box the way the game does: each side's outer
+/// line one pixel beyond the inner one and a pixel longer at each end, the
+/// four outer lines before the four inner ones.
+void draw_box_as_lines(SiteFrame& frame, const std::array<SiteSide, 4>& sides) {
+    for (const bool outer : {true, false})
+        for (const auto& side : sides) {
+            Line line = side.inner;
+            if (outer) {
+                const bool vertical = side.outward_x != 0.0F;
+                const int32_t across = static_cast<int32_t>(side.outward_x + side.outward_y);
+                line = vertical
+                           ? Line{line.x0 + across, line.y0 - 1, line.x1 + across, line.y1 + 1}
+                           : Line{line.x0 - 1, line.y0 + across, line.x1 + 1, line.y1 + across};
+            }
+            oa::app::draw_world_line(
+                frame.target,
+                line.x0,
+                line.y0,
+                line.x1,
+                line.y1,
+                outer ? site_outer_colour : site_inner_colour
+            );
+        }
+}
+
+/// Draws the eight lines of a box as bands of a width, outer ones first.
+void draw_box_as_bands(SiteFrame& frame, const std::array<SiteSide, 4>& sides, int32_t width) {
+    for (const bool outer : {true, false})
+        for (const auto& side : sides)
+            oa::app::draw_world_site_band(
+                frame.target,
+                side.inner.x0,
+                side.inner.y0,
+                side.inner.x1,
+                side.inner.y1,
+                side.outward_x,
+                side.outward_y,
+                outer,
+                width,
+                outer ? site_outer_colour : site_inner_colour
+            );
+}
+
+/// Paints the rectangles a box's bands are at a width: for each side the
+/// inner band, the `width` pixels that end at its inner line counted away
+/// from the outer one, and the outer band, the `width` beyond, reaching
+/// `width` pixels past each end of the inner line.
+void paint_box_bands(SiteFrame& frame, const std::array<SiteSide, 4>& sides, int32_t width) {
+    for (const bool outer : {true, false})
+        for (const auto& side : sides) {
+            const auto& line = side.inner;
+            const bool vertical = side.outward_x != 0.0F;
+            const int32_t toward = static_cast<int32_t>(side.outward_x + side.outward_y);
+            // The band's first and last offsets from the inner line, in the
+            // direction of the outer line.
+            const int32_t near = outer ? 1 : -(width - 1);
+            const int32_t far = outer ? width : 0;
+            const int32_t reach = outer ? width : 0;
+            const int32_t low = std::min(near * toward, far * toward);
+            const int32_t high = std::max(near * toward, far * toward);
+            const auto& colour = outer ? site_outer_colour : site_inner_colour;
+            if (vertical)
+                frame.paint(
+                    line.x0 + low, line.y0 - reach, line.x0 + high, line.y1 + reach, colour
+                );
+            else
+                frame.paint(
+                    line.x0 - reach, line.y0 + low, line.x1 + reach, line.y0 + high, colour
+                );
+        }
+}
+
+/// At width 1 the bands of a box are the game's lines, byte for byte, in
+/// the box's every state: as it starts, part way through closing in, with
+/// its sides crossed once closed in, with a side off the frame, and with a
+/// box too small to have an inside.
+void test_site_bands_are_the_games_lines() {
+    struct Box {
+        int32_t left, top, right, bottom, inset_x, inset_y;
+    };
+
+    for (const Box& box : {
+             Box{30, 25, 80, 70, 0, 0},
+             Box{30, 25, 80, 70, 5, 4},
+             Box{30, 25, 80, 70, 25, 22},
+             Box{30, 25, 80, 70, 50, 45},
+             Box{-10, -8, 40, 30, 0, 0},
+             Box{90, 80, 140, 120, 10, 10},
+             Box{50, 50, 50, 50, 0, 0},
+             Box{50, 50, 51, 52, 1, 1},
+         }) {
+        const auto sides =
+            box_sides(box.left, box.top, box.right, box.bottom, box.inset_x, box.inset_y);
+        SiteFrame lines;
+        draw_box_as_lines(lines, sides);
+        SiteFrame bands;
+        draw_box_as_bands(bands, sides, 1);
+        OA_CHECK(lines.rgb == bands.rgb);
+        // A width under 1 draws as 1.
+        SiteFrame narrow;
+        draw_box_as_bands(narrow, sides, 0);
+        OA_CHECK(lines.rgb == narrow.rgb);
+    }
+}
+
+/// At each width a side's two bands lie against each other: the outer one's
+/// pixels, the inner one's and no ground between, drawn as the rectangles
+/// of that thickness; at the widths of zoom 1, 2, 3 and 4, and 5, which a
+/// 2160-row window draws at zoom 1.
+void test_site_bands_lie_side_by_side() {
+    for (const int32_t width : {1, 2, 3, 4, 5})
+        for (const int32_t inset : {0, 7, 40}) {
+            const auto sides = box_sides(30, 25, 80, 70, inset, inset);
+            SiteFrame drawn;
+            draw_box_as_bands(drawn, sides, width);
+            SiteFrame painted;
+            paint_box_bands(painted, sides, width);
+            if (drawn.rgb != painted.rgb)
+                std::fprintf(
+                    stderr, "width %d inset %d: the bands are not the rectangles\n", width, inset
+                );
+            OA_CHECK(drawn.rgb == painted.rgb);
+        }
+    // Across the left side of a box that has not begun to close in, from the
+    // ground outside it to inside the box: `width` outer pixels, `width`
+    // inner ones, and ground again.
+    for (const int32_t width : {1, 2, 4}) {
+        const auto sides = box_sides(30, 25, 80, 70, 0, 0);
+        SiteFrame drawn;
+        draw_box_as_bands(drawn, sides, width);
+        int32_t x = 30 - width - 1;
+        OA_CHECK(drawn.at(x, 45) == site_ground);
+        for (int32_t index = 0; index < width; ++index)
+            OA_CHECK(drawn.at(++x, 45) == site_outer_colour);
+        for (int32_t index = 0; index < width; ++index)
+            OA_CHECK(drawn.at(++x, 45) == site_inner_colour);
+        OA_CHECK(drawn.at(++x, 45) == site_ground);
+        // And on the right side, the inner band first and the outer one
+        // after it.
+        x = 80 - width;
+        OA_CHECK(drawn.at(x++, 45) == site_ground);
+        for (int32_t index = 0; index < width; ++index)
+            OA_CHECK(drawn.at(x++, 45) == site_inner_colour);
+        for (int32_t index = 0; index < width; ++index)
+            OA_CHECK(drawn.at(x++, 45) == site_outer_colour);
+        OA_CHECK(drawn.at(x, 45) == site_ground);
+        // The outer bands reach `width` past the ends of their inner lines,
+        // so that the corners of the outer ring are filled.
+        OA_CHECK(drawn.at(30 - width, 25 - width) == site_outer_colour);
+        OA_CHECK(drawn.at(80 + width, 70 + width) == site_outer_colour);
+        OA_CHECK(drawn.at(30 - width - 1, 25 - width - 1) == site_ground);
+    }
+}
+
+/// A box too near the frame's edge to hold its bands is cut off there, and a
+/// line wholly off the frame draws nothing and ends at once.
+void test_site_bands_clip() {
+    const auto sides = box_sides(-3, -3, 10, 10, 0, 0);
+    SiteFrame drawn;
+    draw_box_as_bands(drawn, sides, 4);
+    SiteFrame painted;
+    paint_box_bands(painted, sides, 4);
+    OA_CHECK(drawn.rgb == painted.rgb);
+    SiteFrame off;
+    draw_box_as_bands(off, box_sides(-5000, -5000000, -4000, -4999000, 0, 0), 3);
+    SiteFrame ground;
+    OA_CHECK(off.rgb == ground.rgb);
+}
+
+/// A diagonal side, as a turned camera draws one, has bands that lie against
+/// each other, none thinner than the width and neither with a hole.
+void test_site_bands_on_a_diagonal() {
+    // A line from the top left to the lower right, its outer band to the
+    // upper right of it, and the other way up.
+    for (const bool flipped : {false, true})
+        for (const int32_t width : {1, 2, 3, 4}) {
+            const int32_t x0 = 20;
+            const int32_t y0 = flipped ? 80 : 20;
+            const int32_t x1 = 80;
+            const int32_t y1 = flipped ? 20 : 80;
+            const float toward = flipped ? -1.0F : 1.0F;
+            SiteFrame drawn;
+            for (const bool outer : {true, false})
+                oa::app::draw_world_site_band(
+                    drawn.target,
+                    x0,
+                    y0,
+                    x1,
+                    y1,
+                    toward,
+                    -1.0F,
+                    outer,
+                    width,
+                    outer ? site_outer_colour : site_inner_colour
+                );
+            int32_t outer_pixels = 0;
+            int32_t inner_pixels = 0;
+            for (int32_t y = 0; y < site_frame_height; ++y)
+                for (int32_t x = 0; x < site_frame_width; ++x) {
+                    const auto here = drawn.at(x, y);
+                    outer_pixels += here == site_outer_colour ? 1 : 0;
+                    inner_pixels += here == site_inner_colour ? 1 : 0;
+                }
+            // Each is at least as many pixels as the line is long, each of
+            // the width across.
+            OA_CHECK(outer_pixels >= 60 * width);
+            OA_CHECK(inner_pixels >= 60 * width);
+            // Along every row that crosses the middle of the line, a run of
+            // the outer colour touches a run of the inner colour, and
+            // each run is at least as wide as the width.
+            for (int32_t y = 40; y < 61; ++y) {
+                int32_t x = 0;
+                while (x < site_frame_width) {
+                    const auto here = drawn.at(x, y);
+                    if (here == site_ground) {
+                        ++x;
+                        continue;
+                    }
+                    int32_t end = x;
+                    while (end < site_frame_width && drawn.at(end, y) == here)
+                        ++end;
+                    OA_CHECK(end - x >= width);
+                    const bool touches_inner =
+                        (x > 0 && drawn.at(x - 1, y) == site_inner_colour) ||
+                        (end < site_frame_width && drawn.at(end, y) == site_inner_colour);
+                    OA_CHECK(here == site_inner_colour || touches_inner);
+                    x = end;
+                }
+            }
+        }
+}
+
+/// The window's rows set a floor under the Full tier's bands: a game's
+/// 480-row frame draws one pixel, and a taller one that many pixels, rounded
+/// to the nearest, unless the zoom's outline is wider.
+void test_full_site_band_width() {
+    OA_CHECK(oa::app::full_site_band_width(1, 480) == 1);
+    OA_CHECK(oa::app::full_site_band_width(1, 360) == 1);
+    OA_CHECK(oa::app::full_site_band_width(1, 720) == 2);
+    OA_CHECK(oa::app::full_site_band_width(1, 1080) == 2);
+    OA_CHECK(oa::app::full_site_band_width(1, 1440) == 3);
+    OA_CHECK(oa::app::full_site_band_width(1, 2160) == 5);
+    // The outline of a zoomed-in view wins where it is wider.
+    OA_CHECK(oa::app::full_site_band_width(4, 1080) == 4);
+    OA_CHECK(oa::app::full_site_band_width(2, 1080) == 2);
+    OA_CHECK(oa::app::full_site_band_width(3, 480) == 3);
+    // A frame with no rows, or a zoom with no outline, still draws a pixel.
+    OA_CHECK(oa::app::full_site_band_width(1, 0) == 1);
+    OA_CHECK(oa::app::full_site_band_width(0, 0) == 1);
+}
+
 int main() {
+    test_site_bands_are_the_games_lines();
+    test_site_bands_lie_side_by_side();
+    test_site_bands_clip();
+    test_site_bands_on_a_diagonal();
+    test_full_site_band_width();
     test_thin_lines_in_bands();
     test_feature_shadows();
     test_sprites_stay_on_their_ground();
