@@ -5990,11 +5990,13 @@ void Emitter::shadows(bool& through_target) {
             shadow_of_projectile(in_.draws->projectiles[entry.index], surface);
     // A feature's shadow falls only over the map the view shows. With New
     // unit shadows off, each model casts its own with its draw instead
-    // (game_shadow_of_model).
+    // (game_shadow_of_model), and so does a model drawn before the list's
+    // ground pass, a 3D feature lying on the ground, which is drawn before
+    // these shadows: laid over it, its own would darken its body.
     for (const bool unfinished_pass : {true, false})
         for (const WorldDraw& entry : in_.draws->draws) {
             if (!in_.new_unit_shadows || entry.kind != WorldDrawKind::model ||
-                entry.index >= in_.draws->models.size())
+                entry.index >= in_.draws->models.size() || before_ground_pass(*in_.draws, entry))
                 continue;
             const ModelDraw& drawn = in_.draws->models[entry.index];
             if (drawn.on_map && !map_shown())
@@ -6023,7 +6025,9 @@ void Emitter::emit(const WorldDraw& entry) {
     switch (entry.kind) {
     case WorldDrawKind::model:
         if (entry.index < list.models.size()) {
-            if (!in_.new_unit_shadows)
+            // With New unit shadows on, a model drawn before the ground pass
+            // casts the game's shadow too (shadows).
+            if (!in_.new_unit_shadows || before_ground_pass(list, entry))
                 game_shadow_of_model(list.models[entry.index]);
             draw_model(list.models[entry.index]);
         }
@@ -6286,10 +6290,16 @@ void ModelStage::emit_frame(
     card::CardFrame& frame
 ) {
     Emitter emitter(*impl_, pages_, bright_pages_, counts_, error_, inputs, view, executor, frame);
-    emitter.shadows(shadows_through_target_);
-    if (inputs.draws == nullptr)
+    if (inputs.draws == nullptr) {
+        emitter.shadows(shadows_through_target_);
         return;
-    for (const WorldDraw& entry : inputs.draws->draws)
+    }
+    const std::span<const WorldDraw> draws(inputs.draws->draws);
+    const std::size_t ground_pass = std::min(inputs.draws->ground_pass_start, draws.size());
+    for (const WorldDraw& entry : draws.first(ground_pass))
+        emitter.emit(entry);
+    emitter.shadows(shadows_through_target_);
+    for (const WorldDraw& entry : draws.subspan(ground_pass))
         emitter.emit(entry);
 }
 

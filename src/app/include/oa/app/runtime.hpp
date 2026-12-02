@@ -20349,12 +20349,21 @@ class Runtime final : public menu::Host,
     /// tier's change, wherever the two tiers draw the same picture without
     /// shadows, but for pixels so dark that the game's alpha table may leave
     /// them as they are and a handful at most beside them; On they part from
-    /// them by more.
-    /// Pictures of the tree and the units in each tier, On, Off and without
-    /// shadows, go to the report. The units stay in the match; the settings
-    /// and the shadows' option are put back. Ends in the last tier given.
-    /// A game with none of the tanks or none of the aircraft skips the cases
-    /// and leaves the tier as it was. Throws std::runtime_error on a failure.
+    /// them by more. Two of the game's metal patches are planted on level
+    /// ground near the commander, a finished metal extractor centred on one
+    /// and a tank of the same kind stood on the other, and drawn the same
+    /// way about the point between them: the standard and Basic tiers draw
+    /// the same frame On and Off, and the Full tier's shadows change the
+    /// pixels of each patch's footprint the standard tier's change, but for
+    /// a handful at most at an edge or alone Off, and a handful away from an
+    /// edge On.
+    /// Pictures of the tree, the patches and the units in each tier, On, Off
+    /// and without shadows, go to the report. The units and the patches stay
+    /// in the match; the settings and the shadows' option are put back. Ends
+    /// in the last tier given. A game with none of the tanks or none of the
+    /// aircraft skips the cases and leaves the tier as it was; one with no
+    /// extractor or no metal patch, or a map with no room for them, the
+    /// patches' case. Throws std::runtime_error on a failure.
     ///
     /// @param set_level sets the flag's level and decides the tier again
     /// @param levels the tiers checked, by the level that draws in each,

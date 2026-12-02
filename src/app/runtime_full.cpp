@@ -1967,10 +1967,10 @@ bool Runtime::present_full_match_layers(bool dialogs) {
         full.stage_ns = 0;
         // Emits the stages into the frame through a view: straight to the
         // window at the battlefield's corner, or into the world target at
-        // its draw scale. The model stage's shadows first, then each draw of
-        // the list to the stage of its kind, the sprite stage's batches never
-        // joining the model stage's; the pages' texels the stages changed go
-        // up before the frame runs.
+        // its draw scale. Each draw of the list to the stage of its kind, the
+        // model stage's shadows after the draws before the list's ground
+        // pass, the sprite stage's batches never joining the model stage's;
+        // the pages' texels the stages changed go up before the frame runs.
         const auto emit_stages = [&](float origin_x,
                                      float origin_y,
                                      float view_scale,
@@ -2074,8 +2074,6 @@ bool Runtime::present_full_match_layers(bool dialogs) {
             {
                 full::SpriteFrame sprites(sprite_inputs, full.sprite_pages, hooks, frame);
                 std::size_t before = frame.vertices.size();
-                full.models.emit_shadows(model_inputs, scene, full.executor, frame);
-                full.frame_vertices.shadows += frame.vertices.size() - before;
                 const auto emit_draw = [&](const WorldDraw& draw) {
                     before = frame.vertices.size();
                     const auto first_water_index = frame.indices.size();
@@ -2099,18 +2097,30 @@ bool Runtime::present_full_match_layers(bool dialogs) {
                     );
                 };
                 // What lies on the sea bed first, under the water's foam,
-                // rings and splashes, then everything else in the list's
-                // order over them.
+                // rings and splashes; then the rest of what the list draws
+                // before its ground pass, the effects and the features lying
+                // on the ground; the model stage's shadows over all of it,
+                // as the game's own shadows fall on it; the water's surface;
+                // then everything else in the list's order over them.
                 const bool water_surface_drawn = renderer_water_classic::surface_drawn(water);
                 const auto lies_on_sea_bed = [&](const WorldDraw& draw) {
                     return water_surface_drawn &&
                            renderer_water_classic::on_sea_bed(water, models.draws, draw);
                 };
-                for (const WorldDraw& draw : models.draws.draws)
+                const std::span<const WorldDraw> list_draws(models.draws.draws);
+                const std::size_t ground_pass =
+                    std::min(models.draws.ground_pass_start, list_draws.size());
+                for (const WorldDraw& draw : list_draws)
                     if (lies_on_sea_bed(draw))
                         emit_draw(draw);
+                for (const WorldDraw& draw : list_draws.first(ground_pass))
+                    if (!lies_on_sea_bed(draw))
+                        emit_draw(draw);
+                before = frame.vertices.size();
+                full.models.emit_shadows(model_inputs, scene, full.executor, frame);
+                full.frame_vertices.shadows += frame.vertices.size() - before;
                 renderer_water_classic::surface(frame, water);
-                for (const WorldDraw& draw : models.draws.draws)
+                for (const WorldDraw& draw : list_draws.subspan(ground_pass))
                     if (!lies_on_sea_bed(draw))
                         emit_draw(draw);
                 full.sprites = sprites.finish();

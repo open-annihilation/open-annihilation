@@ -2802,8 +2802,12 @@ prompts, Settings › Updates and the headers name one state with one size.
   option the gray tile's rectangles through a page of the checkerboard,
   drawn NEAREST over the objects with its texels on the target's pixels,
   so that the dither stays one pixel fine at every zoom and the card's fog
-  is the processor's pixel for pixel; the fog mask is not used. The model stage's shadows, then the list's
-  draws in painter's order, each to the stage of its kind (`sprite_kind`,
+  is the processor's pixel for pixel; the fog mask is not used. The list's
+  draws before its ground pass (`WorldDrawList::ground_pass_start`: the
+  effects under the features and the features lying on the ground, such
+  as the metal patches), the model stage's shadows over them, then the
+  rest of the list's draws, all in painter's order, each to the stage of
+  its kind (`sprite_kind`,
   `model_kind`), a stage's batches never joining another's: the sprites,
   blended sprites, explosions' flashes, particle squares, lines and
   selection lines (`SpriteFrame`, `runtime_full_sprites.cpp`), each flash a
@@ -2894,12 +2898,13 @@ prompts, Settings › Updates and the headers name one state with one size.
   replacing what is there so overlaps darken once, an unfinished
   building's first and cut by its image's place as the processor cuts it,
   so that the ground shows unshaded through the image the bands clear,
-  composed over the terrain at half darkness by one resolve before the
-  list's draws, or
+  composed at half darkness by one resolve over the terrain and the
+  list's draws before its ground pass, before the rest, or
   straight into the battlefield where the target cannot be made
   (`emit_shadows`, the extension point a later better-shadows option
-  replaces); with New unit shadows off (`ModelFrameInputs::new_unit_shadows`)
-  the target is left empty: each shot casts its shadow sprite just before
+  replaces); a 3D feature lying on the ground, drawn before them, casts
+  the game's own shadow with its draw instead; with New unit shadows off
+  (`ModelFrameInputs::new_unit_shadows`) the target is left empty: each shot casts its shadow sprite just before
   its draw, and each unit and 3D feature the game's own shadow, the silhouette
   the processor blends (`ground_shadow`) as a frame on the texture pages,
   numbered by a digest of its shape so that units of one pose share it,

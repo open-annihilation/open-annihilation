@@ -34,7 +34,8 @@
 // ones beyond them, and along a diagonal side without a hole or a gap
 // between the bands. The Full tier's bands are as thick as the build ghost's
 // outline at the zoom, and at least as many pixels as the window's rows are
-// of the game's 480.
+// of the game's 480. The draws before a list's ground pass are the first
+// ones it marks.
 #include "world_draws.hpp"
 
 #include "oa/platform/job_pool.hpp"
@@ -1045,6 +1046,29 @@ void test_unit_markers_cleared_between_frames() {
     OA_CHECK(std::memcmp(&unit, &before, sizeof(unit)) == 0);
 }
 
+/// The draws before a list's ground pass are its first ground_pass_start
+/// draws: none in a list that does not mark it, none of a copy of a draw,
+/// and none once the list is emptied for the next frame.
+void test_ground_pass_start() {
+    oa::app::WorldDrawList list;
+    for (uint32_t index = 0; index < 4; ++index)
+        oa::app::add_world_draw(list, WorldDrawKind::sprite, index);
+    for (const auto& draw : list.draws)
+        OA_CHECK(!oa::app::before_ground_pass(list, draw));
+    list.ground_pass_start = 2;
+    OA_CHECK(oa::app::before_ground_pass(list, list.draws[0]));
+    OA_CHECK(oa::app::before_ground_pass(list, list.draws[1]));
+    OA_CHECK(!oa::app::before_ground_pass(list, list.draws[2]));
+    OA_CHECK(!oa::app::before_ground_pass(list, list.draws[3]));
+    const oa::app::WorldDraw copy = list.draws[0];
+    OA_CHECK(!oa::app::before_ground_pass(list, copy));
+    // A start past the list's end takes every draw.
+    list.ground_pass_start = 9;
+    OA_CHECK(oa::app::before_ground_pass(list, list.draws[3]));
+    oa::app::clear_world_draws(list);
+    OA_CHECK(list.ground_pass_start == 0);
+}
+
 /// Returns a frame whose pixels all differ: red the column, green the row,
 /// blue the two mixed.
 ///
@@ -1736,5 +1760,6 @@ int main() {
     test_ranged_frames();
     test_decoded_frames_kept();
     test_unit_markers_cleared_between_frames();
+    test_ground_pass_start();
     return oa::test::check_exit_status();
 }

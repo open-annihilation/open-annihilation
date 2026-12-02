@@ -33,9 +33,11 @@
 #include "oa/sim/model_runtime/instance.hpp"
 #include "root_prefix_geometry.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <limits>
 #include <list>
 #include <memory>
@@ -582,6 +584,14 @@ struct WorldDrawList {
     int32_t shown_map_height{}; ///< map pixels down
 
     std::vector<WorldDraw> draws; ///< in the order they draw
+    /// How many of the draws, from the first, come before the ground pass:
+    /// the effects of layers 0 to 4 and the features lying on the ground,
+    /// such as the metal patches, which the game draws before any unit or
+    /// standing feature, so that every unit's shadow falls over them. The
+    /// Full tier draws New unit shadows after them (ModelStage::emit_shadows).
+    /// A list that does not mark it leaves it at 0: every draw comes after
+    /// those shadows.
+    std::size_t ground_pass_start{};
     std::vector<SquareDraw> squares;
     std::vector<SpriteDraw> sprites;
     std::vector<LineDraw> lines;
@@ -620,9 +630,10 @@ struct WorldDrawList {
 
 /// Empties a draw list for the next frame, keeping its buffers.
 ///
-/// The shadow level, the flash strength and the shown map are left as they
-/// are, and so are the decoded GAF frames (WorldDrawList::kept_decoded)
-/// while they take no more than decoded_frames_kept_bytes.
+/// The ground pass's start goes back to 0 with the draws. The shadow level,
+/// the flash strength and the shown map are left as they are, and so are
+/// the decoded GAF frames (WorldDrawList::kept_decoded) while they take no
+/// more than decoded_frames_kept_bytes.
 ///
 /// @param[in,out] list the list
 void clear_world_draws(WorldDrawList& list);
@@ -660,6 +671,21 @@ void set_frame_shadows(
 /// @return false at shadow level 0
 [[nodiscard]] inline bool shadows_drawn(const WorldDrawList& list) noexcept {
     return list.shadow_level != 0;
+}
+
+/// Tells whether a draw of a list comes before the list's ground pass
+/// (WorldDrawList::ground_pass_start).
+///
+/// @param list the list
+/// @param draw one of list.draws; a draw held anywhere else is taken as one
+///             of the ground pass's or after it
+/// @return true for one of the list's first ground_pass_start draws
+[[nodiscard]] inline bool
+before_ground_pass(const WorldDrawList& list, const WorldDraw& draw) noexcept {
+    const std::less<const WorldDraw*> earlier;
+    const WorldDraw* first = list.draws.data();
+    const WorldDraw* end = first + std::min(list.ground_pass_start, list.draws.size());
+    return !earlier(&draw, first) && earlier(&draw, end);
 }
 
 /// Returns a GAF frame decoded for a frame's draws, decoding it the first
