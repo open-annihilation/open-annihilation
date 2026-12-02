@@ -592,6 +592,7 @@ void set_frame_shadows(
 
 void clear_world_draws(WorldDrawList& list) {
     list.draws.clear();
+    list.ground_pass_start = 0;
     list.squares.clear();
     list.spatial_particles.clear();
     list.sprites.clear();

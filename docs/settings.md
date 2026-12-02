@@ -698,7 +698,8 @@ How units, wrecks and their shadows are drawn.
 - **New unit shadows**, On by default. It says which shadows units, their
   wrecks and their shots cast where the graphics card draws the
   battlefield (Legacy 3D or Full 3D). On, Open Annihilation's: every
-  unit's shadow is laid on the ground under everything that stands on it,
+  unit's shadow is laid on the ground, and over the metal patches and
+  other flat features lying on it, under everything that stands on it,
   so shadows that overlap darken it once and a shadow never falls across a
   tree or another unit, and an aircraft's shadow has a soft edge. Off, the
   original game's: each unit casts its shadow as the game drew it, with

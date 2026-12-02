@@ -3637,11 +3637,13 @@ bool Runtime::draw_match_surface() {
     // units and the standing features, layers 5 and 6, the projectiles,
     // debris and explosions, layer 7, the units off the ground, then layers 8
     // and 9 (smoke); the fog goes over them all, and the order overlays over
-    // the fog.
+    // the fog. The Full tier lays New unit shadows over the draws before the
+    // ground pass (WorldDrawList::ground_pass_start).
     plan_effect_layers(0, 2);
     for (const auto index : draw_plan.lying_features)
         plan_feature(index);
     plan_effect_layers(3, 4);
+    draw_list.ground_pass_start = draw_list.draws.size();
     unit_plans.run.clear();
     for (const auto& draw : draw_plan.ground)
         if (draw.kind == oa::present::world_renderer::DrawnThing::unit)

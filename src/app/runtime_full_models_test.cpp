@@ -21,7 +21,9 @@
 // polygon drawn whole, a carried unit composed into its carrier, vehicle
 // and building shadows through the shadow target and straight into the
 // frame, the game's own shadows drawn with their models (New unit shadows
-// off), a projectile with its shadow sprite, a debris piece and a shatter
+// off, and on for a model drawn before the list's ground pass, which the
+// shadows then fall over), a projectile with its shadow sprite, a debris
+// piece and a shatter
 // fragment, the texture frames placed once and uploaded once and the pages
 // emptied by a palette change, and a frame at zoom 2 against the raster
 // enlarged. With --data, every unit model of the installed game at zoom 1,
@@ -161,6 +163,7 @@ using oa::app::DebrisDraw;
 using oa::app::FragmentDraw;
 using oa::app::ModelDraw;
 using oa::app::ProjectileDraw;
+using oa::app::WorldDraw;
 using oa::app::WorldDrawKind;
 using oa::app::WorldDrawList;
 using oa::FixedVec3;
@@ -1255,8 +1258,14 @@ struct Card {
             stage.prepare_body_images(inputs, view, executor);
         if (pool != nullptr)
             stage.prepare_draws(inputs, view, executor, pool);
+        // The draws before the list's ground pass, the shadows, then the
+        // rest, as the Full tier emits them.
+        const std::span<const WorldDraw> draws(scene.list.draws);
+        const std::size_t ground_pass = std::min(scene.list.ground_pass_start, draws.size());
+        for (const auto& entry : draws.first(ground_pass))
+            stage.emit_draw(inputs, view, entry, executor, frame);
         stage.emit_shadows(inputs, view, executor, frame);
-        for (const auto& entry : scene.list.draws)
+        for (const auto& entry : draws.subspan(ground_pass))
             stage.emit_draw(inputs, view, entry, executor, frame);
         OA_CHECK(stage.upload(executor));
         OA_CHECK(card::check_frame(frame).empty());
@@ -3517,6 +3526,50 @@ void test_game_shadows() {
     OA_CHECK(laid.at(under_x, under_y)[0] == ink && laid.at(under_x, under_y)[3] == 255);
 }
 
+// New unit shadows over what the list draws before its ground pass
+// (WorldDrawList::ground_pass_start), as a 3D feature lying on the ground
+// is: a square drawn there, and a second drawn after the ground pass
+// begins, whose shadow falls over the first's body. The first casts the
+// processor's own shadow with its draw, none of it in the shadow target,
+// and the second's shadow, laid after the first is drawn, darkens the
+// first's body as the processor's does: the card's frame is the
+// processor's, and the first's body as dark as with New unit shadows off.
+void test_shadows_over_ground_pass() {
+    constexpr uint16_t flags = draw::graphics_shadows | draw::graphics_vehicle_shadows;
+    Scene order;
+    SceneUnit& lying = order.add_unit(square_model(), 1, 60, 60);
+    SceneUnit& standing = order.add_unit(square_model(second_ink), 2, 52, 64);
+    Card card(order);
+    ProcessorPicture processor;
+    const auto frame = [&](bool new_shadows) {
+        order.new_unit_shadows = new_shadows;
+        order.begin_frame(processor, flags);
+        order.plan_unit(lying);
+        order.list.ground_pass_start = order.list.draws.size();
+        order.plan_unit(standing);
+        order.raster_processor(processor);
+        return card.raster(order);
+    };
+    // A pixel of the first square's body under the second's shadow, past
+    // the second's body (test_game_shadows).
+    constexpr uint32_t under_x = 63;
+    constexpr uint32_t under_y = 60;
+    const uint64_t shadows_before = card.stage.counts().shadows;
+    const CardPicture laid = frame(true);
+    // The first's game shadow and the second's silhouette.
+    OA_CHECK(card.stage.counts().shadows - shadows_before == 2);
+    const auto c = compare(laid, processor, order);
+    print("new shadows over the draws before the ground pass", c);
+    OA_CHECK(c.far_colours == 0 && c.far_coverage == 0 && c.phase == 0);
+    const uint8_t* darkened = laid.at(under_x, under_y);
+    const uint8_t* expected = processor.at(under_x, under_y);
+    OA_CHECK(darkened[3] == 255 && expected[0] < ink);
+    OA_CHECK(std::abs(int{darkened[0]} - int{expected[0]}) <= 1);
+    // With New unit shadows off the first's body is darkened alike.
+    const CardPicture own = frame(false);
+    OA_CHECK(std::abs(int{own.at(under_x, under_y)[0]} - int{darkened[0]}) <= 1);
+}
+
 // An unfinished building near the start of building: the bands clear its
 // image, and its shadow, cut by the image's place as the processor cuts it,
 // lies only past the building, so that the ground shows unshaded through
@@ -5245,6 +5298,7 @@ int main(int argc, char** argv) {
         test_shadows();
         test_aircraft_shadows();
         test_game_shadows();
+        test_shadows_over_ground_pass();
         test_unfinished_building_shadow();
         test_faded_shadows();
         test_underwater_projectile();

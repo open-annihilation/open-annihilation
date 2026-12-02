@@ -2110,7 +2110,11 @@ if(OA_BUILD_PLATFORM)
       # card, lighter at a third and none at a quarter and the Full floor.
       # A tank and an aircraft beside a tree draw the same frame with New
       # unit shadows On and Off in the standard and Basic tiers, and Off the
-      # Full tier's shadows shade the standard tier's pixels.
+      # Full tier's shadows shade the standard tier's pixels; a metal
+      # extractor and a tank stood on two metal patches planted near the
+      # commander do too, and the Full tier's shadows, On and Off, shade the
+      # patches' pixels the standard tier's shade, On but for a pixel along
+      # their edges.
       # Health bars keep the game's 35 by 5 pixels at zoom 1 and in, and
       # shrink zoomed out to 13 by 3 at the Full floor, alike in every tier.
       # Zoomed out to the whole map, past the zoom units are drawn whole at,
@@ -2120,9 +2124,9 @@ if(OA_BUILD_PLATFORM)
       # shot after it lists the lines it lists alone. The Arm commander's
       # laser lights in its beam's colour.
       # Pictures of one moment at zoom 0.5, 1 and 2.5 in both tiers, of the
-      # shadows at each of those zooms and of the tree, the tank and the
-      # aircraft in each tier with New unit shadows On, Off and without
-      # shadows, go to local/reports. Skips under
+      # shadows at each of those zooms, of the tree, the tank and the
+      # aircraft and of the metal patches in each tier with New unit shadows
+      # On, Off and without shadows, go to local/reports. Skips under
       # 2 GiB of memory.
       set(oa_render_tiers_check_dir "${CMAKE_CURRENT_BINARY_DIR}/native-checks/render-tiers")
       file(MAKE_DIRECTORY "${oa_render_tiers_check_dir}")

@@ -9,13 +9,22 @@
 // pixels the processor's shadows shade, wherever the two tiers draw the same
 // picture without shadows, to within a handful; with it On they part, the
 // aircraft's shadow softened at its edge and every shadow laid under the
-// units. Pictures of each go to the report. A game with none of those tanks
-// or none of those aircraft, such as the demo, skips the cases.
+// units. Two metal patches, flat features lying under the units, are
+// planted near the commander, a finished metal extractor centred on one
+// and a tank on the other, and drawn the same way: the Full tier's shadows
+// shade the patches' pixels the processor's shade, the extractor's base
+// among them, to within a handful Off, and On but for a pixel along the
+// shadows' edges. Pictures of each go to the report. A game with none of
+// those tanks or none of those aircraft, such as the demo, skips the cases;
+// one with no extractor or no metal patch, or a map with no room for them,
+// the patches' case.
 #include "oa/app/runtime.hpp"
 
 #include "oa/formats/png.hpp"
 #include "oa/platform/files.hpp"
 #include "oa/present/model/model_draw.hpp"
+#include "oa/sim/feature_runtime.hpp"
+#include "oa/sim/map_runtime/feature_defs.hpp"
 #include "oa/sim/unit_spawn/spawn_runtime.hpp"
 
 #include <algorithm>
@@ -27,6 +36,7 @@
 #include <fstream>
 #include <functional>
 #include <iostream>
+#include <limits>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -79,6 +89,23 @@ constexpr uint32_t kPictureScale = 3;
 /// that dark the game's alpha table can darken to itself, while the card
 /// still takes half of it, or the other way about.
 constexpr uint8_t kDarkChannel = 24;
+/// The metal extractors the check places on a metal patch, the first the
+/// game has: the Arm one leaves its arms out of its cached image, so that
+/// its flat base alone casts a shadow, all of it over the patch.
+constexpr std::array<std::string_view, 2> kExtractors{"ARMMEX", "CORMEX"};
+/// The metal patch the check plants, as the worlds' features name one: a
+/// sprite lying on the ground, under the units.
+constexpr std::string_view kMetalPatch = "RockMetal";
+/// How far from the extractor's metal patch the tank's is looked for, in
+/// plot cells, so that the pictures show both about the point between them.
+constexpr int32_t kPatchReach = 8;
+/// The most the ground under a planted metal patch rises across its
+/// footprint, in height units, so that its picture lies where the frame
+/// draws the ground at its centre.
+constexpr int32_t kPatchRise = 4;
+/// The fewest pixels of each metal patch the standard tier's shadows shade
+/// for its case to say anything.
+constexpr std::size_t kLeastPatchShadow = 24;
 
 [[noreturn]] void fail(const std::string& what) {
     throw std::runtime_error("render tiers check: unit shadows: " + what);
@@ -216,6 +243,15 @@ constexpr std::size_t kNamedPixels = 8;
 /// where SDL's software renderer takes the texel beside a pixel's own.
 constexpr std::size_t kPartedPixels = 16;
 
+/// A rectangle of the frame's pixels: the columns from `left` and the rows
+/// from `top`.
+struct PixelArea {
+    int32_t left{};
+    int32_t top{};
+    int32_t width{};
+    int32_t height{};
+};
+
 /// Compares the pixels two tiers' shadows shade, where the tiers draw the
 /// same picture without shadows.
 ///
@@ -223,16 +259,25 @@ constexpr std::size_t kPartedPixels = 16;
 /// @param other the second tier's, of the same battlefield
 /// @param without the first tier's frame without shadows
 /// @param other_without the second tier's frame without shadows
+/// @param area the frame's pixels compared, those of the masks within it;
+///        none compares the masks' every pixel
 /// @return the comparison
 MaskComparison compare_masks(
     const ShadowMask& mask,
     const ShadowMask& other,
     const renderer::Surface& without,
-    const renderer::Surface& other_without
+    const renderer::Surface& other_without,
+    const std::optional<PixelArea>& area = std::nullopt
 ) {
     MaskComparison result;
-    for (int32_t y = 0; y < mask.height; ++y)
-        for (int32_t x = 0; x < mask.width; ++x) {
+    const PixelArea compared =
+        area.value_or(PixelArea{mask.left, mask.top, mask.width, mask.height});
+    const int32_t first_x = std::max(0, compared.left - mask.left);
+    const int32_t first_y = std::max(0, compared.top - mask.top);
+    const int32_t end_x = std::min(mask.width, compared.left + compared.width - mask.left);
+    const int32_t end_y = std::min(mask.height, compared.top + compared.height - mask.top);
+    for (int32_t y = first_y; y < end_y; ++y)
+        for (int32_t x = first_x; x < end_x; ++x) {
             const std::size_t at =
                 static_cast<std::size_t>(y) * static_cast<std::size_t>(mask.width) +
                 static_cast<std::size_t>(x);
@@ -275,6 +320,25 @@ MaskComparison compare_masks(
                 ++result.one_alone;
         }
     return result;
+}
+
+/// Counts the pixels a mask shades within an area of the frame.
+///
+/// @param mask the mask
+/// @param area the area, in frame pixels
+/// @return the pixels shaded
+std::size_t shaded_within(const ShadowMask& mask, const PixelArea& area) {
+    std::size_t count = 0;
+    for (int32_t y = std::max(0, area.top - mask.top);
+         y < std::min(mask.height, area.top + area.height - mask.top);
+         ++y)
+        for (int32_t x = std::max(0, area.left - mask.left);
+             x < std::min(mask.width, area.left + area.width - mask.left);
+             ++x)
+            count += mask.shaded
+                         [static_cast<std::size_t>(y) * static_cast<std::size_t>(mask.width) +
+                          static_cast<std::size_t>(x)];
+    return count;
 }
 
 /// Returns the name a tier's pictures take.
@@ -401,6 +465,140 @@ void Runtime::check_unit_shadow_switch(
     flying->position.y =
         static_cast<int32_t>(static_cast<uint32_t>(ground + kAircraftAltitude) << 16);
 
+    // The metal patches: two of the game's metal patches planted on level
+    // dry ground near the commander, clear of the fight where there is room
+    // and out of the tree's pictures, a cell apart; a finished extractor
+    // centred on the first and the tank's kind on the second. A game with no
+    // extractor or no metal patch, or a map with no room for them, skips the
+    // case.
+    struct MetalPatch {
+        int32_t x{};     ///< its footprint's centre, in map pixels across
+        int32_t z{};     ///< and down
+        int32_t width{}; ///< its footprint, in map pixels across
+        int32_t depth{}; ///< and down
+    };
+
+    std::optional<std::pair<MetalPatch, MetalPatch>> patch_pair;
+    const uint16_t extractor_type = type_of(kExtractors);
+    // The game's metal patch, loaded into the match's feature table when
+    // the map places none: a sprite lying on the ground.
+    uint16_t patch_index =
+        oa::sim::map_runtime::find_feature_index(feature_table_.defs, kMetalPatch);
+    if (patch_index == oa::sim::map_runtime::no_feature_index) {
+        const auto documents = load_feature_tdf_set();
+        if (!documents)
+            fail("cannot read the feature definitions: " + documents.error.message);
+        const auto host = feature_def_host();
+        const auto loaded = oa::sim::map_runtime::find_or_load_feature(
+            feature_table_, documents.value, kMetalPatch, &host
+        );
+        if (loaded.ok()) {
+            match_->adopt_feature_defs(feature_table_.defs);
+            patch_index = loaded.index;
+        }
+    }
+    const oa::FeatureDef* patch_def = nullptr;
+    if (patch_index < world.feature_def_count) {
+        const oa::FeatureDef& def = world.feature_defs[patch_index];
+        if ((def.flags & OA_FEATURE_FLAG_SPRITE) != 0 &&
+            static_cast<uint8_t>(def.height) < kStandingHeight && def.footprint_x > 0 &&
+            def.footprint_z > 0)
+            patch_def = &def;
+    }
+    // A patch's footprint from its origin cell.
+    const auto patch_at = [&](int32_t cell_x, int32_t cell_z) {
+        return MetalPatch{
+            cell_x * OA_MAP_CELL_PIXELS + patch_def->footprint_x * OA_MAP_CELL_PIXELS / 2,
+            cell_z * OA_MAP_CELL_PIXELS + patch_def->footprint_z * OA_MAP_CELL_PIXELS / 2,
+            patch_def->footprint_x * OA_MAP_CELL_PIXELS,
+            patch_def->footprint_z * OA_MAP_CELL_PIXELS
+        };
+    };
+    // Whether a patch fits from an origin cell: within the pictures'
+    // margins, out of the tree's pictures, on dry level ground with no
+    // feature and no ground unit.
+    const auto patch_fits = [&](int32_t cell_x, int32_t cell_z) {
+        const MetalPatch patch = patch_at(cell_x, cell_z);
+        if (patch.x < margin_x || patch.z < margin_z ||
+            patch.x > world.game.map_pixel_width - margin_x ||
+            patch.z > world.game.map_pixel_height - margin_z ||
+            (std::abs(patch.x - tree->first) < kPictureWidth &&
+             std::abs(patch.z - tree->second) < kPictureHeight))
+            return false;
+        int32_t lowest = std::numeric_limits<int32_t>::max();
+        int32_t highest = std::numeric_limits<int32_t>::min();
+        for (int32_t dz = 0; dz < patch_def->footprint_z; ++dz)
+            for (int32_t dx = 0; dx < patch_def->footprint_x; ++dx) {
+                const oa::MapPlot* plot = oa::world_plot(&world, cell_x + dx, cell_z + dz);
+                if (plot == nullptr || plot->height <= world.game.sea_level ||
+                    plot->feature != oa::sim::feature_runtime::no_feature || plot->ground_unit != 0)
+                    return false;
+                lowest = std::min<int32_t>(lowest, plot->low_height);
+                highest = std::max<int32_t>(highest, plot->high_height);
+            }
+        return highest - lowest <= kPatchRise;
+    };
+    if (extractor_type != 0 && patch_def != nullptr) {
+        // The extractor's patch: the nearest site to the commander clear of
+        // the fight, else the nearest at all; the tank's, the nearest to it
+        // a cell clear of its footprint.
+        const auto nearest_site =
+            [&](int32_t from_x,
+                int32_t from_z,
+                int32_t reach,
+                bool clear_of_fight,
+                int32_t keep_clear_x,
+                int32_t keep_clear_z) -> std::optional<std::pair<int32_t, int32_t>> {
+            for (int32_t ring = 0; ring <= reach; ++ring)
+                for (int32_t dz = -ring; dz <= ring; ++dz)
+                    for (int32_t dx = -ring; dx <= ring; ++dx) {
+                        if (dx != -ring && dx != ring && dz != -ring && dz != ring)
+                            continue;
+                        if (clear_of_fight && std::abs(dz * OA_MAP_CELL_PIXELS) < kClearOfFightZ &&
+                            std::abs(dx * OA_MAP_CELL_PIXELS) < kClearOfFightX)
+                            continue;
+                        if (std::abs(dx) < keep_clear_x && std::abs(dz) < keep_clear_z)
+                            continue;
+                        if (patch_fits(from_x + dx, from_z + dz))
+                            return std::pair{from_x + dx, from_z + dz};
+                    }
+            return std::nullopt;
+        };
+        std::optional<std::pair<int32_t, int32_t>> mex_site;
+        for (const bool clear_of_fight : {true, false})
+            if (!mex_site)
+                mex_site = nearest_site(
+                    commander_cell_x, commander_cell_z, kTreeReach, clear_of_fight, 0, 0
+                );
+        std::optional<std::pair<int32_t, int32_t>> tank_site;
+        if (mex_site)
+            tank_site = nearest_site(
+                mex_site->first,
+                mex_site->second,
+                kPatchReach,
+                false,
+                patch_def->footprint_x + 1,
+                patch_def->footprint_z + 1
+            );
+        // Planted as the console plants a feature.
+        if (tank_site) {
+            const std::string patch_name(kMetalPatch);
+            if (!console_place_feature(patch_name.c_str(), mex_site->first, mex_site->second) ||
+                !console_place_feature(patch_name.c_str(), tank_site->first, tank_site->second))
+                fail("could not plant " + patch_name);
+            patch_pair = std::pair{
+                patch_at(mex_site->first, mex_site->second),
+                patch_at(tank_site->first, tank_site->second)
+            };
+        }
+    }
+    if (!patch_pair) {
+        std::cout << "render tiers check: unit shadows: the game has no extractor or no metal "
+                     "patch, or the map no room for them; the metal patches' case is skipped\n";
+    } else {
+        place(extractor_type, patch_pair->first.x, patch_pair->first.z);
+        place(tank_type, patch_pair->second.x, patch_pair->second.z);
+    }
     // Whole ticks, the interface's clock held and the pointer in the blank
     // corner, so that every frame is of one moment; the settings, the
     // shadows' option and the clock are put back however the check ends.
@@ -453,73 +651,187 @@ void Runtime::check_unit_shadow_switch(
     const int32_t top = match_layout_.top;
     const int32_t width = match_layout_.battlefield_width();
     const int32_t height = match_layout_.battlefield_height();
+
+    // A tier's frames of one moment at zoom 1, the camera centred on a map
+    // point at the ground, which the battlefield shows half its height
+    // higher up: with New unit shadows On and Off, each frame taking the
+    // setting at once in the running match, and without shadows; and the
+    // corner of the pictures about the point, a map pixel to a frame pixel
+    // from the camera's corner.
+    struct SceneFrames {
+        renderer::Surface on;
+        renderer::Surface off;
+        renderer::Surface plain;
+        int32_t picture_left{};
+        int32_t picture_top{};
+    };
+
+    const auto frames_about = [&](int32_t centre_x, int32_t centre_z) {
+        const int32_t lift =
+            match_->map_height(
+                static_cast<uint32_t>(centre_x) << 16, static_cast<uint32_t>(centre_z) << 16
+            ) /
+            2;
+        match_zoom_ = match_zoom_target_ = 1.0F;
+        match_camera_x_ = centre_x - visible_map_width() / 2;
+        match_camera_z_ = centre_z - lift - visible_map_height() / 2;
+        SceneFrames scene;
+        for (const bool shadows_on : {true, false}) {
+            chosen.new_unit_shadows = shadows_on;
+            apply_engine_settings(chosen);
+            (shadows_on ? scene.on : scene.off) = presented();
+        }
+        world.game.graphics_flags =
+            static_cast<uint16_t>(shaded_flags & ~oa::present::model::graphics_shadows);
+        scene.plain = presented();
+        world.game.graphics_flags = shaded_flags;
+        scene.picture_left = std::clamp(
+            left + centre_x - static_cast<int32_t>(world.game.camera_x) - kPictureWidth / 2,
+            left,
+            std::max(left, left + width - kPictureWidth)
+        );
+        scene.picture_top = std::clamp(
+            top + centre_z - lift - static_cast<int32_t>(world.game.camera_y) - kPictureHeight / 2,
+            top,
+            std::max(top, top + height - kPictureHeight)
+        );
+        return scene;
+    };
+    const auto write_pictures = [&](const std::string& name, const SceneFrames& scene) {
+        write_png(
+            report_directory / (name + "-on.png"),
+            picture_of(scene.on, scene.picture_left, scene.picture_top)
+        );
+        write_png(
+            report_directory / (name + "-off.png"),
+            picture_of(scene.off, scene.picture_left, scene.picture_top)
+        );
+        write_png(
+            report_directory / (name + "-none.png"),
+            picture_of(scene.plain, scene.picture_left, scene.picture_top)
+        );
+    };
+    // The metal patches in a tier, about the point between them. The
+    // standard and Basic tiers draw the same frame On and Off; the Full
+    // tier's shadows shade the pixels of each patch the standard tier's
+    // shade, but for a handful at an edge or alone Off, and a handful away
+    // from an edge On.
+    std::optional<ShadowMask> patch_standard;
+    renderer::Surface patch_standard_plain;
+    const auto check_patches = [&](HardwareAcceleration patch_level,
+                                   const std::string& patch_tier) {
+        const MetalPatch& mex_patch = patch_pair->first;
+        const MetalPatch& tank_patch = patch_pair->second;
+        const SceneFrames scene =
+            frames_about((mex_patch.x + tank_patch.x) / 2, (mex_patch.z + tank_patch.z) / 2);
+        write_pictures("native-render-tiers-metal-patch-shadows-" + patch_tier, scene);
+        const ShadowMask patch_on = shadow_mask(scene.on, scene.plain, left, top, width, height);
+        const ShadowMask patch_off = shadow_mask(scene.off, scene.plain, left, top, width, height);
+        // A patch's footprint, where the frame draws the ground under it.
+        const auto area_of = [&](const MetalPatch& patch) {
+            const int32_t patch_lift =
+                match_->map_height(
+                    static_cast<uint32_t>(patch.x) << 16, static_cast<uint32_t>(patch.z) << 16
+                ) /
+                2;
+            return PixelArea{
+                left + patch.x - patch.width / 2 - static_cast<int32_t>(world.game.camera_x),
+                top + patch.z - patch_lift - patch.depth / 2 -
+                    static_cast<int32_t>(world.game.camera_y),
+                patch.width,
+                patch.depth
+            };
+        };
+        const std::array<std::pair<const MetalPatch*, uint16_t>, 2> cases{
+            {{&mex_patch, extractor_type}, {&tank_patch, tank_type}}
+        };
+        if (patch_level != HardwareAcceleration::full) {
+            if (scene.on.rgb != scene.off.rgb)
+                fail(
+                    "the " + patch_tier +
+                    " tier's frame of the metal patches changed with New unit shadows"
+                );
+            if (patch_level == HardwareAcceleration::off) {
+                patch_standard = patch_off;
+                patch_standard_plain = scene.plain;
+            }
+            for (const auto& [patch, caster] : cases)
+                std::cout << "render tiers check: unit shadows: " << patch_tier
+                          << " tier: the metal patch at map " << patch->x << ", " << patch->z
+                          << " under the " << spawn_type_names_.at(caster) << ", "
+                          << shaded_within(patch_off, area_of(*patch)) << " of its pixels shaded\n";
+            return;
+        }
+        if (!patch_standard)
+            fail("the full tier came before the standard tier");
+        // Both patches are reported before the first failure.
+        std::string failure;
+        for (const auto& [patch, caster] : cases) {
+            const PixelArea area = area_of(*patch);
+            const std::string name = spawn_type_names_.at(caster);
+            const std::size_t shaded = shaded_within(*patch_standard, area);
+            const MaskComparison patch_game =
+                compare_masks(patch_off, *patch_standard, scene.plain, patch_standard_plain, area);
+            const MaskComparison patch_laid =
+                compare_masks(patch_on, *patch_standard, scene.plain, patch_standard_plain, area);
+            std::cout << "render tiers check: unit shadows: full tier: the metal patch under the "
+                      << name << ", " << shaded
+                      << " of its pixels shaded by the standard tier; against it, off: "
+                      << patch_game.both << " both, " << patch_game.edge << " at an edge, "
+                      << patch_game.one_alone << " one alone; on: " << patch_laid.both << " both, "
+                      << patch_laid.edge << " at an edge, " << patch_laid.one_alone
+                      << " one alone, " << patch_laid.dark << " dark ones apart; "
+                      << patch_laid.apart_without << " pixels drawn otherwise without shadows\n";
+            if (!failure.empty())
+                continue;
+            if (shaded < kLeastPatchShadow)
+                failure = "the standard tier's shadows shade " + std::to_string(shaded) +
+                          " pixels of the metal patch under the " + name;
+            else if (patch_game.one_alone + patch_game.edge > kPartedPixels)
+                failure = "with New unit shadows off the full tier's shadows over the metal "
+                          "patch under the " +
+                          name + " part from the standard tier's in " +
+                          std::to_string(patch_game.one_alone + patch_game.edge) + " pixels";
+            // On, a silhouette is drawn from the model's pieces, and may lie
+            // a pixel from the processor's along its edge.
+            else if (patch_laid.one_alone > kPartedPixels)
+                failure = "with New unit shadows on the full tier's shadows over the metal "
+                          "patch under the " +
+                          name + " part from the standard tier's in " +
+                          std::to_string(patch_laid.one_alone) + " pixels away from any edge";
+        }
+        if (!failure.empty())
+            fail(failure);
+    };
     std::optional<ShadowMask> standard;
     renderer::Surface standard_plain;
     renderer::Surface standard_off;
-    // The map point the pictures centre on: between the tree and the
-    // aircraft's shadow, at the ground, which the battlefield shows half its
-    // height higher up.
+    // The map point the tree's pictures centre on: between the tree and the
+    // aircraft's shadow.
     const int32_t middle_x = tree->first + kAircraftDx / 2;
     const int32_t middle_z = tree->second + kAircraftDz / 2;
-    const int32_t middle_lift =
-        match_->map_height(
-            static_cast<uint32_t>(middle_x) << 16, static_cast<uint32_t>(middle_z) << 16
-        ) /
-        2;
     for (const auto level : levels) {
         const std::string tier = tier_name(level);
         set_level(level);
         if ((level == HardwareAcceleration::full) != full_presentation() ||
             (level != HardwareAcceleration::off) != accelerated_presentation())
             fail("the " + tier + " tier did not switch on");
-        match_zoom_ = match_zoom_target_ = 1.0F;
-        match_camera_x_ = middle_x - visible_map_width() / 2;
-        match_camera_z_ = middle_z - middle_lift - visible_map_height() / 2;
-        // Each frame takes the setting at once, in the running match.
-        std::array<renderer::Surface, 2> frames;
-        for (const bool on : {true, false}) {
-            chosen.new_unit_shadows = on;
-            apply_engine_settings(chosen);
-            frames[on ? 0 : 1] = presented();
-        }
-        world.game.graphics_flags =
-            static_cast<uint16_t>(shaded_flags & ~oa::present::model::graphics_shadows);
-        const renderer::Surface plain = presented();
-        world.game.graphics_flags = shaded_flags;
-        // The pictures: the part of the battlefield about the middle, at
-        // zoom 1 a map pixel to a frame pixel from the camera's corner.
-        const int32_t picture_left = std::clamp(
-            left + middle_x - static_cast<int32_t>(world.game.camera_x) - kPictureWidth / 2,
-            left,
-            std::max(left, left + width - kPictureWidth)
-        );
-        const int32_t picture_top = std::clamp(
-            top + middle_z - middle_lift - static_cast<int32_t>(world.game.camera_y) -
-                kPictureHeight / 2,
-            top,
-            std::max(top, top + height - kPictureHeight)
-        );
+        if (patch_pair)
+            check_patches(level, tier);
+        const SceneFrames scene = frames_about(middle_x, middle_z);
+        const renderer::Surface& plain = scene.plain;
         std::cout << "render tiers check: unit shadows: " << tier << " tier: the tree at map "
                   << tree->first << ", " << tree->second << ", the camera at "
                   << static_cast<int32_t>(world.game.camera_x) << ", "
                   << static_cast<int32_t>(world.game.camera_y) << ", the battlefield at " << left
                   << ", " << top << " (" << width << " by " << height << "), the pictures from "
-                  << picture_left << ", " << picture_top << '\n';
-        const std::string name = "native-render-tiers-unit-shadows-" + tier;
-        write_png(
-            report_directory / (name + "-on.png"), picture_of(frames[0], picture_left, picture_top)
-        );
-        write_png(
-            report_directory / (name + "-off.png"), picture_of(frames[1], picture_left, picture_top)
-        );
-        write_png(
-            report_directory / (name + "-none.png"), picture_of(plain, picture_left, picture_top)
-        );
-        const ShadowMask on = shadow_mask(frames[0], plain, left, top, width, height);
-        const ShadowMask off = shadow_mask(frames[1], plain, left, top, width, height);
+                  << scene.picture_left << ", " << scene.picture_top << '\n';
+        write_pictures("native-render-tiers-unit-shadows-" + tier, scene);
+        const ShadowMask on = shadow_mask(scene.on, plain, left, top, width, height);
+        const ShadowMask off = shadow_mask(scene.off, plain, left, top, width, height);
         if (on.count == 0 || off.count == 0)
             fail("the " + tier + " tier drew no shadow about the tree");
-        const bool same = frames[0].rgb == frames[1].rgb;
+        const bool same = scene.on.rgb == scene.off.rgb;
         std::cout << "render tiers check: unit shadows: " << tier << " tier: " << on.count
                   << " pixels shaded with New unit shadows on, " << off.count << " off, "
                   << (same ? "the same frame" : "frames that differ");
@@ -531,7 +843,7 @@ void Runtime::check_unit_shadow_switch(
             if (level == HardwareAcceleration::off) {
                 standard = off;
                 standard_plain = plain;
-                standard_off = frames[1];
+                standard_off = scene.off;
             }
             continue;
         }
@@ -558,7 +870,7 @@ void Runtime::check_unit_shadow_switch(
         for (const auto& [x, y] : game.alone_at)
             std::cout << "render tiers check: unit shadows: (" << x << ", " << y
                       << ") without shadows " << colour_text(pixel_of(plain, x, y))
-                      << ", the full tier's " << colour_text(pixel_of(frames[1], x, y))
+                      << ", the full tier's " << colour_text(pixel_of(scene.off, x, y))
                       << ", the standard tier's " << colour_text(pixel_of(standard_off, x, y))
                       << '\n';
         if (game.one_alone + game.edge > kPartedPixels)

@@ -526,12 +526,15 @@ struct ModelFrameInputs {
     const oa::formats::gaf::RenderedFrame* projectile_shadow{};
     /// The shadows of models and shots as Open Annihilation draws them (New
     /// unit shadows): every unit's and wreck's silhouette and every shot's
-    /// shadow sprite laid on the ground before the list's draws, overlaps
-    /// darkening once, an aircraft's with a soft edge. False casts each as
-    /// the game does, drawn with its model or shot in the list's order, so
-    /// that it darkens what was drawn before it: a model's the silhouette the
-    /// processor blends (ground_shadow in model_draw.hpp), in game pixels
-    /// sampled as a feature's shadow is.
+    /// shadow sprite laid on the ground and over what the list draws before
+    /// its ground pass (WorldDrawList::ground_pass_start), the features
+    /// lying on the ground such as the metal patches, before the rest of the
+    /// list's draws, overlaps darkening once, an aircraft's with a soft edge.
+    /// A 3D feature lying on the ground casts the game's shadow with its
+    /// draw. False casts each as the game does, drawn with its model or shot
+    /// in the list's order, so that it darkens what was drawn before it: a
+    /// model's the silhouette the processor blends (ground_shadow in
+    /// model_draw.hpp), in game pixels sampled as a feature's shadow is.
     bool new_unit_shadows{true};
     /// Colour-only polygons may share an exact-white cell on an adjacent
     /// textured polygon's page, preserving painter order while joining batches.
@@ -568,11 +571,12 @@ struct ModelStageCounts {
 /// The model stage: the meshes, the texture pages and the shadow target
 /// the card draws models from, and the batches it emits for a frame.
 ///
-/// Per frame, emit_shadows first and then emit_draw for each draw of the
-/// list in its order (emit_frame does both for a frame of models alone);
-/// upload sends the page texels written since the last upload, and the
-/// caller then executes the frame. The stage keeps the executor's handles
-/// of what it made; close destroys them.
+/// Per frame, emit_draw for each draw of the list before its ground pass
+/// (WorldDrawList::ground_pass_start), emit_shadows, then emit_draw for the
+/// rest in the list's order (emit_frame does all of it for a frame of models
+/// alone); upload sends the page texels written since the last upload, and
+/// the caller then executes the frame. The stage keeps the executor's
+/// handles of what it made; close destroys them.
 class ModelStage {
   public:
 
@@ -657,7 +661,9 @@ class ModelStage {
     /// Emits the frame's shadows: every drawn unit's and 3D feature's
     /// silhouette and every projectile's shadow sprite into the shadow
     /// target, cleared first, then one resolve that composes the target over
-    /// the battlefield at half darkness. Where the target cannot be made,
+    /// the battlefield at half darkness. A model drawn before the list's
+    /// ground pass, emitted before the shadows, casts the game's shadow with
+    /// its draw (emit_draw) instead. Where the target cannot be made,
     /// each shadow is drawn straight into the battlefield at half darkness
     /// in list order. Below the list's full shadow level the darkness is
     /// that much of a half; at level 0 nothing is emitted, the target
@@ -692,8 +698,8 @@ class ModelStage {
         card::CardFrame& frame
     );
 
-    /// Emits a frame of models alone: the shadows, then every draw of the
-    /// list in its order.
+    /// Emits a frame of models alone: the draws of the list before its
+    /// ground pass, the shadows, then the rest of the list in its order.
     ///
     /// @param inputs the frame's list and state
     /// @param view the frame's view
