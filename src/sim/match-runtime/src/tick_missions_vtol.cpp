@@ -255,9 +255,12 @@ class TickHost::VtolMissions {
         appended.next = nullptr;
     }
 
+    // The range of a weapon slot's type in the game's weapon table. A slot
+    // with no weapon holds record 0: the game's NOWEAPON, or a record of
+    // zeroes when no weapon took that id.
     int16_t weapon_range(uint32_t slot) {
-        const auto* weapon = match().weapons_[s.unit_index].definitions.at(slot);
-        return weapon ? static_cast<int16_t>(weapon->range_world_units) : int16_t{0};
+        const auto* weapon = oa::world_weapon_def(&match().state(), s.record.weapons[slot].def);
+        return weapon ? static_cast<int16_t>(weapon->range) : int16_t{0};
     }
 
     bool can_repair(const sim::simulation_state::Unit* patient) {
@@ -1096,9 +1099,10 @@ class TickHost::VtolMissions {
         }
     }
 
-    /// Runs one step of VTOL_Landing: circles the pad until it has a landing
-    /// point free that no other unit is making for (pad_unclaimed), unless
-    /// another pad in reach has one, which becomes the order's pad
+    /// Runs one step of VTOL_Landing: circles the pad, at its first weapon's
+    /// range or, without weapons, at Guard's fixed radius, until it has a
+    /// landing point free that no other unit is making for (pad_unclaimed),
+    /// unless another pad in reach has one, which becomes the order's pad
     /// (nearest_free_pad);
     /// descends onto it and attaches; a damaged unit on a finished air base
     /// queues SelfRepair.
@@ -1138,8 +1142,14 @@ class TickHost::VtolMissions {
                 order.phase = 2;
                 return 2;
             }
+            // The waiting circle's radius is the first weapon's range. A unit
+            // without weapons circles at Guard's fixed radius; 3.1c takes the
+            // range of the weapon record its empty slot holds (NOWEAPON's 16)
+            // and leaves it hovering over the pad.
             const auto heading = static_cast<uint16_t>(piece);
-            const auto radius = int32_t{weapon_range(0)} << 16;
+            const auto radius = (s.record.flags & OA_UNIT_FLAG_HAS_WEAPONS)
+                                    ? int32_t{weapon_range(0)} << 16
+                                    : vtol::guard_orbit;
             const auto circle = vtol::behind(vtol::position_of(pad->record), heading, radius);
             piece = std::bit_cast<int32_t>(std::bit_cast<uint32_t>(piece) + vtol::pad_orbit_turn);
             goal_at(circle, vtol::pad_orbit_arrival);
