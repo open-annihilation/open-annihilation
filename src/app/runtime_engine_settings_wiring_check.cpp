@@ -321,7 +321,10 @@ void Runtime::check_engine_settings_wiring() {
             require(dialog != nullptr, "the dialog is not open");
             std::ignore = settings::set_acceleration_status(*dialog, acceleration_report().status);
             std::ignore = settings::set_graphics_cards(
-                *dialog, settings::GraphicsCards{machine_graphics_cards().names}
+                *dialog,
+                settings::GraphicsCards{
+                    machine_graphics_cards().names, window_card_elsewhere(renderer_adapter_)
+                }
             );
             const auto parts = settings::dialog_layout(*dialog);
             return std::any_of(parts.begin(), parts.end(), [&](const auto& part) {

@@ -43,6 +43,12 @@ constexpr std::size_t kPipelineCacheIdBytes = 16;
 /// Bytes kept for the device's properties: more than the whole structure
 /// takes on any system (824 bytes on a 64-bit one).
 constexpr std::size_t kDevicePropertiesBytes = 1024;
+/// The device type of a device built into the processor or the board.
+constexpr int32_t kIntegratedDeviceType = 1;
+/// The device type of a separate card.
+constexpr int32_t kDiscreteDeviceType = 2;
+/// The device type of a virtual machine's device.
+constexpr int32_t kVirtualDeviceType = 3;
 /// The device type of a device that draws on the processor.
 constexpr int32_t kCpuDeviceType = 4;
 
@@ -118,6 +124,23 @@ using CreateInstance =
 using DestroyInstance = void(OA_VULKAN_CALL*)(VkInstance, const void*);
 using EnumerateDevices = int32_t(OA_VULKAN_CALL*)(VkInstance, uint32_t*, VkPhysicalDevice*);
 
+/// Returns the kind of card a Vulkan device type names.
+///
+/// @param device_type the device type the properties give
+/// @return the kind; unknown for the processor's and for a type Vulkan leaves open
+CardKind card_kind(int32_t device_type) noexcept {
+    switch (device_type) {
+    case kIntegratedDeviceType:
+        return CardKind::integrated;
+    case kDiscreteDeviceType:
+        return CardKind::discrete;
+    case kVirtualDeviceType:
+        return CardKind::virtual_gpu;
+    default:
+        return CardKind::unknown;
+    }
+}
+
 /// Reads a physical device's properties.
 ///
 /// @param get_properties vkGetPhysicalDeviceProperties
@@ -168,7 +191,8 @@ bool list_with(GetInstanceProcAddress get_address, std::vector<ListedCard>& list
                     {std::string(name, std::find(name, name + kDeviceNameBytes, '\0')),
                      head.vendor_id,
                      head.device_id,
-                     head.device_type == kCpuDeviceType}
+                     head.device_type == kCpuDeviceType,
+                     card_kind(head.device_type)}
                 );
             }
         }

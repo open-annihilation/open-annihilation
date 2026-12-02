@@ -6,19 +6,31 @@
 #include "graphics_report.hpp"
 
 #include "oa/platform/graphics_preference/user_gpu_preference.hpp"
+#include "oa/platform/render_probe/gpu_environment.hpp"
 
 #include <SDL3/SDL.h>
 
+#include <cstddef>
+#include <cstdlib>
 #include <iostream>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <tuple>
+#include <vector>
 
 namespace oa::app {
 namespace {
 
 namespace settings = oa::ui::engine_settings;
 namespace preference = oa::platform::user_gpu_preference;
+namespace render_probe = oa::platform::render_probe;
+
+/// The card this start asked a Linux system's drivers for, its place in the
+/// machine's list (ask_for_graphics_card). Empty where none was asked: on
+/// another system, for Automatic, with fewer than two cards listed, or with
+/// no card of the kind asked for.
+std::optional<std::size_t> card_asked_of_drivers{};
 
 /// Returns the card a setting asks for, as SDL's preference for one.
 ///
@@ -76,6 +88,102 @@ void write_windows_choice(settings::GraphicsCard card) {
     }
 }
 
+#if defined(__linux__) && !defined(__ANDROID__)
+
+/// Says whether the process has an environment variable.
+///
+/// @param name the variable's name
+/// @return true when it is set, to any value
+bool process_has_variable(void*, std::string_view name) {
+    return std::getenv(std::string(name).c_str()) != nullptr;
+}
+
+/// Sets an environment variable of the process, leaving one it has.
+///
+/// @param name the variable's name
+/// @param value the value
+void set_process_variable(void*, std::string_view name, std::string_view value) {
+    std::ignore = ::setenv(std::string(name).c_str(), std::string(value).c_str(), 0);
+}
+
+/// Says whether a library can be loaded, which it leaves unloaded again.
+///
+/// @param library the library's file name
+/// @return true when the system loads it
+bool process_can_load(void*, std::string_view library) {
+    SDL_SharedObject* const loaded = SDL_LoadObject(std::string(library).c_str());
+    if (loaded == nullptr)
+        return false;
+    SDL_UnloadObject(loaded);
+    return true;
+}
+
+/// Writes the variables set as "NAME=value", as the start's log gives them.
+///
+/// @param asked what the choice asked of the environment
+/// @return the variables joined with commas; empty where none is set
+std::string environment_words(const render_probe::GpuEnvironment& asked) {
+    std::string words;
+    for (const render_probe::EnvironmentVariable& variable : asked.to_set) {
+        if (!words.empty())
+            words += ", ";
+        words += variable.name + '=' + variable.value;
+    }
+    return words;
+}
+
+/// Writes the names of the variables the environment already had, as the
+/// start's log gives them.
+///
+/// @param names the names
+/// @return the names joined with commas
+std::string names_words(const std::vector<std::string>& names) {
+    std::string words;
+    for (const std::string& name : names) {
+        if (!words.empty())
+            words += ", ";
+        words += name;
+    }
+    return words;
+}
+
+/// Asks the window's drivers for the card the setting chooses, through the
+/// environment, and logs what it did. The machine's cards are listed first:
+/// the NVIDIA driver's Vulkan layer lists only its own card once its
+/// variable is set, and the list names the cards the row offers. Nothing
+/// has opened a graphics driver for the window by now (the video driver is
+/// up, which loads none), so the drivers read the variables as they start.
+///
+/// @param low_power true for the card that uses the least power, false for
+///     the fastest
+void ask_window_drivers_for_card(bool low_power) {
+    const render_probe::GraphicsCardList& cards = machine_graphics_cards();
+    const render_probe::EnvironmentHooks hooks{
+        nullptr, &process_has_variable, &set_process_variable, &process_can_load
+    };
+    const render_probe::GpuEnvironment asked =
+        render_probe::linux_gpu_environment(low_power, cards, hooks);
+    render_probe::apply_gpu_environment(asked, hooks);
+    card_asked_of_drivers = asked.card;
+    std::cout << graphics_log_prefix;
+    if (!asked.to_set.empty()) {
+        std::cout << "the window's card is asked for through " << environment_words(asked);
+        if (!asked.kept.empty())
+            std::cout << "; " << names_words(asked.kept) << " already set, and left as set";
+    } else if (!asked.kept.empty()) {
+        std::cout << "the window's card is left to the environment: " << names_words(asked.kept)
+                  << " already set";
+    } else if (!cards.listed) {
+        std::cout << "the window's card is left to the system: the machine's graphics cards "
+                     "could not be listed";
+    } else {
+        std::cout << "the window's card is left to the system: no second graphics card is listed";
+    }
+    std::cout << '\n';
+}
+
+#endif
+
 } // namespace
 
 void ask_for_graphics_card(settings::GraphicsCard card, bool players_own_profile) {
@@ -94,6 +202,10 @@ void ask_for_graphics_card(settings::GraphicsCard card, bool players_own_profile
     std::ignore = SDL_SetHint(SDL_HINT_RENDER_METAL_PREFER_LOW_POWER_DEVICE, value);
 #endif
     std::ignore = SDL_SetHint(SDL_HINT_RENDER_GPU_LOW_POWER, value);
+#if defined(__linux__) && !defined(__ANDROID__)
+    // The window's OpenGL renderer takes the card from the drivers.
+    ask_window_drivers_for_card(*low_power);
+#endif
     if (players_own_profile)
         write_windows_choice(card);
 }
@@ -101,6 +213,25 @@ void ask_for_graphics_card(settings::GraphicsCard card, bool players_own_profile
 void note_graphics_card_change(settings::GraphicsCard card, bool players_own_profile) {
     if (players_own_profile)
         write_windows_choice(card);
+}
+
+std::string window_card_elsewhere(std::string_view adapter) {
+    if (!card_asked_of_drivers)
+        return {};
+    const render_probe::GraphicsCardList& cards = machine_graphics_cards();
+    const std::optional<std::size_t> drawn = render_probe::card_of_adapter(cards, adapter);
+    if (!drawn || *drawn == *card_asked_of_drivers)
+        return {};
+    return cards.names[*drawn];
+}
+
+void log_window_card(std::string_view adapter) {
+    const std::string elsewhere = window_card_elsewhere(adapter);
+    if (elsewhere.empty())
+        return;
+    const render_probe::GraphicsCardList& cards = machine_graphics_cards();
+    std::cout << graphics_log_prefix << "the window is drawn on " << elsewhere
+              << ", not on the card asked for, " << cards.names[*card_asked_of_drivers] << '\n';
 }
 
 const oa::platform::render_probe::GraphicsCardList& machine_graphics_cards() {

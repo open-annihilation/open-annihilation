@@ -117,7 +117,10 @@ on with the player's choice of card.
   software rasteriser that is not a virtual machine's adapter (the only
   card a virtual machine has), cleans the names and names a card listed
   twice once. `GraphicsCardList::single()` is true where the list was read
-  and holds one card: the row shows its name and locks. A list that could
+  and holds one card: the row shows its name and locks. Each card kept also
+  brings its PCI identifiers and kind (`GraphicsCardList::identities`):
+  Vulkan's device type gives integrated, discrete or a virtual machine's
+  (`CardKind`); DXGI and Metal say nothing of it. A list that could
   not be read (Windows before Vista, Linux without Vulkan, the dummy video
   driver on Linux) is `listed == false`, and the row offers the choice
   without names.
@@ -136,6 +139,44 @@ on with the player's choice of card.
   interfaces, in SDL's order, that `SDL_GPUSupportsProperties` accepts with
   the same properties, which is how SDL picks; empty where none would. The
   renderer records name Full 3D's device by it before it exists.
+
+## The card asked for through the environment (Linux)
+
+`oa/platform/render_probe/gpu_environment.hpp` decides what the Graphics
+card setting asks of the environment on Linux, where the window's OpenGL
+renderer has no property to name a card and the drivers take theirs from
+variables. It builds on every system and its decisions are pure, so the
+tests run on all of them; the app reaches the process's own environment
+and libraries through `EnvironmentHooks` (`is_set`, `set`, `can_load`).
+
+- `linux_gpu_environment(low_power, cards, environment)` returns a
+  `GpuEnvironment`: the card asked for (`card_asked_for`: the first
+  discrete card for the fastest, the first integrated one for the least
+  power), the variables to set and the names of those the process already
+  has, which stay as they are. It asks nothing for the system's own choice,
+  for a list that was not read, and for fewer than two cards that are not a
+  virtual machine's.
+  - The least power sets `DRI_PRIME=0`, Mesa's default card.
+  - The fastest, where the card is NVIDIA's and its proprietary GLX library
+    (`libGLX_nvidia.so.0`) loads, sets `__NV_PRIME_RENDER_OFFLOAD=1`,
+    `__GLX_VENDOR_LIBRARY_NAME=nvidia` and `__VK_LAYER_NV_optimus=NVIDIA_only`.
+    Naming the GLX vendor where its library is absent would break OpenGL, so
+    the library is looked for first; the open driver (NVK) reports the same
+    vendor and takes Mesa's variables.
+  - The fastest, for any other card, sets `DRI_PRIME` and
+    `MESA_VK_DEVICE_SELECT` to the card's vendor and device identifiers as
+    `1002:73df` (lower-case hexadecimal, four digits each).
+- `apply_gpu_environment(asked, environment)` sets what was asked.
+- `card_of_adapter(cards, adapter)` finds the card an adapter's name is, by
+  the words they share, for the check that the window is drawn on the card
+  asked for. OpenGL names a card with its renderer and library after it,
+  Vulkan with its driver, so only the words are compared; a name that
+  shares none, or two cards' equally, names no card.
+
+The cards must be listed before any variable is set: NVIDIA's Vulkan layer
+lists only its own card once `__VK_LAYER_NV_optimus` is set, which would lock
+the row on one card. The app lists them first ([src/app](../../app/README.md),
+`ask_for_graphics_card`).
 
 ## How each interface is read
 
@@ -194,10 +235,17 @@ names. It holds `card_list` to a mixed list (a laptop's two cards, WARP by
 name and by identifiers, llvmpipe, a flagged adapter, a repeat, a blank
 name, a virtual machine's one adapter, two cards of one name), asks the
 machine's own list (which every Apple system answers), and makes a device
-with each preference, each made where SDL's own choice is. On Windows it reads
-its own executable's import table, delay-loaded libraries included, and
-finds none of the graphics libraries: Direct3D 9, 11 and 12, DXGI, OpenGL,
-EGL with OpenGL ES 2, and Vulkan.
+with each preference, each made where SDL's own choice is. It holds the
+environment a choice asks for to every machine's cards through a stand-in
+environment: a Radeon beside NVIDIA's card with the library and without it,
+two Radeons, Intel beside a Radeon, a card whose identifiers are short or
+missing, the system's own choice, one card, software only, a list not
+read, a virtual machine's adapter, two built-in cards, a variable the
+process already has, null hooks, and the apply step; and the card an
+adapter's name is, for OpenGL's and Vulkan's names of the same cards. On
+Windows it reads its own executable's import table, delay-loaded libraries
+included, and finds none of the graphics libraries: Direct3D 9, 11 and 12,
+DXGI, OpenGL, EGL with OpenGL ES 2, and Vulkan.
 
 The readers of the graphics interfaces themselves have no automated test:
 the checks run on the dummy video driver, where SDL makes only its software

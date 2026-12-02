@@ -688,6 +688,7 @@ inline constexpr std::string_view interface_words[] = {
     "The system takes these file types from the app.",
     "The view stays on the map, as the game kept it. With more than the map in view, it is "
     "centred.",
+    "The window is drawn on {card}, not the card asked for.",
     "This system reads HTTPS registries over HTTP.",
     "Timed Shell Detonation",
     "Touch",

@@ -20,12 +20,28 @@ struct SDL_GPUDevice;
 
 namespace oa::platform::render_probe {
 
+/// What kind of adapter the system says a card is.
+enum class CardKind : uint8_t {
+    unknown,     ///< the system does not say
+    integrated,  ///< built into the processor or the board, sharing the computer's memory
+    discrete,    ///< a separate card with memory of its own
+    virtual_gpu, ///< a virtual machine's adapter
+};
+
 /// A graphics adapter as the system lists it.
 struct ListedCard {
     std::string name{};   ///< as its driver gives it
     uint32_t vendor_id{}; ///< its PCI vendor identifier; 0 for none
     uint32_t device_id{}; ///< its PCI device identifier; 0 for none
     bool software_flag{}; ///< the system marks it as drawing on the processor
+    CardKind kind{};      ///< what the system says it is; Vulkan's device type
+};
+
+/// What the system said of a card besides its name.
+struct CardIdentity {
+    uint32_t vendor_id{}; ///< its PCI vendor identifier; 0 for none
+    uint32_t device_id{}; ///< its PCI device identifier; 0 for none
+    CardKind kind{};      ///< what the system says it is
 };
 
 /// The machine's graphics cards, as the Graphics card row shows them.
@@ -38,6 +54,8 @@ struct GraphicsCardList {
     /// it, or the interface is missing (Windows before Vista, Linux without
     /// Vulkan): the row then offers the choice without naming a card.
     bool listed{};
+    /// What the system said of each card in names, in the same order.
+    std::vector<CardIdentity> identities{};
 
     /// Whether the machine has one graphics card, so there is nothing to
     /// choose: the row shows its name and locks.
@@ -51,6 +69,7 @@ struct GraphicsCardList {
 /// rasteriser (names_software_rasteriser) that is not a virtual machine's
 /// adapter, which is the only card a virtual machine has; cleans the names;
 /// and names a card listed twice, by the same name and identifiers, once.
+/// Each card kept brings its identifiers and kind (GraphicsCardList::identities).
 ///
 /// @param listed the adapters, in the system's order
 /// @return the list, read (GraphicsCardList::listed)

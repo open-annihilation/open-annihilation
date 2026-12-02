@@ -13074,6 +13074,14 @@
 	it=La vista resta sulla mappa, come il gioco la teneva. Con più della mappa nella vista, viene centrata.;
 	}
 
+[The window is drawn on {card}, not the card asked for.]
+	{
+	de=Das Fenster wird auf {card} gezeichnet, nicht auf der gewünschten Grafikkarte.;
+	fr=La fenêtre est dessinée sur {card}, pas sur la carte demandée.;
+	es=La ventana se dibuja en {card}, no en la tarjeta pedida.;
+	it=La finestra è disegnata su {card}, non sulla scheda richiesta.;
+	}
+
 [The {key} key]
 	{
 	de=Die Taste {key};

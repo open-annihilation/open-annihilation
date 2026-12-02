@@ -1311,8 +1311,14 @@ struct Runtime::SettingsScreen final : LayerScreen {
             settings::DialogAction::redraw;
         // The machine's graphics cards for the Graphics card row, asked of
         // the system once in the run: one card locks the row with its name.
+        // The row also says when the window is drawn on a card other than
+        // the one the setting asked the drivers for.
         changed = settings::set_graphics_cards(
-                      *dialog, settings::GraphicsCards{machine_graphics_cards().names}
+                      *dialog,
+                      settings::GraphicsCards{
+                          machine_graphics_cards().names,
+                          window_card_elsewhere(runtime_.renderer_adapter_)
+                      }
                   ) == settings::DialogAction::redraw ||
                   changed;
         changed = settings::set_touch_controls(*dialog, runtime_.touch_controls_active()) ==

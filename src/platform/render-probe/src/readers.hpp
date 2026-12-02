@@ -130,8 +130,8 @@ VideoMemory read_vulkan_memory_by_name(std::string_view adapter);
 /// Lists Vulkan's physical devices through an instance of its own, made with
 /// the Vulkan library SDL loads and destroyed before it returns.
 ///
-/// @param[out] listed the devices: names, identifiers, and the CPU type as
-///     the software flag
+/// @param[out] listed the devices: names, identifiers, the CPU type as the
+///     software flag, and the kind Vulkan's device type names
 /// @return false where there is no Vulkan library or instance
 bool list_vulkan_cards(std::vector<ListedCard>& listed);
 #endif

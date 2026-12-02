@@ -70,9 +70,12 @@ takes the built-in card, whatever its documentation says). SDL's `gpu`
 renderer is asked by `SDL_RENDER_GPU_LOW_POWER` the same way, and the
 graphics devices of the 3D view through SDL's device property
 ([render-probe](../render-probe/README.md)). On Linux the device property
-covers the 3D view's device; the window's 2D renderer follows the system,
-as `DRI_PRIME=1` in the environment chooses the separate card for Mesa's
-drivers.
+covers the 3D view's device. The window's OpenGL renderer takes the card its
+drivers choose, which has no property to name: a choice other than Automatic
+asks for it through the drivers' environment variables (`DRI_PRIME` and
+`MESA_VK_DEVICE_SELECT` for Mesa, NVIDIA's offload variables for its own
+driver), set before the window opens when the machine lists two cards or more
+([render-probe](../render-probe/README.md), `linux_gpu_environment`).
 
 ## Invariants
 
@@ -105,6 +108,11 @@ without them exports nothing.
 
 ## Known limitations
 
+- On Linux the variables are a request too: a variable the game's own
+  environment already has wins over the setting, and a session whose display
+  is on the separate card, or drivers that ignore the variables, still draw
+  the window there. The Graphics card row's hint then names the card the
+  window is drawn on.
 - The values are a request. A profile the driver has for the program, or a
   laptop set to use only one of its graphics cards, overrides it, as the
   player's own choice does.

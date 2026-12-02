@@ -261,8 +261,10 @@ four on the line under its label. Rows a renderer cannot use lock from the
 table: the water's effects, 3D camera and Unlocked camera "Needs Legacy 3D
 or Full 3D". Graphics card (`GraphicsCard`) asks the system for a card from
 the next start; the host names the cards it found with
-`set_graphics_cards`, and with one the row is locked with its name. Its
-default depends only on the preferences
+`set_graphics_cards`, and with one the row is locked with its name. With
+two or more, its hint names them, and, as a notice, the card the window is
+drawn on when the host says it is not the one asked for
+(`GraphicsCards::window_card`). Its default depends only on the preferences
 file, never on the machine: whether the card is used is decided apart, and
 the card is used only with a renderer able to and 2 GiB of memory, which a
 machine sold with 2 GB counts as having. Its two hint lines are its status

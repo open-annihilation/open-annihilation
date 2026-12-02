@@ -14,6 +14,9 @@
 //   first, the choice is the per-program value Windows' own graphics
 //   settings write (user_gpu_preference.hpp), which overrides the values the
 //   executable exports for the drivers.
+// - On Linux, whose OpenGL renderer takes the card its drivers choose, the
+//   choice is the drivers' own environment variables (gpu_environment.hpp),
+//   set before the window opens when the machine lists two cards or more.
 //
 // Automatic leaves every one of them as it was before the setting.
 #pragma once
@@ -21,10 +24,17 @@
 #include "oa/platform/render_probe/graphics_cards.hpp"
 #include "oa/ui/engine_settings.hpp"
 
+#include <string>
+#include <string_view>
+
 namespace oa::app {
 
 /// Asks for the card the setting chooses, for this run: before the window
-/// and its renderer are made, and before any graphics device. With the
+/// and its renderer are made, and before any graphics device. On Linux, a
+/// choice other than Automatic lists the machine's cards first
+/// (machine_graphics_cards) and, with two or more, sets the drivers'
+/// variables for the card (render_probe::linux_gpu_environment), logging
+/// them; a variable the environment already has is left as it is. With the
 /// player's own preferences file, a choice other than Automatic is also
 /// written to Windows' value for the executable, which keeps it in step
 /// where the game was moved or the value was cleared. Automatic asks for
@@ -45,6 +55,23 @@ void ask_for_graphics_card(oa::ui::engine_settings::GraphicsCard card, bool play
 void note_graphics_card_change(
     oa::ui::engine_settings::GraphicsCard card, bool players_own_profile
 );
+
+/// Returns the name of the card the window is drawn on when that is not
+/// the card the setting asked the drivers for: the adapter's name shares
+/// more words with another listed card's than with the card asked for.
+/// Empty where no card was asked for (ask_for_graphics_card), where the
+/// adapter is the card asked for, and where its name matches no one card.
+///
+/// @param adapter the adapter's name, as the "+stats" overlay names it
+/// @return the other card's name, as the Graphics card row lists it
+[[nodiscard]] std::string window_card_elsewhere(std::string_view adapter);
+
+/// Logs, once the window's renderer is made, that the window is drawn on a
+/// card other than the one asked for (window_card_elsewhere); says nothing
+/// where it is the card asked for.
+///
+/// @param adapter the window's adapter, as the "+stats" overlay names it
+void log_window_card(std::string_view adapter);
 
 /// Returns the machine's graphics cards for the Graphics card row, asked of
 /// the system the first time and kept for the run (render_probe::list_graphics_cards).

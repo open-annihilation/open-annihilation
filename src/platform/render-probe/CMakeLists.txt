@@ -9,7 +9,7 @@ if(NOT TARGET SDL3::SDL3)
   return()
 endif()
 add_library(oa-platform-render-probe src/names.cpp src/probe.cpp src/probe_gl.cpp src/probe_gpu.cpp
-  src/probe_memory.cpp src/graphics_cards.cpp)
+  src/probe_memory.cpp src/graphics_cards.cpp src/gpu_environment.cpp)
 add_library(oa::platform::render_probe ALIAS oa-platform-render-probe)
 if(WIN32)
   target_sources(oa-platform-render-probe PRIVATE src/probe_windows.cpp)
@@ -37,7 +37,9 @@ if(BUILD_TESTING)
   # software renderer on the dummy video driver described, the adapter of a
   # graphics device where the video driver makes one, and on Windows no
   # graphics library among the executable's imports; the graphics card row's
-  # list made from what a system lists, and the machine's own list.
+  # list made from what a system lists, and the machine's own list; what
+  # the Graphics card choice asks of the environment on Linux, and the card
+  # an adapter's name is.
   add_executable(oa-platform-render-probe-test tests/render_probe_test.cpp)
   target_link_libraries(oa-platform-render-probe-test PRIVATE oa-platform-render-probe SDL3::SDL3
     oa-test-support oa-options)

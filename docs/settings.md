@@ -530,7 +530,17 @@ What draws the game, on which graphics card, and how smooth unit edges are.
   card, which uses less power and keeps the computer cooler, High
   performance the separate one, which draws faster, and Automatic the
   system's own choice. Its hint names the cards the game found; with one
-  card the row is locked and names it.
+  card the row is locked and names it. On Linux the game asks for the card
+  by setting the drivers' own environment variables as it starts, before
+  its window opens: `DRI_PRIME` and `MESA_VK_DEVICE_SELECT` for the open
+  graphics drivers, and NVIDIA's offload variables (`__NV_PRIME_RENDER_OFFLOAD`,
+  `__GLX_VENDOR_LIBRARY_NAME` and `__VK_LAYER_NV_optimus`) for its own
+  driver, where that is installed; the start's log lists what was set. A
+  variable already in the environment the game starts in stays as it is
+  and wins over the setting. The drivers can still draw the window on
+  another card, for instance on a session whose display is on the
+  separate one; the hint then names the card the window is drawn on, and
+  the `+stats` overlay names it too.
 - **Enhanced anti-aliasing**, Off, 2x, 4x, 8x or 16x, Off by default. It
   smooths the jagged edges of units. While the processor draws the
   battlefield (Software or Hardware 2D), units are drawn at that

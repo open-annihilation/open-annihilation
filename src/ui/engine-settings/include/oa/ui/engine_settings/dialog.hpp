@@ -704,6 +704,10 @@ struct GraphicsCards {
     /// found them. Empty while the host has not said. With one, the row
     /// locks and its lock names the card.
     std::vector<std::string> names;
+    /// The name of the card the window is drawn on, where the host asked
+    /// the drivers for another: the row's hint then says so. Empty where
+    /// the window is drawn on the card asked for, or the host cannot tell.
+    std::string window_card;
 
     friend bool operator==(const GraphicsCards&, const GraphicsCards&) = default;
 };

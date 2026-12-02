@@ -51,6 +51,7 @@ GraphicsCardList card_list(std::span<const ListedCard> listed) {
             continue;
         kept.push_back(&card);
         list.names.push_back(std::move(name));
+        list.identities.push_back({card.vendor_id, card.device_id, card.kind});
     }
     return list;
 }

@@ -2575,31 +2575,50 @@ constexpr Spec renderer_row() noexcept {
     return changing(spec, &renderer_hint, &lines<2>);
 }
 
-/// Returns a line of Graphics card's hint: when it applies, then the cards
-/// the host found, where it found more than one.
-std::string graphics_card_hint(const SettingsModel& model, std::size_t line) {
-    if (line == 0)
-        return std::string(shown_text("Applies from the next start."));
-    if (line != 1 || model.dialog == nullptr || model.dialog->graphics_cards.names.size() < 2)
-        return {};
-    std::string cards;
-    for (const std::string& name : model.dialog->graphics_cards.names) {
-        if (!cards.empty())
-            cards += ", ";
-        cards += name;
+/// Returns Graphics card's hint lines: when it applies, then the cards the
+/// host found, where it found more than one, then, where the window is
+/// drawn on a card other than the one asked for, a notice that names it.
+std::vector<std::string> graphics_card_hints(const SettingsModel& model) {
+    std::vector<std::string> lines{std::string(shown_text("Applies from the next start."))};
+    if (model.dialog == nullptr)
+        return lines;
+    const GraphicsCards& found = model.dialog->graphics_cards;
+    if (found.names.size() >= 2) {
+        std::string cards;
+        for (const std::string& name : found.names) {
+            if (!cards.empty())
+                cards += ", ";
+            cards += name;
+        }
+        lines.push_back(filled("Graphics cards here: {cards}", {{"cards", cards}}));
     }
-    return filled("Graphics cards here: {cards}", {{"cards", cards}});
+    if (!found.window_card.empty())
+        lines.push_back(filled(
+            "The window is drawn on {card}, not the card asked for.", {{"card", found.window_card}}
+        ));
+    return lines;
 }
 
-/// Graphics card's hint lines: the second names the cards, where there are
-/// two or more.
+/// Returns a line of Graphics card's hint (graphics_card_hints).
+std::string graphics_card_hint(const SettingsModel& model, std::size_t line) {
+    const std::vector<std::string> lines = graphics_card_hints(model);
+    return line < lines.size() ? lines[line] : std::string{};
+}
+
+/// Graphics card's hint lines (graphics_card_hints).
 std::size_t graphics_card_hint_lines(const SettingsModel& model) {
-    return model.dialog != nullptr && model.dialog->graphics_cards.names.size() >= 2 ? 2 : 1;
+    return graphics_card_hints(model).size();
+}
+
+/// The line that names the card the window is drawn on is a notice.
+bool graphics_card_notice(const SettingsModel& model, std::size_t line) {
+    return model.dialog != nullptr && !model.dialog->graphics_cards.window_card.empty() &&
+           line + 1 == graphics_card_hints(model).size();
 }
 
 /// Graphics card: a drop-down of the choices, from the next start.
 constexpr Spec graphics_card_row() noexcept {
-    return changing(
+    Spec spec = changing(
         wide(
             kit::choice(
                 "graphics-card",
@@ -2617,6 +2636,8 @@ constexpr Spec graphics_card_row() noexcept {
         &graphics_card_hint,
         &graphics_card_hint_lines
     );
+    spec.hint_notice = &graphics_card_notice;
+    return spec;
 }
 
 // The patrol, guard and background sliders' stops.

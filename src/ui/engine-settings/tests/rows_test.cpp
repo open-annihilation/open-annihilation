@@ -12,7 +12,8 @@
 // every section of every kind of dialog, at its top and its scroll end,
 // unlocked and under a game's locks: every control named once, every
 // control the dialog's layout lists there, and Tab in the dialog's focus
-// order.
+// order. Graphics card's hint: the cards the host found, and the notice
+// that names the card the window is drawn on.
 
 #include "geometry.hpp"
 #include "updates_page.hpp"
@@ -1126,9 +1127,60 @@ void the_setups_switch_chooses_and_locks_as_the_row_does() {
     OA_CHECK(settings::lock_words(Lock::command_line) == "Set on the command line");
 }
 
+// Graphics card's hint says when it applies; names the cards the host found
+// where there are two or more; and, as a notice, names the card the window is
+// drawn on where the host says it is not the one asked for.
+void the_graphics_card_row_names_the_card_the_window_is_drawn_on() {
+    settings::Dialog dialog = engine_dialog();
+    const auto row = [&] {
+        return kit::view_of(geometry::row_spec(Setting::graphics_card), model_of(dialog), {});
+    };
+    kit::RowView view = row();
+    OA_CHECK(view.hints.size() == 1 && view.hints[0] == "Applies from the next start.");
+    OA_CHECK(std::none_of(view.notices.begin(), view.notices.end(), [](bool notice) {
+        return notice;
+    }));
+    // One card locks the row and lists nothing; a window card is no notice
+    // without a second card to be drawn on.
+    OA_CHECK(
+        settings::set_graphics_cards(dialog, settings::GraphicsCards{{"Radeon"}, {}}) ==
+        settings::DialogAction::redraw
+    );
+    OA_CHECK(row().hints.size() == 1);
+    OA_CHECK(
+        settings::set_graphics_cards(dialog, settings::GraphicsCards{{"Radeon", "GeForce"}, {}}) ==
+        settings::DialogAction::redraw
+    );
+    view = row();
+    OA_CHECK(view.hints.size() == 2 && view.hints[1] == "Graphics cards here: Radeon, GeForce");
+    OA_CHECK(!view.notices[1]);
+    // The host's word that the window is on the card it did not ask for.
+    OA_CHECK(
+        settings::set_graphics_cards(
+            dialog, settings::GraphicsCards{{"Radeon", "GeForce"}, "Radeon"}
+        ) == settings::DialogAction::redraw
+    );
+    view = row();
+    OA_CHECK(view.hints.size() == 3);
+    OA_CHECK(view.hints[2] == "The window is drawn on Radeon, not the card asked for.");
+    OA_CHECK(!view.notices[0] && !view.notices[1] && view.notices[2]);
+    // The same list and note change nothing; clearing the note takes the line away.
+    OA_CHECK(
+        settings::set_graphics_cards(
+            dialog, settings::GraphicsCards{{"Radeon", "GeForce"}, "Radeon"}
+        ) == settings::DialogAction::none
+    );
+    OA_CHECK(
+        settings::set_graphics_cards(dialog, settings::GraphicsCards{{"Radeon", "GeForce"}, {}}) ==
+        settings::DialogAction::redraw
+    );
+    OA_CHECK(row().hints.size() == 2);
+}
+
 } // namespace
 
 int main() {
+    the_graphics_card_row_names_the_card_the_window_is_drawn_on();
     the_setups_switch_chooses_and_locks_as_the_row_does();
     enhanced_mode_offers_ten_thousand_units_without_developer_mode();
     a_loaded_match_shows_its_mode_without_writing_the_preference();

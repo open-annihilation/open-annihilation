@@ -8,6 +8,7 @@
 #include "folder_chooser_screen.hpp"
 #include "game_files_check.hpp"
 #include "graphics_card.hpp"
+#include "graphics_report.hpp"
 #include "game_files_screen.hpp"
 #include "mod_install_watch.hpp"
 #include "pad_state.hpp"
@@ -583,6 +584,9 @@ struct HostDisplay {
         request.setting = start.hardware_acceleration;
         request.renderer = oa::app::renderer_asked(options, start.renderer);
         renderer_host.decide_start_tier(request);
+        // Where the drivers were asked for a card, a window drawn on another
+        // is said once, with the start's other graphics lines.
+        log_window_card(stats_adapter_name(renderer_host.facts()));
         // The platform finishes the window once it shows the renderer's
         // view; the desktop has no such hook.
         if (const PlatformHooks& hooks = platform_hooks(); hooks.window_ready != nullptr)

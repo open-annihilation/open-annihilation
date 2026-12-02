@@ -169,6 +169,19 @@ renderer and device is made as it was before the setting. The row lists the
 machine's cards (`machine_graphics_cards`, asked of the system once a run),
 and locks on the name of a machine's one card.
 
+On Linux the window's OpenGL renderer has no property to name a card, so a
+choice other than Automatic lists the machine's cards at start, before any
+driver loads, and with two or more asks the drivers for the card through
+their environment variables (`DRI_PRIME` and `MESA_VK_DEVICE_SELECT`, or
+NVIDIA's offload variables where its GLX library loads: [render
+probe](../platform/render-probe/README.md#the-card-asked-for-through-the-environment-linux)),
+before the window opens, and logs the ones it set; a variable the
+environment already has is left as it is. The card list comes first because
+NVIDIA's Vulkan layer lists only its own card once its variable is set. Once
+the renderer is made, a window drawn on a card other than the one asked for
+(`log_window_card`) is logged, and the row's hint names that card
+(`window_card_elsewhere`), compared by the words of the adapter's name.
+
 ## The start's movies and the menu hum
 
 The game starts with two movies, the logo movie and the intro (the mod
