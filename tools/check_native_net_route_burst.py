@@ -26,8 +26,9 @@ are compared on what the network shares, never on world digests:
 - once every mover has stood still on its owner for 300 ticks and a whole
   round of full records (the room's unit limit in ticks) has passed since the
   last unit appeared on either machine, every unit's owning player (by who
-  plays it, not by slot), type and map cell, the same on both machines; a
-  mover still moving then is named and fails the check;
+  plays it, not by slot), type and map cell, the same on both machines,
+  but for a copy that still holds health 0; a mover still moving then is
+  named and fails the check;
 - once, at that tick or later, a full record of every copy has arrived on
   both machines, so that no copy holds health 0, every unit's owning player,
   type, map cell and health, the same on both machines; a copy still at
@@ -52,6 +53,13 @@ from the sampled tick at which a unit last appeared, 30 here; so a hold of
 about 20 ticks brings that record to the host after the settle tick. The
 check therefore plays on until a full record of every copy has arrived, and
 compares health there.
+
+A lost create leaves a copy out of place until its full record: the
+receiver makes the copy from its owner's next state record of it, where
+the slot's unit last stood, as 3.1c's protocol does, and a mover that never
+moves sends nothing more that places it. So the settle comparison leaves
+out a copy that still holds health 0, and the comparison once every full
+record has arrived compares it, its cell with the rest.
 
 The scratch folder is removed whatever happens, so a second run starts as the
 first did.
@@ -487,8 +495,10 @@ def compare_counts(host, guest, last):
 def compare_units(host, guest, tick, health):
     """Requires every unit's owning player, type and cell equal on both machines at tick.
 
-    With health true, its health too. A unit that moved on its owner within
-    SETTLE_TICKS of tick is named. Returns the units compared.
+    With health true, its health too; with health false, a copy that still
+    holds health 0 on either machine is left out, since no full record has
+    placed it yet. A unit that moved on its owner within SETTLE_TICKS of
+    tick is named. Returns the units compared and the copies left out.
     """
     host_player = identities(host, guest)
     guest_player = identities(guest, host)
@@ -516,8 +526,16 @@ def compare_units(host, guest, tick, health):
         unit = (player(owner), unit_type, (x >> 16) // 16, (z >> 16) // 16)
         return (*unit, hit_points) if health else unit
 
+    def unrecorded(rows, slot):
+        owner, _, _, _, hit_points = rows.get(slot, (0, 0, 0, 0, 1))
+        return owner != 0 and hit_points == 0
+
     differing = []
+    left_out = 0
     for slot in sorted(set(on_host) | set(on_guest)):
+        if not health and (unrecorded(on_host, slot) or unrecorded(on_guest, slot)):
+            left_out += 1
+            continue
         held = [shared(rows[slot], player) if slot in rows else None
                 for rows, player in ((on_host, host_player), (on_guest, guest_player))]
         if held[0] != held[1]:
@@ -527,7 +545,7 @@ def compare_units(host, guest, tick, health):
         raise RouteBurstFailure(
             f"{len(differing)} units differ at tick {tick} ({compared}): "
             + "; ".join(differing[:8]))
-    return len(on_host)
+    return len(on_host) - left_out, left_out
 
 
 def check(native, game_dir, workdir, movers, guest_loss):
@@ -590,12 +608,12 @@ def check(native, game_dir, workdir, movers, guest_loss):
         compared = compare_counts(host, guest, last)
         evidence.append("each player's live units agree at ticks "
                         f"{', '.join(str(at) for at, _ in compared)}: {compared[-1][1]}")
-        units = compare_units(host, guest, tick, health=False)
+        units, left_out = compare_units(host, guest, tick, health=False)
         if settled is None:
             raise RouteBurstFailure(f"the units did not settle by tick {MOST_TICKS}")
         evidence.append(f"at tick {tick}, after every mover stood still {SETTLE_TICKS} ticks and "
                         f"a round of {round_ticks} full records, all {units} units agree on "
-                        "player, type and cell")
+                        f"player, type and cell ({left_out} copies awaited a full record)")
         # A copy's health waits for the first full record of it to arrive.
         waiting = {game.name: game.units.unrecorded(last) for game in games}
         if any(waiting.values()):
@@ -604,7 +622,7 @@ def check(native, game_dir, workdir, movers, guest_loss):
                 f"{sum(len(copies) for copies in waiting.values())} copies, which held health 0: "
                 + "; ".join(f"{name}'s copies of units {', '.join(map(str, copies[:8]))}"
                             for name, copies in waiting.items() if copies))
-        units = compare_units(host, guest, last, health=True)
+        units, _ = compare_units(host, guest, last, health=True)
         evidence.append(f"at tick {last}, once a full record of every copy had arrived on both "
                         f"machines, all {units} units agree on player, type, cell and health")
         bound = LOSSY_HOLD_BOUND if guest_loss else HOLD_BOUND
