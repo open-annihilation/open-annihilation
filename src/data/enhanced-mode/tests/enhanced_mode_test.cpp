@@ -265,7 +265,7 @@ void check_refusals() {
     const profiles::ResolveOptions options{};
     const enhanced::FeatureSet capacity = capacity_choice().features;
     for (const enhanced::Choice& refused :
-         {enhanced::Choice{2, revision_1_choice().features},
+         {enhanced::Choice{enhanced::highest_revision + 1, revision_1_choice().features},
           enhanced::Choice{0, capacity},
           enhanced::Choice{1, capacity | enhanced::FeatureSet::from_bits(uint64_t{1} << 40)},
           enhanced::Choice{1, enhanced::FeatureSet{}.with(enhanced::Feature::local_flow)}}) {
@@ -361,7 +361,7 @@ void check_feature_table() {
     constexpr FeatureKind capacity = FeatureKind::capacity;
     constexpr FeatureKind simulation = FeatureKind::simulation;
     constexpr FeatureKind orders = FeatureKind::orders;
-    const std::array<Row, 34> expected{{
+    const std::array<Row, 37> expected{{
         {1, "capacity", capacity, {}, {}},
         {2, "local_flow", simulation, ids({1}), {}},
         {3, "routes_original", simulation, ids({1, 2}), ids({4, 5}), true},
@@ -384,7 +384,7 @@ void check_feature_table() {
         {20, "ai_attack_retention", simulation, ids({11}), {}},
         {21, "ai_rally_retention", simulation, ids({11}), {}},
         {22, "local_following", simulation, ids({2, 13}), {}, true},
-        {23, "occupancy_free_planning", simulation, ids({1}), {}},
+        {23, "occupancy_free_planning", simulation, ids({1}), ids({35})},
         {24, "cohort_targets", simulation, ids({11}), ids({30}), true},
         {25, "steering_projection_reuse", capacity, ids({2}), {}},
         {26, "cohort_retention", simulation, ids({24}), ids({31}), true},
@@ -396,6 +396,9 @@ void check_feature_table() {
         {32, "counterflow_queue_escape", simulation, ids({2}), ids({27})},
         {33, "idle_goal_skip", capacity, ids({2}), {}},
         {34, "static_interior_refresh_skip", capacity, ids({23}), {}},
+        {35, "settled_units_block", simulation, ids({1}), ids({23})},
+        {36, "nearest_ground_stops", simulation, ids({5}), {}},
+        {37, "straight_shared_routes", simulation, ids({5}), {}},
     }};
     const auto table = enhanced::feature_table();
     OA_CHECK(table.size() == expected.size());
@@ -421,7 +424,7 @@ void check_feature_table() {
          {"", "Capacity", "capacity ", "local-flow", "routes", "enhanced_mode"})
         OA_CHECK(!enhanced::feature_by_name(unknown));
     OA_CHECK(enhanced::feature_name(static_cast<Feature>(0)).empty());
-    OA_CHECK(enhanced::feature_name(static_cast<Feature>(35)).empty());
+    OA_CHECK(enhanced::feature_name(static_cast<Feature>(38)).empty());
     OA_CHECK(enhanced::feature_name(static_cast<Feature>(255)).empty());
 }
 
@@ -471,13 +474,15 @@ void check_closing_features() {
     // The three route builders exclude each other, both ways, the two
     // indexed searches exclude each other, so do the two strike recruit
     // bounds, the two kinds of cohort targets, the two kinds of cohort
-    // retention and the two cell escapes, and nothing else excludes.
+    // retention, the two cell escapes and the two ways routes read moving
+    // units, and nothing else excludes.
     const FeatureSet builders = ids({3, 4, 5});
     const FeatureSet searches = ids({6, 28});
     const FeatureSet recruits = ids({19, 29});
     const FeatureSet cohorts = ids({24, 30});
     const FeatureSet retention = ids({26, 31});
     const FeatureSet escapes = ids({27, 32});
+    const FeatureSet occupancy = ids({23, 35});
     for (const enhanced::FeatureInfo& row : table) {
         if (builders.has(row.id)) {
             OA_CHECK(row.excludes == builders.without(row.id));
@@ -491,6 +496,8 @@ void check_closing_features() {
             OA_CHECK(row.excludes == retention.without(row.id));
         } else if (escapes.has(row.id)) {
             OA_CHECK(row.excludes == escapes.without(row.id));
+        } else if (occupancy.has(row.id)) {
+            OA_CHECK(row.excludes == occupancy.without(row.id));
         } else {
             OA_CHECK(row.excludes.empty());
         }
@@ -531,7 +538,7 @@ void check_feature_set_problems() {
         reason(FeatureSet::from_bits(0b1)) == "the set holds a feature this build does not know"
     );
     OA_CHECK(
-        reason(ids({1}) | FeatureSet::from_bits(uint64_t{1} << 35)) ==
+        reason(ids({1}) | FeatureSet::from_bits(uint64_t{1} << 38)) ==
         "the set holds a feature this build does not know"
     );
 }
@@ -592,9 +599,11 @@ void check_withdrawn_features() {
 }
 
 /// Checks the revisions: Revision 1 is the approved set of seventeen
-/// features.
+/// features, and Revision 2 is Revision 1 with settled units blocking routes
+/// in place of routes through every mobile unit, a unit stopping at the
+/// nearest ground and straight shared routes: eighteen.
 void check_revision_features() {
-    OA_CHECK(enhanced::highest_revision == 1);
+    OA_CHECK(enhanced::highest_revision == 2);
     const FeatureSet revision_1 = FeatureSet{}
                                       .with(Feature::capacity)
                                       .with(Feature::local_flow)
@@ -616,8 +625,18 @@ void check_revision_features() {
     OA_CHECK(revision_1 == ids({1, 2, 5, 7, 11, 18, 20, 21, 23, 25, 28, 29, 30, 31, 32, 33, 34}));
     OA_CHECK(enhanced::revision_features(1) == revision_1);
     OA_CHECK(enhanced::close_features(revision_1) == revision_1);
+    const FeatureSet revision_2 = (revision_1 - FeatureSet{}
+                                                    .with(Feature::occupancy_free_planning)
+                                                    .with(Feature::static_interior_refresh_skip))
+                                      .with(Feature::settled_units_block)
+                                      .with(Feature::nearest_ground_stops)
+                                      .with(Feature::straight_shared_routes);
+    OA_CHECK(
+        revision_2 == ids({1, 2, 5, 7, 11, 18, 20, 21, 25, 28, 29, 30, 31, 32, 33, 35, 36, 37})
+    );
+    OA_CHECK(enhanced::revision_features(2) == revision_2);
+    OA_CHECK(enhanced::close_features(revision_2) == revision_2);
     OA_CHECK(enhanced::revision_features(0).empty());
-    OA_CHECK(enhanced::revision_features(2).empty());
     OA_CHECK(enhanced::revision_features(enhanced::highest_revision + 1).empty());
     OA_CHECK(enhanced::revision_features(std::numeric_limits<uint32_t>::max()).empty());
     for (uint32_t revision = 1; revision <= enhanced::highest_revision; ++revision) {

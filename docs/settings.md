@@ -373,7 +373,7 @@ Each of these takes effect at once.
   changes what a code would set. A count you already stored stays, including
   one outside 2 to 10, until you move the slider.
 - **Enhanced Mode**, Off or On, Off by default. On plays Enhanced Mode,
-  Revision 1, in skirmishes, campaigns and the battle rooms you host. The
+  Revision 2, in skirmishes, campaigns and the battle rooms you host. The
   skirmish setup's Enhanced Mode switch is the same setting: turning
   either turns the other. It applies from the next game and is locked
   during a match, and while `--enhanced-mode` or `--no-enhanced-mode`

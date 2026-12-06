@@ -462,10 +462,21 @@ constexpr bool closed_and_conflict_free(FeatureSet set) noexcept {
 
 static_assert(closed_and_conflict_free(revision_1_features));
 
+/// Revision 2's features: Revision 1 with units standing still for five
+/// seconds blocking routes in place of routes through every mobile unit,
+/// a unit stopping at the nearest point of its own ground, and shared
+/// routes without the corners a straight line can cut.
+constexpr FeatureSet revision_2_features =
+    (revision_1_features - set_of({occupancy_free_planning, static_interior_refresh_skip})) |
+    set_of({settled_units_block, nearest_ground_stops, straight_shared_routes});
+
+static_assert(closed_and_conflict_free(revision_2_features));
+
 /// The features of each revision, by revision. Index 0 is Off.
 constexpr std::array<FeatureSet, highest_revision + 1> revision_sets{{
     {},
     revision_1_features,
+    revision_2_features,
 }};
 
 /// Tells whether no revision holds a withdrawn feature.
@@ -483,16 +494,17 @@ static_assert(revisions_hold_no_withdrawn());
 /// The first engine version of each feature, in id order. A new feature
 /// names its version here and nowhere else.
 constexpr std::array<const char*, feature_rows.size()> feature_engine_versions{{
-    "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3",
-    "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3",
-    "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3",
-    "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.6", "0.9.6", "0.9.6",
+    "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3",
+    "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3",
+    "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3",
+    "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.6", "0.9.6", "0.9.6",
 }};
 
 /// The first engine version of each revision. Index 0 is Off and has none.
 constexpr std::array<const char*, highest_revision + 1> revision_engine_versions{{
     nullptr,
     "0.9.3",
+    "0.9.6",
 }};
 
 /// Packs major.minor.patch. A part past 255, or any other shape, is 0.

@@ -676,7 +676,7 @@ enum class SetupEnhancedModeFeatures : uint8_t {
 [[nodiscard]] constexpr size_t enum_size(SetupEnhancedModeFeatures) noexcept { return 37; }
 
 /// setup.enhanced-mode: Records the Enhanced Mode revision and the features a match plays. Revision
-/// 1 is the set new games play when Enhanced Mode is on. Graphics settings remain independent.
+/// 2 is the set new games play when Enhanced Mode is on. Graphics settings remain independent.
 struct SetupEnhancedMode {
     bool enabled{}; ///< the profile turns the hack on
     /// revision; 3.1c: 1

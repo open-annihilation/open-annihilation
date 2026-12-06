@@ -195,14 +195,16 @@ void Runtime::check_enhanced_mode() {
     const auto command_line_features = options_.enhanced_features;
     options_.enhanced_revision.reset();
     options_.enhanced_features.reset();
-    // A new game with Enhanced Mode on plays Revision 1.
-    const mode::Choice revision_one{1, mode::revision_features(1)};
+    // A new game with Enhanced Mode on plays the highest revision.
+    const mode::Choice newest{
+        mode::highest_revision, mode::revision_features(mode::highest_revision)
+    };
     const mode::Choice off{};
     // Sets a save, a recording or a launch's feature list can name besides
-    // Revision 1: capacity alone, local traffic flow over shared routes, and
-    // Revision 1 without one of its features.
+    // the highest revision: capacity alone, local traffic flow over shared
+    // routes, and the highest revision without one of its features.
     const auto without = [&](mode::Feature feature) {
-        return mode::Choice{1, revision_one.features.without(feature)};
+        return mode::Choice{mode::highest_revision, newest.features.without(feature)};
     };
     const std::array<mode::Choice, 3> named_sets{
         {mode::Choice{1, mode::FeatureSet{}.with(mode::Feature::capacity)},
@@ -214,11 +216,11 @@ void Runtime::check_enhanced_mode() {
     // Choices no build plays: an unknown revision, a set without capacity, Off
     // naming a feature, a feature id no build knows, and a withdrawn feature.
     const std::array<mode::Choice, 5> unplayable{
-        {mode::Choice{mode::highest_revision + 1, revision_one.features},
+        {mode::Choice{mode::highest_revision + 1, newest.features},
          mode::Choice{1, mode::FeatureSet{}.with(mode::Feature::local_flow)},
          mode::Choice{0, mode::FeatureSet{}.with(mode::Feature::capacity)},
-         mode::Choice{1, revision_one.features | mode::FeatureSet::from_bits(uint64_t{1} << 60)},
-         mode::Choice{1, revision_one.features.with(first_withdrawn_feature())}}
+         mode::Choice{1, newest.features | mode::FeatureSet::from_bits(uint64_t{1} << 60)},
+         mode::Choice{1, newest.features.with(first_withdrawn_feature())}}
     };
     auto chosen = kept;
     chosen.enhanced_mode = false;
@@ -228,17 +230,19 @@ void Runtime::check_enhanced_mode() {
 
     chosen.enhanced_mode = true;
     apply_engine_settings(chosen);
-    require(enhanced_mode_choice(*this) == revision_one, "On did not resolve Revision 1");
+    require(enhanced_mode_choice(*this) == newest, "On did not resolve the highest revision");
     const std::string enhanced_hash = simulation_hash(*this);
-    require(enhanced_hash != released_hash, "Revision 1 did not enter the simulation hash");
+    require(
+        enhanced_hash != released_hash, "the highest revision did not enter the simulation hash"
+    );
     for (const auto& held : named_sets) {
         require(hold_enhanced_rules_once(held), "a named set was refused");
         require(enhanced_mode_choice(*this) == held, "a named set was replaced");
         require(simulation_hash(*this) != enhanced_hash, "different sets share an identity");
         release_enhanced_rules_once(true);
         require(
-            enhanced_mode_choice(*this) == revision_one,
-            "releasing a named set did not restore Revision 1"
+            enhanced_mode_choice(*this) == newest,
+            "releasing a named set did not restore the highest revision"
         );
         require(simulation_hash(*this) == enhanced_hash, "releasing a named set changed identity");
     }
@@ -257,7 +261,7 @@ void Runtime::check_enhanced_mode() {
     apply_engine_settings(chosen);
 
     start_benchmark_skirmish_as_chosen();
-    require(enhanced_mode_choice(*this) == revision_one, "the match lost its preset");
+    require(enhanced_mode_choice(*this) == newest, "the match lost its preset");
     require(
         match_->world().slots.size() == 20'001, "the match did not reserve two 10,000-unit ranges"
     );
@@ -468,7 +472,7 @@ void Runtime::check_enhanced_mode() {
         }
         clear_local_selection();
         require(match_->fault() == nullptr, "entrypoint regression recorded a native fault");
-        if (wanted == mode::Choice{1, mode::revision_features(wanted.revision)})
+        if (wanted == mode::Choice{wanted.revision, mode::revision_features(wanted.revision)})
             std::printf(
                 "Enhanced Mode: generic/specialized/play-host group entrypoints agree in "
                 "Revision %u\n",
@@ -617,14 +621,14 @@ void Runtime::check_enhanced_mode() {
     require(save_match_game(enhanced_save, "Enhanced Mode", 0), "the enhanced save failed");
     chosen.enhanced_mode = false;
     apply_engine_settings(chosen);
-    require(enhanced_mode_choice(*this) == revision_one, "a live match changed mode");
+    require(enhanced_mode_choice(*this) == newest, "a live match changed mode");
     require(simulation_hash(*this) == enhanced_hash, "a live match changed rules identity");
     leave_match();
     load(Screen::main_menu);
     require(enhanced_mode_choice(*this) == off, "the next game did not take Off");
     require(simulation_hash(*this) == released_hash, "Off did not restore the original hash");
     require(load_saved_game(enhanced_save), "the enhanced save did not load with Off selected");
-    require(enhanced_mode_choice(*this) == revision_one, "the save did not restore its mode");
+    require(enhanced_mode_choice(*this) == newest, "the save did not restore its mode");
     require(!engine_settings().enhanced_mode, "loading changed the menu preference");
     require(match_->world().slots.size() == 20'001, "the saved match lost its unit ranges");
     require(match_->unit_player_mask() == 3, "the saved match lost its allocation mask");
@@ -651,12 +655,12 @@ void Runtime::check_enhanced_mode() {
         "the restored shared field or progress clocks did not advance"
     );
     std::puts("Enhanced Mode: populated pending flow tables restored and continued");
-    check_group_entrypoints(revision_one);
+    check_group_entrypoints(newest);
     require(hold_enhanced_rules_once(off), "a subsequent load could not hold Off");
     release_enhanced_rules_once(true);
     require(
         engine_settings_->restored_enhanced_choice &&
-            *engine_settings_->restored_enhanced_choice == revision_one &&
+            *engine_settings_->restored_enhanced_choice == newest &&
             engine_settings_->restored_enhanced_started,
         "a failed subsequent load lost the active match's mode hold"
     );
@@ -710,7 +714,7 @@ void Runtime::check_enhanced_mode() {
     require(found_units[0] && found_units[1], "the allocation-order fixture lacks its units");
     leave_match();
     load(Screen::main_menu);
-    require(enhanced_mode_choice(*this) == revision_one, "leaving lost the menu's On");
+    require(enhanced_mode_choice(*this) == newest, "leaving lost the menu's On");
     bootstrap_match({.units_per_player = 10'000, .place_commanders = false, .seat_roster = true});
     constexpr std::array<uint8_t, 2> reversed_order{1, 0};
     require(
@@ -752,7 +756,7 @@ void Runtime::check_enhanced_mode() {
         leave_match();
         load(Screen::main_menu);
         require(
-            enhanced_mode_choice(*this) == revision_one,
+            enhanced_mode_choice(*this) == newest,
             "old-save fixture changed the new-game preference"
         );
         require(load_saved_game(old_save), "a named set's save did not load");
@@ -761,13 +765,11 @@ void Runtime::check_enhanced_mode() {
         check_group_entrypoints(previous);
         leave_match();
         load(Screen::main_menu);
-        require(
-            enhanced_mode_choice(*this) == revision_one, "leaving a named set's save kept its rules"
-        );
+        require(enhanced_mode_choice(*this) == newest, "leaving a named set's save kept its rules");
     }
     for (const auto& refused : unplayable)
         require(!hold_enhanced_rules_once(refused), "an unplayable choice was accepted");
-    require(enhanced_mode_choice(*this) == revision_one, "a rejected choice changed rules");
+    require(enhanced_mode_choice(*this) == newest, "a rejected choice changed rules");
     show_mission_briefing();
     start_campaign_mission();
     require(match_ != nullptr, "the campaign fixture did not start");
@@ -778,12 +780,10 @@ void Runtime::check_enhanced_mode() {
     chosen.enhanced_mode = false;
     apply_engine_settings(chosen);
     require(load_saved_game(campaign_save), "the enhanced campaign did not load");
-    require(enhanced_mode_choice(*this) == revision_one, "the campaign lost its mode");
+    require(enhanced_mode_choice(*this) == newest, "the campaign lost its mode");
     restart_campaign_mission();
     require(match_ != nullptr, "the loaded campaign did not restart");
-    require(
-        enhanced_mode_choice(*this) == revision_one, "a campaign restart lost its recorded mode"
-    );
+    require(enhanced_mode_choice(*this) == newest, "a campaign restart lost its recorded mode");
     require(!engine_settings().enhanced_mode, "the campaign changed the menu preference");
     leave_match();
     load(Screen::main_menu);
@@ -799,7 +799,7 @@ void Runtime::check_enhanced_mode() {
     apply_engine_settings(chosen);
     require(enhanced_mode_choice(*this) == launched, "the launch's list did not choose its set");
     const std::string launched_hash = simulation_hash(*this);
-    require(launched_hash != enhanced_hash, "the launch's list kept Revision 1's identity");
+    require(launched_hash != enhanced_hash, "the launch's list kept the revision's identity");
     for (const auto renderer : renderers) {
         chosen.hardware_acceleration = renderer;
         apply_engine_settings(chosen);
@@ -857,7 +857,7 @@ void Runtime::check_enhanced_mode() {
     apply_hack_overrides();
     require(enhanced_mode_choice(*this) == launched, "the fixture did not restore its first list");
     require(load_saved_game(enhanced_save), "the default save did not load under a launch list");
-    require(enhanced_mode_choice(*this) == revision_one, "a launch list replaced saved Revision 1");
+    require(enhanced_mode_choice(*this) == newest, "a launch list replaced the saved revision");
     leave_match();
     load(Screen::main_menu);
     require(enhanced_mode_choice(*this) == launched, "leaving the default save lost the list");
@@ -905,8 +905,8 @@ void Runtime::check_enhanced_mode() {
     chosen.enhanced_mode = true;
     apply_engine_settings(chosen);
     require(
-        enhanced_mode_choice(*this) == revision_one,
-        "menu On after a launch Off did not select Revision 1"
+        enhanced_mode_choice(*this) == newest,
+        "menu On after a launch Off did not select the highest revision"
     );
     const std::string mode_key(settings::key::enhanced_mode);
     preference_values_[mode_key] = "1";
@@ -963,9 +963,15 @@ void Runtime::check_enhanced_mode() {
     };
 
     const FutureRules futures[] = {
-        {"future-revision", 2, {}, 0, "0.9.4", packed_later, &version_line},
+        {"future-revision",
+         mode::highest_revision + 1,
+         {},
+         0,
+         "0.9.4",
+         packed_later,
+         &version_line},
         {"future-feature", 1, {60}, uint64_t{1} << 59, "0.9.4", packed_later, &version_line},
-        {"future-unversioned", 2, {}, 0, "", 0, &later_line},
+        {"future-unversioned", mode::highest_revision + 1, {}, 0, "", 0, &later_line},
     };
     const fs::path future_dir = options_.preferences_file->parent_path();
     for (const FutureRules& future : futures) {
@@ -1010,8 +1016,7 @@ void Runtime::check_enhanced_mode() {
     // A withdrawn feature is one this build knows and will not play: a save or
     // recording naming one is refused as unusable, not as a later game's.
     {
-        const mode::FeatureSet withdrawn_set =
-            revision_one.features.with(first_withdrawn_feature());
+        const mode::FeatureSet withdrawn_set = newest.features.with(first_withdrawn_feature());
         const std::string problem = mode::feature_set_problem(withdrawn_set);
         std::vector<uint32_t> withdrawn_ids;
         for (const mode::FeatureInfo& row : mode::feature_table())
@@ -1094,7 +1099,7 @@ void Runtime::check_enhanced_mode() {
     }
     expect_set(
         mode::Choice{mode::highest_revision, mode::revision_features(mode::highest_revision)},
-        "Revision 1 was not the mutator check's choice"
+        "the highest revision was not the mutator check's choice"
     );
     options_.enhanced_revision.reset();
     options_.enhanced_features = "-counterflow_queue_escape";
@@ -1106,7 +1111,9 @@ void Runtime::check_enhanced_mode() {
     options_.enhanced_revision = kept_revision;
     options_.enhanced_features = kept_features;
     apply_hack_overrides();
-    std::puts("Enhanced Mode: mutator checks keep Revision 1 and a launch's feature list");
+    std::puts(
+        "Enhanced Mode: mutator checks keep the highest revision and a launch's feature list"
+    );
     std::puts(
         "Enhanced Mode: revision, graphics independence, frozen matches and save restoration "
         "passed"

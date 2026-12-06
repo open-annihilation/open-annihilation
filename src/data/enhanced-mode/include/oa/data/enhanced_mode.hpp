@@ -312,11 +312,11 @@ struct FeatureInfo {
 /// The highest Enhanced Mode revision this build plays. A revision is a
 /// frozen set of features: every later build plays it exactly as the build
 /// that first shipped it.
-inline constexpr uint32_t highest_revision = 1;
+inline constexpr uint32_t highest_revision = 2;
 
 /// Returns the features of an Enhanced Mode revision.
 ///
-/// Revision 1 is the set a new game plays with Enhanced Mode on.
+/// The highest revision is the set a new game plays with Enhanced Mode on.
 ///
 /// @param revision the revision, from 1 to highest_revision
 /// @return its features; the empty set for 0 and for a revision this build

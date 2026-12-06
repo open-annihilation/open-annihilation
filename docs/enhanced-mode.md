@@ -9,8 +9,11 @@ rules.
 
 Off plays as Total Annihilation 3.1c. The same profiles, the same
 simulation hash, the same saves and the same bytes on the wire. On plays
-Enhanced Mode, Revision 1, the set this release ships. A later release
-plays that revision as this one does.
+Enhanced Mode, Revision 2, the set this release ships. Revision 1, the set
+0.9.3 to 0.9.5 shipped, is still played whole where a match needs it: in a
+battle room with a machine that has no later revision, and in the saves and
+recordings that hold it. A later release plays each revision as this one
+does.
 
 Graphics settings are separate. Enhanced Mode does not pick a renderer,
 and players in one match may choose different graphics settings. Lighter
@@ -116,16 +119,43 @@ try does not read its goal again until that try. What it does is the same.
 they are when a moving unit clear of the map's right and bottom edges
 moves, settles or dies, because those cells would come out the same.
 
+## Revision 2
+
+Revision 2 is Revision 1 with three changes, eighteen features in all. It
+is what a new game plays with Enhanced Mode on, from 0.9.6.
+
+**Parked units block routes.** A ground unit that has stood still for five
+seconds is in the way of other units' routes, as a building is, and local
+traffic no longer waits behind it as if it were about to move. Units that
+moved in the last five seconds stay passable, so an army still moves
+through itself as it does in Revision 1. Shared routes count only the
+player's own parked units, and a unit just given an order is not parked, so
+a group sent from rest does not block its own way out. In Revision 1 every
+unit that can move counts as passable, parked or not: a group sent through
+parked units drives into them and waits there, and patrolling units that
+meet head-on can stand still for good. This takes the place of **Routes
+through a crowd** and **Quieter route maps**, which Revision 2 leaves out.
+
+**Units stop at the nearest ground.** A unit sent where it cannot go heads
+for the nearest point of its own ground, as in Revision 1, and stops once
+it stands there, or once traffic holds it up close to it, as a unit whose
+route search finds no way does. In Revision 1 it is given a route to that
+point again and again, and rocks back and forth beside it.
+
+**Straighter shared routes.** A shared route keeps only the corners a
+straight line cannot cut. In Revision 1 only its first corner can go, and a
+route follows its grid's straight and diagonal steps the rest of the way.
+
 ## Revisions stay frozen
 
-A revision is a fixed set of features. This build plays Off and Revision 1,
-and Revision 1 is the highest it plays. A shipped revision does not change:
-a later build plays Revision 1 exactly as 0.9.3 does. Changing what one of
-its features does means a new feature, with a new id, that only a later
-revision includes. An id is never reused. The code asks only whether a
-feature is on.
+A revision is a fixed set of features. This build plays Off, Revision 1
+and Revision 2, and Revision 2 is the highest it plays. A shipped revision
+does not change: a later build plays Revision 1 exactly as 0.9.3 does, and
+Revision 2 exactly as 0.9.6 does. Changing what one of its features does
+means a new feature, with a new id, that only a later revision includes.
+An id is never reused. The code asks only whether a feature is on.
 
-A skirmish, a campaign or a benchmark may play Revision 1 with a feature
+A skirmish, a campaign or a benchmark may play a revision with a feature
 list: names, or `+name` and `-name` against the revision. The match records
 the set it actually plays. A name this build will not play is refused. A
 battle room plays a revision, the whole set, and refuses a feature list.
@@ -133,7 +163,7 @@ battle room plays a revision, the whole set, and refuses a feature list.
 ## Skirmish setup
 
 The skirmish setup has the switch too, right of SKIRMISH SETUP over the
-rules column, labelled Enhanced Mode, reading Revision 1 or Off. It is the
+rules column, labelled Enhanced Mode, reading Revision 2 or Off. It is the
 setting under Settings › Engine Limits: a press turns that setting and
 saves it, and Settings shows what the switch shows. Turning it off holds
 the unit limit to the highest one offered without Enhanced Mode, as
@@ -145,7 +175,7 @@ skirmish the setup starts records the mode it plays, as every match does.
 ## Battle rooms
 
 In a battle room the host decides. The switch sits in the strip right of
-BATTLE ROOM, labelled Enhanced Mode, and reads Revision 1 or Off. It starts
+BATTLE ROOM, labelled Enhanced Mode, and reads the room's revision or Off. It starts
 from the host's own setting. Every machine from Open Annihilation 0.9.3 on
 announces the highest revision it can play, whatever its own setting says.
 While the switch is on, the room plays the lowest of those revisions across
@@ -194,7 +224,8 @@ bytes, little-endian, after its type word:
 | 4 | u64 | feature bits, bit (id − 1), so bit 0 is feature 1 |
 | 12 | u32 | needed engine version, `major << 16 \| minor << 8 \| patch`, or 0 when unknown |
 
-Any other length is refused. This build writes `0.9.3` as `0x00000903`.
+Any other length is refused. This build writes `0.9.6` as `0x00000906`
+for Revision 2, and `0.9.3` as `0x00000903` for Revision 1.
 A recording without the sector plays with the mode off. Bit 63 would be
 feature 64, which does not fit the feature set, so a reader refuses it
 instead of dropping it.
@@ -211,7 +242,7 @@ is refused as unusable. A malformed account or sector is refused.
 Enhanced saves retain both the original participants and their physical
 unit-range order. Loading a network save therefore preserves ownership and
 unit IDs even when player slots were ordered differently between machines.
-A match with local traffic flow over shared routes, such as Revision 1,
+A match with local traffic flow over shared routes, such as Revisions 1 and 2,
 saves five owner-local navigation tables: shared fields with the ground
 each player's units can reach and the crowds they are made round, the
 current static-map revision, temporary traffic heads, actual-progress

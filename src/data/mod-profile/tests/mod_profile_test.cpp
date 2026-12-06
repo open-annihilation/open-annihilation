@@ -498,9 +498,11 @@ void test_mutator_match() {
     MatchOption revision;
     revision.path = "setup.enhanced-mode.revision";
     revision.turn_on = true;
-    revision.value = "1";
-    OA_CHECK(!match_option_problem(revision).has_value());
-    for (const auto refused : {"0", "2"}) {
+    for (const auto played : {"1", "2"}) {
+        revision.value = played;
+        OA_CHECK(!match_option_problem(revision).has_value());
+    }
+    for (const auto refused : {"0", "3"}) {
         revision.value = refused;
         OA_CHECK(match_option_problem(revision).has_value());
     }
@@ -559,6 +561,9 @@ void test_mutator_match() {
                 "counterflow-queue-escape",
                 "idle-goal-skip",
                 "static-interior-refresh-skip",
+                "settled-units-block",
+                "nearest-ground-stops",
+                "straight-shared-routes",
             };
             OA_CHECK(listed.size() == std::size(feature_names));
             for (std::size_t name_index = 0;

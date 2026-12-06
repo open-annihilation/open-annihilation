@@ -4,10 +4,10 @@
 
 """Check Enhanced Mode's opt-in rules and save lifetime in an isolated player folder.
 
-A battle room plays revisions only, so the network recording here plays
-Revision 1. Skirmishes record Revision 1 and named feature sets chosen with
---enhanced-features, and each recording keeps its set when played back under
-another one.
+A battle room plays revisions only, so the network recording here plays the
+highest, Revision 2. Skirmishes record Revision 1, Revision 2 and named
+feature sets chosen with --enhanced-features, and each recording keeps its
+set when played back under another one.
 """
 
 import argparse
@@ -34,15 +34,22 @@ def sector_bits(feature_ids):
 # paced_cohort_targets, dispatch_cohort_retention, counterflow_queue_escape,
 # idle_goal_skip and static_interior_refresh_skip.
 REVISION_1_FEATURES = [1, 2, 5, 7, 11, 18, 20, 21, 23, 25, 28, 29, 30, 31, 32, 33, 34]
-# The named sets the skirmishes record and play back with, each Revision 1
+# Revision 2's: Revision 1's without occupancy_free_planning (23) and
+# static_interior_refresh_skip (34), with settled_units_block (35),
+# nearest_ground_stops (36) and straight_shared_routes (37).
+REVISION_2_FEATURES = sorted(
+    [i for i in REVISION_1_FEATURES if i not in (23, 34)] + [35, 36, 37])
+# The named sets the skirmishes record and play back with, each Revision 2
 # without one feature: the --enhanced-features list and the feature ids.
 NAMED_SETS = {
-    "-idle_goal_skip": [i for i in REVISION_1_FEATURES if i != 33],
-    "-counterflow_queue_escape": [i for i in REVISION_1_FEATURES if i != 32],
-    "-dispatch_cohort_retention": [i for i in REVISION_1_FEATURES if i != 31],
+    "-idle_goal_skip": [i for i in REVISION_2_FEATURES if i != 33],
+    "-counterflow_queue_escape": [i for i in REVISION_2_FEATURES if i != 32],
+    "-dispatch_cohort_retention": [i for i in REVISION_2_FEATURES if i != 31],
 }
-# 0.9.3 packed as major << 16 | minor << 8 | patch.
-NEEDED_ENGINE = 0x00000903
+# The first engine versions of Revision 1 (0.9.3) and of Revision 2 and its
+# features (0.9.6), packed as major << 16 | minor << 8 | patch.
+REVISION_1_ENGINE = 0x00000903
+REVISION_2_ENGINE = 0x00000906
 
 
 def recording_enhanced(path):
@@ -86,10 +93,11 @@ def recording_enhanced(path):
         return found[0]
 
 
-def require_set_sector(path, feature_ids, name):
-    """The recording stores revision 1, the set's feature bits and engine 0.9.3."""
+def require_set_sector(path, revision, feature_ids, engine, name):
+    """The recording stores the revision, the set's feature bits and the engine
+    version that first plays them."""
     recorded = recording_enhanced(path)
-    expected = (1, sector_bits(feature_ids), NEEDED_ENGINE)
+    expected = (revision, sector_bits(feature_ids), engine)
     if recorded != expected:
         raise RuntimeError(
             f"{path.name}: Enhanced Mode sector {recorded} is not {name} {expected}"
@@ -144,8 +152,8 @@ def main():
             raise RuntimeError("enhanced network recording failed\n" + record.stdout + record.stderr)
         # A network game plays a revision, never a preset of its own.
         network = recording_enhanced(recording)
-        if network != (1, sector_bits(REVISION_1_FEATURES), NEEDED_ENGINE):
-            raise RuntimeError(f"{recording.name}: Enhanced Mode sector {network} is not Revision 1")
+        if network != (2, sector_bits(REVISION_2_FEATURES), REVISION_2_ENGINE):
+            raise RuntimeError(f"{recording.name}: Enhanced Mode sector {network} is not Revision 2")
         playback = subprocess.run(
             base + ["--no-enhanced-mode", "--play-demo", str(recording), "--match-ticks",
                     "300", "--preferences-file", str(root / "playback.conf")],
@@ -153,18 +161,19 @@ def main():
         )
         if playback.returncode or "tick errors 0" not in playback.stdout:
             raise RuntimeError("enhanced replay failed\n" + playback.stdout + playback.stderr)
-        print("Enhanced Mode: Revision 1 network recording replays with the default set to Off")
+        print("Enhanced Mode: Revision 2 network recording replays with the default set to Off")
         # (recorded with, played back under, file name), each a launch choice:
-        # Revision 1, or a named set's --enhanced-features list.
+        # a revision, or a named set's --enhanced-features list.
         pairs = (
             ("-idle_goal_skip", "-counterflow_queue_escape", "enhanced-set-a.tad"),
             ("-dispatch_cohort_retention", "-idle_goal_skip", "enhanced-set-b.tad"),
             ("revision 1", "-idle_goal_skip", "enhanced-revision-1.tad"),
+            ("revision 2", "revision 1", "enhanced-revision-2.tad"),
         )
 
         def launch(choice):
-            if choice == "revision 1":
-                return ["--enhanced-revision", "1"]
+            if choice.startswith("revision "):
+                return ["--enhanced-revision", choice.split()[1]]
             return ["--enhanced-features", choice]
 
         for recorded_with, played_under, name in pairs:
@@ -180,9 +189,14 @@ def main():
                 raise RuntimeError(f"{recorded_with} skirmish recording failed\n" +
                                    skirmish_record.stdout + skirmish_record.stderr)
             if recorded_with == "revision 1":
-                require_set_sector(skirmish_recording, REVISION_1_FEATURES, "Revision 1")
+                require_set_sector(skirmish_recording, 1, REVISION_1_FEATURES, REVISION_1_ENGINE,
+                                   "Revision 1")
+            elif recorded_with == "revision 2":
+                require_set_sector(skirmish_recording, 2, REVISION_2_FEATURES, REVISION_2_ENGINE,
+                                   "Revision 2")
             else:
-                require_set_sector(skirmish_recording, NAMED_SETS[recorded_with], recorded_with)
+                require_set_sector(skirmish_recording, 2, NAMED_SETS[recorded_with],
+                                   REVISION_2_ENGINE, recorded_with)
             skirmish_playback = subprocess.run(
                 base + launch(played_under) + [
                     "--play-demo", str(skirmish_recording), "--match-ticks", "300",

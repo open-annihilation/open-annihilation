@@ -13,7 +13,7 @@
 // for Commander, Shift+Tab goes back, Up from Commander reaches it, Return
 // and Space turn it, the pad's A turns it, and a finger turns it. Resting
 // the pointer on it shows its card. A skirmish started with it On records
-// Enhanced Mode, Revision 1, with the revision's features, and one started
+// Enhanced Mode's highest revision, with its features, and one started
 // with it Off records 3.1c's rules. With --enhanced-mode or
 // --no-enhanced-mode the switch shows the run's choice, grayed, a press and
 // Return change nothing and show the card with Settings' lock words, the
@@ -166,7 +166,8 @@ int32_t apart(int32_t one, int32_t other) noexcept {
 /// The switch's text for automation, in the language shown.
 ///
 /// @param on Settings' choice is On
-/// @return "Enhanced Mode · Revision 1", or "Enhanced Mode · off"
+/// @return "Enhanced Mode · Revision N" for the highest revision N, or
+///     "Enhanced Mode · off"
 std::string switch_text(bool on) {
     if (!on)
         return std::string(oa::data::languages::interface_text("Enhanced Mode · off"));
@@ -194,7 +195,9 @@ void Runtime::check_enhanced_skirmish() {
     // locks the switch.
     const std::optional<bool> flagged = options_.enhanced_mode;
     const std::string mode_key(settings::key::enhanced_mode);
-    const mode::Choice revision_one{mode::highest_revision, mode::revision_features(1)};
+    const mode::Choice highest_choice{
+        mode::highest_revision, mode::revision_features(mode::highest_revision)
+    };
 
     bool running = true;
     const auto frames = [&](int32_t count) {
@@ -336,7 +339,7 @@ void Runtime::check_enhanced_skirmish() {
             engine_settings().enhanced_mode == on, "Settings' choice is not the switch's" + place
         );
         require(
-            enhanced_mode_choice(*this) == (on ? revision_one : mode::Choice{}),
+            enhanced_mode_choice(*this) == (on ? highest_choice : mode::Choice{}),
             "the next game does not play the switch's choice" + place
         );
     };
@@ -509,8 +512,8 @@ void Runtime::check_enhanced_skirmish() {
                 "the match records Revision " + std::to_string(recorded.revision) + place
             );
             require(
-                match_->enhanced_features() == revision_one.features,
-                "the match plays features that are not Revision 1's" + place
+                match_->enhanced_features() == highest_choice.features,
+                "the match plays features that are not the highest revision's" + place
             );
         } else {
             require(!recorded.enabled, "the match records Enhanced Mode on" + place);
@@ -520,11 +523,13 @@ void Runtime::check_enhanced_skirmish() {
             );
         }
         require(
-            enhanced_mode_choice(*this) == (on ? revision_one : mode::Choice{}),
+            enhanced_mode_choice(*this) == (on ? highest_choice : mode::Choice{}),
             "the match plays another choice" + place
         );
         std::cout << "enhanced skirmish check: a skirmish started " << (on ? "On" : "Off")
-                  << " records " << (on ? "Revision 1" : "3.1c's rules") << place << std::endl;
+                  << " records "
+                  << (on ? "Revision " + std::to_string(mode::highest_revision) : "3.1c's rules")
+                  << place << std::endl;
         leave_match();
         load(Screen::main_menu);
         frames(2);
@@ -564,8 +569,8 @@ void Runtime::check_enhanced_skirmish() {
         require(!choose_enhanced_mode(!run), "the locked choice changed");
         require(!filed().has_value(), "the run's choice was written to the preferences file");
         std::cout << "enhanced skirmish check: the flag locks the switch on the run's choice, "
-                  << (run ? "Revision 1" : "Off") << ", saying \"" << lock_words << "\""
-                  << std::endl;
+                  << (run ? "Revision " + std::to_string(mode::highest_revision) : "Off")
+                  << ", saying \"" << lock_words << "\"" << std::endl;
         move_away();
         start_and_read(run, " under the flag");
         std::cout << "enhanced skirmish check: passed" << std::endl;
@@ -730,7 +735,7 @@ void Runtime::check_enhanced_skirmish() {
                   << std::endl;
     }
 
-    // A skirmish started with it On plays Revision 1; one started Off plays
+    // A skirmish started with it On plays the highest revision; one started Off plays
     // 3.1c's rules.
     click_named(kSwitch);
     move_away();

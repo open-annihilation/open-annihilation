@@ -10,20 +10,20 @@ drivers, over 127.0.0.1, at a DirectPlay port of the check's own
 
 1. A host with Enhanced Mode on in its Settings, so its switch starts on, and
    two guests, one with Enhanced Mode on in its Settings and one with it off.
-   Every machine plays Revision 1 and posts "*** Enhanced Mode: Revision 1."
+   Every machine plays Revision 2 and posts "*** Enhanced Mode: Revision 2."
    once, written whole to its log; the host's switch reads "Enhanced Mode ·
-   Revision 1" and each guest's is read-only. START waits until every hash
+   Revision 2" and each guest's is read-only. START waits until every hash
    matches, the match plays past the integrity report with one game-data
    digest on all three, and both guests' recordings (--net-record) carry the
-   Enhanced Mode sector of Revision 1, the same as a skirmish played with
+   Enhanced Mode sector of Revision 2, the same as a skirmish played with
    Enhanced Mode on.
-2. A second room: a host with the switch on and one guest play Revision 1.
+2. A second room: a host with the switch on and one guest play Revision 2.
    A guest started with --presence-without-enhanced-mode, which sends no
    revision as Open Annihilation 0.9.2 does, joins: the room goes Off and
    both machines post "*** Enhanced Mode is off: Older's game doesn't have
    it." once, whichever of the host's record and Older's reaches the guest
    first, and neither posts "*** Enhanced Mode: Off." besides. It leaves,
-   and the room returns to Revision 1 with one line. It joins again, and
+   and the room returns to Revision 2 with one line. It joins again, and
    START plays Off: the match passes the integrity report on all three and
    the guest's recording has no Enhanced Mode sector.
 
@@ -66,7 +66,7 @@ MATCH_TIMEOUT = 300
 INTEGRITY_TICK = 600
 INTEGRITY = re.compile(r"multiplayer: integrity game data ([0-9a-f]{16})")
 PLAYS = "multiplayer: Enhanced Mode: the room plays "
-REVISION_LINE = "*** Enhanced Mode: Revision 1."
+REVISION_LINE = "*** Enhanced Mode: Revision 2."
 OFF_LINE = "*** Enhanced Mode is off: Older's game doesn't have it."
 # The line for an Off no seat explains. A room Older turns Off never posts it.
 PLAIN_OFF_LINE = "*** Enhanced Mode: Off."
@@ -416,8 +416,9 @@ def wait_file(game, path):
         raise RoomEnhancedFailure(f"{game.name} wrote no recording at {path.name}")
 
 
-def revision_one_sector(native, game_dir, workdir):
-    """The Enhanced Mode sector a skirmish played with Enhanced Mode on records."""
+def highest_revision_sector(native, game_dir, workdir):
+    """The Enhanced Mode sector a skirmish played with Enhanced Mode on records:
+    the highest revision, Revision 2."""
     recording = workdir / "skirmish-revision.tad"
     preferences = workdir / "skirmish.conf"
     preferences.write_text(OFFLINE_PREFERENCES, encoding="utf-8")
@@ -433,7 +434,7 @@ def revision_one_sector(native, game_dir, workdir):
         raise RoomEnhancedFailure(
             "the Enhanced Mode skirmish was not recorded\n" + result.stdout + result.stderr)
     sectors = enhanced_sectors(recording)
-    if len(sectors) != 1 or sectors[0][0] != 1:
+    if len(sectors) != 1 or sectors[0][0] != 2:
         raise RoomEnhancedFailure(f"the Enhanced Mode skirmish recorded {sectors}")
     return sectors[0]
 
@@ -446,16 +447,16 @@ def check(native, game_dir, workdir):
     games = []
     evidence = []
     try:
-        expected = revision_one_sector(native, game_dir, workdir)
+        expected = highest_revision_sector(native, game_dir, workdir)
         evidence.append(f"Enhanced Mode skirmish sector: revision {expected[0]}, "
                         f"features 0x{expected[1]:x}, needs 0x{expected[2]:06x}")
 
-        # 1. Settings On and Off on the guests: every machine plays Revision 1.
+        # 1. Settings On and Off on the guests: every machine plays Revision 2.
         port = free_port()
         host = host_game(native, game_dir, workdir, "host", port)
         games.append(host)
         host.wait_for(ROOM + "Hoster")
-        host.wait_for(PLAYS + "Revision 1")
+        host.wait_for(PLAYS + "Revision 2")
         recordings = {}
         guests = []
         for name, player, extra in (
@@ -468,11 +469,11 @@ def check(native, game_dir, workdir):
             games.append(guest)
             guests.append(guest)
             guest.wait_for(ROOM + player)
-            guest.wait_until("Revision 1", lambda lines: any(
-                line == PLAYS + "Revision 1" for line in lines))
-        wait_switch(host, "Enhanced Mode · Revision 1", True)
+            guest.wait_until("Revision 2", lambda lines: any(
+                line == PLAYS + "Revision 2" for line in lines))
+        wait_switch(host, "Enhanced Mode · Revision 2", True)
         for guest in guests:
-            wait_switch(guest, "Enhanced Mode · Revision 1", False)
+            wait_switch(guest, "Enhanced Mode · Revision 2", False)
         for game in (host, *guests):
             if game.count(REVISION_LINE) != 1:
                 raise RoomEnhancedFailure(
@@ -482,14 +483,14 @@ def check(native, game_dir, workdir):
         digest = same_integrity([host, *guests])
         evidence.append(f"multiplayer: integrity game data {digest} on all three")
         for game in (host, *guests):
-            if game.plays() != "Revision 1":
-                raise RoomEnhancedFailure(f"{game.name} played {game.plays()}, not Revision 1")
+            if game.plays() != "Revision 2":
+                raise RoomEnhancedFailure(f"{game.name} played {game.plays()}, not Revision 2")
         for guest in guests:
             wait_file(guest, recordings[guest.name])
             sectors = enhanced_sectors(recordings[guest.name])
             if sectors != [expected]:
                 raise RoomEnhancedFailure(
-                    f"{guest.name}'s recording holds {sectors}, not Revision 1's {expected}")
+                    f"{guest.name}'s recording holds {sectors}, not Revision 2's {expected}")
             evidence.append(f"{guest.name}'s recording: revision {sectors[0][0]}, "
                             f"features 0x{sectors[0][1]:x}, needs 0x{sectors[0][2]:06x}")
 
@@ -498,14 +499,14 @@ def check(native, game_dir, workdir):
         host = host_game(native, game_dir, workdir, "second-host", port)
         games.append(host)
         host.wait_for(ROOM + "Hoster")
-        host.wait_for(PLAYS + "Revision 1")
+        host.wait_for(PLAYS + "Revision 2")
         recording = workdir / "second-guest.tad"
         guest = joiner_game(native, game_dir, workdir, "second-guest", port, "Visitor",
                             ["--net-record", str(recording)])
         games.append(guest)
         guest.wait_for(ROOM + "Visitor")
-        guest.wait_until("Revision 1", lambda lines: any(
-            line == PLAYS + "Revision 1" for line in lines))
+        guest.wait_until("Revision 2", lambda lines: any(
+            line == PLAYS + "Revision 2" for line in lines))
         older = joiner_game(native, game_dir, workdir, "older", port, "Older",
                             ["--presence-without-enhanced-mode"])
         games.append(older)
@@ -527,18 +528,18 @@ def check(native, game_dir, workdir):
             client.close()
         older.wait_end()
         for game in (host, guest):
-            game.wait_until("Revision 1 again", lambda lines, seen=before[game.name]: sum(
+            game.wait_until("Revision 2 again", lambda lines, seen=before[game.name]: sum(
                 1 for line in lines if line == REVISION_LINE) > seen)
         time.sleep(2)
         for game in (host, guest):
             added = game.count(REVISION_LINE) - before[game.name]
-            if added != 1 or game.plays() != "Revision 1":
+            if added != 1 or game.plays() != "Revision 2":
                 raise RoomEnhancedFailure(
                     f"{game.name} wrote {added} revision lines as Older left and plays "
                     f"{game.plays()}")
             evidence.append(f"{game.name}: {REVISION_LINE} (once, as Older left); "
                             f"{PLAYS}{game.plays()}")
-        wait_switch(host, "Enhanced Mode · Revision 1", True)
+        wait_switch(host, "Enhanced Mode · Revision 2", True)
         older = joiner_game(native, game_dir, workdir, "older-again", port, "Older",
                             ["--presence-without-enhanced-mode"])
         games.append(older)
@@ -595,9 +596,9 @@ def main():
     for line in evidence:
         print(line)
     print("room enhanced check: a host with the switch on and guests whose own settings were "
-          "on and off all played Revision 1, posted its line once, started once every hash "
-          "matched and recorded Revision 1's sector; a guest that sends no revision turned "
-          "the room Off with a line naming it, its leaving brought Revision 1 back with one "
+          "on and off all played Revision 2, posted its line once, started once every hash "
+          "matched and recorded Revision 2's sector; a guest that sends no revision turned "
+          "the room Off with a line naming it, its leaving brought Revision 2 back with one "
           "line, and the room it sat in played Off")
     return 0
 

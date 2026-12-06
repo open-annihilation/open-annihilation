@@ -349,8 +349,9 @@ void Match::advance_path_search() {
             const auto before = settled_before_tick(match.simulation_.tick);
             for (int32_t row = 0; row < classifier.footprint_z; ++row)
                 for (int32_t column = 0; column < classifier.footprint_x; ++column) {
-                    const auto plot = static_cast<std::size_t>(z + row) * match.spatial_.terrain_width +
-                                      static_cast<std::size_t>(x + column);
+                    const auto plot =
+                        static_cast<std::size_t>(z + row) * match.spatial_.terrain_width +
+                        static_cast<std::size_t>(x + column);
                     if (plot >= match.spatial_.plots.size())
                         continue;
                     const auto occupant = match.spatial_.plots[plot].ground;

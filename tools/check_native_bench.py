@@ -52,6 +52,14 @@ REVISION_1 = (
     "steering_projection_reuse,exact_indexed_searches,wide_strike_recruits,paced_cohort_targets,"
     "dispatch_cohort_retention,counterflow_queue_escape,idle_goal_skip,"
     "static_interior_refresh_skip")
+# Revision 2's, the highest revision's: what Enhanced Mode plays when nothing
+# is named.
+REVISION_2 = (
+    "capacity,local_flow,routes_fine_regions,route_corner_advance,ai_strike_retarget,"
+    "credited_fallback_search,ai_attack_retention,ai_rally_retention,"
+    "steering_projection_reuse,exact_indexed_searches,wide_strike_recruits,paced_cohort_targets,"
+    "dispatch_cohort_retention,counterflow_queue_escape,idle_goal_skip,settled_units_block,"
+    "nearest_ground_stops,straight_shared_routes")
 # Feature lists the paused loop asks for, each written as revision 1 plus an
 # absolute list: capacity alone, local flow over shared routes, and Revision 1
 # without one of its features.
@@ -1202,8 +1210,9 @@ def main():
                     "bench: FAILED the live unit roster differs from expected_live_units" \
                     not in wrong_population.stdout:
                 fail(wrong_population, "a wrong rendering population was not refused")
-            # "on" turns Enhanced Mode on and names nothing, "revision" names
-            # revision 1 alone, and each named set names its list.
+            # "on" turns Enhanced Mode on and names nothing, so it plays the
+            # highest revision, "revision" names revision 1 alone, and each
+            # named set names its list.
             for chosen in ("on", "revision", *NAMED_FEATURES):
                 rules_view = paused_view
                 if chosen == "revision":
@@ -1222,7 +1231,7 @@ def main():
                         r"warmup_frames 2 verified_frames 3$", selected.stdout, re.M):
                     fail(selected, "the Enhanced paused span did not finish")
                 if chosen == "on":
-                    check_initial(selected, 1, REVISION_1)
+                    check_initial(selected, 2, REVISION_2)
                 elif chosen == "revision":
                     check_initial(selected, 1, REVISION_1, 1, "-")
                 else:

@@ -55,15 +55,15 @@ Hack id `setup.enhanced-mode`, written under the profile's `hacks` block.
 | Write | Means |
 | --- | --- |
 | `setup.enhanced-mode: true` | On, every parameter at its default. |
-| `setup.enhanced-mode: {revision: 1}` | On, the parameters named set and the rest at their defaults. |
+| `setup.enhanced-mode: {revision: 2}` | On, the parameters named set and the rest at their defaults. |
 | `setup.enhanced-mode: false` | Off, the same as leaving it out: 3.1c behaviour. |
 
 ### Parameters
 
 | Parameter | Type | Unit | Allowed | Length | Baseline (3.1c) | Default | Adjustable | Scope | Overridden by |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `revision` | `int` | - | `1` to `1` | - | `1` | `1` | `match` | `sim` | - |
-| `features` | `set<enum>` | - | `capacity`, `local-flow`, `routes-original`, `routes-large-regions`, `routes-fine-regions`, `indexed-searches`, `route-corner-advance`, `swept-ground-steps`, `corridor-lanes`, `patrol-goal-retention`, `ai-strike-retarget`, `squad-position-index`, `route-queue`, `group-destination-repair`, `distributed-arrivals`, `moving-corner-advance`, `local-throat-guide`, `credited-fallback-search`, `bounded-strike-recruits`, `ai-attack-retention`, `ai-rally-retention`, `local-following`, `occupancy-free-planning`, `cohort-targets`, `steering-projection-reuse`, `cohort-retention`, `cardinal-queue-escape`, `exact-indexed-searches`, `wide-strike-recruits`, `paced-cohort-targets`, `dispatch-cohort-retention`, `counterflow-queue-escape`, `idle-goal-skip`, `static-interior-refresh-skip`; each at most once | any | `[]` | `[capacity]` | `match` | `sim` | - |
+| `revision` | `int` | - | `1` to `2` | - | `1` | `2` | `match` | `sim` | - |
+| `features` | `set<enum>` | - | `capacity`, `local-flow`, `routes-original`, `routes-large-regions`, `routes-fine-regions`, `indexed-searches`, `route-corner-advance`, `swept-ground-steps`, `corridor-lanes`, `patrol-goal-retention`, `ai-strike-retarget`, `squad-position-index`, `route-queue`, `group-destination-repair`, `distributed-arrivals`, `moving-corner-advance`, `local-throat-guide`, `credited-fallback-search`, `bounded-strike-recruits`, `ai-attack-retention`, `ai-rally-retention`, `local-following`, `occupancy-free-planning`, `cohort-targets`, `steering-projection-reuse`, `cohort-retention`, `cardinal-queue-escape`, `exact-indexed-searches`, `wide-strike-recruits`, `paced-cohort-targets`, `dispatch-cohort-retention`, `counterflow-queue-escape`, `idle-goal-skip`, `static-interior-refresh-skip`, `settled-units-block`, `nearest-ground-stops`, `straight-shared-routes`; each at most once | any | `[]` | `[capacity]` | `match` | `sim` | - |
 
 Adjustable: `match`: as `install`, and the host may also change it for one game.
 
@@ -80,7 +80,7 @@ This hack takes no shorthand: write `true`, `false` or a parameter map.
 ```yaml
 hacks:
   setup.enhanced-mode:
-    revision: 1
+    revision: 2
     features: [capacity]
 ```
 <!-- END GENERATED: schema -->

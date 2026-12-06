@@ -5,16 +5,18 @@
 // of a room hosted alone, at 640x480 and 1280x720. The label "Enhanced Mode"
 // stands over the switch in the strip right of BATTLE ROOM, the switch's
 // right edge the player list's, and neither meets a control of the room.
-// The switch starts from Settings (On here) and plays Revision 1, posting
-// "*** Enhanced Mode: Revision 1." once; a press turns it off with
+// The switch starts from Settings (On here) and plays the highest revision,
+// posting "*** Enhanced Mode: Revision {n}." once; a press turns it off with
 // "*** Enhanced Mode: Off." and the room's rules follow. Tab reaches it from
 // the host's own row and leaves it for Dead Commander; Return turns it. A
 // seated 3.1c Visitor, and an Open Annihilation Visitor whose record has no
 // revision, each turn the room Off naming Visitor, the lamp blinking, and
-// their leaving brings Revision 1 back with one line. An Open Annihilation
-// Visitor whose record has not arrived changes nothing and puts "Waiting
-// for Visitor: Revision 1" beside START. A Visitor with a later revision
-// names the host as the one with no later revision. A launch that locks the
+// their leaving brings the highest revision back with one line. An Open
+// Annihilation Visitor whose record has not arrived changes nothing and puts
+// "Waiting for Visitor: Revision {n}" beside START. A Visitor with a later
+// revision names the host as the one with no later revision, and a Visitor
+// whose highest is Revision 1 makes the room play Revision 1, naming
+// Visitor, until it leaves. A launch that locks the
 // room's options keeps the switch grayed, its lamps dark, and Off, and a Boneyards room
 // starts Off and may be turned on. In each language 3.1c ships with, the
 // lines read whole, fitted to the chat list, and the waiting line is not
@@ -353,7 +355,11 @@ void Runtime::check_enhanced_room() {
         return std::vector<uint8_t>(records.local, records.local + records.local_size);
     };
     const auto played_revision = [&] { return enhanced_mode_choice(*this).revision; };
-    const auto revision_line = [&] { return filled("*** Enhanced Mode: Revision {n}.", "n", "1"); };
+    // The highest revision, the one the host plays alone.
+    const uint32_t top = mode::highest_revision;
+    const auto revision_line = [&] {
+        return filled("*** Enhanced Mode: Revision {n}.", "n", std::to_string(top));
+    };
     const auto switch_text = [&](uint32_t revision) {
         if (revision == 0)
             return std::string(oa::data::languages::interface_text("Enhanced Mode · off"));
@@ -435,12 +441,13 @@ void Runtime::check_enhanced_room() {
     frames(2);
     std::cout << "enhanced room check: battle room opened" << std::endl;
 
-    // The switch starts from the host's Settings, On, and plays Revision 1.
+    // The switch starts from the host's Settings, On, and plays the highest
+    // revision.
     require(room_enhanced_switch(), "the switch did not start from the host's Settings");
-    require_room(1, true, true, " as the room opens");
+    require_room(top, true, true, " as the room opens");
     require_once(revision_line(), " as the room opens");
-    std::cout << "enhanced room check: the switch starts On from Settings, Revision 1, one line"
-              << std::endl;
+    std::cout << "enhanced room check: the switch starts On from Settings, Revision " << top
+              << ", one line" << std::endl;
 
     // Places the switch on one window and checks it against the room: the
     // label over the switch in the strip right of BATTLE ROOM, the switch's
@@ -569,7 +576,7 @@ void Runtime::check_enhanced_room() {
         require(switch_focused(), "Tab from " + team + " did not reach the switch");
         clear_chat();
         press_key(SDLK_RETURN, SDL_SCANCODE_RETURN, SDL_KMOD_NONE);
-        require_room(1, true, true, " after Return");
+        require_room(top, true, true, " after Return");
         require_once(revision_line(), " after Return");
         press_key(SDLK_TAB, SDL_SCANCODE_TAB, SDL_KMOD_NONE);
         require(!switch_focused(), "Tab did not leave the switch");
@@ -655,7 +662,7 @@ void Runtime::check_enhanced_room() {
 
     // A 3.1c Visitor, then an Open Annihilation Visitor whose record has no
     // revision: each turns the room Off naming Visitor, and leaving brings
-    // Revision 1 back with one line.
+    // the highest revision back with one line.
     for (const bool open_annihilation : {false, true}) {
         const std::string who =
             open_annihilation ? " (Open Annihilation without a revision)" : " (3.1c)";
@@ -700,12 +707,12 @@ void Runtime::check_enhanced_room() {
         }
         clear_chat();
         unseat_visitor();
-        require_room(1, true, true, " after Visitor left" + who);
+        require_room(top, true, true, " after Visitor left" + who);
         require_once(revision_line(), " after Visitor left" + who);
         require(!named("oa.enhanced-mode.reason").has_value(), "the reason stays" + who);
         std::cout << "enhanced room check: Visitor" << who
-                  << " turns the room Off with its line, and leaving brings Revision 1 back"
-                  << std::endl;
+                  << " turns the room Off with its line, and leaving brings Revision " << top
+                  << " back" << std::endl;
     }
 
     // An Open Annihilation Visitor whose record has not arrived changes
@@ -714,20 +721,20 @@ void Runtime::check_enhanced_room() {
         clear_chat();
         seat_visitor(true);
         frames(3);
-        require_room(1, true, true, " while Visitor's record is on its way");
+        require_room(top, true, true, " while Visitor's record is on its way");
         require(chat_lines().empty(), "a record on its way posted a line");
         require(!mp::lobby_enhanced_allow_start(lobby_of()), "START does not wait for Visitor");
         const AutomationControl waiting =
             require_named("oa.enhanced-mode.waiting", "the waiting line is not shown");
         require(
-            waiting.text == mp::enhanced_waiting_line("Visitor", 1),
+            waiting.text == mp::enhanced_waiting_line("Visitor", top),
             "the waiting line reads " + waiting.text
         );
         for (const CheckWindow& window : kWindows)
             check_window(window, "waiting", renderer::RoomLamp::green);
         set_window(kWindows[0]);
         // Visitor's record arrives with the host's rules: START no longer waits.
-        give_record(1u, true);
+        give_record(top, true);
         frames(3);
         require(mp::lobby_enhanced_allow_start(lobby_of()), "START still waits for Visitor");
         require(!named("oa.enhanced-mode.waiting").has_value(), "the waiting line stays");
@@ -735,9 +742,9 @@ void Runtime::check_enhanced_room() {
         // A Visitor with a later revision: the room still plays the host's
         // highest, so nothing is posted, and the reason names the host as
         // the game with no later revision.
-        give_record(2u, true);
+        give_record(top + 1, true);
         frames(3);
-        require_room(1, true, true, " with a later Visitor");
+        require_room(top, true, true, " with a later Visitor");
         require(chat_lines().empty(), "a later Visitor at the same revision posted a line");
         const AutomationControl lower =
             require_named("oa.enhanced-mode.reason", "the lower reason is not shown");
@@ -750,11 +757,46 @@ void Runtime::check_enhanced_room() {
         set_window(kWindows[0]);
         clear_chat();
         unseat_visitor();
-        require_room(1, true, true, " after the later Visitor left");
+        require_room(top, true, true, " after the later Visitor left");
         require(chat_lines().empty(), "a lower room that rises to the same revision posted a line");
         std::cout << "enhanced room check: a record on its way waits beside START; a later "
                      "revision names the host"
                   << std::endl;
+    }
+
+    // A Visitor whose highest is Revision 1, an Open Annihilation game from
+    // before Revision 2: the room plays Revision 1 with one line naming
+    // Visitor, and its leaving brings the highest revision back with one.
+    {
+        clear_chat();
+        seat_visitor(true);
+        give_record(1u, false);
+        frames(3);
+        require_room(1, true, true, " with a Revision 1 Visitor");
+        std::string lower_line(
+            oa::data::languages::interface_text(
+                "*** Enhanced Mode is Revision {n}: {player}'s game has no later revision."
+            )
+        );
+        for (const auto& [place, value] :
+             {std::pair<std::string_view, std::string_view>{"{n}", "1"}, {"{player}", "Visitor"}})
+            if (const std::size_t at = lower_line.find(place); at != std::string::npos)
+                lower_line.replace(at, place.size(), value);
+        require_once(lower_line, " with a Revision 1 Visitor");
+        const AutomationControl lower =
+            require_named("oa.enhanced-mode.reason", "the Revision 1 reason is not shown");
+        require(
+            lower.text == filled("{player}'s game has no later revision.", "player", "Visitor"),
+            "the Revision 1 reason reads " + lower.text
+        );
+        clear_chat();
+        unseat_visitor();
+        frames(3);
+        require_room(top, true, true, " after the Revision 1 Visitor left");
+        require_once(revision_line(), " after the Revision 1 Visitor left");
+        std::cout << "enhanced room check: a Revision 1 Visitor makes the room Revision 1, and "
+                     "its leaving brings Revision "
+                  << top << " back" << std::endl;
     }
 
     // In each language 3.1c ships with: the lines read whole, fitted to the
@@ -765,9 +807,9 @@ void Runtime::check_enhanced_room() {
         dismiss();
         frames(2);
         require(room_open(), "the room left the battle room" + in);
-        require_room(1, true, true, in);
+        require_room(top, true, true, in);
         require(
-            tag == "en" || switch_text(1) != "Enhanced Mode · Revision 1",
+            tag == "en" || switch_text(top) != "Enhanced Mode · Revision " + std::to_string(top),
             "the switch's words have no translation" + in
         );
         clear_chat();
@@ -788,7 +830,7 @@ void Runtime::check_enhanced_room() {
         const AutomationControl waiting =
             require_named("oa.enhanced-mode.waiting", "the waiting line is not shown" + in);
         require(
-            waiting.text == mp::enhanced_waiting_line("Visitor", 1),
+            waiting.text == mp::enhanced_waiting_line("Visitor", top),
             "the waiting line is cut" + in + " (" + waiting.text + ")"
         );
         capture("enhanced-room-waiting-" + std::string(tag) + "-640x480.png");
@@ -835,7 +877,7 @@ void Runtime::check_enhanced_room() {
         frames(2);
         require_room(0, false, true, " once the options unlock");
         press_switch();
-        require_room(1, true, true, " turned on after the lock");
+        require_room(top, true, true, " turned on after the lock");
         std::cout << "enhanced room check: a launch that locks the options keeps it grayed and Off"
                   << std::endl;
     }
@@ -864,14 +906,14 @@ void Runtime::check_enhanced_room() {
             check_window(window, "boneyards", renderer::RoomLamp::red);
         set_window(kWindows[0]);
         press_switch();
-        require_room(1, true, true, " once the Boneyards host turns it on");
+        require_room(top, true, true, " once the Boneyards host turns it on");
         require_once(revision_line(), " once the Boneyards host turns it on");
         lobby_of().launch_link = kept_link;
         if (room_enhanced_.held)
             release_enhanced_rules_once(true);
         room_enhanced_ = {};
         frames(3);
-        require_room(1, true, true, " back in a room without a launch");
+        require_room(top, true, true, " back in a room without a launch");
         std::cout << "enhanced room check: a Boneyards room starts Off and its host may turn it on"
                   << std::endl;
     }
