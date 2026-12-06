@@ -483,7 +483,8 @@ void Match::advance_path_search() {
                 if (result == sim::ground_orders::FlowResult::ready) {
                     // A unit already at the nearest point of its own ground,
                     // its goal out of reach, gets no route there again: it
-                    // stops, as when a search finds no way.
+                    // stops, as when a search finds no way. So does one held
+                    // up near it, where others of its group already stand.
                     if (ctx.match->enhanced_features_.has(Feature::nearest_ground_stops)) {
                         const auto& goal = *navigation.goal;
                         const sim::ground_orders::RoutePoint requested{
@@ -494,8 +495,10 @@ void Match::advance_path_search() {
                             int32_t{destination[0]} - (unit.record.position.x >> 16);
                         const int32_t to_z =
                             int32_t{destination[1]} - (unit.record.position.z >> 16);
-                        if (destination != requested && std::abs(to_x) <= nearest_ground_reach &&
-                            std::abs(to_z) <= nearest_ground_reach) {
+                        const auto reach =
+                            mature_collision ? nearest_ground_blocked_reach : nearest_ground_reach;
+                        if (destination != requested && std::abs(to_x) <= reach &&
+                            std::abs(to_z) <= reach) {
                             std::array<uint8_t, 3> flags{};
                             sim::ground_orders::UnitView view{
                                 unit,

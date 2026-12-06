@@ -29,6 +29,8 @@ inline constexpr uint32_t settled_unit_ticks = 150;
 /// Map pixels across and down within which a unit stands at the nearest
 /// point of its own ground, for nearest_ground_stops: one coarse node.
 inline constexpr int32_t nearest_ground_reach = 32;
+/// The same for a unit held up by traffic there: four coarse nodes.
+inline constexpr int32_t nearest_ground_blocked_reach = 128;
 
 /// Tells whether a feature set makes units standing still block routes.
 ///
