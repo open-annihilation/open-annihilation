@@ -115,6 +115,16 @@ REVISION_1 = [
     "dispatch_cohort_retention", "counterflow_queue_escape", "idle_goal_skip",
     "static_interior_refresh_skip",
 ]
+# Revision 2's, the highest revision's, in id order: what a feature list
+# applies to when it names no revision.
+REVISION_2 = [
+    "capacity", "local_flow", "routes_fine_regions", "route_corner_advance",
+    "ai_strike_retarget", "credited_fallback_search", "ai_attack_retention",
+    "ai_rally_retention", "steering_projection_reuse", "exact_indexed_searches",
+    "wide_strike_recruits", "paced_cohort_targets", "dispatch_cohort_retention",
+    "counterflow_queue_escape", "idle_goal_skip", "settled_units_block",
+    "nearest_ground_stops", "straight_shared_routes",
+]
 
 
 def valid_report(process, report, scenario, enabled, ticks=12, revision=None, feature_spec=""):
@@ -358,7 +368,7 @@ def main():
                      "local_flow_steering_adjustments", "local_flow_yielded_ticks",
                      "local_flow_blocked_ticks", "local_flow_deferred_replans")
         # Capacity alone once, then local flow over shared routes, Revision 1 and
-        # Revision 1 without one feature, each twice.
+        # Revision 2 without one feature, each twice.
         group_sets = {
             "capacity": ("--enhanced-features", "capacity"),
             "flow": ("--enhanced-features", "capacity,local_flow,routes_fine_regions"),
@@ -374,8 +384,8 @@ def main():
                                     "--benchmark-scenario", "group-march", "--benchmark-map",
                                     "Ashap Plateau", "--match-ticks", "120"))
             spec = chosen[1] if chosen[0] == "--enhanced-features" else ""
-            valid_report(process, report, "group-march", True, ticks=120, revision=1,
-                         feature_spec=spec)
+            valid_report(process, report, "group-march", True, ticks=120,
+                         revision=1 if label == "revision-1" else 2, feature_spec=spec)
             require(report["goal_metrics_available"] and len(report["goal_progress"]) == 2,
                     "group movement lacks per-army progress")
             require(report["damaged_unit_ticks"] == 0, "hold-fire group movement damaged a unit")
@@ -425,15 +435,15 @@ def main():
                 report["completed"] is False and report["error"] and report["successful_ticks"] == 0,
                 "failed setup left a stale successful report", process)
         valid_timing_report(report)
-        # A feature list plays Revision 1 without the feature it takes out, and
-        # the report keeps the list.
+        # A feature list plays the highest revision, Revision 2, without the
+        # feature it takes out, and the report keeps the list.
         spec = "-idle_goal_skip"
         process, report = play(native, game_dir, workdir, "features-without-idle-goal-skip",
                                ("--enhanced-features", spec))
-        valid_report(process, report, "combat", True, revision=1, feature_spec=spec)
-        expected = [name for name in REVISION_1 if name != "idle_goal_skip"]
+        valid_report(process, report, "combat", True, revision=2, feature_spec=spec)
+        expected = [name for name in REVISION_2 if name != "idle_goal_skip"]
         require(report["enhanced_features"] == expected,
-                "Revision 1 without idle_goal_skip did not play its features", process)
+                "Revision 2 without idle_goal_skip did not play its features", process)
         process, report = play(native, game_dir, workdir, "revision-1",
                                ("--enhanced-revision", "1"))
         valid_report(process, report, "combat", True, revision=1)
