@@ -57,7 +57,7 @@ constexpr FeatureInfo withdrawn_row(FeatureInfo row) noexcept {
 /// in capacity, the feature that sizes the Enhanced Mode state. The features
 /// Revision 1 left out are withdrawn in 0.9.3: their rows stay, so no id
 /// moves, and no release plays them.
-constexpr std::array<FeatureInfo, 34> feature_rows{{
+constexpr std::array<FeatureInfo, 35> feature_rows{{
     {capacity, "capacity", FeatureKind::capacity, {}, {}},
     {local_flow, "local_flow", FeatureKind::simulation, set_of({capacity}), {}},
     withdrawn_row(
@@ -176,7 +176,7 @@ constexpr std::array<FeatureInfo, 34> feature_rows{{
      "occupancy_free_planning",
      FeatureKind::simulation,
      set_of({capacity}),
-     {}},
+     set_of({settled_units_block})},
     withdrawn_row(
         {cohort_targets,
          "cohort_targets",
@@ -247,6 +247,13 @@ constexpr std::array<FeatureInfo, 34> feature_rows{{
      FeatureKind::capacity,
      set_of({occupancy_free_planning}),
      {}},
+    // Units standing still for five seconds block routes; moving ones do
+    // not.
+    {settled_units_block,
+     "settled_units_block",
+     FeatureKind::simulation,
+     set_of({capacity}),
+     set_of({occupancy_free_planning})},
 }};
 
 /// Every feature the table describes.
@@ -467,7 +474,7 @@ constexpr std::array<const char*, feature_rows.size()> feature_engine_versions{{
     "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3",
     "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3",
     "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3",
-    "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3",
+    "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.6",
 }};
 
 /// The first engine version of each revision. Index 0 is Off and has none.

@@ -92,6 +92,10 @@ void Match::build_movement_maps() {
             metadata.footprint_z,
             klass
         );
+        // A unit blocks searches once it has stood still this long; moving
+        // units pass.
+        if (settled_units_block(enhanced_features_))
+            klass.map->set_history_ticks(settled_unit_ticks);
         klass.map->rebuild();
     }
 }

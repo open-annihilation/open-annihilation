@@ -332,12 +332,39 @@ void Match::advance_path_search() {
             classifier.occupancy_before_tick = 0;
             auto* memo = match.enhanced_ ? match.enhanced_->static_passability_memo.get() : nullptr;
             uint8_t value{};
-            if (memo && memo->find(class_index, x, z, value))
+            if (!memo || !memo->find(class_index, x, z, value)) {
+                value = sim::ground_orders::static_flow_passable(classifier, x, z, match.spatial_)
+                            ? 1
+                            : 0;
+                if (memo)
+                    memo->remember(class_index, x, z, value);
+            }
+            if (value == 0 || !settled_units_block(match.enhanced_features_))
                 return value;
-            value =
-                sim::ground_orders::static_flow_passable(classifier, x, z, match.spatial_) ? 1 : 0;
-            if (memo)
-                memo->remember(class_index, x, z, value);
+            // The player's own parked ground units block too: those that
+            // have stood still for settled_unit_ticks with no ground goal.
+            // A unit just ordered has a goal, so a group does not block its
+            // own way out; other players' units tell nothing through fog.
+            const auto before = settled_before_tick(match.simulation_.tick);
+            for (int32_t row = 0; row < classifier.footprint_z; ++row)
+                for (int32_t column = 0; column < classifier.footprint_x; ++column) {
+                    const auto plot = static_cast<std::size_t>(z + row) * match.spatial_.terrain_width +
+                                      static_cast<std::size_t>(x + column);
+                    if (plot >= match.spatial_.plots.size())
+                        continue;
+                    const auto occupant = match.spatial_.plots[plot].ground;
+                    if (occupant == sim::spatial_state::no_unit ||
+                        occupant >= match.spatial_units_.size() ||
+                        occupant >= match.state().unit_slot_count)
+                        continue;
+                    const auto& spatial = match.spatial_units_[occupant];
+                    if (!spatial.object_present || spatial.object_tick >= before ||
+                        match.state().units[occupant].owner_index != player)
+                        continue;
+                    const auto* runtime = match.ground_runtime(occupant);
+                    if (runtime && !runtime->navigation.goal)
+                        return 0;
+                }
             return value;
         }
     };

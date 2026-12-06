@@ -345,9 +345,16 @@ void TickHost::movement_tick(oa::Unit& record) {
                                     occupant == uint16_t(moving.id))
                                     continue;
                                 const auto* other = m.ground_runtime(occupant);
+                                // A unit that has stood still long enough
+                                // is no traffic to wait behind.
+                                const bool settled =
+                                    settled_units_block(m.enhanced_features_) &&
+                                    occupant < m.spatial_units_.size() &&
+                                    m.spatial_units_[occupant].object_tick <
+                                        settled_before_tick(m.simulation_.tick);
                                 if (!other || m.air_drivers_[occupant].unit ||
                                     other->geometry.type.maximum_speed <= 0 ||
-                                    link_parent(m.slots_[occupant].record))
+                                    link_parent(m.slots_[occupant].record) || settled)
                                     return LocalFlowBlocker{LocalFlowObstacle::stationary};
                                 const bool have_snapshot =
                                     m.enhanced_->local_flow_progress_snapshot_valid &&

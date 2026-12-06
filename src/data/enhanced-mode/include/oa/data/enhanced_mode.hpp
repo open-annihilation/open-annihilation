@@ -121,6 +121,11 @@ enum class Feature : uint8_t {
     /// alone when a moving unit clear of the map's right and bottom edges
     /// moves, settles or dies: those cells would come out the same.
     static_interior_refresh_skip = 34,
+    /// Ground routes pass through units that moved in the last five seconds,
+    /// and a ground unit that has stood still longer blocks them as a
+    /// building does: in route searches, in shared routes' checks and in
+    /// local traffic, where it is no longer traffic to wait behind.
+    settled_units_block = 35,
 };
 
 /// What a feature changes. The machines of a match agree on every kind.

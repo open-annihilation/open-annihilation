@@ -4,6 +4,7 @@
 #pragma once
 
 #include "oa/core/unit.h"
+#include <algorithm>
 #include <cstdint>
 #include <span>
 #include <vector>
@@ -56,6 +57,9 @@ class MovementMapSampler {
     virtual uint8_t classify_plot(int32_t x, int32_t z) { return classify_cell(x, z); }
 };
 
+/// Ticks a unit stands still before 3.1c's searches read it as a wall.
+inline constexpr uint32_t occupancy_history_ticks = 30;
+
 // Two-bit movement-class projection consumed by the path search classifier.
 class MovementMap {
   public:
@@ -89,6 +93,15 @@ class MovementMap {
     /// Returns the tick the occupancy projection stands at.
     [[nodiscard]] uint32_t projection_tick() const noexcept { return projection_tick_; }
 
+    /// Sets how many ticks a unit stands still before it is a wall.
+    ///
+    /// The projection stands this many ticks before the searching tick, so a
+    /// unit that has not moved for that long blocks searches and one that
+    /// moved since does not. 3.1c's is occupancy_history_ticks.
+    ///
+    /// @param ticks ticks a unit stands still before it blocks, at least 1
+    void set_history_ticks(uint32_t ticks) noexcept { history_ticks_ = std::max(ticks, 1u); }
+
     /// Returns whether prepare_search at a tick moves the occupancy projection.
     ///
     /// prepare_search reads its live unit list only then, so a caller may pass
@@ -96,8 +109,8 @@ class MovementMap {
     /// the first search of the map's class in it.
     ///
     /// @param current_tick current game tick
-    /// @return true when the projection for current_tick, 30 ticks before it
-    ///     (0 for the first 30 ticks), is not projection_tick()
+    /// @return true when the projection for current_tick, the history ticks
+    ///     before it (0 for the first of them), is not projection_tick()
     [[nodiscard]] bool projection_moves(uint32_t current_tick) const noexcept;
 
     /// Returns the class footprint width in cells.
@@ -118,7 +131,7 @@ class MovementMap {
     void refresh(OccupancyRectangle rectangle);
     /// Brings the occupancy projection up to date before a search.
     ///
-    /// Moves the projection to 30 ticks ago and reclassifies the rectangles of live
+    /// Moves the projection to the history ticks ago and reclassifies the rectangles of live
     /// units whose last move fell between the old and new projection. The searching
     /// unit's tick reads as current_tick meanwhile, so its own footprint is never a
     /// wall; its rectangle is reclassified when the old projection held it as one.
@@ -155,7 +168,14 @@ class MovementMap {
     /// @param z cell row
     /// @param value class; only the low two bits are kept
     void store(uint32_t x, uint32_t z, uint8_t value) noexcept;
+    /// Returns the occupancy projection a search at a tick moves to.
+    ///
+    /// @param current_tick current game tick
+    /// @return the history ticks before it, or 0 before then
+    [[nodiscard]] uint32_t projection_at(uint32_t current_tick) const noexcept;
+
     uint32_t width_{}, height_{}, projection_tick_{};
+    uint32_t history_ticks_{occupancy_history_ticks};
     int16_t footprint_x_{}, footprint_z_{};
     MovementMapSampler* sampler_{};
     std::vector<uint32_t> cells_;
