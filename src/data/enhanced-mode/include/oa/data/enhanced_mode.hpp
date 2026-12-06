@@ -126,6 +126,14 @@ enum class Feature : uint8_t {
     /// building does: in route searches, in shared routes' checks and in
     /// local traffic, where it is no longer traffic to wait behind.
     settled_units_block = 35,
+    /// A ground unit a shared route sends to the nearest point of its own
+    /// ground, its goal being out of reach, stops once it stands there, as a
+    /// unit whose route search finds no way does, instead of asking for a
+    /// route there again.
+    nearest_ground_stops = 36,
+    /// A shared route drops every corner its unit can see past, not only
+    /// the first, so it keeps only the corners a straight line cannot cut.
+    straight_shared_routes = 37,
 };
 
 /// What a feature changes. The machines of a match agree on every kind.

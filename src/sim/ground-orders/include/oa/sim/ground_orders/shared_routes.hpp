@@ -61,6 +61,9 @@ struct FlowLimits {
     /// built again around the crowds of that moment, if a request asked for
     /// it since it completed; zero keeps it. Used only with a crowd weight.
     uint32_t crowd_rebuild_ticks{};
+    /// Whether a route drops every corner its unit can see past, not only
+    /// the first. Not saved: the match's features decide it again on load.
+    bool straighten_routes{};
 };
 
 /// A movement class and a player's knowledge of the static map.
@@ -340,6 +343,7 @@ class FlowCache {
     uint32_t route_probes_per_tick_{};
     uint32_t landmass_slots_{}, nearest_slots_{}, landmass_work_per_tick_{};
     uint32_t crowd_weight_{}, crowd_rebuild_ticks_{};
+    bool straighten_routes_{};
 };
 
 } // namespace oa::sim::ground_orders

@@ -26,6 +26,10 @@ builds_shared_routes(data::enhanced_mode::FeatureSet features) noexcept {
 /// wall for routes: five seconds.
 inline constexpr uint32_t settled_unit_ticks = 150;
 
+/// Map pixels across and down within which a unit stands at the nearest
+/// point of its own ground, for nearest_ground_stops: one coarse node.
+inline constexpr int32_t nearest_ground_reach = 32;
+
 /// Tells whether a feature set makes units standing still block routes.
 ///
 /// @param features the match's Enhanced Mode features

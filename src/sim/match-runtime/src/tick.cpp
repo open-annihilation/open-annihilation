@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdlib>
 #include <cstddef>
 #include <cstdint>
 
@@ -480,6 +481,37 @@ void Match::advance_path_search() {
                     flow, unit.record, *navigation.goal, route, count, *ctx.sampler, &destination
                 );
                 if (result == sim::ground_orders::FlowResult::ready) {
+                    // A unit already at the nearest point of its own ground,
+                    // its goal out of reach, gets no route there again: it
+                    // stops, as when a search finds no way.
+                    if (ctx.match->enhanced_features_.has(Feature::nearest_ground_stops)) {
+                        const auto& goal = *navigation.goal;
+                        const sim::ground_orders::RoutePoint requested{
+                            static_cast<int16_t>((goal.cell[0] * 2 + flow.footprint_x) * 8),
+                            static_cast<int16_t>((goal.cell[1] * 2 + flow.footprint_z) * 8)
+                        };
+                        const int32_t to_x =
+                            int32_t{destination[0]} - (unit.record.position.x >> 16);
+                        const int32_t to_z =
+                            int32_t{destination[1]} - (unit.record.position.z >> 16);
+                        if (destination != requested && std::abs(to_x) <= nearest_ground_reach &&
+                            std::abs(to_z) <= nearest_ground_reach) {
+                            std::array<uint8_t, 3> flags{};
+                            sim::ground_orders::UnitView view{
+                                unit,
+                                runtime->geometry,
+                                runtime->movement,
+                                navigation,
+                                slot->record.attach_parent != 0,
+                                flags
+                            };
+                            (void)sim::ground_orders::accept_path(view, {});
+                            navigation.last_search_tick = ctx.match->simulation_.tick;
+                            ctx.match->enhanced_->local_flow_heads[slot->unit_index].active = false;
+                            ctx.match->enhanced_->local_flow_heads[slot->unit_index].count = 0;
+                            return nullptr;
+                        }
+                    }
                     if (mature_collision) {
                         const bool direct_goal = count == 2 && route[1] == destination;
                         const bool same_route =

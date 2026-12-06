@@ -669,9 +669,11 @@ enum class SetupEnhancedModeFeatures : uint8_t {
     idle_goal_skip, ///< idle-goal-skip
     static_interior_refresh_skip, ///< static-interior-refresh-skip
     settled_units_block, ///< settled-units-block
+    nearest_ground_stops, ///< nearest-ground-stops
+    straight_shared_routes, ///< straight-shared-routes
 };
 /// @return the number of SetupEnhancedModeFeatures values
-[[nodiscard]] constexpr size_t enum_size(SetupEnhancedModeFeatures) noexcept { return 35; }
+[[nodiscard]] constexpr size_t enum_size(SetupEnhancedModeFeatures) noexcept { return 37; }
 
 /// setup.enhanced-mode: Records the Enhanced Mode revision and the features a match plays. Revision
 /// 1 is the set new games play when Enhanced Mode is on. Graphics settings remain independent.
@@ -680,7 +682,7 @@ struct SetupEnhancedMode {
     /// revision; 3.1c: 1
     int32_t revision{1};
     /// features; 3.1c: []
-    EnumSet<SetupEnhancedModeFeatures, 35> features{};
+    EnumSet<SetupEnhancedModeFeatures, 37> features{};
     /// Compares every field.
     bool operator==(const SetupEnhancedMode&) const = default;
 };

@@ -361,6 +361,7 @@ FlowCache::FlowCache(uint32_t width, uint32_t height, FlowLimits limits)
         crowd_weight_ = limits.crowd_weight;
         crowd_rebuild_ticks_ = limits.crowd_rebuild_ticks;
     }
+    straighten_routes_ = limits.straighten_routes;
     crowd_offset_ = state_size_;
     if (crowd_weight_ != 0)
         state_size_ += crowd_header_size + static_cast<std::size_t>(fields_) * crowd_mark_size;
@@ -1629,6 +1630,34 @@ FlowResult FlowCache::route(
     const bool has_start_anchor = points[0] != point_at(x, z, context);
     if (has_start_anchor)
         points[count++] = point_at(x, z, context);
+    // Drops each corner the route can see past: from the unit, then from
+    // each corner kept, the next corner goes when the line to the one after
+    // it is clear. The tick's probe budget bounds it; once spent, the rest
+    // of the route stays as the tree gave it.
+    const auto drop_visible_corners = [&]() {
+        const auto cell_of = [&](RoutePoint point) {
+            return std::array<int32_t, 2>{
+                (int32_t(point[0]) - int32_t(context.footprint_x) * 8) / 16,
+                (int32_t(point[1]) - int32_t(context.footprint_z) * 8) / 16
+            };
+        };
+        std::array<int32_t, 2> from{unit.cell_x, unit.cell_z};
+        uint32_t kept = 1;
+        for (uint32_t next = 1; next + 1 < count; ++next) {
+            const auto to = cell_of(points[next + 1]);
+            const auto width = static_cast<uint32_t>(std::abs(to[0] - from[0]));
+            const auto height = static_cast<uint32_t>(std::abs(to[1] - from[1]));
+            const auto probes =
+                uint64_t{1} + std::max(width, height) + uint64_t{2} * std::min(width, height);
+            if (!budget.exhausted && probes <= get32(state + 60) &&
+                line_clear(bounded, key.data(), from[0], from[1], to[0], to[1]))
+                continue;
+            points[kept++] = points[next];
+            from = cell_of(points[next]);
+        }
+        points[kept++] = points[count - 1];
+        count = kept;
+    };
     const auto ready = [&]() {
         bool can_prune_corner = !has_start_anchor;
         if (has_start_anchor && count >= 3 &&
@@ -1679,6 +1708,8 @@ FlowResult FlowCache::route(
                 }
             }
         }
+        if (straighten_routes_ && count >= 3)
+            drop_visible_corners();
         return deliver();
     };
     uint8_t previous = unseen;
