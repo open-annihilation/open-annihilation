@@ -988,10 +988,16 @@ void enhanced_revision_options() {
         "a battle benchmark takes the same two flags"
     );
     const auto room = battle_room_flags();
-    const auto hosted = parse({"--host", "--enhanced-revision", "1"}, room);
+    const auto hosted = parse({"--host", "--enhanced-revision", "2"}, room);
     expect(
-        hosted.enhanced_revision == 1u && hosted.enhanced_mode == true,
+        hosted.enhanced_revision == 2u && hosted.enhanced_mode == true,
         "the highest revision is allowed in a battle room"
+    );
+    expect(
+        rejection({"--host", "--enhanced-revision", "1"}, room) ==
+            "--enhanced-revision below the highest is for skirmishes, campaigns and benchmarks; "
+            "a battle room plays a revision",
+        "a lower revision is refused in a battle room"
     );
 
     expect(
@@ -1000,7 +1006,7 @@ void enhanced_revision_options() {
         "revision 0 is refused"
     );
     expect(
-        rejection({"--enhanced-revision", "2"}) ==
+        rejection({"--enhanced-revision", "3"}) ==
             "--enhanced-revision takes a revision this build plays",
         "a revision this build does not play is refused"
     );
