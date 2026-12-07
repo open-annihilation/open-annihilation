@@ -133,14 +133,18 @@ player's own parked units, and a unit just given an order is not parked, so
 a group sent from rest does not block its own way out. In Revision 1 every
 unit that can move counts as passable, parked or not: a group sent through
 parked units drives into them and waits there, and patrolling units that
-meet head-on can stand still for good. This takes the place of **Routes
+meet head-on can stand still for good. A unit held up in traffic whose
+route search finds no way past the parked units round it keeps its route
+and waits, its order going on, so a patrol caught in a jam does not turn
+back into the units behind it. This takes the place of **Routes
 through a crowd** and **Quieter route maps**, which Revision 2 leaves out.
 
 **Units stop at the nearest ground.** A unit sent where it cannot go heads
 for the nearest point of its own ground, as in Revision 1, and stops once
-it stands there, or once traffic holds it up close to it, as a unit whose
-route search finds no way does. In Revision 1 it is given a route to that
-point again and again, and rocks back and forth beside it.
+it stands there, as a unit whose route search finds no way does. Held up
+by traffic close to that point, it stops and waits, its order going on. In
+Revision 1 it is given a route to that point again and again, and rocks
+back and forth beside it.
 
 **Straighter shared routes.** A shared route keeps only the corners a
 straight line cannot cut. In Revision 1 only its first corner can go, and a

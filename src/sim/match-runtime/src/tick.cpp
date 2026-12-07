@@ -500,6 +500,22 @@ void Match::advance_path_search() {
                             mature_collision ? nearest_ground_blocked_reach : nearest_ground_reach;
                         if (destination != requested && std::abs(to_x) <= reach &&
                             std::abs(to_z) <= reach) {
+                            // Held up short of that point, it waits: its order
+                            // goes on, so a patrol does not turn back in traffic.
+                            if (std::abs(to_x) > nearest_ground_reach ||
+                                std::abs(to_z) > nearest_ground_reach) {
+                                navigation.flags = static_cast<uint8_t>(
+                                    (navigation.flags &
+                                     ~(sim::ground_orders::route_present_flag |
+                                       sim::ground_orders::search_pending_flag)) |
+                                    sim::ground_orders::route_changed_flag
+                                );
+                                navigation.last_search_tick = ctx.match->simulation_.tick;
+                                ctx.match->enhanced_->local_flow_heads[slot->unit_index].active =
+                                    false;
+                                ctx.match->enhanced_->local_flow_heads[slot->unit_index].count = 0;
+                                return nullptr;
+                            }
                             std::array<uint8_t, 3> flags{};
                             sim::ground_orders::UnitView view{
                                 unit,
@@ -604,12 +620,25 @@ void Match::advance_path_search() {
         auto* runtime = slot ? ctx.match->ground_runtime(slot->unit_index) : nullptr;
         if (!runtime)
             return;
+        // A unit held up in traffic whose search finds no way past the
+        // parked units round it keeps its route and waits, its order going
+        // on, so a patrol caught in a jam does not turn back.
+        auto& navigation = runtime->navigation;
+        if (route.empty() && settled_units_block(ctx.match->enhanced_features_) && ctx.local_flow &&
+            navigation.goal &&
+            ctx.match->enhanced_->local_flow_heads[slot->unit_index].blocked_ticks >=
+                sim::unit_movement::local_flow_retry_ticks &&
+            !sim::ground_orders::goal_contains_unit(*navigation.goal, runtime->geometry)) {
+            navigation.flags =
+                static_cast<uint8_t>(navigation.flags & ~sim::ground_orders::search_pending_flag);
+            return;
+        }
         std::array<uint8_t, 3> flags{};
         sim::ground_orders::UnitView view{
             unit,
             runtime->geometry,
             runtime->movement,
-            runtime->navigation,
+            navigation,
             slot->record.attach_parent != 0,
             flags
         };
