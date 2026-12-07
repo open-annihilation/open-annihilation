@@ -10,6 +10,7 @@
 #include <array>
 #include <cstring>
 #include <limits>
+#include <utility>
 
 namespace oa::sim::ground_orders {
 namespace {
@@ -272,38 +273,109 @@ bool known_segment_clear(
     );
 }
 
-// The nearest anchor first, then its eight neighbours. A narrow off-grid
-// corridor can have no connection; that request must use the full search.
+/// A footprint cell: column, row.
+using Cell = std::array<int32_t, 2>;
+
+/// The coarse graph's shape, and whether it fits the ground.
+struct Graph {
+    uint32_t width{}, height{}, columns{}, rows{}, stride{};
+    bool fitted{};
+};
+
+/// The cells of a node's block a fitted graph tries, in turn: the first,
+/// the opposite one, the first row's other and the second row's other.
+constexpr std::array<std::array<int32_t, 2>, 4> block_order{{{0, 0}, {1, 1}, {1, 0}, {0, 1}}};
+static_assert(fine_stride == 2, "a fitted node's block is two cells square");
+
+// Finds the footprint cell a node stands on. Without a fitted graph it is the
+// first cell of the node's block, tested by the lines that reach it, and no
+// cell is probed; with one, the block's first passable cell in block order,
+// and a block with none holds no node.
+bool node_cell(
+    const Graph& graph, const FlowSampler& sampler, const uint8_t* key, uint32_t node, Cell& cell
+) noexcept {
+    cell = {
+        static_cast<int32_t>((node % graph.columns) * graph.stride),
+        static_cast<int32_t>((node / graph.columns) * graph.stride)
+    };
+    if (!graph.fitted)
+        return true;
+    for (const auto& [offset_x, offset_z] : block_order) {
+        const Cell tried{cell[0] + offset_x, cell[1] + offset_z};
+        if (static_cast<uint32_t>(tried[0]) >= graph.width ||
+            static_cast<uint32_t>(tried[1]) >= graph.height || !sampler.cell ||
+            sampler.cell(sampler.context, get32(key), get32(key + 4), tried[0], tried[1]) == 0)
+            continue;
+        cell = tried;
+        return true;
+    }
+    return false;
+}
+
+// Tells whether two neighbouring nodes join: in a straight line, or with a
+// fitted graph through a corner, the first cell next to the node of lower
+// index, in direction order and inside the two nodes' bounding box, that
+// sees both in straight lines. A fitted edge is tested from the node of lower
+// index, so both ends find the same answer. The corner is the far node's cell
+// when the line is straight.
+bool join(
+    const Graph& graph,
+    const FlowSampler& sampler,
+    const uint8_t* key,
+    uint32_t node,
+    Cell from,
+    uint32_t next,
+    Cell to,
+    Cell& corner
+) noexcept {
+    corner = to;
+    if (!graph.fitted)
+        return line_clear(sampler, key, from[0], from[1], to[0], to[1]);
+    if (next < node)
+        std::swap(from, to);
+    if (line_clear(sampler, key, from[0], from[1], to[0], to[1]))
+        return true;
+    for (size_t d = 0; d < dx.size(); ++d) {
+        const Cell via{from[0] + dx[d], from[1] + dz[d]};
+        if (via[0] < std::min(from[0], to[0]) || via[0] > std::max(from[0], to[0]) ||
+            via[1] < std::min(from[1], to[1]) || via[1] > std::max(from[1], to[1]) || via == to)
+            continue;
+        if (line_clear(sampler, key, from[0], from[1], via[0], via[1]) &&
+            line_clear(sampler, key, via[0], via[1], to[0], to[1])) {
+            corner = via;
+            return true;
+        }
+    }
+    return false;
+}
+
+// The nearest anchor first, then its eight neighbours; with a fitted graph
+// the node of the cell's own block comes first. A narrow off-grid corridor
+// can have no connection; that request must use the full search.
 int32_t connect_anchor(
-    uint32_t columns,
-    uint32_t rows,
-    uint32_t stride,
+    const Graph& graph,
     int32_t x,
     int32_t z,
     const uint8_t* key,
     const FlowSampler& sampler,
     const uint8_t* directions = nullptr
 ) noexcept {
-    const auto half_stride = static_cast<int32_t>(stride / 2);
-    const int32_t centre_x = (x + half_stride) / static_cast<int32_t>(stride);
-    const int32_t centre_z = (z + half_stride) / static_cast<int32_t>(stride);
+    const auto stride = static_cast<int32_t>(graph.stride);
+    const auto half_stride = graph.fitted ? 0 : stride / 2;
+    const int32_t centre_x = (x + half_stride) / stride;
+    const int32_t centre_z = (z + half_stride) / stride;
     for (uint32_t i = 0; i < 9; ++i) {
         const int32_t cx = centre_x + (i == 0 ? 0 : dx[i - 1]);
         const int32_t cz = centre_z + (i == 0 ? 0 : dz[i - 1]);
-        if (cx < 0 || cz < 0 || static_cast<uint32_t>(cx) >= columns ||
-            static_cast<uint32_t>(cz) >= rows)
+        if (cx < 0 || cz < 0 || static_cast<uint32_t>(cx) >= graph.columns ||
+            static_cast<uint32_t>(cz) >= graph.rows)
             continue;
-        const auto index = static_cast<uint32_t>(cz) * columns + static_cast<uint32_t>(cx);
+        const auto index = static_cast<uint32_t>(cz) * graph.columns + static_cast<uint32_t>(cx);
         if (directions && directions[index] == unseen)
             continue;
-        if (line_clear(
-                sampler,
-                key,
-                x,
-                z,
-                cx * static_cast<int32_t>(stride),
-                cz * static_cast<int32_t>(stride)
-            ))
+        Cell cell{};
+        if (node_cell(graph, sampler, key, index, cell) &&
+            line_clear(sampler, key, x, z, cell[0], cell[1]))
             return static_cast<int32_t>(index);
     }
     return -1;
@@ -362,6 +434,7 @@ FlowCache::FlowCache(uint32_t width, uint32_t height, FlowLimits limits)
         crowd_rebuild_ticks_ = limits.crowd_rebuild_ticks;
     }
     straighten_routes_ = limits.straighten_routes;
+    fitted_graph_ = limits.fitted_graph;
     crowd_offset_ = state_size_;
     if (crowd_weight_ != 0)
         state_size_ += crowd_header_size + static_cast<std::size_t>(fields_) * crowd_mark_size;
@@ -393,7 +466,7 @@ FlowCache::FlowCache(uint32_t width, uint32_t height, FlowLimits limits)
 
 void FlowCache::advance(uint32_t tick, uint32_t revision, const FlowSampler& sampler) noexcept {
     auto* state = state_.get();
-    const auto stride = stride_;
+    const Graph graph{width_, height_, columns_, rows_, stride_, fitted_graph_};
     const auto previous_tick = get32(state + 32);
     put32(state + 32, tick);
     if (get32(state + 36) != revision) {
@@ -503,9 +576,7 @@ void FlowCache::advance(uint32_t tick, uint32_t revision, const FlowSampler& sam
         // Seeding performs line tests, so it consumes an expansion credit.
         ++work;
         const auto seed = connect_anchor(
-            columns_,
-            rows_,
-            stride,
+            graph,
             static_cast<int32_t>(get32(f + seed_goal_offset)),
             static_cast<int32_t>(get32(f + seed_goal_offset + 4)),
             f + field_key_offset,
@@ -561,22 +632,23 @@ void FlowCache::advance(uint32_t tick, uint32_t revision, const FlowSampler& sam
             continue;
         }
         const auto player = get32(f + field_key_offset + 4);
+        const auto* key = f + field_key_offset;
         const int32_t x = static_cast<int32_t>(node % columns_);
         const int32_t z = static_cast<int32_t>(node / columns_);
+        // A fitted node the map has since taken away leads nowhere.
+        Cell at{};
+        const bool stands = node_cell(graph, sampler, key, node, at);
         for (const auto d : expansion_order) {
             const int32_t nx = x + dx[d], nz = z + dz[d];
-            if (nx < 0 || nz < 0 || static_cast<uint32_t>(nx) >= columns_ ||
+            if (!stands || nx < 0 || nz < 0 || static_cast<uint32_t>(nx) >= columns_ ||
                 static_cast<uint32_t>(nz) >= rows_)
                 continue;
             const auto neighbour = static_cast<uint32_t>(nz) * columns_ + static_cast<uint32_t>(nx);
-            if (directions[neighbour] != unseen || !line_clear(
-                                                       sampler,
-                                                       f + field_key_offset,
-                                                       x * static_cast<int32_t>(stride),
-                                                       z * static_cast<int32_t>(stride),
-                                                       nx * static_cast<int32_t>(stride),
-                                                       nz * static_cast<int32_t>(stride)
-                                                   ))
+            if (directions[neighbour] != unseen)
+                continue;
+            Cell to{}, corner{};
+            if (!node_cell(graph, sampler, key, neighbour, to) ||
+                !join(graph, sampler, key, node, at, neighbour, to, corner))
                 continue;
             // A valid field discovers each cell once, so its queue never
             // fills. Keep malformed restored state bounded even if that
@@ -859,7 +931,6 @@ void FlowCache::label_landmasses(
     auto* section = state + landmass_offset_;
     const auto index = get32(section + job_slot_offset);
     auto* slot = state + label_slot_offset(index);
-    auto* labels = slot + label_slot_size;
     auto* build = state + build_labels_offset();
     auto* cells = build + static_cast<std::size_t>(cells_) * 4;
     const auto total = static_cast<uint32_t>(footprint_cells());
@@ -1004,8 +1075,168 @@ void FlowCache::label_landmasses(
     put32(section + job_flood_offset, flood);
     put32(section + job_flood_nodes_offset, flood_nodes);
     budget = static_cast<uint32_t>(std::max<int64_t>(left, 0));
-    if (!done)
-        return;
+    if (done)
+        finish_labels(tick);
+}
+
+void FlowCache::label_joined_nodes(
+    uint32_t tick, const FlowSampler& sampler, uint32_t& budget
+) noexcept {
+    auto* state = state_.get();
+    auto* section = state + landmass_offset_;
+    const auto* slot = state + label_slot_offset(get32(section + job_slot_offset));
+    auto* build = state + build_labels_offset();
+    // The flood queue holds nodes, where the cells' flood keeps its cells.
+    auto* queue =
+        build + static_cast<std::size_t>(cells_) * 4 + static_cast<std::size_t>(footprint_cells());
+    const Graph graph{width_, height_, columns_, rows_, stride_, fitted_graph_};
+    // The sampler reads the movement class and player from a key's first bytes.
+    std::array<uint8_t, 8> key{};
+    put32(key.data(), get32(slot + slot_class_offset));
+    put32(key.data() + 4, get32(slot + slot_player_offset));
+    const auto at = [](uint8_t* table, uint32_t entry) {
+        return table + static_cast<std::size_t>(entry) * 4;
+    };
+    int64_t left = budget;
+
+    // Each footprint cell tested is a unit of work.
+    struct Counted {
+        const FlowSampler* sampler;
+        int64_t* left;
+    } counted{&sampler, &left};
+
+    const FlowSampler counting{
+        &counted,
+        [](void* c, uint32_t movement_class, uint32_t player, int32_t x, int32_t z) -> uint8_t {
+            auto& counter = *static_cast<Counted*>(c);
+            --*counter.left;
+            return counter.sampler->cell
+                       ? counter.sampler->cell(
+                             counter.sampler->context, movement_class, player, x, z
+                         )
+                       : 0;
+        }
+    };
+    auto cursor = get32(section + job_cursor_offset);
+    if (get32(section + job_step_offset) == clearing_step) {
+        const auto amount = static_cast<uint32_t>(
+            std::min<uint64_t>(cells_ - cursor, uint64_t(left) * cleared_entries_per_work)
+        );
+        for (uint32_t node = cursor; node < cursor + amount; ++node)
+            put32(at(build, node), label_unvisited);
+        cursor += amount;
+        left -= std::max<int64_t>(
+            1, (amount + cleared_entries_per_work - 1) / cleared_entries_per_work
+        );
+        if (cursor == cells_) {
+            put32(section + job_step_offset, scanning_step);
+            cursor = 0;
+        }
+    }
+    auto head = get32(section + job_head_offset), tail = get32(section + job_tail_offset);
+    auto flood = get32(section + job_flood_offset);
+    auto flood_nodes = get32(section + job_flood_nodes_offset);
+    // A landmass is named by the first footprint cell of its first node's
+    // block in scan order, which no node of it comes before.
+    const auto origin_of = [&](uint32_t node) {
+        return (node / columns_) * stride_ * width_ + (node % columns_) * stride_;
+    };
+    // A flood reaches each node once, so its queue holds at most every node.
+    const auto reach = [&](uint32_t node) {
+        put32(at(build, node), flood);
+        put32(at(queue, tail++), node);
+        ++flood_nodes;
+    };
+    bool done = false;
+    while (left > 0 && get32(section + job_step_offset) == scanning_step) {
+        if (head < tail) {
+            // A node joins the neighbours the graph joins it to; a block that
+            // holds no node is blocked.
+            const auto node = get32(at(queue, head++));
+            --left;
+            Cell from{};
+            if (!node_cell(graph, counting, key.data(), node, from))
+                continue;
+            const auto column = static_cast<int32_t>(node % columns_);
+            const auto row = static_cast<int32_t>(node / columns_);
+            for (size_t d = 0; d < dx.size(); ++d) {
+                const int32_t next_column = column + dx[d], next_row = row + dz[d];
+                if (next_column < 0 || next_row < 0 ||
+                    static_cast<uint32_t>(next_column) >= columns_ ||
+                    static_cast<uint32_t>(next_row) >= rows_)
+                    continue;
+                const auto next =
+                    static_cast<uint32_t>(next_row) * columns_ + static_cast<uint32_t>(next_column);
+                if (get32(at(build, next)) != label_unvisited)
+                    continue;
+                Cell to{}, corner{};
+                if (!node_cell(graph, counting, key.data(), next, to))
+                    put32(at(build, next), label_blocked);
+                else if (join(graph, counting, key.data(), node, from, next, to, corner))
+                    reach(next);
+            }
+            continue;
+        }
+        if (flood != no_landmass) {
+            // The landmass is whole. One of fewer nodes than the floor names
+            // none: its nodes come off the queue, the last first, sixteen a
+            // unit of work.
+            if (flood_nodes < landmass_node_floor && tail != 0) {
+                const auto amount = static_cast<uint32_t>(
+                    std::min<uint64_t>(tail, uint64_t(left) * cleared_entries_per_work)
+                );
+                for (uint32_t taken = 0; taken < amount; ++taken) {
+                    put32(at(build, get32(at(queue, --tail))), label_small);
+                    --flood_nodes;
+                }
+                head = tail;
+                put64(
+                    section + labelled_cells_offset, get64(section + labelled_cells_offset) + amount
+                );
+                left -= (amount + cleared_entries_per_work - 1) / cleared_entries_per_work;
+                // A flood ends with its queue: none is left without nodes.
+                if (tail != 0)
+                    continue;
+            }
+            put64(section + labelled_cells_offset, get64(section + labelled_cells_offset) + tail);
+            flood = no_landmass;
+            flood_nodes = 0;
+            head = tail = 0;
+            --left;
+            continue;
+        }
+        if (cursor == cells_) {
+            done = true;
+            break;
+        }
+        const auto node = cursor++;
+        --left;
+        if (get32(at(build, node)) != label_unvisited)
+            continue;
+        Cell cell{};
+        if (!node_cell(graph, counting, key.data(), node, cell)) {
+            put32(at(build, node), label_blocked);
+            continue;
+        }
+        flood = origin_of(node);
+        reach(node);
+    }
+    put32(section + job_cursor_offset, cursor);
+    put32(section + job_head_offset, head);
+    put32(section + job_tail_offset, tail);
+    put32(section + job_flood_offset, flood);
+    put32(section + job_flood_nodes_offset, flood_nodes);
+    budget = static_cast<uint32_t>(std::max<int64_t>(left, 0));
+    if (done)
+        finish_labels(tick);
+}
+
+void FlowCache::finish_labels(uint32_t tick) noexcept {
+    auto* state = state_.get();
+    auto* section = state + landmass_offset_;
+    auto* slot = state + label_slot_offset(get32(section + job_slot_offset));
+    auto* labels = slot + label_slot_size;
+    const auto* build = state + build_labels_offset();
     // Labels that came out the same keep their generation and their maps.
     const auto bytes = static_cast<std::size_t>(cells_) * 4;
     if (get32(slot + slot_phase_offset) != slot_labelled ||
@@ -1103,11 +1334,74 @@ void FlowCache::advance_landmasses(
                 return;
             continue;
         }
-        if (kind == labels_job)
+        if (kind == labels_job && fitted_graph_)
+            label_joined_nodes(tick, sampler, budget);
+        else if (kind == labels_job)
             label_landmasses(tick, sampler, budget);
         else
             spread_nearest_nodes(budget);
     }
+}
+
+bool FlowCache::valid_joined_labels(std::span<const uint8_t> bytes) noexcept {
+    const auto* section = bytes.data() + landmass_offset_;
+    const auto at = [&](std::size_t offset, uint32_t entry) {
+        return get32(bytes.data() + offset + static_cast<std::size_t>(entry) * 4);
+    };
+    const auto origin_of = [&](uint32_t node) {
+        return (node / columns_) * stride_ * width_ + (node % columns_) * stride_;
+    };
+    const auto valid_label = [&](uint32_t label, uint32_t node) {
+        return label == label_blocked || label == label_small || label <= origin_of(node);
+    };
+    const auto slot = get32(section + job_slot_offset), step = get32(section + job_step_offset);
+    const auto cursor = get32(section + job_cursor_offset);
+    const auto tail = get32(section + job_tail_offset);
+    const auto flood = get32(section + job_flood_offset);
+    const auto flood_nodes = get32(section + job_flood_nodes_offset);
+    const auto build = build_labels_offset();
+    const auto queue =
+        build + static_cast<std::size_t>(cells_) * 4 + static_cast<std::size_t>(footprint_cells());
+    // A flood's queue holds each node it reached, and a flood ends with it.
+    if (slot >= landmass_slots_ ||
+        get32(bytes.data() + label_slot_offset(slot) + slot_phase_offset) == slot_empty ||
+        cursor > cells_ || tail > cells_ || flood_nodes != tail ||
+        (flood != no_landmass && (step != scanning_step || tail == 0)) ||
+        (flood == no_landmass && tail != 0))
+        return false;
+    if (step == clearing_step) {
+        // Below the cursor every node label is cleared.
+        for (uint32_t node = 0; node < cursor; ++node)
+            if (at(build, node) != label_unvisited)
+                return false;
+        return true;
+    }
+    // The scan has labelled every node below its cursor, each for a landmass
+    // no node of it comes before, or blocked or small.
+    uint32_t flood_labels = 0;
+    for (uint32_t node = 0; node < cells_; ++node) {
+        const auto label = at(build, node);
+        if ((node < cursor && label == label_unvisited) ||
+            (label != label_unvisited && !valid_label(label, node)))
+            return false;
+        flood_labels += flood != no_landmass && label == flood;
+    }
+    if (flood == no_landmass)
+        return true;
+    // A flood starts at the node before the cursor, the first of its queue,
+    // and its queue holds each node labelled for it once.
+    if (cursor == 0 || at(queue, 0) != cursor - 1 || flood != origin_of(cursor - 1) ||
+        flood_labels != flood_nodes)
+        return false;
+    auto* queued = restore_marks_.get();
+    std::memset(queued, 0, cells_);
+    for (uint32_t q = 0; q < tail; ++q) {
+        const auto node = at(queue, q);
+        if (node >= cells_ || queued[node] != 0 || at(build, node) != flood)
+            return false;
+        queued[node] = 1;
+    }
+    return true;
 }
 
 FlowCache::LandmassPlacement FlowCache::place_goal(
@@ -1118,6 +1412,7 @@ FlowCache::LandmassPlacement FlowCache::place_goal(
     const bool& exhausted
 ) noexcept {
     auto* state = state_.get();
+    const Graph graph{width_, height_, columns_, rows_, stride_, fitted_graph_};
     const auto tick = get32(state + 32);
     LandmassPlacement placement{FlowResult::ready, no_landmass, false};
     bool waiting = false;
@@ -1137,9 +1432,8 @@ FlowCache::LandmassPlacement FlowCache::place_goal(
     std::array<uint8_t, 8> sample_key{};
     put32(sample_key.data(), context.movement_class);
     put32(sample_key.data() + 4, context.player);
-    const auto unit_node = connect_anchor(
-        columns_, rows_, stride_, unit.cell_x, unit.cell_z, sample_key.data(), sampler
-    );
+    const auto unit_node =
+        connect_anchor(graph, unit.cell_x, unit.cell_z, sample_key.data(), sampler);
     if (exhausted) {
         placement.result = FlowResult::pending;
         return placement;
@@ -1165,9 +1459,8 @@ FlowCache::LandmassPlacement FlowCache::place_goal(
             return placement;
         }
         if (!blocked) {
-            goal_node = connect_anchor(
-                columns_, rows_, stride_, goal.cell[0], goal.cell[1], sample_key.data(), sampler
-            );
+            goal_node =
+                connect_anchor(graph, goal.cell[0], goal.cell[1], sample_key.data(), sampler);
             if (exhausted) {
                 placement.result = FlowResult::pending;
                 return placement;
@@ -1217,10 +1510,14 @@ FlowCache::LandmassPlacement FlowCache::place_goal(
     );
     if (target >= cells_ || label_of(target) != landmass)
         return placement;
-    goal.cell = {
-        static_cast<int16_t>((target % columns_) * stride_),
-        static_cast<int16_t>((target / columns_) * stride_)
-    };
+    // A fitted node the map has since taken away is no goal.
+    Cell cell{};
+    if (!node_cell(graph, sampler, sample_key.data(), target, cell)) {
+        if (exhausted)
+            placement.result = FlowResult::pending;
+        return placement;
+    }
+    goal.cell = {static_cast<int16_t>(cell[0]), static_cast<int16_t>(cell[1])};
     return placement;
 }
 
@@ -1292,6 +1589,8 @@ bool FlowCache::valid_landmasses(std::span<const uint8_t> bytes) noexcept {
     const auto cells = build + static_cast<std::size_t>(cells_) * 4, queue = cells + total;
     if (kind > nearest_job || step > 1 || head > tail || tail > total)
         return false;
+    if (kind == labels_job && fitted_graph_)
+        return valid_joined_labels(bytes);
     if (kind == labels_job) {
         if (slot >= landmass_slots_ ||
             get32(bytes.data() + label_slot_offset(slot) + slot_phase_offset) == slot_empty ||
@@ -1380,6 +1679,7 @@ FlowResult FlowCache::route(
     count = 0;
     auto* state = state_.get();
     const auto stride = stride_;
+    const Graph graph{width_, height_, columns_, rows_, stride_, fitted_graph_};
     increment(state, 0);
     const auto fallback = [&]() {
         increment(state, 7);
@@ -1471,9 +1771,8 @@ FlowResult FlowCache::route(
         // Never root a field at a goal no coarse node connects to: its seed
         // would fail, and the destination would hold storage it cannot use.
         if (!goal_anchored) {
-            const auto anchor = connect_anchor(
-                columns_, rows_, stride, goal.cell[0], goal.cell[1], key.data(), bounded
-            );
+            const auto anchor =
+                connect_anchor(graph, goal.cell[0], goal.cell[1], key.data(), bounded);
             if (budget.exhausted)
                 return wait();
             if (anchor < 0)
@@ -1544,9 +1843,7 @@ FlowResult FlowCache::route(
     if (budget.exhausted)
         return wait();
     const auto* directions = selected + metadata_size;
-    auto node = connect_anchor(
-        columns_, rows_, stride, unit.cell_x, unit.cell_z, key.data(), bounded, directions
-    );
+    auto node = connect_anchor(graph, unit.cell_x, unit.cell_z, key.data(), bounded, directions);
     if (node < 0)
         return budget.exhausted || phase == building ? wait() : fallback();
     std::array<uint32_t, goal_branch_capacity> goal_branch;
@@ -1555,18 +1852,41 @@ FlowResult FlowCache::route(
         // The goal's own branch of the tree, when the root's chord to the
         // goal is blocked.
         const auto seed = get32(selected + seed_node_offset);
-        const auto root_x = static_cast<int32_t>(seed % columns_) * static_cast<int32_t>(stride);
-        const auto root_z = static_cast<int32_t>(seed / columns_) * static_cast<int32_t>(stride);
-        const auto root_dx = static_cast<uint32_t>(std::abs(int32_t(goal.cell[0]) - root_x));
-        const auto root_dz = static_cast<uint32_t>(std::abs(int32_t(goal.cell[1]) - root_z));
-        const auto root_probes =
-            uint64_t{1} + std::max(root_dx, root_dz) + uint64_t{2} * std::min(root_dx, root_dz);
+        // The root's block; a fitted node stands up to a cell further on,
+        // found with up to four probes, and its edges may try the eight
+        // cells round a node for a corner.
+        Cell root_cell{
+            static_cast<int32_t>(seed % columns_) * static_cast<int32_t>(stride),
+            static_cast<int32_t>(seed / columns_) * static_cast<int32_t>(stride)
+        };
+        const uint32_t further = graph.fitted ? 1 : 0;
+        const uint64_t node_probes = graph.fitted ? block_order.size() : 0;
+        const uint64_t anchor_probe_bound =
+            graph.fitted ? 9 * (node_probes + 1 + 3 * (fine_anchor_offset + further))
+                         : fine_anchor_probe_bound;
+        const uint64_t region_probe_bound =
+            graph.fitted ? 1 + 3 * (fine_region_offset + further) : fine_region_probe_bound;
+        const uint64_t edge_probe_bound =
+            graph.fitted ? node_probes + 1 + 3 * (fine_stride + further) +
+                               dx.size() * (1 + 3 + 1 + 3 * (fine_stride + further))
+                         : fine_edge_probe_bound;
+        const uint64_t corner_probe_bound =
+            graph.fitted
+                ? 1 + 3 * (fine_anchor_offset + fine_prefix_edges * (fine_stride + further) +
+                           fine_region_offset + 2 * further)
+                : fine_corner_probe_bound;
+        const auto root_dx =
+            static_cast<uint32_t>(std::abs(int32_t(goal.cell[0]) - root_cell[0])) + further;
+        const auto root_dz =
+            static_cast<uint32_t>(std::abs(int32_t(goal.cell[1]) - root_cell[1])) + further;
+        const auto root_probes = node_probes + uint64_t{1} + std::max(root_dx, root_dz) +
+                                 uint64_t{2} * std::min(root_dx, root_dz);
         const auto prefix_probes =
             uint64_t{fine_prefix_edges} *
-                (std::max(root_probes, uint64_t{fine_region_probe_bound}) + fine_edge_probe_bound) +
-            fine_corner_probe_bound + visible_chord_probe_limit;
+                (std::max(root_probes, region_probe_bound) + edge_probe_bound) +
+            corner_probe_bound + visible_chord_probe_limit;
         const auto branch_probes =
-            root_probes + fine_anchor_probe_bound + goal_branch_capacity + prefix_probes;
+            root_probes + anchor_probe_bound + goal_branch_capacity + prefix_probes;
         const auto remaining_credits = get32(state + 60);
         const auto spent_credits = entry_credits - remaining_credits;
         // Reserve a whole bounded ancestry and ordinary prefix. Include this
@@ -1576,16 +1896,18 @@ FlowResult FlowCache::route(
         if (can_test_root && root_probes > remaining_credits)
             return wait();
         if (can_test_root &&
-            !line_clear(bounded, key.data(), root_x, root_z, goal.cell[0], goal.cell[1])) {
+            (!node_cell(graph, bounded, key.data(), seed, root_cell) ||
+             !line_clear(
+                 bounded, key.data(), root_cell[0], root_cell[1], goal.cell[0], goal.cell[1]
+             ))) {
             if (budget.exhausted)
                 return wait();
             // A clear root chord needs no ancestry. Reserve the larger branch
             // work only after the chord proves that a goal branch is needed.
             if (branch_probes - root_probes > get32(state + 60))
                 return wait();
-            auto goal_node = connect_anchor(
-                columns_, rows_, stride, goal.cell[0], goal.cell[1], key.data(), bounded, directions
-            );
+            auto goal_node =
+                connect_anchor(graph, goal.cell[0], goal.cell[1], key.data(), bounded, directions);
             if (budget.exhausted)
                 return wait();
             bool reached_root = false;
@@ -1623,10 +1945,12 @@ FlowResult FlowCache::route(
         static_cast<int16_t>(unit.position.x >> 16), static_cast<int16_t>(unit.position.z >> 16)
     };
     count = 1;
-    int32_t x =
-        static_cast<int32_t>(static_cast<uint32_t>(node) % columns_) * static_cast<int32_t>(stride);
-    int32_t z =
-        static_cast<int32_t>(static_cast<uint32_t>(node) / columns_) * static_cast<int32_t>(stride);
+    Cell start{};
+    if (!node_cell(graph, bounded, key.data(), static_cast<uint32_t>(node), start)) {
+        count = 0;
+        return budget.exhausted ? wait() : fallback();
+    }
+    int32_t x = start[0], z = start[1];
     const bool has_start_anchor = points[0] != point_at(x, z, context);
     if (has_start_anchor)
         points[count++] = point_at(x, z, context);
@@ -1712,7 +2036,11 @@ FlowResult FlowCache::route(
             drop_visible_corners();
         return deliver();
     };
-    uint8_t previous = unseen;
+    // The step of the last edge, which the next runs on from without a
+    // point between when it is the same straight step; none before the
+    // first edge, and none after a corner or an edge out of line.
+    bool first = true, runs = false;
+    int32_t run_x{}, run_z{};
     for (uint32_t walked = 0; walked < fine_prefix_edges; ++walked) {
         auto direction = directions[node];
         const auto branch_end = goal_branch.begin() + goal_branch_count;
@@ -1758,9 +2086,13 @@ FlowResult FlowCache::route(
             count = 0;
             return fallback();
         }
-        const int32_t nx = x + dx[direction] * static_cast<int32_t>(stride),
-                      nz = z + dz[direction] * static_cast<int32_t>(stride);
-        if (!line_clear(bounded, key.data(), x, z, nx, nz)) {
+        const auto columns = static_cast<int32_t>(columns_);
+        const auto next = static_cast<uint32_t>(
+            (node / columns + dz[direction]) * columns + node % columns + dx[direction]
+        );
+        Cell to{}, corner_cell{};
+        if (!node_cell(graph, bounded, key.data(), next, to) ||
+            !join(graph, bounded, key.data(), uint32_t(node), {x, z}, next, to, corner_cell)) {
             if (budget.exhausted) {
                 count = 0;
                 return wait();
@@ -1774,16 +2106,27 @@ FlowResult FlowCache::route(
             count = 0;
             return fallback();
         }
-        if (previous != unseen && previous != direction) {
+        const int32_t nx = to[0], nz = to[1];
+        const bool corner = corner_cell != to;
+        const int32_t step_x = nx - x, step_z = nz - z;
+        if (!first && (!runs || corner || step_x != run_x || step_z != run_z)) {
             if (count == points.size())
                 break;
             points[count++] = point_at(x, z, context);
         }
+        if (corner) {
+            if (count == points.size())
+                break;
+            points[count++] = point_at(corner_cell[0], corner_cell[1], context);
+        }
+        first = false;
+        runs = !corner && step_x == dx[direction] * static_cast<int32_t>(stride) &&
+               step_z == dz[direction] * static_cast<int32_t>(stride);
+        run_x = step_x;
+        run_z = step_z;
         x = nx;
         z = nz;
-        node = (z / static_cast<int32_t>(stride)) * static_cast<int32_t>(columns_) +
-               x / static_cast<int32_t>(stride);
-        previous = direction;
+        node = static_cast<int32_t>(next);
         if (walked + 1 == fine_prefix_edges || count >= points.size() - 1) {
             if (count < points.size())
                 points[count++] = point_at(x, z, context);

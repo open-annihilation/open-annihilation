@@ -361,7 +361,7 @@ void check_feature_table() {
     constexpr FeatureKind capacity = FeatureKind::capacity;
     constexpr FeatureKind simulation = FeatureKind::simulation;
     constexpr FeatureKind orders = FeatureKind::orders;
-    const std::array<Row, 37> expected{{
+    const std::array<Row, 38> expected{{
         {1, "capacity", capacity, {}, {}},
         {2, "local_flow", simulation, ids({1}), {}},
         {3, "routes_original", simulation, ids({1, 2}), ids({4, 5}), true},
@@ -399,6 +399,7 @@ void check_feature_table() {
         {35, "settled_units_block", simulation, ids({1}), ids({23})},
         {36, "nearest_ground_stops", simulation, ids({5}), {}},
         {37, "straight_shared_routes", simulation, ids({5}), {}},
+        {38, "fitted_route_graph", simulation, ids({5}), {}},
     }};
     const auto table = enhanced::feature_table();
     OA_CHECK(table.size() == expected.size());
@@ -424,7 +425,7 @@ void check_feature_table() {
          {"", "Capacity", "capacity ", "local-flow", "routes", "enhanced_mode"})
         OA_CHECK(!enhanced::feature_by_name(unknown));
     OA_CHECK(enhanced::feature_name(static_cast<Feature>(0)).empty());
-    OA_CHECK(enhanced::feature_name(static_cast<Feature>(38)).empty());
+    OA_CHECK(enhanced::feature_name(static_cast<Feature>(39)).empty());
     OA_CHECK(enhanced::feature_name(static_cast<Feature>(255)).empty());
 }
 
@@ -538,7 +539,7 @@ void check_feature_set_problems() {
         reason(FeatureSet::from_bits(0b1)) == "the set holds a feature this build does not know"
     );
     OA_CHECK(
-        reason(ids({1}) | FeatureSet::from_bits(uint64_t{1} << 38)) ==
+        reason(ids({1}) | FeatureSet::from_bits(uint64_t{1} << 39)) ==
         "the set holds a feature this build does not know"
     );
 }
@@ -601,7 +602,7 @@ void check_withdrawn_features() {
 /// Checks the revisions: Revision 1 is the approved set of seventeen
 /// features, and Revision 2 is Revision 1 with settled units blocking routes
 /// in place of routes through every mobile unit, a unit stopping at the
-/// nearest ground and straight shared routes: eighteen.
+/// nearest ground, straight shared routes and a fitted route graph: nineteen.
 void check_revision_features() {
     OA_CHECK(enhanced::highest_revision == 2);
     const FeatureSet revision_1 = FeatureSet{}
@@ -630,9 +631,10 @@ void check_revision_features() {
                                                     .with(Feature::static_interior_refresh_skip))
                                       .with(Feature::settled_units_block)
                                       .with(Feature::nearest_ground_stops)
-                                      .with(Feature::straight_shared_routes);
+                                      .with(Feature::straight_shared_routes)
+                                      .with(Feature::fitted_route_graph);
     OA_CHECK(
-        revision_2 == ids({1, 2, 5, 7, 11, 18, 20, 21, 25, 28, 29, 30, 31, 32, 33, 35, 36, 37})
+        revision_2 == ids({1, 2, 5, 7, 11, 18, 20, 21, 25, 28, 29, 30, 31, 32, 33, 35, 36, 37, 38})
     );
     OA_CHECK(enhanced::revision_features(2) == revision_2);
     OA_CHECK(enhanced::close_features(revision_2) == revision_2);

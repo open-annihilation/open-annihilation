@@ -49,7 +49,8 @@ struct FlowLimits {
     /// Landmass work a tick: nodes scanned or expanded and edges tested while
     /// labelling, with sixteen cleared label entries, sixteen cells of a small
     /// landmass labelled as naming none, or eight nodes of a nearest-node
-    /// map's pass, counted as one.
+    /// map's pass, counted as one; with a fitted graph, each footprint cell
+    /// tested while labelling counts as one in place of the edges.
     uint32_t landmass_work_per_tick{32'768};
     /// Ninths of a breadth-first level a field spends reaching a coarse node
     /// for each of its player's own ground units in the 3x3 coarse nodes
@@ -64,6 +65,13 @@ struct FlowLimits {
     /// Whether a route drops every corner its unit can see past, not only
     /// the first. Not saved: the match's features decide it again on load.
     bool straighten_routes{};
+    /// Whether the coarse graph fits the ground: each node stands on the
+    /// first passable footprint cell of its two-by-two block, two
+    /// neighbouring nodes a straight line cannot join may join through a
+    /// cell next to the first, and a landmass is the nodes the graph joins,
+    /// so that a field rooted where a goal is sent serves its unit's
+    /// landmass. Not saved: the match's features decide it again on load.
+    bool fitted_graph{};
 };
 
 /// A movement class and a player's knowledge of the static map.
@@ -121,6 +129,17 @@ struct FlowCounters {
 /// With more movement classes and players asking than there are slots, or
 /// more landmasses than maps, each takes its turn: a slot held 900 ticks
 /// passes on, one every 300 ticks.
+///
+/// With a fitted graph, a node stands on the first passable footprint cell
+/// of its two-by-two block: the block's first cell, the opposite one, then
+/// the first row's other and the second row's other; a block with none holds
+/// no node. Two neighbouring nodes no straight line joins may join through a
+/// cell next to the one of lower index, the first in direction order that
+/// sees both, and a route turns there; an edge is tested the same way from
+/// either end. A landmass is then the nodes the graph joins, named by the
+/// first footprint cell of its first node's block, so the node a goal is
+/// sent to lies in the field that serves the unit; a unit off the graph, or
+/// on fewer than 256 joined nodes, keeps its goal.
 ///
 /// With a crowd weight, a field's breadth-first search puts off each node it
 /// discovers by (units * weight + 4) / 9 levels, at most 255, where units are
@@ -268,6 +287,25 @@ class FlowCache {
     /// @param[in,out] budget landmass work left this tick
     void label_landmasses(uint32_t tick, const FlowSampler& sampler, uint32_t& budget) noexcept;
 
+    /// Labels the running job's landmasses as the nodes a fitted graph
+    /// joins, spending at most `budget`, a footprint cell tested a unit.
+    ///
+    /// @param tick deterministic simulation tick
+    /// @param sampler current passability and player knowledge
+    /// @param[in,out] budget landmass work left this tick
+    void label_joined_nodes(uint32_t tick, const FlowSampler& sampler, uint32_t& budget) noexcept;
+
+    /// Finishes a labelling job: the labels it built replace the slot's.
+    ///
+    /// @param tick deterministic simulation tick
+    void finish_labels(uint32_t tick) noexcept;
+
+    /// Checks a fitted graph's labelling job in saved bytes of this cache's shape.
+    ///
+    /// @param bytes saved state of this cache's size
+    /// @return whether its cursor, queue and labels are ones the job can leave
+    [[nodiscard]] bool valid_joined_labels(std::span<const uint8_t> bytes) noexcept;
+
     /// Builds the running job's nearest-node map, spending at most `budget`.
     ///
     /// @param[in,out] budget landmass work left this tick
@@ -343,7 +381,7 @@ class FlowCache {
     uint32_t route_probes_per_tick_{};
     uint32_t landmass_slots_{}, nearest_slots_{}, landmass_work_per_tick_{};
     uint32_t crowd_weight_{}, crowd_rebuild_ticks_{};
-    bool straighten_routes_{};
+    bool straighten_routes_{}, fitted_graph_{};
 };
 
 } // namespace oa::sim::ground_orders

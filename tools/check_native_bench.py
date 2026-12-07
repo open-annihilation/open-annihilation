@@ -59,7 +59,7 @@ REVISION_2 = (
     "credited_fallback_search,ai_attack_retention,ai_rally_retention,"
     "steering_projection_reuse,exact_indexed_searches,wide_strike_recruits,paced_cohort_targets,"
     "dispatch_cohort_retention,counterflow_queue_escape,idle_goal_skip,settled_units_block,"
-    "nearest_ground_stops,straight_shared_routes")
+    "nearest_ground_stops,straight_shared_routes,fitted_route_graph")
 # Feature lists the paused loop asks for, each written as revision 1 plus an
 # absolute list: capacity alone, local flow over shared routes, and Revision 1
 # without one of its features.

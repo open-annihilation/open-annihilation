@@ -123,7 +123,7 @@ REVISION_2 = [
     "ai_rally_retention", "steering_projection_reuse", "exact_indexed_searches",
     "wide_strike_recruits", "paced_cohort_targets", "dispatch_cohort_retention",
     "counterflow_queue_escape", "idle_goal_skip", "settled_units_block",
-    "nearest_ground_stops", "straight_shared_routes",
+    "nearest_ground_stops", "straight_shared_routes", "fitted_route_graph",
 ]
 
 

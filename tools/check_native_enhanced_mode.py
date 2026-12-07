@@ -36,9 +36,10 @@ def sector_bits(feature_ids):
 REVISION_1_FEATURES = [1, 2, 5, 7, 11, 18, 20, 21, 23, 25, 28, 29, 30, 31, 32, 33, 34]
 # Revision 2's: Revision 1's without occupancy_free_planning (23) and
 # static_interior_refresh_skip (34), with settled_units_block (35),
-# nearest_ground_stops (36) and straight_shared_routes (37).
+# nearest_ground_stops (36), straight_shared_routes (37) and
+# fitted_route_graph (38).
 REVISION_2_FEATURES = sorted(
-    [i for i in REVISION_1_FEATURES if i not in (23, 34)] + [35, 36, 37])
+    [i for i in REVISION_1_FEATURES if i not in (23, 34)] + [35, 36, 37, 38])
 # The named sets the skirmishes record and play back with, each Revision 2
 # without one feature: the --enhanced-features list and the feature ids.
 NAMED_SETS = {

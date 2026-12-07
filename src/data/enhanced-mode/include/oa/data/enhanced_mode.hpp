@@ -137,6 +137,15 @@ enum class Feature : uint8_t {
     /// A shared route drops every corner its unit can see past, not only
     /// the first, so it keeps only the corners a straight line cannot cut.
     straight_shared_routes = 37,
+    /// Shared routes' coarse graph fits the ground: a node stands on the
+    /// first passable cell of its block, not only on its first cell, two
+    /// nodes a straight line cannot join join through a corner beside one,
+    /// and a ground for a unit to be sent to the nearest point of is the
+    /// ground that graph joins. A field rooted at that point then serves the
+    /// unit's ground, so units on ragged shores, staircases and passages a
+    /// cell wide take shared routes instead of waiting for searches of their
+    /// own.
+    fitted_route_graph = 38,
 };
 
 /// What a feature changes. The machines of a match agree on every kind.

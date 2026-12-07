@@ -121,7 +121,7 @@ moves, settles or dies, because those cells would come out the same.
 
 ## Revision 2
 
-Revision 2 is Revision 1 with three changes, eighteen features in all. It
+Revision 2 is Revision 1 with four changes, nineteen features in all. It
 is what a new game plays with Enhanced Mode on, from 0.9.6.
 
 **Parked units block routes.** A ground unit that has stood still for five
@@ -149,6 +149,18 @@ back and forth beside it.
 **Straighter shared routes.** A shared route keeps only the corners a
 straight line cannot cut. In Revision 1 only its first corner can go, and a
 route follows its grid's straight and diagonal steps the rest of the way.
+
+**Shared routes fit the ground.** Shared routes are planned on a coarse
+grid, a point every second cell. In Revision 2 a point stands on the first
+open cell of its two-by-two block, not only on its corner, and two points
+no straight line joins can join through a cell beside one of them, where
+the route turns. A unit sent to the nearest point of its own ground is
+sent to a point that grid joins to it. In Revision 1 the grid misses ragged
+shores, staircases of slope and gaps a cell wide: a goal across water is
+sent to the tip of the shore nearest it, the shared route from there
+reaches no one, and every unit on that ground waits its turn for a route
+search of its own, walking straight at the goal, into cliffs and water,
+meanwhile. On Dire Straits that was most units of each army.
 
 ## Revisions stay frozen
 
