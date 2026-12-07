@@ -22,6 +22,33 @@ builds_shared_routes(data::enhanced_mode::FeatureSet features) noexcept {
     return features.has(data::enhanced_mode::Feature::routes_fine_regions);
 }
 
+/// Ticks a ground unit stands still before settled_units_block makes it a
+/// wall for routes: five seconds.
+inline constexpr uint32_t settled_unit_ticks = 150;
+
+/// Map pixels across and down within which a unit stands at the nearest
+/// point of its own ground, for nearest_ground_stops: one coarse node.
+inline constexpr int32_t nearest_ground_reach = 32;
+/// The same for a unit held up by traffic there: four coarse nodes.
+inline constexpr int32_t nearest_ground_blocked_reach = 128;
+
+/// Tells whether a feature set makes units standing still block routes.
+///
+/// @param features the match's Enhanced Mode features
+/// @return true when the set holds settled_units_block
+[[nodiscard]] constexpr bool
+settled_units_block(data::enhanced_mode::FeatureSet features) noexcept {
+    return features.has(data::enhanced_mode::Feature::settled_units_block);
+}
+
+/// Returns the tick before which a ground unit last moved to block routes.
+///
+/// @param tick the current tick
+/// @return settled_unit_ticks before it, or 0 before then
+[[nodiscard]] constexpr uint32_t settled_before_tick(uint32_t tick) noexcept {
+    return tick > settled_unit_ticks ? tick - settled_unit_ticks : 0;
+}
+
 /// Tells whether a feature set indexes its target, sighting and order
 /// searches.
 ///

@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdlib>
 #include <cstddef>
 #include <cstdint>
 
@@ -332,12 +333,40 @@ void Match::advance_path_search() {
             classifier.occupancy_before_tick = 0;
             auto* memo = match.enhanced_ ? match.enhanced_->static_passability_memo.get() : nullptr;
             uint8_t value{};
-            if (memo && memo->find(class_index, x, z, value))
+            if (!memo || !memo->find(class_index, x, z, value)) {
+                value = sim::ground_orders::static_flow_passable(classifier, x, z, match.spatial_)
+                            ? 1
+                            : 0;
+                if (memo)
+                    memo->remember(class_index, x, z, value);
+            }
+            if (value == 0 || !settled_units_block(match.enhanced_features_))
                 return value;
-            value =
-                sim::ground_orders::static_flow_passable(classifier, x, z, match.spatial_) ? 1 : 0;
-            if (memo)
-                memo->remember(class_index, x, z, value);
+            // The player's own parked ground units block too: those that
+            // have stood still for settled_unit_ticks with no ground goal.
+            // A unit just ordered has a goal, so a group does not block its
+            // own way out; other players' units tell nothing through fog.
+            const auto before = settled_before_tick(match.simulation_.tick);
+            for (int32_t row = 0; row < classifier.footprint_z; ++row)
+                for (int32_t column = 0; column < classifier.footprint_x; ++column) {
+                    const auto plot =
+                        static_cast<std::size_t>(z + row) * match.spatial_.terrain_width +
+                        static_cast<std::size_t>(x + column);
+                    if (plot >= match.spatial_.plots.size())
+                        continue;
+                    const auto occupant = match.spatial_.plots[plot].ground;
+                    if (occupant == sim::spatial_state::no_unit ||
+                        occupant >= match.spatial_units_.size() ||
+                        occupant >= match.state().unit_slot_count)
+                        continue;
+                    const auto& spatial = match.spatial_units_[occupant];
+                    if (!spatial.object_present || spatial.object_tick >= before ||
+                        match.state().units[occupant].owner_index != player)
+                        continue;
+                    const auto* runtime = match.ground_runtime(occupant);
+                    if (runtime && !runtime->navigation.goal)
+                        return 0;
+                }
             return value;
         }
     };
@@ -453,6 +482,56 @@ void Match::advance_path_search() {
                     flow, unit.record, *navigation.goal, route, count, *ctx.sampler, &destination
                 );
                 if (result == sim::ground_orders::FlowResult::ready) {
+                    // A unit already at the nearest point of its own ground,
+                    // its goal out of reach, gets no route there again: it
+                    // stops, as when a search finds no way. So does one held
+                    // up near it, where others of its group already stand.
+                    if (ctx.match->enhanced_features_.has(Feature::nearest_ground_stops)) {
+                        const auto& goal = *navigation.goal;
+                        const sim::ground_orders::RoutePoint requested{
+                            static_cast<int16_t>((goal.cell[0] * 2 + flow.footprint_x) * 8),
+                            static_cast<int16_t>((goal.cell[1] * 2 + flow.footprint_z) * 8)
+                        };
+                        const int32_t to_x =
+                            int32_t{destination[0]} - (unit.record.position.x >> 16);
+                        const int32_t to_z =
+                            int32_t{destination[1]} - (unit.record.position.z >> 16);
+                        const auto reach =
+                            mature_collision ? nearest_ground_blocked_reach : nearest_ground_reach;
+                        if (destination != requested && std::abs(to_x) <= reach &&
+                            std::abs(to_z) <= reach) {
+                            // Held up short of that point, it waits: its order
+                            // goes on, so a patrol does not turn back in traffic.
+                            if (std::abs(to_x) > nearest_ground_reach ||
+                                std::abs(to_z) > nearest_ground_reach) {
+                                navigation.flags = static_cast<uint8_t>(
+                                    (navigation.flags &
+                                     ~(sim::ground_orders::route_present_flag |
+                                       sim::ground_orders::search_pending_flag)) |
+                                    sim::ground_orders::route_changed_flag
+                                );
+                                navigation.last_search_tick = ctx.match->simulation_.tick;
+                                ctx.match->enhanced_->local_flow_heads[slot->unit_index].active =
+                                    false;
+                                ctx.match->enhanced_->local_flow_heads[slot->unit_index].count = 0;
+                                return nullptr;
+                            }
+                            std::array<uint8_t, 3> flags{};
+                            sim::ground_orders::UnitView view{
+                                unit,
+                                runtime->geometry,
+                                runtime->movement,
+                                navigation,
+                                slot->record.attach_parent != 0,
+                                flags
+                            };
+                            (void)sim::ground_orders::accept_path(view, {});
+                            navigation.last_search_tick = ctx.match->simulation_.tick;
+                            ctx.match->enhanced_->local_flow_heads[slot->unit_index].active = false;
+                            ctx.match->enhanced_->local_flow_heads[slot->unit_index].count = 0;
+                            return nullptr;
+                        }
+                    }
                     if (mature_collision) {
                         const bool direct_goal = count == 2 && route[1] == destination;
                         const bool same_route =
@@ -541,12 +620,25 @@ void Match::advance_path_search() {
         auto* runtime = slot ? ctx.match->ground_runtime(slot->unit_index) : nullptr;
         if (!runtime)
             return;
+        // A unit held up in traffic whose search finds no way past the
+        // parked units round it keeps its route and waits, its order going
+        // on, so a patrol caught in a jam does not turn back.
+        auto& navigation = runtime->navigation;
+        if (route.empty() && settled_units_block(ctx.match->enhanced_features_) && ctx.local_flow &&
+            navigation.goal &&
+            ctx.match->enhanced_->local_flow_heads[slot->unit_index].blocked_ticks >=
+                sim::unit_movement::local_flow_retry_ticks &&
+            !sim::ground_orders::goal_contains_unit(*navigation.goal, runtime->geometry)) {
+            navigation.flags =
+                static_cast<uint8_t>(navigation.flags & ~sim::ground_orders::search_pending_flag);
+            return;
+        }
         std::array<uint8_t, 3> flags{};
         sim::ground_orders::UnitView view{
             unit,
             runtime->geometry,
             runtime->movement,
-            runtime->navigation,
+            navigation,
             slot->record.attach_parent != 0,
             flags
         };

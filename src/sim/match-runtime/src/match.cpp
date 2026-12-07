@@ -542,6 +542,8 @@ Match::Match(const OfflineInputs& input, OfflineServices& services)
         flow_limits.landmass_slots = fine_flow_landmass_slots;
         flow_limits.crowd_weight = fine_flow_crowd_weight;
         flow_limits.crowd_rebuild_ticks = fine_flow_crowd_rebuild_ticks;
+        flow_limits.straighten_routes = enhanced_features_.has(Feature::straight_shared_routes);
+        flow_limits.fitted_graph = enhanced_features_.has(Feature::fitted_route_graph);
         enhanced_->shared_routes = std::make_unique<sim::ground_orders::FlowCache>(
             spatial_.terrain_width, spatial_.terrain_height, flow_limits
         );

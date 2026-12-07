@@ -466,10 +466,21 @@ namespace movement = sim::unit_movement;
 namespace spatial = sim::spatial_state;
 constexpr int32_t pixel = 65536;
 namespace enhanced = data::enhanced_mode;
-/// Revision 1 without the interior refresh skip: planning that passes
-/// through moving units, refreshing every one of them.
+/// Revision 1 as 0.9.3 to 0.9.5 played it: planning that passes through
+/// moving units, with the interior refresh skip. From 0.9.6 settled units
+/// block routes instead.
+const enhanced::FeatureSet revision_1_before_096 =
+    enhanced::revision_features(1)
+        .without(enhanced::Feature::settled_units_block)
+        .without(enhanced::Feature::nearest_ground_stops)
+        .without(enhanced::Feature::straight_shared_routes)
+        .without(enhanced::Feature::fitted_route_graph)
+        .with(enhanced::Feature::occupancy_free_planning)
+        .with(enhanced::Feature::static_interior_refresh_skip);
+/// That set without the interior refresh skip: planning that passes through
+/// moving units, refreshing every one of them.
 const enhanced::FeatureSet planning_set =
-    enhanced::revision_features(1).without(enhanced::Feature::static_interior_refresh_skip);
+    revision_1_before_096.without(enhanced::Feature::static_interior_refresh_skip);
 /// The same without planning through moving units.
 const enhanced::FeatureSet occupied_planning_set =
     planning_set.without(enhanced::Feature::occupancy_free_planning);
@@ -562,7 +573,7 @@ void cached_planning_excludes_movement_objects_only_for_following_presets() {
 }
 
 // The interior refresh skip on top of planning that passes through moving
-// units: Revision 1.
+// units: Revision 1 before 0.9.6.
 void skip_interior_refreshes(Fixture& f) {
     f.prepared_features = planning_set.with(enhanced::Feature::static_interior_refresh_skip);
 }
@@ -1175,7 +1186,7 @@ PatrolResult patrol_keeps_its_far_goal_after_the_gate_leaves(const enhanced::Fea
 void static_following_planning_does_not_weaken_physical_traffic() {
     const auto old = patrol_keeps_its_far_goal_after_the_gate_leaves(occupied_planning_set);
     CHECK(!old.native_plan_reaches && old.fresh_refusal && old.home_before_far);
-    for (const auto& features : {planning_set, enhanced::revision_features(1)}) {
+    for (const auto& features : {planning_set, revision_1_before_096}) {
         const auto following = patrol_keeps_its_far_goal_after_the_gate_leaves(features);
         CHECK(
             following.native_plan_reaches && following.fresh_refusal && !following.home_before_far

@@ -559,6 +559,10 @@ void test_mutator_match() {
                 "counterflow-queue-escape",
                 "idle-goal-skip",
                 "static-interior-refresh-skip",
+                "settled-units-block",
+                "nearest-ground-stops",
+                "straight-shared-routes",
+                "fitted-route-graph",
             };
             OA_CHECK(listed.size() == std::size(feature_names));
             for (std::size_t name_index = 0;
