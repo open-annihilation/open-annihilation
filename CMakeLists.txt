@@ -5635,6 +5635,13 @@ endforeach()
           --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
           --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
         set_tests_properties(native-stage-formation PROPERTIES TIMEOUT 1200)
+        # Enhanced Mode takes ground units round a block of parked units and
+        # keeps a patrol going, on Lava Highground.
+        add_test(NAME native-enhanced-paths COMMAND ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_enhanced_paths.py"
+          --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
+          --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
+        set_tests_properties(native-enhanced-paths PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
         # --bench plays the frame bench's battle (tools/bench) in the window
         # for a few seconds and prints its lines, each well formed and in
         # order, with every stage timer under its name; with its timers off

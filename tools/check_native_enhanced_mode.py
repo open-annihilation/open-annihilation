@@ -29,11 +29,12 @@ def sector_bits(feature_ids):
 
 # Revision 1's feature ids: capacity, local_flow, routes_fine_regions,
 # route_corner_advance, ai_strike_retarget, credited_fallback_search,
-# ai_attack_retention, ai_rally_retention, occupancy_free_planning,
-# steering_projection_reuse, exact_indexed_searches, wide_strike_recruits,
-# paced_cohort_targets, dispatch_cohort_retention, counterflow_queue_escape,
-# idle_goal_skip and static_interior_refresh_skip.
-REVISION_1_FEATURES = [1, 2, 5, 7, 11, 18, 20, 21, 23, 25, 28, 29, 30, 31, 32, 33, 34]
+# ai_attack_retention, ai_rally_retention, steering_projection_reuse,
+# exact_indexed_searches, wide_strike_recruits, paced_cohort_targets,
+# dispatch_cohort_retention, counterflow_queue_escape, idle_goal_skip,
+# settled_units_block, nearest_ground_stops, straight_shared_routes and
+# fitted_route_graph.
+REVISION_1_FEATURES = [1, 2, 5, 7, 11, 18, 20, 21, 25, 28, 29, 30, 31, 32, 33, 35, 36, 37, 38]
 # The named sets the skirmishes record and play back with, each Revision 1
 # without one feature: the --enhanced-features list and the feature ids.
 NAMED_SETS = {
@@ -41,8 +42,9 @@ NAMED_SETS = {
     "-counterflow_queue_escape": [i for i in REVISION_1_FEATURES if i != 32],
     "-dispatch_cohort_retention": [i for i in REVISION_1_FEATURES if i != 31],
 }
-# 0.9.3 packed as major << 16 | minor << 8 | patch.
-NEEDED_ENGINE = 0x00000903
+# 0.9.6, the first version that plays Revision 1 as it is now, packed as
+# major << 16 | minor << 8 | patch.
+NEEDED_ENGINE = 0x00000906
 
 
 def recording_enhanced(path):
@@ -87,7 +89,7 @@ def recording_enhanced(path):
 
 
 def require_set_sector(path, feature_ids, name):
-    """The recording stores revision 1, the set's feature bits and engine 0.9.3."""
+    """The recording stores revision 1, the set's feature bits and engine 0.9.6."""
     recorded = recording_enhanced(path)
     expected = (1, sector_bits(feature_ids), NEEDED_ENGINE)
     if recorded != expected:

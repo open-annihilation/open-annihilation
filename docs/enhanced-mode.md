@@ -9,8 +9,10 @@ rules.
 
 Off plays as Total Annihilation 3.1c. The same profiles, the same
 simulation hash, the same saves and the same bytes on the wire. On plays
-Enhanced Mode, Revision 1, the set this release ships. A later release
-plays that revision as this one does.
+Enhanced Mode, Revision 1, the set this release ships. 0.9.6 changed that
+set once, while Enhanced Mode had reached only the Testing channel
+([Revisions stay frozen](#revisions-stay-frozen)). A later release plays it
+as this one does.
 
 Graphics settings are separate. Enhanced Mode does not pick a renderer,
 and players in one match may choose different graphics settings. Lighter
@@ -26,7 +28,7 @@ part of Enhanced Mode, and this release does not ship it.
 
 ## Revision 1
 
-Revision 1 is seventeen features, played together. A click gives the same
+Revision 1 is nineteen features, played together. A click gives the same
 order it gives with Enhanced Mode off. What changes is how large an army
 may be, how ground units carry a move out, and how the built-in computer
 player keeps and spreads its strikes. The machines of a match agree on the
@@ -82,8 +84,16 @@ already chasing keeps that chase instead of starting again.
 already marching or patrolling keeps that order, including a patrol's
 return leg.
 
-**Routes through a crowd.** A route is planned through the cells where
-moving units stand, so a crowd is not treated as closed ground.
+**Parked units block routes.** A ground unit that has stood still for five
+seconds is in the way of other units' routes, as a building is, and local
+traffic does not wait behind it as if it were about to move. Units that
+moved in the last five seconds stay passable, so an army still moves
+through itself. Shared routes count only the player's own parked units,
+and a unit just given an order is not parked, so a group sent from rest
+does not block its own way out. A unit held up in traffic whose route
+search finds no way past the parked units round it keeps its route and
+waits, its order going on, so a patrol caught in a jam does not turn back
+into the units behind it.
 
 **Steering reused.** While a unit's steering inputs are unchanged, movement
 reuses the projection it already made, and the unit does the same thing.
@@ -112,18 +122,60 @@ neighbouring cell. Behind traffic going the same way, it waits its turn.
 **A stuck unit waits.** A ground unit that is stuck waiting for its next
 try does not read its goal again until that try. What it does is the same.
 
-**Quieter route maps.** Route maps that ignore moving units are left as
-they are when a moving unit clear of the map's right and bottom edges
-moves, settles or dies, because those cells would come out the same.
+**Units stop at the nearest ground.** A unit sent where it cannot go heads
+for the nearest point of its own ground and stops once it stands there, as
+a unit whose route search finds no way does. Held up by traffic close to
+that point, it stops and waits, its order going on.
+
+**Straighter shared routes.** A shared route keeps only the corners a
+straight line cannot cut.
+
+**Shared routes fit the ground.** Shared routes are planned on a coarse
+grid, a point every second cell. A point stands on the first open cell of
+its two-by-two block, and two points no straight line joins can join
+through a cell beside one of them, where the route turns. A unit sent to
+the nearest point of its own ground is sent to a point that grid joins to
+it. So units on ragged shores, on slopes cut into steps, in gaps a cell
+wide and in woods take the shared route instead of each waiting its turn
+for a route search of its own.
+
+### Before 0.9.6
+
+0.9.3 to 0.9.5 played Revision 1 with two features in place of **Parked
+units block routes**, and without the last three above:
+
+- **Routes through a crowd.** A route was planned through the cells where
+  any unit that can move stood, parked or not. A group sent through parked
+  units drove into them and waited there as behind traffic, and patrolling
+  units that met head-on could stand still for good.
+- **Quieter route maps.** Route maps that ignore moving units were left as
+  they were when a moving unit clear of the map's right and bottom edges
+  moved, settled or died, because those cells came out the same.
+
+A unit sent where it could not go was given a route to the nearest point
+of its ground again and again, and rocked back and forth beside it. Only a
+shared route's first corner could be cut, so a route followed its grid's
+straight and diagonal steps the rest of the way. The grid's points stood
+only on their blocks' corners and joined only in straight lines, so it
+missed ragged shores, slopes cut into steps, gaps a cell wide and much of
+any wood: a goal across water could be sent to a shore point the grid did
+not join to the units, and every unit on that ground waited for a search of
+its own, walking straight at the goal, into cliffs and water, meanwhile.
 
 ## Revisions stay frozen
 
 A revision is a fixed set of features. This build plays Off and Revision 1,
-and Revision 1 is the highest it plays. A shipped revision does not change:
-a later build plays Revision 1 exactly as 0.9.3 does. Changing what one of
-its features does means a new feature, with a new id, that only a later
-revision includes. An id is never reused. The code asks only whether a
-feature is on.
+and Revision 1 is the highest it plays. 0.9.6 changed Revision 1 once,
+while Enhanced Mode had been released only on the Testing channel
+([Before 0.9.6](#before-096)). A machine from 0.9.3 to 0.9.5 still
+announces Revision 1 but plays the earlier set, so its simulation hash
+differs, and a battle room with it holds START until it updates or the room
+is Off. Saves and recordings name their features, so those of 0.9.3 to
+0.9.5 load and play as they were made. From 0.9.6 a shipped revision does
+not change: a later build plays Revision 1 exactly as 0.9.6 does. Changing
+what one of its features does means a new feature, with a new id, that only
+a later revision includes. An id is never reused. The code asks only
+whether a feature is on.
 
 A skirmish, a campaign or a benchmark may play Revision 1 with a feature
 list: names, or `+name` and `-name` against the revision. The match records
@@ -194,7 +246,8 @@ bytes, little-endian, after its type word:
 | 4 | u64 | feature bits, bit (id − 1), so bit 0 is feature 1 |
 | 12 | u32 | needed engine version, `major << 16 \| minor << 8 \| patch`, or 0 when unknown |
 
-Any other length is refused. This build writes `0.9.3` as `0x00000903`.
+Any other length is refused. This build writes `0.9.6` as `0x00000906`
+for Revision 1; recordings of 0.9.3 to 0.9.5 hold `0.9.3`, `0x00000903`.
 A recording without the sector plays with the mode off. Bit 63 would be
 feature 64, which does not fit the feature set, so a reader refuses it
 instead of dropping it.
@@ -483,7 +536,9 @@ exceeds the recorded run-to-run noise.
 
 ## Large battles
 
-Measured on a Mac Studio (Apple M2 Ultra), at Revision 1:
+Measured on a Mac Studio (Apple M2 Ultra), at Revision 1 as 0.9.3 to 0.9.5
+played it. In the gate battles 0.9.6's Revision 1 takes the same time a
+tick or a little less.
 
 - In the battle benchmark (combat on Core Prime Industrial Area, seed 7,
   no computer player, nothing drawn), the slowest 1% of ticks take 3.4 ms

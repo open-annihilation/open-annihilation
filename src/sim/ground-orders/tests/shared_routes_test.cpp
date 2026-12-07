@@ -3126,6 +3126,178 @@ Grid two_ways() {
 }
 
 /// Tells which way round the block a route leads: -1 north, 1 south, 0 neither.
+/// Limits with landmass labels and a fitted graph.
+FlowLimits fitted_limits(uint32_t work = FlowLimits{}.landmass_work_per_tick) {
+    auto limits = landmass_limits(work);
+    limits.fitted_graph = true;
+    return limits;
+}
+
+/// West of the channel a staircase climbs out over the water, two cells to a
+/// row from (40, 50) to the tip at (60, 30) and (61, 30): its steps join
+/// side by side, never corner to corner, so a footprint walks up it.
+Grid staircase_grid() {
+    Grid grid(128, 64);
+    for (uint32_t z = 0; z < grid.height; ++z)
+        for (uint32_t x = 40; x < grid.width; ++x)
+            grid.cells[z * grid.width + x] = 0;
+    for (uint32_t step = 0; step <= 20; ++step)
+        for (uint32_t x = 40 + step; x < 42 + step; ++x)
+            grid.cells[(50 - step) * grid.width + x] = 1;
+    return grid;
+}
+
+/// A goal out over the water is sent to the staircase's tip, the unit's
+/// landmass nearest it. Without a fitted graph the tip's node joins no other
+/// and its field reaches no unit ashore; with one, the staircase's nodes join
+/// through the corners of its steps, and the field serves the unit along
+/// lines clear of the water.
+void fitted_graphs_serve_units_sent_up_a_staircase() {
+    auto grid = staircase_grid();
+    const auto ashore = unit_at(8, 32);
+    const auto over_water = circle(100, 10);
+    {
+        FlowCache cache(128, 64, landmass_limits());
+        uint32_t tick = 0;
+        CHECK(!settle(cache, grid.sampler(), ashore, over_water, tick).ready);
+    }
+    FlowCache cache(128, 64, fitted_limits());
+    uint32_t tick = 0;
+    const auto settled = settle(cache, grid.sampler(), ashore, over_water, tick);
+    CHECK(settled.ready);
+    CHECK(settled.destination == cell_point(60, 30) || settled.destination == cell_point(61, 30));
+    for (uint32_t i = 1; i < settled.count; ++i)
+        CHECK(segment_avoids_blocked_cells(grid, settled.points[i - 1], settled.points[i]));
+    // Each step turns twice, so from the foot of the staircase a route
+    // fills with steps before the tip; from higher up it reaches the tip.
+    const auto climb = settle(cache, grid.sampler(), unit_at(36, 50), over_water, tick);
+    CHECK(climb.ready && climb.destination == settled.destination);
+    CHECK(climb.count == navigation_capacity);
+    CHECK(climb.points[climb.count - 1][1] < cell_point(0, 44)[1]);
+    for (uint32_t i = 1; i < climb.count; ++i)
+        CHECK(segment_avoids_blocked_cells(grid, climb.points[i - 1], climb.points[i]));
+    const auto top = settle(cache, grid.sampler(), unit_at(52, 38), over_water, tick);
+    CHECK(top.ready && top.destination == settled.destination);
+    CHECK(top.count >= 3 && top.points[top.count - 1] == top.destination);
+    for (uint32_t i = 1; i < top.count; ++i)
+        CHECK(segment_avoids_blocked_cells(grid, top.points[i - 1], top.points[i]));
+}
+
+/// A wall across the map with one gap a cell wide on an odd row holds no
+/// node of the unfitted graph, so a field on the far side never reaches the
+/// unit; a fitted graph's nodes stand in the gap and the route goes through.
+void fitted_graphs_route_through_gaps_on_odd_cells() {
+    Grid grid(128, 64);
+    cut_channel(grid);
+    for (uint32_t x = 60; x < 68; ++x)
+        grid.cells[31 * grid.width + x] = 1;
+    const auto unit = unit_at(8, 40);
+    const auto goal = circle(100, 40);
+    {
+        FlowCache cache(128, 64, landmass_limits());
+        uint32_t tick = 0;
+        CHECK(!settle(cache, grid.sampler(), unit, goal, tick).ready);
+    }
+    FlowCache cache(128, 64, fitted_limits());
+    uint32_t tick = 0;
+    const auto settled = settle(cache, grid.sampler(), unit, goal, tick);
+    CHECK(settled.ready && settled.destination == cell_point(100, 40));
+    bool through = false;
+    for (uint32_t i = 1; i < settled.count; ++i) {
+        CHECK(segment_avoids_blocked_cells(grid, settled.points[i - 1], settled.points[i]));
+        through = through || settled.points[i] == cell_point(61, 31) ||
+                  settled.points[i] == cell_point(67, 31);
+    }
+    CHECK(through || settled.count < navigation_capacity);
+}
+
+/// A fitted graph's landmasses are the nodes it joins: the far shore's comb
+/// of passages on odd rows, which holds no unfitted node, has nodes that
+/// join, and every state the labelling and its nearest-node map leave is
+/// restored and goes on byte for byte.
+void fitted_labelling_restores_at_every_tick() {
+    auto grid = small_landmass_grid();
+    const auto limits = fitted_limits(64);
+    FlowCache original(128, 64, limits), reloaded(128, 64, limits);
+    const auto west = unit_at(8, 32);
+    const auto far_shore = circle(100, 32);
+    bool ready = false;
+    uint32_t restored_ticks = 0;
+    RoutePoint destination{};
+    for (uint32_t tick = 1; tick <= 900 && !ready; ++tick) {
+        CHECK(reloaded.restore(original.state_bytes()));
+        ++restored_ticks;
+        std::array<RoutePoint, navigation_capacity> a{}, b{};
+        uint32_t ac{}, bc{};
+        RoutePoint ad{}, bd{};
+        const auto ar = original.route(context(), west, far_shore, a, ac, grid.sampler(), &ad);
+        const auto br = reloaded.route(context(), west, far_shore, b, bc, grid.sampler(), &bd);
+        CHECK(ar == br && ac == bc && a == b && ad == bd);
+        ready = ar == FlowResult::ready;
+        destination = ad;
+        original.advance(tick, 0, grid.sampler());
+        reloaded.advance(tick, 0, grid.sampler());
+        CHECK(
+            std::equal(
+                original.state_bytes().begin(),
+                original.state_bytes().end(),
+                reloaded.state_bytes().begin()
+            )
+        );
+    }
+    CHECK(ready && destination[0] < 60 * 16);
+    CHECK(restored_ticks > 100);
+}
+
+/// Refuses a fitted labelling a later save would refuse: a queue that
+/// repeats a node, a node of the flood off its queue, a flood named apart
+/// from the node it started at, and a node below the cursor left unlabelled.
+void fitted_labelling_restore_refuses_malformed_floods() {
+    using L = LandmassLayout;
+    Grid grid(128, 64);
+    cut_channel(grid);
+    const auto limits = fitted_limits(64);
+    FlowCache original(128, 64, limits), restored(128, 64, limits);
+    uint32_t tick = 0;
+    const auto saved = label_until(
+        original,
+        grid,
+        [](std::span<const uint8_t> bytes) {
+            return word_at(bytes, L::job_kind) == 1 && word_at(bytes, L::job_step) == 1 &&
+                   word_at(bytes, L::job_flood) != 0xffffffffu &&
+                   word_at(bytes, L::job_head) + 4 < word_at(bytes, L::job_tail);
+        },
+        tick
+    );
+    CHECK(!saved.empty());
+    if (saved.empty())
+        return;
+    CHECK(restored.restore(saved));
+    // The queue holds nodes, and the flood is named by its first node's block.
+    const auto tail = word_at(saved, L::job_tail);
+    const auto first = word_at(saved, L::queue);
+    CHECK(word_at(saved, L::job_flood_nodes) == tail);
+    CHECK(word_at(saved, L::job_flood) == (first / 64) * 2 * 128 + (first % 64) * 2);
+    const auto refused = [&](const std::vector<uint8_t>& broken) {
+        CHECK(!restored.restore(broken));
+        CHECK(std::equal(saved.begin(), saved.end(), restored.state_bytes().begin()));
+    };
+    auto broken = saved;
+    write_word(broken, L::queue + size_t(tail - 1) * 4, word_at(saved, L::queue + 4));
+    refused(broken);
+    broken = saved;
+    write_word(broken, L::job_tail, tail - 1);
+    write_word(broken, L::job_flood_nodes, tail - 1);
+    refused(broken);
+    broken = saved;
+    write_word(broken, L::job_flood, word_at(saved, L::job_flood) + 2);
+    refused(broken);
+    broken = saved;
+    write_word(broken, L::build, 0xffffffffu);
+    refused(broken);
+    CHECK(restored.restore(saved));
+}
+
 int way_round(FlowCache& cache, Crowds& crowds) {
     std::array<RoutePoint, navigation_capacity> points{};
     uint32_t count{};
@@ -3567,6 +3739,10 @@ int main() {
     landmass_work_restores_at_every_tick();
     small_landmass_floods_end_in_bounded_steps();
     landmass_restore_refuses_work_a_later_save_would_refuse();
+    fitted_graphs_serve_units_sent_up_a_staircase();
+    fitted_graphs_route_through_gaps_on_odd_cells();
+    fitted_labelling_restores_at_every_tick();
+    fitted_labelling_restore_refuses_malformed_floods();
     landmass_slots_take_turns_when_every_slot_is_in_use();
     nearest_maps_take_turns_when_every_map_is_in_use();
     maximum_fine_fields_restore_active_wide_frontiers();

@@ -121,6 +121,31 @@ enum class Feature : uint8_t {
     /// alone when a moving unit clear of the map's right and bottom edges
     /// moves, settles or dies: those cells would come out the same.
     static_interior_refresh_skip = 34,
+    /// Ground routes pass through units that moved in the last five seconds,
+    /// and a ground unit that has stood still longer blocks them as a
+    /// building does: in route searches, in shared routes' checks and in
+    /// local traffic, where it is no longer traffic to wait behind. A unit
+    /// held up in traffic whose route search finds no way past such units
+    /// keeps its route and waits; its order goes on.
+    settled_units_block = 35,
+    /// A ground unit a shared route sends to the nearest point of its own
+    /// ground, its goal being out of reach, stops once it stands there, as a
+    /// unit whose route search finds no way does, instead of asking for a
+    /// route there again. Held up by traffic short of that point, it waits
+    /// there, its order going on.
+    nearest_ground_stops = 36,
+    /// A shared route drops every corner its unit can see past, not only
+    /// the first, so it keeps only the corners a straight line cannot cut.
+    straight_shared_routes = 37,
+    /// Shared routes' coarse graph fits the ground: a node stands on the
+    /// first passable cell of its block, not only on its first cell, two
+    /// nodes a straight line cannot join join through a corner beside one,
+    /// and a ground for a unit to be sent to the nearest point of is the
+    /// ground that graph joins. A field rooted at that point then serves the
+    /// unit's ground, so units on ragged shores, staircases and passages a
+    /// cell wide take shared routes instead of waiting for searches of their
+    /// own.
+    fitted_route_graph = 38,
 };
 
 /// What a feature changes. The machines of a match agree on every kind.

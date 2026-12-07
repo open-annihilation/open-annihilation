@@ -57,7 +57,7 @@ constexpr FeatureInfo withdrawn_row(FeatureInfo row) noexcept {
 /// in capacity, the feature that sizes the Enhanced Mode state. The features
 /// Revision 1 left out are withdrawn in 0.9.3: their rows stay, so no id
 /// moves, and no release plays them.
-constexpr std::array<FeatureInfo, 34> feature_rows{{
+constexpr std::array<FeatureInfo, 38> feature_rows{{
     {capacity, "capacity", FeatureKind::capacity, {}, {}},
     {local_flow, "local_flow", FeatureKind::simulation, set_of({capacity}), {}},
     withdrawn_row(
@@ -176,7 +176,7 @@ constexpr std::array<FeatureInfo, 34> feature_rows{{
      "occupancy_free_planning",
      FeatureKind::simulation,
      set_of({capacity}),
-     {}},
+     set_of({settled_units_block})},
     withdrawn_row(
         {cohort_targets,
          "cohort_targets",
@@ -246,6 +246,32 @@ constexpr std::array<FeatureInfo, 34> feature_rows{{
      "static_interior_refresh_skip",
      FeatureKind::capacity,
      set_of({occupancy_free_planning}),
+     {}},
+    // Units standing still for five seconds block routes; moving ones do
+    // not.
+    {settled_units_block,
+     "settled_units_block",
+     FeatureKind::simulation,
+     set_of({capacity}),
+     set_of({occupancy_free_planning})},
+    // A unit that reached the nearest point of its own ground stops there.
+    {nearest_ground_stops,
+     "nearest_ground_stops",
+     FeatureKind::simulation,
+     set_of({routes_fine_regions}),
+     {}},
+    // A shared route keeps only the corners a straight line cannot cut.
+    {straight_shared_routes,
+     "straight_shared_routes",
+     FeatureKind::simulation,
+     set_of({routes_fine_regions}),
+     {}},
+    // Shared routes' coarse graph fits the ground, and its grounds are the
+    // nodes it joins.
+    {fitted_route_graph,
+     "fitted_route_graph",
+     FeatureKind::simulation,
+     set_of({routes_fine_regions}),
      {}},
 }};
 
@@ -400,8 +426,15 @@ const char* pair_reason(const FeatureInfo& row, Feature other) noexcept {
     return pair_reasons[first_reason[static_cast<std::size_t>(row.id) - 1] + rank].data();
 }
 
-/// Revision 1's features, the set measured in the gate battles and
-/// approved. Frozen: every later build plays exactly these.
+/// Revision 1's features. 0.9.6, while Enhanced Mode had reached only the
+/// Testing channel, replaced routes through every mobile unit
+/// (occupancy_free_planning, and static_interior_refresh_skip, which needs
+/// it) with units standing still for five seconds blocking routes, and added
+/// a unit stopping at the nearest point of its own ground, shared routes
+/// without the corners a straight line can cut, and a coarse graph for
+/// shared routes that fits the ground. Frozen from 0.9.6: every later build
+/// plays exactly these. Saves and recordings of 0.9.3 to 0.9.5 name their
+/// own features and still play them.
 constexpr FeatureSet revision_1_features = set_of(
     {capacity,
      local_flow,
@@ -411,7 +444,6 @@ constexpr FeatureSet revision_1_features = set_of(
      credited_fallback_search,
      ai_attack_retention,
      ai_rally_retention,
-     occupancy_free_planning,
      steering_projection_reuse,
      exact_indexed_searches,
      wide_strike_recruits,
@@ -419,7 +451,10 @@ constexpr FeatureSet revision_1_features = set_of(
      dispatch_cohort_retention,
      counterflow_queue_escape,
      idle_goal_skip,
-     static_interior_refresh_skip}
+     settled_units_block,
+     nearest_ground_stops,
+     straight_shared_routes,
+     fitted_route_graph}
 );
 
 /// Tells whether a set holds only known features, every feature its
@@ -464,16 +499,16 @@ static_assert(revisions_hold_no_withdrawn());
 /// The first engine version of each feature, in id order. A new feature
 /// names its version here and nowhere else.
 constexpr std::array<const char*, feature_rows.size()> feature_engine_versions{{
-    "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3",
-    "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3",
-    "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3",
-    "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3",
+    "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3",
+    "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3",
+    "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.3",
+    "0.9.3", "0.9.3", "0.9.3", "0.9.3", "0.9.6", "0.9.6", "0.9.6", "0.9.6",
 }};
 
 /// The first engine version of each revision. Index 0 is Off and has none.
 constexpr std::array<const char*, highest_revision + 1> revision_engine_versions{{
     nullptr,
-    "0.9.3",
+    "0.9.6",
 }};
 
 /// Packs major.minor.patch. A part past 255, or any other shape, is 0.

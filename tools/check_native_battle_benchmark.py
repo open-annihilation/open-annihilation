@@ -110,10 +110,10 @@ def valid_timing_report(report):
 REVISION_1 = [
     "capacity", "local_flow", "routes_fine_regions", "route_corner_advance",
     "ai_strike_retarget", "credited_fallback_search", "ai_attack_retention",
-    "ai_rally_retention", "occupancy_free_planning", "steering_projection_reuse",
-    "exact_indexed_searches", "wide_strike_recruits", "paced_cohort_targets",
-    "dispatch_cohort_retention", "counterflow_queue_escape", "idle_goal_skip",
-    "static_interior_refresh_skip",
+    "ai_rally_retention", "steering_projection_reuse", "exact_indexed_searches",
+    "wide_strike_recruits", "paced_cohort_targets", "dispatch_cohort_retention",
+    "counterflow_queue_escape", "idle_goal_skip", "settled_units_block",
+    "nearest_ground_stops", "straight_shared_routes", "fitted_route_graph",
 ]
 
 
