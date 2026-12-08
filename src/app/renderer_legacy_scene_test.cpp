@@ -9617,6 +9617,19 @@ void model_shade_seams() {
     OA_CHECK(banded > 3 * whole);
     OA_CHECK(plain_outline > 0);
     OA_CHECK(std::abs(shaded_outline - plain_outline) < plain_outline * 1e-5);
+    // Built on four drawing threads, from the same start, the frame is the
+    // one built on this thread alone: the passes read the rows' palettes
+    // the build made before them.
+    fixture.inputs.graphics_flags = drawing::graphics_shading;
+    oa::platform::job_pool::Pool four{4};
+    live::Scene alone;
+    live::Scene threaded;
+    OA_CHECK(live::build(fixture.inputs, alone, fixture.error));
+    fixture.inputs.pool = &four;
+    OA_CHECK(live::build(fixture.inputs, threaded, fixture.error));
+    fixture.inputs.pool = nullptr;
+    OA_CHECK(same_frame(alone, threaded));
+    OA_CHECK(!alone.unit_ranges.empty() && alone.unit_ranges[0].vertex_count == banded * 3);
 }
 
 /// Building textures and solid faces use the authored indexed shade rows.

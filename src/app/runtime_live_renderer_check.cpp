@@ -368,7 +368,7 @@ int Runtime::check_live_renderer() {
             std::equal(
                 model_display.shade.begin(), model_display.shade.end(), display_.context.shade_table
             ),
-        "model rendering replaced the game's shading table"
+        "the models' shade table differs from the one the game loaded"
     );
     select_local_commander();
     require(selected_match_unit_ != 0, "Skirmish did not select a commander");

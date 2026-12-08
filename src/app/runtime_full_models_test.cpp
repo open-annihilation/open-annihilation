@@ -2817,6 +2817,58 @@ void test_shade_rows_out_of_room() {
     );
 }
 
+// Lit buildings gathered on drawing threads (ModelStage::prepare_draws)
+// emit the frame they emit without them, bit for bit, their faces cut into
+// the same shade rows' bands from the same frames on the same pages. The
+// threads never compare the shade table or clear the pages: a table that
+// changes between frames empties the pages once, on the stage's own
+// emitter, and both stages place their rows again alike.
+void test_prepared_lit_buildings() {
+    TextureFixture textures;
+    Scene scene(gray_palette(), std::move(textures.library));
+    scene.renderer.light_scale = 30;
+    constexpr uint16_t unit_count = 16;
+    for (uint16_t slot = 1; slot <= unit_count; ++slot) {
+        SceneUnit& added = scene.add_unit(
+            slot % 2 == 0 ? roof_model() : lit_model(),
+            slot,
+            unit_x - 60 + (slot % 4) * 40,
+            unit_z - 60 + (slot / 4) * 30
+        );
+        added.unit->flags |= OA_UNIT_FLAG_BUILDING;
+        added.unit->flags2 |= OA_UNIT_FLAG2_Z_BUFFER;
+        if (slot % 3 == 0)
+            added.unit->heading = static_cast<uint16_t>(turned_heading.xz);
+    }
+    oa::platform::job_pool::Pool pool(4);
+    Card serial(scene);
+    Card threaded(scene);
+    ProcessorPicture processor;
+    for (int frame = 0; frame < 3; ++frame) {
+        if (frame == 2)
+            for (std::size_t at = 0; at < scene.display.shade.size(); at += 7)
+                scene.display.shade[at] = static_cast<uint8_t>(scene.display.shade[at] ^ 0x10);
+        scene.begin_frame(processor, draw::graphics_shading);
+        for (int repeat = 0; repeat < 5; ++repeat)
+            for (SceneUnit& added : scene.units)
+                scene.plan_unit(added);
+        serial.stage.begin_frame();
+        threaded.stage.begin_frame();
+        const auto placed = serial.stage.counts().frames_placed;
+        const CardPicture by_serial = serial.raster(scene);
+        const CardPicture by_threads = threaded.raster(scene, 1.0F, true, 0, 0, false, &pool);
+        OA_CHECK(same_frames(serial.frame, threaded.frame));
+        OA_CHECK(by_serial.rgba == by_threads.rgba);
+        OA_CHECK(serial.stage.counts().polygons == threaded.stage.counts().polygons);
+        OA_CHECK(serial.stage.counts().frames_placed == threaded.stage.counts().frames_placed);
+        OA_CHECK(threaded.stage.counts().shade_fallbacks == 0);
+        OA_CHECK(serial.stage.error().empty() && threaded.stage.error().empty());
+        OA_CHECK(!serial.frame.indices.empty());
+        // The rows are placed once, and again once the table has changed.
+        OA_CHECK((serial.stage.counts().frames_placed > placed) == (frame != 1));
+    }
+}
+
 // A lit building: each textured face reads the indexed shade row its normals
 // give under the light, and a flat square's colour reads the same table.
 void test_lit_building() {
@@ -5473,6 +5525,7 @@ int main(int argc, char** argv) {
         test_resting_on_depth_plane();
         test_shared_depth_plane_geometry();
         test_prepared_draws();
+        test_prepared_lit_buildings();
         test_no_order_shows();
         test_authored_texture_shading();
         test_shade_rows_out_of_room();
