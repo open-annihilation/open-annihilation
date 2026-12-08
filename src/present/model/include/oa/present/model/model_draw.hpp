@@ -105,10 +105,24 @@ enum class ModelImagePlan : uint8_t { pixels, metadata };
 
 struct FinerModel;
 
+/// A build preview's scanline as it sweeps along the ground
+/// (ui.build-preview sweep: facing): the visible surfaces whose ground
+/// point, in pixels from the model's origin measured along the axis, lies
+/// from low up to high take `colour`, whatever their height. Between
+/// sweeps the strip is empty, low and high the same.
+struct BuildEffectScan {
+    float axis_x{}; ///< the axis on the map: east is +x
+    float axis_z{}; ///< south is +z
+    float low{};
+    float high{}; ///< first coordinate beyond the strip
+    uint8_t colour{};
+};
+
 /// A build effect drawn in place of the one a unit's build progress and
 /// pulse give it (apply_build_effect): the image's depths from band_low up
 /// to band_end take `band`, those below `below` and those from band_end up
-/// `above`, each a colour, remap_keep or remap_clear; then the model is
+/// `above`, each a colour, remap_keep or remap_clear; a preview that sweeps
+/// along the ground then lights its strip (`scan`); then the model is
 /// outlined in `outline`.
 struct BuildEffectBands {
     uint8_t band_low{};
@@ -116,7 +130,8 @@ struct BuildEffectBands {
     int32_t below{remap_keep};
     int32_t band{remap_keep};
     int32_t above{remap_keep};
-    uint8_t outline{}; ///< palette entry
+    uint8_t outline{};                     ///< palette entry
+    std::optional<BuildEffectScan> scan{}; ///< the sweep along the ground; none as it climbs
 };
 
 // Draw state kept with a model instance; the pieces themselves live in

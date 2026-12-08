@@ -3026,6 +3026,142 @@ void test_nanoframe() {
     }
 }
 
+/// Sweeps flat previews toward each facing in the processor and Full renderers.
+void test_directional_preview_scan() {
+    for (const auto axis :
+         {std::array{0.0F, 1.0F},
+          std::array{1.0F, 0.0F},
+          std::array{0.0F, -1.0F},
+          std::array{-1.0F, 0.0F}}) {
+        Scene scene;
+        auto& site = scene.add_unit(square_model(), 1, unit_x, unit_z);
+        site.unit->flags |= OA_UNIT_FLAG_BUILDING;
+        site.unit->build_remaining = 1;
+        site.state.build_bands = draw::BuildEffectBands{
+            .below = draw::remap_clear,
+            .band = draw::remap_clear,
+            .above = draw::remap_clear,
+            .outline = 0xa8,
+            .scan = draw::BuildEffectScan{axis[0], axis[1], -4, -2, 250}
+        };
+        Card card(scene);
+        ProcessorPicture processor;
+        scene.begin_frame(processor, 0);
+        scene.plan_unit(site);
+        scene.raster_processor(processor);
+        const auto drawn = card.raster(scene);
+        check_exact("directional preview", compare(drawn, processor, scene));
+        int count = 0;
+        for (int y = unit_z - half_side + 1; y < unit_z + half_side - 1; ++y)
+            for (int x = unit_x - half_side + 1; x < unit_x + half_side - 1; ++x)
+                if (drawn.at(x, y)[3] != 0 && drawn.at(x, y)[0] == 250)
+                    ++count;
+        OA_CHECK(count > 0);
+    }
+}
+
+/// A nearer surface hides the sweep on a lower surface even without the preview fill.
+void test_preview_scan_occlusion() {
+    auto source = square_model();
+    auto& object = source->objects.front();
+    const auto count = static_cast<uint16_t>(object.vertices.size());
+    const auto lower = object.vertices;
+    for (auto vertex : lower) {
+        vertex.y += 8 * unit;
+        object.vertices.push_back(vertex);
+    }
+    auto upper = object.primitives.front();
+    for (auto& index : upper.vertex_indices)
+        index += count;
+    object.primitives.push_back(upper);
+    Scene scene;
+    auto& site = scene.add_unit(source, 1, unit_x, unit_z);
+    site.unit->flags |= OA_UNIT_FLAG_BUILDING;
+    site.unit->build_remaining = 1;
+    site.state.build_bands = draw::BuildEffectBands{
+        .below = draw::remap_clear,
+        .band = draw::remap_clear,
+        .above = draw::remap_clear,
+        .outline = 0xa8,
+        .scan = draw::BuildEffectScan{0, 1, -4, -2, 250}
+    };
+    Card card(scene);
+    ProcessorPicture processor;
+    scene.begin_frame(processor, 0);
+    scene.plan_unit(site);
+    scene.raster_processor(processor);
+    const auto drawn = card.raster(scene);
+    check_exact("preview sweep hidden by nearer surface", compare(drawn, processor, scene));
+    OA_CHECK(drawn.at(unit_x, unit_z - 7)[0] == 250);
+    OA_CHECK(drawn.at(unit_x, unit_z - 3)[3] == 0);
+}
+
+/// A closed box 12 pixels across and 24 tall swept east across its middle
+/// and south over its south wall: the Full tier lights the strip where the
+/// processor does, on the wall as on the top, each pixel at the ground
+/// place its height puts it, and so down the wall's 12 rows to its foot.
+void test_preview_scan_tall_model() {
+    constexpr int32_t half = 6;
+    constexpr int32_t tall = 24;
+    auto source = std::make_shared<Model>();
+    Object object;
+    object.vertices = {
+        {-half * unit, 0, -half * unit},
+        {half * unit, 0, -half * unit},
+        {half * unit, 0, half * unit},
+        {-half * unit, 0, half * unit},
+        {-half * unit, tall * unit, -half * unit},
+        {half * unit, tall * unit, -half * unit},
+        {half * unit, tall * unit, half * unit},
+        {-half * unit, tall * unit, half * unit}
+    };
+    constexpr std::array<std::array<uint16_t, 4>, 6> faces{
+        {{0, 1, 2, 3}, {4, 7, 6, 5}, {0, 4, 5, 1}, {3, 2, 6, 7}, {0, 3, 7, 4}, {1, 5, 6, 2}}
+    };
+    for (const auto& corners : faces)
+        object.primitives.push_back(
+            primitive(std::vector<uint16_t>(corners.begin(), corners.end()), ink, nullptr)
+        );
+    source->objects.push_back(object);
+
+    struct Sweep {
+        std::array<float, 2> axis;
+        float low;
+        float high;
+    };
+
+    for (const auto& [axis, low, high] :
+         {Sweep{{1.0F, 0.0F}, -1, 1}, Sweep{{0.0F, 1.0F}, half - 1, half + 1}}) {
+        Scene scene;
+        auto& site = scene.add_unit(source, 1, unit_x, unit_z);
+        site.unit->flags |= OA_UNIT_FLAG_BUILDING;
+        site.unit->build_remaining = 1;
+        site.state.build_bands = draw::BuildEffectBands{
+            .below = draw::remap_clear,
+            .band = draw::remap_clear,
+            .above = draw::remap_clear,
+            .outline = 0xa8,
+            .scan = draw::BuildEffectScan{axis[0], axis[1], low, high, 250}
+        };
+        Card card(scene);
+        ProcessorPicture processor;
+        scene.begin_frame(processor, 0);
+        scene.plan_unit(site);
+        scene.raster_processor(processor);
+        const auto drawn = card.raster(scene);
+        check_exact("preview sweep over a tall model", compare(drawn, processor, scene));
+        // The wall's foot is on the row of the box's south side; its top
+        // half its height, 12 rows, higher, where the top's south edge is.
+        int lowest_row = 0;
+        for (int y = 0; y < frame_height; ++y)
+            for (int x = 0; x < frame_width; ++x)
+                if (drawn.at(x, y)[3] != 0 && drawn.at(x, y)[0] == 250)
+                    lowest_row = y;
+        OA_CHECK(lowest_row >= unit_z + half - 2);
+        OA_CHECK(lowest_row <= unit_z + half);
+    }
+}
+
 // A nanoframe barely begun in a view zoomed out to a sixth: its outline's
 // runs span a sixth of a screen pixel, and are drawn a screen pixel across
 // and down, so that both of its sides still show on screen, with the
@@ -5541,6 +5677,9 @@ int main(int argc, char** argv) {
         test_lit_building();
         test_cloaked();
         test_nanoframe();
+        test_directional_preview_scan();
+        test_preview_scan_occlusion();
+        test_preview_scan_tall_model();
         test_nanoframe_zoomed_out();
         test_nanoframe_pulse_lag();
         test_mobile_nanoframe_once_built();

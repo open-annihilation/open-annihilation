@@ -1278,6 +1278,13 @@ if(BUILD_TESTING)
   target_link_libraries(oa-app-deferred-model-geometry-test PRIVATE oa-app-headers
     oa-present-model oa-sim-model-runtime oa-test-support oa-options)
   add_test(NAME app-deferred-model-geometry COMMAND oa-app-deferred-model-geometry-test)
+  # A build preview's bands (build_preview_bands.hpp) on a tall box: where
+  # its scanline starts and ends as it climbs and as it sweeps toward each
+  # facing, and where the processor's picture lights the sweep.
+  add_executable(oa-app-build-preview-bands-test src/app/build_preview_bands_test.cpp)
+  target_link_libraries(oa-app-build-preview-bands-test PRIVATE oa-app-headers oa-app-view-rules
+    oa-present-model oa-sim-model-runtime oa-test-support oa-options)
+  add_test(NAME app-build-preview-bands COMMAND oa-app-build-preview-bands-test)
   find_package(Threads REQUIRED)
   add_executable(oa-app-plan-work-counts-test src/app/plan_work_counts_test.cpp src/app/benchmark_thread_cpu.cpp)
   target_link_libraries(oa-app-plan-work-counts-test PRIVATE oa-test-support Threads::Threads

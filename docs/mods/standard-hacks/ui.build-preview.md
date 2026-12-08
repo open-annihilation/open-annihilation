@@ -7,7 +7,7 @@
 | Area | Interface (`ui`) |
 | Scope | view: local display only; each player may differ |
 | Runs on | Each machine, for its own view. |
-| Parameters | 1 |
+| Parameters | 2 |
 | Status | implemented |
 <!-- END GENERATED: facts -->
 
@@ -36,9 +36,17 @@ hacks:
 
 ```yaml
 hacks:
-  # The preview's build sweep covers the whole model, not only its top.
+  # Fill the model behind the scanline and outline.
   ui.build-preview:
     fill: true
+```
+
+```yaml
+hacks:
+  # Sweep the scanline along the ground toward the building's facing, the
+  # way a factory's units leave it, instead of climbing the model.
+  ui.build-preview:
+    sweep: facing
 ```
 
 Buildings turn only with [units.build-rotation](units.build-rotation.md),
@@ -69,8 +77,15 @@ hacks:
     green to black and back, starting 24 of the walk's 32 steps in;
   - with `fill` the model is filled in the same greens, half a walk away
     from the outline;
-  - for the first 15 ticks a bright green scanline climbs the model from
-    its lowest point to its highest; the last 15 have none.
+  - for the first 15 ticks a bright green scanline crosses the model; the
+    last 15 have none. With `sweep: climb`, the default, it climbs the
+    model from its lowest point to its highest. With `sweep: facing` it
+    sweeps along the ground from the model's back to its front, toward the
+    facing the building is built in: north to south for a building facing
+    south, west to east for one facing east, and so on, the way a
+    factory's units leave it. It lights every face it crosses at that
+    ground place, whatever its height, and faces hidden behind nearer ones
+    stay dark.
 - The pulse follows the match's ticks alone: every frame drawn during a
   tick shows the same, at every zoom and however many frames a second are
   drawn.
@@ -132,7 +147,8 @@ hacks:
   than down, otherwise south when it lies south of the site and north when
   it does not.
 - Only the preview turns. The footprint, the facing letter, the site test
-  and the build order keep the facing the player chose.
+  and the build order keep the facing the player chose, and so does the
+  scanline's sweep with `sweep: facing`.
 - Without such a unit of the player's, or without such an enemy, the
   preview keeps the chosen facing.
 
@@ -156,9 +172,9 @@ must agree on, and the other machines read it from the building's heading.
 
 ### Implementation notes
 
-- The application reads `ModProfile::ui.build_preview` (`enabled`, `fill`)
-  and each type's preview keys from the unit data (`read_unit_preview_keys`
-  in
+- The application reads `ModProfile::ui.build_preview` (`enabled`, `fill`,
+  `sweep`) and each type's preview keys from the unit data
+  (`read_unit_preview_keys` in
   [src/data/defs/src/rule_keys.cpp](../../../src/data/defs/src/rule_keys.cpp)).
 - `Runtime::ready_build_preview`, `Runtime::rotate_pending_build`,
   `Runtime::handle_build_tool_key`, `Runtime::pending_build_facings`
@@ -168,10 +184,17 @@ must agree on, and the other machines read it from the building's heading.
   prepare the preview, turn the building and give its turned footprint.
   `Runtime::render_match_surface`
   ([src/app/runtime_match_render.cpp](../../../src/app/runtime_match_render.cpp))
-  draws the preview, its look for the tick (`build_preview_bands`) held as
-  the build bands of its draw state (`ModelState::build_bands`), which the
-  processor's `apply_build_effect` and the Full tier's nanoframe draw in
-  place of a unit's own build effect. `Runtime::pending_build_site`, `Runtime::draw_build_ghost`
+  draws the preview, its look for the tick (`build_preview_bands`, in
+  [src/app/build_preview_bands.hpp](../../../src/app/build_preview_bands.hpp))
+  held as the build bands of its draw state (`ModelState::build_bands`),
+  which the processor's `apply_build_effect` and the Full tier's nanoframe
+  draw in place of a unit's own build effect. A climbing scanline is a
+  band of the image's depths; a sweep is a strip along the ground
+  (`BuildEffectBands::scan`), which the turned view draws too, clipping
+  to it each face of the model that faces the camera; the faces behind
+  them are left out, strip and outline alike. As it climbs, the turned
+  view draws the preview as a building just begun.
+  `Runtime::pending_build_site`, `Runtime::draw_build_ghost`
   and `Runtime::draw_build_facing` in
   [src/app/runtime_world_draw.cpp](../../../src/app/runtime_world_draw.cpp)
   test the site turned (`BuildSiteOptions::facing`) and draw its outline,
@@ -193,6 +216,23 @@ must agree on, and the other machines read it from the building's heading.
     without one, and the opponent's facing: build distance,
     selected and finished builders, the last unit slot, watchers, allies
     and enemies without a movement object.
+  - `app-build-preview-bands` (`src/app/build_preview_bands_test.cpp`):
+    on a tall box standing off its origin, where the scanline starts and
+    ends as it climbs and as it sweeps toward each facing, and where the
+    processor's picture lights the sweep: across the top, half the top's
+    height nearer the top of the screen than the ground place, and down
+    the south wall.
+  - `app-renderer-live-scene` (`directional_preview_scan` and
+    `preview_sweep_hides_far_faces` in
+    `src/app/renderer_live_scene_test.cpp`), `app-full-models`
+    (`test_directional_preview_scan`, `test_preview_scan_occlusion` and
+    `test_preview_scan_tall_model` in `src/app/runtime_full_models_test.cpp`)
+    and `model-render-model-draw` (`test_directional_preview_scan` in
+    `src/present/model/tests/model_draw_test.cpp`): the sweep's strip in the
+    turned view, the Full tier and the processor toward every facing. The
+    turned view leaves out a tall box's far faces, and the Full tier draws
+    what the processor draws, under a nearer face and down a tall box's
+    wall.
   - `defs-rule-keys` (`preview_keys_are_kept_as_text` in
     `src/data/defs/tests/rule_keys_test.cpp`) reads the preview keys.
   - `match-unit-rules` (`builder_builds_in_the_order_facing` and
@@ -230,6 +270,7 @@ Hack id `ui.build-preview`, written under the profile's `hacks` block.
 | Parameter | Type | Unit | Allowed | Length | Baseline (3.1c) | Default | Adjustable | Scope | Overridden by |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `fill` | `bool` | - | `true`, `false` | - | `false` | `false` | `fixed` | `view` | - |
+| `sweep` | `enum` | - | `climb`, `facing` | - | `climb` | `climb` | `fixed` | `view` | - |
 
 Adjustable: `fixed`: only the profile sets it.
 
@@ -258,6 +299,7 @@ These data keys are read only while the hack is on:
 hacks:
   ui.build-preview:
     fill: false
+    sweep: climb
 ```
 <!-- END GENERATED: schema -->
 

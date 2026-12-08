@@ -199,6 +199,7 @@ template <class Visitor, class Profile> void visit_bindings(Visitor& visitor, Pr
     visitor.parameter("ui.click-snap", "wreck-max", profile.ui.click_snap.wreck_max);
     visitor.hack("ui.build-preview", profile.ui.build_preview.enabled);
     visitor.parameter("ui.build-preview", "fill", profile.ui.build_preview.fill);
+    visitor.parameter("ui.build-preview", "sweep", profile.ui.build_preview.sweep);
     visitor.hack("ui.options-dialog", profile.ui.options_dialog.enabled);
     visitor.hack("ui.share-dialog-and-lobby-buttons", profile.ui.share_dialog_and_lobby_buttons.enabled);
     visitor.parameter("ui.share-dialog-and-lobby-buttons", "lobby-buttons", profile.ui.share_dialog_and_lobby_buttons.lobby_buttons);

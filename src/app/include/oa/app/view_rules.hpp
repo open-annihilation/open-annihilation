@@ -376,18 +376,27 @@ struct RotateHintParts {
 /// Ticks of the match each pulse of a build preview takes: a second at
 /// the game's normal speed (ui.build-preview).
 inline constexpr uint32_t build_preview_pulse_ticks = 30;
-/// Ticks at the start of each pulse its scanline takes to climb the model.
+/// Ticks at the start of each pulse its scanline takes to cross the model.
 inline constexpr uint32_t build_preview_scan_ticks = 15;
 /// The palette entry of a build preview's scanline: bright green.
 inline constexpr uint8_t build_preview_scan_colour = 0xfa;
+
+/// Returns the way a build preview's scanline sweeps along the ground
+/// toward a facing (ui.build-preview sweep: facing): south is +z, east +x.
+///
+/// @param facing the facing the building is built in
+/// @return the x and z components of the unit direction
+[[nodiscard]] std::array<float, 2> build_preview_scan_axis(BuildFacing facing) noexcept;
 
 /// How a build preview draws its building at a tick of its pulse.
 struct BuildPreviewLook {
     uint8_t outline{}; ///< palette entry of the model's outline
     /// Palette entry the model is filled with; none without the fill.
     std::optional<uint8_t> fill{};
-    /// The heights the scanline lights, in pixels above the model's lowest
-    /// point, from scan_low through scan_high; none between climbs.
+    /// The places across the model the scanline lights, in pixels from where
+    /// it starts (the model's lowest point as it climbs, its back as it
+    /// sweeps along the ground), from scan_low through scan_high; none
+    /// between passes.
     bool scanning{};
     int32_t scan_low{};
     int32_t scan_high{};
@@ -402,18 +411,20 @@ struct BuildPreviewLook {
 /// steps every 30 ticks: the outline starts 24 steps into the walk, on its
 /// way back from black, and the fill, with the profile's fill, half a walk
 /// away from the outline. For the first build_preview_scan_ticks of each
-/// pulse the scanline climbs the model from its lowest point to its
-/// highest: on tick k of the pulse it lights the heights whose place up
-/// the model, counted from 1 at the lowest point to 255 at the highest and
-/// rounded, lies within 2 of 1 + 254 k / 14, rounded down.
+/// pulse the scanline crosses the model, up from its lowest point to its
+/// highest as it climbs, or along the ground from its back to its front as
+/// it sweeps: on tick k of the pulse it lights the pixels whose place
+/// across the model, counted from 1 where it starts to 255 where it ends
+/// and rounded, lies within 2 of 1 + 254 k / 14, rounded down.
 ///
 /// @param pulse_tick ticks since the pulse started
 /// @param fill the preview fills the model (ui.build-preview fill)
-/// @param height the model's height, its highest point less its lowest,
-///     in pixels
+/// @param span the pixels the scanline crosses: the model's height, its
+///     highest point less its lowest, as it climbs; its depth along the
+///     ground, its front less its back, as it sweeps
 /// @return the look
 [[nodiscard]] BuildPreviewLook
-build_preview_look(uint32_t pulse_tick, bool fill, int32_t height) noexcept;
+build_preview_look(uint32_t pulse_tick, bool fill, int32_t span) noexcept;
 
 /// A rectangle in the game's 640 by 480 source pixels.
 struct SourceBox {
