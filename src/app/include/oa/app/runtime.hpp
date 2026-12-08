@@ -2619,17 +2619,110 @@ class Runtime final : public menu::Host,
     /// own victory rule ended it, logging the end on standard error.
     void tick_brain_lab();
 
-    /// Takes a watcher's view key in a Brain Lab match: the next or previous
-    /// view, going round the whole map and each seat in order, or the whole map.
+    /// Empties Brain Lab's streams for a match of `seats` seats, puts the
+    /// console's filters and the clock's run back as a new match has them,
+    /// and starts collecting unless the run is headless.
     ///
-    /// @param id `watch.next-player-view`, `watch.previous-player-view` or `watch.whole-view`
-    /// @return true when the key was a Brain Lab view key and a match runs
-    bool brain_lab_view_action(std::string_view id);
+    /// @param seats the match's seats
+    void start_brain_lab_streams(std::size_t seats);
 
     /// Counts each player's units, nanoframes included.
     ///
     /// @return units per player; all 0 without a match
     [[nodiscard]] std::array<uint32_t, OA_PLAYER_COUNT> brain_lab_live_units() const;
+
+    /// Tells whether a windowed Brain Lab match is being built or plays, so
+    /// that its seats' prints, stops and brain log go to its streams.
+    ///
+    /// @return true while they do
+    [[nodiscard]] bool brain_lab_collecting() const noexcept;
+
+    /// Hands a Brain Lab match's streams the brain log's text. Does nothing
+    /// unless brain_lab_collecting holds.
+    ///
+    /// @param text one turn's lines, or the log's first line
+    void brain_lab_take_log(std::string_view text) noexcept;
+
+    /// Hands a Brain Lab match's streams a line a seat printed. Does nothing
+    /// unless brain_lab_collecting holds.
+    ///
+    /// @param player player index, 0 to 9
+    /// @param tick the match tick
+    /// @param line the line
+    void brain_lab_take_print(uint8_t player, uint32_t tick, std::string_view line) noexcept;
+
+    /// Hands a Brain Lab match's streams a seat's stop. Does nothing unless
+    /// brain_lab_collecting holds.
+    ///
+    /// @param player player index, 0 to 9
+    /// @param tick the match tick
+    /// @param error the script error, its traceback included
+    void brain_lab_take_stop(
+        uint8_t player, uint32_t tick, const oa::data::script_host::ScriptError& error
+    ) noexcept;
+
+    /// Samples every seat of a windowed Brain Lab match as a tick ends: its
+    /// metal and energy, units and army, the instructions its brain used,
+    /// the bank and the Lua memory. It only reads the match. Does nothing
+    /// unless brain_lab_collecting holds.
+    void sample_brain_lab_tick();
+
+    /// Hands a Brain Lab match's streams the orders a seat's brain had
+    /// refused since its last sample, by reason.
+    ///
+    /// @param player player index, 0 to 9, whose brain is seated or was
+    /// @param tick the tick that ended
+    void note_brain_lab_refusals(uint8_t player, uint32_t tick);
+
+    /// Opens the Brain Lab panels over a windowed match's battlefield: the
+    /// seat bar, the clock, the console and the timeline. Does nothing
+    /// headless, without the layer's fonts, or while they are open.
+    void open_brain_lab_panels();
+
+    /// Takes one of Brain Lab's own keys (`watch.lab-` and the rest): pause,
+    /// step one tick, run to a tick, show or hide the panels, and the views.
+    ///
+    /// @param id the action
+    /// @return true when a Brain Lab match runs and the id is one of its keys
+    bool brain_lab_action(std::string_view id);
+
+    /// Tells whether the running Brain Lab match is paused.
+    ///
+    /// @return true while its pause holds
+    [[nodiscard]] bool brain_lab_paused() const noexcept;
+
+    /// Pauses the running Brain Lab match, or lets it run on, as the game's
+    /// own pause does. A run to a tick stops with either.
+    ///
+    /// @param paused true to pause
+    void set_brain_lab_paused(bool paused);
+
+    /// Pauses the running Brain Lab match and plays exactly one tick.
+    ///
+    /// @return true when a tick ran
+    bool step_brain_lab();
+
+    /// Pauses the running Brain Lab match and plays it on to a later tick,
+    /// a batch of ticks each frame, where it stays paused.
+    ///
+    /// @param tick the tick to stop at
+    /// @return empty when the run started; otherwise why it did not
+    std::string run_brain_lab_to(uint32_t tick);
+
+    /// Plays this frame's batch of a run to a tick, and ends the run once it
+    /// is there, the match has ended or its pause was taken back.
+    void advance_brain_lab_run();
+
+    /// Shows a seat's view in the running Brain Lab match, with its sight,
+    /// radar and resources, or the whole map.
+    ///
+    /// @param seat the seat, from 0; -1 for the whole map
+    void show_brain_lab_view(int32_t seat);
+
+    /// Returns the seat whose view the running Brain Lab match shows.
+    ///
+    /// @return the seat, from 0; -1 for the whole map or without a match
+    [[nodiscard]] int32_t brain_lab_viewed() const noexcept;
 
     /// Runs the --campaign mission headless with the computer player active.
     ///
@@ -9859,6 +9952,10 @@ class Runtime final : public menu::Host,
     /// The Brain Lab setup, a screen of the OA layer named brain-lab
     /// (runtime_brain_lab_screen.cpp).
     struct BrainLabScreen;
+
+    /// The Brain Lab panels over a running match, a screen of the OA layer
+    /// named brain-lab-panels (runtime_brain_lab_panels.cpp).
+    struct BrainLabPanelsScreen;
 
     /// The Mutators button on the skirmish setup and the campaign launch, one
     /// of the room's own on and off buttons with the OA stamp, a screen of

@@ -69,8 +69,9 @@ ACTION_FIELDS = {
 }
 REQUIRED_FIELDS = ("area", "order", "context", "kind", "source", "words")
 CONDITION_NAMES = ["single-player", "multiplayer", "seat", "selection", "developer", "debug-keys",
-                   "wheel-zoom", "no-wheel-zoom", "pointer-keys", "replaying"]
-EXCLUSIVE_PAIRS = [["single-player", "multiplayer"], ["wheel-zoom", "no-wheel-zoom"]]
+                   "wheel-zoom", "no-wheel-zoom", "pointer-keys", "replaying", "brain-lab"]
+EXCLUSIVE_PAIRS = [["single-player", "multiplayer"], ["wheel-zoom", "no-wheel-zoom"],
+                   ["replaying", "brain-lab"], ["multiplayer", "brain-lab"]]
 AREAS = [
     ("orders", "Orders"), ("mouse", "Pointer"), ("selection", "Selection"), ("groups", "Groups"),
     ("camera", "Camera"), ("building", "Building"), ("game", "Game"), ("chat", "Chat"),
@@ -337,7 +338,7 @@ def check_conditions(reg, problems):
         add(problems, "registry", "field", "conditions are not the catalogue's, in order")
         names = names if as_strings(names) else []
     if raw.get("exclusive") != EXCLUSIVE_PAIRS:
-        add(problems, "registry", "exclusive", "the exclusive pairs are not the two named")
+        add(problems, "registry", "exclusive", "the exclusive pairs are not the catalogue's")
     return {name: index for index, name in enumerate(names)}
 
 

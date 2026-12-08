@@ -1942,8 +1942,8 @@ keys::Contexts Runtime::input_contexts() {
     const bool modal_layer = oa_layer().modal_shown(on_match);
     const bool replaying =
         match_ != nullptr && (current_extension_state() & extension_state::replay) != 0;
-    // A Brain Lab match is watched as a replay is: the watcher's keys, its
-    // view keys among them, and none of a seat's.
+    // A Brain Lab match is watched as a replay is: the watcher's keys and
+    // none of a seat's, and its own keys under its own condition.
     const bool brain_lab = brain_lab_running();
     if (modal_layer) {
         contexts.active |= context_bit("oa-screens");
@@ -1994,8 +1994,10 @@ keys::Contexts Runtime::input_contexts() {
     if (match_ != nullptr && !replaying && !brain_lab &&
         (current_extension_state() & extension_state::local_watcher) == 0)
         contexts.conditions |= condition_bit("seat");
-    if (replaying || brain_lab)
+    if (replaying)
         contexts.conditions |= condition_bit("replaying");
+    if (brain_lab)
+        contexts.conditions |= condition_bit("brain-lab");
     if (has_local_selection())
         contexts.conditions |= condition_bit("selection");
     if (match_ != nullptr) {

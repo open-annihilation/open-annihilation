@@ -1991,6 +1991,8 @@ bool Runtime::run_one_match_step() {
         );
         phase_times_.simulation += tick_ns;
         bench::note_simulation_step(match_timing_.tick, static_cast<uint64_t>(tick_ns));
+        // A windowed Brain Lab match samples each seat as the tick ends.
+        sample_brain_lab_tick();
     }
     // The step's records are applied: the playout of the units of
     // players this machine does not simulate reads where they are.

@@ -6,11 +6,13 @@
 
 Each headless play is Ashap Plateau for 600 ticks with a fresh preferences
 file. Two seats, a brain folder against the built-in player, report the
-same lines twice. Ten built-in seats on two teams report each seat. A time
-limit ends a match early, and a missing map, a brain that cannot be seated
-and a setup file with a mistake are refused with their reasons. A window
-started with --brain-lab starts the match once the main menu shows. Last,
---check-brain-lab starts one from the Library's Brains tab.
+same lines twice, and a third time with the brain log written. Ten built-in
+seats on two teams report each seat. A time limit ends a match early, and a
+missing map, a brain that cannot be seated and a setup file with a mistake
+are refused with their reasons. A window started with --brain-lab starts
+the match once the main menu shows. Last, --check-brain-lab starts one from
+the Library's Brains tab and checks the panels: the seat bar, the clock,
+the console and the timeline.
 """
 
 import argparse
@@ -221,6 +223,17 @@ def main():
         require(report_lines(second_out) == first, second_out, "the two reports differ")
         print("brain lab check: two seats played 600 ticks twice alike")
 
+        # The brain log a windowed match reads for its console leaves the
+        # results as they are: the same match with the log written to a file.
+        trace = work / "two-trace.txt"
+        status, traced_out = launch(
+            native, game_dir, work, "two-traced", headless(two) + ["--brain-trace", str(trace)]
+        )
+        require(status == 0, traced_out, f"the traced two-seat match exited with {status}")
+        require(report_lines(traced_out) == first, traced_out, "the brain log changed the report")
+        require(trace.is_file() and trace.stat().st_size > 0, traced_out, "the brain log is empty")
+        print("brain lab check: the brain log leaves the report and the digest alike")
+
         # Ten seats on two teams.
         status, ten_out = launch(native, game_dir, work, "ten", headless(ten))
         tens = report_lines(ten_out)
@@ -300,7 +313,14 @@ def main():
         status, menus_out = launch(native, game_dir, work, "menus", ["--check-brain-lab"])
         require(status == 0, menus_out, f"--check-brain-lab exited with {status}")
         require("brain lab check: passed" in menus_out, menus_out, "the menus check did not pass")
-        print("brain lab check: the menus started and watched a match")
+        for line in (
+            "brain lab check: the seat bar's rows show each seat's view",
+            "brain lab check: the panels fit 640x480, 1280x720 and 1920x1080",
+            "brain lab check: the console, the seat bar and the timeline kept the brain's streams",
+            "brain lab check: the console's filters show and hide kinds and seats",
+        ):
+            require(line in menus_out, menus_out, f"the menus check did not say {line!r}")
+        print("brain lab check: the menus started and watched a match, with its panels")
     print("brain lab check: done")
 
 
