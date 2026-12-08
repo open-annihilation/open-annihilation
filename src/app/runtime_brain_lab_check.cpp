@@ -11,7 +11,7 @@
 // The panels over the match: a seat bar row shows that seat's view, the
 // clock pauses, steps one tick and runs to a tick by its buttons and its
 // keys, the panels fit and nothing of theirs meets at 640x480, 1280x720 and
-// 1920x1080, and F10 hides them. A second match seats a brain that prints,
+// 1920x1080, F10 hides them, and they step aside for the game menu. A second match seats a brain that prints,
 // enters sections, has an order refused and stops: the console holds its
 // lines and the stop's traceback, its filters show and hide kinds and
 // seats, the seat bar marks the stop, and the timeline has each seat's
@@ -450,6 +450,19 @@ void Runtime::check_brain_lab() {
     );
     tap(SDLK_F10);
     require(named(panels + "seat.1").has_value(), "F10 did not show the panels again");
+    // The game menu has the battlefield to itself, and stepping waits for it.
+    show_match_pause_menu();
+    frame();
+    require(!named(panels + "seat.1").has_value(), "the panels showed over the game menu");
+    tick = match_->state().game.tick;
+    require(
+        !step_brain_lab() && match_->state().game.tick == tick, "a step ran under the game menu"
+    );
+    resume_match_pause();
+    frame();
+    require(
+        named(panels + "seat.1").has_value(), "the panels did not come back after the game menu"
+    );
     std::cout << "brain lab check: the panels fit 640x480, 1280x720 and 1920x1080\n";
     leave_match();
 

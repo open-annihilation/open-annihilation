@@ -477,9 +477,13 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
         if (!runtime_.brain_lab_running())
             return LayerAnswer::close;
         const BrainLabState& state = runtime_.brain_lab_state();
-        const uint64_t seen = state.streams.revision() + (state.panels_shown ? 1U : 0U) +
-                              (runtime_.brain_lab_paused() ? 2U : 0U) + (state.run_to ? 4U : 0U) +
-                              static_cast<uint64_t>(runtime_.brain_lab_viewed() + 1) * 8U;
+        const Seen seen{
+            state.streams.revision(),
+            shown(),
+            runtime_.brain_lab_paused(),
+            state.run_to.has_value(),
+            runtime_.brain_lab_viewed()
+        };
         if (seen == seen_)
             return LayerAnswer::none;
         seen_ = seen;
@@ -501,8 +505,9 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
     ///
     /// @return true while a Brain Lab match runs and the panels are not hidden
     [[nodiscard]] bool shown() const {
+        // The game menu and photo mode have the battlefield to themselves.
         return runtime_.brain_lab_running() && runtime_.brain_lab_state().panels_shown &&
-               layout_.seat_bar.width > 0;
+               !runtime_.match_paused_ && !runtime_.photo_mode() && layout_.seat_bar.width > 0;
     }
 
     /// Returns what the panels show this frame.
@@ -662,7 +667,21 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
     panels::Layout layout_{};                 ///< where everything is
     kit::ControlId hovered_{kit::no_control}; ///< the control under the pointer
     uint64_t revision_{1};                    ///< changes with what is drawn
-    uint64_t seen_{}; ///< what the last tick saw of the streams and the clock
+
+    /// What the panels draw from, as the last tick saw it.
+    struct Seen {
+        uint64_t streams{}; ///< the streams' revision
+        bool shown{};       ///< the panels show
+        bool paused{};      ///< the match is paused
+        bool running_to{};  ///< a run to a tick is on
+        int32_t viewed{-1}; ///< the seat whose view shows
+        /// Tells whether two are the same.
+        ///
+        /// @return true when every field is
+        bool operator==(const Seen&) const = default;
+    };
+
+    Seen seen_{}; ///< what the last tick saw
 };
 
 int32_t Runtime::brain_lab_viewed() const noexcept {
@@ -825,7 +844,8 @@ void Runtime::set_brain_lab_paused(bool paused) {
 }
 
 bool Runtime::step_brain_lab() {
-    if (!brain_lab_running() || match_finished_ || match_tick_blocked_)
+    // The game menu holds the match, as it does a skirmish.
+    if (!brain_lab_running() || match_finished_ || match_tick_blocked_ || match_paused_)
         return false;
     set_brain_lab_paused(true);
     if (!brain_lab_paused())
@@ -870,6 +890,9 @@ void Runtime::advance_brain_lab_run() {
         state.run_to.reset();
         return;
     }
+    // The game menu holds the run where it is.
+    if (match_paused_)
+        return;
     const auto started = std::chrono::steady_clock::now();
     oa::base::float_precision::restore_program_float_control();
     uint32_t ran = 0;
