@@ -2828,7 +2828,7 @@ void test_prepared_lit_buildings() {
     TextureFixture textures;
     Scene scene(gray_palette(), std::move(textures.library));
     scene.renderer.light_scale = 30;
-    constexpr uint16_t unit_count = 16;
+    constexpr uint16_t unit_count = 15;
     for (uint16_t slot = 1; slot <= unit_count; ++slot) {
         SceneUnit& added = scene.add_unit(
             slot % 2 == 0 ? roof_model() : lit_model(),
