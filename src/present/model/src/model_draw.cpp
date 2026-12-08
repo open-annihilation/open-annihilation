@@ -1035,48 +1035,68 @@ uint32_t advance_build_pulse(BuildPulseClock& clock, uint32_t game_tick, float z
     return clock.lag;
 }
 
+namespace {
+
+/// Finds the pixels of a model's picture a build preview's sweep lights:
+/// those whose ground place along its axis, from their place on screen and
+/// their height in the depth plane, lies in its strip.
+///
+/// @param renderer the drawing context: its samples a pixel
+/// @param image the picture, with its depth plane
+/// @param model the model drawn
+/// @param scan the sweep's strip
+/// @return the indices of the pixels lit, none while the strip is empty
+std::vector<std::size_t> scan_strip_pixels(
+    const ModelRenderer& renderer,
+    const Sprite& image,
+    const ModelRef& model,
+    const BuildEffectScan& scan
+) {
+    std::vector<std::size_t> lit;
+    if (!(scan.low < scan.high))
+        return lit;
+    const auto* pixels = static_cast<const uint8_t*>(image.data);
+    const auto* depths = static_cast<const uint8_t*>(image.aux);
+    const int32_t samples = static_cast<int32_t>(std::max(renderer.samples, 1U));
+    const int32_t base = model_depth_base + (is_digger(model) ? digger_depth_bias : 0);
+    for (int32_t y = 0; y < image.height; ++y) {
+        for (int32_t x = 0; x < image.width; ++x) {
+            const auto at = static_cast<std::size_t>(y) * image.width + x;
+            if (pixels[at] == image.key)
+                continue;
+            // A pixel lies half its height nearer the top of the screen
+            // than its place on the ground.
+            const int32_t height = int32_t{depths[at]} - base;
+            const float ground_x = static_cast<float>(x - image.origin_x) / samples;
+            const float ground_z =
+                static_cast<float>(y - image.origin_y + ((height * samples) >> 1)) / samples;
+            const float along = scan.axis_x * ground_x + scan.axis_z * ground_z;
+            if (along >= scan.low && along < scan.high)
+                lit.push_back(at);
+        }
+    }
+    return lit;
+}
+
+} // namespace
+
 bool apply_build_effect(const ModelRenderer& renderer, Sprite& image, const ModelRef& model) {
     const Unit& unit = *model.unit;
     if (image.aux == nullptr || unit.build_remaining == 0.0F)
         return false;
     if (model.state != nullptr && model.state->build_bands) {
         const BuildEffectBands& bands = *model.state->build_bands;
-        if (bands.scan) {
-            const auto& scan = *bands.scan;
-            auto* pixels = static_cast<uint8_t*>(image.data);
-            const auto* depths = static_cast<const uint8_t*>(image.aux);
-            const int32_t samples = static_cast<int32_t>(std::max(renderer.samples, 1U));
-            const int32_t base =
-                model_depth_base +
-                ((def_flags(model) & OA_UNIT_DEF_FLAG_DIGGER) != 0 ? digger_depth_bias : 0);
-            for (int32_t y = 0; y < image.height; ++y) {
-                for (int32_t x = 0; x < image.width; ++x) {
-                    const auto at = static_cast<std::size_t>(y) * image.width + x;
-                    if (pixels[at] == image.key)
-                        continue;
-                    const auto depth = depths[at];
-                    int32_t value = depth < bands.band_low   ? bands.below
-                                    : depth < bands.band_end ? bands.band
-                                                             : bands.above;
-                    const float ground_x = static_cast<float>(x - image.origin_x) / samples;
-                    const int32_t height = int32_t{depth} - base;
-                    const float ground_z =
-                        static_cast<float>(y - image.origin_y + ((height * samples) >> 1)) /
-                        samples;
-                    const float along = scan.axis_x * ground_x + scan.axis_z * ground_z;
-                    if (along >= scan.low && along < scan.high)
-                        value = scan.colour;
-                    if (value == remap_clear)
-                        pixels[at] = image.key;
-                    else if (value != remap_keep)
-                        pixels[at] = static_cast<uint8_t>(value);
-                }
-            }
-        } else {
-            remap_depth_range(
-                image, bands.band_low, bands.band_end, bands.above, bands.below, bands.band
-            );
-        }
+        // A sweep's strip is found on the picture as drawn, before the
+        // bands clear any of it, and lit over them.
+        const std::vector<std::size_t> lit =
+            bands.scan ? scan_strip_pixels(renderer, image, model, *bands.scan)
+                       : std::vector<std::size_t>{};
+        remap_depth_range(
+            image, bands.band_low, bands.band_end, bands.above, bands.below, bands.band
+        );
+        auto* pixels = static_cast<uint8_t*>(image.data);
+        for (const std::size_t at : lit)
+            pixels[at] = bands.scan->colour;
         outline_at(image, model, bands.outline, renderer.samples);
         return true;
     }

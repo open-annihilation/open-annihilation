@@ -1749,6 +1749,9 @@ struct ModelDrawScratch {
     /// and how many corners each takes and whether it fills the image.
     std::vector<oa::present::DepthVertex> outline_corners;
     std::vector<std::pair<uint32_t, bool>> outline_primitives;
+    /// A sweeping build preview's mark of each of those primitives on the
+    /// plane: the image key for a wall of the image key, else a surface.
+    std::vector<uint8_t> outline_surface_marks;
     std::vector<oa::present::DepthVertex> outline_scratch;
     std::vector<uint8_t> outline_depth;
     std::vector<uint8_t> outline_marks;
@@ -3587,8 +3590,8 @@ void Emitter::apply_nanoframe(
     // primitives on a plane of the model's own.
     s_.outline_corners.clear();
     s_.outline_primitives.clear();
+    s_.outline_surface_marks.clear();
     constexpr uint8_t surface_mark = 2;
-    std::vector<uint8_t> surface_marks;
     const Model& source = model.instance->model();
     const auto pieces = model.instance->pieces();
     for (size_t n = pieces.size(); n != 0; --n) {
@@ -3615,12 +3618,13 @@ void Emitter::apply_nanoframe(
             const bool fills = (primitive.flags & draw::primitive_colored) != 0 ||
                                corners.size() == quad_corner_count;
             s_.outline_primitives.emplace_back(static_cast<uint32_t>(corners.size()), fills);
-            surface_marks.push_back(
-                (primitive.flags & draw::primitive_colored) != 0 &&
-                        primitive.color == draw::image_key
-                    ? draw::image_key
-                    : surface_mark
-            );
+            if (bands.scan)
+                s_.outline_surface_marks.push_back(
+                    (primitive.flags & draw::primitive_colored) != 0 &&
+                            primitive.color == draw::image_key
+                        ? draw::image_key
+                        : surface_mark
+                );
         }
     }
     if (s_.outline_corners.empty())
@@ -3664,7 +3668,7 @@ void Emitter::apply_nanoframe(
                 plane,
                 s_.outline_corners.data() + first,
                 static_cast<int32_t>(count),
-                bands.scan ? surface_marks[primitive_index] : 0
+                bands.scan ? s_.outline_surface_marks[primitive_index] : 0
             );
         first += count;
         ++primitive_index;

@@ -5315,6 +5315,14 @@ std::vector<Vertex> preview_scan_edge(
     return clipped;
 }
 
+/// The materials a sweeping build preview draws with, by palette entry,
+/// each made the first time the preview needs it: its surfaces'
+/// (preview_surface) and its outline's (nanoframe).
+struct PreviewMaterials {
+    std::array<std::optional<AtlasRect>, 256> surfaces{};
+    std::array<std::optional<AtlasRect>, 256> outlines{};
+};
+
 /// Draws a preview surface with its unshaded palette colour.
 void preview_surface(
     const Inputs& in,
@@ -7685,8 +7693,8 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
         ) &&
         std::any_of(in.light.begin(), in.light.end(), [](float value) { return value != 0; });
     std::optional<AtlasRect> frame_material;
-    std::array<std::optional<AtlasRect>, 256> preview_materials{};
-    std::array<std::optional<AtlasRect>, 256> preview_outlines{};
+    // Made for the first sweeping build preview drawn, and none without one.
+    std::optional<PreviewMaterials> preview_materials;
     const auto& projection = in.clip_projection;
     const bool screen_bounds = in.clip_width > 0 && in.clip_height > 0 &&
                                std::all_of(projection.begin(), projection.end(), [](float value) {
@@ -8108,17 +8116,21 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                         continue;
                     const auto& bands = *reference.state->build_bands;
                     const auto& scan = *bands.scan;
+                    auto& materials =
+                        preview_materials ? *preview_materials : preview_materials.emplace();
                     if (bands.band >= 0)
                         preview_surface(
-                            in, pass, corners, static_cast<uint8_t>(bands.band), preview_materials
+                            in, pass, corners, static_cast<uint8_t>(bands.band), materials.surfaces
                         );
                     if (scan.low < scan.high) {
                         auto clipped = preview_scan_edge(corners, scan, x, z, scan.low, true);
                         clipped = preview_scan_edge(clipped, scan, x, z, scan.high, false);
                         if (clipped.size() >= 3)
-                            preview_surface(in, pass, clipped, scan.colour, preview_materials);
+                            preview_surface(in, pass, clipped, scan.colour, materials.surfaces);
                     }
-                    nanoframe(in, pass, corners, 1, preview_outlines[bands.outline], bands.outline);
+                    nanoframe(
+                        in, pass, corners, 1, materials.outlines[bands.outline], bands.outline
+                    );
                     continue;
                 }
                 const float built = 1 - remaining;
