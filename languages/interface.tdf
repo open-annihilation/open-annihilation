@@ -30861,3 +30861,243 @@
 	es=Abrir en Brain Lab;
 	it=Apri nel Brain Lab;
 	}
+
+[Brain Lab pause]
+	{
+	de=Brain-Lab-Pause;
+	fr=Pause du Brain Lab;
+	es=Pausa del Brain Lab;
+	it=Pausa del Brain Lab;
+	}
+
+[Pauses the Brain Lab match or lets it run on]
+	{
+	de=Hält das Brain-Lab-Spiel an oder lässt es weiterlaufen;
+	fr=Met la partie du Brain Lab en pause ou la laisse continuer;
+	es=Pausa la partida del Brain Lab o la deja seguir;
+	it=Mette in pausa la partita del Brain Lab o la lascia proseguire;
+	}
+
+[Step one tick]
+	{
+	de=Einen Tick weiter;
+	fr=Avancer d'un tick;
+	es=Avanzar un tick;
+	it=Avanza di un tick;
+	}
+
+[Pauses the Brain Lab match and plays one tick]
+	{
+	de=Hält das Brain-Lab-Spiel an und spielt einen Tick;
+	fr=Met la partie du Brain Lab en pause et joue un tick;
+	es=Pausa la partida del Brain Lab y juega un tick;
+	it=Mette in pausa la partita del Brain Lab e gioca un tick;
+	}
+
+[Run to tick]
+	{
+	de=Bis Tick laufen;
+	fr=Aller jusqu'au tick;
+	es=Avanzar hasta el tick;
+	it=Vai fino al tick;
+	}
+
+[Types a tick for the Brain Lab match to play on to]
+	{
+	de=Gibt einen Tick ein, bis zu dem das Brain-Lab-Spiel läuft;
+	fr=Saisit un tick jusqu'auquel la partie du Brain Lab continue;
+	es=Escribe un tick hasta el que sigue la partida del Brain Lab;
+	it=Scrive un tick fino al quale prosegue la partita del Brain Lab;
+	}
+
+[Brain Lab panels]
+	{
+	de=Brain-Lab-Felder;
+	fr=Panneaux du Brain Lab;
+	es=Paneles del Brain Lab;
+	it=Pannelli del Brain Lab;
+	}
+
+[Shows or hides the seat bar, the console and the timeline]
+	{
+	de=Zeigt oder verbirgt die Platzleiste, die Konsole und den Zeitstrahl;
+	fr=Affiche ou masque la barre des places, la console et la chronologie;
+	es=Muestra u oculta la barra de puestos, la consola y la línea de tiempo;
+	it=Mostra o nasconde la barra dei posti, la console e la cronologia;
+	}
+
+[Next seat's view]
+	{
+	de=Sicht des nächsten Platzes;
+	fr=Vue de la place suivante;
+	es=Vista del siguiente puesto;
+	it=Vista del posto successivo;
+	}
+
+[Shows the next Brain Lab seat's view]
+	{
+	de=Zeigt die Sicht des nächsten Brain-Lab-Platzes;
+	fr=Affiche la vue de la place suivante du Brain Lab;
+	es=Muestra la vista del siguiente puesto del Brain Lab;
+	it=Mostra la vista del posto successivo del Brain Lab;
+	}
+
+[Previous seat's view]
+	{
+	de=Sicht des vorigen Platzes;
+	fr=Vue de la place précédente;
+	es=Vista del puesto anterior;
+	it=Vista del posto precedente;
+	}
+
+[Shows the previous Brain Lab seat's view]
+	{
+	de=Zeigt die Sicht des vorigen Brain-Lab-Platzes;
+	fr=Affiche la vue de la place précédente du Brain Lab;
+	es=Muestra la vista del puesto anterior del Brain Lab;
+	it=Mostra la vista del posto precedente del Brain Lab;
+	}
+
+[Brain Lab whole map]
+	{
+	de=Brain Lab: ganze Karte;
+	fr=Brain Lab : carte entière;
+	es=Brain Lab: mapa entero;
+	it=Brain Lab: mappa intera;
+	}
+
+[Shows the whole map and every unit in Brain Lab]
+	{
+	de=Zeigt im Brain Lab die ganze Karte und jede Einheit;
+	fr=Affiche la carte entière et chaque unité dans le Brain Lab;
+	es=Muestra el mapa entero y cada unidad en el Brain Lab;
+	it=Mostra la mappa intera e ogni unità nel Brain Lab;
+	}
+
+[Army]
+	{
+	de=Armee;
+	fr=Armée;
+	es=Ejército;
+	it=Esercito;
+	}
+
+[Refused]
+	{
+	de=Abgelehnt;
+	fr=Refusés;
+	es=Rechazadas;
+	it=Rifiutati;
+	}
+
+[Instructions]
+	{
+	de=Anweisungen;
+	fr=Instructions;
+	es=Instrucciones;
+	it=Istruzioni;
+	}
+
+[Bank]
+	{
+	de=Vorrat;
+	fr=Réserve;
+	es=Reserva;
+	it=Riserva;
+	}
+
+[Lua memory]
+	{
+	de=Lua-Speicher;
+	fr=Mémoire Lua;
+	es=Memoria Lua;
+	it=Memoria Lua;
+	}
+
+[Timeline]
+	{
+	de=Zeitstrahl;
+	fr=Chronologie;
+	es=Línea de tiempo;
+	it=Cronologia;
+	}
+
+[Prints]
+	{
+	de=Ausgaben;
+	fr=Sorties;
+	es=Salidas;
+	it=Stampe;
+	}
+
+[Calls]
+	{
+	de=Aufrufe;
+	fr=Appels;
+	es=Llamadas;
+	it=Chiamate;
+	}
+
+[Sections]
+	{
+	de=Abschnitte;
+	fr=Sections;
+	es=Secciones;
+	it=Sezioni;
+	}
+
+[Draws]
+	{
+	de=Ziehungen;
+	fr=Tirages;
+	es=Sorteos;
+	it=Estrazioni;
+	}
+
+[Stops]
+	{
+	de=Abbrüche;
+	fr=Arrêts;
+	es=Paradas;
+	it=Arresti;
+	}
+
+[All seats]
+	{
+	de=Alle Plätze;
+	fr=Toutes les places;
+	es=Todos los puestos;
+	it=Tutti i posti;
+	}
+
+[Paused]
+	{
+	de=Angehalten;
+	fr=En pause;
+	es=En pausa;
+	it=In pausa;
+	}
+
+[Tick {tick}]
+	{
+	de=Tick {tick};
+	fr=Tick {tick};
+	es=Tick {tick};
+	it=Tick {tick};
+	}
+
+[Running to tick {tick}]
+	{
+	de=Läuft bis Tick {tick};
+	fr=Jusqu'au tick {tick};
+	es=Avanzando hasta el tick {tick};
+	it=Verso il tick {tick};
+	}
+
+[The match is already past tick {tick}.]
+	{
+	de=Das Spiel ist schon über Tick {tick} hinaus.;
+	fr=La partie a déjà dépassé le tick {tick}.;
+	es=La partida ya pasó el tick {tick}.;
+	it=La partita ha già superato il tick {tick}.;
+	}

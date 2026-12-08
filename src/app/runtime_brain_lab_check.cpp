@@ -7,11 +7,23 @@
 // menu is free. The match is watched: the whole map shows, every unit is a
 // radar contact, Tab, Shift+Tab and Q step the views, and no click, box,
 // key or start selects a seat's unit. Restart plays the setup again.
+//
+// The panels over the match: a seat bar row shows that seat's view, the
+// clock pauses, steps one tick and runs to a tick by its buttons and its
+// keys, the panels fit and nothing of theirs meets at 640x480, 1280x720 and
+// 1920x1080, and F10 hides them. A second match seats a brain that prints,
+// enters sections, has an order refused and stops: the console holds its
+// lines and the stop's traceback, its filters show and hide kinds and
+// seats, the seat bar marks the stop, and the timeline has each seat's
+// points and the marks.
 
 #include "oa/app/runtime.hpp"
 
 #include "brain_lab_state.hpp"
 #include "oa/app/brain_lab.hpp"
+#include "oa/app/brain_lab_panels.hpp"
+#include "oa/app/brain_lab_streams.hpp"
+#include "oa/platform/files.hpp"
 #include "oa/ui/frontend_renderer.hpp"
 #include "oa/ui/library/library.hpp"
 #include "oa_layer.hpp"
@@ -19,7 +31,10 @@
 
 #include <SDL3/SDL.h>
 
+#include <algorithm>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <optional>
 #include <stdexcept>
@@ -35,6 +50,46 @@ namespace renderer = oa::ui::frontend_renderer;
 
 /// The frames the check waits for the match to start after START.
 constexpr int kStartFrames = 240;
+/// The frames the check waits for a run to a tick to arrive.
+constexpr int kRunFrames = 600;
+/// The ticks the brain match plays: past its prints, refusal and stop.
+constexpr uint32_t kBrainTicks = 150;
+
+/// The brain the panels' second match seats: it prints, enters sections,
+/// gives one order its commander cannot carry out, and stops at tick 95.
+constexpr std::string_view kChattyManifest = R"(oabrain: 1
+id: chatty
+name: "Chatty"
+version: "1.0"
+author:
+  name: "Brain Lab check"
+description: "Prints, enters sections, is refused once and stops."
+tags: ["teaching"]
+works-with: ["*"]
+levels:
+  - id: calm
+    name: "Calm"
+    difficulty: easy
+)";
+constexpr std::string_view kChattyScript = R"(local hooks = {}
+function hooks.onTick(tick)
+  brain.section("watch")
+  if tick > 0 and tick % 30 == 0 then
+    print("chatty tick " .. tick)
+  end
+  if tick == 45 then
+    brain.section("refuse")
+    local unit = me:units()[1]
+    if unit ~= nil and unit.type ~= nil then
+      unit:build(unit.type, { x = unit.x, z = unit.z })
+    end
+  end
+  if tick == 95 then
+    error("chatty stops here")
+  end
+end
+return hooks
+)";
 
 /// Throws when a step of the check failed.
 ///
@@ -196,6 +251,7 @@ void Runtime::check_brain_lab() {
     laid_out_whole("640x480");
     for (int fewer = 0; fewer < 7; ++fewer)
         click_named("oa.brain-lab.seats.fewer");
+    const std::string lab_map = shown.map;
     require(shown.seats.size() == 3, "FEWER did not come back to three seats");
     std::cout << "brain lab check: ten seats fit the setup at three window sizes\n";
 
@@ -285,7 +341,236 @@ void Runtime::check_brain_lab() {
     );
     require(brain_lab_state().setup.seats.size() == 3, "Restart lost the setup's seats");
     std::cout << "brain lab check: Restart played the setup again\n";
+
+    // The panels: the seat bar, the clock, the console and the timeline.
+    frames(2);
+    require(oa_layer().find(brain_lab_panels::screen_name) != nullptr, "the panels did not open");
+    const std::string panels = "oa." + std::string(brain_lab_panels::screen_name) + ".";
+    for (const char* part :
+         {"seat.1",
+          "seat.3",
+          "whole-map",
+          "pause",
+          "step",
+          "run-to",
+          "run",
+          "kind.print",
+          "kind.stops",
+          "seats.all",
+          "seats.3",
+          "console",
+          "timeline"})
+        require(named(panels + part).has_value(), panels + part + " is not shown");
+    require(!named(panels + "seat.4").has_value(), "the seat bar has a fourth row");
+    click_named(panels + "seat.2");
+    require(
+        watched_player_ == 1 && watched_sight_ == WatchedSight::player,
+        "seat 2's row did not show seat 2's view"
+    );
+    click_named(panels + "whole-map");
+    require(watched_player_ == OA_PLAYER_COUNT, "the whole map's cell did not show the whole map");
+    std::cout << "brain lab check: the seat bar's rows show each seat's view\n";
+
+    // The clock: pause, step one tick, run to a tick, by button and by key.
+    click_named(panels + "pause");
+    require(brain_lab_paused(), "Pause did not pause the match");
+    uint32_t tick = match_->state().game.tick;
+    frames(3);
+    require(match_->state().game.tick == tick, "the paused match played on");
+    click_named(panels + "step");
+    require(
+        match_->state().game.tick == tick + 1 && brain_lab_paused(), "Step did not play one tick"
+    );
+    tap(SDLK_PERIOD);
+    require(match_->state().game.tick == tick + 2, "the step key did not play one tick");
+    const uint32_t target = tick + 40;
+    tap(SDLK_G);
+    require(brain_lab_state().run_to_focused, "the run-to key did not focus the field");
+    const std::string digits = std::to_string(target);
+    {
+        SDL_Event typed{};
+        typed.type = SDL_EVENT_TEXT_INPUT;
+        typed.text.text = digits.c_str();
+        bool going = true;
+        dispatch_event(typed, going);
+        require(going, "typing ended the run");
+    }
+    require(brain_lab_state().run_to_text == digits, "the run-to field did not take the digits");
+    tap(SDLK_RETURN);
+    for (int index = 0; index < kRunFrames && brain_lab_state().run_to; ++index)
+        frame();
+    require(
+        match_->state().game.tick == target && brain_lab_paused() && !brain_lab_state().run_to,
+        "the run did not stop paused at tick " + std::to_string(target)
+    );
+    require(!run_brain_lab_to(target).empty(), "a run back in time was not refused");
+    tap(SDLK_K);
+    require(!brain_lab_paused(), "the pause key did not let the match run on");
+    tap(SDLK_K);
+    require(brain_lab_paused(), "the pause key did not pause the match");
+    std::cout << "brain lab check: the clock paused, stepped and ran to tick " << target << '\n';
+
+    // The panels fit three windows, and nothing of theirs meets.
+    const auto panels_fit = [&](std::string_view size) {
+        const LayerScreen* screen = oa_layer().find(brain_lab_panels::screen_name);
+        require(screen != nullptr, "the panels are not open");
+        const LayerPlacement placed = screen->placement(oa_layer().view());
+        require(placed.points_width > 0 && placed.points_height > 0, "the panels are not placed");
+        const oa::ui::kit::DisplayList list = screen->display_list();
+        require(list.controls.size() >= 20, "the panels list too few controls");
+        for (const oa::ui::kit::Control& control : list.controls) {
+            const oa::ui::kit::Rect& rect = control.rect;
+            require(
+                rect.width > 0 && rect.height > 0 && rect.x >= 0 && rect.y >= 0 &&
+                    rect.x + rect.width <= placed.points_width &&
+                    rect.y + rect.height <= placed.points_height,
+                control.name + " lies outside the battlefield at " + std::string(size)
+            );
+            for (const oa::ui::kit::Control& other : list.controls) {
+                if (&other == &control)
+                    continue;
+                const oa::ui::kit::Rect& with = other.rect;
+                const bool meet = rect.x < with.x + with.width && with.x < rect.x + rect.width &&
+                                  rect.y < with.y + with.height && with.y < rect.y + rect.height;
+                require(!meet, control.name + " meets " + other.name + " at " + std::string(size));
+            }
+        }
+        snapshot("panels-" + std::string(size));
+    };
+    window_of(1920, 1080);
+    panels_fit("1920x1080");
+    window_of(1280, 720);
+    panels_fit("1280x720");
+    window_of(kCanvasWidth, kCanvasHeight);
+    panels_fit("640x480");
+    tap(SDLK_F10);
+    require(
+        !brain_lab_state().panels_shown && !named(panels + "seat.1").has_value(),
+        "F10 did not hide the panels"
+    );
+    tap(SDLK_F10);
+    require(named(panels + "seat.1").has_value(), "F10 did not show the panels again");
+    std::cout << "brain lab check: the panels fit 640x480, 1280x720 and 1920x1080\n";
     leave_match();
+
+    // A brain that prints, enters sections, is refused and stops.
+    const fs::path chatty = user_folder() / "brain-lab-check" / "chatty";
+    std::error_code made;
+    fs::create_directories(chatty, made);
+    require(!made, "the check cannot make " + oa::platform::path_to_utf8(chatty));
+    {
+        std::ofstream manifest(chatty / "oabrain.yaml", std::ios::binary | std::ios::trunc);
+        manifest << kChattyManifest;
+        std::ofstream script(chatty / "brain.lua", std::ios::binary | std::ios::trunc);
+        script << kChattyScript;
+        require(manifest.good() && script.good(), "the check cannot write the chatty brain");
+    }
+    BrainLabSetup brainy;
+    brainy.map = lab_map;
+    brainy.seed = 4242;
+    BrainLabSeat chatty_seat;
+    chatty_seat.brain = oa::platform::path_to_utf8(chatty);
+    chatty_seat.level = "calm";
+    chatty_seat.side = 0;
+    BrainLabSeat builtin_seat;
+    builtin_seat.side = 1;
+    builtin_seat.level = "easy";
+    brainy.seats = {chatty_seat, builtin_seat};
+    load(Screen::main_menu);
+    frames(2);
+    start_brain_lab_when_free(brainy);
+    for (int index = 0; index < kStartFrames && !brain_lab_running(); ++index)
+        frame();
+    require(brain_lab_running(), "the brain match did not start: " + status_);
+    frames(2);
+    while (match_->state().game.tick < kBrainTicks && run_granted_ticks(10, false).ran > 0) {
+    }
+    require(match_->state().game.tick >= kBrainTicks, "the brain match did not play");
+    frames(2);
+    const BrainLabStreams& streams = brain_lab_state().streams;
+    const auto kind = [](BrainLabLineKind line) { return brain_lab_kind_bit(line); };
+    const std::vector<const BrainLabLine*> prints =
+        streams.lines(0b01, kind(BrainLabLineKind::print), 0, 10);
+    require(prints.size() >= 3, "the console did not keep the brain's prints");
+    require(
+        prints.front()->text == "chatty tick 30" && prints.front()->tick >= 30 &&
+            prints.front()->tick <= 31,
+        "the first print was " + prints.front()->text + " at tick " +
+            std::to_string(prints.front()->tick)
+    );
+    const std::vector<const BrainLabLine*> stops =
+        streams.lines(0b01, kind(BrainLabLineKind::stop), 0, 20);
+    require(
+        stops.size() >= 2 && stops.front()->text.find("chatty stops here") != std::string::npos &&
+            stops.front()->tick >= 95 && stops.front()->tick <= 96 && stops.back()->traceback,
+        "the console did not keep the stop and its traceback"
+    );
+    require(
+        streams.count(0b01, kind(BrainLabLineKind::call)) > 0, "the brain log's calls are missing"
+    );
+    require(
+        streams.count(0b10, kind(BrainLabLineKind::draw)) > 0, "the built-in seat's log is missing"
+    );
+    const BrainLabSeatTotals brain_seat = streams.totals(0);
+    require(
+        brain_seat.stopped && brain_seat.stop_tick == stops.front()->tick,
+        "the seat bar does not mark the stop"
+    );
+    require(brain_seat.refused >= 1, "the refused order was not counted");
+    require(!brain_seat.latest.sandbox, "the stopped brain still reads a sandbox");
+    require(
+        streams.totals(1).sampled && !streams.totals(1).latest.brain,
+        "the built-in seat was not sampled"
+    );
+    bool instructions = false;
+    for (const BrainLabPoint& point : streams.timeline(0))
+        instructions = instructions || point.instructions > 0;
+    require(instructions, "the timeline has no instructions for the brain");
+    require(
+        streams.timeline(0).size() >= kBrainTicks - 5 &&
+            streams.timeline(1).size() >= kBrainTicks - 5,
+        "the timeline has too few points"
+    );
+    const auto marked = [&](BrainLabMarkKind wanted, std::string_view label) {
+        return std::any_of(
+            streams.marks().begin(), streams.marks().end(), [&](const BrainLabMark& mark) {
+                return mark.kind == wanted && mark.seat == 0 &&
+                       (label.empty() || mark.label.find(label) != std::string::npos);
+            }
+        );
+    };
+    require(marked(BrainLabMarkKind::stop, "chatty stops here"), "the timeline has no stop mark");
+    require(marked(BrainLabMarkKind::refusal, "not-buildable"), "the timeline has no refusal mark");
+    require(marked(BrainLabMarkKind::section, "refuse"), "the timeline has no section mark");
+    std::cout
+        << "brain lab check: the console, the seat bar and the timeline kept the brain's streams\n";
+
+    // The filters: a kind off and on, one seat alone, every seat again.
+    require(
+        brain_lab_state().console_kinds == brain_lab_shown_kinds,
+        "the console's kinds are not the first ones"
+    );
+    click_named(panels + "kind.print");
+    require(
+        (brain_lab_state().console_kinds & kind(BrainLabLineKind::print)) == 0,
+        "the print filter did not hide prints"
+    );
+    click_named(panels + "kind.print");
+    require(
+        (brain_lab_state().console_kinds & kind(BrainLabLineKind::print)) != 0,
+        "the print filter did not show prints again"
+    );
+    click_named(panels + "seats.2");
+    require(brain_lab_state().console_seats == 0b1111111101, "the seat filter did not hide seat 2");
+    click_named(panels + "seats.all");
+    require(
+        (brain_lab_state().console_seats & 0b11) == 0b11,
+        "every seat's filter did not show seat 2 again"
+    );
+    snapshot("panels-brain");
+    std::cout << "brain lab check: the console's filters show and hide kinds and seats\n";
+    leave_match();
+    fs::remove_all(user_folder() / "brain-lab-check", made);
     std::cout << "brain lab check: passed\n";
 }
 

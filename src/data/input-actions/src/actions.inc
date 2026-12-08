@@ -21,9 +21,9 @@ constexpr Context k_contexts[]{
     {"photo", uint8_t{3}, true, "Photo mode"},
 };
 
-constexpr std::string_view k_conditions[]{"single-player", "multiplayer", "seat", "selection", "developer", "debug-keys", "wheel-zoom", "no-wheel-zoom", "pointer-keys", "replaying"};
+constexpr std::string_view k_conditions[]{"single-player", "multiplayer", "seat", "selection", "developer", "debug-keys", "wheel-zoom", "no-wheel-zoom", "pointer-keys", "replaying", "brain-lab"};
 
-constexpr ExclusivePair k_exclusive[]{{uint8_t{0}, uint8_t{1}}, {uint8_t{6}, uint8_t{7}}};
+constexpr ExclusivePair k_exclusive[]{{uint8_t{0}, uint8_t{1}}, {uint8_t{6}, uint8_t{7}}, {uint8_t{9}, uint8_t{10}}, {uint8_t{1}, uint8_t{10}}};
 
 constexpr Area k_areas[]{
     {"orders", uint16_t{1}, "Orders"},
@@ -538,6 +538,20 @@ constexpr std::string_view ui_settings_source[]{"OA"};
 constexpr std::string_view ui_settings_defaults[]{"Primary+,"};
 constexpr std::string_view watch_camera_mode_source[]{"OA"};
 constexpr std::string_view watch_camera_mode_defaults[]{"C"};
+constexpr std::string_view watch_lab_next_seat_source[]{"OA"};
+constexpr std::string_view watch_lab_next_seat_defaults[]{"Tab"};
+constexpr std::string_view watch_lab_panels_source[]{"OA"};
+constexpr std::string_view watch_lab_panels_defaults[]{"F10"};
+constexpr std::string_view watch_lab_pause_source[]{"OA"};
+constexpr std::string_view watch_lab_pause_defaults[]{"K"};
+constexpr std::string_view watch_lab_previous_seat_source[]{"OA"};
+constexpr std::string_view watch_lab_previous_seat_defaults[]{"Shift+Tab"};
+constexpr std::string_view watch_lab_run_to_source[]{"OA"};
+constexpr std::string_view watch_lab_run_to_defaults[]{"G"};
+constexpr std::string_view watch_lab_step_source[]{"OA"};
+constexpr std::string_view watch_lab_step_defaults[]{"."};
+constexpr std::string_view watch_lab_whole_map_source[]{"OA"};
+constexpr std::string_view watch_lab_whole_map_defaults[]{"Q"};
 constexpr std::string_view watch_lock_view_source[]{"ui.resource-panel"};
 constexpr std::string_view watch_lock_view_defaults[]{"MouseLeft:double"};
 constexpr std::string_view watch_next_player_view_source[]{"OA"};
@@ -838,6 +852,13 @@ constexpr Action k_actions[]{
     {"ui.screen-yes", "window", uint16_t{19}, uint32_t{2}, uint32_t{0}, Kind::repeat, By::letter, std::span<const std::string_view>(ui_screen_yes_source), std::span<const std::string_view>(ui_screen_yes_defaults), Words{"Yes", "Answers yes"}, std::span<const std::string_view>{}, std::string_view{}, false, false, false, false, std::span<const HackChange>{}, std::string_view{}, Target::none, std::string_view{}, std::string_view{}, std::string_view{}},
     {"ui.settings", "window", uint16_t{1}, uint32_t{65}, uint32_t{0}, Kind::press, By::letter, std::span<const std::string_view>(ui_settings_source), std::span<const std::string_view>(ui_settings_defaults), Words{"Settings", "Opens Settings"}, std::span<const std::string_view>{}, std::string_view{}, false, false, false, false, std::span<const HackChange>{}, std::string_view{}, Target::none, std::string_view{}, std::string_view{}, std::string_view{}},
     {"watch.camera-mode", "watching", uint16_t{17}, uint32_t{32}, uint32_t{512}, Kind::press, By::letter, std::span<const std::string_view>(watch_camera_mode_source), std::span<const std::string_view>(watch_camera_mode_defaults), Words{"Camera mode", "Changes how the camera follows the game"}, std::span<const std::string_view>{}, std::string_view{}, false, false, false, false, std::span<const HackChange>{}, std::string_view{}, Target::none, std::string_view{}, std::string_view{}, std::string_view{}},
+    {"watch.lab-next-seat", "watching", uint16_t{22}, uint32_t{32}, uint32_t{1024}, Kind::press, By::none, std::span<const std::string_view>(watch_lab_next_seat_source), std::span<const std::string_view>(watch_lab_next_seat_defaults), Words{"Next seat's view", "Shows the next Brain Lab seat's view"}, std::span<const std::string_view>{}, std::string_view{}, false, false, false, false, std::span<const HackChange>{}, std::string_view{}, Target::none, std::string_view{}, std::string_view{}, std::string_view{}},
+    {"watch.lab-panels", "watching", uint16_t{21}, uint32_t{32}, uint32_t{1024}, Kind::press, By::none, std::span<const std::string_view>(watch_lab_panels_source), std::span<const std::string_view>(watch_lab_panels_defaults), Words{"Brain Lab panels", "Shows or hides the seat bar, the console and the timeline"}, std::span<const std::string_view>{}, std::string_view{}, false, false, false, false, std::span<const HackChange>{}, std::string_view{}, Target::none, std::string_view{}, std::string_view{}, std::string_view{}},
+    {"watch.lab-pause", "watching", uint16_t{18}, uint32_t{32}, uint32_t{1024}, Kind::press, By::letter, std::span<const std::string_view>(watch_lab_pause_source), std::span<const std::string_view>(watch_lab_pause_defaults), Words{"Brain Lab pause", "Pauses the Brain Lab match or lets it run on"}, std::span<const std::string_view>{}, std::string_view{}, false, false, false, false, std::span<const HackChange>{}, std::string_view{}, Target::none, std::string_view{}, std::string_view{}, std::string_view{}},
+    {"watch.lab-previous-seat", "watching", uint16_t{23}, uint32_t{32}, uint32_t{1024}, Kind::press, By::none, std::span<const std::string_view>(watch_lab_previous_seat_source), std::span<const std::string_view>(watch_lab_previous_seat_defaults), Words{"Previous seat's view", "Shows the previous Brain Lab seat's view"}, std::span<const std::string_view>{}, std::string_view{}, false, false, false, false, std::span<const HackChange>{}, std::string_view{}, Target::none, std::string_view{}, std::string_view{}, std::string_view{}},
+    {"watch.lab-run-to", "watching", uint16_t{20}, uint32_t{32}, uint32_t{1024}, Kind::press, By::letter, std::span<const std::string_view>(watch_lab_run_to_source), std::span<const std::string_view>(watch_lab_run_to_defaults), Words{"Run to tick", "Types a tick for the Brain Lab match to play on to"}, std::span<const std::string_view>{}, std::string_view{}, false, false, false, false, std::span<const HackChange>{}, std::string_view{}, Target::none, std::string_view{}, std::string_view{}, std::string_view{}},
+    {"watch.lab-step", "watching", uint16_t{19}, uint32_t{32}, uint32_t{1024}, Kind::repeat, By::letter, std::span<const std::string_view>(watch_lab_step_source), std::span<const std::string_view>(watch_lab_step_defaults), Words{"Step one tick", "Pauses the Brain Lab match and plays one tick"}, std::span<const std::string_view>{}, std::string_view{}, false, false, false, true, std::span<const HackChange>{}, std::string_view{}, Target::none, std::string_view{}, std::string_view{}, std::string_view{}},
+    {"watch.lab-whole-map", "watching", uint16_t{24}, uint32_t{32}, uint32_t{1024}, Kind::press, By::letter, std::span<const std::string_view>(watch_lab_whole_map_source), std::span<const std::string_view>(watch_lab_whole_map_defaults), Words{"Brain Lab whole map", "Shows the whole map and every unit in Brain Lab"}, std::span<const std::string_view>{}, std::string_view{}, false, false, false, false, std::span<const HackChange>{}, std::string_view{}, Target::none, std::string_view{}, std::string_view{}, std::string_view{}},
     {"watch.lock-view", "watching", uint16_t{2}, uint32_t{32}, uint32_t{0}, Kind::pointer, By::none, std::span<const std::string_view>(watch_lock_view_source), std::span<const std::string_view>(watch_lock_view_defaults), Words{"Lock view", "Locks onto that player's camera"}, std::span<const std::string_view>{}, std::string_view{}, false, false, false, false, std::span<const HackChange>{}, std::string_view{}, Target::resource_row, std::string_view{}, std::string_view{}, std::string_view{}},
     {"watch.next-player-view", "watching", uint16_t{14}, uint32_t{32}, uint32_t{512}, Kind::press, By::none, std::span<const std::string_view>(watch_next_player_view_source), std::span<const std::string_view>(watch_next_player_view_defaults), Words{"Next player's view", "Shows the next player's view"}, std::span<const std::string_view>{}, std::string_view{}, false, false, false, false, std::span<const HackChange>{}, std::string_view{}, Target::none, std::string_view{}, std::string_view{}, std::string_view{}},
     {"watch.player-view", "watching", uint16_t{1}, uint32_t{32}, uint32_t{0}, Kind::pointer, By::none, std::span<const std::string_view>(watch_player_view_source), std::span<const std::string_view>(watch_player_view_defaults), Words{"Player view", "Takes the view of the player whose row is clicked"}, std::span<const std::string_view>{}, std::string_view{}, false, false, false, false, std::span<const HackChange>{}, std::string_view{}, Target::resource_row, std::string_view{}, std::string_view{}, std::string_view{}},

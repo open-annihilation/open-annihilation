@@ -76,7 +76,8 @@ int action_number(std::string_view id, std::string_view prefix) {
     return digit - '0';
 }
 
-/// Whether a repeat of this action still changes the speed, the page or the zoom.
+/// Whether a repeat of this action still changes the speed, the page or the zoom,
+/// or steps a Brain Lab match.
 ///
 /// @param id the action id
 /// @return true for the speed, page and zoom-key actions
@@ -87,7 +88,7 @@ bool answers_repeat(std::string_view id) {
            id == "photo.turn-left" || id == "photo.turn-right" || id == "photo.tilt-up" ||
            id == "photo.tilt-down" || id == "photo.shutter-back" || id == "photo.shutter-on" ||
            id == "photo.mark-left" || id == "photo.mark-right" || id == "photo.mark-up" ||
-           id == "photo.mark-down";
+           id == "photo.mark-down" || id == "watch.lab-step";
 }
 
 /// The build cell at the end of `build.cell-N`, or 0.
@@ -505,6 +506,15 @@ bool Runtime::answer_hud_button_focus_key(const SDL_KeyboardEvent& key) {
 bool Runtime::handle_match_action(const keys::ActionEvent& action) {
     // Action ids are strings, so this is a chain of comparisons.
     const std::string_view id = action.action;
+    // Brain Lab's own keys answer only while a Brain Lab match plays, and
+    // photo mode, which has its own step, leaves them be. Any other phase
+    // is swallowed.
+    if (id.starts_with("watch.lab-")) {
+        const bool repeated = action.phase == keys::Phase::repeated && answers_repeat(id);
+        if (!photo_mode() && (action.phase == keys::Phase::pressed || repeated))
+            std::ignore = brain_lab_action(id);
+        return true;
+    }
     // A replay's own keys are taken before photo mode and before the match.
     // They answer only while a replay plays. Any other phase is swallowed.
     if (id.starts_with("watch.replay-") || id == "watch.next-player-view" ||
@@ -514,18 +524,6 @@ bool Runtime::handle_match_action(const keys::ActionEvent& action) {
         // here, including C, Q and the pinned bar.
         if (photo_mode())
             return true;
-        // A Brain Lab match takes the view keys and the pause; it has no
-        // playback to step, so the other keys do nothing.
-        if (brain_lab_running()) {
-            if (id == "watch.replay-pause") {
-                keys::ActionEvent pause = action;
-                pause.action = "game.pause";
-                return handle_match_action(pause);
-            }
-            if (action.phase == keys::Phase::pressed)
-                std::ignore = brain_lab_view_action(id);
-            return true;
-        }
         if (action.phase == keys::Phase::pressed)
             static_cast<void>(replay_viewer_command(id));
         return true;

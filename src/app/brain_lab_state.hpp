@@ -6,9 +6,11 @@
 #pragma once
 
 #include "oa/app/brain_lab.hpp"
+#include "oa/app/brain_lab_streams.hpp"
 #include "oa/app/runtime.hpp"
 #include "oa/ui/brain_picker/model.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -48,6 +50,36 @@ struct Runtime::BrainLabState {
     std::string refusal{};
     /// What the brain picker handed back, until the setup screen takes it.
     std::optional<BrainLabPicked> picked{};
+
+    // A windowed match's streams and panels (runtime_brain_lab_panels.cpp).
+
+    /// Every seat's lines, samples, timeline and marks.
+    BrainLabStreams streams{};
+    /// The windowed match being built or played hands its seats' prints,
+    /// stops and brain log to `streams`, and samples each seat each tick.
+    bool collecting{};
+    /// Each seat's instruction total at its last sample.
+    std::array<uint64_t, brain_lab_stream_seats> instructions_seen{};
+    /// Each seat's refused orders at its last sample, by reason: not its
+    /// own, dead, not seen, not buildable, over the limit, by the match.
+    std::array<std::array<uint64_t, 6>, brain_lab_stream_seats> refusals_seen{};
+    /// The panels show. Brain Lab's panels key hides and shows them.
+    bool panels_shown{true};
+    /// The seats the console shows.
+    BrainLabSeats console_seats{brain_lab_every_seat};
+    /// The kinds of line the console shows.
+    BrainLabKinds console_kinds{brain_lab_shown_kinds};
+    /// The number of the console's bottom line while it is scrolled back;
+    /// 0 follows the newest line.
+    uint64_t console_anchor{};
+    /// The digits typed into the run-to field.
+    std::string run_to_text{};
+    /// The run-to field takes the keys.
+    bool run_to_focused{};
+    /// The tick a run is heading for; empty while none runs.
+    std::optional<uint32_t> run_to{};
+    /// Why the last run to a tick did not start, until another starts.
+    std::string run_refusal{};
 };
 
 } // namespace oa::app

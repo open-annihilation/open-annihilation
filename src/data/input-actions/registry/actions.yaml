@@ -113,10 +113,12 @@ contexts:
     title: Photo mode
 
 conditions:
-  names: [single-player, multiplayer, seat, selection, developer, debug-keys, wheel-zoom, no-wheel-zoom, pointer-keys, replaying]
+  names: [single-player, multiplayer, seat, selection, developer, debug-keys, wheel-zoom, no-wheel-zoom, pointer-keys, replaying, brain-lab]
   exclusive:
     - [single-player, multiplayer]
     - [wheel-zoom, no-wheel-zoom]
+    - [replaying, brain-lab]
+    - [multiplayer, brain-lab]
 
 areas:
   orders:
@@ -2395,6 +2397,74 @@ actions:
     source: [OA]
     default: ["C"]
     words: {name: "Camera mode", description: "Changes how the camera follows the game"}
+  watch.lab-pause:
+    area: watching
+    order: 18
+    context: [watch]
+    when: [brain-lab]
+    kind: press
+    by: letter
+    source: [OA]
+    default: ["K"]
+    words: {name: "Brain Lab pause", description: "Pauses the Brain Lab match or lets it run on"}
+  watch.lab-step:
+    area: watching
+    order: 19
+    context: [watch]
+    when: [brain-lab]
+    kind: repeat
+    by: letter
+    source: [OA]
+    default: ["."]
+    repeatable: true
+    words: {name: "Step one tick", description: "Pauses the Brain Lab match and plays one tick"}
+  watch.lab-run-to:
+    area: watching
+    order: 20
+    context: [watch]
+    when: [brain-lab]
+    kind: press
+    by: letter
+    source: [OA]
+    default: ["G"]
+    words: {name: "Run to tick", description: "Types a tick for the Brain Lab match to play on to"}
+  watch.lab-panels:
+    area: watching
+    order: 21
+    context: [watch]
+    when: [brain-lab]
+    kind: press
+    source: [OA]
+    default: ["F10"]
+    words: {name: "Brain Lab panels", description: "Shows or hides the seat bar, the console and the timeline"}
+  watch.lab-next-seat:
+    area: watching
+    order: 22
+    context: [watch]
+    when: [brain-lab]
+    kind: press
+    source: [OA]
+    default: ["Tab"]
+    words: {name: "Next seat's view", description: "Shows the next Brain Lab seat's view"}
+  watch.lab-previous-seat:
+    area: watching
+    order: 23
+    context: [watch]
+    when: [brain-lab]
+    kind: press
+    source: [OA]
+    default: ["Shift+Tab"]
+    words: {name: "Previous seat's view", description: "Shows the previous Brain Lab seat's view"}
+  watch.lab-whole-map:
+    area: watching
+    order: 24
+    context: [watch]
+    when: [brain-lab]
+    kind: press
+    by: letter
+    source: [OA]
+    default: ["Q"]
+    words: {name: "Brain Lab whole map", description: "Shows the whole map and every unit in Brain Lab"}
   ui.settings:
     area: window
     order: 1

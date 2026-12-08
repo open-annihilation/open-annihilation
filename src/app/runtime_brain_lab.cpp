@@ -123,8 +123,29 @@ bool Runtime::brain_lab_running() const noexcept {
 void Runtime::forget_brain_lab_match() noexcept {
     if (brain_lab_ == nullptr)
         return;
+    // A match being built tears the last one down first, and keeps
+    // collecting; a Brain Lab match that ends stops.
+    if (brain_lab_->running)
+        brain_lab_->collecting = false;
     brain_lab_->running = false;
     brain_lab_->ended = false;
+    brain_lab_->run_to.reset();
+    brain_lab_->run_to_focused = false;
+}
+
+void Runtime::start_brain_lab_streams(std::size_t seats) {
+    BrainLabState& state = brain_lab_state();
+    // A headless match prints its report and keeps no streams.
+    state.collecting = !options_.headless_check;
+    state.streams.reset(seats);
+    state.instructions_seen = {};
+    state.refusals_seen = {};
+    state.console_seats = brain_lab_every_seat;
+    state.console_kinds = brain_lab_shown_kinds;
+    state.console_anchor = 0;
+    state.run_to.reset();
+    state.run_to_focused = false;
+    state.run_refusal.clear();
 }
 
 void Runtime::start_brain_lab_when_free(BrainLabSetup setup) {
@@ -216,6 +237,9 @@ std::string Runtime::build_brain_lab(const BrainLabSetup& setup) {
     BrainLabState& state = brain_lab_state();
     state.setup = setup;
     state.has_setup = true;
+    // A windowed match keeps each seat's lines and samples from its first
+    // call: the seats' prints, stops and brain log go to the streams.
+    start_brain_lab_streams(seats);
     try {
         // Only the game's victory rule ends a Brain Lab match early: the
         // first player's defeat is not the person's, who only watches.
@@ -227,6 +251,7 @@ std::string Runtime::build_brain_lab(const BrainLabSetup& setup) {
         );
     } catch (const std::exception& failure) {
         put_back();
+        state.collecting = false;
         if (match_)
             leave_match();
         else
@@ -237,6 +262,7 @@ std::string Runtime::build_brain_lab(const BrainLabSetup& setup) {
     entry::reset_mission_results(state_);
     state_.pending_signal = frontend::signal_id::proceed;
     if (!match_ || altitude_sight_blocked_) {
+        state.collecting = false;
         const std::string why =
             status_.empty() ? std::string("the match could not be built") : status_;
         if (match_)
@@ -258,6 +284,7 @@ std::string Runtime::build_brain_lab(const BrainLabSetup& setup) {
         const std::string reason = brain_unseated_reason_[player].empty()
                                        ? std::string("the brain could not be seated")
                                        : brain_unseated_reason_[player];
+        state.collecting = false;
         leave_match();
         return "seat " + std::to_string(player + 1) + ": " + id + " was not seated: " + reason;
     }
@@ -277,10 +304,12 @@ std::string Runtime::build_brain_lab(const BrainLabSetup& setup) {
     state.ended = false;
     enter_match_view();
     if (screen_ != Screen::match) {
+        state.collecting = false;
         leave_match();
         return "the match view could not open";
     }
     switch_watched_view(oa::ui::hud::ViewSwitch::own_view);
+    open_brain_lab_panels();
     std::cerr << "brain lab: started " << setup.map << " with " << seats << " seats, seed "
               << brain_match_seed_ << '\n';
     return {};
@@ -376,6 +405,10 @@ void Runtime::tick_brain_lab() {
     // Nothing selects a seat's unit, a path no check reaches included.
     if (has_local_selection())
         clear_local_selection();
+    // The panels come back if something closed them, and a run to a tick
+    // plays this frame's batch.
+    open_brain_lab_panels();
+    advance_brain_lab_run();
     const std::array<uint32_t, OA_PLAYER_COUNT> live = brain_lab_live_units();
     const uint32_t tick = match_->state().game.tick;
     BrainLabResult result =
@@ -392,29 +425,6 @@ void Runtime::tick_brain_lab() {
     // A watcher sees no title; the end-of-game screen follows.
     if (!match_finished_)
         show_match_outcome(sim::scenario::Outcome::victory);
-}
-
-bool Runtime::brain_lab_view_action(std::string_view id) {
-    if (!brain_lab_running())
-        return false;
-    const std::size_t seats = brain_lab_->setup.seats.size();
-    if (id == "watch.whole-view") {
-        switch_watched_view(oa::ui::hud::ViewSwitch::own_view);
-        return true;
-    }
-    if (id != "watch.next-player-view" && id != "watch.previous-player-view")
-        return false;
-    // The views go round: the whole map, then each seat in order.
-    const std::size_t views = seats + 1;
-    std::size_t view = watched_player_ < seats ? watched_player_ + 1U : 0U;
-    view = id == "watch.next-player-view" ? (view + 1) % views : (view + views - 1) % views;
-    if (view == 0) {
-        switch_watched_view(oa::ui::hud::ViewSwitch::own_view);
-        return true;
-    }
-    resource_panel_.viewed_slot = static_cast<uint8_t>(view - 1);
-    switch_watched_view(oa::ui::hud::ViewSwitch::view_player);
-    return true;
 }
 
 int Runtime::run_headless_brain_lab(std::size_t ticks) {

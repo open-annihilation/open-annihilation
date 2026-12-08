@@ -142,6 +142,7 @@ void Runtime::brain_printed(void* context, uint8_t player, uint32_t tick, std::s
     } catch (const std::exception&) {
         // A printed line must not escape into the tick.
     }
+    runtime->brain_lab_take_print(player, tick, line);
 }
 
 void Runtime::brain_stopped(
@@ -157,6 +158,7 @@ void Runtime::brain_stopped(
         if (described.empty())
             described = notice_reason(error);
         runtime->brain_stop_text_[player] = std::move(described);
+        runtime->brain_lab_take_stop(player, tick, error);
         BrainLog& log = runtime->brain_logs_[player];
         log.stop(tick, error);
         const bool shadow = runtime->match_ != nullptr &&

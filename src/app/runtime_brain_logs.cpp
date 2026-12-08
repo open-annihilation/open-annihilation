@@ -313,7 +313,11 @@ void Runtime::destroy_brain_trace_files(BrainTraceFiles* state) noexcept {
 
 void Runtime::brain_log_lines(void* context, std::string_view text) noexcept {
     auto* runtime = static_cast<Runtime*>(context);
-    if (runtime == nullptr || runtime->brain_trace_files_ == nullptr)
+    if (runtime == nullptr)
+        return;
+    // A windowed Brain Lab match shows the lines in its console.
+    runtime->brain_lab_take_log(text);
+    if (runtime->brain_trace_files_ == nullptr)
         return;
     try {
         runtime->brain_trace_files_->take_lines(text);
@@ -340,14 +344,19 @@ void Runtime::brain_log_sample(
 void Runtime::install_brain_log_hooks() {
     if (match_ == nullptr)
         return;
-    if (options_.brain_trace.empty() && options_.brain_record.empty())
+    // A windowed Brain Lab match reads the log as its console; the log
+    // leaves the match's results as they are.
+    const bool lab = brain_lab_collecting();
+    if (!lab && options_.brain_trace.empty() && options_.brain_record.empty())
         return;
-    if (brain_trace_files_ == nullptr)
-        brain_trace_files_.reset(new BrainTraceFiles());
-    brain_trace_files_->begin();
+    if (!options_.brain_trace.empty() || !options_.brain_record.empty()) {
+        if (brain_trace_files_ == nullptr)
+            brain_trace_files_.reset(new BrainTraceFiles());
+        brain_trace_files_->begin();
+    }
     oa::sim::brains::LogHooks hooks;
     hooks.context = this;
-    if (!options_.brain_trace.empty())
+    if (lab || !options_.brain_trace.empty())
         hooks.lines = &Runtime::brain_log_lines;
     if (!options_.brain_record.empty())
         hooks.sample = &Runtime::brain_log_sample;

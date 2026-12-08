@@ -467,6 +467,20 @@ bool Runtime::take_megamap_toggle(const SDL_KeyboardEvent& key) {
             }
         }
     }
+    // Brain Lab's view keys are its own the same way.
+    if (brain_lab_running()) {
+        static constexpr std::array<std::string_view, 3> lab_view_actions{
+            "watch.lab-next-seat",
+            "watch.lab-previous-seat",
+            "watch.lab-whole-map",
+        };
+        for (const std::string_view view_action : lab_view_actions) {
+            if (action_key_matches(view_action, key)) {
+                std::ignore = brain_lab_action(view_action);
+                return true;
+            }
+        }
+    }
     set_megamap_open(!megamap_open_);
     return true;
 }

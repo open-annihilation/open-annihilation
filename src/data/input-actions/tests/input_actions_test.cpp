@@ -18,7 +18,7 @@ namespace actions = oa::data::input_actions;
 
 // The catalogue's ranges, written out. select.category-<x> and select.tag-<word>
 // are families, and watch.player-view-<n> is the one action watch.player-view.
-constexpr size_t catalogue_count = 273;
+constexpr size_t catalogue_count = 280;
 
 /// Compares a chord list with the chords the test names.
 ///
@@ -201,6 +201,12 @@ int main() {
     OA_CHECK(single != 0);
     OA_CHECK(multi != 0);
     OA_CHECK(actions::exclusive(single, multi));
+    // A Brain Lab match is never a replay, nor a shared game.
+    const uint32_t brain_lab = condition_bit("brain-lab");
+    OA_CHECK(brain_lab != 0);
+    OA_CHECK(actions::exclusive(brain_lab, condition_bit("replaying")));
+    OA_CHECK(actions::exclusive(multi, brain_lab));
+    OA_CHECK(!actions::exclusive(single, brain_lab));
     OA_CHECK(!actions::exclusive(condition_bit("selection"), condition_bit("developer")));
 
     OA_CHECK(actions::find("not.an.action") == nullptr);
