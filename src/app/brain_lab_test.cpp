@@ -2,13 +2,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // A Brain Lab setup: its seats, its file, when its match ends, and the lines
-// a headless one prints.
+// a headless one prints; a windowed match's streams (its console lines,
+// samples, timeline and marks) and its panels' layout.
 
 #include "oa/app/brain_lab.hpp"
+#include "oa/app/brain_lab_panels.hpp"
+#include "oa/app/brain_lab_streams.hpp"
 
 #include "oa/test/check.hpp"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <exception>
@@ -17,6 +21,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -445,6 +450,321 @@ void the_report_prints_fixed_lines() {
     OA_CHECK(lab::brain_lab_end_word(lab::BrainLabEnd::draw) == "draw");
 }
 
+/// Returns the texts of lines, oldest first.
+std::vector<std::string> texts(const std::vector<const lab::BrainLabLine*>& lines) {
+    std::vector<std::string> found;
+    for (const lab::BrainLabLine* line : lines)
+        found.push_back(line->text);
+    return found;
+}
+
+void brain_log_lines_have_kinds() {
+    lab::BrainLabLineKind kind{};
+    OA_CHECK(!lab::brain_lab_log_kind("brain log 1", kind));
+    OA_CHECK(!lab::brain_lab_log_kind("tick 30 seat 2 brain", kind));
+    OA_CHECK(!lab::brain_lab_log_kind("", kind));
+    OA_CHECK(
+        lab::brain_lab_log_kind("call onTick 30", kind) && kind == lab::BrainLabLineKind::call
+    );
+    OA_CHECK(
+        lab::brain_lab_log_kind("move 12 1 2 3 0", kind) && kind == lab::BrainLabLineKind::order
+    );
+    OA_CHECK(
+        lab::brain_lab_log_kind("order guard 12", kind) && kind == lab::BrainLabLineKind::order
+    );
+    OA_CHECK(
+        lab::brain_lab_log_kind("stance 12 1 2", kind) && kind == lab::BrainLabLineKind::order
+    );
+    OA_CHECK(
+        lab::brain_lab_log_kind("refused build 12", kind) && kind == lab::BrainLabLineKind::refused
+    );
+    OA_CHECK(
+        lab::brain_lab_log_kind("section sort", kind) && kind == lab::BrainLabLineKind::section
+    );
+    OA_CHECK(lab::brain_lab_log_kind("draw 4 1", kind) && kind == lab::BrainLabLineKind::draw);
+    OA_CHECK(
+        lab::brain_lab_log_kind("own-draw 1 6 3", kind) && kind == lab::BrainLabLineKind::draw
+    );
+    uint32_t tick = 0;
+    uint8_t seat = 0;
+    OA_CHECK(lab::brain_lab_log_heading("tick 4000000000 seat 9 builtin", tick, seat));
+    OA_CHECK(tick == 4000000000U && seat == 9);
+    OA_CHECK(!lab::brain_lab_log_heading("tick 30 seat 2 human", tick, seat));
+    OA_CHECK(!lab::brain_lab_log_heading("tick x seat 2 brain", tick, seat));
+    OA_CHECK(!lab::brain_lab_log_heading("tick 5000000000 seat 2 brain", tick, seat));
+}
+
+void the_console_keeps_each_seat_and_kind() {
+    lab::BrainLabStreams streams;
+    streams.reset(3);
+    streams.take_log("brain log 1\n");
+    streams.take_log("tick 0 seat 0 brain\ncall fits\n");
+    streams.take_print(0, 1, "hello");
+    streams.take_log("tick 1 seat 1 builtin\ndraw 4 1\nmove 7 1 2 3 0\n");
+    streams.take_log("tick 1 seat 0 brain\ncall onTick 1\nsection economy\nrefused build 12\n");
+    // A seat outside the match is dropped.
+    streams.take_log("tick 1 seat 5 brain\ncall onTick 1\n");
+    streams.take_print(7, 1, "nobody");
+    const lab::BrainLabKinds every = lab::brain_lab_every_kind;
+    OA_CHECK(streams.count(lab::brain_lab_every_seat, every) == 7);
+    OA_CHECK(streams.count(0b001, every) == 5);
+    OA_CHECK(streams.count(0b010, every) == 2);
+    OA_CHECK(streams.count(lab::brain_lab_every_seat, lab::brain_lab_shown_kinds) == 4);
+    const std::vector<std::string> every_line{
+        "call fits",
+        "hello",
+        "draw 4 1",
+        "move 7 1 2 3 0",
+        "call onTick 1",
+        "section economy",
+        "refused build 12"
+    };
+    OA_CHECK(texts(streams.lines(lab::brain_lab_every_seat, every, 0, 10)) == every_line);
+    // The newest two left out, the three before them, oldest first.
+    const std::vector<std::string> middle{"draw 4 1", "move 7 1 2 3 0", "call onTick 1"};
+    OA_CHECK(texts(streams.lines(lab::brain_lab_every_seat, every, 2, 3)) == middle);
+    const std::vector<const lab::BrainLabLine*> refused =
+        streams.lines(0b001, lab::brain_lab_kind_bit(lab::BrainLabLineKind::refused), 0, 5);
+    OA_CHECK(refused.size() == 1 && refused[0]->tick == 1 && refused[0]->seat == 0);
+    const uint64_t hello =
+        streams.lines(0b001, lab::brain_lab_kind_bit(lab::BrainLabLineKind::print), 0, 1)
+            .front()
+            ->number;
+    OA_CHECK(streams.newer_than(lab::brain_lab_every_seat, every, hello) == 5);
+    OA_CHECK(streams.newer_than(0b001, every, hello) == 3);
+
+    // A section the seat was not in before marks its tick.
+    OA_CHECK(streams.marks().size() == 1);
+    OA_CHECK(streams.marks()[0].kind == lab::BrainLabMarkKind::section);
+    OA_CHECK(streams.marks()[0].label == "economy" && streams.marks()[0].tick == 1);
+    // The same section on the next turn marks nothing; a new one does.
+    streams.take_log("tick 2 seat 0 brain\nsection economy\n");
+    OA_CHECK(streams.marks().size() == 1);
+    streams.take_log("tick 3 seat 0 brain\nsection economy\nsection army\n");
+    OA_CHECK(streams.marks().size() == 2 && streams.marks()[1].label == "army");
+    // The refusal marks the tick its seat is sampled on.
+    lab::BrainLabSample sampled;
+    sampled.tick = 3;
+    streams.take_sample(0, sampled);
+    OA_CHECK(streams.marks().size() == 3);
+    OA_CHECK(streams.marks()[2].kind == lab::BrainLabMarkKind::refusal);
+    OA_CHECK(streams.marks()[2].label == "build" && streams.marks()[2].tick == 3);
+    // Refusals the seat's counts give have a line of their own.
+    streams.take_refusals(1, 3, 2, "not-seen 2");
+    streams.take_sample(1, sampled);
+    OA_CHECK(streams.marks().size() == 4 && streams.marks()[3].label == "not-seen");
+    OA_CHECK(streams.marks()[3].count == 2 && streams.totals(1).refused == 2);
+    const std::vector<std::string> refusal_line{"refused not-seen 2"};
+    OA_CHECK(
+        texts(
+            streams.lines(0b010, lab::brain_lab_kind_bit(lab::BrainLabLineKind::refused), 0, 1)
+        ) == refusal_line
+    );
+
+    // A stop keeps the error, then each line of its traceback, and marks.
+    streams.take_stop(
+        2, 9, "steady: onTick: brain.lua:3: boom", "stack traceback:\n\tbrain.lua:3: in f\n"
+    );
+    const std::vector<const lab::BrainLabLine*> stop =
+        streams.lines(0b100, lab::brain_lab_kind_bit(lab::BrainLabLineKind::stop), 0, 5);
+    OA_CHECK(stop.size() == 3);
+    OA_CHECK(stop[0]->text == "steady: onTick: brain.lua:3: boom" && !stop[0]->traceback);
+    OA_CHECK(stop[1]->traceback && stop[2]->text == "brain.lua:3: in f");
+    OA_CHECK(streams.totals(2).stopped && streams.totals(2).stop_tick == 9);
+    OA_CHECK(streams.marks().back().kind == lab::BrainLabMarkKind::stop);
+
+    // A long line is cut, and each kind keeps its newest lines only.
+    streams.take_print(1, 10, std::string(2000, 'x'));
+    OA_CHECK(
+        streams.lines(0b010, lab::brain_lab_kind_bit(lab::BrainLabLineKind::print), 0, 1)
+            .front()
+            ->text.size() == lab::BrainLabStreams::line_bytes
+    );
+    for (std::size_t index = 0; index < lab::BrainLabStreams::lines_per_kind + 10; ++index)
+        streams.take_log("tick 11 seat 1 builtin\ndraw 4 1\n");
+    OA_CHECK(
+        streams.count(0b010, lab::brain_lab_kind_bit(lab::BrainLabLineKind::draw)) ==
+        lab::BrainLabStreams::lines_per_kind
+    );
+    // The print of that seat is still there.
+    OA_CHECK(streams.count(0b010, lab::brain_lab_kind_bit(lab::BrainLabLineKind::print)) == 1);
+
+    streams.reset(2);
+    OA_CHECK(streams.count(lab::brain_lab_every_seat, every) == 0 && streams.marks().empty());
+    OA_CHECK(!streams.totals(0).sampled && !streams.totals(2).sampled);
+}
+
+void samples_count_orders_and_fold_the_timeline() {
+    lab::BrainLabStreams streams;
+    streams.reset(2);
+    streams.take_log("tick 1 seat 0 brain\nmove 7 1 2 3 0\nbuild 7 3 1 2 3\nrefused attack 7\n");
+    lab::BrainLabSample sample;
+    sample.tick = 1;
+    sample.metal = 1000;
+    sample.energy = 800;
+    sample.units = 3;
+    sample.army = 50;
+    sample.brain = true;
+    sample.sandbox = true;
+    sample.instructions = 4000;
+    sample.budget = 2000000;
+    sample.bank = 30000000;
+    sample.bank_limit = 60000000;
+    sample.memory = 3 * 1024 * 1024 / 2;
+    streams.take_sample(0, sample);
+    lab::BrainLabSeatTotals totals = streams.totals(0);
+    OA_CHECK(totals.sampled && totals.latest.orders == 2 && totals.latest.refused == 1);
+    OA_CHECK(totals.orders == 2 && totals.refused == 1);
+    // The counts start again from the next sample.
+    sample.tick = 2;
+    streams.take_sample(0, sample);
+    totals = streams.totals(0);
+    OA_CHECK(totals.latest.orders == 0 && totals.refused == 1);
+    OA_CHECK(streams.first_tick() == 1 && streams.last_tick() == 2);
+
+    // The seat bar's cells.
+    namespace panels = oa::app::brain_lab_panels;
+    OA_CHECK(panels::cell_text(totals, panels::Column::metal) == "1000");
+    OA_CHECK(panels::cell_text(totals, panels::Column::instructions) == "4000/2M");
+    OA_CHECK(panels::cell_text(totals, panels::Column::bank) == "50%");
+    OA_CHECK(panels::cell_text(totals, panels::Column::memory) == "1.5 MiB");
+    OA_CHECK(panels::cell_text(totals, panels::Column::refused) == "1");
+    OA_CHECK(panels::cell_text(streams.totals(1), panels::Column::metal) == "-");
+    lab::BrainLabSeatTotals builtin;
+    builtin.sampled = true;
+    OA_CHECK(panels::cell_text(builtin, panels::Column::instructions) == "-");
+    OA_CHECK(panels::short_number(9999) == "9999");
+    OA_CHECK(panels::short_number(12500) == "12.5k");
+    OA_CHECK(panels::short_number(125000) == "125k");
+    OA_CHECK(panels::short_number(3000000) == "3M");
+    OA_CHECK(panels::short_number(-12500) == "-12.5k");
+    OA_CHECK(panels::short_bytes(640 * 1024) == "640 KiB");
+
+    // A full timeline folds every seat's to half and doubles the ticks a point.
+    streams.reset(2);
+    for (uint32_t tick = 1; tick <= lab::BrainLabStreams::timeline_points; ++tick) {
+        for (uint8_t seat = 0; seat < 2; ++seat) {
+            lab::BrainLabSample at;
+            at.tick = tick;
+            at.units = tick;
+            at.instructions = tick == 7 ? 999 : 1;
+            streams.take_sample(seat, at);
+        }
+    }
+    OA_CHECK(streams.timeline(0).size() == lab::BrainLabStreams::timeline_points);
+    OA_CHECK(streams.ticks_a_point() == 1);
+    for (uint8_t seat = 0; seat < 2; ++seat) {
+        lab::BrainLabSample at;
+        at.tick = lab::BrainLabStreams::timeline_points + 1;
+        at.units = 5;
+        streams.take_sample(seat, at);
+    }
+    OA_CHECK(streams.ticks_a_point() == 2);
+    const std::vector<lab::BrainLabPoint>& points = streams.timeline(1);
+    OA_CHECK(points.size() == lab::BrainLabStreams::timeline_points / 2 + 1);
+    OA_CHECK(points[0].first_tick == 1 && points[0].last_tick == 2 && points[0].units == 2);
+    // A folded point keeps the most instructions of its ticks.
+    OA_CHECK(points[3].first_tick == 7 && points[3].instructions == 999);
+    // The next sample joins the last point until it holds two ticks.
+    for (uint8_t seat = 0; seat < 2; ++seat) {
+        lab::BrainLabSample at;
+        at.tick = lab::BrainLabStreams::timeline_points + 2;
+        at.units = 6;
+        streams.take_sample(seat, at);
+    }
+    OA_CHECK(streams.timeline(1).size() == lab::BrainLabStreams::timeline_points / 2 + 1);
+    OA_CHECK(streams.timeline(1).back().units == 6);
+}
+
+/// Checks that no control of a layout lies outside the battlefield or meets another.
+void controls_fit(const oa::app::brain_lab_panels::Layout& laid, std::string_view size) {
+    for (const oa::ui::kit::Control& control : laid.list.controls) {
+        const oa::ui::kit::Rect& rect = control.rect;
+        const bool inside = rect.x >= 0 && rect.y >= 0 && rect.width > 0 && rect.height > 0 &&
+                            rect.x + rect.width <= laid.size.x &&
+                            rect.y + rect.height <= laid.size.y;
+        OA_CHECK(inside);
+        if (!inside)
+            std::fprintf(
+                stderr,
+                "%s lies outside at %.*s\n",
+                control.name.c_str(),
+                int(size.size()),
+                size.data()
+            );
+        for (const oa::ui::kit::Control& other : laid.list.controls) {
+            if (&other == &control)
+                continue;
+            const oa::ui::kit::Rect& with = other.rect;
+            const bool meet = rect.x < with.x + with.width && with.x < rect.x + rect.width &&
+                              rect.y < with.y + with.height && with.y < rect.y + rect.height;
+            OA_CHECK(!meet);
+            if (meet)
+                std::fprintf(
+                    stderr,
+                    "%s meets %s at %.*s\n",
+                    control.name.c_str(),
+                    other.name.c_str(),
+                    int(size.size()),
+                    size.data()
+                );
+        }
+    }
+}
+
+void the_panels_fit_three_battlefields() {
+    namespace panels = oa::app::brain_lab_panels;
+    panels::Words words;
+    words.whole_map = "Whole map";
+    words.columns = {
+        "Metal",
+        "Energy",
+        "Units",
+        "Army",
+        "Orders",
+        "Refused",
+        "Instructions",
+        "Bank",
+        "Lua memory"
+    };
+    words.kinds = {"Prints", "Calls", "Orders", "Refused", "Sections", "Draws", "Stops"};
+    words.all_seats = "All seats";
+    words.pause = "Pause";
+    words.resume = "Resume";
+    words.step = "Step";
+    words.run_to = "Run to tick";
+    words.run = "Run";
+    // The battlefields of 640x480, 1280x720 and 1920x1080 windows at the chrome's scale.
+    const std::array<std::pair<oa::ui::kit::Point, std::string_view>, 3> sizes{{
+        {{512, 416}, "640x480"},
+        {{1152, 656}, "1280x720"},
+        {{896, 508}, "1920x1080"},
+    }};
+    for (const auto& [size, name] : sizes) {
+        for (const std::size_t seats : {std::size_t{2}, std::size_t{10}}) {
+            const panels::Layout laid = panels::lay_out(size, seats, words, nullptr);
+            controls_fit(laid, name);
+            OA_CHECK(laid.rows.size() == seats && laid.seat_filters.size() == seats);
+            OA_CHECK(laid.line_rows >= 3);
+            OA_CHECK(laid.graphs[3].height >= 8);
+            OA_CHECK(laid.dock.y >= laid.seat_bar.y + laid.seat_bar.height);
+            // Every column keeps its least width, and the names keep theirs.
+            OA_CHECK(laid.name_column.width >= 64);
+            OA_CHECK(panels::covers(laid, {laid.rows[0].x + 1, laid.rows[0].y + 1}));
+            OA_CHECK(
+                !panels::covers(laid, {laid.size.x / 2, laid.seat_bar.y + laid.seat_bar.height + 2})
+            );
+            const oa::ui::kit::ControlId row =
+                oa::ui::kit::hit(laid.list, {laid.rows[1].x + 30, laid.rows[1].y + 2});
+            OA_CHECK(row == panels::seat_row + 1);
+            OA_CHECK(
+                oa::ui::kit::hit(laid.list, {laid.run_to.x + 2, laid.run_to.y + 2}) ==
+                panels::run_to_field
+            );
+        }
+    }
+}
+
 } // namespace
 
 int main() {
@@ -459,6 +779,10 @@ int main() {
         the_match_ends_by_teams();
         the_match_ends_at_its_time_limit();
         the_report_prints_fixed_lines();
+        brain_log_lines_have_kinds();
+        the_console_keeps_each_seat_and_kind();
+        samples_count_orders_and_fold_the_timeline();
+        the_panels_fit_three_battlefields();
     } catch (const std::exception& failure) {
         std::fprintf(stderr, "app-brain-lab: %s\n", failure.what());
         return 1;
