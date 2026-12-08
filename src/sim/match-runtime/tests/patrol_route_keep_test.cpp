@@ -328,7 +328,9 @@ void changed_goals_and_events_take_the_goal_afresh() {
 /// shared routes. The fitted route graph would find the gap, so the set
 /// leaves it out.
 void a_running_search_is_restarted() {
-    Scene scene(enhanced::revision_features(1).without(enhanced::Feature::fitted_route_graph), true);
+    Scene scene(
+        enhanced::revision_features(1).without(enhanced::Feature::fitted_route_graph), true
+    );
     scene.begin(true);
     // A small search credit spreads the search over many ticks.
     scene.match().path_search_jobs().tick_credit = 8;
