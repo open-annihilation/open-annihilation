@@ -202,13 +202,84 @@ was opened from in the first seat.
 
 **Start** closes the setup and the Library and starts the match. You
 watch it as a watcher of a ten-player replay does: the whole map is
-shown and every unit is a radar contact. **Tab** steps to the next
-seat's view, with that seat's sight, radar and resources, then back to
-the whole map; **Shift+Tab** steps back, and **Q** shows the whole map.
-A double-click keeps the unit under the pointer in the middle. Nothing
-you click or press selects a seat's unit or gives it an order. The game
-speed and pause work as in a skirmish, and **Restart** in the game menu
-plays the same setup again. A Brain Lab match is not saved.
+shown and every unit is a radar contact. A click on a seat's row in the
+seat bar shows that seat's view, with its sight, radar and resources,
+and **Whole map** at the top of the bar shows the whole map again.
+**Tab** steps to the next seat's view, then back to the whole map;
+**Shift+Tab** steps back, and **Q** shows the whole map. A double-click
+keeps the unit under the pointer in the middle. Nothing you click or
+press selects a seat's unit or gives it an order. The game speed works
+as in a skirmish, and **Restart** in the game menu plays the same setup
+again. A Brain Lab match is not saved.
+
+### The panels
+
+Three panels lie over the battlefield. **F10** hides them and shows
+them again.
+
+The seat bar runs across the top, one row a seat in the seat's colour:
+the seat's number and player, then **Metal** and **Energy** stored,
+**Units** (nanoframes included), **Army** (what the seat's finished units
+that move cost in metal), **Orders** given this tick, **Refused** orders
+since the start, **Instructions** the brain used this tick against the
+2,000,000 a tick allows, **Bank** (the instructions the brain's bank
+holds, in percent of the most it may hold) and **Lua memory**. The
+built-in player has no instructions, bank or memory, and a brain that
+has stopped none either: those cells read `-`. A stopped brain's name
+turns red and a red mark ends its row.
+
+The dock along the bottom holds the clock, the console and the timeline.
+
+The clock: **Pause** pauses the match and **Resume** lets it run on.
+**Step** pauses it and plays one tick. Type a tick into **Run to tick**
+and press **Run** or Enter: the match pauses and plays on to that tick
+as fast as it can, then stays paused there. A tick the match has
+already passed is refused; going back waits for a later Brain Lab. The
+line beside them reads the tick, and whether the match is paused or
+running to a tick.
+
+The console shows every seat's lines, newest at the bottom, each with
+its tick and its seat: what a brain printed (**Prints**), the hooks it
+was called on (**Calls**), the orders each seat gave (**Orders**), the
+orders the engine refused and why (**Refused**), `brain.section` labels
+(**Sections**), the random draws (**Draws**) and a brain's stop with its
+traceback under it (**Stops**). The lines other than prints and stops are
+the [brain log](command-line.md#--brain-trace-and---brain-record); a
+built-in seat writes its orders, sections and draws there too. The
+kind buttons show and hide each kind; Calls and Draws start hidden. The
+numbered buttons show and hide each seat, and **All seats** shows every
+seat. The wheel scrolls back; scrolled to the bottom, the console
+follows the newest line. Each seat keeps its newest 1,024 lines of each
+kind.
+
+The timeline graphs each seat's metal, energy, units and instructions
+a tick, from the match's start to now, in the seat's colour; the
+number at a graph's right is its top. The strip above the graphs marks
+a brain's stop in red, a tick with refused orders in amber, and a
+`brain.section` a seat entered that its turn before did not have in
+blue, for the seats the console shows. A stop's tick also runs down
+every graph. Running the match back to a mark waits for a later Brain
+Lab.
+
+Writing the console and the timeline leaves the match as it is: a
+match plays the same with the panels shown or hidden.
+
+### Brain Lab's keys
+
+These answer only in a Brain Lab match.
+
+| Command | Default keys | Action |
+| --- | --- | --- |
+| Pause or run on | `K` | `watch.lab-pause` |
+| Step one tick | `.` | `watch.lab-step` |
+| Run to tick: type the tick, then Enter | `G` | `watch.lab-run-to` |
+| Show or hide the panels | `F10` | `watch.lab-panels` |
+| Next seat's view | `Tab` | `watch.lab-next-seat` |
+| Previous seat's view | `Shift+Tab` | `watch.lab-previous-seat` |
+| The whole map | `Q` | `watch.lab-whole-map` |
+
+The game's own **Pause** key pauses a Brain Lab match too. Holding `.`
+keeps stepping.
 
 The match ends when one team, or one seat with no team, has units left,
 or when the game's own victory rule ends it, and the end-of-game screen
