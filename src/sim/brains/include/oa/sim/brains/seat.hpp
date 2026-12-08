@@ -303,6 +303,26 @@ enum class RestartOutcome : uint8_t {
 [[nodiscard]] uint64_t
 seat_instructions(const match_runtime::Match& match, uint8_t player) noexcept;
 
+/// A seated brain's orders over the match: those given, and those refused
+/// by reason, as `brain.order_counts("match")` reads them.
+struct SeatOrders {
+    uint64_t given{};         ///< orders the match took
+    uint64_t not_own{};       ///< refused: the unit is not the seat's
+    uint64_t dead{};          ///< refused: the unit is dead
+    uint64_t not_seen{};      ///< refused: the target is one the seat has not seen
+    uint64_t not_buildable{}; ///< refused: the unit cannot build the type
+    uint64_t over_limit{};    ///< refused: the turn's order limit was reached
+    uint64_t by_engine{};     ///< refused by the match
+};
+
+/// Returns a seated brain's orders over the match, for tools such as Brain
+/// Lab. It only reads the seat.
+///
+/// @param match the match
+/// @param player player index, 0 to 9
+/// @return the counts; all zero without a seated brain there
+[[nodiscard]] SeatOrders seat_orders(const match_runtime::Match& match, uint8_t player) noexcept;
+
 /// Stores the facts every brain seated afterwards reads as `game`.
 ///
 /// A seat made before any facts were stored reads a default game: base

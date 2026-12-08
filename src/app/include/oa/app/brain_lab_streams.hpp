@@ -1,0 +1,366 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// What a windowed Brain Lab match keeps of each seat while it plays: the
+// lines the seat printed, its brain log's lines and its stop, each stamped
+// with its tick, and one sample of the seat a tick (its resources, units,
+// army, orders, refusals, instructions, bank and Lua memory), folded into a
+// timeline of bounded length, with marks for stops, refused orders and
+// brain.section labels. The console, the seat bar and the timeline read it.
+// Nothing here reads the match: the app hands each line and sample over.
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <deque>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace oa::app {
+
+/// The seats a Brain Lab match keeps streams for: the game's ten players.
+inline constexpr std::size_t brain_lab_stream_seats = 10;
+
+/// What a console line is.
+enum class BrainLabLineKind : uint8_t {
+    print,   ///< a line the brain printed
+    call,    ///< a hook the seat was called on: `call` in the brain log
+    order,   ///< an order the seat gave: `order`, `move`, `build` and the other order lines
+    refused, ///< an order the engine refused: `refused`
+    section, ///< a `brain.section` label: `section`
+    draw,    ///< a random draw: `draw`, `own-draw`, and a `resync`
+    stop,    ///< the brain stopped: the error, and each line of its traceback
+};
+
+/// How many kinds a console line has.
+inline constexpr std::size_t brain_lab_line_kinds = 7;
+
+/// A set of line kinds: bit `1 << kind` for each kind it holds.
+using BrainLabKinds = uint8_t;
+
+/// Every kind of line.
+inline constexpr BrainLabKinds brain_lab_every_kind = (1U << brain_lab_line_kinds) - 1U;
+
+/// The kinds the console shows until the person changes them: every kind
+/// but the hook calls and the draws, which a built-in seat writes many of
+/// each tick.
+inline constexpr BrainLabKinds brain_lab_shown_kinds =
+    brain_lab_every_kind & static_cast<BrainLabKinds>(
+                               ~((1U << static_cast<unsigned>(BrainLabLineKind::call)) |
+                                 (1U << static_cast<unsigned>(BrainLabLineKind::draw)))
+                           );
+
+/// A set of seats: bit `1 << seat` for each seat it holds.
+using BrainLabSeats = uint16_t;
+
+/// Every seat.
+inline constexpr BrainLabSeats brain_lab_every_seat = (1U << brain_lab_stream_seats) - 1U;
+
+/// Returns a kind's bit in a set of kinds.
+///
+/// @param kind the kind
+/// @return its bit
+[[nodiscard]] constexpr BrainLabKinds brain_lab_kind_bit(BrainLabLineKind kind) noexcept {
+    return static_cast<BrainLabKinds>(1U << static_cast<unsigned>(kind));
+}
+
+/// One line of the console.
+struct BrainLabLine {
+    /// The line's place among every line the streams took, from 1: later
+    /// lines have larger numbers.
+    uint64_t number{};
+    uint32_t tick{};         ///< the match tick it was written on
+    uint8_t seat{};          ///< the engine player index, 0 to 9
+    BrainLabLineKind kind{}; ///< what it is
+    bool traceback{};        ///< a line of a stop's traceback, under the stop
+    std::string text{};      ///< the line, without the tick and the seat
+};
+
+/// One seat at the end of one tick, as the app reads it.
+struct BrainLabSample {
+    uint32_t tick{};  ///< the tick that ended
+    int64_t metal{};  ///< metal stored, whole
+    int64_t energy{}; ///< energy stored, whole
+    uint32_t units{}; ///< units, nanoframes included
+    /// The metal cost of the seat's finished units that move: what its army
+    /// is worth.
+    int64_t army{};
+    /// A brain plays the seat: the instructions, the bank and the memory
+    /// are its own. The built-in player has none of them.
+    bool brain{};
+    /// The brain's sandbox is open: it has not stopped, so the bank and the
+    /// memory are read.
+    bool sandbox{};
+    uint64_t instructions{}; ///< instructions the brain used this tick
+    uint64_t budget{};       ///< instructions one tick allows the brain
+    uint64_t bank{};         ///< instructions the bank holds after the tick
+    uint64_t bank_limit{};   ///< the most the bank may hold
+    uint64_t memory{};       ///< bytes of Lua memory the brain holds
+    /// Orders the seat gave this tick, from its brain log. The streams
+    /// fill it as the sample is taken.
+    uint32_t orders{};
+    /// Orders the engine refused this tick, from its brain log. The streams
+    /// fill it as the sample is taken.
+    uint32_t refused{};
+};
+
+/// What a mark on the timeline tells.
+enum class BrainLabMarkKind : uint8_t {
+    stop,    ///< the brain stopped
+    refusal, ///< the engine refused one or more of the seat's orders
+    section, ///< the seat entered a `brain.section` it was not in the turn before
+};
+
+/// A mark on the timeline.
+struct BrainLabMark {
+    uint32_t tick{};         ///< the tick it marks
+    uint8_t seat{};          ///< the engine player index, 0 to 9
+    BrainLabMarkKind kind{}; ///< what it tells
+    /// The section's name, the first refused order's name or reason, or the error.
+    std::string label{};
+    uint32_t count{1}; ///< how many refusals the tick had; 1 otherwise
+};
+
+/// One point of a seat's timeline: one tick, or several folded together.
+struct BrainLabPoint {
+    uint32_t first_tick{};   ///< the first tick it covers
+    uint32_t last_tick{};    ///< the last tick it covers
+    int64_t metal{};         ///< metal stored at the last tick
+    int64_t energy{};        ///< energy stored at the last tick
+    uint32_t units{};        ///< units at the last tick
+    uint64_t instructions{}; ///< the most instructions one tick of it used
+};
+
+/// What one seat's row of the seat bar reads.
+struct BrainLabSeatTotals {
+    BrainLabSample latest{}; ///< the last sample taken; tick 0 before any
+    bool sampled{};          ///< a sample has been taken
+    uint64_t refused{};      ///< orders refused since the match started
+    uint64_t orders{};       ///< orders given since the match started
+    bool stopped{};          ///< the brain stopped
+    uint32_t stop_tick{};    ///< the tick it stopped on
+};
+
+/// Every seat's console lines, samples, timeline and marks.
+///
+/// Each seat keeps the newest lines_per_kind lines of each kind, so a
+/// built-in seat's many draws never push a brain's prints out. The
+/// timeline keeps at most timeline_points points a seat: when a seat's
+/// timeline is full, each two neighbouring points fold into one, and each
+/// point covers twice as many ticks from then on. The newest marks_kept
+/// marks are kept.
+class BrainLabStreams {
+  public:
+
+    /// Lines kept of each kind for each seat.
+    static constexpr std::size_t lines_per_kind = 1024;
+    /// The most points a seat's timeline holds.
+    static constexpr std::size_t timeline_points = 1024;
+    /// Marks kept.
+    static constexpr std::size_t marks_kept = 2048;
+    /// The longest line kept, in bytes; a longer one is cut there.
+    static constexpr std::size_t line_bytes = 512;
+    /// New `brain.section` labels marked for one seat's turn at most.
+    static constexpr std::size_t section_marks_a_turn = 8;
+
+    /// Empties every stream for a match of `seats` seats.
+    ///
+    /// @param seats the match's seats, up to brain_lab_stream_seats
+    void reset(std::size_t seats);
+
+    /// Returns the seats the streams are kept for.
+    ///
+    /// @return the match's seats
+    [[nodiscard]] std::size_t seats() const noexcept { return seats_; }
+
+    /// Takes text the brain log handed over: a turn's lines under their
+    /// `tick <t> seat <p> builtin|brain` heading, or the log's first line.
+    ///
+    /// Each line becomes a console line of the seat and tick its heading
+    /// names, its kind read from its first word. An order line counts
+    /// toward that seat's orders, and a `refused` line (a shadow's) toward
+    /// its refusals, until its next sample. When a seat's turn ends, a
+    /// `section` the seat's turn before did not have marks the tick. Text
+    /// for a seat outside the match is dropped.
+    ///
+    /// @param text one or more lines, each ended by a newline
+    void take_log(std::string_view text);
+
+    /// Takes a line a brain printed.
+    ///
+    /// @param seat the engine player index
+    /// @param tick the match tick
+    /// @param line the line
+    void take_print(uint8_t seat, uint32_t tick, std::string_view line);
+
+    /// Takes a brain's stop: the error as one line, then each line of the
+    /// traceback, and a mark.
+    ///
+    /// @param seat the engine player index
+    /// @param tick the match tick
+    /// @param error the error, as one line
+    /// @param traceback the traceback, its lines ended by newlines; may be empty
+    void take_stop(uint8_t seat, uint32_t tick, std::string_view error, std::string_view traceback);
+
+    /// Takes orders the engine refused a seat's brain: one console line,
+    /// `refused` and the reasons, counted toward the seat's refusals until
+    /// its next sample.
+    ///
+    /// @param seat the engine player index
+    /// @param tick the match tick
+    /// @param count how many orders were refused
+    /// @param reasons each reason's word and count, such as `not-seen 2`
+    void take_refusals(uint8_t seat, uint32_t tick, uint32_t count, std::string_view reasons);
+
+    /// Takes one seat's sample at the end of a tick. Its orders are the ones
+    /// the brain log gave the seat since its last sample, and its refusals
+    /// the ones the log and take_refusals gave; refusals mark the tick.
+    ///
+    /// @param seat the engine player index
+    /// @param sample the seat as the tick left it
+    void take_sample(uint8_t seat, BrainLabSample sample);
+
+    /// Returns what a seat's row of the seat bar reads.
+    ///
+    /// @param seat the engine player index
+    /// @return its totals; empty for a seat outside the match
+    [[nodiscard]] BrainLabSeatTotals totals(uint8_t seat) const noexcept;
+
+    /// Counts the lines kept of some seats and kinds.
+    ///
+    /// @param seats the seats
+    /// @param kinds the kinds
+    /// @return how many there are
+    [[nodiscard]] std::size_t count(BrainLabSeats seats, BrainLabKinds kinds) const noexcept;
+
+    /// Counts the lines kept of some seats and kinds that came after a line.
+    ///
+    /// @param seats the seats
+    /// @param kinds the kinds
+    /// @param number the line's number (BrainLabLine::number)
+    /// @return how many of them have a larger number
+    [[nodiscard]] std::size_t
+    newer_than(BrainLabSeats seats, BrainLabKinds kinds, uint64_t number) const noexcept;
+
+    /// Returns some of the lines kept of some seats and kinds, oldest first:
+    /// the newest `count` of them once the newest `skip` are left out.
+    ///
+    /// @param seats the seats
+    /// @param kinds the kinds
+    /// @param skip how many of the newest to leave out
+    /// @param count how many to return at most
+    /// @return the lines; they stay valid until the streams next take something
+    [[nodiscard]] std::vector<const BrainLabLine*>
+    lines(BrainLabSeats seats, BrainLabKinds kinds, std::size_t skip, std::size_t count) const;
+
+    /// Returns a seat's timeline, oldest point first.
+    ///
+    /// @param seat the engine player index
+    /// @return its points; empty for a seat outside the match
+    [[nodiscard]] const std::vector<BrainLabPoint>& timeline(uint8_t seat) const noexcept;
+
+    /// Returns how many ticks one point of the timelines covers now: 1,
+    /// then 2, 4 and on as they fold.
+    ///
+    /// @return the ticks a point
+    [[nodiscard]] uint32_t ticks_a_point() const noexcept { return ticks_a_point_; }
+
+    /// Returns the marks kept, oldest first.
+    ///
+    /// @return the marks
+    [[nodiscard]] const std::deque<BrainLabMark>& marks() const noexcept { return marks_; }
+
+    /// Returns the first tick sampled, or 0 before any.
+    ///
+    /// @return the tick
+    [[nodiscard]] uint32_t first_tick() const noexcept { return first_tick_; }
+
+    /// Returns the last tick sampled, or 0 before any.
+    ///
+    /// @return the tick
+    [[nodiscard]] uint32_t last_tick() const noexcept { return last_tick_; }
+
+    /// Returns a number that changes whenever the streams take something.
+    ///
+    /// @return the revision
+    [[nodiscard]] uint64_t revision() const noexcept { return revision_; }
+
+  private:
+
+    /// One seat's lines of one kind, oldest first.
+    using Lines = std::deque<BrainLabLine>;
+
+    /// What one seat keeps.
+    struct Seat {
+        std::array<Lines, brain_lab_line_kinds> lines{}; ///< its lines, by kind
+        std::vector<BrainLabPoint> timeline{};           ///< its timeline
+        uint32_t folded{};                               ///< samples in the timeline's last point
+        BrainLabSeatTotals totals{};                     ///< what its seat bar row reads
+        uint32_t orders{};                               ///< orders since its last sample
+        uint32_t refused{};                              ///< refusals since its last sample
+        std::string refused_name{}; ///< the first refused order's name or reason since then
+        /// The sections of its last turn, sorted.
+        std::vector<std::string> sections{};
+    };
+
+    /// A turn of the brain log being read.
+    struct Turn {
+        bool open{};                         ///< a heading has been read
+        uint8_t seat{};                      ///< the seat it names
+        uint32_t tick{};                     ///< the tick it names
+        std::vector<std::string> sections{}; ///< its section labels
+    };
+
+    /// Keeps a line and counts the revision.
+    ///
+    /// @param seat the engine player index, inside the match
+    /// @param tick the match tick
+    /// @param kind what it is
+    /// @param text the line
+    /// @param traceback a line of a stop's traceback
+    void
+    keep(uint8_t seat, uint32_t tick, BrainLabLineKind kind, std::string_view text, bool traceback);
+
+    /// Ends the turn being read: marks its new sections.
+    void end_turn();
+
+    /// Keeps a mark, dropping the oldest past marks_kept.
+    ///
+    /// @param mark the mark
+    void mark(BrainLabMark mark);
+
+    /// Folds each seat's timeline to half its points.
+    void fold_timelines();
+
+    std::size_t seats_{};                             ///< the match's seats
+    std::array<Seat, brain_lab_stream_seats> seat_{}; ///< each seat's streams
+    std::deque<BrainLabMark> marks_{};                ///< the marks, oldest first
+    Turn turn_{};                                     ///< the log's turn being read
+    uint64_t next_number_{1};                         ///< the next line's number
+    uint32_t ticks_a_point_{1};                       ///< ticks a timeline point covers
+    uint32_t first_tick_{};                           ///< the first tick sampled
+    uint32_t last_tick_{};                            ///< the last tick sampled
+    bool sampled_{};                                  ///< a sample has been taken
+    uint64_t revision_{};                             ///< changes with every take
+};
+
+/// Tells a brain log line's kind by its first word.
+///
+/// @param line the line, without its newline
+/// @param[out] kind its kind
+/// @return false for a tick heading, the log's first line and an empty line,
+///     which are not console lines
+[[nodiscard]] bool brain_lab_log_kind(std::string_view line, BrainLabLineKind& kind) noexcept;
+
+/// Reads a brain log turn's heading, `tick <t> seat <p> builtin|brain`.
+///
+/// @param line the line, without its newline
+/// @param[out] tick the tick
+/// @param[out] seat the engine player index
+/// @return true when the line is a heading
+[[nodiscard]] bool
+brain_lab_log_heading(std::string_view line, uint32_t& tick, uint8_t& seat) noexcept;
+
+} // namespace oa::app

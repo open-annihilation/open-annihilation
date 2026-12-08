@@ -589,6 +589,28 @@ uint64_t seat_instructions(const match_runtime::Match& match, uint8_t player) no
     return brains->instructions[player];
 }
 
+SeatOrders seat_orders(const match_runtime::Match& match, uint8_t player) noexcept {
+    SeatOrders orders;
+    if (player >= OA_PLAYER_COUNT)
+        return orders;
+    const auto& state = match.seat_state();
+    if (!state)
+        return orders;
+    const auto* brains = static_cast<const Brains*>(state.get());
+    const Seat* seat = brains->seats[player].get();
+    if (seat == nullptr || seat->shadow)
+        return orders;
+    const OrderTally& tally = seat->match_orders;
+    orders.given = tally.given;
+    orders.not_own = tally.not_own;
+    orders.dead = tally.dead;
+    orders.not_seen = tally.not_seen;
+    orders.not_buildable = tally.not_buildable;
+    orders.over_limit = tally.over_limit;
+    orders.by_engine = tally.by_engine;
+    return orders;
+}
+
 void note_call_instructions(Seat& seat) noexcept {
     if (seat.match == nullptr || !seat.sandbox.has_value() || seat.player >= OA_PLAYER_COUNT)
         return;
