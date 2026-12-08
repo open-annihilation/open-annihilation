@@ -776,6 +776,20 @@ These answer while a replay plays, and not while a live game is watched. Slower 
 | All players' view | `Q` | `watch.whole-view` |
 | Camera mode | `C` | `watch.camera-mode` |
 
+### Brain Lab
+
+These answer only while a [Brain Lab](playing-with-brains.md#brain-lab) match plays. Pause stays the game's pause too (`Pause`, `game.pause`).
+
+| Command | Default keys | Action |
+| --- | --- | --- |
+| Brain Lab pause | `K` | `watch.lab-pause` |
+| Step one tick | `.` | `watch.lab-step` |
+| Run to tick | `G` | `watch.lab-run-to` |
+| Brain Lab panels | `F10` | `watch.lab-panels` |
+| Next seat's view | `Tab` | `watch.lab-next-seat` |
+| Previous seat's view | `Shift+Tab` | `watch.lab-previous-seat` |
+| Brain Lab whole map | `Q` | `watch.lab-whole-map` |
+
 ### Chat
 
 | Command | Default keys | Action |
