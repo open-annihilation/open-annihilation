@@ -30,8 +30,9 @@
 // bands per polygon with its outline as the processor finds its pixels.
 // The texture frames are placed on sprite pages (sprite_pages.hpp) on first
 // sight, in variants: keyed, where the image key is transparent as in a
-// cached image, and flat, where it is a colour as in a flat draw, and of
-// each a frame for each shade row a lit polygon reads.
+// cached image, and flat, where it is a colour as in a flat draw; and, on
+// pages of their own, of each a frame for each shade row a lit polygon
+// reads.
 // Nothing here writes the match or the planner's state.
 #include "runtime_full.hpp"
 #include "full_plane_orders.hpp"
