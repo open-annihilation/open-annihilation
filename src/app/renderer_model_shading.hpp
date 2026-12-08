@@ -1,6 +1,14 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
+// The shade table's rows across a lit model's polygon: the processor
+// carries a row along each span of a polygon and reads every texel through
+// the row's whole part. A drawing that cannot read a table per pixel cuts
+// the polygon into bands, one for each whole row it spans, and draws each
+// band from its row's colours. The bands of a polygon, and of polygons that
+// share an edge, meet at the same points, bit for bit, so that nothing
+// shows between them.
+
 #pragma once
 
 #include <algorithm>
@@ -13,67 +21,114 @@
 namespace oa::app::renderer_model_shading {
 
 inline constexpr uint8_t shade_rows = 32;
+/// The most corners a polygon that is cut into bands may have.
 inline constexpr std::size_t maximum_corners = 16;
+/// The most corners a band may have: a corner, or a cut on each of its two
+/// lines, for each of the polygon's edges.
+inline constexpr std::size_t maximum_band_corners = 3 * maximum_corners;
 
-/// Splits a convex textured polygon into the integer rows of its indexed shading.
+/// The whole rows a polygon's bands take, first to last.
+struct BandRows {
+    uint8_t first{};
+    uint8_t last{};
+};
+
+/// Whether a corner's row is one of the table's: finite, 0 to 31.
 ///
-/// Each callback receives one clipped polygon and its palette-table row.
-/// The interpolator retains texture coordinates and every other attribute.
+/// @param row the corner's row
+/// @return true for a row of the table
+[[nodiscard]] inline bool valid_shade_row(float row) noexcept {
+    return std::isfinite(row) && row >= 0 && row <= static_cast<float>(shade_rows - 1);
+}
+
+/// The rows of the bands between a polygon's least and greatest corner
+/// rows: each whole row from the least, up to the greatest; the greatest
+/// itself only where it is the least too, since a band that begins at the
+/// polygon's highest corner covers nothing.
+///
+/// @param low the least corner row, a valid_shade_row
+/// @param high the greatest, a valid_shade_row
+/// @return the first and the last band's row
+[[nodiscard]] inline BandRows band_rows(float low, float high) noexcept {
+    BandRows rows{static_cast<uint8_t>(std::floor(low)), static_cast<uint8_t>(std::floor(high))};
+    if (rows.last > rows.first && static_cast<float>(rows.last) == high)
+        --rows.last;
+    return rows;
+}
+
+/// Cuts a convex polygon into the bands of the whole rows of its indexed
+/// shading, the row taken as linear across it.
+///
+/// A corner on a band's line belongs to both bands. Where an edge crosses a
+/// line between its corners, the cut is found from the edge's corner of the
+/// lower row toward its other, so that two polygons sharing the edge, and
+/// the two bands either side of the line, cut it at the same point. A
+/// polygon of one row is handed on whole. Nothing is emitted unless every
+/// corner's row is valid, so a false return leaves the polygon to be drawn
+/// another way.
 ///
 /// @param polygon convex corners, in their draw order
-/// @param shade returns a corner's interpolated shade row
-/// @param mix interpolates two corners at a fraction from zero to one
-/// @param emit receives the row and its borrowed polygon
-/// @return false for too many corners, an invalid row, or clipping overflow
+/// @param shade returns a corner's row
+/// @param mix interpolates two corners at a fraction from zero to one, the
+///     same corners and fraction giving the same corner every time
+/// @param emit receives each band's row and its corners, in the polygon's
+///     order, borrowed for the call; bands with fewer than three corners
+///     are left out
+/// @return false, with nothing emitted, for fewer than three corners, more
+///     than maximum_corners, or a row that is not a valid_shade_row
 template <class Vertex, class Shade, class Mix, class Emit>
 bool for_shade_bands(std::span<const Vertex> polygon, Shade shade, Mix mix, Emit emit) {
-    if (polygon.size() < 3 || polygon.size() > maximum_corners)
+    const std::size_t count = polygon.size();
+    if (count < 3 || count > maximum_corners)
         return false;
+    std::array<float, maximum_corners> rows{};
     float low = static_cast<float>(shade_rows - 1);
     float high = 0;
-    for (const auto& vertex : polygon) {
-        const float row = shade(vertex);
-        if (!std::isfinite(row) || row < 0 || row > shade_rows - 1)
+    for (std::size_t index = 0; index < count; ++index) {
+        const float row = shade(polygon[index]);
+        if (!valid_shade_row(row))
             return false;
+        rows[index] = row;
         low = std::min(low, row);
         high = std::max(high, row);
     }
-    const auto first = static_cast<uint8_t>(std::floor(low));
-    const auto last = static_cast<uint8_t>(std::floor(high));
-    if (first == last) {
-        emit(first, polygon);
+    const BandRows bands = band_rows(low, high);
+    if (bands.first == bands.last) {
+        emit(bands.first, polygon);
         return true;
     }
-    for (uint8_t row = first; row <= last; ++row) {
-        std::array<Vertex, maximum_corners> a{}, b{};
-        std::copy(polygon.begin(), polygon.end(), a.begin());
-        std::size_t count = polygon.size();
-        for (int edge = 0; edge < 2 && count != 0; ++edge) {
-            const float boundary = static_cast<float>(row + edge);
-            std::size_t output = 0;
-            const auto append = [&](const Vertex& vertex) {
-                if (output == b.size())
-                    return false;
-                b[output++] = vertex;
-                return true;
-            };
-            for (std::size_t index = 0; index < count; ++index) {
-                const auto& from = a[index];
-                const auto& to = a[(index + 1) % count];
-                const float from_row = shade(from), to_row = shade(to);
-                const bool from_inside = edge == 0 ? from_row >= boundary : from_row <= boundary;
-                const bool to_inside = edge == 0 ? to_row >= boundary : to_row <= boundary;
-                if (from_inside && !append(from))
-                    return false;
-                if (from_inside != to_inside &&
-                    !append(mix(from, to, (boundary - from_row) / (to_row - from_row))))
-                    return false;
+    // Where an edge's row reaches a line strictly between its corners'.
+    const auto cut = [&](std::size_t from, std::size_t to, float line) {
+        if (rows[to] < rows[from])
+            std::swap(from, to);
+        return mix(polygon[from], polygon[to], (line - rows[from]) / (rows[to] - rows[from]));
+    };
+    std::array<Vertex, maximum_band_corners> band{};
+    for (unsigned row = bands.first; row <= bands.last; ++row) {
+        const auto bottom = static_cast<float>(row);
+        const auto top = static_cast<float>(row + 1);
+        std::size_t corners = 0;
+        for (std::size_t from = 0; from < count; ++from) {
+            const std::size_t to = (from + 1) % count;
+            const float a = rows[from];
+            const float b = rows[to];
+            if (a >= bottom && a <= top)
+                band[corners++] = polygon[from];
+            // The lines the edge crosses, in its own direction.
+            if (a < b) {
+                if (a < bottom && bottom < b)
+                    band[corners++] = cut(from, to, bottom);
+                if (a < top && top < b)
+                    band[corners++] = cut(from, to, top);
+            } else if (b < a) {
+                if (b < top && top < a)
+                    band[corners++] = cut(from, to, top);
+                if (b < bottom && bottom < a)
+                    band[corners++] = cut(from, to, bottom);
             }
-            a.swap(b);
-            count = output;
         }
-        if (count >= 3)
-            emit(row, std::span<const Vertex>(a.data(), count));
+        if (corners >= 3)
+            emit(static_cast<uint8_t>(row), std::span<const Vertex>(band.data(), corners));
     }
     return true;
 }
