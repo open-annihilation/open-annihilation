@@ -5726,7 +5726,8 @@ into the records and decisions of the modules that carry them out, and
   with build bands of its own (`ModelState::build_bands`, which the
   processor's `apply_build_effect` and the Full tier's nanoframe take in
   place of the unit's), set for each frame from its pulse
-  (`build_preview_look`, `build_preview_bands`): every 30 ticks of the
+  (`build_preview_look`, `build_preview_bands` in
+  `build_preview_bands.hpp`): every 30 ticks of the
   match, restarting as the player turns it, its outline walks the nano
   greens from bright to black and back, with `fill` the model is filled
   half a walk away, and for the first 15 ticks a bright green scanline

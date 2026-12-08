@@ -4,6 +4,7 @@
 // Composition of the match battlefield frame, and the groups of text it
 // lays over the backings painted with them (BackedText).
 #include "oa/app/runtime.hpp"
+#include "build_preview_bands.hpp"
 #include "runtime_classic_overlay_check.hpp"
 #include "bench_timers.hpp"
 #include "plan_work_counts.hpp"
@@ -1571,87 +1572,6 @@ void plan_unit_draws(
             first_failure = &failures[band];
     if (first_failure != nullptr)
         throw std::runtime_error("cannot plan the battlefield's units: " + first_failure->second);
-}
-
-/// The build effect the building being placed is drawn with at a tick of
-/// its pulse (ui.build-preview, view_rules::build_preview_look): its
-/// outline, its fill or nothing, and its scanline. The scanline climbs the
-/// heights the look lights, counted from the lowest point of its visible
-/// pieces; with sweep: facing it sweeps along the ground toward the facing,
-/// over the ground the look lights counted from the building's back, as a
-/// strip (BuildEffectScan) that is empty between sweeps.
-///
-/// @param model the building, its pieces placed for the frame
-/// @param rules the profile's build preview: its fill and its sweep
-/// @param facing the facing the building is built in, which the sweep
-///     runs toward
-/// @param pulse_tick ticks since its pulse started
-/// @return the bands its image is drawn with
-model_render::BuildEffectBands build_preview_bands(
-    const model_render::ModelRef& model,
-    const oa::data::mod_profile::UiBuildPreview& rules,
-    view_rules::BuildFacing facing,
-    uint32_t pulse_tick
-) {
-    constexpr uint16_t visible = static_cast<uint16_t>(oa::sim::model_runtime::PieceFlag::visible);
-    constexpr int32_t whole_shift = 16;
-    const bool sweeps = rules.sweep == oa::data::mod_profile::UiBuildPreviewSweep::facing;
-    const auto [axis_x, axis_z] = view_rules::build_preview_scan_axis(facing);
-    // Where the scanline starts and ends: the lowest and the highest points
-    // of the visible pieces as it climbs, their back and their front along
-    // the ground as it sweeps. A model's z runs north, the map's south.
-    std::optional<std::pair<float, float>> extents;
-    for (const auto& piece : model.instance->pieces()) {
-        if ((piece.flags & visible) == 0)
-            continue;
-        for (const auto& vertex : piece.transformed_vertices) {
-            const float at =
-                sweeps ? axis_x * static_cast<float>(vertex.x >> whole_shift) +
-                             axis_z * static_cast<float>(-int64_t{vertex.z} >> whole_shift)
-                       : static_cast<float>(vertex.y >> whole_shift);
-            if (!extents)
-                extents = std::pair{at, at};
-            extents->first = std::min(extents->first, at);
-            extents->second = std::max(extents->second, at);
-        }
-    }
-    const auto [lowest, highest] = extents.value_or(std::pair{0.0F, 0.0F});
-    const auto look = view_rules::build_preview_look(
-        pulse_tick, rules.fill, static_cast<int32_t>(std::ceil(highest - lowest))
-    );
-    model_render::BuildEffectBands bands;
-    const int32_t body = look.fill ? int32_t{*look.fill} : model_render::remap_clear;
-    bands.below = body;
-    bands.band = body;
-    bands.above = body;
-    bands.outline = look.outline;
-    if (sweeps) {
-        bands.scan = model_render::BuildEffectScan{
-            axis_x, axis_z, lowest, lowest, view_rules::build_preview_scan_colour
-        };
-        if (look.scanning) {
-            bands.scan->low = lowest + static_cast<float>(look.scan_low);
-            bands.scan->high = lowest + static_cast<float>(look.scan_high + 1);
-        }
-        return bands;
-    }
-    if (look.scanning) {
-        // Depths are heights over the model's base, as its image's depth
-        // plane holds them.
-        const bool digger =
-            model.def != nullptr && (model.def->flags & OA_UNIT_DEF_FLAG_DIGGER) != 0;
-        const int32_t base = model_render::model_depth_base +
-                             (digger ? model_render::digger_depth_bias : 0) +
-                             static_cast<int32_t>(lowest);
-        const auto depth = [&](int32_t up) {
-            constexpr int32_t deepest = 0xff;
-            return static_cast<uint8_t>(std::clamp(base + up, 0, deepest));
-        };
-        bands.band_low = depth(look.scan_low);
-        bands.band_end = depth(look.scan_high + 1);
-        bands.band = view_rules::build_preview_scan_colour;
-    }
-    return bands;
 }
 
 /// Makes the draws whose root-prefix recipe a turned view's scene refuses

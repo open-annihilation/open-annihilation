@@ -184,11 +184,12 @@ must agree on, and the other machines read it from the building's heading.
   prepare the preview, turn the building and give its turned footprint.
   `Runtime::render_match_surface`
   ([src/app/runtime_match_render.cpp](../../../src/app/runtime_match_render.cpp))
-  draws the preview, its look for the tick (`build_preview_bands`) held as
-  the build bands of its draw state (`ModelState::build_bands`), which the
-  processor's `apply_build_effect` and the Full tier's nanoframe draw in
-  place of a unit's own build effect. A climbing scanline is a band of the
-  image's depths; a sweep is a strip along the ground
+  draws the preview, its look for the tick (`build_preview_bands`, in
+  [src/app/build_preview_bands.hpp](../../../src/app/build_preview_bands.hpp))
+  held as the build bands of its draw state (`ModelState::build_bands`),
+  which the processor's `apply_build_effect` and the Full tier's nanoframe
+  draw in place of a unit's own build effect. A climbing scanline is a
+  band of the image's depths; a sweep is a strip along the ground
   (`BuildEffectBands::scan`), which the turned view draws too, clipping
   to it each face of the model that faces the camera; the faces behind
   them are left out, strip and outline alike. As it climbs, the turned
@@ -215,6 +216,23 @@ must agree on, and the other machines read it from the building's heading.
     without one, and the opponent's facing: build distance,
     selected and finished builders, the last unit slot, watchers, allies
     and enemies without a movement object.
+  - `app-build-preview-bands` (`src/app/build_preview_bands_test.cpp`):
+    on a tall box standing off its origin, where the scanline starts and
+    ends as it climbs and as it sweeps toward each facing, and where the
+    processor's picture lights the sweep: across the top, half the top's
+    height nearer the top of the screen than the ground place, and down
+    the south wall.
+  - `app-renderer-live-scene` (`directional_preview_scan` and
+    `preview_sweep_hides_far_faces` in
+    `src/app/renderer_live_scene_test.cpp`), `app-full-models`
+    (`test_directional_preview_scan`, `test_preview_scan_occlusion` and
+    `test_preview_scan_tall_model` in `src/app/runtime_full_models_test.cpp`)
+    and `model-render-model-draw` (`test_directional_preview_scan` in
+    `src/present/model/tests/model_draw_test.cpp`): the sweep's strip in the
+    turned view, the Full tier and the processor toward every facing. The
+    turned view leaves out a tall box's far faces, and the Full tier draws
+    what the processor draws, under a nearer face and down a tall box's
+    wall.
   - `defs-rule-keys` (`preview_keys_are_kept_as_text` in
     `src/data/defs/tests/rule_keys_test.cpp`) reads the preview keys.
   - `match-unit-rules` (`builder_builds_in_the_order_facing` and
