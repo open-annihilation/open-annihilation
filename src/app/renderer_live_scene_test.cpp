@@ -2069,6 +2069,137 @@ void directional_preview_scan() {
     }
 }
 
+/// A sweeping preview of a tall, closed model drawn without its fill shows
+/// its strip and its outline on the faces toward the camera alone: the
+/// strip across the middle lights the top and the south wall, never the
+/// bottom or the north wall behind them, and the outline runs round the
+/// near faces' edges. Without a camera to cull by, every face is drawn.
+void preview_sweep_hides_far_faces() {
+    Fixture fixture;
+    namespace drawing = oa::present::model;
+    namespace models = oa::formats::objects3d;
+    constexpr int32_t fixed = models::kThreeDoUnitsPerWorldUnit;
+    constexpr uint8_t sweep = 250;
+    constexpr uint8_t outline = 0xa8;
+    fixture.palette[sweep * oa::palette_entry_bytes] = 251;
+    fixture.palette[outline * oa::palette_entry_bytes] = 252;
+    // A box 8 pixels across and 32 tall, each face wound to face out. The
+    // model's z runs north.
+    constexpr int32_t half = 4 * fixed;
+    constexpr int32_t tall = 32 * fixed;
+    auto source = std::make_shared<models::Model>();
+    source->objects.resize(1);
+    auto& object = source->objects[0];
+    object.vertices = {
+        {-half, 0, -half},
+        {half, 0, -half},
+        {half, 0, half},
+        {-half, 0, half},
+        {-half, tall, -half},
+        {half, tall, -half},
+        {half, tall, half},
+        {-half, tall, half}
+    };
+    constexpr std::array<std::array<uint16_t, 4>, 6> faces{{
+        {7, 6, 5, 4}, // top
+        {0, 1, 2, 3}, // bottom
+        {3, 2, 6, 7}, // north
+        {4, 5, 1, 0}, // south
+        {5, 6, 2, 1}, // east
+        {0, 3, 7, 4}  // west
+    }};
+    object.primitives.resize(faces.size());
+    for (std::size_t face = 0; face < faces.size(); ++face)
+        object.primitives[face].vertex_indices.assign(faces[face].begin(), faces[face].end());
+    auto instance = oa::sim::model_runtime::make_instance(source);
+    instance.rebuild_transforms();
+    drawing::PreparedModel prepared{};
+    prepared.objects.resize(1);
+    prepared.objects[0].primitives.resize(faces.size());
+    for (uint32_t face = 0; face < faces.size(); ++face) {
+        auto& primitive = prepared.objects[0].primitives[face];
+        primitive.source_index = face;
+        primitive.flags = drawing::primitive_colored;
+        primitive.color = ground_index;
+    }
+    drawing::ModelState state{};
+    // Sweeping east, a strip 2 pixels wide across the middle of the box,
+    // over its top, its bottom and its north and south walls.
+    state.build_bands = drawing::BuildEffectBands{
+        .below = drawing::remap_clear,
+        .band = drawing::remap_clear,
+        .above = drawing::remap_clear,
+        .outline = outline,
+        .scan = drawing::BuildEffectScan{1, 0, -1, 1, sweep}
+    };
+    oa::Unit unit{};
+    unit.position = {8 * fixed, 0, 8 * fixed};
+    unit.id = 7;
+    unit.build_remaining = 1;
+    fixture.draws.models.resize(1);
+    auto& draw = fixture.draws.models.front();
+    draw.model.instance = &instance;
+    draw.model.prepared = &prepared;
+    draw.model.state = &state;
+    draw.model.unit = &unit;
+    draw.plan.linked.drawn = true;
+
+    // The strip's triangles on the top, the bottom and the north and south
+    // walls, and the outline's.
+    struct Counts {
+        int top{};
+        int bottom{};
+        int north{};
+        int south{};
+        int outline{};
+    };
+
+    const auto drawn = [&] {
+        Counts counts;
+        OA_CHECK(live::build(fixture.inputs, fixture.scene, fixture.error));
+        OA_CHECK(fixture.scene.unit_ranges.size() == 1);
+        if (fixture.scene.unit_ranges.size() != 1)
+            return counts;
+        const auto& range = fixture.scene.unit_ranges.front();
+        for (std::size_t at = range.first_vertex; at < range.first_vertex + range.vertex_count;
+             at += 3) {
+            const auto red = triangle_color(fixture.scene, at)[0];
+            if (red == 252) {
+                ++counts.outline;
+                continue;
+            }
+            if (red != 251)
+                continue;
+            const auto all = [&](auto on) {
+                return on(fixture.scene.vertices[at]) && on(fixture.scene.vertices[at + 1]) &&
+                       on(fixture.scene.vertices[at + 2]);
+            };
+            const auto near = [](float value, float to) { return std::abs(value - to) < 0.001F; };
+            if (all([&](const auto& vertex) { return near(vertex.height, 32); }))
+                ++counts.top;
+            else if (all([&](const auto& vertex) { return near(vertex.height, 0); }))
+                ++counts.bottom;
+            else if (all([&](const auto& vertex) { return near(vertex.z, 4); }))
+                ++counts.north;
+            else if (all([&](const auto& vertex) { return near(vertex.z, 12); }))
+                ++counts.south;
+        }
+        return counts;
+    };
+    // The camera above and to the south: two triangles of strip on each of
+    // the two near faces it crosses, and two of outline on each of their
+    // eight edges.
+    fixture.inputs.view_direction = {0, 1, 0.5F};
+    const auto culled = drawn();
+    OA_CHECK(culled.top == 2 && culled.south == 2);
+    OA_CHECK(culled.bottom == 0 && culled.north == 0);
+    OA_CHECK(culled.outline == 2 * 4 * 2);
+    fixture.inputs.view_direction = {};
+    const auto every = drawn();
+    OA_CHECK(every.top == 2 && every.south == 2 && every.bottom == 2 && every.north == 2);
+    OA_CHECK(every.outline == 6 * 4 * 2);
+}
+
 /// A pictured unit's walls of the image key draw nothing, as its picture
 /// leaves them clear, while a unit drawn flat keeps them as a colour; a
 /// cloaked unit, or every unit under the debug overlay, is drawn at half
@@ -12064,6 +12195,7 @@ int main() {
     terrain_material_repack();
     planned_model_visibility();
     directional_preview_scan();
+    preview_sweep_hides_far_faces();
     model_key_walls_and_cloak();
     model_material_lifetime();
     animated_frames_follow_classic_tiers();

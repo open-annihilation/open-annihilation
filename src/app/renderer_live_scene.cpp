@@ -8100,6 +8100,12 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                 // climbs is drawn as a building just begun.
                 if (reference.state && reference.state->build_bands &&
                     reference.state->build_bands->scan) {
+                    // Only its faces toward the camera, as in the processor's
+                    // picture: without the fill nothing hides the faces
+                    // behind them, where the strip and the outline would
+                    // show through.
+                    if (back_facing(corners, in.view_direction))
+                        continue;
                     const auto& bands = *reference.state->build_bands;
                     const auto& scan = *bands.scan;
                     if (bands.band >= 0)

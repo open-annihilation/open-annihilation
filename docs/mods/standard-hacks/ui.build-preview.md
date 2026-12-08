@@ -190,8 +190,10 @@ must agree on, and the other machines read it from the building's heading.
   place of a unit's own build effect. A climbing scanline is a band of the
   image's depths; a sweep is a strip along the ground
   (`BuildEffectBands::scan`), which the turned view draws too, clipping
-  each face of the model to it. As it climbs, the turned view draws
-  the preview as a building just begun. `Runtime::pending_build_site`, `Runtime::draw_build_ghost`
+  to it each face of the model that faces the camera; the faces behind
+  them are left out, strip and outline alike. As it climbs, the turned
+  view draws the preview as a building just begun.
+  `Runtime::pending_build_site`, `Runtime::draw_build_ghost`
   and `Runtime::draw_build_facing` in
   [src/app/runtime_world_draw.cpp](../../../src/app/runtime_world_draw.cpp)
   test the site turned (`BuildSiteOptions::facing`) and draw its outline,
