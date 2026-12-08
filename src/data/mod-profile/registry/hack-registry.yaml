@@ -1466,6 +1466,7 @@ entries:
     scope: view
     params:
       fill: {type: bool, baseline: false, default: false, adjustable: fixed, scope: view}
+      sweep: {type: enum, values: [climb, facing], baseline: climb, default: climb, adjustable: fixed, scope: view}
     actions:
       - build.rotate
   ui.options-dialog:

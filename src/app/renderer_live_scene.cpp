@@ -8094,14 +8094,19 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                     }
                 }
                 const float remaining = std::clamp(unit->build_remaining, 0.0F, 1.0F);
-                if (reference.state && reference.state->build_bands) {
+                // A build preview that sweeps along the ground
+                // (ui.build-preview sweep: facing) is drawn in its own
+                // bands: its fill, its strip and its outline. One that
+                // climbs is drawn as a building just begun.
+                if (reference.state && reference.state->build_bands &&
+                    reference.state->build_bands->scan) {
                     const auto& bands = *reference.state->build_bands;
+                    const auto& scan = *bands.scan;
                     if (bands.band >= 0)
                         preview_surface(
                             in, pass, corners, static_cast<uint8_t>(bands.band), preview_materials
                         );
-                    if (bands.scan) {
-                        const auto& scan = *bands.scan;
+                    if (scan.low < scan.high) {
                         auto clipped = preview_scan_edge(corners, scan, x, z, scan.low, true);
                         clipped = preview_scan_edge(clipped, scan, x, z, scan.high, false);
                         if (clipped.size() >= 3)

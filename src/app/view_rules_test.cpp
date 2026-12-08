@@ -576,8 +576,8 @@ void build_preview_helpers() {
         OA_CHECK(look.outline == later.outline && look.fill == later.fill);
         OA_CHECK(look.scanning == later.scanning && look.scan_low == later.scan_low);
     }
-    // The scanline crosses a model 254 pixels deep from back to front
-    // over the first 15 ticks of the pulse, lighting 5 coordinates a tick.
+    // The scanline crosses a model 254 pixels high, or deep, over the
+    // first 15 ticks of the pulse, lighting 5 pixels a tick.
     const auto foot = vr::build_preview_look(0, false, 254);
     OA_CHECK(foot.scanning && foot.scan_low == 0 && foot.scan_high == 2);
     const auto top = vr::build_preview_look(14, false, 254);
@@ -586,7 +586,8 @@ void build_preview_helpers() {
     OA_CHECK(middle.scanning && middle.scan_low == 125 && middle.scan_high == 129);
     OA_CHECK(!vr::build_preview_look(15, false, 254).scanning);
     OA_CHECK(!vr::build_preview_look(29, false, 254).scanning);
-    // A model with no ground depth is lit on the sweep's first tick only.
+    // A model with no height, or no depth, is lit on the pass's first tick
+    // only.
     OA_CHECK(vr::build_preview_look(0, false, 0).scanning);
     OA_CHECK(!vr::build_preview_look(1, false, 0).scanning);
 }

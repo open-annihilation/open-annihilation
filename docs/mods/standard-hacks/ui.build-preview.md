@@ -7,7 +7,7 @@
 | Area | Interface (`ui`) |
 | Scope | view: local display only; each player may differ |
 | Runs on | Each machine, for its own view. |
-| Parameters | 1 |
+| Parameters | 2 |
 | Status | implemented |
 <!-- END GENERATED: facts -->
 
@@ -41,6 +41,14 @@ hacks:
     fill: true
 ```
 
+```yaml
+hacks:
+  # Sweep the scanline along the ground toward the building's facing, the
+  # way a factory's units leave it, instead of climbing the model.
+  ui.build-preview:
+    sweep: facing
+```
+
 Buildings turn only with [units.build-rotation](units.build-rotation.md),
 which gives each type its facings:
 
@@ -69,10 +77,14 @@ hacks:
     green to black and back, starting 24 of the walk's 32 steps in;
   - with `fill` the model is filled in the same greens, half a walk away
     from the outline;
-  - for the first 15 ticks a bright scanline crosses the model along the
-    ground towards the selected facing. It runs north to south by default
-    and turns with the building to show a factory's exit direction. The
-    last 15 ticks have no scanline.
+  - for the first 15 ticks a bright green scanline crosses the model; the
+    last 15 have none. With `sweep: climb`, the default, it climbs the
+    model from its lowest point to its highest. With `sweep: facing` it
+    sweeps along the ground from the model's back to its front, toward the
+    building's facing: north to south for a building facing south, west to
+    east for one facing east, and so on, the way a factory's units leave
+    it. It lights every face it crosses at that ground place, whatever its
+    height, and faces hidden behind nearer ones stay dark.
 - The pulse follows the match's ticks alone: every frame drawn during a
   tick shows the same, at every zoom and however many frames a second are
   drawn.
@@ -158,9 +170,9 @@ must agree on, and the other machines read it from the building's heading.
 
 ### Implementation notes
 
-- The application reads `ModProfile::ui.build_preview` (`enabled`, `fill`)
-  and each type's preview keys from the unit data (`read_unit_preview_keys`
-  in
+- The application reads `ModProfile::ui.build_preview` (`enabled`, `fill`,
+  `sweep`) and each type's preview keys from the unit data
+  (`read_unit_preview_keys` in
   [src/data/defs/src/rule_keys.cpp](../../../src/data/defs/src/rule_keys.cpp)).
 - `Runtime::ready_build_preview`, `Runtime::rotate_pending_build`,
   `Runtime::handle_build_tool_key`, `Runtime::pending_build_facings`
@@ -173,7 +185,11 @@ must agree on, and the other machines read it from the building's heading.
   draws the preview, its look for the tick (`build_preview_bands`) held as
   the build bands of its draw state (`ModelState::build_bands`), which the
   processor's `apply_build_effect` and the Full tier's nanoframe draw in
-  place of a unit's own build effect. `Runtime::pending_build_site`, `Runtime::draw_build_ghost`
+  place of a unit's own build effect. A climbing scanline is a band of the
+  image's depths; a sweep is a strip along the ground
+  (`BuildEffectBands::scan`), which the turned view draws too, clipping
+  each face of the model to it. As it climbs, the turned view draws
+  the preview as a building just begun. `Runtime::pending_build_site`, `Runtime::draw_build_ghost`
   and `Runtime::draw_build_facing` in
   [src/app/runtime_world_draw.cpp](../../../src/app/runtime_world_draw.cpp)
   test the site turned (`BuildSiteOptions::facing`) and draw its outline,
@@ -232,6 +248,7 @@ Hack id `ui.build-preview`, written under the profile's `hacks` block.
 | Parameter | Type | Unit | Allowed | Length | Baseline (3.1c) | Default | Adjustable | Scope | Overridden by |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `fill` | `bool` | - | `true`, `false` | - | `false` | `false` | `fixed` | `view` | - |
+| `sweep` | `enum` | - | `climb`, `facing` | - | `climb` | `climb` | `fixed` | `view` | - |
 
 Adjustable: `fixed`: only the profile sets it.
 
@@ -260,6 +277,7 @@ These data keys are read only while the hack is on:
 hacks:
   ui.build-preview:
     fill: false
+    sweep: climb
 ```
 <!-- END GENERATED: schema -->
 

@@ -500,7 +500,7 @@ std::array<float, 2> build_preview_scan_axis(BuildFacing facing) noexcept {
     }
 }
 
-BuildPreviewLook build_preview_look(uint32_t pulse_tick, bool fill, int32_t depth) noexcept {
+BuildPreviewLook build_preview_look(uint32_t pulse_tick, bool fill, int32_t span) noexcept {
     // The walk takes 32 steps over the pulse; at the pulse's start the
     // outline is 23 ticks of it on, 24 steps into it.
     constexpr uint32_t walk_steps = 32;
@@ -524,23 +524,23 @@ BuildPreviewLook build_preview_look(uint32_t pulse_tick, bool fill, int32_t dept
         look.fill = shade(step + half_walk);
     if (at >= build_preview_scan_ticks)
         return look;
-    // Places along the model run from 1 at its back to 255 at its front;
-    // the scanline is at 1 on the sweep's first tick and at 255 on
-    // its last.
+    // Places across the model run from 1 where the scanline starts to 255
+    // where it ends; the scanline is at 1 on its pass's first tick and at
+    // 255 on its last.
     constexpr int32_t places = 254;
     constexpr int32_t reach = 2;
-    const auto climb = static_cast<int32_t>(build_preview_scan_ticks - 1);
-    const int32_t scan = 1 + static_cast<int32_t>(at) * places / climb;
-    const int32_t span = std::max(depth, 1);
-    for (int32_t up = 0; up <= std::max(depth, 0); ++up) {
-        const int32_t place = (up * places + span / 2) / span + 1;
+    const auto pass = static_cast<int32_t>(build_preview_scan_ticks - 1);
+    const int32_t scan = 1 + static_cast<int32_t>(at) * places / pass;
+    const int32_t whole = std::max(span, 1);
+    for (int32_t across = 0; across <= std::max(span, 0); ++across) {
+        const int32_t place = (across * places + whole / 2) / whole + 1;
         if (std::abs(place - scan) > reach)
             continue;
         if (!look.scanning) {
             look.scanning = true;
-            look.scan_low = up;
+            look.scan_low = across;
         }
-        look.scan_high = up;
+        look.scan_high = across;
     }
     return look;
 }
