@@ -14,9 +14,11 @@
 
 namespace oa::data::limits {
 
-/// The most units per player any limit may name: ten players' slots and the
-/// reserved one (6553 * 10 + 1) are the most that 16-bit unit ids number.
+/// The most units per player with the classic ten-player slot layout: ten
+/// ranges and the reserved slot fit 16-bit unit ids.
 inline constexpr uint16_t highest_units_per_player = 6553;
+/// The Enhanced Mode ceiling; only participating players receive unit slots.
+inline constexpr uint16_t highest_enhanced_units_per_player = 10'000;
 /// The unit type ids 3.1c's type bitsets and category masks hold.
 inline constexpr uint32_t base_type_bits = 512;
 /// The fewest unit type ids a type bitset or a category mask holds, and the
@@ -197,9 +199,10 @@ enum class LimitsError : uint8_t {
 /// Checks every value of a Limits record against its range.
 ///
 /// @param limits the record to check
+/// @param enhanced_mode permits the compact participating-player unit capacity
 /// @return LimitsError::none when every value is in its range, else the
 ///     first value out of range, in the order of LimitsError
-[[nodiscard]] LimitsError check_limits(const Limits& limits) noexcept;
+[[nodiscard]] LimitsError check_limits(const Limits& limits, bool enhanced_mode = false) noexcept;
 
 /// Returns the words of 32 type bits that hold a count of type ids.
 ///

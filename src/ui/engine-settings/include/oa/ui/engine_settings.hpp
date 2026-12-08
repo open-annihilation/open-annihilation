@@ -28,6 +28,8 @@ namespace oa::ui::engine_settings {
 /// The preferences keys of the settings. 3.1c's own SwitchAlt keeps its key
 /// in the game's section, which the frontend's preferences read and write.
 namespace key {
+/// 1 or 0 (EngineSettings::enhanced_mode). Absent means off.
+inline constexpr std::string_view enhanced_mode = "open-annihilation.enhanced-mode";
 /// Path nodes a game tick, decimal (EngineSettings::path_search_nodes).
 inline constexpr std::string_view path_search_nodes = "open-annihilation.path-search-nodes";
 /// 1 or 0 (EngineSettings::wheel_zoom).
@@ -69,6 +71,8 @@ inline constexpr std::string_view invert_3d_camera_rotation =
 inline constexpr std::string_view invert_mouse_zoom = "open-annihilation.invert-mouse-zoom";
 /// 1 or 0 (EngineSettings::escape_opens_menu).
 inline constexpr std::string_view escape_opens_menu = "open-annihilation.escape-opens-menu";
+/// 1 or 0 (EngineSettings::play_any_game). Absent means on.
+inline constexpr std::string_view play_any_game = "open-annihilation.play-any-game";
 /// "double-press", "never" or "every-press" (EngineSettings::group_keys_centre).
 /// Absent means double-press.
 inline constexpr std::string_view group_keys_centre = "open-annihilation.group-keys-centre";
@@ -122,10 +126,18 @@ inline constexpr std::string_view expansions_prefix = "open-annihilation.expansi
 /// went off (the content choice). Absent, no such note is waiting. The
 /// sentence is chosen from this token.
 inline constexpr std::string_view content_note = "open-annihilation.content-note";
-/// "off", "basic" or "full" (EngineSettings::hardware_acceleration). A
-/// whole number reads as the On and Off switch the setting was before: 1
-/// or any number above 0 is "full", 0 or below "off".
+/// "software", "hardware-2d", "legacy-3d" or "full-3d"
+/// (EngineSettings::renderer). Absent, hardware_acceleration decides.
+inline constexpr std::string_view renderer = "open-annihilation.renderer";
+/// The setting before the renderer: "off", "basic" or "full". A whole
+/// number reads as the On and Off switch it was before that: 1 or any
+/// number above 0 is "full", 0 or below "off". Read only where renderer is
+/// absent (Off as Software, Basic as Hardware 2D, Full as Full 3D), and
+/// erased whenever renderer is written.
 inline constexpr std::string_view hardware_acceleration = "open-annihilation.hardware-acceleration";
+/// "automatic", "power-saving" or "high-performance"
+/// (EngineSettings::graphics_card). Read before the window opens.
+inline constexpr std::string_view graphics_card = "open-annihilation.graphics-card";
 /// 1 or 0 (EngineSettings::vertical_sync).
 inline constexpr std::string_view vertical_sync = "open-annihilation.vertical-sync";
 /// 1 or 0 (EngineSettings::smooth_motion).
@@ -175,12 +187,14 @@ inline constexpr std::string_view native_density = "open-annihilation.native-den
 inline constexpr std::string_view explosion_flash = "open-annihilation.explosion-flash";
 /// "classic" or "smooth" (EngineSettings::fog_of_war).
 inline constexpr std::string_view fog_of_war = "open-annihilation.fog-of-war";
+/// 1 or 0 (EngineSettings::lighter_far_units). Absent stays off.
+inline constexpr std::string_view lighter_far_units = "open-annihilation.lighter-far-units";
 /// 1 or 0 (EngineSettings::new_unit_shadows).
 inline constexpr std::string_view new_unit_shadows = "open-annihilation.new-unit-shadows";
 /// "rendered" or "dots" (EngineSettings::zoomed_out_units).
 inline constexpr std::string_view zoomed_out_units = "open-annihilation.zoomed-out-units";
-/// The share of normal size past which Zoomed out units applies: "1/2",
-/// "1/3", "1/4", "1/6", "1/8", "1/12" or "1/16"
+/// Where Zoomed out units applies: "unit-size", or a share of normal size:
+/// "2", "1", "1/2", "1/3", "1/4", "1/6", "1/8", "1/12" or "1/16"
 /// (EngineSettings::zoomed_out_after).
 inline constexpr std::string_view zoomed_out_after = "open-annihilation.zoomed-out-after";
 /// "hidden-in-play" or "always-shown" (EngineSettings::window_frame).
@@ -190,6 +204,9 @@ inline constexpr std::string_view hud_scaling = "open-annihilation.hud-scaling";
 /// "automatic", or the percent "100", "200", "300" or "400"
 /// (EngineSettings::interface_size).
 inline constexpr std::string_view interface_size = "open-annihilation.interface-size";
+/// The percent "100", "150", "200", "300" or "400" (EngineSettings::cursor_size).
+/// Absent, or any other text, is 100.
+inline constexpr std::string_view cursor_size = "open-annihilation.cursor-size";
 /// "auto", "compact", "regular" or "large" (EngineSettings::window_size);
 /// absent, or any other word, is Auto.
 inline constexpr std::string_view window_size = "open-annihilation.ui.window-size";
@@ -774,12 +791,190 @@ enum class HardwareAcceleration : uint8_t {
     full,
 };
 
-/// The levels of hardware acceleration, in the order the dialog offers them.
+/// The levels of hardware acceleration, from the least the graphics card
+/// takes on to the most.
 inline constexpr std::array<HardwareAcceleration, 3> hardware_acceleration_levels{
     HardwareAcceleration::off,
     HardwareAcceleration::basic,
     HardwareAcceleration::full,
 };
+
+/// The renderer: what draws the game and presents its frames. Each presents
+/// at one level of HardwareAcceleration (RendererInfo::acceleration), and
+/// renderer_info tells what it can do.
+enum class Renderer : uint8_t {
+    software,    ///< the processor draws and scales every frame (Off)
+    hardware_2d, ///< the graphics card scales and composes the frames (Basic)
+    /// The graphics card draws the battlefield, and the turned 3D view as
+    /// 0.9.3 drew it: the processor places its pieces.
+    legacy_3d,
+    /// The graphics card draws the battlefield, and the turned 3D view
+    /// placed on the graphics card.
+    full_3d,
+};
+
+/// What a renderer can do.
+struct RendererCapabilities {
+    bool uses_card{};      ///< the graphics card presents the frames
+    bool draws_on_card{};  ///< the graphics card draws the battlefield
+    bool turned_view{};    ///< the turned 3D view (3D camera, Unlocked camera)
+    bool turned_on_card{}; ///< the turned view is placed on the graphics card
+    /// Coloured weapon lighting, Nanolathe glow, Wreck glow, Heat
+    /// distortion and the water's effects.
+    bool effects{};
+};
+
+/// A renderer as the preferences, the command line and the Graphics page
+/// name it, what it can do, and what takes over when it cannot start.
+struct RendererInfo {
+    Renderer renderer{};
+    /// The word the preferences and --renderer keep it as.
+    std::string_view word;
+    /// Its name on the Graphics page, in English (the interface words
+    /// translate it).
+    std::string_view caption;
+    /// The level of hardware acceleration it presents with.
+    HardwareAcceleration acceleration{};
+    RendererCapabilities can;
+    /// The renderer the game uses when this one cannot start or fails;
+    /// nothing for Software, which always can.
+    std::optional<Renderer> fallback;
+};
+
+/// Every renderer, in the order of Renderer and of the Graphics page.
+inline constexpr std::array<RendererInfo, 4> renderer_table{{
+    {Renderer::software, "software", "Software", HardwareAcceleration::off, {}, std::nullopt},
+    {Renderer::hardware_2d,
+     "hardware-2d",
+     "Hardware 2D",
+     HardwareAcceleration::basic,
+     {.uses_card = true},
+     Renderer::software},
+    {Renderer::legacy_3d,
+     "legacy-3d",
+     "Legacy 3D",
+     HardwareAcceleration::full,
+     {.uses_card = true, .draws_on_card = true, .turned_view = true, .effects = true},
+     Renderer::hardware_2d},
+    {Renderer::full_3d,
+     "full-3d",
+     "Full 3D",
+     HardwareAcceleration::full,
+     {.uses_card = true,
+      .draws_on_card = true,
+      .turned_view = true,
+      .turned_on_card = true,
+      .effects = true},
+     Renderer::legacy_3d},
+}};
+
+// renderer_info finds an entry by its renderer's number, and each fallback
+// lies lower in the order, so that a fall ends at Software.
+static_assert([] {
+    for (std::size_t index = 0; index < renderer_table.size(); ++index) {
+        const RendererInfo& info = renderer_table[index];
+        if (static_cast<std::size_t>(info.renderer) != index)
+            return false;
+        if (info.fallback ? static_cast<std::size_t>(*info.fallback) >= index : index != 0)
+            return false;
+    }
+    return true;
+}());
+
+/// The renderers, in the order the Graphics page offers them.
+inline constexpr std::array<Renderer, 4> renderers{
+    Renderer::software,
+    Renderer::hardware_2d,
+    Renderer::legacy_3d,
+    Renderer::full_3d,
+};
+
+/// Returns what a renderer is and can do.
+///
+/// @param renderer the renderer
+/// @return its entry in renderer_table
+[[nodiscard]] constexpr const RendererInfo& renderer_info(Renderer renderer) noexcept {
+    return renderer_table[static_cast<std::size_t>(renderer)];
+}
+
+/// Returns the renderer a level of hardware acceleration stood for before
+/// the renderer setting: the stored setting, and the --hardware-acceleration
+/// flags, read so.
+///
+/// @param level the level
+/// @return Software for Off, Hardware 2D for Basic, Full 3D for Full
+[[nodiscard]] constexpr Renderer renderer_for(HardwareAcceleration level) noexcept {
+    switch (level) {
+    case HardwareAcceleration::off:
+        return Renderer::software;
+    case HardwareAcceleration::basic:
+        return Renderer::hardware_2d;
+    case HardwareAcceleration::full:
+        return Renderer::full_3d;
+    }
+    return Renderer::software;
+}
+
+/// Returns the word the preferences and --renderer keep a renderer as.
+///
+/// @param renderer the renderer
+/// @return "software", "hardware-2d", "legacy-3d" or "full-3d"
+[[nodiscard]] constexpr std::string_view renderer_text(Renderer renderer) noexcept {
+    return renderer_info(renderer).word;
+}
+
+/// Returns the renderer a word names.
+///
+/// @param text the word, in lower case as renderer_text gives it
+/// @return the renderer; nothing for any other text
+[[nodiscard]] constexpr std::optional<Renderer> renderer_from_text(std::string_view text) noexcept {
+    for (const RendererInfo& info : renderer_table)
+        if (info.word == text)
+            return info.renderer;
+    return std::nullopt;
+}
+
+/// Which graphics card the game asks the system for, from the next start.
+enum class GraphicsCard : uint8_t {
+    automatic,        ///< the system's choice, as without the setting
+    power_saving,     ///< the card that uses the least power: the built-in one
+    high_performance, ///< the fastest card: the separate one
+};
+
+/// The graphics card choices, in the order the Graphics page offers them.
+inline constexpr std::array<GraphicsCard, 3> graphics_cards{
+    GraphicsCard::automatic,
+    GraphicsCard::power_saving,
+    GraphicsCard::high_performance,
+};
+
+/// Returns the word the preferences keep a graphics card choice as.
+///
+/// @param card the choice
+/// @return "automatic", "power-saving" or "high-performance"
+[[nodiscard]] constexpr std::string_view graphics_card_text(GraphicsCard card) noexcept {
+    switch (card) {
+    case GraphicsCard::automatic:
+        return "automatic";
+    case GraphicsCard::power_saving:
+        return "power-saving";
+    case GraphicsCard::high_performance:
+        return "high-performance";
+    }
+    return {};
+}
+
+/// Returns the graphics card choice a word names.
+///
+/// @param text the word, in lower case as graphics_card_text gives it
+/// @return the choice; nothing for any other text
+[[nodiscard]] constexpr std::optional<GraphicsCard>
+graphics_card_from_text(std::string_view text) noexcept {
+    for (const GraphicsCard card : graphics_cards)
+        if (graphics_card_text(card) == text)
+            return card;
+    return std::nullopt;
+}
 
 /// Menu scaling: how the menus and the other screens the game draws at
 /// 640x480 are enlarged to the window.
@@ -871,6 +1066,47 @@ interface_size_with_fonts(InterfaceSize size, bool modern_fonts) noexcept {
         break;
     }
     return 0;
+}
+
+/// Cursor size: how large the game's cursor is drawn, as a multiple of its
+/// sprite's own size. The sprite's hot spot stays on the pointer's point at
+/// every size. 100% is the original game's, and the original game's screens
+/// and matches are drawn as they were at that size.
+enum class CursorSize : uint8_t {
+    size_100, ///< the sprite's own size
+    size_150, ///< one and a half times
+    size_200, ///< twice
+    size_300, ///< three times
+    size_400, ///< four times
+};
+
+/// The Cursor sizes, in the order the dialog offers them.
+inline constexpr std::array<CursorSize, 5> cursor_size_choices{
+    CursorSize::size_100,
+    CursorSize::size_150,
+    CursorSize::size_200,
+    CursorSize::size_300,
+    CursorSize::size_400,
+};
+
+/// Returns the scale a Cursor size draws the cursor at.
+///
+/// @param size the Cursor size
+/// @return the scale in percent: 100, 150, 200, 300 or 400
+[[nodiscard]] constexpr int32_t cursor_size_percent(CursorSize size) noexcept {
+    switch (size) {
+    case CursorSize::size_100:
+        break;
+    case CursorSize::size_150:
+        return 150;
+    case CursorSize::size_200:
+        return 200;
+    case CursorSize::size_300:
+        return 300;
+    case CursorSize::size_400:
+        return 400;
+    }
+    return 100;
 }
 
 /// Explosion flash: how strongly the flash of each explosion lights the
@@ -1079,19 +1315,25 @@ inline constexpr std::array<Look, 2> look_choices{
 };
 
 /// After zoom: the zoom farther out than which Zoomed out units applies,
-/// as a share of normal size.
+/// from projected unit size or as a share of normal size.
 enum class ZoomedOutAfter : uint8_t {
-    one_half,      ///< farther out than 1/2
-    one_third,     ///< than 1/3
-    one_quarter,   ///< than 1/4
-    one_sixth,     ///< than 1/6
-    one_eighth,    ///< than 1/8
-    one_twelfth,   ///< than 1/12
-    one_sixteenth, ///< than 1/16
+    one_half,          ///< farther out than 1/2
+    one_third,         ///< than 1/3
+    one_quarter,       ///< than 1/4
+    one_sixth,         ///< than 1/6
+    one_eighth,        ///< than 1/8
+    one_twelfth,       ///< than 1/12
+    one_sixteenth,     ///< than 1/16
+    normal_size,       ///< than normal size
+    twice_normal_size, ///< than twice normal size
+    unit_size,         ///< when the average model is less than 20% larger than a dot
 };
 
 /// The After zoom choices, in the order the dialog offers them.
-inline constexpr std::array<ZoomedOutAfter, 7> zoomed_out_afters{
+inline constexpr std::array<ZoomedOutAfter, 10> zoomed_out_afters{
+    ZoomedOutAfter::unit_size,
+    ZoomedOutAfter::twice_normal_size,
+    ZoomedOutAfter::normal_size,
     ZoomedOutAfter::one_half,
     ZoomedOutAfter::one_third,
     ZoomedOutAfter::one_quarter,
@@ -1101,12 +1343,19 @@ inline constexpr std::array<ZoomedOutAfter, 7> zoomed_out_afters{
     ZoomedOutAfter::one_sixteenth,
 };
 
-/// Returns the zoom an After zoom choice stands for.
+/// Returns the zoom a fixed After zoom choice stands for.
+///
+/// Unit size is evaluated by the view; where no model sizes are available,
+/// its fallback is one sixth of normal size.
 ///
 /// @param after the choice
 /// @return screen pixels per map pixel: Zoomed out units applies below it
 [[nodiscard]] constexpr float zoomed_out_zoom(ZoomedOutAfter after) noexcept {
     switch (after) {
+    case ZoomedOutAfter::normal_size:
+        return 1.0F;
+    case ZoomedOutAfter::twice_normal_size:
+        return 2.0F;
     case ZoomedOutAfter::one_half:
         return 1.0F / 2.0F;
     case ZoomedOutAfter::one_third:
@@ -1114,6 +1363,7 @@ inline constexpr std::array<ZoomedOutAfter, 7> zoomed_out_afters{
     case ZoomedOutAfter::one_quarter:
         return 1.0F / 4.0F;
     case ZoomedOutAfter::one_sixth:
+    case ZoomedOutAfter::unit_size:
         return 1.0F / 6.0F;
     case ZoomedOutAfter::one_eighth:
         return 1.0F / 8.0F;
@@ -1426,6 +1676,8 @@ enum class SpeakChat : uint8_t {
 
 /// The settings, as the dialog shows them and the game puts them in effect.
 struct EngineSettings {
+    /// Uses the enhanced rules preset from the next game.
+    bool enhanced_mode{false};
     /// Path nodes the path search may visit in a game tick, all players
     /// together: base_path_search_nodes times the Pathfinding cycles.
     int32_t path_search_nodes{base_path_search_nodes};
@@ -1458,6 +1710,9 @@ struct EngineSettings {
     bool invert_mouse_zoom{};
     bool escape_opens_menu{}; ///< Escape with nothing to cancel opens the game menu
     bool switch_alt{};        ///< 3.1c's SwitchAlt: a number key alone selects its group
+    /// Single Player shows Play Any Game from the start, not only once the
+    /// DRDEATH code has unlocked every mission.
+    bool play_any_game{true};
     /// When a group's key moves the view to the group as well as selecting
     /// it. Applies at once.
     GroupKeysCentre group_keys_centre{GroupKeysCentre::double_press};
@@ -1525,9 +1780,15 @@ struct EngineSettings {
     bool game_files_backed_up{};
     /// The window's size, and the screen's in full screen, from the next start.
     ScreenSize screen_size{desktop_screen_size};
-    /// How much of each frame the graphics card may take on, where it is
-    /// able to.
+    /// The renderer, where it is able to start. Change it with
+    /// set_renderer, which keeps hardware_acceleration with it.
+    Renderer renderer{Renderer::software};
+    /// The level of hardware acceleration the renderer presents with,
+    /// always renderer_info(renderer).acceleration: it follows renderer,
+    /// is never stored, and is kept for the code that asks the level.
     HardwareAcceleration hardware_acceleration{HardwareAcceleration::off};
+    /// Which graphics card the game asks the system for, from the next start.
+    GraphicsCard graphics_card{GraphicsCard::automatic};
     /// Each frame waits for the display to be ready for it, so that no frame
     /// tears, and the frame rate keeps just below the display's.
     bool vertical_sync{};
@@ -1575,6 +1836,10 @@ struct EngineSettings {
     /// How the fog's edges are drawn while the graphics card draws the
     /// battlefield; the processor's drawing is always Classic.
     FogOfWar fog_of_war{FogOfWar::smooth};
+    /// In an Enhanced Mode game, far units are drawn with simpler animated
+    /// bodies on the graphics card. Off keeps the full picture. Enhanced
+    /// Mode Off draws nothing from it.
+    bool lighter_far_units{false};
     /// Units' and wrecks' shadows as Open Annihilation draws them where the
     /// graphics card draws the battlefield (Full): laid on the ground under
     /// everything, overlaps darkening once, an aircraft's with a soft edge.
@@ -1584,9 +1849,9 @@ struct EngineSettings {
     /// How units are drawn farther out than zoomed_out_after: as at any
     /// zoom, or as dots. Never icons, which the dialog shows but does not
     /// offer yet.
-    ZoomedOutUnits zoomed_out_units{ZoomedOutUnits::rendered};
-    /// The zoom farther out than which zoomed_out_units applies.
-    ZoomedOutAfter zoomed_out_after{ZoomedOutAfter::one_sixth};
+    ZoomedOutUnits zoomed_out_units{ZoomedOutUnits::dots};
+    /// The model size or zoom farther out than which zoomed_out_units applies.
+    ZoomedOutAfter zoomed_out_after{ZoomedOutAfter::unit_size};
     /// When the game's window shows its title bar and borders.
     WindowFrame window_frame{WindowFrame::hidden_in_play};
     /// The size class Open Annihilation's own windows are laid out at. It
@@ -1607,6 +1872,11 @@ struct EngineSettings {
     /// takes effect when the dialog's OK is pressed, and changes no game
     /// text, HUD or menu.
     InterfaceSize interface_size{InterfaceSize::automatic};
+    /// How large the game's cursor is drawn, in a match and on every
+    /// screen. 100% draws it as the original game does and changes no
+    /// screen of it. It applies as it is chosen, the open dialog among
+    /// them.
+    CursorSize cursor_size{CursorSize::size_100};
     /// Game text is drawn in the modern fonts, which hold the letters of
     /// many languages, rather than the game's own 8-bit fonts. On by default
     /// with the player's own preferences file (default_settings).
@@ -1751,6 +2021,15 @@ struct EngineSettings {
     /// A whole number above 0 is on. Absent is off.
     bool always_show_focus{false};
 
+    /// Chooses the renderer, and with it the level of hardware acceleration
+    /// it presents with.
+    ///
+    /// @param chosen the renderer
+    constexpr void set_renderer(Renderer chosen) noexcept {
+        renderer = chosen;
+        hardware_acceleration = renderer_info(chosen).acceleration;
+    }
+
     friend bool operator==(const EngineSettings&, const EngineSettings&) = default;
 };
 
@@ -1795,11 +2074,28 @@ struct Inputs {
 /// Returns the highest unit limit the setting offers and keeps.
 ///
 /// @param units the unit limits the game allows
-/// @return highest_unit_limit, or the limits' maximum when that is higher
-[[nodiscard]] constexpr uint16_t
-highest_offered_unit_limit(const oa::data::limits::UnitsPerPlayer& units) noexcept {
-    return units.maximum > highest_unit_limit ? units.maximum : highest_unit_limit;
+/// @param enhanced_mode offers the participating-player capacity
+/// @return the mode's unit ceiling, retaining the setting's ordinary highest stop
+[[nodiscard]] constexpr uint16_t highest_offered_unit_limit(
+    const oa::data::limits::UnitsPerPlayer& units, bool enhanced_mode = false
+) noexcept {
+    if (enhanced_mode)
+        return oa::data::limits::highest_enhanced_units_per_player;
+    const uint16_t offered =
+        units.maximum > highest_unit_limit ? units.maximum : highest_unit_limit;
+    return offered < oa::data::limits::highest_units_per_player
+               ? offered
+               : oa::data::limits::highest_units_per_player;
 }
+
+/// Turns Enhanced Mode on or off for new games, as its switch under Engine
+/// Limits does and the skirmish setup's switch does: Off holds the unit
+/// limit to the highest one offered without Enhanced Mode.
+///
+/// @param[in,out] settings the settings
+/// @param on whether Enhanced Mode is chosen
+/// @param classic_ceiling the highest unit limit offered with Enhanced Mode off
+void choose_enhanced_mode(EngineSettings& settings, bool on, uint16_t classic_ceiling) noexcept;
 
 /// Returns the settings a player has before changing any.
 ///
@@ -1812,9 +2108,9 @@ highest_offered_unit_limit(const oa::data::limits::UnitsPerPlayer& units) noexce
 /// maximum frame rate is light_machine_frame_rate, enhanced anti-aliasing is
 /// off and the screen size is light_machine_screen_size, or
 /// small_desktop_screen_size on a known desktop narrower or shorter than it.
-/// Hardware acceleration is Full with the player's own file, on every
-/// machine, and Off with a named one; whether the graphics card is used is
-/// decided apart from the setting. Look is Modern with the player's own
+/// The renderer is Full 3D with the player's own file, on every machine,
+/// and Software with a named one; whether the graphics card is used is
+/// decided apart from the setting. The graphics card is Automatic. Look is Modern with the player's own
 /// file, a file written before the setting existed among them, and
 /// Classic, the game's own fonts, with a named one. Vertical sync is Off everywhere. Menu
 /// scaling is Sharp everywhere. Mouse wheel zoom is On, Maximum zoom out
@@ -1823,7 +2119,8 @@ highest_offered_unit_limit(const oa::data::limits::UnitsPerPlayer& units) noexce
 /// Off, but On where the platform opens every window at native density.
 /// Explosion flash is Full everywhere, as 3.1c draws it. Zoomed out units
 /// are Rendered and After zoom 1/6 everywhere. Window frame is Hidden in
-/// play, HUD scaling On and Interface size Auto everywhere. Modern
+/// play, HUD scaling On, Interface size Auto and Cursor size 100%
+/// everywhere. Modern
 /// fonts for game text are On with the player's own file and Off with a
 /// named one; their outline and shadow are On, their background Off and
 /// their size default_text_size everywhere. The language is the operating
@@ -1936,9 +2233,12 @@ void follow_acceleration_with_unset_effects(
 /// stops is kept as stored. The screen size is "desktop" or a size as
 /// "WIDTHxHEIGHT" (screen_size_from_text); any other value gives the
 /// default.
-/// Hardware acceleration is "off", "basic" or "full"
-/// (hardware_acceleration_from_text), or a whole number as the switch it
-/// was before: Full above 0, else Off; any other value gives the default.
+/// The renderer is its word (renderer_from_text). Where that key is absent
+/// or holds any other text, the hardware acceleration key the setting was
+/// before decides: "off" is Software, "basic" Hardware 2D, "full" or a
+/// whole number above 0 Full 3D, and 0 or below Software; any other value,
+/// or neither key, gives the default. The graphics card is its word
+/// (graphics_card_from_text); any other value gives the default.
 /// The mod is the stored folder, and the picked folder the one
 /// remembered_picked_folder gives; a mod folder the game folder does not
 /// offer is the picked folder whatever that key holds, so that the
@@ -1986,8 +2286,9 @@ void follow_acceleration_with_unset_effects(
 /// default. Interface size reads the words interface_size_text writes, and
 /// any other value, "0" and an empty one among them, gives Auto; "150" read
 /// while Use modern fonts for game text reads Off gives 100%
-/// (interface_size_with_fonts). A stored value always wins over a Steam
-/// Deck's defaults.
+/// (interface_size_with_fonts). Cursor size reads the words cursor_size_text
+/// writes, and any other value gives 100%. A stored value always wins over a
+/// Steam Deck's defaults.
 ///
 /// @param values the preferences
 /// @param inputs the platform, the preferences file and the installation
@@ -2199,6 +2500,18 @@ hardware_acceleration_from_text(std::string_view text) noexcept;
 /// @return the size; nothing for any other text, "0" among them
 [[nodiscard]] std::optional<InterfaceSize> interface_size_from_text(std::string_view text) noexcept;
 
+/// Returns the word the preferences keep a Cursor size as.
+///
+/// @param size the Cursor size
+/// @return "100", "150", "200", "300" or "400"
+[[nodiscard]] std::string_view cursor_size_text(CursorSize size) noexcept;
+
+/// Returns the Cursor size a word names.
+///
+/// @param text the word, as cursor_size_text gives it
+/// @return the size; nothing for any other text
+[[nodiscard]] std::optional<CursorSize> cursor_size_from_text(std::string_view text) noexcept;
+
 /// Returns the word the preferences keep a way of One-finger drag as.
 ///
 /// @param drag the way
@@ -2271,9 +2584,11 @@ enum class Lock : uint8_t {
     none,        ///< it can be changed
     in_game,     ///< a game is running; it can be changed outside a game
     set_by_host, ///< a shared game or a replay decides it
-    /// --max-fps decides the frame rate, or --hardware-acceleration, in any
-    /// of its forms, or --no-hardware-acceleration decides hardware
-    /// acceleration, for this run
+    /// --max-fps decides the frame rate, --renderer,
+    /// --hardware-acceleration, in any of its forms, or
+    /// --no-hardware-acceleration decides the renderer, or --enhanced-mode,
+    /// in any of its forms, or --no-enhanced-mode decides Enhanced Mode,
+    /// for this run
     command_line,
     unavailable, ///< nothing in the game could make the setting help this run
     set_by_mod,  ///< the mod allows no other value
@@ -2293,8 +2608,13 @@ enum class Lock : uint8_t {
     needs_sticky,
     /// The welcome setup is walked through again only from the main menu.
     main_menu,
-    needs_full_acceleration, ///< Requires Full hardware acceleration.
-    needs_full_3d,           ///< Allow Full 3D Mode is off.
+    /// The renderer chosen cannot use it: only those that draw the
+    /// battlefield on the graphics card, Legacy 3D and Full 3D, can
+    /// (RendererCapabilities).
+    needs_3d_renderer,
+    needs_full_3d, ///< 3D camera is off.
+    /// The host found one graphics card, which the lock names.
+    one_graphics_card,
     /// Colour vision is Achromatopsia: shape cues stay on.
     keeps_shapes,
 };
@@ -2305,7 +2625,7 @@ struct GameState {
     bool shared_game{};                  ///< the match is played with other machines
     bool replay{};                       ///< the match replays a recording
     bool frame_rate_from_command_line{}; ///< --max-fps was given
-    /// --hardware-acceleration, in any of its forms, or
+    /// --renderer, --hardware-acceleration, in any of its forms, or
     /// --no-hardware-acceleration was given.
     bool renderer_from_command_line{};
     /// Nothing in the game could have the graphics card scale this run's
@@ -2328,17 +2648,24 @@ struct GameState {
 
 /// What the dialog cannot change, and what its header says of the game.
 struct Locks {
-    Lock water_effects{};         ///< Requires Full hardware acceleration.
-    Lock unlocked_camera{};       ///< Requires Allow Full 3D Mode.
-    Lock path_search{};           ///< Pathfinding cycles
-    Lock unit_limit{};            ///< Unit limit
-    Lock skirmish_players{};      ///< Skirmish players
-    Lock max_frame_rate{};        ///< Maximum frame rate
-    bool shared_game{};           ///< the header says the shared game is still running
-    Lock hardware_acceleration{}; ///< Hardware acceleration
-    Lock vertical_sync{};         ///< Vertical sync
-    Lock mex_snap{};              ///< the mod options' Mex snap radius
-    Lock wreck_snap{};            ///< the mod options' Wreck snap radius
+    Lock enhanced_mode{};    ///< Enhanced Mode
+    Lock water_effects{};    ///< the water's effects: needs_3d_renderer
+    Lock unlocked_camera{};  ///< Unlocked camera: needs_3d_renderer, needs_full_3d
+    Lock path_search{};      ///< Pathfinding cycles
+    Lock unit_limit{};       ///< Unit limit
+    Lock skirmish_players{}; ///< Skirmish players
+    Lock max_frame_rate{};   ///< Maximum frame rate
+    bool shared_game{};      ///< the header says the shared game is still running
+    Lock renderer{};         ///< Renderer
+    /// Graphics card: the dialog itself locks it one_graphics_card where the
+    /// host found one card.
+    Lock graphics_card{};
+    /// 3D camera: the dialog itself locks it needs_3d_renderer while it
+    /// shows a renderer without the turned view.
+    Lock camera_3d{};
+    Lock vertical_sync{}; ///< Vertical sync
+    Lock mex_snap{};      ///< the mod options' Mex snap radius
+    Lock wreck_snap{};    ///< the mod options' Wreck snap radius
     /// Text size: the dialog itself locks it needs_modern_fonts while it
     /// shows Use modern fonts for game text Off.
     Lock text_size{};
@@ -2368,9 +2695,9 @@ struct Locks {
 
 /// Returns the locks a game state puts on the settings.
 ///
-/// Pathfinding cycles, Unit limit and Skirmish players are locked during any
-/// game, as set_by_host in a shared game or a replay; the maximum frame rate is
-/// locked while --max-fps decides it. Hardware acceleration is locked
+/// Enhanced Mode, Pathfinding cycles, Unit limit and Skirmish players are
+/// locked during any game, as set_by_host in a shared game or a replay; the maximum frame rate is
+/// locked while --max-fps decides it. The renderer is locked
 /// command_line while a flag decides it, else unavailable when nothing in
 /// the game could help, and never by a game, so that it can always be set
 /// to Off. Vertical sync is locked unavailable where the renderer

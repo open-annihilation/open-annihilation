@@ -204,6 +204,45 @@ void test_prepare_search_moves_projection() {
 
 // prepare_search and the job start pass the unit's cell and footprint unchanged: the
 // extent is the footprint, so a refresh reaches the anchor just past the far edge.
+// With a longer history the projection stands that many ticks back: a unit
+// that moved since then is no wall, and one becomes a wall once it has stood
+// still that long. A history of 0 is held at 1.
+void test_history_ticks_set_how_long_a_unit_stands() {
+    struct CountingSampler : MovementMapSampler {
+        unsigned samples{};
+
+        uint8_t classify_cell(int32_t, int32_t) override {
+            ++samples;
+            return 3;
+        }
+    } sampler;
+
+    // The searcher moved at 290, so its own rectangle is never refreshed.
+    uint32_t searcher_tick = 290;
+    const auto at = [](uint32_t x, uint32_t z) { return x | z << 16; };
+    const OccupancyRectangle active{at(1, 1), at(1, 1)};
+    // Moved at 60, and at 120.
+    const OccupancyChange units[] = {
+        {{at(4, 4), at(1, 1)}, 60, true},
+        {{at(7, 7), at(1, 1)}, 120, true},
+    };
+    MovementMap map(10, 10, 1, 1, sampler);
+    map.set_history_ticks(150);
+    CHECK(!map.projection_moves(150) && map.projection_moves(151));
+    // At 200 the projection is 50: neither unit has stood still 150 ticks.
+    map.prepare_search(active, searcher_tick, units, 200);
+    CHECK(map.projection_tick() == 50 && sampler.samples == 0);
+    // At 230 it is 80: the unit still since 60 becomes a wall.
+    map.prepare_search(active, searcher_tick, units, 230);
+    CHECK(map.projection_tick() == 80 && sampler.samples == 9);
+    // At 300 it is 150: the unit still since 120 does too.
+    map.prepare_search(active, searcher_tick, units, 300);
+    CHECK(map.projection_tick() == 150 && sampler.samples == 18);
+    MovementMap held(10, 10, 1, 1, sampler);
+    held.set_history_ticks(0);
+    CHECK(held.projection_moves(2) && !held.projection_moves(1));
+}
+
 void test_occupancy_rectangle_carries_footprint() {
     oa::Unit unit{};
     unit.cell_x = 5;
@@ -233,6 +272,7 @@ int main() {
     test_running_minimum_rescans();
     test_plot_sampler_is_separate();
     test_prepare_search_moves_projection();
+    test_history_ticks_set_how_long_a_unit_stands();
     test_occupancy_rectangle_carries_footprint();
     if (failures)
         std::fprintf(stderr, "%d movement map checks failed\n", failures);

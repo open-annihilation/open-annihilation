@@ -384,6 +384,9 @@ struct TierRequest {
     oa::ui::engine_settings::HardwareAcceleration setting{
         oa::ui::engine_settings::HardwareAcceleration::off
     };
+    /// The renderer the run asks for (renderer_asked): a flag's, else the
+    /// setting's, which presents with flag or setting.
+    oa::ui::engine_settings::Renderer renderer{oa::ui::engine_settings::Renderer::software};
 };
 
 /// The game's renderer, made for its window and kept for the run, with what
@@ -763,6 +766,50 @@ class RendererHost {
     /// @return what changed
     renderer_state::Change note_running_failure(const renderer_state::Strike& failure);
 
+    /// Returns the name Full 3D's records of its 3D device go under
+    /// (renderer_state::full_3d_device): the interface of the device
+    /// note_full_3d_device noted, else the one SDL would make the device on,
+    /// asked once a run (render_probe::gpu_device_interface), with no device
+    /// made. Neither is the window's driver.
+    ///
+    /// @return the name, such as gpu-vulkan; gpu-none where SDL would make
+    ///     the device on no interface
+    [[nodiscard]] std::string_view full_3d_device();
+
+    /// Tells whether the records hold full-3d-unusable against the 3D device
+    /// (full_3d_device). Where they hold no such record of any device, SDL is
+    /// not asked for the device's interface.
+    ///
+    /// @return true when the device is recorded full-3d-unusable
+    [[nodiscard]] bool full_3d_recorded() noexcept;
+
+    /// Tells whether the records cache Full 3D's self-check as passed on the
+    /// 3D device made this run: false until note_full_3d_device has noted
+    /// it, since a cache counts only on the adapter it was made on.
+    ///
+    /// @return true when the noted device's check is cached as passed
+    [[nodiscard]] bool full_3d_checked() const noexcept;
+
+    /// Notes the device made for Full 3D's turned view: its interface names
+    /// its records from now on, and a record or cache of that name made on
+    /// another adapter is dropped (renderer_state::note_full_3d_device). The
+    /// records are written when they changed.
+    ///
+    /// @param device the device
+    void note_full_3d_device(SDL_GPUDevice* device);
+
+    /// Notes Full 3D's self-check on the 3D device
+    /// (renderer_state::note_full_3d_check) and writes the records when they
+    /// changed.
+    ///
+    /// @param passed the check passed
+    void note_full_3d_check(bool passed);
+
+    /// Records the 3D device full-3d-unusable, as a device or piece
+    /// transforms that could not be made (renderer_state::note_full_3d_unusable),
+    /// and writes the records when they changed.
+    void note_full_3d_unusable();
+
     /// Clears the strikes and the failure records in memory, as switching
     /// Hardware acceleration set to Off and back or Restore defaults does, and lets
     /// a start whose records could not be read try again. The clearing
@@ -898,6 +945,12 @@ class RendererHost {
     SDL_GPUDevice* card_device_{};
     bool card_device_refused_{}; ///< SDL made no card device, or none can be made here
     bool presenting_on_card_{};  ///< the renderer is SDL's GPU renderer on card_device_
+    /// The name Full 3D's records of its 3D device go under (full_3d_device);
+    /// empty until asked for.
+    std::string full_3d_device_{};
+    /// The adapter of the 3D device noted this run (note_full_3d_device).
+    std::string full_3d_adapter_{};
+    bool full_3d_device_noted_{}; ///< note_full_3d_device saw the device made
 };
 
 } // namespace oa::app

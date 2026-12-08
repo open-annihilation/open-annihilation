@@ -82,7 +82,7 @@ KEPT_ROWS = frozenset({
     "oa.settings.menu-scaling",
     "oa.settings.native-density",
     "oa.settings.window-frame",
-    "oa.settings.hardware-acceleration",
+    "oa.settings.renderer",
     "oa.settings.vertical-sync",
     "oa.settings.frame-stats",
     "oa.settings.unicode-chat",

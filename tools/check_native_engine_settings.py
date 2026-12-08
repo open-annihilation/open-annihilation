@@ -80,7 +80,8 @@ DEFAULTS = {
     "open-annihilation.anti-aliasing": "1",
     "open-annihilation.frame-stats": "0",
     "open-annihilation.screen-size": "desktop",
-    "open-annihilation.hardware-acceleration": "off",
+    "open-annihilation.renderer": "software",
+    "open-annihilation.graphics-card": "automatic",
     "open-annihilation.vertical-sync": "0",
     "open-annihilation.smooth-motion": "1",
     "open-annihilation.allow-full-3d": "1",
@@ -115,7 +116,8 @@ PRESENTATION = {
     "open-annihilation.escape-opens-menu": "1",
     "open-annihilation.max-fps": "40",
     "open-annihilation.frame-stats": "1",
-    "open-annihilation.hardware-acceleration": "full",
+    "open-annihilation.renderer": "full-3d",
+    "open-annihilation.graphics-card": "high-performance",
     "open-annihilation.vertical-sync": "1",
     "open-annihilation.smooth-motion": "0",
     "open-annihilation.allow-full-3d": "0",
@@ -141,8 +143,8 @@ PRESENTATION = {
     "open-annihilation.text-background": "1",
     SWITCH_ALT_KEY: "1",
 }
-# The director frame reference draws the defaults: a named file's acceleration
-# is Off, so local lighting and heat are off too.
+# The director frame reference draws the defaults: a named file's renderer is
+# Software, so local lighting and heat are off too.
 DIRECTOR_REFERENCE = dict(DEFAULTS)
 HUD_SCALING_KEY = "open-annihilation.hud-scaling"
 SMOOTH_MOTION_KEY = "open-annihilation.smooth-motion"

@@ -191,6 +191,8 @@ inline constexpr std::string_view interface_words[] = {
     "Font shadow",
     "Frozen",
     "Full",
+    "Full 3D could not start on this graphics card, so the game now uses Legacy 3D. You can try it "
+    "again under Graphics in the OA settings.",
     "Full in use: the graphics card draws the view.",
     "GAME FOLDER FOUND",
     "Get installs it again.",
@@ -412,10 +414,10 @@ inline constexpr std::string_view interface_words[] = {
     "The game still plays with these files, but network games with other players may not start, "
     "and recordings may not replay the same. Copy the content again from another source to fix "
     "it.",
-    "The graphics card could not be used, so the processor draws the game. You can try it again "
+    "The graphics card could not be used, so the game now uses Software. You can try it again "
     "under Graphics in the OA settings.",
-    "The graphics card could not draw the battlefield, so it only scales it now. You can try Full "
-    "again under Graphics in the OA settings.",
+    "The graphics card could not draw the battlefield, so the game now uses Hardware 2D. You can "
+    "try it again under Graphics in the OA settings.",
     "The graphics card draws no farther out than this.",
     "The map list does not hold this map.",
     "The mutators this was made with cannot be read.",
@@ -427,6 +429,8 @@ inline constexpr std::string_view interface_words[] = {
     "release the way this copy was installed.",
     "This game includes no multiplayer maps, so multiplayer is not available.",
     "This game includes no skirmish maps, so skirmish is not available.",
+    "This game needs Open Annihilation {version} or later.",
+    "This game needs a later version of Open Annihilation.",
     "This launch plays other content than the game plays now. Quit Open Annihilation, then open "
     "the file again.",
     "This map is for the TA demo.",
@@ -437,6 +441,7 @@ inline constexpr std::string_view interface_words[] = {
     "This recording was made with 256 weapon types and five sides. The mod you are playing has "
     "more.",
     "This replay could not jump to {time} and has stopped.",
+    "This replay holds all ten players, so no slot is left to watch it from.",
     "This saved game needs {name} {version}, which is not installed.",
     "This was made with mutators, and this run plays none.",
     "Total Annihilation",
@@ -556,6 +561,10 @@ inline constexpr std::string_view interface_words[] = {
     "Applied in this order.",
     "Click to change.",
     "Click to read.",
+    // The battle room's Enhanced Mode switch: its label and automation text.
+    "Enhanced Mode",
+    "Enhanced Mode · Revision {n}",
+    "Enhanced Mode · off",
     // Spoken updates: chat, the lobby, a match and the consoles.
     "An option changed",
     "Commander under attack",
@@ -594,6 +603,25 @@ inline constexpr std::string_view interface_words[] = {
     "{file} in {folder} is not Total Annihilation's own. The Boneyards launches and reports games "
     "only on Total Annihilation's own files. Leave the Boneyards and repair it in Settings › Game "
     "Content.",
+    "Brain Lab",
+    "Every seat is a computer player",
+    "{map} · up to {players} players",
+    "Seats",
+    "Seat {number}",
+    "No team",
+    "Team {number}",
+    "Easy",
+    "Medium",
+    "Hard",
+    "Previous map",
+    "Next map",
+    "Fewer seats",
+    "More seats",
+    "Start",
+    "This map has start positions for {players} players.",
+    "Every seat is on one team. Put them on two teams or more.",
+    "No skirmish map is installed.",
+    "In the match, Tab and Shift+Tab show each seat's view, and Q the whole map.",
 };
 
 } // namespace oa::app

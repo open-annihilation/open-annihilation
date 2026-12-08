@@ -115,6 +115,123 @@ FixedVec3 shown_place(const OverlayContext& context, const Unit& unit) {
                                          : unit.position;
 }
 
+/// One side of a queued building's box: the inner line, the outer line a
+/// pixel beyond it, and which way that is.
+struct SiteSide {
+    ScreenPoint inner_from;
+    ScreenPoint inner_to;
+    ScreenPoint outer_from;
+    ScreenPoint outer_to;
+    float outward_x{};
+    float outward_y{};
+};
+
+/// How far along a side's outward direction the projection is asked where it
+/// leads, in map pixels: far enough for a view zoomed out to a fraction of a
+/// pixel a map pixel to tell its direction.
+constexpr int32_t kOutwardReach = 16;
+
+/// Draws the eight lines of a queued building's box: the four outer lines,
+/// then the four inner ones.
+///
+/// @param context World, view and drawing services.
+/// @param sides The box's four sides.
+/// @param outer_color Palette index of the outer lines.
+/// @param inner_color Palette index of the inner lines.
+void draw_site_sides(
+    const OverlayContext& context,
+    const SiteSide (&sides)[4],
+    uint8_t outer_color,
+    uint8_t inner_color
+) {
+    for (const bool outer : {true, false})
+        for (const auto& side : sides) {
+            const auto color = outer ? outer_color : inner_color;
+            if (context.sink.site_line != nullptr) {
+                context.sink.site_line(
+                    context.sink.user,
+                    {side.inner_from.x,
+                     side.inner_from.y,
+                     side.inner_to.x,
+                     side.inner_to.y,
+                     side.outward_x,
+                     side.outward_y,
+                     outer,
+                     color}
+                );
+                continue;
+            }
+            const auto& from = outer ? side.outer_from : side.inner_from;
+            const auto& to = outer ? side.outer_to : side.inner_to;
+            line(context, from.x, from.y, to.x, to.y, color);
+        }
+}
+
+/// Returns the sides of a queued building's box in a view with a projection.
+///
+/// The box is the type's model bounds around the order position, and a side
+/// moves across it as it closes in, in the world, as in the classic view. A
+/// pixel is a map pixel here, which the projection scales with the zoom.
+///
+/// @param context World and view; its project is set.
+/// @param def The building type.
+/// @param position The order's site.
+/// @param frames Ticks of closing in, 0 to kSiteAnimationTicks.
+/// @param[out] sides The box's four sides.
+void projected_site_sides(
+    const OverlayContext& context,
+    const UnitDef& def,
+    const FixedVec3& position,
+    uint32_t frames,
+    SiteSide (&sides)[4]
+) {
+    const int32_t left = position.x + def.bounds_min_x;
+    const int32_t right = position.x + def.bounds_max_x;
+    const int32_t top = position.z + def.bounds_min_z;
+    const int32_t bottom = position.z + def.bounds_max_z;
+    const auto inset_x = static_cast<int32_t>(int64_t{right - left} * frames / kSiteAnimationTicks);
+    const auto inset_z = static_cast<int32_t>(int64_t{bottom - top} * frames / kSiteAnimationTicks);
+    const auto at = [&](int32_t x, int32_t z) {
+        return overlay_project(context.view, {x, position.y, z});
+    };
+    // The unit vector from where the projection puts a point to where it
+    // puts the point a little way outward in the world; an axis when the
+    // two come to the same pixel.
+    const auto outward = [&](int32_t x, int32_t z, int32_t across, int32_t down, SiteSide& side) {
+        const auto from = at(x, z);
+        const auto to =
+            at(x + across * kOutwardReach * kOneUnit, z + down * kOutwardReach * kOneUnit);
+        const auto dx = static_cast<double>(to.x - from.x);
+        const auto dy = static_cast<double>(to.y - from.y);
+        const auto length = std::sqrt(dx * dx + dy * dy);
+        side.outward_x =
+            length > 0.0 ? static_cast<float>(dx / length) : static_cast<float>(across);
+        side.outward_y = length > 0.0 ? static_cast<float>(dy / length) : static_cast<float>(down);
+    };
+    const int32_t line_x[] = {left + inset_x, right - inset_x};
+    for (int i = 0; i < 2; ++i) {
+        const int32_t x = line_x[i];
+        const int32_t step = i == 0 ? -1 : 1;
+        auto& side = sides[i];
+        side.inner_from = at(x, top);
+        side.inner_to = at(x, bottom);
+        side.outer_from = at(x + step * kOneUnit, top - kOneUnit);
+        side.outer_to = at(x + step * kOneUnit, bottom + kOneUnit);
+        outward(x, top + (bottom - top) / 2, step, 0, side);
+    }
+    const int32_t line_z[] = {top + inset_z, bottom - inset_z};
+    for (int i = 0; i < 2; ++i) {
+        const int32_t z = line_z[i];
+        const int32_t step = i == 0 ? -1 : 1;
+        auto& side = sides[2 + i];
+        side.inner_from = at(left, z);
+        side.inner_to = at(right, z);
+        side.outer_from = at(left - kOneUnit, z + step * kOneUnit);
+        side.outer_to = at(right + kOneUnit, z + step * kOneUnit);
+        outward(left + (right - left) / 2, z, 0, step, side);
+    }
+}
+
 } // namespace
 
 ScreenPoint overlay_project(const OverlayView& view, const FixedVec3& point) noexcept {
@@ -173,30 +290,16 @@ void draw_build_site_overlay(
     const auto* def = type_def(context, type);
     if (def == nullptr)
         return;
+    auto frames = order_age(context, order);
+    if (frames > kSiteAnimationTicks)
+        frames = kSiteAnimationTicks;
+    const bool selected = order.unit != nullptr && (order.unit->flags & OA_UNIT_FLAG_SELECTED) != 0;
+    const auto outer = ui_color(context, selected ? kUiColorSiteOuterSelected : kUiColorSiteOuter);
+    const auto inner = ui_color(context, selected ? kUiColorSiteInnerSelected : kUiColorSiteInner);
+    SiteSide sides[4]{};
     if (context.view.project != nullptr) {
-        const bool selected =
-            order.unit != nullptr && (order.unit->flags & OA_UNIT_FLAG_SELECTED) != 0;
-        const auto color =
-            ui_color(context, selected ? kUiColorSiteInnerSelected : kUiColorSiteInner);
-        const FixedVec3 corners[] = {
-            {order.position.x + def->bounds_min_x,
-             order.position.y,
-             order.position.z + def->bounds_min_z},
-            {order.position.x + def->bounds_max_x,
-             order.position.y,
-             order.position.z + def->bounds_min_z},
-            {order.position.x + def->bounds_max_x,
-             order.position.y,
-             order.position.z + def->bounds_max_z},
-            {order.position.x + def->bounds_min_x,
-             order.position.y,
-             order.position.z + def->bounds_max_z}
-        };
-        for (int i = 0; i < 4; ++i) {
-            const auto a = overlay_project(context.view, corners[i]);
-            const auto b = overlay_project(context.view, corners[(i + 1) % 4]);
-            line(context, a.x, a.y, b.x, b.y, color);
-        }
+        projected_site_sides(context, *def, order.position, frames, sides);
+        draw_site_sides(context, sides, outer, inner);
         point = order.position;
         return;
     }
@@ -206,26 +309,45 @@ void draw_build_site_overlay(
     const auto bottom = bounds.bottom;
     const auto left = bounds.left;
     const auto right = bounds.right;
-    auto frames = order_age(context, order);
-    if (frames > kSiteAnimationTicks)
-        frames = kSiteAnimationTicks;
     const auto inset_x = static_cast<int32_t>((right - left) * frames) / 10;
     const auto inset_y = static_cast<int32_t>((bottom - top) * frames) / 10;
-    const bool selected = order.unit != nullptr && (order.unit->flags & OA_UNIT_FLAG_SELECTED) != 0;
-    const auto outer = ui_color(context, selected ? kUiColorSiteOuterSelected : kUiColorSiteOuter);
-    const auto inner = ui_color(context, selected ? kUiColorSiteInnerSelected : kUiColorSiteInner);
     const auto l = static_cast<int32_t>(left);
     const auto r = static_cast<int32_t>(right);
     const auto t = static_cast<int32_t>(top);
     const auto b = static_cast<int32_t>(bottom);
-    line(context, l + inset_x - 1, t - 1, l + inset_x - 1, b + 1, outer);
-    line(context, r - inset_x + 1, t - 1, r - inset_x + 1, b + 1, outer);
-    line(context, l - 1, t + inset_y - 1, r + 1, t + inset_y - 1, outer);
-    line(context, l - 1, b - inset_y + 1, r + 1, b - inset_y + 1, outer);
-    line(context, l + inset_x, t, l + inset_x, b, inner);
-    line(context, r - inset_x, t, r - inset_x, b, inner);
-    line(context, l, t + inset_y, r, t + inset_y, inner);
-    line(context, l, b - inset_y, r, b - inset_y, inner);
+    sides[0] = {
+        {l + inset_x, t},
+        {l + inset_x, b},
+        {l + inset_x - 1, t - 1},
+        {l + inset_x - 1, b + 1},
+        -1.0F,
+        0.0F
+    };
+    sides[1] = {
+        {r - inset_x, t},
+        {r - inset_x, b},
+        {r - inset_x + 1, t - 1},
+        {r - inset_x + 1, b + 1},
+        1.0F,
+        0.0F
+    };
+    sides[2] = {
+        {l, t + inset_y},
+        {r, t + inset_y},
+        {l - 1, t + inset_y - 1},
+        {r + 1, t + inset_y - 1},
+        0.0F,
+        -1.0F
+    };
+    sides[3] = {
+        {l, b - inset_y},
+        {r, b - inset_y},
+        {l - 1, b - inset_y + 1},
+        {r + 1, b - inset_y + 1},
+        0.0F,
+        1.0F
+    };
+    draw_site_sides(context, sides, outer, inner);
     point = order.position;
 }
 

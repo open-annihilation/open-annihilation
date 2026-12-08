@@ -7,6 +7,8 @@
 #include "renderer_proof_gpu.hpp"
 #include "renderer_water.hpp"
 
+#include "oa/formats/objects3d.hpp"
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -75,6 +77,12 @@ struct WaterEffects {
     float fine_detail{};         ///< close-range ripple layer, smoothly faded at distance
 };
 
+/// Root-prefix instances and submitted surface corners in one successful render.
+struct RootPrefixDrawCounts {
+    uint64_t instances{};
+    uint64_t surface_indices{};
+};
+
 /// Own the persistent device, pipeline and frame resources; destroy before SDL quits.
 struct Context {
     struct State;
@@ -119,6 +127,16 @@ struct Context {
     /// models it keeps on the card (draws_models); false leaves every model
     /// to the frame's vertices, as on a card that has none of them yet.
     bool models_allowed{true};
+    /// Whether render() may place model vertices with the card's piece
+    /// transforms (draws_placements); false leaves every model's vertices
+    /// to the caller's floats, as on a card without the transforms.
+    bool placement_allowed{true};
+    /// Whether render() may draw strategic markers from their exact four corners.
+    /// False retains the caller's ordinary triangle path.
+    bool markers_allowed{true};
+    /// Actual prefix instances and surface corners; cleared before every render
+    /// attempt and published only after successful submission or readback.
+    RootPrefixDrawCounts root_prefix_counts{};
     /// A turned photo's tile is one piece of a larger picture. The picture
     /// is tile_span pixels across, and this piece starts at tile_origin in
     /// it. When that picture's viewport fits the card, the card draws the
@@ -193,6 +211,21 @@ struct KeptGround {
     std::size_t next_count{}; ///< the vertices to send this frame
 };
 
+/// One in signed Q30, used by the root-prefix rotation coefficients.
+inline constexpr int32_t root_prefix_coefficient_one = int32_t{1} << 30;
+
+/// An owned zero-XZ prefix's point range, final XZ turn and root placement.
+/// Points have no root placement; sine and cosine use signed Q30. Rotation
+/// rounds each coordinate to the nearest fixed integer, ties to even, before
+/// placement adds with 32-bit wrapping. World origin remains on the instance.
+struct RootPrefixPose {
+    uint32_t first_point{};
+    uint32_t point_count{};
+    int32_t sine{};
+    int32_t cosine{root_prefix_coefficient_one};
+    std::array<int32_t, 3> placement{};
+};
+
 /// A unit or feature render() draws from its type's model on the card
 /// (ModelDraws): where its type's triangle corners, its vertices, its
 /// pieces' frames and its textures lie, and its light.
@@ -206,6 +239,38 @@ struct ModelInstance {
     uint32_t textures{};       ///< its first texture in ModelDraws::textures
     uint32_t texture_count{};  ///< its textures
     float brightness{1};       ///< RGB multiplier in [0,1], each corner's
+    /// World x, height and z added to its positions; zero keeps world positions.
+    std::array<float, 3> origin{};
+    /// Zero selects posed float positions; otherwise one plus its root-prefix
+    /// descriptor in ModelDraws::root_prefix_poses. The same type-local point
+    /// ordinals name that descriptor's compact source range.
+    uint32_t root_prefix{};
+    /// Zero where its vertices are in ModelDraws::positions; otherwise one
+    /// plus the placement in ModelDraws::placements the card places them by,
+    /// and positions is that placement's first vertex among those placed.
+    uint32_t placement{};
+};
+
+/// The vertices of an instance's type the card places through the
+/// instance's piece records before the frame is drawn (ModelDraws::placements):
+/// each through its piece and each parent up to the root exactly as the
+/// model runtime places it, written as the turned view's x/65536,
+/// height/65536 and -(z/65536). Instances whose pieces have the same records
+/// share one.
+struct ModelPlacement {
+    uint32_t type_vertex{};  ///< its type's first vertex in ModelDraws::type_vertices
+    uint32_t record{};       ///< its root's first piece record in ModelDraws::piece_records
+    uint32_t vertex_count{}; ///< its type's vertices
+    /// Its first vertex among those placed: each placement's follow the
+    /// one before's.
+    uint32_t first_vertex{};
+    /// The least and the greatest x, height and z among the vertices it
+    /// places, as the card writes them.
+    std::array<float, 3> low{};
+    std::array<float, 3> high{};
+
+    /// Compares every field.
+    [[nodiscard]] bool operator==(const ModelPlacement&) const = default;
 };
 
 /// Model draws render() draws together, before one of the frame's vertices:
@@ -216,6 +281,43 @@ struct ModelRun {
     uint32_t first_index{};    ///< its first index in ModelDraws::indices
     uint32_t index_count{};    ///< its indices, three a triangle
     uint32_t first_instance{}; ///< the instance its indices count from
+};
+
+/// Instances of one type render() draws together, before one of the frame's
+/// vertices: every corner of the type for each instance in a range of
+/// ModelDraws::listed, as the instance's own triangles.
+struct ModelGroup {
+    std::size_t vertex{};    ///< the frame's vertex the group is drawn before
+    uint32_t first_listed{}; ///< its first instance in ModelDraws::listed
+    uint32_t listed_count{}; ///< its instances
+    uint32_t corner_count{}; ///< its type's triangle corners
+};
+
+/// Shadows of one type render() casts together into the shadows' map: every
+/// corner of the type for each cast in a range of ModelDraws::cast_listed,
+/// as the cast's own triangles.
+struct ShadowGroup {
+    uint32_t first_listed{}; ///< its first cast in ModelDraws::cast_listed
+    uint32_t listed_count{}; ///< its casts
+    uint32_t corner_count{}; ///< its type's triangle corners
+};
+
+/// One strategic marker's already rounded world corners and constant colour.
+/// The ordinary triangle fan is corners 0,1,2,0,2,3; no billboard arithmetic
+/// is repeated by the card. UV and the remaining Vertex fields are shared.
+struct MarkerInstance {
+    std::array<std::array<float, 3>, 4> corners{}; ///< x, height and z, in fan order
+    float brightness{1};
+    std::array<float, 3> color{1, 1, 1}; ///< RGB modulation in [0,1]
+};
+
+static_assert(sizeof(MarkerInstance) == 16 * sizeof(float));
+
+/// Consecutive marker instances drawn before one ordinary scene vertex.
+struct MarkerRun {
+    std::size_t vertex{};
+    uint32_t first_instance{};
+    uint32_t instance_count{};
 };
 
 /// The low bits of a ModelDraws index that name a triangle corner of its
@@ -229,6 +331,26 @@ inline constexpr uint32_t model_corner_bits = 16;
 inline constexpr uint32_t model_piece_shift = 16;
 inline constexpr uint32_t model_texture_bits = 14;
 inline constexpr uint32_t model_polygon_corner_shift = 28;
+/// The bit of a corner's second word set where its polygon is coloured with
+/// the image key, which an instance drawing its picture leaves clear.
+inline constexpr uint32_t model_image_key_bit = uint32_t{1} << 30;
+
+/// The bits of an instance's piece word (ModelDraws::piece_frames): the
+/// piece draws its first frame rather than its running one; the instance
+/// draws the piece's polygons; the instance draws its picture, so a polygon
+/// with model_image_key_bit is clear; the instance's picture casts the
+/// piece's polygons but those with model_image_key_bit (a picture's shadow,
+/// and a building's picture taken out of its silhouette); a building's
+/// silhouette casts all the piece's polygons.
+inline constexpr uint32_t model_piece_first_frame = 1;
+inline constexpr uint32_t model_piece_drawn = 2;
+inline constexpr uint32_t model_piece_picture = 4;
+inline constexpr uint32_t model_piece_cast = 8;
+inline constexpr uint32_t model_piece_silhouette = 16;
+
+/// The places of a texture with no frame in ModelDraws::textures: a polygon
+/// drawing it is drawn nowhere.
+inline constexpr float model_texture_unfound = -1;
 
 /// The most instances one run's indices name: a run's largest index stays
 /// below 2^24, which every graphics interface draws.
@@ -259,8 +381,8 @@ struct ShadowCast {
     /// under the water, or of a digger under the ground, casts.
     float least_height{};
     float light{1}; ///< the light it leaves under it, in [0,1]
-    /// Its depth in [0,1]: a cast drawn after another is nearer, and a cut
-    /// draws at the depth of the silhouette after it.
+    /// Its depth in [0,1], a depth of its own: a cut shares the depth of
+    /// the silhouette after it.
     float depth{};
     /// The model's place across and down the map, world pixels: its
     /// corners keep the whole pixels from it that the game's picture takes.
@@ -282,10 +404,11 @@ struct ShadowMap {
 /// The units and features render() draws from their types' models, which
 /// stay on the card, rather than from the frame's vertices. Each triangle
 /// corner a frame draws is an index into its instance's type's corners, and
-/// the card takes from them its vertex, placed by the processor, and its
-/// texture's atlas place; every other attribute is a model's in the frame's
+/// the card takes its posed vertex, adds its instance's origin, and finds
+/// its texture in the atlas; every other attribute is a model's in the frame's
 /// vertices: the instance's brightness, full opacity, no emission or terrain
-/// and no colour modulation.
+/// and no colour modulation. Compact strategic markers instead retain their
+/// exact four world corners, brightness and owner colour in one packet.
 struct ModelDraws {
     /// Every type's triangle corners, two words each: the vertex (its low 16
     /// bits) and the piece (its high 16 bits); the texture the corner's
@@ -300,10 +423,12 @@ struct ModelDraws {
     /// the same for two different lists of corners; zero for none.
     uint64_t corners_revision{};
     std::span<const ModelInstance> instances{};
-    /// Each instance's vertices in world x, height and z, within +/-32768.
+    /// Posed x, height and z shared by instances; each component and each
+    /// translated world component lies within +/-32768.
     std::span<const float> positions{};
-    /// Each instance's pieces: 1 where the piece draws its first frame, 0
-    /// where it draws its running one.
+    /// Each instance's pieces, a word each of model_piece_first_frame,
+    /// model_piece_drawn, model_piece_picture, model_piece_cast and
+    /// model_piece_silhouette.
     std::span<const uint32_t> piece_frames{};
     /// Each instance's textures, four values each in [0,1]: the atlas place
     /// across and down of a polygon's first corner, then of its third.
@@ -313,17 +438,59 @@ struct ModelDraws {
     std::span<const uint32_t> indices{};
     /// The runs, in the frame's order: their vertices never go back.
     std::span<const ModelRun> runs{};
-    /// The shadows cast, in their order, into the shadows' map, before the
-    /// frame is drawn; the frame's ground is then drawn again at
-    /// shadow_vertex, darkened by it.
+    /// The shadows cast into the shadows' map before the frame is drawn, as
+    /// their groups list them (cast_groups); the frame's ground is then drawn
+    /// again at shadow_vertex, darkened by it.
     std::span<const ShadowCast> casts{};
-    /// The casts' triangles, as indices are, each naming a cast from its
-    /// run's first; the runs' vertices are not read.
-    std::span<const uint32_t> cast_indices{};
-    std::span<const ModelRun> cast_runs{};
     ShadowMap shadow_map{};
     std::size_t shadow_vertex{}; ///< the frame's vertex the shadows are laid before
     std::size_t shadow_ground{}; ///< the frame's first vertices, the ground they lie on
+    std::span<const MarkerInstance> markers{}; ///< owned exact world-space quadrilaterals
+    /// Runs cover every marker once, in instance order, at nondecreasing
+    /// triangle-aligned frame vertices, after all model runs at an equal
+    /// vertex. Each marker counts as six vertices
+    /// toward the same geometry limit as the ordinary triangle path.
+    std::span<const MarkerRun> marker_runs{};
+    std::array<float, 2> marker_uv{}; ///< the shared ordinary white material's centre
+    /// Owned signed fixed XYZ, shared once per retained prefix and model type.
+    /// Every point has its old root placement removed before it is published.
+    std::span<const formats::objects3d::FixedVector3> root_prefix_points{};
+    std::span<const RootPrefixPose> root_prefix_poses{};
+    /// Every type's vertices as the card's piece transforms take them
+    /// (present::gpu_world::card_type_vertices): four words a vertex, its
+    /// piece within the instance and its loaded x, y and z. The card keeps
+    /// them: vertices added after those of an earlier frame of the same
+    /// revision are uploaded alone.
+    std::span<const uint32_t> type_vertices{};
+    /// Changes whenever type_vertices already given may have changed, and
+    /// is never the same for two different lists; zero for none.
+    uint64_t type_vertices_revision{};
+    /// The pieces of the instances the card places
+    /// (present::gpu_world::card_piece_records), eight words a piece.
+    std::span<const uint32_t> piece_records{};
+    /// The vertices the card places, after those of positions, before any
+    /// model draw or shadow cast reads them (draws_placements).
+    std::span<const ModelPlacement> placements{};
+    /// The instances the groups draw, each its place in instances.
+    std::span<const uint32_t> listed{};
+    /// The groups, in the frame's order: their vertices never go back. A
+    /// group draws each instance's corners of pieces with model_piece_drawn,
+    /// leaving out a polygon whose texture has no frame (a negative first
+    /// place across in textures), a polygon of the image key where the
+    /// instance draws its picture, and every triangle facing away; the card
+    /// culls them, so the frame's vertices count none of them.
+    std::span<const ModelGroup> groups{};
+    /// The casts the shadows' groups cast, each its place in casts; a cast
+    /// none lists is not cast.
+    std::span<const uint32_t> cast_listed{};
+    /// The shadows' groups. A group casts each cast's corners of pieces its
+    /// kind takes: model_piece_silhouette for a building's silhouette, which
+    /// takes polygons of the image key too; model_piece_cast for every other
+    /// kind, which leaves them out. As every cast, it leaves out the
+    /// triangles whose corners run anticlockwise as laid. A texel takes each
+    /// cast's light once, in whatever order the casts come, so long as a
+    /// cut comes just before its silhouette.
+    std::span<const ShadowGroup> cast_groups{};
 };
 
 /// Whether render() draws model draws on the card: once a frame has made
@@ -333,6 +500,27 @@ struct ModelDraws {
 /// @param context the renderer's resources
 /// @return true where render() takes ModelDraws
 [[nodiscard]] bool draws_models(const Context& context) noexcept;
+
+/// Whether render() places model vertices on the card
+/// (ModelDraws::placements): where it draws models (draws_models), once the
+/// card's piece transforms are ready, unless Context::placement_allowed is
+/// false. A caller asks before it builds a frame, and gives placements only
+/// then.
+///
+/// @param context the renderer's resources
+/// @return true where render() takes placements
+[[nodiscard]] bool draws_placements(const Context& context) noexcept;
+
+/// Whether the already opened renderer can draw compact strategic markers.
+/// @param context the renderer's resources
+/// @return true after its optional marker pipelines have been made
+[[nodiscard]] bool draws_markers(const Context& context) noexcept;
+
+/// Returns the bytes staged for the last prepared model/marker upload.
+/// @param context the renderer's existing resources
+/// @return corner, frame and index bytes, and the types' vertices, piece records and
+///     placements the card places vertices by; zero before the first such upload
+[[nodiscard]] std::size_t model_upload_bytes(const Context& context) noexcept;
 
 /// Whether render() adds the lights it is given on the card: once a frame has
 /// made its device and found the formats the lights take, unless
@@ -394,8 +582,8 @@ struct DepthCue {
 /// or dimensions change. Readback waits for completion before returning RGBA8 pixels.
 /// Failure clears output_rgba and reports its cause; the caller chooses a fallback.
 /// @param[in,out] context persistent GPU resources; SDL video must be initialized
-/// @param vertices nonempty triangle list within +/-32768 world units; UVs, brightness
-///        opacity and emission channels in [0,1]
+/// @param vertices triangle list within +/-32768 world units; nonempty unless models
+///        contains compact markers. UVs, brightness, opacity and emission in [0,1]
 /// @param texture_rgba packed source RGBA8 pixels; filtered terrain owns a 64x64
 ///        rectangle: colour and grey 32x64 chains side by side. Each chain stacks
 ///        square mip levels 32,16,8,4,2,1 at row offsets 0,32,48,56,60,62.
@@ -428,7 +616,9 @@ struct DepthCue {
 ///        whether they were
 /// @param models optional units and features drawn from their types' models on the card,
 ///        each run before its vertex of the frame, the lights' surface included; only
-///        where draws_models() says so
+///        where draws_models() says so. Compact marker runs require draws_markers().
+///        With no model runs or casts, unused model arrays are ignored, including
+///        on marker-only frames; they are neither validated nor uploaded.
 /// @param depth optional depth of field and haze, drawn after the lights from the
 ///        camera depth that surface keeps. Ignored when the card has no such depth
 ///        (draws_lights is false). Context::depth_drawn says whether the frame ran it.

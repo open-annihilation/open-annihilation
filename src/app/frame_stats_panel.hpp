@@ -39,8 +39,8 @@ inline constexpr int kGraphEdge = 1;
 /// Source pixels across each column of the graph.
 inline constexpr int kBarWidth = 1;
 /// Source pixels of the graph's height: three for every four milliseconds up
-/// to kGraphTopNs, so that the panel, with the units' picture's row, still
-/// fits a quarter of a 640x480 battlefield.
+/// to kGraphTopNs, so that the whole panel fits a quarter of a 1280x720
+/// battlefield at scale 1.
 inline constexpr int kGraphHeight = 30;
 /// The frame time a bar of the graph's whole height stands for, in
 /// nanoseconds; a longer frame's bar stops there.
@@ -84,17 +84,22 @@ struct PanelLayout {
     int row_height{}; ///< from one row of the table to the next
     /// Each row's top: the tops of its glyphs.
     std::array<int, frame_pacing::kFrameStatsRowsMost> row_y{};
-    int rule_y{};     ///< the row of the rule under the column names; negative for none
-    int label_x{};    ///< the labels' and the title's left edge, and the rule's
+    /// The row of the rule under each section heading; negative under the
+    /// other rows.
+    std::array<int, frame_pacing::kFrameStatsRowsMost> rule_y{};
+    int label_x{};    ///< the labels' and the headings' left edge, and the rules'
     int rule_width{}; ///< columns of the rule, as wide as the table and graph
     /// Each value column's right edge, where its values end.
     std::array<int, frame_pacing::kFrameStatsValueColumns> value_right{};
-    /// Where each row's note starts: the title's kColumnGap after the
-    /// title; label_x for the rows that run on (the renderer's, the turned
-    /// view's device's and the display's), whose notes are placed after
-    /// their labels where they are drawn (fit_run_on_row).
+    /// Where each row's note starts: kColumnGap after the last value the
+    /// row shows, or after a section heading's name where it has no column
+    /// names; label_x for the rows that run on (frame_pacing::runs_on),
+    /// whose notes are placed after their labels where they are drawn
+    /// (fit_run_on_row).
     std::array<int, frame_pacing::kFrameStatsRowsMost> note_x{};
-    Box graph{}; ///< the bars' area, inside the graph's sunken edge
+    /// The bars' area, inside the graph's sunken edge; 0 by 0 where the
+    /// panel leaves the graph out.
+    Box graph{};
 };
 
 /// Measures the table's texts as the drawing draws them.
@@ -107,55 +112,96 @@ struct TextWidthHooks {
 /// Lays the panel out for the widest texts its table shows.
 ///
 /// Inside the panel's edge (kBevel) and padding (kPadding), the rows follow
-/// each other a row_height apart, with a rule under the column names
+/// each other a row_height apart, with a rule under each section heading
 /// (FrameStatsRowKind::heading) and kRuleGap under the rule. The labels take
-/// the left column, as wide as the widest label; the title's label runs on
-/// across the columns, and its note (the graph's span) kColumnGap after it.
-/// The three value columns follow, kColumnGap apart,
-/// each as wide as its widest text, every value ending at its column's
-/// right edge. A row's note starts kColumnGap after the last value column
-/// the row fills, or after the labels in a row that fills none. The rows
-/// that run on (frame_pacing::runs_on) set no width: their
-/// labels and notes run on from the labels' left edge and are cut to the
-/// panel's width where they are drawn (fit_run_on_row). Under the table, kGraphGap below
-/// its last row, the graph holds a column kBarWidth across for each column
-/// of the frame history (frame_pacing::kFrameGraphColumns), whatever span
-/// of frames the history covers, and is
-/// kGraphHeight high, inside a sunken edge of kGraphEdge. The panel is as
-/// wide as the wider of the table and the graph: when the graph is wider,
-/// the value columns and the notes move right together, so that the widest
-/// row ends at the panel's padding and the labels stay at the left; when
-/// the table is wider, the graph ends at the right padding.
+/// the left column, as wide as the widest label; a heading's name runs on
+/// across it and sets none of it. The three value columns follow,
+/// kColumnGap apart, each as wide as its widest text, every value ending at
+/// its column's right edge. A row's note starts kColumnGap after the last
+/// value column the row fills, or after the labels in a row that fills
+/// none, or after a heading's name. The rows that run on
+/// (frame_pacing::runs_on) set no width: their labels and notes run on from
+/// the labels' left edge and are cut to the panel's width where they are
+/// drawn (fit_run_on_row). Under the table, kGraphGap below its last row,
+/// the graph holds a column kBarWidth across for each column of the frame
+/// history (frame_pacing::kFrameGraphColumns), whatever span of frames the
+/// history covers, and is kGraphHeight high, inside a sunken edge of
+/// kGraphEdge. The panel is as wide as the wider of the table and the
+/// graph, with the graph or without it: when the graph is wider, the value
+/// columns and the notes move right together, so that the widest row ends
+/// at the panel's padding and the labels stay at the left; when the table
+/// is wider, the graph ends at the right padding.
 ///
 /// @param table the rows, each text the widest its cell shows
 ///     (frame_pacing::frame_stats_widest_table)
 /// @param measure the widths of the table's texts
 /// @param row_height source pixels from one row to the next: the font's
 ///     line height
+/// @param graph the panel shows the graph; without it the panel ends
+///     kPadding under the table
 /// @return the layout
 [[nodiscard]] PanelLayout lay_out_panel(
-    const frame_pacing::FrameStatsTable& table, const TextWidthHooks& measure, int row_height
+    const frame_pacing::FrameStatsTable& table,
+    const TextWidthHooks& measure,
+    int row_height,
+    bool graph = true
 ) noexcept;
 
 /// How much of a row that runs on fits the panel, and where its note starts.
 struct RunOnFit {
     std::size_t label_bytes{}; ///< the bytes of the label drawn, from the labels' left edge
     int note_x{};              ///< where the note starts: kColumnGap after the label drawn
-    std::size_t note_bytes{};  ///< the bytes of the note drawn; 0 when the label was cut
+    /// the bytes left out at the note's start: its maker's name, where the
+    /// whole note does not fit (frame_pacing::adapter_model); 0 otherwise
+    std::size_t note_start{};
+    std::size_t note_bytes{}; ///< the bytes of the note drawn; 0 when the label was cut
 };
 
-/// Fits a row that runs on, the renderer's, the turned view's device's or
-/// the display's (frame_pacing::runs_on), to a panel laid out by lay_out_panel, whose width it never changes: its label from the
+/// Fits a row that runs on, the renderer's, the turned view's device's, the
+/// display's or the draw target's (frame_pacing::runs_on), to a panel laid
+/// out by lay_out_panel, whose width it never changes: its label from the
 /// labels' left edge (label_x), and its note kColumnGap after the label.
 /// Each is cut, never inside a character (frame_pacing::whole_characters),
 /// where it would pass the panel's padding at the right; a cut label leaves
-/// no room for the note.
+/// no room for the note. A note that does not fit whole leaves out its
+/// maker's name first (frame_pacing::adapter_model), so that an adapter
+/// reads "Tesla T4" rather than "NVIDIA Tesla T".
 ///
 /// @param row the row as frame_stats_table describes it
 /// @param measure the widths of the table's texts, as the drawing draws them
 /// @param layout the panel's layout
 /// @return how much of each text is drawn, and where the note starts
 [[nodiscard]] RunOnFit fit_run_on_row(
+    const frame_pacing::FrameStatsRow& row, const TextWidthHooks& measure, const PanelLayout& layout
+) noexcept;
+
+/// How the mode's line, the panel's top line, fits the panel.
+struct ModeFit {
+    int mode_x{};                ///< where the game mode starts
+    std::size_t mode_bytes{};    ///< the bytes of the mode drawn
+    int version_x{};             ///< where the build's version starts
+    std::size_t version_bytes{}; ///< the bytes of the version drawn
+    /// the bytes of the note, the mod, drawn from the labels' left edge; 0
+    /// when none of it fits
+    std::size_t note_bytes{};
+};
+
+/// Fits the mode's line (frame_pacing::FrameStatsRowKind::mode) to a panel
+/// laid out by lay_out_panel, whose width it never changes. The game mode
+/// (the row's label) and, a space after it, the build's version (its last
+/// value) end at the panel's padding at the right; the mod (its note)
+/// starts at the labels' left edge and is cut, never inside a character
+/// (frame_pacing::whole_characters), kColumnGap before the mode. Where the
+/// mode and the version are wider together than the room, they start at
+/// the labels' left edge and are cut at the right padding as a row that
+/// runs on is, and the mod is left out.
+///
+/// @param row the row as frame_stats_table describes it
+/// @param measure the widths of the table's texts, as the drawing draws them
+/// @param layout the panel's layout
+/// @return where the mode and the version start, and how much of each text
+///     is drawn
+[[nodiscard]] ModeFit fit_mode_row(
     const frame_pacing::FrameStatsRow& row, const TextWidthHooks& measure, const PanelLayout& layout
 ) noexcept;
 
@@ -186,6 +232,50 @@ struct PanelPlace {
 /// @return the panel's place
 [[nodiscard]] PanelPlace place_panel(
     const PanelLayout& layout, const oa::ui::display_layout::MatchLayout& match, int text_scale
+) noexcept;
+
+/// Tells whether a panel and its inset fit the battlefield's bottom right
+/// quarter (battlefield_quarter) at a scale.
+///
+/// @param layout the panel's layout
+/// @param match the canvas's layout
+/// @param scale canvas pixels to a source pixel
+/// @return true when it fits
+[[nodiscard]] bool fits_quarter(
+    const PanelLayout& layout, const oa::ui::display_layout::MatchLayout& match, int scale
+) noexcept;
+
+/// The panel fitted to a canvas: the detail it leaves out, its layout and
+/// its place.
+struct PanelFit {
+    /// Kinds of detail left out, in frame_pacing::FrameStatsDetail's order
+    /// (frame_pacing::detail_shown): 0 for none.
+    std::size_t left_out{};
+    PanelLayout layout{}; ///< laid out for the rows and graph that show
+    PanelPlace place{};   ///< where it sits and at what scale
+};
+
+/// Fits the panel to the battlefield's bottom right quarter: the whole
+/// panel at the largest whole scale up to `text_scale` at which it fits
+/// (place_panel); where it fits at none, at scale 1 with detail left out in
+/// frame_pacing::FrameStatsDetail's order, the graph first, until it fits;
+/// and with every kind left out where even that does not, kInset in from
+/// the battlefield's bottom right corner as place_panel puts it.
+///
+/// @param widest the table with the widest texts it shows
+///     (frame_pacing::frame_stats_widest_table), every row in it
+/// @param measure the widths of the table's texts
+/// @param row_height source pixels from one row to the next
+/// @param match the canvas's layout
+/// @param text_scale the HUD's text scale (Runtime::hud_text_scale)
+/// @return the fit; the drawing leaves the same detail out of the shown
+///     table (frame_pacing::leave_out_detail)
+[[nodiscard]] PanelFit fit_panel(
+    const frame_pacing::FrameStatsTable& widest,
+    const TextWidthHooks& measure,
+    int row_height,
+    const oa::ui::display_layout::MatchLayout& match,
+    int text_scale
 ) noexcept;
 
 /// Returns the height of a frame's bar in the graph.

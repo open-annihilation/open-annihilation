@@ -404,6 +404,9 @@ struct Runtime::LibraryReturn {
     /// Core Prime's filter, when that list was showing.
     oa::ui::library::CorePrimeFilter core_filter{oa::ui::library::CorePrimeFilter::latest};
     std::string core_planet{}; ///< the planet that list showed; empty for none
+    /// Why the replay a switch restarted for could not be played, which its
+    /// card says, empty when nothing says why; none when it was not refused.
+    std::optional<std::string> refusal{};
 };
 
 /// The Library's host: its model and screen state, its feed, the pictures
@@ -830,6 +833,11 @@ struct Runtime::LibraryHost {
     ///
     /// @return true when it has finished
     [[nodiscard]] bool watched_replay_finished() const;
+
+    /// Returns where the replay Watch opened stands, as its hooks say.
+    ///
+    /// @return its status; nothing when none is open or the status cannot be read
+    [[nodiscard]] std::optional<RecordingStatus> watched_replay_status() const;
 
     /// Writes every listed replay as already read, with nothing to show, and
     /// stops the index pass. A check takes the pictures that predate this

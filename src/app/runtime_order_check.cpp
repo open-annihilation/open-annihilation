@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The order page's FIRE ORDERS, MOVE ORDERS, ON/OFF and CLOAK buttons in a
-// live match, clicked through the SDL presenter, and the order overlays over
-// the fog.
+// live match, clicked through the SDL presenter, the order overlays over
+// the fog, and the bands of a queued building's box.
 #include "oa/app/runtime.hpp"
 #include "oa/ui/console/game_fields.hpp"
+#include "oa/ui/hud/order_overlays.hpp"
 #include "oa/ui/hud/order_panel.hpp"
 #include "oa/sim/visibility_state.hpp"
 
@@ -67,6 +68,10 @@ constexpr int32_t fog_view_north = 200;
 constexpr int32_t marker_reach = 24;
 constexpr std::size_t marker_pixels = 64;
 constexpr int32_t fog_search_step = 16;
+// The queued site check looks for a clear site for the commander's building
+// from this many cells out, to this many.
+constexpr int site_nearest_ring = 4;
+constexpr int site_farthest_ring = 14;
 
 uint32_t fire_order(const oa::Unit& unit) {
     return (unit.flags & OA_UNIT_FLAG_FIRE_ORDER_MASK) >> OA_UNIT_FLAG_FIRE_ORDER_SHIFT;
@@ -380,6 +385,7 @@ void Runtime::check_match_orders() {
     check_order_overlays_over_fog(
         commander, spawn("ARMPW", match_local_player_, scout_east, -scout_north)
     );
+    check_queued_site_bands(commander);
     check_order_button_states(
         spawn("ARMLAB", match_local_player_, 160, -192),
         commander,
@@ -391,7 +397,8 @@ void Runtime::check_match_orders() {
            "position; FIRE ORDERS, MOVE ORDERS and ON/OFF frames and orders, grayed "
            "buttons blank, hold and return fire leave the enemy radar, fire at will takes it; "
            "command buttons light, go out and play their allsound.tdf entries; the damage bar "
-           "draws in UI colours 10 and 4 and hides an enemy commander's damage; a factory's, "
+           "draws in UI colours 10 and 4 and hides an enemy commander's damage; a queued "
+           "building's box is two bands against each other at zoom 1, 2 and 4; a factory's, "
            "a commander's, a non-builder's and a static weapon's order buttons are all drawn, "
            "greyed in gray where the unit cannot give the order, and a build page's BUILD "
            "tab is pressed\n";
@@ -1183,6 +1190,248 @@ void Runtime::check_order_overlays_over_fog(uint16_t commander, uint16_t scout) 
     std::cout << "order overlay fog check: with Shift held, the target markers of moves queued "
                  "onto gray and black ground show over the fog as they do without it, and the "
                  "fog around them stays; without Shift the moves draw nothing\n";
+}
+
+std::string Runtime::queued_site_band_fault(
+    const renderer::Surface& plain,
+    const renderer::Surface& queued,
+    const std::array<int32_t, 4>& box,
+    int width,
+    const std::array<uint8_t, 3>& outer,
+    const std::array<uint8_t, 3>& inner
+) {
+    const auto [left, top, right, bottom] = box;
+    const auto pixel = [](const renderer::Surface& surface, int32_t x, int32_t y) {
+        const auto* at =
+            surface.rgb.data() +
+            (static_cast<std::size_t>(y) * surface.width + static_cast<std::size_t>(x)) * 3U;
+        return std::array<uint8_t, 3>{at[0], at[1], at[2]};
+    };
+    enum class Band { ground, outer, inner };
+    std::string fault;
+    // Looks at one pixel; the first that is not what it should be is named.
+    const auto expect = [&](const char* where, int32_t x, int32_t y, Band band) {
+        if (!fault.empty())
+            return;
+        if (x < 0 || y < 0 || x >= static_cast<int32_t>(queued.width) ||
+            y >= static_cast<int32_t>(queued.height)) {
+            fault = std::string("the box's ") + where + " lies off the frame at " +
+                    std::to_string(x) + ',' + std::to_string(y);
+            return;
+        }
+        const auto drawn = pixel(queued, x, y);
+        const auto wanted = band == Band::ground  ? pixel(plain, x, y)
+                            : band == Band::outer ? outer
+                                                  : inner;
+        if (drawn != wanted)
+            fault = std::string("the box's ") + where + " at " + std::to_string(x) + ',' +
+                    std::to_string(y) + " is not " +
+                    (band == Band::ground  ? "the ground"
+                     : band == Band::outer ? "the outer colour"
+                                           : "the inner colour") +
+                    " with each band " + std::to_string(width) + " pixels wide";
+    };
+    // A quarter of the way along each side, away from the path and the
+    // marker the order draws toward the middle of the box.
+    const int32_t along_x = left + (right - left) / 4;
+    const int32_t along_y = top + (bottom - top) / 4;
+    for (int32_t step = 1; step <= width; ++step) {
+        expect("left outer band", left - step, along_y, Band::outer);
+        expect("right outer band", right + step, along_y, Band::outer);
+        expect("top outer band", along_x, top - step, Band::outer);
+        expect("bottom outer band", along_x, bottom + step, Band::outer);
+    }
+    for (int32_t step = 0; step < width; ++step) {
+        expect("left inner band", left + step, along_y, Band::inner);
+        expect("right inner band", right - step, along_y, Band::inner);
+        expect("top inner band", along_x, top + step, Band::inner);
+        expect("bottom inner band", along_x, bottom - step, Band::inner);
+    }
+    // Beyond the two bands, and between them and the middle of the box, the
+    // ground.
+    expect("ground outside the left side", left - width - 1, along_y, Band::ground);
+    expect("ground outside the right side", right + width + 1, along_y, Band::ground);
+    expect("ground outside the top side", along_x, top - width - 1, Band::ground);
+    expect("ground outside the bottom side", along_x, bottom + width + 1, Band::ground);
+    expect("ground inside the left side", left + width, along_y, Band::ground);
+    expect("ground inside the right side", right - width, along_y, Band::ground);
+    expect("ground inside the top side", along_x, top + width, Band::ground);
+    expect("ground inside the bottom side", along_x, bottom - width, Band::ground);
+    // The outer ring is closed at its corners, and the ground lies past them.
+    expect("top left outer corner", left - width, top - width, Band::outer);
+    expect("top right outer corner", right + width, top - width, Band::outer);
+    expect("bottom left outer corner", left - width, bottom + width, Band::outer);
+    expect("bottom right outer corner", right + width, bottom + width, Band::outer);
+    expect("ground past the top left corner", left - width - 1, top - width - 1, Band::ground);
+    expect(
+        "ground past the bottom right corner", right + width + 1, bottom + width + 1, Band::ground
+    );
+    return fault;
+}
+
+void Runtime::check_queued_site_bands(uint16_t commander) {
+    namespace hud = oa::ui::hud;
+    const fs::path report_directory = "local/reports";
+    const auto solar = oa::sim::unit_spawn::find_type_index(spawn_type_names_, "ARMSOLAR");
+    require(
+        solar != 0 && solar < spawn_types_.size(), "queued site check: the match has no ARMSOLAR"
+    );
+    const auto saved_zoom = match_zoom_;
+    const auto saved_zoom_target = match_zoom_target_;
+    const auto saved_camera_x = match_camera_x_;
+    const auto saved_camera_z = match_camera_z_;
+    match_->stop_orders(commander);
+    clear_local_selection();
+    adopt_selection(commander);
+    selected_match_unit_ = commander;
+    apply_match_hud_for_selection();
+    ensure_ui_colors();
+    const auto* builder = match_->world().slots[commander].unit;
+    require(
+        builder != nullptr && (builder->flags & OA_UNIT_FLAG_SELECTED) != 0,
+        "queued site check: the commander is not selected"
+    );
+
+    // A clear site for a solar collector near the commander.
+    const auto position = match_->world().record.units[commander].position;
+    std::optional<PendingBuildSite> site;
+    pending_build_type_ = solar;
+    for (int ring = site_nearest_ring; ring < site_farthest_ring && !site; ++ring)
+        for (int dz = -ring; dz <= ring && !site; dz += 2)
+            for (int dx = -ring; dx <= ring && !site; dx += 2) {
+                if (std::abs(dx) != ring && std::abs(dz) != ring)
+                    continue;
+                const auto& type = spawn_types_[solar];
+                const oa::sim::ground_orders::Point point{
+                    (((position.x >> 20) + dx) * 16 + type.footprint_x * 8) * 65536,
+                    0,
+                    (((position.z >> 20) + dz) * 16 + type.footprint_z * 8) * 65536
+                };
+                if (auto candidate = pending_build_site(point); candidate && candidate->legal)
+                    site = candidate;
+            }
+    pending_build_type_ = 0;
+    require(site.has_value(), "queued site check: no clear site for a solar collector");
+    (void)match_->issue_mobile_build(commander, solar, site->world, false);
+    std::array<oa::sim::match_runtime::Match::OrderRecordView, 1> head{};
+    require(
+        match_->queue_records(commander, false, head.data(), head.size()) == 1,
+        "queued site check: the order did not queue"
+    );
+    const oa::FixedVec3 point{head[0].point[0], head[0].point[1], head[0].point[2]};
+    // The colours of a selected unit's box.
+    const auto outer = ui_color_rgb(hud::kUiColorSiteOuterSelected);
+    const auto inner = ui_color_rgb(hud::kUiColorSiteInnerSelected);
+
+    std::string report;
+    std::string failures;
+    for (const auto& [zoom, width] : {std::pair{1.0F, 1}, std::pair{2.0F, 2}, std::pair{4.0F, 4}}) {
+        const std::string at_zoom = "zoom " + std::to_string(static_cast<int>(zoom));
+        if (build_site_outline_width(zoom) != width)
+            failures += (failures.empty() ? "" : "; ") + at_zoom + " has outlines of " +
+                        std::to_string(build_site_outline_width(zoom)) + " pixels, not " +
+                        std::to_string(width);
+        match_zoom_ = match_zoom_target_ = zoom;
+        // The box's middle in the middle of the battlefield.
+        match_camera_x_ = (point.x >> 16) - visible_map_width() / 2;
+        match_camera_z_ = (point.z >> 16) - (point.y >> 17) - visible_map_height() / 2;
+        const auto frame = [&](bool shift) {
+            shift_held_by_check_ = shift;
+            render_match_surface();
+            shift_held_by_check_ = false;
+            return match_world_cpu_;
+        };
+        const auto plain = frame(false);
+        const auto queued = frame(true);
+        // The box, from the overlay module's own bounds, in the frame's pixels.
+        auto viewport = live_viewport(match_camera_x_, match_camera_z_);
+        viewport.destination_x = 0;
+        viewport.destination_y = 0;
+        align_order_overlay_viewport(viewport);
+        hud::OverlayView view;
+        view.camera_x = static_cast<int32_t>(viewport.source_x);
+        view.camera_y = static_cast<int32_t>(viewport.source_y);
+        hud::BuildSiteBounds bounds{};
+        hud::build_site_overlay_bounds(view, match_->state().unit_defs[solar], point, bounds);
+        const auto column = [&](uint32_t x) {
+            return viewport.destination_x +
+                   static_cast<int32_t>(std::lround(
+                       (static_cast<int32_t>(x) - hud::kBattlefieldLeft) * static_cast<double>(zoom)
+                   ));
+        };
+        const auto row = [&](uint32_t y) {
+            return viewport.destination_y +
+                   static_cast<int32_t>(std::lround(
+                       (static_cast<int32_t>(y) - hud::kBattlefieldTop) * static_cast<double>(zoom)
+                   ));
+        };
+        const std::array<int32_t, 4> box{
+            column(bounds.left), row(bounds.top), column(bounds.right), row(bounds.bottom)
+        };
+        auto fault = queued_site_band_fault(plain, queued, box, width, outer, inner);
+        // At zoom 1 the box is the game's two one-pixel rectangles and no
+        // other pixel of the box's neighbourhood has either colour: the
+        // outer ring is the inner one's, a pixel out.
+        if (fault.empty() && zoom == 1.0F) {
+            const auto pixel = [&](const renderer::Surface& surface, int32_t x, int32_t y) {
+                const auto* at = surface.rgb.data() + (static_cast<std::size_t>(y) * surface.width +
+                                                       static_cast<std::size_t>(x)) *
+                                                          3U;
+                return std::array<uint8_t, 3>{at[0], at[1], at[2]};
+            };
+            // The box's rectangle grown by `grow` pixels, negative to shrink it.
+            const auto within = [&](int32_t x, int32_t y, int32_t grow) {
+                return x >= box[0] - grow && x <= box[2] + grow && y >= box[1] - grow &&
+                       y <= box[3] + grow;
+            };
+            constexpr int32_t reach = 3;
+            for (int32_t y = box[1] - reach; fault.empty() && y <= box[3] + reach; ++y)
+                for (int32_t x = box[0] - reach; fault.empty() && x <= box[2] + reach; ++x) {
+                    if (x < 0 || y < 0 || x >= static_cast<int32_t>(queued.width) ||
+                        y >= static_cast<int32_t>(queued.height))
+                        continue;
+                    const auto drawn = pixel(queued, x, y);
+                    const bool changed = drawn != pixel(plain, x, y);
+                    const bool outer_ring = within(x, y, 1) && !within(x, y, 0);
+                    const bool inner_ring = within(x, y, 0) && !within(x, y, -1);
+                    // Only the rings and their neighbourhood are held: the
+                    // sprites the order draws are well inside the box.
+                    const bool near = !within(x, y, -reach) && within(x, y, reach);
+                    if ((outer_ring || inner_ring) &&
+                        !(changed && drawn == (inner_ring ? inner : outer)))
+                        fault = "zoom 1 leaves the pixel " + std::to_string(x) + ',' +
+                                std::to_string(y) + " of the game's one-pixel box undrawn";
+                    else if (
+                        !outer_ring && !inner_ring && near && changed &&
+                        (drawn == inner || drawn == outer)
+                    )
+                        fault = "zoom 1 draws the pixel " + std::to_string(x) + ',' +
+                                std::to_string(y) + " off the game's one-pixel box";
+                }
+        }
+        if (!fault.empty()) {
+            failures += (failures.empty() ? "" : "; ") + at_zoom + ": " + fault;
+            write_ppm(
+                report_directory /
+                    ("native-queued-site-zoom-" + std::to_string(static_cast<int>(zoom)) + ".ppm"),
+                queued
+            );
+        }
+        report += (report.empty() ? "" : ", ") + std::to_string(width);
+    }
+    match_zoom_ = saved_zoom;
+    match_zoom_target_ = saved_zoom_target;
+    match_camera_x_ = saved_camera_x;
+    match_camera_z_ = saved_camera_z;
+    match_->stop_orders(commander);
+    clear_local_selection();
+    render_match_surface();
+    require(failures.empty(), "queued site check: " + failures);
+    std::cout << "queued site check: with Shift held, a queued building's box is an outer and an "
+                 "inner band on each side, "
+              << report
+              << " pixels wide at zoom 1, 2 and 4, against each other, and at zoom 1 the "
+                 "game's two one-pixel rectangles\n";
 }
 
 } // namespace oa::app

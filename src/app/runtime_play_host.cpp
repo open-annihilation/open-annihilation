@@ -19,6 +19,8 @@
 #include "oa/app/play_host.hpp"
 
 #include "oa/app/runtime.hpp"
+#include "oa/app/enhanced_mode.hpp"
+#include "oa/data/enhanced_mode.hpp"
 #include "oa/core/unit.h"
 #include "oa/core/unit_def.h"
 #include "oa/data/mission_types.hpp"
@@ -353,6 +355,16 @@ PlayStateRequest state_view(const HeldCommand& command) {
 // The runtime's side of the play host: the one friend through which its
 // entries change the match, by the paths the keys use.
 struct PlayHostAccess {
+    /// Holds a recorded choice through the application's existing access boundary.
+    static bool hold_mode(Runtime& runtime, const oa::data::enhanced_mode::Choice& choice) {
+        return runtime.hold_enhanced_rules_once(choice);
+    }
+
+    /// Releases recorded mode rules through the application's existing access boundary.
+    static void release_mode(Runtime& runtime) noexcept {
+        runtime.release_enhanced_rules_once(true);
+    }
+
     /// Returns the runtime a play host's context names.
     ///
     /// @param context PlayHost::context
@@ -1023,14 +1035,14 @@ struct PlayHostAccess {
                 for (uint16_t id : ids)
                     oa::sim::gameplay_input::add_to_group_centre(centre, spawned.slots[id].record);
             }
-            for (uint16_t id : ids) {
+            for (const uint16_t id : ids) {
                 oa::sim::ground_orders::Point destination = raw;
-                if (shaped && app.match_->ground_runtime(id) != nullptr) {
-                    const oa::FixedVec3 shifted = oa::sim::gameplay_input::group_order_point(
-                        centre, spawned.slots[id].record, asked
+                if (shaped && app.match_->ground_runtime(id) != nullptr)
+                    destination = point_of(
+                        oa::sim::gameplay_input::group_order_point(
+                            centre, spawned.slots[id].record, asked
+                        )
                     );
-                    destination = point_of(shifted);
-                }
                 if (const std::string why = give_one(app, id, request, destination, product);
                     !why.empty())
                     return refused_result(why);
@@ -1485,6 +1497,22 @@ PlayHost play_host(Runtime& runtime) {
     PlayHost host = kPlayHostEntries;
     host.context = &runtime;
     return host;
+}
+
+oa::data::enhanced_mode::Choice enhanced_mode_choice(const Runtime& runtime) noexcept {
+    const auto* profile = runtime.mod_profile();
+    if (profile == nullptr || !profile->rules.setup.enhanced_mode.enabled)
+        return {};
+    const auto& mode = profile->rules.setup.enhanced_mode;
+    return {static_cast<uint32_t>(mode.revision), oa::data::enhanced_mode::stored_features(mode)};
+}
+
+bool hold_enhanced_mode_once(Runtime& runtime, const oa::data::enhanced_mode::Choice& choice) {
+    return PlayHostAccess::hold_mode(runtime, choice);
+}
+
+void cancel_enhanced_mode_once(Runtime& runtime) noexcept {
+    PlayHostAccess::release_mode(runtime);
 }
 
 } // namespace oa::app

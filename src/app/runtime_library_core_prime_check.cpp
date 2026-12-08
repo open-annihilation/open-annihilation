@@ -46,7 +46,9 @@
 
 #include <SDL3/SDL.h>
 
+#include <chrono>
 #include <cstdint>
+#include <ctime>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -304,9 +306,28 @@ std::vector<uint8_t> plain_recording() {
     return written.bytes;
 }
 
+/// Writes a time as the replay's UTC text.
+///
+/// @param seconds seconds since 1970 (UTC)
+/// @return `YYYY-MM-DDTHH:MM:SSZ`
+std::string utc_text(int64_t seconds) {
+    const auto instant = static_cast<std::time_t>(seconds);
+    std::tm parts{};
+#if defined(_WIN32)
+    gmtime_s(&parts, &instant);
+#else
+    gmtime_r(&instant, &parts);
+#endif
+    char text[32];
+    const std::size_t length = std::strftime(text, sizeof text, "%Y-%m-%dT%H:%M:%SZ", &parts);
+    return std::string(text, length);
+}
+
 /// A replay whose kind is the one an extension registered, naming kLookupGame.
 ///
 /// The source does not spell that kind: the running game already registered it.
+/// It was recorded an hour ago, so the Library's list of this month shows it
+/// whatever the day.
 std::vector<uint8_t> battle_replay() {
     const std::vector<replay_data::Kind> kinds = replay_data::registered_kinds();
     require(!kinds.empty() && !kinds.front().id.empty(), "no registered kind");
@@ -322,7 +343,11 @@ std::vector<uint8_t> battle_replay() {
     replay.meta.recording.packets = 1;
     replay.meta.recording.addresses_removed = true;
     replay.meta.recorded.how = "multiplayer";
-    replay.meta.recorded.at = "2026-11-04T14:32:00Z";
+    const int64_t now = std::chrono::duration_cast<std::chrono::seconds>(
+                            std::chrono::system_clock::now().time_since_epoch()
+    )
+                            .count();
+    replay.meta.recorded.at = utc_text(now - 3600);
     replay.meta.game.kind = kind_id;
     replay.meta.game.kind_object = "{\"game_id\":\"" + std::string(kLookupGame) + "\"}";
     replay.meta.game.length_ms = 40;

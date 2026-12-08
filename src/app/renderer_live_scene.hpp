@@ -4,9 +4,12 @@
 #pragma once
 
 #include "renderer_live_gpu.hpp"
+#include "ground_index_build.hpp"
 #include "renderer_live_models.hpp"
 #include "renderer_water.hpp"
 #include "runtime_full.hpp"
+#include "body_lod_counts.hpp"
+#include "scene_model_work_counts.hpp"
 #include "oa/formats/tnt.hpp"
 #include "oa/platform/job_pool.hpp"
 
@@ -14,6 +17,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <exception>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -38,6 +42,45 @@ struct TerrainMaterial {
     AtlasRect rectangle{};
     uint64_t drawn{}; ///< the last terrain pass to draw it (Scene::terrain_passes)
 };
+
+/// One terrain tile a frame draws, and its nearest painted cell's depth.
+struct TileDemand {
+    uint64_t key{};
+    float nearest{};
+};
+
+/// The exact inputs of a terrain tile survey, beside its owned source bytes.
+struct TerrainDemandKey {
+    const formats::tnt::Map* map{};
+    std::array<uint32_t, 4> dimensions{}; ///< height and tile grids, across then down
+    std::array<int32_t, 4> crop{};
+    std::array<uint32_t, 4> depth{}; ///< exact bits of the projection's depth row
+    std::array<uint64_t, 3> float_control{};
+
+    /// Compares the survey's scalar sources exactly.
+    /// @param other the other survey's scalar sources
+    /// @return true when every scalar matches
+    [[nodiscard]] bool operator==(const TerrainDemandKey& other) const = default;
+};
+
+/// Retains one tile survey only while its complete source still matches.
+struct TerrainDemandCache {
+    /// The cache and its owned buffers retain at most four MiB.
+    static constexpr std::size_t storage_limit = 4U * 1024U * 1024U;
+    TerrainDemandKey key{};
+    /// Heights, tile indices, then each tile origin's black-fog classification.
+    std::vector<uint8_t> source{};
+    std::vector<TileDemand> demand{};
+    bool valid{};
+
+    /// Returns the cache and its owned buffer capacities in bytes.
+    /// @return retained bytes, excluding allocator bookkeeping
+    [[nodiscard]] std::size_t storage_bytes() const noexcept {
+        return sizeof(*this) + source.capacity() + demand.capacity() * sizeof(TileDemand);
+    }
+};
+
+static_assert(sizeof(TerrainDemandCache) < TerrainDemandCache::storage_limit);
 
 /// What a frame's ground is drawn from, beside the tiles' art and their
 /// squares in the atlas: the map's heights and tiles, the crop, the
@@ -78,6 +121,8 @@ struct GroundSource {
     int32_t sight_height{};
     bool mapping{}; ///< ground beyond the sight cells is never mapped
     bool dithered{};
+    bool contained_views{}; ///< contained camera pictures may share this ground
+    std::array<uint64_t, 3> float_control{};
 
     [[nodiscard]] bool operator==(const GroundSource&) const = default;
 };
@@ -197,12 +242,116 @@ struct UnitRange {
     std::size_t vertex_count{};
 };
 
+/// A model's conservative geometry allowance and projected size, found
+/// before the passes. Only finished, visible mobile units may become
+/// markers; every other model keeps its ordinary rendering path.
+struct UnitDetail {
+    std::size_t surface{};
+    std::size_t shadow{};
+    float pixels{};
+    /// How near the viewer its centre is, by the projection's depth row:
+    /// larger is nearer, as renderer_live_camera's depths are.
+    float depth{};
+    float brightness{1};
+    std::array<float, 3> center{};
+    bool eligible{};
+    bool marker{};
+    /// The full conservative surface bound lies outside the active target.
+    bool surface_outside{};
+    /// The ordinary ground shadow is wholly outside the active shadow map.
+    bool shadow_outside{};
+    /// Coarse, animated physical geometry reserved before full meshes.
+    std::size_t body_low_surface{}, body_low_shadow{};
+    std::size_t body_medium_surface{}, body_medium_shadow{};
+    uint64_t body_piece_mask{};
+    uint64_t body_medium_piece_mask{};
+    /// Zero keeps the original mesh, one is the low hull and two the medium hull.
+    uint8_t body_lod{}, desired_body_lod{};
+    bool body_available{};
+    bool distance_marker{}, budget_marker{};
+};
+
+/// Texture choices that affect whether a local pose has a drawable face.
+struct DetailPoseContext {
+    uint8_t team{};
+    bool image{}, depth_image{}, unlit{}, unfinished{}, building{}, moving_pieces_once_built{};
+
+    [[nodiscard]] bool operator==(const DetailPoseContext&) const = default;
+};
+
+/// One piece's exact visible vertices beside a shared detail-pose summary.
+struct DetailPosePiece {
+    uint32_t object_index{};
+    uint32_t point_count{};
+    uint16_t flags{};
+};
+
+/// Piece choices measured from one exact local pose in a read-only detail range.
+/// The range fixes the projection and type registry; unit lighting, materials,
+/// shadow allowance and final detail remain the current draw's decisions.
+struct DetailBodyGeometry {
+    const CardType* low_type{};
+    const CardType* medium_type{};
+    uint64_t low_piece_mask{}, medium_piece_mask{};
+    std::size_t low_surface{}, medium_surface{};
+    bool measured{}, valid{};
+};
+
+/// Exact local extrema and front-face eligibility shared within one build.
+struct DetailPose {
+    const present::model::PreparedModel* prepared{};
+    const formats::objects3d::Model* model{};
+    DetailPoseContext context{};
+    uint32_t first_piece{}, piece_count{}, first_point{};
+    std::array<int32_t, 3> least{}, greatest{};
+    bool bounded{}, face_checked{}, has_face{};
+    DetailBodyGeometry body_geometry{};
+};
+
+/// One bounded detail-pose lookup slot; zero names no summary.
+struct DetailPoseSlot {
+    uint64_t digest{};
+    uint32_t pose{}; ///< the summary's index plus one
+};
+
 /// The bucket a ground triangle is listed in, the one holding its least
 /// place along both axes, and how many buckets further its bounds reach.
 struct GroundBucket {
     uint16_t bucket{}; ///< counted row by row
     uint8_t columns{}; ///< the further buckets along the first axis, at most 255
     uint8_t rows{};    ///< the further buckets along the second axis, at most 255
+};
+
+/// Scalar geometry of one owned ground index, sufficient to restore its queries.
+struct GroundIndexLayout {
+    double reach{};
+    std::array<double, 2> low{}, high{};
+    double edge{}, inverse_edge{};
+    std::size_t columns{}, rows{};
+    std::array<std::size_t, 2> listed_reach{};
+    std::array<double, 2> listed_extent{}; ///< a listed triangle's greatest extent along each axis
+};
+
+/// Exact world coordinates of one rendered ground vertex, without its GPU attributes.
+struct GroundCoordinate {
+    float x{}, z{}, height{};
+};
+
+static_assert(sizeof(GroundCoordinate) == 3 * sizeof(float));
+
+/// Restores the index only while its retained geometry matches. The index
+/// lies along world x and z, so the camera's turning never changes it.
+struct GroundIndexCache {
+    GroundIndexKey key{};
+    GroundIndexLayout layout{};
+    bool valid{};
+    uint64_t attempts{}; ///< Scene-cache-local build attempts, including unfinished ones
+};
+
+/// Per-build index work, written before sprite jobs or under their shared index lock.
+struct GroundIndexWork {
+    uint64_t builds{}, hits{}, triangles{}, build_nanoseconds{};
+    GroundIndexBuilds diagnostics{};
 };
 
 /// The memory a frame lists its ground's triangles in by place, for the
@@ -223,8 +372,8 @@ struct GroundIndexMemory {
 };
 
 /// The frame's own materials, packed into the rows the atlas keeps for them
-/// (Scene::frame_rows): the shadows units cast from their pictures, packed
-/// afresh each frame.
+/// (Scene::frame_rows): the shadows units cast from their pictures and new
+/// colored effect variants, packed afresh each frame.
 struct FramePacking {
     uint32_t next_x{};
     uint32_t next_y{}; ///< counted from the first of Scene::frame_rows
@@ -242,6 +391,11 @@ struct FramePacking {
     /// The area of this frame's own materials packed with the other
     /// materials for want of room in the rows.
     uint64_t spilled_area{};
+    /// Unique colored effect texels requested from the frame rows.
+    uint64_t effect_area{};
+    /// Height reached by the packing requests, including the skyline of
+    /// colored variants that do not fit their reserved rows yet.
+    uint32_t row_demand{};
     /// The frame's blurred aircraft silhouettes, by their picture and blur.
     std::unordered_map<uint64_t, AtlasRect> aircraft_shadows{};
 };
@@ -291,6 +445,7 @@ struct FrameWrite {
 /// joins the lists afterwards in the order the passes run in, one after
 /// another. The scene keeps every list, so that each frame reuses it.
 struct PassList {
+    BodyLodCounts body_lod_counts{};
     std::vector<renderer_live_gpu::Vertex> vertices{};
     /// The units' ranges, counted from the list's first vertex.
     std::vector<UnitRange> unit_ranges{};
@@ -331,6 +486,7 @@ struct PassList {
 /// The memory the passes after the terrain run in, kept by the scene so
 /// that each frame reuses it.
 struct PassLists {
+    GroundIndexWork ground_indices{};
     /// The ground with the plots cut into it, by band of its triangles.
     std::vector<PassList> ground{};
     /// The kept ground those bands were cut from, by revision, zero for
@@ -350,12 +506,67 @@ struct PassLists {
     FramePacking frame{};
     std::vector<FrameWrite> frame_writes{};
     PassList shadow_packing{};
+    /// Colored effects packed into the same frame rows before the workers.
+    PassList effect_packing{};
+    /// Each transient effect's immutable rectangle for this frame; none
+    /// retains the ordinary persistent-material path.
+    std::vector<std::optional<AtlasRect>> effect_materials{};
     PassList models{};
+    /// Consecutive strategic-marker ranges listed independently when their
+    /// ordinary white material is already persistent. No source pointer is kept.
+    std::vector<PassList> marker_bands{};
     PassList projectiles{};
     /// The effect cards standing up, by band of the cards' draws.
     std::vector<PassList> cards{};
     PassList particles{};
 };
+
+/// World and picture extrema of a selected set of owned root pieces.
+struct RootPrefixViewBounds {
+    std::array<float, 3> low{}, high{};
+    std::array<float, 4> picture{};
+};
+
+/// One visible piece's unchanged fixed bounds and translated world endpoints.
+struct RootPrefixPieceView {
+    RootPrefixBounds fixed{};
+    std::array<float, 3> low{}, high{}; ///< world endpoints, including displayed origin
+    bool valid{};
+};
+
+/// One draw's exact scalar key and serially prepared bounds for the current epoch.
+struct RootPrefixBoundsRecord {
+    RootPrefixRecipe recipe{};
+    std::array<int32_t, 3> origin{};
+    uint64_t visible_mask{};
+    uint64_t nonempty_mask{};
+    uint64_t epoch{};
+    uint32_t first_piece{}, piece_count{};
+    RootPrefixViewBounds full_view{};
+    bool domain{};
+    bool full_view_valid{};
+};
+
+/// Same-frame CPU bounds only; workers never change its owned records.
+struct RootPrefixBoundsMemo {
+    static constexpr std::size_t storage_limit = 32U * 1024U * 1024U;
+    std::vector<RootPrefixBoundsRecord> draws{};
+    std::vector<RootPrefixPieceView> pieces{};
+    uintptr_t first_draw{}; ///< numeric identity of the current immutable draw array
+    std::array<uint32_t, 12> projection{};
+    std::array<uint64_t, 3> float_control{};
+    uint64_t epoch{};
+    bool prepared{}; ///< one caller preflight awaits build's consumption
+
+    /// Returns retained bytes, excluding allocator bookkeeping.
+    /// @return the memo and its owned buffer capacities
+    [[nodiscard]] std::size_t storage_bytes() const noexcept {
+        return sizeof(*this) + draws.capacity() * sizeof(RootPrefixBoundsRecord) +
+               pieces.capacity() * sizeof(RootPrefixPieceView);
+    }
+};
+
+static_assert(sizeof(RootPrefixBoundsMemo) < RootPrefixBoundsMemo::storage_limit);
 
 /// Presentation geometry and cached pixels; no simulation state is retained.
 struct Scene {
@@ -370,11 +581,20 @@ struct Scene {
     uint32_t next_y{};
     uint32_t row_height{};
     /// Rows at the atlas's foot kept for the materials that change from
-    /// frame to frame, the shadows units cast from their pictures: packed
+    /// frame to frame, unit shadows and colored effects: packed
     /// afresh each frame, they never fill the rows the ground and the other
-    /// materials keep. None until the atlas is first emptied at its
-    /// largest, which sizes them for the frame's own materials.
+    /// materials keep. They begin in unused rows after a colored effect
+    /// spills, or when the atlas is emptied for the frame's materials.
     uint32_t frame_rows{};
+    /// The room the terrain leaves the other materials, at least, since the
+    /// frame's own last found too few rows and the atlas was emptied for
+    /// them: the rows they were then given and half again the rows of the
+    /// materials kept from frame to frame (material_rows); none before, or
+    /// once the frame's rows are given up. Without it a battle's tall effects, needing more
+    /// rows than the others' room holds under ground that takes the rest,
+    /// would empty the atlas and have the ground packed again frame after
+    /// frame.
+    uint64_t frame_material_room{};
     /// The frame's own materials packed into frame_rows.
     FramePacking frame{};
     /// The area of the last whole frame's own materials, which frame_rows
@@ -401,6 +621,14 @@ struct Scene {
     /// The area the frame being built has packed for materials other than
     /// terrain and its own (FramePacking::material_area).
     uint64_t packed_material_area{};
+    /// The rows of the atlas the materials other than terrain took, all
+    /// packed by the last frame that started from an emptied atlas: each
+    /// one's rows below the rows packed before it. Tall pictures take far
+    /// more rows than their area fills.
+    uint32_t material_rows{};
+    /// The rows the frame being built has taken for materials other than
+    /// terrain, as material_rows counts them.
+    uint32_t packed_material_rows{};
     /// The most squares of ground a frame draws before it draws them from
     /// fewer height samples: lowered when a frame's triangles do not fit.
     uint64_t terrain_square_limit{400'000};
@@ -411,6 +639,10 @@ struct Scene {
     /// them. None (no tiles) once a frame fits in the room it starts with.
     uint64_t terrain_room{};
     std::size_t terrain_room_tiles{};
+    /// A bounded exact survey, reused before any terrain or atlas decisions.
+    TerrainDemandCache terrain_demand_cache{};
+    /// Exact survey reuses during the current build, for focused checks.
+    std::size_t terrain_demand_hits{};
     /// A moving camera (Inputs::tiles_hold_while_moving) has packed the
     /// atlas since it was last emptied: a material that finds no room left
     /// in the rows takes a spare terrain square, or one the frame's ground
@@ -437,9 +669,13 @@ struct Scene {
     PaletteBytes terrain_palette{};
     PaletteBytes terrain_grey_palette{};
     std::size_t terrain_vertex_count{};
-    /// The ground's triangles listed along world x and z, and along the
-    /// effect cards' axes.
-    std::array<GroundIndexMemory, 2> ground_index_memory{};
+    /// The ground's triangles listed along world x and z.
+    GroundIndexMemory ground_index_memory{};
+    GroundIndexCache ground_index_cache{};
+    /// Coordinates copied while one final kept ground is produced, never lazily
+    /// from a retained vertex arena. A zero revision selects the original vertices.
+    std::vector<GroundCoordinate> ground_points{};
+    uint64_t ground_points_revision{};
     /// What the last frame's ground was drawn from.
     GroundSource ground_source{};
     /// The ground of the last frame drawn from the same as the frame before
@@ -480,6 +716,8 @@ struct Scene {
     uint64_t cut_source{};               ///< the kept ground's revision; 0 for none
     uint64_t cut_revision{};
     uint32_t model_count{};
+    BodyLodCounts body_lod_counts{};
+    SceneModelWorkCounts model_work_counts{};
     uint32_t sprite_count{};
     uint32_t shadow_count{};
     uint32_t particle_count{};
@@ -498,6 +736,27 @@ struct Scene {
     /// its ModelRun::vertex, which the pick takes too.
     CardTypes card_types{};
     ModelCards cards{};
+    RootPrefixBoundsMemo root_prefix_bounds{};
+    /// Per-draw detail decisions, read by the model and shadow workers.
+    std::vector<UnitDetail> unit_detail{};
+    /// Distance hysteresis by the complete unit ID; no unit or model is retained.
+    std::vector<uint8_t> body_detail_history{};
+    bool unit_detail_active{};
+    /// Exact pose summaries for the current detail prepass. At most 1,024
+    /// summaries, 131,072 visible points and 32,768 pieces are retained.
+    /// Eight lookup probes bound a miss; an uncached pose is still measured.
+    std::vector<DetailPose> detail_poses{};
+    std::vector<formats::objects3d::FixedVector3> detail_pose_points{};
+    std::vector<DetailPosePiece> detail_pose_pieces{};
+    std::vector<DetailPoseSlot> detail_pose_slots{};
+    std::vector<uint32_t> detail_pose_recent{};
+    std::size_t detail_pose_hits{};
+    /// Camera axes and radius shared by every marker in the frame.
+    std::array<float, 3> unit_marker_across{}, unit_marker_down{};
+    float unit_marker_radius{};
+    /// Water generated once before the detail budget, then joined in its
+    /// usual place after translucent units. Bounded by the water passes.
+    std::vector<renderer_live_gpu::Vertex> detail_water{};
 };
 
 /// Read-only frame inputs. The planner owns all model and sprite references.
@@ -529,6 +788,19 @@ struct Inputs {
     uint32_t clip_width{};
     uint32_t clip_height{};
     std::array<uint8_t, full::team_colour_players> team_colors{};
+    /// Projected models no larger than this many pixels become owner
+    /// coloured markers. Zero preserves the full-model policy. When
+    /// enabled, the same markers also bound crowded scenes to the GPU's
+    /// existing surface and shadow index limits.
+    float unit_marker_pixels{};
+    /// Preserve articulated physical bodies at middle distance and under budget pressure.
+    bool body_lod_enabled{};
+    /// Private Enhanced Full prototype; ordinary frames retain native geometry and picking.
+    bool root_prefix_enabled{};
+    /// Optional same-frame CPU sidecar, seeded by caller-thread admission only.
+    RootPrefixBoundsMemo* root_prefix_bounds{};
+    uint64_t root_prefix_bounds_epoch{};
+    std::array<std::array<uint8_t, 3>, full::team_colour_players> owner_colors{};
     /// Painted map rectangle needed by the camera, clipped to the map.
     int32_t left{};
     int32_t top{};
@@ -556,6 +828,13 @@ struct Inputs {
     /// nearer and new ones into view. Once the camera has settled, every
     /// tile takes the plan's square again.
     bool tiles_hold_while_moving{};
+    /// Retain unchanged ground when its picture contains the new camera's,
+    /// including inward zooms that move further than the usual margin.
+    bool ground_holds_contained_views{};
+    /// List the ground the standing cards read on the drawing threads
+    /// before the passes start, instead of in the first card band that
+    /// reads it, beside the models.
+    bool ground_index_before_passes{};
     /// The drawing threads the passes after the terrain run on, at once;
     /// none runs them one after another on the calling thread. Either way
     /// the frame is the same.
@@ -568,7 +847,52 @@ struct Inputs {
     /// a building, lit by nanolathe particles, or of a model the card cannot
     /// hold stays in the vertices.
     bool models_on_card{};
+    /// The card places the vertices of the models it draws
+    /// (renderer_live_gpu::draws_placements): each model on the card whose
+    /// pieces' transformed vertices its instance last built gives the card
+    /// its pieces' records instead of its vertices. A draw whose vertices
+    /// were taken before its instance could build them again
+    /// (ModelDraw::shown_vertices), or whose instance never built them, gives
+    /// its vertices as before.
+    bool models_placed_on_card{true};
+    /// Accept deferred image frames only for verified ordinary ground
+    /// shadows cast from the current GPU model type. A missing type makes
+    /// the frame fail so its caller can plan genuine pixels instead.
+    bool geometry_shadow_metadata{};
+    /// Omit only ordinary ground geometry shadows proven outside their
+    /// active shadow map, before both geometry budgeting and emission.
+    bool geometry_shadows_in_view{};
+    /// Draw explicit strategic markers from their exact four CPU corners.
+    /// False retains the ordinary vertices and picking ranges.
+    bool markers_on_card{};
 };
+
+/// Starts an exact bounds epoch before recipe admission.
+/// Flag-off calls do no work unless an abandoned preflight still owns recipes.
+/// Allocation or the bounded byte allowance may decline caching without refusing a draw.
+/// Build consumes a prepared epoch once; standalone builds start their own epoch.
+/// @param[in,out] inputs immutable draw context and the optional CPU memo reference
+/// @param[in,out] scene the owner of the bounded, serially seeded records
+/// @param byte_limit allowed retained bytes, capped by RootPrefixBoundsMemo::storage_limit
+void begin_root_prefix_bounds(
+    Inputs& inputs, Scene& scene, std::size_t byte_limit = RootPrefixBoundsMemo::storage_limit
+) noexcept;
+
+/// Checks an owned root recipe against the completed frame's declared body policy.
+///
+/// The caller resolves refused recipes through ordinary model planning before
+/// parallel Scene workers begin. This check reads piece bounds and at most the
+/// frame's sixteen sampled construction lights; it never reads posed points.
+/// A matching optional bounds epoch is seeded here on the calling thread;
+/// Scene workers only read it. All other admission gates are checked each time.
+///
+/// @param inputs completed immutable frame policy, map, camera and effects
+/// @param draw the ordinary ground unit whose recipe may replace posed vertices
+/// @param recipe owned unplaced prefix and Q30 root placement
+/// @return true when Scene can consume the recipe without an eager vertex fallback
+[[nodiscard]] bool root_prefix_supported(
+    const Inputs& inputs, const ModelDraw& draw, const RootPrefixRecipe& recipe
+) noexcept;
 
 /// Rebuilds live terrain, visible models and GAF cutouts from a frame's plan.
 ///
@@ -596,5 +920,24 @@ struct Inputs {
 /// @param[out] error explanation when the frame cannot be built
 /// @return true when the frame can be rendered
 [[nodiscard]] bool build(const Inputs& inputs, Scene& scene, std::string& error);
+
+/// Prepares the ground-effect query index from one successfully published retained frame.
+///
+/// This explicit preparation changes only the Scene's owned query cache and its
+/// work counters. It does not build a frame, read the World or submit GPU work.
+/// The caller owns the Scene exclusively after build has returned; no drawing
+/// job or query may still use its index buffers. Ordinary build calls remain
+/// lazy. Later geometry or floating-point changes retain the normal exact-key
+/// invalidation and first-query rebuild; the camera's view never changes the
+/// index.
+///
+/// Preparation spends the index build cost here, including bounded allocation,
+/// rather than at a later effect. Failure leaves the ordinary lazy path available.
+///
+/// @param[in,out] scene the successful frame and its owned retained terrain prefix
+/// @param pool a free drawing pool, or null to prepare on the calling thread
+/// @return true only when the index matches the exact current key
+[[nodiscard]] bool
+prepare_ground_queries(Scene& scene, platform::job_pool::Pool* pool = nullptr) noexcept;
 
 } // namespace oa::app::renderer_live_scene

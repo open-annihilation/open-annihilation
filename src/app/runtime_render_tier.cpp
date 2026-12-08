@@ -21,6 +21,7 @@
 #include "engine_settings_state.hpp"
 #include "render_host.hpp"
 #include "render_run.hpp"
+#include "oa/app/renderer_registry.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -30,8 +31,17 @@ namespace oa::app {
 namespace policy = render_policy;
 
 void Runtime::update_render_tier() {
-    if (!render_run_ || render_run_->host == nullptr)
+    if (!render_run_ || render_run_->host == nullptr) {
+        // No tier without the game's renderer; a director that draws on the
+        // card switches its presentation itself (open_director_card). A
+        // turned view drawn off screen is placed by the module of the
+        // renderer asked for.
+        const bool on_card = off_screen_turned_on_card();
+        if (live_renderer_legacy_ == on_card)
+            use_turned_module(on_card);
+        renderer_choice_.chosen = active_renderer();
         return;
+    }
     RendererHost& host = *render_run_->host;
     policy::TierInputs& inputs = host.tier_inputs();
     inputs.renderer =
@@ -42,32 +52,28 @@ void Runtime::update_render_tier() {
     if (engine_settings_)
         inputs.setting = engine_settings_->current.hardware_acceleration;
     inputs.device_lost = render_run_->device_lost;
+    // The tier is decided for the level the renderer asked for presents
+    // with; each renderer it falls back to needs no more of the card.
     const policy::TierStep step =
         policy::step_tier(inputs, accelerated_.on, host.function_test_hooks());
     const bool full = step.decision.tier == policy::RenderTier::full;
-    switch (step.action) {
-    case policy::TierAction::switch_on: {
-        begin_accelerated_watch();
-        policy::LadderState rung = render_tier_rung();
-        rung.full = full;
-        switch_accelerated_presentation(true, rung);
-        host.note_first_accelerated_frame();
-        break;
-    }
-    case policy::TierAction::switch_off:
-        switch_accelerated_presentation(false, accelerated_.rung);
-        // A path whose first frames stood under its own sentinel stops with
-        // the tier, as when it is dropped.
-        host.end_path_stage();
-        break;
-    case policy::TierAction::none:
-    case policy::TierAction::run_function_test:
-        break;
-    }
-    // Full is a branch of the accelerated presentation: the card draws the
-    // battlefield's terrain from the next frame, or stops. The rung says
-    // which tier draws at it, so that the memory guard drops Full first.
-    set_full_presentation(full);
+    // The renderer that draws: the asked one, or the first along its
+    // fallback order the tier and Full 3D's own facts let draw. Switching to
+    // it switches the accelerated presentation on, with its watch, at the
+    // rung render_tier_rung gives, noting the first accelerated frame, or
+    // off, closing the stage of a path's first frames; and Full, a branch of
+    // the accelerated presentation, on or off from the next frame.
+    switch_renderer(
+        renderer_registry::select_renderer(
+            asked_renderer(),
+            renderer_registry::offer_for(
+                step.decision.tier,
+                turned_card_reason() == renderer_registry::TurnedCardReason::on_card
+            )
+        )
+    );
+    // The rung says which tier draws at it, so that the memory guard drops
+    // Full first.
     if (accelerated_.on) {
         accelerated_.rung.full = full;
         if (render_run_->watch)
@@ -103,6 +109,9 @@ void Runtime::end_render_tier_match() {
 }
 
 void Runtime::forget_render_failures() {
+    // Full 3D's turned view is tried on the card again: its device, its
+    // placement and its self-check.
+    renderer_choice_.turned = {};
     if (!render_run_ || render_run_->host == nullptr)
         return;
     policy::forget_failures(render_run_->host->tier_inputs());

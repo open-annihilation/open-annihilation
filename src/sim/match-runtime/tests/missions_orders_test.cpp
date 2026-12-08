@@ -14,6 +14,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 #include "oa/test/match_services.hpp"
 
@@ -32,7 +33,10 @@ constexpr int32_t map_cells = 32;
 constexpr uint16_t builder_type = 1; // mobile builder with a gun
 constexpr uint16_t factory_type = 2; // 2x2 structure that builds tanks
 constexpr uint16_t tank_type = 3;    // mobile gun
+constexpr uint16_t tower_type = 4;   // 1x1 structure with a gun: a defence
+constexpr uint16_t nano_type = 5;    // builder that cannot move: a nano tower
 constexpr uint8_t get_built_kind = 19;
+constexpr uint8_t guard_no_move_kind = 22;
 constexpr uint8_t move_ground_kind = 26;
 constexpr uint8_t park_kind = 28;
 constexpr uint8_t qmove_kind = 30;
@@ -102,7 +106,7 @@ struct Fixture {
     std::shared_ptr<formats::cob::CobProgram> script = std::make_shared<formats::cob::CobProgram>();
     std::shared_ptr<formats::cob::CobProgram> factory_script =
         std::make_shared<formats::cob::CobProgram>();
-    static constexpr size_t type_count = 4;
+    static constexpr size_t type_count = 6;
     std::array<sim::unit_spawn::LoadedType, type_count> loaded;
     std::array<sim::unit_spawn::Type, type_count> types;
     std::array<data::unit_definitions::UnitDefinition, type_count> defs;
@@ -119,15 +123,18 @@ struct Fixture {
     Scenario scenario;
     std::unique_ptr<sim::match_runtime::Match> match;
 
-    /// Builds the map, the three types and a match over them.
+    /// Builds the map, the types and a match over them.
     ///
     /// @param tank_maximum_health the tank's maximum health (MaxDamage); 0
     ///        makes a type with none
-    explicit Fixture(uint32_t tank_maximum_health = 100) {
+    /// @param sight_cells edge of the square sight mask in 32-unit sight
+    ///        cells, centred on the unit; 1 covers only the unit's own cell
+    explicit Fixture(uint32_t tank_maximum_health = 100, uint16_t sight_cells = 1) {
         map.attribute_width = map.attribute_height = map_cells;
         map.attributes.resize(map_cells * map_cells);
-        masks[0].width = masks[0].height = 1;
-        masks[0].pixels = {1};
+        masks[0].width = masks[0].height = sight_cells;
+        masks[0].offset_x = masks[0].offset_z = static_cast<int16_t>(sight_cells / 2);
+        masks[0].pixels.assign(std::size_t{sight_cells} * sight_cells, 1);
         model->objects.resize(1);
         model->objects[0].name = "root";
         // Model top (UnitDef.model_height) 20 units above the root.
@@ -201,13 +208,26 @@ struct Fixture {
         types[tank_type].simulation.abilities = OA_UNIT_DEF_ABILITY_CAN_MOVE |
                                                 OA_UNIT_DEF_ABILITY_CAN_ATTACK |
                                                 OA_UNIT_DEF_ABILITY_CAN_PATROL;
+        types[tower_type].simulation.flags |= OA_UNIT_DEF_FLAG_HAS_WEAPONS;
+        types[tower_type].simulation.abilities = OA_UNIT_DEF_ABILITY_CAN_ATTACK;
+        types[tower_type].simulation.maximum_health = 1000;
+        types[tower_type].bm_code = 0;
+        // A nano tower has a movement object (bmcode 1), no speed to use it
+        // and the build distance of the repair towers mods give their pads.
+        types[nano_type].simulation.flags |= OA_UNIT_DEF_FLAG_BUILDER;
+        types[nano_type].simulation.abilities = OA_UNIT_DEF_ABILITY_CAN_REPAIR;
+        types[nano_type].simulation.maximum_health = 1000;
+        defs[nano_type].acceleration_fixed = 0;
+        defs[nano_type].build_distance = 448;
         defs[builder_type].weapon1 = "TESTGUN";
         defs[tank_type].weapon1 = "TESTGUN";
+        defs[tower_type].weapon1 = "TESTGUN";
+        defs[tower_type].can_attack = true;
         for (const auto mobile : {builder_type, tank_type})
             defs[mobile].can_move = defs[mobile].can_attack = defs[mobile].can_patrol = true;
         for (size_t i = 1; i < type_count; ++i) {
             loaded[i].type = types[i];
-            if (i != factory_type)
+            if (i != factory_type && i != tower_type)
                 fields[i].movement_class = 0;
         }
         loaded[tank_type].unit_name = "TANK";
@@ -1130,24 +1150,30 @@ void idle_and_ended_orders_are_reported() {
     CHECK(reports.size() == after_arrival);
 
     // An unfinished tank waiting on GetBuilt, and one with an empty queue,
-    // are not idle. The factory has no movement object, so its default
-    // mission is never queued.
+    // are not idle. A structure gets its default mission as a mobile unit
+    // does, though it has no movement object: the tower stands by on
+    // Guard_NoMove and is idle once. The factory's type names no default
+    // mission, so it is never idle.
     auto& waiting = f.spawn(0, tank_type, 40, 40, false);
     CHECK(waiting.record.build_remaining != 0.0F);
     (void)f.order(waiting.unit_index, get_built_kind);
     auto& bare = f.spawn(0, tank_type, 48, 48, false);
     CHECK(bare.record.build_remaining != 0.0F);
-    f.match->state().unit_defs[factory_type].default_mission_type =
-        sim::ground_orders::standby_kind;
+    f.match->state().unit_defs[tower_type].default_mission_type = guard_no_move_kind;
     auto& factory = f.spawn(0, factory_type, 200, 200);
+    auto& tower = f.spawn(0, tower_type, 240, 200);
     CHECK(!f.match->ground_runtime(factory.unit_index));
+    CHECK(!f.match->ground_runtime(tower.unit_index));
     for (uint32_t passed = 0; passed < 60; ++passed)
         advance();
     CHECK(count_of(waiting.unit_index, true) == 0);
     CHECK(count_of(bare.unit_index, true) == 0);
     CHECK(count_of(factory.unit_index, true) == 0);
-    CHECK(reports.size() == after_arrival);
+    CHECK(count_of(tower.unit_index, true) == 1);
+    CHECK(reports.size() == after_arrival + 1);
     CHECK(f.head(waiting.unit_index) && f.head(waiting.unit_index)->kind == get_built_kind);
+    CHECK(!f.head(factory.unit_index));
+    CHECK(f.head(tower.unit_index) && f.head(tower.unit_index)->kind == guard_no_move_kind);
 
     f.match->state().unit_defs[tank_type].default_mission_type = 0;
     auto& plain = f.spawn(0, tank_type, 80, 80);
@@ -1171,7 +1197,225 @@ void idle_and_ended_orders_are_reported() {
     CHECK(count_of(waiting.unit_index, true) == 0);
     CHECK(count_of(bare.unit_index, true) == 0);
     CHECK(count_of(factory.unit_index, true) == 0);
+    CHECK(count_of(tower.unit_index, true) == 1);
     std::cout << "idle and ended orders are reported passed\n";
+}
+
+// A finished defence stands by on its type's Guard_NoMove, as in 3.1c, though
+// a structure has no movement object: GetBuilt ends once the frame is done,
+// and the default mission follows it with one idle report.
+void finished_defence_guards() {
+    Fixture f;
+    std::array<uint8_t, 10> allies{};
+    allies[0] = 1;
+    f.match->configure_outcomes(0, allies, false);
+    int idle = 0;
+    sim::match_runtime::EventHooks hooks;
+    hooks.context = &idle;
+    hooks.unit_idle = [](void* context, const oa::World&, uint16_t) {
+        ++*static_cast<int*>(context);
+    };
+    CHECK(f.match->add_event_listener(hooks) != 0);
+    f.match->state().unit_defs[tower_type].default_mission_type = guard_no_move_kind;
+    auto& tower = f.spawn(0, tower_type, 100, 100, false);
+    CHECK(!f.match->ground_runtime(tower.unit_index));
+    (void)f.order(tower.unit_index, get_built_kind);
+    const auto run = [&](uint32_t ticks) {
+        for (uint32_t passed = 0; passed < ticks; ++passed) {
+            ++f.match->simulation().tick;
+            f.match->tick();
+        }
+    };
+    run(30);
+    CHECK(f.head(tower.unit_index) && f.head(tower.unit_index)->kind == get_built_kind);
+    CHECK(idle == 0);
+    tower.record.build_remaining = 0.0F;
+    // Nothing wakes GetBuilt here but its timer, the first time 300 ticks
+    // after it started.
+    bool guarding = false;
+    for (uint32_t passed = 0; passed < 600 && !guarding; ++passed) {
+        run(1);
+        guarding = f.head(tower.unit_index) && f.head(tower.unit_index)->kind == guard_no_move_kind;
+    }
+    CHECK(guarding);
+    CHECK(idle == 1);
+    run(120);
+    CHECK(f.head(tower.unit_index) && f.head(tower.unit_index)->kind == guard_no_move_kind);
+    CHECK(!f.head(tower.unit_index)->next);
+    CHECK(idle == 1);
+    std::cout << "finished defence guards passed\n";
+}
+
+// A defence's Guard_NoMove gives up a target that has left its weapon's
+// reach and takes one in reach, as in 3.1c. Without it the weapon sweep
+// keeps any live target, however far it goes, and the gun never turns.
+void defence_drops_a_target_that_left() {
+    // The tanks outlast the tower's gun, and the tower sees four sight
+    // cells (128 world units) about it.
+    Fixture f(30000, 9);
+    std::array<uint8_t, 10> allies{};
+    allies[0] = 1;
+    f.match->configure_outcomes(0, allies, false);
+    f.match->state().unit_defs[tower_type].default_mission_type = guard_no_move_kind;
+    const auto run = [&](uint32_t ticks) {
+        for (uint32_t passed = 0; passed < ticks; ++passed) {
+            ++f.match->simulation().tick;
+            f.match->tick();
+        }
+    };
+    const auto set_fire_order = [](sim::unit_spawn::Slot& unit, uint32_t stance) {
+        unit.record.flags = (unit.record.flags & ~OA_UNIT_FLAG_FIRE_ORDER_MASK) |
+                            (stance << OA_UNIT_FLAG_FIRE_ORDER_SHIFT);
+    };
+    // The computer player's tower takes any unit it sees; the tanks hold
+    // their fire and keep it standing.
+    auto& tower = f.spawn(1, tower_type, 60, 60);
+    set_fire_order(tower, 2);
+    auto& first = f.spawn(0, tank_type, 140, 60);
+    set_fire_order(first, 0);
+    bool aimed = false;
+    for (uint32_t passed = 0; passed < 300 && !aimed; ++passed) {
+        run(1);
+        aimed = aims_at(tower, 0, first);
+    }
+    CHECK(aimed);
+    CHECK(f.head(tower.unit_index) && f.head(tower.unit_index)->kind == guard_no_move_kind);
+    // The first tank drives out of the gun's 400-unit reach.
+    (void)f.match->issue_ground_move(first.unit_index, point(480, 480), false);
+    bool gone = false;
+    for (uint32_t passed = 0; passed < 2000 && !gone; ++passed) {
+        run(1);
+        const int32_t dx = (first.record.position.x >> 16) - 60;
+        const int32_t dz = (first.record.position.z >> 16) - 60;
+        gone = dx * dx + dz * dz > 450 * 450;
+    }
+    CHECK(gone);
+    auto& second = f.spawn(0, tank_type, 60, 140);
+    set_fire_order(second, 0);
+    bool turned = false;
+    for (uint32_t passed = 0; passed < 900 && !turned; ++passed) {
+        run(1);
+        turned = aims_at(tower, 0, second);
+    }
+    CHECK(turned);
+    CHECK(first.record.flags & OA_UNIT_FLAG_LIVE);
+    std::cout << "defence drops a target that left passed\n";
+}
+
+// A builder that cannot move and whose type's default mission is
+// RepairPatrol, as a nano tower's is, gets that mission and repairs a
+// damaged ally within its sight from where it stands. One built through
+// GetBuilt ends Park at once, as it cannot move, and takes the mission.
+void nano_tower_repairs_on_its_default_patrol() {
+    Fixture f;
+    std::array<uint8_t, 10> allies{};
+    allies[0] = 1;
+    f.match->configure_outcomes(0, allies, false);
+    f.match->state().unit_defs[nano_type].default_mission_type =
+        sim::match_runtime::repair_patrol_kind;
+    const auto run = [&](uint32_t ticks) {
+        for (uint32_t passed = 0; passed < ticks; ++passed) {
+            ++f.match->simulation().tick;
+            f.match->tick();
+        }
+    };
+    auto& nano = f.spawn(0, nano_type, 100, 100);
+    CHECK(f.match->ground_runtime(nano.unit_index));
+    const auto stand = nano.record.position;
+    auto& patient = f.spawn(0, tank_type, 160, 100);
+    patient.record.health = 40;
+    bool patrolled = false;
+    bool repaired = false;
+    for (uint32_t passed = 0; passed < 900 && !repaired; ++passed) {
+        run(1);
+        patrolled =
+            patrolled || (f.head(nano.unit_index) &&
+                          f.head(nano.unit_index)->kind == sim::match_runtime::repair_patrol_kind);
+        repaired = patient.record.health > 40;
+    }
+    CHECK(patrolled);
+    CHECK(repaired);
+    CHECK(nano.record.position.x == stand.x && nano.record.position.z == stand.z);
+
+    std::vector<std::pair<uint16_t, uint8_t>> ended;
+    sim::match_runtime::EventHooks hooks;
+    hooks.context = &ended;
+    hooks.order_ended =
+        [](void* context, const oa::World&, uint16_t unit, uint8_t kind, bool done) {
+            if (done)
+                static_cast<std::vector<std::pair<uint16_t, uint8_t>>*>(context)->emplace_back(
+                    unit, kind
+                );
+        };
+    CHECK(f.match->add_event_listener(hooks) != 0);
+    auto& built = f.spawn(0, nano_type, 300, 300, false);
+    (void)f.order(built.unit_index, get_built_kind);
+    run(30);
+    built.record.build_remaining = 0.0F;
+    // GetBuilt's timer wakes it 300 ticks after it started.
+    bool patrolling = false;
+    for (uint32_t passed = 0; passed < 600 && !patrolling; ++passed) {
+        run(1);
+        patrolling = f.head(built.unit_index) &&
+                     f.head(built.unit_index)->kind == sim::match_runtime::repair_patrol_kind;
+    }
+    CHECK(patrolling);
+    std::vector<uint8_t> built_ended;
+    for (const auto& [unit, kind] : ended)
+        if (unit == built.unit_index)
+            built_ended.push_back(kind);
+    CHECK((built_ended == std::vector<uint8_t>{get_built_kind, park_kind}));
+    std::cout << "nano tower repairs on its default patrol passed\n";
+}
+
+// A default mission that ends at once, as Attack_NoMove does with no
+// target, is queued again on every pass of the queue, as in 3.1c, but the
+// unit is reported idle once, until another order reaches it.
+void idle_once_while_a_default_mission_ends_at_once() {
+    Fixture f;
+    std::array<uint8_t, 10> allies{};
+    allies[0] = 1;
+    f.match->configure_outcomes(0, allies, false);
+
+    struct Counts {
+        int idle{};
+        int ended{};
+    } counts;
+
+    sim::match_runtime::EventHooks hooks;
+    hooks.context = &counts;
+    hooks.unit_idle = [](void* context, const oa::World&, uint16_t) {
+        ++static_cast<Counts*>(context)->idle;
+    };
+    hooks.order_ended = [](void* context, const oa::World&, uint16_t, uint8_t kind, bool) {
+        if (kind == sim::match_runtime::attack_no_move_kind)
+            ++static_cast<Counts*>(context)->ended;
+    };
+    CHECK(f.match->add_event_listener(hooks) != 0);
+    f.match->state().unit_defs[tank_type].default_mission_type =
+        sim::match_runtime::attack_no_move_kind;
+    const auto run = [&](uint32_t ticks) {
+        for (uint32_t passed = 0; passed < ticks; ++passed) {
+            ++f.match->simulation().tick;
+            f.match->tick();
+        }
+    };
+    auto& tank = f.spawn(0, tank_type, 100, 100);
+    run(60);
+    CHECK(counts.ended >= 50);
+    CHECK(counts.idle == 1);
+    // A move is something to do: once it ends the tank is idle again.
+    const auto move = f.match->issue_ground_move(tank.unit_index, point(120, 100), false).kind;
+    CHECK(move != sim::match_runtime::attack_no_move_kind);
+    bool idle_again = false;
+    for (uint32_t passed = 0; passed < 1200 && !idle_again; ++passed) {
+        run(1);
+        idle_again = counts.idle == 2;
+    }
+    CHECK(idle_again);
+    run(60);
+    CHECK(counts.idle == 2);
+    std::cout << "idle once while a default mission ends at once passed\n";
 }
 
 void built_factory_produces() {
@@ -1865,6 +2109,10 @@ int main() {
         queued_order_cancels_its_match();
         built_factory_produces();
         idle_and_ended_orders_are_reported();
+        finished_defence_guards();
+        defence_drops_a_target_that_left();
+        nano_tower_repairs_on_its_default_patrol();
+        idle_once_while_a_default_mission_ends_at_once();
         new_units_name_their_builder();
         factory_move_hands_off();
         repair_orders();

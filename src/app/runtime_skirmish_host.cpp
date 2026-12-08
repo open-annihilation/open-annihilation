@@ -893,8 +893,18 @@ void Runtime::apply_colour_vision() {
         }
     }
 
-    if (match_models_ != nullptr)
+    if (match_models_ != nullptr) {
         oa::present::model::recolour_team_textures(match_models_->library.textures, palette_bytes);
+        // Cached CPU images contain the previous team indices, including
+        // the source images copied into the physical-body atlas.
+        for (auto& tracked : match_models_->units)
+            invalidate_model_images(tracked.state);
+        for (auto& motion : match_models_->presentation.units)
+            invalidate_model_images(motion.state);
+        invalidate_model_images(match_models_->build_preview.state);
+        for (auto& feature : match_features_)
+            invalidate_model_images(feature.state);
+    }
     vision::paint_team_archive(logo_textures_, palette_bytes, "logos");
     vision::paint_team_archive(resources_.global_sprites, palette_bytes, "menu");
     if (paint) {

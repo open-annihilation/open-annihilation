@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/sim/ai.hpp"
+#include "oa/data/enhanced_mode.hpp"
 #include "oa/data/match_rules/difficulty_names.hpp"
 #include "oa/sim/combat_state.hpp"
 #include "oa/sim/unit_movement/movement.hpp"
@@ -10,15 +11,18 @@
 #include "oa/platform/files.hpp"
 #include "oa/test/scratch_directory.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <map>
+#include <span>
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 using namespace oa::sim::ai;
@@ -1462,6 +1466,1764 @@ void test_attack_wave_size() {
     }
 }
 
+/// Extends the fake's canonical unit storage without its fixed 64-slot order arrays.
+struct RecruitFake : Fake {
+    std::vector<std::string> running;
+    std::vector<uint16_t> joined;
+    std::vector<uint16_t> owned_targets;
+    std::vector<uint16_t> prior_reads;
+    /// For each read in prior_reads, the number of orders given before it.
+    std::vector<std::size_t> read_orders;
+
+    /// The head reads since prior_reads was cleared, by what made them.
+    struct HeadReads {
+        std::size_t retention{};         ///< the two retention walks' reads
+        std::size_t pacing{};            ///< reads just before the same member's order
+        bool retention_after_callback{}; ///< a retention read came after an order
+    };
+
+    /// Splits the head reads since prior_reads was cleared.
+    ///
+    /// Under paced_cohort_targets the dispatch reads a member's head just
+    /// before it orders that member, to tell whether the order starts a new
+    /// chase. Every other read belongs to the retention walks.
+    ///
+    /// @return the counts
+    HeadReads head_reads() const {
+        HeadReads result;
+        for (std::size_t index = 0; index < prior_reads.size(); ++index) {
+            const std::size_t before = read_orders[index];
+            const bool last_before_order =
+                index + 1 == prior_reads.size() || read_orders[index + 1] > before;
+            if (last_before_order && before < orders.size() &&
+                orders[before].unit == prior_reads[index]) {
+                ++result.pacing;
+            } else {
+                ++result.retention;
+                result.retention_after_callback |= before != 0;
+            }
+        }
+        return result;
+    }
+
+    /// Rebinds the canonical world after growing its owned unit vector.
+    explicit RecruitFake(uint32_t count) : running(count, "idle"), owned_targets(count) {
+        units.resize(count);
+        world.units = units.data();
+        world.unit_slot_count = count;
+    }
+
+    /// Returns the extended fake from the original host's base-class context.
+    static RecruitFake& self(void* context) { return *static_cast<RecruitFake*>(fake_of(context)); }
+
+    /// Logs native callback order and keeps large-slot order state inside bounds.
+    ComputerHost host() {
+        auto result = host_for(*this);
+        result.primary_order = [](void* context, uint16_t unit, uint8_t* preserve, uint8_t* flags) {
+            if (preserve != nullptr)
+                *preserve = 0;
+            if (flags != nullptr)
+                *flags = 0;
+            return self(context).running[unit] != "idle";
+        };
+        result.secondary_order = [](void*, uint16_t) { return false; };
+        result.set_squad = [](void* context, uint16_t unit, Squad squad) {
+            auto& fake = self(context);
+            fake.joined.push_back(unit);
+            fake.set_squad(unit, static_cast<int>(squad));
+        };
+        result.order_attack = [](void* context, uint16_t unit, uint16_t target) {
+            auto& fake = self(context);
+            fake.orders.push_back({"attack", unit, target, {}, false});
+            fake.running[unit] = "attack";
+            fake.owned_targets[unit] = target;
+            return true;
+        };
+        result.order_move =
+            [](void* context, uint16_t unit, const oa::FixedVec3* point, bool queue) {
+                auto& fake = self(context);
+                fake.orders.push_back({"move", unit, 0, *point, queue});
+                fake.running[unit] = "move";
+                fake.owned_targets[unit] = 0;
+                return true;
+            };
+        result.order_patrol =
+            [](void* context, uint16_t unit, const oa::FixedVec3* point, bool queue) {
+                auto& fake = self(context);
+                fake.orders.push_back({"patrol", unit, 0, *point, queue});
+                fake.running[unit] = "patrol";
+                fake.owned_targets[unit] = 0;
+                return true;
+            };
+        return result;
+    }
+};
+
+namespace enhanced = oa::data::enhanced_mode;
+
+/// Revision 1, whose strikes recruit up to 1,024 members a dispatch, divide
+/// into paced spatial cohorts and keep a cohort's verified target at the
+/// periodic dispatch.
+const enhanced::FeatureSet revision_1 = enhanced::revision_features(1);
+/// Revision 1 without retention: paced spatial cohorts alone.
+const enhanced::FeatureSet paced_cohorts =
+    revision_1.without(enhanced::Feature::dispatch_cohort_retention);
+/// Revision 1 without spatial cohorts: the whole strike takes one target.
+const enhanced::FeatureSet whole_strike =
+    paced_cohorts.without(enhanced::Feature::paced_cohort_targets);
+/// Capacity alone, which leaves the built-in player as it is with Enhanced Mode off.
+const enhanced::FeatureSet capacity_only = enhanced::FeatureSet{}.with(enhanced::Feature::capacity);
+
+/// Holds a real built-in strike tick over hundreds of waiting canonical units.
+struct RecruitRun {
+    static constexpr uint8_t player = 1;
+    static constexpr uint16_t first = 10;
+    static constexpr uint32_t refresh = 300;
+    RecruitFake fake;
+    MatchRules rules{};
+    ComputerPlayers state{};
+    ComputerHost host{};
+    Squad destination{}, source{};
+
+    /// Clumps every candidate at the existing squad's centre, within safe integer ranges.
+    RecruitRun(
+        enhanced::FeatureSet features, uint32_t sources, uint32_t existing, bool naval = false
+    )
+        : fake(first + sources + existing + 2),
+          destination(naval ? Squad::naval_strike : Squad::land_strike),
+          source(naval ? Squad::navy : Squad::land_army) {
+        fake.player(0, OA_PLAYER_STATUS_LOCAL, 1, first - 1);
+        fake.player(player, OA_PLAYER_STATUS_COMPUTER, first, first + sources + existing);
+        enhanced::store_choice(
+            rules.setup.enhanced_mode,
+            features.empty() ? enhanced::Choice{} : enhanced::Choice{1, features}
+        );
+        state.rules.match = &rules;
+        state.features = features;
+        describe_catalog(state);
+        host = fake.host();
+        check(computer_players_configure(&state, "", kBuildLists), "recruit budget: configure");
+        auto& enemy =
+            fake.spawn(1, 0, ARMLLT, 900, 900, OA_UNIT_FLAG_BUILDING | OA_UNIT_FLAG_HAS_WEAPONS);
+        enemy.health = 1000;
+        for (uint32_t index = 0; index < sources + existing; ++index) {
+            const auto slot = static_cast<uint16_t>(first + index);
+            auto& unit =
+                fake.spawn(slot, player, naval ? ARMPT : ARMPW, 300, 300, OA_UNIT_FLAG_HAS_WEAPONS);
+            unit.id = slot;
+            unit.health = 1000;
+            fake.set_squad(slot, static_cast<int>(index < existing ? destination : source));
+            fake.running[slot] = index < existing ? "attack" : index % 2 == 0 ? "patrol" : "idle";
+        }
+        check(computer_players_initialize(&state, host), "recruit budget: initialize");
+        auto& controller = state.players[player];
+        controller.sort_countdown = 100000;
+        for (auto& task : controller.tasks)
+            task.kind = TaskKind::none;
+        controller.tasks[static_cast<uint32_t>(destination)] = {
+            TaskKind::strike, destination, refresh, 0, 1, 20000, source, 1
+        };
+        fake.orders.clear();
+        fake.joined.clear();
+    }
+
+    /// Frees the catalog and controller tables after their host has finished.
+    ~RecruitRun() { computer_players_release(&state); }
+
+    /// Returns the waiting source in the native host's current iteration order.
+    std::vector<uint16_t> waiting() { return fake.squads[{player, static_cast<int>(source)}]; }
+
+    /// Returns current strike members without changing their native vector order.
+    std::vector<uint16_t> members() { return fake.squads[{player, static_cast<int>(destination)}]; }
+
+    /// Runs the actual ordinary scheduled task dispatch.
+    void tick(uint32_t at) {
+        fake.world.game.tick = at;
+        computer_player_tick_orders(&state, host, player);
+    }
+
+    /// Checks stable admissions, unjoined order state and slot-ordered attack callbacks.
+    void dispatch(uint32_t at, std::size_t admitted) {
+        const auto candidates = waiting();
+        const auto previous_members = members();
+        const auto previous_orders = fake.running;
+        const auto random_before = fake.roll;
+        fake.orders.clear();
+        fake.joined.clear();
+        tick(at);
+        check(fake.joined.size() == admitted, "recruit budget: exact admission count");
+        check(admitted <= candidates.size(), "recruit budget: enough live candidates");
+        if (admitted <= candidates.size()) {
+            std::vector<uint16_t> expected;
+            if (previous_members.empty() && admitted != 0) {
+                // Seeding takes the first source member. The native host's
+                // swap/pop puts its last member first for the following scan.
+                expected.push_back(candidates.front());
+                if (admitted > 1)
+                    expected.push_back(candidates.back());
+                for (std::size_t index = 1; expected.size() < admitted; ++index)
+                    expected.push_back(candidates[index]);
+            } else {
+                expected.assign(candidates.begin(), candidates.begin() + admitted);
+            }
+            check(fake.joined == expected, "recruit budget: source iteration order preserved");
+        }
+        const auto current_members = members();
+        check(
+            current_members.size() == previous_members.size() + admitted,
+            "recruit budget: every existing strike member remains"
+        );
+        for (const auto slot : previous_members)
+            check(
+                std::find(current_members.begin(), current_members.end(), slot) !=
+                    current_members.end(),
+                "recruit budget: an existing member was not removed"
+            );
+        for (const auto slot : waiting())
+            check(
+                fake.running[slot] == previous_orders[slot],
+                "recruit budget: unrecruited patrol and idle orders are unchanged"
+            );
+        std::vector<uint16_t> attacks;
+        for (const auto& order : fake.orders) {
+            check(
+                order.kind == "attack" && order.arg == 1 && !order.queue,
+                "recruit budget: only normal attacks are dispatched"
+            );
+            attacks.push_back(order.unit);
+        }
+        auto expected_attacks = current_members;
+        std::sort(expected_attacks.begin(), expected_attacks.end());
+        check(
+            attacks == expected_attacks, "recruit budget: attack callbacks retain unit-slot order"
+        );
+        check(fake.roll == random_before, "recruit budget: no scheduling random draw added");
+        check(
+            state.players[player].tasks[static_cast<uint32_t>(destination)].next_tick ==
+                at + refresh,
+            "recruit budget: native strike deadline unchanged"
+        );
+    }
+};
+
+/// Places eight compact strike groups opposite their own nearby enemy.
+struct CohortRun : RecruitRun {
+    static constexpr uint32_t groups = 8;
+    static constexpr uint32_t members_per_group = 4;
+    static constexpr int32_t fixed_one = 65536;
+
+    /// Keeps the whole existing force while isolating target assignment from recruitment.
+    explicit CohortRun(enhanced::FeatureSet features = paced_cohorts, bool long_x = false)
+        : RecruitRun(features, 0, groups * members_per_group) {
+        host.map_cells_x = host.map_cells_z = 1024;
+        state.players[player].tasks[static_cast<uint32_t>(destination)].merge_radius = 1000000;
+        constexpr std::array<int32_t, members_per_group> offset{-3, -1, 1, 3};
+        for (uint32_t group = 0; group < groups; ++group) {
+            const int32_t across = group % 2 == 0 ? 1000 : 3000;
+            const int32_t along = 1000 + static_cast<int32_t>(group / 2) * 2000;
+            enemy(
+                static_cast<uint16_t>(group + 1),
+                long_x ? along : across + 400,
+                long_x ? across + 400 : along
+            );
+            for (uint32_t member = 0; member < members_per_group; ++member) {
+                const auto slot = first + group * members_per_group + member;
+                auto& unit = fake.units[slot];
+                const int32_t x = (long_x ? along : across) + offset[member];
+                const int32_t z =
+                    (long_x ? across : along) + offset[members_per_group - 1 - member];
+                unit.position = {x * fixed_one, 0, z * fixed_one};
+            }
+        }
+    }
+
+    /// Replaces a canonical enemy slot and gives its current record positive health.
+    void enemy(uint16_t slot, int32_t x, int32_t z) {
+        auto& unit =
+            fake.spawn(slot, 0, ARMLLT, x, z, OA_UNIT_FLAG_BUILDING | OA_UNIT_FLAG_HAS_WEAPONS);
+        unit.id = slot;
+        unit.health = 1000;
+    }
+
+    /// Runs one ordinary scheduled dispatch and returns its slot-ordered attack assignments.
+    std::vector<std::pair<uint16_t, uint16_t>> assign(uint32_t at) {
+        fake.orders.clear();
+        fake.joined.clear();
+        const auto random_before = fake.roll;
+        tick(at);
+        check(fake.roll == random_before, "cohort targets: no random draws");
+        check(fake.joined.empty(), "cohort targets: the existing force recruits no waiting units");
+        std::vector<std::pair<uint16_t, uint16_t>> result;
+        for (const auto& order : fake.orders) {
+            check(
+                order.kind == "attack" && !order.queue,
+                "cohort targets: ordinary unqueued attack callbacks"
+            );
+            check(
+                order.unit >= first && order.unit < first + groups * members_per_group,
+                "cohort targets: only current members receive attack callbacks"
+            );
+            result.emplace_back(order.unit, order.arg);
+        }
+        check(
+            std::is_sorted(result.begin(), result.end()),
+            "cohort targets: callbacks stay in canonical unit-slot order"
+        );
+        check(
+            std::adjacent_find(
+                result.begin(),
+                result.end(),
+                [](const auto& left, const auto& right) { return left.first == right.first; }
+            ) == result.end(),
+            "cohort targets: each member receives at most one attack callback"
+        );
+        return result;
+    }
+};
+
+/// Keeps the single nearest-enemy assignment without spatial cohorts.
+void test_earlier_strikes_keep_one_target() {
+    for (const auto& features : {enhanced::FeatureSet{}, capacity_only, whole_strike}) {
+        CohortRun run(features);
+        const auto orders = run.assign(300);
+        check(orders.size() == 32, "cohort targets: without cohorts the whole strike is ordered");
+        for (const auto& [unit, target] : orders) {
+            (void)unit;
+            // Slots 3 and 5 are equally close to the whole-force centroid;
+            // the native first strict minimum is slot 3.
+            check(target == 3, "cohort targets: without cohorts the centroid target stays");
+        }
+    }
+    CohortRun disabled;
+    disabled.rules.setup.enhanced_mode.enabled = false;
+    disabled.state.features = {};
+    const auto disabled_orders = disabled.assign(300);
+    check(disabled_orders.size() == 32, "cohort targets: disabled mode orders the whole strike");
+    for (const auto& [unit, target] : disabled_orders) {
+        (void)unit;
+        check(target == 3, "cohort targets: disabled Enhanced Mode keeps the native target");
+    }
+}
+
+/// Keeps nearby members together while different fronts receive their nearby enemies.
+void test_spatial_strikes_use_local_targets() {
+    for (const bool long_x : {false, true}) {
+        CohortRun run(paced_cohorts, long_x);
+        const auto orders = run.assign(300);
+        check(orders.size() == 32, "cohort targets: every strike member is assigned");
+        for (const auto& [unit, target] : orders) {
+            const auto group = (unit - CohortRun::first) / CohortRun::members_per_group;
+            check(target == group + 1, "cohort targets: each front chooses its nearby enemy");
+        }
+        check(
+            run.assign(600) == orders,
+            "cohort targets: unchanged positions keep the same target assignments"
+        );
+    }
+}
+
+/// Shares a nearby enemy cluster instead of broadcasting its first unit to every group.
+void test_cohort_target_pressure_spreads_a_cluster() {
+    for (const int32_t enemy_x : {9000, 30000}) {
+        CohortRun run;
+        run.host.map_cells_x = 2048;
+        for (uint16_t slot = 1; slot <= CohortRun::groups; ++slot)
+            run.enemy(slot, enemy_x + slot * 4, 4000);
+        const auto orders = run.assign(300);
+        std::map<uint16_t, uint32_t> counts;
+        for (const auto& [unit, target] : orders) {
+            (void)unit;
+            ++counts[target];
+        }
+        check(orders.size() == 32, "cohort pressure: the whole force receives orders");
+        check(counts.size() == CohortRun::groups, "cohort pressure: nearby alternatives are used");
+        for (const auto& [target, count] : counts) {
+            check(
+                target >= 1 && target <= CohortRun::groups, "cohort pressure: a live enemy target"
+            );
+            check(
+                count == CohortRun::members_per_group,
+                "cohort pressure: one nearby group per target"
+            );
+        }
+        if (orders.size() == CohortRun::groups * CohortRun::members_per_group)
+            for (uint32_t group = 0; group < CohortRun::groups; ++group) {
+                const auto first = group * CohortRun::members_per_group;
+                for (uint32_t member = 1; member < CohortRun::members_per_group; ++member)
+                    check(
+                        orders[first + member].second == orders[first].second,
+                        "cohort pressure: nearby members keep one shared group target"
+                    );
+            }
+    }
+}
+
+/// Keeps pressure costs beyond 32 bits from favouring an already crowded target.
+void test_cohort_pressure_keeps_wide_costs() {
+    CohortRun run;
+    run.host.map_cells_x = run.host.map_cells_z = 2048;
+    for (uint16_t slot = 1; slot <= CohortRun::groups; ++slot)
+        run.fake.units[slot].flags = 0;
+    run.enemy(1, 32700, 32700);
+    run.enemy(2, 32704, 32704);
+    const auto orders = run.assign(300);
+    std::map<uint16_t, uint32_t> counts;
+    for (const auto& [unit, target] : orders) {
+        (void)unit;
+        ++counts[target];
+    }
+    check(orders.size() == 32, "cohort wide costs: every member receives a target");
+    check(
+        counts.size() == 2 && counts[1] == 16 && counts[2] == 16,
+        "cohort wide costs: equal nearby alternatives each receive half the force"
+    );
+}
+
+/// Keeps the existing widened and submerged filters in land and naval cohort searches.
+void test_cohort_targets_keep_water_filter() {
+    for (const bool naval : {false, true}) {
+        RecruitRun run(paced_cohorts, 0, 8, naval);
+        run.rules.ai.nearest_enemy_filter.enabled = true;
+        run.rules.ai.nearest_enemy_filter.rules =
+            oa::data::match_rules::AiNearestEnemyFilterRules::skip_submerged;
+        auto& sub = run.fake.spawn(1, 0, ARMPT, 400, 300, OA_UNIT_FLAG_HAS_WEAPONS);
+        sub.health = 1000;
+        constexpr uint32_t submerged = 3;
+        std::memcpy(sub.last_occupy_code, &submerged, sizeof submerged);
+        constexpr uint32_t move_rate_tier_two = 0x8u;
+        run.fake.spawn(2, 0, ARMPW, 500, 300, OA_UNIT_FLAG_HAS_WEAPONS | move_rate_tier_two)
+            .health = 1000;
+        run.fake.spawn(3, 0, ARMLLT, 600, 300, OA_UNIT_FLAG_HAS_WEAPONS).health = 1000;
+        const auto random_before = run.fake.roll;
+        run.tick(300);
+        check(run.fake.roll == random_before, "cohort water: no random draws");
+        check(run.fake.orders.size() == 8, "cohort water: every member receives an attack");
+        for (const auto& order : run.fake.orders)
+            check(
+                order.kind == "attack" && order.arg == (naval ? 1 : 3),
+                "cohort water: land skips submerged targets, naval strike retains them"
+            );
+    }
+}
+
+/// Uses the only valid enemy for every group, and emits no attacks when none remain.
+void test_cohort_target_filtering_and_empty_search() {
+    CohortRun run;
+    run.fake.units.resize(64);
+    run.fake.running.resize(64);
+    run.fake.world.units = run.fake.units.data();
+    run.fake.world.unit_slot_count = static_cast<uint32_t>(run.fake.units.size());
+    run.fake.player(2, OA_PLAYER_STATUS_LOCAL, 50, 51);
+    run.fake.allies[CohortRun::player][2] = true;
+    auto& ally = run.fake.spawn(50, 2, ARMLLT, 2000, 4000, OA_UNIT_FLAG_HAS_WEAPONS);
+    ally.health = 1000;
+    for (uint16_t slot = 1; slot <= CohortRun::groups; ++slot)
+        run.enemy(slot, 2000, 4000);
+    run.fake.units[1].health = 0;
+    run.fake.units[2].flags |= OA_UNIT_FLAG_DEATH_PENDING;
+    run.fake.units[3].state_flags |= OA_UNIT_STATE_CLOAKED;
+    run.fake.units[4].flags |= OA_UNIT_FLAG_NOT_SELECTABLE;
+    constexpr uint32_t occupied_state_two = 2;
+    run.fake.units[5].flags |= occupied_state_two;
+    run.fake.units[6].flags &= ~OA_UNIT_FLAG_LIVE;
+    run.fake.units[8].health = -1;
+    const auto orders = run.assign(300);
+    check(orders.size() == 32, "cohort filters: every member uses the remaining enemy");
+    for (const auto& [unit, target] : orders) {
+        (void)unit;
+        check(
+            target == 7, "cohort filters: dying, cloaked, unavailable and allied units are skipped"
+        );
+    }
+    run.fake.units[7].health = 0;
+    check(run.assign(600).empty(), "cohort filters: no attack order without a valid enemy");
+    RecruitRun empty(paced_cohorts, 0, 0);
+    const auto random_before = empty.fake.roll;
+    empty.tick(300);
+    check(empty.fake.orders.empty(), "cohort filters: an empty strike issues no orders");
+    check(
+        empty.fake.roll == random_before, "cohort filters: an empty strike draws no random value"
+    );
+}
+
+/// Rechecks death, cloak and replacement records instead of retaining candidate slots.
+void test_cohort_targets_reread_live_slots() {
+    CohortRun run;
+    for (uint16_t slot = 2; slot <= CohortRun::groups; ++slot)
+        run.fake.units[slot].flags = 0;
+    const auto first = run.assign(300);
+    check(first.size() == 32, "cohort live slots: every member receives the first live target");
+    for (const auto& [unit, target] : first) {
+        (void)unit;
+        check(target == 1, "cohort live slots: the first live enemy is selected");
+    }
+    run.fake.units[1].flags |= OA_UNIT_FLAG_DEATH_PENDING;
+    run.enemy(2, 3000, 4000);
+    const auto replacement = run.assign(600);
+    check(replacement.size() == 32, "cohort live slots: the replacement receives every group");
+    for (const auto& [unit, target] : replacement) {
+        (void)unit;
+        check(target == 2, "cohort live slots: the dying former target is dropped");
+    }
+    run.enemy(1, 2000, 4000);
+    run.fake.units[1].id = 1234;
+    run.fake.units[1].state_flags |= OA_UNIT_STATE_CLOAKED;
+    const auto cloaked = run.assign(900);
+    check(cloaked.size() == 32, "cohort live slots: the uncloaked target remains usable");
+    for (const auto& [unit, target] : cloaked) {
+        (void)unit;
+        check(target == 2, "cohort live slots: a cloaked reused slot is not a cached candidate");
+    }
+    run.fake.units[1].state_flags &= ~OA_UNIT_STATE_CLOAKED;
+    run.fake.units[2].health = 0;
+    const auto returned = run.assign(1200);
+    check(returned.size() == 32, "cohort live slots: the fresh record becomes eligible");
+    for (const auto& [unit, target] : returned) {
+        (void)unit;
+        check(target == 1, "cohort live slots: the current record is selected after replacement");
+    }
+}
+
+/// Keeps assignments independent of the squad list's swap-and-pop order.
+void test_cohort_targets_keep_canonical_callback_order() {
+    CohortRun normal;
+    CohortRun shuffled;
+    auto& members =
+        shuffled.fake.squads[{CohortRun::player, static_cast<int>(shuffled.destination)}];
+    std::reverse(members.begin(), members.end());
+    check(
+        normal.assign(300) == shuffled.assign(300),
+        "cohort target order: membership vector order does not change commands"
+    );
+}
+
+/// Resolves equal costs by canonical slot rather than the enemy player's iteration order.
+void test_cohort_targets_break_ties_by_slot() {
+    CohortRun run;
+    for (uint16_t slot = 1; slot <= CohortRun::groups; ++slot)
+        run.fake.units[slot].flags = 0;
+    run.fake.player(0, OA_PLAYER_STATUS_LOCAL, 2, 3);
+    run.fake.player(2, OA_PLAYER_STATUS_LOCAL, 1, 1);
+    auto& later = run.fake.spawn(1, 2, ARMLLT, 2000, 4000, OA_UNIT_FLAG_HAS_WEAPONS);
+    later.health = 1000;
+    run.enemy(2, 2000, 4000);
+    const auto orders = run.assign(300);
+    check(orders.size() == 32, "cohort ties: all members receive a live equal-cost target");
+    if (!orders.empty())
+        check(orders.front().second == 1, "cohort ties: the first cohort takes the lower slot");
+}
+
+/// Refreshes only selected members without disturbing ordinary task clocks or recruitment.
+void test_masked_cohort_refresh_keeps_task_state() {
+    for (const auto& features : {whole_strike, paced_cohorts}) {
+        CohortRun run(features);
+        run.fake.world.game.tick = 100;
+        const auto members = run.members();
+        const auto random_before = run.fake.roll;
+        const auto& task =
+            run.state.players[CohortRun::player].tasks[static_cast<uint32_t>(run.destination)];
+        const auto deadline = task.next_tick;
+        const auto attacking = task.attacking;
+        std::array<uint64_t, strike_refresh_mask_words> sources{};
+        const auto refresh = [&](std::span<const uint64_t> selected) {
+            return computer_player_refresh_strike_targets(
+                &run.state, run.host, CohortRun::player, run.destination, selected
+            );
+        };
+        check(!refresh(sources), "cohort refresh: an empty selection is a no-op");
+        check(!refresh({}), "cohort refresh: an absent mask is not a whole-squad refresh");
+        constexpr uint16_t first = CohortRun::first;
+        constexpr uint16_t last = first + CohortRun::groups * CohortRun::members_per_group - 1;
+        for (const auto slot : {uint16_t{1}, first, last})
+            sources[slot / strike_refresh_word_bits] |= uint64_t{1}
+                                                        << (slot % strike_refresh_word_bits);
+        check(
+            !refresh(std::span<const uint64_t>(sources).first(1)),
+            "cohort refresh: a truncated mask is refused"
+        );
+        check(
+            refresh(sources) == (features == paced_cohorts),
+            "cohort refresh: only cohort targets accept early attack callbacks"
+        );
+        if (features == paced_cohorts) {
+            check(run.fake.orders.size() == 2, "cohort refresh: only two selected members ordered");
+            if (run.fake.orders.size() == 2)
+                check(
+                    run.fake.orders[0].unit == first && run.fake.orders[0].arg == 1 &&
+                        run.fake.orders[1].unit == last && run.fake.orders[1].arg == 8,
+                    "cohort refresh: selected fronts keep their ordinary spatial targets"
+                );
+        } else {
+            check(run.fake.orders.empty(), "cohort refresh: without cohorts no orders are issued");
+        }
+        check(
+            task.next_tick == deadline && task.attacking == attacking && run.members() == members &&
+                run.fake.joined.empty() && run.fake.roll == random_before,
+            "cohort refresh: task deadline, attack state, membership and random stream unchanged"
+        );
+    }
+}
+
+/// Places one member near the edge of a broad group with two selected enemy fronts.
+struct FrontRun : RecruitRun {
+    static constexpr uint32_t members_count = 7;
+    static constexpr uint16_t boundary = first + 3;
+    static constexpr int32_t fixed_one = 65536;
+
+    /// Keeps the nearby anchors in one group and distant anchors in separate groups.
+    explicit FrontRun(enhanced::FeatureSet features = paced_cohorts)
+        : RecruitRun(features, 0, members_count) {
+        host.map_cells_x = host.map_cells_z = 1024;
+        state.players[player].tasks[static_cast<uint32_t>(destination)].merge_radius = 1000000;
+        for (uint16_t slot = first; slot < boundary; ++slot)
+            place(slot, 1004, 1000);
+        place(boundary, 1000, 1000);
+        place(first + 4, 1000, 601);
+        place(first + 5, 1000, 1399);
+        place(first + 6, 1100, 1399);
+        enemy(1, 1001, 1002);
+        enemy(2, 1000, 1002);
+    }
+
+    /// Moves one canonical record to whole-world coordinates.
+    void place(uint16_t slot, int32_t x, int32_t z) {
+        fake.units[slot].position = {x * fixed_one, 0, z * fixed_one};
+    }
+
+    /// Replaces one live canonical enemy record without retaining a target handle.
+    void enemy(uint16_t slot, int32_t x, int32_t z) {
+        auto& unit =
+            fake.spawn(slot, 0, ARMLLT, x, z, OA_UNIT_FLAG_BUILDING | OA_UNIT_FLAG_HAS_WEAPONS);
+        unit.id = slot;
+        unit.health = 1000;
+    }
+
+    /// Dispatches the actual task and checks its callback order and random stream.
+    std::vector<std::pair<uint16_t, uint16_t>> assign(uint32_t at) {
+        fake.orders.clear();
+        const auto random_before = fake.roll;
+        tick(at);
+        check(fake.roll == random_before, "selected fronts: no random draws");
+        check(fake.joined.empty(), "selected fronts: no waiting recruits");
+        std::vector<std::pair<uint16_t, uint16_t>> result;
+        for (const auto& order : fake.orders) {
+            check(
+                order.kind == "attack" && !order.queue, "selected fronts: ordinary attack callbacks"
+            );
+            result.emplace_back(order.unit, order.arg);
+        }
+        check(result.size() == members_count, "selected fronts: every existing member ordered");
+        for (std::size_t index = 0; index < result.size(); ++index)
+            check(
+                result[index].first == first + index,
+                "selected fronts: callbacks stay in canonical unit-slot order"
+            );
+        return result;
+    }
+
+    /// Returns one actor's dispatched target, or zero when its callback is absent.
+    static uint16_t
+    target(const std::vector<std::pair<uint16_t, uint16_t>>& orders, uint16_t slot) {
+        const auto found = std::find_if(orders.begin(), orders.end(), [=](const auto& order) {
+            return order.first == slot;
+        });
+        return found == orders.end() ? 0 : found->second;
+    }
+};
+
+/// Redirects a broad group's boundary member only to an already selected closer front.
+void test_selected_front_fallback_crosses_coarse_group_boundary() {
+    FrontRun run;
+    for (uint16_t slot = FrontRun::first; slot < FrontRun::boundary; ++slot)
+        run.place(slot, 1000, 1000);
+    run.place(FrontRun::boundary, 1000, 1099);
+    for (uint16_t slot = FrontRun::first + 4; slot < FrontRun::first + FrontRun::members_count;
+         ++slot)
+        run.place(slot, 1000, 1399);
+    run.enemy(1, 1000, 1000);
+    run.enemy(2, 1000, 1100);
+    run.enemy(3, 1000, 1099);
+    const auto orders = run.assign(300);
+    // The inclusive 1000..1399 extent puts 1099 in the first band's
+    // centroid at 1024, whose own target is 1. Only targets 1 and 2
+    // are selected by the occupied groups; the exact-position enemy 3 is not.
+    check(
+        FrontRun::target(orders, FrontRun::boundary) == 2,
+        "selected fronts: the boundary member uses the nearer selected front"
+    );
+    check(
+        FrontRun::target(orders, FrontRun::first) == 1 &&
+            FrontRun::target(orders, FrontRun::first + 4) == 2,
+        "selected fronts: near and distant anchors retain their selected fronts"
+    );
+    check(
+        std::none_of(
+            orders.begin(), orders.end(), [](const auto& order) { return order.second == 3; }
+        ),
+        "selected fronts: an unselected enemy is not a per-member candidate"
+    );
+}
+
+/// Preserves group coherence at equality and changes only materially longer assignments.
+void test_selected_front_fallback_keeps_exact_distance_threshold() {
+    struct Case {
+        int32_t own_x, other_x, target_z;
+        uint16_t own_slot, expected;
+    };
+
+    // At the boundary actor (1000,1000), the squared distances are
+    // 10:9, 5:4 and 13:10. Equality at 4*5 == 5*4 keeps the group's
+    // target, including when the nearer alternate has a lower slot.
+    constexpr Case cases[] = {
+        {1001, 1000, 1003, 1, 1},
+        {1001, 1000, 1002, 1, 1},
+        {1001, 1000, 1002, 2, 2},
+        {1002, 1001, 1003, 1, 2},
+    };
+    for (const auto& item : cases) {
+        FrontRun run;
+        run.enemy(item.own_slot, item.own_x, item.target_z);
+        run.enemy(3 - item.own_slot, item.other_x, item.target_z);
+        const auto orders = run.assign(300);
+        check(
+            FrontRun::target(orders, FrontRun::boundary) == item.expected,
+            "selected fronts: the strict squared-distance threshold is preserved"
+        );
+        check(
+            FrontRun::target(orders, FrontRun::first) == item.own_slot,
+            "selected fronts: nearby anchors retain their cohort target"
+        );
+    }
+}
+
+/// Resolves equally close alternate fronts by slot while excluding an ineligible enemy.
+void test_selected_front_fallback_keeps_candidate_filter_and_tie() {
+    FrontRun run;
+    run.enemy(1, 1002, 1000);
+    run.enemy(2, 1000, 1001);
+    run.enemy(3, 1000, 999);
+    run.enemy(4, 1000, 1000);
+    run.fake.units[4].health = 0;
+    const auto orders = run.assign(300);
+    // The southern, middle and northern groups choose 3, 1 and 2.
+    // The boundary actor is equally close to 2 and 3, although 3 is selected first.
+    check(
+        FrontRun::target(orders, FrontRun::boundary) == 2,
+        "selected fronts: equally close alternatives use the lower canonical slot"
+    );
+    check(
+        FrontRun::target(orders, FrontRun::first + 4) == 3 &&
+            FrontRun::target(orders, FrontRun::first + 5) == 2,
+        "selected fronts: both alternate fronts are selected by their nearby groups"
+    );
+    check(
+        std::none_of(
+            orders.begin(), orders.end(), [](const auto& order) { return order.second == 4; }
+        ),
+        "selected fronts: an ineligible exact-position enemy stays excluded"
+    );
+}
+
+/// Leaves strikes without cohorts on their single whole-strike target and random stream.
+void test_selected_front_fallback_preserves_earlier_presets() {
+    for (const auto& features : {enhanced::FeatureSet{}, capacity_only, whole_strike}) {
+        FrontRun run(features);
+        run.enemy(1, 1002, 1002);
+        const auto orders = run.assign(300);
+        for (const auto& [unit, target] : orders) {
+            (void)unit;
+            check(target == 1, "selected fronts: without cohorts one centroid target stays");
+        }
+    }
+}
+
+/// Keeps existing source-owned targets while exercising the actual cohort policy.
+struct RetentionRun : RecruitRun {
+    static constexpr int32_t fixed_one = 65536;
+
+    /// Starts coincident members with a fresh optimum and a comparable prior front.
+    explicit RetentionRun(
+        enhanced::FeatureSet features = revision_1,
+        uint32_t existing = 8,
+        uint32_t sources = 0,
+        bool naval = false
+    )
+        : RecruitRun(features, sources, existing, naval) {
+        host.map_cells_x = host.map_cells_z = 2048;
+        state.players[player].tasks[static_cast<uint32_t>(destination)].merge_radius = 1000000;
+        for (uint32_t index = 0; index < existing + sources; ++index)
+            place(static_cast<uint16_t>(first + index), 1000, 1000);
+        enemy(1, 1002, 1002);
+        enemy(2, 1003, 1000);
+        host.owned_attack_target = read_owned_target;
+    }
+
+    /// Reports existing source-owned intent without changing any fake order state.
+    static uint16_t read_owned_target(void* context, uint8_t owner, uint16_t slot) {
+        auto& fake = RecruitFake::self(context);
+        fake.prior_reads.push_back(slot);
+        fake.read_orders.push_back(fake.orders.size());
+        if (slot >= fake.units.size() || fake.units[slot].owner_index != owner ||
+            fake.running[slot] != "attack")
+            return 0;
+        return fake.owned_targets[slot];
+    }
+
+    /// Moves a canonical member without changing its squad or existing order.
+    void place(uint16_t slot, int32_t x, int32_t z) {
+        fake.units[slot].position = {x * fixed_one, 0, z * fixed_one};
+    }
+
+    /// Supplies an eligible current enemy record to the ordinary enemy walk.
+    void enemy(uint16_t slot, int32_t x, int32_t z) {
+        auto& unit =
+            fake.spawn(slot, 0, ARMLLT, x, z, OA_UNIT_FLAG_BUILDING | OA_UNIT_FLAG_HAS_WEAPONS);
+        unit.id = slot;
+        unit.health = 1000;
+    }
+
+    /// Supplies one compatible target, or no prior, for each existing member.
+    void prior(uint16_t slot, uint16_t target) { fake.owned_targets[slot] = target; }
+
+    /// Runs a periodic dispatch while checking timing, reads, order and randomness.
+    std::vector<std::pair<uint16_t, uint16_t>>
+    assign(uint32_t at = refresh, uint32_t admitted = 0, bool targets_available = true) {
+        fake.orders.clear();
+        fake.joined.clear();
+        fake.prior_reads.clear();
+        fake.read_orders.clear();
+        const auto random_before = fake.roll;
+        tick(at);
+        check(fake.roll == random_before, "cohort retention: no random draw");
+        check(fake.joined.size() == admitted, "cohort retention: ordinary recruitment only");
+        const auto reads = fake.head_reads();
+        check(
+            !reads.retention_after_callback,
+            "cohort retention: every prior is read before any attack callback"
+        );
+        check(
+            reads.retention <= 2 * members().size(),
+            "cohort retention: at most two head reads per current member"
+        );
+        check(
+            reads.pacing <= members().size(),
+            "paced cohorts: at most one head read per ordered member"
+        );
+        check(
+            state.players[player].tasks[static_cast<uint32_t>(destination)].next_tick ==
+                at + refresh,
+            "cohort retention: native deadline advances by the ordinary interval"
+        );
+        std::vector<std::pair<uint16_t, uint16_t>> result;
+        for (const auto& order : fake.orders) {
+            check(
+                order.kind == "attack" && !order.queue, "cohort retention: normal attack callback"
+            );
+            result.emplace_back(order.unit, order.arg);
+        }
+        auto expected = members();
+        std::sort(expected.begin(), expected.end());
+        if (!targets_available)
+            expected.clear();
+        check(
+            result.size() == expected.size(), "cohort retention: one callback per dispatched source"
+        );
+        for (std::size_t index = 0; index < std::min(result.size(), expected.size()); ++index)
+            check(
+                result[index].first == expected[index], "cohort retention: canonical callback order"
+            );
+        return result;
+    }
+};
+
+/// Preserves a true majority rather than the nearest minority or a weak plurality.
+void test_cohort_retention_requires_a_verified_majority() {
+    for (const uint32_t prior_count : {uint32_t{4}, uint32_t{5}, uint32_t{6}}) {
+        RetentionRun run;
+        for (uint32_t index = 0; index < 8; ++index) {
+            const auto slot = static_cast<uint16_t>(RetentionRun::first + index);
+            run.prior(slot, index < prior_count ? 2 : index == 7 ? 0 : 1);
+        }
+        const auto orders = run.assign();
+        for (const auto& [source, target] : orders) {
+            (void)source;
+            check(
+                target == (prior_count > 4 ? 2 : 1),
+                "cohort retention: more than half of all members must support the prior"
+            );
+        }
+        check(
+            run.fake.head_reads().retention == 16,
+            "cohort retention: candidate and confirming walks"
+        );
+    }
+    RetentionRun busy;
+    for (uint32_t index = 0; index < 8; ++index)
+        busy.prior(static_cast<uint16_t>(RetentionRun::first + index), 2);
+    for (uint32_t index = 0; index < 4; ++index)
+        busy.fake.running[RetentionRun::first + index] = "busy";
+    for (const auto& [source, target] : busy.assign()) {
+        (void)source;
+        check(target == 1, "cohort retention: unsupported heads still count in the denominator");
+    }
+}
+
+/// Newly admitted members do not inherit a small established subgroup's prior.
+void test_cohort_retention_counts_new_recruits_without_priors() {
+    RetentionRun run(revision_1, 5, 3);
+    for (uint32_t index = 0; index < 4; ++index)
+        run.prior(static_cast<uint16_t>(RetentionRun::first + index), 2);
+    run.prior(RetentionRun::first + 4, 1);
+    for (const auto& [source, target] : run.assign(300, 3)) {
+        (void)source;
+        check(
+            target == 1, "cohort retention: four prior votes among eight members are insufficient"
+        );
+    }
+}
+
+/// Uses all current head targets without truncating their distinct-target history.
+void test_cohort_retention_handles_more_than_eight_prior_targets() {
+    RetentionRun run(revision_1, 20);
+    for (uint16_t target = 1; target <= 9; ++target)
+        run.enemy(target, 1100 + target * 8, 1200);
+    run.enemy(1, 1002, 1002);
+    run.enemy(8, 1003, 1000);
+    for (uint32_t index = 0; index < 12; ++index)
+        run.prior(static_cast<uint16_t>(RetentionRun::first + index), 8);
+    uint16_t actor = RetentionRun::first + 12;
+    for (uint16_t target = 1; target <= 9; ++target)
+        if (target != 8)
+            run.prior(actor++, target);
+    auto& membership = run.fake.squads[{RetentionRun::player, static_cast<int>(run.destination)}];
+    std::reverse(membership.begin(), membership.end());
+    for (const auto& [source, target] : run.assign()) {
+        (void)source;
+        check(
+            target == 8, "cohort retention: verified majority survives nine distinct prior slots"
+        );
+    }
+}
+
+/// Keeps the exact 12.5% weighted-cost boundary and charges retained earlier choices.
+void test_cohort_retention_keeps_exact_weighted_margin_and_pressure() {
+    for (const bool just_over : {false, true}) {
+        RetentionRun run;
+        constexpr std::array<std::array<int32_t, 2>, 8> positions{
+            {{-100, -300},
+             {0, -300},
+             {-100, -200},
+             {0, -200},
+             {-100, -100},
+             {0, -100},
+             {-100, 0},
+             {0, 0}}
+        };
+        for (uint16_t index = 0; index < positions.size(); ++index)
+            run.place(
+                RetentionRun::first + index, 1000 + positions[index][0], 1000 + positions[index][1]
+            );
+        if (just_over)
+            run.place(RetentionRun::first + 6, 900, 930);
+        run.enemy(1, just_over ? 1001 : 1003, just_over ? 1003 : 1000);
+        run.enemy(2, just_over ? 1003 : 1002, just_over ? 1000 : 1002);
+        run.prior(RetentionRun::first + 7, 2);
+        const auto orders = run.assign();
+        check(
+            FrontRun::target(orders, RetentionRun::first + 7) == (just_over ? 1 : 2),
+            "cohort retention: costs45/40 retain at equality while50/44 replace"
+        );
+    }
+    RetentionRun loaded(revision_1, 3);
+    loaded.place(RetentionRun::first, 900, 980);
+    loaded.place(RetentionRun::first + 1, 1000, 1000);
+    loaded.place(RetentionRun::first + 2, 1000, 1000);
+    loaded.enemy(1, 1003, 1000);
+    loaded.enemy(2, 1002, 1002);
+    loaded.prior(RetentionRun::first + 1, 2);
+    loaded.prior(RetentionRun::first + 2, 2);
+    const auto orders = loaded.assign();
+    check(
+        FrontRun::target(orders, RetentionRun::first + 1) == 1,
+        "cohort retention: earlier finalized pressure can reject a nearer prior"
+    );
+    RetentionRun finalized(revision_1, 2);
+    finalized.place(RetentionRun::first + 1, 1001, 1000);
+    finalized.prior(RetentionRun::first, 2);
+    const auto charged = finalized.assign();
+    check(
+        FrontRun::target(charged, RetentionRun::first) == 2 &&
+            FrontRun::target(charged, RetentionRun::first + 1) == 1,
+        "cohort retention: later cohorts charge the retained choice, not its fresh optimum"
+    );
+}
+
+/// Applies ordinary enemy eligibility to a prior inside the same fresh search.
+void test_cohort_retention_rechecks_prior_eligibility() {
+    for (uint32_t condition = 0; condition < 6; ++condition) {
+        RetentionRun run;
+        for (uint16_t source = RetentionRun::first; source < RetentionRun::first + 8; ++source)
+            run.prior(source, 2);
+        auto& prior = run.fake.units[2];
+        switch (condition) {
+        case 0:
+            prior.health = 0;
+            break;
+        case 1:
+            prior.flags |= OA_UNIT_FLAG_DEATH_PENDING;
+            break;
+        case 2:
+            prior.state_flags |= OA_UNIT_STATE_CLOAKED;
+            break;
+        case 3:
+            prior.flags |= OA_UNIT_FLAG_NOT_SELECTABLE;
+            break;
+        case 4:
+            prior.flags = (prior.flags & ~OA_UNIT_FLAG_OCCUPANCY_MASK) | 2u;
+            break;
+        default:
+            for (uint16_t source = RetentionRun::first; source < RetentionRun::first + 8; ++source)
+                run.prior(source, RetentionRun::first);
+            break;
+        }
+        for (const auto& [source, target] : run.assign()) {
+            (void)source;
+            check(target == 1, "cohort retention: an ineligible majority prior is not retained");
+        }
+    }
+    RetentionRun empty;
+    empty.fake.units[1].health = empty.fake.units[2].health = 0;
+    for (uint16_t source = RetentionRun::first; source < RetentionRun::first + 8; ++source)
+        empty.prior(source, 2);
+    check(
+        empty.assign(300, 0, false).empty(),
+        "cohort retention: no command without a live eligible enemy"
+    );
+}
+
+/// Keeps the ordinary land and naval prior filters and wide integer costs.
+void test_cohort_retention_keeps_water_rules_and_wide_costs() {
+    for (const bool naval : {false, true}) {
+        RetentionRun run(revision_1, 8, 0, naval);
+        run.rules.ai.nearest_enemy_filter.rules =
+            oa::data::match_rules::AiNearestEnemyFilterRules::skip_submerged;
+        const uint32_t submerged = 3;
+        std::memcpy(run.fake.units[2].last_occupy_code, &submerged, sizeof submerged);
+        for (uint16_t source = RetentionRun::first; source < RetentionRun::first + 8; ++source)
+            run.prior(source, 2);
+        for (const auto& [source, target] : run.assign()) {
+            (void)source;
+            check(
+                target == (naval ? 2 : 1),
+                "cohort retention: only naval strikes retain submerged priors"
+            );
+        }
+    }
+    for (const bool comparable : {false, true}) {
+        RetentionRun run;
+        for (uint16_t source = RetentionRun::first; source < RetentionRun::first + 8; ++source) {
+            run.place(source, -32768, -32768);
+            run.prior(source, 2);
+        }
+        run.enemy(1, comparable ? 32766 : 0, comparable ? 32767 : 0);
+        run.enemy(2, 32767, 32767);
+        for (const auto& [source, target] : run.assign()) {
+            (void)source;
+            check(
+                target == (comparable ? 2 : 1),
+                "cohort retention: weighted margin uses widened integer products"
+            );
+        }
+    }
+}
+
+/// Retains a comparable higher-slot prior before applying the unchanged member fallback.
+void test_cohort_retention_precedes_member_front_fallback() {
+    FrontRun run(revision_1);
+    run.host.owned_attack_target = RetentionRun::read_owned_target;
+    for (uint16_t source = FrontRun::first; source < FrontRun::boundary; ++source)
+        run.place(source, 1000, 1000);
+    run.place(FrontRun::boundary, 1000, 1099);
+    for (uint16_t source = FrontRun::first + 4; source < FrontRun::first + FrontRun::members_count;
+         ++source)
+        run.place(source, 1000, 1399);
+    run.enemy(1, 1000, 1000);
+    run.enemy(2, 1000, 1100);
+    run.enemy(3, 1000, 1048);
+    for (uint16_t source = FrontRun::first; source <= FrontRun::boundary; ++source)
+        run.fake.owned_targets[source] = 3;
+    const auto orders = run.assign(300);
+    check(
+        FrontRun::target(orders, FrontRun::first) == 3,
+        "cohort retention: exact equal fresh cost keeps the higher-slot majority prior"
+    );
+    check(
+        FrontRun::target(orders, FrontRun::boundary) == 2,
+        "cohort retention: the boundary member still uses the materially closer selected front"
+    );
+    check(
+        std::none_of(
+            orders.begin(), orders.end(), [](const auto& order) { return order.second == 1; }
+        ),
+        "cohort retention: discarded fresh optimum is not a member fallback candidate"
+    );
+}
+
+/// Canonical records, rather than allocation addresses or membership-vector order, decide targets.
+void test_cohort_retention_is_repeatable() {
+    RetentionRun first;
+    RetentionRun second;
+    for (uint16_t source = RetentionRun::first; source < RetentionRun::first + 8; ++source) {
+        first.prior(source, 2);
+        second.prior(source, 2);
+    }
+    auto& membership =
+        second.fake.squads[{RetentionRun::player, static_cast<int>(second.destination)}];
+    std::reverse(membership.begin(), membership.end());
+    const auto left = first.assign();
+    const auto right = second.assign();
+    check(
+        left == right,
+        "cohort retention: different allocations and vector orders give the same targets"
+    );
+    check(
+        first.assign(600) == left && second.assign(600) == right,
+        "cohort retention: unchanged canonical current heads retain the same assignments"
+    );
+    check(
+        first.fake.roll == second.fake.roll,
+        "cohort retention: repeatable policy keeps matching RNG state"
+    );
+}
+
+/// Keeps fresh choices without retention, and with retention but no head reader.
+void test_cohort_retention_preserves_earlier_presets_and_null_reader() {
+    for (const auto& features :
+         {enhanced::FeatureSet{}, capacity_only, whole_strike, paced_cohorts}) {
+        RetentionRun run(features);
+        for (uint16_t source = RetentionRun::first; source < RetentionRun::first + 8; ++source)
+            run.prior(source, 2);
+        for (const auto& [source, target] : run.assign()) {
+            (void)source;
+            check(target == 1, "cohort retention: without retention the fresh target stays");
+        }
+        check(
+            run.fake.head_reads().retention == 0,
+            "cohort retention: without retention no prior is read"
+        );
+    }
+    RetentionRun missing;
+    missing.host.owned_attack_target = nullptr;
+    for (uint16_t source = RetentionRun::first; source < RetentionRun::first + 8; ++source)
+        missing.prior(source, 2);
+    for (const auto& [source, target] : missing.assign()) {
+        (void)source;
+        check(target == 1, "cohort retention: no reader means ordinary fresh selection");
+    }
+    RetentionRun disabled;
+    disabled.rules.setup.enhanced_mode.enabled = false;
+    disabled.state.features = {};
+    for (uint16_t source = RetentionRun::first; source < RetentionRun::first + 8; ++source)
+        disabled.prior(source, 2);
+    for (const auto& [source, target] : disabled.assign()) {
+        (void)source;
+        check(
+            target == 1, "cohort retention: disabled Enhanced Mode keeps native target selection"
+        );
+    }
+    check(
+        disabled.fake.prior_reads.empty(), "cohort retention: disabled mode never queries priors"
+    );
+}
+
+/// Starts at most 256 chases a call under paced cohort targets with a head reader.
+void test_paced_cohort_targets_limit_new_chases() {
+    check(enhanced::feature_set_problem(paced_cohorts) == nullptr, "paced cohorts: a playable set");
+    constexpr uint16_t chasing = 100;
+    constexpr uint16_t members = 400;
+    constexpr uint16_t limit = 256;
+    const auto member = [](uint16_t index) {
+        return static_cast<uint16_t>(RetentionRun::first + index);
+    };
+    enum class Rules { paced, paced_without_reader };
+    for (const auto rules : {Rules::paced, Rules::paced_without_reader}) {
+        // Every member stands at (1000, 1000) and its group's target is enemy 1.
+        // The first hundred already chase it; the others have no chase.
+        RetentionRun run(paced_cohorts, members);
+        if (rules == Rules::paced_without_reader)
+            run.host.owned_attack_target = nullptr;
+        for (uint16_t index = 0; index < chasing; ++index)
+            run.prior(member(index), 1);
+        run.fake.orders.clear();
+        const auto random_before = run.fake.roll;
+        run.tick(RecruitRun::refresh);
+        std::vector<uint16_t> ordered;
+        for (const auto& order : run.fake.orders) {
+            check(
+                order.kind == "attack" && !order.queue && order.arg == 1,
+                "paced cohorts: ordinary unqueued attack callbacks on the group's target"
+            );
+            ordered.push_back(order.unit);
+        }
+        std::vector<uint16_t> expected;
+        const uint16_t reached = rules == Rules::paced ? chasing + limit : members;
+        for (uint16_t index = 0; index < reached; ++index)
+            expected.push_back(member(index));
+        check(
+            ordered == expected,
+            rules == Rules::paced
+                ? "paced cohorts: every chase and the first 256 new chases in slot order"
+                : "paced cohorts: without a reader every member is ordered"
+        );
+        check(run.fake.roll == random_before, "paced cohorts: no random draw");
+        check(
+            run.state.players[RetentionRun::player]
+                    .tasks[static_cast<uint32_t>(run.destination)]
+                    .next_tick == 2 * RecruitRun::refresh,
+            "paced cohorts: the native strike deadline advances as before"
+        );
+        if (rules != Rules::paced)
+            continue;
+        // The refresh orders the members the dispatch left, within the same limit.
+        std::array<uint64_t, strike_refresh_mask_words> sources{};
+        for (uint16_t index = reached; index < members; ++index) {
+            const auto slot = member(index);
+            sources[slot / strike_refresh_word_bits] |= uint64_t{1}
+                                                        << (slot % strike_refresh_word_bits);
+        }
+        run.fake.orders.clear();
+        run.fake.world.game.tick = RecruitRun::refresh + 6;
+        check(
+            computer_player_refresh_strike_targets(
+                &run.state, run.host, RetentionRun::player, run.destination, sources
+            ),
+            "paced cohorts: the refresh orders the members left"
+        );
+        check(
+            run.fake.orders.size() == static_cast<std::size_t>(members - reached) &&
+                run.fake.orders.front().unit == member(reached) &&
+                run.fake.orders.back().unit == member(members - 1),
+            "paced cohorts: every member left receives its chase"
+        );
+    }
+}
+
+/// Keeps a verified majority prior under paced cohort targets at the
+/// periodic dispatch, and chooses fresh at a refresh, as paced cohort targets
+/// alone do.
+void test_dispatch_cohort_retention_keeps_majority_priors() {
+    check(
+        enhanced::feature_set_problem(paced_cohorts) == nullptr &&
+            enhanced::feature_set_problem(revision_1) == nullptr,
+        "dispatch retention: playable sets"
+    );
+    enum class Rules { dispatch_retention, paced_only };
+    using Orders = std::vector<std::pair<uint16_t, uint16_t>>;
+    const auto use = [&](RetentionRun& run, Rules rules) {
+        run.state.features = rules == Rules::dispatch_retention ? revision_1 : paced_cohorts;
+    };
+    // One periodic dispatch: every member's attack callback, in slot order.
+    const auto dispatch = [&](Rules rules, const auto& setup) {
+        RetentionRun run;
+        use(run, rules);
+        setup(run);
+        run.fake.orders.clear();
+        const auto random_before = run.fake.roll;
+        run.tick(RecruitRun::refresh);
+        check(run.fake.roll == random_before, "dispatch retention: no random draw");
+        Orders orders;
+        for (const auto& order : run.fake.orders) {
+            check(
+                order.kind == "attack" && !order.queue,
+                "dispatch retention: ordinary unqueued attack callbacks"
+            );
+            orders.emplace_back(order.unit, order.arg);
+        }
+        std::sort(orders.begin(), orders.end());
+        return orders;
+    };
+    const auto all_on = [](const Orders& orders, uint16_t target) {
+        return orders.size() == 8 &&
+               std::all_of(orders.begin(), orders.end(), [target](const auto& order) {
+                   return order.second == target;
+               });
+    };
+    // A majority of more than half keeps target 2 over the fresh optimum 1.
+    for (const uint32_t prior_count : {uint32_t{4}, uint32_t{5}, uint32_t{6}}) {
+        const auto majority = [prior_count](RetentionRun& run) {
+            for (uint32_t index = 0; index < 8; ++index)
+                run.prior(
+                    static_cast<uint16_t>(RetentionRun::first + index),
+                    index < prior_count ? 2
+                    : index == 7        ? 0
+                                        : 1
+                );
+        };
+        const auto retained = dispatch(Rules::dispatch_retention, majority);
+        check(
+            all_on(retained, prior_count > 4 ? 2 : 1),
+            "dispatch retention: more than half of all members must support the prior"
+        );
+        check(
+            all_on(dispatch(Rules::paced_only, majority), 1),
+            "dispatch retention: paced cohort targets alone choose the fresh optimum"
+        );
+    }
+    // The 12.5% weighted-cost boundary: costs 45 and 40 retain, 50 and 44 replace.
+    for (const bool just_over : {false, true}) {
+        const auto margin = [just_over](RetentionRun& run) {
+            constexpr std::array<std::array<int32_t, 2>, 8> positions{
+                {{-100, -300},
+                 {0, -300},
+                 {-100, -200},
+                 {0, -200},
+                 {-100, -100},
+                 {0, -100},
+                 {-100, 0},
+                 {0, 0}}
+            };
+            for (uint16_t index = 0; index < positions.size(); ++index)
+                run.place(
+                    RetentionRun::first + index,
+                    1000 + positions[index][0],
+                    1000 + positions[index][1]
+                );
+            if (just_over)
+                run.place(RetentionRun::first + 6, 900, 930);
+            run.enemy(1, just_over ? 1001 : 1003, just_over ? 1003 : 1000);
+            run.enemy(2, just_over ? 1003 : 1002, just_over ? 1000 : 1002);
+            run.prior(RetentionRun::first + 7, 2);
+        };
+        const auto retained = dispatch(Rules::dispatch_retention, margin);
+        check(
+            FrontRun::target(retained, RetentionRun::first + 7) == (just_over ? 1 : 2),
+            "dispatch retention: equality retains and a larger cost replaces"
+        );
+        check(
+            FrontRun::target(dispatch(Rules::paced_only, margin), RetentionRun::first + 7) == 1,
+            "dispatch retention: without retention the fresh optimum wins"
+        );
+    }
+    // A strike refresh chooses fresh for the member it orders under
+    // dispatch_cohort_retention, as paced cohort targets alone do.
+    for (const auto rules : {Rules::dispatch_retention, Rules::paced_only}) {
+        RetentionRun run;
+        use(run, rules);
+        for (uint16_t source = RetentionRun::first; source < RetentionRun::first + 7; ++source)
+            run.prior(source, 2);
+        const auto selected = static_cast<uint16_t>(RetentionRun::first + 7);
+        std::array<uint64_t, strike_refresh_mask_words> sources{};
+        sources[selected / strike_refresh_word_bits] |= uint64_t{1}
+                                                        << (selected % strike_refresh_word_bits);
+        run.fake.orders.clear();
+        run.fake.world.game.tick = 55;
+        check(
+            computer_player_refresh_strike_targets(
+                &run.state, run.host, RetentionRun::player, run.destination, sources
+            ),
+            "dispatch retention: the refresh orders the selected member"
+        );
+        check(
+            run.fake.orders.size() == 1 && run.fake.orders.front().unit == selected &&
+                run.fake.orders.front().arg == 1,
+            "dispatch retention: a refresh chooses the fresh optimum"
+        );
+    }
+}
+
+/// Compares public dispatch with a full enemy search for eight known spatial groups.
+struct FullEnemyRun : RetentionRun {
+    static constexpr uint16_t enemies = 9;
+    static constexpr uint16_t groups = 8;
+    static constexpr uint32_t excluded_movement_flags = 0xau;
+    static constexpr uint32_t move_rate_upper_tiers = 0x8u;
+    using Orders = std::vector<std::pair<uint16_t, uint16_t>>;
+
+    struct Reference {
+        std::array<uint16_t, groups> fronts{};
+        Orders orders;
+    };
+
+    /// Gives each group one source, with nine enemies sharing an exactly tied position.
+    explicit FullEnemyRun(enhanced::FeatureSet features, bool naval = false)
+        : RetentionRun(features, groups, 0, naval) {
+        for (uint16_t group = 0; group < groups; ++group)
+            place(first + group, 1000 + 200 * (group % 2), 1000 + 200 * (group / 2));
+        for (uint16_t slot = 1; slot <= enemies; ++slot)
+            enemy(slot, 1300, 1300);
+    }
+
+    /// Reads signed whole coordinates without depending on the policy's local helpers.
+    static int32_t whole(oa::oa_fixed value) { return value / fixed_one - (value % fixed_one < 0); }
+
+    /// Ranks current eligible enemies, without limiting their number or querying the host.
+    bool eligible(uint16_t slot) const {
+        const auto& unit = fake.units[slot];
+        const auto& owner = fake.world.game.players[unit.owner_index];
+        if (!owner.in_use || owner.status < 1 || owner.status > 3 ||
+            owner.index == OA_PLAYER_COUNT || fake.allies[player][owner.index] ||
+            (unit.flags & OA_UNIT_FLAG_LIVE) == 0 ||
+            (unit.flags & OA_UNIT_FLAG_DEATH_PENDING) != 0 || unit.health <= 0 ||
+            (unit.state_flags & OA_UNIT_STATE_CLOAKED) != 0 ||
+            (unit.flags & OA_UNIT_FLAG_NOT_SELECTABLE) != 0)
+            return false;
+        const bool widened = rules.ai.nearest_enemy_filter.rules ==
+                             oa::data::match_rules::AiNearestEnemyFilterRules::skip_submerged;
+        if (widened ? (unit.flags & excluded_movement_flags) != 0
+                    : (unit.flags & OA_UNIT_FLAG_OCCUPANCY_MASK) == 2)
+            return false;
+        uint32_t occupy{};
+        std::memcpy(&occupy, unit.last_occupy_code, sizeof occupy);
+        return !widened || source == Squad::navy || occupy != 3;
+    }
+
+    /// Measures complete signed coordinate differences in a wide integer.
+    uint64_t distance(uint16_t actor, uint16_t target) const {
+        const int64_t dx = static_cast<int64_t>(whole(fake.units[actor].position.x)) -
+                           whole(fake.units[target].position.x);
+        const int64_t dz = static_cast<int64_t>(whole(fake.units[actor].position.z)) -
+                           whole(fake.units[target].position.z);
+        return static_cast<uint64_t>(dx * dx + dz * dz);
+    }
+
+    /// Exhaustively selects all fronts before applying the independent member fallback.
+    ///
+    /// @param selected the groups whose member is ordered
+    /// @param periodic whether the call is the periodic dispatch, where
+    ///     dispatch_cohort_retention keeps a verified prior
+    /// @return the fronts and the orders
+    Reference reference(uint8_t selected = 0xffu, bool periodic = true) const {
+        Reference result;
+        std::array<uint32_t, enemies + 1> assignments{};
+        for (uint16_t group = 0; group < groups; ++group) {
+            const auto actor = static_cast<uint16_t>(first + group);
+            uint16_t best{};
+            uint64_t best_cost{};
+            for (uint16_t target = 1; target <= enemies; ++target) {
+                if (!eligible(target))
+                    continue;
+                const auto cost = (distance(actor, target) + 1) * (assignments[target] + 1);
+                if (best == 0 || std::pair{cost, target} < std::pair{best_cost, best}) {
+                    best = target;
+                    best_cost = cost;
+                }
+            }
+            const uint16_t prior =
+                fake.running[actor] == "attack" ? fake.owned_targets[actor] : uint16_t{0};
+            if (periodic && state.features.has(enhanced::Feature::dispatch_cohort_retention) &&
+                prior != 0 && prior <= enemies && eligible(prior)) {
+                const auto prior_cost = (distance(actor, prior) + 1) * (assignments[prior] + 1);
+                if (8 * prior_cost <= 9 * best_cost)
+                    best = prior;
+            }
+            result.fronts[group] = best;
+            if (best != 0)
+                ++assignments[best];
+        }
+        for (uint16_t group = 0; group < groups; ++group) {
+            if ((selected & (1u << group)) == 0 || result.fronts[group] == 0)
+                continue;
+            const auto actor = static_cast<uint16_t>(first + group);
+            const auto own = result.fronts[group];
+            auto nearest = own;
+            for (const auto front : result.fronts)
+                if (front != 0 && std::pair{distance(actor, front), front} <
+                                      std::pair{distance(actor, nearest), nearest})
+                    nearest = front;
+            const auto target =
+                4 * distance(actor, own) > 5 * distance(actor, nearest) ? nearest : own;
+            result.orders.emplace_back(actor, target);
+        }
+        return result;
+    }
+
+    /// Checks periodic or masked public commands against the unbounded reference search.
+    void compare(bool periodic = true, uint8_t selected = 0xffu, uint32_t at = 300) {
+        const auto expected = reference(selected, periodic);
+        if (periodic) {
+            check(
+                assign(at, 0, !expected.orders.empty()) == expected.orders,
+                "full enemy reference: periodic target arguments agree"
+            );
+            return;
+        }
+        const auto before = state.players[player].tasks[static_cast<uint32_t>(destination)];
+        const auto random_before = fake.roll;
+        const auto membership = members();
+        fake.orders.clear();
+        fake.prior_reads.clear();
+        fake.read_orders.clear();
+        fake.world.game.tick = at;
+        std::array<uint64_t, strike_refresh_mask_words> mask{};
+        for (uint16_t group = 0; group < groups; ++group)
+            if ((selected & (1u << group)) != 0)
+                mask[(first + group) / strike_refresh_word_bits] |=
+                    uint64_t{1} << ((first + group) % strike_refresh_word_bits);
+        check(
+            computer_player_refresh_strike_targets(&state, host, player, destination, mask) ==
+                !expected.orders.empty(),
+            "full enemy reference: refresh acceptance agrees"
+        );
+        Orders actual;
+        for (const auto& order : fake.orders) {
+            check(order.kind == "attack" && !order.queue, "full enemy reference: normal callback");
+            actual.emplace_back(order.unit, order.arg);
+        }
+        check(actual == expected.orders, "full enemy reference: masked target arguments agree");
+        const auto& after = state.players[player].tasks[static_cast<uint32_t>(destination)];
+        const auto reads = fake.head_reads();
+        check(
+            after.next_tick == before.next_tick && after.attacking == before.attacking &&
+                members() == membership && fake.joined.empty() && fake.roll == random_before &&
+                !reads.retention_after_callback && reads.retention <= 2 * groups &&
+                reads.pacing <= groups,
+            "full enemy reference: refresh preserves clocks, membership, RNG and read order"
+        );
+    }
+};
+
+/// Exercises every three-position layout of four enemies against the full scan.
+void test_full_enemy_reference_exhausts_small_layouts() {
+    constexpr std::array<std::array<int32_t, 2>, 3> points{
+        {{1100, 1100}, {1200, 1300}, {1300, 1100}}
+    };
+    constexpr uint32_t layouts = 3 * 3 * 3 * 3;
+    for (const auto& features : {paced_cohorts, revision_1})
+        for (const bool with_priors : {false, true})
+            for (uint32_t layout = 0; layout < layouts; ++layout) {
+                FullEnemyRun run(features);
+                auto digits = layout;
+                for (uint16_t target = 1; target <= 4; ++target) {
+                    const auto& point = points[digits % points.size()];
+                    run.enemy(target, point[0], point[1]);
+                    digits = static_cast<uint32_t>(digits / points.size());
+                }
+                if (with_priors)
+                    for (uint16_t group = 0; group < FullEnemyRun::groups; ++group)
+                        run.prior(run.first + group, group % 3 == 0 ? 9 : group % 2 == 0 ? 1 : 0);
+                run.compare();
+            }
+}
+
+/// Requires the eighth fresh candidate and a separately eligible ninth majority prior.
+void test_full_enemy_reference_keeps_eighth_and_outside_prior() {
+    for (const auto& features : {paced_cohorts, revision_1}) {
+        const bool retained = features == revision_1;
+        FullEnemyRun run(features);
+        run.prior(run.first + 7, 9);
+        check(
+            run.reference().fronts[7] == (retained ? 9 : 8),
+            "full enemy reference: seven penalties expose eighth fresh or ninth retained front"
+        );
+        run.compare();
+        for (uint16_t group = 0; group < 7; ++group)
+            check(
+                run.fake.owned_targets[run.first + group] == group + 1,
+                "full enemy reference: every earlier tied front receives its finalized load"
+            );
+        check(
+            run.fake.owned_targets[run.first + 7] == (retained ? 9 : 8),
+            "full enemy reference: public dispatch preserves eighth-rank and outside-prior cases"
+        );
+    }
+}
+
+/// Checks complete eligibility masks, water policy and player-range tie ordering.
+void test_full_enemy_reference_keeps_filtered_candidate_domain() {
+    for (const auto& features : {paced_cohorts, revision_1})
+        for (const bool naval : {false, true})
+            for (uint32_t unavailable = 0; unavailable < 16; ++unavailable) {
+                FullEnemyRun run(features, naval);
+                run.rules.ai.nearest_enemy_filter.rules =
+                    oa::data::match_rules::AiNearestEnemyFilterRules::skip_submerged;
+                for (uint16_t target = 1; target <= 4; ++target)
+                    if ((unavailable & (1u << (target - 1))) != 0)
+                        run.fake.units[target].health = 0;
+                run.fake.units[5].flags |= OA_UNIT_FLAG_DEATH_PENDING;
+                run.fake.units[6].state_flags |= OA_UNIT_STATE_CLOAKED;
+                run.fake.units[7].flags |= OA_UNIT_FLAG_NOT_SELECTABLE;
+                run.fake.units[8].flags |= FullEnemyRun::move_rate_upper_tiers;
+                const uint32_t submerged = 3;
+                std::memcpy(run.fake.units[9].last_occupy_code, &submerged, sizeof submerged);
+                run.prior(run.first + 7, 9);
+                run.compare();
+            }
+    for (const auto& features : {paced_cohorts, revision_1}) {
+        FullEnemyRun run(features);
+        run.fake.player(0, OA_PLAYER_STATUS_LOCAL, 4, 9);
+        run.fake.player(2, OA_PLAYER_STATUS_LOCAL, 1, 3);
+        for (uint16_t target = 1; target <= 3; ++target) {
+            run.fake.units[target].owner_index = 2;
+            run.fake.units[target].owner = oa::oa_ref_from_index(2);
+        }
+        run.prior(run.first + 7, 1);
+        run.compare();
+        run.fake.allies[run.player][2] = true;
+        run.compare(true, 0xffu, 600);
+        run.fake.allies[run.player][2] = false;
+        run.fake.world.game.players[2].in_use = 0;
+        run.compare(true, 0xffu, 900);
+    }
+}
+
+/// Covers signed extrema, partial refresh masks and repeatable canonical decisions.
+void test_full_enemy_reference_keeps_wide_masked_decisions() {
+    for (const auto& features : {paced_cohorts, revision_1}) {
+        FullEnemyRun run(features);
+        constexpr std::array<int32_t, 4> z{-32768, -10000, 10000, 32767};
+        for (uint16_t group = 0; group < run.groups; ++group) {
+            // Z spans one more whole unit than X, retaining the known four Z bands.
+            run.place(run.first + group, group % 2 == 0 ? -32768 : 32766, z[group / 2]);
+            run.prior(run.first + group, group % 3 == 0 ? 9 : 0);
+        }
+        run.enemy(1, 32767, 32767);
+        run.enemy(2, 32766, 32767);
+        run.compare(false, 0xa5u, 55);
+        auto& membership = run.fake.squads[{run.player, static_cast<int>(run.destination)}];
+        std::reverse(membership.begin(), membership.end());
+        run.compare(false, 0x5au, 61);
+        run.compare(false, 0xffu, 67);
+    }
+}
+
+/// Applies the closer-front fallback only to selected refresh sources without task changes.
+void test_selected_front_fallback_respects_refresh_source_mask() {
+    FrontRun run;
+    run.enemy(1, 1002, 1002);
+    run.fake.world.game.tick = 100;
+    run.fake.running[FrontRun::first] = "patrol";
+    const auto running = run.fake.running;
+    const auto members = run.members();
+    const auto random_before = run.fake.roll;
+    const auto& task =
+        run.state.players[FrontRun::player].tasks[static_cast<uint32_t>(run.destination)];
+    const auto deadline = task.next_tick;
+    const auto attacking = task.attacking;
+    std::array<uint64_t, strike_refresh_mask_words> sources{};
+    sources[FrontRun::boundary / strike_refresh_word_bits] |=
+        uint64_t{1} << (FrontRun::boundary % strike_refresh_word_bits);
+    check(
+        computer_player_refresh_strike_targets(
+            &run.state, run.host, FrontRun::player, run.destination, sources
+        ),
+        "selected front refresh: a selected boundary member receives an order"
+    );
+    check(
+        run.fake.orders.size() == 1 && run.fake.orders.front().unit == FrontRun::boundary &&
+            run.fake.orders.front().arg == 2,
+        "selected front refresh: only the selected boundary member changes front"
+    );
+    for (uint16_t slot = FrontRun::first; slot < FrontRun::first + FrontRun::members_count; ++slot)
+        if (slot != FrontRun::boundary)
+            check(
+                run.fake.running[slot] == running[slot],
+                "selected front refresh: healthy unselected orders remain unchanged"
+            );
+    check(
+        task.next_tick == deadline && task.attacking == attacking && run.members() == members &&
+            run.fake.joined.empty() && run.fake.roll == random_before,
+        "selected front refresh: task state, membership and random stream unchanged"
+    );
+}
+
+/// Admits at most 1,024 new members per dispatch with wide strike recruits.
+void test_wide_strike_recruitment_budget() {
+    for (const bool naval : {false, true}) {
+        RecruitRun run(revision_1, 2500, 4, naval);
+        run.dispatch(300, 1024);
+        run.dispatch(600, 1024);
+        run.dispatch(900, 452);
+        check(
+            run.waiting().empty() && run.members().size() == 2504,
+            "wide recruits: all waiting members join over three dispatches"
+        );
+    }
+    RecruitRun empty(revision_1, 1500, 0);
+    empty.dispatch(300, 1024);
+    empty.dispatch(600, 476);
+    RecruitRun existing(revision_1, 0, 1500);
+    existing.dispatch(300, 0);
+    check(
+        existing.fake.orders.size() == 1500,
+        "wide recruits: the admission cap does not truncate existing strike orders"
+    );
+}
+
+/// Leaves the 5000 recruits plus the separate empty-squad seed unchanged without wide recruits.
+void test_earlier_recruitment_keeps_its_seed_and_limit() {
+    for (const auto& features :
+         {enhanced::FeatureSet{}, revision_1.without(enhanced::Feature::wide_strike_recruits)}) {
+        RecruitRun run(features, 5002, 0);
+        run.dispatch(300, 5001);
+        check(
+            run.waiting().size() == 1 && run.members().size() == 5001,
+            "recruit budget: without wide recruits the separate seed and 5000 joins stay"
+        );
+    }
+}
+
+/// Reads the current source membership after a waiting slot becomes a builder.
+void test_recruitment_rereads_reused_source_slots() {
+    RecruitRun run(revision_1, 2500, 4);
+    run.dispatch(300, 1024);
+    const auto reused = run.waiting().front();
+    run.fake.set_squad(reused, -1);
+    auto& builder = run.fake.spawn(reused, RecruitRun::player, ARMCK, 300, 300, 0);
+    builder.id = reused;
+    builder.health = 1000;
+    run.fake.set_squad(reused, static_cast<int>(Squad::builders));
+    run.fake.running[reused] = "idle";
+    run.dispatch(600, 1024);
+    check(
+        std::find(run.fake.joined.begin(), run.fake.joined.end(), reused) == run.fake.joined.end(),
+        "recruit budget: the replacement builder is not admitted from stale membership"
+    );
+    check(
+        run.fake.running[reused] == "idle" && run.fake.units[reused].type_index == ARMCK,
+        "recruit budget: the replacement's idle order remains unchanged"
+    );
+    run.dispatch(900, 451);
+    check(
+        run.waiting().empty() && run.members().size() == 2503,
+        "recruit budget: all remaining live source members join without the reused slot"
+    );
+}
+
+/// Leaves another task's whole-squad callback dispatch independent of recruitment.
+void test_recruitment_budget_does_not_limit_rally_callbacks() {
+    RecruitRun run(revision_1, 1500, 1);
+    auto& tasks = run.state.players[RecruitRun::player].tasks;
+    tasks[static_cast<uint32_t>(Squad::land_strike)].kind = TaskKind::none;
+    tasks[static_cast<uint32_t>(Squad::land_army)] = {
+        TaskKind::rally, Squad::land_army, 300, 0, 0, 0, Squad::land_strike, 0
+    };
+    auto expected = run.waiting();
+    std::sort(expected.begin(), expected.end());
+    const auto random_before = run.fake.roll;
+    run.tick(300);
+    std::vector<uint16_t> moved;
+    for (const auto& order : run.fake.orders) {
+        check(
+            order.kind == "move" && !order.queue,
+            "recruit budget: a rally still gives ordinary unqueued moves"
+        );
+        moved.push_back(order.unit);
+    }
+    check(
+        moved == expected && moved.size() == 1500,
+        "recruit budget: another task still dispatches every waiting member"
+    );
+    check(
+        run.fake.joined.empty() && run.waiting().size() == 1500,
+        "recruit budget: the rally changes no source membership"
+    );
+    check(run.fake.roll == random_before, "recruit budget: the rally's random stream is unchanged");
+    check(
+        tasks[static_cast<uint32_t>(Squad::land_army)].next_tick == 450,
+        "recruit budget: the rally keeps its separate 150-tick deadline"
+    );
+}
+
 // The aircraft task's run, with the wing and base given.
 struct AirRun {
     Fake fake;
@@ -1699,6 +3461,40 @@ int main(int argc, char** argv) {
     test_factory_tick_filter();
     test_builder_withhold_threshold();
     test_attack_wave_size();
+    test_earlier_strikes_keep_one_target();
+    test_spatial_strikes_use_local_targets();
+    test_cohort_target_pressure_spreads_a_cluster();
+    test_cohort_pressure_keeps_wide_costs();
+    test_cohort_targets_keep_water_filter();
+    test_cohort_target_filtering_and_empty_search();
+    test_cohort_targets_reread_live_slots();
+    test_cohort_targets_keep_canonical_callback_order();
+    test_cohort_targets_break_ties_by_slot();
+    test_masked_cohort_refresh_keeps_task_state();
+    test_selected_front_fallback_crosses_coarse_group_boundary();
+    test_selected_front_fallback_keeps_exact_distance_threshold();
+    test_selected_front_fallback_keeps_candidate_filter_and_tie();
+    test_selected_front_fallback_preserves_earlier_presets();
+    test_selected_front_fallback_respects_refresh_source_mask();
+    test_cohort_retention_requires_a_verified_majority();
+    test_cohort_retention_counts_new_recruits_without_priors();
+    test_cohort_retention_handles_more_than_eight_prior_targets();
+    test_cohort_retention_keeps_exact_weighted_margin_and_pressure();
+    test_cohort_retention_rechecks_prior_eligibility();
+    test_cohort_retention_keeps_water_rules_and_wide_costs();
+    test_cohort_retention_precedes_member_front_fallback();
+    test_cohort_retention_is_repeatable();
+    test_cohort_retention_preserves_earlier_presets_and_null_reader();
+    test_paced_cohort_targets_limit_new_chases();
+    test_dispatch_cohort_retention_keeps_majority_priors();
+    test_full_enemy_reference_exhausts_small_layouts();
+    test_full_enemy_reference_keeps_eighth_and_outside_prior();
+    test_full_enemy_reference_keeps_filtered_candidate_domain();
+    test_full_enemy_reference_keeps_wide_masked_decisions();
+    test_wide_strike_recruitment_budget();
+    test_earlier_recruitment_keeps_its_seed_and_limit();
+    test_recruitment_rereads_reused_source_slots();
+    test_recruitment_budget_does_not_limit_rally_callbacks();
     test_patrol_group_size();
     test_patrol_null_enemy_skip();
     test_squad_assignment();

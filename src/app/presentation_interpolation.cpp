@@ -310,43 +310,119 @@ bool instance_fits_unit(
     return pieces == 0 || (model != nullptr && pieces == model->objects.size());
 }
 
+namespace {
+
+/// Tells whether the position, orientation and carrier of two poses match.
+/// @param a the first pose
+/// @param b the second pose
+/// @return true when every root field matches
+bool same_unit_root(const UnitPose& a, const UnitPose& b) noexcept {
+    return same_point(a.position, b.position) && a.heading == b.heading && a.pitch == b.pitch &&
+           a.bank == b.bank && a.attach_parent == b.attach_parent;
+}
+
+/// Tells whether the visible placement of two pieces matches, ignoring spin rates.
+/// @param a the first piece pose
+/// @param b the second piece pose
+/// @return true when every translation and rotation matches
+bool same_piece_pose(const PiecePose& a, const PiecePose& b) noexcept {
+    return a.translation.x == b.translation.x && a.translation.y == b.translation.y &&
+           a.translation.z == b.translation.z && a.rotation.xy == b.rotation.xy &&
+           a.rotation.xz == b.rotation.xz && a.rotation.yz == b.rotation.yz;
+}
+
+/// Captures a unit record's root without touching its piece storage.
+/// @param unit the unit record
+/// @param[out] pose the pose whose root fields are written
+void capture_unit_root(const oa::Unit& unit, UnitPose& pose) noexcept {
+    pose.position = unit.position;
+    pose.heading = unit.heading;
+    pose.pitch = unit.pitch;
+    pose.bank = unit.bank;
+    pose.attach_parent = unit.attach_parent;
+}
+
+/// Captures pieces and compares their fields while they are already in hand.
+/// @param instance its model instance
+/// @param[out] pose the pose; its root stays unchanged and its pieces keep memory
+/// @param piece_turns three turn-per-tick words per piece, in xy, xz, yz order
+/// @param previous the previous pose, or null when no tick continues
+/// @return true when equally sized piece lists differ in translation or rotation
+bool capture_and_compare_pieces(
+    const oa::sim::model_runtime::Instance& instance,
+    UnitPose& pose,
+    std::span<const int32_t> piece_turns,
+    const UnitPose* previous
+) {
+    const auto pieces = instance.pieces();
+    pose.pieces.resize(pieces.size());
+    // The caller that knows what the pieces are captured from says so.
+    pose.rig = {};
+    const bool compare = previous != nullptr && previous->pieces.size() == pieces.size();
+    bool changed = false;
+    for (std::size_t index = 0; index < pieces.size(); ++index) {
+        auto& captured = pose.pieces[index];
+        captured = {pieces[index].translation, pieces[index].rotation, {}};
+        const std::size_t at = index * 3;
+        if (at + 2 < piece_turns.size()) {
+            captured.turn_per_tick = {piece_turns[at], piece_turns[at + 1], piece_turns[at + 2]};
+        }
+        if (compare && !changed)
+            changed = !same_piece_pose(previous->pieces[index], captured);
+    }
+    return changed;
+}
+
+/// Captures the full pose, comparing its pieces with an earlier endpoint.
+/// @param unit the unit record
+/// @param instance its model instance
+/// @param[out] pose the current pose
+/// @param piece_turns three turn-per-tick words per piece, in xy, xz, yz order
+/// @param previous the previous pose, or null when no tick continues
+/// @return true when equally sized piece lists differ in translation or rotation
+bool capture_and_compare_pose(
+    const oa::Unit& unit,
+    const oa::sim::model_runtime::Instance& instance,
+    UnitPose& pose,
+    std::span<const int32_t> piece_turns,
+    const UnitPose* previous
+) {
+    capture_unit_root(unit, pose);
+    return capture_and_compare_pieces(instance, pose, piece_turns, previous);
+}
+
+/// Captures a current rig without changing the root history it now accompanies.
+/// @param[in,out] motion the slot's motion
+/// @param instance its current model instance
+/// @param piece_turns three turn-per-tick words per piece, in xy, xz, yz order
+void prime_unit_rig(
+    UnitMotion& motion,
+    const oa::sim::model_runtime::Instance& instance,
+    std::span<const int32_t> piece_turns
+) {
+    std::ignore = capture_and_compare_pieces(instance, motion.current, piece_turns, nullptr);
+    motion.rig_valid = true;
+    motion.rig_primed = true;
+    motion.pieces_moved = false;
+    motion.blended_draw = 0;
+}
+
+} // namespace
+
 void capture_unit_pose(
     const oa::Unit& unit,
     const oa::sim::model_runtime::Instance& instance,
     UnitPose& pose,
     std::span<const int32_t> piece_turns
 ) {
-    pose.position = unit.position;
-    pose.heading = unit.heading;
-    pose.pitch = unit.pitch;
-    pose.bank = unit.bank;
-    pose.attach_parent = unit.attach_parent;
-    const auto pieces = instance.pieces();
-    pose.pieces.resize(pieces.size());
-    for (std::size_t index = 0; index < pieces.size(); ++index) {
-        pose.pieces[index] = {pieces[index].translation, pieces[index].rotation, {}};
-        const std::size_t at = index * 3;
-        if (at + 2 < piece_turns.size()) {
-            pose.pieces[index].turn_per_tick = {
-                piece_turns[at], piece_turns[at + 1], piece_turns[at + 2]
-            };
-        }
-    }
+    std::ignore = capture_and_compare_pose(unit, instance, pose, piece_turns, nullptr);
 }
 
 bool poses_equal(const UnitPose& a, const UnitPose& b) noexcept {
-    if (!same_point(a.position, b.position) || a.heading != b.heading || a.pitch != b.pitch ||
-        a.bank != b.bank || a.attach_parent != b.attach_parent ||
-        a.pieces.size() != b.pieces.size())
+    if (!same_unit_root(a, b) || a.pieces.size() != b.pieces.size())
         return false;
     for (std::size_t index = 0; index < a.pieces.size(); ++index) {
-        const auto& first = a.pieces[index];
-        const auto& second = b.pieces[index];
-        if (first.translation.x != second.translation.x ||
-            first.translation.y != second.translation.y ||
-            first.translation.z != second.translation.z ||
-            first.rotation.xy != second.rotation.xy || first.rotation.xz != second.rotation.xz ||
-            first.rotation.yz != second.rotation.yz)
+        if (!same_piece_pose(a.pieces[index], b.pieces[index]))
             return false;
     }
     return true;
@@ -360,6 +436,26 @@ bool pose_continues(const UnitPose& previous, const UnitPose& current) noexcept 
            !jumps(previous.position.z, current.position.z);
 }
 
+void blend_unit_root_pose(
+    const UnitPose& previous, const UnitPose& current, uint32_t fraction, oa::Unit& record
+) {
+    record.position = blend_point(previous.position, current.position, fraction);
+    record.heading = static_cast<uint16_t>(blend_angle(
+        static_cast<int16_t>(previous.heading), static_cast<int16_t>(current.heading), fraction
+    ));
+    record.pitch = blend_angle(previous.pitch, current.pitch, fraction);
+    record.bank = blend_angle(previous.bank, current.bank, fraction);
+}
+
+void place_current_unit_pieces(const UnitPose& pose, oa::sim::model_runtime::Instance& instance) {
+    auto pieces = instance.pieces();
+    const std::size_t count = std::min(pieces.size(), pose.pieces.size());
+    for (std::size_t index = 0; index < count; ++index) {
+        pieces[index].translation = pose.pieces[index].translation;
+        pieces[index].rotation = pose.pieces[index].rotation;
+    }
+}
+
 void blend_unit_pose(
     const UnitPose& previous,
     const UnitPose& current,
@@ -368,12 +464,7 @@ void blend_unit_pose(
     oa::sim::model_runtime::Instance& instance,
     uint32_t ticks
 ) {
-    record.position = blend_point(previous.position, current.position, fraction);
-    record.heading = static_cast<uint16_t>(blend_angle(
-        static_cast<int16_t>(previous.heading), static_cast<int16_t>(current.heading), fraction
-    ));
-    record.pitch = blend_angle(previous.pitch, current.pitch, fraction);
-    record.bank = blend_angle(previous.bank, current.bank, fraction);
+    blend_unit_root_pose(previous, current, fraction, record);
     blend_unit_pieces(previous, current, fraction, instance, ticks);
 }
 
@@ -408,32 +499,43 @@ void blend_unit_pieces(
     }
 }
 
-namespace {
-
-/// Tells whether two poses have the same piece list with some piece placed
-/// otherwise.
-///
-/// @param a a pose
-/// @param b another pose
-/// @return true when the piece lists are as long and a piece's translation
-///     or rotation differs
-bool pieces_differ(const UnitPose& a, const UnitPose& b) noexcept {
-    if (a.pieces.size() != b.pieces.size())
-        return false;
-    for (std::size_t index = 0; index < a.pieces.size(); ++index) {
-        const auto& first = a.pieces[index];
-        const auto& second = b.pieces[index];
-        if (first.translation.x != second.translation.x ||
-            first.translation.y != second.translation.y ||
-            first.translation.z != second.translation.z ||
-            first.rotation.xy != second.rotation.xy || first.rotation.xz != second.rotation.xz ||
-            first.rotation.yz != second.rotation.yz)
-            return true;
+void observe_unit_root(
+    UnitMotion& motion,
+    uint32_t tick,
+    uint32_t instance_generation,
+    const oa::Unit& unit,
+    const oa::sim::model_runtime::Instance& instance
+) {
+    const std::size_t count = instance.pieces().size();
+    if (!motion.seen || motion.instance_generation != instance_generation) {
+        motion.instance_generation = instance_generation;
+        motion.state = {};
+        motion.blended_draw = 0;
+        capture_unit_root(unit, motion.current);
+        motion.tick = tick;
+        motion.seen = true;
+        motion.continued = false;
+        motion.moved = false;
+    } else {
+        if (tick == motion.tick)
+            return;
+        const bool follows = batch_ticks(motion.tick, tick) != 0;
+        if (follows)
+            std::swap(motion.previous, motion.current);
+        capture_unit_root(unit, motion.current);
+        motion.tick = tick;
+        motion.continued = follows && motion.root_piece_count == count &&
+                           motion.previous.attach_parent == motion.current.attach_parent &&
+                           !jumps(motion.previous.position.x, motion.current.position.x) &&
+                           !jumps(motion.previous.position.y, motion.current.position.y) &&
+                           !jumps(motion.previous.position.z, motion.current.position.z);
+        motion.moved = motion.continued && !same_unit_root(motion.previous, motion.current);
     }
-    return false;
+    motion.pieces_moved = false;
+    motion.rig_valid = false;
+    motion.rig_primed = false;
+    motion.root_piece_count = count;
 }
-
-} // namespace
 
 void observe_unit(
     UnitMotion& motion,
@@ -441,7 +543,8 @@ void observe_unit(
     uint32_t instance_generation,
     const oa::Unit& unit,
     const oa::sim::model_runtime::Instance& instance,
-    std::span<const int32_t> piece_turns
+    std::span<const int32_t> piece_turns,
+    RigSource rig
 ) {
     if (!motion.seen || motion.instance_generation != instance_generation) {
         // A unit the slot did not hold before: its first pose, and a draw
@@ -450,11 +553,22 @@ void observe_unit(
         motion.state = {};
         motion.blended_draw = 0;
         capture_unit_pose(unit, instance, motion.current, piece_turns);
+        motion.current.rig = rig;
         motion.tick = tick;
         motion.seen = true;
         motion.continued = false;
         motion.moved = false;
         motion.pieces_moved = false;
+        motion.rig_valid = true;
+        motion.rig_primed = false;
+        motion.root_piece_count = instance.pieces().size();
+        return;
+    }
+    if (!motion.rig_valid) {
+        if (tick != motion.tick)
+            observe_unit_root(motion, tick, instance_generation, unit, instance);
+        prime_unit_rig(motion, instance, piece_turns);
+        motion.current.rig = rig;
         return;
     }
     if (tick == motion.tick)
@@ -462,11 +576,50 @@ void observe_unit(
     const bool follows = batch_ticks(motion.tick, tick) != 0;
     if (follows)
         std::swap(motion.previous, motion.current);
-    capture_unit_pose(unit, instance, motion.current, piece_turns);
+    const bool pieces_changed = capture_and_compare_pose(
+        unit, instance, motion.current, piece_turns, follows ? &motion.previous : nullptr
+    );
+    motion.current.rig = rig;
     motion.tick = tick;
     motion.continued = follows && pose_continues(motion.previous, motion.current);
-    motion.moved = motion.continued && !poses_equal(motion.previous, motion.current);
-    motion.pieces_moved = follows && pieces_differ(motion.previous, motion.current);
+    motion.moved =
+        motion.continued && (!same_unit_root(motion.previous, motion.current) || pieces_changed);
+    motion.pieces_moved = follows && pieces_changed;
+    motion.rig_primed = false;
+    motion.root_piece_count = instance.pieces().size();
+}
+
+bool observe_unit_same_rig(
+    UnitMotion& motion,
+    uint32_t tick,
+    uint32_t instance_generation,
+    const oa::Unit& unit,
+    const oa::sim::model_runtime::Instance& instance,
+    RigSource rig
+) {
+    if (!motion.seen || motion.instance_generation != instance_generation || !motion.rig_valid ||
+        tick == motion.tick || rig.pose_revision == 0 || motion.current.rig != rig)
+        return false;
+    // What observe_unit does at a new tick, its captured pieces being those
+    // the current pose holds: the same comparisons find no piece changed.
+    const bool follows = batch_ticks(motion.tick, tick) != 0;
+    if (follows) {
+        std::swap(motion.previous, motion.current);
+        // The earlier endpoint holds the rig already unless it was captured
+        // from another source.
+        if (motion.current.rig != motion.previous.rig) {
+            motion.current.pieces = motion.previous.pieces;
+            motion.current.rig = motion.previous.rig;
+        }
+    }
+    capture_unit_root(unit, motion.current);
+    motion.tick = tick;
+    motion.continued = follows && pose_continues(motion.previous, motion.current);
+    motion.moved = motion.continued && !same_unit_root(motion.previous, motion.current);
+    motion.pieces_moved = false;
+    motion.rig_primed = false;
+    motion.root_piece_count = instance.pieces().size();
+    return true;
 }
 
 void forget_unit(UnitMotion& motion) noexcept {

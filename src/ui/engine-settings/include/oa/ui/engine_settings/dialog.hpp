@@ -65,11 +65,11 @@ inline constexpr uint32_t ingame_backdrop_opacity = oa::ui::kit::ingame_backdrop
 /// each kind lists alone.
 enum class Page : uint8_t {
     controls,      ///< Controls
-    common_tweaks, ///< Engine Limits: the unit limit, pathfinding and skirmish players
+    common_tweaks, ///< Engine Limits: capacities, pathfinding, players and Enhanced Mode
     language,      ///< Language & Text: the language and how game text is drawn
     graphics,      ///< Graphics
     /// User Interface: menu scaling, the window's frame, HUD scaling,
-    /// Interface size, and whether Escape opens the game menu
+    /// Interface size, whether Escape opens the game menu, and Cursor size
     user_interface,
     /// Touch: how the touch controls answer a finger; listed only while the
     /// game has touch controls (Dialog::touch)
@@ -209,9 +209,9 @@ enum class Setting : uint8_t {
     screen_size,    ///< Screen size: a slider
     developer_mode, ///< Enable Developer Mode: a switch
     frame_stats,    ///< Show performance statistics: a switch
-    /// Hardware acceleration: a strip of Off, Basic and Full whose two hint
-    /// lines are its status
-    hardware_acceleration,
+    /// Renderer: a strip of Software, Hardware 2D, Legacy 3D and Full 3D
+    /// whose two hint lines are its status
+    renderer,
     vertical_sync, ///< Vertical sync: a switch
     /// Language: a drop-down of System default and the languages the game
     /// draws, each named in itself
@@ -331,7 +331,7 @@ enum class Setting : uint8_t {
     underwater_shimmer, ///< Underwater shimmer: an intensity slider
     naval_reflections,  ///< Naval reflections: an intensity slider
 
-    allow_full_3d,   ///< Allow full 3D mode: a switch
+    allow_full_3d,   ///< 3D camera: a switch
     unlocked_camera, ///< Unrestricted camera angles: a switch
     /// Welcome setup: SHOW AGAIN walks through the language, online features
     /// and the OA buttons again. It changes no setting. During a game the
@@ -339,6 +339,9 @@ enum class Setting : uint8_t {
     welcome_setup,
     /// Fog of War: a strip of Classic and Smooth
     fog_of_war,
+    /// Lighter far units: a switch, Off by default. In an Enhanced Mode game
+    /// it draws far units with simpler animated bodies on the graphics card.
+    lighter_far_units,
     /// New unit shadows: a switch, On for Open Annihilation's shadows where
     /// the graphics card draws them, Off for the game's own
     new_unit_shadows,
@@ -449,6 +452,21 @@ enum class Setting : uint8_t {
     /// under Show performance statistics; it takes changes whatever
     /// Developer Mode is
     frame_graph,
+    enhanced_mode, ///< Enhanced Mode: a switch for new games, on Engine Limits
+    /// Graphics card: a drop-down of Automatic, Power saving and High
+    /// performance, from the next start; locked with the card's name where
+    /// the host reports one card
+    graphics_card,
+    graphics_mode_heading, ///< Graphics mode: the heading over the renderer's rows
+    display_heading,       ///< Display: the heading over the window's and frames' rows
+    camera_heading,        ///< Camera: the heading over the turned view's rows
+    units_heading,         ///< Units: the heading over how units are drawn
+    effects_heading,       ///< Effects: the heading over the light and fog effects
+    water_heading,         ///< Water: the heading over the water's effects
+    play_any_game,         ///< Show Play Any Game: a switch
+    /// Cursor size: a drop-down of 100%, 150%, 200%, 300% and 400%, User
+    /// Interface's last row
+    cursor_size,
 };
 
 /// Returns the settings a section shows, top to bottom.
@@ -580,7 +598,7 @@ enum class FolderButton : uint8_t {
 /// The number of buttons the Your files row has.
 inline constexpr std::size_t folder_button_count = 3;
 
-/// What Hardware acceleration's status says: whether the graphics card
+/// What Renderer's status says: whether the graphics card
 /// scales the frames, and why not when it does not. The states keep the
 /// order the host tests them in; the first that applies is shown. Basic or
 /// Full, by the setting or a flag, asks for the graphics card; Off does not.
@@ -604,7 +622,7 @@ enum class AccelerationState : uint8_t {
     too_little_memory,
     /// Basic or Full, waiting for a shared game or a replay to end: in one,
     /// either takes effect from the next game (AccelerationStatus::replay
-    /// says which, and AccelerationStatus::asked which level).
+    /// says which, and AccelerationStatus::renderer which renderer).
     waiting_for_game_end,
     engine_error,   ///< Basic or Full, but an error stopped it for this run
     driver_failed,  ///< Basic or Full, but the graphics driver failed, in this run or before
@@ -633,6 +651,9 @@ enum class AccelerationState : uint8_t {
     /// for this game, and Full takes effect from the next
     /// (AccelerationStatus::replay says which match).
     full_waiting_for_game_end,
+    /// Full 3D, but it could not start on this graphics card, or failed its
+    /// check there: Legacy 3D is in use in its place.
+    full_3d_fell_back,
     in_use_on_another_driver, ///< In use, on another graphics driver: one failed
     in_use_no_smoothing,      ///< In use, with no smoothing when zoomed out on this machine
     full_in_use,              ///< Full in use: the graphics card draws the view
@@ -650,7 +671,7 @@ enum class AccelerationReach : uint8_t {
     nearest_none, ///< it scales nothing: the frames look as with it off
 };
 
-/// Hardware acceleration's status, as the host reports it. It names no
+/// Renderer's status, as the host reports it. It names no
 /// graphics interface and no driver.
 struct AccelerationStatus {
     AccelerationState state{AccelerationState::off_by_setting}; ///< what runs, or why not
@@ -659,8 +680,7 @@ struct AccelerationStatus {
     /// full_waiting_for_game_end wait for replays a recording rather than
     /// being played with other machines.
     bool replay{};
-    /// The level asked for, by the setting or a flag, which
-    /// AccelerationState::waiting_for_game_end names.
+    /// The level asked for, by the setting or a flag.
     HardwareAcceleration asked{HardwareAcceleration::off};
     /// Full's anti-aliasing while it is in use: the samples a pixel across
     /// the graphics card draws the view with, 1 for none, which the second
@@ -672,8 +692,27 @@ struct AccelerationStatus {
     /// 0 while frames are not drawn in Full. The row's hint says what its
     /// level does in Full from it.
     uint8_t full_supersample{};
+    /// The renderer asked for, by the setting or a flag, which
+    /// AccelerationState::waiting_for_game_end, full_waiting_for_game_end
+    /// and full_in_use name. A host that leaves it at Software while it asks
+    /// for more names the renderer asked's level stood for (renderer_for).
+    Renderer renderer{Renderer::software};
 
     friend bool operator==(const AccelerationStatus&, const AccelerationStatus&) = default;
+};
+
+/// The graphics cards the host found, which Graphics card's row names.
+struct GraphicsCards {
+    /// Each card's name, as the system gives it, in the order the host
+    /// found them. Empty while the host has not said. With one, the row
+    /// locks and its lock names the card.
+    std::vector<std::string> names;
+    /// The name of the card the window is drawn on, where the host asked
+    /// the drivers for another: the row's hint then says so. Empty where
+    /// the window is drawn on the card asked for, or the host cannot tell.
+    std::string window_card;
+
+    friend bool operator==(const GraphicsCards&, const GraphicsCards&) = default;
 };
 
 /// What an event asks of the host.
@@ -782,6 +821,15 @@ struct KeyLayoutChoice {
 /// @param changes how many actions the own layout names; negative counts as none
 /// @return the text
 [[nodiscard]] std::string key_layout_summary_text(std::string_view name, int32_t changes);
+
+/// Returns the words a row shows while a lock holds it, in English, as the
+/// dialog shows them: "Locked during a game", "Set by the host", "Set on
+/// the command line" and the others. The skirmish setup's Enhanced Mode
+/// switch gives the same words for the same lock.
+///
+/// @param lock the lock
+/// @return the words; empty for Lock::none
+[[nodiscard]] std::string_view lock_words(Lock lock) noexcept;
 
 /// One of the Library's tabs, as the dialog asks the host to open it
 /// (DialogAction::open_library). It mirrors the Library's own tabs, so that
@@ -1205,11 +1253,16 @@ struct PracticePad {
 /// developer between openings; section_hooks is set only by tests and
 /// checks; the other members after them are the dialog's own.
 struct Dialog {
-    EngineSettings opened{};           ///< in effect as it opened; Cancel puts them back
-    EngineSettings chosen{};           ///< what it shows; in effect as they change
-    EngineSettings defaults{};         ///< what Restore defaults sets
-    Locks locks{};                     ///< what cannot be changed now
-    AccelerationStatus acceleration{}; ///< Hardware acceleration's status
+    EngineSettings opened{};   ///< in effect as it opened; Cancel puts them back
+    EngineSettings chosen{};   ///< what it shows; in effect as they change
+    EngineSettings defaults{}; ///< what Restore defaults sets
+    Locks locks{};             ///< what cannot be changed now
+    /// The running match's Enhanced Mode, shown while its row is locked
+    /// by the match. Empty shows the next-game preference. This never
+    /// changes opened, chosen or defaults.
+    std::optional<bool> match_enhanced_mode{};
+    AccelerationStatus acceleration{}; ///< the renderer's status
+    GraphicsCards graphics_cards{};    ///< the graphics cards the host found
     std::string version;               ///< the header's version text
     /// A note beside the version, already translated. Empty shows none.
     /// A shared game's note still takes the header instead.
@@ -1218,9 +1271,9 @@ struct Dialog {
     bool restored{};           ///< Restore defaults was pressed
     /// The times the player asked, since the dialog opened, for the graphics
     /// card to be tried afresh: each press of Restore defaults, and each
-    /// time Hardware acceleration passed to a higher level, from Off to
-    /// Basic or Full or from Basic to Full. The count stays if the row goes
-    /// back down.
+    /// time Renderer passed to a later renderer, as from Software to
+    /// Hardware 2D or from Legacy 3D to Full 3D. The count stays if the row
+    /// goes back down.
     uint32_t forget_renderer_failures{};
     int32_t hovered{no_control}; ///< the control under the pointer
     int32_t pressed{no_control}; ///< the control a held press is on
@@ -1259,7 +1312,8 @@ struct Dialog {
     int32_t finger_shift_y{}; ///< the rows a finger's held press was moved by, as finger_shift_x
     /// A check's own section in place of the dialog's; null for the dialog's.
     const SectionHooks* section_hooks{};
-    /// The unit limit slider's highest stop (highest_offered_unit_limit).
+    /// The classic profile's highest offered unit limit, before Enhanced
+    /// Mode raises it. The slider follows the mode shown by the dialog.
     uint16_t highest_offered_unit{highest_unit_limit};
     /// The Screen size slider's stops, in order: Desktop, then the sizes
     /// the display offers, narrower first. open_dialog sets screen_sizes;
@@ -1600,9 +1654,9 @@ void set_registered_pages(
 /// @param locks what cannot be changed now
 /// @param version the header's version text
 /// @param page the section to show
-/// @param acceleration Hardware acceleration's status
-/// @param highest_offered_unit the unit limit slider's highest stop, in units
-///     per player (highest_offered_unit_limit)
+/// @param acceleration Renderer's status
+/// @param highest_offered_unit the classic profile's highest offered unit
+///     limit, in units per player, before Enhanced Mode raises it
 /// @param profile_hacks every standard hack as the profile the game plays
 ///     resolves it, in the registry's order (DeveloperList::profile); empty
 ///     gives every one off, as 3.1c plays it
@@ -1713,7 +1767,7 @@ void open_language_text_dialog(
 /// folder's path at without the fonts, in source pixels.
 inline constexpr int32_t estimated_character_width = oa::ui::kit::estimated_character_width;
 
-/// Gives the dialog Hardware acceleration's status as it is now; a host
+/// Gives the dialog Renderer's status as it is now; a host
 /// calls it each frame while the dialog is open.
 ///
 /// @param[in,out] dialog the dialog
@@ -1721,6 +1775,14 @@ inline constexpr int32_t estimated_character_width = oa::ui::kit::estimated_char
 /// @return DialogAction::redraw when the status changed, else DialogAction::none
 [[nodiscard]] DialogAction
 set_acceleration_status(Dialog& dialog, const AccelerationStatus& acceleration) noexcept;
+
+/// Gives the dialog the graphics cards the host found; a host calls it each
+/// frame while the dialog is open, or once when they cannot change.
+///
+/// @param[in,out] dialog the dialog
+/// @param cards the cards
+/// @return DialogAction::redraw when they changed, else DialogAction::none
+[[nodiscard]] DialogAction set_graphics_cards(Dialog& dialog, const GraphicsCards& cards);
 
 /// Tells the dialog whether the game has touch controls now; a host calls
 /// it each frame while the dialog is open, so that Touch is listed from the

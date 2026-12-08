@@ -13,9 +13,11 @@
 // history over each span the player may choose, its grades of each time and
 // its table.
 #include "oa/app/frame_pacing.hpp"
+#include "display_frame_pacing.hpp"
 
 #include "oa/base/game_loop.hpp"
 
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -121,7 +123,9 @@ LoopRun run_loop(
     uint64_t work_ns,
     uint64_t slow_work_ns,
     bool oversleep = false,
-    uint64_t start_ns = kClockStart
+    uint64_t start_ns = kClockStart,
+    oa::app::frame_pacing::FrameCadence cadence =
+        oa::app::frame_pacing::FrameCadence::restart_after_late
 ) {
     LoopRun run;
     oa::app::frame_pacing::FramePacer pacer{};
@@ -168,7 +172,7 @@ LoopRun run_loop(
         previous_alpha = alpha;
         run.shown.push_back(static_cast<double>(timing.tick) - 1.0 + static_cast<double>(alpha));
         now += owed > 0 ? slow_work_ns : work_ns;
-        now += oa::app::frame_pacing::end_paced_frame(pacer, now, frames_per_second);
+        now += oa::app::frame_pacing::end_paced_frame(pacer, now, frames_per_second, cadence);
         if (oversleep)
             now += oversleep_ns(run.frames);
         ++run.frames;
@@ -523,6 +527,191 @@ void test_pacer_edges() {
     CHECK(oa::app::frame_pacing::paced_frame_due(7, 3, 120) == 7 + 25'000'000);
 }
 
+/// Compares the complete schedule without relying on a struct's padding.
+bool same_pacer(
+    const oa::app::frame_pacing::FramePacer& a, const oa::app::frame_pacing::FramePacer& b
+) {
+    return a.run_start_ns == b.run_start_ns && a.frames_in_run == b.frames_in_run &&
+           a.frame_start_ns == b.frame_start_ns && a.frames_per_second == b.frames_per_second &&
+           a.started == b.started;
+}
+
+void test_display_cadence_gate() {
+    namespace pacing = oa::app::frame_pacing;
+    for (const bool enhanced : {false, true})
+        for (const bool sync : {false, true}) {
+            const auto cadence = pacing::display_frame_cadence(enhanced, sync);
+            CHECK((cadence == pacing::FrameCadence::keep_display_phase) == (enhanced && sync));
+            if (enhanced && sync)
+                continue;
+            pacing::FramePacer original{}, selected{};
+            uint64_t now = kClockStart;
+            // Rate changes, an early wake, a missed deadline and a long
+            // stall retain every field and wait of the ordinary schedule.
+            for (uint32_t frame = 0; frame < 100; ++frame) {
+                const uint32_t rate = std::array{0U, 30U, 60U, 120U, 144U}[frame % 5];
+                CHECK(
+                    pacing::begin_paced_frame(original, now) ==
+                    pacing::begin_paced_frame(selected, now)
+                );
+                const auto work = std::array<uint64_t, 5>{0, 1, 8, 23, 1000}[frame % 5] *
+                                  kNanosecondsPerMillisecond;
+                now += work;
+                const auto expected = pacing::end_paced_frame(original, now, rate);
+                const auto actual = pacing::end_paced_frame(selected, now, rate, cadence);
+                CHECK(actual == expected && same_pacer(original, selected));
+                now += frame % 3 == 0 ? actual / 2 : actual;
+            }
+            for (const float hz :
+                 {0.0F, -60.0F, 0.5F, 24.0F, 30.0F, 59.94F, 60.0F, 144.0F, 5000.0F})
+                CHECK(pacing::vsync_frame_cap(hz, cadence) == pacing::vsync_frame_cap(hz));
+        }
+    const auto display = pacing::FrameCadence::keep_display_phase;
+    CHECK(pacing::vsync_frame_cap(60.0F, display) == 60);
+    CHECK(pacing::vsync_frame_cap(59.94F, display) == 60);
+    // This is an integer production target. Vertical sync still limits
+    // actual presentation to a fractional display's own refresh rate.
+    CHECK(pacing::capped_frame_rate(120, pacing::vsync_frame_cap(59.94F, display)) == 60);
+    CHECK(pacing::vsync_frame_cap(120.0F, display) == 120);
+    CHECK(pacing::vsync_frame_cap(24.0F, display) == 30);
+    CHECK(pacing::vsync_frame_cap(0.0F, display) == 0);
+    CHECK(pacing::vsync_frame_cap(std::numeric_limits<float>::quiet_NaN(), display) == 0);
+    CHECK(
+        pacing::vsync_frame_cap(std::numeric_limits<float>::infinity(), display) ==
+        pacing::kHighestVsyncCap
+    );
+}
+
+void test_display_deadlines_after_uneven_work() {
+    namespace pacing = oa::app::frame_pacing;
+
+    struct Trace {
+        std::vector<uint64_t> starts{}, times{}, waits{};
+        uint64_t elapsed{};
+    };
+
+    const auto run = [](pacing::FrameCadence cadence) {
+        pacing::FramePacer pacer{};
+        Trace trace;
+        uint64_t now = kClockStart;
+        for (uint32_t frame = 0; frame < 600; ++frame) {
+            trace.starts.push_back(now - kClockStart);
+            trace.times.push_back(pacing::begin_paced_frame(pacer, now) - kClockStart);
+            now += (frame % 2 == 0 ? 23 : 8) * kNanosecondsPerMillisecond;
+            const auto wait = pacing::end_paced_frame(pacer, now, 60, cadence);
+            trace.waits.push_back(wait);
+            now += wait;
+        }
+        trace.elapsed = now - kClockStart;
+        return trace;
+    };
+    const auto ordinary = run(pacing::FrameCadence::restart_after_late);
+    const auto display = run(pacing::FrameCadence::keep_display_phase);
+    // Six hundred actual clock-driven frames occupy ten seconds. The
+    // ordinary schedule discards each overrun and takes almost twelve.
+    CHECK(display.elapsed == 10 * kNanosecondsPerSecond);
+    CHECK(ordinary.elapsed == 300 * (23 * kNanosecondsPerMillisecond + 16'666'666));
+    CHECK(display.starts.size() == 600 && display.times.size() == 600);
+    CHECK(display.starts[1] == 23 * kNanosecondsPerMillisecond);
+    CHECK(display.starts[2] == 33'333'333);
+    CHECK(display.starts[3] == 56'333'333);
+    CHECK(display.waits[0] == 0 && display.waits[1] == 2'333'333);
+    CHECK(ordinary.waits[1] == 8'666'666);
+    for (std::size_t frame = 0; frame < display.times.size(); ++frame) {
+        CHECK(display.times[frame] == frame * kNanosecondsPerSecond / 60);
+        CHECK(display.starts[frame] >= display.times[frame]);
+        CHECK(display.starts[frame] - display.times[frame] < kNanosecondsPerSecond / 60);
+    }
+}
+
+void test_display_deadline_boundaries() {
+    namespace pacing = oa::app::frame_pacing;
+    constexpr auto display = pacing::FrameCadence::keep_display_phase;
+    constexpr uint64_t period = kNanosecondsPerSecond / 60;
+    for (const auto late : {uint64_t{0}, period - 1, period, 1000 * kNanosecondsPerMillisecond}) {
+        pacing::FramePacer pacer{};
+        (void)pacing::begin_paced_frame(pacer, kClockStart);
+        const auto finished = kClockStart + period + late;
+        CHECK(pacing::end_paced_frame(pacer, finished, 60, display) == 0);
+        if (late < period) {
+            CHECK(pacer.run_start_ns == kClockStart && pacer.frames_in_run == 1);
+            CHECK(pacing::begin_paced_frame(pacer, finished) == kClockStart + period);
+        } else {
+            CHECK(pacer.run_start_ns == finished && pacer.frames_in_run == 0);
+            CHECK(pacing::begin_paced_frame(pacer, finished) == finished);
+        }
+    }
+    pacing::FramePacer pacer{};
+    (void)pacing::begin_paced_frame(pacer, kClockStart);
+    auto wait = pacing::end_paced_frame(pacer, kClockStart + 1000, 60, display);
+    const auto early = kClockStart + wait / 2;
+    CHECK(pacing::begin_paced_frame(pacer, early) == early);
+    CHECK(pacer.run_start_ns == early && pacer.frames_in_run == 0);
+    // Changing rate keeps the ordinary change-of-rate origin.
+    auto original = pacer;
+    CHECK(
+        pacing::end_paced_frame(pacer, early + 1000, 120, display) ==
+        pacing::end_paced_frame(original, early + 1000, 120)
+    );
+    CHECK(same_pacer(pacer, original));
+    // Returning after loss of focus starts from the actual new time.
+    const auto returned = early + 3 * kNanosecondsPerSecond;
+    CHECK(pacing::begin_paced_frame(pacer, returned) == returned);
+    CHECK(pacer.run_start_ns == returned && pacer.frames_in_run == 0);
+    for (const auto rate : {0U, 30U}) {
+        original = pacer;
+        CHECK(
+            pacing::end_paced_frame(pacer, returned + 1000, rate, display) ==
+            pacing::end_paced_frame(original, returned + 1000, rate)
+        );
+        CHECK(same_pacer(pacer, original));
+    }
+    // Even a nearly full period of debt allows only one immediate
+    // successor: a zero-work successor then waits for the next deadline.
+    pacer = {};
+    (void)pacing::begin_paced_frame(pacer, kClockStart);
+    const auto almost_two_periods = kClockStart + 2 * period - 1;
+    CHECK(pacing::end_paced_frame(pacer, almost_two_periods, 60, display) == 0);
+    (void)pacing::begin_paced_frame(pacer, almost_two_periods);
+    CHECK(pacing::end_paced_frame(pacer, almost_two_periods, 60, display) == 2);
+}
+
+void test_display_cadence_keeps_thirty_ticks() {
+    namespace pacing = oa::app::frame_pacing;
+    for (const bool oversleep : {false, true}) {
+        const auto run = run_loop(
+            60,
+            oa::base::game_loop::normal_game_speed,
+            8 * kNanosecondsPerMillisecond,
+            23 * kNanosecondsPerMillisecond,
+            oversleep,
+            kClockStart,
+            pacing::FrameCadence::keep_display_phase
+        );
+        CHECK(run.frames >= 599 && run.frames <= 601);
+        CHECK(run.ticks >= 299 && run.ticks <= 301);
+        CHECK(run.ticks == run.clock_units_spanned);
+        CHECK(run.alpha_in_range && run.alpha_steady_between_ticks);
+        for (const auto ticks : run.ticks_run)
+            CHECK(ticks <= 1);
+        constexpr uint64_t turn = (uint64_t{1} << 32U) * kNanosecondsPerMillisecond;
+        const auto wrapped = run_loop(
+            60,
+            oa::base::game_loop::normal_game_speed,
+            8 * kNanosecondsPerMillisecond,
+            23 * kNanosecondsPerMillisecond,
+            oversleep,
+            turn - 2 * kNanosecondsPerSecond,
+            pacing::FrameCadence::keep_display_phase
+        );
+        CHECK(wrapped.frames >= 599 && wrapped.frames <= 601);
+        CHECK(wrapped.ticks + 1 >= run.ticks && wrapped.ticks <= run.ticks);
+        CHECK(wrapped.alpha_in_range && wrapped.alpha_steady_between_ticks);
+        for (const auto ticks : wrapped.ticks_run)
+            CHECK(ticks <= 1);
+    }
+}
+
 void test_frame_rate_choice() {
     using oa::app::frame_pacing::FrameActivity;
     using oa::app::frame_pacing::paced_frame_rate;
@@ -757,9 +946,30 @@ bool row_reads(
            row.values[1].view() == mean && row.values[2].view() == most && row.note.view() == note;
 }
 
+/// Returns the place of a table's row of a kind and, where given, a label.
+///
+/// @param table the table
+/// @param kind the row's kind
+/// @param label its label; empty for any
+/// @param nth which of the matching rows, from 0
+/// @return the row's place; the table's row count when none matches
+std::size_t row_at(
+    const FrameStatsTable& table,
+    FrameStatsRowKind kind,
+    std::string_view label = {},
+    std::size_t nth = 0
+) {
+    for (std::size_t index = 0; index < table.row_count; ++index)
+        if (table.rows[index].kind == kind &&
+            (label.empty() || table.rows[index].label.view() == label) && nth-- == 0)
+            return index;
+    return table.row_count;
+}
+
 void test_frame_stats() {
     using oa::app::frame_pacing::FrameMeasure;
     using oa::app::frame_pacing::frame_allowance_ns;
+    using oa::app::frame_pacing::FrameStatsDetail;
     using oa::app::frame_pacing::FrameWait;
     using oa::app::frame_pacing::note_frame_measure;
     using oa::app::frame_pacing::roll_frame_stats;
@@ -769,18 +979,20 @@ void test_frame_stats() {
     CHECK(window.allowance_ns == frame_allowance_ns(120, FrameWait::precise));
     const oa::app::frame_pacing::FrameStatsNotes notes{120, 120, 0, 0};
     oa::app::frame_pacing::FrameStatsRenderer renderer{};
-    renderer.tier = "standard";
+    renderer.tier = "Software";
     renderer.driver = "metal";
     renderer.adapter = "Apple M2";
     CHECK(!roll_frame_stats(window, kClockStart));
     FrameStatsTable table = oa::app::frame_pacing::frame_stats_table(window, notes, renderer);
-    // Without a graphics device of the turned view, a row fewer than most.
-    CHECK(table.row_count == oa::app::frame_pacing::kFrameStatsRowsMost - 1);
-    CHECK(table.row_count == 12);
-    CHECK(table.rows[0].kind == FrameStatsRowKind::title);
-    CHECK(row_reads(table.rows[0], "Frame stats (ms)", "", "", "", ""));
+    // Without a graphics device of the turned view or an adapter's memory,
+    // three rows fewer than most: the mode's line, then two sections.
+    CHECK(table.row_count == oa::app::frame_pacing::kFrameStatsRowsMost - 3);
+    CHECK(table.row_count == 16);
+    CHECK(table.shape == oa::app::frame_pacing::FrameStatsShape{});
+    CHECK(table.rows[0].kind == FrameStatsRowKind::mode);
+    CHECK(row_reads(table.rows[0], "Standard 3.1", "", "", "", ""));
     CHECK(table.rows[1].kind == FrameStatsRowKind::heading);
-    CHECK(row_reads(table.rows[1], "", "min", "avg", "max", ""));
+    CHECK(row_reads(table.rows[1], "Timings", "min", "avg", "max", ""));
     CHECK(table.rows[2].kind == FrameStatsRowKind::rate);
     CHECK(row_reads(table.rows[2], "FPS", "", "--", "", "limit 120"));
     CHECK(table.rows[2].values[1].severity == TimeSeverity::none);
@@ -788,34 +1000,82 @@ void test_frame_stats() {
     CHECK(row_reads(table.rows[3], "frame", "", "--", "", ""));
     CHECK(row_reads(table.rows[5], "tick", "", "--", "", ""));
     CHECK(row_reads(table.rows[7], "present", "", "--", "", ""));
-    // The units row shows from the start, so the panel keeps its height.
+    // The units in the game and the scripts show from the start, so the
+    // panel keeps its height.
     CHECK(table.rows[8].kind == FrameStatsRowKind::count);
-    CHECK(row_reads(table.rows[8], "units", "", "0", "", "0 between ticks"));
-    // The units' picture: nothing held, and no budget named.
+    CHECK(row_reads(table.rows[8], "units", "", "0", "", ""));
     CHECK(table.rows[9].kind == FrameStatsRowKind::count);
-    CHECK(row_reads(table.rows[9], "models", "", "0", "", "MB"));
-    // The renderer row: the tier and the driver, and the adapter as its note.
-    CHECK(table.rows[10].kind == FrameStatsRowKind::renderer);
-    CHECK(row_reads(table.rows[10], "standard: metal", "", "", "", "Apple M2"));
-    // The display row, last: no window was named.
-    CHECK(table.rows[11].kind == FrameStatsRowKind::display);
-    CHECK(row_reads(table.rows[11], "no window", "", "", "", ""));
+    CHECK(row_reads(table.rows[9], "scripts", "", "0", "", "0 threads"));
+    CHECK(table.rows[10].kind == FrameStatsRowKind::heading);
+    CHECK(row_reads(table.rows[10], "Drawing", "", "", "", ""));
+    // The renderer row: the renderer and the driver, and the adapter as its note.
+    CHECK(table.rows[11].kind == FrameStatsRowKind::renderer);
+    CHECK(row_reads(table.rows[11], "Software: metal", "", "", "", "Apple M2"));
+    // The display row: no window was named.
+    CHECK(table.rows[12].kind == FrameStatsRowKind::display);
+    CHECK(row_reads(table.rows[12], "no window", "", "", "", ""));
+    // The draw target: none named, and no anti-aliasing.
+    CHECK(table.rows[13].kind == FrameStatsRowKind::target);
+    CHECK(row_reads(table.rows[13], "target --", "", "", "", ""));
+    // The units drawn and the units' picture: nothing held, and no budget named.
+    CHECK(table.rows[14].kind == FrameStatsRowKind::count);
+    CHECK(row_reads(table.rows[14], "drawn", "", "0", "", "0 between ticks"));
+    CHECK(table.rows[15].kind == FrameStatsRowKind::count);
+    CHECK(row_reads(table.rows[15], "models", "", "0", "", "MB"));
+    // What each row is when the panel leaves detail out.
+    constexpr std::array kDetails{
+        FrameStatsDetail::kept,
+        FrameStatsDetail::kept,
+        FrameStatsDetail::kept,
+        FrameStatsDetail::kept,
+        FrameStatsDetail::work,
+        FrameStatsDetail::kept,
+        FrameStatsDetail::kept,
+        FrameStatsDetail::kept,
+        FrameStatsDetail::kept,
+        FrameStatsDetail::kept,
+        FrameStatsDetail::kept,
+        FrameStatsDetail::kept,
+        FrameStatsDetail::display,
+        FrameStatsDetail::target,
+        FrameStatsDetail::drawn,
+        FrameStatsDetail::models,
+    };
+    for (std::size_t row = 0; row < kDetails.size(); ++row)
+        CHECK(table.rows[row].detail == kDetails[row]);
     // With the turned view's graphics device open, its row follows the
-    // renderer's, and the display's is last again.
+    // renderer's, and with both adapters' memory read, each follows its
+    // own: the most rows.
     {
         auto turned = renderer;
         turned.turned_device = true;
         turned.turned_driver = "metal";
         turned.turned_adapter = "Apple M2";
         const auto with_device = oa::app::frame_pacing::frame_stats_table(window, notes, turned);
-        CHECK(with_device.row_count == oa::app::frame_pacing::kFrameStatsRowsMost);
-        CHECK(with_device.row_count == 13);
-        CHECK(with_device.rows[10].kind == FrameStatsRowKind::renderer);
-        CHECK(row_reads(with_device.rows[10], "standard: metal", "", "", "", "Apple M2"));
-        CHECK(with_device.rows[11].kind == FrameStatsRowKind::turned_device);
-        CHECK(row_reads(with_device.rows[11], "3D: metal", "", "", "", "Apple M2"));
-        CHECK(with_device.rows[12].kind == FrameStatsRowKind::display);
-        CHECK(row_reads(with_device.rows[12], "no window", "", "", "", ""));
+        CHECK(with_device.row_count == 17);
+        CHECK(with_device.shape.turned_device && !with_device.shape.memory);
+        CHECK(row_reads(with_device.rows[11], "Software: metal", "", "", "", "Apple M2"));
+        CHECK(with_device.rows[12].kind == FrameStatsRowKind::turned_device);
+        CHECK(with_device.rows[12].detail == FrameStatsDetail::turned_device);
+        CHECK(row_reads(with_device.rows[12], "3D: metal", "", "", "", "Apple M2"));
+        CHECK(with_device.rows[13].kind == FrameStatsRowKind::display);
+        turned.memory = {true, uint64_t{512} << 20, uint64_t{4096} << 20, false};
+        turned.turned_memory = {true, uint64_t{1} << 30, uint64_t{8} << 30, false};
+        const auto most = oa::app::frame_pacing::frame_stats_table(window, notes, turned);
+        CHECK(most.row_count == oa::app::frame_pacing::kFrameStatsRowsMost);
+        CHECK(row_reads(most.rows[12], "VRAM", "", "13%", "", "512 MB of 4096"));
+        CHECK(most.rows[12].detail == FrameStatsDetail::memory);
+        CHECK(most.rows[13].kind == FrameStatsRowKind::turned_device);
+        CHECK(row_reads(most.rows[14], "VRAM", "", "13%", "", "1024 MB of 8192"));
+        CHECK(most.rows[14].detail == FrameStatsDetail::memory);
+        CHECK(most.rows[15].kind == FrameStatsRowKind::display);
+        CHECK(most.rows[18].kind == FrameStatsRowKind::count);
+        // The turned device's memory shows only with the device.
+        turned.turned_device = false;
+        const auto no_device = oa::app::frame_pacing::frame_stats_table(window, notes, turned);
+        CHECK(no_device.row_count == 17);
+        CHECK(!no_device.shape.turned_memory);
+        CHECK(row_at(no_device, FrameStatsRowKind::memory, {}, 1) == no_device.row_count);
     }
     // A second of 120 frames 8 to 9 ms apart, 30 ticks of 2 to 4 ms.
     for (uint32_t frame = 0; frame < 120; ++frame) {
@@ -859,8 +1119,8 @@ void test_frame_stats() {
     table = oa::app::frame_pacing::frame_stats_table(window, {0, 0, 0, 0}, renderer);
     CHECK(table.rows[2].note.view() == "no limit");
     table = oa::app::frame_pacing::frame_stats_table(window, {120, 120, 40, 38}, renderer);
-    CHECK(row_reads(table.rows[8], "units", "", "40", "", "38 between ticks"));
-    CHECK(table.rows[8].values[1].severity == TimeSeverity::none);
+    CHECK(row_reads(table.rows[14], "drawn", "", "40", "", "38 between ticks"));
+    CHECK(table.rows[14].values[1].severity == TimeSeverity::none);
     // The units' picture in whole megabytes rounded up, against its budget,
     // and "dots" when the frame drew the units as dots.
     {
@@ -868,13 +1128,13 @@ void test_frame_stats() {
         held.model_bytes = (uint64_t{48} << 20) + 1;
         held.model_budget = uint64_t{512} << 20;
         table = oa::app::frame_pacing::frame_stats_table(window, held, renderer);
-        CHECK(row_reads(table.rows[9], "models", "", "49", "", "MB of 512"));
+        CHECK(row_reads(table.rows[15], "models", "", "49", "", "MB of 512"));
         held.units_as_dots = true;
         table = oa::app::frame_pacing::frame_stats_table(window, held, renderer);
-        CHECK(row_reads(table.rows[9], "models", "", "49", "", "MB of 512, dots"));
+        CHECK(row_reads(table.rows[15], "models", "", "49", "", "MB of 512, dots"));
         held.model_budget = 0;
         table = oa::app::frame_pacing::frame_stats_table(window, held, renderer);
-        CHECK(row_reads(table.rows[9], "models", "", "49", "", "MB, dots"));
+        CHECK(row_reads(table.rows[15], "models", "", "49", "", "MB, dots"));
     }
     // The rate shown beside them grades nothing: each time keeps the grade
     // it had when it was taken.
@@ -919,44 +1179,258 @@ void test_frame_stats() {
     CHECK(newest.severity == TimeSeverity::within_tick);
 }
 
-// The renderer row names the tier alone without a driver; cuts the
-// tier and driver, and the adapter, each to one of the table's texts,
+// The game mode reads "Standard 3.1" without Enhanced Mode and "Enhanced
+// R" and its revision with it, the build's version in square brackets as
+// its last value, and the loaded mod's name and version as its note, each
+// cut to one of the table's texts.
+void test_game_mode_row() {
+    using oa::app::frame_pacing::FrameStatsGame;
+    using oa::app::frame_pacing::runs_on;
+    const oa::app::frame_pacing::FrameStatsWindow window{};
+    const auto mode_of = [&](const FrameStatsGame& game) {
+        const auto table = oa::app::frame_pacing::frame_stats_table(window, {}, {}, {}, game);
+        return table.rows[row_at(table, FrameStatsRowKind::mode)];
+    };
+    CHECK(runs_on(FrameStatsRowKind::mode));
+    CHECK(row_reads(mode_of({}), "Standard 3.1", "", "", "", ""));
+    CHECK(row_reads(mode_of({1, {}, {}}), "Enhanced R1", "", "", "", ""));
+    CHECK(row_reads(mode_of({12, "TA Zero", "5b"}), "Enhanced R12", "", "", "", "TA Zero 5b"));
+    CHECK(row_reads(mode_of({0, "MechWars", {}}), "Standard 3.1", "", "", "", "MechWars"));
+    CHECK(row_reads(mode_of({0, {}, {}, "v0.9.4"}), "Standard 3.1", "", "", "[v0.9.4]", ""));
+    CHECK(row_reads(
+        mode_of({1, "TA Zero", "5b", "v0.9.4-dev"}),
+        "Enhanced R1",
+        "",
+        "",
+        "[v0.9.4-dev]",
+        "TA Zero 5b"
+    ));
+    CHECK(
+        mode_of({0, {}, {}, "v0.9.4-a-very-long-label"}).values[2].view() ==
+        "[v0.9.4-a-very-long-lab"
+    );
+    // A version without a name names nothing; a long name is cut.
+    CHECK(mode_of({0, {}, "1.0"}).note.view().empty());
+    CHECK(
+        mode_of({0, "Axis and Allies Total Annihilation", "0.9"}).note.view() ==
+        "Axis and Allies Total A"
+    );
+}
+
+// An adapter's name without its maker's name, and two interfaces' names
+// for one adapter: the window's interface names a T4 "NVIDIA Tesla T4" and
+// the turned view's "Tesla T4".
+void test_adapter_names() {
+    using oa::app::frame_pacing::adapter_model;
+    using oa::app::frame_pacing::same_adapter;
+    CHECK(adapter_model("NVIDIA Tesla T4") == "Tesla T4");
+    CHECK(adapter_model("Intel(R) UHD Graphics") == "UHD Graphics");
+    CHECK(adapter_model("AMD Radeon RX 7600") == "Radeon RX 7600");
+    CHECK(adapter_model("nvidia GeForce RTX 4070") == "GeForce RTX 4070");
+    CHECK(adapter_model("Apple M2") == "M2");
+    // No maker's name, or nothing after it, keeps the whole name.
+    CHECK(adapter_model("Tesla T4") == "Tesla T4");
+    CHECK(adapter_model("Intelligent Graphics") == "Intelligent Graphics");
+    CHECK(adapter_model("NVIDIA") == "NVIDIA");
+    CHECK(adapter_model("NVIDIA ") == "NVIDIA ");
+    CHECK(adapter_model("").empty());
+    CHECK(same_adapter("NVIDIA Tesla T4", "Tesla T4"));
+    CHECK(same_adapter("NVIDIA L4", "NVIDIA L4"));
+    CHECK(same_adapter("Apple M2", "apple m2"));
+    CHECK(same_adapter("", ""));
+    CHECK(!same_adapter("NVIDIA Tesla T4", "Intel(R) UHD Graphics"));
+    CHECK(!same_adapter("AMD Radeon Graphics", "AMD Radeon RX 7600"));
+    CHECK(!same_adapter("NVIDIA Tesla T4", ""));
+}
+
+// The units in the game, noting "+ others" where the count holds to what
+// the player may know; the scripts, noting their threads.
+void test_units_and_scripts_rows() {
+    const oa::app::frame_pacing::FrameStatsWindow window{};
+    oa::app::frame_pacing::FrameStatsNotes notes{};
+    notes.units = 412;
+    notes.scripted_units = 398;
+    notes.script_threads = 1210;
+    auto table = oa::app::frame_pacing::frame_stats_table(window, notes, {});
+    CHECK(row_reads(
+        table.rows[row_at(table, FrameStatsRowKind::count, "units")], "units", "", "412", "", ""
+    ));
+    CHECK(row_reads(
+        table.rows[row_at(table, FrameStatsRowKind::count, "scripts")],
+        "scripts",
+        "",
+        "398",
+        "",
+        "1210 threads"
+    ));
+    notes.units_others = true;
+    table = oa::app::frame_pacing::frame_stats_table(window, notes, {});
+    CHECK(row_reads(
+        table.rows[row_at(table, FrameStatsRowKind::count, "units")],
+        "units",
+        "",
+        "412",
+        "",
+        "+ others"
+    ));
+}
+
+// An adapter's memory: the share used, graded green under 80%, yellow under
+// 95% and red from there, with the megabytes, or gigabytes once past 99999
+// megabytes, as the note; "unified" for memory shared with the computer;
+// what is used alone where nothing says what is available.
+void test_memory_row() {
+    using oa::app::frame_pacing::FrameStatsMemory;
+    using oa::app::frame_pacing::set_memory_row;
+    constexpr uint64_t kMegabyte = uint64_t{1} << 20;
+    const auto row_of = [](const FrameStatsMemory& memory) {
+        FrameStatsRow row{};
+        set_memory_row(row, memory);
+        CHECK(row.kind == FrameStatsRowKind::memory);
+        return row;
+    };
+    auto row = row_of({true, 2021 * kMegabyte, 3072 * kMegabyte, false});
+    CHECK(row_reads(row, "VRAM", "", "66%", "", "2021 MB of 3072"));
+    CHECK(row.values[1].severity == TimeSeverity::within_frame);
+    row = row_of({true, 2457 * kMegabyte, 3072 * kMegabyte, false});
+    CHECK(row_reads(row, "VRAM", "", "80%", "", "2457 MB of 3072"));
+    CHECK(row.values[1].severity == TimeSeverity::within_tick);
+    row = row_of({true, 2918 * kMegabyte, 3072 * kMegabyte, false});
+    CHECK(row.values[1].view() == "95%");
+    CHECK(row.values[1].severity == TimeSeverity::over_tick);
+    row = row_of({true, 4000 * kMegabyte, 3072 * kMegabyte, false});
+    CHECK(row_reads(row, "VRAM", "", "130%", "", "4000 MB of 3072"));
+    CHECK(row.values[1].severity == TimeSeverity::over_tick);
+    // Apple silicon's unified memory, its working set past 99999 MB: what
+    // is used stays in megabytes up to 9999 of them.
+    row = row_of({true, 12 * 1024 * kMegabyte, 165150 * kMegabyte, true});
+    CHECK(row_reads(row, "unified", "", "7%", "", "12 GB of 161"));
+    CHECK(row.values[1].severity == TimeSeverity::within_frame);
+    row = row_of({true, 2021 * kMegabyte, 165150 * kMegabyte, true});
+    CHECK(row_reads(row, "unified", "", "1%", "", "2021 MB of 161 GB"));
+    row = row_of({true, 9999 * kMegabyte, 1024 * 999 * kMegabyte, true});
+    CHECK(row_reads(row, "unified", "", "1%", "", "9999 MB of 999 GB"));
+    row = row_of({true, kMegabyte / 4, 165150 * kMegabyte, true});
+    CHECK(row_reads(row, "unified", "", "0%", "", "0 MB of 161 GB"));
+    // Past what the system offers, in another unit than it.
+    row = row_of({true, 120000 * kMegabyte, 3072 * kMegabyte, false});
+    CHECK(row_reads(row, "VRAM", "", "999%", "", "117 GB of 3072 MB"));
+    row = row_of({true, 99999 * kMegabyte, 99999 * kMegabyte, false});
+    CHECK(row_reads(row, "VRAM", "", "100%", "", "99999 MB of 99999"));
+    // Nothing says what is available.
+    row = row_of({true, 300 * kMegabyte, 0, false});
+    CHECK(row_reads(row, "VRAM", "", "", "", "300 MB"));
+    CHECK(row.values[1].severity == TimeSeverity::none);
+    row = row_of({true, 0, 0, false});
+    CHECK(row_reads(row, "VRAM", "", "", "", "0 MB"));
+}
+
+// The draw target names the picture's size and the anti-aliasing.
+void test_target_row() {
+    const oa::app::frame_pacing::FrameStatsWindow window{};
+    oa::app::frame_pacing::FrameStatsDisplay display{};
+    display.target_width = 2560;
+    display.target_height = 1440;
+    oa::app::frame_pacing::FrameStatsRenderer renderer{};
+    renderer.tier = "Full 3D";
+    renderer.anti_aliasing = "2x2";
+    const auto table = oa::app::frame_pacing::frame_stats_table(window, {}, renderer, display);
+    const auto& row = table.rows[row_at(table, FrameStatsRowKind::target)];
+    CHECK(oa::app::frame_pacing::runs_on(row.kind));
+    CHECK(row_reads(row, "target 2560x1440", "", "", "", "2x2 AA"));
+    // The renderer's row no longer names the anti-aliasing.
+    CHECK(table.rows[row_at(table, FrameStatsRowKind::renderer)].label.view() == "Full 3D");
+}
+
+// Leaving detail out keeps the rows in their order, drops the detail's
+// rows in FrameStatsDetail's order, keeps the shape, and with every kind
+// left out keeps the mode, the headings, the frame, tick, draw and present
+// rows, the units, the scripts and the renderer.
+void test_leave_out_detail() {
+    using oa::app::frame_pacing::detail_shown;
+    using oa::app::frame_pacing::FrameStatsDetail;
+    using oa::app::frame_pacing::kFrameStatsDetails;
+    using oa::app::frame_pacing::leave_out_detail;
+    oa::app::frame_pacing::FrameStatsRenderer renderer{};
+    renderer.tier = "Full 3D";
+    renderer.memory = {true, 1, 2, false};
+    renderer.turned_device = true;
+    renderer.turned_memory = {true, 1, 2, false};
+    const auto whole = oa::app::frame_pacing::frame_stats_table({}, {}, renderer);
+    CHECK(leave_out_detail(whole, 0).row_count == whole.row_count);
+    CHECK(detail_shown(FrameStatsDetail::graph, 0));
+    CHECK(!detail_shown(FrameStatsDetail::graph, 1));
+    CHECK(detail_shown(FrameStatsDetail::models, 1));
+    CHECK(detail_shown(FrameStatsDetail::kept, kFrameStatsDetails));
+    // The graph is no row: leaving it out keeps every row.
+    CHECK(leave_out_detail(whole, 1).row_count == whole.row_count);
+    std::size_t rows = whole.row_count;
+    // The rows each kind of detail takes away after the graph: the units'
+    // picture, the draw target, the display, both adapters' memory, the
+    // turned device, the units drawn and the work measure.
+    constexpr std::array<std::size_t, kFrameStatsDetails> kTaken{0, 1, 1, 1, 2, 1, 1, 1};
+    for (std::size_t left_out = 1; left_out <= kFrameStatsDetails; ++left_out) {
+        rows -= kTaken[left_out - 1];
+        const auto kept = leave_out_detail(whole, left_out);
+        CHECK(kept.row_count == rows);
+        CHECK(kept.shape == whole.shape);
+        for (std::size_t row = 0; row < kept.row_count; ++row)
+            CHECK(detail_shown(kept.rows[row].detail, left_out));
+    }
+    const auto least = leave_out_detail(whole, kFrameStatsDetails);
+    CHECK(least.row_count == 11);
+    constexpr std::array<std::string_view, 11> kLabels{
+        "Standard 3.1",
+        "Timings",
+        "FPS",
+        "frame",
+        "tick",
+        "draw",
+        "present",
+        "units",
+        "scripts",
+        "Drawing",
+        "Full 3D",
+    };
+    for (std::size_t row = 0; row < kLabels.size(); ++row)
+        CHECK(least.rows[row].label.view() == kLabels[row]);
+}
+
+// The renderer row names the renderer alone without a driver; cuts the
+// renderer and driver, and the adapter, each to one of the table's texts,
 // never inside a character; and the widest table keeps it empty, since
 // the panel cuts it to its width.
 void test_renderer_row() {
     using oa::app::frame_pacing::FrameStatsRenderer;
-    using oa::app::frame_pacing::kFrameStatsRowsMost;
     using oa::app::frame_pacing::kFrameStatsTextBytes;
     const oa::app::frame_pacing::FrameStatsWindow window{};
     const oa::app::frame_pacing::FrameStatsNotes notes{120, 120, 0, 0};
-    // The renderer's row, before the display's, in a table without a
-    // graphics device of the turned view.
-    constexpr std::size_t kRendererRow = kFrameStatsRowsMost - 3;
+    // The renderer's row, under the drawing's heading.
+    constexpr std::size_t kRendererRow = 11;
     constexpr std::size_t kTextCharacters = kFrameStatsTextBytes - 1;
     FrameStatsRenderer renderer{};
-    renderer.tier = "standard";
+    renderer.tier = "Software";
     auto row = oa::app::frame_pacing::frame_stats_table(window, notes, renderer).rows[kRendererRow];
     CHECK(row.kind == FrameStatsRowKind::renderer);
-    CHECK(row_reads(row, "standard", "", "", "", ""));
+    CHECK(row_reads(row, "Software", "", "", "", ""));
+    renderer.tier = "Hardware 2D";
     renderer.driver = "direct3d11";
     renderer.adapter = "NVIDIA GeForce RTX 3060 Laptop GPU";
     row = oa::app::frame_pacing::frame_stats_table(window, notes, renderer).rows[kRendererRow];
-    CHECK(row_reads(row, "standard: direct3d11", "", "", "", "NVIDIA GeForce RTX 3060"));
+    CHECK(row_reads(row, "Hardware 2D: direct3d11", "", "", "", "NVIDIA GeForce RTX 3060"));
+    CHECK(row.label.view().size() == kTextCharacters);
     CHECK(row.note.view().size() == kTextCharacters);
-    // The full tier's anti-aliasing follows the tier's name.
-    renderer.tier = "full";
-    renderer.anti_aliasing = "2x";
+    // The anti-aliasing is the draw target's note, not the renderer's.
+    renderer.tier = "Full 3D";
+    renderer.anti_aliasing = "2x2";
     row = oa::app::frame_pacing::frame_stats_table(window, notes, renderer).rows[kRendererRow];
-    CHECK(row_reads(row, "full 2x: direct3d11", "", "", "", "NVIDIA GeForce RTX 3060"));
-    renderer.anti_aliasing = {};
-    row = oa::app::frame_pacing::frame_stats_table(window, notes, renderer).rows[kRendererRow];
-    CHECK(row_reads(row, "full: direct3d11", "", "", "", "NVIDIA GeForce RTX 3060"));
-    // A limit the tier draws within takes the adapter's place.
+    CHECK(row_reads(row, "Full 3D: direct3d11", "", "", "", "NVIDIA GeForce RTX 3060"));
+    // A limit the renderer draws within takes the adapter's place.
     renderer.limit = "sprite memory full";
     row = oa::app::frame_pacing::frame_stats_table(window, notes, renderer).rows[kRendererRow];
-    CHECK(row_reads(row, "full: direct3d11", "", "", "", "sprite memory full"));
+    CHECK(row_reads(row, "Full 3D: direct3d11", "", "", "", "sprite memory full"));
     renderer.limit = {};
-    renderer.tier = "standard";
+    renderer.tier = "Software";
     // A two-byte character across the cut is left out whole; one that ends
     // at the cut is kept.
     renderer.adapter = "Radeon Graphics 012345\xc3\xa9t";
@@ -968,11 +1442,14 @@ void test_renderer_row() {
     // A driver longer than the text holds is cut where the text ends.
     renderer.driver = "a-render-driver-with-a-long-name";
     row = oa::app::frame_pacing::frame_stats_table(window, notes, renderer).rows[kRendererRow];
-    CHECK(row.label.view() == "standard: a-render-driv");
+    CHECK(row.label.view() == "Software: a-render-driv");
     CHECK(row.label.view().size() == kTextCharacters);
     renderer.driver = "a-render-dri\xc3\xa9";
     row = oa::app::frame_pacing::frame_stats_table(window, notes, renderer).rows[kRendererRow];
-    CHECK(row.label.view() == "standard: a-render-dri");
+    CHECK(row.label.view() == "Software: a-render-dri");
+    renderer.driver = "a-render-dr\xc3\xa9\xc3\xa9";
+    row = oa::app::frame_pacing::frame_stats_table(window, notes, renderer).rows[kRendererRow];
+    CHECK(row.label.view() == "Software: a-render-dr\xc3\xa9");
     const auto widest = oa::app::frame_pacing::frame_stats_widest_table().rows[kRendererRow];
     CHECK(widest.kind == FrameStatsRowKind::renderer);
     CHECK(row_reads(widest, "", "", "", "", ""));
@@ -985,16 +1462,16 @@ void test_renderer_row() {
 // the table, and in the widest table, empty, only with the device.
 void test_turned_device_row() {
     using oa::app::frame_pacing::FrameStatsRenderer;
-    using oa::app::frame_pacing::kFrameStatsRowsMost;
+    using oa::app::frame_pacing::FrameStatsShape;
     using oa::app::frame_pacing::kFrameStatsTextBytes;
     using oa::app::frame_pacing::runs_on;
     const oa::app::frame_pacing::FrameStatsWindow window{};
     const oa::app::frame_pacing::FrameStatsNotes notes{120, 120, 0, 0};
-    constexpr std::size_t kRendererRow = kFrameStatsRowsMost - 3;
-    constexpr std::size_t kDeviceRow = kFrameStatsRowsMost - 2;
+    constexpr std::size_t kRendererRow = 11;
+    constexpr std::size_t kDeviceRow = 12;
     constexpr std::size_t kTextCharacters = kFrameStatsTextBytes - 1;
     FrameStatsRenderer renderer{};
-    renderer.tier = "full";
+    renderer.tier = "Full 3D";
     renderer.anti_aliasing = "4x4";
     renderer.driver = "direct3d11";
     renderer.adapter = "Intel(R) UHD Graphics";
@@ -1003,14 +1480,14 @@ void test_turned_device_row() {
     renderer.turned_adapter = "NVIDIA GeForce RTX 4070 Laptop GPU";
     auto table = oa::app::frame_pacing::frame_stats_table(window, notes, renderer);
     CHECK(row_reads(
-        table.rows[kRendererRow], "full 4x4: direct3d11", "", "", "", "Intel(R) UHD Graphics"
+        table.rows[kRendererRow], "Full 3D: direct3d11", "", "", "", "Intel(R) UHD Graphics"
     ));
     auto row = table.rows[kDeviceRow];
     CHECK(row.kind == FrameStatsRowKind::turned_device);
     CHECK(runs_on(row.kind));
     CHECK(row_reads(row, "3D: vulkan", "", "", "", "NVIDIA GeForce RTX 4070"));
     CHECK(row.note.view().size() == kTextCharacters);
-    // A limit of the full tier takes the window adapter's place alone.
+    // A limit of the card takes the window adapter's place alone.
     renderer.limit = "sprite memory full";
     table = oa::app::frame_pacing::frame_stats_table(window, notes, renderer);
     CHECK(table.rows[kRendererRow].note.view() == "sprite memory full");
@@ -1030,16 +1507,32 @@ void test_turned_device_row() {
     CHECK(row.label.view().size() == kTextCharacters);
     CHECK(row.note.view() == "Radeon Graphics 012345");
     // The widest table keeps the row, empty, only where the table has it.
-    const auto widest = oa::app::frame_pacing::frame_stats_widest_table(true);
-    CHECK(widest.row_count == kFrameStatsRowsMost);
+    const auto widest = oa::app::frame_pacing::frame_stats_widest_table({false, true, false});
+    CHECK(widest.row_count == 17);
     CHECK(widest.rows[kDeviceRow].kind == FrameStatsRowKind::turned_device);
     CHECK(row_reads(widest.rows[kDeviceRow], "", "", "", "", ""));
-    CHECK(widest.rows[kFrameStatsRowsMost - 1].kind == FrameStatsRowKind::display);
     const auto without = oa::app::frame_pacing::frame_stats_widest_table();
-    CHECK(without.row_count == kFrameStatsRowsMost - 1);
+    CHECK(without.row_count == 16);
     CHECK(without.rows[kDeviceRow].kind == FrameStatsRowKind::display);
     for (std::size_t index = 0; index < without.row_count; ++index)
         CHECK(without.rows[index].kind != FrameStatsRowKind::turned_device);
+    // The widest table of every shape has the rows the table of that shape has.
+    for (const bool memory : {false, true})
+        for (const bool device : {false, true})
+            for (const bool device_memory : {false, true}) {
+                FrameStatsRenderer shaped{};
+                shaped.memory.shown = memory;
+                shaped.turned_device = device;
+                shaped.turned_memory.shown = device_memory;
+                const auto shown = oa::app::frame_pacing::frame_stats_table(window, notes, shaped);
+                const auto room = oa::app::frame_pacing::frame_stats_widest_table(shown.shape);
+                CHECK(room.row_count == shown.row_count);
+                CHECK(room.shape == shown.shape);
+                for (std::size_t index = 0; index < shown.row_count; ++index) {
+                    CHECK(room.rows[index].kind == shown.rows[index].kind);
+                    CHECK(room.rows[index].detail == shown.rows[index].detail);
+                }
+            }
 }
 
 // The display row names a window, full screen on the desktop's mode and
@@ -1049,13 +1542,12 @@ void test_turned_device_row() {
 void test_display_row() {
     using oa::app::frame_pacing::FrameStatsDisplay;
     using oa::app::frame_pacing::FrameStatsScreen;
-    using oa::app::frame_pacing::kFrameStatsRowsMost;
     using oa::app::frame_pacing::runs_on;
     const oa::app::frame_pacing::FrameStatsWindow window{};
     const oa::app::frame_pacing::FrameStatsNotes notes{120, 120, 0, 0};
-    // The display's row, last in a table without a graphics device of the
-    // turned view.
-    constexpr std::size_t kDisplayRow = kFrameStatsRowsMost - 2;
+    // The display's row, under the renderer's in a table without a
+    // graphics device of the turned view.
+    constexpr std::size_t kDisplayRow = 12;
     const auto row_of = [&](const FrameStatsDisplay& display) {
         return oa::app::frame_pacing::frame_stats_table(window, notes, {}, display)
             .rows[kDisplayRow];
@@ -1358,25 +1850,26 @@ void test_frame_history_spans() {
     CHECK(unset.newest_column == 11);
 }
 
-// The title names the graph's span where the player chose another than
-// two seconds; the widest table keeps room for two digits of it.
-void test_graph_span_in_the_title() {
+// The timings' heading names the graph's span after its column names
+// where the player chose another than two seconds; the widest table keeps
+// room for two digits of it.
+void test_graph_span_over_the_timings() {
     const oa::app::frame_pacing::FrameStatsNotes notes{120, 120, 0, 0};
     oa::app::frame_pacing::FrameStatsWindow window{};
+    constexpr std::size_t kTimings = 1;
     FrameStatsTable table = oa::app::frame_pacing::frame_stats_table(window, notes, {});
-    CHECK(row_reads(table.rows[0], "Frame stats (ms)", "", "", "", ""));
+    CHECK(row_reads(table.rows[kTimings], "Timings", "min", "avg", "max", ""));
     for (const uint32_t seconds : {5U, 10U, 30U}) {
         oa::app::frame_pacing::set_frame_history_seconds(window.history, seconds);
         table = oa::app::frame_pacing::frame_stats_table(window, notes, {});
-        CHECK(table.rows[0].kind == FrameStatsRowKind::title);
-        CHECK(table.rows[0].note.view() == "graph " + std::to_string(seconds) + " s");
-        CHECK(table.rows[0].label.view() == "Frame stats (ms)");
+        CHECK(table.rows[kTimings].kind == FrameStatsRowKind::heading);
+        CHECK(table.rows[kTimings].note.view() == "graph " + std::to_string(seconds) + " s");
     }
     oa::app::frame_pacing::set_frame_history_seconds(window.history, 2);
     table = oa::app::frame_pacing::frame_stats_table(window, notes, {});
-    CHECK(table.rows[0].note.view().empty());
+    CHECK(table.rows[kTimings].note.view().empty());
     const auto widest = oa::app::frame_pacing::frame_stats_widest_table();
-    CHECK(row_reads(widest.rows[0], "Frame stats (ms)", "", "", "", "graph 00 s"));
+    CHECK(row_reads(widest.rows[kTimings], "Timings", "min", "avg", "max", "graph 00 s"));
 }
 
 } // namespace
@@ -1390,12 +1883,22 @@ int main() {
     test_paced_frames_across_the_clock_turn();
     test_late_frame_at_the_tick_rate();
     test_late_frame_is_not_followed_by_a_burst();
+    test_display_cadence_gate();
+    test_display_deadlines_after_uneven_work();
+    test_display_deadline_boundaries();
+    test_display_cadence_keeps_thirty_ticks();
     test_pacer_edges();
     test_frame_rate_choice();
     test_vertical_sync_cap();
     test_presentation_holds();
     test_scroll_distance();
     test_frame_stats();
+    test_game_mode_row();
+    test_adapter_names();
+    test_units_and_scripts_rows();
+    test_memory_row();
+    test_target_row();
+    test_leave_out_detail();
     test_renderer_row();
     test_turned_device_row();
     test_display_row();
@@ -1403,7 +1906,7 @@ int main() {
     test_time_severity();
     test_frame_history();
     test_frame_history_spans();
-    test_graph_span_in_the_title();
+    test_graph_span_over_the_timings();
     if (failures != 0) {
         std::fprintf(stderr, "%d check(s) failed\n", failures);
         return 1;

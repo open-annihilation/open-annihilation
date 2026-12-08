@@ -31,10 +31,13 @@
 #include "oa/present/world_renderer.hpp"
 #include "oa/sim/effect_particles.hpp"
 #include "oa/sim/model_runtime/instance.hpp"
+#include "root_prefix_geometry.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <limits>
 #include <list>
 #include <memory>
@@ -94,6 +97,60 @@ void put_world_pixel(
 void draw_world_line(
     const WorldTarget& target, int x0, int y0, int x1, int y1, const std::array<uint8_t, 3>& color
 ) noexcept;
+
+/// Draws one band of a queued building's box on the battlefield frame: the
+/// inner line of one of its sides, or the outer line beside it, `width`
+/// pixels thick, clipped like draw_world_line.
+///
+/// A side of the box is an inner line and an outer line one pixel beyond it,
+/// away from the box's middle in the game, a pixel longer at each end.
+/// Given the inner line alone, the two bands lie against each other at any
+/// thickness: the inner band is the `width` pixels that end at the inner
+/// line, counted away from the outer one, and the outer band the `width`
+/// after it, reaching `width` pixels past each end of the inner line. At
+/// width 1 and a vertical or horizontal line the bands are the two lines
+/// the game draws, pixel for pixel. A band is the pixels whose centres lie
+/// in a rectangle laid on the line, so that a diagonal side of a turned
+/// camera's view is solid and its two bands share no pixel and leave none
+/// between them.
+///
+/// @param target the frame and what may be written
+/// @param x0 first endpoint column of the side's inner line
+/// @param y0 first endpoint row
+/// @param x1 second endpoint column
+/// @param y1 second endpoint row
+/// @param outward_x the unit vector from the inner line toward the outer
+///     one; only its direction across the line is used
+/// @param outward_y the same, down the frame
+/// @param outer true draws the outer band, false the inner one
+/// @param width the pixels each band is thick; under 1 is 1
+/// @param color RGB colour
+void draw_world_site_band(
+    const WorldTarget& target,
+    int x0,
+    int y0,
+    int x1,
+    int y1,
+    float outward_x,
+    float outward_y,
+    bool outer,
+    int width,
+    const std::array<uint8_t, 3>& color
+) noexcept;
+
+/// Returns how many pixels each band of a queued building's box is thick
+/// when the graphics card draws the battlefield.
+///
+/// The card draws at the window's size, where the game's one-pixel lines
+/// would be hairlines on a tall window. A band is as thick as a build
+/// ghost's outline at the zoom, and at least as many pixels as the window's
+/// rows are of the game's 480: a window of 1080 rows draws two.
+///
+/// @param outline_width pixels each outline of a build ghost is at the
+///     zoom (Runtime::build_site_outline_width); at least 1
+/// @param screen_height rows of the window's frame
+/// @return the band's thickness in pixels, at least 1
+[[nodiscard]] int full_site_band_width(int outline_width, int screen_height) noexcept;
 
 /// Blits the covered pixels of a rendered GAF frame onto the battlefield frame, scaled nearest-pixel.
 ///
@@ -451,6 +508,12 @@ struct ModelDraw {
     /// Presentation transforms captured before deferred drawing can rebuild them.
     std::optional<oa::FixedVec3> shown_position{};
     std::vector<std::vector<oa::formats::objects3d::FixedVector3>> shown_vertices{};
+    /// An explicit Enhanced prototype draws this owned prefix instead of
+    /// materializing this instance's final-root vertex coordinates.
+    std::optional<RootPrefixRecipe> root_prefix{};
+    /// A proved invisible ordinary unit retained for indices and type verification.
+    /// Its false linked plan emits no body, marker or shadow geometry.
+    bool preplan_omitted{};
 };
 
 /// A projectile drawn as a 3DO object (render types 1, 3 and 6): its ground
@@ -496,6 +559,14 @@ struct FragmentDraw {
 /// times what the frames of FX.GAF take.
 inline constexpr std::size_t decoded_frames_kept_bytes = 32U * 1024U * 1024U;
 
+/// A strategic dot in the live view, positioned without preparing a model.
+/// The canonical unit supplies its identity and owner; its displayed position
+/// may be between ticks or on another player's playout.
+struct UnitMarkerDraw {
+    const oa::Unit* unit{};
+    oa::FixedVec3 shown_position{};
+};
+
 /// The battlefield's draws of one frame, in order, and what they draw from.
 struct WorldDrawList {
     /// How dark the frame's shadows are drawn, from 0 to
@@ -513,10 +584,20 @@ struct WorldDrawList {
     int32_t shown_map_height{}; ///< map pixels down
 
     std::vector<WorldDraw> draws; ///< in the order they draw
+    /// How many of the draws, from the first, come before the ground pass:
+    /// the effects of layers 0 to 4 and the features lying on the ground,
+    /// such as the metal patches, which the game draws before any unit or
+    /// standing feature, so that every unit's shadow falls over them. The
+    /// Full tier draws New unit shadows after them (ModelStage::emit_shadows).
+    /// A list that does not mark it leaves it at 0: every draw comes after
+    /// those shadows.
+    std::size_t ground_pass_start{};
     std::vector<SquareDraw> squares;
     std::vector<SpriteDraw> sprites;
     std::vector<LineDraw> lines;
     std::vector<ModelDraw> models;
+    /// Units drawn as strategic dots by the live view, with no model plan.
+    std::vector<UnitMarkerDraw> unit_markers{};
     std::vector<SpatialParticle> spatial_particles;
     std::vector<oa::Unit> stand_ins; ///< 3D features' stand-in records
     std::vector<ProjectileDraw> projectiles;
@@ -549,9 +630,10 @@ struct WorldDrawList {
 
 /// Empties a draw list for the next frame, keeping its buffers.
 ///
-/// The shadow level, the flash strength and the shown map are left as they
-/// are, and so are the decoded GAF frames (WorldDrawList::kept_decoded)
-/// while they take no more than decoded_frames_kept_bytes.
+/// The ground pass's start goes back to 0 with the draws. The shadow level,
+/// the flash strength and the shown map are left as they are, and so are
+/// the decoded GAF frames (WorldDrawList::kept_decoded) while they take no
+/// more than decoded_frames_kept_bytes.
 ///
 /// @param[in,out] list the list
 void clear_world_draws(WorldDrawList& list);
@@ -589,6 +671,21 @@ void set_frame_shadows(
 /// @return false at shadow level 0
 [[nodiscard]] inline bool shadows_drawn(const WorldDrawList& list) noexcept {
     return list.shadow_level != 0;
+}
+
+/// Tells whether a draw of a list comes before the list's ground pass
+/// (WorldDrawList::ground_pass_start).
+///
+/// @param list the list
+/// @param draw one of list.draws; a draw held anywhere else is taken as one
+///             of the ground pass's or after it
+/// @return true for one of the list's first ground_pass_start draws
+[[nodiscard]] inline bool
+before_ground_pass(const WorldDrawList& list, const WorldDraw& draw) noexcept {
+    const std::less<const WorldDraw*> earlier;
+    const WorldDraw* first = list.draws.data();
+    const WorldDraw* end = first + std::min(list.ground_pass_start, list.draws.size());
+    return !earlier(&draw, first) && earlier(&draw, end);
 }
 
 /// Returns a GAF frame decoded for a frame's draws, decoding it the first

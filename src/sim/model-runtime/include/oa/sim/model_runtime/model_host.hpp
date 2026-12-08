@@ -60,8 +60,8 @@ class ModelHost : public oa::sim::script_vm::Host {
     uint32_t piece_shaded(uint32_t piece) const override;
     /// Sets a piece's translation on one axis.
     ///
-    /// A changed value resets the piece's transform marker and marks the model's
-    /// transforms dirty.
+    /// A changed value resets the piece's transform marker, marks the model's
+    /// transforms dirty and moves its pose revision on.
     ///
     /// @param piece COB piece index
     /// @param axis 0 X, 1 Y, 2 Z
@@ -69,8 +69,8 @@ class ModelHost : public oa::sim::script_vm::Host {
     void set_piece_position(uint32_t piece, uint32_t axis, int32_t value) override;
     /// Sets a piece's rotation word on one axis.
     ///
-    /// A changed word resets the piece's transform marker and marks the model's
-    /// transforms dirty.
+    /// A changed word resets the piece's transform marker, marks the model's
+    /// transforms dirty and moves its pose revision on.
     ///
     /// @param piece COB piece index
     /// @param axis 0 X, 1 Y, 2 Z

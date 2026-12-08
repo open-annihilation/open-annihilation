@@ -534,9 +534,14 @@ kit::RowView row_view(
     kit::RowView shown =
         kit::view_of(row_spec(setting), reading(dialog.chosen, dialog), &shown_text);
     // The lock the dialog puts on the row, looked up as the dialog has
-    // always drawn it, and a switch a language sets showing On.
-    shown.lock =
-        lock == Lock::none ? std::string() : std::string(shown_text(shown_text(lock_text(lock))));
+    // always drawn it, and a switch a language sets showing On. The one
+    // graphics card the host found is named as the system names it, as
+    // row_lock_text names it.
+    if (lock == Lock::one_graphics_card && dialog.graphics_cards.names.size() == 1)
+        shown.lock = dialog.graphics_cards.names.front();
+    else
+        shown.lock = lock == Lock::none ? std::string()
+                                        : std::string(shown_text(shown_text(lock_text(lock))));
     shown.hint_is_status = status;
     if (lock == Lock::set_by_language)
         shown.on = true;
@@ -794,11 +799,21 @@ Locks shown_locks(const Dialog& dialog) noexcept {
     if (locks.zoomed_out_after == Lock::none &&
         dialog.chosen.zoomed_out_units != ZoomedOutUnits::dots)
         locks.zoomed_out_after = Lock::needs_dots;
-    if (locks.water_effects == Lock::none &&
-        dialog.chosen.hardware_acceleration != HardwareAcceleration::full)
-        locks.water_effects = Lock::needs_full_acceleration;
+    // What the renderer shown can draw (RendererCapabilities): the water's
+    // effects, and the turned view, which Unlocked camera needs 3D camera
+    // for too.
+    const RendererCapabilities& can = renderer_info(dialog.chosen.renderer).can;
+    if (locks.water_effects == Lock::none && !can.effects)
+        locks.water_effects = Lock::needs_3d_renderer;
+    if (locks.camera_3d == Lock::none && !can.turned_view)
+        locks.camera_3d = Lock::needs_3d_renderer;
+    if (locks.unlocked_camera == Lock::none && !can.turned_view)
+        locks.unlocked_camera = Lock::needs_3d_renderer;
     if (locks.unlocked_camera == Lock::none && !dialog.chosen.allow_full_3d)
         locks.unlocked_camera = Lock::needs_full_3d;
+    // One graphics card leaves nothing to choose; the lock names it.
+    if (locks.graphics_card == Lock::none && dialog.graphics_cards.names.size() == 1)
+        locks.graphics_card = Lock::one_graphics_card;
     // Only a sticky edge has a firmness: Capture never lets the pointer go,
     // and Free never holds it.
     if (locks.edge_stickiness == Lock::none && dialog.chosen.window_edge != WindowEdge::sticky)
@@ -1446,10 +1461,13 @@ std::string_view lock_text(Lock lock) noexcept {
         return "Needs Dots";
     case Lock::needs_sticky:
         return "Needs Sticky";
-    case Lock::needs_full_acceleration:
-        return "Needs Full acceleration";
+    case Lock::needs_3d_renderer:
+        return "Needs Legacy 3D or Full 3D";
     case Lock::needs_full_3d:
-        return "Needs Allow full 3D mode";
+        return "Needs 3D camera";
+    case Lock::one_graphics_card:
+        // The row's lock names the card itself (row_lock_text).
+        return "One graphics card";
     case Lock::main_menu:
         return "Choose from the main menu.";
     case Lock::keeps_shapes:
@@ -1459,6 +1477,10 @@ std::string_view lock_text(Lock lock) noexcept {
 }
 
 } // namespace geometry
+
+std::string_view lock_words(Lock lock) noexcept {
+    return geometry::lock_text(lock);
+}
 
 std::string key_layout_summary_text(std::string_view name, int32_t changes) {
     if (changes <= 0)
@@ -1779,17 +1801,18 @@ DialogAction scroll_key(Dialog& dialog, layout::ScrolledRows& open, DialogKey ke
     return scroll_to(dialog, open, next);
 }
 
-/// Reports a change of the chosen settings, or only a look's. Hardware
-/// acceleration passing to a higher level, from Off to Basic or Full or
-/// from Basic to Full, asks for the graphics card to be tried afresh, and
-/// leaving Full turns the four effects off and reaching it sets each to its
-/// own default there (follow_acceleration_with_effects).
+/// Reports a change of the chosen settings, or only a look's. The renderer
+/// passing to a later one, as from Software to Hardware 2D or from Legacy
+/// 3D to Full 3D, asks for the graphics card to be tried afresh, and
+/// leaving the two that draw the battlefield on the card turns the four
+/// effects off and reaching them sets each to its own default there
+/// (follow_acceleration_with_effects).
 ///
 /// @param[in,out] dialog the dialog, its chosen settings after the event
 /// @param before the chosen settings before the event
 /// @return DialogAction::changed when they differ, else DialogAction::redraw
 DialogAction changed_or_redraw(Dialog& dialog, const EngineSettings& before) noexcept {
-    if (dialog.chosen.hardware_acceleration > before.hardware_acceleration)
+    if (dialog.chosen.renderer > before.renderer)
         ++dialog.forget_renderer_failures;
     follow_acceleration_with_effects(dialog.chosen, before.hardware_acceleration);
     return before == dialog.chosen ? DialogAction::redraw : DialogAction::changed;
@@ -2687,6 +2710,13 @@ set_acceleration_status(Dialog& dialog, const AccelerationStatus& acceleration) 
     if (dialog.acceleration == acceleration)
         return DialogAction::none;
     dialog.acceleration = acceleration;
+    return DialogAction::redraw;
+}
+
+DialogAction set_graphics_cards(Dialog& dialog, const GraphicsCards& cards) {
+    if (dialog.graphics_cards == cards)
+        return DialogAction::none;
+    dialog.graphics_cards = cards;
     return DialogAction::redraw;
 }
 
@@ -3690,6 +3720,13 @@ std::vector<LayoutPart> dialog_layout(const Dialog& dialog, const DialogFonts* f
                     LayoutPart{band, view.label_lines[line], DialogFont::regular, 0, no_control}
                 );
             }
+        } else if (view.kind == oa::ui::kit::RowKind::heading) {
+            // A heading draws in the section heading's font and tracking.
+            row_part(
+                LayoutPart{
+                    label_box, view.label, DialogFont::small, layout::heading_tracking, no_control
+                }
+            );
         } else {
             row_part(LayoutPart{label_box, view.label, DialogFont::regular, 0, no_control});
         }
@@ -3805,6 +3842,8 @@ std::vector<LayoutPart> dialog_layout(const Dialog& dialog, const DialogFonts* f
         case oa::ui::kit::RowKind::text:
             if (!view.value.empty())
                 row_part(LayoutPart{row.value, view.value, DialogFont::regular, 0, no_control});
+            break;
+        case oa::ui::kit::RowKind::heading:
             break;
         }
     }

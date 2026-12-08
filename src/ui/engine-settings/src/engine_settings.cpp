@@ -256,6 +256,23 @@ std::optional<HardwareAcceleration> stored_acceleration(std::string_view text) {
     return number->value > 0 ? HardwareAcceleration::full : HardwareAcceleration::off;
 }
 
+/// Returns the renderer the preferences keep: the renderer key's word, else
+/// the renderer the hardware acceleration key the setting was before stood
+/// for (renderer_for).
+///
+/// @param values the preferences
+/// @return the renderer; nothing when neither key holds a value read so
+std::optional<Renderer> stored_renderer(const oa::platform::preferences::Values& values) {
+    if (const auto found = values.find(std::string{key::renderer}); found != values.end())
+        if (const auto renderer = renderer_from_text(found->second))
+            return renderer;
+    if (const auto found = values.find(std::string{key::hardware_acceleration});
+        found != values.end())
+        if (const auto level = stored_acceleration(found->second))
+            return renderer_for(*level);
+    return std::nullopt;
+}
+
 /// A switch of the Language, the Touch, the Controller or the Game files
 /// section: its key and the member of EngineSettings it is.
 struct TextSwitch {
@@ -432,6 +449,12 @@ constexpr std::array<ChoiceWord<UpdateCheck>, 3> update_check_words{{
     {UpdateCheck::when_asked, "when-asked"},
     {UpdateCheck::never, "never"},
 }};
+/// Graphics card's words, in the order the Graphics page lists them.
+constexpr std::array<ChoiceWord<GraphicsCard>, 3> graphics_card_words{{
+    {GraphicsCard::automatic, graphics_card_text(GraphicsCard::automatic)},
+    {GraphicsCard::power_saving, graphics_card_text(GraphicsCard::power_saving)},
+    {GraphicsCard::high_performance, graphics_card_text(GraphicsCard::high_performance)},
+}};
 /// Install updates' words, in the order the Updates page lists them.
 constexpr std::array<ChoiceWord<UpdateInstall>, 2> update_install_words{{
     {UpdateInstall::ask, "ask"},
@@ -443,10 +466,10 @@ constexpr std::array<ChoiceWord<UpdateInstall>, 2> update_install_words{{
 EngineSettings default_settings(const Inputs& inputs) {
     EngineSettings settings{};
     settings.escape_opens_menu = inputs.macos && inputs.players_own_profile;
-    // Full for the player's own file on every machine: whether the graphics
-    // card is used is decided apart, so the default never moves with it.
-    settings.hardware_acceleration =
-        inputs.players_own_profile ? HardwareAcceleration::full : HardwareAcceleration::off;
+    // Full 3D for the player's own file on every machine: whether the
+    // graphics card is used is decided apart, so the default never moves
+    // with it.
+    settings.set_renderer(inputs.players_own_profile ? Renderer::full_3d : Renderer::software);
     for (const EffectSlider& slider : effect_sliders)
         settings.*slider.percent =
             default_effect_intensity(slider.percent, settings.hardware_acceleration);
@@ -634,6 +657,29 @@ std::optional<InterfaceSize> interface_size_from_text(std::string_view text) noe
     return std::nullopt;
 }
 
+std::string_view cursor_size_text(CursorSize size) noexcept {
+    switch (size) {
+    case CursorSize::size_100:
+        return "100";
+    case CursorSize::size_150:
+        return "150";
+    case CursorSize::size_200:
+        return "200";
+    case CursorSize::size_300:
+        return "300";
+    case CursorSize::size_400:
+        return "400";
+    }
+    return {};
+}
+
+std::optional<CursorSize> cursor_size_from_text(std::string_view text) noexcept {
+    for (const CursorSize size : cursor_size_choices)
+        if (text == cursor_size_text(size))
+            return size;
+    return std::nullopt;
+}
+
 std::string_view touch_drag_text(TouchDrag drag) noexcept {
     switch (drag) {
     case TouchDrag::automatic:
@@ -716,6 +762,8 @@ EngineSettings read_settings(
 ) {
     EngineSettings settings = default_settings(inputs);
     settings.switch_alt = switch_alt;
+    if (const auto number = stored_number(values, key::enhanced_mode))
+        settings.enhanced_mode = *number > 0;
     if (const auto number = stored_number(values, key::path_search_nodes))
         settings.path_search_nodes =
             clamped(*number, base_path_search_nodes, highest_path_search_nodes);
@@ -766,16 +814,23 @@ EngineSettings read_settings(
         settings.invert_mouse_zoom = *number > 0;
     if (const auto number = stored_number(values, key::escape_opens_menu))
         settings.escape_opens_menu = *number > 0;
+    if (const auto number = stored_number(values, key::play_any_game))
+        settings.play_any_game = *number > 0;
     read_word(values, key::group_keys_centre, group_keys_centre_words, settings.group_keys_centre);
     read_word(
         values, key::double_click_selects, double_click_selects_words, settings.double_click_selects
     );
     read_word(values, key::focus_lost, focus_lost_words, settings.focus_lost);
+    settings.unit_limit = clamped(
+        settings.unit_limit,
+        inputs.units_per_player.minimum,
+        highest_offered_unit_limit(inputs.units_per_player, settings.enhanced_mode)
+    );
     if (const auto number = stored_number(values, key::unit_limit))
         settings.unit_limit = clamped(
             *number,
             inputs.units_per_player.minimum,
-            highest_offered_unit_limit(inputs.units_per_player)
+            highest_offered_unit_limit(inputs.units_per_player, settings.enhanced_mode)
         );
     if (const auto number = stored_number(values, key::max_frame_rate))
         settings.max_frame_rate = clamped(*number, lowest_frame_rate, highest_frame_rate);
@@ -787,10 +842,8 @@ EngineSettings read_settings(
         settings.frame_graph = frame_graph_from_number(*number);
     if (const auto found = values.find(std::string{key::screen_size}); found != values.end())
         settings.screen_size = screen_size_from_text(found->second).value_or(settings.screen_size);
-    if (const auto found = values.find(std::string{key::hardware_acceleration});
-        found != values.end())
-        settings.hardware_acceleration =
-            stored_acceleration(found->second).value_or(settings.hardware_acceleration);
+    settings.set_renderer(stored_renderer(values).value_or(settings.renderer));
+    read_word(values, key::graphics_card, graphics_card_words, settings.graphics_card);
     if (const auto number = stored_number(values, key::vertical_sync))
         settings.vertical_sync = *number > 0;
     if (const auto number = stored_number(values, key::allow_full_3d))
@@ -799,6 +852,8 @@ EngineSettings read_settings(
         settings.unlocked_camera = *number > 0;
     if (const auto number = stored_number(values, key::smooth_motion))
         settings.smooth_motion = *number > 0;
+    if (const auto number = stored_number(values, key::lighter_far_units))
+        settings.lighter_far_units = *number > 0;
     if (const auto number = stored_number(values, key::new_unit_shadows))
         settings.new_unit_shadows = *number > 0;
     // An effect with no stored percent follows the stored acceleration.
@@ -842,6 +897,8 @@ EngineSettings read_settings(
     if (const auto found = values.find(std::string{key::interface_size}); found != values.end())
         settings.interface_size =
             interface_size_from_text(found->second).value_or(settings.interface_size);
+    if (const auto found = values.find(std::string{key::cursor_size}); found != values.end())
+        settings.cursor_size = cursor_size_from_text(found->second).value_or(settings.cursor_size);
     for (const TextSwitch& entry : text_switches)
         if (const auto number = stored_number(values, entry.key))
             settings.*entry.member = *number > 0;
@@ -951,6 +1008,14 @@ void write_settings(
     // A picked folder is forgotten once it is no longer the mod stored.
     if (remembered_picked_folder(values).empty())
         values.erase(std::string{key::picked_mod_directory});
+    store(
+        values,
+        key::enhanced_mode,
+        switch_text(chosen.enhanced_mode),
+        chosen.enhanced_mode != opened.enhanced_mode,
+        chosen.enhanced_mode == defaults.enhanced_mode,
+        restored
+    );
     store(
         values,
         key::path_search_nodes,
@@ -1175,6 +1240,14 @@ void write_settings(
         chosen.escape_opens_menu == defaults.escape_opens_menu,
         restored
     );
+    store(
+        values,
+        key::play_any_game,
+        switch_text(chosen.play_any_game),
+        chosen.play_any_game != opened.play_any_game,
+        chosen.play_any_game == defaults.play_any_game,
+        restored
+    );
     store_word(
         values,
         key::group_keys_centre,
@@ -1250,12 +1323,28 @@ void write_settings(
         chosen.screen_size == defaults.screen_size,
         restored
     );
+    // The renderer: writing or erasing its key erases the hardware
+    // acceleration key it was before, which would otherwise decide again
+    // where the key is absent.
+    const bool renderer_changed = chosen.renderer != opened.renderer;
+    const bool renderer_at_default = chosen.renderer == defaults.renderer;
     store(
         values,
-        key::hardware_acceleration,
-        std::string{hardware_acceleration_text(chosen.hardware_acceleration)},
-        chosen.hardware_acceleration != opened.hardware_acceleration,
-        chosen.hardware_acceleration == defaults.hardware_acceleration,
+        key::renderer,
+        std::string{renderer_text(chosen.renderer)},
+        renderer_changed,
+        renderer_at_default,
+        restored
+    );
+    if (renderer_changed || (restored && renderer_at_default))
+        values.erase(std::string{key::hardware_acceleration});
+    store_word(
+        values,
+        key::graphics_card,
+        graphics_card_words,
+        opened.graphics_card,
+        chosen.graphics_card,
+        defaults.graphics_card,
         restored
     );
     store(
@@ -1288,6 +1377,14 @@ void write_settings(
         switch_text(chosen.smooth_motion),
         chosen.smooth_motion != opened.smooth_motion,
         chosen.smooth_motion == defaults.smooth_motion,
+        restored
+    );
+    store(
+        values,
+        key::lighter_far_units,
+        switch_text(chosen.lighter_far_units),
+        chosen.lighter_far_units != opened.lighter_far_units,
+        chosen.lighter_far_units == defaults.lighter_far_units,
         restored
     );
     store(
@@ -1456,6 +1553,14 @@ void write_settings(
         std::string{interface_size_text(chosen.interface_size)},
         chosen.interface_size != opened.interface_size,
         chosen.interface_size == defaults.interface_size,
+        restored
+    );
+    store(
+        values,
+        key::cursor_size,
+        std::string{cursor_size_text(chosen.cursor_size)},
+        chosen.cursor_size != opened.cursor_size,
+        chosen.cursor_size == defaults.cursor_size,
         restored
     );
     store_word(
@@ -1911,6 +2016,12 @@ installation_unit_limit(std::string_view ini_text, const oa::data::limits::Units
     return std::nullopt;
 }
 
+void choose_enhanced_mode(EngineSettings& settings, bool on, uint16_t classic_ceiling) noexcept {
+    settings.enhanced_mode = on;
+    if (!on)
+        settings.unit_limit = std::min(settings.unit_limit, classic_ceiling);
+}
+
 int32_t path_search_multiplier(int32_t nodes) noexcept {
     const int64_t nearest = (int64_t{nodes} + base_path_search_nodes / 2) / base_path_search_nodes;
     return clamped(nearest, int32_t{1}, highest_path_search_multiplier);
@@ -1933,6 +2044,7 @@ Locks settings_locks(const GameState& state) noexcept {
     const Lock game_lock = !state.in_game                      ? Lock::none
                            : state.shared_game || state.replay ? Lock::set_by_host
                                                                : Lock::in_game;
+    locks.enhanced_mode = game_lock;
     locks.path_search = game_lock;
     locks.unit_limit = game_lock;
     locks.skirmish_players = game_lock;
@@ -1940,9 +2052,9 @@ Locks settings_locks(const GameState& state) noexcept {
     locks.shared_game = state.in_game && state.shared_game;
     // A game never locks hardware acceleration: Off must stay possible in a
     // shared game, where On waits for the match to end.
-    locks.hardware_acceleration = state.renderer_from_command_line ? Lock::command_line
-                                  : state.acceleration_unavailable ? Lock::unavailable
-                                                                   : Lock::none;
+    locks.renderer = state.renderer_from_command_line ? Lock::command_line
+                     : state.acceleration_unavailable ? Lock::unavailable
+                                                      : Lock::none;
     locks.vertical_sync = state.vertical_sync_unavailable                        ? Lock::unavailable
                           : state.in_game && (state.shared_game || state.replay) ? Lock::in_game
                                                                                  : Lock::none;

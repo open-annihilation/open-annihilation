@@ -21,7 +21,8 @@
 // and, as the game fills it today, only on a platform at native density,
 // for --native-density and for the Native pixel density setting; the
 // chrome's filter, at the display's scale on a window at native density,
-// and the magnified scene's; how each Menu scaling way holds a 640x480
+// and the magnified scene's; the HUD strips' filter in each tier and the
+// processor's for the interface's pictures; how each Menu scaling way holds a 640x480
 // frame and the filter it draws it with; the prescale budget; the Full
 // tier's supersample factor by the Enhanced anti-aliasing level, its
 // budget S by the machine and the factor fitted to the budget and the
@@ -2106,6 +2107,66 @@ void test_chrome_filter_at_the_display() {
     OA_CHECK(chrome_filter(state, 1.0 * 1.5) == ScaleFilter::nearest);
 }
 
+// The HUD's strips in every tier, and the processor's own filter for the
+// unit info panel's picture, at the chrome's scales of the common windows: 1280
+// by 720's 1.5, 1366 by 768's 1.6, 1024 by 768's 1.6 and 800 by 600's 1.25
+// filtered; 640 by 480's 1 and 1280 by 960's 2 NEAREST, as the game drew
+// them.
+void test_hud_filter() {
+    struct Window {
+        int32_t width;
+        int32_t height;
+    };
+
+    const Window windows[] = {
+        {640, 480}, {800, 600}, {1024, 768}, {1280, 720}, {1280, 960}, {1366, 768}, {1920, 1080}
+    };
+    LadderState pixelart;
+    pixelart.filtered_chrome = true;
+    pixelart.card = CardFilter::pixelart;
+    LadderState prescaled = pixelart;
+    prescaled.card = CardFilter::prescale_full;
+    LadderState nearest_chrome = pixelart;
+    nearest_chrome.filtered_chrome = false;
+    for (const Window& window : windows) {
+        // The chrome's scale, at most twice the game's.
+        const double scale = std::min({window.width / 640.0, window.height / 480.0, 2.0});
+        const bool whole = std::floor(scale) == scale;
+        OA_CHECK(hud_wants_pixelart(scale) == !whole);
+        // The accelerated tier keeps the chrome's own filter.
+        OA_CHECK(hud_filter(&pixelart, false, scale) == chrome_filter(pixelart, scale));
+        OA_CHECK(hud_filter(&prescaled, true, scale) == chrome_filter(prescaled, scale));
+        OA_CHECK(hud_filter(&nearest_chrome, true, scale) == ScaleFilter::nearest);
+        // The standard tier: PIXELART where it works, as its 640x480
+        // screens are drawn, else NEAREST.
+        for (const bool works : {false, true})
+            OA_CHECK(
+                hud_filter(nullptr, works, scale) ==
+                (whole || !works ? ScaleFilter::nearest : ScaleFilter::pixelart)
+            );
+        // The processor's pictures: sharp-bilinear from the scale rounded up.
+        OA_CHECK(
+            processor_chrome_filter(scale) ==
+            (whole ? ScaleFilter::nearest : ScaleFilter::sharp_bilinear)
+        );
+        OA_CHECK(processor_prescale_factor(scale) == static_cast<uint32_t>(std::ceil(scale)));
+    }
+    // 1280 by 720 at native density 2 is 3 at the display, a whole number.
+    OA_CHECK(hud_filter(&pixelart, true, 1.5 * 2.0) == ScaleFilter::nearest);
+    OA_CHECK(hud_filter(nullptr, true, 1.5 * 2.0) == ScaleFilter::nearest);
+    // A side column narrowed below the game's size is enlarged by no more
+    // than once, and a scale that is no scale draws NEAREST.
+    OA_CHECK(processor_chrome_filter(0.75) == ScaleFilter::sharp_bilinear);
+    OA_CHECK(processor_prescale_factor(0.75) == 1);
+    OA_CHECK(processor_chrome_filter(0.0) == ScaleFilter::nearest);
+    OA_CHECK(processor_prescale_factor(0.0) == 1);
+    OA_CHECK(hud_filter(nullptr, true, 0.0) == ScaleFilter::nearest);
+    OA_CHECK(!hud_wants_pixelart(-1.5));
+    // The enlargement is held to its most.
+    OA_CHECK(processor_prescale_factor(1.0e12) == most_processor_prescale_factor);
+    OA_CHECK(processor_prescale_factor(63.5) == 64);
+}
+
 // ---------------------------------------------------------------------------
 // Native pixel density
 
@@ -3157,6 +3218,7 @@ int main() {
     test_supersampling();
     test_chrome_filter();
     test_chrome_filter_at_the_display();
+    test_hud_filter();
     test_frame_fit_and_filter();
     test_native_density_by_table();
     test_native_density_every_combination();

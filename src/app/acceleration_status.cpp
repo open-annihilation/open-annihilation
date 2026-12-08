@@ -48,12 +48,16 @@ bool enough_memory_for_acceleration(uint64_t physical_memory) noexcept {
 
 AccelerationReport report_acceleration(const AccelerationFacts& facts) noexcept {
     using settings::AccelerationState;
-    using settings::HardwareAcceleration;
     AccelerationReport report{};
-    // A flag that names Basic or Full asks for the graphics card.
-    const bool flag_on = facts.flag.has_value() && *facts.flag != HardwareAcceleration::off;
-    const bool flag_off = facts.flag == HardwareAcceleration::off;
-    const bool asked = facts.asked != HardwareAcceleration::off;
+    // What the renderer asked for, and the one a flag names, need of the
+    // graphics card.
+    const settings::Renderer asked_renderer =
+        facts.renderer_asked.value_or(settings::renderer_for(facts.asked));
+    const settings::RendererCapabilities& wants = settings::renderer_info(asked_renderer).can;
+    const bool flag_on = facts.flag.has_value() &&
+                         settings::renderer_info(settings::renderer_for(*facts.flag)).can.uses_card;
+    const bool flag_off = facts.flag.has_value() && !flag_on;
+    const bool asked = wants.uses_card;
     // The environment's driver keeps the frames on the processor unless a
     // flag or a check lifts it.
     const bool environment = facts.environment_driver && !flag_on && !facts.force_capable;
@@ -129,8 +133,7 @@ AccelerationReport report_acceleration(const AccelerationFacts& facts) noexcept 
         // status says what before anything else; otherwise Basic's own
         // states say what the card does.
         const std::optional<AccelerationState> shortfall =
-            facts.asked == HardwareAcceleration::full ? full_shortfall_state(facts.full_shortfall)
-                                                      : std::nullopt;
+            wants.draws_on_card ? full_shortfall_state(facts.full_shortfall) : std::nullopt;
         report.status.state = shortfall              ? *shortfall
                               : facts.driver_skipped ? AccelerationState::in_use_on_another_driver
                               : facts.no_smoothing   ? AccelerationState::in_use_no_smoothing
@@ -146,6 +149,32 @@ AccelerationReport report_acceleration(const AccelerationFacts& facts) noexcept 
     report.status.supersample = facts.full_supersample;
     // The factor drawn shows only while frames are drawn in Full.
     report.status.full_supersample = facts.tier_accelerated ? facts.full_supersample_drawn : 0;
+    // The renderers: the one asked for and the one that draws, where it is
+    // known, else the one the tier lets draw.
+    report.renderer.asked = asked_renderer;
+    const renderer_registry::Selection selection = renderer_registry::select_renderer(
+        asked_renderer,
+        renderer_registry::offer_for(
+            facts.tier_full          ? render_policy::RenderTier::full
+            : facts.tier_accelerated ? render_policy::RenderTier::accelerated
+                                     : render_policy::RenderTier::standard,
+            facts.turned == renderer_registry::TurnedCardReason::on_card
+        )
+    );
+    report.renderer.active = facts.renderer_active.value_or(selection.chosen);
+    if (report.renderer.active != asked_renderer) {
+        report.renderer.shortfall = selection.shortfall;
+        if (selection.shortfall == renderer_registry::Shortfall::turned_on_card)
+            report.renderer.turned = facts.turned;
+    }
+    // The status names the renderer asked for (in use, or after the game it
+    // waits for); where the card draws the battlefield as Legacy 3D because
+    // Full 3D could not start, it says so.
+    report.status.renderer = asked_renderer;
+    if (report.status.state == AccelerationState::full_in_use &&
+        asked_renderer == settings::Renderer::full_3d &&
+        report.renderer.active == settings::Renderer::legacy_3d)
+        report.status.state = AccelerationState::full_3d_fell_back;
     return report;
 }
 
@@ -220,7 +249,8 @@ AccelerationFacts tier_acceleration_facts(
     facts.replay = inputs.match.kind == render_policy::MatchKind::replay;
     facts.tier_accelerated = tier_accelerated;
     facts.tier_full = tier == render_policy::RenderTier::full;
-    if (facts.asked == settings::HardwareAcceleration::full && !facts.tier_full)
+    if (settings::renderer_info(settings::renderer_for(facts.asked)).can.draws_on_card &&
+        !facts.tier_full)
         facts.full_shortfall = full_shortfall_of(inputs);
     facts.no_smoothing = rung.budget == render_policy::SceneBudget::none;
     facts.reach = acceleration_reach(rung);

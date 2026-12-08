@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "oa/data/enhanced_mode.hpp"
 #include "oa/data/limits.hpp"
 #include "oa/data/match_rules.hpp"
 #include "oa/sim/match_runtime/fault.hpp"
@@ -320,6 +321,23 @@ class ScriptInstance {
     /// @return The turn per tick, or 0 when the piece or axis is outside the script.
     [[nodiscard]] int32_t piece_turn_speed(uint32_t piece, uint32_t axis) const noexcept;
 
+    /// Returns a piece's three current turn rates without running its script.
+    ///
+    /// Rates are signed angle words per tick, in COB axis order 0, 1, 2.
+    /// A piece outside the script has three zero rates.
+    ///
+    /// @param piece piece index
+    /// @return the current rates in axis order
+    [[nodiscard]] std::array<int32_t, sim::script_vm::piece_axis_count>
+    piece_turn_speeds(uint32_t piece) const noexcept;
+
+    /// Returns the revision of the pieces' turn rates (Vm::turn_revision):
+    /// equal revisions read from this script mean no rate changed between the
+    /// reads. The simulation never reads it.
+    ///
+    /// @return the revision, never 0
+    [[nodiscard]] uint64_t piece_turn_revision() const noexcept { return vm_.turn_revision(); }
+
     /// Returns the interpreter.
     sim::script_vm::Vm& vm() noexcept { return vm_; }
 
@@ -417,6 +435,8 @@ struct UnitValueHost {
     data::match_rules::MatchRulesView value_rules{};
     /// The capacities the match was built with (UnitValueServices::limits); null for 3.1c's.
     const data::limits::Limits* value_limits{};
+    /// The Enhanced Mode features the match plays (UnitValueServices::features); unset, none.
+    data::enhanced_mode::FeatureSet value_features{};
     /// Returns the world position of a script piece of the unit.
     ///
     /// @param slot Unit whose piece is asked for.

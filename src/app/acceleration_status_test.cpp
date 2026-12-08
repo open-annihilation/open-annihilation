@@ -860,8 +860,67 @@ void vertical_sync_is_out_of_reach_on_the_software_renderer() {
 
 } // namespace
 
+/// The renderer status names the renderer asked for, the one drawing, and
+/// why they differ; the renderer asked for, not only its level, says what the
+/// card is asked to do.
+void the_renderer_status_names_what_draws() {
+    using oa::ui::engine_settings::Renderer;
+    using Reason = oa::app::renderer_registry::TurnedCardReason;
+    using Shortfall = oa::app::renderer_registry::Shortfall;
+    auto facts = able();
+    facts.asked = Level::full;
+    facts.renderer_asked = Renderer::full_3d;
+    facts.tier_accelerated = true;
+    facts.tier_full = true;
+    auto report = report_acceleration(facts);
+    OA_CHECK(report.renderer.asked == Renderer::full_3d);
+    OA_CHECK(report.renderer.active == Renderer::full_3d);
+    OA_CHECK(report.renderer.shortfall == Shortfall::none);
+    OA_CHECK(report.status.state == State::full_in_use);
+    OA_CHECK(report.status.renderer == Renderer::full_3d);
+    // A failed self-check leaves Legacy 3D drawing, and says why; the
+    // status says Full 3D fell back.
+    facts.turned = Reason::check_failed;
+    report = report_acceleration(facts);
+    OA_CHECK(report.renderer.active == Renderer::legacy_3d);
+    OA_CHECK(report.renderer.shortfall == Shortfall::turned_on_card);
+    OA_CHECK(report.renderer.turned == Reason::check_failed);
+    OA_CHECK(report.status.state == State::full_3d_fell_back);
+    OA_CHECK(report.status.renderer == Renderer::full_3d);
+    // Legacy 3D chosen draws as itself, in use.
+    facts.turned = Reason::on_card;
+    facts.renderer_asked = Renderer::legacy_3d;
+    report = report_acceleration(facts);
+    OA_CHECK(report.status.state == State::full_in_use);
+    OA_CHECK(report.status.renderer == Renderer::legacy_3d);
+    OA_CHECK(report.renderer.active == Renderer::legacy_3d);
+    facts.renderer_asked = Renderer::full_3d;
+    // The renderer the runtime says draws is the one named.
+    facts.renderer_active = Renderer::hardware_2d;
+    facts.tier_full = false;
+    report = report_acceleration(facts);
+    OA_CHECK(report.renderer.active == Renderer::hardware_2d);
+    OA_CHECK(report.renderer.shortfall == Shortfall::card_draws);
+    // Legacy 3D asks for the battlefield on the card as Full 3D does: what
+    // keeps the tier to Basic is said first.
+    facts = able();
+    facts.asked = Level::full;
+    facts.renderer_asked = Renderer::legacy_3d;
+    facts.tier_accelerated = true;
+    facts.full_shortfall = oa::app::FullShortfall::failed_before;
+    OA_CHECK(report_acceleration(facts).status.state == State::full_failed_before);
+    OA_CHECK(report_acceleration(facts).renderer.active == Renderer::hardware_2d);
+    // Software asks nothing of the card.
+    facts = able();
+    facts.asked = Level::off;
+    facts.renderer_asked = Renderer::software;
+    OA_CHECK(report_acceleration(facts).status.state == State::off_by_setting);
+    OA_CHECK(report_acceleration(facts).renderer.active == Renderer::software);
+}
+
 int main() {
     the_two_gibibyte_threshold_is_the_render_policys();
+    the_renderer_status_names_what_draws();
     off_by_the_setting_or_the_flag();
     the_environment_driver_keeps_the_frames_on_the_processor();
     a_machine_under_two_gibibytes_keeps_the_frames_on_the_processor();

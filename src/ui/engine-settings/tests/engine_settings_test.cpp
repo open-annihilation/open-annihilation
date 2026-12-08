@@ -17,6 +17,7 @@
 // defaults, words, the speeds' ranges and stops, unknown values, and the
 // round trip. Interface size: its key, its default Auto, its five words,
 // the words it refuses and its round trip, which leaves other keys alone.
+// Cursor size: the same, with 100% as its default and its five words.
 
 #include "oa/ui/engine_settings.hpp"
 
@@ -81,11 +82,14 @@ settings::EngineSettings read_one(std::string_view key, std::string value) {
 
 void defaults_play_as_without_the_settings() {
     const auto defaults = settings::default_settings({});
+    CHECK(!defaults.enhanced_mode);
     CHECK(defaults.path_search_nodes == settings::base_path_search_nodes);
     CHECK(defaults.wheel_zoom);
     CHECK(defaults.middle_click_pan);
     CHECK(!defaults.escape_opens_menu);
     CHECK(!defaults.switch_alt);
+    // Single Player shows Play Any Game, which 3.1c shows only after DRDEATH.
+    CHECK(defaults.play_any_game);
     CHECK(defaults.unit_limit == settings::default_unit_limit);
     CHECK(defaults.max_frame_rate == settings::highest_frame_rate);
     CHECK(defaults.anti_aliasing == settings::AntiAliasing::off);
@@ -94,6 +98,36 @@ void defaults_play_as_without_the_settings() {
     CHECK(defaults.hardware_acceleration == HardwareAcceleration::off);
     CHECK(!defaults.vertical_sync);
     CHECK(defaults == settings::EngineSettings{});
+}
+
+void enhanced_mode_round_trips_without_changing_the_renderer() {
+    CHECK(settings::key::enhanced_mode == "open-annihilation.enhanced-mode");
+    for (const auto& inputs : {settings::Inputs{}, players_own_on_linux}) {
+        const auto defaults = settings::default_settings(inputs);
+        CHECK(!defaults.enhanced_mode);
+        CHECK(!settings::read_settings({}, inputs, false).enhanced_mode);
+        CHECK(!settings::read_settings(
+                   one_key(settings::key::enhanced_mode, "invalid"), inputs, false
+        )
+                   .enhanced_mode);
+        auto chosen = defaults;
+        chosen.enhanced_mode = true;
+        Values values;
+        values["unrelated"] = "kept";
+        settings::write_settings(values, defaults, chosen, defaults, false);
+        CHECK(values.at(std::string{settings::key::enhanced_mode}) == "1");
+        CHECK(values.size() == 2);
+        CHECK(settings::read_settings(values, inputs, false) == chosen);
+        CHECK(chosen.hardware_acceleration == defaults.hardware_acceleration);
+        settings::write_settings(values, chosen, defaults, defaults, false);
+        CHECK(values.at(std::string{settings::key::enhanced_mode}) == "0");
+        CHECK(settings::read_settings(values, inputs, false) == defaults);
+        settings::write_settings(values, defaults, defaults, defaults, true);
+        CHECK(values.size() == 1 && values.at("unrelated") == "kept");
+    }
+    CHECK(!read_one(settings::key::enhanced_mode, "0").enhanced_mode);
+    CHECK(!read_one(settings::key::enhanced_mode, "-1").enhanced_mode);
+    CHECK(read_one(settings::key::enhanced_mode, "1").enhanced_mode);
 }
 
 void hardware_acceleration_defaults_to_full_for_the_players_own_file_on_every_machine() {
@@ -177,31 +211,32 @@ void hardware_acceleration_reads_its_words_and_the_switchs_numbers() {
         }
         CHECK(read(settings::key::vertical_sync, "off") == defaults);
     }
-    // Written as its word, and Vertical sync as 1 or 0, only when changed;
-    // Restore defaults erases each at its default, the player's own file's
-    // Full included.
+    // Written as the renderer's word, and Vertical sync as 1 or 0, only
+    // when changed; Restore defaults erases each at its default, the
+    // player's own file's Full 3D included.
     const auto own = settings::default_settings(players_own_on_linux);
     auto off = own;
-    off.hardware_acceleration = HardwareAcceleration::off;
+    off.set_renderer(settings::Renderer::software);
     settings::follow_acceleration_with_effects(off, own.hardware_acceleration);
     off.vertical_sync = true;
     Values values;
     settings::write_settings(values, own, off, own, false);
     CHECK(values.size() == 2);
-    CHECK(values.at(std::string{settings::key::hardware_acceleration}) == "off");
+    CHECK(values.at(std::string{settings::key::renderer}) == "software");
     CHECK(values.at(std::string{settings::key::vertical_sync}) == "1");
     CHECK(settings::read_settings(values, players_own_on_linux, false) == off);
     settings::write_settings(values, off, own, own, true);
     CHECK(values.empty());
-    // Back to Full by hand, on the player's own file, writes full over the
-    // switch's 0; Basic writes basic.
+    // Back to Full 3D by hand, on the player's own file, writes full-3d and
+    // erases the switch's 0; Hardware 2D writes hardware-2d.
     values = one_key(settings::key::hardware_acceleration, "0");
     settings::write_settings(values, off, own, own, false);
-    CHECK(values.at(std::string{settings::key::hardware_acceleration}) == "full");
+    CHECK(values.at(std::string{settings::key::renderer}) == "full-3d");
+    CHECK(!values.contains(std::string{settings::key::hardware_acceleration}));
     auto basic = own;
-    basic.hardware_acceleration = HardwareAcceleration::basic;
+    basic.set_renderer(settings::Renderer::hardware_2d);
     settings::write_settings(values, own, basic, own, false);
-    CHECK(values.at(std::string{settings::key::hardware_acceleration}) == "basic");
+    CHECK(values.at(std::string{settings::key::renderer}) == "hardware-2d");
     CHECK(settings::read_settings(values, players_own_on_linux, false) == basic);
     // A file that still holds the switch's 1 reads as the player's own
     // default, so Restore defaults then OK erases it.
@@ -209,6 +244,175 @@ void hardware_acceleration_reads_its_words_and_the_switchs_numbers() {
     CHECK(settings::read_settings(values, players_own_on_linux, false) == own);
     settings::write_settings(values, own, own, own, true);
     CHECK(values.empty());
+}
+
+void the_renderer_reads_its_words_and_the_earlier_acceleration() {
+    using settings::Renderer;
+    // The table: each renderer's word, caption, level and fallback.
+    CHECK(settings::renderer_text(Renderer::software) == "software");
+    CHECK(settings::renderer_text(Renderer::hardware_2d) == "hardware-2d");
+    CHECK(settings::renderer_text(Renderer::legacy_3d) == "legacy-3d");
+    CHECK(settings::renderer_text(Renderer::full_3d) == "full-3d");
+    CHECK(settings::renderer_info(Renderer::software).caption == "Software");
+    CHECK(settings::renderer_info(Renderer::hardware_2d).caption == "Hardware 2D");
+    CHECK(settings::renderer_info(Renderer::legacy_3d).caption == "Legacy 3D");
+    CHECK(settings::renderer_info(Renderer::full_3d).caption == "Full 3D");
+    for (const Renderer renderer : settings::renderers) {
+        CHECK(settings::renderer_info(renderer).renderer == renderer);
+        CHECK(settings::renderer_from_text(settings::renderer_text(renderer)) == renderer);
+    }
+    for (const char* text : {"", "Software", "FULL-3D", "full", "3d", " full-3d", "full_3d", "1"})
+        CHECK(!settings::renderer_from_text(text));
+    CHECK(settings::renderer_info(Renderer::software).acceleration == HardwareAcceleration::off);
+    CHECK(
+        settings::renderer_info(Renderer::hardware_2d).acceleration == HardwareAcceleration::basic
+    );
+    CHECK(settings::renderer_info(Renderer::legacy_3d).acceleration == HardwareAcceleration::full);
+    CHECK(settings::renderer_info(Renderer::full_3d).acceleration == HardwareAcceleration::full);
+    CHECK(settings::renderer_info(Renderer::full_3d).fallback == Renderer::legacy_3d);
+    CHECK(settings::renderer_info(Renderer::legacy_3d).fallback == Renderer::hardware_2d);
+    CHECK(settings::renderer_info(Renderer::hardware_2d).fallback == Renderer::software);
+    CHECK(!settings::renderer_info(Renderer::software).fallback);
+    // Only the two 3D renderers turn the view; only Full 3D places it on
+    // the graphics card; only Software leaves the card alone.
+    const auto& software = settings::renderer_info(Renderer::software).can;
+    const auto& two_d = settings::renderer_info(Renderer::hardware_2d).can;
+    const auto& legacy = settings::renderer_info(Renderer::legacy_3d).can;
+    const auto& full = settings::renderer_info(Renderer::full_3d).can;
+    CHECK(!software.uses_card && two_d.uses_card && legacy.uses_card && full.uses_card);
+    CHECK(!software.draws_on_card && !two_d.draws_on_card);
+    CHECK(legacy.draws_on_card && full.draws_on_card);
+    CHECK(!software.turned_view && !two_d.turned_view && legacy.turned_view && full.turned_view);
+    CHECK(!legacy.turned_on_card && full.turned_on_card);
+    CHECK(!software.effects && !two_d.effects && legacy.effects && full.effects);
+    CHECK(settings::renderer_for(HardwareAcceleration::off) == Renderer::software);
+    CHECK(settings::renderer_for(HardwareAcceleration::basic) == Renderer::hardware_2d);
+    CHECK(settings::renderer_for(HardwareAcceleration::full) == Renderer::full_3d);
+
+    // set_renderer keeps the level with the renderer.
+    settings::EngineSettings chosen{};
+    for (const Renderer renderer : settings::renderers) {
+        chosen.set_renderer(renderer);
+        CHECK(chosen.renderer == renderer);
+        CHECK(chosen.hardware_acceleration == settings::renderer_info(renderer).acceleration);
+    }
+
+    for (const auto& inputs : {settings::Inputs{}, players_own_on_linux}) {
+        const auto defaults = settings::default_settings(inputs);
+        CHECK(
+            defaults.hardware_acceleration ==
+            settings::renderer_info(defaults.renderer).acceleration
+        );
+        const auto read = [&](const Values& values) {
+            return settings::read_settings(values, inputs, false);
+        };
+        // The renderer's own key, each word.
+        for (const Renderer renderer : settings::renderers) {
+            const auto got = read(
+                one_key(settings::key::renderer, std::string{settings::renderer_text(renderer)})
+            );
+            CHECK(got.renderer == renderer);
+            CHECK(got.hardware_acceleration == settings::renderer_info(renderer).acceleration);
+        }
+        // Without it the earlier key decides: Off, Basic and Full, and the
+        // switch's numbers, as the renderer each stood for.
+        const auto earlier = [&](const char* text) {
+            return read(one_key(settings::key::hardware_acceleration, text)).renderer;
+        };
+        CHECK(earlier("off") == Renderer::software);
+        CHECK(earlier("basic") == Renderer::hardware_2d);
+        CHECK(earlier("full") == Renderer::full_3d);
+        CHECK(earlier("1") == Renderer::full_3d);
+        CHECK(earlier("0") == Renderer::software);
+        CHECK(earlier("Full") == defaults.renderer);
+        // The renderer's key decides over the earlier one.
+        Values both = one_key(settings::key::renderer, "legacy-3d");
+        both[std::string{settings::key::hardware_acceleration}] = "off";
+        CHECK(read(both).renderer == Renderer::legacy_3d);
+        // A word the renderer's key does not know leaves the earlier key to
+        // decide, and with neither the default holds.
+        both[std::string{settings::key::renderer}] = "Legacy-3D";
+        CHECK(read(both).renderer == Renderer::software);
+        CHECK(read(one_key(settings::key::renderer, "turned")).renderer == defaults.renderer);
+        CHECK(read({}).renderer == defaults.renderer);
+    }
+
+    // Legacy 3D written over a file that holds the earlier key: the
+    // renderer's key is written and the earlier one erased, and it reads back.
+    const auto own = settings::default_settings(players_own_on_linux);
+    auto legacy_chosen = own;
+    legacy_chosen.set_renderer(Renderer::legacy_3d);
+    Values values = one_key(settings::key::hardware_acceleration, "full");
+    settings::write_settings(values, own, legacy_chosen, own, false);
+    CHECK(values.size() == 1);
+    CHECK(values.at(std::string{settings::key::renderer}) == "legacy-3d");
+    CHECK(settings::read_settings(values, players_own_on_linux, false) == legacy_chosen);
+    // An unchanged renderer leaves the earlier key, which reads the same.
+    values = one_key(settings::key::hardware_acceleration, "basic");
+    auto from_basic = settings::read_settings(values, players_own_on_linux, false);
+    CHECK(from_basic.renderer == Renderer::hardware_2d);
+    auto other = from_basic;
+    other.vertical_sync = !other.vertical_sync;
+    settings::write_settings(values, from_basic, other, own, false);
+    CHECK(values.at(std::string{settings::key::hardware_acceleration}) == "basic");
+    CHECK(!values.contains(std::string{settings::key::renderer}));
+    CHECK(settings::read_settings(values, players_own_on_linux, false) == other);
+    // Restore defaults at Full 3D erases the earlier key with the renderer's,
+    // so that it cannot decide again.
+    values = one_key(settings::key::hardware_acceleration, "basic");
+    settings::write_settings(values, from_basic, own, own, true);
+    CHECK(values.empty());
+    // A named file's Software default: Full 3D chosen writes it, Software
+    // chosen again erases it on Restore defaults.
+    const auto named = settings::default_settings({});
+    CHECK(named.renderer == Renderer::software);
+    auto full_chosen = named;
+    full_chosen.set_renderer(Renderer::full_3d);
+    values.clear();
+    settings::write_settings(values, named, full_chosen, named, false);
+    CHECK(values.at(std::string{settings::key::renderer}) == "full-3d");
+}
+
+void the_graphics_card_reads_and_writes_its_words() {
+    using settings::GraphicsCard;
+    CHECK(settings::graphics_card_text(GraphicsCard::automatic) == "automatic");
+    CHECK(settings::graphics_card_text(GraphicsCard::power_saving) == "power-saving");
+    CHECK(settings::graphics_card_text(GraphicsCard::high_performance) == "high-performance");
+    for (const GraphicsCard card : settings::graphics_cards)
+        CHECK(settings::graphics_card_from_text(settings::graphics_card_text(card)) == card);
+    for (const char* text : {"", "Automatic", "integrated", "discrete", "1", "power_saving"})
+        CHECK(!settings::graphics_card_from_text(text));
+    for (const auto& inputs : {settings::Inputs{}, players_own_on_linux}) {
+        const auto defaults = settings::default_settings(inputs);
+        CHECK(defaults.graphics_card == GraphicsCard::automatic);
+        for (const GraphicsCard card : settings::graphics_cards)
+            CHECK(
+                settings::read_settings(
+                    one_key(
+                        settings::key::graphics_card,
+                        std::string{settings::graphics_card_text(card)}
+                    ),
+                    inputs,
+                    false
+                )
+                    .graphics_card == card
+            );
+        CHECK(
+            settings::read_settings(
+                one_key(settings::key::graphics_card, "fastest"), inputs, false
+            ) == defaults
+        );
+        // Written as its word when changed; Restore defaults erases it.
+        auto chosen = defaults;
+        chosen.graphics_card = GraphicsCard::high_performance;
+        Values values;
+        settings::write_settings(values, defaults, chosen, defaults, false);
+        CHECK(values.size() == 1);
+        CHECK(values.at(std::string{settings::key::graphics_card}) == "high-performance");
+        CHECK(settings::read_settings(values, inputs, false) == chosen);
+        settings::write_settings(values, chosen, defaults, defaults, true);
+        CHECK(values.empty());
+    }
 }
 
 void escape_opens_the_menu_by_default_only_on_macos_with_the_players_own_file() {
@@ -460,6 +664,8 @@ void stored_values_are_read_and_clamped_into_their_ranges() {
     )
                .escape_opens_menu);
     CHECK(read_one(settings::key::frame_stats, "1").frame_stats);
+    CHECK(!read_one(settings::key::play_any_game, "0").play_any_game);
+    CHECK(read_one(settings::key::play_any_game, "1").play_any_game);
 
     CHECK(read_one(settings::key::unit_limit, "1500").unit_limit == 1500);
     CHECK(read_one(settings::key::unit_limit, "477").unit_limit == 477);
@@ -527,13 +733,14 @@ settings::EngineSettings changed_settings() {
     chosen.wheel_zoom = false;
     chosen.middle_click_pan = false;
     chosen.escape_opens_menu = true;
+    chosen.play_any_game = false;
     chosen.unit_limit = 1000;
     chosen.max_frame_rate = 60;
     chosen.anti_aliasing = settings::AntiAliasing::x16;
     chosen.frame_stats = true;
     chosen.frame_graph = settings::FrameGraphSpan::seconds_30;
     chosen.screen_size = {1024, 768};
-    chosen.hardware_acceleration = HardwareAcceleration::basic;
+    chosen.set_renderer(settings::renderer_for(HardwareAcceleration::basic));
     chosen.vertical_sync = true;
     chosen.modern_fonts = true;
     chosen.text_outline = false;
@@ -554,18 +761,19 @@ void only_changed_settings_are_written() {
 
     const auto chosen = changed_settings();
     settings::write_settings(values, defaults, chosen, defaults, false);
-    CHECK(values.size() == 20);
+    CHECK(values.size() == 21);
     CHECK(values.at(std::string{settings::key::path_search_nodes}) == "5332");
     CHECK(values.at(std::string{settings::key::wheel_zoom}) == "0");
     CHECK(values.at(std::string{settings::key::middle_click_pan}) == "0");
     CHECK(values.at(std::string{settings::key::escape_opens_menu}) == "1");
+    CHECK(values.at(std::string{settings::key::play_any_game}) == "0");
     CHECK(values.at(std::string{settings::key::unit_limit}) == "1000");
     CHECK(values.at(std::string{settings::key::max_frame_rate}) == "60");
     CHECK(values.at(std::string{settings::key::anti_aliasing}) == "16");
     CHECK(values.at(std::string{settings::key::frame_stats}) == "1");
     CHECK(values.at(std::string{settings::key::frame_graph}) == "30");
     CHECK(values.at(std::string{settings::key::screen_size}) == "1024x768");
-    CHECK(values.at(std::string{settings::key::hardware_acceleration}) == "basic");
+    CHECK(values.at(std::string{settings::key::renderer}) == "hardware-2d");
     CHECK(values.at(std::string{settings::key::vertical_sync}) == "1");
     CHECK(values.at(std::string{settings::key::modern_fonts}) == "1");
     CHECK(values.at(std::string{settings::key::text_outline}) == "0");
@@ -792,7 +1000,7 @@ void the_round_trip_keeps_every_value() {
         const auto own = settings::default_settings(players_own_on_linux);
         chosen.vertical_sync = false;
         for (const auto acceleration : settings::hardware_acceleration_levels) {
-            chosen.hardware_acceleration = acceleration;
+            chosen.set_renderer(settings::renderer_for(acceleration));
             Values against_own;
             settings::write_settings(against_own, own, chosen, own, false);
             CHECK(
@@ -886,6 +1094,29 @@ void a_mods_unit_limits_set_the_range_and_the_default() {
     CHECK(settings::highest_offered_unit_limit({}) == settings::highest_unit_limit);
 }
 
+void enhanced_mode_keeps_large_unit_preferences() {
+    settings::Inputs inputs{};
+    oa::platform::preferences::Values values;
+    values.emplace(settings::key::enhanced_mode, "1");
+    values.emplace(settings::key::unit_limit, "10000");
+    const auto enhanced = settings::read_settings(values, inputs, false);
+    CHECK(enhanced.enhanced_mode);
+    CHECK(enhanced.unit_limit == oa::data::limits::highest_enhanced_units_per_player);
+    values[std::string{settings::key::enhanced_mode}] = "0";
+    CHECK(
+        settings::read_settings(values, inputs, false).unit_limit == settings::highest_unit_limit
+    );
+    inputs.units_per_player.maximum = oa::data::limits::highest_enhanced_units_per_player;
+    CHECK(
+        settings::read_settings(values, inputs, false).unit_limit ==
+        oa::data::limits::highest_units_per_player
+    );
+    CHECK(
+        settings::highest_offered_unit_limit({}, true) ==
+        oa::data::limits::highest_enhanced_units_per_player
+    );
+}
+
 void a_mods_path_budget_scales_the_credit() {
     settings::EngineSettings chosen{};
     chosen.path_search_nodes = 3 * settings::base_path_search_nodes;
@@ -919,22 +1150,26 @@ void the_skirmish_player_count_is_not_an_engine_key() {
 
 void a_game_locks_the_next_game_settings() {
     const auto alone = settings::settings_locks({true, false, false, false});
+    CHECK(alone.enhanced_mode == settings::Lock::in_game);
     CHECK(alone.path_search == settings::Lock::in_game);
     CHECK(alone.unit_limit == settings::Lock::in_game);
     CHECK(alone.skirmish_players == settings::Lock::in_game);
     CHECK(alone.max_frame_rate == settings::Lock::none);
     CHECK(!alone.shared_game);
     const auto shared = settings::settings_locks({true, true, false, false});
+    CHECK(shared.enhanced_mode == settings::Lock::set_by_host);
     CHECK(shared.path_search == settings::Lock::set_by_host);
     CHECK(shared.unit_limit == settings::Lock::set_by_host);
     CHECK(shared.skirmish_players == settings::Lock::set_by_host);
     CHECK(shared.shared_game);
     const auto replay = settings::settings_locks({true, false, true, false});
+    CHECK(replay.enhanced_mode == settings::Lock::set_by_host);
     CHECK(replay.path_search == settings::Lock::set_by_host);
     CHECK(replay.unit_limit == settings::Lock::set_by_host);
     CHECK(replay.skirmish_players == settings::Lock::set_by_host);
     CHECK(!replay.shared_game);
     const auto menu = settings::settings_locks({});
+    CHECK(menu.enhanced_mode == settings::Lock::none);
     CHECK(menu.path_search == settings::Lock::none);
     CHECK(menu.unit_limit == settings::Lock::none);
     CHECK(menu.skirmish_players == settings::Lock::none);
@@ -943,7 +1178,7 @@ void a_game_locks_the_next_game_settings() {
     CHECK(command_line.max_frame_rate == settings::Lock::command_line);
     CHECK(command_line.path_search == settings::Lock::none);
     // --max-fps locks only its own row.
-    CHECK(command_line.hardware_acceleration == settings::Lock::none);
+    CHECK(command_line.renderer == settings::Lock::none);
     CHECK(command_line.vertical_sync == settings::Lock::none);
 }
 
@@ -955,13 +1190,13 @@ void the_renderer_settings_lock_by_the_flags_and_the_renderer() {
         for (const bool shared : {false, true})
             for (const bool replay : {false, true}) {
                 settings::GameState state{in_game, shared, replay, false};
-                CHECK(settings::settings_locks(state).hardware_acceleration == Lock::none);
+                CHECK(settings::settings_locks(state).renderer == Lock::none);
                 state.acceleration_unavailable = true;
-                CHECK(settings::settings_locks(state).hardware_acceleration == Lock::unavailable);
+                CHECK(settings::settings_locks(state).renderer == Lock::unavailable);
                 state.renderer_from_command_line = true;
-                CHECK(settings::settings_locks(state).hardware_acceleration == Lock::command_line);
+                CHECK(settings::settings_locks(state).renderer == Lock::command_line);
                 state.acceleration_unavailable = false;
-                CHECK(settings::settings_locks(state).hardware_acceleration == Lock::command_line);
+                CHECK(settings::settings_locks(state).renderer == Lock::command_line);
                 // Neither touches Vertical sync or the other rows.
                 const auto locks = settings::settings_locks(state);
                 const auto plain =
@@ -983,7 +1218,7 @@ void the_renderer_settings_lock_by_the_flags_and_the_renderer() {
             settings::GameState state{in_game, shared, false, false};
             state.vertical_sync_unavailable = true;
             CHECK(settings::settings_locks(state).vertical_sync == Lock::unavailable);
-            CHECK(settings::settings_locks(state).hardware_acceleration == Lock::none);
+            CHECK(settings::settings_locks(state).renderer == Lock::none);
         }
 }
 
@@ -2240,11 +2475,11 @@ void the_view_past_the_map_edge_defaults_reads_and_round_trips() {
     CHECK(settings::past_map_edge_share(settings::ViewPastMapEdge::one_half) == 0.5);
 }
 
-/// How units look zoomed out: Rendered and 1/6 everywhere by default; a
+/// How units look zoomed out: Dots and Unit size everywhere by default; a
 /// file written before them reads the defaults; each word reads its choice,
 /// and any other text, Icons' word among them, the default; each other
 /// choice written alone and read back, and Restore defaults then OK erases
-/// both keys. Each After zoom choice stands for its share of normal size.
+/// both keys. Fixed After zoom choices keep their shares of normal size.
 void the_zoomed_out_units_default_read_and_round_trip() {
     CHECK(settings::key::zoomed_out_units == "open-annihilation.zoomed-out-units");
     CHECK(settings::key::zoomed_out_after == "open-annihilation.zoomed-out-after");
@@ -2254,8 +2489,8 @@ void the_zoomed_out_units_default_read_and_round_trip() {
     light.light_machine = true;
     for (const auto& inputs : {settings::Inputs{}, players_own_on_linux, own_mac, light}) {
         const auto defaults = settings::default_settings(inputs);
-        CHECK(defaults.zoomed_out_units == settings::ZoomedOutUnits::rendered);
-        CHECK(defaults.zoomed_out_after == settings::ZoomedOutAfter::one_sixth);
+        CHECK(defaults.zoomed_out_units == settings::ZoomedOutUnits::dots);
+        CHECK(defaults.zoomed_out_after == settings::ZoomedOutAfter::unit_size);
         CHECK(settings::read_settings({}, inputs, false) == defaults);
     }
     // An older file: the zoom's limits, without the keys.
@@ -2264,8 +2499,8 @@ void the_zoomed_out_units_default_read_and_round_trip() {
         {std::string{settings::key::explosion_flash}, "reduced"},
     };
     const auto read_older = settings::read_settings(older, players_own_on_linux, false);
-    CHECK(read_older.zoomed_out_units == settings::ZoomedOutUnits::rendered);
-    CHECK(read_older.zoomed_out_after == settings::ZoomedOutAfter::one_sixth);
+    CHECK(read_older.zoomed_out_units == settings::ZoomedOutUnits::dots);
+    CHECK(read_older.zoomed_out_after == settings::ZoomedOutAfter::unit_size);
     CHECK(read_older.max_zoom_out == settings::ZoomOutLimit::whole_map);
 
     const auto units = [](const char* text) {
@@ -2277,8 +2512,25 @@ void the_zoomed_out_units_default_read_and_round_trip() {
     CHECK(units("rendered") == settings::ZoomedOutUnits::rendered);
     CHECK(units("dots") == settings::ZoomedOutUnits::dots);
     for (const char* text : {"", "icons", "Dots", "DOTS", "dot", " dots", "1"})
-        CHECK(units(text) == settings::ZoomedOutUnits::rendered);
-    const std::array<std::tuple<settings::ZoomedOutAfter, const char*, float>, 7> after_words{{
+        CHECK(units(text) == settings::ZoomedOutUnits::dots);
+    constexpr std::array old_ordinals{
+        settings::ZoomedOutAfter::one_half,
+        settings::ZoomedOutAfter::one_third,
+        settings::ZoomedOutAfter::one_quarter,
+        settings::ZoomedOutAfter::one_sixth,
+        settings::ZoomedOutAfter::one_eighth,
+        settings::ZoomedOutAfter::one_twelfth,
+        settings::ZoomedOutAfter::one_sixteenth
+    };
+    for (std::size_t ordinal = 0; ordinal < old_ordinals.size(); ++ordinal)
+        CHECK(static_cast<std::size_t>(old_ordinals[ordinal]) == ordinal);
+    CHECK(static_cast<uint8_t>(settings::ZoomedOutAfter::normal_size) == 7);
+    CHECK(static_cast<uint8_t>(settings::ZoomedOutAfter::twice_normal_size) == 8);
+    CHECK(static_cast<uint8_t>(settings::ZoomedOutAfter::unit_size) == 9);
+    const std::array<std::tuple<settings::ZoomedOutAfter, const char*, float>, 10> after_words{{
+        {settings::ZoomedOutAfter::unit_size, "unit-size", 1.0F / 6.0F},
+        {settings::ZoomedOutAfter::twice_normal_size, "2", 2.0F},
+        {settings::ZoomedOutAfter::normal_size, "1", 1.0F},
         {settings::ZoomedOutAfter::one_half, "1/2", 0.5F},
         {settings::ZoomedOutAfter::one_third, "1/3", 1.0F / 3.0F},
         {settings::ZoomedOutAfter::one_quarter, "1/4", 0.25F},
@@ -2287,33 +2539,37 @@ void the_zoomed_out_units_default_read_and_round_trip() {
         {settings::ZoomedOutAfter::one_twelfth, "1/12", 1.0F / 12.0F},
         {settings::ZoomedOutAfter::one_sixteenth, "1/16", 0.0625F},
     }};
+    CHECK(settings::zoomed_out_afters.size() == after_words.size());
+    for (std::size_t index = 0; index < settings::zoomed_out_afters.size(); ++index)
+        CHECK(settings::zoomed_out_afters[index] == std::get<0>(after_words[index]));
     for (const auto& [choice, word, zoom] : after_words) {
         CHECK(after(word) == choice);
         CHECK(settings::zoomed_out_zoom(choice) == zoom);
     }
     for (const char* text : {"", "1/5", "1/32", "0.25", "6", " 1/8", "1/6 "})
-        CHECK(after(text) == settings::ZoomedOutAfter::one_sixth);
+        CHECK(after(text) == settings::ZoomedOutAfter::unit_size);
 
     const auto defaults = settings::default_settings(players_own_on_linux);
-    auto dots = defaults;
-    dots.zoomed_out_units = settings::ZoomedOutUnits::dots;
+    auto rendered = defaults;
+    rendered.zoomed_out_units = settings::ZoomedOutUnits::rendered;
     Values values;
-    settings::write_settings(values, defaults, dots, defaults, false);
+    settings::write_settings(values, defaults, rendered, defaults, false);
     CHECK(values.size() == 1);
-    CHECK(values.at(std::string{settings::key::zoomed_out_units}) == "dots");
-    CHECK(settings::read_settings(values, players_own_on_linux, false) == dots);
+    CHECK(values.at(std::string{settings::key::zoomed_out_units}) == "rendered");
+    CHECK(settings::read_settings(values, players_own_on_linux, false) == rendered);
     for (const auto& [choice, word, zoom] : after_words) {
+        auto opened = defaults;
         if (choice == defaults.zoomed_out_after)
-            continue;
+            opened.zoomed_out_after = settings::ZoomedOutAfter::twice_normal_size;
         auto chosen = defaults;
         chosen.zoomed_out_after = choice;
         Values one;
-        settings::write_settings(one, defaults, chosen, defaults, false);
+        settings::write_settings(one, opened, chosen, defaults, false);
         CHECK(one.size() == 1);
         CHECK(one.at(std::string{settings::key::zoomed_out_after}) == word);
         CHECK(settings::read_settings(one, players_own_on_linux, false) == chosen);
     }
-    auto both = dots;
+    auto both = rendered;
     both.zoomed_out_after = settings::ZoomedOutAfter::one_quarter;
     Values pair;
     settings::write_settings(pair, defaults, both, defaults, false);
@@ -3028,16 +3284,16 @@ void effects_follow_hardware_acceleration() {
     // player chose; reaching Full turns them on at their own defaults.
     auto chosen = own;
     chosen.weapon_lighting = 150;
-    chosen.hardware_acceleration = HardwareAcceleration::basic;
+    chosen.set_renderer(settings::renderer_for(HardwareAcceleration::basic));
     settings::follow_acceleration_with_effects(chosen, HardwareAcceleration::full);
     for (const auto field : effects)
         CHECK(chosen.*field == 0);
     CHECK(chosen.water_ripples == own.water_ripples);
     chosen.wreck_glow = 60;
-    chosen.hardware_acceleration = HardwareAcceleration::off;
+    chosen.set_renderer(settings::renderer_for(HardwareAcceleration::off));
     settings::follow_acceleration_with_effects(chosen, HardwareAcceleration::basic);
     CHECK(chosen.wreck_glow == 60);
-    chosen.hardware_acceleration = HardwareAcceleration::full;
+    chosen.set_renderer(settings::renderer_for(HardwareAcceleration::full));
     settings::follow_acceleration_with_effects(chosen, HardwareAcceleration::off);
     for (const auto field : effects)
         CHECK(chosen.*field == own.*field);
@@ -3045,18 +3301,18 @@ void effects_follow_hardware_acceleration() {
     // An effect turned on below Full is stored and read back; one that is
     // what the acceleration gives an unset effect leaves no key.
     auto basic = own;
-    basic.hardware_acceleration = HardwareAcceleration::basic;
+    basic.set_renderer(settings::renderer_for(HardwareAcceleration::basic));
     settings::follow_acceleration_with_effects(basic, own.hardware_acceleration);
     basic.heat_distortion = 100;
     Values values;
     settings::write_settings(values, own, basic, own, false);
     CHECK(values.size() == 2);
-    CHECK(values.at(std::string{settings::key::hardware_acceleration}) == "basic");
+    CHECK(values.at(std::string{settings::key::renderer}) == "hardware-2d");
     CHECK(values.at(std::string{settings::key::heat_distortion_intensity}) == "100");
     CHECK(settings::read_settings(values, players_own_on_linux, false) == basic);
     // Acceleration moved with the effects left as they were still reads back.
     auto moved = own;
-    moved.hardware_acceleration = HardwareAcceleration::off;
+    moved.set_renderer(settings::renderer_for(HardwareAcceleration::off));
     values.clear();
     settings::write_settings(values, own, moved, own, false);
     CHECK(settings::read_settings(values, players_own_on_linux, false) == moved);
@@ -3116,14 +3372,14 @@ void effects_take_their_own_defaults() {
     for (const HardwareAcceleration below :
          {HardwareAcceleration::basic, HardwareAcceleration::off}) {
         auto chosen = own;
-        chosen.hardware_acceleration = below;
+        chosen.set_renderer(settings::renderer_for(below));
         settings::follow_acceleration_with_effects(chosen, HardwareAcceleration::full);
         for (std::size_t index = 0; index < defaults.size(); ++index)
             CHECK(
                 chosen.*defaults[index].field ==
                 (settings::effect_sliders[index].follows_acceleration ? 0 : defaults[index].full)
             );
-        chosen.hardware_acceleration = HardwareAcceleration::full;
+        chosen.set_renderer(settings::renderer_for(HardwareAcceleration::full));
         settings::follow_acceleration_with_effects(chosen, below);
         CHECK(chosen == own);
     }
@@ -3135,7 +3391,7 @@ void effects_take_their_own_defaults() {
     CHECK(values.empty());
     settings::write_settings(values, basic, own, own, false);
     CHECK(values.size() == 1);
-    CHECK(values.at(std::string{settings::key::hardware_acceleration}) == "full");
+    CHECK(values.at(std::string{settings::key::renderer}) == "full-3d");
     CHECK(settings::read_settings(values, players_own_on_linux, false) == own);
 
     // A stored percent, the earlier 100% among them, is kept on Full, by an
@@ -3252,6 +3508,59 @@ void the_smooth_motion_default_read_and_round_trip() {
     CHECK(alone.at(std::string{settings::key::smooth_motion}) == "0");
     CHECK(settings::read_settings(alone, players_own_on_linux, false) == off);
     settings::write_settings(alone, off, defaults, defaults, true);
+    CHECK(alone.empty());
+}
+
+/// Lighter far units: Off everywhere by default, so a file written before it
+/// reads Off. A number above 0 reads On, any other number Off, and a text
+/// that is no number keeps the default. On written alone as 1 and read back,
+/// and Restore defaults then OK erases the key. It leaves every other key
+/// as it was.
+void the_lighter_far_units_default_read_and_round_trip() {
+    CHECK(settings::key::lighter_far_units == "open-annihilation.lighter-far-units");
+    settings::Inputs own_mac = players_own_on_linux;
+    own_mac.macos = true;
+    settings::Inputs light = players_own_on_linux;
+    light.light_machine = true;
+    settings::Inputs deck = players_own_on_linux;
+    deck.steam_deck_panel_hz = 90;
+    for (const auto& inputs : {settings::Inputs{}, players_own_on_linux, own_mac, light, deck}) {
+        const auto defaults = settings::default_settings(inputs);
+        CHECK(!defaults.lighter_far_units);
+        CHECK(settings::read_settings({}, inputs, false) == defaults);
+    }
+    CHECK(read_one(settings::key::lighter_far_units, "1").lighter_far_units);
+    CHECK(read_one(settings::key::lighter_far_units, "2").lighter_far_units);
+    CHECK(!read_one(settings::key::lighter_far_units, "0").lighter_far_units);
+    CHECK(!read_one(settings::key::lighter_far_units, "-1").lighter_far_units);
+    CHECK(!read_one(settings::key::lighter_far_units, "off").lighter_far_units);
+
+    const auto defaults = settings::default_settings(players_own_on_linux);
+    auto on = defaults;
+    on.lighter_far_units = true;
+    Values values;
+    values[std::string{settings::key::fog_of_war}] = "classic";
+    values["open-annihilation.not-a-setting"] = "kept";
+    const Values others = values;
+    const auto opened = settings::read_settings(values, players_own_on_linux, false);
+    auto chosen = opened;
+    chosen.lighter_far_units = true;
+    settings::write_settings(values, opened, chosen, defaults, false);
+    CHECK(values.size() == others.size() + 1);
+    for (const auto& [key, value] : others)
+        CHECK(values.contains(key) && values.at(key) == value);
+    CHECK(values.at(std::string{settings::key::lighter_far_units}) == "1");
+    CHECK(settings::read_settings(values, players_own_on_linux, false).lighter_far_units);
+    settings::write_settings(values, chosen, opened, defaults, false);
+    CHECK(values.at(std::string{settings::key::lighter_far_units}) == "0");
+    CHECK(!settings::read_settings(values, players_own_on_linux, false).lighter_far_units);
+
+    Values alone;
+    settings::write_settings(alone, defaults, on, defaults, false);
+    CHECK(alone.size() == 1);
+    CHECK(alone.at(std::string{settings::key::lighter_far_units}) == "1");
+    CHECK(settings::read_settings(alone, players_own_on_linux, false) == on);
+    settings::write_settings(alone, on, defaults, defaults, true);
     CHECK(alone.empty());
 }
 
@@ -3462,6 +3771,124 @@ void the_interface_size_default_read_and_round_trip() {
     CHECK(read_back.interface_size == InterfaceSize::size_200);
     CHECK(!read_back.hud_scaling);
     CHECK(read_back.menu_scaling == settings::MenuScaling::unfiltered);
+    CHECK(read_back.text_size == 120);
+}
+
+/// Cursor size: 100% everywhere by default, with the player's own file and
+/// with a named one, a file written before it included; each of its five
+/// words reads its size and round-trips alone; any other text, 0 and Auto
+/// among them, reads 100%; writing it leaves every other key as it is, and
+/// Restore defaults then OK erases its key.
+void the_cursor_size_default_read_and_round_trip() {
+    using settings::CursorSize;
+    CHECK(settings::key::cursor_size == "open-annihilation.cursor-size");
+    settings::Inputs own_mac = players_own_on_linux;
+    own_mac.macos = true;
+    settings::Inputs light = players_own_on_linux;
+    light.light_machine = true;
+    settings::Inputs deck = players_own_on_linux;
+    deck.steam_deck_panel_hz = 90;
+    for (const auto& inputs : {settings::Inputs{}, players_own_on_linux, own_mac, light, deck}) {
+        const auto defaults = settings::default_settings(inputs);
+        CHECK(defaults.cursor_size == CursorSize::size_100);
+        CHECK(settings::read_settings({}, inputs, false) == defaults);
+    }
+    CHECK(settings::EngineSettings{}.cursor_size == CursorSize::size_100);
+
+    // The dialog's order, each size's word and percent, and back.
+    CHECK(
+        settings::cursor_size_choices == (std::array<CursorSize, 5>{
+                                             CursorSize::size_100,
+                                             CursorSize::size_150,
+                                             CursorSize::size_200,
+                                             CursorSize::size_300,
+                                             CursorSize::size_400,
+                                         })
+    );
+    constexpr std::array<std::string_view, 5> words{"100", "150", "200", "300", "400"};
+    constexpr std::array<int32_t, 5> percents{100, 150, 200, 300, 400};
+    for (std::size_t index = 0; index < words.size(); ++index) {
+        const CursorSize size = settings::cursor_size_choices[index];
+        CHECK(settings::cursor_size_text(size) == words[index]);
+        CHECK(settings::cursor_size_from_text(words[index]) == size);
+        CHECK(settings::cursor_size_percent(size) == percents[index]);
+        CHECK(read_one(settings::key::cursor_size, std::string{words[index]}).cursor_size == size);
+    }
+
+    // Any other text reads 100%, as an absent key does: 0 is no size, and
+    // Interface size's words mean nothing here.
+    const auto size_of = [](const char* text) {
+        return read_one(settings::key::cursor_size, text).cursor_size;
+    };
+    for (const char* text :
+         {"0",
+          "",
+          "Auto",
+          "automatic",
+          "100%",
+          " 150",
+          "150 ",
+          "1",
+          "2",
+          "250",
+          "500",
+          "-100",
+          "1000",
+          "0100",
+          "1/2"}) {
+        CHECK(!settings::cursor_size_from_text(text));
+        CHECK(size_of(text) == CursorSize::size_100);
+    }
+    auto expected = settings::read_settings({}, {}, false);
+    expected.cursor_size = CursorSize::size_300;
+    CHECK(read_one(settings::key::cursor_size, "300") == expected);
+
+    // Each size chosen alone writes its word alone and reads back; 100%
+    // chosen again by hand is written as its word; Restore defaults then OK
+    // erases the key.
+    const auto defaults = settings::default_settings(players_own_on_linux);
+    for (const CursorSize size : settings::cursor_size_choices) {
+        if (size == CursorSize::size_100)
+            continue;
+        auto chosen = defaults;
+        chosen.cursor_size = size;
+        Values values;
+        settings::write_settings(values, defaults, chosen, defaults, false);
+        CHECK(values.size() == 1);
+        CHECK(
+            values.at(std::string{settings::key::cursor_size}) == settings::cursor_size_text(size)
+        );
+        CHECK(settings::read_settings(values, players_own_on_linux, false) == chosen);
+        settings::write_settings(values, chosen, defaults, defaults, false);
+        CHECK(values.at(std::string{settings::key::cursor_size}) == "100");
+        CHECK(settings::read_settings(values, players_own_on_linux, false) == defaults);
+        settings::write_settings(values, defaults, chosen, defaults, false);
+        settings::write_settings(values, chosen, defaults, defaults, true);
+        CHECK(values.empty());
+    }
+
+    // Writing it leaves every other key as it was: another setting's, a
+    // key of the game's own and one the settings do not know. Interface
+    // size is a key of its own.
+    Values values;
+    values[std::string{settings::key::interface_size}] = "200";
+    values[std::string{settings::key::hud_scaling}] = "0";
+    values[std::string{settings::key::text_size}] = "120";
+    values["Total Annihilation|SwitchAlt"] = "1";
+    values["open-annihilation.not-a-setting"] = "kept";
+    const Values others = values;
+    const auto opened = settings::read_settings(values, players_own_on_linux, false);
+    auto chosen = opened;
+    chosen.cursor_size = CursorSize::size_200;
+    settings::write_settings(values, opened, chosen, defaults, false);
+    CHECK(values.size() == others.size() + 1);
+    for (const auto& [key, value] : others)
+        CHECK(values.contains(key) && values.at(key) == value);
+    CHECK(values.at(std::string{settings::key::cursor_size}) == "200");
+    const auto read_back = settings::read_settings(values, players_own_on_linux, false);
+    CHECK(read_back.cursor_size == CursorSize::size_200);
+    CHECK(read_back.interface_size == settings::InterfaceSize::size_200);
+    CHECK(!read_back.hud_scaling);
     CHECK(read_back.text_size == 120);
 }
 
@@ -3719,10 +4146,13 @@ void the_access_rows_read_and_round_trip() {
 }
 
 int main() {
+    the_renderer_reads_its_words_and_the_earlier_acceleration();
+    the_graphics_card_reads_and_writes_its_words();
     effects_follow_hardware_acceleration();
     effects_take_their_own_defaults();
     unset_effects_follow_a_runs_acceleration();
     defaults_play_as_without_the_settings();
+    enhanced_mode_round_trips_without_changing_the_renderer();
     escape_opens_the_menu_by_default_only_on_macos_with_the_players_own_file();
     the_unit_limit_defaults_to_the_installations_with_the_players_own_file();
     a_raspberry_pi_starts_at_60_frames_without_anti_aliasing();
@@ -3741,6 +4171,7 @@ int main() {
     the_path_credit_shows_as_whole_cycles();
     shared_games_and_replays_search_at_one_cycle();
     a_mods_unit_limits_set_the_range_and_the_default();
+    enhanced_mode_keeps_large_unit_preferences();
     a_mods_path_budget_scales_the_credit();
     the_skirmish_player_count_is_not_an_engine_key();
     a_game_locks_the_next_game_settings();
@@ -3787,10 +4218,12 @@ int main() {
     the_look_default_read_and_round_trip();
     the_hud_scaling_default_read_and_round_trip();
     the_smooth_motion_default_read_and_round_trip();
+    the_lighter_far_units_default_read_and_round_trip();
     the_new_unit_shadows_default_read_and_round_trip();
     visual_effect_switches_round_trip();
     water_effects_round_trip();
     the_interface_size_default_read_and_round_trip();
+    the_cursor_size_default_read_and_round_trip();
     the_access_rows_read_and_round_trip();
     the_zoom_limits_default_read_and_round_trip();
     the_view_past_the_map_edge_defaults_reads_and_round_trips();

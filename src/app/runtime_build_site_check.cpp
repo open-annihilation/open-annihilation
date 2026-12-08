@@ -1024,7 +1024,8 @@ void Runtime::check_build_site_edges(uint16_t type) {
           std::pair{1.5F, 2},
           std::pair{2.0F, 2},
           std::pair{2.5F, 3},
-          std::pair{3.0F, 3}})
+          std::pair{3.0F, 3},
+          std::pair{4.0F, 4}})
         if (build_site_outline_width(zoom) != width)
             failures.push_back(
                 "each outline is " + std::to_string(build_site_outline_width(zoom)) +

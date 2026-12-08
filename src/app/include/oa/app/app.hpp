@@ -5,6 +5,7 @@
 #pragma once
 
 #include "oa/app/command_line.hpp"
+#include "oa/data/enhanced_mode.hpp"
 #include "oa/data/mod_profile.hpp"
 #include "oa/ui/frontend_renderer.hpp"
 #include "oa/ui/frontend_state/game_entry.hpp"
@@ -404,6 +405,43 @@ struct Options {
     std::optional<fs::path> log_dir;
     std::optional<std::size_t> frame_limit;
     std::optional<std::size_t> benchmark_frames;
+    /// Overrides Enhanced Mode for this run; absent uses the stored choice.
+    std::optional<bool> enhanced_mode{};
+    /// One-session Enhanced Mode revision, from 1 to the highest this build plays.
+    std::optional<uint32_t> enhanced_revision{};
+    /// A feature list for this launch: names, or items that each start with + or -.
+    std::optional<std::string> enhanced_features{};
+    /// A deterministic, simulation-only benchmark writes its JSON report here.
+    fs::path battle_benchmark_report{};
+    /// Total initial units per side, including each side's commander.
+    std::size_t benchmark_units{128};
+    /// Simulation ticks run before measurements begin.
+    std::size_t benchmark_warmup{30};
+    /// Workload: idle, march, group-march, combat or stage.
+    std::string benchmark_scenario{"combat"};
+    /// Map selected explicitly instead of the remembered skirmish choice.
+    std::string benchmark_map{"Coast To Coast"};
+    /// The parser saw a benchmark companion, including one naming its default.
+    bool benchmark_options_named{};
+    /// The parser saw --benchmark-units or --benchmark-map, which the stage scenario refuses.
+    bool benchmark_layout_named{};
+    /// The stage scenario's crossing lines, each NAME=X0,Z0,X1,Z1 as given.
+    std::vector<std::string> benchmark_crossings{};
+    /// --benchmark-suite: quick, full, or scene names separated by commas;
+    /// empty for a run that plays no suite (oa::app::benchmark_suite).
+    std::string benchmark_suite{};
+    /// The suite's result file (--benchmark-out).
+    fs::path benchmark_out{};
+    /// The runs of each scene (--benchmark-runs); 0 for the suite's own.
+    uint32_t benchmark_runs{};
+    /// The drawn scenes' window, WIDTHxHEIGHT (--benchmark-resolution); empty
+    /// for the suite's own, 1920x1080.
+    std::string benchmark_resolution{};
+    /// Where the suite's drawn scenes leave their screenshots
+    /// (--benchmark-shots); empty for none.
+    fs::path benchmark_shots{};
+    /// The suite's short runs for the engine's checks (--benchmark-check).
+    bool benchmark_check{};
     // Headless in-match run: ticks to simulate, output size, per-side army.
     std::optional<std::size_t> match_ticks;
     // Two seats of a headless brain match: installed ids, folders or builtin
@@ -414,6 +452,11 @@ struct Options {
     std::string brain_levels;
     // The map the brain match plays (--brain-map).
     std::string brain_map;
+    // A Brain Lab setup file (--brain-lab): a match where every seat is a
+    // computer player. Headless it plays --match-ticks ticks and prints a
+    // report; in a window it starts once the main menu shows. Empty means
+    // this run starts none.
+    std::string brain_lab;
     // A brain that runs beside every computer seat (--brain-shadow). Empty
     // means this run has no shadow. An id, or a folder path.
     std::string brain_shadow;
@@ -448,7 +491,8 @@ struct Options {
     // that the run's frames draw every kind of battlefield draw.
     bool busy_combat = false;
     // --stage FILE: after the headless skirmish starts (and any --combat
-    // armies), the actions the file lists, one a line: "unit PLAYER TYPE DX
+    // armies), or in the normal skirmish-battle showcase, the actions the
+    // file lists, one a line: "unit PLAYER TYPE DX
     // DZ [FROM]" places a finished unit of a player DX, DZ map pixels from
     // where the first unit of player FROM (the owner by default) stood when
     // the stage began, "build TYPE DX DZ" queues the last unit placed to
@@ -461,7 +505,8 @@ struct Options {
     // GUARDED" order a group's live units, "patrol-all PLAYER X Z
     // [KEPT_GROUP]" sends every live unit of a player on patrol, "queue TYPE
     // COUNT" adds to the last placed factory's build queue, and "at TICK"
-    // before any action runs it before that match tick instead
+    // before any action runs it before that match tick instead. In the normal
+    // window, "view X Z ZOOM YAW PITCH" changes only the presentation
     // (src/app/README.md).
     fs::path stage_file;
     bool reclaim_check = false;
@@ -628,6 +673,7 @@ struct Options {
     // Reads the simulation hash with no mod and under a mod, then after a
     // Developer Mode override that changes the simulation, without a new start.
     bool check_simulation_hash = false;
+    bool check_enhanced_mode = false;
     // Eases a large battlefield's zoom out and back with a small model
     // budget and returns to the main menu.
     bool check_zoom_memory = false;
@@ -851,6 +897,10 @@ struct Options {
     // window sizes, the screen opened by name, and the notice, the prompt
     // and the saves notice one at a time. Needs --preferences-file.
     bool check_registered_kit = false;
+    // Starts a Brain Lab match from Library › Brains › Open in Brain Lab
+    // with three seats, and checks the watcher's view, its keys, that
+    // nothing selects a seat's unit, and Restart.
+    bool check_brain_lab = false;
     // Opens the UI kit gallery from Settings › Developer on 640x480,
     // 1280x720 and 1920x1080 windows: its size class and scale, its pixels
     // over the darkened main menu, Tab through every control, and Escape
@@ -938,6 +988,23 @@ struct Options {
     // button, the greyed difficulty, the picker, the card and the record
     // this machine sends, at 640x480 and 1280x720.
     bool check_brain_room = false;
+    // Hosts a battle room alone and requires the Enhanced Mode switch right
+    // of BATTLE ROOM at 640x480 and 1280x720: its place, words, lamp and
+    // states, a seated 3.1c Visitor and an Open Annihilation Visitor without
+    // a revision each turning the room Off with its line, and the lines in
+    // each language 3.1c ships with.
+    bool check_enhanced_room = false;
+    // On the skirmish setup at 640x480, 1280x720 and 2560x1440, requires the
+    // Enhanced Mode switch right of SKIRMISH SETUP at the head of the rules
+    // column: its place, words, lamp, card, focus and finger; a press and
+    // Return turning Settings' choice, saved and shown by Settings; a
+    // skirmish started On playing Revision 1 and Off playing 3.1c's rules.
+    // With --enhanced-mode or --no-enhanced-mode, requires the switch locked
+    // showing the run's choice.
+    bool check_enhanced_skirmish = false;
+    // Sends no Enhanced Mode revision in the battle room's presence record,
+    // as Open Annihilation 0.9.2 and older do. For the battle room's checks.
+    bool presence_without_enhanced_mode = false;
     // Installs one map pack from the check's own registry while both map
     // lists already exist. Requires the map whose stem has a space, an
     // apostrophe and parentheses in both lists, under its index title,
@@ -1007,6 +1074,13 @@ struct Options {
     // a restart, the filters, the kind menu, the search and the sort, and
     // Turn on recording. With --snapshot, the section at three sizes.
     bool check_library_replays = false;
+    // --check-library-replay PATH: walks one replay already in the player's
+    // Recordings folder (PATH below it, '/' between folders) through the
+    // Library, whatever its length: listed, given its timeline by the index
+    // pass, watched to the middle, watched from there to its end with no
+    // error, and exported as a .oademo and a .tad. Prints `library replay:`
+    // lines. Empty runs no such check.
+    std::string check_library_replay;
     // Opens a made-up .oademo and a made-up .tad into Recordings/Imported,
     // selects each in the Library, opens each again without copying, and
     // refuses a damaged file and a version this game does not play. The
@@ -1075,6 +1149,14 @@ struct Options {
     // pictures (director_output.hpp), counted from 0, in increasing order;
     // empty for none.
     std::vector<uint64_t> director_stills;
+    // --frame-times FILE: where --render-script writes how long each drawn
+    // frame took, part by part (director_frame_times.hpp); empty for none.
+    fs::path director_frame_times;
+    // --legacy-3d: the turned view draws as Legacy 3D
+    // (renderer_legacy_scene.hpp), 0.9.3's turned view, wherever Full 3D
+    // would draw it, the tier left to the other flags and the setting: the
+    // checks' older form of --renderer=legacy-3d (Runtime::asked_renderer).
+    bool legacy_3d = false;
     // --effect NAME=PERCENT, once for each effect it sets: the percent
     // --render-script draws an effect at in place of the run's settings,
     // one entry for each of engine_settings::effect_sliders, in its order;
@@ -1093,13 +1175,21 @@ struct Options {
     // --max-fps was given: its rate holds for the run whatever the settings
     // say, and is never saved.
     bool max_frames_per_second_given = false;
-    // --hardware-acceleration=off|basic|full, --hardware-acceleration (Full)
-    // or --no-hardware-acceleration (Off): decides the Hardware acceleration
-    // setting for the run whatever the settings say, and is never saved;
-    // empty when no flag was given.
+    // --renderer=software|hardware-2d|legacy-3d|full-3d, or its older
+    // forms --hardware-acceleration=off|basic|full (Software, Hardware 2D,
+    // Full 3D), --hardware-acceleration (Full 3D) and
+    // --no-hardware-acceleration (Software): decides the renderer for the
+    // run whatever the settings say, and is never saved; empty when no flag
+    // was given.
+    std::optional<oa::ui::engine_settings::Renderer> renderer;
+    // The level of hardware acceleration the renderer flags' renderer
+    // presents with (RendererInfo::acceleration); empty with renderer.
     std::optional<oa::ui::engine_settings::HardwareAcceleration> hardware_acceleration;
     /// Accepts the legacy 3D launch flag; Graphics settings now control camera access.
     bool experimental_3d{};
+    /// Requests the root-prefix prototype for eligible Enhanced Full frames for this run.
+    /// Renderer and game rules remain selected separately; this request is never saved.
+    bool prototype_root_prefix{};
     // --force-capable, which only --check-render-tiers, --check-build-preview,
     // --check-dialog-backdrop, --check-engine-settings and --check-kill-board
     // take: the renderer
@@ -1108,6 +1198,10 @@ struct Options {
     // environment's render driver nor SDL's software renderer locks Hardware
     // acceleration or Vertical sync. It never lifts the 2 GiB rule.
     bool force_capable = false;
+    // --fail-full-3d-check, for checks and the proof of the fallback: Full
+    // 3D's self-check fails as on a card that places a vertex otherwise, so
+    // that the game records full-3d-unusable and steps down to Legacy 3D.
+    bool fail_full_3d_check = false;
     // --display-modes MODES, which only unattended runs take: a made-up
     // monitor in place of the display's own report, for checks on SDL's
     // dummy video driver, whose display reports no modes. MODES lists them
@@ -1179,10 +1273,17 @@ struct Options {
     fs::path capture_video;
     // The scripted showcase the run plays in place of a player.
     Showcase showcase = Showcase::none;
+    /// Overrides the wall-clock length of an explicitly staged battle showcase, in seconds.
+    std::optional<uint32_t> showcase_seconds{};
+    /// Camera keyframes sampled on the staged showcase's normal presentation clock.
+    fs::path showcase_tour{};
     // --bench FILE: the view file of a measured run of a staged skirmish in
     // the game's window, played in place of a player (runtime_bench.cpp);
     // empty for none.
     fs::path bench_file;
+    /// --bench-shot FILE: the frame the bench presents once its span has
+    /// ended, as the player saw it, written as a PNG; empty for none.
+    fs::path bench_shot_file;
     // The game switches: every argument that is not one of the options above.
     oa::app::command_line::Switches launch{};
 };
@@ -1239,14 +1340,23 @@ void release_launch_window();
 [[nodiscard]] Options parse_options(int argc, char** argv, const Extension& extension);
 
 /// Returns the level of hardware acceleration the run asks for: a flag
-/// decides, else the Hardware acceleration setting does.
+/// decides, else the renderer setting does.
 ///
 /// @param options the parsed command line (Options::hardware_acceleration)
-/// @param setting the setting in effect
+/// @param setting the level the setting in effect presents with
 /// @return Off, Basic or Full
 [[nodiscard]] oa::ui::engine_settings::HardwareAcceleration hardware_acceleration_asked(
     const Options& options, oa::ui::engine_settings::HardwareAcceleration setting
 ) noexcept;
+
+/// Returns the renderer the run asks for: a flag decides, else the
+/// renderer setting does.
+///
+/// @param options the parsed command line (Options::renderer)
+/// @param setting the setting in effect
+/// @return the renderer
+[[nodiscard]] oa::ui::engine_settings::Renderer
+renderer_asked(const Options& options, oa::ui::engine_settings::Renderer setting) noexcept;
 
 /// Whether two paths name one file: the same file on disk when both are
 /// there, else the same absolute path once normalised.

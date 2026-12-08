@@ -99,6 +99,19 @@ void append_utf8(std::string& text, char32_t character);
 
 // ---- What a game font draws ----
 
+/// A mark a campaign's list of missions puts before a mission's name.
+struct MissionMark {
+    uint8_t byte{};       ///< the byte 3.1c packs, where hattfont12 holds its picture
+    char32_t character{}; ///< the character UTF-8 game text holds in its place
+};
+
+/// The marks of a mission not played (☐), won (👍) and lost (👎).
+inline constexpr std::array<MissionMark, 3> mission_marks{{
+    {0xFD, 0x2610},
+    {0xFE, 0x1F44D},
+    {0xFF, 0x1F44E},
+}};
+
 /// The characters a game font draws, each with the byte of its glyph.
 ///
 /// ASCII, from the space up, is its own byte. Above it, the game's fonts
@@ -106,8 +119,10 @@ void append_utf8(std::string& text, char32_t character);
 /// hold the DOS code page's letters at 0x80-0xAF and part of the game's code
 /// page at 0xB0 and 0xBF-0xFC; the FNT fonts hold the game's code page from
 /// 0xA1 to 0xFE, and some of its marks at 0x80-0x9F. A character in both
-/// places takes the game's code page slot. Only the slots that hold a real
-/// glyph count.
+/// places takes the game's code page slot. hattfont12 holds the marks of a
+/// campaign's mission list at 0xFD-0xFF, pictures reached by ☐, 👍 and 👎
+/// and by ý, þ and ÿ, the code page's letters at those bytes. Only the slots
+/// that hold a real glyph count.
 class FontCharacters {
   public:
 

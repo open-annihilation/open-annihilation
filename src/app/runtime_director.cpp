@@ -21,6 +21,7 @@
 #include "renderer_live_gpu.hpp"
 #include "match_models.hpp"
 
+#include "oa/app/director_frame_times.hpp"
 #include "oa/app/director_output.hpp"
 #include "oa/app/game_directory.hpp"
 #include "oa/app/hook_call.hpp"
@@ -28,6 +29,7 @@
 #include "oa/audio/mixer.hpp"
 #include "oa/audio/offline_mix.hpp"
 #include "oa/base/sha256.hpp"
+#include "oa/data/replays/long_replay.hpp"
 #include "oa/formats/oademo/oademo.hpp"
 #include "oa/formats/oademo/timeline_index.hpp"
 #include "oa/formats/oascript.hpp"
@@ -98,6 +100,8 @@ struct Runtime::DirectorRender {
     /// The frames also written as stills (write_still), in increasing order;
     /// each lies in a chunk drawn.
     std::vector<uint64_t> stills{};
+    /// Where each drawn frame's times go (--frame-times); empty for nowhere.
+    fs::path frame_times{};
 
     // What the render did.
     std::vector<ChunkSummary> chunks{};
@@ -195,6 +199,16 @@ class ScopeExit {
                std::chrono::duration_cast<std::chrono::milliseconds>(spent).count()
            ) /
            kMillisecondsPerSecond;
+}
+
+/// Returns milliseconds of wall time since a moment, for the frame times;
+/// nothing it returns reaches a frame or a tick.
+///
+/// @param start the moment
+/// @return milliseconds
+[[nodiscard]] double milliseconds_since(std::chrono::steady_clock::time_point start) {
+    return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
+        .count();
 }
 
 /// Returns a path's extension in lower case.
@@ -323,6 +337,46 @@ void open_recording(
     replay = {};
     info = {};
     const RecordingInput input{name.c_str(), bytes.data(), bytes.size(), true};
+    if (!call_hook_or_raise<&Extension::open_recording>(extension, runtime, input, replay, info))
+        throw std::runtime_error("no extension of this build replays " + name);
+    if (replay.step == nullptr || replay.status == nullptr || replay.close == nullptr)
+        throw std::logic_error("the extension that replays " + name + " left a replay hook null");
+}
+
+/// The first bytes of a recording file handed over with its path: enough to
+/// tell a `.oademo` from a `.tad` (RecordingInput::path).
+constexpr std::size_t kRecordingFirstBytes = 64;
+
+/// Asks the extensions for the one that replays a recording file, and has it
+/// start the recording's match. The file is named by its path, with its
+/// first bytes, and read as the replay reaches it: never whole.
+///
+/// Throws std::runtime_error when the file cannot be read or none replays
+/// it; an extension that recognises the recording and cannot replay it
+/// throws its own.
+///
+/// @param extension the combined extension table
+/// @param[in,out] runtime the running app, with no match running
+/// @param name the recording's name, for the extension and the messages
+/// @param file the recording's file
+/// @param[out] replay the replay's hooks
+/// @param[out] info what the recording holds
+void open_recording_file(
+    const Extension& extension,
+    Runtime& runtime,
+    const std::string& name,
+    const fs::path& file,
+    ReplayHooks& replay,
+    RecordingInfo& info
+) {
+    replay = {};
+    info = {};
+    oa::data::replays::ReplayFile opened;
+    if (!opened.open(file))
+        throw std::runtime_error("cannot read the recording " + path_to_utf8(file));
+    const std::vector<uint8_t> first = opened.first_bytes(kRecordingFirstBytes);
+    const std::string path = path_to_utf8(file);
+    const RecordingInput input{name.c_str(), first.data(), first.size(), true, path.c_str()};
     if (!call_hook_or_raise<&Extension::open_recording>(extension, runtime, input, replay, info))
         throw std::runtime_error("no extension of this build replays " + name);
     if (replay.step == nullptr || replay.status == nullptr || replay.close == nullptr)
@@ -461,10 +515,9 @@ struct VisibilityGlue {
 /// `finished` or `left`. A `.tad`, a description that does not read, and any
 /// other word give nothing, and the index keeps its own rule.
 ///
-/// @param file the recording's bytes
+/// @param described the recording's description, read from its file
 /// @return the end, or nothing
-std::optional<oademo::IndexEnd> recorded_end_of(std::span<const uint8_t> file) {
-    const oademo::DescriptionResult described = oademo::read_description(file);
+std::optional<oademo::IndexEnd> recorded_end_of(const oademo::DescriptionResult& described) {
     if (!described.ok() || !described.meta->game.ended.has_value())
         return std::nullopt;
     const std::string_view word = *described.meta->game.ended;
@@ -480,12 +533,12 @@ std::optional<oademo::IndexEnd> recorded_end_of(std::span<const uint8_t> file) {
 /// left, a game that is not a campaign, and a file that does not say, give
 /// nothing: the index then keeps the commanders' result.
 ///
-/// @param file the recording's bytes
+/// @param described the recording's description, read from its file
 /// @param[out] player that player's number, when a result is returned
 /// @return won, lost, or nothing
-replay_index::Source::Mission mission_result_of(std::span<const uint8_t> file, int& player) {
+replay_index::Source::Mission
+mission_result_of(const oademo::DescriptionResult& described, int& player) {
     player = 0;
-    const oademo::DescriptionResult described = oademo::read_description(file);
     if (!described.ok() || described.meta->game.kind != "campaign")
         return replay_index::Source::Mission::none;
     if (!described.meta->game.ended.has_value() ||
@@ -633,6 +686,12 @@ void Runtime::render_director_frames(DirectorRender& render, const ReplayHooks& 
         );
     bool chunk_open = false;
     auto chunk_start = std::chrono::steady_clock::now();
+    // The frame times, when asked for: the ticks played since the frame
+    // drawn before, and how long they and the notes after them took.
+    std::optional<DirectorFrameTimesFile> times;
+    if (!render.frame_times.empty())
+        times.emplace(render.frame_times);
+    DirectorFrameTime timed{};
     director::FrameCameras cameras{};
     // Every draw leaves the frames after it to be drawn at a whole tick.
     ScopeExit whole_ticks{[this]() noexcept { set_presentation_alpha(1.0F); }};
@@ -673,11 +732,13 @@ void Runtime::render_director_frames(DirectorRender& render, const ReplayHooks& 
                     .first;
             glue.audible = before + 1 >= clock.first_tick;
             const auto effect_capture = capture_match_effect_events();
+            const auto step_start = std::chrono::steady_clock::now();
             if (!call_hook_or_report<&ReplayHooks::step>(replay, hook_error_report()))
                 throw std::runtime_error(
                     "the replay ended on tick " + std::to_string(before) + ", before tick " +
                     std::to_string(cameras.tick) + " of the video"
                 );
+            timed[FrameTimePart::sim] += milliseconds_since(step_start);
             if (!match_)
                 throw std::runtime_error(
                     "the replay's match ended on tick " + std::to_string(before)
@@ -690,13 +751,16 @@ void Runtime::render_director_frames(DirectorRender& render, const ReplayHooks& 
                 continue;
             }
             stalls = 0;
+            const auto capture_start = std::chrono::steady_clock::now();
             // The units of players this machine does not simulate are played
             // out after every tick, as the main loop's clock does.
             observe_unit_playout();
             // The presentation notes every tick, drawn or not, so that a
             // drawn frame always has the tick before at hand.
-            observe_match_tick(match_models(), *match_);
+            observe_match_tick(match_models(), *match_, draw_pool_.get());
             observe_match_effect_tick();
+            timed[FrameTimePart::capture] += milliseconds_since(capture_start);
+            ++timed.ticks;
             present_director_announcements();
             const auto status = replay_status(replay, hook_error_report());
             if (status.errors > errors_seen) {
@@ -720,6 +784,16 @@ void Runtime::render_director_frames(DirectorRender& render, const ReplayHooks& 
             set_presentation_alpha(
                 between ? static_cast<float>(place.fraction) / director::tick_parts : 1.0F
             );
+            // The first frame drawn has no frame before it: the ticks up to
+            // it are not its own.
+            if (render.frames_drawn == 0) {
+                timed[FrameTimePart::sim] = 0.0;
+                timed[FrameTimePart::capture] = 0.0;
+                timed.ticks = 0;
+            }
+            timed.frame = frame;
+            timed.tick = cameras.tick;
+            director_->timing = times ? &timed : nullptr;
             draw_director_frame(incoming);
             if (director_draws_on_card() && director::turned(cameras.camera))
                 ++render.turned_frames;
@@ -747,7 +821,13 @@ void Runtime::render_director_frames(DirectorRender& render, const ReplayHooks& 
                 picture = blended;
             }
             set_presentation_alpha(1.0F);
+            director_->timing = nullptr;
+            const auto output_start = std::chrono::steady_clock::now();
             output.add_frame(frame, cameras.tick, picture);
+            timed[FrameTimePart::output] += milliseconds_since(output_start);
+            if (times)
+                times->add(timed);
+            timed = {};
             ++render.frames_drawn;
             if (std::binary_search(render.stills.begin(), render.stills.end(), frame)) {
                 const auto still = write_still(
@@ -787,6 +867,23 @@ void Runtime::render_director_frames(DirectorRender& render, const ReplayHooks& 
                 );
             std::fflush(stdout);
         }
+    }
+    if (times) {
+        const FrameTimesSummary summary = times->finish();
+        std::printf(
+            "director: frame times of %zu frames: drawing %.1f ms a frame (%.1f at the 99th "
+            "percentile), a tick %.1f ms, the card's wait %.1f ms; on one thread %.1f ms a "
+            "frame, %.1f frames a second: %s\n",
+            summary.frames,
+            summary.draw_ms,
+            summary.draw_p99_ms,
+            summary.tick_ms,
+            summary.columns[static_cast<size_t>(FrameTimePart::gpu)].mean,
+            summary.frame_ms,
+            summary.frames_per_second,
+            path_to_utf8(render.frame_times).c_str()
+        );
+        std::fflush(stdout);
     }
     render.world_digest = director_world_digest();
     render.point_sounds = director_->tally.point_sounds;
@@ -880,11 +977,20 @@ int Runtime::run_render_script() {
             );
         const std::string& recording_name = staged ? script.input.stage : script.input.recording;
         const fs::path input_path = file.parent_path() / path_from_utf8(recording_name);
-        const std::vector<uint8_t> recording =
-            bundled
-                ? read_bundle_entry(archive, bundle, recording_name)
-                : read_bounded(input_path, zip::max_entry_bytes, staged ? "stage" : "recording");
+        // A bundle carries its recording whole. A recording file is named by
+        // its path and read as its replay reaches it (open_recording_file).
+        std::vector<uint8_t> recording;
+        if (bundled)
+            recording = read_bundle_entry(archive, bundle, recording_name);
+        else if (staged)
+            recording = read_bounded(input_path, zip::max_entry_bytes, "stage");
         archive = {};
+        const auto open_input = [&](ReplayHooks& hooks, RecordingInfo& opened) {
+            if (bundled)
+                open_recording(extension_, *this, recording_name, recording, hooks, opened);
+            else
+                open_recording_file(extension_, *this, recording_name, input_path, hooks, opened);
+        };
         const auto encoder = encoder_settings_from_environment();
         if (encoder.enabled)
             run_encoder({director_encoder, "-hide_banner", "-loglevel", "error", "-version"});
@@ -896,7 +1002,7 @@ int Runtime::run_render_script() {
             prepare_headless_match();
             replay = match_replay_hooks(played);
         } else {
-            open_recording(extension_, *this, recording_name, recording, replay, info);
+            open_input(replay, info);
         }
         replay_open = true;
         const auto& game = match_->state().game;
@@ -946,7 +1052,7 @@ int Runtime::run_render_script() {
             leave_director_mode();
             leave_match();
             load(Screen::main_menu);
-            open_recording(extension_, *this, recording_name, recording, replay, info);
+            open_input(replay, info);
             replay_open = true;
         }
         director::ShotList shots{};
@@ -1012,9 +1118,10 @@ int Runtime::run_render_script() {
         render.first_chunk = first_chunk;
         render.last_chunk = last_chunk;
         render.mute = silent;
-        render.full =
-            options_.hardware_acceleration == oa::ui::engine_settings::HardwareAcceleration::full;
+        render.full = options_.renderer &&
+                      oa::ui::engine_settings::renderer_info(*options_.renderer).can.draws_on_card;
         render.effects = options_.director_effects;
+        render.frame_times = options_.director_frame_times;
         render.run.engine_version = OA_ENGINE_VERSION;
         render.run.script_name = script_name;
         render.run.recording_name = recording_name;
@@ -1133,7 +1240,11 @@ int Runtime::run_generate_script() {
                 std::to_string(oascript::max_dimension) + " a side, not " + std::to_string(width) +
                 'x' + std::to_string(height)
             );
-        const auto recording = read_bounded(recording_path, zip::max_entry_bytes, "recording");
+        // A bundle carries its recording whole; a script names the file, whose
+        // replay reads it as it goes.
+        std::vector<uint8_t> recording;
+        if (bundled)
+            recording = read_bounded(recording_path, zip::max_entry_bytes, "recording");
         const std::string recording_name = path_to_utf8(recording_path.filename());
         // The script names its recording by its path from the script's
         // folder when it lies there or below, else by its absolute path; a
@@ -1142,7 +1253,10 @@ int Runtime::run_generate_script() {
             bundled ? recording_name : script_recording_key(recording_path, out);
 
         RecordingInfo info{};
-        open_recording(extension_, *this, recording_name, recording, replay, info);
+        if (bundled)
+            open_recording(extension_, *this, recording_name, recording, replay, info);
+        else
+            open_recording_file(extension_, *this, recording_name, recording_path, replay, info);
         replay_open = true;
         const auto& world = match_->state();
         const director::MapBounds bounds{world.game.map_pixel_width, world.game.map_pixel_height};
@@ -1336,14 +1450,15 @@ int Runtime::run_replay_index() {
         // that pack is not played against the copy in Maps.
         if (!options_.replay_map_pack.empty())
             use_replay_map_pack(options_.replay_map_pack);
-        const auto recording = read_bounded(recording_path, zip::max_entry_bytes, "recording");
+        // The recording is read as its replay reaches it, and its notes and
+        // description a piece at a time: nothing of it is held whole.
         const std::string recording_name = path_to_utf8(recording_path.filename());
 
         RecordingInfo info{};
-        open_recording(extension_, *this, recording_name, recording, replay, info);
+        open_recording_file(extension_, *this, recording_name, recording_path, replay, info);
         replay_open = true;
         std::string stream_error;
-        const auto stream = replay_index::read_stream_notes(recording, stream_error);
+        const auto stream = replay_index::read_stream_notes(recording_path, stream_error);
         if (!stream)
             throw std::runtime_error(recording_name + ": " + stream_error);
         const auto& world = match_->state();
@@ -1426,8 +1541,10 @@ int Runtime::run_replay_index() {
         const director::Timeline timeline = recorder.take();
         source.timeline = &timeline;
         source.stream = &*stream;
-        source.recorded_end = recorded_end_of(recording);
-        source.mission = mission_result_of(recording, source.mission_player);
+        const oademo::DescriptionResult described =
+            oa::data::replays::read_description_file(recording_path);
+        source.recorded_end = recorded_end_of(described);
+        source.mission = mission_result_of(described, source.mission_player);
         const oademo::TimelineIndex index = replay_index::build_index(source);
         const std::string text = oademo::timeline_index_text(index);
         write_whole_file(out, {reinterpret_cast<const uint8_t*>(text.data()), text.size()});
@@ -1545,8 +1662,8 @@ int Runtime::check_director_render() {
     // --hardware-acceleration=full draws the frames on the graphics card's
     // Full tier: the sound, the world and the files are checked as on the
     // processor, the frames only for being pictures.
-    const bool card =
-        options_.hardware_acceleration == oa::ui::engine_settings::HardwareAcceleration::full;
+    const bool card = options_.renderer &&
+                      oa::ui::engine_settings::renderer_info(*options_.renderer).can.draws_on_card;
     // On the card the second shot turns the camera: the live renderer draws
     // its frames, and where it can make no device the check skips.
     const bool turn = card;
@@ -1592,7 +1709,8 @@ int Runtime::check_director_render() {
     fs::remove_all(directory, removed);
 
     // Renders the check's script over a fresh start of the fight; returns
-    // the render and the world it reached.
+    // the render and the world it reached. The second chunk's pass alone
+    // writes its frame times.
     const auto render_pass = [&](uint32_t first_chunk, uint32_t last_chunk, const char* name) {
         const auto centre = start_fight();
         const uint32_t first_tick = match_->state().game.tick;
@@ -1648,6 +1766,8 @@ int Runtime::check_director_render() {
         render->run.end_tick = shots.end_tick;
         render->run.frame_count = shots.frame_count;
         render->run.chunk_count = 2;
+        if (std::string_view(name) == "partial")
+            render->frame_times = directory / name / "times.txt";
         skirmish = MatchReplay{this, 0, {}};
         render_director_frames(*render, replay);
         require(!director_mode(), "the render left the match in director mode");
@@ -1720,6 +1840,21 @@ int Runtime::check_director_render() {
         full->turned_frames == (turn ? turned_frames : 0),
         "the render drew " + std::to_string(full->turned_frames) + " frames from a turned camera"
     );
+    // The module chosen (--legacy-3d) drew those frames, and the other none.
+    const uint64_t chosen_frames = turned_module_frames_[live_renderer_legacy_ ? 1 : 0];
+    const uint64_t other_frames = turned_module_frames_[live_renderer_legacy_ ? 0 : 1];
+    const char* const chosen = live_renderer_legacy_ ? "Legacy 3D" : "Full 3D";
+    require(
+        other_frames == 0 && chosen_frames >= full->turned_frames,
+        std::string(chosen) + " drew " + std::to_string(chosen_frames) +
+            " turned frames and the other module " + std::to_string(other_frames)
+    );
+    if (turn)
+        std::printf(
+            "director render: the turned view drew %llu frames as %s\n",
+            static_cast<unsigned long long>(chosen_frames),
+            chosen
+        );
     if (card) {
         // A frame the card failed to draw or to read back reads as the same
         // picture every time; the camera moves and dissolves on every frame.
@@ -1751,7 +1886,7 @@ int Runtime::check_director_render() {
     );
 
     // The second chunk alone: its frames drawn without the first's, its
-    // sound mixed on through the first all the same.
+    // sound mixed on through the first all the same, with its frame times.
     auto [partial, partial_digest, partial_tick] = render_pass(1, 1, "partial");
     const DirectorPaths partial_paths{directory / "partial", "check"};
     require(
@@ -1766,8 +1901,32 @@ int Runtime::check_director_render() {
     );
     require(
         full_tick == partial_tick && full_digest == partial_digest,
-        "drawing the first chunk changed the world"
+        "drawing the first chunk, or timing the second, changed the world"
     );
+    // The frame times: the header, a line a frame drawn, the summary.
+    {
+        const auto times = read_check_file(directory / "partial" / "times.txt");
+        const std::string text(times.begin(), times.end());
+        const std::string header = frame_times_header();
+        uint64_t lines = 0;
+        uint64_t marked = 0;
+        for (size_t at = header.size(); at < text.size();) {
+            const size_t end = text.find('\n', at);
+            if (end == std::string::npos)
+                break;
+            if (text[at] == '#')
+                ++marked;
+            else
+                ++lines;
+            at = end + 1;
+        }
+        require(
+            text.starts_with(header) && lines == partial->frames_drawn && marked == 6 &&
+                text.find("\n# frames " + std::to_string(partial->frames_drawn) + " ") !=
+                    std::string::npos,
+            "the frame times are not a line a frame drawn and the summary"
+        );
+    }
     const bool frames_alike = partial->chunks[0].manifest_digest == full->chunks[1].manifest_digest;
 
     // The same ticks as the generator replays them: in director mode, the

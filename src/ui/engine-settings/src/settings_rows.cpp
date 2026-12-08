@@ -46,7 +46,7 @@ using Stepper = kit::Stepper<SettingsModel>;
 using Hint = std::array<std::string_view, 2>;
 
 /// The number of settings: Setting's enumerators.
-constexpr std::size_t kSettingCount = static_cast<std::size_t>(Setting::frame_graph) + 1;
+constexpr std::size_t kSettingCount = static_cast<std::size_t>(Setting::cursor_size) + 1;
 
 // ---------------------------------------------------------------------------
 // The sections' rows.
@@ -97,41 +97,40 @@ constexpr std::array<Setting, 16> kControlsModRows{
     Setting::group_keys_centre,
 };
 /// Engine Limits' rows: the unit limit, pathfinding, then how many player
-/// rows the skirmish setup shows, then the heading and the two rows for the
-/// limits the mod fixes.
-constexpr std::array<Setting, 6> kEngineLimitsRows{
+/// rows the skirmish setup shows, Enhanced Mode, then the heading and the
+/// two rows for the limits the mod fixes.
+constexpr std::array<Setting, 7> kEngineLimitsRows{
     Setting::unit_limit,
     Setting::path_search,
     Setting::skirmish_players,
+    Setting::enhanced_mode,
     Setting::mod_limits_heading,
     Setting::weapon_types,
     Setting::sides,
 };
-/// Graphics' rows: how the frames are drawn, Smooth motion right under
-/// Vertical sync, the fog's edges under the explosions' flash, then how
-/// units look zoomed out, and the zoom they look so from right under the
-/// way. The camera's rotation, then the lighting, glow, heat and water
-/// effects follow, and last the units' shadows.
-constexpr std::array<Setting, 22> kGraphicsRows{
-    Setting::max_frame_rate,     Setting::anti_aliasing,
-    Setting::screen_size,        Setting::hardware_acceleration,
-    Setting::vertical_sync,      Setting::smooth_motion,
-    Setting::native_density,     Setting::explosion_flash,
-    Setting::fog_of_war,         Setting::zoomed_out_units,
-    Setting::zoomed_out_after,   Setting::allow_full_3d,
-    Setting::unlocked_camera,    Setting::weapon_lighting,
-    Setting::nanolathe_lighting, Setting::wreck_glow,
-    Setting::heat_distortion,    Setting::water_ripples,
-    Setting::coastal_waves,      Setting::underwater_shimmer,
-    Setting::naval_reflections,  Setting::new_unit_shadows,
+/// Graphics' rows, in six sections under their headings: the renderer
+/// and what it draws with, the window and its frames, the turned view,
+/// how units are drawn, the light and fog effects, and the water's.
+constexpr std::array<Setting, 30> kGraphicsRows{
+    Setting::graphics_mode_heading, Setting::renderer,           Setting::graphics_card,
+    Setting::anti_aliasing,         Setting::display_heading,    Setting::screen_size,
+    Setting::native_density,        Setting::max_frame_rate,     Setting::vertical_sync,
+    Setting::smooth_motion,         Setting::camera_heading,     Setting::allow_full_3d,
+    Setting::unlocked_camera,       Setting::units_heading,      Setting::zoomed_out_units,
+    Setting::zoomed_out_after,      Setting::lighter_far_units,  Setting::new_unit_shadows,
+    Setting::effects_heading,       Setting::explosion_flash,    Setting::fog_of_war,
+    Setting::weapon_lighting,       Setting::nanolathe_lighting, Setting::wreck_glow,
+    Setting::heat_distortion,       Setting::water_heading,      Setting::water_ripples,
+    Setting::coastal_waves,         Setting::underwater_shimmer, Setting::naval_reflections,
 };
 /// User Interface's rows: how the menus scale, the window's frame, the
 /// HUD's scaling, the size Open Annihilation's own screens are drawn at and
 /// the size class their windows take, putting moved windows back, whether
-/// Escape opens the game menu, then the letters those screens are drawn in.
-/// Look comes last, so every row before it keeps its place and its
-/// control's number.
-constexpr std::array<Setting, 8> kUserInterfaceRows{
+/// Escape opens the game menu, the letters those screens are drawn in, then
+/// whether Single Player shows Play Any Game, then how large the cursor is
+/// drawn. Look, Show Play Any Game and Cursor size come last, so every row
+/// before them keeps its place and its control's number.
+constexpr std::array<Setting, 10> kUserInterfaceRows{
     Setting::menu_scaling,
     Setting::window_frame,
     Setting::hud_scaling,
@@ -140,6 +139,8 @@ constexpr std::array<Setting, 8> kUserInterfaceRows{
     Setting::reset_window_positions,
     Setting::escape_opens_menu,
     Setting::look,
+    Setting::play_any_game,
+    Setting::cursor_size,
 };
 /// Accessibility's rows: colour, speech and the focus ring, then the helpers.
 constexpr std::array<Setting, 23> kAccessibilityRows{
@@ -352,11 +353,13 @@ static_assert(
 // ---------------------------------------------------------------------------
 // What the rows offer.
 
-/// Hardware acceleration's captions, in hardware_acceleration_levels' order.
-constexpr std::array<std::string_view, 3> kAccelerationCaptions{"Off", "Basic", "Full"};
+/// Graphics card's captions, in graphics_cards' order.
+constexpr std::array<std::string_view, 3> kGraphicsCardCaptions{
+    "Automatic", "Power saving", "High performance"
+};
 static_assert(
-    kAccelerationCaptions.size() == hardware_acceleration_levels.size(),
-    "every level of hardware acceleration has its caption"
+    kGraphicsCardCaptions.size() == graphics_cards.size(),
+    "every graphics card choice has its caption"
 );
 /// Enhanced anti-aliasing's captions, in anti_aliasing_levels' order.
 constexpr std::array<std::string_view, 5> kAntiAliasingCaptions{"Off", "2x", "4x", "8x", "16x"};
@@ -499,6 +502,13 @@ static_assert(
     kInterfaceSizeCaptions.size() == interface_size_choices.size(),
     "every Interface size has its caption"
 );
+/// Cursor size's captions, in cursor_size_choices' order.
+constexpr std::array<std::string_view, 5> kCursorSizeCaptions{
+    "100%", "150%", "200%", "300%", "400%"
+};
+static_assert(
+    kCursorSizeCaptions.size() == cursor_size_choices.size(), "every Cursor size has its caption"
+);
 /// Window size's captions, in window_size_choices' order.
 constexpr std::array<std::string_view, 4> kWindowSizeCaptions{
     "Auto", "Compact", "Regular", "Large"
@@ -592,8 +602,8 @@ static_assert(
     "every Maximum zoom out choice has its caption"
 );
 /// After zoom's choices' texts, in zoomed_out_afters' order.
-constexpr std::array<std::string_view, 7> kZoomedOutAfterCaptions{
-    "1/2", "1/3", "1/4", "1/6", "1/8", "1/12", "1/16"
+constexpr std::array<std::string_view, 10> kZoomedOutAfterCaptions{
+    "Unit size", "2x", "1x", "1/2", "1/3", "1/4", "1/6", "1/8", "1/12", "1/16"
 };
 static_assert(
     kZoomedOutAfterCaptions.size() == zoomed_out_afters.size(),
@@ -919,6 +929,41 @@ constexpr Spec engine_switch(std::string_view id, std::string_view label, Hint h
     return kit::toggle(id, label, &engine_flag<Flag>, &set_engine_flag<Flag>, hint);
 }
 
+/// Returns the running match's Enhanced Mode while its row is locked,
+/// otherwise the preference for new games.
+///
+/// @param model the settings and dialog shown
+/// @return the mode shown by the row
+bool enhanced_mode_on(const SettingsModel& model) {
+    if (model.dialog != nullptr && model.dialog->match_enhanced_mode.has_value()) {
+        const Lock lock = model.dialog->locks.enhanced_mode;
+        if (lock == Lock::in_game || lock == Lock::set_by_host)
+            return *model.dialog->match_enhanced_mode;
+    }
+    return model.settings->enhanced_mode;
+}
+
+/// Returns the unit limit offered with Enhanced Mode off.
+///
+/// @param model the settings and dialog shown
+/// @return the classic profile ceiling, or the engine's ordinary ceiling
+uint16_t classic_unit_limit_ceiling(const SettingsModel& model) {
+    return model.dialog != nullptr
+               ? std::min(
+                     model.dialog->highest_offered_unit, oa::data::limits::highest_units_per_player
+                 )
+               : highest_unit_limit;
+}
+
+/// Changes the rules choice and holds the unit limit to the classic ceiling
+/// when Enhanced Mode is turned off.
+///
+/// @param[in,out] model the settings and dialog shown
+/// @param on whether Enhanced Mode is chosen
+void set_enhanced_mode(SettingsModel& model, bool on) {
+    choose_enhanced_mode(*model.settings, on, classic_unit_limit_ceiling(model));
+}
+
 /// Makes the row of a switch of the mod options.
 template <bool ModOptions::* Flag>
 constexpr Spec option_switch(std::string_view id, std::string_view label, Hint hint) noexcept {
@@ -969,12 +1014,13 @@ std::string path_search_text(const SettingsModel& model) {
 }
 
 // Unit limit: from lowest_unit_limit in unit_limit_step steps to the
-// dialog's highest offered.
+// classic profile's ceiling or Enhanced Mode's ceiling.
 
-/// Returns the unit limit's stops, up to the dialog's highest offered.
+/// Returns the unit limit's stops for the mode shown by the dialog.
 int32_t unit_limit_stops(const SettingsModel& model) {
-    const uint16_t highest =
-        model.dialog != nullptr ? model.dialog->highest_offered_unit : highest_unit_limit;
+    const uint16_t highest = enhanced_mode_on(model)
+                                 ? oa::data::limits::highest_enhanced_units_per_player
+                                 : classic_unit_limit_ceiling(model);
     return (highest - lowest_unit_limit) / unit_limit_step + 1;
 }
 
@@ -1417,11 +1463,11 @@ constexpr Stepper kInterfaceSizeStepper{
     &interface_size_id,
 };
 
-// Hardware acceleration's status.
+// Renderer's status.
 
-/// The texts of Hardware acceleration's status, two lines for each state;
-/// an empty second line is the reach line, which says what the graphics
-/// card does on this machine.
+/// The texts of the renderer's status, two lines for each state; an empty
+/// second line is the reach line, which says what the graphics card does
+/// on this machine.
 struct StatusText {
     AccelerationState state{}; ///< the state
     std::string_view first;    ///< what runs, or why not
@@ -1430,28 +1476,37 @@ struct StatusText {
 
 /// The second line of a state the processor draws in.
 constexpr std::string_view kProcessorDraws = "The processor draws and scales the view.";
-/// The first line of the Off states.
-constexpr std::string_view kOff = "Off: the processor draws and scales the view.";
-/// The second line of a state that setting it to Off and back, or Restore
+/// The first line of the Software states.
+constexpr std::string_view kOff = "Software: the processor draws every frame.";
+/// The second line of a state that choosing Software and back, or Restore
 /// defaults, may lift.
-constexpr std::string_view kRetry = "Set it to Off and back, or restore defaults.";
+constexpr std::string_view kRetry = "Choose Software and back, or restore defaults.";
 /// The second line of a state at a start that passed over a failed driver.
 constexpr std::string_view kDriverSkipped = "A failed graphics driver is skipped.";
 /// The first line of a machine under 2 GiB.
 constexpr std::string_view kNeedsMemory = "Not in use: it needs at least 2 GB of memory.";
 
-/// The second line of a state in which Full was asked for and Basic is in
-/// use, that setting it to Off and back, or Restore defaults, may lift.
-constexpr std::string_view kRetryFull = "Set it to Off and back, or restore defaults.";
-/// The first line of Full in use.
-constexpr std::string_view kFullInUse = "Full in use: the graphics card draws the view.";
+/// The first line of Full 3D in use.
+constexpr std::string_view kFullInUse = "Full 3D in use: the card draws the view.";
+/// The first line of Legacy 3D in use.
+constexpr std::string_view kLegacyInUse = "Legacy 3D in use: the card draws the view.";
+/// The first line of a state that waits for a shared game to end, with
+/// Software for it; kStatusTexts holds it.
+constexpr std::string_view kSoftwareForSharedGame = "Software for this shared game.";
+/// The first line of a state that waits for a replay to end, with Software for it.
+constexpr std::string_view kSoftwareForReplay = "Software for this replay.";
+/// The first line of a state that waits for a shared game to end, with
+/// Hardware 2D for it; kStatusTexts holds it.
+constexpr std::string_view kTwoDForSharedGame = "Hardware 2D for this shared game.";
+/// The first line of a state that waits for a replay to end, with Hardware 2D for it.
+constexpr std::string_view kTwoDForReplay = "Hardware 2D for this replay.";
 
 /// Every state's status, in AccelerationState's order.
-constexpr std::array<StatusText, 25> kStatusTexts{{
+constexpr std::array<StatusText, 26> kStatusTexts{{
     {AccelerationState::off_driver_skipped, kOff, kDriverSkipped},
     {AccelerationState::needs_memory_driver_skipped, kNeedsMemory, kDriverSkipped},
     {AccelerationState::needs_memory, kNeedsMemory, kProcessorDraws},
-    {AccelerationState::off_by_setting, kOff, "Basic lets the graphics card scale it evenly."},
+    {AccelerationState::off_by_setting, kOff, "Hardware 2D lets the card scale it evenly."},
     {AccelerationState::off_by_command_line, kOff, "For this run only. The setting is kept."},
     {AccelerationState::environment_driver,
      "Not in use: the environment names a driver.",
@@ -1460,8 +1515,8 @@ constexpr std::array<StatusText, 25> kStatusTexts{{
      "Not in use: there is too little memory.",
      kProcessorDraws},
     {AccelerationState::waiting_for_game_end,
-     "Off for this game: in a shared game, Basic",
-     "takes effect from the next game."},
+     kSoftwareForSharedGame,
+     "Hardware 2D takes effect from the next game."},
     {AccelerationState::engine_error, "Not in use: an error stopped it for this run.", kRetry},
     {AccelerationState::driver_failed, "Not in use: the graphics driver failed.", kRetry},
     {AccelerationState::game_stopped, "Not in use: the game stopped while using it.", kRetry},
@@ -1477,28 +1532,25 @@ constexpr std::array<StatusText, 25> kStatusTexts{{
     {AccelerationState::next_start,
      "Takes effect from the next start.",
      "The processor draws and scales the view until then."},
-    {AccelerationState::full_cannot_save, "Basic in use: the game cannot save its files.", {}},
+    {AccelerationState::full_cannot_save, "Hardware 2D in use: the game cannot save files.", {}},
     {AccelerationState::full_too_little_memory,
-     "Basic in use: there is too little memory for Full.",
+     "Hardware 2D in use: too little memory for 3D.",
      {}},
-    {AccelerationState::full_stopped, "Basic in use: Full stopped for this run.", kRetryFull},
+    {AccelerationState::full_stopped, "Hardware 2D in use: 3D stopped for this run.", kRetry},
     {AccelerationState::full_failed_before,
-     "Basic in use: Full failed before on this driver.",
-     kRetryFull},
-    {AccelerationState::full_lacks_feature,
-     "Basic in use: the card lacks a feature Full needs.",
-     {}},
+     "Hardware 2D in use: 3D failed on this driver.",
+     kRetry},
+    {AccelerationState::full_lacks_feature, "Hardware 2D in use: the card lacks a 3D feature.", {}},
     {AccelerationState::full_waiting_for_game_end,
-     "Basic for this game: in a shared game, Full",
-     "takes effect from the next game."},
-    {AccelerationState::in_use_on_another_driver,
-     "Basic in use, on another driver: one failed.",
-     {}},
-    {AccelerationState::in_use_no_smoothing,
-     "Basic in use; no smoothing when zoomed out here.",
-     {}},
+     kTwoDForSharedGame,
+     "Full 3D takes effect from the next game."},
+    {AccelerationState::full_3d_fell_back,
+     "Legacy 3D in use: Full 3D could not start here.",
+     kRetry},
+    {AccelerationState::in_use_on_another_driver, "Hardware 2D on another driver: one failed.", {}},
+    {AccelerationState::in_use_no_smoothing, "Hardware 2D; no smoothing when zoomed out here.", {}},
     {AccelerationState::full_in_use, kFullInUse, {}},
-    {AccelerationState::in_use, "Basic in use.", {}},
+    {AccelerationState::in_use, "Hardware 2D in use.", {}},
 }};
 
 /// Tells whether kStatusTexts holds every state once, in AccelerationState's order.
@@ -1511,18 +1563,13 @@ constexpr bool status_texts_in_order() noexcept {
     return kStatusTexts.size() == static_cast<std::size_t>(AccelerationState::in_use) + 1;
 }
 
-static_assert(status_texts_in_order(), "every state of Hardware acceleration has its status");
+static_assert(status_texts_in_order(), "every state of the renderer has its status");
 
-/// The first line of AccelerationState::waiting_for_game_end for Full in a
-/// shared game; kStatusTexts holds Basic's.
-constexpr std::string_view kWaitingForFull = "Off for this game: in a shared game, Full";
-/// The first line of AccelerationState::waiting_for_game_end for Basic in a replay.
-constexpr std::string_view kWaitingInReplay = "Off for this game: in a replay, Basic";
-/// The first line of AccelerationState::waiting_for_game_end for Full in a replay.
-constexpr std::string_view kWaitingForFullInReplay = "Off for this game: in a replay, Full";
-/// The first line of AccelerationState::full_waiting_for_game_end in a
-/// replay; kStatusTexts holds a shared game's.
-constexpr std::string_view kBasicWaitingForFullInReplay = "Basic for this game: in a replay, Full";
+/// The second line of the states that wait for a match to end: the
+/// renderer that takes effect after it.
+constexpr std::string_view kTwoDNextGame = "Hardware 2D takes effect from the next game.";
+constexpr std::string_view kLegacyNextGame = "Legacy 3D takes effect from the next game.";
+constexpr std::string_view kFullNextGame = "Full 3D takes effect from the next game.";
 /// The second line of Full in use, by its anti-aliasing: none, and 2, 4, 8
 /// and 16 samples across.
 constexpr std::string_view kFullReach = "Smoothed at every zoom.";
@@ -1536,24 +1583,45 @@ constexpr uint8_t kSupersampleFourfold = 4;
 constexpr uint8_t kSupersampleEightfold = 8;
 constexpr uint8_t kSupersampleSixteenfold = 16;
 
-/// Returns the first line of AccelerationState::waiting_for_game_end: the
-/// match it waits for, and the level that takes effect after it.
+/// Returns the renderer a status asks for: its renderer, where that
+/// presents at the level asked, else the renderer that level stood for, as
+/// a host that names only the level asks.
 ///
 /// @param acceleration the status
-/// @return the line; Basic's for a status that asks for no more
+/// @return the renderer
+Renderer asked_renderer(const AccelerationStatus& acceleration) noexcept {
+    return renderer_info(acceleration.renderer).acceleration == acceleration.asked
+               ? acceleration.renderer
+               : renderer_for(acceleration.asked);
+}
+
+/// Returns the first line of a state that waits for a match to end: the
+/// renderer for this game, and the match it waits for.
+///
+/// @param acceleration the status
+/// @return the line
 std::string_view waiting_line(const AccelerationStatus& acceleration) noexcept {
     if (acceleration.state == AccelerationState::full_waiting_for_game_end)
-        return acceleration.replay ? kBasicWaitingForFullInReplay
-                                   : kStatusTexts[static_cast<std::size_t>(
-                                                      AccelerationState::full_waiting_for_game_end
-                                                  )]
-                                         .first;
-    const bool full = acceleration.asked == HardwareAcceleration::full;
-    if (acceleration.replay)
-        return full ? kWaitingForFullInReplay : kWaitingInReplay;
-    return full ? kWaitingForFull
-                : kStatusTexts[static_cast<std::size_t>(AccelerationState::waiting_for_game_end)]
-                      .first;
+        return acceleration.replay ? kTwoDForReplay : kTwoDForSharedGame;
+    return acceleration.replay ? kSoftwareForReplay : kSoftwareForSharedGame;
+}
+
+/// Returns the second line of a state that waits for a match to end: the
+/// renderer that takes effect after it.
+///
+/// @param acceleration the status
+/// @return the line
+std::string_view next_game_line(const AccelerationStatus& acceleration) noexcept {
+    switch (asked_renderer(acceleration)) {
+    case Renderer::software:
+    case Renderer::hardware_2d:
+        return kTwoDNextGame;
+    case Renderer::legacy_3d:
+        return kLegacyNextGame;
+    case Renderer::full_3d:
+        return kFullNextGame;
+    }
+    return kTwoDNextGame;
 }
 
 /// Tells whether a state is Full in use, whose second line names its
@@ -1597,7 +1665,7 @@ std::string_view reach_line(AccelerationReach reach) noexcept {
     case AccelerationReach::nearest_zoomed_out:
         return "It smooths the zoomed-out view.";
     case AccelerationReach::nearest_none:
-        return "Here the view is drawn as when it is off.";
+        return "Here the view is drawn as with Software.";
     }
     return {};
 }
@@ -1632,8 +1700,7 @@ std::string max_zoom_out_hint(const SettingsModel& model, std::size_t line) {
     switch (model.settings->max_zoom_out) {
     case ZoomOutLimit::automatic:
         return line_of(
-            {"As far as the view always went: 1/6 of normal size with Full hardware acceleration, "
-             "else 1/2."},
+            {"As far as the view always went: 1/6 of normal size with a 3D renderer, else 1/2."},
             line
         );
     case ZoomOutLimit::whole_map:
@@ -1760,26 +1827,26 @@ std::string anti_aliasing_hint(const SettingsModel& model, std::size_t line) {
         // allows no more at this window's size.
         const bool capped = drawn >= 2 && drawn < static_cast<uint8_t>(settings.anti_aliasing);
         if (drawn >= 16)
-            return capped ? "In Full the card draws 16x16 samples a pixel the most this window "
+            return capped ? "In 3D the card draws 16x16 samples a pixel the most this window "
                             "allows, scaled down."
-                          : "In Full the card draws 16x16 samples a pixel and scales them down for "
+                          : "In 3D the card draws 16x16 samples a pixel and scales them down for "
                             "smoother edges.";
         if (drawn >= 8)
-            return capped ? "In Full the card draws 8x8 samples a pixel the most this window "
+            return capped ? "In 3D the card draws 8x8 samples a pixel the most this window "
                             "allows, scaled down."
-                          : "In Full the card draws 8x8 samples a pixel and scales them down for "
+                          : "In 3D the card draws 8x8 samples a pixel and scales them down for "
                             "smoother edges.";
         if (drawn >= 4)
-            return capped ? "In Full the card draws 4x4 samples a pixel the most this window "
+            return capped ? "In 3D the card draws 4x4 samples a pixel the most this window "
                             "allows, scaled down."
-                          : "In Full the card draws 4x4 samples a pixel and scales them down for "
+                          : "In 3D the card draws 4x4 samples a pixel and scales them down for "
                             "smoother edges.";
         if (drawn >= 2)
-            return capped ? "In Full the card draws 2x2 samples a pixel the most this window "
+            return capped ? "In 3D the card draws 2x2 samples a pixel the most this window "
                             "allows, scaled down."
-                          : "In Full the card draws 2x2 samples a pixel and scales them down for "
+                          : "In 3D the card draws 2x2 samples a pixel and scales them down for "
                             "smoother edges.";
-        return "In Full the graphics card draws the view 1:1; a level draws it finer for smoother "
+        return "In 3D the graphics card draws the view 1:1; a level draws it finer for smoother "
                "edges.";
     }
     if (settings.anti_aliasing == AntiAliasing::x16)
@@ -1789,8 +1856,8 @@ std::string anti_aliasing_hint(const SettingsModel& model, std::size_t line) {
     return "Units drawn at higher resolution and scaled down for smoother edges.";
 }
 
-/// Returns a line of Hardware acceleration's status.
-std::string hardware_acceleration_hint(const SettingsModel& model, std::size_t line) {
+/// Returns a line of Renderer's status.
+std::string renderer_hint(const SettingsModel& model, std::size_t line) {
     // Its hint is its status, which the host keeps up to date.
     return std::string(status_line(acceleration_of(model), line));
 }
@@ -1839,9 +1906,20 @@ std::string fog_of_war_hint(const SettingsModel& model, std::size_t line) {
     case FogOfWar::classic:
         return line_of({"Hard edges that step from cell to cell, as the game drew the fog."}, line);
     case FogOfWar::smooth:
-        return line_of({"Soft edges where the graphics card draws the battlefield (Full)."}, line);
+        return line_of({"Soft edges where the graphics card draws the battlefield (3D)."}, line);
     }
     return {};
+}
+
+/// Returns a line of Lighter far units' hint, by the switch.
+std::string lighter_far_units_hint(const SettingsModel& model, std::size_t line) {
+    if (model.settings->lighter_far_units)
+        return line_of(
+            {"In Enhanced Mode games, draws far units with simpler animated bodies on the "
+             "graphics card. Changes how they look."},
+            line
+        );
+    return line_of({"Far units keep the full picture."}, line);
 }
 
 /// Returns a line of New unit shadows' hint, by the switch.
@@ -1849,7 +1927,7 @@ std::string new_unit_shadows_hint(const SettingsModel& model, std::size_t line) 
     // Which shadows units cast where the graphics card draws the
     // battlefield; the processor always casts the game's own.
     if (model.settings->new_unit_shadows)
-        return line_of({"Softer aircraft shadows, laid under every unit and tree (Full)."}, line);
+        return line_of({"Softer aircraft shadows, laid under every unit and tree (3D)."}, line);
     return line_of({"Units cast the original game's shadows, as trees and rocks do."}, line);
 }
 
@@ -1876,6 +1954,19 @@ std::string zoomed_out_units_hint(const SettingsModel& model, std::size_t line) 
 std::string zoomed_out_after_hint(const SettingsModel& model, std::size_t line) {
     // Where the dots begin, and what is drawn nearer.
     switch (model.settings->zoomed_out_after) {
+    case ZoomedOutAfter::unit_size:
+        return line_of(
+            {"Models while the average unit is at least 20% larger than a dot. Dots farther out."},
+            line
+        );
+    case ZoomedOutAfter::normal_size:
+        return line_of(
+            {"Dots farther out than normal size. Closer in, units are drawn as models."}, line
+        );
+    case ZoomedOutAfter::twice_normal_size:
+        return line_of(
+            {"Dots farther out than twice normal size. Closer in, units are drawn as models."}, line
+        );
     case ZoomedOutAfter::one_half:
         return line_of(
             {"Dots farther out than 1/2 of normal size. Closer in, units are drawn as models."},
@@ -2445,22 +2536,116 @@ constexpr Spec game_files_location_row() noexcept {
     );
 }
 
-/// Hardware acceleration: a strip whose two hint lines are its status.
-constexpr Spec hardware_acceleration_row() noexcept {
-    Spec spec = kit::levels(
-        "hardware-acceleration",
-        "Hardware acceleration",
-        LevelStrip<
-            HardwareAcceleration,
-            3,
-            hardware_acceleration_levels,
-            &EngineSettings::hardware_acceleration,
-            kAccelerationCaptions,
-            &text_word<&hardware_acceleration_text, HardwareAcceleration>>::stepper(),
-        acceleration_level_width
-    );
+/// Renderer's levels: the renderers, in the table's order, each captioned
+/// and named from the table.
+struct RendererStrip {
+    /// Returns its levels.
+    static int32_t count(const SettingsModel&) { return static_cast<int32_t>(renderers.size()); }
+
+    /// Returns the level it shows.
+    static int32_t get(const SettingsModel& model) {
+        return choice_place(renderers, model.settings->renderer);
+    }
+
+    /// Chooses a renderer, and the level of acceleration it presents with.
+    static void set(SettingsModel& model, int32_t level) {
+        if (level < 0 || static_cast<std::size_t>(level) >= renderers.size())
+            return;
+        model.settings->set_renderer(renderers[static_cast<std::size_t>(level)]);
+    }
+
+    /// Returns a level's caption, in English.
+    static std::string caption(const SettingsModel&, int32_t level) {
+        if (level < 0 || static_cast<std::size_t>(level) >= renderers.size())
+            return {};
+        return std::string(renderer_info(renderers[static_cast<std::size_t>(level)]).caption);
+    }
+
+    /// Returns a level's id: its renderer's stored word.
+    static std::string id(const SettingsModel&, int32_t level) {
+        if (level < 0 || static_cast<std::size_t>(level) >= renderers.size())
+            return {};
+        return std::string(renderer_text(renderers[static_cast<std::size_t>(level)]));
+    }
+
+    /// Returns its stepper.
+    static constexpr Stepper stepper() noexcept {
+        return {&count, &get, &set, &caption, nullptr, &id};
+    }
+};
+
+/// Renderer: a strip of four, on the line under its label, whose two hint
+/// lines are its status.
+constexpr Spec renderer_row() noexcept {
+    Spec spec = kit::levels("renderer", "Renderer", RendererStrip::stepper(), renderer_level_width);
     spec.hint_is_status = true;
-    return changing(spec, &hardware_acceleration_hint, &lines<2>);
+    spec.control_below = true;
+    return changing(spec, &renderer_hint, &lines<2>);
+}
+
+/// Returns Graphics card's hint lines: when it applies, then the cards the
+/// host found, where it found more than one, then, where the window is
+/// drawn on a card other than the one asked for, a notice that names it.
+std::vector<std::string> graphics_card_hints(const SettingsModel& model) {
+    std::vector<std::string> lines{std::string(shown_text("Applies from the next start."))};
+    if (model.dialog == nullptr)
+        return lines;
+    const GraphicsCards& found = model.dialog->graphics_cards;
+    if (found.names.size() >= 2) {
+        std::string cards;
+        for (const std::string& name : found.names) {
+            if (!cards.empty())
+                cards += ", ";
+            cards += name;
+        }
+        lines.push_back(filled("Graphics cards here: {cards}", {{"cards", cards}}));
+    }
+    if (!found.window_card.empty())
+        lines.push_back(filled(
+            "The window is drawn on {card}, not the card asked for.", {{"card", found.window_card}}
+        ));
+    return lines;
+}
+
+/// Returns a line of Graphics card's hint (graphics_card_hints).
+std::string graphics_card_hint(const SettingsModel& model, std::size_t line) {
+    const std::vector<std::string> lines = graphics_card_hints(model);
+    return line < lines.size() ? lines[line] : std::string{};
+}
+
+/// Graphics card's hint lines (graphics_card_hints).
+std::size_t graphics_card_hint_lines(const SettingsModel& model) {
+    return graphics_card_hints(model).size();
+}
+
+/// The line that names the card the window is drawn on is a notice.
+bool graphics_card_notice(const SettingsModel& model, std::size_t line) {
+    return model.dialog != nullptr && !model.dialog->graphics_cards.window_card.empty() &&
+           line + 1 == graphics_card_hints(model).size();
+}
+
+/// Graphics card: a drop-down of the choices, from the next start.
+constexpr Spec graphics_card_row() noexcept {
+    Spec spec = changing(
+        wide(
+            kit::choice(
+                "graphics-card",
+                "Graphics card",
+                DropDown<
+                    GraphicsCard,
+                    3,
+                    graphics_cards,
+                    &EngineSettings::graphics_card,
+                    kGraphicsCardCaptions,
+                    &text_word<&graphics_card_text, GraphicsCard>>::stepper()
+            ),
+            choice_width
+        ),
+        &graphics_card_hint,
+        &graphics_card_hint_lines
+    );
+    spec.hint_notice = &graphics_card_notice;
+    return spec;
 }
 
 // The patrol, guard and background sliders' stops.
@@ -2804,6 +2989,18 @@ using S = Setting;
 using E = EngineSettings;
 using O = ModOptions;
 
+/// Enhanced Mode's hint. {revision} is the revision new games play.
+constexpr std::string_view enhanced_mode_hint_text =
+    "Plays Enhanced Mode, Revision {revision}, in skirmishes, campaigns and the battle rooms you "
+    "host. Applies from the next game.";
+
+/// Returns Enhanced Mode's hint, naming Revision 1.
+std::string enhanced_mode_hint(const SettingsModel&, std::size_t line) {
+    if (line != 0)
+        return {};
+    return filled(enhanced_mode_hint_text, {{"revision", "1"}});
+}
+
 // clang-format off
 /// Every setting's row, in Setting's order.
 constexpr std::array<SettingRow, kSettingCount> kDeclared{{
@@ -2880,9 +3077,9 @@ constexpr std::array<SettingRow, kSettingCount> kDeclared{{
     {.setting = S::frame_stats,
      .spec = engine_switch<&E::frame_stats>("frame-stats", "Show performance statistics",
                                             {"Frame and tick times over the battlefield.", {}})},
-    {.setting = S::hardware_acceleration,
-     .spec = hardware_acceleration_row(),
-     .lock = &Locks::hardware_acceleration},
+    {.setting = S::renderer,
+     .spec = renderer_row(),
+     .lock = &Locks::renderer},
     {.setting = S::vertical_sync,
      .spec = engine_switch<&E::vertical_sync>("vertical-sync", "Vertical sync",
                                               {"Each frame waits for the display: no tearing.", {}}),
@@ -3077,7 +3274,7 @@ constexpr std::array<SettingRow, kSettingCount> kDeclared{{
      .copy = &copy_field<&E::zoomed_out_units>},
     {.setting = S::zoomed_out_after,
      .spec = changing(wide(kit::choice("zoomed-out-after", "After zoom",
-                                       DropDown<ZoomedOutAfter, 7, zoomed_out_afters, &E::zoomed_out_after, kZoomedOutAfterCaptions, &table_word<zoomed_out_after_words, ZoomedOutAfter>>::stepper()),
+                                       DropDown<ZoomedOutAfter, 10, zoomed_out_afters, &E::zoomed_out_after, kZoomedOutAfterCaptions, &table_word<zoomed_out_after_words, ZoomedOutAfter>>::stepper()),
                            choice_width),
                       &zoomed_out_after_hint, &lines<1>),
      .lock = &Locks::zoomed_out_after},
@@ -3149,7 +3346,8 @@ constexpr std::array<SettingRow, kSettingCount> kDeclared{{
      .spec = effect_slider<&E::naval_reflections>("naval-reflections", "Naval reflections"),
      .lock = &Locks::water_effects},
     {.setting = S::allow_full_3d,
-     .spec = engine_switch<&E::allow_full_3d>("allow-full-3d", "Allow full 3D mode", {"Requires Full hardware acceleration."})},
+     .spec = engine_switch<&E::allow_full_3d>("allow-full-3d", "3D camera", {"Alt and a drag turn and tilt the view."}),
+     .lock = &Locks::camera_3d},
     {.setting = S::unlocked_camera,
      .spec = engine_switch<&E::unlocked_camera>("unlocked-camera", "Unlocked camera", {"Allow angles outside the ideal range for TA art."}),
      .lock = &Locks::unlocked_camera},
@@ -3162,6 +3360,9 @@ constexpr std::array<SettingRow, kSettingCount> kDeclared{{
                                   fog_of_war_level_width),
                       &fog_of_war_hint, &lines<1>),
      .copy = &copy_field<&E::fog_of_war>},
+    {.setting = S::lighter_far_units,
+     .spec = changing(engine_switch<&E::lighter_far_units>("lighter-far-units", "Lighter far units", {}),
+                      &lighter_far_units_hint, &lines<1>)},
     {.setting = S::new_unit_shadows,
      .spec = changing(engine_switch<&E::new_unit_shadows>("new-unit-shadows", "New unit shadows", {}),
                       &new_unit_shadows_hint, &lines<1>)},
@@ -3362,6 +3563,41 @@ constexpr std::array<SettingRow, kSettingCount> kDeclared{{
                          LevelStrip<FrameGraphSpan, 4, frame_graph_spans, &E::frame_graph, kFrameGraphCaptions, &frame_graph_word>::stepper(),
                          frame_graph_level_width,
                          {"How many seconds of frames the graph shows.", {}})},
+    {.setting = S::enhanced_mode,
+     .spec = changing(kit::toggle(
+         "enhanced-mode", "Enhanced Mode",
+         &enhanced_mode_on, &set_enhanced_mode,
+         {}),
+         &enhanced_mode_hint, &lines<1>),
+     .lock = &Locks::enhanced_mode,
+     .copy = &copy_field<&E::enhanced_mode>},
+    {.setting = S::graphics_card,
+     .spec = graphics_card_row(),
+     .lock = &Locks::graphics_card},
+    {.setting = S::graphics_mode_heading,
+     .spec = kit::heading<SettingsModel>("graphics-mode", "GRAPHICS MODE")},
+    {.setting = S::display_heading,
+     .spec = kit::heading<SettingsModel>("display", "DISPLAY")},
+    {.setting = S::camera_heading,
+     .spec = kit::heading<SettingsModel>("camera", "CAMERA")},
+    {.setting = S::units_heading,
+     .spec = kit::heading<SettingsModel>("units", "UNITS")},
+    {.setting = S::effects_heading,
+     .spec = kit::heading<SettingsModel>("effects", "EFFECTS")},
+    {.setting = S::water_heading,
+     .spec = kit::heading<SettingsModel>("water", "WATER")},
+    {.setting = S::play_any_game,
+     .spec = engine_switch<&E::play_any_game>(
+         "play-any-game",
+         "Show Play Any Game",
+         {"Single Player shows Play Any Game, to start any mission of a campaign. Off, typing "
+          "DRDEATH there shows it.",
+          {}})},
+    {.setting = S::cursor_size,
+     .spec = wide(kit::choice("cursor-size", "Cursor size",
+                              DropDown<CursorSize, 5, cursor_size_choices, &E::cursor_size, kCursorSizeCaptions, &text_word<&cursor_size_text, CursorSize>>::stepper(),
+                              {"How large the mouse cursor is drawn. 100% is the original game's size."}),
+                  choice_width)},
 }};
 // clang-format on
 
@@ -3383,7 +3619,7 @@ constexpr std::array<std::string_view, kSettingCount> kSettingNames{
     "screen-size",
     "developer-mode",
     "frame-stats",
-    "hardware-acceleration",
+    "renderer",
     "vertical-sync",
     "language",
     "modern-fonts",
@@ -3465,6 +3701,7 @@ constexpr std::array<std::string_view, kSettingCount> kSettingNames{
     "unlocked-camera",
     "first-run",
     "fog-of-war",
+    "lighter-far-units",
     "new-unit-shadows",
     "set-by-the-mod",
     "weapon-types",
@@ -3509,6 +3746,16 @@ constexpr std::array<std::string_view, kSettingCount> kSettingNames{
     "speak-ticker",
     "always-show-focus",
     "frame-graph",
+    "enhanced-mode",
+    "graphics-card",
+    "graphics-mode",
+    "display",
+    "camera",
+    "units",
+    "effects",
+    "water",
+    "play-any-game",
+    "cursor-size",
 };
 
 /// Tells whether every row stands at its setting's place and is named by
@@ -3535,7 +3782,11 @@ std::string_view row_lock_text(const SettingsModel& model) {
     if (model.dialog == nullptr)
         return {};
     const Dialog& dialog = *model.dialog;
-    return lock_text(section_lock(shown_locks(dialog), Row, dialog.section_hooks));
+    const Lock lock = section_lock(shown_locks(dialog), Row, dialog.section_hooks);
+    // The one graphics card the host found is named as it is.
+    if (lock == Lock::one_graphics_card && dialog.graphics_cards.names.size() == 1)
+        return dialog.graphics_cards.names.front();
+    return lock_text(lock);
 }
 
 /// Gives every row's spec its lock: the lock the dialog shows on it.
@@ -3560,12 +3811,12 @@ const SettingRow& entry(Setting setting) noexcept {
 
 /// Returns a dialog that offers loose settings what a dialog offers its
 /// rows: the unit limit slider's highest stop, the Screen size slider's
-/// stops, Hardware acceleration's status and what it shows beyond each
+/// stops, Renderer's status and what it shows beyond each
 /// setting's rows.
 ///
 /// @param highest_offered_unit the unit limit slider's highest stop
 /// @param offered_sizes the Screen size slider's stops
-/// @param acceleration Hardware acceleration's status
+/// @param acceleration Renderer's status
 /// @param context the Steam Input notice and a Steam Deck's rate
 /// @return the dialog
 Dialog offering(
@@ -3654,6 +3905,7 @@ std::string row_value_text(Setting setting, const SettingsModel& model) {
     case kit::RowKind::text_field:
     case kit::RowKind::link:
     case kit::RowKind::text:
+    case kit::RowKind::heading:
         break;
     }
     return {};
@@ -3710,6 +3962,7 @@ void copy_row(Setting setting, const SettingsModel& to, const SettingsModel& fro
     case kit::RowKind::text_field:
     case kit::RowKind::link:
     case kit::RowKind::text:
+    case kit::RowKind::heading:
         break;
     }
 }
@@ -3748,12 +4001,18 @@ std::string_view status_line(const AccelerationStatus& acceleration, std::size_t
     if (index >= kStatusTexts.size())
         return {};
     const StatusText& text = kStatusTexts[index];
-    if (line == 0)
-        return acceleration.state == AccelerationState::waiting_for_game_end ||
-                       acceleration.state == AccelerationState::full_waiting_for_game_end
-                   ? waiting_line(acceleration)
-                   : text.first;
+    const bool waiting = acceleration.state == AccelerationState::waiting_for_game_end ||
+                         acceleration.state == AccelerationState::full_waiting_for_game_end;
+    if (line == 0) {
+        if (waiting)
+            return waiting_line(acceleration);
+        if (full_in_use(acceleration.state) && asked_renderer(acceleration) == Renderer::legacy_3d)
+            return kLegacyInUse;
+        return text.first;
+    }
     if (line == 1) {
+        if (waiting)
+            return next_game_line(acceleration);
         if (full_in_use(acceleration.state))
             return full_line(acceleration.supersample);
         return text.second.empty() ? reach_line(acceleration.reach) : text.second;

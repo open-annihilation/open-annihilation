@@ -13,6 +13,7 @@
 // to a file as they are made (RecordingStream).
 
 #include "oa/core/player_setup.h"
+#include "oa/data/enhanced_mode.hpp"
 #include "oa/formats/tad.hpp"
 
 #include <array>
@@ -31,10 +32,13 @@ class RecordingStream;
 
 /// One player of the recorded game.
 struct RecordingPlayer {
-    uint32_t player_id{}; ///< its transport id; records are stored under its player number
+    uint32_t player_id{}; ///< its recorded transport id; records use its player number
     std::string name;
     PlayerSetupInfo info{}; ///< its setup block as last sent
     uint8_t team{};         ///< its team byte (0x24)
+    /// Its live transport id when recording rewrites peer ids. Absent uses
+    /// player_id. This value is kept only while recording, never in the file.
+    std::optional<uint32_t> source_player_id;
 };
 
 /// The most loadout text one recording holds: a sector chunk less its length and type words.
@@ -64,6 +68,11 @@ struct RecordingSetup {
     /// The two limits of a game played under a profile that raises either.
     /// Absent writes no sector.
     std::optional<formats::tad::RecordedLimits> limits;
+    /// The Enhanced Mode revision and features. Revision 0 writes no sector.
+    data::enhanced_mode::Choice enhanced_mode{};
+    /// Packed first engine version (major << 16 | minor << 8 | patch), or 0
+    /// when the writer did not know one.
+    uint32_t needed_engine_version{};
     std::vector<RecordingPlayer> players; ///< the recording machine's player first; at most 10
     std::vector<std::array<uint8_t, formats::tad::layout::unit_check_record_bytes>> unit_checks;
     bool compress{}; ///< packets stored compressed (marker 4)
@@ -111,10 +120,14 @@ void recording_begin(DemoRecording* recording, RecordingSetup setup);
 /// A unit state (0x2c) is stored as a tick base and the record without its
 /// tick, an empty one as the empty-tick marker. The delay is the time since
 /// the previous record, in milliseconds. The packet goes to the recording's
-/// stream when it has one, and is kept in memory otherwise.
+/// stream when it has one, and is kept in memory otherwise. A recording kept
+/// in memory takes at most formats::tad::limit::packets packets, the most a
+/// recording read whole holds; a stream takes every one.
+/// When a player supplies source_player_id, the sender and peer ids inside
+/// the record are source ids; the recording maps them to its player_id.
 ///
 /// @param[in,out] recording the recording
-/// @param sender_id transport id of the player the record is from
+/// @param sender_id source transport id of the player the record is from
 /// @param now_ms wall clock in milliseconds
 /// @param record the record, type byte first
 void recording_add(
@@ -133,7 +146,7 @@ void recording_add(
 /// Writes everything of a recording's container that comes before its packets.
 ///
 /// The header, the sectors (the recorder's line, the date, the loadout, the
-/// brains and the limits when the setup has them), the players, their
+/// brains, the limits and Enhanced Mode when the setup has them), the players, their
 /// statuses and the unit checks. A network address is never among them.
 /// recording_write is this and the packets after it.
 ///

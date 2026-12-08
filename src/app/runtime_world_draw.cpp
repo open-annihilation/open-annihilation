@@ -343,6 +343,38 @@ void Runtime::draw_match_line(
     );
 }
 
+void Runtime::draw_match_site_band(
+    oa::present::world_renderer::Surface& destination,
+    int x0,
+    int y0,
+    int x1,
+    int y1,
+    float outward_x,
+    float outward_y,
+    bool outer,
+    int width,
+    const std::array<uint8_t, 3>& color
+) {
+    draw_world_site_band(
+        whole_frame(
+            destination,
+            world_pixel_clip_.x,
+            world_pixel_clip_.y,
+            world_pixel_clip_.w,
+            world_pixel_clip_.h
+        ),
+        x0,
+        y0,
+        x1,
+        y1,
+        outward_x,
+        outward_y,
+        outer,
+        width,
+        color
+    );
+}
+
 void Runtime::blit_gaf_on_world(
     oa::present::world_renderer::Surface& destination,
     const oa::formats::gaf::RenderedFrame& frame,

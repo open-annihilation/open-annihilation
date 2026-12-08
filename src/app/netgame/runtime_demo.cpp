@@ -5,6 +5,7 @@
 // which every recorded player is remote and the local slot only watches; the
 // recorded packets arrive through the network receive path.
 #include "oa/app/game_directory.hpp"
+#include "oa/app/enhanced_mode.hpp"
 #include "oa/app/runtime.hpp"
 #include "network_play.hpp"
 #include "oa/app/check_host.hpp"
@@ -56,6 +57,22 @@ constexpr std::string_view kNeedsMod =
     "This recording needs a mod with {n} weapon types and {m} sides.";
 constexpr std::string_view kBaseLimits = "This recording was made with 256 weapon types and five "
                                          "sides. The mod you are playing has more.";
+// 3.1c's refusal: the watcher takes a slot after the recorded players.
+constexpr std::string_view kNoWatcherSlot =
+    "This replay holds all ten players, so no slot is left to watch it from.";
+
+/// The English refusal for a recording this build cannot play.
+///
+/// @param stored the version the sector stored, or empty
+/// @return the sentence, with `{version}` replaced when a version was stored
+std::string fill_recorded_refusal(std::string_view stored) {
+    std::string sentence = oa::data::enhanced_mode::refusal_needs_version(stored);
+    const std::string token = "{version}";
+    const auto at = sentence.find(token);
+    if (at != std::string::npos)
+        sentence.replace(at, token.size(), stored);
+    return sentence;
+}
 
 /// The catalogue sentence with the sector's two counts in place of {n} and {m}.
 ///
@@ -135,11 +152,13 @@ void NetworkPlay::start_demo_playback() {
     };
     std::string error;
     // A recording the engine handed over comes first, the --play-demo file
-    // otherwise.
+    // otherwise. One it named by its file is read from there as it plays.
     auto staged = std::exchange(netgame_context().staged_recording, std::nullopt);
-    const bool loaded = staged
-                            ? demo::demo_load(&session->playback, std::move(staged->bytes), &error)
-                            : demo::demo_open(&session->playback, net_options().play_demo, &error);
+    const bool loaded =
+        staged ? (staged->file.empty()
+                      ? demo::demo_load(&session->playback, std::move(staged->bytes), &error)
+                      : demo::demo_open(&session->playback, staged->file, &error))
+               : demo::demo_open(&session->playback, net_options().play_demo, &error);
     if (!loaded)
         throw std::runtime_error(error);
     const fs::path recorded = staged ? path_from_utf8(staged->name) : net_options().play_demo;
@@ -150,6 +169,53 @@ void NetworkPlay::start_demo_playback() {
     const std::string needs = runtime_.content_switch_sentence(recorded);
     if (!needs.empty())
         throw std::runtime_error(needs);
+    namespace mode = oa::data::enhanced_mode;
+    mode::Choice enhanced_choice{};
+    std::string stored_version;
+    if (const auto* sector = oa::formats::tad::find_sector(
+            session->playback.demo, oa::formats::tad::SectorType::enhanced_mode
+        )) {
+        const auto saved = oa::formats::tad::decode_enhanced_mode_sector(*sector);
+        if (!saved)
+            throw std::runtime_error("demo playback: Enhanced Mode rules cannot be read");
+        const auto features = mode::features_from_sector_bits(saved->feature_bits);
+        if (saved->needed_version != 0) {
+            const uint32_t packed = saved->needed_version;
+            stored_version = std::to_string(packed >> 16) + "." +
+                             std::to_string((packed >> 8) & 0xffu) + "." +
+                             std::to_string(packed & 0xffu);
+        }
+        if (!features) {
+            const std::string sentence = fill_recorded_refusal(stored_version);
+            std::cerr << sentence << '\n';
+            throw std::runtime_error(sentence);
+        }
+        enhanced_choice.revision = saved->revision;
+        enhanced_choice.features = *features;
+    }
+    if (mode::choice_lacks_support(enhanced_choice)) {
+        const std::string sentence = fill_recorded_refusal(stored_version);
+        std::cerr << sentence << '\n';
+        throw std::runtime_error(sentence);
+    }
+    if (const char* problem = mode::choice_problem(enhanced_choice))
+        throw std::runtime_error(std::string("demo playback: ") + problem);
+    if (!hold_enhanced_mode_once(runtime_, enhanced_choice))
+        throw std::runtime_error("demo playback: Enhanced Mode rules cannot be used");
+
+    // A recording without the sector explicitly plays the original mode,
+    // independent of the preference for new games.
+    struct EnhancedModeGuard {
+        Runtime& runtime;
+        bool keep{};
+        int exceptions = std::uncaught_exceptions();
+
+        ~EnhancedModeGuard() {
+            if (!keep || std::uncaught_exceptions() > exceptions)
+                cancel_enhanced_mode_once(runtime);
+        }
+    } enhanced_mode{runtime_};
+
     const auto rules = oa::app::netgame::wire_rules_of(runtime_.mod_profile());
     switch (demo::demo_limits_verdict(session->playback, rules.weapon_types, rules.sides)) {
     case demo::DemoLimitsVerdict::plays:
@@ -213,9 +279,14 @@ void NetworkPlay::start_demo_playback() {
     const auto& players = recording.players;
     session->playback.ten_player_replay =
         oa::app::netgame::wire_rules_of(runtime_.mod_profile()).ten_player_replay;
+    // Enhanced campaigns keep every original allocation, including players a
+    // script has not activated yet. Their viewer may need all ten slots free.
+    if (enhanced_choice.revision != 0 &&
+        session->playback.ten_player_replay == oa::netgame::TenPlayerReplay::off)
+        session->playback.ten_player_replay = oa::netgame::TenPlayerReplay::watcher_view;
     const bool slotless = demo::demo_watches_without_slot(session->playback);
     if (players.size() >= OA_PLAYER_COUNT && !slotless)
-        throw std::runtime_error("demo has no free slot for the watcher");
+        throw std::runtime_error(std::string{oa::data::languages::interface_text(kNoWatcherSlot)});
     if (!select_map_named(recording.map_name))
         throw std::runtime_error("demo map '" + recording.map_name + "' is not installed");
     // The stream names the map. A map only the campaign loader accepts is a
@@ -268,12 +339,17 @@ void NetworkPlay::start_demo_playback() {
         }
     } loadout_once{runtime_};
 
+    uint16_t unit_player_mask = 0;
+    for (std::size_t slot = 0; slot < session->playback.players.size(); ++slot)
+        if ((session->playback.players[slot].info.options & OA_SETUP_OPTION_WATCHER) == 0)
+            unit_player_mask |= static_cast<uint16_t>(1U << slot);
     runtime_.bootstrap_match(
         {.units_per_player = recording.max_units,
          .place_commanders = false,
          .defeat_allowed = false,
          .unit_filter = {filter_context, filter_mark},
-         .replay = true}
+         .replay = true,
+         .unit_player_mask = unit_player_mask}
     );
     if (!runtime_.match_ || runtime_.altitude_sight_blocked_)
         throw std::runtime_error("demo playback: " + runtime_.status_);
@@ -334,9 +410,10 @@ void NetworkPlay::start_demo_playback() {
     arm_replay_controls();
     runtime_.status_ =
         "Demo playback: " + recording.map_name + ", " + std::to_string(players.size()) +
-        " players, " + std::to_string(demo_->playback.frames.size()) + " frames over " +
+        " players, " + std::to_string(demo_->playback.frame_count) + " frames over " +
         std::to_string(demo::demo_duration_ms(demo_->playback) / kMillisecondsPerSecond) + " s";
     std::cerr << runtime_.status_ << '\n';
+    enhanced_mode.keep = true;
 }
 
 // Headless snapshots look at --camera, else at the followed unit.
@@ -584,7 +661,7 @@ int NetworkPlay::run_headless_demo(std::size_t ticks) {
         "demo %s: %zu players, %zu frames, %llu ms, unit limit %u\n",
         playback.demo.map_name.c_str(),
         playback.demo.players.size(),
-        playback.frames.size(),
+        playback.frame_count,
         static_cast<unsigned long long>(demo::demo_duration_ms(playback)),
         playback.demo.max_units
     );
@@ -635,7 +712,7 @@ int NetworkPlay::run_headless_demo(std::size_t ticks) {
         static_cast<unsigned long long>(demo::demo_world_digest(&world)),
         demo::demo_live_units(&world),
         playback.stats.frames_delivered,
-        playback.frames.size(),
+        playback.frame_count,
         finished ? ", finished" : ""
     );
     // Each seated player's units, kills, losses, metal and energy, so a
@@ -667,9 +744,11 @@ int NetworkPlay::run_headless_demo(std::size_t ticks) {
     print_feature_cells("demo features", world);
     for (const auto& sample : demo_->tracked)
         std::printf(
-            "unit %u full record at tick %u: recorded (%d, %d, %d), replay before (%d, %d, %d)\n",
+            "unit %u full record at tick %u, sender tick %u: recorded (%d, %d, %d), replay before "
+            "(%d, %d, %d)\n",
             demo_->tracked_unit,
             sample.tick,
+            sample.sender_tick,
             whole(sample.recorded.x),
             whole(sample.recorded.y),
             whole(sample.recorded.z),
@@ -697,8 +776,10 @@ int NetworkPlay::run_headless_demo(std::size_t ticks) {
     if (drawing)
         write_ppm(options.snapshot, *host.surface(host.context));
     // The followed unit's full records ride on every units_per_player-th
-    // sender tick. Over a different unit table, record errors and creates
-    // past the table are only reported (demo_session_verdict).
+    // tick of its sender, counted on the sender's clock, so a recording of a
+    // machine that ran behind or ahead of the others is judged as the
+    // records were sent. Over a different unit table, record errors and
+    // creates past the table are only reported (demo_session_verdict).
     const auto period = static_cast<int64_t>(runtime_.match_->state().game.units_per_player);
     const auto verdict = demo::demo_session_verdict(*demo_, demo_unit_table_differs_);
     const bool clean = verdict.clean;
@@ -709,7 +790,7 @@ int NetworkPlay::run_headless_demo(std::size_t ticks) {
         std::printf("demo check failed: the replay was not clean\n");
     if (!paced)
         std::printf(
-            "demo check failed: unit %u's full records were not %lld ticks apart\n",
+            "demo check failed: unit %u's full records were not %lld sender ticks apart\n",
             demo_->tracked_unit,
             static_cast<long long>(period)
         );
@@ -930,8 +1011,8 @@ void NetworkPlay::note_replay_length(uint32_t play_tick) {
     if (!demo_)
         return;
     uint32_t known = demo_->clock.furthest();
-    if (!demo_->playback.frames.empty())
-        known = std::max(known, demo_->playback.frames.back().due_tick);
+    if (demo_->playback.frame_count != 0)
+        known = std::max(known, demo_->playback.last_due_tick);
     if (demo::demo_session_finished(*demo_))
         known = std::max(known, play_tick);
     demo_->clock.note_length(known);

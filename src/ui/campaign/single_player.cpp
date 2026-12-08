@@ -135,6 +135,7 @@ void campaign_setup_init(CampaignSetup* setup) {
     std::memset(static_cast<void*>(setup), 0, sizeof(*setup));
     setup->player_side[1] = 1;
     setup->player_color[1] = 1;
+    setup->play_any_game = true;
 }
 
 void campaign_setup_free(CampaignSetup* setup) {
@@ -194,7 +195,7 @@ void check_cheat_code(CampaignSetup* setup, const FrontendHost* host, const char
     if (std::strncmp(recent_keys, kCheatCode, kCheatCodeLength) != 0)
         return;
     const bool unlocked = (setup->unlock_flags & kAllMissionsUnlocked) == 0;
-    host_control_value(host, "AnyMsn", unlocked ? 1 : 0);
+    host_control_value(host, "AnyMsn", unlocked || setup->play_any_game ? 1 : 0);
     if (unlocked)
         setup->unlock_flags |= kAllMissionsUnlocked;
     else
@@ -212,7 +213,8 @@ void single_player_enter(CampaignSetup* setup, const FrontendHost* host, const c
         setup->player_side[0] = 1;
         setup->player_side[1] = 0;
     }
-    if ((setup->unlock_flags & kAllMissionsUnlocked) != 0)
+    // The menu's offers hide Any Mission where the game cannot open it.
+    if (setup->play_any_game || (setup->unlock_flags & kAllMissionsUnlocked) != 0)
         host_control_value(host, "AnyMsn", 1);
     if (language != nullptr && named(language, "spanish") && host != nullptr &&
         host->set_quick_key != nullptr)

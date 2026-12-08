@@ -441,14 +441,22 @@ void compose_allied_units() {
     OA_CHECK(scene.at(10, 19) == mapped_fill && scene.listed() == 1);
 }
 
+// A unit hit in the last few seconds flashes between its player's blip and
+// the cursor's bright one, and is never left off: in a large battle most of
+// an army is hit at once.
 void compose_damage_blink() {
     RadarScene scene;
     Blips blips;
     auto& hit = scene.unit(1, 0, 160, 0, 160);
     hit.damage_countdown = 5;
     scene.compose(blips);
-    OA_CHECK(scene.at(10, 10) == mapped_fill && scene.listed() == 1);
+    OA_CHECK(scene.at(10, 10) == 0xb0 && scene.listed() == 1);
     scene.world->game.radar_blink_flags = wr::radar_flag_blink;
+    scene.compose(blips);
+    OA_CHECK(scene.at(10, 10) == 0xa0);
+    // Once the countdown is over the unit keeps its own blip at every blink.
+    hit.damage_countdown = 0;
+    scene.world->game.radar_blink_flags = 0;
     scene.compose(blips);
     OA_CHECK(scene.at(10, 10) == 0xa0);
 }

@@ -14,6 +14,7 @@
 #include "render_host.hpp"
 #include "render_run.hpp"
 #include "user_folder_state.hpp"
+#include "web_address.hpp"
 #include "web_link_state.hpp"
 #include "oa/ui/frontend_dialogs.hpp"
 #include "oa/ui/frontend_state/app_modes.hpp"
@@ -41,18 +42,25 @@ constexpr int32_t kMessageWidth = 0x140;
     return text == nullptr ? std::string_view{} : std::string_view(text);
 }
 
-/// What the main menu says of an accelerated-unusable record.
+/// What the main menu says of an accelerated-unusable record: the game
+/// steps down to Software.
 constexpr std::string_view kCardUnusableNotice =
-    "The graphics card could not be used, so the processor draws the game. You can try it "
+    "The graphics card could not be used, so the game now uses Software. You can try it "
     "again under Graphics in the OA settings.";
 /// What it says of a failed-driver record, whatever tier the next driver runs.
 constexpr std::string_view kDriverFailedNotice =
     "A graphics driver failed, so the game now uses another one. You can try it again under "
     "Graphics in the OA settings.";
-/// What it says of a full-unusable record: the Basic tier stands.
+/// What it says of a full-unusable record: the game steps down to
+/// Hardware 2D.
 constexpr std::string_view kFullUnusableNotice =
-    "The graphics card could not draw the battlefield, so it only scales it now. You can try "
-    "Full again under Graphics in the OA settings.";
+    "The graphics card could not draw the battlefield, so the game now uses Hardware 2D. You "
+    "can try it again under Graphics in the OA settings.";
+/// What it says of a full-3d-unusable record: the game steps down from Full
+/// 3D to Legacy 3D.
+constexpr std::string_view kFull3dUnusableNotice =
+    "Full 3D could not start on this graphics card, so the game now uses Legacy 3D. You can "
+    "try it again under Graphics in the OA settings.";
 
 /// Returns what the main menu says of a new record.
 ///
@@ -66,6 +74,8 @@ constexpr std::string_view kFullUnusableNotice =
         return kCardUnusableNotice;
     case renderer_state::NoticeKind::full_unusable:
         return kFullUnusableNotice;
+    case renderer_state::NoticeKind::full_3d_unusable:
+        return kFull3dUnusableNotice;
     }
     return kCardUnusableNotice;
 }
@@ -210,6 +220,12 @@ void Runtime::tell_renderer_records() {
 }
 
 void Runtime::destroy_web_link_state(WebLinkState* state) noexcept {
+    if (state == nullptr)
+        return;
+    // The extensions' opener goes with the hooks it calls.
+    const WebAddressOpener installed = installed_web_address_opener();
+    if (installed.open == state->hooks.open && installed.context == state->hooks.context)
+        install_web_address_opener(WebAddressOpener{});
     delete state;
 }
 
@@ -297,12 +313,19 @@ void Runtime::choose_web_links() {
     const char* driver = SDL_GetCurrentVideoDriver();
     if (driver == nullptr)
         driver = SDL_GetHint(SDL_HINT_VIDEO_DRIVER);
+    // A program in control of the run (--mcp, --fark) presses links nobody asked for.
     const bool unwatched =
-        options_.unattended ||
+        options_.unattended || options_.headless_check || options_.remote_controlled ||
         unattended_environment(text_or_empty(SDL_getenv("CI")), text_or_empty(driver));
     if (!web_links_)
         web_links_.reset(new WebLinkState());
     web_links_->hooks = unwatched ? recorded_web_links(web_links_->requests) : browser_web_links();
+    // An extension's open_web_address goes through the same hooks, so a run
+    // nobody watches records its pages too.
+    WebAddressOpener opener{};
+    opener.context = web_links_->hooks.context;
+    opener.open = web_links_->hooks.open;
+    install_web_address_opener(opener);
 }
 
 } // namespace oa::app

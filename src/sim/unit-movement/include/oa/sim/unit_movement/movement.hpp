@@ -172,6 +172,7 @@ void accelerate(Unit& unit, Movement& movement, Fixed acceleration, uint8_t sea_
 void integrate_unattached(
     Unit& unit, Movement& movement, uint32_t tick, bool local_simulation, Host& host
 );
+
 /// Writes an absolute position, updating occupancy when the cell or occupancy changes.
 ///
 /// Makes no collision query.

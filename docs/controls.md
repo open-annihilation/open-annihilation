@@ -313,6 +313,14 @@ the default order, as in 3.1c: the next click gives the default order, and
 with the left-click interface one right click drops the selection. An
 order armed with none given yet stays armed when Shift is let go.
 
+While Shift is held, the selected builders' queues show on the battlefield:
+the paths, the targets and a box for each queued building, closing in on its
+site over its first moments. The box is two bands of colour on each side. At
+zoom 1 each is a pixel wide, as in 3.1c. Zoomed in each is as many pixels wide
+as the zoom, as the outline of a building being placed is, so the box stays
+solid; in the 3D view on a window taller than 480 pixels each is at least as
+many pixels wide as the window is tall over 480.
+
 A layout can list that hold so a tap of Shift latches it. The next orders
 join the queue without Shift held down, and a chip at the top of the
 battlefield, or with Move overlays on where [Arrange overlays](#arrange-overlays) put the chips,

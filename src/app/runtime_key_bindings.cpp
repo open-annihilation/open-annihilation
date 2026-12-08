@@ -1942,6 +1942,9 @@ keys::Contexts Runtime::input_contexts() {
     const bool modal_layer = oa_layer().modal_shown(on_match);
     const bool replaying =
         match_ != nullptr && (current_extension_state() & extension_state::replay) != 0;
+    // A Brain Lab match is watched as a replay is: the watcher's keys, its
+    // view keys among them, and none of a seat's.
+    const bool brain_lab = brain_lab_running();
     if (modal_layer) {
         contexts.active |= context_bit("oa-screens");
     } else if (on_match && match_ != nullptr && photo_mode()) {
@@ -1952,8 +1955,8 @@ keys::Contexts Runtime::input_contexts() {
         contexts.active |= context_bit("photo");
     } else if (on_match && match_ != nullptr) {
         contexts.active |= context_bit("match");
-        const bool watcher =
-            replaying || (current_extension_state() & extension_state::local_watcher) != 0;
+        const bool watcher = replaying || brain_lab ||
+                             (current_extension_state() & extension_state::local_watcher) != 0;
         contexts.active |= watcher ? context_bit("watch") : context_bit("play");
         // The surrender question takes the keys ahead of a chat line or a
         // marker's text, which keep what was typed for after it.
@@ -1988,10 +1991,10 @@ keys::Contexts Runtime::input_contexts() {
         contexts.conditions |= condition_bit("multiplayer");
     else if (match_ != nullptr)
         contexts.conditions |= condition_bit("single-player");
-    if (match_ != nullptr && !replaying &&
+    if (match_ != nullptr && !replaying && !brain_lab &&
         (current_extension_state() & extension_state::local_watcher) == 0)
         contexts.conditions |= condition_bit("seat");
-    if (replaying)
+    if (replaying || brain_lab)
         contexts.conditions |= condition_bit("replaying");
     if (has_local_selection())
         contexts.conditions |= condition_bit("selection");
@@ -2364,7 +2367,8 @@ bool Runtime::order_wheel_press_eligible(float x, float y) {
     if (screen_ != Screen::match || match_ == nullptr || match_finished_ || match_paused_)
         return false;
     if ((current_extension_state() & (extension_state::local_watcher | extension_state::replay)) !=
-        0)
+            0 ||
+        brain_lab_running())
         return false;
     if (match_command_ == MatchCommand::build || pending_build_type_ != 0)
         return false;

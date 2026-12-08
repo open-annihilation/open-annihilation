@@ -7,6 +7,8 @@
 // the run already plays. The match's release puts the player's profile back.
 
 #include "oa/app/runtime.hpp"
+#include "oa/app/enhanced_mode.hpp"
+#include "oa/data/enhanced_mode.hpp"
 
 #include "engine_settings_state.hpp"
 #include "mutator_state.hpp"
@@ -115,7 +117,8 @@ void record_note(mutators::PipelineResult& result, const mutators::HackNote& not
 profiles::ResolveResult resolve_with(
     const ProfileSource& source,
     const std::vector<profiles::HackOverride>& overrides,
-    std::span<const mutators::MutatorHack> hacks
+    std::span<const mutators::MutatorHack> hacks,
+    const oa::data::enhanced_mode::Choice& choice
 ) {
     profiles::ResolveOptions options = source.options;
     options.overrides = overrides;
@@ -128,7 +131,7 @@ profiles::ResolveResult resolve_with(
         option.turn_on = true;
         options.match.push_back(std::move(option));
     }
-    return profiles::resolve_profile(source.text, source.name, options);
+    return oa::data::enhanced_mode::resolve_profile(source.text, source.name, options, choice);
 }
 
 /// The faults in a planned hack list, or none when the profile accepts them.
@@ -136,7 +139,8 @@ std::vector<mutators::HackCheckError> check_planned(
     bool can_change,
     const ProfileSource* source,
     const std::vector<profiles::HackOverride>& overrides,
-    std::span<const mutators::MutatorHack> hacks
+    std::span<const mutators::MutatorHack> hacks,
+    const oa::data::enhanced_mode::Choice& choice
 ) {
     if (hacks.empty())
         return {};
@@ -163,7 +167,7 @@ std::vector<mutators::HackCheckError> check_planned(
         }
         return faults;
     }
-    const profiles::ResolveResult resolved = resolve_with(*source, overrides, hacks);
+    const profiles::ResolveResult resolved = resolve_with(*source, overrides, hacks, choice);
     if (resolved.resolution.has_value())
         return {};
     return mutators::hack_faults(resolved.errors, hacks);
@@ -193,10 +197,33 @@ void Runtime::bind_planned_hack_check(mutators::PipelineInput& input) const {
     std::vector<profiles::HackOverride> overrides;
     if (can_change && settings->current.developer_mode)
         overrides = settings->current.hack_overrides;
+    const oa::data::enhanced_mode::Choice choice = enhanced_mode_choice(*this);
     input.check_hacks =
-        [can_change, source, overrides](std::span<const mutators::MutatorHack> hacks) {
-            return check_planned(can_change, source ? &*source : nullptr, overrides, hacks);
+        [can_change, source, overrides, choice](std::span<const mutators::MutatorHack> hacks) {
+            return check_planned(can_change, source ? &*source : nullptr, overrides, hacks, choice);
         };
+}
+
+std::optional<oa::data::enhanced_mode::Choice>
+Runtime::probe_planned_hack_choice(std::span<const oa::data::mutators::MutatorHack> hacks) const {
+    const EngineSettingsState* settings = engine_settings_.get();
+    const bool can_change = settings != nullptr && settings->layered &&
+                            settings->profile_source.has_value() && settings->played != nullptr;
+    if (!can_change)
+        return std::nullopt;
+    std::vector<profiles::HackOverride> overrides;
+    if (settings->current.developer_mode)
+        overrides = settings->current.hack_overrides;
+    const profiles::ResolveResult resolved =
+        resolve_with(*settings->profile_source, overrides, hacks, enhanced_mode_choice(*this));
+    if (!resolved.resolution.has_value())
+        return std::nullopt;
+    const auto& mode = resolved.resolution->profile.rules.setup.enhanced_mode;
+    if (!mode.enabled)
+        return oa::data::enhanced_mode::Choice{};
+    return oa::data::enhanced_mode::Choice{
+        static_cast<uint32_t>(mode.revision), oa::data::enhanced_mode::stored_features(mode)
+    };
 }
 
 std::optional<uint16_t> Runtime::mutator_units_per_player() const noexcept {
@@ -230,7 +257,7 @@ void Runtime::play_mutator_hacks() {
         can_change && settings_now->current.developer_mode ? settings_now->current.hack_overrides
                                                            : std::vector<profiles::HackOverride>{};
     const std::vector<mutators::HackCheckError> faults =
-        check_planned(can_change, source, overrides, hacks);
+        check_planned(can_change, source, overrides, hacks, enhanced_mode_choice(*this));
     if (!faults.empty()) {
         for (const mutators::HackCheckError& fault : faults) {
             for (mutators::MutatorResult& one : result.mutators) {
@@ -257,7 +284,7 @@ void Runtime::play_mutator_hacks() {
             profile_on = entries_on(*plain.resolution);
     }
     const profiles::ResolveResult resolved =
-        resolve_with(*settings.profile_source, overrides, hacks);
+        resolve_with(*settings.profile_source, overrides, hacks, enhanced_mode_choice(*this));
     if (!resolved.resolution.has_value()) {
         const std::vector<mutators::HackCheckError> again =
             mutators::hack_faults(resolved.errors, hacks);

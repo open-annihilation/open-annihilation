@@ -3,6 +3,10 @@
 
 // Command-line parsing for oa-game.
 #include "oa/app/app.hpp"
+#include "oa/app/benchmark_suite.hpp"
+#include "bench.hpp"
+#include "oa/data/limits.hpp"
+#include "oa/data/enhanced_mode.hpp"
 #include "oa/app/brain_match.hpp"
 #include "oa/data/mutators/choice.hpp"
 #include "oa/app/extension.hpp"
@@ -49,6 +53,8 @@ namespace {
 
 /// The flag that names a level of hardware acceleration, before its value.
 constexpr std::string_view kAccelerationLevelFlag = "--hardware-acceleration=";
+/// The flag that names a renderer, before its value.
+constexpr std::string_view kRendererFlag = "--renderer=";
 
 constexpr std::size_t kMaximumRunFrames = 10'000'000;
 
@@ -295,6 +301,7 @@ void check_game_files_options(Options& options) {
         {options.check_scroll_bars, "--check-scroll-bars"},
         {options.check_engine_settings, "--check-engine-settings"},
         {options.check_registered_kit, "--check-registered-kit"},
+        {options.check_brain_lab, "--check-brain-lab"},
         {options.check_kit_gallery, "--check-kit-gallery"},
         {options.check_user_folder, "--check-user-folder"},
         {options.check_mod_switch, "--check-mod-switch"},
@@ -315,6 +322,8 @@ void check_game_files_options(Options& options) {
         {options.check_mutator_button, "--check-mutator-button"},
         {options.check_mutator_room, "--check-mutator-room"},
         {options.check_brain_room, "--check-brain-room"},
+        {options.check_enhanced_room, "--check-enhanced-room"},
+        {options.check_enhanced_skirmish, "--check-enhanced-skirmish"},
         {options.check_map_pack_lists, "--check-map-pack-lists"},
         {options.check_mod_map_settings, "--check-mod-map-settings"},
         {options.check_mod_warning, "--check-mod-warning"},
@@ -328,6 +337,7 @@ void check_game_files_options(Options& options) {
         {options.check_library_content, "--check-library-content"},
         {options.check_library_update_question, "--check-library-update-question"},
         {options.check_library_replays, "--check-library-replays"},
+        {!options.check_library_replay.empty(), "--check-library-replay"},
         {options.check_replay_import, "--check-replay-import"},
         {options.check_replays_content, "--check-replays-content"},
         {options.check_replays_core_prime, "--check-replays-core-prime"},
@@ -370,6 +380,7 @@ void check_game_files_options(Options& options) {
         {options.check_paused_save, "--check-paused-save"},
         {options.check_saved_brains, "--check-saved-brains"},
         {options.check_simulation_hash, "--check-simulation-hash"},
+        {options.check_enhanced_mode, "--check-enhanced-mode"},
         {options.check_zoom_memory, "--check-zoom-memory"},
         {!options.check_unit_language.empty(), "--check-unit-language"},
         {options.check_language_switch, "--check-language-switch"},
@@ -509,6 +520,21 @@ void check_game_files_options(Options& options) {
     );
 }
 
+/// Returns the real-time duration a staged battle showcase requests.
+///
+/// @param text the option's whole-second value
+/// @return a duration from 1 through 600 seconds
+[[nodiscard]] uint32_t parse_showcase_seconds(std::string_view text) {
+    constexpr uint32_t minimum_seconds = 1;
+    constexpr uint32_t maximum_seconds = 600;
+    uint32_t seconds{};
+    const auto result = std::from_chars(text.data(), text.data() + text.size(), seconds);
+    if (text.empty() || result.ec != std::errc{} || result.ptr != text.data() + text.size() ||
+        seconds < minimum_seconds || seconds > maximum_seconds)
+        throw std::runtime_error("--showcase-seconds expects whole seconds from 1 through 600");
+    return seconds;
+}
+
 /// Returns the chunks a --chunks value names: A-B, both included, or A alone.
 ///
 /// Throws std::runtime_error for any other value.
@@ -640,6 +666,8 @@ void check_director_options(Options& options) {
             throw std::runtime_error("--chunks needs --render-script");
         if (!options.director_stills.empty())
             throw std::runtime_error("--stills needs --render-script");
+        if (!options.director_frame_times.empty())
+            throw std::runtime_error("--frame-times needs --render-script");
         if (effects)
             throw std::runtime_error("--effect needs --render-script");
         return;
@@ -655,6 +683,8 @@ void check_director_options(Options& options) {
         throw std::runtime_error("--chunks needs --render-script");
     if (!render && !options.director_stills.empty())
         throw std::runtime_error("--stills needs --render-script");
+    if (!render && !options.director_frame_times.empty())
+        throw std::runtime_error("--frame-times needs --render-script");
     if (!render && effects)
         throw std::runtime_error("--effect needs --render-script");
     if (index && options.director_output.empty())
@@ -665,13 +695,16 @@ void check_director_options(Options& options) {
         throw std::runtime_error(
             "--render-script takes the frame size from the script, not from --resolution"
         );
-    // A render's frames are the processor's, or the graphics card's Full
-    // tier's; Basic presents the processor's frames and draws none itself.
-    if (render &&
-        options.hardware_acceleration == oa::ui::engine_settings::HardwareAcceleration::basic)
+    // A render's frames are the processor's, or those of a renderer that
+    // draws the battlefield on the graphics card; Hardware 2D presents the
+    // processor's frames and draws none itself.
+    if (render && options.renderer &&
+        oa::ui::engine_settings::renderer_info(*options.renderer).can.uses_card &&
+        !oa::ui::engine_settings::renderer_info(*options.renderer).can.draws_on_card)
         throw std::runtime_error(
             "--render-script draws its frames on the processor, or on the graphics card with "
-            "--hardware-acceleration=full; Basic draws no frames of its own"
+            "--renderer=legacy-3d or full-3d (--hardware-acceleration=full); Hardware 2D draws "
+            "no frames of its own"
         );
     const char* run = "--render-script";
     if (generate)
@@ -742,6 +775,7 @@ void check_director_options(Options& options) {
         {options.check_paused_save, "--check-paused-save"},
         {options.check_saved_brains, "--check-saved-brains"},
         {options.check_simulation_hash, "--check-simulation-hash"},
+        {options.check_enhanced_mode, "--check-enhanced-mode"},
         {options.check_zoom_memory, "--check-zoom-memory"},
         {!options.check_unit_language.empty(), "--check-unit-language"},
         {options.check_language_switch, "--check-language-switch"},
@@ -777,6 +811,7 @@ void check_director_options(Options& options) {
         {options.check_unit_playout, "--check-unit-playout"},
         {options.check_engine_settings, "--check-engine-settings"},
         {options.check_registered_kit, "--check-registered-kit"},
+        {options.check_brain_lab, "--check-brain-lab"},
         {options.check_kit_gallery, "--check-kit-gallery"},
         {options.check_user_folder, "--check-user-folder"},
         {options.check_mod_switch, "--check-mod-switch"},
@@ -797,6 +832,8 @@ void check_director_options(Options& options) {
         {options.check_mutator_button, "--check-mutator-button"},
         {options.check_mutator_room, "--check-mutator-room"},
         {options.check_brain_room, "--check-brain-room"},
+        {options.check_enhanced_room, "--check-enhanced-room"},
+        {options.check_enhanced_skirmish, "--check-enhanced-skirmish"},
         {options.check_map_pack_lists, "--check-map-pack-lists"},
         {options.check_mod_map_settings, "--check-mod-map-settings"},
         {options.check_mod_warning, "--check-mod-warning"},
@@ -810,6 +847,7 @@ void check_director_options(Options& options) {
         {options.check_library_content, "--check-library-content"},
         {options.check_library_update_question, "--check-library-update-question"},
         {options.check_library_replays, "--check-library-replays"},
+        {!options.check_library_replay.empty(), "--check-library-replay"},
         {options.check_replay_import, "--check-replay-import"},
         {options.check_replays_content, "--check-replays-content"},
         {options.check_replays_core_prime, "--check-replays-core-prime"},
@@ -876,6 +914,7 @@ void refuse_left_out_self_checks([[maybe_unused]] const Options& options) {
             {options.check_paused_save, "--check-paused-save"},
             {options.check_saved_brains, "--check-saved-brains"},
             {options.check_simulation_hash, "--check-simulation-hash"},
+            {options.check_enhanced_mode, "--check-enhanced-mode"},
             {options.check_zoom_memory, "--check-zoom-memory"},
             {!options.check_unit_language.empty(), "--check-unit-language"},
             {options.check_language_switch, "--check-language-switch"},
@@ -925,6 +964,7 @@ void refuse_left_out_self_checks([[maybe_unused]] const Options& options) {
             {options.check_unit_playout, "--check-unit-playout"},
             {options.check_engine_settings, "--check-engine-settings"},
             {options.check_registered_kit, "--check-registered-kit"},
+            {options.check_brain_lab, "--check-brain-lab"},
             {options.check_kit_gallery, "--check-kit-gallery"},
             {options.check_user_folder, "--check-user-folder"},
             {options.check_mod_switch, "--check-mod-switch"},
@@ -945,6 +985,8 @@ void refuse_left_out_self_checks([[maybe_unused]] const Options& options) {
             {options.check_mutator_button, "--check-mutator-button"},
             {options.check_mutator_room, "--check-mutator-room"},
             {options.check_brain_room, "--check-brain-room"},
+            {options.check_enhanced_room, "--check-enhanced-room"},
+            {options.check_enhanced_skirmish, "--check-enhanced-skirmish"},
             {options.check_map_pack_lists, "--check-map-pack-lists"},
             {options.check_mod_map_settings, "--check-mod-map-settings"},
             {options.check_mod_warning, "--check-mod-warning"},
@@ -958,6 +1000,7 @@ void refuse_left_out_self_checks([[maybe_unused]] const Options& options) {
             {options.check_library_content, "--check-library-content"},
             {options.check_library_update_question, "--check-library-update-question"},
             {options.check_library_replays, "--check-library-replays"},
+            {!options.check_library_replay.empty(), "--check-library-replay"},
             {options.check_replay_import, "--check-replay-import"},
             {options.check_replays_content, "--check-replays-content"},
             {options.check_replays_core_prime, "--check-replays-core-prime"},
@@ -990,6 +1033,11 @@ oa::ui::engine_settings::HardwareAcceleration hardware_acceleration_asked(
     const Options& options, oa::ui::engine_settings::HardwareAcceleration setting
 ) noexcept {
     return options.hardware_acceleration.value_or(setting);
+}
+
+oa::ui::engine_settings::Renderer
+renderer_asked(const Options& options, oa::ui::engine_settings::Renderer setting) noexcept {
+    return options.renderer.value_or(setting);
 }
 
 namespace {
@@ -1083,6 +1131,7 @@ constexpr FlagOption kFlagOptions[] = {
     {"--print-profile", &Options::print_profile},
     {"--accept-unimplemented-hacks", &Options::accept_unimplemented_hacks},
     {"--force-capable", &Options::force_capable},
+    {"--fail-full-3d-check", &Options::fail_full_3d_check},
     {"--native-density", &Options::native_density},
     {"--scroll-camera", &Options::scroll_camera},
     {"--march", &Options::march},
@@ -1094,6 +1143,7 @@ constexpr FlagOption kFlagOptions[] = {
     {"--skip-intro", &Options::skip_intro},
     {"--first-run", &Options::first_run},
     {"--headless-check", &Options::headless_check},
+    {"--benchmark-check", &Options::benchmark_check},
     {"--mute", &Options::mute},
     {"--check-match-dialogs", &Options::check_match_dialogs},
     {"--check-load-save", &Options::check_load_save},
@@ -1101,6 +1151,7 @@ constexpr FlagOption kFlagOptions[] = {
     {"--check-scroll-bars", &Options::check_scroll_bars},
     {"--check-engine-settings", &Options::check_engine_settings},
     {"--check-registered-kit", &Options::check_registered_kit},
+    {"--check-brain-lab", &Options::check_brain_lab},
     {"--check-kit-gallery", &Options::check_kit_gallery},
     {"--check-user-folder", &Options::check_user_folder},
     {"--check-mod-switch", &Options::check_mod_switch},
@@ -1116,6 +1167,9 @@ constexpr FlagOption kFlagOptions[] = {
     {"--check-mutator-button", &Options::check_mutator_button},
     {"--check-mutator-room", &Options::check_mutator_room},
     {"--check-brain-room", &Options::check_brain_room},
+    {"--check-enhanced-room", &Options::check_enhanced_room},
+    {"--check-enhanced-skirmish", &Options::check_enhanced_skirmish},
+    {"--presence-without-enhanced-mode", &Options::presence_without_enhanced_mode},
     {"--check-mutator-picker", &Options::check_mutator_picker},
     {"--check-brain-picker", &Options::check_brain_picker},
     {"--check-brain-seat-buttons", &Options::check_brain_seat_buttons},
@@ -1141,6 +1195,7 @@ constexpr FlagOption kFlagOptions[] = {
     {"--check-renderer-proof", &Options::check_renderer_proof},
     {"--check-live-renderer", &Options::check_live_renderer},
     {"--experimental-3d", &Options::experimental_3d},
+    {"--prototype-root-prefix", &Options::prototype_root_prefix},
     {"--check-briefing-narration", &Options::check_briefing_narration},
     {"--check-match-layers", &Options::check_match_layers},
     {"--check-render-tiers", &Options::check_render_tiers},
@@ -1172,6 +1227,7 @@ constexpr FlagOption kFlagOptions[] = {
     {"--check-paused-save", &Options::check_paused_save},
     {"--check-saved-brains", &Options::check_saved_brains},
     {"--check-simulation-hash", &Options::check_simulation_hash},
+    {"--check-enhanced-mode", &Options::check_enhanced_mode},
     {"--check-zoom-memory", &Options::check_zoom_memory},
     {"--check-language-switch", &Options::check_language_switch},
     {"--check-language-registry", &Options::check_language_registry},
@@ -1216,6 +1272,7 @@ constexpr FlagOption kFlagOptions[] = {
     {"--trace-input", &Options::trace_input},
     {"--keys-reset", &Options::keys_reset},
     {"--debug-order-lines", &Options::debug_order_lines},
+    {"--legacy-3d", &Options::legacy_3d},
 };
 
 /// Turns on the member of an option kFlagOptions lists.
@@ -1316,6 +1373,121 @@ take_folder_option(std::string_view argument, ArgumentCursor& cursor, Options& o
 /// @return true when the option is one of these
 [[nodiscard]] bool
 take_frame_option(std::string_view argument, ArgumentCursor& cursor, Options& options) {
+    if (argument == "--enhanced-mode" || argument == "--no-enhanced-mode") {
+        options.enhanced_mode = argument == "--enhanced-mode";
+        return true;
+    }
+    constexpr std::string_view enhanced_prefix = "--enhanced-mode=";
+    if (argument.starts_with(enhanced_prefix)) {
+        const auto value = argument.substr(enhanced_prefix.size());
+        if (value != "on" && value != "off")
+            throw std::runtime_error("--enhanced-mode takes on or off");
+        options.enhanced_mode = value == "on";
+        return true;
+    }
+    if (argument == "--enhanced-revision") {
+        const std::string_view text = option_value(cursor);
+        uint32_t revision{};
+        const auto parsed = std::from_chars(text.data(), text.data() + text.size(), revision);
+        if (parsed.ec != std::errc{} || parsed.ptr != text.data() + text.size() || revision < 1 ||
+            revision > oa::data::enhanced_mode::highest_revision)
+            throw std::runtime_error("--enhanced-revision takes a revision this build plays");
+        if (options.enhanced_revision && *options.enhanced_revision != revision)
+            throw std::runtime_error("--enhanced-revision cannot name different revisions");
+        options.enhanced_revision = revision;
+        return true;
+    }
+    if (argument == "--enhanced-features") {
+        const std::string text(option_value(cursor));
+        if (options.enhanced_features && *options.enhanced_features != text)
+            throw std::runtime_error("--enhanced-features cannot name different feature lists");
+        options.enhanced_features = text;
+        return true;
+    }
+    if (argument == "--benchmark-suite") {
+        const std::string request(option_value(cursor));
+        options.benchmark_suite =
+            options.benchmark_suite.empty() ? request : options.benchmark_suite + "," + request;
+        return true;
+    }
+    if (argument == "--benchmark-out") {
+        options.benchmark_out = path_from_utf8(option_value(cursor));
+        return true;
+    }
+    if (argument == "--benchmark-runs") {
+        const auto runs = parse_count(option_value(cursor));
+        if (runs == 0 || runs > 100)
+            throw std::runtime_error("--benchmark-runs expects 1 through 100 runs");
+        options.benchmark_runs = static_cast<uint32_t>(runs);
+        return true;
+    }
+    if (argument == "--benchmark-shots") {
+        options.benchmark_shots = path_from_utf8(option_value(cursor));
+        return true;
+    }
+    if (argument == "--benchmark-resolution") {
+        const auto text = std::string(option_value(cursor));
+        const auto separator = text.find('x');
+        if (separator == std::string::npos)
+            throw std::runtime_error("--benchmark-resolution expects WIDTHxHEIGHT");
+        const auto width = parse_count(text.substr(0, separator));
+        const auto height = parse_count(text.substr(separator + 1));
+        if (width < 640 || height < 480 || width > 7680 || height > 4320)
+            throw std::runtime_error(
+                "--benchmark-resolution expects a width from 640 to 7680 and a height from 480 to "
+                "4320"
+            );
+        options.benchmark_resolution = std::to_string(width) + "x" + std::to_string(height);
+        return true;
+    }
+    if (argument == "--battle-benchmark") {
+        options.battle_benchmark_report = path_from_utf8(option_value(cursor));
+        return true;
+    }
+    if (argument == "--benchmark-units") {
+        options.benchmark_options_named = true;
+        options.benchmark_layout_named = true;
+        options.benchmark_units = parse_count(option_value(cursor));
+        if (options.benchmark_units == 0 ||
+            options.benchmark_units > data::limits::highest_enhanced_units_per_player)
+            throw std::runtime_error("--benchmark-units expects 1 through 10000 units per side");
+        return true;
+    }
+    if (argument == "--benchmark-warmup") {
+        options.benchmark_options_named = true;
+        options.benchmark_warmup = parse_count(option_value(cursor));
+        return true;
+    }
+    if (argument == "--benchmark-scenario") {
+        options.benchmark_options_named = true;
+        options.benchmark_scenario = option_value(cursor);
+        if (options.benchmark_scenario != "idle" && options.benchmark_scenario != "march" &&
+            options.benchmark_scenario != "combat" && options.benchmark_scenario != "group-march" &&
+            options.benchmark_scenario != "stage")
+            throw std::runtime_error(
+                "--benchmark-scenario takes idle, march, group-march, combat or stage"
+            );
+        return true;
+    }
+    if (argument == "--benchmark-map") {
+        options.benchmark_options_named = true;
+        options.benchmark_layout_named = true;
+        options.benchmark_map = option_value(cursor);
+        return true;
+    }
+    if (argument == "--benchmark-crossing") {
+        options.benchmark_options_named = true;
+        // NAME=X0,Z0,X1,Z1; the benchmark reads each line before the match
+        // starts (oa::app::battle_benchmark::parse_crossing_line).
+        constexpr std::size_t most_crossing_lines = 8;
+        const std::string text(option_value(cursor));
+        if (text.find('=') == std::string::npos)
+            throw std::runtime_error("--benchmark-crossing expects NAME=X0,Z0,X1,Z1");
+        if (options.benchmark_crossings.size() >= most_crossing_lines)
+            throw std::runtime_error("--benchmark-crossing is given at most 8 times");
+        options.benchmark_crossings.push_back(text);
+        return true;
+    }
     if (argument == "--frames") {
         options.frame_limit = parse_count(option_value(cursor));
         return true;
@@ -1326,6 +1498,10 @@ take_frame_option(std::string_view argument, ArgumentCursor& cursor, Options& op
     }
     if (argument == "--bench") {
         options.bench_file = path_from_utf8(option_value(cursor));
+        return true;
+    }
+    if (argument == "--bench-shot") {
+        options.bench_shot_file = path_from_utf8(option_value(cursor));
         return true;
     }
     if (argument == "--max-fps") {
@@ -1467,6 +1643,10 @@ take_match_option(std::string_view argument, ArgumentCursor& cursor, Options& op
     }
     if (argument == "--brain-map") {
         options.brain_map = option_value(cursor);
+        return true;
+    }
+    if (argument == "--brain-lab") {
+        options.brain_lab = option_value(cursor);
         return true;
     }
     if (argument == "--brain-shadow") {
@@ -1680,6 +1860,10 @@ take_recording_option(std::string_view argument, ArgumentCursor& cursor, Options
         options.replay_map_pack = path_from_utf8(option_value(cursor));
         return true;
     }
+    if (argument == "--check-library-replay") {
+        options.check_library_replay = option_value(cursor);
+        return true;
+    }
     if (argument == "--render-script") {
         options.render_script = path_from_utf8(option_value(cursor));
         return true;
@@ -1694,6 +1878,10 @@ take_recording_option(std::string_view argument, ArgumentCursor& cursor, Options
     }
     if (argument == "--stills") {
         options.director_stills = parse_stills(option_value(cursor));
+        return true;
+    }
+    if (argument == "--frame-times") {
+        options.director_frame_times = path_from_utf8(option_value(cursor));
         return true;
     }
     if (argument == "--effect") {
@@ -1718,6 +1906,14 @@ take_recording_option(std::string_view argument, ArgumentCursor& cursor, Options
     }
     if (argument == "--showcase") {
         options.showcase = parse_showcase(option_value(cursor));
+        return true;
+    }
+    if (argument == "--showcase-seconds") {
+        options.showcase_seconds = parse_showcase_seconds(option_value(cursor));
+        return true;
+    }
+    if (argument == "--showcase-tour") {
+        options.showcase_tour = path_from_utf8(option_value(cursor));
         return true;
     }
     return false;
@@ -1856,24 +2052,29 @@ void write_startup_line(std::string_view text) {
     // split the command line, honouring its quotes.
     std::vector<const char*> switch_words;
     uint32_t extension_effects = 0;
-    // The acceleration flags, wherever they stand, must name one level: the
-    // first given and the first that names another are refused once the
-    // line is read.
-    using oa::ui::engine_settings::HardwareAcceleration;
+    // The renderer flags, --renderer and the hardware acceleration ones,
+    // wherever they stand, must name one renderer: the first given and the
+    // first that names another are refused once the line is read.
+    using oa::ui::engine_settings::Renderer;
 
-    struct AccelerationFlagGiven {
+    struct RendererFlagGiven {
         std::string text;
-        HardwareAcceleration level{};
+        Renderer renderer{};
     };
 
-    std::optional<AccelerationFlagGiven> acceleration_first;
-    std::optional<AccelerationFlagGiven> acceleration_differing;
-    const auto take_acceleration = [&](std::string_view text, HardwareAcceleration level) {
-        result.hardware_acceleration = level;
-        if (!acceleration_first)
-            acceleration_first = AccelerationFlagGiven{std::string(text), level};
-        else if (acceleration_first->level != level && !acceleration_differing)
-            acceleration_differing = AccelerationFlagGiven{std::string(text), level};
+    std::optional<RendererFlagGiven> renderer_first;
+    std::optional<RendererFlagGiven> renderer_differing;
+    // --host, --join and --net-loopback-check belong to the netgame extension.
+    // Noting them here does not consume them.
+    bool battle_room = false;
+    const auto take_renderer = [&](std::string_view text, Renderer renderer) {
+        result.renderer = renderer;
+        result.hardware_acceleration =
+            oa::ui::engine_settings::renderer_info(renderer).acceleration;
+        if (!renderer_first)
+            renderer_first = RendererFlagGiven{std::string(text), renderer};
+        else if (renderer_first->renderer != renderer && !renderer_differing)
+            renderer_differing = RendererFlagGiven{std::string(text), renderer};
     };
     for (int index = 1; index < argc; ++index) {
         const std::string_view argument(argv[index]);
@@ -1882,17 +2083,26 @@ void write_startup_line(std::string_view text) {
         // by its whole name, so no two of them can take the same argument.
         if (take_engine_option(argument, cursor, result))
             continue;
-        if (argument == "--hardware-acceleration") {
-            take_acceleration(argument, HardwareAcceleration::full);
+        if (argument.starts_with(kRendererFlag) || argument == "--renderer") {
+            const auto renderer = oa::ui::engine_settings::renderer_from_text(
+                argument.substr(std::min(argument.size(), kRendererFlag.size()))
+            );
+            if (!renderer)
+                throw std::runtime_error(
+                    "--renderer takes software, hardware-2d, legacy-3d or full-3d"
+                );
+            take_renderer(argument, *renderer);
+        } else if (argument == "--hardware-acceleration") {
+            take_renderer(argument, Renderer::full_3d);
         } else if (argument.starts_with(kAccelerationLevelFlag)) {
             const auto level = oa::ui::engine_settings::hardware_acceleration_from_text(
                 argument.substr(kAccelerationLevelFlag.size())
             );
             if (!level)
                 throw std::runtime_error("--hardware-acceleration takes off, basic or full");
-            take_acceleration(argument, *level);
+            take_renderer(argument, oa::ui::engine_settings::renderer_for(*level));
         } else if (argument == "--no-hardware-acceleration") {
-            take_acceleration(argument, HardwareAcceleration::off);
+            take_renderer(argument, Renderer::software);
         } else if (argument == "--help" || (argument == "-h" && index + 1 == argc)) {
             // -h with nothing after it is the help flag; with a word after
             // it, it is the game's "-h NAME".
@@ -1924,7 +2134,7 @@ void write_startup_line(std::string_view text) {
                      "[--check-unit-page-memory] [--check-side-column] [--check-match-bars] "
                      "[--check-unit-pages whole|scaled:TYPE,...] "
                      "[--check-kill-board] [--check-paused-save] [--check-saved-brains] "
-                     "[--check-simulation-hash] "
+                     "[--check-simulation-hash] [--check-enhanced-mode] "
                      "[--check-zoom-memory] "
                      "[--check-unit-language TAG] "
                      "[--check-language-switch [--check-language TAG]] "
@@ -1956,7 +2166,7 @@ void write_startup_line(std::string_view text) {
                      "[--check-multiplayer-menu] "
                      "[--check-load-save] [--check-frontend-controls] "
                      "[--check-scroll-bars] [--check-engine-settings [--force-capable]] "
-                     "[--check-registered-kit] [--check-kit-gallery] "
+                     "[--check-registered-kit] [--check-brain-lab] [--check-kit-gallery] "
                      "[--check-user-folder] [--check-mod-switch] [--check-map-packs] "
                      "[--check-map-pack-lists] [--check-mod-map-settings] "
                      "[--check-map-browser] [--check-key-editor] [--check-replay-viewer] "
@@ -1968,13 +2178,15 @@ void write_startup_line(std::string_view text) {
                      "[--check-brain-seat-buttons] "
                      "[--check-brain-campaign] "
                      "[--check-mutator-prompts] [--check-mutator-dry-run] "
-                     "[--check-mutator-room] [--check-brain-room] [--check-mod-warning] "
+                     "[--check-mutator-room] [--check-brain-room] [--check-enhanced-room] "
+                     "[--check-enhanced-skirmish] "
+                     "[--presence-without-enhanced-mode] [--check-mod-warning] "
                      "[--check-mod-install] [--check-language-install] [--check-challenge] "
                      "[--check-registries] "
                      "[--check-library] [--check-library-install] "
                      "[--check-library-map-previews] [--check-library-content] "
                      "[--check-library-update-question] "
-                     "[--check-library-replays] "
+                     "[--check-library-replays] [--check-library-replay PATH] "
                      "[--check-replay-import] "
                      "[--check-replays-content] [--check-replays-core-prime] "
                      "[--check-renderer-ladder [--render-fault POINT[@FRAME]]] "
@@ -1989,9 +2201,22 @@ void write_startup_line(std::string_view text) {
                   << extension_text(extension, ExtensionText::usage_checks, "")
                   << "[--debug-order-lines] "
                      "[--max-fps N] "
-                     "[--hardware-acceleration[=off|basic|full] | --no-hardware-acceleration] "
-                     "[--experimental-3d] [--native-density] [--display-modes MODES] "
-                     "[--benchmark FRAMES] [--bench FILE] [--match-ticks N "
+                     "[--renderer=software|hardware-2d|legacy-3d|full-3d | "
+                     "--hardware-acceleration[=off|basic|full] | --no-hardware-acceleration] "
+                     "[--experimental-3d] [--prototype-root-prefix] "
+                     "[--native-density] [--display-modes MODES] "
+                     "[--enhanced-mode[=on|off] | --no-enhanced-mode] "
+                     "[--enhanced-revision N] [--enhanced-features LIST] "
+                     "[--battle-benchmark REPORT.json [--benchmark-units N] "
+                     "[--benchmark-scenario idle|march|group-march|combat|stage] "
+                     "[--benchmark-warmup N] "
+                     "[--enhanced-revision N] [--enhanced-features LIST] "
+                     "[--benchmark-map NAME] [--benchmark-crossing NAME=X0,Z0,X1,Z1]...] "
+                     "[--benchmark FRAMES] [--bench FILE [--bench-shot FILE]] "
+                     "[--benchmark-suite quick|full|SCENE[,SCENE...] --benchmark-out FILE "
+                     "[--benchmark-runs N] [--benchmark-resolution WxH] [--benchmark-shots DIR] "
+                     "[--benchmark-check]] "
+                     "[--match-ticks N "
                      "[--frame-rate FPS [--frame-log FILE] [--scroll-camera] [--march] "
                      "[--follow] [--frame-clock MS]]] "
                      "[--campaign NAME --mission N [--past-outcome] [--restart-at TICK]] "
@@ -2008,7 +2233,8 @@ void write_startup_line(std::string_view text) {
                   << extension_text(extension, ExtensionText::usage_runs, "")
                   << "[--save-after TICK] "
                      "[--save-file PATH.sav] [--load PATH.sav] [--give-orders] [--seed N] "
-                     "[--brain-match A,B] [--brain-levels L1,L2] [--brain-map NAME] "
+                     "[--brain-match A,B] [--brain-levels L1,L2] [--brain-map NAME] [--brain-lab "
+                     "SETUP] "
                      "[--brain-shadow BRAIN [--brain-shadow-sections LIST] "
                      "[--brain-shadow-log DIR]] "
                      "[--brain-trace FILE] [--brain-record FILE] "
@@ -2016,11 +2242,12 @@ void write_startup_line(std::string_view text) {
                      "[--draw-threads N] "
                      "[--capture-video PATH.mp4] [--showcase "
                      "arm-first-mission|skirmish-battle|base-construction] "
+                     "[--showcase-seconds SECONDS] [--showcase-tour FILE] "
                      "[--open FILE]... [--install-mod FILE]... "
                      "[--generate-script RECORDING [--output PATH.oascript|PATH.oamovie] "
                      "[--resolution WxH]] "
                      "[--render-script PATH.oascript|PATH.oamovie [--output DIR] "
-                     "[--chunks A-B] [--stills F,F...]] "
+                     "[--chunks A-B] [--stills F,F...] [--frame-times FILE]] "
                      "[--replay-index RECORDING --output PATH.json "
                      "[--replay-map-pack PATH]] "
                      "[game switches such as "
@@ -2038,6 +2265,8 @@ void write_startup_line(std::string_view text) {
                   << extension_text(extension, ExtensionText::usage_note, "");
             write_startup_line(usage.str());
         } else if (argument.starts_with("--")) {
+            if (argument == "--host" || argument == "--join" || argument == "--net-loopback-check")
+                battle_room = true;
             const OptionValues values{&cursor, next_value, following_value};
             uint32_t effects = 0;
             if (!call_hook_or_raise<&Extension::take_option>(
@@ -2061,6 +2290,36 @@ void write_startup_line(std::string_view text) {
         } else {
             switch_words.push_back(argv[index]);
         }
+    }
+    if (result.enhanced_mode && !*result.enhanced_mode && result.enhanced_revision)
+        throw std::runtime_error("--enhanced-revision cannot be used when Enhanced Mode is off");
+    if (result.enhanced_mode && !*result.enhanced_mode && result.enhanced_features)
+        throw std::runtime_error("--enhanced-features cannot be used when Enhanced Mode is off");
+    if (battle_room && result.enhanced_features)
+        throw std::runtime_error(
+            "--enhanced-features is for skirmishes, campaigns and benchmarks; a battle room plays "
+            "a revision"
+        );
+    // A revision below the highest is not a value the flag accepts while the
+    // highest revision is 1. The refusal stays for a later revision.
+    if (battle_room && result.enhanced_revision &&
+        *result.enhanced_revision < oa::data::enhanced_mode::highest_revision)
+        throw std::runtime_error(
+            "--enhanced-revision below the highest is for skirmishes, campaigns and benchmarks; a "
+            "battle room plays a revision"
+        );
+    if (result.enhanced_revision || result.enhanced_features) {
+        namespace mode = oa::data::enhanced_mode;
+        const uint32_t revision = result.enhanced_revision.value_or(mode::highest_revision);
+        if (result.enhanced_features) {
+            mode::FeatureSet features;
+            std::string list_error;
+            if (!bench::resolve_feature_list(
+                    *result.enhanced_features, revision, features, list_error, "--enhanced-features"
+                ))
+                throw std::runtime_error(list_error);
+        }
+        result.enhanced_mode = true;
     }
     GuardedSwitches switches;
     switches.handler = call_hook_or_raise<&Extension::switch_handler>(extension);
@@ -2106,12 +2365,119 @@ void write_startup_line(std::string_view text) {
         throw std::runtime_error("--roll-back-case needs --check-update-roll-back");
     if (!result.keys.empty() && result.keys_reset)
         throw std::runtime_error("--keys and --keys-reset cannot be used together");
-    if (acceleration_differing) {
+    if (renderer_differing) {
         // Named in one order whichever came first.
-        const std::string& first = acceleration_first->text;
-        const std::string& second = acceleration_differing->text;
+        const std::string& first = renderer_first->text;
+        const std::string& second = renderer_differing->text;
         throw std::runtime_error(
             std::min(first, second) + " and " + std::max(first, second) + " cannot be used together"
+        );
+    }
+    // The suite plays its runs in child processes of the game, each with its
+    // own options, so it takes none that would set up a run of its own.
+    if (!result.benchmark_suite.empty()) {
+        if (result.benchmark_out.empty())
+            throw std::runtime_error("--benchmark-suite needs --benchmark-out FILE");
+        oa::app::benchmark_suite::Choice choice;
+        if (std::string error; !oa::app::benchmark_suite::choose_scenes(
+                result.benchmark_suite, result.benchmark_runs, choice, error
+            ))
+            throw std::runtime_error(error);
+        for (const auto& [name, member] : kFlagOptions)
+            if (result.*member && member != &Options::benchmark_check &&
+                (std::string_view(name).starts_with("--check-") || name == "--headless-check"))
+                throw std::runtime_error(
+                    std::string("--benchmark-suite cannot be used with ") + std::string(name)
+                );
+        const std::pair<bool, const char*> refused[] = {
+            {!result.battle_benchmark_report.empty(), "--battle-benchmark"},
+            {result.benchmark_frames.has_value(), "--benchmark"},
+            {!result.bench_file.empty(), "--bench"},
+            {!result.stage_file.empty(), "--stage"},
+            {result.match_ticks.has_value(), "--match-ticks"},
+            {result.showcase != Showcase::none, "--showcase"},
+            {!result.capture_video.empty(), "--capture-video"},
+            {!result.render_script.empty(), "--render-script"},
+            {!result.generate_script.empty(), "--generate-script"},
+            {!result.replay_index.empty(), "--replay-index"},
+            {!result.brain_match.empty(), "--brain-match"},
+            {!result.load_file.empty(), "--load"},
+            {result.seed.has_value(), "--seed"},
+        };
+        for (const auto& [given, name] : refused)
+            if (given)
+                throw std::runtime_error(
+                    std::string("--benchmark-suite cannot be used with ") + name
+                );
+    } else if (
+        !result.benchmark_out.empty() || result.benchmark_runs != 0 || result.benchmark_check ||
+        !result.benchmark_resolution.empty() || !result.benchmark_shots.empty()
+    ) {
+        throw std::runtime_error(
+            "--benchmark-out, --benchmark-runs, --benchmark-resolution, --benchmark-shots and "
+            "--benchmark-check need --benchmark-suite"
+        );
+    }
+    if (!result.battle_benchmark_report.empty()) {
+        for (const auto& [name, member] : kFlagOptions)
+            if (std::string_view(name).starts_with("--check-") && result.*member)
+                throw std::runtime_error(
+                    std::string("--battle-benchmark cannot be used with ") + std::string(name)
+                );
+        // The stage scenario plays the preferences' skirmish and its stage:
+        // the stage places the armies, so the layout options have no part.
+        const bool staged = result.benchmark_scenario == "stage";
+        if (staged && result.stage_file.empty())
+            throw std::runtime_error("--benchmark-scenario stage needs --stage");
+        if (staged && result.benchmark_layout_named)
+            throw std::runtime_error(
+                "--benchmark-scenario stage cannot be used with --benchmark-units or "
+                "--benchmark-map"
+            );
+        if (!staged && !result.benchmark_crossings.empty())
+            throw std::runtime_error("--benchmark-crossing needs --benchmark-scenario stage");
+        const std::pair<bool, const char*> refused[] = {
+            {result.benchmark_frames.has_value(), "--benchmark"},
+            {!result.bench_file.empty(), "--bench"},
+            {result.frame_limit.has_value(), "--frames"},
+            {result.frame_rate.has_value(), "--frame-rate"},
+            {!staged && !result.stage_file.empty(), "--stage"},
+            {result.combat_units != 0, "--combat"},
+            {result.busy_combat, "--busy-combat"},
+            {!result.load_file.empty(), "--load"},
+            {result.save_after.has_value(), "--save-after"},
+            {!result.save_file.empty(), "--save-file"},
+            {!result.campaign.empty() || result.campaign_mission.has_value(), "--campaign"},
+            {!result.brain_match.empty(), "--brain-match"},
+            {!result.brain_lab.empty(), "--brain-lab"},
+            {!result.generate_script.empty(), "--generate-script"},
+            {!result.render_script.empty(), "--render-script"},
+            {result.showcase != Showcase::none, "--showcase"},
+            {!result.capture_video.empty(), "--capture-video"},
+            {!result.snapshot.empty(), "--snapshot"},
+            {result.check_game_files, "--check-game-files"},
+            {result.reclaim_check, "--reclaim-check"},
+            {!result.weapon_fire_check.empty(), "--weapon-fire-check"},
+            {result.print_profile, "--print-profile"},
+            {!result.brain_shadow.empty(), "--brain-shadow"},
+            {!result.brain_trace.empty(), "--brain-trace"},
+            {!result.brain_record.empty(), "--brain-record"},
+        };
+        for (const auto& [given, name] : refused)
+            if (given)
+                throw std::runtime_error(
+                    std::string("--battle-benchmark cannot be used with ") + name
+                );
+        result.headless_check = true;
+        result.match_ticks = result.match_ticks.value_or(300);
+        if (*result.match_ticks == 0)
+            throw std::runtime_error("--battle-benchmark needs at least one measured tick");
+        if (!result.seed)
+            result.seed = kFixedRandomSeed;
+    } else if (result.benchmark_options_named) {
+        throw std::runtime_error(
+            "--benchmark-units, --benchmark-warmup, --benchmark-scenario, --benchmark-map and "
+            "--benchmark-crossing need --battle-benchmark"
         );
     }
     if (result.campaign_mission.has_value() != !result.campaign.empty())
@@ -2165,9 +2531,16 @@ void write_startup_line(std::string_view text) {
     check_director_options(result);
     if (result.busy_combat && result.combat_units == 0)
         throw std::runtime_error("--busy-combat needs --combat");
-    if (!result.stage_file.empty() &&
-        (!result.match_ticks || !result.load_file.empty() || !result.campaign.empty()))
-        throw std::runtime_error("--stage stages a headless skirmish of --match-ticks ticks");
+    if (!result.stage_file.empty()) {
+        const bool legacy_headless_skirmish = result.match_ticks.has_value();
+        const bool showcase_skirmish = result.showcase == Showcase::skirmish_battle &&
+                                       !result.headless_check && !result.match_ticks;
+        if ((!legacy_headless_skirmish && !showcase_skirmish) || !result.load_file.empty() ||
+            !result.campaign.empty())
+            throw std::runtime_error(
+                "--stage needs a headless --match-ticks skirmish or --showcase skirmish-battle"
+            );
+    }
     if (!result.weapon_fire_check.empty() &&
         (!result.headless_check || !result.match_ticks || !result.load_file.empty() ||
          !result.campaign.empty()))
@@ -2218,6 +2591,26 @@ void write_startup_line(std::string_view text) {
         std::string error;
         if (!parse_brain_match(result.brain_match, result.brain_levels, error))
             throw std::runtime_error(error);
+    }
+    if (!result.brain_lab.empty()) {
+        if (result.headless_check && !result.match_ticks)
+            throw std::runtime_error("--brain-lab needs --match-ticks with --headless-check");
+        if (!result.brain_match.empty())
+            throw std::runtime_error("--brain-lab cannot be used with --brain-match");
+        if (!result.stage_file.empty())
+            throw std::runtime_error("--brain-lab cannot be used with --stage");
+        if (result.combat_units != 0)
+            throw std::runtime_error("--brain-lab cannot be used with --combat");
+        if (!result.load_file.empty())
+            throw std::runtime_error("--brain-lab cannot be used with --load");
+        if (result.save_after)
+            throw std::runtime_error("--brain-lab cannot be used with --save-after");
+        if (!result.campaign.empty())
+            throw std::runtime_error("--brain-lab cannot be used with --campaign");
+        if (result.frame_rate)
+            throw std::runtime_error("--brain-lab cannot be used with --frame-rate");
+        if (result.benchmark_frames)
+            throw std::runtime_error("--brain-lab cannot be used with --benchmark");
     }
     if (result.check_render_tiers && result.headless_check)
         throw std::runtime_error(
@@ -2278,10 +2671,10 @@ void write_startup_line(std::string_view text) {
         result.headless_check || result.check_match_layers || result.check_render_tiers ||
         result.check_match_dialogs || result.check_load_save || result.check_frontend_controls ||
         result.check_scroll_bars || result.check_engine_settings || result.check_registered_kit ||
-        result.check_kit_gallery || result.check_user_folder || result.check_mod_switch ||
-        result.check_mod_warning || result.check_mod_install || result.check_language_install ||
-        result.check_challenge || result.check_registries || result.check_library ||
-        result.check_library_install || result.check_library_map_previews ||
+        result.check_brain_lab || result.check_kit_gallery || result.check_user_folder ||
+        result.check_mod_switch || result.check_mod_warning || result.check_mod_install ||
+        result.check_language_install || result.check_challenge || result.check_registries ||
+        result.check_library || result.check_library_install || result.check_library_map_previews ||
         result.check_library_content || result.check_library_update_question ||
         result.check_renderer_ladder || result.check_match_orders || result.check_factory_orders ||
         result.check_unit_speech || result.check_mutator_layer || result.check_mutator_verdicts ||
@@ -2305,10 +2698,11 @@ void write_startup_line(std::string_view text) {
         result.check_running_while_inactive || result.check_director_view || result.check_photo ||
         result.check_director_render || result.check_interpolation || result.check_unit_playout ||
         result.check_paused_save || result.check_saved_brains || result.check_simulation_hash ||
-        result.check_zoom_memory || result.check_map_packs || result.check_map_browser ||
-        result.check_key_editor || result.check_replay_viewer || result.check_key_capture ||
-        result.check_key_share || result.check_key_views || result.check_keys_overlay ||
-        result.check_mutator_button || result.check_mutator_room || result.check_brain_room ||
+        result.check_enhanced_mode || result.check_zoom_memory || result.check_map_packs ||
+        result.check_map_browser || result.check_key_editor || result.check_replay_viewer ||
+        result.check_key_capture || result.check_key_share || result.check_key_views ||
+        result.check_keys_overlay || result.check_mutator_button || result.check_mutator_room ||
+        result.check_brain_room || result.check_enhanced_room || result.check_enhanced_skirmish ||
         result.check_mutator_picker || result.check_brain_picker || result.check_picture_frames ||
         result.check_brain_seat_buttons || result.check_brain_campaign ||
         result.check_mutator_prompts || result.check_map_pack_lists ||
@@ -2320,8 +2714,8 @@ void write_startup_line(std::string_view text) {
     // fetches what it needs and Core Prime's replays are walked on the fixed
     // clock too.
     result.fixed_clock = result.fixed_clock || result.check_library_replays ||
-                         result.check_replay_import || result.check_replays_content ||
-                         result.check_replays_core_prime;
+                         !result.check_library_replay.empty() || result.check_replay_import ||
+                         result.check_replays_content || result.check_replays_core_prime;
     // A capture and a showcase need the application's own loop and window,
     // which checks and benchmarks do not run.
     const bool check_run = result.fixed_clock || result.check_navigation ||
@@ -2351,8 +2745,14 @@ void write_startup_line(std::string_view text) {
         throw std::runtime_error(
             "--capture-video captures the game or a --showcase, not a check or benchmark"
         );
-    if (result.showcase != Showcase::none && check_run)
-        throw std::runtime_error("--showcase plays in a window; it is not a check or benchmark");
+    if (result.showcase != Showcase::none) {
+        if (check_run)
+            throw std::runtime_error(
+                "--showcase plays in a window; it is not a check or benchmark"
+            );
+        if (result.match_ticks)
+            throw std::runtime_error("--showcase cannot be used with --match-ticks");
+    }
     // A bench measures the application's own loop in its window, as a
     // player's frames are drawn and presented.
     if (!result.bench_file.empty()) {
@@ -2366,7 +2766,18 @@ void write_startup_line(std::string_view text) {
             );
         if (!result.seed)
             result.seed = kFixedRandomSeed;
+    } else if (!result.bench_shot_file.empty()) {
+        throw std::runtime_error("--bench-shot needs --bench");
     }
+    if ((result.showcase_seconds || !result.showcase_tour.empty()) &&
+        (result.showcase != Showcase::skirmish_battle || result.stage_file.empty() ||
+         result.headless_check || result.fixed_clock || result.match_ticks ||
+         result.print_profile || !result.check_content_copy.empty() ||
+         !result.check_installer.empty()))
+        throw std::runtime_error(
+            "--showcase-seconds and --showcase-tour need --showcase skirmish-battle --stage "
+            "in the normal game window"
+        );
     // A showcase plays its mission from the same random state on every run.
     if (result.showcase != Showcase::none && !result.seed)
         result.seed = kFixedRandomSeed;

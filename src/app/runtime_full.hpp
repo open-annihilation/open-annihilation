@@ -33,6 +33,7 @@
 #include "oa/present/surface.h"
 #include "oa/present/world_renderer.hpp"
 #include "world_draws.hpp"
+#include "body_lod_counts.hpp"
 
 #include <algorithm>
 #include <array>
@@ -53,6 +54,10 @@ struct FogGrid;
 namespace oa::app::full_fog {
 struct ClassicShapes;
 } // namespace oa::app::full_fog
+
+namespace oa::platform::job_pool {
+class Pool;
+} // namespace oa::platform::job_pool
 
 namespace oa::app::full {
 
@@ -521,13 +526,19 @@ struct ModelFrameInputs {
     const oa::formats::gaf::RenderedFrame* projectile_shadow{};
     /// The shadows of models and shots as Open Annihilation draws them (New
     /// unit shadows): every unit's and wreck's silhouette and every shot's
-    /// shadow sprite laid on the ground before the list's draws, overlaps
-    /// darkening once, an aircraft's with a soft edge. False casts each as
-    /// the game does, drawn with its model or shot in the list's order, so
-    /// that it darkens what was drawn before it: a model's the silhouette the
-    /// processor blends (ground_shadow in model_draw.hpp), in game pixels
-    /// sampled as a feature's shadow is.
+    /// shadow sprite laid on the ground and over what the list draws before
+    /// its ground pass (WorldDrawList::ground_pass_start), the features
+    /// lying on the ground such as the metal patches, before the rest of the
+    /// list's draws, overlaps darkening once, an aircraft's with a soft edge.
+    /// A 3D feature lying on the ground casts the game's shadow with its
+    /// draw. False casts each as the game does, drawn with its model or shot
+    /// in the list's order, so that it darkens what was drawn before it: a
+    /// model's the silhouette the processor blends (ground_shadow in
+    /// model_draw.hpp), in game pixels sampled as a feature's shadow is.
     bool new_unit_shadows{true};
+    /// Colour-only polygons may share an exact-white cell on an adjacent
+    /// textured polygon's page, preserving painter order while joining batches.
+    bool share_solid_materials{};
 };
 
 /// What the model stage did since it was made, for checks and the frame
@@ -560,11 +571,12 @@ struct ModelStageCounts {
 /// The model stage: the meshes, the texture pages and the shadow target
 /// the card draws models from, and the batches it emits for a frame.
 ///
-/// Per frame, emit_shadows first and then emit_draw for each draw of the
-/// list in its order (emit_frame does both for a frame of models alone);
-/// upload sends the page texels written since the last upload, and the
-/// caller then executes the frame. The stage keeps the executor's handles
-/// of what it made; close destroys them.
+/// Per frame, emit_draw for each draw of the list before its ground pass
+/// (WorldDrawList::ground_pass_start), emit_shadows, then emit_draw for the
+/// rest in the list's order (emit_frame does all of it for a frame of models
+/// alone); upload sends the page texels written since the last upload, and
+/// the caller then executes the frame. The stage keeps the executor's
+/// handles of what it made; close destroys them.
 class ModelStage {
   public:
 
@@ -610,10 +622,48 @@ class ModelStage {
     /// @param hooks the hooks; empty ones let the limits never grow
     void set_growth_hooks(const oa::present::gpu_world::GrowthHooks& hooks) noexcept;
 
+    /// Enables reduced animated ground-unit geometry at small projected sizes.
+    /// @param enabled true for the Enhanced physical-body distance tier
+    void set_body_lod_enabled(bool enabled) noexcept;
+
+    /// Returns unit geometry actually appended since the last begin_frame.
+    /// @return completed body and shadow emission counts
+    [[nodiscard]] const BodyLodCounts& body_lod_counts() const noexcept;
+
+    /// Admits current cached images for this view and uploads each dirty page once.
+    /// @param inputs immutable frame state shared with subsequent model emission
+    /// @param view the view subsequent emission uses
+    /// @param executor the executor receiving the pages
+    void prepare_body_images(
+        const ModelFrameInputs& inputs, const SceneView& view, card::Executor& executor
+    );
+
+    /// Gathers the list's model draws on the drawing threads ahead of the
+    /// frame's emission: each draw's polygons, their order as its depth
+    /// plane shows them and their cuts, which emit_draw then takes in the
+    /// list's order and emits as though it had gathered them itself, so the
+    /// frame's batches are the same with it and without. A draw it does not
+    /// gather (one that carries others, a ship, the distance bodies on)
+    /// gathers as it is emitted. Call it after begin_frame, with the inputs
+    /// and view the frame's emit_draw calls take.
+    ///
+    /// @param inputs the frame's inputs, as emit_draw takes them
+    /// @param view the view emit_draw takes
+    /// @param executor the executor
+    /// @param pool the drawing threads; null, or one thread, gathers nothing
+    void prepare_draws(
+        const ModelFrameInputs& inputs,
+        const SceneView& view,
+        card::Executor& executor,
+        oa::platform::job_pool::Pool* pool
+    );
+
     /// Emits the frame's shadows: every drawn unit's and 3D feature's
     /// silhouette and every projectile's shadow sprite into the shadow
     /// target, cleared first, then one resolve that composes the target over
-    /// the battlefield at half darkness. Where the target cannot be made,
+    /// the battlefield at half darkness. A model drawn before the list's
+    /// ground pass, emitted before the shadows, casts the game's shadow with
+    /// its draw (emit_draw) instead. Where the target cannot be made,
     /// each shadow is drawn straight into the battlefield at half darkness
     /// in list order. Below the list's full shadow level the darkness is
     /// that much of a half; at level 0 nothing is emitted, the target
@@ -648,8 +698,8 @@ class ModelStage {
         card::CardFrame& frame
     );
 
-    /// Emits a frame of models alone: the shadows, then every draw of the
-    /// list in its order.
+    /// Emits a frame of models alone: the draws of the list before its
+    /// ground pass, the shadows, then the rest of the list in its order.
     ///
     /// @param inputs the frame's list and state
     /// @param view the frame's view
@@ -694,6 +744,10 @@ class ModelStage {
     [[nodiscard]] const oa::present::gpu_world::SpritePages& bright_pages() const noexcept {
         return bright_pages_;
     }
+
+    /// Returns the bounded pages holding current complete cached unit images.
+    /// @return the independent animated image atlas
+    [[nodiscard]] const oa::present::gpu_world::SpritePages& body_image_pages() const noexcept;
 
     /// Returns the bytes the meshes hold.
     ///
@@ -741,7 +795,7 @@ struct ModelRasterComparison {
     std::size_t same{};        ///< pixels both draw within model_raster_tolerance a channel
     std::size_t phase{};       ///< pixels both draw, each colour found within a pixel in the other
     std::size_t edge_colour{}; ///< pixels both draw within a pixel of an edge, in other colours
-    std::size_t far{};         ///< pixels both draw in colours the other has nowhere within a pixel
+    std::size_t far_colours{}; ///< pixels both draw in colours the other has nowhere within a pixel
     std::size_t
         edge_coverage{}; ///< pixels one picture alone draws, the other drawing within a pixel
     std::size_t far_coverage{}; ///< pixels one picture alone draws, the other drawing nothing near
@@ -755,8 +809,8 @@ struct ModelRasterComparison {
 
     /// Returns the share of the pixels both draw whose colours are far apart.
     ///
-    /// @return far over same + phase + edge_colour + far; 0 when nothing is
-    ///     drawn by both
+    /// @return far_colours over same + phase + edge_colour + far_colours; 0
+    ///     when nothing is drawn by both
     [[nodiscard]] double far_share() const noexcept;
 };
 

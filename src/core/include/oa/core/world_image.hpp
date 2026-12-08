@@ -31,9 +31,10 @@ inline constexpr std::size_t world_image_table_count = 12;
 /// The tables are the game state, the unit table, the unit, feature and extra
 /// weapon types, the extra sides, the projectile pool, the players' economy
 /// and setup blocks, the map's plots and sight grid, and the placed-feature
-/// pool. A table the World does not hold has no data and no bytes. The
-/// loose fields of World (the table sizes, the map's water damage) are not in
-/// any table.
+/// pool. The projectile pool uses world_projectile_capacity, including its
+/// default for a zero capacity. A table the World does not hold has no data
+/// and no bytes. The loose fields of World (the table sizes, the map's water
+/// damage) are not in any table.
 ///
 /// @param world The world; its tables are not changed.
 /// @return The tables, in a fixed order.
@@ -57,7 +58,9 @@ world_image_tables(World* world) noexcept {
         {"extra_sides",
          world->extra_sides,
          static_cast<std::size_t>(world->extra_side_count) * sizeof(Side)},
-        {"projectiles", world->projectiles, OA_PROJECTILE_CAPACITY * sizeof(Projectile)},
+        {"projectiles",
+         world->projectiles,
+         static_cast<std::size_t>(world_projectile_capacity(world)) * sizeof(Projectile)},
         {"economy", world->player_economy, sizeof world->player_economy},
         {"player_setup", world->player_info, sizeof world->player_info},
         {"plots", world->plots, cells * sizeof(MapPlot)},

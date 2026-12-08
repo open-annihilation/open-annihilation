@@ -7,6 +7,7 @@
 // reads them as 0; every SET still wakes the unit; and a script that walks
 // every unit id, as mod scripts do, sees the values through the interpreter.
 
+#include "oa/data/enhanced_mode.hpp"
 #include "oa/test/check.hpp"
 #include "unit_script_fixture.hpp"
 
@@ -129,6 +130,29 @@ void caller_values() {
     OA_CHECK(get(ranges, 3, 70, 0, &table) == 15000);
     ranges.world->game.max_units_setting = 0;
     OA_CHECK(get(ranges, 3, 70, 0, &table) == 20);
+}
+
+void enhanced_max_id_follows_allocated_ranges() {
+    constexpr uint32_t limit = 10000;
+    constexpr uint32_t slots = 2 * limit + 1;
+    us::test::WorldFixture fixture{slots};
+    oa::World* world = fixture.world;
+    world->game.units_per_player = limit;
+    world->game.max_units_setting = limit;
+    mr::MatchRules rules{};
+    rules.script_get = community_table();
+    us::UnitValueServices services{};
+    services.rules.match = &rules;
+    const auto highest = [&] {
+        return us::unit_script_get_value(world, &world->units[1], 70, 0, 0, services);
+    };
+    OA_CHECK(highest() == limit * OA_PLAYER_COUNT);
+    rules.setup.enhanced_mode.enabled = true;
+    services.features =
+        oa::data::enhanced_mode::FeatureSet{}.with(oa::data::enhanced_mode::Feature::capacity);
+    OA_CHECK(highest() == slots - 1);
+    world->unit_slot_count = 0;
+    OA_CHECK(highest() == 0);
 }
 
 void owner_of_reads_the_slot() {
@@ -370,6 +394,7 @@ int main() {
     unmounted_indices_read_zero();
     extensions_mount_at_any_index();
     caller_values();
+    enhanced_max_id_follows_allocated_ranges();
     owner_of_reads_the_slot();
     build_percent_left_of_reads_another_unit();
     allied_with_is_one_way();

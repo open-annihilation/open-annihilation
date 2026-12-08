@@ -150,10 +150,37 @@ struct SpriteSequence {
 
 enum class OverlaySprite : uint8_t { path_pip, indicator };
 
+/// One line of a queued building's box, for a sink that draws the box's lines thicker than a pixel.
+///
+/// Each side of the box is two lines, an inner one and an outer one that lies
+/// one pixel beyond it, `outward` of it, and a pixel longer at each end. A
+/// thick line cannot be made by drawing each of the two thicker, which leaves
+/// a gap or an overlap between them wherever the view is zoomed, so a sink
+/// that takes this call is told the inner line of the side both lines belong
+/// to, and lays the outer band against the inner one itself.
+struct SiteLine {
+    int32_t x0{}; ///< the side's inner line, in the view's pixels
+    int32_t y0{};
+    int32_t x1{};
+    int32_t y1{};
+    /// Which way the outer line lies from the inner one, a unit vector in the
+    /// view's pixels: along an axis in the classic view, and wherever the
+    /// camera turns the side's outward direction to in a turned one.
+    float outward_x{};
+    float outward_y{};
+    bool outer{}; ///< the outer line of the side; otherwise the inner one
+    uint8_t color{};
+};
+
 /// Drawing and terrain services the overlays use.
 struct OverlaySink {
     void* user{};
     void (*line)(void* user, int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint8_t color){};
+    /// A line of a queued building's box. When null, the box's lines go
+    /// through `line`, each at the place its own pixels are: the pixel-wide
+    /// lines the game draws. Called in the order the lines are drawn in, the
+    /// four outer lines first.
+    void (*site_line)(void* user, const SiteLine& site){};
     /// Label text, drawn unclipped (width -1).
     void (*label)(void* user, const char* text, int32_t x, int32_t y){};
     /// One frame of the path-pip sequence or of indicator sequence `index`.
@@ -235,9 +262,18 @@ void build_site_overlay_bounds(
 /// Draws the footprint box of a queued building that closes in over ten ticks.
 ///
 /// The box starts at the type's model bounds around the order position and
-/// its sides move in by a tenth of the box per tick of order age. Outer lines
-/// use UI colour 1 and inner lines 9, or 3 and 10 while the ordered unit is
-/// selected. Nothing is drawn for an order without a known build type.
+/// its sides move in by a tenth of the box per tick of order age. Each side
+/// is an outer line, one pixel beyond the inner one and a pixel longer at
+/// each end, and the inner line; the four outer lines are drawn before the
+/// four inner ones. Outer lines use UI colour 1 and inner lines 9, or 3 and
+/// 10 while the ordered unit is selected. A side that closes in past the
+/// middle swaps places with the opposite one, so after the ten ticks each
+/// outer line lies inside the box, against the inner line that ends there.
+/// In a view with a projection (OverlayView::project) the sides are those of
+/// the box in the world and the pixel is a map pixel, so the outer lines lie
+/// a pixel of the map beyond the inner ones; the sink's site_line is told
+/// which way that is. Nothing is drawn for an order without a known build
+/// type.
 ///
 /// @param context World, view and drawing services.
 /// @param order Queued build order; the low word of parameter is the type.

@@ -467,6 +467,11 @@ uint32_t TickHost::GroundMissions::park() {
         morph(sim::ground_orders::vtol_move_kind);
         return ground::restart_mission;
     }
+    // A unit whose type cannot move, such as a repair tower its pad builds
+    // and holds, is done at once. 3.1c waits for it to stand on the edge of
+    // the area, which it never reaches unless it already stands there.
+    if (!(def().abilities & OA_UNIT_DEF_ABILITY_CAN_MOVE))
+        return ground::mission_done;
     auto spread = static_cast<int32_t>(s.record.footprint_x);
     if (def().min_water_depth >= 0)
         spread += 3;

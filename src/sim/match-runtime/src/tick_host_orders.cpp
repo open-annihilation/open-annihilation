@@ -3,6 +3,7 @@
 
 #include "tick_internal.hpp"
 
+#include "oa/data/mission_types.hpp"
 #include <cstdint>
 
 namespace oa::sim::match_runtime {
@@ -46,21 +47,24 @@ void TickHost::take_off(sim::unit_spawn::Slot& s, sim::simulation_state::Order& 
 void TickHost::queue_default_mission(oa::World&, oa::Unit& record) {
     auto& u = unit_view(record);
     const auto kind = static_cast<uint8_t>(match_unit_def(match, record).default_mission_type);
-    if (!kind)
+    // Every unit gets its type's DefaultMissionType, a structure as much as a
+    // mobile unit, as in 3.1c: a defence its Guard_NoMove, a mine its
+    // Standby_Mine. Every kind of the mission table has a handler; a kind
+    // past the table has none.
+    if (!kind || kind >= data::mission_types::registered_count)
         return;
-    if (!match.ground_runtime(slot(u).unit_index) && kind != get_built_kind)
-        return;
-    // Skip DefaultMissionType kinds whose handlers the match does not run yet.
-    if (kind != sim::ground_orders::standby_kind && kind != sim::ground_orders::move_ground_kind &&
-        kind != sim::ground_orders::vtol_move_kind && kind != get_built_kind &&
-        kind != patrol_kind && kind != follow_ground_kind &&
-        kind != sim::ground_orders::vtol_standby_kind &&
-        kind != sim::ground_orders::vtol_land_if_can_kind)
-        return;
+    // The new order ends the idle stretch, so the mark is read first.
+    const bool reported = match.bridge_->runtime(record).idle_reported;
     auto& order = match.insert_ground_order(slot(u).unit_index, kind);
     owned(order).extra.command_flags |= command_overlay;
     // A frame waiting for its builder is not idle, and GetBuilt is that wait.
+    // A default mission that ends at once is queued again on every pass, as
+    // in 3.1c, while the unit does nothing; it is reported idle once, until
+    // another order reaches it.
     if (record.build_remaining == 0.0F && kind != get_built_kind) {
+        match.bridge_->runtime(record).idle_reported = true;
+        if (reported)
+            return;
         const auto unit_slot = static_cast<uint16_t>(oa::world_unit_slot(&match.state(), &record));
         match.emit_event<&EventHooks::unit_idle>(match.state(), unit_slot);
     }

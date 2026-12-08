@@ -455,6 +455,55 @@ void Runtime::scale_blit(
     }
 }
 
+void Runtime::scale_chrome_blit(
+    renderer::Surface& destination,
+    const renderer::Surface& source,
+    const HudStrip& strip,
+    double chrome_scale
+) {
+    if (strip.w <= 0 || strip.h <= 0 || strip.source_w <= 0 || strip.source_h <= 0)
+        return;
+    const bool within =
+        strip.source_x >= 0 && strip.source_y >= 0 &&
+        int64_t{strip.source_x} + strip.source_w <= int64_t{source.width} &&
+        int64_t{strip.source_y} + strip.source_h <= int64_t{source.height} &&
+        source.rgb.size() >= std::size_t{source.width} * source.height * 3U &&
+        destination.rgb.size() >= std::size_t{destination.width} * destination.height * 3U;
+    if (!within || render_policy::processor_chrome_filter(chrome_scale) ==
+                       render_policy::ScaleFilter::nearest) {
+        scale_blit(
+            destination,
+            source,
+            strip.x,
+            strip.y,
+            strip.w,
+            strip.h,
+            strip.source_x,
+            strip.source_y,
+            strip.source_w,
+            strip.source_h
+        );
+        return;
+    }
+    const oa::present::world_renderer::RgbSource from{
+        source.rgb.data() + (static_cast<std::size_t>(strip.source_y) * source.width +
+                             static_cast<std::size_t>(strip.source_x)) *
+                                3U,
+        static_cast<uint32_t>(strip.source_w),
+        static_cast<uint32_t>(strip.source_h),
+        source.width
+    };
+    const oa::present::world_renderer::RgbTarget into{
+        destination.rgb.data(), destination.width, destination.height, destination.width
+    };
+    software_linear_rgb24(
+        from,
+        render_policy::processor_prescale_factor(chrome_scale),
+        SDL_Rect{strip.x, strip.y, strip.w, strip.h},
+        into
+    );
+}
+
 void Runtime::blit_rect(
     renderer::Surface& destination,
     const renderer::Surface& source,
@@ -1645,18 +1694,26 @@ void Runtime::blit_match_minimap() {
             const oa::Unit* unit = oa::world_unit_at(&world, hot.unit_id);
             if (unit == nullptr || unit->type_index == 0 || unit->owner_index >= OA_PLAYER_COUNT)
                 continue;
-            if (unit->damage_countdown != 0 && !blink)
-                continue;
+            // A unit hit in the last few seconds flashes as radar_compose_final
+            // draws it: its bright blip is the one erased, and its marker
+            // takes a lighter ink.
+            const bool flashing = unit->damage_countdown != 0 && !blink;
             const int anchor_x = hot.x - off_x;
             const int anchor_y = hot.y - off_y;
             const uint8_t colour = oa::ui::hud::player_dot_color(world, unit->owner_index);
-            const auto ink = palette_rgb(colour);
+            auto ink = palette_rgb(colour);
+            if (flashing)
+                for (auto& channel : ink)
+                    channel = static_cast<uint8_t>((channel + 255) / 2);
             const Player* owner = oa::world_player(&world, unit->owner_index);
             const PlayerSetupInfo* info =
                 owner != nullptr ? oa::world_player_info(&world, owner) : nullptr;
             const int frame = info != nullptr ? static_cast<int>(info->color) : -1;
             std::vector<uint8_t> indices;
             const oa::Sprite* logo = oa::present::gaf_frame(radar.sprites.unit_logos, frame);
+            if (flashing)
+                if (const oa::Sprite* bright = oa::present::gaf_frame(radar.sprites.cursor_logo, 0))
+                    logo = bright;
             if (decode(logo, indices) && mapped != nullptr) {
                 const int left = anchor_x - logo->origin_x;
                 const int top = anchor_y - logo->origin_y;

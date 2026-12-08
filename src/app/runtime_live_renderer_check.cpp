@@ -4,6 +4,8 @@
 // Windowless Skirmish coverage of the live camera, rendered world, command
 // picking and orders, camera reset, render target resizing and advancing simulation.
 #include "oa/app/runtime.hpp"
+#include "bench_timers.hpp"
+#include "oa/app/frame_pacing.hpp"
 #include "engine_settings_state.hpp"
 #include "full_presentation.hpp"
 #include "match_models.hpp"
@@ -11,15 +13,22 @@
 #include "renderer_effect_sources.hpp"
 #include "renderer_live_scene.hpp"
 #include "renderer_live_camera.hpp"
+#include "presentation_policy.hpp"
+#include "runtime_ground_query_check.hpp"
+#include "oa/data/enhanced_mode.hpp"
 #include "oa/sim/unit_movement/terrain.hpp"
 #include "oa/present/model/shadow_fade.hpp"
 #include "renderer_water.hpp"
 #include "presentation_interpolation.hpp"
+#include "plan_work_counts.hpp"
+#include "root_prefix_counts.hpp"
+#include "world_draws.hpp"
 #include "oa/formats/png.hpp"
 #include "oa/data/defs/layout.hpp"
 #include "oa/core/weapon_def.h"
 #include "oa/sim/messages.hpp"
 #include "oa/ui/hud/health_bar.hpp"
+#include "oa/ui/hud/order_overlays.hpp"
 #include "oa/platform/job_pool.hpp"
 
 #include <SDL3/SDL.h>
@@ -33,11 +42,14 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <iomanip>
 #include <iostream>
 #include <limits>
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace oa::app {
@@ -48,8 +60,18 @@ namespace {
 /// Target dimensions used to exercise render target replacement.
 [[maybe_unused]] constexpr int resized_width = 960;
 [[maybe_unused]] constexpr int resized_height = 640;
+/// The window the queued building's box is checked in: 1080 rows.
+constexpr int tall_width = 1920;
+constexpr int tall_height = 1080;
 /// Exit code where SDL makes no graphics device the live renderer can draw with.
 constexpr int unavailable_exit = 77;
+
+/// Keeps observations confined to the dedicated windowless renderer check.
+struct GroundQueryObservations {
+    GroundQueryObservations() { ground_query_check::begin(); }
+
+    ~GroundQueryObservations() { ground_query_check::end(); }
+};
 
 /// Ends the native check with a specific explanation.
 [[maybe_unused]] void require(bool condition, const char* message) {
@@ -75,6 +97,67 @@ constexpr int unavailable_exit = 77;
 } // namespace
 
 int Runtime::check_live_renderer() {
+    const bool root_prefix_requested = options_.prototype_root_prefix;
+
+    struct RestoreRootPrefix {
+        bool& flag;
+        bool requested;
+
+        ~RestoreRootPrefix() { flag = requested; }
+    } restore_root_prefix{options_.prototype_root_prefix, root_prefix_requested};
+
+    // Existing pixel and picking controls always exercise their released path.
+    options_.prototype_root_prefix = false;
+    const GroundQueryObservations ground_query_observations;
+    // Check the production gate independently of the check-only headless
+    // override. Compact markers follow Enhanced Mode, not the graphics option.
+    {
+        PresentationInputs inputs;
+        inputs.enhanced = true;
+        inputs.global_dots = true;
+        inputs.gpu_ready = true;
+        inputs.tier = PresentationTier::card;
+        require(
+            presentation_policy(inputs).compact_markers, "enhanced dots omitted compact markers"
+        );
+        inputs.lighter_far_units = true;
+        require(
+            presentation_policy(inputs).compact_markers,
+            "compact markers waited on the graphics option"
+        );
+        inputs.lighter_far_units = false;
+        inputs.enhanced = false;
+        require(
+            !presentation_policy(inputs).compact_markers, "disabled Enhanced Mode selected markers"
+        );
+        inputs.enhanced = true;
+        inputs.global_dots = false;
+        require(!presentation_policy(inputs).compact_markers, "an excluded frame selected markers");
+        inputs.global_dots = true;
+        inputs.gpu_ready = false;
+        require(!presentation_policy(inputs).compact_markers, "an excluded frame selected markers");
+        inputs.gpu_ready = true;
+        inputs.debug_lines = true;
+        require(!presentation_policy(inputs).compact_markers, "an excluded frame selected markers");
+        inputs.debug_lines = false;
+        inputs.director = true;
+        require(!presentation_policy(inputs).compact_markers, "an excluded frame selected markers");
+        inputs.director = false;
+        inputs.retained = true;
+        require(!presentation_policy(inputs).compact_markers, "an excluded frame selected markers");
+        inputs.retained = false;
+        inputs.headless = true;
+        require(!presentation_policy(inputs).compact_markers, "an excluded frame selected markers");
+        inputs.explicit_check = true;
+        inputs.enhanced = false;
+        require(
+            presentation_policy(inputs).compact_markers, "the dedicated headless check is excluded"
+        );
+        inputs.director = true;
+        require(
+            !presentation_policy(inputs).compact_markers, "the check bypassed a director exclusion"
+        );
+    }
     // SDL's GPU backend needs the native video driver, but no window or
     // visible renderer is created by this check.
     require(SDL_InitSubSystem(SDL_INIT_VIDEO), "could not initialize windowless video");
@@ -93,8 +176,192 @@ int Runtime::check_live_renderer() {
                         slider.percent, HardwareAcceleration::full
                     );
     }
+    // The snapshot-only water capture later in this check fails a borrowed-vertex
+    // compare on the base app as well, so the option pictures are taken first.
+    if (!options_.snapshot.empty()) {
+        namespace mode = oa::data::enhanced_mode;
+        const auto kept_settings = engine_settings();
+        fs::create_directories(options_.snapshot);
+        const auto differing_pixels = [](const renderer::Surface& left,
+                                         const renderer::Surface& right) {
+            if (left.width != right.width || left.height != right.height ||
+                left.rgb.size() != right.rgb.size())
+                return static_cast<std::size_t>(-1);
+            std::size_t count = 0;
+            for (std::size_t pixel = 0; pixel + 2 < left.rgb.size(); pixel += 3)
+                if (left.rgb[pixel] != right.rgb[pixel] ||
+                    left.rgb[pixel + 1] != right.rgb[pixel + 1] ||
+                    left.rgb[pixel + 2] != right.rgb[pixel + 2])
+                    ++count;
+            return count;
+        };
+        const auto begin_picture_match = [&] {
+            leave_match();
+            load(Screen::main_menu);
+            // Each picture match takes one hold. Drop the previous one first.
+            release_enhanced_rules_once(true);
+            require(
+                hold_enhanced_rules_once(mode::Choice{1, mode::revision_features(1)}),
+                "the card pictures could not select Enhanced rules"
+            );
+            start_benchmark_skirmish();
+            require(
+                match_->rules().setup.enhanced_mode.enabled,
+                "the card pictures did not start Enhanced Mode"
+            );
+            select_local_commander();
+            match_layout_ = lay_out_match(1280, 800);
+            require(turn_live_camera(20, -53), "the card pictures' camera did not turn");
+            render_match_surface();
+            require(
+                live_renderer_active() && !live_renderer_failed(),
+                "the card pictures did not draw on the card"
+            );
+        };
+        begin_picture_match();
+        constexpr int32_t picture_fixed = 65536;
+        require(selected_tnt_.has_value(), "the card pictures have no map");
+        const oa::sim::unit_movement::Terrain picture_terrain(*selected_tnt_);
+        const auto picture_anchor = match_->world().record.units[selected_match_unit_].position;
+        oa::sim::unit_spawn::Request picture_request;
+        picture_request.player = match_local_player_;
+        picture_request.type = oa::sim::unit_spawn::find_type_index(spawn_type_names_, "ARMPW");
+        picture_request.finished = true;
+        picture_request.state = kGroundOccupancyState;
+        picture_request.position = {
+            static_cast<uint32_t>(picture_anchor.x + 96 * picture_fixed),
+            0,
+            static_cast<uint32_t>(picture_anchor.z)
+        };
+        const auto picture_floor = picture_terrain.height(
+            static_cast<int32_t>(picture_request.position[0]),
+            static_cast<int32_t>(picture_request.position[2])
+        );
+        require(
+            picture_request.type != 0 && picture_floor >= picture_terrain.sea_level(),
+            "the card pictures lack a dry ARMPW spawn"
+        );
+        picture_request.position[1] = static_cast<uint32_t>(picture_floor * picture_fixed);
+        auto* picture_placed = match_->create(picture_request);
+        require(picture_placed && picture_placed->unit, "the card picture ARMPW did not spawn");
+        picture_placed->unit->object_present = true;
+        const auto picture_walker = picture_placed->unit_index;
+        require(match_->takes_move_order(picture_walker), "the card picture unit cannot walk");
+        match_layout_ = lay_out_match(1280, 800);
+        {
+            auto chosen = kept_settings;
+            chosen.lighter_far_units = true;
+            chosen.zoomed_out_units = oa::ui::engine_settings::ZoomedOutUnits::rendered;
+            chosen.smooth_motion = true;
+            apply_engine_settings(chosen);
+        }
+        match_zoom_ = match_zoom_target_ = 0.315F;
+        require(turn_live_camera(20, -20), "the card pictures' camera did not turn");
+        center_camera_on_unit(picture_walker);
+        bool picture_walked = false;
+        const int32_t picture_map_width = static_cast<int32_t>(selected_tnt_->attribute_width) * 16;
+        const int32_t picture_map_height =
+            static_cast<int32_t>(selected_tnt_->attribute_height) * 16;
+        for (const auto& picture_direction :
+             std::array<std::array<int32_t, 2>, 4>{{{256, 0}, {0, 256}, {-256, 0}, {0, -256}}}) {
+            const auto here = match_->world().record.units[picture_walker].position;
+            const int32_t picture_x = here.x / picture_fixed + picture_direction[0];
+            const int32_t picture_z = here.z / picture_fixed + picture_direction[1];
+            if (picture_x < 16 || picture_z < 16 || picture_x >= picture_map_width - 16 ||
+                picture_z >= picture_map_height - 16)
+                continue;
+            const auto destination_floor =
+                picture_terrain.height(picture_x * picture_fixed, picture_z * picture_fixed);
+            if (destination_floor < picture_terrain.sea_level())
+                continue;
+            (void)match_->issue_ground_move(
+                picture_walker,
+                {picture_x * picture_fixed,
+                 destination_floor * picture_fixed,
+                 picture_z * picture_fixed},
+                false
+            );
+            for (unsigned picture_step = 0; picture_step < 80 && !picture_walked; ++picture_step) {
+                const auto before = match_->world().record.units[picture_walker].position;
+                step_match_simulation();
+                set_presentation_alpha(0.5F);
+                render_match_surface();
+                const auto after = match_->world().record.units[picture_walker].position;
+                const auto& motion = match_models().presentation.units[picture_walker];
+                picture_walked =
+                    (before.x != after.x || before.z != after.z) && motion.pieces_moved;
+            }
+            if (picture_walked)
+                break;
+        }
+        require(picture_walked, "the card picture ARMPW did not walk");
+        set_presentation_alpha(0.5F);
+        const auto picture_shot = [&](bool on, float zoom, const char* zoom_name) {
+            auto chosen = engine_settings();
+            chosen.lighter_far_units = on;
+            chosen.zoomed_out_units = oa::ui::engine_settings::ZoomedOutUnits::rendered;
+            apply_engine_settings(chosen);
+            match_zoom_ = match_zoom_target_ = zoom;
+            center_camera_on_unit(picture_walker);
+            render_match_surface();
+            write_picture(
+                options_.snapshot /
+                    (std::string("card-") + zoom_name + "-option-" + (on ? "on" : "off") + ".png"),
+                match_world_cpu_
+            );
+            return match_world_cpu_;
+        };
+        for (const auto& picture_zoom : std::array<std::pair<float, const char*>, 3>{
+                 {{1.0F, "1"}, {0.5F, "0.5"}, {0.315F, "0.315"}}
+             }) {
+            const auto picture_off = picture_shot(false, picture_zoom.first, picture_zoom.second);
+            const auto picture_on = picture_shot(true, picture_zoom.first, picture_zoom.second);
+            std::cout << "live renderer check: option pictures card-" << picture_zoom.second
+                      << " differing_pixels " << differing_pixels(picture_off, picture_on)
+                      << " body_lod_models " << bench_timers::body_counts.body_lod_models << '\n';
+        }
+        const auto card_switch = [&](bool lighter) {
+            begin_picture_match();
+            auto chosen = engine_settings();
+            chosen.lighter_far_units = lighter;
+            chosen.smooth_motion = true;
+            chosen.zoomed_out_units = oa::ui::engine_settings::ZoomedOutUnits::dots;
+            chosen.zoomed_out_after = oa::ui::engine_settings::ZoomedOutAfter::one_half;
+            apply_engine_settings(chosen);
+            set_presentation_alpha(0.0F);
+            match_zoom_ = match_zoom_target_ = 0.25F;
+            for (int picture_step = 0; picture_step < 30; ++picture_step) {
+                step_match_simulation();
+                render_match_surface();
+            }
+            require(dots_frame(), "the card switch-over did not draw dots");
+            match_zoom_ = match_zoom_target_ = 1.0F;
+            set_presentation_alpha(0.5F);
+            require(!dots_frame(), "the card switch-over stayed on dots at zoom 1");
+            render_match_surface();
+            std::size_t primed = 0;
+            for (const auto& unit : match_models().presentation.units)
+                if (unit.rig_primed)
+                    ++primed;
+            std::cout << "live renderer check: root-capture switch-over card"
+                      << (lighter ? " option-on" : " option-off") << " primed=" << primed << '\n';
+            return match_world_cpu_;
+        };
+        const auto card_off = card_switch(false);
+        const auto card_on = card_switch(true);
+        std::cout << "live renderer check: root-capture switch-over card differing_pixels "
+                  << differing_pixels(card_off, card_on) << '\n';
+        apply_engine_settings(kept_settings);
+        leave_match();
+        release_enhanced_rules_once(true);
+        load(Screen::main_menu);
+    }
     start_benchmark_skirmish();
     require(match_ != nullptr, "Skirmish did not create a match");
+    require(
+        !match_->rules().setup.enhanced_mode.enabled,
+        "the released renderer fixtures did not start with Enhanced Mode off"
+    );
     const auto& model_display = match_models().display;
     require(
         display_.context.shade_table != nullptr &&
@@ -116,10 +383,55 @@ int Runtime::check_live_renderer() {
             write_picture(options_.snapshot / name, frame);
         }
     };
-    const auto snapshot = [&] {
+    uint64_t borrowed_vertex_frames{}, borrowed_vertex_models{};
+    const auto bounds_and_picks = [&] {
+        std::vector<int32_t> result;
+        for (const auto& slot : match_->world().slots)
+            if (const auto bounds = live_unit_bounds(slot.unit_index)) {
+                const float x = static_cast<float>((int64_t{bounds->x1} + bounds->x2) * 0.5);
+                const float y = static_cast<float>((int64_t{bounds->y1} + bounds->y2) * 0.5);
+                result.insert(
+                    result.end(),
+                    {slot.unit_index,
+                     bounds->x1,
+                     bounds->y1,
+                     bounds->x2,
+                     bounds->y2,
+                     live_unit_under(x, y)}
+                );
+            }
+        return result;
+    };
+    const auto snapshot = [&](bool compare_vertex_storage = true) {
         // Console echoes are transient interface messages, not battlefield
         // changes; keep them out of frozen-frame comparisons.
         oa::sim::messages::clear_messages(match_->state().game);
+        // The reference owns every model's planned vertices. Normal frames
+        // borrow exclusive original or presentation instances through the
+        // scene join; all existing moving and water fixtures
+        // compare their pixels, bounds and picks against that reference.
+        const bool compare_vertices = compare_vertex_storage && live_renderer_active();
+        const auto tick_before = match_timing_.tick;
+        renderer::Surface captured;
+        std::vector<int32_t> captured_picks;
+        auto& plans = match_models().unit_plans;
+        if (compare_vertices) {
+            plans.snapshot_unlinked_vertices = true;
+            const bool models_ready = live_models_on_card();
+            const auto differences = draw_turned_frame_both_ways();
+            require(differences.empty(), "captured vertex reference changed the card's picture");
+            // A cold frame prepares model lighting and switches from
+            // projected shadow images to the card's casts. Compare two
+            // frames of the same ordinary path after that transition.
+            if (models_ready != live_models_on_card())
+                require(
+                    draw_turned_frame_both_ways().empty(),
+                    "warmed captured vertex reference changed the card's picture"
+                );
+            captured = match_world_cpu_;
+            captured_picks = bounds_and_picks();
+            plans.snapshot_unlinked_vertices = false;
+        }
         // Every turned frame is drawn again on the card, its overlay added
         // there, and shows what the processor's frame shows.
         const auto differences = draw_turned_frame_both_ways();
@@ -130,7 +442,35 @@ int Runtime::check_live_renderer() {
                 "live renderer check: the turned frame on the card is not the processor's: " +
                 differences
             );
+        if (compare_vertices) {
+            require(
+                match_world_cpu_.width == captured.width &&
+                    match_world_cpu_.height == captured.height &&
+                    match_world_cpu_.rgb == captured.rgb,
+                "borrowed unit vertices differ from the captured reference picture"
+            );
+            require(
+                bounds_and_picks() == captured_picks,
+                "borrowed unit vertices differ from the captured reference bounds or picks"
+            );
+            require(match_timing_.tick == tick_before, "vertex comparison advanced simulation");
+            ++borrowed_vertex_frames;
+            for (const auto& draw : match_models().draws.models)
+                borrowed_vertex_models +=
+                    draw.stand_in < 0 && draw.plan.linked.drawn && !draw.preplan_omitted &&
+                    draw.shown_position.has_value() && draw.shown_vertices.empty();
+        }
         return match_world_cpu_;
+    };
+    // Frozen view comparisons use a fixed settling interval on both sides.
+    // The live scene holds moving terrain for ten builds; overlay redraws
+    // reuse that scene, so leave two additional stationary snapshots.
+    const auto settled_snapshot = [&] {
+        constexpr uint32_t stationary_snapshots = 12;
+        renderer::Surface picture;
+        for (uint32_t frame = 0; frame < stationary_snapshots; ++frame)
+            picture = snapshot();
+        return picture;
     };
     // A key goes in as the event loop takes it: with the place a keyboard
     // sends, fed to the action dispatcher first, whose actions the live
@@ -252,7 +592,11 @@ int Runtime::check_live_renderer() {
     // from their pictures; from the next the card draws them and casts their
     // shadows, whose edges may fall a texel from the laid ones'.
     snapshot();
-    const auto rotated = snapshot();
+    const auto rotated = settled_snapshot();
+    const auto same_live_terrain = [](const renderer::Surface& one,
+                                      const renderer::Surface& other) {
+        return one.width == other.width && one.height == other.height && one.rgb == other.rgb;
+    };
     if (live_renderer_unavailable()) {
         std::cout << "live renderer check: skipped: no supported GPU device is available\n";
         return unavailable_exit;
@@ -271,6 +615,9 @@ int Runtime::check_live_renderer() {
         post_match_message("Fusion Reactor: Under Attack", oa::sim::messages::kind_status);
         const auto differences = draw_turned_frame_both_ways();
         const auto operations = turned_overlay_operation_count();
+        // The processor's drawing of the frame, the +stats panel on it with
+        // the card's memory and the turned view's device.
+        save_picture("frame-stats.png", match_world_cpu_);
         frame_stats_shown_ = false;
         text.modern_fonts = modern;
         oa::sim::messages::clear_messages(match_->state().game);
@@ -332,17 +679,39 @@ int Runtime::check_live_renderer() {
     scroll_clock_ = before_scroll_clock;
     view_hold_ = before_scroll_hold;
     place_match_view(before_scroll_view[0], before_scroll_view[1]);
-    require(snapshot().rgb == rotated.rgb, "scrolling back changed the frozen rotated view");
+    require(
+        same_live_terrain(settled_snapshot(), rotated),
+        "scrolling back changed the frozen rotated view"
+    );
 
     // In play, Right held for 20 seconds at Full's widest zoom stays within
     // the view's limits. A further pan stays there, the frame is still drawn,
     // and Full stays on. This frame stands Full up, as the classic capture
-    // does, and puts it back. The camera, the zoom and the hold come back
-    // too, so the frozen picture above still matches.
+    // does, and puts it back. Camera state, projected bounds and picking
+    // return exactly; later pixel controls freeze their own restored scene.
     {
         require(!photo_mode(), "the play pan ran in photo mode");
         require(live_renderer_active(), "the play pan's view was not turned");
         const auto play_place = match_view_place();
+        const auto play_angles = live_camera_angles();
+        const auto play_origin = live_project_world(0, 0, 0);
+        const auto projected_depths = [&] {
+            return std::array{
+                live_project_depth(0, 0, 0),
+                live_project_depth(1, 0, 0),
+                live_project_depth(0, 1, 0),
+                live_project_depth(0, 0, 1)
+            };
+        };
+        const auto play_depths = projected_depths();
+        const auto play_bounds = bounds_and_picks();
+        const bool play_unlocked = live_renderer_unlocked();
+        const auto play_selected = selected_match_unit_;
+        const auto play_tick = match_timing_.tick;
+        const uint32_t play_simulation_tick = match_->simulation().tick;
+        const std::array<float, 2> play_pointer{pointer_x_, pointer_y_};
+        const auto play_hover = hovered_match_unit_;
+        const auto play_cursor = match_->state().game.cursor_unit_id;
         const auto play_layout = match_layout_;
         const auto play_hold = view_hold_;
         const auto play_time = frame_time_ns_;
@@ -778,12 +1147,97 @@ int Runtime::check_live_renderer() {
                 match_layout_ = play_layout;
             }
             play_release();
+            // Distant views can repack the terrain's atlas. Prove exact
+            // restoration of the camera, geometry bounds and picking without
+            // comparing texel interpolation through different atlas places.
+            const auto play_restored = settled_snapshot();
+            require(
+                match_view_place() == play_place && live_camera_angles() == play_angles &&
+                    live_renderer_unlocked() == play_unlocked && match_zoom_ == play_zoom &&
+                    match_zoom_target_ == play_zoom_target,
+                "Full pan checks did not restore the exact camera and zoom"
+            );
+            require(
+                match_layout_.width == play_layout.width &&
+                    match_layout_.height == play_layout.height &&
+                    match_layout_.left == play_layout.left &&
+                    match_layout_.top == play_layout.top &&
+                    match_layout_.bottom == play_layout.bottom &&
+                    play_restored.width == rotated.width && play_restored.height == rotated.height,
+                "Full pan checks did not restore the battlefield layout"
+            );
+            require(
+                view_hold_.held == play_hold.held && view_hold_.centre_x == play_hold.centre_x &&
+                    view_hold_.centre_z == play_hold.centre_z,
+                "Full pan checks did not restore the exact view hold"
+            );
+            require(
+                projected_depths() == play_depths && bounds_and_picks() == play_bounds,
+                "Full pan checks changed unrounded depth projections, unit bounds or picks"
+            );
+            require(
+                selected_match_unit_ == play_selected && match_timing_.tick == play_tick &&
+                    match_->simulation().tick == play_simulation_tick,
+                "Full pan checks changed the selection or advanced simulation"
+            );
+            if (!same_live_terrain(play_restored, rotated)) {
+                std::size_t changed_pixels = 0;
+                int32_t left = static_cast<int32_t>(rotated.width);
+                int32_t top = static_cast<int32_t>(rotated.height);
+                int32_t right = -1;
+                int32_t bottom = -1;
+                if (play_restored.width == rotated.width &&
+                    play_restored.height == rotated.height &&
+                    play_restored.rgb.size() == rotated.rgb.size())
+                    for (std::size_t pixel = 0; pixel < rotated.rgb.size() / 3; ++pixel) {
+                        const auto at = pixel * 3;
+                        if (std::equal(
+                                rotated.rgb.begin() + at,
+                                rotated.rgb.begin() + at + 3,
+                                play_restored.rgb.begin() + at
+                            ))
+                            continue;
+                        ++changed_pixels;
+                        const auto x = static_cast<int32_t>(pixel % rotated.width);
+                        const auto y = static_cast<int32_t>(pixel / rotated.width);
+                        left = std::min(left, x);
+                        top = std::min(top, y);
+                        right = std::max(right, x);
+                        bottom = std::max(bottom, y);
+                    }
+                const auto restored_place = match_view_place();
+                const auto restored_angles = live_camera_angles();
+                const auto restored_origin = live_project_world(0, 0, 0);
+                std::cerr << std::setprecision(17)
+                          << "live renderer check: Full pan terrain atlas: picture "
+                          << rotated.width << 'x' << rotated.height << " -> " << play_restored.width
+                          << 'x' << play_restored.height << "; changed pixels " << changed_pixels
+                          << " in " << left << ',' << top << ".." << right << ',' << bottom
+                          << "; place " << play_place[0] << ',' << play_place[1] << " -> "
+                          << restored_place[0] << ',' << restored_place[1] << "; angles "
+                          << play_angles[0] << ',' << play_angles[1] << " -> " << restored_angles[0]
+                          << ',' << restored_angles[1] << "; origin " << play_origin.x << ','
+                          << play_origin.y << " -> " << restored_origin.x << ','
+                          << restored_origin.y << "; pointer " << play_pointer[0] << ','
+                          << play_pointer[1] << " -> " << pointer_x_ << ',' << pointer_y_
+                          << "; hover " << play_hover << " -> " << hovered_match_unit_
+                          << "; cursor " << play_cursor << " -> "
+                          << match_->state().game.cursor_unit_id << "; selected " << commander
+                          << " -> " << selected_match_unit_ << "; tick " << tick << " -> "
+                          << match_timing_.tick << '\n';
+                save_picture("rotated-before-full-pan.png", rotated);
+                save_picture("rotated-after-full-pan.png", play_restored);
+            }
         } catch (...) {
             play_release();
             throw;
         }
     }
 
+    // Keep one owned reference for the controls after the independent Full
+    // fixture. A menu never repacks a moved camera's terrain, so it must
+    // preserve these exact pixels, as must turning the contour back off.
+    const auto restored_rotated = settled_snapshot();
     // Menu keys keep the gameplay dispatcher while the battlefield is rotated.
     // Exercise the full event route, including a selected unit and open panels.
     const auto press_menu_key = [&](SDL_Keycode code, SDL_Scancode scancode) {
@@ -797,6 +1251,9 @@ int Runtime::check_live_renderer() {
         require(running, "a rotated-view menu key ended the run");
         require(live_renderer_active(), "a menu key reset the rotated camera");
     };
+    const std::array<float, 2> menu_pointer{pointer_x_, pointer_y_};
+    const auto menu_hover = hovered_match_unit_;
+    const auto menu_cursor = match_->state().game.cursor_unit_id;
     const auto menu_modifiers = SDL_GetModState();
     SDL_SetModState(SDL_KMOD_ALT);
     SDL_Event menu_drag{};
@@ -808,6 +1265,15 @@ int Runtime::check_live_renderer() {
     const bool menu_drag_began = live_renderer_take_event(menu_drag);
     SDL_SetModState(menu_modifiers);
     require(menu_drag_began, "camera drag before opening the menu did not begin");
+    const auto menu_pressed = snapshot();
+    if (!same_live_terrain(menu_pressed, restored_rotated)) {
+        std::cerr << "live renderer check: menu camera press: pointer " << menu_pointer[0] << ','
+                  << menu_pointer[1] << " -> " << pointer_x_ << ',' << pointer_y_ << "; hover "
+                  << menu_hover << " -> " << hovered_match_unit_ << "; cursor " << menu_cursor
+                  << " -> " << match_->state().game.cursor_unit_id << '\n';
+        save_picture("rotated-menu-press.png", menu_pressed);
+        require(false, "the camera press changed the frozen rotated battlefield before the menu");
+    }
     press_menu_key(SDLK_F2, SDL_SCANCODE_F2);
     require(match_paused_, "F2 did not open the menu over the rotated battlefield");
     require(
@@ -837,7 +1303,10 @@ int Runtime::check_live_renderer() {
     menu_motion.motion.xrel = orbit_travel;
     require(!live_renderer_take_event(menu_motion), "camera drag stayed latched after menu close");
     require(selected_match_unit_ == commander, "menu navigation lost the selected commander");
-    require(snapshot().rgb == rotated.rgb, "closing the menu changed the rotated battlefield");
+    require(
+        same_live_terrain(snapshot(), restored_rotated),
+        "closing the menu changed the rotated battlefield"
+    );
 
     // Escape preserves its cancel-first behavior; the menu is the next
     // action only when that setting is enabled, including isolated profiles.
@@ -864,25 +1333,26 @@ int Runtime::check_live_renderer() {
     std::vector<uint8_t> full_visibility;
     std::vector<float> full_depth;
     live_scene_visibility(full_visibility, full_depth);
-    std::vector<uint32_t> row_left(rotated.height);
-    std::vector<uint32_t> row_right(rotated.height);
-    for (uint32_t row = 0; row < rotated.height; ++row) {
-        row_left[row] = row % 3 == 0 ? 0 : rotated.width / 4;
-        row_right[row] = row % 3 == 0 ? 0 : rotated.width * 3 / 4;
+    std::vector<uint32_t> row_left(restored_rotated.height);
+    std::vector<uint32_t> row_right(restored_rotated.height);
+    for (uint32_t row = 0; row < restored_rotated.height; ++row) {
+        row_left[row] = row % 3 == 0 ? 0 : restored_rotated.width / 4;
+        row_right[row] = row % 3 == 0 ? 0 : restored_rotated.width * 3 / 4;
     }
     std::vector<uint8_t> clipped_visibility;
     std::vector<float> clipped_depth;
     live_scene_visibility(clipped_visibility, clipped_depth, false, row_left, row_right);
     require(
-        full_visibility.size() == static_cast<std::size_t>(rotated.width) * rotated.height &&
+        full_visibility.size() ==
+                static_cast<std::size_t>(restored_rotated.width) * restored_rotated.height &&
             full_depth.size() == full_visibility.size() &&
             full_visibility.size() == clipped_visibility.size() &&
             full_depth.size() == clipped_depth.size(),
         "clipped visibility changed the output dimensions"
     );
-    for (uint32_t row = 0; row < rotated.height; ++row)
-        for (uint32_t column = 0; column < rotated.width; ++column) {
-            const auto pixel = static_cast<std::size_t>(row) * rotated.width + column;
+    for (uint32_t row = 0; row < restored_rotated.height; ++row)
+        for (uint32_t column = 0; column < restored_rotated.width; ++column) {
+            const auto pixel = static_cast<std::size_t>(row) * restored_rotated.width + column;
             if (column >= row_left[row] && column < row_right[row]) {
                 require(
                     clipped_visibility[pixel] == full_visibility[pixel] &&
@@ -901,11 +1371,12 @@ int Runtime::check_live_renderer() {
     // Separated light rectangles leave gaps even within a row's enclosing
     // interval. Sparse masking must preserve exactly the requested samples.
     std::vector<uint8_t> requested_pixels(full_visibility.size(), 0);
-    for (uint32_t row = 0; row < rotated.height; ++row)
+    for (uint32_t row = 0; row < restored_rotated.height; ++row)
         for (uint32_t column = row_left[row]; column < row_right[row]; ++column) {
             constexpr uint32_t stripe_width = 16;
             if ((column / stripe_width + row / stripe_width) % 2 == 0)
-                requested_pixels[static_cast<std::size_t>(row) * rotated.width + column] = 1;
+                requested_pixels[static_cast<std::size_t>(row) * restored_rotated.width + column] =
+                    1;
         }
     std::vector<uint8_t> sparse_visibility;
     std::vector<float> sparse_depth;
@@ -993,7 +1464,8 @@ int Runtime::check_live_renderer() {
     // reveal unexplored terrain. Exercise this before the reveal cheat.
     const auto terrain_mask = live_terrain_visibility_mask();
     require(
-        terrain_mask.size() == static_cast<std::size_t>(rotated.width) * rotated.height,
+        terrain_mask.size() ==
+            static_cast<std::size_t>(restored_rotated.width) * restored_rotated.height,
         "the rotated terrain visibility mask has the wrong dimensions"
     );
     enter_console_check_line("+contour 3");
@@ -1002,9 +1474,9 @@ int Runtime::check_live_renderer() {
     std::size_t changed_ground_pixels{};
     for (std::size_t pixel = 0; pixel < terrain_mask.size(); ++pixel) {
         const auto at = pixel * 3;
-        const bool changed = rotated.rgb[at] != fog_contoured.rgb[at] ||
-                             rotated.rgb[at + 1] != fog_contoured.rgb[at + 1] ||
-                             rotated.rgb[at + 2] != fog_contoured.rgb[at + 2];
+        const bool changed = restored_rotated.rgb[at] != fog_contoured.rgb[at] ||
+                             restored_rotated.rgb[at + 1] != fog_contoured.rgb[at + 1] ||
+                             restored_rotated.rgb[at + 2] != fog_contoured.rgb[at + 2];
         if (terrain_mask[pixel] == 0) {
             ++protected_pixels;
             require(!changed, "contour changed an object or unexplored terrain pixel");
@@ -1018,7 +1490,10 @@ int Runtime::check_live_renderer() {
     enter_console_check_line("+contour 0");
     const auto fog_contour_off = snapshot();
     save_picture("contour-fog-off.png", fog_contour_off);
-    require(fog_contour_off.rgb == rotated.rgb, "disabling contour changed the fogged battlefield");
+    require(
+        fog_contour_off.rgb == restored_rotated.rgb,
+        "disabling contour changed the fogged battlefield"
+    );
 
     const auto saved_pointer = std::array{pointer_x_, pointer_y_};
     const auto commander_bounds = live_unit_bounds(commander);
@@ -1186,6 +1661,110 @@ int Runtime::check_live_renderer() {
         require(darkened != 0, "the shadows cast on the card darkened nothing");
         require(!lighter, "the shadows cast on the card lightened the picture");
     }
+    // These are real Runtime frames, not direct Scene fixtures. The check's
+    // explicit headless gate exercises the optional packet path while the
+    // match keeps its original rules and simulation clock.
+    const auto check_markers = [&](uint16_t centre,
+                                   uint16_t hidden = 0,
+                                   bool require_visible = true) {
+        const auto tick_kept = match_timing_.tick;
+        using oa::ui::engine_settings::ZoomedOutAfter;
+        using oa::ui::engine_settings::ZoomedOutUnits;
+        auto& settings = engine_settings_->current;
+        const auto units_kept = settings.zoomed_out_units;
+        const auto after_kept = settings.zoomed_out_after;
+        const auto zoom_kept = match_zoom_;
+        const auto target_kept = match_zoom_target_;
+        const auto view_kept = match_view_place();
+        settings.zoomed_out_units = ZoomedOutUnits::dots;
+        settings.zoomed_out_after = ZoomedOutAfter::normal_size;
+        match_zoom_ = match_zoom_target_ = 0.25F;
+        center_camera_on_unit(centre);
+        const auto dense_picks = [&] {
+            std::vector<int32_t> found = bounds_and_picks();
+            for (int32_t y = match_layout_.top;
+                 y < match_layout_.top + match_layout_.battlefield_height();
+                 y += 7)
+                for (int32_t x = match_layout_.left;
+                     x < match_layout_.left + match_layout_.battlefield_width();
+                     x += 7)
+                    found.push_back(live_unit_under(static_cast<float>(x), static_cast<float>(y)));
+            for (const auto& slot : match_->world().slots)
+                if (const auto bounds = live_unit_bounds(slot.unit_index))
+                    for (int32_t y = bounds->y1 - 2; y <= bounds->y2 + 2; ++y)
+                        for (int32_t x = bounds->x1 - 2; x <= bounds->x2 + 2; ++x)
+                            for (const float half : {0.0F, 0.5F})
+                                found.push_back(live_unit_under(float(x) + half, float(y) + half));
+            return found;
+        };
+        set_live_markers_on_card(true);
+        const auto compact = snapshot(false);
+        const auto marker_count = live_renderer_marker_count();
+        const auto compact_picks = dense_picks();
+        if (live_markers_on_card()) {
+            require(
+                !require_visible || marker_count != 0,
+                "the eligible Runtime frame emitted no compact markers"
+            );
+            if (hidden != 0)
+                require(!live_unit_bounds(hidden), "a hidden unit entered compact picking");
+            for (const auto& slot : match_->world().slots)
+                if (slot.unit_index != 0 && slot.record.type_index == 0)
+                    require(
+                        !live_unit_bounds(slot.unit_index), "an empty slot entered compact picking"
+                    );
+            set_live_markers_on_card(false);
+            const auto scalar = snapshot(false);
+            require(live_renderer_marker_count() == 0, "disabled marker resources emitted packets");
+            require(scalar.rgb == compact.rgb, "compact Runtime markers changed the picture");
+            require(
+                dense_picks() == compact_picks, "compact Runtime markers changed picks or bounds"
+            );
+            set_live_markers_on_card(true);
+            require(
+                snapshot(false).rgb == compact.rgb,
+                "re-enabling compact markers changed the picture"
+            );
+            require(
+                live_renderer_marker_count() == marker_count,
+                "re-enabled markers changed membership"
+            );
+            if (marker_count != 0) {
+                fail_live_markers_once();
+                require(
+                    snapshot(false).rgb == compact.rgb,
+                    "optional marker failure changed the fallback picture"
+                );
+                require(
+                    live_renderer_marker_count() == 0,
+                    "optional marker failure did not rebuild ordinary triangles"
+                );
+                require(
+                    dense_picks() == compact_picks,
+                    "optional marker failure changed picks or bounds"
+                );
+            }
+            set_live_markers_on_card(true);
+            require(
+                snapshot(false).rgb == compact.rgb, "compact markers did not recover after fallback"
+            );
+            require(
+                live_renderer_marker_count() == marker_count, "restored marker membership changed"
+            );
+            std::cout << "live renderer check: " << marker_count
+                      << " compact Runtime markers match ordinary pixels, dense and half-pixel "
+                         "picks and bounds"
+                      << (marker_count != 0 ? ", including resource fallback\n" : "\n");
+        }
+        settings.zoomed_out_units = units_kept;
+        settings.zoomed_out_after = after_kept;
+        match_zoom_ = zoom_kept;
+        match_zoom_target_ = target_kept;
+        place_match_view(view_kept[0], view_kept[1]);
+        snapshot(false);
+        require(match_timing_.tick == tick_kept, "compact marker checks advanced simulation");
+    };
+    check_markers(commander);
     std::optional<oa::sim::ground_orders::Point> destination;
     std::optional<oa::sim::ground_orders::Point> destination_hit;
     std::array<float, 2> destination_pixel{};
@@ -1381,7 +1960,7 @@ int Runtime::check_live_renderer() {
     require(panned_view != view_before_pan, "middle-drag did not move the camera");
     const auto panned = snapshot();
     require(
-        !live_renderer_failed() && panned.rgb != rotated.rgb,
+        !live_renderer_failed() && panned.rgb != restored_rotated.rgb,
         "middle-drag did not change the rendered world"
     );
     save_picture("panned.png", panned);
@@ -1637,7 +2216,8 @@ int Runtime::check_live_renderer() {
     extension_ = {};
     extension_.context = &hud_draws;
     extension_.draw_match_hud = [](void* context, Runtime&) { ++*static_cast<int*>(context); };
-    const auto fallback = snapshot();
+    // This draw-count fixture deliberately has no reference draw.
+    const auto fallback = snapshot(false);
     extension_ = saved_extension;
     require(
         live_renderer_failed() && !live_renderer_active(),
@@ -1755,6 +2335,8 @@ int Runtime::check_live_renderer() {
     snapshot();
     if (!match_->unit_shown(match_view_player(), enemy))
         require(!live_unit_bounds(enemy), "an enemy under fog entered live picking geometry");
+    if (!match_->unit_shown(match_view_player(), enemy))
+        check_markers(commander, enemy);
     enter_console_check_line("+nowisee");
     require(
         match_->unit_shown(match_view_player(), enemy),
@@ -1762,6 +2344,7 @@ int Runtime::check_live_renderer() {
     );
     snapshot();
     const auto enemy_bounds = live_unit_bounds(enemy);
+    check_markers(enemy);
     require(enemy_bounds.has_value(), "a visible enemy has no live bounds");
     std::optional<std::array<float, 2>> enemy_pixel;
     for (int y = enemy_bounds->y1; y <= enemy_bounds->y2 && !enemy_pixel; ++y)
@@ -1824,7 +2407,7 @@ int Runtime::check_live_renderer() {
     for (int frame = 0; frame < movement_start_ticks && !moving; ++frame) {
         const auto before = match_->world().record.units[commander].position;
         step_match_simulation();
-        observe_match_tick(match_models(), *match_);
+        observe_match_tick(match_models(), *match_, draw_pool_.get());
         const auto after = match_->world().record.units[commander].position;
         moving = std::abs(after.x - before.x) >= 65536 || std::abs(after.z - before.z) >= 65536;
         require(match_->fault() == nullptr, "the moving commander raised a simulation fault");
@@ -1889,9 +2472,87 @@ int Runtime::check_live_renderer() {
     require(site.has_value(), "no legal construction site was available near the commander");
     (void)match_->issue_mobile_build(commander, solar, site->world, false);
     const auto shift_before_build = shift_held_by_check_;
+    // A window of 1080 rows, where the card's bands are two pixels thick at zoom 1.
+    const auto layout_before_build = match_layout_;
+    match_layout_ = lay_out_match(tall_width, tall_height);
+    center_camera_on_unit(commander);
+    shift_held_by_check_ = false;
+    const auto unqueued_picture = snapshot();
     shift_held_by_check_ = true;
-    save_picture("build-queue.png", snapshot());
+    const auto queued_picture = snapshot();
+    save_picture("build-queue.png", queued_picture);
     shift_held_by_check_ = shift_before_build;
+    // With Shift held the queued building's box has two bands on each side, each as thick as
+    // the card draws them (full_site_band_width), against each other, along every side of
+    // the turned view: the colours of a selected unit's box cover about as many pixels as
+    // the box's four sides and the band's thickness say, and not as many as one-pixel lines.
+    {
+        std::array<oa::sim::match_runtime::Match::OrderRecordView, 1> head{};
+        require(
+            match_->queue_records(commander, false, head.data(), head.size()) == 1,
+            "the build order did not queue"
+        );
+        const auto& def = match_->state().unit_defs[solar];
+        const auto corner = [&](int32_t x, int32_t z) {
+            const auto frame_point = live_project_world(
+                static_cast<float>(x) / 65536.0F,
+                static_cast<float>(head[0].point[1]) / 65536.0F,
+                static_cast<float>(z) / 65536.0F
+            );
+            return std::array<double, 2>{
+                static_cast<double>(frame_point.x), static_cast<double>(frame_point.y)
+            };
+        };
+        const int32_t box_left = head[0].point[0] + def.bounds_min_x;
+        const int32_t box_right = head[0].point[0] + def.bounds_max_x;
+        const int32_t box_top = head[0].point[2] + def.bounds_min_z;
+        const int32_t box_bottom = head[0].point[2] + def.bounds_max_z;
+        const auto top_left = corner(box_left, box_top);
+        const auto top_right = corner(box_right, box_top);
+        const auto bottom_left = corner(box_left, box_bottom);
+        const double perimeter =
+            2.0 * (std::hypot(top_right[0] - top_left[0], top_right[1] - top_left[1]) +
+                   std::hypot(bottom_left[0] - top_left[0], bottom_left[1] - top_left[1]));
+        const int band =
+            full_site_band_width(build_site_outline_width(match_zoom()), match_layout_.height);
+        const auto outer = ui_color_rgb(oa::ui::hud::kUiColorSiteOuterSelected);
+        const auto inner = ui_color_rgb(oa::ui::hud::kUiColorSiteInnerSelected);
+        require(
+            queued_picture.width == unqueued_picture.width &&
+                queued_picture.height == unqueued_picture.height,
+            "Shift changed the size of the rotated battlefield"
+        );
+        double outer_pixels = 0.0;
+        double inner_pixels = 0.0;
+        for (std::size_t at = 0; at + 2 < queued_picture.rgb.size(); at += 3) {
+            const std::array<uint8_t, 3> now{
+                queued_picture.rgb[at], queued_picture.rgb[at + 1], queued_picture.rgb[at + 2]
+            };
+            const std::array<uint8_t, 3> before{
+                unqueued_picture.rgb[at], unqueued_picture.rgb[at + 1], unqueued_picture.rgb[at + 2]
+            };
+            if (now == before)
+                continue;
+            outer_pixels += now == outer ? 1.0 : 0.0;
+            inner_pixels += now == inner ? 1.0 : 0.0;
+        }
+        // A band of the thickness over every side covers about the side's length times it; the
+        // lines the game draws would cover the half of that, at a thickness of 2.
+        const double wanted = perimeter * band;
+        const std::string drawn =
+            "the rotated queued building's box has " + std::to_string(outer_pixels) +
+            " outer and " + std::to_string(inner_pixels) + " inner pixels, not about " +
+            std::to_string(wanted) + " of each for " + std::to_string(band) +
+            "-pixel bands around " + std::to_string(perimeter) + " pixels of sides";
+        require(
+            outer_pixels >= wanted * 0.75 && outer_pixels <= wanted * 1.5 + 16.0 * band * band &&
+                inner_pixels >= wanted * 0.75 && inner_pixels <= wanted * 1.5,
+            drawn.c_str()
+        );
+        require(band >= 2, "the queued building's box was not checked at a band over one pixel");
+    }
+    match_layout_ = layout_before_build;
+    snapshot();
     constexpr int construction_start_ticks = 300;
     bool building{};
     for (int frame = 0; frame < construction_start_ticks && !building; ++frame) {
@@ -2264,6 +2925,7 @@ int Runtime::check_live_renderer() {
     wreck_unit->unit->object_present = true;
     wreck_unit->unit->health = 1;
     wreck_unit->unit->previous_health_percent = 0;
+    const auto wreck_slot = wreck_unit->unit_index;
     (void)collect_match_effect_sources();
     const auto wreck_count_before = match_->wrecks().size();
     const float wreck_x = static_cast<float>(wreck_request.position[0]) / 65536.0F;
@@ -2285,6 +2947,7 @@ int Runtime::check_live_renderer() {
                     std::any_of(sources.begin(), sources.end(), is_new_wreck);
     }
     require(hot_wreck, "the destroyed tank produced no hot wreck source");
+    check_markers(commander, wreck_slot, false);
     center_camera_on_unit(commander);
     inspect_effect_views("wreck-effects", renderer_effect_sources::Kind::wreck);
     const auto sources_before_cooling = collect_match_effect_sources();
@@ -2846,10 +3509,14 @@ int Runtime::check_live_renderer() {
     int32_t sub_bottom = std::numeric_limits<int32_t>::max();
     int32_t sub_top = std::numeric_limits<int32_t>::min();
     std::size_t sub_pieces{};
-    for (const auto& piece : submerged_draw->shown_vertices) {
-        if (!piece.empty())
+    const auto sub_geometry = submerged_draw->model.instance->pieces();
+    for (std::size_t piece = 0; piece < sub_geometry.size(); ++piece) {
+        const auto& points = piece < submerged_draw->shown_vertices.size()
+                                 ? submerged_draw->shown_vertices[piece]
+                                 : sub_geometry[piece].transformed_vertices;
+        if (!points.empty())
             ++sub_pieces;
-        for (const auto& point : piece) {
+        for (const auto& point : points) {
             sub_bottom = std::min(sub_bottom, sub_position.y + point.y);
             sub_top = std::max(sub_top, sub_position.y + point.y);
         }
@@ -2882,8 +3549,9 @@ int Runtime::check_live_renderer() {
         require(snapshot().rgb == picture.rgb, "paused water effects changed between frames");
         save_picture(water_names[effect], picture);
     }
-    // Timings include CPU preparation and synchronous GPU readback. They are
-    // diagnostic costs, not the displayed game's frame rate.
+    // Timings include CPU preparation and synchronous GPU readback. Each
+    // sample draws one ordinary frame, without a vertex-storage reference.
+    // They are diagnostic costs, not the displayed game's frame rate.
     constexpr std::size_t timing_samples = 7;
     for (const float zoom : {1.0F, 0.25F}) {
         match_zoom_ = match_zoom_target_ = zoom;
@@ -2892,7 +3560,7 @@ int Runtime::check_live_renderer() {
         renderer::Surface disabled_water_picture;
         for (const uint32_t level : {0U, 100U}) {
             water_level(level);
-            const auto water_picture = snapshot();
+            const auto water_picture = snapshot(false);
             if (level == 0) {
                 disabled_water_vertices = live_renderer_vertex_count();
                 disabled_water_picture = water_picture;
@@ -2909,7 +3577,7 @@ int Runtime::check_live_renderer() {
             std::array<double, timing_samples> timings{};
             for (auto& elapsed : timings) {
                 const auto begin = std::chrono::steady_clock::now();
-                snapshot();
+                snapshot(false);
                 elapsed = std::chrono::duration<double, std::milli>(
                               std::chrono::steady_clock::now() - begin
                 )
@@ -2920,7 +3588,7 @@ int Runtime::check_live_renderer() {
                       << " median render/readback ms=" << timings[timing_samples / 2]
                       << " vertices=" << live_renderer_vertex_count() << '\n';
         }
-        save_picture(zoom == 1.0F ? "water-all.png" : "water-distant.png", snapshot());
+        save_picture(zoom == 1.0F ? "water-all.png" : "water-distant.png", snapshot(false));
     }
     if (!options_.snapshot.empty()) {
         // Canonical wind changes must not turn or restart stable map water flow.
@@ -3043,7 +3711,13 @@ int Runtime::check_live_renderer() {
                 }
             );
             require(found != planned.draws.models.end(), "the GPU fixture model is missing");
-            return *found;
+            auto model = *found;
+            // This fixture retains the draw while changing unit positions;
+            // own the posed geometry instead of borrowing the live instance.
+            if (model.shown_vertices.empty())
+                for (const auto& piece : model.model.instance->pieces())
+                    model.shown_vertices.push_back(piece.transformed_vertices);
+            return model;
         };
         const auto boat_model = model_for(battleship);
         const auto aircraft_model = model_for(aircraft);
@@ -3837,6 +4511,2081 @@ int Runtime::check_live_renderer() {
         );
     }
     engine_settings_->current = water_settings_saved;
+    require(
+        borrowed_vertex_frames != 0 && borrowed_vertex_models != 0,
+        "no exclusive unit instance exercised borrowed vertex planning"
+    );
+    require(
+        ground_query_check::read().attempts == 0 && ground_query_check::read().api_calls == 0,
+        "released matches attempted initial ground-query preparation"
+    );
+    // The actual caller waits for retained terrain, prepares one frozen
+    // Enhanced frame without changing its inputs or picks, and never
+    // rearms on ordinary presentation changes within that Scene lifetime.
+    const bool ground_check_headless = options_.headless_check;
+    options_.headless_check = true;
+    const auto finish_ground_check = [&] {
+        release_enhanced_rules_once(true);
+        options_.headless_check = ground_check_headless;
+    };
+    try {
+        namespace mode = oa::data::enhanced_mode;
+        constexpr unsigned maximum_preparation_frames = 8;
+        constexpr unsigned held_preparation_frames = 4;
+        constexpr float ground_check_yaw = 20;
+        constexpr float ground_check_pitch = -53;
+        constexpr float ground_check_angle_step = 5;
+        constexpr double ground_check_pan = 16;
+        const mode::Choice revision_one{1, mode::revision_features(1)};
+        const auto start_ground_match = [&](std::string_view map = {}) {
+            leave_match();
+            load(Screen::main_menu);
+            require(
+                hold_enhanced_rules_once(revision_one),
+                "the ground-query fixture could not select Enhanced rules"
+            );
+            if (map.empty()) {
+                start_benchmark_skirmish();
+            } else {
+                exercise_click(menu::resource_name(menu::Button::single_player));
+                exercise_click(entry::resource_name(entry::Button::skirmish));
+                skirmish_settings_.map_name = std::string{map};
+                require(select_map(map) != 0, "the stock map is unavailable");
+                state_.player_count = 2;
+                require(map_player_capacity() >= 2, "the stock map lacks two start positions");
+                exercise_click(skirmish::resource_name(skirmish::Button::start));
+                require(screen_ == Screen::match, "the stock map did not enter the match");
+            }
+            require(match_ != nullptr, "the Enhanced ground-query match did not start");
+            const auto& enhanced = match_->rules().setup.enhanced_mode;
+            require(
+                enhanced.enabled && mode::features(match_->rules()) == revision_one.features,
+                "the ground-query fixture did not start the requested real Enhanced match"
+            );
+            select_local_commander();
+            require(selected_match_unit_ != 0, "the Enhanced match has no selected commander");
+        };
+        const auto draw_ground_frame = [&] {
+            const auto presentation_tick = match_timing_.tick;
+            const uint32_t simulation_tick = match_->simulation().tick;
+            render_match_surface();
+            require(
+                match_timing_.tick == presentation_tick &&
+                    match_->simulation().tick == simulation_tick,
+                "initial ground-query preparation advanced simulation"
+            );
+            require(match_->fault() == nullptr, "initial ground-query rendering raised a fault");
+            require(!live_renderer_failed(), "the Enhanced ground-query frame failed");
+            if (live_renderer_active()) {
+                const auto* models = drawn_match_models();
+                require(
+                    models != nullptr &&
+                        std::none_of(
+                            models->draws.sprites.begin(),
+                            models->draws.sprites.end(),
+                            [](const auto& sprite) { return sprite.surface_effect; }
+                        ),
+                    "the query-free ground fixture already has a surface effect"
+                );
+            }
+        };
+        const auto reach_ground_attempt = [&](uint64_t expected) {
+            for (unsigned frame = 0; frame < maximum_preparation_frames &&
+                                     ground_query_check::read().attempts < expected;
+                 ++frame)
+                draw_ground_frame();
+            require(
+                ground_query_check::read().attempts == expected,
+                "the actual retained Enhanced frame did not consume exactly one attempt"
+            );
+        };
+        ground_query_check::begin();
+        start_ground_match();
+        require(!live_renderer_active(), "the Enhanced match did not start in classic view");
+        draw_ground_frame();
+        require(
+            ground_query_check::read().attempts == 0 && ground_query_check::read().api_calls == 0,
+            "a classic Enhanced frame attempted ground-query preparation"
+        );
+        require(
+            turn_live_camera(ground_check_yaw, ground_check_pitch),
+            "the initial ground-query camera did not turn"
+        );
+        // One production render, without snapshot()'s paired reference
+        // draws, observes the cold retained/unretained boundary itself.
+        draw_ground_frame();
+        const auto cold_ground = ground_query_check::read();
+        require(
+            cold_ground.attempts == static_cast<uint64_t>(cold_ground.retained),
+            "an initial ground-query attempt preceded retained publication"
+        );
+        require(
+            cold_ground.retained || cold_ground.waiting_frames != 0,
+            "the initial unretained frame did not remain pending"
+        );
+        reach_ground_attempt(1);
+        const auto prepared_ground = ground_query_check::read();
+        require(
+            prepared_ground.api_calls == 1 && prepared_ground.successes == 1 &&
+                prepared_ground.failures == 0 && prepared_ground.simulated_failures == 0 &&
+                prepared_ground.retained && prepared_ground.cache_valid &&
+                prepared_ground.consumed_before_call && prepared_ground.unchanged &&
+                prepared_ground.ground_revision != 0 &&
+                prepared_ground.query_revision == prepared_ground.ground_revision &&
+                prepared_ground.terrain_vertices != 0 &&
+                prepared_ground.last_attempt_scene == prepared_ground.scenes,
+            "the actual initial preparation did not preserve and prepare its published frame"
+        );
+        const auto held_ground_picture = snapshot();
+        const auto held_ground_picks = bounds_and_picks();
+        require(
+            !held_ground_picture.rgb.empty() && !held_ground_picks.empty(),
+            "the prepared ground fixture has no actual pixels or picks to compare"
+        );
+        const auto held_ground_tick = match_timing_.tick;
+        for (unsigned frame = 0; frame < held_preparation_frames; ++frame) {
+            require(
+                snapshot().rgb == held_ground_picture.rgb &&
+                    bounds_and_picks() == held_ground_picks,
+                "initial preparation changed a held Enhanced picture, bounds or picks"
+            );
+            require(
+                ground_query_check::read().attempts == 1 &&
+                    ground_query_check::read().api_calls == 1,
+                "held query-free frames repeated initial preparation"
+            );
+        }
+        require(match_timing_.tick == held_ground_tick, "held ground checks advanced simulation");
+        const auto held_ground_layout = match_layout_;
+        const auto held_ground_view = match_view_place();
+        const auto retained_ground_revision = ground_query_check::read().ground_revision;
+        require(
+            turn_live_camera(
+                ground_check_yaw + ground_check_angle_step,
+                ground_check_pitch + ground_check_angle_step
+            ),
+            "the ground-query camera-axis fixture did not turn"
+        );
+        draw_ground_frame();
+        place_match_view(
+            held_ground_view[0] + ground_check_pan, held_ground_view[1] + ground_check_pan
+        );
+        draw_ground_frame();
+        match_layout_ = lay_out_match(resized_width, resized_height);
+        draw_ground_frame();
+        require(
+            ground_query_check::read().ground_revision != retained_ground_revision,
+            "the ground-query fixture did not replace its geometry"
+        );
+        reset_live_renderer();
+        require(!live_renderer_active(), "the ground-query reset did not restore classic view");
+        draw_ground_frame();
+        match_layout_ = held_ground_layout;
+        place_match_view(held_ground_view[0], held_ground_view[1]);
+        require(
+            turn_live_camera(ground_check_yaw, ground_check_pitch),
+            "the ground-query camera did not leave classic view again"
+        );
+        draw_ground_frame();
+        require(
+            ground_query_check::read().attempts == 1 && ground_query_check::read().api_calls == 1 &&
+                ground_query_check::read().scenes == prepared_ground.scenes &&
+                ground_query_check::read().destructions == prepared_ground.destructions,
+            "camera, geometry or classic-view changes rearmed initial preparation"
+        );
+
+        // The check simulates a false result at the caller boundary. It
+        // deliberately makes no API call or failed allocation; the CPU
+        // Scene suite independently refuses each real API allocation.
+        ground_query_check::begin(true);
+        start_ground_match();
+        require(
+            turn_live_camera(ground_check_yaw, ground_check_pitch),
+            "the false-boundary ground-query camera did not turn"
+        );
+        reach_ground_attempt(1);
+        const auto refused_ground = ground_query_check::read();
+        require(
+            refused_ground.api_calls == 0 && refused_ground.successes == 0 &&
+                refused_ground.failures == 0 && refused_ground.simulated_failures == 1 &&
+                refused_ground.consumed_before_call && refused_ground.unchanged &&
+                refused_ground.retained && !refused_ground.fail_next &&
+                refused_ground.index_attempts == 0,
+            "the false-boundary simulation was confused with an API call or index build"
+        );
+        const auto refused_ground_picture = snapshot();
+        const auto refused_ground_picks = bounds_and_picks();
+        require(
+            !refused_ground_picture.rgb.empty() && !refused_ground_picks.empty(),
+            "the false-boundary ground fixture has no actual pixels or picks to compare"
+        );
+        const auto refused_ground_tick = match_timing_.tick;
+        for (unsigned frame = 0; frame < held_preparation_frames; ++frame) {
+            require(
+                snapshot().rgb == refused_ground_picture.rgb &&
+                    bounds_and_picks() == refused_ground_picks,
+                "a false preparation boundary changed held pixels, bounds or picks"
+            );
+            const auto held = ground_query_check::read();
+            require(
+                held.attempts == 1 && held.api_calls == 0 && held.simulated_failures == 1 &&
+                    held.index_attempts == 0,
+                "a false preparation boundary retried on a later query-free frame"
+            );
+        }
+        require(
+            match_timing_.tick == refused_ground_tick,
+            "the false-boundary ground check advanced simulation"
+        );
+        const auto prior_ground_lifetime = ground_query_check::read();
+        start_ground_match();
+        require(
+            ground_query_check::read().scenes > prior_ground_lifetime.scenes &&
+                ground_query_check::read().destructions > prior_ground_lifetime.destructions,
+            "the new Enhanced match did not replace its private Scene lifetime"
+        );
+        draw_ground_frame();
+        require(
+            ground_query_check::read().attempts == 1 && ground_query_check::read().api_calls == 0,
+            "a new classic frame consumed the next Scene's initial preparation"
+        );
+        require(
+            turn_live_camera(ground_check_yaw, ground_check_pitch),
+            "the replacement Scene's ground-query camera did not turn"
+        );
+        reach_ground_attempt(2);
+        const auto replacement_ground = ground_query_check::read();
+        require(
+            replacement_ground.api_calls == 1 && replacement_ground.successes == 1 &&
+                replacement_ground.failures == 0 && replacement_ground.simulated_failures == 1 &&
+                replacement_ground.consumed_before_call && replacement_ground.unchanged &&
+                replacement_ground.cache_valid &&
+                replacement_ground.query_revision == replacement_ground.ground_revision &&
+                replacement_ground.last_attempt_scene > prior_ground_lifetime.last_attempt_scene,
+            "a replacement Scene did not receive exactly one fresh preparation"
+        );
+        std::cout << "live renderer check: initial ground queries: Off 0 calls; Enhanced "
+                  << prepared_ground.api_calls << " real call; caller-boundary simulation "
+                  << refused_ground.simulated_failures << " without an API call; new Scene "
+                  << replacement_ground.api_calls
+                  << " real call, with exact pixels, inputs, bounds and picks preserved\n";
+        // Exercise the actual pixel planner and retained-type provider, then
+        // remove that provider after planning so the normal failure branch
+        // must repeat this frozen frame with genuine classic pixels.
+        {
+            namespace drawing = oa::present::model;
+            constexpr int32_t shadow_unit_offset = 96;
+            constexpr int32_t shadow_fixed = 65536;
+            const auto& anchor = match_->world().record.units[selected_match_unit_].position;
+            oa::sim::unit_spawn::Request request;
+            request.player = match_local_player_;
+            request.type = oa::sim::unit_spawn::find_type_index(spawn_type_names_, "ARMPW");
+            request.finished = true;
+            request.state = kGroundOccupancyState;
+            request.position = {
+                static_cast<uint32_t>(anchor.x + shadow_unit_offset * shadow_fixed),
+                static_cast<uint32_t>(anchor.y),
+                static_cast<uint32_t>(anchor.z)
+            };
+            const oa::sim::unit_movement::Terrain shadow_terrain(*selected_tnt_);
+            const int32_t shadow_ground = shadow_terrain.height(
+                static_cast<int32_t>(request.position[0]), static_cast<int32_t>(request.position[2])
+            );
+            require(
+                shadow_ground >= match_->state().game.sea_level,
+                "the metadata-shadow fixture has no dry ground beside its commander"
+            );
+            request.position[1] = static_cast<uint32_t>(shadow_ground * shadow_fixed);
+            require(request.type != 0, "the metadata-shadow fixture lacks ARMPW");
+            auto* placed = match_->create(request);
+            require(placed && placed->unit, "the metadata-shadow unit did not spawn");
+            placed->unit->object_present = true;
+            const auto shadow_slot = placed->unit_index;
+            const auto shadow_id = placed->record.id;
+            auto& graphics = match_->state().game.graphics_flags;
+            graphics = static_cast<uint16_t>(
+                graphics | drawing::graphics_shadows | drawing::graphics_vehicle_shadows
+            );
+            match_zoom_ = match_zoom_target_ = 1.0F;
+            presentation_alpha_ = 1.0F;
+            center_camera_on_unit(shadow_slot);
+            const uint32_t frozen_shadow_tick = match_->simulation().tick;
+            const auto frozen_presentation_tick = match_timing_.tick;
+            auto& plans = match_models().unit_plans;
+            plans.snapshot_unlinked_vertices = true;
+            render_match_surface();
+            render_match_surface();
+            require(
+                live_renderer_active() && live_models_on_card() && !live_renderer_failed(),
+                "the metadata-shadow fixture did not warm its real GPU model type"
+            );
+            const auto find_shadow_draw = [&]() -> const ModelDraw* {
+                const auto& draws = match_models().draws.models;
+                const auto found =
+                    std::find_if(draws.begin(), draws.end(), [&](const ModelDraw& draw) {
+                        return draw.model.unit != nullptr && draw.model.unit->id == shadow_id &&
+                               draw.plan.linked.drawn;
+                    });
+                return found != draws.end() ? &*found : nullptr;
+            };
+            const auto target_has_geometry = [&] {
+                const auto bounds = live_unit_bounds(shadow_id);
+                if (!bounds || bounds->x2 <= bounds->x1 || bounds->y2 <= bounds->y1)
+                    return false;
+                constexpr int32_t pick_divisions = 6;
+                for (int32_t y = 1; y < pick_divisions; ++y)
+                    for (int32_t x = 1; x < pick_divisions; ++x) {
+                        const float across =
+                            bounds->x1 + float(bounds->x2 - bounds->x1) * x / pick_divisions;
+                        const float down =
+                            bounds->y1 + float(bounds->y2 - bounds->y1) * y / pick_divisions;
+                        if (live_unit_under(across, down) == shadow_id)
+                            return true;
+                    }
+                return false;
+            };
+            const auto* warm_draw = find_shadow_draw();
+            require(warm_draw && warm_draw->model.state, "the ground model was not planned");
+            require(
+                warm_draw->model.def != nullptr &&
+                    (warm_draw->model.def->flags & OA_UNIT_DEF_FLAG_NO_SHADOW) == 0,
+                "the actual ground fixture type does not require a shadow"
+            );
+            auto* state = warm_draw->model.state;
+            require(
+                live_geometry_shadow_type(warm_draw->model),
+                "the retained model type did not match the actual pixel planner"
+            );
+            state->cache.draws = 0;
+            render_match_surface();
+            const auto reference_picture = match_world_cpu_;
+            const auto reference_picks = bounds_and_picks();
+            require(
+                !reference_picture.rgb.empty() && !reference_picks.empty() &&
+                    state->image.sprite.data != nullptr && !state->deferred_image &&
+                    target_has_geometry(),
+                "the metadata-shadow reference did not own real pixels and picks"
+            );
+            plans.snapshot_unlinked_vertices = false;
+            state->cache.draws = 0;
+            render_match_surface();
+            const auto* deferred_draw = find_shadow_draw();
+            require(
+                deferred_draw && deferred_draw->model.state == state && state->deferred_image &&
+                    state->image.sprite.data == nullptr && state->image.pixels.empty() &&
+                    deferred_draw->plan.model.from_image &&
+                    deferred_draw->shown_position.has_value() &&
+                    int64_t(deferred_draw->shown_position->y) >=
+                        int64_t(match_->state().game.sea_level) * shadow_fixed &&
+                    match_models().draws.shadow_level != 0 &&
+                    (match_models().renderer.graphics_flags & drawing::graphics_shadows) != 0 &&
+                    (match_models().renderer.graphics_flags & drawing::graphics_vehicle_shadows) !=
+                        0,
+                "the actual supported ground planner did not defer its cached pixels"
+            );
+            require(
+                !live_renderer_failed() && match_world_cpu_.rgb == reference_picture.rgb &&
+                    bounds_and_picks() == reference_picks && target_has_geometry(),
+                "geometry-shadow metadata changed actual 3D pixels, bounds or picks"
+            );
+            try {
+                set_live_models_on_card(false);
+                require(
+                    !render_live_match_surface() && !live_renderer_active() &&
+                        live_renderer_failed(),
+                    "a lost shadow producer did not request the ordinary classic replan"
+                );
+                render_match_surface();
+                require(
+                    !state->deferred_image && state->image.sprite.data != nullptr &&
+                        !state->image.pixels.empty() && !match_world_cpu_.rgb.empty(),
+                    "the classic fallback did not materialize the deferred image"
+                );
+                const auto fallback_picture = match_world_cpu_;
+                render_match_surface();
+                require(
+                    match_world_cpu_.rgb == fallback_picture.rgb,
+                    "the pixel fallback differs from its ordinary frozen redraw"
+                );
+            } catch (...) {
+                set_live_models_on_card(true);
+                throw;
+            }
+            set_live_models_on_card(true);
+            require(
+                match_->simulation().tick == frozen_shadow_tick &&
+                    match_timing_.tick == frozen_presentation_tick && !match_->fault(),
+                "metadata-shadow rendering or fallback advanced simulation"
+            );
+            std::cout << "live renderer check: actual supported ground image deferred with exact "
+                         "3D pixels, bounds and picks; lost producer repeated the frozen frame "
+                         "with genuine classic pixels\n";
+        }
+
+        // A real walking rig must enter the caller's from-copies path before
+        // any frozen comparison. No record position, piece pose or tick is
+        // manufactured to make the visibility proof succeed.
+        struct DeferredProof {
+            float zoom;
+            bool lighter_far_units;
+        };
+
+        for (const DeferredProof proof : std::array<DeferredProof, 4>{{
+                 {1.0F, false},
+                 {0.35F, false},
+                 {1.0F, true},
+                 {0.35F, true},
+             }}) {
+            const float preplan_zoom = proof.zoom;
+            start_ground_match();
+            {
+                auto chosen = engine_settings();
+                chosen.lighter_far_units = proof.lighter_far_units;
+                apply_engine_settings(chosen);
+            }
+            const bool deferred_geometry_preset = frame_presentation().deferred_geometry;
+            enter_console_check_line("+nowisee");
+            constexpr int32_t fixed = 65536;
+            constexpr float preplan_pitch = -20;
+            const auto anchor = match_->world().record.units[selected_match_unit_].position;
+            clear_local_selection();
+            const oa::sim::unit_movement::Terrain terrain(*selected_tnt_);
+            oa::sim::unit_spawn::Request request;
+            request.player = match_local_player_;
+            request.type = oa::sim::unit_spawn::find_type_index(spawn_type_names_, "ARMPW");
+            request.finished = true;
+            request.state = kGroundOccupancyState;
+            request.position = {
+                static_cast<uint32_t>(anchor.x + 96 * fixed), 0, static_cast<uint32_t>(anchor.z)
+            };
+            const auto floor = terrain.height(
+                static_cast<int32_t>(request.position[0]), static_cast<int32_t>(request.position[2])
+            );
+            require(
+                request.type != 0 && floor >= terrain.sea_level(),
+                "the pre-planning fixture lacks a dry ARMPW spawn"
+            );
+            request.position[1] = static_cast<uint32_t>(floor * fixed);
+            auto* placed = match_->create(request);
+            require(placed && placed->unit, "the pre-planning ARMPW did not spawn");
+            placed->unit->object_present = true;
+            auto walker = placed->unit_index;
+            auto walker_id = placed->record.id;
+            require(match_->takes_move_order(walker), "the pre-planning unit cannot walk");
+            match_layout_ = lay_out_match(1280, 800);
+            match_zoom_ = match_zoom_target_ = preplan_zoom;
+            require(
+                turn_live_camera(ground_check_yaw, preplan_pitch),
+                "the pre-planning camera did not turn"
+            );
+            center_camera_on_unit(walker);
+            auto& models = match_models();
+            auto& visibility = models.preplanning_visibility;
+            preplanning_visibility::FrameView cold_sentinel;
+            cold_sentinel.frame = 0x12345678;
+            cold_sentinel.width = 13;
+            cold_sentinel.height = 29;
+            const auto cold_expected = cold_sentinel;
+            const auto cold_tick = uint32_t{match_->simulation().tick};
+            const auto cold_random = match_->random_state();
+            require(
+                !prepare_preplanning_visibility_frame(cold_sentinel) &&
+                    cold_sentinel == cold_expected && match_->simulation().tick == cold_tick &&
+                    match_->random_state() == cold_random,
+                "cold pre-planning preparation changed its sentinel, simulation or RNG"
+            );
+            visibility.force_ordinary = true;
+            const auto find_walker = [&]() -> const ModelDraw* {
+                const auto found = std::find_if(
+                    models.draws.models.begin(), models.draws.models.end(), [&](const auto& draw) {
+                        return draw.model.unit && draw.model.unit->id == walker_id;
+                    }
+                );
+                return found == models.draws.models.end() ? nullptr : &*found;
+            };
+            const auto walker_visible = [&] {
+                const auto* draw = find_walker();
+                const auto bounds = live_unit_bounds(walker_id);
+                return draw && draw->plan.linked.drawn && !draw->preplan_omitted && bounds &&
+                       bounds->x2 > bounds->x1 && bounds->y2 > bounds->y1;
+            };
+            const auto walker_omitted = [&] {
+                const auto* draw = find_walker();
+                return draw && draw->preplan_omitted && !draw->plan.linked.drawn &&
+                       draw->shown_vertices.empty() && visibility.omitted_count != 0;
+            };
+            try {
+                bool walked_and_animated{};
+                constexpr std::array<std::array<int32_t, 2>, 4> walk_directions{
+                    {{256, 0}, {0, 256}, {-256, 0}, {0, -256}}
+                };
+                const int32_t map_width = static_cast<int32_t>(selected_tnt_->attribute_width) * 16;
+                const int32_t map_height =
+                    static_cast<int32_t>(selected_tnt_->attribute_height) * 16;
+                for (const auto& direction : walk_directions) {
+                    const auto here = match_->world().record.units[walker].position;
+                    const int32_t x = here.x / fixed + direction[0];
+                    const int32_t z = here.z / fixed + direction[1];
+                    if (x < 16 || z < 16 || x >= map_width - 16 || z >= map_height - 16)
+                        continue;
+                    const auto destination_floor = terrain.height(x * fixed, z * fixed);
+                    if (destination_floor < terrain.sea_level())
+                        continue;
+                    (void)match_->issue_ground_move(
+                        walker, {x * fixed, destination_floor * fixed, z * fixed}, false
+                    );
+                    for (unsigned walk_tick = 0; walk_tick < 120 && !walked_and_animated;
+                         ++walk_tick) {
+                        const auto before = match_->world().record.units[walker].position;
+                        step_match_simulation();
+                        set_presentation_alpha(0.5F);
+                        render_match_surface();
+                        require(
+                            !match_->fault() && live_renderer_active() && !live_renderer_failed(),
+                            "the real pre-planning walk failed to simulate or render"
+                        );
+                        const auto after = match_->world().record.units[walker].position;
+                        const auto& motion = models.presentation.units[walker];
+                        walked_and_animated = (before.x != after.x || before.z != after.z) &&
+                                              motion.continued && motion.moved &&
+                                              motion.pieces_moved && motion.rig_valid &&
+                                              !motion.rig_primed;
+                    }
+                    if (walked_and_animated)
+                        break;
+                }
+                require(
+                    walked_and_animated,
+                    "the real ARMPW did not supply moving root and animated piece endpoints"
+                );
+                set_presentation_alpha(0.5F);
+                render_match_surface();
+                render_match_surface();
+                require(
+                    walker_visible() && live_models_on_card(),
+                    "the real walking GPU model did not warm on screen"
+                );
+#include "runtime_live_body_lod_check.inc"
+                const auto centered = match_view_place();
+                std::array<double, 2> outside_view{};
+                bool naturally_omitted{};
+                constexpr std::array<std::array<double, 2>, 8> offsets{
+                    {{1.5, 0}, {-1.5, 0}, {0, 1.5}, {0, -1.5}, {2, 1}, {-2, 1}, {2, -1}, {-2, -1}}
+                };
+                const auto frozen_tick = uint32_t{match_->simulation().tick};
+                const auto frozen_presentation = match_timing_.tick;
+                const auto frozen_random = match_->random_state();
+                for (const auto& offset : offsets) {
+                    place_match_view(
+                        centered[0] + offset[0] * match_layout_.battlefield_width() / preplan_zoom,
+                        centered[1] + offset[1] * match_layout_.battlefield_height() / preplan_zoom
+                    );
+                    visibility.force_ordinary = true;
+                    for (unsigned warm = 0; warm < 4; ++warm)
+                        render_match_surface();
+                    visibility.force_ordinary = false;
+                    render_match_surface();
+                    if (walker_omitted()) {
+                        outside_view = match_view_place();
+                        naturally_omitted = true;
+                        break;
+                    }
+                }
+                require(
+                    naturally_omitted && visibility.view,
+                    "the actual caller did not omit the offscreen moving/animated ARMPW"
+                );
+                visibility.force_ordinary = true;
+                render_match_surface();
+                require(
+                    visibility.omitted_count == 0 && find_walker() &&
+                        find_walker()->plan.linked.drawn,
+                    "the ordinary pre-planning reference did not plan the real walker"
+                );
+                const auto ordinary_surface = match_world_cpu_;
+                const auto ordinary_picks = bounds_and_picks();
+                const auto ordinary_readback = match_draw_read_back();
+                visibility.force_ordinary = false;
+                render_match_surface();
+                require(
+                    walker_omitted() && match_world_cpu_.rgb == ordinary_surface.rgb &&
+                        bounds_and_picks() == ordinary_picks && !live_renderer_failed() &&
+                        visibility.copy_preplan_omitted_count != 0 &&
+                        visibility.whole_tick_postplan_omitted_count == 0 && visibility.view &&
+                        visibility.view->width == match_world_cpu_.width &&
+                        visibility.view->height == match_world_cpu_.height &&
+                        match_zoom() == preplan_zoom,
+                    "natural pre-planning omission changed frozen pixels, bounds or picks"
+                );
+                const auto copied_readback = match_draw_read_back();
+                if (const char* difference =
+                        draw_read_back_difference(ordinary_readback, copied_readback))
+                    throw std::runtime_error(
+                        std::string("copied-pose omission changed derived readback: ") + difference
+                    );
+                require(
+                    match_->simulation().tick == frozen_tick &&
+                        match_timing_.tick == frozen_presentation &&
+                        match_->random_state() == frozen_random,
+                    "pre-planning frozen comparisons changed simulation, presentation or RNG"
+                );
+                if (preplan_zoom < 1) {
+                    // Hold the actual omitted input while the target changes;
+                    // the old projection must not reach the resized consumer.
+                    const auto held_layout = match_layout_;
+                    match_layout_ = lay_out_match(resized_width, resized_height);
+                    require(
+                        !render_live_match_surface() && !live_renderer_active() &&
+                            live_renderer_failed(),
+                        "a low-zoom resized target accepted the held omitted frame"
+                    );
+                    render_match_surface();
+                    require(
+                        visibility.omitted_count == 0 &&
+                            std::none_of(
+                                models.draws.models.begin(),
+                                models.draws.models.end(),
+                                [](const auto& draw) { return draw.preplan_omitted; }
+                            ) &&
+                            match_world_cpu_.width ==
+                                static_cast<uint32_t>(match_layout_.battlefield_width()) &&
+                            match_world_cpu_.height ==
+                                static_cast<uint32_t>(match_layout_.battlefield_height()) &&
+                            match_->simulation().tick == frozen_tick &&
+                            match_->random_state() == frozen_random && !match_->fault(),
+                        "low-zoom target resize did not finish an ordinary unchanged-state replan"
+                    );
+                    match_layout_ = held_layout;
+                    require(
+                        turn_live_camera(ground_check_yaw, preplan_pitch),
+                        "the low-zoom camera did not restore after target resize"
+                    );
+                    place_match_view(outside_view[0], outside_view[1]);
+                    for (unsigned warm = 0; warm < maximum_preparation_frames && !walker_omitted();
+                         ++warm)
+                        render_match_surface();
+                    require(
+                        walker_omitted() && visibility.view &&
+                            visibility.view->width == match_world_cpu_.width &&
+                            visibility.view->height == match_world_cpu_.height,
+                        "low-zoom resized-target recovery did not restore current-frame omission"
+                    );
+                }
+                // A HELD RENDERER INPUT control changes the camera only
+                // after the natural caller produced tagged omissions. The
+                // late consumer must reject that exact stale frame contract.
+                UnitPose mismatch_before, mismatch_after;
+                capture_unit_pose(
+                    match_->world().record.units[walker],
+                    match_->runtime_state(walker).instance->model(),
+                    mismatch_before
+                );
+                const auto mismatch_flags = match_->world().record.units[walker].flags;
+                const auto mismatch_health = match_->world().record.units[walker].health;
+                require(
+                    turn_live_camera(ground_check_yaw + 7, preplan_pitch),
+                    "the held pre-planning camera did not change"
+                );
+                require(
+                    !render_live_match_surface() && !live_renderer_active() &&
+                        live_renderer_failed(),
+                    "a late camera mismatch accepted a held tagged model frame"
+                );
+                render_match_surface();
+                capture_unit_pose(
+                    match_->world().record.units[walker],
+                    match_->runtime_state(walker).instance->model(),
+                    mismatch_after
+                );
+                require(
+                    visibility.omitted_count == 0 &&
+                        std::none_of(
+                            models.draws.models.begin(),
+                            models.draws.models.end(),
+                            [](const auto& draw) { return draw.preplan_omitted; }
+                        ) &&
+                        !match_world_cpu_.rgb.empty() && match_->simulation().tick == frozen_tick &&
+                        match_timing_.tick == frozen_presentation &&
+                        match_->random_state() == frozen_random &&
+                        poses_equal(mismatch_before, mismatch_after) &&
+                        match_->world().record.units[walker].flags == mismatch_flags &&
+                        match_->world().record.units[walker].health == mismatch_health,
+                    "late camera mismatch did not finish an ordinary replan with unchanged state"
+                );
+                require(
+                    turn_live_camera(ground_check_yaw, preplan_pitch),
+                    "the natural pre-planning camera did not restore after mismatch"
+                );
+                center_camera_on_unit(walker);
+                render_match_surface();
+                require(
+                    walker_visible(),
+                    "camera ingress did not rebuild the omitted real animated geometry"
+                );
+                const auto ingress = match_world_cpu_;
+                const auto ingress_picks = bounds_and_picks();
+                visibility.force_ordinary = true;
+                render_match_surface();
+                require(
+                    match_world_cpu_.rgb == ingress.rgb && bounds_and_picks() == ingress_picks,
+                    "camera ingress differs from its ordinary frozen reference"
+                );
+                visibility.force_ordinary = false;
+                bool visible_animation{};
+                for (unsigned animation_tick = 0; animation_tick < 12 && !visible_animation;
+                     ++animation_tick) {
+                    step_match_simulation();
+                    set_presentation_alpha(0.5F);
+                    render_match_surface();
+                    visible_animation = walker_visible() &&
+                                        models.presentation.units[walker].pieces_moved &&
+                                        match_world_cpu_.rgb != ingress.rgb;
+                }
+                require(
+                    visible_animation && !match_->fault(),
+                    "the reentered real walking model did not continue visibly animating"
+                );
+                place_match_view(outside_view[0], outside_view[1]);
+                render_match_surface();
+                require(walker_omitted(), "the real moving walker was not omitted again");
+                const auto fallback_tick = uint32_t{match_->simulation().tick};
+                const auto fallback_random = match_->random_state();
+                {
+                    // An explicitly synthetic HELD RENDERER INPUT control:
+                    // only actual caller-produced omissions may remain live.
+                    // Preserve every index; no World, pose or tick is changed.
+                    struct RestoreModels {
+                        std::vector<ModelDraw>& target;
+                        std::vector<ModelDraw> complete;
+
+                        ~RestoreModels() { target = std::move(complete); }
+                    } restore{models.draws.models, models.draws.models};
+
+                    for (auto& draw : models.draws.models)
+                        if (!draw.preplan_omitted)
+                            draw.plan.linked.drawn = false;
+                    require(
+                        std::all_of(
+                            models.draws.models.begin(),
+                            models.draws.models.end(),
+                            [](const auto& draw) { return !draw.plan.linked.drawn; }
+                        ),
+                        "the held omitted-only renderer control retained an active model"
+                    );
+                    set_live_models_on_card(false);
+                    require(
+                        !render_live_match_surface() && !live_renderer_active() &&
+                            live_renderer_failed(),
+                        "an omitted-only held frame lost its GPU without requesting replan"
+                    );
+                } // Restore the complete caller list before the classic replan.
+                render_match_surface();
+                require(
+                    visibility.omitted_count == 0 &&
+                        std::none_of(
+                            models.draws.models.begin(),
+                            models.draws.models.end(),
+                            [](const auto& draw) { return draw.preplan_omitted; }
+                        ) &&
+                        !match_world_cpu_.rgb.empty(),
+                    "classic fallback retained pre-planning omission tags"
+                );
+                require(
+                    match_->simulation().tick == fallback_tick &&
+                        match_->random_state() == fallback_random && !match_->fault(),
+                    "the omitted-frame classic replan changed simulation or RNG"
+                );
+                // Preset 8 keeps cached ARMPW image history. Presets 10 and 11 may
+                // leave invisible cached limbs and an uncached ARMJAM fork
+                // waiting, then rebuild current geometry and fresh images.
+                for (const bool stationary : {false, true}) {
+                    if (stationary && !deferred_geometry_preset)
+                        continue;
+                    if (stationary) {
+                        auto jammer_request = request;
+                        jammer_request.type =
+                            oa::sim::unit_spawn::find_type_index(spawn_type_names_, "ARMJAM");
+                        require(jammer_request.type != 0, "the lazy fixture lacks stock ARMJAM");
+                        const auto origin = match_->world().record.units[walker].position;
+                        oa::sim::unit_spawn::Slot* jammer{};
+                        constexpr std::array<std::array<int32_t, 2>, 4> spawn_offsets{
+                            {{96, 0}, {-96, 0}, {0, 96}, {0, -96}}
+                        };
+                        for (const auto& offset : spawn_offsets) {
+                            const int32_t x = origin.x + offset[0] * fixed;
+                            const int32_t z = origin.z + offset[1] * fixed;
+                            const auto ground = terrain.height(x, z);
+                            if (ground < terrain.sea_level())
+                                continue;
+                            jammer_request.position = {
+                                static_cast<uint32_t>(x),
+                                static_cast<uint32_t>(ground * fixed),
+                                static_cast<uint32_t>(z)
+                            };
+                            jammer = match_->create(jammer_request);
+                            if (jammer && jammer->unit)
+                                break;
+                        }
+                        require(jammer && jammer->unit, "the stock ARMJAM did not spawn");
+                        jammer->unit->object_present = true;
+                        walker = jammer->unit_index;
+                        walker_id = jammer->record.id;
+                        match_->set_unit_state_flags(
+                            walker, oa::present::model::kUnitStateActivated, true
+                        );
+                        set_live_models_on_card(true);
+                        require(
+                            turn_live_camera(ground_check_yaw, preplan_pitch),
+                            "the stationary geometry camera did not restore"
+                        );
+                        center_camera_on_unit(walker);
+                        visibility.force_ordinary = true;
+                        set_presentation_alpha(1);
+                        step_match_simulation();
+                        render_match_surface();
+                        require(walker_visible(), "the activated stock ARMJAM did not warm");
+                    }
+                    namespace pacing = frame_pacing;
+                    require(
+                        match_timing_.actual_rate == oa::base::game_loop::normal_game_speed,
+                        "the whole-tick fixture is not running at normal game speed"
+                    );
+                    const auto advance_slow_frame = [&](uint32_t batch) {
+                        const auto before = match_timing_.tick;
+                        for (uint32_t step = 0; step < batch; ++step)
+                            step_match_simulation();
+                        pacing::FrameTicks actual{};
+                        actual.owed = static_cast<int32_t>(batch);
+                        actual.ran = match_timing_.tick - before;
+                        const float alpha = pacing::next_presentation_alpha(
+                            tick_presentation_, match_timing_, actual, frame_time_ns_
+                        );
+                        require(
+                            actual.ran == batch && !actual.whole && alpha == 1.0F,
+                            "production presentation did not hold the real slow batch whole"
+                        );
+                        set_presentation_alpha(alpha);
+                        observe_match_tick(models, *match_, draw_pool_.get());
+                    };
+                    const auto sprite_offset = [&](const present::SpriteBuffer& source,
+                                                   const void* pointer) -> uint64_t {
+                        if (!pointer)
+                            return std::numeric_limits<uint64_t>::max();
+                        const auto start = reinterpret_cast<uintptr_t>(source.pixels.data());
+                        const auto at = reinterpret_cast<uintptr_t>(pointer);
+                        require(
+                            !source.pixels.empty() && at >= start &&
+                                at - start < source.pixels.size(),
+                            "the lifecycle fixture sprite does not own its image plane"
+                        );
+                        return at - start;
+                    };
+                    const auto clone_sprite = [&](const present::SpriteBuffer& source) {
+                        present::SpriteBuffer copy{source.sprite, source.pixels};
+                        const auto relocate = [&](const void* pointer) -> void* {
+                            if (!pointer)
+                                return nullptr;
+                            return copy.pixels.data() + sprite_offset(source, pointer);
+                        };
+                        copy.sprite.data = relocate(source.sprite.data);
+                        copy.sprite.aux = relocate(source.sprite.aux);
+                        return copy;
+                    };
+                    const auto clone_state = [&](const present::model::ModelState& source) {
+                        require(
+                            !source.finer && !source.build_bands,
+                            "the lifecycle fixture unexpectedly has a sampled/build override"
+                        );
+                        present::model::ModelState copy;
+                        copy.cache = source.cache;
+                        copy.transforms_dirty = source.transforms_dirty;
+                        copy.image = clone_sprite(source.image);
+                        copy.deferred_image = source.deferred_image;
+                        copy.deferred_image_depth = source.deferred_image_depth;
+                        copy.image_unfinished = source.image_unfinished;
+                        copy.shadow = clone_sprite(source.shadow);
+                        copy.shift = source.shift;
+                        copy.pieces = source.pieces;
+                        copy.image_builds = source.image_builds;
+                        copy.build_bands = source.build_bands;
+                        return copy;
+                    };
+
+                    struct Lifecycle {
+                        std::vector<uint64_t> fields;
+                        std::vector<uint8_t> image, shadow;
+                        bool operator==(const Lifecycle&) const = default;
+                    };
+
+                    const auto lifecycle = [&](const present::model::ModelState& state,
+                                               bool image_history_only = false) {
+                        Lifecycle out;
+                        const auto add = [&](auto value) {
+                            out.fields.push_back(static_cast<uint64_t>(value));
+                        };
+                        if (!image_history_only)
+                            add(state.cache.draws);
+                        add(state.cache.has_image);
+                        add(state.cache.image_has_mask);
+                        add(state.cache.anchor_x);
+                        add(state.cache.anchor_y);
+                        if (!image_history_only)
+                            add(state.transforms_dirty);
+                        add(state.deferred_image_depth);
+                        add(state.image_unfinished);
+                        add(state.image_builds);
+                        if (!image_history_only) {
+                            add(state.shift.xy);
+                            add(state.shift.xz);
+                            add(state.shift.yz);
+                        }
+                        add(bool(state.deferred_image));
+                        if (state.deferred_image) {
+                            add(state.deferred_image->width);
+                            add(state.deferred_image->height);
+                            add(state.deferred_image->origin_x);
+                            add(state.deferred_image->origin_y);
+                        }
+                        add(bool(state.finer));
+                        add(bool(state.build_bands));
+                        const auto sprite = [&](const present::SpriteBuffer& buffer) {
+                            const auto& header = buffer.sprite;
+                            add(header.width);
+                            add(header.height);
+                            add(header.origin_x);
+                            add(header.origin_y);
+                            add(header.key);
+                            add(header.encoding);
+                            add(header.child_count);
+                            add(header.child_draw_mode);
+                            add(header.reserved_after_child_draw_mode);
+                            add(sprite_offset(buffer, header.data));
+                            add(sprite_offset(buffer, header.aux));
+                        };
+                        sprite(state.image);
+                        sprite(state.shadow);
+                        add(state.pieces.size());
+                        for (const auto& piece : state.pieces) {
+                            add(piece.translation.x);
+                            add(piece.translation.y);
+                            add(piece.translation.z);
+                            add(piece.rotation.xy);
+                            add(piece.rotation.xz);
+                            add(piece.rotation.yz);
+                            add(piece.flags);
+                        }
+                        out.image = state.image.pixels;
+                        out.shadow = state.shadow.pixels;
+                        return out;
+                    };
+                    const auto same_vector = [](const auto& a, const auto& b) {
+                        return a.x == b.x && a.y == b.y && a.z == b.z;
+                    };
+                    const auto same_rotation = [](const auto& a, const auto& b) {
+                        return a.xy == b.xy && a.xz == b.xz && a.yz == b.yz;
+                    };
+                    const auto same_derived = [&](const auto& a, const auto& b) {
+                        if (a.model_handle() != b.model_handle() ||
+                            a.owner_token() != b.owner_token() ||
+                            a.root_piece() != b.root_piece() ||
+                            a.transforms_dirty() != b.transforms_dirty() ||
+                            a.pieces().size() != b.pieces().size())
+                            return false;
+                        for (std::size_t index = 0; index < a.pieces().size(); ++index) {
+                            const auto& x = a.pieces()[index];
+                            const auto& y = b.pieces()[index];
+                            if (x.object_index != y.object_index || x.parent != y.parent ||
+                                x.first_child != y.first_child ||
+                                x.next_sibling != y.next_sibling || x.flags != y.flags ||
+                                x.transform_marker != y.transform_marker ||
+                                !same_vector(x.translation, y.translation) ||
+                                !same_rotation(x.rotation, y.rotation) ||
+                                !same_vector(x.built_translation, y.built_translation) ||
+                                !same_rotation(x.built_rotation, y.built_rotation) ||
+                                !same_vector(x.transformed_origin, y.transformed_origin) ||
+                                x.transformed_vertices.size() != y.transformed_vertices.size())
+                                return false;
+                            for (std::size_t vertex = 0; vertex < x.transformed_vertices.size();
+                                 ++vertex)
+                                if (!same_vector(
+                                        x.transformed_vertices[vertex],
+                                        y.transformed_vertices[vertex]
+                                    ))
+                                    return false;
+                        }
+                        return true;
+                    };
+                    const auto same_points = [&](const auto& first, const auto& second) {
+                        if (first.pieces().size() != second.pieces().size())
+                            return false;
+                        for (std::size_t piece = 0; piece < first.pieces().size(); ++piece) {
+                            const auto& a = first.pieces()[piece];
+                            const auto& b = second.pieces()[piece];
+                            if (!same_vector(a.transformed_origin, b.transformed_origin) ||
+                                a.transformed_vertices.size() != b.transformed_vertices.size())
+                                return false;
+                            for (std::size_t vertex = 0; vertex < a.transformed_vertices.size();
+                                 ++vertex)
+                                if (!same_vector(
+                                        a.transformed_vertices[vertex],
+                                        b.transformed_vertices[vertex]
+                                    ))
+                                    return false;
+                        }
+                        return true;
+                    };
+                    auto& canonical = match_->runtime_state(walker).instance->model();
+                    auto& canonical_state = models.units[walker].state;
+                    const auto far_geometry =
+                        preplanning_visibility::prepare_geometry(canonical.model_handle());
+                    preplanning_visibility::Scratch far_scratch;
+                    std::size_t far_bound_frames{};
+                    std::size_t far_rejected_frames{};
+                    const auto check_far_geometry = [&] {
+                        const auto box = preplanning_visibility::bound_far_instance(
+                            far_geometry, canonical, far_scratch
+                        );
+                        require(bool(box), "the real stock pose refused the integer-radius bound");
+                        std::vector<std::string_view> names;
+                        names.reserve(canonical.pieces().size());
+                        for (const auto& piece : canonical.pieces())
+                            names.push_back(
+                                canonical.model_handle()->objects[piece.object_index].name
+                            );
+                        auto fresh = oa::sim::model_runtime::make_instance(
+                            canonical.model_handle(), canonical.owner_token(), names
+                        );
+                        require(
+                            fresh.pieces().size() == canonical.pieces().size(),
+                            "the fresh stock radius reference changed the piece count"
+                        );
+                        for (std::size_t piece = 0; piece < canonical.pieces().size(); ++piece) {
+                            const auto& raw = canonical.pieces()[piece];
+                            auto& target = fresh.pieces()[piece];
+                            require(
+                                raw.object_index == target.object_index,
+                                "the fresh stock radius reference changed the COB piece order"
+                            );
+                            target.translation = raw.translation;
+                            target.rotation = raw.rotation;
+                            target.flags = raw.flags;
+                        }
+                        present::model::ModelState fresh_state;
+                        fresh_state.shift = canonical_state.shift;
+                        present::model::ModelRef reference;
+                        reference.instance = &fresh;
+                        reference.state = &fresh_state;
+                        reference.unit = &match_->world().record.units[walker];
+                        present::model::set_model_shift(
+                            reference,
+                            {reference.unit->bank,
+                             static_cast<int16_t>(reference.unit->heading),
+                             reference.unit->pitch}
+                        );
+                        fresh.rebuild_transforms(fresh_state.shift);
+                        constexpr auto visible =
+                            static_cast<uint16_t>(oa::sim::model_runtime::PieceFlag::visible);
+                        for (const auto& piece : fresh.pieces())
+                            if ((piece.flags & visible) != 0)
+                                for (const auto& vertex : piece.transformed_vertices)
+                                    require(
+                                        vertex.x >= box->low.x && vertex.x <= box->high.x &&
+                                            vertex.y >= box->low.y && vertex.y <= box->high.y &&
+                                            vertex.z >= box->low.z && vertex.z <= box->high.z,
+                                        "the integer-radius cube missed a fresh stock vertex"
+                                    );
+                        ++far_bound_frames;
+                    };
+                    // Build an independent current-pose reference. No retained recipe
+                    // or production deferred-image resolver participates in it.
+                    const auto current_geometry = [&](const auto& source, const auto& state) {
+                        auto current = source;
+                        present::model::ModelState fresh;
+                        fresh.shift = state.shift;
+                        present::model::ModelRef reference;
+                        reference.instance = &current;
+                        reference.state = &fresh;
+                        reference.unit = &match_->world().record.units[walker];
+                        present::model::update_model_transforms(reference);
+                        return current;
+                    };
+                    const auto fresh_image_state = [&](const auto& state) {
+                        present::model::ModelState fresh;
+                        fresh.shift = state.shift;
+                        fresh.image_builds = state.image_builds;
+                        return fresh;
+                    };
+                    const auto draw_count_waited = [](uint32_t current, uint32_t previous) {
+                        return current == previous || current == 0;
+                    };
+                    const auto canonical_plan = [&] {
+                        const auto plan = std::find_if(
+                            models.unit_plans.plans.begin(),
+                            models.unit_plans.plans.end(),
+                            [&](const auto& candidate) { return candidate.unit_index == walker; }
+                        );
+                        return plan != models.unit_plans.plans.end() && !plan->from_copies &&
+                               plan->model.instance == &canonical &&
+                               plan->shown.instance == &canonical &&
+                               plan->shown.state == &canonical_state;
+                    };
+                    set_live_models_on_card(true);
+                    require(
+                        turn_live_camera(ground_check_yaw, preplan_pitch),
+                        "the whole-tick camera did not restore"
+                    );
+                    place_match_view(outside_view[0], outside_view[1]);
+                    visibility.force_ordinary = true;
+                    render_match_surface();
+                    std::size_t lazy_frames{};
+                    constexpr unsigned maximum_lazy_attempts = 8;
+                    const auto copied_plan = [&] {
+                        const auto found = std::find_if(
+                            models.unit_plans.plans.begin(),
+                            models.unit_plans.plans.end(),
+                            [&](const auto& candidate) { return candidate.unit_index == walker; }
+                        );
+                        return found != models.unit_plans.plans.end() && found->from_copies &&
+                               found->model.instance == &canonical &&
+                               found->shown.instance == &models.presentation.units[walker].instance;
+                    };
+                    if (deferred_geometry_preset && !stationary) {
+                        // Each attempt starts a real tick and draws the optimized
+                        // copy first. Effects may already have refreshed one tick's
+                        // geometry; require an actual geometry deferral within the bound.
+                        auto canonical_before_copy = canonical;
+                        auto state_before_copy = clone_state(canonical_state);
+                        uint32_t copy_tick{};
+                        auto copy_random = match_->random_state();
+                        auto copy_world = match_draw_read_back().world;
+                        UnitPose copy_pose_before, copy_pose_after;
+                        bool geometry_waited{};
+                        for (unsigned attempt = 0;
+                             attempt < maximum_lazy_attempts && !geometry_waited;
+                             ++attempt) {
+                            step_match_simulation();
+                            observe_match_tick(models, *match_, draw_pool_.get());
+                            set_presentation_alpha(0.5F);
+                            visibility.force_ordinary = false;
+                            canonical_before_copy = canonical;
+                            state_before_copy = clone_state(canonical_state);
+                            const auto copy_builds =
+                                models.presentation.units[walker].state.image_builds;
+                            const auto copy_draws =
+                                models.presentation.units[walker].state.cache.draws;
+                            copy_tick = match_->simulation().tick;
+                            copy_random = match_->random_state();
+                            copy_world = match_draw_read_back().world;
+                            capture_unit_pose(
+                                match_->world().record.units[walker], canonical, copy_pose_before
+                            );
+                            render_match_surface();
+                            const auto& fresh = models.deferred_geometry.units.at(walker);
+                            require(
+                                copied_plan() && walker_omitted() && fresh.fresh_source_images &&
+                                    fresh.fresh_copy_images &&
+                                    visibility.copy_preplan_omitted_count != 0 &&
+                                    same_points(canonical, canonical_before_copy) &&
+                                    canonical.materialization_revision() ==
+                                        canonical_before_copy.materialization_revision() &&
+                                    lifecycle(canonical_state, true) ==
+                                        lifecycle(state_before_copy, true) &&
+                                    draw_count_waited(
+                                        canonical_state.cache.draws, state_before_copy.cache.draws
+                                    ) &&
+                                    models.presentation.units[walker].state.image_builds ==
+                                        copy_builds &&
+                                    models.presentation.units[walker].state.cache.draws <=
+                                        copy_draws &&
+                                    match_->simulation().tick == copy_tick &&
+                                    match_->random_state() == copy_random,
+                                "the optimized-first copy did not defer both image plans"
+                            );
+                            geometry_waited = fresh.fresh_geometry;
+                        }
+                        require(
+                            geometry_waited,
+                            "the optimized-first copy never deferred current canonical geometry"
+                        );
+                        set_presentation_alpha(1);
+                        render_match_surface();
+                        const auto& fresh = models.deferred_geometry.units.at(walker);
+                        require(
+                            canonical_plan() && walker_omitted() && fresh.fresh_geometry &&
+                                fresh.fresh_source_images && fresh.fresh_copy_images &&
+                                same_points(canonical, canonical_before_copy) &&
+                                canonical.materialization_revision() ==
+                                    canonical_before_copy.materialization_revision() &&
+                                lifecycle(canonical_state, true) ==
+                                    lifecycle(state_before_copy, true) &&
+                                draw_count_waited(
+                                    canonical_state.cache.draws, state_before_copy.cache.draws
+                                ),
+                            "copy-to-whole invisibility advanced geometry or stale image history"
+                        );
+                        capture_unit_pose(
+                            match_->world().record.units[walker], canonical, copy_pose_after
+                        );
+                        require(
+                            poses_equal(copy_pose_before, copy_pose_after) &&
+                                match_draw_read_back().world == copy_world &&
+                                match_->simulation().tick == copy_tick &&
+                                match_->random_state() == copy_random,
+                            "copy-to-whole rendering changed raw pose, world, clock or RNG"
+                        );
+                        visibility.force_ordinary = true;
+                    }
+                    for (const uint32_t batch : {2U, 3U, 4U}) {
+                        const auto fixed_position = match_->world().record.units[walker].position;
+                        advance_slow_frame(batch);
+                        if (stationary) {
+                            const auto current = match_->world().record.units[walker].position;
+                            require(
+                                current.x == fixed_position.x && current.z == fixed_position.z,
+                                "the stationary ARMJAM moved during its animation ticks"
+                            );
+                        }
+                        const auto before_instance = canonical;
+                        const auto before_deferred =
+                            walker < models.deferred_geometry.units.size()
+                                ? std::optional{models.deferred_geometry.units[walker]}
+                                : std::nullopt;
+                        const auto before_state = clone_state(canonical_state);
+                        if (deferred_geometry_preset) {
+                            check_far_geometry();
+                            require(
+                                same_derived(canonical, before_instance) &&
+                                    canonical.materialization_revision() ==
+                                        before_instance.materialization_revision() &&
+                                    lifecycle(canonical_state) == lifecycle(before_state),
+                                "the stock radius reference materialized canonical renderer state"
+                            );
+                        }
+                        const auto batch_tick = uint32_t{match_->simulation().tick};
+                        const auto random = match_->random_state();
+                        UnitPose raw_before, raw_after;
+                        capture_unit_pose(
+                            match_->world().record.units[walker], canonical, raw_before
+                        );
+                        visibility.force_ordinary = true;
+                        render_match_surface();
+                        const auto* ordinary_draw = find_walker();
+                        require(
+                            canonical_plan() && ordinary_draw && ordinary_draw->plan.linked.drawn &&
+                                ordinary_draw->model.instance == &canonical &&
+                                ordinary_draw->model.state == &canonical_state &&
+                                visibility.whole_tick_postplan_omitted_count == 0 &&
+                                visibility.whole_tick_preplan_omitted_count == 0,
+                            "slow-frame ordinary reference did not use the canonical model"
+                        );
+                        const auto ordinary_picture = match_world_cpu_;
+                        const auto ordinary_bounds = bounds_and_picks();
+                        const auto ordinary_instance = canonical;
+                        const auto ordinary_lifecycle = lifecycle(canonical_state);
+                        const auto ordinary_batch_readback = match_draw_read_back();
+                        if (deferred_geometry_preset) {
+                            preplanning_visibility::FrameView far_view;
+                            require(
+                                prepare_preplanning_visibility_frame(far_view),
+                                "the real stock radius proof lacks its current native frame"
+                            );
+                            const auto plan = std::find_if(
+                                models.unit_plans.plans.begin(),
+                                models.unit_plans.plans.end(),
+                                [&](const auto& candidate) {
+                                    return candidate.unit_index == walker;
+                                }
+                            );
+                            require(
+                                plan != models.unit_plans.plans.end(),
+                                "the real stock radius proof lost its canonical plan"
+                            );
+                            preplanning_visibility::Eligibility gate;
+                            gate.enhanced = gate.local = gate.rig_resolved = gate.ground_resolved =
+                                gate.gpu_type_supported = gate.budget_safe =
+                                    gate.native_geometry_resolved = gate.fog_seen =
+                                        gate.ordinary_model_path = true;
+                            gate.frame = models.presentation.draw;
+                            gate.owner_token = plan->preplanning_owner;
+                            gate.generation = plan->preplanning_generation;
+                            gate.rig_generation =
+                                models.presentation.units[walker].instance_generation;
+                            gate.sea_level = match_->state().game.sea_level;
+                            gate.ground_height = ordinary_draw->plan.model.ground;
+                            far_rejected_frames += preplanning_visibility::far_rejection_proof(
+                                far_geometry, ordinary_draw->model, far_view, gate, far_scratch
+                            );
+                        }
+                        if (!stationary && deferred_geometry_preset)
+                            require(
+                                canonical_state.image_builds > before_state.image_builds,
+                                "the real cached ARMPW animation did not require an image rebuild"
+                            );
+                        // Replay exactly the same renderer-owned starting state;
+                        // no raw World pose, clock, script or RNG is changed.
+                        canonical = before_instance;
+                        canonical_state = clone_state(before_state);
+                        if (before_deferred)
+                            models.deferred_geometry.units.at(walker) = *before_deferred;
+                        visibility.force_ordinary = false;
+                        render_match_surface();
+                        const auto* postplan = find_walker();
+                        const auto* waiting = walker < models.deferred_geometry.units.size()
+                                                  ? &models.deferred_geometry.units[walker]
+                                                  : nullptr;
+                        const bool fresh_images = waiting && waiting->fresh_source_images;
+                        const bool lazy = waiting && waiting->fresh_geometry;
+                        if (deferred_geometry_preset)
+                            require(
+                                fresh_images,
+                                "the enhanced preset did not defer offscreen image planning"
+                            );
+                        require(
+                            canonical_plan() && postplan && postplan->preplan_omitted &&
+                                !postplan->plan.linked.drawn &&
+                                postplan->model.instance == &canonical &&
+                                postplan->model.state == &canonical_state &&
+                                (visibility.whole_tick_postplan_omitted_count != 0 ||
+                                 visibility.whole_tick_preplan_omitted_count != 0),
+                            "real slow-frame canonical planning did not activate omission"
+                        );
+                        require(
+                            match_world_cpu_.rgb == ordinary_picture.rgb &&
+                                bounds_and_picks() == ordinary_bounds,
+                            "whole-tick omission changed GPU output or picking"
+                        );
+                        const auto postplan_readback = match_draw_read_back();
+                        if (fresh_images) {
+                            lazy_frames += lazy;
+                            require(
+                                draw_count_waited(
+                                    canonical_state.cache.draws, before_state.cache.draws
+                                ) && lifecycle(canonical_state, true) ==
+                                         lifecycle(before_state, true),
+                                "fresh-image deferral advanced invisible image/cache planning"
+                            );
+                            require(
+                                (!lazy || visibility.deferred_geometry_count != 0) &&
+                                    same_points(canonical, before_instance) &&
+                                    canonical.materialization_revision() ==
+                                        before_instance.materialization_revision(),
+                                "lazy planning rebuilt the retained canonical vectors"
+                            );
+                            if (lazy) {
+                                const auto resolved = current_geometry(canonical, canonical_state);
+                                require(
+                                    same_derived(resolved, ordinary_instance),
+                                    "independent current geometry differs from the eager geometry"
+                                );
+                            } else {
+                                require(
+                                    same_derived(canonical, ordinary_instance),
+                                    "fresh effects geometry changed during image-only deferral"
+                                );
+                            }
+                            const auto retained = canonical;
+                            const auto revision = canonical.materialization_revision();
+                            const auto repeated_readback = match_draw_read_back();
+                            require(
+                                same_derived(canonical, retained) && waiting->fresh_source_images &&
+                                    waiting->fresh_geometry == lazy &&
+                                    canonical.materialization_revision() == revision &&
+                                    repeated_readback.pieces == postplan_readback.pieces,
+                                "raw draw readback materialized pending canonical geometry"
+                            );
+                            require(
+                                std::memcmp(
+                                    ordinary_batch_readback.game.get(),
+                                    postplan_readback.game.get(),
+                                    sizeof(oa::Game)
+                                ) == 0 &&
+                                    ordinary_batch_readback.on_screen ==
+                                        postplan_readback.on_screen &&
+                                    ordinary_batch_readback.world == postplan_readback.world,
+                                "lazy planning changed game state, on-screen order or world digest"
+                            );
+                        } else {
+                            require(
+                                same_derived(canonical, ordinary_instance) &&
+                                    lifecycle(canonical_state) == ordinary_lifecycle,
+                                "eager omission changed derived geometry or image/cache history"
+                            );
+                            if (const char* difference = draw_read_back_difference(
+                                    ordinary_batch_readback, postplan_readback
+                                ))
+                                throw std::runtime_error(
+                                    std::string("whole-tick post-plan draw changed ") + difference
+                                );
+                        }
+                        capture_unit_pose(
+                            match_->world().record.units[walker], canonical, raw_after
+                        );
+                        require(
+                            poses_equal(raw_before, raw_after) &&
+                                match_->simulation().tick == batch_tick &&
+                                match_->random_state() == random && !match_->fault(),
+                            "whole-tick frozen replay changed canonical pose, tick or RNG"
+                        );
+                    }
+                    const bool lazy_preset = deferred_geometry_preset;
+                    if (lazy_preset)
+                        require(
+                            far_bound_frames == 3 && far_rejected_frames != 0,
+                            "the real stock radius bound did not enclose and reject actual frames"
+                        );
+                    require(
+                        lazy_preset ? lazy_frames != 0 : lazy_frames == 0,
+                        "the whole-tick lazy-geometry preset did not match actual activation"
+                    );
+                    if (lazy_preset) {
+                        auto& pending = models.deferred_geometry.units.at(walker);
+                        for (unsigned attempt = 0;
+                             attempt < maximum_lazy_attempts && !pending.fresh_geometry;
+                             ++attempt) {
+                            advance_slow_frame(2);
+                            render_match_surface();
+                        }
+                        require(
+                            pending.fresh_geometry && canonical.transforms_dirty(),
+                            "the real walking fixture did not retain dirty geometry for SFX"
+                        );
+                        auto expected_effect = canonical;
+                        const auto& record = match_->world().record.units[walker];
+                        expected_effect.rebuild_transforms(
+                            {record.bank, static_cast<int16_t>(record.heading), record.pitch}
+                        );
+                        const auto effect_revision = canonical.materialization_revision();
+                        const auto effect_tick = uint32_t{match_->simulation().tick};
+                        const auto effect_random = match_->random_state();
+                        // An unhandled code refreshes and reads the real effect origin,
+                        // then emits no particle and consumes no random number.
+                        constexpr int32_t unhandled_origin_effect = 0x100;
+                        offline_effects_.emit_sfx(
+                            match_->world().slots[walker],
+                            canonical.root_piece(),
+                            unhandled_origin_effect
+                        );
+                        require(
+                            canonical.materialization_revision() != effect_revision &&
+                                same_derived(canonical, expected_effect),
+                            "the actual SFX adapter did not refresh retained canonical geometry"
+                        );
+                        const auto effect_geometry = canonical;
+                        const auto refreshed_revision = canonical.materialization_revision();
+                        pending.observe_fresh(canonical);
+                        require(
+                            !pending.fresh_geometry && pending.fresh_source_images &&
+                                same_derived(canonical, effect_geometry) &&
+                                canonical.materialization_revision() == refreshed_revision &&
+                                match_->simulation().tick == effect_tick &&
+                                match_->random_state() == effect_random,
+                            "an old draw recipe replaced newer SFX geometry or changed simulation"
+                        );
+                        for (unsigned attempt = 0;
+                             attempt < maximum_lazy_attempts && !pending.fresh_geometry;
+                             ++attempt) {
+                            advance_slow_frame(2);
+                            render_match_surface();
+                        }
+                        require(
+                            pending.fresh_geometry,
+                            "the walker did not reenter lazy residency before camera ingress"
+                        );
+                    }
+                    center_camera_on_unit(walker);
+                    render_match_surface();
+                    require(
+                        walker_visible() && canonical_plan() &&
+                            (walker >= models.deferred_geometry.units.size() ||
+                             (!models.deferred_geometry.units[walker].fresh_geometry &&
+                              !models.deferred_geometry.units[walker].fresh_source_images)),
+                        "whole-tick camera ingress did not resolve canonical animated geometry"
+                    );
+                    const auto ingress_instance = canonical;
+                    const auto whole_ingress = match_world_cpu_;
+                    const auto whole_ingress_bounds = bounds_and_picks();
+                    visibility.force_ordinary = true;
+                    if (lazy_preset)
+                        canonical_state = fresh_image_state(canonical_state);
+                    render_match_surface();
+                    require(
+                        match_world_cpu_.rgb == whole_ingress.rgb &&
+                            bounds_and_picks() == whole_ingress_bounds &&
+                            same_derived(canonical, ingress_instance),
+                        "whole-tick ingress differs from ordinary rendering"
+                    );
+                    visibility.force_ordinary = false;
+                    if (lazy_preset && !stationary) {
+                        require(
+                            models.deferred_geometry.units.at(walker).fresh_copy_images,
+                            "a whole-frame consumer discarded the unused copy-image obligation"
+                        );
+                        step_match_simulation();
+                        observe_match_tick(models, *match_, draw_pool_.get());
+                        set_presentation_alpha(0.5F);
+                        render_match_surface();
+                        auto& motion = models.presentation.units[walker];
+                        require(
+                            copied_plan() && walker_visible() &&
+                                !models.deferred_geometry.units.at(walker).fresh_copy_images,
+                            "the visible copy did not consume its own fresh image and geometry"
+                        );
+                        const auto copy_picture = match_world_cpu_;
+                        const auto copy_picks = bounds_and_picks();
+                        const auto copy_geometry = motion.instance;
+                        const auto copy_tick = uint32_t{match_->simulation().tick};
+                        const auto copy_random = match_->random_state();
+                        const auto copy_world = match_draw_read_back().world;
+                        motion.state = fresh_image_state(motion.state);
+                        visibility.force_ordinary = true;
+                        render_match_surface();
+                        require(
+                            match_world_cpu_.rgb == copy_picture.rgb &&
+                                bounds_and_picks() == copy_picks &&
+                                same_derived(motion.instance, copy_geometry) &&
+                                match_draw_read_back().world == copy_world &&
+                                match_->simulation().tick == copy_tick &&
+                                match_->random_state() == copy_random,
+                            "fresh visible copy differs from independently fresh frozen rendering"
+                        );
+                        visibility.force_ordinary = false;
+                        set_presentation_alpha(1);
+                    }
+                    bool continued_animation{};
+                    for (unsigned attempt = 0; attempt < 8 && !continued_animation; ++attempt) {
+                        advance_slow_frame(2);
+                        render_match_surface();
+                        continued_animation = walker_visible() && canonical_plan() &&
+                                              models.presentation.units[walker].pieces_moved &&
+                                              match_world_cpu_.rgb != whole_ingress.rgb;
+                    }
+                    require(
+                        continued_animation, "the whole-tick canonical walker stopped animating"
+                    );
+                    place_match_view(outside_view[0], outside_view[1]);
+                    render_match_surface();
+                    if (lazy_preset) {
+                        auto& pending = models.deferred_geometry.units.at(walker);
+                        for (unsigned attempt = 0;
+                             attempt < maximum_lazy_attempts && !pending.fresh_geometry;
+                             ++attempt) {
+                            advance_slow_frame(2);
+                            render_match_surface();
+                        }
+                        require(
+                            pending.fresh_geometry,
+                            "the producer-loss fixture did not actually retain lazy geometry"
+                        );
+                    }
+                    require(
+                        walker_omitted() && canonical_plan() &&
+                            (visibility.whole_tick_postplan_omitted_count != 0 ||
+                             visibility.whole_tick_preplan_omitted_count != 0),
+                        "the whole-tick producer-loss fixture has no actual omission"
+                    );
+                    const auto postplan_tick = uint32_t{match_->simulation().tick};
+                    const auto postplan_random = match_->random_state();
+                    set_live_models_on_card(false);
+                    require(
+                        !render_live_match_surface() && live_renderer_failed() &&
+                            !live_renderer_active(),
+                        "a whole-tick omitted frame lost its producer without requesting replan"
+                    );
+                    render_match_surface();
+                    require(
+                        visibility.omitted_count == 0 &&
+                            visibility.whole_tick_postplan_omitted_count == 0 &&
+                            visibility.whole_tick_preplan_omitted_count == 0 &&
+                            visibility.deferred_geometry_count == 0 &&
+                            (walker >= models.deferred_geometry.units.size() ||
+                             !models.deferred_geometry.units[walker].fresh_geometry ||
+                             !find_walker()) &&
+                            std::none_of(
+                                models.draws.models.begin(),
+                                models.draws.models.end(),
+                                [](const auto& draw) { return draw.preplan_omitted; }
+                            ) &&
+                            match_->simulation().tick == postplan_tick &&
+                            match_->random_state() == postplan_random &&
+                            !match_world_cpu_.rgb.empty() && !match_->fault(),
+                        "whole-tick producer loss did not complete the ordinary classic replan"
+                    );
+                    if (lazy_preset) {
+                        // A classic coarse cull may leave an unused actor pending.
+                        // Its visible consumer must build current geometry and a
+                        // fresh image, independently of invisible image history.
+                        const auto expected_classic = current_geometry(canonical, canonical_state);
+                        center_camera_on_unit(walker);
+                        render_match_surface();
+                        const auto* classic_draw = find_walker();
+                        require(
+                            !live_renderer_active() && classic_draw &&
+                                classic_draw->plan.linked.drawn &&
+                                !models.deferred_geometry.units.at(walker).fresh_geometry &&
+                                !models.deferred_geometry.units.at(walker).fresh_source_images &&
+                                same_derived(canonical, expected_classic),
+                            "the visible classic consumer did not resolve current actor geometry"
+                        );
+                        const auto classic_picture = match_world_cpu_;
+                        const auto classic_picks = bounds_and_picks();
+                        const auto classic_readback = match_draw_read_back();
+                        visibility.force_ordinary = true;
+                        canonical_state = fresh_image_state(canonical_state);
+                        render_match_surface();
+                        require(
+                            match_world_cpu_.rgb == classic_picture.rgb &&
+                                bounds_and_picks() == classic_picks &&
+                                match_->simulation().tick == postplan_tick &&
+                                match_->random_state() == postplan_random,
+                            "visible classic geometry differs from the ordinary frozen redraw"
+                        );
+                        if (const char* difference =
+                                draw_read_back_difference(classic_readback, match_draw_read_back()))
+                            throw std::runtime_error(
+                                std::string("classic geometry changed ") + difference
+                            );
+                        visibility.force_ordinary = false;
+                    }
+                    if (lazy_preset) {
+                        // Both actors now walk in the real simulation. The earlier
+                        // ARMJAM controls deliberately held its root stationary.
+                        set_live_models_on_card(true);
+                        require(
+                            turn_live_camera(ground_check_yaw, preplan_pitch),
+                            "the visible original-debt camera did not restore"
+                        );
+                        center_camera_on_unit(walker);
+                        visibility.force_ordinary = true;
+                        bool copy_moved{};
+                        for (const auto& direction : walk_directions) {
+                            const auto here = match_->world().record.units[walker].position;
+                            const int32_t x = here.x / fixed + direction[0];
+                            const int32_t z = here.z / fixed + direction[1];
+                            if (x < 16 || z < 16 || x >= map_width - 16 || z >= map_height - 16)
+                                continue;
+                            const auto ground = terrain.height(x * fixed, z * fixed);
+                            if (ground < terrain.sea_level())
+                                continue;
+                            (void)match_->issue_ground_move(
+                                walker, {x * fixed, ground * fixed, z * fixed}, false
+                            );
+                            for (unsigned walk_tick = 0; walk_tick < 120 && !copy_moved;
+                                 ++walk_tick) {
+                                const auto before = match_->world().record.units[walker].position;
+                                step_match_simulation();
+                                set_presentation_alpha(0.5F);
+                                center_camera_on_unit(walker);
+                                render_match_surface();
+                                const auto after = match_->world().record.units[walker].position;
+                                const auto& motion = models.presentation.units[walker];
+                                copy_moved = (before.x != after.x || before.z != after.z) &&
+                                             motion.continued && motion.moved &&
+                                             motion.pieces_moved && motion.rig_valid &&
+                                             !motion.rig_primed && copied_plan() &&
+                                             walker_visible();
+                            }
+                            if (copy_moved)
+                                break;
+                        }
+                        require(copy_moved, "the visible original-debt actor did not really walk");
+                        auto& motion = models.presentation.units[walker];
+                        auto& pending = models.deferred_geometry.units.at(walker);
+                        constexpr auto cached_piece =
+                            static_cast<uint16_t>(oa::sim::model_runtime::PieceFlag::cached);
+                        constexpr auto visible_piece =
+                            static_cast<uint16_t>(oa::sim::model_runtime::PieceFlag::visible);
+                        require(
+                            std::any_of(
+                                canonical.pieces().begin(),
+                                canonical.pieces().end(),
+                                [&](const auto& piece) {
+                                    return (piece.flags & visible_piece) != 0 &&
+                                           ((piece.flags & cached_piece) != 0) != stationary;
+                                }
+                            ),
+                            "the stock visible-copy control lacks its cached or uncached pieces"
+                        );
+                        const auto independently_built_copy = [&] {
+                            std::vector<std::string_view> names;
+                            for (const auto& piece : motion.instance.pieces())
+                                names.push_back(
+                                    motion.instance.model_handle()->objects[piece.object_index].name
+                                );
+                            auto fresh = oa::sim::model_runtime::make_instance(
+                                motion.instance.model_handle(), motion.instance.owner_token(), names
+                            );
+                            require(
+                                fresh.pieces().size() == motion.instance.pieces().size(),
+                                "the current-copy reference changed its piece count"
+                            );
+                            for (std::size_t piece = 0; piece < fresh.pieces().size(); ++piece) {
+                                const auto& from = motion.instance.pieces()[piece];
+                                auto& to = fresh.pieces()[piece];
+                                require(
+                                    from.object_index == to.object_index,
+                                    "the current-copy reference changed its piece order"
+                                );
+                                to.translation = from.translation;
+                                to.rotation = from.rotation;
+                                to.flags = from.flags;
+                            }
+                            fresh.rebuild_transforms(motion.state.shift, true);
+                            return fresh;
+                        };
+                        const auto visible_current_copy = [&] {
+                            const auto* draw = find_walker();
+                            return copied_plan() && walker_visible() && draw &&
+                                   draw->model.instance == &motion.instance &&
+                                   draw->model.state == &motion.state &&
+                                   !motion.state.transforms_dirty &&
+                                   !motion.instance.transforms_dirty() &&
+                                   !pending.fresh_copy_images;
+                        };
+                        bool source_waited{};
+                        bool source_geometry_waited{};
+                        bool copy_animated{};
+                        constexpr unsigned maximum_visible_attempts = 12;
+                        for (unsigned attempt = 0; attempt < maximum_visible_attempts &&
+                                                   (!source_geometry_waited || !copy_animated);
+                             ++attempt) {
+                            step_match_simulation();
+                            observe_match_tick(models, *match_, draw_pool_.get());
+                            set_presentation_alpha(0.5F);
+                            center_camera_on_unit(walker);
+                            const auto canonical_before = canonical;
+                            const auto canonical_state_before = clone_state(canonical_state);
+                            const auto debt_before = pending;
+                            const auto copy_before = motion.instance;
+                            const auto copy_state_before = clone_state(motion.state);
+                            const auto attempt_tick = uint32_t{match_->simulation().tick};
+                            const auto random = match_->random_state();
+                            const auto save_state = match_world_digest();
+                            UnitPose raw_before, raw_after;
+                            capture_unit_pose(
+                                match_->world().record.units[walker], canonical, raw_before
+                            );
+                            visibility.force_ordinary = false;
+                            render_match_surface();
+                            require(
+                                visible_current_copy() && !match_->fault(),
+                                "the original-debt control did not draw a current visible copy"
+                            );
+                            if (!pending.fresh_source_images)
+                                continue;
+                            source_waited = true;
+                            source_geometry_waited |= pending.fresh_geometry;
+                            require(
+                                same_points(canonical, canonical_before) &&
+                                    canonical.materialization_revision() ==
+                                        canonical_before.materialization_revision() &&
+                                    lifecycle(canonical_state, true) ==
+                                        lifecycle(canonical_state_before, true) &&
+                                    (!pending.fresh_geometry || canonical.transforms_dirty()),
+                                "a visible copy advanced original vectors, snapshots or images"
+                            );
+                            require(
+                                same_points(motion.instance, independently_built_copy()),
+                                "the visible copy retained stale posed vertices"
+                            );
+                            const auto optimized_picture = match_world_cpu_;
+                            const auto optimized_picks = bounds_and_picks();
+                            const auto optimized_copy = motion.instance;
+                            const auto optimized_copy_images = lifecycle(motion.state, true);
+                            copy_animated |= !same_points(motion.instance, copy_before);
+                            capture_unit_pose(
+                                match_->world().record.units[walker], canonical, raw_after
+                            );
+                            require(
+                                poses_equal(raw_before, raw_after) &&
+                                    match_world_digest() == save_state &&
+                                    match_->simulation().tick == attempt_tick &&
+                                    match_->random_state() == random,
+                                "visible original deferral changed canonical/save state or RNG"
+                            );
+                            canonical = canonical_before;
+                            canonical_state = clone_state(canonical_state_before);
+                            pending = debt_before;
+                            motion.instance = copy_before;
+                            motion.state = clone_state(copy_state_before);
+                            visibility.force_ordinary = true;
+                            render_match_surface();
+                            require(
+                                visible_current_copy() && !pending.fresh_source_images &&
+                                    !pending.fresh_geometry &&
+                                    match_world_cpu_.rgb == optimized_picture.rgb &&
+                                    bounds_and_picks() == optimized_picks &&
+                                    same_derived(motion.instance, optimized_copy) &&
+                                    lifecycle(motion.state, true) == optimized_copy_images &&
+                                    match_world_digest() == save_state &&
+                                    match_->simulation().tick == attempt_tick &&
+                                    match_->random_state() == random,
+                                "visible original deferral differs from its eager current-copy draw"
+                            );
+                        }
+                        require(
+                            source_waited && source_geometry_waited && copy_animated,
+                            "a real visible moving copy never skipped original presentation work"
+                        );
+
+                        // Newer SFX vectors discharge only geometry, while its
+                        // canonical image remains unconsumed by the visible copy.
+                        visibility.force_ordinary = false;
+                        for (unsigned attempt = 0;
+                             attempt < maximum_visible_attempts && !pending.fresh_geometry;
+                             ++attempt) {
+                            step_match_simulation();
+                            set_presentation_alpha(0.5F);
+                            center_camera_on_unit(walker);
+                            render_match_surface();
+                        }
+                        require(
+                            visible_current_copy() && pending.fresh_geometry &&
+                                pending.fresh_source_images && canonical.transforms_dirty(),
+                            "the visible SFX control did not retain dirty original geometry"
+                        );
+                        auto expected_sfx = canonical;
+                        const auto& sfx_record = match_->world().record.units[walker];
+                        expected_sfx.rebuild_transforms(
+                            {sfx_record.bank,
+                             static_cast<int16_t>(sfx_record.heading),
+                             sfx_record.pitch}
+                        );
+                        const auto sfx_tick = uint32_t{match_->simulation().tick};
+                        const auto sfx_random = match_->random_state();
+                        const auto sfx_save = match_world_digest();
+                        constexpr int32_t visible_unhandled_effect = 0x100;
+                        offline_effects_.emit_sfx(
+                            match_->world().slots[walker],
+                            canonical.root_piece(),
+                            visible_unhandled_effect
+                        );
+                        pending.observe_fresh(canonical);
+                        require(
+                            !pending.fresh_geometry && pending.fresh_source_images &&
+                                same_derived(canonical, expected_sfx) &&
+                                match_world_digest() == sfx_save &&
+                                match_->simulation().tick == sfx_tick &&
+                                match_->random_state() == sfx_random,
+                            "visible-copy SFX lost image debt or changed canonical/save state"
+                        );
+                        render_match_surface();
+                        require(
+                            visible_current_copy() &&
+                                same_points(motion.instance, independently_built_copy()),
+                            "a visible copy froze its pose after the current SFX refresh"
+                        );
+                        set_presentation_alpha(1);
+                        render_match_surface();
+                        require(
+                            canonical_plan() && walker_visible() && !pending.fresh_geometry &&
+                                !pending.fresh_source_images,
+                            "the whole-tick consumer did not resolve visible original debt"
+                        );
+                        const auto whole_picture = match_world_cpu_;
+                        const auto whole_picks = bounds_and_picks();
+                        const auto whole_instance = canonical;
+                        visibility.force_ordinary = true;
+                        // Regenerate only the image: a default ModelState would
+                        // also replace the exact root just refreshed by SFX.
+                        invalidate_model_images(canonical_state);
+                        render_match_surface();
+                        require(
+                            match_world_cpu_.rgb == whole_picture.rgb &&
+                                bounds_and_picks() == whole_picks &&
+                                same_derived(canonical, whole_instance) &&
+                                canonical.materialization_revision() ==
+                                    whole_instance.materialization_revision() &&
+                                match_world_digest() == sfx_save &&
+                                match_->simulation().tick == sfx_tick &&
+                                match_->random_state() == sfx_random,
+                            "the whole-tick original differs from its fresh image reference"
+                        );
+
+                        // These HELD RENDERER INPUT controls replace only the
+                        // copy. Cold and incompatible storage must consume the
+                        // original before take_pose copies any retained vectors.
+                        set_presentation_alpha(0.5F);
+                        const auto check_copy_reentry = [&](unsigned kind) {
+                            visibility.force_ordinary = false;
+                            render_match_surface();
+                            require(
+                                visible_current_copy() && pending.fresh_source_images,
+                                "the copy-reentry control did not start with original image debt"
+                            );
+                            const auto tick = uint32_t{match_->simulation().tick};
+                            const auto random = match_->random_state();
+                            const auto save_state = match_world_digest();
+                            if (kind == 0) {
+                                motion.instance = {};
+                            } else if (kind == 1) {
+                                std::vector<std::string_view> names;
+                                for (const auto& piece : canonical.pieces())
+                                    names.push_back(
+                                        canonical.model_handle()->objects[piece.object_index].name
+                                    );
+                                motion.instance = oa::sim::model_runtime::make_instance(
+                                    canonical.model_handle(), canonical.owner_token() ^ 1, names
+                                );
+                            } else {
+                                require(
+                                    !motion.instance.pieces().empty(),
+                                    "the copy-shape control has no model pieces"
+                                );
+                                motion.instance.pieces().front().object_index =
+                                    std::numeric_limits<uint32_t>::max();
+                            }
+                            render_match_surface();
+                            require(
+                                visible_current_copy() && !pending.fresh_source_images &&
+                                    !pending.fresh_geometry &&
+                                    same_points(motion.instance, independently_built_copy()) &&
+                                    match_world_digest() == save_state &&
+                                    match_->simulation().tick == tick &&
+                                    match_->random_state() == random,
+                                "a cold, foreign or incompatible copy skipped current original work"
+                            );
+                        };
+                        for (unsigned kind = 0; kind < 3; ++kind)
+                            check_copy_reentry(kind);
+                        visibility.force_ordinary = false;
+                        render_match_surface();
+                        require(
+                            visible_current_copy() && pending.fresh_source_images,
+                            "the copy did not reenter original-only deferral"
+                        );
+                        models.unit_plans.snapshot_unlinked_vertices = true;
+                        render_match_surface();
+                        require(
+                            visible_current_copy() && !pending.fresh_source_images &&
+                                !pending.fresh_geometry,
+                            "a snapshot consumer did not resolve visible original presentation"
+                        );
+                        models.unit_plans.snapshot_unlinked_vertices = false;
+                        render_match_surface();
+                        require(
+                            visible_current_copy() && pending.fresh_source_images,
+                            "the visible producer-loss fixture has no original debt"
+                        );
+                        const auto fallback_save = match_world_digest();
+                        const auto producer_loss_tick = uint32_t{match_->simulation().tick};
+                        const auto producer_loss_random = match_->random_state();
+                        set_live_models_on_card(false);
+                        render_match_surface();
+                        require(
+                            !pending.fresh_source_images && !pending.fresh_geometry &&
+                                !pending.fresh_copy_images && !match_world_cpu_.rgb.empty() &&
+                                match_world_digest() == fallback_save &&
+                                match_->simulation().tick == producer_loss_tick &&
+                                match_->random_state() == producer_loss_random && !match_->fault(),
+                            "visible producer loss retained original debt or changed save state"
+                        );
+                        set_live_models_on_card(true);
+                        require(
+                            turn_live_camera(ground_check_yaw, preplan_pitch),
+                            "the original-debt camera did not reenter GPU presentation"
+                        );
+                        render_match_surface();
+                        render_match_surface();
+                        require(
+                            visible_current_copy() && pending.fresh_source_images &&
+                                same_points(motion.instance, independently_built_copy()),
+                            "the actual GPU copy did not reenter current original-only deferral"
+                        );
+                        set_presentation_alpha(1);
+                        std::cout
+                            << "live renderer check: visible moving "
+                            << (stationary ? "ARMJAM" : "ARMPW")
+                            << " copies keep current geometry and exact eager pixels/picks while "
+                               "original vectors/images wait; whole ticks, SFX, cold/foreign/shape "
+                               "copies, snapshots and producer loss resolve the required debt; "
+                               "canonical/save state and RNG unchanged\n";
+                    }
+                    std::cout
+                        << "live renderer check: real 2/3/4-tick normal-rate batches use "
+                           "production whole presentation and canonical omission; "
+                           "GPU pixels/bounds/picks match; legacy image history stays exact; "
+                           "preset-10 invisible images wait and current geometry matches an "
+                           "independent copy; raw readback retains pending vectors; ingress and "
+                           "classic fallback build fresh current images; "
+                           "pass; "
+                        << "actor=" << (stationary ? "ARMJAM" : "ARMPW")
+                        << " lazy frames=" << lazy_frames
+                        << " stock radius bounds=" << far_bound_frames
+                        << " stock helper rejections=" << far_rejected_frames << '\n';
+                }
+            } catch (...) {
+                visibility.force_ordinary = false;
+                set_live_models_on_card(true);
+                set_presentation_alpha(1);
+                throw;
+            }
+            visibility.force_ordinary = false;
+            set_live_models_on_card(true);
+            set_presentation_alpha(1);
+            std::cout << "live renderer check: lighter far units="
+                      << (proof.lighter_far_units ? "on" : "off") << " zoom=" << preplan_zoom
+                      << " real stock walking and animated canonical units naturally omitted "
+                         "with exact frozen pixels, bounds and picks; camera ingress animates; "
+                         "held camera mismatch and omitted-only producer loss request genuine "
+                         "classic replans\n";
+        }
+#include "runtime_live_root_prefix_check.inc"
+        if (!options_.snapshot.empty()) {
+            const auto differing_pixels = [](const renderer::Surface& left,
+                                             const renderer::Surface& right) {
+                if (left.width != right.width || left.height != right.height ||
+                    left.rgb.size() != right.rgb.size())
+                    return static_cast<std::size_t>(-1);
+                std::size_t count = 0;
+                for (std::size_t index = 0; index + 2 < left.rgb.size(); index += 3)
+                    if (left.rgb[index] != right.rgb[index] ||
+                        left.rgb[index + 1] != right.rgb[index + 1] ||
+                        left.rgb[index + 2] != right.rgb[index + 2])
+                        ++count;
+                return count;
+            };
+            const auto card_frame = [&](bool lighter) {
+                start_ground_match();
+                require(live_renderer_active(), "the card switch-over did not draw on the card");
+                auto chosen = engine_settings();
+                chosen.lighter_far_units = lighter;
+                chosen.smooth_motion = true;
+                chosen.zoomed_out_units = oa::ui::engine_settings::ZoomedOutUnits::dots;
+                chosen.zoomed_out_after = oa::ui::engine_settings::ZoomedOutAfter::one_half;
+                apply_engine_settings(chosen);
+                set_presentation_alpha(0.0F);
+                match_zoom_ = match_zoom_target_ = 0.25F;
+                for (int tick_step = 0; tick_step < 30; ++tick_step) {
+                    step_match_simulation();
+                    render_match_surface();
+                }
+                require(dots_frame(), "the card switch-over did not draw dots");
+                match_zoom_ = match_zoom_target_ = 1.0F;
+                set_presentation_alpha(0.5F);
+                require(!dots_frame(), "the card switch-over stayed on dots at zoom 1");
+                render_match_surface();
+                std::size_t primed = 0;
+                for (const auto& unit : match_models().presentation.units)
+                    if (unit.rig_primed)
+                        ++primed;
+                std::cout << "live renderer check: root-capture switch-over card"
+                          << (lighter ? " option-on" : " option-off") << " primed=" << primed
+                          << '\n';
+                return match_world_cpu_;
+            };
+            const auto card_off = card_frame(false);
+            const auto card_on = card_frame(true);
+            std::cout << "live renderer check: root-capture switch-over card differing_pixels "
+                      << differing_pixels(card_off, card_on) << '\n';
+        }
+        leave_match();
+    } catch (...) {
+        finish_ground_check();
+        throw;
+    }
+    finish_ground_check();
+    std::cout << "live renderer check: " << borrowed_vertex_frames
+              << " borrowed-vertex frames match captured pixels, bounds and picks\n";
     reset_live_renderer();
     return_to_skirmish_menu();
     std::cout

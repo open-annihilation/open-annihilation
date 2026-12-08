@@ -1062,6 +1062,60 @@ enum class ScaleFilter : uint8_t {
 ///     LINEAR, as the card's magnification says
 [[nodiscard]] ScaleFilter chrome_filter(const LadderState& state, double scale) noexcept;
 
+/// Returns how the HUD layer's strips are scaled to the window: the side
+/// column with its minimap and build pictures, and the top and bottom bars.
+///
+/// A whole-number scale repeats each of the layer's pixels (NEAREST), as
+/// the game drew them at 1x. At any other scale the accelerated tier draws
+/// them by the chrome's filter (chrome_filter), and the standard tier by
+/// the renderer's PIXELART where that works, as it draws the 640x480
+/// screens (frame_filter), else NEAREST: each of its pixels then evenly
+/// wide or blended with the next at their edge, where NEAREST would draw
+/// some twice as wide as others.
+///
+/// @param accelerated the accelerated tier's rung; null in the standard tier
+/// @param pixelart the renderer's pixel-art scale mode works; read only in
+///     the standard tier
+/// @param scale the chrome's scale at the display's pixels, above 0
+/// @return the filter
+[[nodiscard]] ScaleFilter
+hud_filter(const LadderState* accelerated, bool pixelart, double scale) noexcept;
+
+/// Tells whether the HUD's filter in the standard tier turns on the
+/// renderer's pixel-art scale mode, so that whether it works is worth
+/// finding out (hud_filter).
+///
+/// @param scale the chrome's scale at the display's pixels, above 0
+/// @return true unless the scale is a whole number
+[[nodiscard]] bool hud_wants_pixelart(double scale) noexcept;
+
+/// The most times the processor enlarges a picture of the interface before
+/// it filters it to its size (processor_prescale_factor).
+inline constexpr uint32_t most_processor_prescale_factor = 64;
+
+/// Returns how the processor scales a picture of the interface into a layer
+/// it draws itself, which no presentation scales after it: the unit info
+/// panel's picture over the battlefield, in every tier. The HUD strips of a
+/// frame the processor composes whole, which screenshots, film frames and
+/// the checks read, keep NEAREST at every scale, the game's own colours;
+/// the window filters them as it presents them (hud_filter).
+///
+/// @param scale the chrome's scale, above 0
+/// @return NEAREST at a whole-number scale, which repeats each pixel as
+///     the game drew them at 1x; otherwise sharp-bilinear: each pixel
+///     enlarged by nearest replication processor_prescale_factor times,
+///     then the enlargement filtered LINEAR to the picture's size, as the
+///     card's sharp-bilinear draws the chrome through a prescale target, so
+///     that every pixel is as wide as the next
+[[nodiscard]] ScaleFilter processor_chrome_filter(double scale) noexcept;
+
+/// Returns the factor the processor's sharp-bilinear enlarges a picture of
+/// the interface by before filtering it (processor_chrome_filter).
+///
+/// @param scale the chrome's scale, above 0
+/// @return the scale rounded up, from 1 to most_processor_prescale_factor
+[[nodiscard]] uint32_t processor_prescale_factor(double scale) noexcept;
+
 /// How the window holds a screen drawn as one frame: the menus, the
 /// loading screen and the other screens of 640x480, and a dialog over the
 /// frame of its own size.

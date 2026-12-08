@@ -8,7 +8,6 @@
 
 namespace oa::sim::ground_orders {
 namespace {
-constexpr uint32_t occupancy_history_ticks = 30;
 constexpr uint32_t cells_per_word = 16;
 
 int16_t half(uint32_t value) noexcept {
@@ -26,11 +25,11 @@ std::size_t words_for(uint32_t width, uint32_t height) noexcept {
     return static_cast<std::size_t>(uint64_t(width) * rows);
 }
 
-// The occupancy projection a search at current_tick moves to.
-uint32_t projection_at(uint32_t current_tick) noexcept {
-    return std::max(current_tick, occupancy_history_ticks) - occupancy_history_ticks;
-}
 } // namespace
+
+uint32_t MovementMap::projection_at(uint32_t current_tick) const noexcept {
+    return std::max(current_tick, history_ticks_) - history_ticks_;
+}
 
 MovementMap::MovementMap(
     uint32_t width,

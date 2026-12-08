@@ -26,6 +26,7 @@
 #include <cstdio>
 #include <initializer_list>
 #include <string>
+#include <tuple>
 #include <string_view>
 #include <vector>
 
@@ -1931,6 +1932,213 @@ void the_sentinel_and_the_trial_through_a_run() {
 
 } // namespace
 
+void full_3d_has_its_record_and_its_cached_check() {
+    using F = rs::RecordedFailure;
+    // The 3D device's name: SDL's interface after gpu-, gpu-none where SDL
+    // would make the device on none.
+    OA_CHECK(rs::full_3d_device("vulkan") == "gpu-vulkan");
+    OA_CHECK(rs::full_3d_device("metal") == "gpu-metal");
+    OA_CHECK(rs::full_3d_device("") == "gpu-none");
+    OA_CHECK(rs::full_3d_device("two words") == "gpu-none");
+    OA_CHECK(rs::is_full_3d_device("gpu-vulkan") && rs::is_full_3d_device("gpu-none"));
+    OA_CHECK(!rs::is_full_3d_device("gpu") && !rs::is_full_3d_device("gpu-"));
+    OA_CHECK(!rs::is_full_3d_device("vulkan") && !rs::is_full_3d_device("opengl"));
+
+    // The record and the cache go under the 3D device, with the device's own
+    // adapter, not the window's, and read back as written.
+    rs::Records records = adapter_records();
+    rs::driver_entry(records, "opengl").failed_driver = rs::Record{F::stopped, false};
+    rs::DriverRecords& vulkan = rs::driver_entry(records, "gpu-vulkan");
+    vulkan.full_3d_unusable = rs::Record{F::check, false};
+    vulkan.device_adapter = "Example Card 9";
+    rs::DriverRecords& metal = rs::driver_entry(records, "gpu-metal");
+    metal.full_3d_checked = true;
+    metal.device_adapter = "Example Graphics 3000";
+    rs::driver_entry(records, "gpu-none").full_3d_unusable = rs::Record{F::card, true};
+    const rs::Values values = rs::format_records(records, version);
+    const rs::Values expected{
+        {"adapter", "Example Graphics 3000"},
+        {"failed-driver.opengl", "stopped Example Graphics 3000 0.6.2"},
+        {"full-3d-checked.gpu-metal", "passed Example Graphics 3000 0.6.2"},
+        {"full-3d-unusable.gpu-none", "card unknown 0.6.2 told"},
+        {"full-3d-unusable.gpu-vulkan", "check Example Card 9 0.6.2"},
+    };
+    OA_CHECK(values == expected);
+    const rs::ParsedRecords parsed = rs::parse_records(values, version);
+    OA_CHECK(parsed.dropped == 0);
+    OA_CHECK(rs::same_records(parsed.records, records));
+    OA_CHECK(rs::find_driver(parsed.records, "gpu-vulkan")->device_adapter == "Example Card 9");
+    OA_CHECK(rs::holds_full_3d_record(parsed.records));
+    OA_CHECK(!rs::full_3d_allowed(parsed.records, "gpu-vulkan", false));
+    OA_CHECK(rs::full_3d_allowed(parsed.records, "gpu-vulkan", true));
+    OA_CHECK(!rs::full_3d_allowed(parsed.records, "gpu-none", false));
+    OA_CHECK(rs::full_3d_allowed(parsed.records, "gpu-metal", false));
+    OA_CHECK(rs::full_3d_checked(parsed.records, "gpu-metal"));
+    OA_CHECK(!rs::full_3d_checked(parsed.records, "gpu-vulkan"));
+    // The window's driver has none of them: a record does not follow the
+    // window's driver.
+    OA_CHECK(rs::full_3d_allowed(parsed.records, "opengl", false));
+    OA_CHECK(!rs::holds_full_3d_record(adapter_records()));
+
+    // full-3d-unusable records only a card that could not start Full 3D or
+    // a check that failed; the other records never a check; a cache says
+    // only "passed".
+    for (const char* key :
+         {"full-3d-unusable.gpu-vulkan", "full-unusable.alpha", "failed-driver.alpha"})
+        for (const char* word : {"stopped", "present", "call", "card", "check"}) {
+            const rs::Values one{
+                {"adapter", std::string(adapter)},
+                {key, std::string(word) + " Example Graphics 3000 0.6.2"}
+            };
+            const std::string_view kind = key;
+            const std::string_view failure = word;
+            const bool kept = kind.starts_with("full-3d-unusable")
+                                  ? failure == "card" || failure == "check"
+                              : kind.starts_with("full-unusable")
+                                  ? failure == "stopped" || failure == "card"
+                                  : failure != "call" && failure != "card" && failure != "check";
+            OA_CHECK(rs::parse_records(one, version).dropped == (kept ? 0U : 1U));
+        }
+    OA_CHECK(
+        rs::parse_records(
+            rs::Values{
+                {"adapter", std::string(adapter)},
+                {"full-3d-checked.gpu-vulkan", "failed Example Graphics 3000 0.6.2"}
+            },
+            version
+        )
+            .dropped == 1
+    );
+    // A Full 3D key under a window driver's name, as earlier development
+    // builds wrote it, is dropped, and so is a window's key under a 3D
+    // device's name.
+    for (const char* key :
+         {"full-3d-unusable.opengl",
+          "full-3d-checked.opengl",
+          "full-3d-unusable.gpu",
+          "failed-driver.gpu-vulkan",
+          "strike.gpu-vulkan"}) {
+        const std::string_view kind = key;
+        const rs::Values one{
+            {"adapter", std::string(adapter)},
+            {key,
+             std::string(
+                 kind.starts_with("full-3d-checked") ? "passed"
+                 : kind.starts_with("strike")        ? "create"
+                 : kind.starts_with("failed")        ? "stopped"
+                                                     : "check"
+             ) + " Example Graphics 3000 0.6.2"}
+        };
+        const rs::ParsedRecords read = rs::parse_records(one, version);
+        OA_CHECK(read.dropped == 1 && read.records.drivers.empty());
+    }
+    // The window's adapter does not judge a device's keys; the build does,
+    // and a device's two keys name one adapter.
+    rs::Values other_window = values;
+    other_window["adapter"] = "Other Graphics 9";
+    const rs::ParsedRecords moved = rs::parse_records(other_window, version);
+    OA_CHECK(moved.dropped == 1); // failed-driver.opengl only
+    OA_CHECK(!rs::full_3d_allowed(moved.records, "gpu-vulkan", false));
+    OA_CHECK(rs::full_3d_checked(moved.records, "gpu-metal"));
+    OA_CHECK(rs::parse_records(values, "0.7.0").records.drivers.empty());
+    const rs::ParsedRecords split = rs::parse_records(
+        rs::Values{
+            {"full-3d-checked.gpu-vulkan", "passed Example Card 8 0.6.2"},
+            {"full-3d-unusable.gpu-vulkan", "check Example Card 9 0.6.2"},
+        },
+        version
+    );
+    OA_CHECK(split.dropped == 1);
+    OA_CHECK(rs::full_3d_checked(split.records, "gpu-vulkan"));
+    OA_CHECK(rs::full_3d_allowed(split.records, "gpu-vulkan", false));
+
+    // Another window adapter clears the window's records but keeps the
+    // devices'.
+    rs::Records window_moved = parsed.records;
+    const rs::Change window_change = rs::note_adapter(window_moved, "Other Graphics 9");
+    OA_CHECK(window_change.changed && !window_change.new_record);
+    OA_CHECK(rs::find_driver(window_moved, "opengl") == nullptr);
+    OA_CHECK(!rs::full_3d_allowed(window_moved, "gpu-vulkan", false));
+    OA_CHECK(rs::full_3d_checked(window_moved, "gpu-metal"));
+
+    // A device made on the record's adapter keeps it; one on another card,
+    // or one made where none could be before, drops the record and the
+    // cache; an adapter SDL does not name changes nothing.
+    rs::Records devices = parsed.records;
+    OA_CHECK(!rs::note_full_3d_device(devices, "gpu-vulkan", "Example Card 9").changed);
+    OA_CHECK(!rs::note_full_3d_device(devices, "gpu-vulkan", "").changed);
+    OA_CHECK(!rs::note_full_3d_device(devices, "gpu-direct3d12", "Example Card 9").changed);
+    OA_CHECK(!rs::full_3d_allowed(devices, "gpu-vulkan", false));
+    rs::Change change = rs::note_full_3d_device(devices, "gpu-vulkan", " Example  Card 10 ");
+    OA_CHECK(change.changed && !change.new_record);
+    OA_CHECK(rs::find_driver(devices, "gpu-vulkan") == nullptr);
+    OA_CHECK(rs::full_3d_allowed(devices, "gpu-vulkan", false));
+    change = rs::note_full_3d_device(devices, "gpu-metal", "Example Card 10");
+    OA_CHECK(change.changed && !rs::full_3d_checked(devices, "gpu-metal"));
+    change = rs::note_full_3d_device(devices, "gpu-none", "Example Card 10");
+    OA_CHECK(change.changed && rs::full_3d_allowed(devices, "gpu-none", false));
+    OA_CHECK(devices.drivers.size() == 1 && devices.drivers[0].driver == "opengl");
+
+    // A check that passes is cached, once, under the device's adapter; one
+    // that fails records full-3d-unusable at once, a new record, and drops
+    // the cache; a device that cannot start records it as a card failure,
+    // under the adapter the device's entry knows, or unknown.
+    rs::Records run = adapter_records();
+    change = rs::note_full_3d_check(run, "gpu-vulkan", "Example Card 9", true);
+    OA_CHECK(change.changed && !change.new_record && rs::full_3d_checked(run, "gpu-vulkan"));
+    OA_CHECK(rs::find_driver(run, "gpu-vulkan")->device_adapter == "Example Card 9");
+    OA_CHECK(!rs::note_full_3d_check(run, "gpu-vulkan", "Example Card 9", true).changed);
+    change = rs::note_full_3d_check(run, "gpu-vulkan", "Example Card 9", false);
+    OA_CHECK(change.changed && change.new_record);
+    OA_CHECK(
+        !rs::full_3d_checked(run, "gpu-vulkan") && !rs::full_3d_allowed(run, "gpu-vulkan", false)
+    );
+    OA_CHECK(rs::find_driver(run, "gpu-vulkan")->full_3d_unusable.failure == F::check);
+    // A check on another card starts that card afresh.
+    change = rs::note_full_3d_check(run, "gpu-vulkan", "Example Card 10", true);
+    OA_CHECK(change.changed && rs::full_3d_allowed(run, "gpu-vulkan", false));
+    OA_CHECK(rs::full_3d_checked(run, "gpu-vulkan"));
+    change = rs::note_full_3d_unusable(run, "gpu-none", "");
+    OA_CHECK(
+        change.new_record && rs::find_driver(run, "gpu-none")->full_3d_unusable.failure == F::card
+    );
+    OA_CHECK(!rs::note_full_3d_unusable(run, "gpu-none", "").changed);
+    OA_CHECK(
+        rs::format_records(run, version).at("full-3d-unusable.gpu-none") == "card unknown 0.6.2"
+    );
+    change = rs::note_full_3d_unusable(run, "gpu-vulkan", "");
+    OA_CHECK(change.new_record);
+    OA_CHECK(
+        rs::format_records(run, version).at("full-3d-unusable.gpu-vulkan") ==
+        "card Example Card 10 0.6.2"
+    );
+
+    // The notice tells it last among an entry's records, then marks it told;
+    // clearing the failures takes every device's record and cache away.
+    rs::DriverRecords& alpha = rs::driver_entry(run, "alpha");
+    alpha.full_unusable = rs::Record{F::card, false};
+    auto notice = rs::next_notice(run, {});
+    OA_CHECK(
+        notice && notice->driver == "gpu-vulkan" && notice->kind == rs::NoticeKind::full_3d_unusable
+    );
+    std::ignore = rs::mark_told(run, "gpu-vulkan");
+    OA_CHECK(rs::find_driver(run, "gpu-vulkan")->full_3d_unusable.told);
+    notice = rs::next_notice(run, {});
+    OA_CHECK(
+        notice && notice->driver == "gpu-none" && notice->kind == rs::NoticeKind::full_3d_unusable
+    );
+    std::ignore = rs::mark_told(run, "gpu-none");
+    notice = rs::next_notice(run, {});
+    OA_CHECK(notice && notice->driver == "alpha" && notice->kind == rs::NoticeKind::full_unusable);
+    std::ignore = rs::mark_told(run, "alpha");
+    OA_CHECK(!rs::has_untold_record(run) && !rs::next_notice(run, {}));
+    OA_CHECK(rs::clear_failures(run).changed);
+    OA_CHECK(
+        !rs::full_3d_checked(run, "gpu-vulkan") && rs::full_3d_allowed(run, "gpu-none", false)
+    );
+    OA_CHECK(!rs::holds_full_3d_record(run));
+}
+
 int main() {
     crash_evidence_counts_the_first_trial_before_vista_and_on_linux();
     every_key_round_trips();
@@ -1949,6 +2157,7 @@ int main() {
     the_told_mark_and_clearing();
     the_notice_tells_each_new_record_once();
     the_full_tier_has_its_own_path_strike_and_record();
+    full_3d_has_its_record_and_its_cached_check();
     a_left_over_trial_decides_alone();
     a_failure_repeated_in_one_run_counts_once();
     strikes_compare_and_drivers_keep_their_order();

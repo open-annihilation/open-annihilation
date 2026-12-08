@@ -16,6 +16,7 @@ the runs into tables.
 | `run.sh` | One run in a window, in a folder of its own. |
 | `campaign.sh` | Runs of several builds back to back, each view in turn. |
 | `summarise.py` | The runs as Markdown tables. |
+| `suite_result.py` | A Benchmark Suite result file (`--benchmark-suite`, [the option](../../docs/command-line.md#--benchmark-suite)) checked, as tables, or two compared. The suite plays this folder's battle, views and preferences, built into the game, for its classic and idle scenes. |
 | `windowid.swift` | On macOS, finds the game's window for the screenshot. |
 
 ## Running it

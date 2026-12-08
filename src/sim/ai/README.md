@@ -3,7 +3,7 @@
 The built-in computer player. It sorts a player's units into squads, runs
 one task per squad, and chooses what a builder makes from the AI profile
 and the match's strategic strengths. A seat that chose a brain does not
-run this player. A seat that did not plays exactly as before.
+run this player. Match rules select any changes to the built-in player.
 
 ## Entry points
 
@@ -23,6 +23,8 @@ run this player. A seat that did not plays exactly as before.
   `computer_profile_line_skipped` tells which of those the player skips.
   The game logs each such line once a run, as skipped or as applying as 0.
 - `computer_player_tick_orders` runs one computer player's orders.
+- `computer_player_refresh_strike_targets` updates only the selected members
+  of a cohort strike. It neither recruits nor changes the native task deadline.
 - `match_computer_players` returns the match's computer players, creating
   them on first use. `configure_match_computer_players` stores the profile,
   the runs and whether a campaign may build downloadable types.
@@ -60,6 +62,36 @@ pass to the next.
   a builder. An id that is 0 or not below the type count is skipped. The
   list keeps `build_list_kept` plus one entries.
 - Downloadable types are skipped when the campaign flag is set.
+- With the Enhanced Mode feature `wide_strike_recruits`, a strike task
+  admits at most 1,024 new members per dispatch, including the first member
+  of an empty squad. The remaining source members keep their squads and
+  existing orders until a later dispatch recruits them. Existing strike
+  members and the native straggler-shedding order are unchanged. Without it
+  the limit of 5,000 recruits plus an optional first member stays. This uses
+  canonical membership and keeps no pending queue or extra saved state.
+- With the Enhanced Mode feature `paced_cohort_targets`, each attacking
+  land or naval strike is divided into at most eight spatial groups: four
+  bands along the squad's larger horizontal extent and two along the
+  smaller. Each group chooses from the current
+  canonical enemy records, with the ordinary alliance, cloak, occupancy and
+  water filters and positive live health. A target's squared whole-world
+  distance, plus one, is multiplied by one plus the number of earlier groups
+  assigned to it. Nearby alternatives can therefore receive separate groups.
+  Equal weighted distances choose the lower unit slot. A dispatched member keeps
+  that group's target unless its squared distance exceeds the nearest already
+  selected front's by more than 25% (`4 * own > 5 * nearest`). Equal nearest
+  fronts choose the lower unit slot; the exact threshold keeps the group target.
+  This lets a member at a group's edge use a closer front without another enemy
+  search. The three member walks, at most eight enemy walks and at most eight
+  selected-front comparisons per dispatched member use bounded local arrays,
+  no new random draws and no retained target handles. A masked refresh still
+  commands only its selected sources. Attack callbacks remain in unit-slot order.
+  A call starts at most 256 chases for members that have none; the match's
+  cohort refresh orders the rest a few ticks later. With
+  `dispatch_cohort_retention` as well, a group whose verified majority already
+  chases one target keeps it at the strike's periodic dispatch while it costs
+  within 12.5% of the best. Without these features the strike keeps the
+  whole-squad nearest-enemy command.
 - A pick whose unit name holds `MAKENUKE` or `MAKEANTI` is a round for the
   builder's first weapon. The structures task queues it with `order_factory`,
   and so does the construction task, which places no site for it: the match
@@ -78,4 +110,13 @@ The line walk does not apply weights or limits, and it does not repeat a
 downloadable type's own lines. The built-in player does both. The strategic
 strengths belong to the match: this module reads them and does not refresh
 them.
+
+The wide recruitment bound can take more strike dispatches to gather a very
+large army. It does not cap the existing squad's attack commands when a
+target changes, or the cost of examining and shedding its stragglers.
+
+Spatial attack groups do not test ground reachability or line of fire, and
+retain the strike search's existing visibility policy. Their target choices
+do not guarantee a route or a firing position. Recruitment and the ordinary
+300-tick strike deadline remain unchanged.
 

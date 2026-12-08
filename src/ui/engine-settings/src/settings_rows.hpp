@@ -21,7 +21,7 @@ namespace oa::ui::engine_settings::geometry {
 
 /// What a setting's row reads and sets: the settings, and the dialog that
 /// shows them, for what a row shows beyond them (the unit limit slider's
-/// highest stop, the Screen size slider's stops, Hardware acceleration's
+/// highest stop, the Screen size slider's stops, Renderer's
 /// status, the host's texts, the locks).
 struct SettingsModel {
     EngineSettings* settings{}; ///< the settings the row reads and sets

@@ -36,6 +36,7 @@
 #include "renderer_effect_sources.hpp"
 #include "full_presentation.hpp"
 #include "graphics_report.hpp"
+#include "bench_timers.hpp"
 #include "match_models.hpp"
 #include "render_host.hpp"
 #include "render_run.hpp"
@@ -450,7 +451,8 @@ run_full_function_test(card::Executor& executor, SDL_Renderer* renderer, bool so
 /// @param[in,out] uploaded_bands the bands whose rows of the texture hold paint
 /// @param[in,out] uploaded the texture holds an uploaded overlay
 /// @param[in,out] texture the overlay's texture, made for the size
-void upload_keyed_overlay(
+/// @return the bytes of the rows uploaded
+uint64_t upload_keyed_overlay(
     const uint8_t* canvas,
     std::array<uint8_t, 3> key,
     uint32_t bf_w,
@@ -504,6 +506,7 @@ void upload_keyed_overlay(
     };
     // An upload that throws part way leaves the texture to be uploaded whole.
     uploaded = false;
+    uint64_t bytes = 0;
     for (uint32_t band = 0; band < bands;) {
         if (!stale(band)) {
             ++band;
@@ -512,19 +515,23 @@ void upload_keyed_overlay(
         uint32_t end = band + 1;
         while (end < bands && stale(end))
             ++end;
+        const uint32_t first_row = band * xrgb_band_rows;
+        const uint32_t end_row = std::min(bf_h, end * xrgb_band_rows);
         texture.update(
             overlay.data(),
             static_cast<int>(pitch),
             static_cast<int>(card::texel_bytes),
-            band * xrgb_band_rows,
-            std::min(bf_h, end * xrgb_band_rows)
+            first_row,
+            end_row
         );
+        bytes += uint64_t{end_row - first_row} * pitch;
         band = end;
     }
     // A band not uploaded is unchanged, or was and is clear: the texture
     // holds paint in the bands the canvas does.
     uploaded_bands = opaque_bands;
     uploaded = true;
+    return bytes;
 }
 
 /// Returns the palette of the gray table's entries: each entry replaced by
@@ -946,14 +953,19 @@ bool Runtime::FullPresentation::allow_page_growth(void* context, std::size_t byt
 }
 
 void Runtime::FullPresentation::note_page_memory() {
-    const gw::SpritePages* const sets[] = {&sprite_pages, &models.pages(), &models.bright_pages()};
+    const gw::SpritePages* const sets[] = {
+        &sprite_pages, &models.pages(), &models.bright_pages(), &models.body_image_pages()
+    };
     std::size_t limit = 0;
     std::size_t largest = 0;
     uint64_t held_refusals = 0;
     for (const gw::SpritePages* set : sets) {
         limit += set->limits().memory_limit;
         largest += set->limits().largest_memory_limit;
-        held_refusals += set->statistics().held_refusals;
+        // An optional cached body image refused admission still draws its
+        // geometry, so it does not report missing sprite or material art.
+        if (set != &models.body_image_pages())
+            held_refusals += set->statistics().held_refusals;
     }
     if (logged_page_memory == 0)
         logged_page_memory = limit;
@@ -1678,7 +1690,7 @@ bool Runtime::present_full_match_layers(bool dialogs) {
         // upload, so the texture holds this frame's overlay whatever came
         // before.
         const auto overlay_start = std::chrono::steady_clock::now();
-        upload_keyed_overlay(
+        full.overlay_bytes = upload_keyed_overlay(
             match_world_cpu_.rgb.data(),
             full_overlay_key(),
             bf_w,
@@ -1694,7 +1706,10 @@ bool Runtime::present_full_match_layers(bool dialogs) {
         );
         full.overlay_ns = nanoseconds_since(overlay_start);
         const auto present_start = std::chrono::steady_clock::now();
-        phase_times_.upload += static_cast<int64_t>(nanoseconds_since(upload_start));
+        full.upload_ns = nanoseconds_since(upload_start);
+        phase_times_.upload += static_cast<int64_t>(full.upload_ns);
+        full.effects_ns = 0;
+        full.present_ns = 0;
         if (!SDL_SetRenderDrawColor(sdl_.renderer, 0, 0, 0, 255) || !SDL_RenderClear(sdl_.renderer))
             throw_present_error("SDL_RenderClear");
         // In placed mode the HUD's pieces are drawn after the world
@@ -1902,6 +1917,7 @@ bool Runtime::present_full_match_layers(bool dialogs) {
         model_inputs.projectile_shadow =
             full.projectile_shadow.width != 0 ? &full.projectile_shadow : nullptr;
         model_inputs.new_unit_shadows = engine_settings().new_unit_shadows;
+        model_inputs.share_solid_materials = true;
         full::SpriteStageInputs sprite_inputs;
         sprite_inputs.list = &models.draws;
         std::span<const uint16_t> coverage;
@@ -1944,170 +1960,194 @@ bool Runtime::present_full_match_layers(bool dialogs) {
         full.sprite_pages.set_growth_hooks(growth);
         full.models.set_growth_hooks(growth);
         full.sprite_pages.begin_frame();
+        full.models.set_body_lod_enabled(frame_presentation().body_detail);
         full.models.begin_frame();
         full.sprites = {};
         full.frame_vertices = {};
         full.stage_ns = 0;
         // Emits the stages into the frame through a view: straight to the
         // window at the battlefield's corner, or into the world target at
-        // its draw scale. The model stage's shadows first, then each draw of
-        // the list to the stage of its kind, the sprite stage's batches never
-        // joining the model stage's; the pages' texels the stages changed go
-        // up before the frame runs.
-        const auto emit_stages =
-            [&](float origin_x, float origin_y, float view_scale, card::TargetHandle target) {
-                const auto stage_start = std::chrono::steady_clock::now();
-                full::SceneView scene;
-                scene.origin_x = origin_x;
-                scene.origin_y = origin_y;
-                scene.scale = view_scale;
-                scene.zoom = zoom;
-                scene.offset = accelerated_.frame_offset;
-                scene.width = static_cast<int32_t>(bf_w);
-                scene.height = static_cast<int32_t>(bf_h);
-                scene.camera_x = static_cast<int32_t>(full.frame_camera_x);
-                scene.camera_y = static_cast<int32_t>(full.frame_camera_y);
-                scene.target = target;
-                // The card multiplies every vertex by the target's factor.
-                // The window, and a target made at factor one, leave it at one.
-                if (target != card::TargetHandle{} && target == full.world_target)
-                    scene.target_factor = full.world_target_factor;
-                else if (target != card::TargetHandle{} && target == full.moved_target)
-                    scene.target_factor = full.moved_target_factor;
-                else
-                    scene.target_factor = 1;
-                scene.truncate_geometry = full.executor.capabilities().geometry_truncates;
-                // A tile's model vertices, its water and its strip and hole
-                // cuts are made where the one-piece photo makes them, then
-                // the draw origin is subtracted. Where the renderer truncates
-                // a vertex times the factor toward zero, the submitted pixel
-                // is then moved so that truncation falls a whole number of
-                // the target's pixels from the whole photo. Zero leaves the
-                // frame and a whole photo on the path they already take.
-                // The moved target, below zoom 1, is measured with this same
-                // shift: its vertices are the whole photo's.
-                const int32_t tile_column =
-                    photo_tile_map_offset_ ? (*photo_tile_map_offset_)[0] : 0;
-                const int32_t tile_row = photo_tile_map_offset_ ? (*photo_tile_map_offset_)[1] : 0;
-                if (photo_tile_anchor_x_ != 0 || photo_tile_row_ != 0 || tile_column != 0 ||
-                    tile_row != 0) {
-                    scene.strip_anchor_x = static_cast<float>(photo_tile_anchor_x_);
-                    scene.strip_anchor_y = static_cast<float>(photo_tile_row_);
-                    scene.tile_map_x = tile_column;
-                    scene.tile_map_y = tile_row;
-                }
-                sprite_inputs.view = scene;
-                renderer_water_classic::Inputs water;
-                water.map = &*selected_tnt_;
-                water.view = scene;
-                water.seconds = double(match_->simulation().tick) / 30.0;
-                // The sliders' strengths, which a lava sea leaves at none.
-                const auto levels = water_levels();
-                water.ripples = levels.ripples;
-                water.coast = levels.coast;
-                water.shimmer = levels.shimmer;
-                water.reflections = levels.reflections;
-                water.water_surface = water_surface();
-                // The water's effects end where the terrain does.
-                const auto shown_map = shown_map_size();
-                water.shown = {float(shown_map[0]), float(shown_map[1])};
-                water.disturbances = water_disturbances();
-                water.wind = water_wind();
-                water.art = &water_art;
-                vertex_heights.clear();
-                model_inputs.vertex_heights = water.reflections > 0 ? &vertex_heights : nullptr;
-                model_inputs.water_shimmer =
-                    selected_tnt_->sea_level > 0
-                        ? water.shimmer * std::clamp((zoom - 0.25F) / 0.25F, 0.0F, 1.0F)
-                        : 0;
-                model_inputs.water_sea_level = static_cast<float>(selected_tnt_->sea_level);
-                model_inputs.water_seconds = water.seconds;
-                const auto water_coverage = match_->player_coverage(match_view_player());
-                const auto& water_sight = match_->sight();
-                const auto water_own = uint16_t(1U << (match_view_player() & 0x1fU));
-                const present::world_renderer::FogOptions water_rules{
-                    match_line_of_sight_on(), match_mapping_on(), allied_mapped_bits()
-                };
-                const auto water_bit = uint16_t(water_own | water_rules.shared_mapped);
-                const bool water_mapping = water_rules.mapping;
-                water.visible = [&](float x, float y) {
-                    constexpr float edge = present::world_renderer::fog_cell_pixels;
-                    const int column = int(std::floor(x / edge));
-                    const int row = int(std::floor(y / edge));
-                    if (column < 0 || row < 0 || column >= water_sight.width ||
-                        row >= water_sight.height)
-                        return false;
-                    const auto index = std::size_t(row) * water_sight.width + column;
-                    if (water_mapping && (index >= water_sight.player_bits.size() ||
-                                          (water_sight.player_bits[index] & water_bit) == 0))
-                        return false;
-                    return present::world_renderer::cell_shown_in_sight(
-                        index < water_coverage.size() ? water_coverage[index] : uint16_t{0},
-                        index < water_sight.player_bits.size() ? water_sight.player_bits[index]
-                                                               : uint16_t{0},
-                        water_own,
-                        water_rules
-                    );
-                };
-                {
-                    full::SpriteFrame sprites(sprite_inputs, full.sprite_pages, hooks, frame);
-                    std::size_t before = frame.vertices.size();
-                    full.models.emit_shadows(model_inputs, scene, full.executor, frame);
-                    full.frame_vertices.shadows += frame.vertices.size() - before;
-                    const auto emit_draw = [&](const WorldDraw& draw) {
-                        before = frame.vertices.size();
-                        const auto first_water_index = frame.indices.size();
-                        if (full::sprite_kind(draw.kind)) {
-                            sprites.emit(draw);
-                            full.frame_vertices.sprites += frame.vertices.size() - before;
-                        } else if (full::model_kind(draw.kind)) {
-                            full.models.emit_draw(model_inputs, scene, draw, full.executor, frame);
-                            full.frame_vertices.models += frame.vertices.size() - before;
-                        }
-                        water.vertex_heights = vertex_heights;
-                        renderer_water_classic::objects(
-                            frame, water, models.draws, draw, before, first_water_index
-                        );
-                    };
-                    // What lies on the sea bed first, under the water's foam,
-                    // rings and splashes, then everything else in the list's
-                    // order over them.
-                    const bool water_surface_drawn = renderer_water_classic::surface_drawn(water);
-                    const auto lies_on_sea_bed = [&](const WorldDraw& draw) {
-                        return water_surface_drawn &&
-                               renderer_water_classic::on_sea_bed(water, models.draws, draw);
-                    };
-                    for (const WorldDraw& draw : models.draws.draws)
-                        if (lies_on_sea_bed(draw))
-                            emit_draw(draw);
-                    renderer_water_classic::surface(frame, water);
-                    for (const WorldDraw& draw : models.draws.draws)
-                        if (!lies_on_sea_bed(draw))
-                            emit_draw(draw);
-                    full.sprites = sprites.finish();
-                }
-                if (full.sprites.pages_overflowed && !full.overflow_logged) {
-                    full.overflow_logged = true;
-                    std::cout << graphics_log_prefix
-                              << "the frame's sprites do not fit the sprite pages; the card draws "
-                                 "none of them this frame\n"
-                              << std::flush;
-                }
-                if (!full.models.error().empty() && !full.stage_error_logged) {
-                    full.stage_error_logged = true;
-                    std::cout << graphics_log_prefix
-                              << "the full tier's model stage: " << full.models.error()
-                              << "; it draws on without what it could not make\n"
-                              << std::flush;
-                }
-                full.note_page_memory();
-                full.upload_sprite_pages();
-                if (!full.models.upload(full.executor))
-                    throw FullCardError(
-                        "the model stage's pages could not be uploaded: " + full.models.error()
-                    );
-                full.stage_ns += nanoseconds_since(stage_start);
+        // its draw scale. Each draw of the list to the stage of its kind, the
+        // model stage's shadows after the draws before the list's ground
+        // pass, the sprite stage's batches never joining the model stage's;
+        // the pages' texels the stages changed go up before the frame runs.
+        const auto emit_stages = [&](float origin_x,
+                                     float origin_y,
+                                     float view_scale,
+                                     card::TargetHandle target) {
+            const auto stage_start = std::chrono::steady_clock::now();
+            full::SceneView scene;
+            scene.origin_x = origin_x;
+            scene.origin_y = origin_y;
+            scene.scale = view_scale;
+            scene.zoom = zoom;
+            scene.offset = accelerated_.frame_offset;
+            scene.width = static_cast<int32_t>(bf_w);
+            scene.height = static_cast<int32_t>(bf_h);
+            scene.camera_x = static_cast<int32_t>(full.frame_camera_x);
+            scene.camera_y = static_cast<int32_t>(full.frame_camera_y);
+            scene.target = target;
+            // The card multiplies every vertex by the target's factor.
+            // The window, and a target made at factor one, leave it at one.
+            if (target != card::TargetHandle{} && target == full.world_target)
+                scene.target_factor = full.world_target_factor;
+            else if (target != card::TargetHandle{} && target == full.moved_target)
+                scene.target_factor = full.moved_target_factor;
+            else
+                scene.target_factor = 1;
+            scene.truncate_geometry = full.executor.capabilities().geometry_truncates;
+            // A tile's model vertices, its water and its strip and hole
+            // cuts are made where the one-piece photo makes them, then
+            // the draw origin is subtracted. Where the renderer truncates
+            // a vertex times the factor toward zero, the submitted pixel
+            // is then moved so that truncation falls a whole number of
+            // the target's pixels from the whole photo. Zero leaves the
+            // frame and a whole photo on the path they already take.
+            // The moved target, below zoom 1, is measured with this same
+            // shift: its vertices are the whole photo's.
+            const int32_t tile_column = photo_tile_map_offset_ ? (*photo_tile_map_offset_)[0] : 0;
+            const int32_t tile_row = photo_tile_map_offset_ ? (*photo_tile_map_offset_)[1] : 0;
+            if (photo_tile_anchor_x_ != 0 || photo_tile_row_ != 0 || tile_column != 0 ||
+                tile_row != 0) {
+                scene.strip_anchor_x = static_cast<float>(photo_tile_anchor_x_);
+                scene.strip_anchor_y = static_cast<float>(photo_tile_row_);
+                scene.tile_map_x = tile_column;
+                scene.tile_map_y = tile_row;
+            }
+            sprite_inputs.view = scene;
+            renderer_water_classic::Inputs water;
+            water.map = &*selected_tnt_;
+            water.view = scene;
+            water.seconds = double(match_->simulation().tick) / 30.0;
+            // The sliders' strengths, which a lava sea leaves at none.
+            const auto levels = water_levels();
+            water.ripples = levels.ripples;
+            water.coast = levels.coast;
+            water.shimmer = levels.shimmer;
+            water.reflections = levels.reflections;
+            water.water_surface = water_surface();
+            // The water's effects end where the terrain does.
+            const auto shown_map = shown_map_size();
+            water.shown = {float(shown_map[0]), float(shown_map[1])};
+            water.disturbances = water_disturbances();
+            water.wind = water_wind();
+            water.art = &water_art;
+            vertex_heights.clear();
+            model_inputs.vertex_heights = nullptr;
+            model_inputs.water_shimmer =
+                selected_tnt_->sea_level > 0
+                    ? water.shimmer * std::clamp((zoom - 0.25F) / 0.25F, 0.0F, 1.0F)
+                    : 0;
+            model_inputs.water_sea_level = static_cast<float>(selected_tnt_->sea_level);
+            model_inputs.water_seconds = water.seconds;
+            const auto water_coverage = match_->player_coverage(match_view_player());
+            const auto& water_sight = match_->sight();
+            const auto water_own = uint16_t(1U << (match_view_player() & 0x1fU));
+            const present::world_renderer::FogOptions water_rules{
+                match_line_of_sight_on(), match_mapping_on(), allied_mapped_bits()
             };
+            const auto water_bit = uint16_t(water_own | water_rules.shared_mapped);
+            const bool water_mapping = water_rules.mapping;
+            water.visible = [&](float x, float y) {
+                constexpr float edge = present::world_renderer::fog_cell_pixels;
+                const int column = int(std::floor(x / edge));
+                const int row = int(std::floor(y / edge));
+                if (column < 0 || row < 0 || column >= water_sight.width ||
+                    row >= water_sight.height)
+                    return false;
+                const auto index = std::size_t(row) * water_sight.width + column;
+                if (water_mapping && (index >= water_sight.player_bits.size() ||
+                                      (water_sight.player_bits[index] & water_bit) == 0))
+                    return false;
+                return present::world_renderer::cell_shown_in_sight(
+                    index < water_coverage.size() ? water_coverage[index] : uint16_t{0},
+                    index < water_sight.player_bits.size() ? water_sight.player_bits[index]
+                                                           : uint16_t{0},
+                    water_own,
+                    water_rules
+                );
+            };
+            full.models.prepare_body_images(model_inputs, scene, full.executor);
+            // Every model draw's polygons gathered on the drawing threads,
+            // which the emission below then takes in the list's order.
+            full.models.prepare_draws(model_inputs, scene, full.executor, draw_pool_.get());
+            {
+                full::SpriteFrame sprites(sprite_inputs, full.sprite_pages, hooks, frame);
+                std::size_t before = frame.vertices.size();
+                const auto emit_draw = [&](const WorldDraw& draw) {
+                    before = frame.vertices.size();
+                    const auto first_water_index = frame.indices.size();
+                    if (full::sprite_kind(draw.kind)) {
+                        sprites.emit(draw);
+                        full.frame_vertices.sprites += frame.vertices.size() - before;
+                    } else if (full::model_kind(draw.kind)) {
+                        // Only finished naval hulls consume model heights for reflections.
+                        // Underwater shimmer keeps its own per-corner height calculation.
+                        model_inputs.vertex_heights =
+                            renderer_water_classic::needs_vertex_heights(water, models.draws, draw)
+                                ? &vertex_heights
+                                : nullptr;
+                        full.models.emit_draw(model_inputs, scene, draw, full.executor, frame);
+                        model_inputs.vertex_heights = nullptr;
+                        full.frame_vertices.models += frame.vertices.size() - before;
+                    }
+                    water.vertex_heights = vertex_heights;
+                    renderer_water_classic::objects(
+                        frame, water, models.draws, draw, before, first_water_index
+                    );
+                };
+                // What lies on the sea bed first, under the water's foam,
+                // rings and splashes; then the rest of what the list draws
+                // before its ground pass, the effects and the features lying
+                // on the ground; the model stage's shadows over all of it,
+                // as the game's own shadows fall on it; the water's surface;
+                // then everything else in the list's order over them.
+                const bool water_surface_drawn = renderer_water_classic::surface_drawn(water);
+                const auto lies_on_sea_bed = [&](const WorldDraw& draw) {
+                    return water_surface_drawn &&
+                           renderer_water_classic::on_sea_bed(water, models.draws, draw);
+                };
+                const std::span<const WorldDraw> list_draws(models.draws.draws);
+                const std::size_t ground_pass =
+                    std::min(models.draws.ground_pass_start, list_draws.size());
+                for (const WorldDraw& draw : list_draws)
+                    if (lies_on_sea_bed(draw))
+                        emit_draw(draw);
+                for (const WorldDraw& draw : list_draws.first(ground_pass))
+                    if (!lies_on_sea_bed(draw))
+                        emit_draw(draw);
+                before = frame.vertices.size();
+                full.models.emit_shadows(model_inputs, scene, full.executor, frame);
+                full.frame_vertices.shadows += frame.vertices.size() - before;
+                renderer_water_classic::surface(frame, water);
+                for (const WorldDraw& draw : list_draws.subspan(ground_pass))
+                    if (!lies_on_sea_bed(draw))
+                        emit_draw(draw);
+                full.sprites = sprites.finish();
+            }
+            if (full.sprites.pages_overflowed && !full.overflow_logged) {
+                full.overflow_logged = true;
+                std::cout << graphics_log_prefix
+                          << "the frame's sprites do not fit the sprite pages; the card draws "
+                             "none of them this frame\n"
+                          << std::flush;
+            }
+            if (!full.models.error().empty() && !full.stage_error_logged) {
+                full.stage_error_logged = true;
+                std::cout << graphics_log_prefix
+                          << "the full tier's model stage: " << full.models.error()
+                          << "; it draws on without what it could not make\n"
+                          << std::flush;
+            }
+            full.note_page_memory();
+            full.upload_sprite_pages();
+            if (!full.models.upload(full.executor))
+                throw FullCardError(
+                    "the model stage's pages could not be uploaded: " + full.models.error()
+                );
+            bench_timers::body_counts = full.models.body_lod_counts();
+            full.stage_ns += nanoseconds_since(stage_start);
+        };
         // The Classic dither's page, made and filled the first time it is
         // drawn; false where the card would not make it.
         const auto ensure_dither_page = [&]() {
@@ -2555,6 +2595,7 @@ bool Runtime::present_full_match_layers(bool dialogs) {
         // The failure --check-renderer-ladder forces stands in for the
         // effects pass's own.
         const bool effects_fault = render_fault_due(RenderFaultPoint::effects);
+        const auto effects_start = std::chrono::steady_clock::now();
         if (effects_fault || match_effects_enabled()) {
             const auto place = match_view_place();
             const float effect_zoom = match_zoom();
@@ -2634,6 +2675,7 @@ bool Runtime::present_full_match_layers(bool dialogs) {
                 }
             }
         }
+        full.effects_ns = nanoseconds_since(effects_start);
         // The frame counts towards the stage of Full's first frames.
         if (render_run_)
             render_run_->paths_drawn = static_cast<PathSet>(
@@ -2741,7 +2783,9 @@ bool Runtime::present_full_match_layers(bool dialogs) {
                 moved,
                 full.final_target
             );
+        const auto finish_start = std::chrono::steady_clock::now();
         finish_match_layers(frame_format, dialogs, upload_start, present_start);
+        full.present_ns = nanoseconds_since(finish_start);
         return true;
     } catch (const FullFrameRefusedError& error) {
         // A frame built wrong is the engine's fault, not the driver's.

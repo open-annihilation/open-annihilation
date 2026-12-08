@@ -258,6 +258,10 @@ Dialog section_dialog(Page page) {
         true
     );
     dress(dialog);
+    // The renderer the player's own file starts with, in use: Full 3D.
+    dialog.acceleration.state = settings::AccelerationState::full_in_use;
+    dialog.acceleration.asked = defaults.hardware_acceleration;
+    dialog.acceleration.renderer = defaults.renderer;
     return dialog;
 }
 

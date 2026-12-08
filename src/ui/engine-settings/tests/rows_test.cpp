@@ -12,7 +12,8 @@
 // every section of every kind of dialog, at its top and its scroll end,
 // unlocked and under a game's locks: every control named once, every
 // control the dialog's layout lists there, and Tab in the dialog's focus
-// order.
+// order. Graphics card's hint: the cards the host found, and the notice
+// that names the card the window is drawn on.
 
 #include "geometry.hpp"
 #include "updates_page.hpp"
@@ -26,6 +27,7 @@
 #include <TargetConditionals.h>
 #endif
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -68,7 +70,7 @@ struct Expected {
 // choices are those of a dialog of the engine's settings opened over the
 // defaults: Language offers System default and the built-in languages.
 // clang-format off
-constexpr std::array<Expected, 141> kExpected{{
+constexpr std::array<Expected, 152> kExpected{{
     {Setting::path_search, RowKind::slider, "Pathfinding cycles", 1, 1, 8, 0, 0, false, Lock::in_game, &Locks::path_search},
     {Setting::wheel_zoom, RowKind::toggle, "Mouse wheel zoom", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::max_zoom_out, RowKind::choice, "Maximum zoom out", 1, 1, 7, 200, 0, false, Lock::none, nullptr},
@@ -85,7 +87,7 @@ constexpr std::array<Expected, 141> kExpected{{
     {Setting::screen_size, RowKind::slider, "Screen size", 1, 1, 5, 0, 0, false, Lock::none, nullptr},
     {Setting::developer_mode, RowKind::toggle, "Enable Developer Mode", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::frame_stats, RowKind::toggle, "Show performance statistics", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
-    {Setting::hardware_acceleration, RowKind::levels, "Hardware acceleration", 2, 2, 3, 34, 3, true, Lock::none, &Locks::hardware_acceleration},
+    {Setting::renderer, RowKind::levels, "Renderer", 2, 2, 4, 76, 4, true, Lock::none, &Locks::renderer},
     {Setting::vertical_sync, RowKind::toggle, "Vertical sync", 1, 1, 0, 0, 0, false, Lock::none, &Locks::vertical_sync},
     {Setting::language, RowKind::choice, "Language", 1, 1, 6, 200, 0, false, Lock::none, &Locks::language},
     {Setting::modern_fonts, RowKind::toggle, "Use modern fonts for game text", 1, 1, 0, 0, 0, false, Lock::none, &Locks::modern_fonts},
@@ -136,7 +138,7 @@ constexpr std::array<Expected, 141> kExpected{{
     {Setting::native_density, RowKind::toggle, "Native pixel density", 1, 1, 0, 0, 0, false, Lock::none, &Locks::native_density},
     {Setting::explosion_flash, RowKind::levels, "Explosion flash", 1, 1, 3, 50, 3, false, Lock::none, nullptr},
     {Setting::zoomed_out_units, RowKind::levels, "Zoomed out units", 1, 1, 3, 56, 2, false, Lock::none, nullptr},
-    {Setting::zoomed_out_after, RowKind::choice, "After zoom", 1, 1, 7, 200, 0, false, Lock::none, &Locks::zoomed_out_after},
+    {Setting::zoomed_out_after, RowKind::choice, "After zoom", 1, 1, 10, 200, 0, false, Lock::none, &Locks::zoomed_out_after},
     {Setting::window_frame, RowKind::levels, "Window frame", 1, 1, 2, 85, 2, false, Lock::none, nullptr},
     {Setting::hud_scaling, RowKind::toggle, "HUD scaling", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::interface_size, RowKind::choice, "Interface size", 1, 1, 5, 200, 0, false, Lock::none, nullptr},
@@ -166,10 +168,11 @@ constexpr std::array<Expected, 141> kExpected{{
     {Setting::coastal_waves, RowKind::slider, "Coastal waves", 0, 0, 21, 0, 0, false, Lock::none, &Locks::water_effects},
     {Setting::underwater_shimmer, RowKind::slider, "Underwater shimmer", 0, 0, 21, 0, 0, false, Lock::none, &Locks::water_effects},
     {Setting::naval_reflections, RowKind::slider, "Naval reflections", 0, 0, 21, 0, 0, false, Lock::none, &Locks::water_effects},
-    {Setting::allow_full_3d, RowKind::toggle, "Allow full 3D mode", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::allow_full_3d, RowKind::toggle, "3D camera", 1, 1, 0, 0, 0, false, Lock::none, &Locks::camera_3d},
     {Setting::unlocked_camera, RowKind::toggle, "Unlocked camera", 1, 1, 0, 0, 0, false, Lock::none, &Locks::unlocked_camera},
     {Setting::welcome_setup, RowKind::value_and_button, "Welcome setup", 2, 2, 0, 0, 0, false, Lock::main_menu, &Locks::welcome_setup},
     {Setting::fog_of_war, RowKind::levels, "Fog of War", 1, 1, 2, 56, 2, false, Lock::none, nullptr},
+    {Setting::lighter_far_units, RowKind::toggle, "Lighter far units", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::new_unit_shadows, RowKind::toggle, "New unit shadows", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::mod_limits_heading, RowKind::text, "Set by the mod", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::weapon_types, RowKind::text, "Weapon types", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
@@ -214,35 +217,34 @@ constexpr std::array<Expected, 141> kExpected{{
     {Setting::speak_ticker, RowKind::toggle, "Speak the ticker", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::always_show_focus, RowKind::toggle, "Always show focus", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::frame_graph, RowKind::levels, "Performance graph", 1, 1, 4, 31, 4, false, Lock::none, nullptr},
+    {Setting::enhanced_mode, RowKind::toggle, "Enhanced Mode", 1, 1, 0, 0, 0, false, Lock::in_game, &Locks::enhanced_mode},
+    {Setting::graphics_card, RowKind::choice, "Graphics card", 1, 1, 3, 200, 0, false, Lock::none, &Locks::graphics_card},
+    {Setting::graphics_mode_heading, RowKind::heading, "GRAPHICS MODE", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::display_heading, RowKind::heading, "DISPLAY", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::camera_heading, RowKind::heading, "CAMERA", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::units_heading, RowKind::heading, "UNITS", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::effects_heading, RowKind::heading, "EFFECTS", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::water_heading, RowKind::heading, "WATER", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::play_any_game, RowKind::toggle, "Show Play Any Game", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::cursor_size, RowKind::choice, "Cursor size", 1, 1, 5, 200, 0, false, Lock::none, nullptr},
 }};
 // clang-format on
 
 static_assert(
-    kExpected.size() == static_cast<std::size_t>(Setting::frame_graph) + 1,
+    kExpected.size() == static_cast<std::size_t>(Setting::cursor_size) + 1,
     "every setting has its row"
 );
 
 /// Every field of the dialog's locks that locks a row.
-constexpr std::array<Lock Locks::*, 19> kLockFields{
-    &Locks::path_search,
-    &Locks::unit_limit,
-    &Locks::skirmish_players,
-    &Locks::max_frame_rate,
-    &Locks::hardware_acceleration,
-    &Locks::vertical_sync,
-    &Locks::mex_snap,
-    &Locks::wreck_snap,
-    &Locks::text_size,
-    &Locks::language,
-    &Locks::modern_fonts,
-    &Locks::unicode_chat,
-    &Locks::native_density,
-    &Locks::zoomed_out_after,
-    &Locks::edge_stickiness,
-    &Locks::unlocked_camera,
-    &Locks::water_effects,
-    &Locks::welcome_setup,
-    &Locks::shape_cues,
+constexpr std::array<Lock Locks::*, 22> kLockFields{
+    &Locks::path_search,     &Locks::unit_limit,       &Locks::skirmish_players,
+    &Locks::max_frame_rate,  &Locks::renderer,         &Locks::vertical_sync,
+    &Locks::mex_snap,        &Locks::wreck_snap,       &Locks::text_size,
+    &Locks::language,        &Locks::modern_fonts,     &Locks::unicode_chat,
+    &Locks::native_density,  &Locks::zoomed_out_after, &Locks::edge_stickiness,
+    &Locks::unlocked_camera, &Locks::water_effects,    &Locks::enhanced_mode,
+    &Locks::welcome_setup,   &Locks::shape_cues,       &Locks::graphics_card,
+    &Locks::camera_3d,
 };
 
 /// Returns a dialog of the engine's settings opened over the defaults.
@@ -558,14 +560,15 @@ struct StoredChoice {
 };
 
 /// Every strip's and drop-down's setting, with its key.
-constexpr std::array<StoredChoice, 37> kStoredChoices{{
+constexpr std::array<StoredChoice, 39> kStoredChoices{{
     {Setting::key_layout_for_mod, "open-annihilation.keys.layout.ridge"},
     {Setting::max_zoom_out, settings::key::max_zoom_out},
     {Setting::max_zoom_in, settings::key::max_zoom_in},
     {Setting::view_past_map_edge, settings::key::view_past_map_edge},
     {Setting::window_edge, settings::key::window_edge},
     {Setting::anti_aliasing, settings::key::anti_aliasing},
-    {Setting::hardware_acceleration, settings::key::hardware_acceleration},
+    {Setting::renderer, settings::key::renderer},
+    {Setting::graphics_card, settings::key::graphics_card},
     {Setting::language, settings::key::language},
     {Setting::touch_drag, settings::key::touch_drag},
     {Setting::touch_latches, settings::key::touch_latches},
@@ -596,6 +599,7 @@ constexpr std::array<StoredChoice, 37> kStoredChoices{{
     {Setting::screen_reader, settings::key::screen_reader},
     {Setting::speak_chat, settings::key::speak_chat},
     {Setting::frame_graph, settings::key::frame_graph},
+    {Setting::cursor_size, settings::key::cursor_size},
 }};
 
 void every_row_and_choice_has_an_id_of_one_word() {
@@ -703,6 +707,12 @@ void every_row_and_choice_has_an_id_of_one_word() {
     OA_CHECK(
         ids_of(Setting::zoomed_out_units) == (std::vector<std::string>{"rendered", "dots", "icons"})
     );
+    OA_CHECK(
+        ids_of(Setting::zoomed_out_after) ==
+        (std::vector<std::string>{
+            "unit-size", "2", "1", "1-2", "1-3", "1-4", "1-6", "1-8", "1-12", "1-16"
+        })
+    );
     OA_CHECK(ids_of(Setting::fog_of_war) == (std::vector<std::string>{"classic", "smooth"}));
     OA_CHECK(ids_of(Setting::update_channel) == (std::vector<std::string>{"stable", "testing"}));
     OA_CHECK(ids_of(Setting::frame_graph) == (std::vector<std::string>{"2", "5", "10", "30"}));
@@ -713,6 +723,10 @@ void every_row_and_choice_has_an_id_of_one_word() {
     OA_CHECK(
         ids_of(Setting::interface_size) ==
         (std::vector<std::string>{"automatic", "100", "200", "300", "400"})
+    );
+    OA_CHECK(
+        ids_of(Setting::cursor_size) ==
+        (std::vector<std::string>{"100", "150", "200", "300", "400"})
     );
     OA_CHECK(!ids_of(Setting::language).empty() && ids_of(Setting::language)[0] == "system");
     // A tag's capitals and a value's slash become name form.
@@ -803,14 +817,16 @@ void tab_follows_the_dialogs_focus_order() {
              31, 32, 33, 34, 35, 36, 37, 38, 39, 40, settings::helpers_off_control}
         )
     );
-    // Graphics: the section list, then the rows. After zoom, locked while
-    // units are drawn whole, takes none, nor do the water's sliders, locked
-    // below Full; New unit shadows last.
+    // Graphics: the section list, then the rows. The six headings take no
+    // stop, and with Software 3D camera, Unlocked camera and the water's
+    // sliders stay locked.
     settings::Dialog graphics = controls;
     graphics.page = settings::Page::graphics;
     OA_CHECK(
         tab_order(graphics) ==
-        with_footer_and_list({19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 40})
+        with_footer_and_list(
+            {20, 21, 22, 24, 25, 26, 27, 28, 33, 34, 35, 36, 38, 39, 40, 41, 42, 43}
+        )
     );
     // Developer with its first area open: the section list, then its rows,
     // Performance graph's strip, UI kit gallery's SHOW and Update channel
@@ -968,9 +984,214 @@ void accessibility_captions_name_both_ends() {
     OA_CHECK(latch.buttons.size() == 1 && latch.buttons[0] == "Choose…");
 }
 
+/// Offers unit size first, then fixed thresholds with their complete hints.
+void enlarged_zoom_threshold_choices_keep_their_captions_and_hints() {
+    auto dialog = engine_dialog();
+    constexpr std::array<std::string_view, 10> captions = {
+        "Unit size", "2x", "1x", "1/2", "1/3", "1/4", "1/6", "1/8", "1/12", "1/16"
+    };
+    OA_CHECK(geometry::choice_count(dialog, Setting::zoomed_out_after) == captions.size());
+    for (std::size_t index = 0; index < captions.size(); ++index)
+        OA_CHECK(
+            geometry::choice_text(dialog, Setting::zoomed_out_after, index) == captions[index]
+        );
+    dialog.chosen.zoomed_out_after = settings::ZoomedOutAfter::unit_size;
+    OA_CHECK(
+        geometry::hint_line(Setting::zoomed_out_after, dialog.chosen, {}, 0) ==
+        "Models while the average unit is at least 20% larger than a dot. Dots farther out."
+    );
+    OA_CHECK(geometry::hint_line(Setting::zoomed_out_after, dialog.chosen, {}, 1).empty());
+    dialog.chosen.zoomed_out_after = settings::ZoomedOutAfter::normal_size;
+    OA_CHECK(
+        geometry::hint_line(Setting::zoomed_out_after, dialog.chosen, {}, 0) ==
+        "Dots farther out than normal size. Closer in, units are drawn as models."
+    );
+    OA_CHECK(geometry::hint_line(Setting::zoomed_out_after, dialog.chosen, {}, 1).empty());
+    dialog.chosen.zoomed_out_after = settings::ZoomedOutAfter::twice_normal_size;
+    OA_CHECK(
+        geometry::hint_line(Setting::zoomed_out_after, dialog.chosen, {}, 0) ==
+        "Dots farther out than twice normal size. Closer in, units are drawn as models."
+    );
+    OA_CHECK(geometry::hint_line(Setting::zoomed_out_after, dialog.chosen, {}, 1).empty());
+}
+
+void enhanced_mode_changes_only_the_new_game_rules_choice() {
+    settings::Dialog dialog;
+    settings::open_dialog(dialog, {}, {}, {}, "v0.9.0", settings::Page::common_tweaks);
+    for (int row = 0; row < 4; ++row)
+        static_cast<void>(settings::dialog_key(dialog, settings::DialogKey::tab));
+    OA_CHECK(dialog.focused == settings::first_row_control + 3);
+    const settings::EngineSettings before = dialog.chosen;
+    OA_CHECK(
+        settings::dialog_key(dialog, settings::DialogKey::space) == settings::DialogAction::changed
+    );
+    auto expected = before;
+    expected.enhanced_mode = true;
+    OA_CHECK(dialog.chosen == expected);
+    OA_CHECK(
+        settings::dialog_key(dialog, settings::DialogKey::space) == settings::DialogAction::changed
+    );
+    OA_CHECK(dialog.chosen == before);
+    dialog.locks = settings::settings_locks(settings::GameState{true});
+    static_cast<void>(settings::dialog_key(dialog, settings::DialogKey::space));
+    OA_CHECK(dialog.chosen == before);
+}
+
+void a_loaded_match_shows_its_mode_without_writing_the_preference() {
+    for (const bool enabled : {false, true}) {
+        for (const Lock lock : {Lock::in_game, Lock::set_by_host}) {
+            settings::EngineSettings current{};
+            current.enhanced_mode = !enabled;
+            Locks locks{};
+            locks.enhanced_mode = lock;
+            settings::Dialog dialog;
+            settings::open_dialog(
+                dialog, current, {}, locks, "v0.9.0", settings::Page::common_tweaks
+            );
+            dialog.match_enhanced_mode = enabled;
+            OA_CHECK(
+                kit::row_on(geometry::row_spec(Setting::enhanced_mode), model_of(dialog)) == enabled
+            );
+            OA_CHECK(row_values(dialog, Setting::unit_limit) == (enabled ? 200 : 30));
+            OA_CHECK(dialog.opened == current && dialog.chosen == current);
+            oa::platform::preferences::Values values;
+            settings::write_settings(values, dialog.opened, dialog.chosen, dialog.defaults, false);
+            OA_CHECK(values.empty());
+            dialog.locks = {};
+            OA_CHECK(
+                kit::row_on(geometry::row_spec(Setting::enhanced_mode), model_of(dialog)) ==
+                current.enhanced_mode
+            );
+            settings::open_dialog(dialog, current, {}, {}, "v0.9.0", settings::Page::common_tweaks);
+            OA_CHECK(!dialog.match_enhanced_mode.has_value());
+        }
+    }
+}
+
+void enhanced_mode_offers_ten_thousand_units_without_developer_mode() {
+    for (const uint16_t classic_limit : {uint16_t{1500}, uint16_t{5000}, uint16_t{6553}}) {
+        settings::Dialog dialog;
+        settings::open_dialog(
+            dialog, {}, {}, {}, "v0.9.0", settings::Page::common_tweaks, {}, classic_limit
+        );
+        geometry::SettingsModel model{&dialog.chosen, &dialog};
+        const auto& mode = geometry::row_spec(Setting::enhanced_mode);
+        const auto& units = geometry::row_spec(Setting::unit_limit);
+        const int32_t classic_stops = kit::row_count(units, model);
+        OA_CHECK(!dialog.chosen.developer_mode);
+        kit::set_row_on(mode, model, true);
+        OA_CHECK(dialog.chosen.enhanced_mode);
+        OA_CHECK(kit::row_count(units, model) == 200);
+        kit::set_row_index(units, model, 199);
+        OA_CHECK(dialog.chosen.unit_limit == 10'000);
+        OA_CHECK(!dialog.chosen.developer_mode);
+        kit::set_row_on(mode, model, false);
+        OA_CHECK(!dialog.chosen.enhanced_mode);
+        OA_CHECK(dialog.chosen.unit_limit == classic_limit);
+        OA_CHECK(kit::row_count(units, model) == classic_stops);
+        kit::set_row_index(units, model, 199);
+        OA_CHECK(dialog.chosen.unit_limit <= classic_limit);
+    }
+}
+
+// The skirmish setup's switch chooses Enhanced Mode through
+// choose_enhanced_mode, and shows a lock in lock_words: both as the row does.
+void the_setups_switch_chooses_and_locks_as_the_row_does() {
+    for (const uint16_t classic_limit : {uint16_t{1500}, uint16_t{5000}, uint16_t{6553}}) {
+        for (const uint16_t limit : {uint16_t{250}, classic_limit, uint16_t{10'000}}) {
+            for (const bool on : {false, true}) {
+                settings::EngineSettings current{};
+                current.enhanced_mode = !on;
+                current.unit_limit = limit;
+                settings::Dialog dialog;
+                settings::open_dialog(
+                    dialog,
+                    current,
+                    {},
+                    {},
+                    "v0.9.0",
+                    settings::Page::common_tweaks,
+                    {},
+                    classic_limit
+                );
+                settings::EngineSettings chosen = dialog.chosen;
+                const uint16_t before = chosen.unit_limit;
+                geometry::SettingsModel model{&dialog.chosen, &dialog};
+                kit::set_row_on(geometry::row_spec(Setting::enhanced_mode), model, on);
+                settings::choose_enhanced_mode(chosen, on, classic_limit);
+                OA_CHECK(chosen == dialog.chosen);
+                OA_CHECK(chosen.enhanced_mode == on);
+                OA_CHECK(chosen.unit_limit == (on ? before : std::min(before, classic_limit)));
+            }
+        }
+    }
+    for (const Lock lock :
+         {Lock::none, Lock::in_game, Lock::set_by_host, Lock::command_line, Lock::set_by_mod}) {
+        OA_CHECK(settings::lock_words(lock) == geometry::lock_text(lock));
+        OA_CHECK(settings::lock_words(lock).empty() == (lock == Lock::none));
+    }
+    OA_CHECK(settings::lock_words(Lock::command_line) == "Set on the command line");
+}
+
+// Graphics card's hint says when it applies; names the cards the host found
+// where there are two or more; and, as a notice, names the card the window is
+// drawn on where the host says it is not the one asked for.
+void the_graphics_card_row_names_the_card_the_window_is_drawn_on() {
+    settings::Dialog dialog = engine_dialog();
+    const auto row = [&] {
+        return kit::view_of(geometry::row_spec(Setting::graphics_card), model_of(dialog), {});
+    };
+    kit::RowView view = row();
+    OA_CHECK(view.hints.size() == 1 && view.hints[0] == "Applies from the next start.");
+    OA_CHECK(std::none_of(view.notices.begin(), view.notices.end(), [](bool notice) {
+        return notice;
+    }));
+    // One card locks the row and lists nothing; a window card is no notice
+    // without a second card to be drawn on.
+    OA_CHECK(
+        settings::set_graphics_cards(dialog, settings::GraphicsCards{{"Radeon"}, {}}) ==
+        settings::DialogAction::redraw
+    );
+    OA_CHECK(row().hints.size() == 1);
+    OA_CHECK(
+        settings::set_graphics_cards(dialog, settings::GraphicsCards{{"Radeon", "GeForce"}, {}}) ==
+        settings::DialogAction::redraw
+    );
+    view = row();
+    OA_CHECK(view.hints.size() == 2 && view.hints[1] == "Graphics cards here: Radeon, GeForce");
+    OA_CHECK(!view.notices[1]);
+    // The host's word that the window is on the card it did not ask for.
+    OA_CHECK(
+        settings::set_graphics_cards(
+            dialog, settings::GraphicsCards{{"Radeon", "GeForce"}, "Radeon"}
+        ) == settings::DialogAction::redraw
+    );
+    view = row();
+    OA_CHECK(view.hints.size() == 3);
+    OA_CHECK(view.hints[2] == "The window is drawn on Radeon, not the card asked for.");
+    OA_CHECK(!view.notices[0] && !view.notices[1] && view.notices[2]);
+    // The same list and note change nothing; clearing the note takes the line away.
+    OA_CHECK(
+        settings::set_graphics_cards(
+            dialog, settings::GraphicsCards{{"Radeon", "GeForce"}, "Radeon"}
+        ) == settings::DialogAction::none
+    );
+    OA_CHECK(
+        settings::set_graphics_cards(dialog, settings::GraphicsCards{{"Radeon", "GeForce"}, {}}) ==
+        settings::DialogAction::redraw
+    );
+    OA_CHECK(row().hints.size() == 2);
+}
+
 } // namespace
 
 int main() {
+    the_graphics_card_row_names_the_card_the_window_is_drawn_on();
+    the_setups_switch_chooses_and_locks_as_the_row_does();
+    enhanced_mode_offers_ten_thousand_units_without_developer_mode();
+    a_loaded_match_shows_its_mode_without_writing_the_preference();
+    enhanced_mode_changes_only_the_new_game_rules_choice();
+    enlarged_zoom_threshold_choices_keep_their_captions_and_hints();
     every_setting_has_its_row();
     accessibility_captions_name_both_ends();
     each_row_reads_its_own_lock();
