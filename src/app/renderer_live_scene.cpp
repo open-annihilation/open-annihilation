@@ -7663,12 +7663,12 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
         cache.emplace(&frame, rect);
         return rect;
     };
-    const auto shade_surface = [&](std::span<const Vertex> corners,
-                                   const Sprite& frame,
-                                   const AtlasRect& source,
-                                   std::span<const int32_t> rows,
-                                   bool keyed,
-                                   auto emit) {
+    // Cuts a face's fan into the bands of its corners' rows, each handed
+    // on with its row. The bands of faces that share an edge meet on it
+    // at the same points (renderer_model_shading).
+    const auto band_surface = [&](std::span<const Vertex> corners,
+                                  std::span<const int32_t> rows,
+                                  auto&& on_band) {
         for (std::size_t corner = 1; corner + 1 < corners.size(); ++corner) {
             const std::array triangle{
                 ShadeCorner{corners[0], float(rows[0])},
@@ -7676,19 +7676,14 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                 ShadeCorner{corners[corner + 1], float(rows[corner + 1])}
             };
             const auto emit_band = [&](uint8_t row, std::span<const ShadeCorner> band) {
-                const auto target = shaded_texture(frame, row, keyed);
                 std::array<Vertex, renderer_model_shading::maximum_band_corners> mapped{};
-                for (std::size_t index = 0; index < band.size(); ++index) {
-                    auto& vertex = mapped[index];
-                    vertex = band[index].vertex;
-                    vertex.u += (float(target.x) - source.x) / pass.scene.texture_width;
-                    vertex.v += (float(target.y) - source.y) / pass.scene.texture_height;
-                }
-                emit(std::span<const Vertex>(mapped.data(), band.size()));
+                for (std::size_t index = 0; index < band.size(); ++index)
+                    mapped[index] = band[index].vertex;
+                on_band(row, std::span<Vertex>(mapped.data(), band.size()));
             };
-            // The caller checked the rows (valid_rows): the bands refuse none.
-            // Should they, the triangle is still drawn, whole, at its first
-            // corner's row.
+            // The caller checked the rows (valid_rows): the bands refuse
+            // none. Should they, the triangle is still drawn, whole, at
+            // its first corner's row.
             if (!renderer_model_shading::for_shade_bands<ShadeCorner>(
                     triangle,
                     [](const ShadeCorner& vertex) { return vertex.row; },
@@ -7709,6 +7704,32 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                 );
         }
     };
+    // A textured face: each band drawn from its row's material.
+    const auto shade_surface = [&](std::span<const Vertex> corners,
+                                   const Sprite& frame,
+                                   const AtlasRect& source,
+                                   std::span<const int32_t> rows,
+                                   bool keyed,
+                                   auto emit) {
+        band_surface(corners, rows, [&](uint8_t row, std::span<Vertex> band) {
+            const auto target = shaded_texture(frame, row, keyed);
+            for (auto& vertex : band) {
+                vertex.u += (float(target.x) - source.x) / pass.scene.texture_width;
+                vertex.v += (float(target.y) - source.y) / pass.scene.texture_height;
+            }
+            emit(std::span<const Vertex>(band));
+        });
+    };
+    // A colour face of a lit piece, cut along the same lines as its textured
+    // neighbours, its corners' colours carried along: the edges they share
+    // then meet at the same points, with no pinhole where one face's cut
+    // would land a rounding off the other's edge.
+    const auto split_surface =
+        [&](std::span<const Vertex> corners, std::span<const int32_t> rows, auto emit) {
+            band_surface(corners, rows, [&](uint8_t, std::span<Vertex> band) {
+                emit(std::span<const Vertex>(band));
+            });
+        };
     // Whether every corner's row is one of the table's.
     const auto valid_rows = [](std::span<const int32_t> rows) {
         return std::all_of(rows.begin(), rows.end(), [](int32_t row) {
@@ -8140,6 +8161,7 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                 }
                 const float remaining = std::clamp(unit->build_remaining, 0.0F, 1.0F);
                 const float built = 1 - remaining;
+                const bool split = shaded_color && lit && valid_rows(shade_rows);
                 if (reflects && !back_facing(corners, reflected_view)) {
                     const auto reflect_surface = [&](std::span<const Vertex> surface) {
                         for (std::size_t corner = 1;
@@ -8155,6 +8177,8 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                         shade_surface(
                             corners, *texture_frame, rect, shade_rows, keyed, reflect_surface
                         );
+                    else if (split)
+                        split_surface(corners, shade_rows, reflect_surface);
                     else
                         reflect_surface(corners);
                 }
@@ -8196,6 +8220,10 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                             keyed,
                             [&](std::span<const Vertex> surface) { polygon(pass, surface); }
                         );
+                    else if (split)
+                        split_surface(corners, shade_rows, [&](std::span<const Vertex> surface) {
+                            polygon(pass, surface);
+                        });
                     else
                         polygon(pass, corners);
                 }

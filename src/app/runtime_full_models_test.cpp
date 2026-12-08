@@ -2686,6 +2686,74 @@ void test_authored_texture_shading() {
     OA_CHECK(card.stage.counts().frames_placed > placed);
 }
 
+/// A roof of two textured slopes over a ridge, a flat colour apron along
+/// its foot and a gable at one end. The corners' normals are shared by the
+/// faces that meet there, so each slope spans many shade rows, and the
+/// gable's end of each shared edge takes another row than the other end.
+std::shared_ptr<Model> roof_model() {
+    auto model = std::make_shared<Model>();
+    Object object;
+    object.vertices = {
+        {-16 * unit, 0, -12 * unit},
+        {16 * unit, 0, -12 * unit},
+        {16 * unit, 12 * unit, 0},
+        {-16 * unit, 12 * unit, 0},
+        {16 * unit, 0, 12 * unit},
+        {-16 * unit, 0, 12 * unit},
+        {16 * unit, 0, 24 * unit},
+        {-16 * unit, 0, 24 * unit}
+    };
+    object.primitives.push_back(primitive({0, 3, 2, 1}, 0, "plain"));
+    object.primitives.push_back(primitive({3, 5, 4, 2}, 0, "plain"));
+    object.primitives.push_back(primitive({5, 7, 6, 4}, ink, nullptr));
+    object.primitives.push_back(primitive({0, 5, 3}, second_ink, nullptr));
+    model->objects.push_back(object);
+    return model;
+}
+
+/// A lit roof cut into its shade rows' bands covers every pixel the roof
+/// covers unshaded: no pinhole between two bands, along the ridge the
+/// slopes share, or along the edge the apron, cut along the same lines,
+/// shares with a slope.
+void test_shade_row_seams() {
+    for (const float zoom : {1.0F, 1.5F, 2.0F}) {
+        TextureFixture textures;
+        Scene scene(gray_palette(), std::move(textures.library));
+        scene.renderer.light_scale = 30;
+        SceneUnit& building = scene.add_unit(roof_model(), 1, unit_x, unit_z);
+        building.unit->flags |= OA_UNIT_FLAG_BUILDING;
+        building.unit->flags2 |= OA_UNIT_FLAG2_Z_BUFFER;
+        ProcessorPicture processor;
+        scene.begin_frame(processor, draw::graphics_shading);
+        scene.plan_unit(building);
+        scene.raster_processor(processor);
+        Card card(scene, zoom);
+        card.stage.begin_frame();
+        const CardPicture shaded = card.raster(scene, zoom);
+        OA_CHECK(card.stage.error().empty());
+        OA_CHECK(card.stage.counts().shade_fallbacks == 0);
+        // The slopes' texture in several rows.
+        OA_CHECK(card.stage.pages().memory().frames >= 4);
+        building.state = {};
+        scene.begin_frame(processor, 0);
+        scene.plan_unit(building);
+        scene.raster_processor(processor);
+        Card unshaded(scene, zoom);
+        unshaded.stage.begin_frame();
+        const CardPicture plain = unshaded.raster(scene, zoom);
+        std::size_t covered = 0;
+        std::size_t differing = 0;
+        for (std::size_t at = 3; at < plain.rgba.size(); at += 4) {
+            covered += plain.rgba[at] != 0 ? 1 : 0;
+            differing += (shaded.rgba[at] != 0) != (plain.rgba[at] != 0) ? 1 : 0;
+        }
+        OA_CHECK(covered > 32 * 30);
+        OA_CHECK(differing == 0);
+        if (differing != 0)
+            std::printf("shade row seams at zoom %.1f: %zu pixels differ\n", zoom, differing);
+    }
+}
+
 /// The textures, so large that the pages hold two rows of them: a lit
 /// building's face whose row finds no room is drawn whole as before the
 /// rows, its row a multiplier over the bright page, never left out.
@@ -5403,6 +5471,7 @@ int main(int argc, char** argv) {
         test_no_order_shows();
         test_authored_texture_shading();
         test_shade_rows_out_of_room();
+        test_shade_row_seams();
         test_lit_building();
         test_cloaked();
         test_nanoframe();

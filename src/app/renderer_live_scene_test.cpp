@@ -28,6 +28,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <limits>
+#include <map>
 #include <memory>
 #include <new>
 #include <optional>
@@ -10361,6 +10362,138 @@ void naval_reflection_visibility() {
     check_deferred_image_draw(fixture.inputs, state);
 }
 
+/// A lit building's faces cut into their shade rows' bands stay closed:
+/// the textured faces' bands and the colour face cut along the same lines
+/// meet each other and their neighbours at the same points, so the edges
+/// the triangles leave unshared are the building's outline, as unshaded.
+void model_shade_seams() {
+    Fixture fixture;
+    namespace models = oa::formats::objects3d;
+    namespace drawing = oa::present::model;
+    constexpr int32_t fixed = models::kThreeDoUnitsPerWorldUnit;
+    auto source = std::make_shared<models::Model>();
+    source->objects.resize(1);
+    // A roof of two textured slopes over a ridge, a flat colour apron along
+    // its foot and a gable at one end, whose normal turns the rows at that
+    // end of every edge the faces share.
+    source->objects[0].vertices = {
+        {0, 0, 0},
+        {4 * fixed, 0, 0},
+        {4 * fixed, 2 * fixed, 2 * fixed},
+        {0, 2 * fixed, 2 * fixed},
+        {4 * fixed, 0, 4 * fixed},
+        {0, 0, 4 * fixed},
+        {4 * fixed, 0, 6 * fixed},
+        {0, 0, 6 * fixed}
+    };
+    source->objects[0].primitives.resize(4);
+    source->objects[0].primitives[0].vertex_indices = {0, 1, 2, 3};
+    source->objects[0].primitives[1].vertex_indices = {3, 2, 4, 5};
+    source->objects[0].primitives[2].vertex_indices = {5, 4, 6, 7};
+    source->objects[0].primitives[3].vertex_indices = {0, 3, 5};
+    auto instance = oa::sim::model_runtime::make_instance(source);
+    instance.rebuild_transforms();
+    instance.pieces()[0].flags |= static_cast<uint16_t>(oa::sim::model_runtime::PieceFlag::cached) |
+                                  static_cast<uint16_t>(oa::sim::model_runtime::PieceFlag::shaded);
+    std::array<uint8_t, 4> pixels{3, 4, 5, 6};
+    drawing::TextureSequence texture;
+    texture.frames.resize(1);
+    texture.frames[0].width = texture.frames[0].height = 2;
+    texture.frames[0].encoding = OA_SPRITE_RAW;
+    texture.frames[0].data = pixels.data();
+    drawing::PreparedModel prepared{};
+    prepared.objects.resize(1);
+    prepared.objects[0].primitives.resize(4);
+    for (uint32_t face = 0; face < 2; ++face) {
+        prepared.objects[0].primitives[face].source_index = face;
+        prepared.objects[0].primitives[face].texture = &texture;
+        prepared.objects[0].primitives[face].frame = &texture.frames[0];
+    }
+    for (uint32_t face = 2; face < 4; ++face) {
+        prepared.objects[0].primitives[face].source_index = face;
+        prepared.objects[0].primitives[face].flags = drawing::primitive_colored;
+        prepared.objects[0].primitives[face].color = static_cast<uint8_t>(3 + face);
+    }
+    drawing::ModelState state{};
+    state.image.sprite.data = pixels.data();
+    oa::Unit unit{};
+    unit.id = 7;
+    unit.flags = OA_UNIT_FLAG_BUILDING;
+    unit.position = {8 * fixed, 0, 8 * fixed};
+    fixture.draws.models.resize(1);
+    auto& draw = fixture.draws.models[0];
+    draw.model.instance = &instance;
+    draw.model.prepared = &prepared;
+    draw.model.state = &state;
+    draw.model.unit = &unit;
+    draw.plan.linked.drawn = true;
+    draw.plan.model.from_image = true;
+    // A strong light, so that the corners' rows lie many rows apart.
+    fixture.inputs.light = {0.3F, 0.8F, 0.5F};
+    fixture.inputs.light_scale = 30;
+    std::array<uint8_t, 32 * 256> shades{};
+    for (std::size_t row = 0; row < 32; ++row)
+        for (std::size_t index = 0; index < 256; ++index)
+            shades[row * 256 + index] = static_cast<uint8_t>((index + row) % 256);
+    fixture.inputs.shade_table = shades;
+    // The triangles' edges no other triangle shares, by their corners'
+    // exact places, and their whole length.
+    const auto outline = [&](std::size_t& triangles) {
+        OA_CHECK(!fixture.scene.unit_ranges.empty());
+        if (fixture.scene.unit_ranges.empty())
+            return 0.0;
+        const auto& range = fixture.scene.unit_ranges[0];
+        using Point = std::array<uint32_t, 3>;
+        const auto point = [&](std::size_t at) {
+            const auto& vertex = fixture.scene.vertices[at];
+            return Point{
+                std::bit_cast<uint32_t>(vertex.x),
+                std::bit_cast<uint32_t>(vertex.height),
+                std::bit_cast<uint32_t>(vertex.z)
+            };
+        };
+        std::map<std::pair<Point, Point>, int> edges;
+        triangles = range.vertex_count / 3;
+        for (std::size_t first = range.first_vertex;
+             first + 3 <= range.first_vertex + range.vertex_count;
+             first += 3)
+            for (std::size_t corner = 0; corner < 3; ++corner) {
+                auto a = point(first + corner);
+                auto b = point(first + (corner + 1) % 3);
+                if (b < a)
+                    std::swap(a, b);
+                ++edges[{a, b}];
+            }
+        double length = 0;
+        for (const auto& [edge, count] : edges) {
+            OA_CHECK(count <= 2);
+            if (count != 1)
+                continue;
+            double squared = 0;
+            for (std::size_t axis = 0; axis < 3; ++axis) {
+                const double d = double(std::bit_cast<float>(edge.first[axis])) -
+                                 std::bit_cast<float>(edge.second[axis]);
+                squared += d * d;
+            }
+            length += std::sqrt(squared);
+        }
+        return length;
+    };
+    fixture.inputs.graphics_flags = drawing::graphics_shading;
+    OA_CHECK(live::build(fixture.inputs, fixture.scene, fixture.error));
+    std::size_t banded = 0;
+    const double shaded_outline = outline(banded);
+    fixture.inputs.graphics_flags = 0;
+    OA_CHECK(live::build(fixture.inputs, fixture.scene, fixture.error));
+    std::size_t whole = 0;
+    const double plain_outline = outline(whole);
+    // The faces were cut, and the bands left no edge open inside them.
+    OA_CHECK(whole == 7);
+    OA_CHECK(banded > 3 * whole);
+    OA_CHECK(plain_outline > 0);
+    OA_CHECK(std::abs(shaded_outline - plain_outline) < plain_outline * 1e-5);
+}
+
 /// Building textures and solid faces use the authored indexed shade rows.
 void model_shade_parity() {
     Fixture fixture;
@@ -11991,6 +12124,7 @@ int main() {
     water_disturbance_visibility();
     naval_reflection_visibility();
     model_shade_parity();
+    model_shade_seams();
     projectile_world_depth();
     underwater_effect_altitude();
     underwater_features();

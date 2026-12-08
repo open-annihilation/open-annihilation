@@ -243,8 +243,12 @@ struct Polygon {
     float height_y{};
     float height_origin{};
     bool indexed_shading{}; ///< textured colours read an authored shade-table row
-    bool bright{};          ///< drawn from the bright page
-    bool flat_page{};       ///< the flat variant of its frame: the image key a colour
+    /// A colour polygon of a lit piece whose corners take more than one shade
+    /// row: cut along the rows' lines as its textured neighbours are, so
+    /// that the edges they share meet at the same points.
+    bool split_rows{};
+    bool bright{};    ///< drawn from the bright page
+    bool flat_page{}; ///< the flat variant of its frame: the image key a colour
     /// The mesh whose fan splits the polygon, with the primitive; a null
     /// mesh fans from the first corner. A textured quad is drawn as strips
     /// across its rows instead where it is not a parallelogram on screen.
@@ -1664,6 +1668,23 @@ struct ShadedVertex {
     float shade{};
 };
 
+/// A point along a body vertex's edge to another, by the fraction along it:
+/// its place, colour, texture coordinates and row.
+ShadedVertex mix_shaded(const ShadedVertex& from, const ShadedVertex& to, float along) noexcept {
+    const auto level = [along](float a, float b) { return a + along * (b - a); };
+    return ShadedVertex{
+        {level(from.vertex.x, to.vertex.x),
+         level(from.vertex.y, to.vertex.y),
+         {level(from.vertex.colour.red, to.vertex.colour.red),
+          level(from.vertex.colour.green, to.vertex.colour.green),
+          level(from.vertex.colour.blue, to.vertex.colour.blue),
+          level(from.vertex.colour.alpha, to.vertex.colour.alpha)},
+         level(from.vertex.u, to.vertex.u),
+         level(from.vertex.v, to.vertex.v)},
+        level(from.shade, to.shade)
+    };
+}
+
 /// Keeps one draw's geometry and clipping buffers for the next draw.
 struct ModelEmissionBuffers {
     /// Retained geometry storage; a larger draw gives its buffers back when it ends.
@@ -2430,7 +2451,23 @@ class Emitter {
     ///
     /// @param surface the canvas receiving the triangles
     /// @param polygon the face and its coverage rules
-    void append_row_bands(const Canvas& surface, const Polygon& polygon);
+    /// @param backing draw the triangles whole beneath the bands first
+    ///     (append_row_backing)
+    void append_row_bands(const Canvas& surface, const Polygon& polygon, bool backing);
+    /// Draws the triangles vertices_ holds whole, from the frame of the row
+    /// of their corners' mean shade, beneath a polygon's bands: a raster gap
+    /// where a band's cut on an edge shared with another polygon lands a
+    /// rounding off the edge then shows the face, not what lies behind it.
+    /// vertices_ is left on that frame's page.
+    ///
+    /// @param surface the canvas receiving the triangles
+    /// @param polygon the face
+    void append_row_backing(const Canvas& surface, const Polygon& polygon);
+    /// Cuts the triangles vertices_ and indices_ hold along the lines of
+    /// their corners' shade rows (vertex_shades_), leaving their colours,
+    /// texture coordinates and page as they are: a colour polygon's edges
+    /// then meet its textured neighbours' bands at the same points.
+    void split_at_rows();
     void emit_cut_polygon(
         const Canvas& surface, const Polygon& polygon, const PlacedFrame& placed, bool banded
     );
@@ -3597,6 +3634,7 @@ void Emitter::add_piece_polygons(
         polygon.clears = !textured;
         int64_t depth_sum = 0;
         int32_t highest_row = 0;
+        int32_t lowest_row = draw::unlit_shade;
         bool valid = true;
         bool submerged_corner = false;
         for (uint32_t k = 0; k < run.corner_count; ++k) {
@@ -3631,6 +3669,7 @@ void Emitter::add_piece_polygons(
                     gw::shade_row(normal.x, normal.y, normal.z, in_.light.data(), in_.light_scale);
             }
             highest_row = std::max(highest_row, row);
+            lowest_row = k == 0 ? row : std::min(lowest_row, row);
             corner.shade = static_cast<float>(row);
             if (textured) {
                 // The row's multiplier, which the normal page clamps at 1;
@@ -3664,6 +3703,7 @@ void Emitter::add_piece_polygons(
             polygon.water_geometry =
                 polygon.water_geometry && in_.water_shimmer > 0 && submerged_corner;
         }
+        polygon.split_rows = !textured && shade_table != nullptr && lowest_row != highest_row;
         if (textured && !polygon.indexed_shading) {
             polygon.bright = highest_row >= first_bright_row;
             for (uint32_t k = 0; k < run.corner_count; ++k) {
@@ -4677,25 +4717,69 @@ void Emitter::leave_out_holes(const Canvas& surface, const Polygon& polygon) {
     std::swap(indices_, hole_indices_);
 }
 
-void Emitter::append_row_bands(const Canvas& surface, const Polygon& polygon) {
+void Emitter::split_at_rows() {
     shaded_vertices_.clear();
     for (size_t index = 0; index < vertices_.size(); ++index)
         shaded_vertices_.push_back({vertices_[index], vertex_shades_[index]});
     shaded_indices_ = indices_;
-    const auto mix = [](const ShadedVertex& from, const ShadedVertex& to, float along) {
-        const auto level = [along](float a, float b) { return a + along * (b - a); };
-        return ShadedVertex{
-            {level(from.vertex.x, to.vertex.x),
-             level(from.vertex.y, to.vertex.y),
-             {level(from.vertex.colour.red, to.vertex.colour.red),
-              level(from.vertex.colour.green, to.vertex.colour.green),
-              level(from.vertex.colour.blue, to.vertex.colour.blue),
-              level(from.vertex.colour.alpha, to.vertex.colour.alpha)},
-             level(from.vertex.u, to.vertex.u),
-             level(from.vertex.v, to.vertex.v)},
-            level(from.shade, to.shade)
-        };
+    vertices_.clear();
+    vertex_shades_.clear();
+    indices_.clear();
+    const auto append = [&](std::span<const ShadedVertex> part) {
+        const auto first = static_cast<card::Index>(vertices_.size());
+        for (const auto& corner : part) {
+            vertices_.push_back(corner.vertex);
+            vertex_shades_.push_back(corner.shade);
+        }
+        for (card::Index index = 1; index + 1 < part.size(); ++index)
+            indices_.insert(indices_.end(), {first, first + index, first + index + 1});
     };
+    for (size_t first = 0; first + 2 < shaded_indices_.size(); first += 3) {
+        const std::array triangle{
+            shaded_vertices_[shaded_indices_[first]],
+            shaded_vertices_[shaded_indices_[first + 1]],
+            shaded_vertices_[shaded_indices_[first + 2]]
+        };
+        // A triangle whose rows the bands refuse is kept whole.
+        if (!renderer_model_shading::for_shade_bands<ShadedVertex>(
+                triangle,
+                [](const ShadedVertex& vertex) { return vertex.shade; },
+                mix_shaded,
+                [&](uint8_t, std::span<const ShadedVertex> band) { append(band); }
+            ))
+            append(triangle);
+    }
+}
+
+void Emitter::append_row_backing(const Canvas& surface, const Polygon& polygon) {
+    renderer_model_shading::BandRows rows{};
+    (void)shade_rows_of(polygon, rows);
+    float shade = 0;
+    for (const float row : vertex_shades_)
+        shade += row;
+    const auto row = static_cast<uint8_t>(std::clamp(
+        std::floor(shade / static_cast<float>(std::max<size_t>(1, vertex_shades_.size()))),
+        static_cast<float>(rows.first),
+        static_cast<float>(rows.last)
+    ));
+    const PlacedFrame& frame = row_frames_[row];
+    const auto page = static_cast<float>(frame.page_size);
+    for (auto& vertex : vertices_) {
+        vertex.u = (static_cast<float>(frame.rect.x) + vertex.u) / page;
+        vertex.v = (static_cast<float>(frame.rect.y) + vertex.v) / page;
+    }
+    append_body(surface, polygon, frame.page);
+    if (polygon.underwater)
+        lift_under_water(surface);
+}
+
+void Emitter::append_row_bands(const Canvas& surface, const Polygon& polygon, bool backing) {
+    shaded_vertices_.clear();
+    for (size_t index = 0; index < vertices_.size(); ++index)
+        shaded_vertices_.push_back({vertices_[index], vertex_shades_[index]});
+    shaded_indices_ = indices_;
+    if (backing)
+        append_row_backing(surface, polygon);
     // A band takes its row's frame: the frame's own texel coordinates
     // moved onto the frame's page.
     const auto append_band = [&](uint8_t row, std::span<const ShadedVertex> band) {
@@ -4735,7 +4819,7 @@ void Emitter::append_row_bands(const Canvas& surface, const Polygon& polygon) {
                         static_cast<float>(rows.last + 1)
                     );
                 },
-                mix,
+                mix_shaded,
                 [&](uint8_t row, std::span<const ShadedVertex> band) {
                     append_band(std::clamp(row, rows.first, rows.last), band);
                 }
@@ -4905,7 +4989,7 @@ void Emitter::emit_polygon(const Canvas& surface, const Polygon& polygon) {
         emit_cut_polygon(surface, polygon, placed, banded);
         return;
     }
-    if (!rows && append_dry_polygon(surface, polygon, placed, corners))
+    if (!rows && !polygon.split_rows && append_dry_polygon(surface, polygon, placed, corners))
         return;
     vertices_.clear();
     vertex_shades_.clear();
@@ -4943,47 +5027,36 @@ void Emitter::emit_polygon(const Canvas& surface, const Polygon& polygon) {
     if (indices_.size() < 3)
         return;
     indices_.resize(indices_.size() - indices_.size() % 3);
+    if (polygon.split_rows && polygon.texture == nullptr)
+        split_at_rows();
+    const auto opaque = [&]() {
+        const auto opaque_corner = [](const Corner& corner) { return corner.colour.alpha >= 1.0F; };
+        return std::ranges::all_of(corners, opaque_corner) &&
+               (polygon.flat_page || !has_keyed_texels(*polygon.texture));
+    };
     // A textured quad is drawn as strips across its rows. Where a strip's
     // end meets another polygon's edge between that edge's corners, the
     // card may leave a pixel to neither, so a quad that draws every pixel
-    // it covers opaque has its two triangles drawn beneath the strips.
+    // it covers opaque has its two triangles drawn beneath the strips. A
+    // polygon cut into its shade rows' bands has them too, strips or not.
+    bool backing = banded && opaque();
     if (polygon.texture != nullptr && walk_strips(surface, corners)) {
         if (strip_indices_.empty())
             return;
         ++counts_.strip_quads;
-        const auto opaque_corner = [](const Corner& corner) { return corner.colour.alpha >= 1.0F; };
-        const bool opaque = std::ranges::all_of(corners, opaque_corner) &&
-                            (polygon.flat_page || !has_keyed_texels(*polygon.texture));
-        if (opaque) {
-            if (!banded) {
+        if (banded ? backing : opaque()) {
+            if (banded)
+                append_row_backing(surface, polygon);
+            else
                 append_body(surface, polygon, placed.page);
-            } else {
-                // The backing stays whole so shade boundaries cannot leave
-                // holes along a face's edge. Its representative table row
-                // shows only where the strips leave a raster gap.
-                float shade = 0;
-                for (const Corner& corner : corners)
-                    shade += corner.shade;
-                const auto row = static_cast<uint8_t>(std::clamp(
-                    std::floor(shade / static_cast<float>(corners.size())),
-                    static_cast<float>(bands.first),
-                    static_cast<float>(bands.last)
-                ));
-                const PlacedFrame& backing = row_frames_[row];
-                const auto page = static_cast<float>(backing.page_size);
-                for (auto& vertex : vertices_) {
-                    vertex.u = (static_cast<float>(backing.rect.x) + vertex.u) / page;
-                    vertex.v = (static_cast<float>(backing.rect.y) + vertex.v) / page;
-                }
-                append_body(surface, polygon, backing.page);
-            }
         }
+        backing = false;
         std::swap(vertices_, strip_vertices_);
         std::swap(vertex_shades_, strip_shades_);
         std::swap(indices_, strip_indices_);
     }
     if (banded)
-        append_row_bands(surface, polygon);
+        append_row_bands(surface, polygon, backing);
     else
         append_body(surface, polygon, placed.page);
     ++counts_.polygons;
@@ -5032,10 +5105,19 @@ void Emitter::emit_cut_polygon(
     }
     if (indices_.empty())
         return;
-    if (banded)
-        append_row_bands(surface, polygon);
-    else
+    if (polygon.split_rows && polygon.texture == nullptr)
+        split_at_rows();
+    if (banded) {
+        bool opaque = polygon.flat_page || !has_keyed_texels(*polygon.texture);
+        for (uint32_t p = polygon.first_piece; p < end_piece && opaque; ++p) {
+            const CutPiece& piece = s_.cut_pieces[p];
+            for (uint32_t k = 0; k < piece.point_count; ++k)
+                opaque = opaque && s_.cut_points[piece.first_point + k].colour.alpha >= 1.0F;
+        }
+        append_row_bands(surface, polygon, opaque);
+    } else {
         append_body(surface, polygon, placed.page);
+    }
     ++counts_.polygons;
     if (polygon.underwater && !banded)
         lift_under_water(surface);
