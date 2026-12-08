@@ -2670,6 +2670,8 @@ void test_authored_texture_shading() {
     scene.display.shade[row * OA_PALETTE_COLORS + draw::image_key] = shaded_orange;
     for (size_t y = 0; y < 16; ++y)
         std::fill_n(source.begin() + y * 16, 8, draw::image_key);
+    // The stage compares the table once a frame.
+    card.stage.begin_frame();
     const auto keyed_picture = card.raster(scene);
     size_t covered = 0, clear = 0;
     for (int32_t y = unit_z - half_side; y < unit_z + half_side; ++y)
@@ -2749,6 +2751,9 @@ void test_shade_row_seams() {
         }
         OA_CHECK(covered > 32 * 30);
         OA_CHECK(differing == 0);
+        // A face's bands on one page are drawn in one batch with it, as the
+        // unshaded faces are: the bands cost no batches of their own.
+        OA_CHECK(card.frame.batches.size() == unshaded.frame.batches.size());
         if (differing != 0)
             std::printf("shade row seams at zoom %.1f: %zu pixels differ\n", zoom, differing);
     }

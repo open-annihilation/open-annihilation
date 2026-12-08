@@ -571,6 +571,36 @@ uint64_t palette_digest(const Scene& scene, const PaletteBytes& palette) {
     return mix_bytes(hash_start, palette);
 }
 
+/// Makes the frame's palette through each row of the shade table
+/// (Scene::shade_palettes), when the palette or the table differs from the
+/// one they were made from.
+///
+/// @param[in,out] scene the scene, its frame palette taken
+/// @param inputs the frame
+void prepare_shade_palettes(Scene& scene, const Inputs& inputs) {
+    constexpr std::size_t rows = 32;
+    scene.shade_palettes_ready = false;
+    if (inputs.palette == nullptr || inputs.shade_table.size() < rows * OA_PALETTE_COLORS)
+        return;
+    const auto table = inputs.shade_table.first(rows * OA_PALETTE_COLORS);
+    const uint64_t source = mix_bytes(scene.frame_palette_digest, table);
+    scene.shade_palettes_ready = true;
+    if (source == scene.shade_palettes_source && scene.shade_palettes_source != 0)
+        return;
+    scene.shade_palettes_source = source;
+    const auto& palette = *inputs.palette;
+    for (std::size_t row = 0; row < rows; ++row) {
+        auto& shaded = scene.shade_palettes[row];
+        for (std::size_t index = 0; index < OA_PALETTE_COLORS; ++index)
+            std::copy_n(
+                palette.data() + table[row * OA_PALETTE_COLORS + index] * palette_entry_bytes,
+                palette_entry_bytes,
+                shaded.data() + index * palette_entry_bytes
+            );
+        scene.shade_palette_digests[row] = mix_bytes(hash_start, shaded);
+    }
+}
+
 /// @return the rows of the atlas the materials kept from frame to frame
 ///     may take: all but the frame's own (Scene::frame_rows)
 uint32_t kept_rows(const Scene& scene) {
@@ -636,13 +666,10 @@ void write_black(
     }
 }
 
-/// The digest material() looks a material up by. A black material
-/// (Fog::black, no light mask) is black whatever the palette: it is shared
-/// by every material of its size whose texels are covered alike, keyed on
-/// its coverage alone where it has one.
-uint64_t material_digest(
-    const Scene& scene,
-    const PaletteBytes& palette,
+/// The part of material_digest the palette has no part in: the whole
+/// digest of a black material, and what the palette's digest is mixed into
+/// for any other.
+uint64_t material_content_digest(
     uint32_t width,
     uint32_t height,
     std::span<const uint8_t> pixels,
@@ -667,11 +694,41 @@ uint64_t material_digest(
         digest = mix_word(digest, static_cast<uint64_t>(transparent + 1));
         digest = mix_bytes(digest, pixels.first(count));
     }
-    digest = mix_bytes(digest, coverage);
+    return mix_bytes(digest, coverage);
+}
+
+/// The digest material() looks a material up by. A black material
+/// (Fog::black, no light mask) is black whatever the palette: it is shared
+/// by every material of its size whose texels are covered alike, keyed on
+/// its coverage alone where it has one.
+uint64_t material_digest(
+    const Scene& scene,
+    const PaletteBytes& palette,
+    uint32_t width,
+    uint32_t height,
+    std::span<const uint8_t> pixels,
+    std::span<const uint8_t> coverage,
+    int32_t transparent,
+    Fog fog,
+    bool light_mask,
+    FlashStrength flash_strength,
+    bool alpha_coverage
+) {
+    const uint64_t digest = material_content_digest(
+        width,
+        height,
+        pixels,
+        coverage,
+        transparent,
+        fog,
+        light_mask,
+        flash_strength,
+        alpha_coverage
+    );
     // A palette change must invalidate the cached material colours too.
-    if (!black)
-        digest = mix_word(digest, palette_digest(scene, palette));
-    return digest;
+    if (fog == Fog::black && !light_mask)
+        return digest;
+    return mix_word(digest, palette_digest(scene, palette));
 }
 
 /// Writes exactly the palette, coverage, fog and flash representation of a material.
@@ -7610,8 +7667,16 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
     std::array<std::optional<AtlasRect>, 256> colors;
     std::unordered_map<const Sprite*, AtlasRect> textures;
     ModelMaterials materials{colors, textures};
-    std::array<std::array<std::unordered_map<const Sprite*, AtlasRect>, 32>, 2> shade_textures;
-    std::array<std::optional<PaletteBytes>, 32> shade_palettes;
+
+    // A lit texture's rows: each frame's digest without its palette, taken
+    // once, and the material of each row a face reads, by the frame and
+    // whether its image key is clear.
+    struct ShadedFrame {
+        std::optional<uint64_t> content;
+        std::array<std::optional<AtlasRect>, renderer_model_shading::shade_rows> rows;
+    };
+
+    std::array<std::unordered_map<const Sprite*, ShadedFrame>, 2> shaded_frames;
     // A lit face whose rows cannot be read through the table is drawn as
     // before the rows: its row a multiplier, over a bright palette where its
     // brightest corner is a bright row.
@@ -7633,35 +7698,47 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
         float row{};
     };
 
-    // Each row keeps the original indices and coverage; only its palette changes.
+    // Each row keeps the original indices and coverage; only its palette
+    // changes. The scene keeps the rows' palettes and their digests, so a
+    // row's material is found by the frame's digest, taken once, and the
+    // row's palette's.
     const auto shaded_texture = [&](const Sprite& frame, uint8_t row, bool keyed) {
-        auto& cache = shade_textures[keyed ? 1 : 0][row];
-        if (const auto found = cache.find(&frame); found != cache.end())
-            return found->second;
-        auto& palette = shade_palettes[row];
-        if (!palette) {
-            palette.emplace();
-            for (std::size_t index = 0; index < OA_PALETTE_COLORS; ++index) {
-                const auto mapped = in.shade_table[std::size_t{row} * OA_PALETTE_COLORS + index];
-                std::copy_n(
-                    in.palette->data() + mapped * palette_entry_bytes,
-                    palette_entry_bytes,
-                    palette->data() + index * palette_entry_bytes
-                );
-            }
-        }
-        const auto rect = material(
-            pass,
-            *palette,
-            frame.width,
-            frame.height,
-            {static_cast<const uint8_t*>(frame.data), std::size_t{frame.width} * frame.height},
-            {},
-            keyed ? model::image_key : -1,
-            Fog::seen
-        );
-        cache.emplace(&frame, rect);
-        return rect;
+        auto& entry = shaded_frames[keyed ? 1 : 0][&frame];
+        auto& rect = entry.rows[row];
+        if (rect)
+            return *rect;
+        const std::span<const uint8_t> pixels{
+            static_cast<const uint8_t*>(frame.data), std::size_t{frame.width} * frame.height
+        };
+        const int32_t transparent = keyed ? model::image_key : -1;
+        auto& scene = pass.scene;
+        if (!entry.content)
+            entry.content = material_content_digest(
+                frame.width,
+                frame.height,
+                pixels,
+                {},
+                transparent,
+                Fog::seen,
+                false,
+                FlashStrength::full,
+                false
+            );
+        const uint64_t digest = mix_word(*entry.content, scene.shade_palette_digests[row]);
+        if (const auto found = scene.materials.find(digest); found != scene.materials.end())
+            rect = found->second;
+        else
+            rect = material(
+                pass,
+                scene.shade_palettes[row],
+                frame.width,
+                frame.height,
+                pixels,
+                {},
+                transparent,
+                Fog::seen
+            );
+        return *rect;
     };
     // Cuts a face's fan into the bands of its corners' rows, each handed
     // on with its row. The bands of faces that share an edge meet on it
@@ -8096,7 +8173,7 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                         frame->encoding != OA_SPRITE_RAW || source.vertex_indices.size() != 4)
                         continue;
                     texture_frame = frame;
-                    banded = rows && valid_rows(shade_rows);
+                    banded = rows && valid_rows(shade_rows) && pass.scene.shade_palettes_ready;
                     bright = rows && !banded &&
                              *std::max_element(shade_rows.begin(), shade_rows.end()) >= 16;
                     if (bright && !bright_palette) {
@@ -8106,27 +8183,34 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                     }
                     // primitive_texture already selects animation and team colour.
                     // Its frame pointer is stable only for this build's read-only pass.
-                    auto& texture_cache = bright ? bright_textures : textures;
-                    auto found = texture_cache.find(frame);
-                    if (found == texture_cache.end())
-                        found =
-                            texture_cache
-                                .emplace(
-                                    frame,
-                                    material(
-                                        pass,
-                                        bright ? *bright_palette : *in.palette,
-                                        frame->width,
-                                        frame->height,
-                                        {static_cast<const uint8_t*>(frame->data),
-                                         static_cast<std::size_t>(frame->width) * frame->height},
-                                        {},
-                                        -1,
-                                        Fog::seen
-                                    )
-                                )
-                                .first;
-                    rect = found->second;
+                    // A banded face's corners take its first corner's row's
+                    // material, which each band moves from to its own: the
+                    // unshaded frame is never packed for it.
+                    if (banded) {
+                        rect = shaded_texture(*frame, static_cast<uint8_t>(shade_rows[0]), keyed);
+                    } else {
+                        auto& texture_cache = bright ? bright_textures : textures;
+                        auto found = texture_cache.find(frame);
+                        if (found == texture_cache.end())
+                            found = texture_cache
+                                        .emplace(
+                                            frame,
+                                            material(
+                                                pass,
+                                                bright ? *bright_palette : *in.palette,
+                                                frame->width,
+                                                frame->height,
+                                                {static_cast<const uint8_t*>(frame->data),
+                                                 static_cast<std::size_t>(frame->width) *
+                                                     frame->height},
+                                                {},
+                                                -1,
+                                                Fog::seen
+                                            )
+                                        )
+                                        .first;
+                        rect = found->second;
+                    }
                 }
                 constexpr std::array<float, 4> u{0, 1, 1, 0};
                 constexpr std::array<float, 4> v{0, 0, 1, 1};
@@ -11341,6 +11425,7 @@ bool build(const Inputs& supplied, Scene& scene, std::string& error) {
             throw std::runtime_error("experimental renderer has no prepared match scene");
         scene.frame_palette_digest = mix_bytes(hash_start, *inputs.palette);
         scene.frame_palette = inputs.palette;
+        prepare_shade_palettes(scene, inputs);
         const auto& map = *inputs.map;
         if (map.attribute_width > formats::tnt::limit::attribute_dimension ||
             map.attribute_height > formats::tnt::limit::attribute_dimension ||

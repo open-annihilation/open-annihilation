@@ -666,6 +666,15 @@ struct Scene {
     /// build.
     const PaletteBytes* frame_palette{};
     uint64_t frame_palette_digest{};
+    /// The frame's palette through each row of the shade table, which a lit
+    /// building's textures are drawn in (models), with the digests material()
+    /// finds them by: made once for each palette and table, kept from frame
+    /// to frame, read by the drawing threads. Ready where the frame has a
+    /// table; the digest of the palette and the table they were made from.
+    std::array<PaletteBytes, 32> shade_palettes{};
+    std::array<uint64_t, 32> shade_palette_digests{};
+    uint64_t shade_palettes_source{};
+    bool shade_palettes_ready{};
     PaletteBytes terrain_palette{};
     PaletteBytes terrain_grey_palette{};
     std::size_t terrain_vertex_count{};

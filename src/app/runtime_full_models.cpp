@@ -1685,6 +1685,14 @@ ShadedVertex mix_shaded(const ShadedVertex& from, const ShadedVertex& to, float 
     };
 }
 
+/// One band of a polygon's shade rows (Emitter::append_row_bands): its
+/// row and its corners, a fan, in ModelEmissionBuffers::band_corners.
+struct BandSpan {
+    uint8_t row{};
+    uint32_t first{};
+    uint32_t count{};
+};
+
 /// Keeps one draw's geometry and clipping buffers for the next draw.
 struct ModelEmissionBuffers {
     /// Retained geometry storage; a larger draw gives its buffers back when it ends.
@@ -1699,6 +1707,8 @@ struct ModelEmissionBuffers {
     std::vector<card::Vertex> strip_vertices;
     std::vector<float> strip_shades;
     std::vector<card::Index> strip_indices;
+    std::vector<card::Vertex> band_corners;
+    std::vector<BandSpan> band_spans;
     std::vector<card::Vertex> hole_vertices;
     std::vector<card::Index> hole_indices;
     std::vector<card::Vertex> hole_points;
@@ -1723,6 +1733,8 @@ struct ModelEmissionBuffers {
         strip_vertices.clear();
         strip_shades.clear();
         strip_indices.clear();
+        band_corners.clear();
+        band_spans.clear();
         hole_vertices.clear();
         hole_indices.clear();
         hole_points.clear();
@@ -1740,13 +1752,14 @@ struct ModelEmissionBuffers {
     [[nodiscard]] size_t bytes() const noexcept {
         return (vertices.capacity() + wet_vertices.capacity() + strip_vertices.capacity() +
                 hole_vertices.capacity() + hole_points.capacity() + hole_next_points.capacity() +
-                hole_rest.capacity() + hole_inner.capacity()) *
+                hole_rest.capacity() + hole_inner.capacity() + band_corners.capacity()) *
                    sizeof(card::Vertex) +
                (indices.capacity() + wet_indices.capacity() + strip_indices.capacity() +
                 hole_indices.capacity() + shaded_indices.capacity()) *
                    sizeof(card::Index) +
                (vertex_shades.capacity() + strip_shades.capacity()) * sizeof(float) +
                shaded_vertices.capacity() * sizeof(ShadedVertex) +
+               band_spans.capacity() * sizeof(BandSpan) +
                (hole_ends.capacity() + hole_next_ends.capacity()) * sizeof(uint32_t) +
                hole_sides.capacity() * sizeof(double) + hole_edges.capacity() * sizeof(HoleEdge) +
                hole_boxes.capacity() * sizeof(HoleBox);
@@ -1925,6 +1938,9 @@ struct ModelStage::Impl {
     std::vector<PageSlot> slots;
     std::vector<PageSlot> bright_slots;
     std::vector<uint8_t> texture_shade; ///< table used by the cached row textures
+    /// The frame (frame) the shade table was last compared with
+    /// texture_shade in, once a frame; none before the first.
+    std::optional<uint64_t> shade_checked_frame;
     /// Each texture frame's number on the pages, by the frame's address in
     /// the library, and the next number to give.
     std::unordered_map<const void*, uint64_t> numbers;
@@ -2126,14 +2142,19 @@ class Emitter {
         // table the row textures were made from are the stage's.
         if (prepared_ == nullptr) {
             impl_.emission.clear();
+            // The table changes with the game's data alone: once a frame is
+            // enough, and keeps its 8 KiB from being compared at every draw.
             if (inputs.display != nullptr &&
                 inputs.display->shade.size() >=
                     static_cast<size_t>(oa::present::shade_table_size) &&
-                impl_.texture_shade != inputs.display->shade) {
-                pages_.clear();
-                bright_pages_.clear();
-                impl_.forget_contents();
-                impl_.texture_shade = inputs.display->shade;
+                impl_.shade_checked_frame != impl_.frame) {
+                impl_.shade_checked_frame = impl_.frame;
+                if (impl_.texture_shade != inputs.display->shade) {
+                    pages_.clear();
+                    bright_pages_.clear();
+                    impl_.forget_contents();
+                    impl_.texture_shade = inputs.display->shade;
+                }
             }
         }
         // A photo tile projects in the whole photo's map pixels, then
@@ -2660,6 +2681,9 @@ class Emitter {
     std::vector<card::Vertex>& strip_vertices_{impl_.emission.strip_vertices};
     std::vector<float>& strip_shades_{impl_.emission.strip_shades};
     std::vector<card::Index>& strip_indices_{impl_.emission.strip_indices};
+    /// A polygon's shade bands before they are drawn, page by page.
+    std::vector<card::Vertex>& band_corners_{impl_.emission.band_corners};
+    std::vector<BandSpan>& band_spans_{impl_.emission.band_spans};
     /// A polygon's triangles with its holes left out, and the scratch the
     /// cutting works in (leave_out_holes).
     std::vector<card::Vertex>& hole_vertices_{impl_.emission.hole_vertices};
@@ -4774,33 +4798,25 @@ void Emitter::append_row_backing(const Canvas& surface, const Polygon& polygon) 
 }
 
 void Emitter::append_row_bands(const Canvas& surface, const Polygon& polygon, bool backing) {
+    renderer_model_shading::BandRows rows{};
+    (void)shade_rows_of(polygon, rows);
     shaded_vertices_.clear();
     for (size_t index = 0; index < vertices_.size(); ++index)
         shaded_vertices_.push_back({vertices_[index], vertex_shades_[index]});
     shaded_indices_ = indices_;
-    if (backing)
-        append_row_backing(surface, polygon);
-    // A band takes its row's frame: the frame's own texel coordinates
-    // moved onto the frame's page.
-    const auto append_band = [&](uint8_t row, std::span<const ShadedVertex> band) {
-        const PlacedFrame& shaded = row_frames_[row];
-        vertices_.clear();
-        indices_.clear();
-        const auto page = static_cast<float>(shaded.page_size);
-        for (const auto& corner : band) {
-            auto vertex = corner.vertex;
-            vertex.u = (static_cast<float>(shaded.rect.x) + vertex.u) / page;
-            vertex.v = (static_cast<float>(shaded.rect.y) + vertex.v) / page;
-            vertices_.push_back(vertex);
-        }
-        for (card::Index index = 1; index + 1 < band.size(); ++index)
-            indices_.insert(indices_.end(), {0, index, index + 1});
-        append_body(surface, polygon, shaded.page);
-        if (polygon.underwater)
-            lift_under_water(surface);
+    // The bands, each a fan of corners still on the frame's own texel
+    // coordinates, with its row.
+    band_corners_.clear();
+    band_spans_.clear();
+    const auto keep_band = [&](uint8_t row, std::span<const ShadedVertex> band) {
+        band_spans_.push_back(
+            {std::clamp(row, rows.first, rows.last),
+             static_cast<uint32_t>(band_corners_.size()),
+             static_cast<uint32_t>(band.size())}
+        );
+        for (const auto& corner : band)
+            band_corners_.push_back(corner.vertex);
     };
-    renderer_model_shading::BandRows rows{};
-    (void)shade_rows_of(polygon, rows);
     for (size_t first = 0; first + 2 < shaded_indices_.size(); first += 3) {
         const std::array triangle{
             shaded_vertices_[shaded_indices_[first]],
@@ -4820,11 +4836,69 @@ void Emitter::append_row_bands(const Canvas& surface, const Polygon& polygon, bo
                     );
                 },
                 mix_shaded,
-                [&](uint8_t row, std::span<const ShadedVertex> band) {
-                    append_band(std::clamp(row, rows.first, rows.last), band);
-                }
+                keep_band
             ))
-            append_band(rows.first, triangle);
+            keep_band(rows.first, triangle);
+    }
+    // The backing's row: that of the corners' mean shade, which the bands
+    // over it show almost everywhere.
+    uint8_t backing_row = rows.first;
+    if (backing) {
+        float shade = 0;
+        for (const float row : vertex_shades_)
+            shade += row;
+        backing_row = static_cast<uint8_t>(std::clamp(
+            std::floor(shade / static_cast<float>(std::max<size_t>(1, vertex_shades_.size()))),
+            static_cast<float>(rows.first),
+            static_cast<float>(rows.last)
+        ));
+    }
+    // A corner moved from the frame's own texel coordinates onto its row's
+    // frame's page.
+    const auto on_page = [](card::Vertex vertex, const PlacedFrame& frame) {
+        const auto page = static_cast<float>(frame.page_size);
+        vertex.u = (static_cast<float>(frame.rect.x) + vertex.u) / page;
+        vertex.v = (static_cast<float>(frame.rect.y) + vertex.v) / page;
+        return vertex;
+    };
+    // The bands are drawn a page at a time, as one body each, so that the
+    // rows on one page take one batch: the backing's page first, the
+    // backing beneath its bands, then the others' in their rows' order.
+    std::array<card::PageHandle, renderer_model_shading::shade_rows + 1> pages{};
+    size_t page_count = 0;
+    const auto add_page = [&](card::PageHandle page) {
+        if (std::find(pages.begin(), pages.begin() + page_count, page) ==
+            pages.begin() + page_count)
+            pages[page_count++] = page;
+    };
+    if (backing)
+        add_page(row_frames_[backing_row].page);
+    for (unsigned row = rows.first; row <= rows.last; ++row)
+        add_page(row_frames_[row].page);
+    for (size_t at = 0; at < page_count; ++at) {
+        const card::PageHandle page = pages[at];
+        vertices_.clear();
+        indices_.clear();
+        if (backing && row_frames_[backing_row].page == page) {
+            for (const auto& corner : shaded_vertices_)
+                vertices_.push_back(on_page(corner.vertex, row_frames_[backing_row]));
+            indices_ = shaded_indices_;
+        }
+        for (const BandSpan& band : band_spans_) {
+            const PlacedFrame& frame = row_frames_[band.row];
+            if (frame.page != page)
+                continue;
+            const auto base = static_cast<card::Index>(vertices_.size());
+            for (uint32_t k = 0; k < band.count; ++k)
+                vertices_.push_back(on_page(band_corners_[band.first + k], frame));
+            for (card::Index k = 1; k + 1 < band.count; ++k)
+                indices_.insert(indices_.end(), {base, base + k, base + k + 1});
+        }
+        if (indices_.empty())
+            continue;
+        append_body(surface, polygon, page);
+        if (polygon.underwater)
+            lift_under_water(surface);
     }
 }
 
@@ -5213,7 +5287,15 @@ void Emitter::emit_polygons(const Canvas& surface) {
         for (const auto& polygon : s_.polygons)
             if (polygon.texture) {
                 PlacedFrame placed;
-                if (place_texture(*polygon.texture, polygon.flat_page, polygon.bright, placed))
+                renderer_model_shading::BandRows rows{};
+                if (polygon.indexed_shading
+                        ? shade_rows_of(polygon, rows) &&
+                              place_shaded_texture(
+                                  *polygon.texture, polygon.flat_page, rows.first, placed
+                              )
+                        : place_texture(
+                              *polygon.texture, polygon.flat_page, polygon.bright, placed
+                          ))
                     prefer_body_page(placed.page);
                 break;
             }
