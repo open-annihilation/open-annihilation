@@ -81,10 +81,11 @@ hacks:
     last 15 have none. With `sweep: climb`, the default, it climbs the
     model from its lowest point to its highest. With `sweep: facing` it
     sweeps along the ground from the model's back to its front, toward the
-    building's facing: north to south for a building facing south, west to
-    east for one facing east, and so on, the way a factory's units leave
-    it. It lights every face it crosses at that ground place, whatever its
-    height, and faces hidden behind nearer ones stay dark.
+    facing the building is built in: north to south for a building facing
+    south, west to east for one facing east, and so on, the way a
+    factory's units leave it. It lights every face it crosses at that
+    ground place, whatever its height, and faces hidden behind nearer ones
+    stay dark.
 - The pulse follows the match's ticks alone: every frame drawn during a
   tick shows the same, at every zoom and however many frames a second are
   drawn.
@@ -146,7 +147,8 @@ hacks:
   than down, otherwise south when it lies south of the site and north when
   it does not.
 - Only the preview turns. The footprint, the facing letter, the site test
-  and the build order keep the facing the player chose.
+  and the build order keep the facing the player chose, and so does the
+  scanline's sweep with `sweep: facing`.
 - Without such a unit of the player's, or without such an enemy, the
   preview keeps the chosen facing.
 

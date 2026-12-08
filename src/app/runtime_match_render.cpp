@@ -1583,7 +1583,8 @@ void plan_unit_draws(
 ///
 /// @param model the building, its pieces placed for the frame
 /// @param rules the profile's build preview: its fill and its sweep
-/// @param facing the facing the sweep runs toward
+/// @param facing the facing the building is built in, which the sweep
+///     runs toward
 /// @param pulse_tick ticks since its pulse started
 /// @return the bands its image is drawn with
 model_render::BuildEffectBands build_preview_bands(
@@ -3804,8 +3805,12 @@ bool Runtime::draw_match_surface() {
         // player turns it, at every zoom and however often frames are drawn.
         constexpr uint32_t pulse = view_rules::build_preview_pulse_ticks;
         const uint32_t pulse_tick = (renderer.tick % pulse + pulse - build_turn_phase_) % pulse;
-        preview.state.build_bands =
-            build_preview_bands(model, ui_rules().build_preview, preview.facing, pulse_tick);
+        // A sweep runs toward the facing the building is built in, which
+        // the build order carries, also while the preview of a type that
+        // faces its opponent is turned toward the nearest enemy.
+        preview.state.build_bands = build_preview_bands(
+            model, ui_rules().build_preview, pending_build_facing(), pulse_tick
+        );
         draw_list.stand_ins.push_back(preview.unit);
         add_model(
             model,
