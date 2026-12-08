@@ -8116,21 +8116,19 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                         continue;
                     const auto& bands = *reference.state->build_bands;
                     const auto& scan = *bands.scan;
-                    auto& materials =
+                    auto& preview =
                         preview_materials ? *preview_materials : preview_materials.emplace();
                     if (bands.band >= 0)
                         preview_surface(
-                            in, pass, corners, static_cast<uint8_t>(bands.band), materials.surfaces
+                            in, pass, corners, static_cast<uint8_t>(bands.band), preview.surfaces
                         );
                     if (scan.low < scan.high) {
                         auto clipped = preview_scan_edge(corners, scan, x, z, scan.low, true);
                         clipped = preview_scan_edge(clipped, scan, x, z, scan.high, false);
                         if (clipped.size() >= 3)
-                            preview_surface(in, pass, clipped, scan.colour, materials.surfaces);
+                            preview_surface(in, pass, clipped, scan.colour, preview.surfaces);
                     }
-                    nanoframe(
-                        in, pass, corners, 1, materials.outlines[bands.outline], bands.outline
-                    );
+                    nanoframe(in, pass, corners, 1, preview.outlines[bands.outline], bands.outline);
                     continue;
                 }
                 const float built = 1 - remaining;
