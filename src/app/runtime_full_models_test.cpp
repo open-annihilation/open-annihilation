@@ -2686,6 +2686,64 @@ void test_authored_texture_shading() {
     OA_CHECK(card.stage.counts().frames_placed > placed);
 }
 
+/// The textures, so large that the pages hold two rows of them: a lit
+/// building's face whose row finds no room is drawn whole as before the
+/// rows, its row a multiplier over the bright page, never left out.
+void test_shade_rows_out_of_room() {
+    // Each frame takes a page of its own, a quarter of the pages' memory.
+    constexpr uint16_t side = 1024;
+    const auto make_textures = [&]() {
+        TextureFixture textures;
+        textures.library.sequences.clear();
+        textures.add("plain", 1, side, side, false);
+        textures.add("blink", 3, side, side, false);
+        textures.add("logo", 10, side, side, true);
+        return textures;
+    };
+    auto textures = make_textures();
+    Scene scene(gray_palette(), std::move(textures.library));
+    SceneUnit& building = scene.add_unit(textured_model(), 1, unit_x, unit_z);
+    building.unit->flags |= OA_UNIT_FLAG_BUILDING;
+    building.unit->flags2 |= OA_UNIT_FLAG2_Z_BUFFER;
+    ProcessorPicture processor;
+    // The squares face up, a bright row: the bright pages take them.
+    scene.begin_frame(processor, draw::graphics_shading);
+    scene.plan_unit(building);
+    scene.raster_processor(processor);
+    Card card(scene);
+    card.stage.begin_frame();
+    const CardPicture shaded = card.raster(scene);
+    OA_CHECK(card.stage.error().empty());
+    OA_CHECK(card.stage.counts().shade_fallbacks >= 1);
+    OA_CHECK(card.stage.bright_pages().memory().frames >= 1);
+    // Every face is drawn whole: the picture covers what the building
+    // covers with textures small enough for every row.
+    TextureFixture small;
+    Scene reference(gray_palette(), std::move(small.library));
+    SceneUnit& fitting = reference.add_unit(textured_model(), 1, unit_x, unit_z);
+    fitting.unit->flags |= OA_UNIT_FLAG_BUILDING;
+    fitting.unit->flags2 |= OA_UNIT_FLAG2_Z_BUFFER;
+    reference.begin_frame(processor, draw::graphics_shading);
+    reference.plan_unit(fitting);
+    reference.raster_processor(processor);
+    Card fits(reference);
+    fits.stage.begin_frame();
+    const CardPicture plain = fits.raster(reference);
+    OA_CHECK(fits.stage.counts().shade_fallbacks == 0);
+    std::size_t covered = 0;
+    for (std::size_t at = 3; at < plain.rgba.size(); at += 4) {
+        OA_CHECK((shaded.rgba[at] != 0) == (plain.rgba[at] != 0));
+        covered += plain.rgba[at] != 0 ? 1 : 0;
+    }
+    OA_CHECK(covered >= 3 * 4 * half_side * half_side);
+    std::printf(
+        "lit building out of room: %llu fallbacks, %u frames on the pages, %u on the bright\n",
+        static_cast<unsigned long long>(card.stage.counts().shade_fallbacks),
+        card.stage.pages().memory().frames,
+        card.stage.bright_pages().memory().frames
+    );
+}
+
 // A lit building: each textured face reads the indexed shade row its normals
 // give under the light, and a flat square's colour reads the same table.
 void test_lit_building() {
@@ -2710,8 +2768,10 @@ void test_lit_building() {
     OA_CHECK(lit.far_colours == 0 || !card_samples_triangle_texels());
     if (lit.far_colours != 0)
         print_far(drawn, processor, scene);
+    // Each face's texture in its own row alone: the squares' three in their
+    // bright row, the ramp's in its dark one.
     OA_CHECK(card.stage.bright_pages().memory().frames == 0);
-    OA_CHECK(card.stage.pages().memory().frames == 7);
+    OA_CHECK(card.stage.pages().memory().frames == 4);
     std::printf(
         "lit building: %u frames on the pages, %u on the bright pages\n",
         card.stage.pages().memory().frames,
@@ -5342,6 +5402,7 @@ int main(int argc, char** argv) {
         test_prepared_draws();
         test_no_order_shows();
         test_authored_texture_shading();
+        test_shade_rows_out_of_room();
         test_lit_building();
         test_cloaked();
         test_nanoframe();

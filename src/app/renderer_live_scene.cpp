@@ -7612,6 +7612,11 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
     ModelMaterials materials{colors, textures};
     std::array<std::array<std::unordered_map<const Sprite*, AtlasRect>, 32>, 2> shade_textures;
     std::array<std::optional<PaletteBytes>, 32> shade_palettes;
+    // A lit face whose rows cannot be read through the table is drawn as
+    // before the rows: its row a multiplier, over a bright palette where its
+    // brightest corner is a bright row.
+    std::unordered_map<const Sprite*, AtlasRect> bright_textures;
+    std::optional<PaletteBytes> bright_palette;
     PaletteBytes white_palette{};
     white_palette[0] = white_palette[1] = white_palette[2] = 255;
     std::optional<AtlasRect> white_material;
@@ -7670,29 +7675,45 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                 ShadeCorner{corners[corner], float(rows[corner])},
                 ShadeCorner{corners[corner + 1], float(rows[corner + 1])}
             };
-            renderer_model_shading::for_shade_bands<ShadeCorner>(
-                triangle,
-                [](const ShadeCorner& vertex) { return vertex.row; },
-                [](const ShadeCorner& a, const ShadeCorner& b, float t) {
-                    auto vertex = water_edge(a.vertex, b.vertex, t);
-                    vertex.emission_r = std::lerp(a.vertex.emission_r, b.vertex.emission_r, t);
-                    vertex.emission_g = std::lerp(a.vertex.emission_g, b.vertex.emission_g, t);
-                    vertex.emission_b = std::lerp(a.vertex.emission_b, b.vertex.emission_b, t);
-                    return ShadeCorner{vertex, std::lerp(a.row, b.row, t)};
-                },
-                [&](uint8_t row, std::span<const ShadeCorner> band) {
-                    const auto target = shaded_texture(frame, row, keyed);
-                    std::array<Vertex, renderer_model_shading::maximum_corners> mapped{};
-                    for (std::size_t index = 0; index < band.size(); ++index) {
-                        auto& vertex = mapped[index];
-                        vertex = band[index].vertex;
-                        vertex.u += (float(target.x) - source.x) / pass.scene.texture_width;
-                        vertex.v += (float(target.y) - source.y) / pass.scene.texture_height;
-                    }
-                    emit(std::span<const Vertex>(mapped.data(), band.size()));
+            const auto emit_band = [&](uint8_t row, std::span<const ShadeCorner> band) {
+                const auto target = shaded_texture(frame, row, keyed);
+                std::array<Vertex, renderer_model_shading::maximum_band_corners> mapped{};
+                for (std::size_t index = 0; index < band.size(); ++index) {
+                    auto& vertex = mapped[index];
+                    vertex = band[index].vertex;
+                    vertex.u += (float(target.x) - source.x) / pass.scene.texture_width;
+                    vertex.v += (float(target.y) - source.y) / pass.scene.texture_height;
                 }
-            );
+                emit(std::span<const Vertex>(mapped.data(), band.size()));
+            };
+            // The caller checked the rows (valid_rows): the bands refuse none.
+            // Should they, the triangle is still drawn, whole, at its first
+            // corner's row.
+            if (!renderer_model_shading::for_shade_bands<ShadeCorner>(
+                    triangle,
+                    [](const ShadeCorner& vertex) { return vertex.row; },
+                    [](const ShadeCorner& a, const ShadeCorner& b, float t) {
+                        auto vertex = water_edge(a.vertex, b.vertex, t);
+                        vertex.emission_r = std::lerp(a.vertex.emission_r, b.vertex.emission_r, t);
+                        vertex.emission_g = std::lerp(a.vertex.emission_g, b.vertex.emission_g, t);
+                        vertex.emission_b = std::lerp(a.vertex.emission_b, b.vertex.emission_b, t);
+                        return ShadeCorner{vertex, std::lerp(a.row, b.row, t)};
+                    },
+                    emit_band
+                ))
+                emit_band(
+                    static_cast<uint8_t>(
+                        std::clamp(rows[0], 0, renderer_model_shading::shade_rows - 1)
+                    ),
+                    triangle
+                );
         }
+    };
+    // Whether every corner's row is one of the table's.
+    const auto valid_rows = [](std::span<const int32_t> rows) {
+        return std::all_of(rows.begin(), rows.end(), [](int32_t row) {
+            return renderer_model_shading::valid_shade_row(static_cast<float>(row));
+        });
     };
     std::optional<AtlasRect> frame_material;
     const auto& projection = in.clip_projection;
@@ -8026,6 +8047,10 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                     continue;
                 AtlasRect rect{};
                 const Sprite* texture_frame = nullptr;
+                // A textured face whose rows can be read is cut into their
+                // bands (shade_surface); one whose rows cannot falls back.
+                bool banded = false;
+                bool bright = false;
                 if (shaded_color) {
                     if (!white_material) {
                         const std::array<uint8_t, 1> pixel{0};
@@ -8050,9 +8075,17 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                         frame->encoding != OA_SPRITE_RAW || source.vertex_indices.size() != 4)
                         continue;
                     texture_frame = frame;
+                    banded = rows && valid_rows(shade_rows);
+                    bright = rows && !banded &&
+                             *std::max_element(shade_rows.begin(), shade_rows.end()) >= 16;
+                    if (bright && !bright_palette) {
+                        bright_palette = *in.palette;
+                        for (auto& channel : *bright_palette)
+                            channel = static_cast<uint8_t>(std::min(255, 2 * int(channel)));
+                    }
                     // primitive_texture already selects animation and team colour.
                     // Its frame pointer is stable only for this build's read-only pass.
-                    auto& texture_cache = textures;
+                    auto& texture_cache = bright ? bright_textures : textures;
                     auto found = texture_cache.find(frame);
                     if (found == texture_cache.end())
                         found =
@@ -8061,7 +8094,7 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                                     frame,
                                     material(
                                         pass,
-                                        *in.palette,
+                                        bright ? *bright_palette : *in.palette,
                                         frame->width,
                                         frame->height,
                                         {static_cast<const uint8_t*>(frame->data),
@@ -8099,6 +8132,10 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                             (*in.palette)[palette_index * palette_entry_bytes + 1] / 255.0F;
                         corner.blue =
                             (*in.palette)[palette_index * palette_entry_bytes + 2] / 255.0F;
+                    } else if (!colored && rows && !banded) {
+                        corner.brightness *= std::clamp(
+                            shade_rows[index] * 0.06875F * (bright ? 0.5F : 1.0F), 0.0F, 1.0F
+                        );
                     }
                 }
                 const float remaining = std::clamp(unit->build_remaining, 0.0F, 1.0F);
@@ -8114,7 +8151,7 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                                 {surface[0], surface[corner], surface[corner + 1]}
                             );
                     };
-                    if (texture_frame != nullptr && rows)
+                    if (banded)
                         shade_surface(
                             corners, *texture_frame, rect, shade_rows, keyed, reflect_surface
                         );
@@ -8150,7 +8187,7 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                         vertex.opacity *= translucent_opacity;
                 }
                 if (built > 0) {
-                    if (texture_frame != nullptr && rows)
+                    if (banded)
                         shade_surface(
                             corners,
                             *texture_frame,

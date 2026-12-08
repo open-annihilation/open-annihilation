@@ -566,6 +566,10 @@ struct ModelStageCounts {
     /// clear of the polygons drawn before them, each found once a draw
     /// whatever the polygons under it.
     uint64_t cleared_regions{};
+    /// Polygons whose texture reads the shade table drawn with their rows as
+    /// a multiplier, as before the rows were read, because a row's frame
+    /// found no room on the pages or a row was not one of the table's.
+    uint64_t shade_fallbacks{};
 };
 
 /// The model stage: the meshes, the texture pages and the shadow target
