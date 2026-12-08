@@ -226,6 +226,8 @@ void placed_sides(const std::filesystem::path& root) {
         require(player.play_resource("sounds/short.wav", error), "an unplaced start plays");
         const auto centred = output.mix(frames);
         player.stop_all();
+        // The stopped start fades out before the placed one plays.
+        (void)output.mix(oa::audio::mixer_release_frames);
         oa::audio::Spatial placed{};
         placed.mode = oa::audio::SpatialMode::normal;
         placed.x = 300.0F;
@@ -414,8 +416,23 @@ void held_loop(const std::filesystem::path& root) {
         require(first != following, "the loop's next frames differ from its first");
 
         require(player.start_loop_resource("sounds/short.wav", error), "the loop starts again");
-        require(output.mix(frames) == first, "a loop starts from its beginning");
+        // The loop stopped as it sounded fades out under the new start, from
+        // the frame it stopped on (SoftwareMixer): the restart is the loop's
+        // first frames with that fade added.
+        const auto again = output.mix(frames);
+        bool restarted = true;
+        for (std::size_t sample = 0; sample < again.size(); ++sample) {
+            const double fade =
+                static_cast<double>(oa::audio::mixer_release_frames - 1 - sample / 2) /
+                oa::audio::mixer_release_frames;
+            const double stopped_on = following[following.size() - 2 + sample % 2];
+            restarted =
+                restarted && std::abs(again[sample] - (first[sample] + stopped_on * fade)) <= 2;
+        }
+        require(restarted, "a loop starts from its beginning");
         player.hold_loop(true);
+        // Held as it sounds, the loop fades out, then is silent.
+        (void)output.mix(oa::audio::mixer_release_frames);
         require(!sounds(output.mix(frames)), "a held loop is silent");
         player.hold_loop(true);
         require(!sounds(output.mix(frames)), "holding a held loop keeps it silent");
@@ -423,6 +440,7 @@ void held_loop(const std::filesystem::path& root) {
         require(output.mix(frames) == following, "a loop plays on from where the hold stopped it");
 
         player.hold_loop(true);
+        (void)output.mix(oa::audio::mixer_release_frames);
         player.stop_loop();
         require(
             player.start_loop_resource("sounds/short.wav", error),

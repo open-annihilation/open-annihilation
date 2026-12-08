@@ -232,8 +232,13 @@ stream's gain times that side's gain (16 fraction bits), sums the streams
 in 64 bits with 8 fraction bits kept, and rounds the sum to 16 bits, held to
 -32768..32767: a sum past full scale is clipped there, whatever the number
 of streams and their gains, and never wraps. A stream at 44100 Hz and a gain of one plays its 16-bit
-samples unchanged. `PcmResampler` (`oa/audio/resampler.hpp`) is a
-Kaiser-windowed sinc of 6 zero crossings each side (window 0.1102 * (80 -
+samples unchanged. A stream paused, cleared or destroyed while it sounds,
+having filled the last mix with more to play, does not stop on its last
+frame: the mix fades that frame to silence over the next 441 frames
+(`mixer_release_frames`, 10 ms), so the device never steps from a loud
+sample straight to silence, heard as a pop; a stream that runs out of
+samples stops where they end. `PcmResampler` (`oa/audio/resampler.hpp`) is
+a Kaiser-windowed sinc of 6 zero crossings each side (window 0.1102 * (80 -
 8.7), zeros on the lower rate's frames) with 14-bit taps whose phases each
 sum to one; the input is silent beyond its ends, N frames give
 ceil(N * 44100 / rate), and its 32-bit output keeps a band-limited signal's

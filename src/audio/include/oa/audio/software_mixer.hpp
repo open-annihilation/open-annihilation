@@ -31,6 +31,8 @@ inline constexpr float mixer_max_gain = 16.0F;
 /// The gain that plays convert_for_mixer's samples at their own level: they
 /// are kept at half of it.
 inline constexpr float converted_sample_gain = 2.0F;
+/// Frames a stream stopped while it sounds takes to fade to silence: 10 ms.
+inline constexpr uint32_t mixer_release_frames = 441;
 
 /// The lock that keeps the mixing thread and the streams' owners apart.
 struct MixerLock {
@@ -61,6 +63,12 @@ class MixerStream;
 /// gain of one plays its 16-bit samples unchanged. A paused stream keeps
 /// its samples and adds nothing, as does a stream with nothing left to
 /// play.
+///
+/// A stream paused, cleared or destroyed while it sounds, having filled the
+/// last mix with more to play, does not stop on its last frame: the mix
+/// fades that frame to silence over the next mixer_release_frames, so the
+/// output never steps from a loud sample straight to silence. A stream that
+/// runs out of samples stops where its samples end.
 class SoftwareMixer {
   public:
 
@@ -95,9 +103,23 @@ class SoftwareMixer {
     /// @return the open stream count
     [[nodiscard]] std::size_t stream_count();
 
+    /// Reports whether a stream stopped while it sounded is still fading out.
+    ///
+    /// @return true until mix() has mixed the fade's last frame
+    [[nodiscard]] bool releasing();
+
   private:
 
     friend class MixerStream;
+
+    /// Fades a stream stopped while it sounded from its last frame in the
+    /// mix; a fade already under way goes on from the level it has reached.
+    /// The caller holds the lock.
+    ///
+    /// @param left the stream's last left sample in the mix, with
+    ///        mixer_sum_bits fraction bits
+    /// @param right its last right sample, likewise
+    void release(int64_t left, int64_t right);
 
     /// Takes the mixer's lock.
     void lock() const;
@@ -113,6 +135,9 @@ class SoftwareMixer {
     /// The mix of one call, with mixer_sum_bits fraction bits, in 64 bits so
     /// that no number of streams at any gain passes its range.
     std::vector<int64_t> sum_;
+    int64_t release_left_{};         ///< the left level the fade starts from, as in sum_
+    int64_t release_right_{};        ///< the right level the fade starts from, as in sum_
+    uint32_t release_frames_left_{}; ///< frames of the fade not yet mixed
 };
 
 /// Converts samples to mixer_output_rate, as SoftwareMixer converts a

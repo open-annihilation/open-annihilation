@@ -190,6 +190,7 @@ class MixerStream final : public OutputStream {
 
     ~MixerStream() override {
         mixer_.lock();
+        stop_sounding();
         std::erase(mixer_.streams_, this);
         mixer_.unlock();
     }
@@ -232,6 +233,7 @@ class MixerStream final : public OutputStream {
 
     void clear() override {
         Hold hold(*this);
+        stop_sounding();
         input_.clear();
         input_read_ = 0;
         converted_.clear();
@@ -258,6 +260,7 @@ class MixerStream final : public OutputStream {
 
     bool pause() override {
         Hold hold(*this);
+        stop_sounding();
         paused_ = true;
         return true;
     }
@@ -278,6 +281,7 @@ class MixerStream final : public OutputStream {
     ///        with mixer_sum_bits fraction bits
     /// @param frames frames wanted
     void add_to(int64_t* sum, uint32_t frames) {
+        sounding_ = false;
         if (paused_)
             return;
         uint32_t feed_calls = 0;
@@ -311,6 +315,9 @@ class MixerStream final : public OutputStream {
         if (take == 0)
             return;
         const int32_t* from = converted_.data() + converted_read_;
+        // The mix's last frame before the stream's own is added to it.
+        const int64_t before_left = sum[2 * (take - 1)];
+        const int64_t before_right = sum[2 * (take - 1) + 1];
         const int32_t left = left_gain_;
         const int32_t right = right_gain_;
         // A sample times a gain fits 64 bits, and so does the sum of any
@@ -326,6 +333,13 @@ class MixerStream final : public OutputStream {
                 sum[0] += (int64_t{from[2 * i]} * left) >> gain_to_sum_bits;
                 sum[1] += (int64_t{from[2 * i + 1]} * right) >> gain_to_sum_bits;
             }
+        }
+        // A stream that filled the mix sounds on its last frame; stopped
+        // there, it fades from it (SoftwareMixer::release).
+        sounding_ = take == frames;
+        if (sounding_) {
+            last_left_ = sum[-2] - before_left;
+            last_right_ = sum[-1] - before_right;
         }
         converted_read_ += take * channels_;
         if (converted_read_ == converted_.size()) {
@@ -344,6 +358,16 @@ class MixerStream final : public OutputStream {
 
     [[nodiscard]] std::size_t converted_frames() const {
         return (converted_.size() - converted_read_) / channels_;
+    }
+
+    // Hands the mixer the stream's last frame to fade out from, when it is
+    // stopped while it sounds: it filled the last mix and has more to play,
+    // queued or from its feed. The caller holds the lock.
+    void stop_sounding() {
+        const bool more = feed_ != nullptr || converted_frames() > 0 || input_.size() > input_read_;
+        if (sounding_ && !paused_ && more)
+            mixer_.release(last_left_, last_right_);
+        sounding_ = false;
     }
 
     // Recomputes the sides' gains at mixer_gain_bits fraction bits.
@@ -382,8 +406,11 @@ class MixerStream final : public OutputStream {
     int32_t left_gain_{fixed_gain(1.0F)};  ///< gain_ * side_left_, at mixer_gain_bits
     int32_t right_gain_{fixed_gain(1.0F)}; ///< gain_ * side_right_, at mixer_gain_bits
     bool paused_{true};
-    bool flushed_{}; ///< the queued input is complete
-    bool ended_{};   ///< the resampler has given the frames after the flushed input
+    bool sounding_{};      ///< the stream filled the last mix
+    int64_t last_left_{};  ///< its left sample on the last mix's last frame, as in the sum
+    int64_t last_right_{}; ///< its right sample there
+    bool flushed_{};       ///< the queued input is complete
+    bool ended_{};         ///< the resampler has given the frames after the flushed input
 };
 
 SoftwareMixer::SoftwareMixer(MixerLock lock) : lock_(lock) {
@@ -422,6 +449,12 @@ void SoftwareMixer::mix(int16_t* out, uint32_t frames) {
         if (std::find(streams_.begin(), streams_.end(), stream) != streams_.end())
             stream->add_to(sum_.data(), frames);
     }
+    // A stream stopped while it sounded fades from its last frame to silence.
+    for (std::size_t i = 0; i < frames && release_frames_left_ > 0; ++i) {
+        --release_frames_left_;
+        sum_[2 * i] += release_left_ * release_frames_left_ / mixer_release_frames;
+        sum_[2 * i + 1] += release_right_ * release_frames_left_ / mixer_release_frames;
+    }
     unlock();
     // An arithmetic shift rounds toward negative infinity; with the half
     // added first, the sum rounds to nearest.
@@ -436,6 +469,19 @@ std::size_t SoftwareMixer::stream_count() {
     const std::size_t count = streams_.size();
     unlock();
     return count;
+}
+
+bool SoftwareMixer::releasing() {
+    lock();
+    const bool fading = release_frames_left_ > 0;
+    unlock();
+    return fading;
+}
+
+void SoftwareMixer::release(int64_t left, int64_t right) {
+    release_left_ = release_left_ * release_frames_left_ / mixer_release_frames + left;
+    release_right_ = release_right_ * release_frames_left_ / mixer_release_frames + right;
+    release_frames_left_ = mixer_release_frames;
 }
 
 void SoftwareMixer::lock() const {

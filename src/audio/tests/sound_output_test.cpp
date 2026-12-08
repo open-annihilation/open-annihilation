@@ -306,7 +306,10 @@ void conversion_and_gain() {
     CHECK(out[0] == 32767 && out[1] == 8192);
 
     // Pause keeps the samples; clear drops them; destroying unregisters.
-    CHECK(other->put(loud.data(), 4) && other->pause());
+    // Both streams have played all they had, so they stop with no fade.
+    out = mix(mixer, 1);
+    CHECK(out[0] == 0 && out[1] == 0);
+    CHECK(other->put(loud.data(), 4) && other->pause() && !mixer.releasing());
     out = mix(mixer, 1);
     CHECK(out[0] == 0 && out[1] == 0 && other->queued_bytes() == 4);
     other->clear();
@@ -336,6 +339,76 @@ void loud_sums_hold() {
     }
     const auto out = mix(mixer, 1);
     CHECK(out[0] == 32767 && out[1] == -32768);
+}
+
+// A stream stopped while it sounds, with more to play, fades from its last
+// frame to silence over mixer_release_frames, whether it is paused, cleared
+// or destroyed; a resumed stream plays on from where it was. A stream that
+// runs out of samples stops where they end, with no fade.
+void stopped_streams_fade() {
+    SoftwareMixer mixer(test_lock());
+    std::string error;
+    auto stream = mixer.open_stream({SampleFormat::s16, 2, 44100}, nullptr, nullptr, error);
+    const auto level = bytes_of(std::vector<int16_t>(2 * 8, 8192));
+    CHECK(stream->put(level.data(), static_cast<int32_t>(level.size())) && stream->resume());
+    auto out = mix(mixer, 4);
+    CHECK(out[6] == 8192 && out[7] == 8192 && !mixer.releasing());
+
+    // Each stop fades: every frame lower than the one before, the first
+    // just under the stream's last and the last silent.
+    const auto fades = [&mixer] {
+        CHECK(mixer.releasing());
+        const auto fade = mix(mixer, mixer_release_frames);
+        CHECK(!mixer.releasing());
+        CHECK(fade[0] < 8192 && fade[0] > 8192 - 8192 / 100 && fade[1] == fade[0]);
+        for (std::size_t frame = 1; frame < mixer_release_frames; ++frame)
+            CHECK(fade[2 * frame] <= fade[2 * (frame - 1)]);
+        CHECK(fade[2 * (mixer_release_frames - 1)] == 0);
+        for (const int16_t sample : mix(mixer, 4))
+            CHECK(sample == 0);
+    };
+    CHECK(stream->pause());
+    fades();
+    CHECK(stream->resume());
+    out = mix(mixer, 2);
+    CHECK(out == std::vector<int16_t>(4, 8192) && stream->available_bytes() == 2 * 4);
+    stream->clear();
+    fades();
+    CHECK(stream->put(level.data(), static_cast<int32_t>(level.size())));
+    out = mix(mixer, 2);
+    CHECK(out == std::vector<int16_t>(4, 8192));
+    stream.reset();
+    fades();
+
+    // A stream that plays its last samples, or fewer than the mix asks for,
+    // stops on them.
+    auto shorter = mixer.open_stream({SampleFormat::s16, 2, 44100}, nullptr, nullptr, error);
+    CHECK(shorter->put(level.data(), 2 * 4) && shorter->resume());
+    out = mix(mixer, 2);
+    CHECK(out == std::vector<int16_t>(4, 8192));
+    CHECK(shorter->pause() && !mixer.releasing());
+    CHECK(shorter->put(level.data(), 2 * 4) && shorter->resume());
+    out = mix(mixer, 4);
+    CHECK(out == std::vector<int16_t>({8192, 8192, 8192, 8192, 0, 0, 0, 0}));
+    CHECK(shorter->put(level.data(), 2 * 4));
+    shorter.reset();
+    CHECK(!mixer.releasing());
+
+    // A stop during a fade goes on from the level the fade has reached.
+    auto first = mixer.open_stream({SampleFormat::s16, 2, 44100}, nullptr, nullptr, error);
+    auto second = mixer.open_stream({SampleFormat::s16, 2, 44100}, nullptr, nullptr, error);
+    CHECK(first->put(level.data(), static_cast<int32_t>(level.size())) && first->resume());
+    CHECK(second->put(level.data(), static_cast<int32_t>(level.size())) && second->resume());
+    out = mix(mixer, 1);
+    CHECK(out[0] == 16384);
+    CHECK(first->pause());
+    out = mix(mixer, 1); // the second's 8192 and the first's fade
+    CHECK(out[0] > 16384 - 8192 / 100 && out[0] < 16384);
+    CHECK(second->pause());
+    out = mix(mixer, mixer_release_frames);
+    CHECK(out[0] < 16384 && out[0] > 16384 - 2 * 8192 / 100);
+    CHECK(out[2 * (mixer_release_frames - 1)] == 0 && !mixer.releasing());
+    CHECK(lock_depth == 0);
 }
 
 // The device's requests for sound: on time while each comes within the
@@ -425,7 +498,11 @@ void feeds() {
     // 2n frames at 44100, then stops; it reports frames to play until the
     // last has played.
     auto slow = mixer.open_stream({SampleFormat::s16, 2, 22050}, nullptr, nullptr, error);
+    // The fed stream, destroyed as it sounds, fades out before the next plays.
     stream.reset();
+    CHECK(mixer.releasing());
+    (void)mix(mixer, mixer_release_frames);
+    CHECK(!mixer.releasing());
     std::vector<int16_t> constant(2 * 1000, 8192);
     const auto bytes = bytes_of(constant);
     CHECK(slow->put(bytes.data(), static_cast<int32_t>(bytes.size())) && slow->flush());
@@ -741,6 +818,7 @@ int main(int argc, char** argv) {
     pcm_resampler_quality();
     conversion_and_gain();
     loud_sums_hold();
+    stopped_streams_fade();
     feed_timer();
     feeds();
     continuity();
