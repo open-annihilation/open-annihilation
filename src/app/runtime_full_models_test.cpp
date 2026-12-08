@@ -2735,7 +2735,7 @@ void test_shade_row_seams() {
         OA_CHECK(card.stage.error().empty());
         OA_CHECK(card.stage.counts().shade_fallbacks == 0);
         // The slopes' texture in several rows.
-        OA_CHECK(card.stage.pages().memory().frames >= 4);
+        OA_CHECK(card.stage.shade_pages().memory().frames >= 4);
         building.state = {};
         scene.begin_frame(processor, 0);
         scene.plan_unit(building);
@@ -2759,11 +2759,11 @@ void test_shade_row_seams() {
     }
 }
 
-/// The textures, so large that the pages hold two rows of them: a lit
+/// The textures, so large that the shade rows' pages hold two of them: a lit
 /// building's face whose row finds no room is drawn whole as before the
 /// rows, its row a multiplier over the bright page, never left out.
 void test_shade_rows_out_of_room() {
-    // Each frame takes a page of its own, a quarter of the pages' memory.
+    // Each frame takes a page of its own, half the shade rows' pages' memory.
     constexpr uint16_t side = 1024;
     const auto make_textures = [&]() {
         TextureFixture textures;
@@ -2810,9 +2810,10 @@ void test_shade_rows_out_of_room() {
     }
     OA_CHECK(covered >= 3 * 4 * half_side * half_side);
     std::printf(
-        "lit building out of room: %llu fallbacks, %u frames on the pages, %u on the bright\n",
+        "lit building out of room: %llu fallbacks, %u frames on the shade rows' pages, %u on the "
+        "bright\n",
         static_cast<unsigned long long>(card.stage.counts().shade_fallbacks),
-        card.stage.pages().memory().frames,
+        card.stage.shade_pages().memory().frames,
         card.stage.bright_pages().memory().frames
     );
 }
@@ -2893,12 +2894,15 @@ void test_lit_building() {
     OA_CHECK(lit.far_colours == 0 || !card_samples_triangle_texels());
     if (lit.far_colours != 0)
         print_far(drawn, processor, scene);
-    // Each face's texture in its own row alone: the squares' three in their
-    // bright row, the ramp's in its dark one.
+    // Each face's texture in its own row alone, on the shade rows' pages:
+    // the squares' three in their bright row, the ramp's in its dark one.
     OA_CHECK(card.stage.bright_pages().memory().frames == 0);
-    OA_CHECK(card.stage.pages().memory().frames == 4);
+    OA_CHECK(card.stage.pages().memory().frames == 0);
+    OA_CHECK(card.stage.shade_pages().memory().frames == 4);
     std::printf(
-        "lit building: %u frames on the pages, %u on the bright pages\n",
+        "lit building: %u frames on the shade rows' pages, %u on the pages, %u on the bright "
+        "pages\n",
+        card.stage.shade_pages().memory().frames,
         card.stage.pages().memory().frames,
         card.stage.bright_pages().memory().frames
     );
@@ -4403,7 +4407,8 @@ void test_installed_unit_models(oa::AssetStore& assets, const char* dumped) {
     }
     std::printf(
         "models: %zu loaded, %zu missing, %zu refused; %zu meshes, %zu bytes; %u pages, %u "
-        "frames, %zu texel bytes; bright pages %u, %u frames\n",
+        "frames, %zu texel bytes; bright pages %u, %u frames; shade rows' pages %u, %u "
+        "frames, %zu texel bytes\n",
         loaded,
         missing,
         refused,
@@ -4413,7 +4418,10 @@ void test_installed_unit_models(oa::AssetStore& assets, const char* dumped) {
         card.stage.pages().memory().frames,
         card.stage.pages().memory().page_bytes,
         card.stage.bright_pages().memory().pages,
-        card.stage.bright_pages().memory().frames
+        card.stage.bright_pages().memory().frames,
+        card.stage.shade_pages().memory().pages,
+        card.stage.shade_pages().memory().frames,
+        card.stage.shade_pages().memory().page_bytes
     );
     OA_CHECK(loaded >= least_installed_models);
     // How far two triangles would move a textured quad's texels from where

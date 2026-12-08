@@ -5326,6 +5326,36 @@ Vertex water_edge(const Vertex& a, const Vertex& b, float t) {
     return out;
 }
 
+/// A corner of a model's face cut at a shade row's line: every attribute
+/// the face's triangles carry, by the fraction along the edge. The same
+/// corners and fraction give the same corner every time, as the cut needs
+/// (renderer_model_shading).
+template <class Corner>
+Corner band_edge(const Corner& a, const Corner& b, float t) {
+    const auto mix = [t](float from, float to) { return from + t * (to - from); };
+    Corner out = a;
+    auto& vertex = out.vertex;
+    const auto& from = a.vertex;
+    const auto& to = b.vertex;
+    vertex.x = mix(from.x, to.x);
+    vertex.height = mix(from.height, to.height);
+    vertex.z = mix(from.z, to.z);
+    vertex.u = mix(from.u, to.u);
+    vertex.v = mix(from.v, to.v);
+    vertex.brightness = mix(from.brightness, to.brightness);
+    vertex.red = mix(from.red, to.red);
+    vertex.green = mix(from.green, to.green);
+    vertex.blue = mix(from.blue, to.blue);
+    vertex.opacity = mix(from.opacity, to.opacity);
+    vertex.emission_r = mix(from.emission_r, to.emission_r);
+    vertex.emission_g = mix(from.emission_g, to.emission_g);
+    vertex.emission_b = mix(from.emission_b, to.emission_b);
+    vertex.terrain_x = mix(from.terrain_x, to.terrain_x);
+    vertex.terrain_y = mix(from.terrain_y, to.terrain_y);
+    out.row = mix(a.row, b.row);
+    return out;
+}
+
 /// Clips a triangle to positive water depth, including the shoreline intersection.
 ///
 /// @param[in,out] listing the scene, or a pass, the triangle is listed in
@@ -7793,45 +7823,42 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
     };
     // Cuts a face's fan into the bands of its corners' rows, each handed
     // on with its row. The bands of faces that share an edge meet on it
-    // at the same points (renderer_model_shading).
-    const auto band_surface = [&](std::span<const Vertex> corners,
-                                  std::span<const int32_t> rows,
-                                  auto&& on_band) {
-        for (std::size_t corner = 1; corner + 1 < corners.size(); ++corner) {
-            const std::array triangle{
-                ShadeCorner{corners[0], float(rows[0])},
-                ShadeCorner{corners[corner], float(rows[corner])},
-                ShadeCorner{corners[corner + 1], float(rows[corner + 1])}
-            };
-            const auto emit_band = [&](uint8_t row, std::span<const ShadeCorner> band) {
-                std::array<Vertex, renderer_model_shading::maximum_band_corners> mapped{};
-                for (std::size_t index = 0; index < band.size(); ++index)
-                    mapped[index] = band[index].vertex;
-                on_band(row, std::span<Vertex>(mapped.data(), band.size()));
-            };
-            // The caller checked the rows (valid_rows): the bands refuse
-            // none. Should they, the triangle is still drawn, whole, at
-            // its first corner's row.
-            if (!renderer_model_shading::for_shade_bands<ShadeCorner>(
-                    triangle,
-                    [](const ShadeCorner& vertex) { return vertex.row; },
-                    [](const ShadeCorner& a, const ShadeCorner& b, float t) {
-                        auto vertex = water_edge(a.vertex, b.vertex, t);
-                        vertex.emission_r = std::lerp(a.vertex.emission_r, b.vertex.emission_r, t);
-                        vertex.emission_g = std::lerp(a.vertex.emission_g, b.vertex.emission_g, t);
-                        vertex.emission_b = std::lerp(a.vertex.emission_b, b.vertex.emission_b, t);
-                        return ShadeCorner{vertex, std::lerp(a.row, b.row, t)};
-                    },
-                    emit_band
-                ))
-                emit_band(
-                    static_cast<uint8_t>(
-                        std::clamp(rows[0], 0, renderer_model_shading::shade_rows - 1)
-                    ),
-                    triangle
-                );
-        }
-    };
+    // at the same points (renderer_model_shading). The bands are built in
+    // the pass's own scratch, kept from face to face.
+    std::vector<ShadeCorner> band_scratch(renderer_model_shading::maximum_band_corners);
+    std::vector<Vertex> band_vertices;
+    const auto band_surface =
+        [&](std::span<const Vertex> corners, std::span<const int32_t> rows, auto&& on_band) {
+            for (std::size_t corner = 1; corner + 1 < corners.size(); ++corner) {
+                const std::array triangle{
+                    ShadeCorner{corners[0], float(rows[0])},
+                    ShadeCorner{corners[corner], float(rows[corner])},
+                    ShadeCorner{corners[corner + 1], float(rows[corner + 1])}
+                };
+                const auto emit_band = [&](uint8_t row, std::span<const ShadeCorner> band) {
+                    band_vertices.clear();
+                    for (const auto& corner : band)
+                        band_vertices.push_back(corner.vertex);
+                    on_band(row, std::span<Vertex>(band_vertices));
+                };
+                // The caller checked the rows (valid_rows): the bands refuse
+                // none. Should they, the triangle is still drawn, whole, at
+                // its first corner's row.
+                if (!renderer_model_shading::for_shade_bands<ShadeCorner>(
+                        triangle,
+                        [](const ShadeCorner& vertex) { return vertex.row; },
+                        band_edge<ShadeCorner>,
+                        emit_band,
+                        std::span<ShadeCorner>(band_scratch)
+                    ))
+                    emit_band(
+                        static_cast<uint8_t>(
+                            std::clamp(rows[0], 0, renderer_model_shading::shade_rows - 1)
+                        ),
+                        triangle
+                    );
+            }
+        };
     // A textured face: each band drawn from its row's material.
     const auto shade_surface = [&](std::span<const Vertex> corners,
                                    const Sprite& frame,
@@ -7839,8 +7866,13 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                                    std::span<const int32_t> rows,
                                    bool keyed,
                                    auto emit) {
+        // The face's rows' materials, each found once for the face.
+        std::array<std::optional<AtlasRect>, renderer_model_shading::shade_rows> targets{};
         band_surface(corners, rows, [&](uint8_t row, std::span<Vertex> band) {
-            const auto target = shaded_texture(frame, row, keyed);
+            auto& found = targets[row];
+            if (!found)
+                found = shaded_texture(frame, row, keyed);
+            const AtlasRect target = *found;
             for (auto& vertex : band) {
                 vertex.u += (float(target.x) - source.x) / pass.scene.texture_width;
                 vertex.v += (float(target.y) - source.y) / pass.scene.texture_height;

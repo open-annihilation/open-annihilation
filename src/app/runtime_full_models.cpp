@@ -1690,9 +1690,12 @@ ShadedVertex mix_shaded(const ShadedVertex& from, const ShadedVertex& to, float 
 }
 
 /// One band of a polygon's shade rows (Emitter::append_row_bands): its
-/// row and its corners, a fan, in ModelEmissionBuffers::band_corners.
+/// row and its corners, a fan, in ModelEmissionBuffers::band_corners; or a
+/// triangle within one row, kept whole, its corners the polygon's own by
+/// their indices from `first` in ModelEmissionBuffers::shaded_indices.
 struct BandSpan {
     uint8_t row{};
+    bool whole{};
     uint32_t first{};
     uint32_t count{};
 };
@@ -1713,6 +1716,13 @@ struct ModelEmissionBuffers {
     std::vector<card::Index> strip_indices;
     std::vector<card::Vertex> band_corners;
     std::vector<BandSpan> band_spans;
+    /// Each of a polygon's corners' place among a page's vertices, with the
+    /// row it was placed for, so that whole triangles share their corners.
+    std::vector<uint64_t> band_shared;
+    /// Where the bands of one triangle are cut (for_shade_bands), never
+    /// emptied.
+    std::vector<ShadedVertex> band_scratch =
+        std::vector<ShadedVertex>(renderer_model_shading::maximum_band_corners);
     std::vector<card::Vertex> hole_vertices;
     std::vector<card::Index> hole_indices;
     std::vector<card::Vertex> hole_points;
@@ -1739,6 +1749,7 @@ struct ModelEmissionBuffers {
         strip_indices.clear();
         band_corners.clear();
         band_spans.clear();
+        band_shared.clear();
         hole_vertices.clear();
         hole_indices.clear();
         hole_points.clear();
@@ -1764,6 +1775,8 @@ struct ModelEmissionBuffers {
                (vertex_shades.capacity() + strip_shades.capacity()) * sizeof(float) +
                shaded_vertices.capacity() * sizeof(ShadedVertex) +
                band_spans.capacity() * sizeof(BandSpan) +
+               band_shared.capacity() * sizeof(uint64_t) +
+               band_scratch.capacity() * sizeof(ShadedVertex) +
                (hole_ends.capacity() + hole_next_ends.capacity()) * sizeof(uint32_t) +
                hole_sides.capacity() * sizeof(double) + hole_edges.capacity() * sizeof(HoleEdge) +
                hole_boxes.capacity() * sizeof(HoleBox);
@@ -1941,6 +1954,15 @@ struct ModelStage::Impl {
     bool has_palette{};
     std::vector<PageSlot> slots;
     std::vector<PageSlot> bright_slots;
+    /// The frames of lit textures remapped through the shade table's rows
+    /// (Emitter::place_shaded_texture): a page set of their own, at the
+    /// largest page side, so that they neither scatter the other models'
+    /// frames over more pages nor take their memory, and a building's rows
+    /// lie on few pages.
+    gw::SpritePages shade_pages{gw::Limits{
+        gw::max_page_size, gw::max_page_size, page_memory_limit, largest_page_memory_limit
+    }};
+    std::vector<PageSlot> shade_slots;
     std::vector<uint8_t> texture_shade; ///< table used by the cached row textures
     /// The frame (frame) the shade table was last compared with
     /// texture_shade in, once a frame; none before the first.
@@ -2013,6 +2035,8 @@ struct ModelStage::Impl {
     /// Forgets the pages' and meshes' state, keeping the executor's handles
     /// for close or upload to free.
     void forget_contents() {
+        // The shade pages' frames are found by the frames' numbers too.
+        shade_pages.clear();
         numbers.clear();
         next_number = first_texture_number;
         keyed_texels.clear();
@@ -2154,9 +2178,7 @@ class Emitter {
                 impl_.shade_checked_frame != impl_.frame) {
                 impl_.shade_checked_frame = impl_.frame;
                 if (impl_.texture_shade != inputs.display->shade) {
-                    pages_.clear();
-                    bright_pages_.clear();
-                    impl_.forget_contents();
+                    impl_.shade_pages.clear();
                     impl_.texture_shade = inputs.display->shade;
                 }
             }
@@ -2658,17 +2680,33 @@ class Emitter {
     const gw::ModelMesh* body_lod_mesh_{};
     bool preparing_body_images_{};
 
+    /// A page of one of the page sets (page_set): the normal pages, the
+    /// bright ones or the shade rows'.
     struct BodyPage {
         uint32_t index{};
-        bool bright{};
+        uint8_t set{};
         card::PageHandle handle{};
     };
+
+    [[nodiscard]] gw::SpritePages& page_set(uint8_t set) noexcept {
+        return set == 0 ? pages_ : set == 1 ? bright_pages_ : impl_.shade_pages;
+    }
+
+    [[nodiscard]] std::vector<PageSlot>& slot_set(uint8_t set) noexcept {
+        return set == 0 ? impl_.slots : set == 1 ? impl_.bright_slots : impl_.shade_slots;
+    }
 
     std::optional<BodyPage> body_page_;
     PlacedFrame body_white_{};
     bool body_white_checked_{};
     /// The frames of the shade rows of the polygon being emitted (place_rows).
     std::array<PlacedFrame, renderer_model_shading::shade_rows> row_frames_{};
+    /// The texture and variant row_frames_ hold frames of, and the rows
+    /// they hold: the polygons of a draw that read one texture, as a lit
+    /// piece's faces often do, place each row once.
+    const Sprite* row_frames_texture_{};
+    bool row_frames_flat_{};
+    uint32_t row_frames_held_{};
     /// The polygon being emitted reads shade rows it could not be cut into:
     /// it is drawn with them as a multiplier (corner_colour), from the bright
     /// page where its brightest corner is a bright row.
@@ -2688,6 +2726,8 @@ class Emitter {
     /// A polygon's shade bands before they are drawn, page by page.
     std::vector<card::Vertex>& band_corners_{impl_.emission.band_corners};
     std::vector<BandSpan>& band_spans_{impl_.emission.band_spans};
+    std::vector<uint64_t>& band_shared_{impl_.emission.band_shared};
+    std::vector<ShadedVertex>& band_scratch_{impl_.emission.band_scratch};
     /// A polygon's triangles with its holes left out, and the scratch the
     /// cutting works in (leave_out_holes).
     std::vector<card::Vertex>& hole_vertices_{impl_.emission.hole_vertices};
@@ -2753,14 +2793,15 @@ bool Emitter::place_texture(const Sprite& sprite, bool flat, bool bright, Placed
 bool Emitter::place_shaded_texture(const Sprite& sprite, bool flat, uint8_t row, PlacedFrame& out) {
     const uint64_t frame_id = frame_number(&sprite) * variants + first_shade_variant +
                               uint64_t{row} * 2 + (flat ? flat_variant : 0);
-    if (pages_.find(frame_id, gw::DrawMode::opaque).status == gw::FrameStatus::not_held) {
+    auto& pages = impl_.shade_pages;
+    if (pages.find(frame_id, gw::DrawMode::opaque).status == gw::FrameStatus::not_held) {
         render_texture(sprite, flat, impl_.rendered);
         const auto offset = static_cast<size_t>(row) * OA_PALETTE_COLORS;
         for (auto& index : impl_.rendered.pixels)
             index = impl_.texture_shade[offset + index];
-        return place_frame(pages_, impl_.slots, frame_id, nullptr, flat, &impl_.rendered, out);
+        return place_frame(pages, impl_.shade_slots, frame_id, nullptr, flat, &impl_.rendered, out);
     }
-    return place_frame(pages_, impl_.slots, frame_id, &sprite, flat, nullptr, out);
+    return place_frame(pages, impl_.shade_slots, frame_id, &sprite, flat, nullptr, out);
 }
 
 bool Emitter::shade_rows_of(const Polygon& polygon, renderer_model_shading::BandRows& rows) {
@@ -2792,11 +2833,21 @@ bool Emitter::shade_rows_of(const Polygon& polygon, renderer_model_shading::Band
 }
 
 bool Emitter::place_rows(const Polygon& polygon, renderer_model_shading::BandRows rows) {
-    for (unsigned row = rows.first; row <= rows.last; ++row)
+    if (polygon.texture != row_frames_texture_ || polygon.flat_page != row_frames_flat_) {
+        row_frames_texture_ = polygon.texture;
+        row_frames_flat_ = polygon.flat_page;
+        row_frames_held_ = 0;
+    }
+    for (unsigned row = rows.first; row <= rows.last; ++row) {
+        const uint32_t bit = uint32_t{1} << row;
+        if ((row_frames_held_ & bit) != 0)
+            continue;
         if (!place_shaded_texture(
                 *polygon.texture, polygon.flat_page, static_cast<uint8_t>(row), row_frames_[row]
             ))
             return false;
+        row_frames_held_ |= bit;
+    }
     return true;
 }
 
@@ -2811,15 +2862,15 @@ card::Colour Emitter::corner_colour(const card::Colour& colour, float shade) con
 }
 
 void Emitter::prefer_body_page(card::PageHandle page) noexcept {
-    for (const bool bright : {false, true}) {
-        const auto& slots = bright ? impl_.bright_slots : impl_.slots;
+    for (uint8_t set = 0; set < 3; ++set) {
+        const auto& slots = slot_set(set);
         for (uint32_t at = 0; at < slots.size(); ++at)
             if (slots[at].handle == page && page != card::PageHandle{}) {
                 if (!body_page_ || body_page_->handle != page) {
                     body_white_ = {};
                     body_white_checked_ = false;
                 }
-                body_page_ = BodyPage{at, bright, page};
+                body_page_ = BodyPage{at, set, page};
                 return;
             }
     }
@@ -2833,8 +2884,8 @@ bool Emitter::place_body_white(PlacedFrame& out) {
         return out.page != card::PageHandle{};
     }
     body_white_checked_ = true;
-    auto& pages = body_page_->bright ? bright_pages_ : pages_;
-    auto& slots = body_page_->bright ? impl_.bright_slots : impl_.slots;
+    auto& pages = page_set(body_page_->set);
+    auto& slots = slot_set(body_page_->set);
     const auto result =
         pages.white_frame(white_frame_number_mark + body_page_->index, body_page_->index);
     if (result.status != gw::FrameStatus::ok ||
@@ -4773,7 +4824,8 @@ void Emitter::split_at_rows() {
                 triangle,
                 [](const ShadedVertex& vertex) { return vertex.shade; },
                 mix_shaded,
-                [&](uint8_t, std::span<const ShadedVertex> band) { append(band); }
+                [&](uint8_t, std::span<const ShadedVertex> band) { append(band); },
+                std::span<ShadedVertex>(band_scratch_)
             ))
             append(triangle);
     }
@@ -4815,11 +4867,15 @@ void Emitter::append_row_bands(const Canvas& surface, const Polygon& polygon, bo
     const auto keep_band = [&](uint8_t row, std::span<const ShadedVertex> band) {
         band_spans_.push_back(
             {std::clamp(row, rows.first, rows.last),
+             false,
              static_cast<uint32_t>(band_corners_.size()),
              static_cast<uint32_t>(band.size())}
         );
         for (const auto& corner : band)
             band_corners_.push_back(corner.vertex);
+    };
+    const auto clamped = [&](float shade) {
+        return std::clamp(shade, static_cast<float>(rows.first), static_cast<float>(rows.last + 1));
     };
     for (size_t first = 0; first + 2 < shaded_indices_.size(); first += 3) {
         const std::array triangle{
@@ -4827,20 +4883,34 @@ void Emitter::append_row_bands(const Canvas& surface, const Polygon& polygon, bo
             shaded_vertices_[shaded_indices_[first + 1]],
             shaded_vertices_[shaded_indices_[first + 2]]
         };
+        // A triangle within one row, as most of a strip's are, keeps its
+        // corners, which it shares with its neighbours.
+        const float low = std::min(
+            {clamped(triangle[0].shade), clamped(triangle[1].shade), clamped(triangle[2].shade)}
+        );
+        const float high = std::max(
+            {clamped(triangle[0].shade), clamped(triangle[1].shade), clamped(triangle[2].shade)}
+        );
+        if (const auto band = renderer_model_shading::band_rows(low, high);
+            renderer_model_shading::valid_shade_row(low) &&
+            renderer_model_shading::valid_shade_row(high) && band.first == band.last) {
+            band_spans_.push_back(
+                {std::clamp(band.first, rows.first, rows.last),
+                 true,
+                 static_cast<uint32_t>(first),
+                 3}
+            );
+            continue;
+        }
         // The rows were checked when they were placed (shade_rows_of), and a
         // strip's or a cut's lie between its polygon's. Should one not, the
         // triangle is still drawn, whole, from the polygon's first row.
         if (!renderer_model_shading::for_shade_bands<ShadedVertex>(
                 triangle,
-                [&](const ShadedVertex& vertex) {
-                    return std::clamp(
-                        vertex.shade,
-                        static_cast<float>(rows.first),
-                        static_cast<float>(rows.last + 1)
-                    );
-                },
+                [&](const ShadedVertex& vertex) { return clamped(vertex.shade); },
                 mix_shaded,
-                keep_band
+                keep_band,
+                std::span<ShadedVertex>(band_scratch_)
             ))
             keep_band(rows.first, triangle);
     }
@@ -4888,10 +4958,24 @@ void Emitter::append_row_bands(const Canvas& surface, const Polygon& polygon, bo
                 vertices_.push_back(on_page(corner.vertex, row_frames_[backing_row]));
             indices_ = shaded_indices_;
         }
+        band_shared_.assign(shaded_vertices_.size(), 0);
         for (const BandSpan& band : band_spans_) {
             const PlacedFrame& frame = row_frames_[band.row];
             if (frame.page != page)
                 continue;
+            if (band.whole) {
+                for (uint32_t k = 0; k < 3; ++k) {
+                    const card::Index corner = shaded_indices_[band.first + k];
+                    // Its place on this page, plus one, beside its row.
+                    uint64_t& shared = band_shared_[corner];
+                    if (shared == 0 || shared >> 32 != band.row) {
+                        shared = (uint64_t{band.row} << 32) | (vertices_.size() + 1);
+                        vertices_.push_back(on_page(shaded_vertices_[corner].vertex, frame));
+                    }
+                    indices_.push_back(static_cast<card::Index>((shared & 0xffffffffU) - 1));
+                }
+                continue;
+            }
             const auto base = static_cast<card::Index>(vertices_.size());
             for (uint32_t k = 0; k < band.count; ++k)
                 vertices_.push_back(on_page(band_corners_[band.first + k], frame));
@@ -5117,7 +5201,7 @@ void Emitter::emit_polygon(const Canvas& surface, const Polygon& polygon) {
     // card may leave a pixel to neither, so a quad that draws every pixel
     // it covers opaque has its two triangles drawn beneath the strips. A
     // polygon cut into its shade rows' bands has them too, strips or not.
-    bool backing = banded && opaque();
+    bool backing = banded && bands.first != bands.last && opaque();
     if (polygon.texture != nullptr && walk_strips(surface, corners)) {
         if (strip_indices_.empty())
             return;
@@ -5186,13 +5270,15 @@ void Emitter::emit_cut_polygon(
     if (polygon.split_rows && polygon.texture == nullptr)
         split_at_rows();
     if (banded) {
+        renderer_model_shading::BandRows bands{};
+        (void)shade_rows_of(polygon, bands);
         bool opaque = polygon.flat_page || !has_keyed_texels(*polygon.texture);
         for (uint32_t p = polygon.first_piece; p < end_piece && opaque; ++p) {
             const CutPiece& piece = s_.cut_pieces[p];
             for (uint32_t k = 0; k < piece.point_count; ++k)
                 opaque = opaque && s_.cut_points[piece.first_point + k].colour.alpha >= 1.0F;
         }
-        append_row_bands(surface, polygon, opaque);
+        append_row_bands(surface, polygon, opaque && bands.first != bands.last);
     } else {
         append_body(surface, polygon, placed.page);
     }
@@ -6570,6 +6656,7 @@ void ModelStage::set_palette(const Palette& palette, float gamma) {
     impl_->has_palette = true;
     pages_.set_palette(palette, gamma);
     bright_pages_.set_palette(doubled(palette), gamma);
+    impl_->shade_pages.set_palette(palette, gamma);
     impl_->body_images.set_palette(palette, gamma);
     impl_->forget_contents();
 }
@@ -6586,6 +6673,7 @@ void ModelStage::drop_frames() {
 void ModelStage::close(card::Executor& executor) noexcept {
     free_pages(executor, impl_->slots);
     free_pages(executor, impl_->bright_slots);
+    free_pages(executor, impl_->shade_slots);
     free_pages(executor, impl_->body_image_slots);
     impl_->body_images.clear();
     impl_->body_images.reset_memory_limit();
@@ -6607,6 +6695,7 @@ void ModelStage::close(card::Executor& executor) noexcept {
     bright_pages_.clear();
     pages_.reset_memory_limit();
     bright_pages_.reset_memory_limit();
+    impl_->shade_pages.reset_memory_limit();
     impl_->forget_contents();
     impl_->kept_plane_orders.clear();
     impl_->emission = {};
@@ -6616,6 +6705,7 @@ void ModelStage::begin_frame() noexcept {
     ++impl_->frame;
     pages_.begin_frame();
     bright_pages_.begin_frame();
+    impl_->shade_pages.begin_frame();
     impl_->body_images.begin_frame();
     impl_->body_image_batch.reset();
     ++impl_->aircraft_shadow_frame;
@@ -6637,6 +6727,7 @@ const BodyLodCounts& ModelStage::body_lod_counts() const noexcept {
 void ModelStage::set_growth_hooks(const gw::GrowthHooks& hooks) noexcept {
     pages_.set_growth_hooks(hooks);
     bright_pages_.set_growth_hooks(hooks);
+    impl_->shade_pages.set_growth_hooks(hooks);
     impl_->body_image_growth = hooks;
     impl_->body_images.set_growth_hooks({impl_.get(), +[](void* context, size_t bytes) {
                                              const auto& growth =
@@ -6780,7 +6871,13 @@ void ModelStage::emit_frame(
 bool ModelStage::upload(card::Executor& executor) {
     const bool pages = upload_pages(executor, pages_, impl_->slots, counts_, error_);
     const bool bright = upload_pages(executor, bright_pages_, impl_->bright_slots, counts_, error_);
-    return pages && bright;
+    const bool shade =
+        upload_pages(executor, impl_->shade_pages, impl_->shade_slots, counts_, error_);
+    return pages && bright && shade;
+}
+
+const gw::SpritePages& ModelStage::shade_pages() const noexcept {
+    return impl_->shade_pages;
 }
 
 const gw::SpritePages& ModelStage::body_image_pages() const noexcept {

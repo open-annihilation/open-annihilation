@@ -23,9 +23,9 @@ namespace oa::app::renderer_model_shading {
 inline constexpr uint8_t shade_rows = 32;
 /// The most corners a polygon that is cut into bands may have.
 inline constexpr std::size_t maximum_corners = 16;
-/// The most corners a band may have: a corner, or a cut on each of its two
-/// lines, for each of the polygon's edges.
-inline constexpr std::size_t maximum_band_corners = 3 * maximum_corners;
+/// The most corners a band of a convex polygon may have: the polygon's,
+/// and a cut on each of its two lines.
+inline constexpr std::size_t maximum_band_corners = maximum_corners + 2;
 
 /// The whole rows a polygon's bands take, first to last.
 struct BandRows {
@@ -74,12 +74,17 @@ struct BandRows {
 /// @param emit receives each band's row and its corners, in the polygon's
 ///     order, borrowed for the call; bands with fewer than three corners
 ///     are left out
+/// @param scratch where the bands are built, kept by the caller from call
+///     to call: at least two corners more than the polygon has
 /// @return false, with nothing emitted, for fewer than three corners, more
-///     than maximum_corners, or a row that is not a valid_shade_row
+///     than maximum_corners, a row that is not a valid_shade_row, or too
+///     little scratch
 template <class Vertex, class Shade, class Mix, class Emit>
-bool for_shade_bands(std::span<const Vertex> polygon, Shade shade, Mix mix, Emit emit) {
+bool for_shade_bands(
+    std::span<const Vertex> polygon, Shade shade, Mix mix, Emit emit, std::span<Vertex> scratch
+) {
     const std::size_t count = polygon.size();
-    if (count < 3 || count > maximum_corners)
+    if (count < 3 || count > maximum_corners || scratch.size() < count + 2)
         return false;
     std::array<float, maximum_corners> rows{};
     float low = static_cast<float>(shade_rows - 1);
@@ -103,34 +108,48 @@ bool for_shade_bands(std::span<const Vertex> polygon, Shade shade, Mix mix, Emit
             std::swap(from, to);
         return mix(polygon[from], polygon[to], (line - rows[from]) / (rows[to] - rows[from]));
     };
-    std::array<Vertex, maximum_band_corners> band{};
+    std::span<Vertex> band = scratch;
     for (unsigned row = bands.first; row <= bands.last; ++row) {
         const auto bottom = static_cast<float>(row);
         const auto top = static_cast<float>(row + 1);
         std::size_t corners = 0;
+        // A convex polygon's band has at most two corners more than the
+        // polygon; one that is not convex may have more, which are left out.
+        const auto keep = [&](const Vertex& corner) {
+            if (corners < band.size())
+                band[corners++] = corner;
+        };
         for (std::size_t from = 0; from < count; ++from) {
             const std::size_t to = (from + 1) % count;
             const float a = rows[from];
             const float b = rows[to];
             if (a >= bottom && a <= top)
-                band[corners++] = polygon[from];
+                keep(polygon[from]);
             // The lines the edge crosses, in its own direction.
             if (a < b) {
                 if (a < bottom && bottom < b)
-                    band[corners++] = cut(from, to, bottom);
+                    keep(cut(from, to, bottom));
                 if (a < top && top < b)
-                    band[corners++] = cut(from, to, top);
+                    keep(cut(from, to, top));
             } else if (b < a) {
                 if (b < top && top < a)
-                    band[corners++] = cut(from, to, top);
+                    keep(cut(from, to, top));
                 if (b < bottom && bottom < a)
-                    band[corners++] = cut(from, to, bottom);
+                    keep(cut(from, to, bottom));
             }
         }
         if (corners >= 3)
             emit(static_cast<uint8_t>(row), std::span<const Vertex>(band.data(), corners));
     }
     return true;
+}
+
+/// for_shade_bands with scratch of its own, for a polygon of at most
+/// maximum_corners corners.
+template <class Vertex, class Shade, class Mix, class Emit>
+bool for_shade_bands(std::span<const Vertex> polygon, Shade shade, Mix mix, Emit emit) {
+    std::array<Vertex, maximum_band_corners> scratch{};
+    return for_shade_bands<Vertex>(polygon, shade, mix, emit, std::span<Vertex>(scratch));
 }
 
 } // namespace oa::app::renderer_model_shading

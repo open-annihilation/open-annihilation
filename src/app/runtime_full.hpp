@@ -751,6 +751,9 @@ class ModelStage {
 
     /// Returns the bounded pages holding current complete cached unit images.
     /// @return the independent animated image atlas
+    /// The pages of lit building textures remapped through the shade
+    /// table's rows.
+    [[nodiscard]] const oa::present::gpu_world::SpritePages& shade_pages() const noexcept;
     [[nodiscard]] const oa::present::gpu_world::SpritePages& body_image_pages() const noexcept;
 
     /// Returns the bytes the meshes hold.
