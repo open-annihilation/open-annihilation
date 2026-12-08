@@ -480,6 +480,83 @@ void test_recording_without_limits_sector() {
     );
 }
 
+/// Checks the sector's byte order and a recording round trip.
+void test_enhanced_mode_sector_round_trips() {
+    const tad::RecordedEnhancedMode recorded{0x78563412u, 0xEFCDAB8967452301ull, 0x00090300u};
+    const auto body = tad::encode_enhanced_mode_sector(recorded);
+    require(
+        body ==
+            std::array<uint8_t, 16>{
+                0x12,
+                0x34,
+                0x56,
+                0x78,
+                0x01,
+                0x23,
+                0x45,
+                0x67,
+                0x89,
+                0xAB,
+                0xCD,
+                0xEF,
+                0x00,
+                0x03,
+                0x09,
+                0x00
+            },
+        "Enhanced Mode sector byte order"
+    );
+    Fixture fixture;
+    fixture.demo.sectors.push_back({static_cast<uint32_t>(tad::SectorType::enhanced_mode), body});
+    const Bytes bytes = encoded(fixture.demo);
+    const auto result = tad::parse(bytes);
+    require(result.ok(), "Enhanced Mode sector parses");
+    const auto* sector = tad::find_sector(*result.demo, tad::SectorType::enhanced_mode);
+    require(sector != nullptr, "Enhanced Mode sector present");
+    const auto decoded = tad::decode_enhanced_mode_sector(*sector);
+    require(decoded && *decoded == recorded, "Enhanced Mode sector");
+    require(encoded(*result.demo) == bytes, "Enhanced Mode sector round trip");
+    for (const uint32_t revision : {uint32_t{1}, uint32_t{2}, UINT32_MAX}) {
+        const tad::RecordedEnhancedMode one{revision, uint64_t{1} << 63, 0};
+        const auto encoded_one = tad::encode_enhanced_mode_sector(one);
+        const tad::Sector round_trip{
+            static_cast<uint32_t>(tad::SectorType::enhanced_mode), encoded_one
+        };
+        require(
+            tad::decode_enhanced_mode_sector(round_trip) == one, "revision and high feature bit"
+        );
+    }
+}
+
+/// Refuses empty, truncated, oversized, zero-revision and wrongly typed sectors.
+void test_enhanced_mode_sector_refuses() {
+    const auto reject = [](Bytes body) {
+        const tad::Sector sector{static_cast<uint32_t>(tad::SectorType::enhanced_mode), body};
+        return !tad::decode_enhanced_mode_sector(sector).has_value();
+    };
+    require(reject({}), "empty Enhanced Mode sector");
+    require(reject(Bytes(15, 1)), "truncated Enhanced Mode sector");
+    require(reject(Bytes(17, 1)), "oversized Enhanced Mode sector");
+    require(reject(Bytes(16, 0)), "zero revision Enhanced Mode sector");
+    const auto body = tad::encode_enhanced_mode_sector(tad::RecordedEnhancedMode{1, 0, 0});
+    const tad::Sector other{static_cast<uint32_t>(tad::SectorType::limits), body};
+    require(!tad::decode_enhanced_mode_sector(other), "wrong Enhanced Mode sector type");
+}
+
+/// Leaves recordings without Enhanced Mode metadata unchanged.
+void test_recording_without_enhanced_mode_sector() {
+    const Fixture fixture;
+    const Bytes bytes = encoded(fixture.demo);
+    const auto result = tad::parse(bytes);
+    require(result.ok(), "recording without Enhanced Mode parses");
+    require(result.demo->sectors.size() == 3, "no Enhanced Mode sector added");
+    require(
+        tad::find_sector(*result.demo, tad::SectorType::enhanced_mode) == nullptr,
+        "Enhanced Mode sector absent"
+    );
+    require(encoded(*result.demo) == bytes, "recording without Enhanced Mode round trip");
+}
+
 void test_wide_records_split_only_when_asked() {
     Bytes payload{tad::payload_marker, 0x06, 0xE0};
     payload.insert(payload.end(), 36, 0);
@@ -535,6 +612,9 @@ int main() {
         test_limits_sector_round_trips();
         test_limits_sector_refuses();
         test_recording_without_limits_sector();
+        test_enhanced_mode_sector_round_trips();
+        test_enhanced_mode_sector_refuses();
+        test_recording_without_enhanced_mode_sector();
         test_wide_records_split_only_when_asked();
         test_unknown_sector_is_kept();
         std::cout << "tad-format: ok\n";

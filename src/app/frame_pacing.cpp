@@ -2,11 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/app/frame_pacing.hpp"
+#include "display_frame_pacing.hpp"
 
 #include "oa/ui/hud/camera_scroll.hpp"
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -108,31 +110,12 @@ void set_measure_row(FrameStatsRow& row, const MeasureSpread& spread, bool shown
     set_time(row.values[kFrameStatsMostColumn], spread.most_ns, spread.most_severity);
 }
 
-/// The "+stats" table's row of the title.
-constexpr std::size_t kTitleRow = 0;
-/// The row of the value columns' names.
-constexpr std::size_t kHeadingRow = 1;
-/// The row of the frames a second.
-constexpr std::size_t kRateRow = 2;
-/// The first measure's row; the others follow in FrameMeasure's order.
-constexpr std::size_t kFirstMeasureRow = 3;
-/// The row of the units drawn.
-constexpr std::size_t kCountRow = kFirstMeasureRow + kFrameMeasureCount;
-/// The row of the units' picture: the megabytes it holds, and its budget.
-constexpr std::size_t kModelRow = kCountRow + 1;
-/// The row of the renderer.
-constexpr std::size_t kRendererRow = kModelRow + 1;
-/// The row of the turned view's graphics device, while one is open.
-constexpr std::size_t kTurnedDeviceRow = kRendererRow + 1;
-static_assert(kTurnedDeviceRow + 2 == kFrameStatsRowsMost);
 /// The top two bits of a UTF-8 byte, which tell a continuation byte.
 constexpr unsigned kUtf8LeadMask = 0xC0;
 /// The top two bits of a UTF-8 continuation byte.
 constexpr unsigned kUtf8Continuation = 0x80;
 /// What joins the tier and the render driver in the renderer row's label.
 constexpr std::string_view kTierDriverJoin = ": ";
-/// What joins the tier and its anti-aliasing in the renderer row's label.
-constexpr std::string_view kTierAntiAliasingJoin = " ";
 /// What the turned view's device's row names it by, before its driver.
 constexpr std::string_view kTurnedDeviceName = "3D";
 /// The characters one of the table's texts holds, its terminating zero
@@ -149,49 +132,94 @@ constexpr std::size_t kModeTextBytes = 2 * kNumberCharacters<int> + kNumberChara
 /// fit: the mode, a space and the scale, its terminating zero included.
 constexpr std::size_t kNoteTextBytes = kModeTextBytes + kFrameStatsTextBytes;
 
-/// Returns the row of the window and the display: the last.
-///
-/// @param turned_device the table has the turned view's device's row
-/// @return the row
-constexpr std::size_t display_row(bool turned_device) noexcept {
-    return turned_device ? kTurnedDeviceRow + 1 : kTurnedDeviceRow;
-}
+/// Where the rows of a "+stats" table of one shape sit. The rows that come
+/// and go are at kNoRow where the shape has none.
+struct RowPlaces {
+    std::size_t timings{};       ///< the heading over the timings
+    std::size_t mode{};          ///< the game mode
+    std::size_t rate{};          ///< the frames a second
+    std::size_t first_measure{}; ///< the first measure; the others follow in FrameMeasure's order
+    std::size_t units{};         ///< the units in the game
+    std::size_t scripts{};       ///< the scripts
+    std::size_t renderer{};      ///< the renderer
+    std::size_t memory{};        ///< the renderer's adapter's memory
+    std::size_t turned_device{}; ///< the turned view's device
+    std::size_t turned_memory{}; ///< that device's adapter's memory
+    std::size_t display{};       ///< the window and the display
+    std::size_t target{};        ///< the draw target
+    std::size_t drawn{};         ///< the units drawn
+    std::size_t models{};        ///< the units' picture
+};
 
-/// Starts the "+stats" table: every row's kind and label, the title and the
-/// value columns' names.
+/// The place of a row a table's shape leaves out.
+constexpr std::size_t kNoRow = kFrameStatsRowsMost;
+
+/// Starts the "+stats" table: every row's kind, detail and label, the mode's
+/// line, the section headings and the value columns' names.
 ///
-/// @param turned_device the table has the turned view's device's row
+/// @param shape the rows that come and go
+/// @param[out] at where each row sits
 /// @return the table with its values and notes empty
-FrameStatsTable table_rows(bool turned_device) noexcept {
+FrameStatsTable table_rows(const FrameStatsShape& shape, RowPlaces& at) noexcept {
     FrameStatsTable table{};
-    table.row_count = display_row(turned_device) + 1;
-    auto& title = table.rows[kTitleRow];
-    title.kind = FrameStatsRowKind::title;
-    set_text(title.label, "Frame stats (ms)");
-    auto& heading = table.rows[kHeadingRow];
-    heading.kind = FrameStatsRowKind::heading;
-    set_text(heading.values[kFrameStatsLeastColumn], "min");
-    set_text(heading.values[kFrameStatsMeanColumn], "avg");
-    set_text(heading.values[kFrameStatsMostColumn], "max");
-    table.rows[kRateRow].kind = FrameStatsRowKind::rate;
-    set_text(table.rows[kRateRow].label, "FPS");
+    table.shape = shape;
+    std::size_t next = 0;
+    const auto add = [&](FrameStatsRowKind kind,
+                         std::string_view label,
+                         FrameStatsDetail detail = FrameStatsDetail::kept) {
+        auto& row = table.rows[next];
+        row.kind = kind;
+        row.detail = detail;
+        set_text(row.label, label);
+        return next++;
+    };
+    at.mode = add(FrameStatsRowKind::mode, "");
+    at.timings = add(FrameStatsRowKind::heading, "Timings");
+    auto& names = table.rows[at.timings].values;
+    set_text(names[kFrameStatsLeastColumn], "min");
+    set_text(names[kFrameStatsMeanColumn], "avg");
+    set_text(names[kFrameStatsMostColumn], "max");
+    at.rate = add(FrameStatsRowKind::rate, "FPS");
     constexpr std::array<std::string_view, kFrameMeasureCount> kNames{
         "frame", "work", "tick", "draw", "present"
     };
-    for (std::size_t measure = 0; measure < kFrameMeasureCount; ++measure) {
-        auto& row = table.rows[kFirstMeasureRow + measure];
-        row.kind = FrameStatsRowKind::measure;
-        set_text(row.label, kNames[measure]);
-    }
-    table.rows[kCountRow].kind = FrameStatsRowKind::count;
-    set_text(table.rows[kCountRow].label, "units");
-    table.rows[kModelRow].kind = FrameStatsRowKind::count;
-    set_text(table.rows[kModelRow].label, "models");
-    table.rows[kRendererRow].kind = FrameStatsRowKind::renderer;
-    if (turned_device)
-        table.rows[kTurnedDeviceRow].kind = FrameStatsRowKind::turned_device;
-    table.rows[display_row(turned_device)].kind = FrameStatsRowKind::display;
+    at.first_measure = next;
+    for (std::size_t measure = 0; measure < kFrameMeasureCount; ++measure)
+        add(FrameStatsRowKind::measure,
+            kNames[measure],
+            measure == static_cast<std::size_t>(FrameMeasure::work) ? FrameStatsDetail::work
+                                                                    : FrameStatsDetail::kept);
+    at.units = add(FrameStatsRowKind::count, "units");
+    at.scripts = add(FrameStatsRowKind::count, "scripts");
+    add(FrameStatsRowKind::heading, "Drawing");
+    at.renderer = add(FrameStatsRowKind::renderer, "");
+    at.memory =
+        shape.memory ? add(FrameStatsRowKind::memory, "", FrameStatsDetail::memory) : kNoRow;
+    at.turned_device =
+        shape.turned_device
+            ? add(FrameStatsRowKind::turned_device, "", FrameStatsDetail::turned_device)
+            : kNoRow;
+    at.turned_memory = shape.turned_device && shape.turned_memory
+                           ? add(FrameStatsRowKind::memory, "", FrameStatsDetail::memory)
+                           : kNoRow;
+    at.display = add(FrameStatsRowKind::display, "", FrameStatsDetail::display);
+    at.target = add(FrameStatsRowKind::target, "", FrameStatsDetail::target);
+    at.drawn = add(FrameStatsRowKind::count, "drawn", FrameStatsDetail::drawn);
+    at.models = add(FrameStatsRowKind::count, "models", FrameStatsDetail::models);
+    table.row_count = next;
     return table;
+}
+
+/// Returns the shape of the table a renderer's rows give.
+///
+/// @param renderer the renderer, the turned view's device and their memory
+/// @return the rows that come and go
+FrameStatsShape shape_of(const FrameStatsRenderer& renderer) noexcept {
+    FrameStatsShape shape{};
+    shape.memory = renderer.memory.shown;
+    shape.turned_device = renderer.turned_device;
+    shape.turned_memory = renderer.turned_device && renderer.turned_memory.shown;
+    return shape;
 }
 
 /// A row's label joined from parts, a byte longer than a text holds, so
@@ -227,10 +255,6 @@ struct JoinedLabel {
 void set_renderer_row(FrameStatsRow& row, const FrameStatsRenderer& renderer) noexcept {
     JoinedLabel label{};
     label.append(renderer.tier);
-    if (!renderer.anti_aliasing.empty()) {
-        label.append(kTierAntiAliasingJoin);
-        label.append(renderer.anti_aliasing);
-    }
     if (!renderer.driver.empty()) {
         label.append(kTierDriverJoin);
         label.append(renderer.driver);
@@ -383,6 +407,36 @@ uint64_t end_paced_frame(FramePacer& pacer, uint64_t now_ns, uint32_t frames_per
     return due - now_ns;
 }
 
+uint64_t end_paced_frame(
+    FramePacer& pacer, uint64_t now_ns, uint32_t frames_per_second, FrameCadence cadence
+) noexcept {
+    if (cadence == FrameCadence::restart_after_late || frames_per_second == 0 ||
+        frames_per_second == kTicksPerSecond)
+        return end_paced_frame(pacer, now_ns, frames_per_second);
+    if (frames_per_second != pacer.frames_per_second || !pacer.started) {
+        pacer.frames_per_second = frames_per_second;
+        pacer.run_start_ns = pacer.started ? pacer.frame_start_ns : now_ns;
+        pacer.frames_in_run = 0;
+    }
+    if (pacer.frames_in_run >= kFramesPerRunLimit) {
+        pacer.run_start_ns =
+            paced_frame_due(pacer.run_start_ns, pacer.frames_in_run, frames_per_second);
+        pacer.frames_in_run = 0;
+    }
+    ++pacer.frames_in_run;
+    const uint64_t due =
+        paced_frame_due(pacer.run_start_ns, pacer.frames_in_run, frames_per_second);
+    if (due <= now_ns) {
+        const uint64_t period = kNanosecondsPerSecond / frames_per_second;
+        if (now_ns - due >= period) {
+            pacer.run_start_ns = now_ns;
+            pacer.frames_in_run = 0;
+        }
+        return 0;
+    }
+    return due - now_ns;
+}
+
 uint32_t paced_frame_rate(uint32_t max_frames_per_second, const FrameActivity& activity) noexcept {
     if (activity.match_advancing || activity.camera_moving || activity.input_recent ||
         activity.unattended)
@@ -401,6 +455,15 @@ uint32_t vsync_frame_cap(float display_hz) noexcept {
     const float bounded = std::min(display_hz, static_cast<float>(kHighestVsyncCap + 1));
     const auto below = static_cast<uint32_t>(std::ceil(bounded)) - 1U;
     return std::max(below, kTicksPerSecond);
+}
+
+uint32_t vsync_frame_cap(float display_hz, FrameCadence cadence) noexcept {
+    if (cadence == FrameCadence::restart_after_late)
+        return vsync_frame_cap(display_hz);
+    if (!(display_hz > 0.0F))
+        return 0;
+    const float bounded = std::min(display_hz, static_cast<float>(kHighestVsyncCap));
+    return std::max(static_cast<uint32_t>(std::ceil(bounded)), kTicksPerSecond);
 }
 
 uint32_t capped_frame_rate(uint32_t frames_per_second, uint32_t cap) noexcept {
@@ -589,6 +652,40 @@ std::string_view whole_characters(std::string_view text, std::size_t bytes) noex
     return text.substr(0, length);
 }
 
+std::string_view adapter_model(std::string_view adapter) noexcept {
+    constexpr std::array<std::string_view, 10> kMakers{
+        "AMD",
+        "Apple",
+        "ARM",
+        "ATI",
+        "Intel",
+        "Intel(R)",
+        "Microsoft",
+        "NVIDIA",
+        "Qualcomm",
+        "Qualcomm(R)"
+    };
+    for (const std::string_view maker : kMakers) {
+        if (adapter.size() <= maker.size() + 1 || adapter[maker.size()] != ' ')
+            continue;
+        if (std::equal(maker.begin(), maker.end(), adapter.begin(), [](char a, char b) {
+                return std::tolower(static_cast<unsigned char>(a)) ==
+                       std::tolower(static_cast<unsigned char>(b));
+            }))
+            return adapter.substr(maker.size() + 1);
+    }
+    return adapter;
+}
+
+bool same_adapter(std::string_view first, std::string_view second) noexcept {
+    const auto a = adapter_model(first);
+    const auto b = adapter_model(second);
+    return std::equal(a.begin(), a.end(), b.begin(), b.end(), [](char x, char y) {
+        return std::tolower(static_cast<unsigned char>(x)) ==
+               std::tolower(static_cast<unsigned char>(y));
+    });
+}
+
 std::string_view FrameStatsText::view() const noexcept {
     const auto end = std::find(text.begin(), text.end(), '\0');
     return {text.data(), static_cast<std::size_t>(end - text.begin())};
@@ -645,23 +742,118 @@ void set_display_row(FrameStatsRow& row, const FrameStatsDisplay& display) noexc
     set_text(row.note, note.data());
 }
 
+void set_memory_row(FrameStatsRow& row, const FrameStatsMemory& memory) noexcept {
+    row.kind = FrameStatsRowKind::memory;
+    set_text(row.label, memory.unified ? "unified" : "VRAM");
+    row.values = {};
+    row.note = {};
+    constexpr uint64_t kMegabyte = uint64_t{1} << 20;
+    constexpr uint64_t kGigabyte = kMegabyte << 10;
+    // Megabytes up to 99999 of them, gigabytes past, so that the note keeps
+    // to five digits a figure; what is used stays in megabytes up to 9999
+    // of them beside gigabytes available, as on Apple silicon, where the
+    // game uses a sliver of what it may.
+    constexpr uint64_t kMostMegabytes = 99999;
+    constexpr uint64_t kMostBesideGigabytes = 9999;
+    constexpr uint64_t kWholePercent = 100;
+    constexpr uint64_t kTickPercent = 80;
+    constexpr uint64_t kOverTickPercent = 95;
+    const auto megabytes = [&](uint64_t bytes) {
+        return static_cast<unsigned long long>((bytes + kMegabyte / 2) / kMegabyte);
+    };
+    const auto gigabytes = [&](uint64_t bytes) {
+        return static_cast<unsigned long long>((bytes + kGigabyte / 2) / kGigabyte);
+    };
+    const bool available_in_gigabytes = megabytes(memory.available) > kMostMegabytes;
+    const bool used_in_gigabytes =
+        megabytes(memory.used) > (available_in_gigabytes ? kMostBesideGigabytes : kMostMegabytes);
+    const unsigned long long used =
+        used_in_gigabytes ? gigabytes(memory.used) : megabytes(memory.used);
+    const char* const used_unit = used_in_gigabytes ? "GB" : "MB";
+    auto& note = row.note.text;
+    if (memory.available == 0) {
+        std::snprintf(note.data(), note.size(), "%llu %s", used, used_unit);
+        return;
+    }
+    // The available figure's unit is named only where it is another than
+    // the used figure's.
+    const unsigned long long available =
+        available_in_gigabytes ? gigabytes(memory.available) : megabytes(memory.available);
+    const char* const available_unit = available_in_gigabytes == used_in_gigabytes ? ""
+                                       : available_in_gigabytes                    ? " GB"
+                                                                                   : " MB";
+    const int written = std::snprintf(
+        note.data(), note.size(), "%llu %s of %llu%s", used, used_unit, available, available_unit
+    );
+    // Figures too wide for the cell read as unknown rather than cut short.
+    if (written < 0 || static_cast<std::size_t>(written) >= note.size()) {
+        set_text(row.note, "--");
+        return;
+    }
+    // The share used, rounded to the nearest whole percent; past what the
+    // system offers it reads above 100.
+    const uint64_t percent =
+        memory.used >= memory.available
+            ? (memory.used / memory.available) * kWholePercent +
+                  ((memory.used % memory.available) * kWholePercent + memory.available / 2) /
+                      memory.available
+            : (memory.used * kWholePercent + memory.available / 2) / memory.available;
+    auto& share = row.values[kFrameStatsMeanColumn];
+    std::snprintf(
+        share.text.data(),
+        share.text.size(),
+        "%llu%%",
+        static_cast<unsigned long long>(std::min<uint64_t>(percent, 999))
+    );
+    share.severity = percent < kTickPercent       ? TimeSeverity::within_frame
+                     : percent < kOverTickPercent ? TimeSeverity::within_tick
+                                                  : TimeSeverity::over_tick;
+}
+
 FrameStatsTable frame_stats_table(
     const FrameStatsWindow& window,
     const FrameStatsNotes& notes,
     const FrameStatsRenderer& renderer,
-    const FrameStatsDisplay& display
+    const FrameStatsDisplay& display,
+    const FrameStatsGame& game
 ) noexcept {
     const bool shown = window.shown_span_ns != 0;
     const uint32_t rate = notes.paced_frames_per_second;
-    FrameStatsTable table = table_rows(renderer.turned_device);
+    RowPlaces at{};
+    FrameStatsTable table = table_rows(shape_of(renderer), at);
+
+    // The game mode, the build's version in square brackets, and the mod
+    // with its version.
+    auto& mode = table.rows[at.mode];
+    if (game.enhanced_revision == 0)
+        set_text(mode.label, "Standard 3.1");
+    else
+        std::snprintf(
+            mode.label.text.data(), mode.label.text.size(), "Enhanced R%u", game.enhanced_revision
+        );
+    if (!game.engine_version.empty()) {
+        JoinedLabel version{};
+        version.append("[");
+        version.append(game.engine_version);
+        version.append("]");
+        set_text(mode.values[kFrameStatsMostColumn], version.whole());
+    }
+    JoinedLabel mod{};
+    mod.append(game.mod_name);
+    if (!game.mod_name.empty() && !game.mod_version.empty()) {
+        mod.append(" ");
+        mod.append(game.mod_version);
+    }
+    set_text(mode.note, mod.whole());
+
     // The graph's span, where the player chose another than the default.
     if (const uint32_t seconds = graph_seconds(window.history);
         seconds != kDefaultFrameGraphSeconds) {
-        auto& span = table.rows[kTitleRow].note.text;
+        auto& span = table.rows[at.timings].note.text;
         std::snprintf(span.data(), span.size(), "graph %u s", seconds);
     }
 
-    auto& frames_row = table.rows[kRateRow];
+    auto& frames_row = table.rows[at.rate];
     const auto& frames = spread_of(window.shown, FrameMeasure::frame);
     auto& frames_value = frames_row.values[kFrameStatsMeanColumn];
     if (shown) {
@@ -682,7 +874,7 @@ FrameStatsTable frame_stats_table(
         std::snprintf(pacing.data(), pacing.size(), "limit %u", rate);
 
     for (std::size_t measure = 0; measure < kFrameMeasureCount; ++measure) {
-        auto& row = table.rows[kFirstMeasureRow + measure];
+        auto& row = table.rows[at.first_measure + measure];
         set_measure_row(row, window.shown[measure], shown);
         if (shown && measure == static_cast<std::size_t>(FrameMeasure::tick))
             std::snprintf(
@@ -695,11 +887,52 @@ FrameStatsTable frame_stats_table(
             );
     }
 
-    auto& units = table.rows[kCountRow];
-    set_number(units.values[kFrameStatsMeanColumn], notes.units_drawn);
+    // The units in the game, and the scripts they run.
+    auto& units = table.rows[at.units];
+    set_number(units.values[kFrameStatsMeanColumn], notes.units);
+    if (notes.units_others)
+        set_text(units.note, "+ others");
+    auto& scripts = table.rows[at.scripts];
+    set_number(scripts.values[kFrameStatsMeanColumn], notes.scripted_units);
     std::snprintf(
-        units.note.text.data(),
-        units.note.text.size(),
+        scripts.note.text.data(), scripts.note.text.size(), "%u threads", notes.script_threads
+    );
+
+    set_renderer_row(table.rows[at.renderer], renderer);
+    if (at.memory != kNoRow)
+        set_memory_row(table.rows[at.memory], renderer.memory);
+    if (at.turned_device != kNoRow)
+        set_turned_device_row(table.rows[at.turned_device], renderer);
+    if (at.turned_memory != kNoRow)
+        set_memory_row(table.rows[at.turned_memory], renderer.turned_memory);
+    set_display_row(table.rows[at.display], display);
+
+    // The draw target, and the anti-aliasing it is drawn with.
+    auto& target = table.rows[at.target];
+    const int written = display.target_width > 0 && display.target_height > 0
+                            ? std::snprintf(
+                                  target.label.text.data(),
+                                  target.label.text.size(),
+                                  "target %dx%d",
+                                  static_cast<int>(display.target_width),
+                                  static_cast<int>(display.target_height)
+                              )
+                            : -1;
+    // A size too wide for the cell reads as unknown rather than cut short.
+    if (written < 0 || static_cast<std::size_t>(written) >= target.label.text.size())
+        set_text(target.label, "target --");
+    if (!renderer.anti_aliasing.empty()) {
+        JoinedLabel samples{};
+        samples.append(renderer.anti_aliasing);
+        samples.append(" AA");
+        set_text(target.note, samples.whole());
+    }
+
+    auto& drawn = table.rows[at.drawn];
+    set_number(drawn.values[kFrameStatsMeanColumn], notes.units_drawn);
+    std::snprintf(
+        drawn.note.text.data(),
+        drawn.note.text.size(),
         "%u between ticks",
         notes.units_between_ticks
     );
@@ -710,7 +943,7 @@ FrameStatsTable frame_stats_table(
     const auto megabytes = [](uint64_t bytes) {
         return static_cast<unsigned long long>((bytes + kMegabyte - 1) / kMegabyte);
     };
-    auto& models = table.rows[kModelRow];
+    auto& models = table.rows[at.models];
     std::snprintf(
         models.values[kFrameStatsMeanColumn].text.data(),
         models.values[kFrameStatsMeanColumn].text.size(),
@@ -730,36 +963,53 @@ FrameStatsTable frame_stats_table(
             std::min(megabytes(notes.model_budget), 99999ULL),
             dots
         );
-    set_renderer_row(table.rows[kRendererRow], renderer);
-    if (renderer.turned_device)
-        set_turned_device_row(table.rows[kTurnedDeviceRow], renderer);
-    set_display_row(table.rows[display_row(renderer.turned_device)], display);
     return table;
 }
 
-FrameStatsTable frame_stats_widest_table(bool turned_device) noexcept {
+FrameStatsTable frame_stats_widest_table(const FrameStatsShape& shape) noexcept {
     // Zeros stand for any digit; a font whose digits differ in width may
     // draw a text a pixel or two past the room kept for it.
     constexpr std::string_view kWidestTime = "000.00";
-    FrameStatsTable table = table_rows(turned_device);
+    RowPlaces at{};
+    FrameStatsTable table = table_rows(shape, at);
     // Two digits hold any span's seconds.
     static_assert(kMostFrameGraphSeconds < 100);
-    set_text(table.rows[kTitleRow].note, "graph 00 s");
-    set_text(table.rows[kRateRow].values[kFrameStatsMeanColumn], "0000");
-    set_text(table.rows[kRateRow].note, "limit 0000");
+    set_text(table.rows[at.timings].note, "graph 00 s");
+    set_text(table.rows[at.rate].values[kFrameStatsMeanColumn], "0000");
+    set_text(table.rows[at.rate].note, "limit 0000");
     for (std::size_t measure = 0; measure < kFrameMeasureCount; ++measure)
-        for (auto& value : table.rows[kFirstMeasureRow + measure].values)
+        for (auto& value : table.rows[at.first_measure + measure].values)
             set_text(value, kWidestTime);
     set_text(
-        table.rows[kFirstMeasureRow + static_cast<std::size_t>(FrameMeasure::tick)].note, "000/s"
+        table.rows[at.first_measure + static_cast<std::size_t>(FrameMeasure::tick)].note, "000/s"
     );
-    set_text(table.rows[kCountRow].values[kFrameStatsMeanColumn], "0000");
-    set_text(table.rows[kCountRow].note, "0000 between ticks");
-    set_text(table.rows[kModelRow].values[kFrameStatsMeanColumn], "0000");
-    set_text(table.rows[kModelRow].note, "MB of 0000, dots");
-    // The renderer, turned view's device and display rows stay empty: the
-    // panel cuts their texts to its width.
+    set_text(table.rows[at.units].values[kFrameStatsMeanColumn], "00000");
+    set_text(table.rows[at.units].note, "+ others");
+    set_text(table.rows[at.scripts].values[kFrameStatsMeanColumn], "00000");
+    set_text(table.rows[at.scripts].note, "00000 threads");
+    for (const std::size_t memory : {at.memory, at.turned_memory}) {
+        if (memory == kNoRow)
+            continue;
+        set_text(table.rows[memory].label, "unified");
+        set_text(table.rows[memory].values[kFrameStatsMeanColumn], "100%");
+        set_text(table.rows[memory].note, "9999 MB of 999 GB");
+    }
+    set_text(table.rows[at.drawn].values[kFrameStatsMeanColumn], "0000");
+    set_text(table.rows[at.drawn].note, "0000 between ticks");
+    set_text(table.rows[at.models].values[kFrameStatsMeanColumn], "0000");
+    set_text(table.rows[at.models].note, "MB of 0000, dots");
+    // The rows that run on stay empty: the panel cuts their texts to its
+    // width.
     return table;
+}
+
+FrameStatsTable leave_out_detail(const FrameStatsTable& table, std::size_t left_out) noexcept {
+    FrameStatsTable kept{};
+    kept.shape = table.shape;
+    for (std::size_t row = 0; row < table.row_count && row < table.rows.size(); ++row)
+        if (detail_shown(table.rows[row].detail, left_out))
+            kept.rows[kept.row_count++] = table.rows[row];
+    return kept;
 }
 
 uint64_t steady_now_ns() noexcept {

@@ -3,6 +3,7 @@
 
 // Loading screen and entering/leaving a match.
 #include "oa/app/runtime.hpp"
+#include "engine_settings_state.hpp"
 #include "oa/app/hook_call.hpp"
 #include "oa/ui/decoded.hpp"
 #include "oa/app/asset_files.hpp"
@@ -296,6 +297,7 @@ void Runtime::teardown_match() {
     // the match; the resource panel keeps its place.
     watched_player_ = OA_PLAYER_COUNT;
     watched_sight_ = WatchedSight::game;
+    forget_brain_lab_match();
     resource_panel_.viewed_slot = 0;
     resource_panel_.locked_slot = 0;
     resource_panel_.dragging = false;
@@ -356,6 +358,8 @@ void Runtime::teardown_match() {
     match_tick_blocked_ = false;
     // The rules the player's overrides changed while it ran apply from here,
     // so that the next match is built with them.
+    if (engine_settings_ && engine_settings_->restored_enhanced_started)
+        release_enhanced_rules_once();
     play_latest_profile();
     // A match that ended deletes the crash record. A fatal unwind never
     // reaches here, so the file stays for the next start.
@@ -449,7 +453,8 @@ void Runtime::enter_match_view() {
 }
 
 void Runtime::select_local_commander() {
-    if (!match_)
+    // A Brain Lab match's first seat is a computer's, not the person's.
+    if (!match_ || brain_lab_running())
         return;
     for (auto& slot : match_->world().slots) {
         if (slot.unit_index == 0 || slot.unit == nullptr ||

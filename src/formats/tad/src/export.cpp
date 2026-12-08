@@ -22,7 +22,8 @@ namespace {
 bool oa_sector(uint32_t type) noexcept {
     return type == static_cast<uint32_t>(SectorType::mutators) ||
            type == static_cast<uint32_t>(SectorType::brains) ||
-           type == static_cast<uint32_t>(SectorType::limits);
+           type == static_cast<uint32_t>(SectorType::limits) ||
+           type == static_cast<uint32_t>(SectorType::enhanced_mode);
 }
 
 bool wide_record_type(uint8_t type) noexcept {

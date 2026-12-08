@@ -91,6 +91,11 @@ struct Counts {
     uint64_t pages_alive{};
     uint64_t targets_alive{};
     uint64_t texture_bytes{}; ///< bytes of every page level and render target alive
+    /// Vertices the geometry calls had SDL's renderer queue: one an index
+    /// drawn, since it copies each index's vertex.
+    uint64_t queued_vertices{};
+    uint64_t queued_paged_vertices{}; ///< of them, those drawn from a page
+    uint64_t uploaded_bytes{};        ///< bytes written to pages by update_page
 };
 
 /// Runs card command lists on one SDL renderer.

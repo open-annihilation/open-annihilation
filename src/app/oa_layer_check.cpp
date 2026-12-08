@@ -14,6 +14,7 @@
 
 #include "oa/app/automation_host.hpp"
 #include "oa/app/runtime.hpp"
+#include "oa/formats/gaf.hpp"
 #include "oa/ui/engine_settings.hpp"
 #include "oa/ui/engine_settings/dialog.hpp"
 #include "oa/ui/kit/components.hpp"
@@ -76,10 +77,12 @@ std::string_view size_class_name(oa::ui::kit::SizeClass size_class) noexcept {
     return "Compact";
 }
 
-LayerPointer
-window_pointer(const LayerView& view, oa::ui::display_layout::Point picture_point) noexcept {
+LayerPointer window_pointer(
+    const LayerView& view, oa::ui::display_layout::Point picture_point, int32_t cursor_percent
+) noexcept {
+    const double enlarged = static_cast<double>(cursor_percent) / 100.0;
     if (view.picture_size.x <= 0 || view.picture_size.y <= 0)
-        return {picture_point, layer_cursor_reach};
+        return {picture_point, static_cast<int32_t>(std::ceil(layer_cursor_reach * enlarged))};
     const double across =
         static_cast<double>(view.picture.width) / static_cast<double>(view.picture_size.x);
     const double down =
@@ -87,7 +90,7 @@ window_pointer(const LayerView& view, oa::ui::display_layout::Point picture_poin
     return {
         {view.picture.x + static_cast<int32_t>(std::floor((picture_point.x + 0.5) * across)),
          view.picture.y + static_cast<int32_t>(std::floor((picture_point.y + 0.5) * down))},
-        static_cast<int32_t>(std::ceil(layer_cursor_reach * std::max(across, down)))
+        static_cast<int32_t>(std::ceil(layer_cursor_reach * std::max(across, down) * enlarged))
     };
 }
 
@@ -668,6 +671,73 @@ std::size_t cursor_square_differences(
     return differing;
 }
 
+/// Returns a cursor sprite of the checks' own, six pixels by five, whose hot
+/// spot is not its corner, so that a check holds where an enlarged cursor
+/// puts the hot spot.
+///
+/// @return the sprite, its pixels each a palette index and its coverage every
+///     pixel but index 0
+oa::formats::gaf::Frame aimed_cursor() {
+    oa::formats::gaf::Frame sprite{};
+    sprite.width = 6;
+    sprite.height = 5;
+    sprite.origin_x = 3;
+    sprite.origin_y = 2;
+    sprite.transparency_index = 0;
+    sprite.pixels = {0, 1, 0, 0, 0, 0, //
+                     0, 1, 0, 0, 0, 0, //
+                     0, 1, 2, 3, 0, 0, //
+                     0, 1, 2, 3, 4, 0, //
+                     0, 5, 5, 5, 5, 5};
+    for (const uint8_t pixel : sprite.pixels)
+        sprite.coverage.push_back(pixel != sprite.transparency_index ? 1 : 0);
+    return sprite;
+}
+
+/// Lays a cursor's sprite over a window frame as the game's cursor is drawn
+/// enlarged: each pixel the sprite covers repeated over `across` by `down`
+/// window pixels, in its palette colour, and clipped to the window.
+///
+/// @param[in,out] frame the window's frame
+/// @param sprite the cursor
+/// @param palette the palette the cursor is drawn with, four bytes an entry
+/// @param left the window column of the enlarged sprite's left edge
+/// @param top the window row of the enlarged sprite's top edge
+/// @param across the window pixels a sprite pixel covers across
+/// @param down the window pixels a sprite pixel covers down
+/// @return the window pixels the sprite was laid over
+std::size_t lay_cursor(
+    artless::Surface& frame,
+    const oa::formats::gaf::RenderedFrame& sprite,
+    std::span<const uint8_t> palette,
+    int32_t left,
+    int32_t top,
+    int32_t across,
+    int32_t down
+) noexcept {
+    std::size_t laid = 0;
+    for (int32_t row = 0; row < static_cast<int32_t>(sprite.height) * down; ++row)
+        for (int32_t column = 0; column < static_cast<int32_t>(sprite.width) * across; ++column) {
+            const int32_t x = left + column;
+            const int32_t y = top + row;
+            const auto at = static_cast<std::size_t>(row / down) * sprite.width +
+                            static_cast<std::size_t>(column / across);
+            if (x < 0 || y < 0 || x >= static_cast<int32_t>(frame.width) ||
+                y >= static_cast<int32_t>(frame.height) || sprite.coverage[at] == 0)
+                continue;
+            const std::size_t colour = static_cast<std::size_t>(sprite.pixels[at]) * 4U;
+            const std::size_t to =
+                (static_cast<std::size_t>(y) * frame.width + static_cast<std::size_t>(x)) * 3U;
+            std::copy_n(
+                palette.begin() + static_cast<std::ptrdiff_t>(colour),
+                3,
+                frame.rgb.begin() + static_cast<std::ptrdiff_t>(to)
+            );
+            ++laid;
+        }
+    return laid;
+}
+
 /// Checks that a match's layer takes a screen that is not opaque by its
 /// opacity, src over, its colours straight; and an opaque one as before.
 void check_clear_stamp() {
@@ -843,6 +913,155 @@ void OaLayer::check_clear_screens() {
             );
             close(find(bare.name));
             require(!shows(false), "the screen under the cursor stayed open" + on);
+        }
+
+        // A cursor larger than the sprite's own (Cursor size) is left out of
+        // the picture and presented above it, in the window's own pixels:
+        // each of the sprite's pixels is repeated over as many of the
+        // window's as the size and the picture's scale make it, nearest-
+        // neighbour, with the sprite's hot spot on the pointer's point.
+        // With no screen showing, and above a screen that draws nothing, the
+        // window is the window without a cursor with that sprite laid over
+        // it.
+        {
+            namespace settings = oa::ui::engine_settings;
+            settings::EngineSettings& current = runtime_.engine_settings_state().current;
+
+            struct KeepCursorSize {
+                settings::EngineSettings& settings_in_effect;
+                settings::CursorSize kept;
+
+                ~KeepCursorSize() { settings_in_effect.cursor_size = kept; }
+            } keep{current, current.cursor_size};
+
+            const auto read_window = [this, &sparks](artless::Surface& window_read, bool cursor) {
+                runtime_.menu_sparks_ = sparks;
+                runtime_.frame_without_cursor_ = !cursor;
+                runtime_.capture_frame_ = &window_read;
+                runtime_.render();
+                runtime_.capture_frame_ = nullptr;
+                runtime_.frame_without_cursor_ = false;
+            };
+            const auto& palette = runtime_.match_palette_.size() >= 1024
+                                      ? runtime_.match_palette_
+                                      : runtime_.resources_.gui_palette;
+            require(runtime_.cursor_image_ != nullptr, "the game has no cursor" + on);
+            // The arrow, whose hot spot is the sprite's corner, and a sprite
+            // of the check's own whose hot spot is not, so that the hot spot's
+            // place is held at each size too.
+            const oa::formats::gaf::Frame aimed = aimed_cursor();
+
+            // On a screen that gives the pointer no cursor of its own the GUI
+            // shows the still one each frame, so the check's takes both
+            // places.
+            struct PutCursorBack {
+                Runtime& runtime;
+                const oa::formats::gaf::Frame* image;
+                const oa::formats::gaf::Frame* still;
+                const oa::formats::gaf::Frame* hover_still;
+
+                ~PutCursorBack() {
+                    runtime.cursor_image_ = image;
+                    runtime.gui_context_.cursor_still = still;
+                    runtime.gui_context_.hover_cursor_still = hover_still;
+                }
+            } put_cursor_back{
+                runtime_,
+                runtime_.cursor_image_,
+                runtime_.gui_context_.cursor_still,
+                runtime_.gui_context_.hover_cursor_still
+            };
+
+            // The game's own cursor, left as it is, then the check's.
+            const std::array<const oa::formats::gaf::Frame*, 2> candidates{nullptr, &aimed};
+            for (const oa::formats::gaf::Frame* candidate : candidates) {
+                if (candidate != nullptr) {
+                    runtime_.cursor_image_ = candidate;
+                    runtime_.gui_context_.cursor_still = candidate;
+                    runtime_.gui_context_.hover_cursor_still = candidate;
+                }
+                // A frame with the cursor lets it take hold: the arrow's
+                // animation steps once to the frame it shows from then on.
+                artless::Surface settled;
+                read_window(settled, true);
+                require(
+                    candidate == nullptr || runtime_.cursor_image_ == candidate,
+                    "the check's cursor was not the one drawn" + on
+                );
+                const oa::formats::gaf::Frame* image = runtime_.cursor_image_;
+                artless::Surface bare_window;
+                read_window(bare_window, false);
+                require(runtime_.cursor_image_ == image, "the cursor changed between frames" + on);
+                const auto sprite_read = oa::formats::gaf::render_normal(*image);
+                require(
+                    sprite_read.ok() && sprite_read.frame, "the cursor's sprite does not render"
+                );
+                const oa::formats::gaf::RenderedFrame& sprite = *sprite_read.frame;
+                for (const settings::CursorSize larger :
+                     {settings::CursorSize::size_200, settings::CursorSize::size_300}) {
+                    const int32_t percent = settings::cursor_size_percent(larger);
+                    const std::string at_size = " at " + std::to_string(percent) + "%" + on;
+                    current.cursor_size = larger;
+                    // The window pixels each sprite pixel covers: a whole
+                    // number, so that the cursor's pixels are exact.
+                    const int32_t across =
+                        percent * seen.picture.width / (100 * seen.picture_size.x);
+                    const int32_t down =
+                        percent * seen.picture.height / (100 * seen.picture_size.y);
+                    require(
+                        across * 100 * seen.picture_size.x == percent * seen.picture.width &&
+                            down * 100 * seen.picture_size.y == percent * seen.picture.height,
+                        "a sprite pixel is not a whole number of the window's" + at_size
+                    );
+                    // The sprite laid over the window without a cursor.
+                    artless::Surface expected = bare_window;
+                    const int32_t left =
+                        seen.picture.x + (kCheckPointer.x - sprite.origin_x * percent / 100) *
+                                             (seen.picture.width / seen.picture_size.x);
+                    const int32_t top =
+                        seen.picture.y + (kCheckPointer.y - sprite.origin_y * percent / 100) *
+                                             (seen.picture.height / seen.picture_size.y);
+                    const std::size_t laid = lay_cursor(
+                        expected,
+                        sprite,
+                        std::span<const uint8_t>(palette.data(), palette.size()),
+                        left,
+                        top,
+                        across,
+                        down
+                    );
+                    require(laid > 0, "the enlarged cursor is outside the window" + at_size);
+                    artless::Surface enlarged_window;
+                    read_window(enlarged_window, true);
+                    const std::size_t wrong =
+                        differing_pixels(enlarged_window.rgb, expected.rgb, 3);
+                    require(
+                        wrong == 0,
+                        "the window does not show the cursor enlarged" + at_size + ": " +
+                            std::to_string(wrong) + " pixels differ"
+                    );
+                    // The same above a screen that draws nothing, in a square
+                    // as large as the cursor.
+                    MarkLook screen{};
+                    screen.name = "check-cursor-size";
+                    push(std::make_unique<MarkScreen>(screen, std::make_shared<MarkSeen>()));
+                    artless::Surface above_screen;
+                    read_window(above_screen, true);
+                    const std::size_t square_differing = cursor_square_differences(
+                        above_screen, enlarged_window, window_pointer(seen, kCheckPointer, percent)
+                    );
+                    require(
+                        square_differing == 0,
+                        "the cursor above a screen is not the cursor enlarged" + at_size + ": " +
+                            std::to_string(square_differing) + " pixels of its square differ"
+                    );
+                    close(find(screen.name));
+                    require(!shows(false), "the screen under the enlarged cursor stayed open" + on);
+                }
+            }
+            std::cout << "OA layer check: the cursor enlarged to 200% and 300% is the sprite's "
+                         "pixels repeated, its hot spot on the pointer, on the "
+                      << size_name << " window\n";
         }
 
         // The window and the frame without the cursor hold the closed ones
@@ -1824,6 +2043,107 @@ void OaLayer::check_match_redraws() {
     std::cout << "OA layer check: the match's layer drawn where it changed holds the layer "
                  "composed whole, and the window shows the frame composed with it, through "
               << steps << " steps\n";
+
+    // The cursor over the match's layers is drawn in the window's own pixels:
+    // at 100% the sprite as it is, and at a larger Cursor size each of its
+    // pixels repeated over as many of the window's as the size makes it,
+    // nearest-neighbour, with its hot spot on the pointer. The window is the
+    // window without a cursor with that sprite laid over it.
+    {
+        settings::EngineSettings& current = runtime_.engine_settings_state().current;
+
+        struct KeepCursor {
+            Runtime& runtime;
+            settings::CursorSize size;
+            const oa::formats::gaf::Frame* image;
+            const oa::formats::gaf::Frame* still;
+            const oa::formats::gaf::Frame* hover_still;
+
+            ~KeepCursor() {
+                runtime.engine_settings_state().current.cursor_size = size;
+                runtime.cursor_image_ = image;
+                runtime.gui_context_.cursor_still = still;
+                runtime.gui_context_.hover_cursor_still = hover_still;
+            }
+        } keep{
+            runtime_,
+            current.cursor_size,
+            runtime_.cursor_image_,
+            runtime_.gui_context_.cursor_still,
+            runtime_.gui_context_.hover_cursor_still
+        };
+
+        const auto read_window = [this](artless::Surface& window_read, bool cursor) {
+            runtime_.frame_without_cursor_ = !cursor;
+            runtime_.capture_frame_ = &window_read;
+            runtime_.render();
+            runtime_.capture_frame_ = nullptr;
+            runtime_.frame_without_cursor_ = true;
+        };
+        const auto& palette = runtime_.match_palette_.size() >= 1024
+                                  ? runtime_.match_palette_
+                                  : runtime_.resources_.gui_palette;
+        // Over open ground the match asks for no other cursor, so the check's
+        // sprite, whose hot spot is not its corner, stays where it is put.
+        const oa::formats::gaf::Frame aimed = aimed_cursor();
+        const layout::Point pointer{kRedrawLargerWindow.x / 2, kRedrawLargerWindow.y / 2};
+        runtime_.send_check_pointer(SDL_EVENT_MOUSE_MOTION, pointer, 0);
+        const std::array<const oa::formats::gaf::Frame*, 2> candidates{nullptr, &aimed};
+        for (const oa::formats::gaf::Frame* candidate : candidates)
+            for (const settings::CursorSize size :
+                 {settings::CursorSize::size_100,
+                  settings::CursorSize::size_200,
+                  settings::CursorSize::size_300}) {
+                const int32_t percent = settings::cursor_size_percent(size);
+                const std::string at_size = " at " + std::to_string(percent) + "%";
+                current.cursor_size = size;
+                if (candidate != nullptr) {
+                    runtime_.cursor_image_ = candidate;
+                    runtime_.gui_context_.cursor_still = candidate;
+                    runtime_.gui_context_.hover_cursor_still = candidate;
+                }
+                artless::Surface settled;
+                read_window(settled, true);
+                const oa::formats::gaf::Frame* image = runtime_.cursor_image_;
+                require(image != nullptr, "the match shows no cursor" + at_size);
+                artless::Surface with_cursor;
+                read_window(with_cursor, true);
+                artless::Surface bare_window;
+                read_window(bare_window, false);
+                require(
+                    runtime_.cursor_image_ == image, "the match's cursor changed between frames"
+                );
+                const auto sprite_read = oa::formats::gaf::render_normal(*image);
+                require(
+                    sprite_read.ok() && sprite_read.frame, "the cursor's sprite does not render"
+                );
+                const oa::formats::gaf::RenderedFrame& sprite = *sprite_read.frame;
+                artless::Surface expected = bare_window;
+                const std::size_t laid = lay_cursor(
+                    expected,
+                    sprite,
+                    std::span<const uint8_t>(palette.data(), palette.size()),
+                    pointer.x - sprite.origin_x * percent / 100,
+                    pointer.y - sprite.origin_y * percent / 100,
+                    percent / 100,
+                    percent / 100
+                );
+                require(laid > 0, "the match's cursor is outside the window" + at_size);
+                // Only the cursor's square is compared: the battlefield's bars
+                // draw a clock that the frames do not hold still.
+                const int32_t reach =
+                    std::max<int32_t>(sprite.width, sprite.height) * percent / 100;
+                const std::size_t wrong =
+                    cursor_square_differences(with_cursor, expected, {pointer, reach});
+                require(
+                    wrong == 0,
+                    "the match's window does not show the cursor" + at_size + ": " +
+                        std::to_string(wrong) + " pixels of its square differ"
+                );
+            }
+        std::cout << "OA layer check: over the match's layers the cursor is the sprite, at 200% "
+                     "and 300% its pixels repeated, its hot spot on the pointer\n";
+    }
 
     // While a modal screen takes every input, the pointer's moves queued one
     // after another in a frame reach it as one, where the last ends; under

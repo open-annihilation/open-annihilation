@@ -34,6 +34,60 @@ wrapped braking divisor gives no braking distance.
 `movement_test.cpp` checks turning wraparound, velocity axes, underwater
 penalty, braking, same-cell integration and blocked/accepted transitions.
 
+## Enhanced traffic
+
+`local_flow.hpp` supplies the optional Enhanced v2 traffic steering. Bounded
+footprint probes select short avoidance legs around mobile ground occupants,
+including idle units. The match checks known static terrain before looking
+for traffic beyond it; unknown cells keep the ordinary fog classification.
+Final collision checks still reject occupied terrain. Waiting priority uses
+clocks captured before any unit moves in the tick, with unit IDs breaking
+ties. The original navigator keeps its mission and destination.
+
+The controller-aware overload probes along the actual projected steering
+aim while retaining the original waypoint for candidate directions and
+passing history. It keeps the original scan horizon, limited to eight
+cells. A distant waypoint can otherwise appear clear while the controller
+pulls a unit back toward an occupied part of its original segment.
+
+A retained avoidance leg completes within five world units of its target or
+after crossing the target's forward plane. This lets a turning unit resume
+its route without circling a short waypoint. A replacement route also clears
+the previous avoidance leg. Neither operation resets the consecutive collision
+clock that restores normal replanning after 30 blocked ticks.
+
+After that clock reaches 30, local recovery can try another passing leg once
+every 30 ticks, staggered by unit ID. It does not defer ordinary replanning
+again or reset the collision clock. A leg completed on this or the preceding tick supplies
+short-lived direction history: an immediate sideways return cannot undo it,
+but useful forward rejoining remains available. Mature recovery may reverse
+when a passing place changes. Older inactive heads do not restrict later
+maneuvers or a different goal. An inactive two-point head marks completion
+and retains its completion tick; a new route clears that marker. Active
+heads retain the current tick for replication, with no change to the
+27-byte saved representation.
+
+A mature retry may also step into a clear neighbouring cell
+(`LocalFlowProbe::mature_cell_escape`, the `counterflow_queue_escape`
+feature): when moving traffic blocks the route and ordinary passing leaves
+the unit in its own footprint origin, the four neighbouring origins are
+tried in goal-facing order through the same clearance checks, and the first
+clear one becomes a short leg. The step is taken only when the traffic the
+route probe found heads a quarter turn or more away from the unit's heading,
+across its way or against it; behind traffic going its own way the unit
+keeps its place. `unit-local-flow-cell-escape` checks both.
+
+`unit-local-flow` checks clearance, priorities, coherent turns, bounded retries
+and canonical saved heads. `unit-local-flow-steering` runs the actual ground
+steering and integration through sustained opposing traffic, checking arrival,
+zero overlap, repeated-run determinism and a radius-only completion control.
+`unit-local-flow-queue` adds stock two-cell footprints, a passing lane that
+opens after sustained blockage, immediate-return controls and an idle queue.
+These fixtures check the local rules. They do not by themselves show how a
+battle of 10,000 units a side moves.
+[Enhanced Mode](../../../docs/enhanced-mode.md#measuring-battles) is where
+those battles are measured.
+
 ## TNT terrain and four-point ground pose
 
 `Terrain::height` extracts signed integer high words from 16.16 X/Z, locates

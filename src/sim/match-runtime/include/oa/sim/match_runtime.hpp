@@ -10,6 +10,7 @@
 #include "oa/sim/match_runtime/fault.hpp"
 #include "oa/sim/match_runtime/match_trace.hpp"
 #include "oa/sim/match_runtime/spawn_bridge.hpp"
+#include "oa/sim/weapon_execution/projectile_pool.hpp"
 #include "oa/sim/combat_state.hpp"
 #include "oa/sim/spatial_state/cell_classifier.hpp"
 #include "oa/core/move_class.h"
@@ -26,11 +27,13 @@
 #include "oa/sim/unit_health/paralysis.hpp"
 #include <functional>
 #include "oa/sim/ground_orders/ground_runtime.hpp"
+#include "oa/sim/ground_orders/navigator.hpp"
 #include "oa/sim/air/driver.hpp"
 #include "oa/sim/ground_orders/search_worker.hpp"
 #include "oa/sim/detection.hpp"
 #include "oa/sim/world_environment/wind.hpp"
 #include "oa/base/sha256.hpp"
+#include "oa/data/enhanced_mode.hpp"
 #include "oa/data/limits.hpp"
 #include "oa/data/match_rules.hpp"
 #include "oa/sim/match_runtime/keyframe.hpp"
@@ -46,7 +49,12 @@
 #include <span>
 #include <string>
 
+namespace oa::sim::unit_movement {
+struct LocalFlowHead;
+}
+
 namespace oa::sim::match_runtime {
+struct EnhancedCounters;
 class TickHost;
 class TargetHost;
 class KeyframeAccess;
@@ -242,6 +250,11 @@ struct OfflineInputs {
     // the match copies; the defaults are 3.1c's. Match::rules_view hands them
     // to the code that applies them.
     data::match_rules::MatchRules rules{};
+    // Enhanced Mode participants, bits 0 through 9. Set before construction;
+    // observers and absent players own no unit slots. Classic ignores this.
+    uint16_t unit_player_mask{};
+    // Enhanced Mode's shot budget; classic always uses OA_PROJECTILE_CAPACITY.
+    uint32_t projectile_capacity{OA_PROJECTILE_CAPACITY};
     // Each unit type's own rules from its data keys, indexed like types
     // (index 0 reserved); empty when no type has any. The match copies them.
     std::span<const data::match_rules::UnitTypeRules> unit_type_rules{};
@@ -535,6 +548,11 @@ struct SettledSpending {
     bool stores_left_known{};
 };
 
+/// Counts spatial-query work for diagnostics; none of it is match state.
+struct SpatialQueryCounters {
+    uint64_t projection_preparations{}, projected_slots{}, bucket_queries{}, bucket_candidates{};
+};
+
 // Owns the real unit pool, model/VM objects, weapon slots, spatial plots/buckets
 // and sight grids. Borrowed assets, type tables, masks and services must outlive it.
 class Match final : private SpawnSubsystems, private UnitValueHost {
@@ -563,8 +581,27 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     ///     must outlive the match.
     /// @param services Engine boundaries; must outlive the match.
     Match(const OfflineInputs& input, OfflineServices& services);
+    /// Releases the match and its preallocated engine state.
+    ~Match();
     Match(const Match&) = delete;
     Match& operator=(const Match&) = delete;
+
+    /// Returns cumulative Enhanced work counters; v1 reports its legacy searches.
+    [[nodiscard]] EnhancedCounters enhanced_counters() const noexcept;
+
+    /// Returns the Enhanced Mode features the match plays.
+    ///
+    /// @return the features; the empty set when Enhanced Mode is off
+    [[nodiscard]] data::enhanced_mode::FeatureSet enhanced_features() const noexcept {
+        return enhanced_features_;
+    }
+
+    /// Returns the effective local traffic route for network publication.
+    ///
+    /// @param unit unit slot
+    /// @return the passing head, or null without traffic storage
+    [[nodiscard]] const sim::unit_movement::LocalFlowHead*
+    local_flow_head(uint16_t unit) const noexcept;
 
     /// Returns the first broken invariant or refused input a match operation
     /// met since the last clear_fault.
@@ -1249,6 +1286,30 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
         void (*visit)(void* context, sim::unit_spawn::Slot& slot),
         void* context
     );
+
+    /// Returns spatial-query work counters excluded from saves and simulation digests.
+    ///
+    /// @return the accumulated work counters
+    const SpatialQueryCounters& spatial_query_counters() const noexcept {
+        return spatial_query_counters_;
+    }
+
+    /// Returns shot allocation counters excluded from saves and simulation digests.
+    ///
+    /// @return the shot pool's high-water mark and allocation failures
+    const sim::weapon_execution::ProjectilePoolUsage& projectile_usage() const noexcept {
+        return state_.projectile_usage;
+    }
+
+    /// Returns the original Enhanced Mode allocation, including defeated participants.
+    ///
+    /// @return player-slot mask fixed before the match starts; 0 in classic mode
+    uint16_t unit_player_mask() const noexcept {
+        return enhanced_features_.has(data::enhanced_mode::Feature::capacity)
+                   ? input_.unit_player_mask
+                   : 0;
+    }
+
     /// Runs the viewpoint player's contact scan: its own and radar-sharing
     /// units are seen (every unit for a watcher, and for a slotless viewer
     /// while slotless_full_radar holds), its active radar and sonar units stamp contacts, other
@@ -1685,6 +1746,18 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     bool issue_attack_command(
         uint16_t source, uint16_t target, bool queue, const sim::ground_orders::Point* point
     );
+
+    /// Returns the target of one compatible, Match-owned ground chase.
+    ///
+    /// Reads the source's sole primary head and its canonical continuation;
+    /// ownership describes the Match and source, not the command's issuer
+    /// or whether the command was originally queued.
+    ///
+    /// @param player Expected source owner, 0..9.
+    /// @param source Source unit slot.
+    /// @return Canonical hostile target slot, or zero for an unsupported head.
+    [[nodiscard]] uint16_t owned_attack_target(uint8_t player, uint16_t source) const noexcept;
+
     /// Flips state flags as the HUD On/Off button does: sets them when none of
     /// the mask is set, else clears them.
     ///
@@ -3332,6 +3405,11 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     // The first broken invariant or refused input an operation met (fault()).
     // A query that meets one notes it too, which changes no match state.
     mutable MatchFault fault_;
+    SpatialQueryCounters spatial_query_counters_{};
+    struct EnhancedState;
+    std::unique_ptr<EnhancedState> enhanced_{};
+    /// Invalidates the once-per-tick list before spawning or carrying a unit.
+    void invalidate_target_query_extras() noexcept;
     friend class TickHost;
     friend class WeaponTickHost;
     friend class TargetHost;
@@ -3759,6 +3837,9 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     uint16_t give_structure_batch(std::span<const StructureGift> batch);
 
     OfflineInputs input_;
+    // The Enhanced Mode features the match plays, so that each check is one
+    // bit test. A battle benchmark may name them apart from the rules.
+    data::enhanced_mode::FeatureSet enhanced_features_;
     OfflineServices& services_;
     // The unit types' and weapons' own rules (OfflineInputs::unit_type_rules,
     // weapon_rules), copied so the match keeps them.
@@ -3820,7 +3901,9 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
         ///
         /// @param input Match inputs; inputs Match::input_error refuses
         ///     build the side tables without loading the types.
-        explicit State(const OfflineInputs& input);
+        /// @param features The Enhanced Mode features the inputs' rules play;
+        ///     capacity sizes the unit and shot pools.
+        explicit State(const OfflineInputs& input, data::enhanced_mode::FeatureSet features);
         /// Fills the UnitDef table from the FBI loader's records, or
         /// assembles each from the runtime type, and binds the category
         /// masks to this match's table.
@@ -3839,6 +3922,9 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
         std::unique_ptr<oa::Side[]> extra_sides;
         std::unique_ptr<sim::feature_runtime::PlacedFeature[]> placed_features;
         std::vector<oa::Projectile> projectiles;
+        std::unique_ptr<int16_t[]> projectile_compaction_storage;
+        std::span<int16_t> projectile_compaction;
+        sim::weapon_execution::ProjectilePoolUsage projectile_usage{};
         std::vector<sim::unit_spawn::SlotAssets> assets;
         std::array<sim::unit_spawn::PlayerSetupState, 10> setups{};
         std::vector<sim::simulation_state::OrderQueue> orders;

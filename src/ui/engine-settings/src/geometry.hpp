@@ -157,10 +157,13 @@ inline constexpr int32_t switch_width = oa::ui::kit::compact_metrics.switch_widt
 /// Enhanced anti-aliasing's level strip's segment width, inside the strip's
 /// 1-pixel border.
 inline constexpr int32_t level_width = 23;
-/// Hardware acceleration's level strip's segment width, inside the strip's
-/// 1-pixel border: room for Basic, its widest caption, with three clear
-/// columns each side.
+/// A strip of three levels from Off's segment width, inside the strip's
+/// 1-pixel border: room for Basic, with three clear columns each side.
 inline constexpr int32_t acceleration_level_width = 34;
+/// Renderer's level strip's segment width, inside the strip's 1-pixel
+/// border, on the line under its label: room for Hardware 2D, its widest
+/// caption in the game's own small font, with three clear columns each side.
+inline constexpr int32_t renderer_level_width = 76;
 /// One-finger drag's level strip's segment width, inside the strip's
 /// 1-pixel border: room for Automatic, its widest caption, with three clear
 /// columns each side.
@@ -1159,7 +1162,7 @@ struct RowContext {
 /// label line and that control, so the status keeps its strength.
 ///
 /// @param setting the setting
-/// @return true for Hardware acceleration, whose hint lines are its status
+/// @return true for Renderer, whose hint lines are its status
 [[nodiscard]] bool hint_is_status(Setting setting) noexcept;
 
 /// Returns the settings a section shows, a check's own section's when given.
@@ -1758,7 +1761,7 @@ struct HintLine {
 ///
 /// @param setting the setting
 /// @param settings the settings shown; the anti-aliasing hint depends on its level
-/// @param acceleration Hardware acceleration's status, which is its hint
+/// @param acceleration Renderer's status, which is its hint
 /// @param line the line, from 0
 /// @return the line; empty past the hint's last
 [[nodiscard]] std::string hint_line(
@@ -1768,7 +1771,7 @@ struct HintLine {
     std::size_t line
 );
 
-/// Returns a line of Hardware acceleration's status: the first says what
+/// Returns a line of Renderer's status: the first says what
 /// runs, or why not; the second what draws the view, what the player can
 /// do, or, while it is in use, what it does on this machine.
 ///

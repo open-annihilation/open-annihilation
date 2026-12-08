@@ -11,6 +11,10 @@
 // times in (add_nanoseconds, count_packed_materials).
 #pragma once
 
+#include "body_lod_counts.hpp"
+#include "ground_index_build.hpp"
+#include "scene_model_work_counts.hpp"
+
 #include <array>
 #include <chrono>
 #include <cstddef>
@@ -61,6 +65,23 @@ enum class Stage : uint8_t {
 
 /// Stages the timers measure.
 inline constexpr std::size_t stage_count = static_cast<std::size_t>(Stage::count);
+
+/// The source of a material inserted into the persistent scene atlas.
+enum class MaterialKind : uint8_t {
+    surface, ///< model, projectile and particle surfaces
+    scenery, ///< map-bound or unanchored sprite art
+    effect,  ///< world-anchored effect art
+    light,   ///< sprite light masks
+    shadow,  ///< sprite shadows and unit shadows spilled from frame rows
+    count
+};
+
+/// Material classes counted independently of their drawing passes.
+inline constexpr std::size_t material_kind_count = static_cast<std::size_t>(MaterialKind::count);
+/// Stable names for persistent-material measurements.
+inline constexpr std::array<std::string_view, material_kind_count> material_kind_names{
+    "surface", "scenery", "effect", "light", "shadow"
+};
 
 /// A stage's name in the bench's lines, and whether it is part of the stage
 /// listed before it.
@@ -117,6 +138,14 @@ struct Totals {
     /// packed, and their texels.
     std::array<double, stage_count> materials_packed{};
     std::array<double, stage_count> texels_packed{};
+    /// Successful persistent insertions, their texels, and the atlas's full-row
+    /// span added by each insertion; a row may also hold other classes or terrain.
+    std::array<double, material_kind_count> persistent_materials{};
+    std::array<double, material_kind_count> persistent_texels{};
+    std::array<double, material_kind_count> persistent_row_texels{};
+    double ground_index_builds{}, ground_index_hits{}, ground_index_triangles{};
+    double ground_index_wall_ms{}; ///< inclusive elapsed time of completed index builds
+    double pose_capture_units{}, pose_capture_pieces{}, pose_vm_speed_triplets{};
     double terrain_squares_packed{}; ///< terrain tiles packed into the atlas
     double atlas_emptied{};          ///< frames whose atlas was emptied to fit
     double atlas_rows_uploaded{};    ///< atlas rows sent to the card
@@ -137,11 +166,26 @@ struct Totals {
             now.materials_packed[stage] - before.materials_packed[stage];
         growth.texels_packed[stage] = now.texels_packed[stage] - before.texels_packed[stage];
     }
+    for (std::size_t kind = 0; kind < material_kind_count; ++kind) {
+        growth.persistent_materials[kind] =
+            now.persistent_materials[kind] - before.persistent_materials[kind];
+        growth.persistent_texels[kind] =
+            now.persistent_texels[kind] - before.persistent_texels[kind];
+        growth.persistent_row_texels[kind] =
+            now.persistent_row_texels[kind] - before.persistent_row_texels[kind];
+    }
     growth.terrain_squares_packed = now.terrain_squares_packed - before.terrain_squares_packed;
     growth.atlas_emptied = now.atlas_emptied - before.atlas_emptied;
     growth.atlas_rows_uploaded = now.atlas_rows_uploaded - before.atlas_rows_uploaded;
     growth.whole_atlas_uploads = now.whole_atlas_uploads - before.whole_atlas_uploads;
     growth.ground_revisions = now.ground_revisions - before.ground_revisions;
+    growth.ground_index_builds = now.ground_index_builds - before.ground_index_builds;
+    growth.ground_index_hits = now.ground_index_hits - before.ground_index_hits;
+    growth.ground_index_triangles = now.ground_index_triangles - before.ground_index_triangles;
+    growth.ground_index_wall_ms = now.ground_index_wall_ms - before.ground_index_wall_ms;
+    growth.pose_capture_units = now.pose_capture_units - before.pose_capture_units;
+    growth.pose_capture_pieces = now.pose_capture_pieces - before.pose_capture_pieces;
+    growth.pose_vm_speed_triplets = now.pose_vm_speed_triplets - before.pose_vm_speed_triplets;
     return growth;
 }
 
@@ -155,11 +199,23 @@ inline void add_totals(Totals& sum, const Totals& more) noexcept {
         sum.materials_packed[stage] += more.materials_packed[stage];
         sum.texels_packed[stage] += more.texels_packed[stage];
     }
+    for (std::size_t kind = 0; kind < material_kind_count; ++kind) {
+        sum.persistent_materials[kind] += more.persistent_materials[kind];
+        sum.persistent_texels[kind] += more.persistent_texels[kind];
+        sum.persistent_row_texels[kind] += more.persistent_row_texels[kind];
+    }
     sum.terrain_squares_packed += more.terrain_squares_packed;
     sum.atlas_emptied += more.atlas_emptied;
     sum.atlas_rows_uploaded += more.atlas_rows_uploaded;
     sum.whole_atlas_uploads += more.whole_atlas_uploads;
     sum.ground_revisions += more.ground_revisions;
+    sum.ground_index_builds += more.ground_index_builds;
+    sum.ground_index_hits += more.ground_index_hits;
+    sum.ground_index_triangles += more.ground_index_triangles;
+    sum.ground_index_wall_ms += more.ground_index_wall_ms;
+    sum.pose_capture_units += more.pose_capture_units;
+    sum.pose_capture_pieces += more.pose_capture_pieces;
+    sum.pose_vm_speed_triplets += more.pose_vm_speed_triplets;
 }
 
 /// The scene of the last frame the turned view drew.
@@ -178,9 +234,10 @@ struct SceneCounts {
 
 /// The timers' state.
 struct Timers {
-    bool on{};                   ///< only --bench turns the timers on
-    Totals totals{};             ///< sums since the last clear()
-    SceneCounts last{};          ///< the last frame's scene
+    bool on{};       ///< only --bench turns the timers on
+    Totals totals{}; ///< sums since the last clear()
+    renderer_live_scene::GroundIndexBuilds ground_index_builds{}; ///< completed scene-build records
+    SceneCounts last{};                                           ///< the last frame's scene
     double multisample{};        ///< the card's samples a pixel the last frame, as drawn
     uint64_t ground_revision{};  ///< the kept ground's revision last frame
     Stage open = Stage::count;   ///< the innermost Span running, which packing charges
@@ -190,6 +247,12 @@ struct Timers {
 
 /// The process's timers.
 inline Timers timers{};
+
+/// Unit representations emitted by the last completed benchmark frame.
+inline BodyLodCounts body_counts{};
+
+/// Independent model packets retained by the last completed benchmark frame.
+inline SceneModelWorkCounts scene_model_work_counts{};
 
 /// Reads the steady clock the timers measure by.
 ///
@@ -334,6 +397,69 @@ inline void count_terrain_square() noexcept {
 inline void count_atlas_emptied() noexcept {
     if (timers.on)
         timers.totals.atlas_emptied += 1;
+}
+
+/// Counts a successful persistent insertion on the frame's packing thread.
+/// @param kind the material's source
+/// @param texels its width times height
+/// @param row_texels the full-row atlas span newly occupied by this insertion
+inline void
+count_persistent_material(MaterialKind kind, uint64_t texels, uint64_t row_texels) noexcept {
+    if (!timers.on)
+        return;
+    const auto index = static_cast<std::size_t>(kind);
+    timers.totals.persistent_materials[index] += 1;
+    timers.totals.persistent_texels[index] += static_cast<double>(texels);
+    timers.totals.persistent_row_texels[index] += static_cast<double>(row_texels);
+}
+
+/// Adds completed worker index work after the frame's workers have joined.
+/// @param builds index bundles rebuilt from geometry
+/// @param hits retained index bundles reused
+/// @param triangles triangles read by rebuilds
+/// @param nanoseconds inclusive wall time of those builds
+inline void count_ground_indices(
+    uint64_t builds, uint64_t hits, uint64_t triangles, uint64_t nanoseconds
+) noexcept {
+    if (!timers.on)
+        return;
+    timers.totals.ground_index_builds += static_cast<double>(builds);
+    timers.totals.ground_index_hits += static_cast<double>(hits);
+    timers.totals.ground_index_triangles += static_cast<double>(triangles);
+    timers.totals.ground_index_wall_ms += static_cast<double>(nanoseconds) / 1.0e6;
+}
+
+/// Starts the bounded ground-build record list for one measured frame.
+inline void clear_ground_index_builds() noexcept {
+    timers.ground_index_builds.size = 0;
+    timers.ground_index_builds.dropped = 0;
+}
+
+/// Takes worker records only after all scene passes have joined.
+/// @param more the scene's bounded build records
+inline void count_ground_index_builds(const renderer_live_scene::GroundIndexBuilds& more) noexcept {
+    if (!timers.on)
+        return;
+    auto& into = timers.ground_index_builds;
+    for (std::size_t index = 0; index < more.size; ++index)
+        if (into.size < into.capacity)
+            into.records[into.size++] = more.records[index];
+        else
+            ++into.dropped;
+    into.dropped += more.dropped;
+}
+
+/// Counts poses actually captured and the bulk VM speed reads they required.
+/// @param units newly captured unit poses
+/// @param pieces model pieces in those poses
+/// @param vm_speed_triplets actual script speed-triplet reads, including out-of-range zeros
+inline void
+count_pose_capture(uint64_t units, uint64_t pieces, uint64_t vm_speed_triplets) noexcept {
+    if (!timers.on)
+        return;
+    timers.totals.pose_capture_units += static_cast<double>(units);
+    timers.totals.pose_capture_pieces += static_cast<double>(pieces);
+    timers.totals.pose_vm_speed_triplets += static_cast<double>(vm_speed_triplets);
 }
 
 /// Counts the atlas rows a frame sends to the card.

@@ -4,9 +4,11 @@
 # Writes the header that names the engine's build, run as a script on every
 # build: cmake -DVERSION=<x.y.z> -DSOURCE_DIR=<dir> -DOUTPUT=<header>
 # -P OaEngineBuild.cmake. The build is the version and, where SOURCE_DIR is
-# a Git checkout, the commit it holds, as <version>+<commit>; elsewhere the
-# version alone. OUTPUT is rewritten only when its text changes, so that a
-# build of the same commit compiles nothing again.
+# a Git checkout, the commit it holds, as <version>+<commit>; where it is a
+# `git archive` of one, as the release packages build from, the commit git
+# wrote into cmake/engine-commit.txt; elsewhere the version alone. OUTPUT is
+# rewritten only when its text changes, so that a build of the same commit
+# compiles nothing again.
 if(NOT VERSION OR NOT SOURCE_DIR OR NOT OUTPUT)
   message(FATAL_ERROR
     "OaEngineBuild.cmake needs -DVERSION=<x.y.z> -DSOURCE_DIR=<dir> -DOUTPUT=<header>")
@@ -20,6 +22,13 @@ if(GIT_FOUND)
     OUTPUT_STRIP_TRAILING_WHITESPACE
     ERROR_QUIET)
   if(result EQUAL 0 AND commit MATCHES "^[0-9a-f]+$")
+    set(build "${VERSION}+${commit}")
+  endif()
+endif()
+if(build STREQUAL VERSION AND EXISTS "${SOURCE_DIR}/cmake/engine-commit.txt")
+  file(STRINGS "${SOURCE_DIR}/cmake/engine-commit.txt" archived REGEX "^[0-9a-f]+$")
+  if(archived MATCHES "^[0-9a-f]+$")
+    string(SUBSTRING "${archived}" 0 12 commit)
     set(build "${VERSION}+${commit}")
   endif()
 endif()

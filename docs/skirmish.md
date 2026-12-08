@@ -27,6 +27,21 @@ of those rows, the row a skirmish starts as, and the earlier rows read
 **Computer**, in the saved setup and again when it is loaded. A setup
 with one **Player** is unchanged.
 
+## Enhanced Mode
+
+**Enhanced Mode** is a switch right of **SKIRMISH SETUP**, over the
+rules column, with the OA stamp at its left. It reads **Revision 1** or
+**Off**, and its green lamp is lit while it is on, its red lamp while it
+is off. It is the same setting as **Enhanced Mode** under Settings ›
+Engine Limits: turning either turns the other, and the choice is saved
+at once. The next skirmish plays it, and so do the campaigns and the
+battle rooms you host. Resting the pointer on it, or the information key
+while it holds the focus, shows a card with what a press does. A start
+with `--enhanced-mode` or `--no-enhanced-mode` decides it for that run:
+the switch shows the run's choice grayed, and its card says "Set on the
+command line". Tab reaches it after **Previous Menu**, before
+**Commander**. See [Enhanced Mode](enhanced-mode.md).
+
 ## Mutators
 
 **Mutators** is one of the setup's own on and off buttons, as large as

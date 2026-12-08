@@ -17,6 +17,7 @@
 #include "brain_seats_room.hpp"
 #include "engine_settings_menu_host.hpp"
 #include "engine_settings_state.hpp"
+#include "graphics_card.hpp"
 #include "render_state.hpp"
 
 #include "controls.hpp"
@@ -1308,6 +1309,18 @@ struct Runtime::SettingsScreen final : LayerScreen {
         bool changed =
             settings::set_acceleration_status(*dialog, runtime_.acceleration_report().status) ==
             settings::DialogAction::redraw;
+        // The machine's graphics cards for the Graphics card row, asked of
+        // the system once in the run: one card locks the row with its name.
+        // The row also says when the window is drawn on a card other than
+        // the one the setting asked the drivers for.
+        changed = settings::set_graphics_cards(
+                      *dialog,
+                      settings::GraphicsCards{
+                          machine_graphics_cards().names,
+                          window_card_elsewhere(runtime_.renderer_adapter_)
+                      }
+                  ) == settings::DialogAction::redraw ||
+                  changed;
         changed = settings::set_touch_controls(*dialog, runtime_.touch_controls_active()) ==
                       settings::DialogAction::redraw ||
                   changed;
@@ -3560,6 +3573,7 @@ void OaLayer::tick() {
     runtime_.keep_more_maps_screen();
     runtime_.keep_mutator_button_screen();
     runtime_.keep_brain_seats_screen();
+    runtime_.keep_enhanced_skirmish_screen();
     runtime_.keep_brain_room_screen();
     runtime_.offer_differing_results_question();
     runtime_.follow_mutator_room_chat();

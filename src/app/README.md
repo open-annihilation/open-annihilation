@@ -157,6 +157,31 @@ overrides it. The turned view's graphics device asks SDL for the
 high-performance device, a discrete card before the processor's graphics,
 whatever the drivers choose for the window.
 
+The Graphics card setting (Automatic, Power saving, High performance) is
+read with the other start settings before the window opens
+(`ask_for_graphics_card`, `graphics_card.cpp`) and applies from the next
+start: the graphics devices ask SDL for the card through its device
+property, the macOS window's Metal renderer and SDL's `gpu` renderer
+through their hints, and on Windows the game writes the per-program value
+Windows' own graphics settings write, at start and when the row changes
+(`note_graphics_card_change`). Automatic asks for nothing, so every
+renderer and device is made as it was before the setting. The row lists the
+machine's cards (`machine_graphics_cards`, asked of the system once a run),
+and locks on the name of a machine's one card.
+
+On Linux the window's OpenGL renderer has no property to name a card, so a
+choice other than Automatic lists the machine's cards at start, before any
+driver loads, and with two or more asks the drivers for the card through
+their environment variables (`DRI_PRIME` and `MESA_VK_DEVICE_SELECT`, or
+NVIDIA's offload variables where its GLX library loads: [render
+probe](../platform/render-probe/README.md#the-card-asked-for-through-the-environment-linux)),
+before the window opens, and logs the ones it set; a variable the
+environment already has is left as it is. The card list comes first because
+NVIDIA's Vulkan layer lists only its own card once its variable is set. Once
+the renderer is made, a window drawn on a card other than the one asked for
+(`log_window_card`) is logged, and the row's hint names that card
+(`window_card_elsewhere`), compared by the words of the adapter's name.
+
 ## The start's movies and the menu hum
 
 The game starts with two movies, the logo movie and the intro (the mod
@@ -743,6 +768,34 @@ latched the closing key and drew a backdrop.
   `native-key-latches` also clicks the chip with each button on both
   interfaces, drags from it and presses it with the order wheel on, none
   of which orders or selects, and clicks just under it, which orders.
+- **The cursor's size.** Settings › User Interface's **Cursor size**
+  (`EngineSettings::cursor_size`, `Runtime::cursor_size_percent`: 100%,
+  the default, 150%, 200%, 300% or 400%) draws the game's cursor that many
+  times the size of its sprite, nearest-neighbour, its hot spot on the
+  pointer's point, as it is chosen. At 100% nothing changes anywhere: the
+  cursor goes into the front end's 640 by 480 picture (`tick_and_draw_cursor`),
+  or above an OA screen into a texture the picture's size at the picture's
+  own scale, and over a match's layers into the window's own pixels
+  (`present_software_cursor`). Above 100% the front end's picture never
+  takes it: it is presented above the picture and above the OA layer's
+  screens, placed through the picture's rectangle as the cursor over a
+  screen is, at the picture's scale times the choice, so the 3.1c menus are
+  drawn as they were and the cursor is as sharp as the choice makes it. In a
+  match, over the layers, it is the sprite times the choice in the window's
+  own pixels, and a match drawn without layers (the headless checks') puts
+  the enlarged sprite into its frame. The touch controls' cursor at the
+  finger and photo mode's pointer take the same size, since they are drawn
+  by the same code. `check_clear_screens` holds the front end's window with
+  the cursor at 200% and 300%, the arrow and a sprite of the check's own
+  whose hot spot is off its corner, to the window without a cursor with the
+  sprite's pixels laid over it, each repeated over the window's pixels it
+  covers with the hot spot at the pointer, and the cursor above a screen
+  that draws nothing to the cursor with none (`cursor_square_differences`;
+  `window_pointer`'s reach, the square the checks leave out when they
+  compare frames, grows with the size). `check_match_redraws` holds a
+  match's window the same way, over the match's layers, at 100%, 200% and
+  300%, in the cursor's square: the bars of a match draw a clock that
+  frames do not hold still.
 - **The in-game OA Settings button.** The in-game menu has one OA button,
   under Resume, as wide as it from its left edge (`match_button_rect`, 96
   by 24 source pixels at (14, 455), placed in the column at its own scale,
@@ -1607,6 +1660,115 @@ another machine's player at the start worked out from the host's slot
 table under fixed starts (`net_match_fixed_start_positions`), and at none
 under shuffled ones, when a brain reads only its own.
 
+## The battle room's Enhanced Mode
+
+`runtime_enhanced_room_button.cpp`. The host decides whether a battle room
+plays Enhanced Mode. Once a frame, while a battle room shows,
+`follow_room_enhanced` (called by network play's `follow_presence`, before
+the presence record is written) resolves the room's revision with
+`resolve_enhanced_room`
+([src/ui/frontend-multiplayer](../ui/frontend-multiplayer/README.md)): the
+host from its switch, a launch's lock and every seated machine's highest
+revision; a guest from the revision the host's record announces, Off until
+it arrives, and from the time (`SDL_GetTicks`), so that its Off line can
+wait up to three seconds for the record of the seat it names. Each change
+holds that revision's rules
+(`hold_enhanced_rules_once`) for the room's next match, never this
+machine's own Settings, and posts the room's line in the chat, written
+whole to the log. Leaving the room without a match releases the hold; a
+match that starts from the room keeps it until it ends. The presence record
+announces `announced_enhanced_revision` (field 0x26, the highest revision
+this build plays; nothing with `--presence-without-enhanced-mode`) and, on
+the host, `room_enhanced_announcement` (field 0x27, only while the room
+plays a revision). A network start refuses a choice other than the one the
+room holds.
+
+- **The switch.** A screen of the OA layer named `enhanced-room`, drawn as
+  the room's settings column draws an option: a label "Enhanced Mode" over
+  a switch as large as the column's (120 by 20 frame pixels) with the OA
+  stamp, reading the room's revision ("Revision 1") or "Off", in the strip
+  right of BATTLE ROOM, its right edge the player list's. The player who
+  keeps the room Off ("{player}'s game doesn't have it.") or lower
+  ("{player}'s game has no later revision.") is named in up to three rows
+  left of it, right-aligned. Its lamp is green at a revision, red while
+  Off, blinking red while the host's switch is on and a machine keeps the
+  room Off, and dark while a launch locks it. It starts from the host's
+  Settings, Off in a Boneyards room (a launch that sets `stock_files`);
+  a launch that sets `lock_options` keeps it grayed and Off. A guest sees it
+  grayed, read-only, naming only a machine with no later revision.
+- **Keys and the pointer.** Tab reaches it after the host's own row and
+  leaves it for Dead Commander. A press, Return, Space and the pad's A turn
+  the host's switch; on a guest, or while a launch locks it, they show its
+  card instead. Resting on it shows the card: "Enhanced Mode", the room's
+  revision, the reason, and "Click to change.", "The launch keeps Enhanced
+  Mode off." or "Only the host can change Enhanced Mode.".
+- **Automation.** `oa.enhanced-mode`, a switch named "Enhanced Mode",
+  checked while the host's switch is on, its text "Enhanced Mode · Revision
+  1" or "Enhanced Mode · off", its description the reason or the lock
+  reason; `oa.enhanced-mode.label`, `oa.enhanced-mode.reason` and
+  `oa.enhanced-mode.waiting`.
+- **START.** While the room plays a revision the host's START waits until
+  every seated machine's record carries the host's sim hash, and the line
+  beside START, where Mutators' waiting line goes, reads "Waiting for
+  {player}: Revision {n}". Mutators' line wins when both would show.
+- **The check.** `--check-enhanced-room` (`native-enhanced-room`) hosts a
+  room alone at 640x480 and 1280x720 with Settings' Enhanced Mode on and
+  checks the switch's place, words, lamp and states, the lines a 3.1c and
+  an Open Annihilation Visitor without a revision post, the waiting line,
+  a locked launch, a Boneyards room, and the lines in each language 3.1c
+  ships with. It writes `enhanced-room-<state>-<w>x<h>.png`. A
+  FIXTURES_SETUP test (`enhanced-room-clean`) clears its folders before
+  each run.
+
+## The skirmish setup's Enhanced Mode
+
+`runtime_enhanced_skirmish_button.cpp`. The skirmish setup has a switch of
+its own for Settings › Engine Limits › Enhanced Mode, drawn as the battle
+room's is, in the setup's own art and fonts.
+
+- **The switch.** A screen of the OA layer named `enhanced-skirmish`,
+  which `OaLayer::tick` keeps (`keep_enhanced_skirmish_screen`) while the
+  skirmish setup shows with no match and no front-end dialog: a label
+  "Enhanced Mode" over one of the setup's on and off buttons, with the OA
+  stamp, reading "Revision 1" or "Off", its lamp green while On and red
+  while Off. It stands right of SKIRMISH SETUP, as high in the title's
+  strip as the battle room's stands right of BATTLE ROOM (the label at
+  frame row 13, the switch at row 26), at the head of the rules column:
+  as large as the column's first rule (CommanderDeath, 120 by 20 frame
+  pixels) and with its edges. Where a setup's own gadgets meet that place
+  it stands just over the column instead. Its place is worked out from the
+  gadgets on every window, and scales with the setup's picture.
+- **What it turns.** `Runtime::choose_enhanced_mode`, which turns the
+  setting as the dialog's switch and OK do: Off holds the unit limit to
+  the highest offered without Enhanced Mode (`choose_enhanced_mode` in
+  [src/ui/engine-settings](../ui/engine-settings/README.md), which the
+  dialog's row calls too), the settings are put in effect, and the
+  preferences file is written. While `enhanced_mode_lock` holds the
+  setting, as `--enhanced-mode` and `--no-enhanced-mode` do for a run, the
+  switch shows the run's choice grayed and changes nothing; its card and
+  description give the lock's words as Settings gives them (`lock_words`:
+  "Set on the command line").
+- **Keys and the pointer.** Tab reaches it at the head of the setup's
+  order, after Previous Menu, and leaves it for Commander; Shift+Tab goes
+  back; Up from Commander reaches it, and the arrows leave it for the
+  nearest record. A press, Return, Space, the pad's A and a finger turn
+  it; while it is locked they show its card instead. Resting on it shows
+  the card: "Enhanced Mode", "Revision 1" or "Off", and "Click to change."
+  or the lock's words.
+- **Automation.** `oa.enhanced-mode`, as the battle room's: a switch named
+  "Enhanced Mode", checked while On, its text "Enhanced Mode · Revision 1"
+  or "Enhanced Mode · off", its description the lock's words; and
+  `oa.enhanced-mode.label`.
+- **The check.** `--check-enhanced-skirmish` (`native-enhanced-skirmish`)
+  opens the setup at 640x480, 1280x720 and 2560x1440 and checks the
+  switch's place against every gadget and every other part of the layer,
+  its words, lamp and card, Tab, Up, Return, Space, the pad's A and a
+  finger, the saved setting, Settings showing it both ways, and the rules
+  a skirmish started On and Off records. `native-enhanced-skirmish-locked`
+  runs it with `--enhanced-mode` and checks the lock. Each writes
+  `enhanced-skirmish-<state>-<w>x<h>.png`, and its FIXTURES_SETUP test
+  clears its folders before each run.
+
 ## The mutator picker
 
 The mutator picker is one modal screen on the OA layer (`mutator-picker`),
@@ -2109,8 +2271,10 @@ prompts, Settings › Updates and the headers name one state with one size.
   player unbound zooms on no turn. The megamap's wheel and the build
   tools' rotate and spacing already answered only their own chords: with
   Mouse wheel zoom off the megamap takes every turn and opens or closes
-  only on its chords, and the build tools pass on a turn their chords do
-  not answer.
+  only on its chords, and over the open megamap it does so with the
+  setting on too, so no turn zooms the battlefield it hides; the build
+  tools pass on a turn their chords do not answer. The megamap's toggle on
+  a turn is one of those other actions (`handle_match_action`).
   The wheel and a trackpad set the zoom's target (`handle_match_zoom`,
   `wheel_zoom_target`) by the amount `pointer_zoom_amount` gives a turn,
   the wheel's bindings turned round by Invert mouse zoom
@@ -2241,6 +2405,22 @@ prompts, Settings › Updates and the headers name one state with one size.
   flags, and each frame is rendered from the file's bytes as it is drawn,
   through a cache of 32 MiB that lets the frame drawn longest ago go first
   (`effect_frame`, `GafFrameCache` in `world_draws.hpp`).
+- `runtime_order_overlays.cpp`, `world_draws.cpp`: the order overlays the
+  battlefield draws while Shift is held (`draw_order_overlays`) pass the
+  order-overlay module a sink; its lines go through `draw_match_line`, and a
+  queued building's box, which has two lines on each side in 3.1c (an outer
+  one a pixel beyond the inner one), through `draw_match_site_band`
+  (`draw_world_site_band`). Each side's two bands are
+  `build_site_outline_width` pixels thick, the zoom's outline, and lie
+  against each other, where drawing each line thicker leaves them apart or
+  over each other at a zoom; at zoom 1 they are 3.1c's two one-pixel lines,
+  pixel for pixel. A band is the pixels whose centres lie in a rectangle laid
+  on the side's inner line, so a side the turned camera draws at an angle is
+  solid. With the Full tier drawing, each band is also at least as many
+  pixels as the window's rows are of 480 (`full_site_band_width`), and the
+  module takes the box through the camera's projection, in the world, with
+  the closing-in the classic view has. `native-match-orders` checks the processor's bands at zoom
+  1, 2 and 4 and `native-live-renderer` the Full tier's.
 - `world_draws.hpp`, `world_draws.cpp`, `runtime_match_render.cpp`: the
   battlefield drawn in horizontal bands. `render_match_surface` first works
   out the frame's draws in their order (`WorldDrawList` in `MatchModels`):
@@ -2650,8 +2830,12 @@ prompts, Settings › Updates and the headers name one state with one size.
   option the gray tile's rectangles through a page of the checkerboard,
   drawn NEAREST over the objects with its texels on the target's pixels,
   so that the dither stays one pixel fine at every zoom and the card's fog
-  is the processor's pixel for pixel; the fog mask is not used. The model stage's shadows, then the list's
-  draws in painter's order, each to the stage of its kind (`sprite_kind`,
+  is the processor's pixel for pixel; the fog mask is not used. The list's
+  draws before its ground pass (`WorldDrawList::ground_pass_start`: the
+  effects under the features and the features lying on the ground, such
+  as the metal patches), the model stage's shadows over them, then the
+  rest of the list's draws, all in painter's order, each to the stage of
+  its kind (`sprite_kind`,
   `model_kind`), a stage's batches never joining another's: the sprites,
   blended sprites, explosions' flashes, particle squares, lines and
   selection lines (`SpriteFrame`, `runtime_full_sprites.cpp`), each flash a
@@ -2726,6 +2910,15 @@ prompts, Settings › Updates and the headers name one state with one size.
   (`cut_under_clearing`, `cut_away`), so that a large factory's walls of
   the key are not cut again for every polygon under them and its pieces
   are not cut along lines that miss them;
+  a frame of at least 64 unit draws (`least_prepared_draws`) gathers each
+  one's polygons, their order and their cuts on the drawing threads before
+  its emission (`prepare_draws`), a shape the kept orders lack ordered once
+  for the frame's draws of it (`FoundPlaneOrders`), and the emission takes
+  them in the list's order as though it had gathered them itself, so the
+  frame is the same on any number of threads (`take_prepared`); a unit that
+  carries others, one that floats, and every unit of a frame that keeps
+  its vertices' heights for Naval reflections or has the distance bodies on
+  gather as they are emitted;
   texture frames go on
   sprite pages on first sight in two variants, the image key transparent
   as in a cached image or a colour as in a flat draw; shadows go into a
@@ -2733,12 +2926,13 @@ prompts, Settings › Updates and the headers name one state with one size.
   replacing what is there so overlaps darken once, an unfinished
   building's first and cut by its image's place as the processor cuts it,
   so that the ground shows unshaded through the image the bands clear,
-  composed over the terrain at half darkness by one resolve before the
-  list's draws, or
+  composed at half darkness by one resolve over the terrain and the
+  list's draws before its ground pass, before the rest, or
   straight into the battlefield where the target cannot be made
   (`emit_shadows`, the extension point a later better-shadows option
-  replaces); with New unit shadows off (`ModelFrameInputs::new_unit_shadows`)
-  the target is left empty: each shot casts its shadow sprite just before
+  replaces); a 3D feature lying on the ground, drawn before them, casts
+  the game's own shadow with its draw instead; with New unit shadows off
+  (`ModelFrameInputs::new_unit_shadows`) the target is left empty: each shot casts its shadow sprite just before
   its draw, and each unit and 3D feature the game's own shadow, the silhouette
   the processor blends (`ground_shadow`) as a frame on the texture pages,
   numbered by a digest of its shape so that units of one pose share it,
@@ -2915,8 +3109,10 @@ prompts, Settings › Updates and the headers name one state with one size.
   logical presentation, so the processor draws what it draws on any other
   window of that size, and the scene and its budget do not grow; the front
   end's letterbox is unchanged. The standard tier's layers are enlarged
-  NEAREST; the accelerated tier draws its scaled layers at the display's
-  scale, the layout's scale times the density, with NEAREST kept where that
+  NEAREST, but for its HUD strips, which take the HUD's filter at the
+  display's scale (`standard_hud_scale_mode`); the accelerated tier draws
+  its scaled layers at the display's scale, the layout's scale times the
+  density, with NEAREST kept where that
   product is a whole number (`world_display_scale`, `chrome_filter`), and
   its layers laid out 1:1 NEAREST at a whole-number density and by the
   chrome's filter at any other, plain LINEAR where that filter would need a
@@ -3179,29 +3375,58 @@ prompts, Settings › Updates and the headers name one state with one size.
   shows a panel at the battlefield's bottom right: the battlefield
   darkened under it, a black outline and a raised edge in the GUI
   palette's light and dark edge colours, and on it a table
-  (`frame_stats_table`) titled "Frame stats (ms)" of the frames a second
-  of the last second, with the rate the loop keeps, the frame, work, tick,
-  draw and present times' least, mean and most in columns, the units
-  the last frame drew, the units' picture ("models": the megabytes the
-  model bridge holds, "MB of" its budget, and "dots" when the last frame
-  drew the units as dots), the renderer: the tier frames are drawn in and
-  the render driver, as in "standard: metal", with the adapter's name, or
-  "sprite memory full" while the full tier leaves out of a frame what its
-  pages may not hold, each cut to 23 bytes, never inside a character;
-  while the turned view has a graphics device open
-  (`Runtime::turned_view_device`), that device under it, "3D" and SDL's name
-  for its driver, as in "3D: vulkan", with its adapter's name
+  (`frame_stats_table`): a top line, apart from the sections, and two
+  sections, each named in the notes' gray over a rule. At the top right,
+  the game mode, "Standard 3.1", or "Enhanced R" and Enhanced Mode's
+  revision (`enhanced_mode_choice`), then this build's version as the main
+  menu names it, in square brackets in the notes' gray, as in "Enhanced R1
+  [v0.9.4]", so that a screenshot shows which build took it; at the left of
+  that line, the loaded mod's name and version, as in "TA Zero 5b", cut
+  before the mode (`frame_stats_panel::fit_mode_row`). "Timings", over the column names
+  "min", "avg" and "max": the frames a second of the last second, with the
+  rate the loop keeps; the frame, work, tick, draw and present times'
+  least, mean and most; the units in the game; and the units whose type
+  runs a script, as the match ticks them, with the script threads they run
+  ("scripts 398 1210 threads"). In a game played with other machines,
+  neither a replay nor in Developer Mode, the units are the player's own
+  and the others' the player is shown (`Match::unit_shown`,
+  `battle_counts::count_known_units`), noted "+ others", so the panel
+  tells no more than the battlefield does; alone, against the computer and
+  in a replay it counts every live unit. "Drawing": the renderer, named as
+  the Graphics page names it ("Software", "Hardware 2D", "Legacy 3D",
+  "Full 3D"; `Runtime::frame_stats_renderer_name`) with SDL's render driver, as in
+  "Full 3D: metal", and the adapter's name, or "sprite memory full" while
+  the card leaves out of a frame what its pages may not hold; the
+  adapter's memory, when the card draws ("VRAM", or "unified" for memory
+  shared with the computer as on Apple silicon: the share the game uses of
+  what the system lets it use, graded green under 80%, yellow under 95%
+  and red from there, and "2021 MB of 3072", or gigabytes past 99999
+  megabytes; `set_memory_row`, read by `render_probe::renderer_video_memory`
+  through Metal, Vulkan's memory budget or DXGI, and left out where none
+  answers, as for OpenGL); while the turned view has a graphics device open
+  (`Runtime::turned_view_device`), that device, "3D" and SDL's name for its
+  driver, as in "3D: vulkan", with its adapter's name
   (`render_probe::gpu_device_adapter`, or "unknown adapter" where SDL gives
-  none), named once for each device and cut in the same way, so that a
-  laptop's report reads, for instance, "full 4x4: direct3d11 Intel(R) UHD
-  Graphic" over "3D: vulkan NVIDIA GeForce RTX 4070"; and the display
+  none), named once for each device, and its adapter's memory where that is
+  another adapter (`render_probe::gpu_device_video_memory`), so that a
+  laptop's report reads, for instance, "Full 3D: direct3d11 Intel(R) UHD
+  Graphics" over "3D: vulkan NVIDIA GeForce RTX 4070"; the display
   (`set_display_row`, `Runtime::frame_stats_display`): "window", "full
   screen" (on the desktop's mode) or "exclusive" (at a mode of the game's
   own) with the size the match is laid out and drawn at, as in "full screen
   1280x720", then the display's mode, its refresh rate and its scale
-  (`SDL_GetWindowDisplayScale`), as in "1728x1117@120 2x". The panel keeps
-  its width whatever the names: it cuts the renderer, 3D device and display
-  rows, in its font's own widths, where they would pass the panel's padding
+  (`SDL_GetWindowDisplayScale`), as in "1728x1117@120 2x"; the draw target,
+  the card's world target where Full 3D draws through one, else the scene
+  the frame draws the battlefield at (`world_scaling`), as in "target
+  2560x1440", with the anti-aliasing, "2x2 AA"; the units the last frame
+  drew ("drawn", with those drawn between two ticks); and the units'
+  picture ("models": the megabytes the model bridge holds, "MB of" its
+  budget, and "dots" when the last frame drew the units as dots). Every
+  text is cut to 23 bytes, never inside a character. The units, scripts
+  and memory are counted once a second (`take_frame_stats_census`). The
+  panel keeps its width whatever the names: it cuts the rows that run on
+  (the mode, renderer, 3D device, display and draw target), in its font's
+  own widths, where they would pass the panel's padding
   (`fit_run_on_row`). Each
   time is graded as it is taken, against the
   allowance of the frame it belongs to (`frame_allowance_ns`: 1 / the rate
@@ -3220,27 +3445,37 @@ prompts, Settings › Updates and the headers name one state with one size.
   10 or 30 seconds in place of the two: the graph keeps its 240 columns,
   each a slice of 1/240 of the span holding the longest frame that covers
   it, so a slow frame stays on the graph that much longer and is never
-  lost among the frames that share its column; the title names the span,
-  as "graph 10 s", after it in the notes' gray, and the panel keeps its
-  size and place. A change applies at once and starts the graph afresh
-  (`set_frame_history_seconds`).
+  lost among the frames that share its column; the timings' heading names
+  the span after its column names, as "graph 10 s", in the notes' gray,
+  and the panel keeps its size and place. A change applies at once and
+  starts the graph afresh (`set_frame_history_seconds`).
   `frame_stats_panel` lays the panel out in the match label font for the
   widest texts the table shows (`frame_stats_widest_table`, which keeps no
   room for the rows that run on), so nothing in it moves from frame to
-  frame; the 3D device's row makes it a row taller while that device is
-  open, when it reaches a row above the battlefield's bottom right quarter
-  at 640x480 and draws at scale 1 at 1280x960,
-  and places it at the HUD's text scale, or
-  at the largest whole scale below it at which it fits the battlefield's
-  bottom right quarter; it reads the statistics and writes nothing of the
-  match. The console check types "+stats" and checks the panel's outline,
-  edge, fill and graph, that it fits the quarter at window sizes from
-  640x480 to 3840x2160, that every column of the graph has its frame's
-  height and colour over two seconds of late and slow frames, the lines,
-  the colours, alignment and red cells of the table, that the last row
-  names the window and the frame drawn, that nothing moves, also over the
-  graph's longest span, which the title names,
-  and that nothing outside the battlefield's bottom right quarter changes. 3.1c
+  frame; the 3D device's row and each memory row make it a row taller
+  while they show. `fit_panel` places the whole panel at the HUD's text
+  scale, or at the largest whole scale below it at which it fits the
+  battlefield's bottom right quarter: at scale 1 from 960x720 up to
+  1920x1080 with one adapter's memory, and at scale 2 from 2560x1440.
+  Where it fits at no scale, as at 640x480 and 800x600, it draws at scale
+  1 and leaves detail out until it fits (`FrameStatsDetail`,
+  `leave_out_detail`): the graph first, then the units' picture, the draw
+  target, the display, the memory, the 3D device, the units drawn and the
+  work time, so that 640x480 keeps the game mode, the frames a second, the
+  frame, tick, draw and present times, the units, the scripts and the
+  renderer. It reads the statistics and writes nothing of the match. The
+  console check types "+stats" and checks, at 1280x720, the panel's
+  outline, edge, fill and graph, that every column of the graph has its
+  frame's height and colour over two seconds of late and slow frames, the
+  lines, the colours, alignment and red cells of the table, that it names
+  the game mode, the renderer, the units and the window and the frame
+  drawn, that nothing moves, also over the graph's longest span, which the
+  timings' heading names, and that nothing outside the battlefield's
+  bottom right quarter changes; then at 640x480 that the panel left its
+  graph out and fits the quarter at scale 1, writing both pictures to
+  `local/reports/native-console-stats-*.png`; and that the fit holds the
+  quarter at window sizes from 640x480 to 3840x2160 for every shape of the
+  table. 3.1c
   has no command that shows these times; its frame rate shows as "FRATE:"
   on the debug keys' line (F11 after the developer passphrase), with
   "[Release]" and "MODE DEBUG INFO ON" or "OFF", which
@@ -3249,9 +3484,12 @@ prompts, Settings › Updates and the headers name one state with one size.
   the history over each span, a slow frame kept in its columns until the
   span has passed it, and the grades over a fake clock, among them a frame for each
   tick at 30 a second from any start, each shown whole, and how faster and
-  slower game speeds show at that rate, and
-  `app-frame-stats-panel` the panel's rows, columns, notes and graph, the
-  span after the title leaving the panel as it was, its
+  slower game speeds show at that rate, the game mode, units, scripts,
+  memory and draw target rows and the detail left out;
+  `app-battle-counts` the units counted with what the player sees; and
+  `app-frame-stats-panel` the panel's sections, rows, columns, notes and
+  graph, the span after the timings' column names leaving the panel as it
+  was, its fit with detail left out at each window size, its
   place and scale, the bars and lines and each grade's colour. `--frame-rate FPS` with `--match-ticks` plays
   the headless skirmish frame by frame on a clock of its own, moving the
   camera and stepping the clock as the loop does and drawing each frame as
@@ -3325,8 +3563,21 @@ prompts, Settings › Updates and the headers name one state with one size.
   out over its match. `place PLAYER TYPE X Z [FACING]` places a finished
   unit at map pixel X, Z, turned a quarter (`east`), half (`north`) or
   three quarters (`west`) from the way its type is built facing (`south`,
-  the default); `group NAME` gathers the units the stage places after it,
-  by `unit` or `place`, into a group, and `group` alone stops gathering;
+  the default); `formation PLAYER TYPE COUNT X Z COLUMNS SPACING [FACING]`
+  (`stage_formation.hpp`) places COUNT finished units of a type in rows of
+  COLUMNS, the first at map pixel X, Z, each SPACING map pixels across from
+  the one before it and each row SPACING map pixels below the one before
+  it, the last row short, at the map pixels and in the order the COUNT
+  place lines a generator would write place them (`native-stage-formation`
+  checks 20,000 of them); it places 1 to 65,535 units, 1 to 4,096 map
+  pixels apart, refuses a block that is not all on the map before it
+  places any, and prints one line, `stage: formation COUNT TYPE of player
+  PLAYER from X,Z to X2,Z2: units FIRST to LAST`, X2, Z2 its far corner;
+  `group NAME` gathers the units the stage places after it,
+  by `unit`, `place` or `formation`, into a group, and `group` alone stops gathering.
+  `group-add UNIT` adds an existing live unit's slot to the current named group,
+  removing its earlier group membership; it refuses an absent group or
+  a slot without a live unit.
   `move GROUP X Z` and `patrol GROUP X Z` give a group's live units that
   order to map pixel X, Z as a player's order gives a selection of them
   (each unit near the group's centre keeps its place around the point, and
@@ -3601,7 +3852,30 @@ prompts, Settings › Updates and the headers name one state with one size.
   is the mod's data fault: it is logged once (`report_data_fault`), naming
   the unit, the page and the files, never put up as an alert, and PREV,
   NEXT, the page keys and a selection pass it over for the unit's next page
-  (`turn_match_build_page`).
+  (`turn_match_build_page`). The HUD layer is drawn at the game's own size
+  and scaled to the window at the chrome's scale (`match_hud_strips`): the
+  side column with its minimap and build pictures, and the top and bottom
+  bars, by the HUD's filter (`render_policy::hud_filter`). At a
+  whole-number scale each pixel is repeated (NEAREST), as the game drew
+  them at 1x. At any other, Hardware 2D, Legacy 3D and Full 3D draw them by
+  the chrome's filter, over a turned view the card keeps too
+  (`present_match_layers`), and the standard tier by the renderer's
+  PIXELART where it works (`standard_hud_scale_mode`), else NEAREST, as
+  it draws the 640x480 screens. A frame the processor composes whole
+  (`compose_match_layers`: a headless run's, a screenshot's, a film
+  frame's, a director's on the processor) keeps the strips NEAREST at every
+  scale, the game's own colours, which the checks and the 8-bit
+  screenshots read. The unit info panel's picture, which the processor
+  draws over the battlefield in every tier and nothing scales after it
+  (`draw_unit_info_panel`), takes the processor's filter for the
+  interface's pictures (`scale_chrome_blit`,
+  `render_policy::processor_chrome_filter`): NEAREST at a whole-number
+  scale, otherwise sharp-bilinear, each pixel enlarged by nearest
+  replication the scale rounded up times and the enlargement filtered
+  LINEAR to its size (`software_linear_rgb24`), so that at 1280 by 720's
+  1.5 no column of its 64 by 64 picture is drawn twice as wide as the next.
+  The panel's text and frame, and the panels over the battlefield
+  (`draw_battlefield_panel`), keep NEAREST.
 - `runtime_messages.cpp`: the in-game message log (`Game.chat_lines`) drawn
   over the battlefield, and the speed and message part of `--check-navigation`.
 - `runtime_seat_chat.cpp`: chat a computer seat on this machine reads and
@@ -3900,7 +4174,19 @@ prompts, Settings › Updates and the headers name one state with one size.
   from (`OA_ENGINE_BUILD`, written by `cmake/OaEngineBuild.cmake` on every
   build), and those of another adapter or build are dropped, so that a new
   build starts free of an older one's failures; the `native-density` key
-  stays with the engine's version. `clear_failures` gives every driver a fresh try, as
+  stays with the engine's version. Full 3D's `full-3d-unusable` record and
+  `full-3d-checked` cache are kept against the graphics device its turned
+  view draws on, not the window's driver: under `gpu-<interface>`, SDL's
+  name for the device's interface (`gpu-vulkan`, `gpu-metal`, `gpu-none`
+  where SDL would make it on none), with the device's own adapter and the
+  build in the value. A start names the device before making it
+  (`RendererHost::full_3d_device`, `render_probe::gpu_device_interface`);
+  the device made later drops a record or cache of its name made on another
+  adapter (`note_full_3d_device`); the window's adapter does not judge them;
+  and keys of either kind under a window driver's name, which earlier
+  development builds of 0.9.4 wrote, are dropped as the file is read (see
+  [pluggable renderers](../../docs/development/pluggable-renderers.md)).
+  `clear_failures` gives every driver and device a fresh try, as
   Off and back and Restore defaults do. The sentinel of the stage a start has
   reached is kept apart in `renderer-sentinel.conf`; `sentinel_step` moves it
   and the trial through a run, from `create` to `running` and each path's
@@ -3949,6 +4235,18 @@ prompts, Settings › Updates and the headers name one state with one size.
   describes both. Benchmarks, `--frame-rate` runs, headless saved-game runs
   and the battle end with the memory report, its peaks the largest the
   system saw (`oa/platform/memory_status.hpp`).
+  With `--stage FILE`, the skirmish-battle showcase instead applies that
+  stage under experimental Enhanced rules 8, requires 10,000 live units
+  per side, and plays for a minute on the normal window loop. A stage's
+  `view X Z ZOOM YAW PITCH` line sets its presentation in the normal
+  window; it is refused in headless runs. `console +stats 1` shows actual
+  frame statistics, and `console +BattleCounts 1` adds canonical live
+  counts only in this explicitly staged offline showcase.
+  Optional `--showcase-seconds N` overrides its 60-second wall time, and
+  `--showcase-tour FILE` samples presentation-only camera keys
+  (`SECONDS cut|move X Z ZOOM YAW PITCH`) on that same wall clock.
+  The private `showcase_tour.hpp` parser and sampler keep these paths
+  bounded and preserve the ordinary loop and simulation speed.
 - `runtime_bench.cpp`, `bench.hpp`, `bench.cpp`, `bench_timers.hpp`: the
   frame bench, `--bench FILE`
   ([docs/command-line.md](../../docs/command-line.md#--bench)), which plays
@@ -4218,6 +4516,10 @@ prompts, Settings › Updates and the headers name one state with one size.
   PNG pictures), run `ffmpeg` on
   the chunks and join them, and read and write the `.oamovie` bundle;
   `app-director-output` tests them without an encoder.
+  `director_frame_times.hpp` and `director_frame_times.cpp` (in the same
+  library) write the frame times `--frame-times` asks for, which the
+  render's loop and its frame drawing (`DirectorState::timing`) fill part
+  by part, and their summary; `app-director-frame-times` tests them.
 - The replay index ([docs/replays.md](../../docs/replays.md#the-replay-index)):
   `runtime_director.cpp` also runs `--replay-index`, which replays a recording
   as `--generate-script` does, with no director view, through a timeline
@@ -4265,7 +4567,11 @@ prompts, Settings › Updates and the headers name one state with one size.
   `app-presentation-interpolation` tests the blends and the grid's
   numbers, and `--check-interpolation` (`runtime_interpolation_check.cpp`)
   the frames, the application loop's among them with Smooth motion On and
-  Off.
+  Off. Which of those draws run is `presentation_policy`
+  (`presentation_policy.hpp`): Enhanced Mode on or off, the Graphics
+  settings and the frame. Lighter far units is the switch for the choices
+  that change the picture, and it does nothing while Enhanced Mode is off.
+  `app-presentation-policy` checks that function.
 - Units of other machines' players: `advance_match_clock` has the unit
   playout (`src/present/unit-playout`, `Runtime::unit_playout_`) read the
   match after each step, whether the engine or an extension ran it, and the
@@ -4939,15 +5245,17 @@ once its feed lists it, unless the player has chosen another
 (`LibraryHost::select_kept`), and the list keeps its scroll while that
 entry is where it was; otherwise its row is brought into view
 (`ScreenState::reveal_row`). `--check-mod-switch` (`native-mod-switch`,
-`runtime_mod_switch_check.cpp`) switches ten times between No Mod and two
+`runtime_mod_switch_check.cpp`) switches thirteen times between No Mod and two
 test profiles through that same path, on the dummy video driver's window,
-and requires what the host heap holds in live allocations as the last
-round's runs reach the main menu (`oa::platform::sample_host_heap_use`) to
-stay within 64 KiB of the first round's after the first start that played
-the same mods. Runs that play the same mod hold the same blocks; the working
-set, which it prints beside them, also counts the free memory the allocator
-keeps, which grows over the switches by an amount that changes from one
-start of the check to the next.
+and samples the host heap after each runtime has built its main menu,
+before its event loop and the next switch
+(`oa::platform::sample_host_heap_use`). The last three runs must stay within
+128 KiB of the second round after the first start that played the same
+mods. The macOS CTest disables the allocator's large-block cache for this
+check: otherwise a smaller live object can reuse an oversized freed frame,
+changing its counted capacity while the requested objects stay the same.
+The working set printed beside the live heap also counts free memory the
+allocator keeps, which can vary between starts and is not compared.
 
 A mod folder whose profile plays but whose game files are missing is never
 refused (`runtime_mod_warning.cpp`). `Runtime::mod_start_gaps` finds what
@@ -5606,8 +5914,10 @@ tidal line and the shared camera rectangles, and switches a watcher's view;
 `runtime_whiteboard.cpp` takes the whiteboard's pointer, keys and text and
 makes and applies its batches (`take_whiteboard_batch`,
 `receive_whiteboard_batch`); `runtime_megamap.cpp` opens, draws and clicks
-the megamap and redraws the enhanced minimap, while the Mouse wheel zoom
-setting is off (`megamap_on`, `megamap_wheel_zoom_changed`), its clicks
+the megamap whatever the Mouse wheel zoom setting is (`megamap_on`), and,
+only while that setting is off, opens it with the wheel on the battlefield
+and redraws the enhanced minimap (`megamap_takes_wheel`,
+`megamap_wheel_zoom_changed`), its clicks
 acting as the battlefield's do in the chosen interface type, a drop of the
 selection closing the unit info panel, and a panel over it, such as the exit
 menu, taking its own; a press takes the icon last drawn under it
@@ -5659,8 +5969,9 @@ alone is laid on the battlefield (`note_full_world_covered`,
 the battlefield whole again. `native-render-tiers-visual-rules` runs the
 render tiers check under a profile that turns the visual rules on and checks these overlays
 in the standard and accelerated tiers, and in the Full tier after its own
-cases (`check_visual_rule_overlays`), with the megamap opening only while
-the Mouse wheel zoom setting is off and closing when it is turned on.
+cases (`check_visual_rule_overlays`), with Tab opening and closing the
+megamap whatever the Mouse wheel zoom setting is, the wheel opening it only
+while the setting is off, and turning the setting on leaving it open.
 
 ## Mutators at the start of a match
 
@@ -5780,6 +6091,9 @@ hidden, and stays enabled as the screen reported it. It is not a hook.
 Version 21 also adds `ScreenServices::main_menu_order_owns_key`. The
 main-menu overlay calls it, and passes the key on when the host owns it.
 The engine fills it. It is not a hook an extension fills.
+Version 22 adds `RecordingInput::path`: the Library's Watch and the index
+pass name the replay file by its path, with its first bytes in `bytes`, and
+network play reads it as the replay reaches it. It is not a hook.
 
 Version 9 adds `open_recording`, through which `--generate-script` and
 `--render-script` replay the recording a director script names. The

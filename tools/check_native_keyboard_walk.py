@@ -139,12 +139,12 @@ MAP_BROWSER = [
     "maps-filter-all", "maps-players", "maps-size", "maps-search", "maps-card-acid-foursome",
     "maps-cancel", "maps-close",
 ]
-# The host's row, the column, Select Map, Mutators, the sliders, then chat.
-# START is absent while nobody is ready.
+# The host's row, the column under its Enhanced Mode switch, Select Map,
+# Mutators, the sliders, then chat. START is absent while nobody is ready.
 ROOM = [
-    "prevmenu", "ready0", "side0", "logo0", "teamicons0", "commander", "fixedloc", "mapping",
-    "lostype", "cheating", "watching", "gameopen", "restrictions", "map", "mutators", "metal",
-    "energy", "maxunits", "output", "message",
+    "prevmenu", "ready0", "side0", "logo0", "teamicons0", "enhanced-mode", "commander",
+    "fixedloc", "mapping", "lostype", "cheating", "watching", "gameopen", "restrictions", "map",
+    "mutators", "metal", "energy", "maxunits", "output", "message",
 ]
 
 
@@ -311,8 +311,8 @@ def expect_one(title, order, options):
 
 
 def skirmish_order():
-    """The rules, two full player rows, the other eight players, then the footer."""
-    order = list(RULES)
+    """Enhanced Mode, the rules, two full player rows, the other eight players, the footer."""
+    order = ["enhanced-mode", *RULES]
     for slot in range(2):
         order.extend(f"{part}{slot}" for part in SKIRMISH_ROW)
     order.extend(f"Player{slot}" for slot in range(2, 10))

@@ -33,3 +33,8 @@
 # tests, so every checkout keeps them exactly as committed, line endings
 # included.
 /tests/data/mutators/** -text
+
+# A `git archive` of the engine writes its commit into this file, so a build
+# of the copy, which holds no repository, still names the commit it was
+# built from (cmake/OaEngineBuild.cmake).
+/cmake/engine-commit.txt export-subst

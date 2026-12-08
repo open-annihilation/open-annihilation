@@ -102,7 +102,8 @@ if(BUILD_TESTING)
   oa_add_game_data_test(ui-engine-settings-dialog-data oa-ui-engine-settings-dialog-test --data)
 
   # Every setting's row as a table of literals: its kind, label, hint lines,
-  # stops, levels or choices, and locks.
+  # stops, levels or choices, and locks; and Graphics card's hint, with the
+  # cards the host found and the card the window is drawn on.
   add_executable(oa-ui-engine-settings-rows-test tests/rows_test.cpp)
   target_link_libraries(oa-ui-engine-settings-rows-test PRIVATE oa-ui-engine-settings
     oa-test-support oa-options)

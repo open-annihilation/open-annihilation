@@ -16,7 +16,7 @@ reads "Open Annihilation's own computer player. It plays as Total
 Annihilation's does." While it is the default, its status is
 **Built in · Default**. While it is not, the status is **Built in**. It
 cannot be removed: the details offer **Use by default** only while it is
-not already the default, and they offer nothing while it is.
+not already the default, and **Open in Brain Lab** ([below](#brain-lab)).
 
 **Get** downloads a brain. **Update** takes a newer release. **Uninstall**
 removes one you installed. Uninstalling the brain that is your default
@@ -176,10 +176,52 @@ Library to load the game as it was saved." **LOAD WITH THE BUILT-IN
 PLAYER** loads on that answer. The built-in player takes those seats
 from the units as they stand.
 
+## Brain Lab
+
+Brain Lab is a match where every seat is a computer player and you
+watch. **Open in Brain Lab**, on the built-in computer player or on an
+installed brain in the Library's **Brains** tab, opens its setup with
+that player in the first seat. The skirmish menus stay as Total
+Annihilation has them.
+
+The setup's header reads **Brain Lab** and "Every seat is a computer
+player". **<** and **>** step through the skirmish maps; the map's line
+says how many players it has room for. **-** and **+** set from 2 to 10
+seats. Each seat's row has its player, its side and its team. The
+player opens the [brain picker](#a-computer-seats-brain), where the
+built-in player takes Easy, Medium or Hard and a brain its own levels
+and options; "Use for every computer seat" puts that choice on every
+seat. The side steps through the game's sides, and the team through
+**No team** and **Team 1** to **Team 5**: a seat with no team plays for
+itself. **Start** is off, and the line above it says why, while the map
+has too few start positions or every seat is on one team. Otherwise that
+line reads "In the match, Tab and Shift+Tab show each seat's view, and Q
+the whole map." **Cancel** and the close mark leave the setup as it is:
+until the game quits, it opens on that setup again, with the player it
+was opened from in the first seat.
+
+**Start** closes the setup and the Library and starts the match. You
+watch it as a watcher of a ten-player replay does: the whole map is
+shown and every unit is a radar contact. **Tab** steps to the next
+seat's view, with that seat's sight, radar and resources, then back to
+the whole map; **Shift+Tab** steps back, and **Q** shows the whole map.
+A double-click keeps the unit under the pointer in the middle. Nothing
+you click or press selects a seat's unit or gives it an order. The game
+speed and pause work as in a skirmish, and **Restart** in the game menu
+plays the same setup again. A Brain Lab match is not saved.
+
+The match ends when one team, or one seat with no team, has units left,
+or when the game's own victory rule ends it, and the end-of-game screen
+follows. The game prints a line such as
+`brain lab: end tick 18342 winner 1,3 reason last-standing` on standard
+error. Your own
+skirmish setup is as you left it.
+
 ## From the command line
 
-Seating a brain, playing two brains against each other, and writing a
-trace or a record are [the command line](command-line.md).
+Seating a brain, playing two brains against each other, starting a
+Brain Lab match from a setup file, and writing a trace or a record are
+[the command line](command-line.md).
 `--computer-player` takes an installed brain's id.
 `--brain-match` also accepts a folder.
 `--open` accepts a `.oabrain` file, beside the other packages.

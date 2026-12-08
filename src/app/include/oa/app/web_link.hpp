@@ -35,7 +35,14 @@ struct WebLinkHooks {
 /// @return the hooks; they need no context
 [[nodiscard]] WebLinkHooks browser_web_links() noexcept;
 
-/// Returns hooks that open nothing and append each address to a list instead.
+/// The words in front of the address on the line recorded_web_links writes for each request.
+inline constexpr std::string_view recorded_web_link_line = "open-annihilation: link: would open ";
+
+/// Returns hooks that open nothing: each address is appended to a list instead, and written to
+/// standard error after recorded_web_link_line, on a line of its own, so a check that only
+/// reads the game's output sees which page a run asked for.
+///
+/// Each request answers true, as an opened page does.
 ///
 /// @param[in,out] requests receives every address asked for, in order; it must outlive the hooks
 /// @return the hooks

@@ -27,6 +27,13 @@ if(NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
     "-DCMAKE_TOOLCHAIN_FILE=${CMAKE_CURRENT_LIST_DIR}/cmake/OaIosToolchain.cmake")
 endif()
 
+# Xcode's ${EFFECTIVE_PLATFORM_NAME} stays out of the paths the generator
+# expressions give. A build directory holds one SDK (OA_IOS_SDK), and the
+# commands that copy the fonts, the launch screen and the game data into the
+# bundle are VERBATIM or run from a CMake script, where the variable is not
+# expanded and the files would land in a folder named after it.
+set_property(GLOBAL PROPERTY XCODE_EMIT_EFFECTIVE_PLATFORM_NAME OFF)
+
 # The engine's Check build type, declared before any package is found so
 # imported targets map to it.
 include("${oa_ios_engine_root}/cmake/OaBuildTypes.cmake")

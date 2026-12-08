@@ -1,9 +1,15 @@
 # Pluggable renderers and a classic-first 3D view
 
-Status: the live camera is enabled by default through Graphics settings.
-This branch also includes an offscreen renderer comparison.
-The classic orientation uses the existing renderer. Optional lighting and
-heat effects work in the classic and live 3D views.
+Status: the player chooses one of four built-in renderers (Software,
+Hardware 2D, Legacy 3D, Full 3D) under Graphics, from a registry of
+renderers with hooks; the game falls back along their order, telling the
+player once, where one cannot start. See
+[The built-in renderers](#the-built-in-renderers) and
+[How to add a renderer](#how-to-add-a-renderer). The live camera is enabled
+by default through Graphics settings. This branch also includes an
+offscreen renderer comparison. The classic orientation uses the existing
+renderer. Optional lighting and heat effects work in the classic and live
+3D views.
 
 ## Intended experience
 
@@ -41,6 +47,124 @@ does not imply support for depth buffers, programmable materials or heat
 distortion. Refuse unsupported options clearly and retain the classic
 fallback. A fallback resets camera orientation while retaining its map
 focus; the match continues unchanged.
+
+## The built-in renderers
+
+The renderer table
+([engine_settings.hpp](../../src/ui/engine-settings/include/oa/ui/engine_settings.hpp),
+`renderer_table`) describes each renderer once: its word in the preferences
+and on `--renderer`, its caption, the level of hardware acceleration it
+presents with, what it can do (`RendererCapabilities`: uses the card, draws
+the battlefield on the card, has the turned view, places that view on the
+card, draws the effects) and the renderer it falls back to.
+
+| Renderer | Presents with | Adds over its fallback | Falls back to |
+| --- | --- | --- | --- |
+| Software | Off | the processor draws and scales every frame | none |
+| Hardware 2D | Basic | the accelerated presentation and its memory guard | Software |
+| Legacy 3D | Full | the battlefield drawn on the card; the turned view as 0.9.3 drew it | Hardware 2D |
+| Full 3D | Full | the turned view placed on the card | Legacy 3D |
+
+Selection is pure
+([renderer_registry.hpp](../../src/app/include/oa/app/renderer_registry.hpp)):
+the run asks for a renderer (`Runtime::asked_renderer`: a renderer flag,
+else the setting); the tier decision (`render_policy::decide_render_tier`,
+for the level the asked renderer presents with) says whether the card can
+present the frames and draw the battlefield; Full 3D's own facts
+(`TurnedCardFacts`: a full-3d-unusable record, the turned view's device,
+its piece transforms, its self-check) say whether the turned view can be
+placed on the card. `select_renderer` takes the asked renderer, or the first
+along its fallback chain whose needs that offer meets.
+
+The runtime's side ([renderer_hooks.hpp](../../src/app/renderer_hooks.hpp),
+[runtime_renderers.cpp](../../src/app/runtime_renderers.cpp)) gives each
+renderer hooks: an availability probe, `up`, `attach`, a part of each frame,
+and `detach`. Each renderer builds on the one it falls back to: switching
+detaches from the top what the new renderer does not build on, then attaches
+from the bottom what it does. `Runtime::update_render_tier` decides the
+renderer before each frame and switches to it; `Runtime::run_renderer_frames`
+runs each layer's frame hook before the frame is composed (Hardware 2D's
+memory guard, Full 3D's self-check); `Runtime::active_renderer` says which
+draws. The presentation predicates (`accelerated_presentation`,
+`full_presentation`, `live_renderer_active`) stay as the runtime state of
+those capabilities; `live_renderer_active` asks the active renderer for a
+turned view.
+
+Every step down is a renderer record told once on the main menu
+([renderer_records.hpp](../../src/app/include/oa/app/renderer_records.hpp)):
+accelerated-unusable (now Software), full-unusable (now Hardware 2D) and
+full-3d-unusable (now Legacy 3D). Full 3D checks itself once per 3D device,
+adapter and engine build
+([full_3d_check.hpp](../../src/app/full_3d_check.hpp)): at the first frame
+of a match in its own window it places a small scene of piece chains with
+the turned view's compute pass, and holds every vertex, bit for bit, to
+where the processor places it. A pass is cached as `full-3d-checked`; a
+failure, or a device or placement that cannot be made, records
+full-3d-unusable and draws as Legacy 3D from that frame.
+`--fail-full-3d-check` forces the failure, for checks and for showing the
+fallback.
+
+Full 3D's two keys belong to the graphics device its turned view draws on,
+not to the window's renderer, which may be another interface on another
+card (an OpenGL window over a Vulkan device, or a laptop whose window and
+3D device sit on different cards). They are named by the device's interface
+on SDL's GPU interface, `full-3d-unusable.gpu-vulkan` or
+`full-3d-checked.gpu-metal`, and their values carry the device's own adapter
+and the engine build (`check Example Graphics 3000 0.9.4+…`). A start reads them
+before any device exists: `RendererHost::full_3d_device` asks SDL which
+interface it would make the device on, as `SDL_CreateGPUDevice` picks it
+(`SDL_GPU_DRIVER`, else the first interface that takes the SPIR-V and Metal
+shaders with the card preference), without making one, and only where the
+records hold such a record at all; where SDL would pick none the name is
+`gpu-none`. A record of that name keeps Full 3D off whatever adapter it
+names, since the adapter cannot be read until the device is made. When the
+self-check makes the device, its interface and adapter are noted
+(`note_full_3d_device`): a record or cache of the same interface made on
+another adapter is dropped, so a new card tries again, and so does every
+new engine build, `--renderer=full-3d`, and the dialog's fresh try. A change
+of the window's driver or adapter leaves them. Keys under a window driver's
+name (`full-3d-unusable.opengl`), which earlier development builds of 0.9.4
+wrote, are dropped as the file is read.
+
+The graphics card setting (Automatic, Power saving, High performance) is
+read before the window opens and applies from the next start: SDL_GPU devices
+are made with the low-power preference, the window's renderer is asked
+through SDL's hints, and on Windows the per-program preference the system's
+Graphics settings keep is written or removed (see
+[graphics-preference](../../src/platform/graphics-preference/README.md)).
+
+## How to add a renderer
+
+1. **Describe it.** Add its enumerator to `Renderer` and its entry to
+   `renderer_table` in `engine_settings.hpp`, in the order the Graphics page
+   offers it: its word (what `--renderer` and the preferences keep), caption,
+   the level of hardware acceleration it presents with, what it can do, and
+   the renderer it falls back to. The table's static assertion keeps every
+   fallback lower in the table, so a fall always ends at Software. Add its
+   caption to the interface words with its translations.
+2. **Say what it needs.** If it needs something of the machine no renderer
+   needed before, add the capability to `RendererCapabilities`, the offer of
+   it to `renderer_registry::Offer` (`offer_for`) and the check to
+   `renderer_registry::shortfall`, with what keeps it from being offered (as
+   `TurnedCardFacts` does for Full 3D). Otherwise its capabilities decide
+   alone.
+3. **Give it hooks.** Add its entry to `kBuiltIn` in `runtime_renderers.cpp`,
+   in table order: `available` (normally `can_draw<Renderer::...>`), `up`,
+   `attach` and `detach` for what it adds over its fallback, which is up
+   whenever it attaches, and `frame` for its part of each frame, or null. Its
+   implementation owns its graphics resources; it reads canonical state and
+   never changes the simulation, saved games or random streams. A renderer
+   of its own module, like Legacy 3D, is selected from its `attach` and
+   `detach` (as `use_turned_module` selects the turned view's module).
+4. **Fall back and tell.** If it can fail where its fallback cannot, give it
+   a record in `renderer_records.hpp` (a key, `RecordKind`, `NoticeKind`, the
+   notice's text in `runtime_notices.cpp`) naming the renderer the game now
+   uses, and make the failure step down at once (as
+   `Runtime::step_down_from_full_3d` does).
+5. **Test it.** Selection and fallback order in `renderer_registry_test.cpp`;
+   its record in `renderer_records_test.cpp` and the renderer ladder check;
+   its status in `acceleration_status_test.cpp`; its pictures in the native
+   checks with `--renderer=<word>`.
 
 ## The main visual risk
 
@@ -218,6 +342,10 @@ Mouse-wheel and fractional trackpad scrolling zoom around the terrain point
 under the pointer. Unlocked Camera allows wider angles without changing the
 starting orientation. Reset returns to the classic renderer while preserving zoom.
 Hold Shift to show projected order paths, range rings and queued build sites;
+a queued site's box is two colour bands on each side, as in the classic view,
+each as thick as the build outline at the zoom and at least as many pixels as
+the window's rows are of the game's 480, so that it is not a hairline on a
+tall window or a zoomed-in view;
 queued build-site dragging follows the rotated view. Backtick toggles health
 bars at the projected unit positions; squad digits and self-destruct counts
 also follow the units. A complete building ghost remains incomplete. Returning
@@ -255,10 +383,18 @@ the Nanolathe glow intensity in both views.
 
 Most units and 3D features are drawn on the graphics card from their types'
 models (`renderer_live_models.hpp`). Each type's polygons, its pieces in a
-unit's order, are made once into triangle corners that stay on the card; each
-frame the processor sends every model drawn on the card its vertices as it
-places them (the game's piece turns round at every turn and level, so no
-matrix gives them exactly), each piece's first or running texture frame, the
+unit's order, are made once into triangle corners that stay on the card, and
+its vertices as loaded stay there too; each frame the processor sends every
+model drawn on the card its pieces' records, the turns and moves its
+vertices were last placed by, and the card places each vertex through its
+piece and each parent up to the root before anything reads it
+(`card_transform_compute.glsl`), in 32-bit words exactly where the processor
+placed it: the game's piece turns round at every turn and level, so no
+matrix gives them. Models of a type whose records are the same share their
+placed vertices. A model whose vertices were taken while its unit was
+planned, before its instance could place them again (a unit carried or
+carrying), and one never placed, send their vertices as the processor
+placed them. With them go each piece's first or running texture frame, the
 atlas places of the textures its team draws, and the faces it shows, in their
 order; `live_model_vertex.glsl` gives the scene's fragment stage, and the
 lights' surface, what those vertices would have given it. The frame's other

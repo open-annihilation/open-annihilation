@@ -2276,6 +2276,10 @@ enum class Action : uint8_t {
     cancel_sign_in,
     /// CANCEL while a share is in flight. The host stops that upload.
     cancel_share,
+    /// OPEN IN BRAIN LAB on an installed brain, or on the built-in computer
+    /// player. The host opens the Brain Lab setup with that player in the
+    /// first seat. Off during a game.
+    open_brain_lab,
 };
 
 /// Returns the action an expansion's download arrow asks for.
@@ -2344,11 +2348,12 @@ struct ActionButton {
 /// or GET WITH. Its buttons are GET or UPDATE (CANCEL while queued, RETRY
 /// when a download failed and can be tried again; still on when the brain
 /// does not fit), then USE BY DEFAULT when it is installed and not the
-/// default, then CHECK WITH THIS MOD for an installed copy whose verdict is
+/// default, then OPEN IN BRAIN LAB when it is installed (off during a
+/// game), then CHECK WITH THIS MOD for an installed copy whose verdict is
 /// set (off during a game and while that check is running), then UNINSTALL
 /// and OPEN FOLDER when installed, then HOMEPAGE when the listing has one.
 /// The built-in computer player offers USE BY DEFAULT while it is not the
-/// default, and nothing while it is.
+/// default, then OPEN IN BRAIN LAB (off during a game).
 ///
 /// @param library the Library
 /// @param entry one of its entries

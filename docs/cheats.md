@@ -126,6 +126,8 @@ These are not typed on the chat line.
 
 - **DRDEATH**, in capitals, on the single-player screen shows the control
   that opens any campaign mission. Typing it again hides that control.
+  Settings › User Interface › Show Play Any Game, On by default, shows
+  the control whatever the code says ([Settings](settings.md)).
 - **\*III** through **\*X**, in capitals, on the skirmish setup sets the
   number of slots from 3 to 10. A setting can choose the same numbers.
 - **\\** repeats the last command, under the same rule as typing it

@@ -151,6 +151,15 @@ saved. A file whose digest differs is refused and not kept. With the server
 stopped the list reads "Core Prime cannot be reached." `replays-core-prime-clean`
 clears the working folder before each run. The check never calls a live host.
 
+`native-replays-library-walk` (`--check-library-replay`,
+`tools/check_native_library_replays.py`) places that same recorded game in a
+scratch player's `Recordings` and walks it through the Library as a replay of
+any length: listed, given its timeline by the Library's index pass, watched to
+the middle, watched from there to its end with no error, and exported as a
+`.oademo` and a `.tad`; then `oa-tool replay info` and the recording dump read
+it, and the index pass alone gives its length and peak memory. Given
+`--replay` naming a replay past 512 MiB, the script walks that one instead.
+
 `native-replays-import` (`--check-replay-import`,
 `tools/check_native_replay_import.py`) copies a made-up `.oademo` and a
 made-up `.tad` into `Recordings/Imported` and selects each, copies nothing
@@ -668,6 +677,39 @@ names, these run the game headless:
 - `native-net-loopback-sides` runs the plain check on `ridge-sides`, whose
   profile raises only the side limit, so weapon records stay the narrow ones
   (`wide records applied 0 / 0`). It needs the `limits-fixture` fixture;
+- `native-net-loopback-route-burst` (`--net-loopback-check 900
+  --enhanced-mode --net-loopback-route-burst 3000`) gives the host's player
+  3,000 movers on a large map, out of reach of either commander, and at tick
+  300 sends them all south at once. The burst's route changes cross as one
+  complete route batch, which the joiner applies whole before the step it
+  belongs to; after each tick of the host's, the joiner reads every byte
+  sent before it plays its own. The check prints `route batches: ticks T,
+  changes C, parts P, resent R, longest hold H ticks` and requires the
+  worlds to agree once every full record has come round, no record error
+  and no held step given up. `native-net-loopback-route-burst-loss` adds
+  `--net-loopback-loss 10`: once the movers stand, each machine loses 10% of
+  the frames it sends, and every lost part is sent again
+  ([Enhanced Mode's network transport](../enhanced-mode.md#network-transport));
+- `native-net-route-burst` (`tools/check_native_net_route_burst.py`) plays
+  a route burst in a real network game: a host and a guest, each a program
+  of its own on the dummy drivers over 127.0.0.1, both with
+  `--enhanced-mode --net-route-burst 1000`, on Painted Desert with fixed
+  starts; the check readies both and presses START. Each machine gives its
+  own player 1,000 movers and at tick 300 sends them one row south, and
+  writes its units every tick (`--trace-units`, read through a pipe as they
+  come). The machines are compared on what the network shares, never on
+  world digests: every 300th tick each player's live units are the same on
+  both; once every mover has stood still on its owner for 300 ticks and a
+  round of full unit records has passed, every unit's owning player, type
+  and map cell are the same on both, and a mover still moving fails the
+  check and is named; once a full record of every copy has arrived on both
+  (a copy holds health 0 until then), every unit's health is the same on
+  both too, and a copy still waiting when the check stops the match fails
+  it and is named; both machines print their `route burst:` and
+  `route batches:` lines, with the other player's whole burst applied and
+  no step held longer than 30 ticks. `native-net-route-burst-loss` starts
+  the guest with `-e 10`, and holds steps to 150 ticks
+  ([three-machine test plan](../enhanced-mode.md#three-machine-test-plan));
 - `native-multiplayer-menu` (`--check-multiplayer-menu`) clicks MULTI and
   checks the multiplayer screens;
 - `native-recording-hook` (`--check-recording-hook`) checks that the game
@@ -684,7 +726,10 @@ names, these run the game headless:
   `.oademo`; a headless game without `--record-game` writes no
   `Recordings` folder; and a replay of a game with a mod names the mod by a
   SHA-256 (the folder's, computed by the check, for a mod folder). `netgame-recording-partials` and `demo-playback`
-  check the same rules without the game;
+  check the same rules without the game, and `session-demo-long-recording`
+  makes a recording past 512 MiB packet by packet, finishes it cut part way
+  and whole as a `.tad`, reads it back packet for packet and plays every
+  frame of both (it writes about 1.1 GB to a scratch folder);
 - `native-replays-skirmish` (`tools/check_native_replays_skirmish.py`) runs
   two built-in computer players on Ashap Plateau for 9000 ticks with and
   without `--record-game` and compares the `--trace-digest` streams, plays
@@ -1258,6 +1303,20 @@ not handed to the browser. `app-web-address` calls the open through a stub
 opener: an http or https address reaches it unchanged, and every other
 scheme is refused. `platform-machine` checks the Steam Deck answer.
 
+No check opens a browser. The address goes through the same web links as
+the engine's own (the demo notice's website button, a Library entry's
+homepage, an update's page): in a run nobody watches, which is an
+unattended run (every `--check-*`, a stage, a frame limit), a
+`--headless-check` run, a run a program controls (`--mcp`, `--mcp-http`,
+`--fark`), a run with `CI` set, or one on the dummy or offscreen video
+driver, the page is not opened. The run keeps the address
+for its own checks and writes it to standard error on a line of its own,
+`open-annihilation: link: would open <address>`, for a check that reads
+only the game's output (under `--mcp` that line is in the log folder's log).
+Without a running game nothing is opened. `app-web-address` checks that
+line and that record, and `native-mcp-lobby` presses the registration
+page's OPEN IN BROWSER and waits for the line.
+
 ### Reading a game file
 
 An extension can read one whole file from the game's files
@@ -1820,8 +1879,9 @@ and 1920x1080. `native-key-capture`
 (`--check-key-capture`) captures a chord, swaps a clash only once the
 question's confirm button is pressed, times Choose what happens… for P on
 Load, which Patrol uses, and each move of the pointer over the question
-(each under 100 ms), hears Primary+ through Find by key, and settles a
-draft clash from Settle…. `native-library`
+(each under 100 ms of the main thread's processor time, or of real time
+where the thread's clock cannot be read), hears Primary+ through Find by
+key, and settles a draft clash from Settle…. `native-library`
 (`--check-library`) writes real layouts and the player's own changes into
 the check's Keys folder, presses USE and checks where it asks, What moves,
 Keep them on top and Start clean, that the own changes are never written
@@ -2163,6 +2223,38 @@ Among the battle room's steps of
 runs a host and a joiner as two programs, the host's button reads
 "Mutators" and its automation text "Mutators · 1 on" for an installed copy
 named by its id, and the room's chat names it by its name.
+`native-enhanced-room` (`--check-enhanced-room`) hosts a battle room
+alone and checks its Enhanced Mode switch at 640x480 and 1280x720: the
+label "Enhanced Mode" over the switch right of BATTLE ROOM, its right edge
+the player list's, meeting no control of the room; its automation text
+"Enhanced Mode · Revision 1" or "Enhanced Mode · off" and its lamp read
+from each frame (green at a revision, red Off, blinking while a machine
+keeps the switch from playing, dark while a launch locks it); a seated 3.1c
+Visitor and an Open Annihilation Visitor without a revision each turning
+the room Off with its line; the line beside START while a record is on its
+way; a Boneyards room starting Off; and the lines in each language 3.1c
+ships with. It writes `enhanced-room-<state>-<w>x<h>.png`.
+`native-enhanced-skirmish` (`--check-enhanced-skirmish`) opens the
+skirmish setup and checks its Enhanced Mode switch at 640x480, 1280x720
+and 2560x1440: the label over the switch right of SKIRMISH SETUP, at the
+head of the rules column with Commander's edges, meeting no gadget and no
+other part of the layer; its automation text, lamp (red Off, green On) and
+card; a press, Return, Space, the pad's A and a finger turning Settings'
+Enhanced Mode and saving it; Tab after Previous Menu and Up from Commander;
+Settings showing the switch's choice both ways; and a skirmish started On
+recording Revision 1 and one started Off recording 3.1c's rules.
+`native-enhanced-skirmish-locked` runs it with `--enhanced-mode`: the
+switch grayed on the run's choice, its card and description saying "Set on
+the command line", nothing saved. Each writes
+`enhanced-skirmish-<state>-<w>x<h>.png`.
+`native-net-room-enhanced` (`tools/check_native_room_enhanced.py`) runs a
+host and two guests as three programs: whatever the guests' own settings,
+all three play Revision 1, START waits for every hash, and both guests'
+recordings carry Revision 1's sector; a guest started with
+`--presence-without-enhanced-mode` turns the room Off with a line naming
+it, its leaving brings Revision 1 back with one line, and a match it sits
+in plays Off. `ui-multiplayer-room-enhanced` tests the room's resolution
+and its lines without a game.
 `frontend-room-parts` draws the rooms' parts (a plate wider than its art,
 the notch, the OA stamp, a lamp, the bar and a list's rows) against a gray
 palette, steps a blinking lamp through its turns and reads lamps back from
@@ -2359,6 +2451,12 @@ int main() {
   stall a test for longer. Drive the clock the code reads where it takes
   one, or poll with a generous limit, and make a check that something has
   not happened yet hold however late it runs.
+- Hold a bound on how long work takes to the program's own processor
+  time, which other programs sharing the machine do not stretch, and print
+  the real time beside it: `oa::test::WorkTimer`
+  (`oa/test/processor_time.hpp`, target `oa-test-processor-time`) reads
+  both. On Windows `std::clock` counts real time, so it is no processor
+  clock there.
 
 ### Expected values
 

@@ -7,6 +7,7 @@
 // file and carries out its lines through run_stage_direction; the match's
 // steps run the timed lines (run_due_stage_lines).
 #include "oa/app/runtime.hpp"
+#include "stage_formation.hpp"
 #include "stage_state.hpp"
 
 #include "oa/app/frame_coordinates.hpp"
@@ -214,26 +215,39 @@ bool Runtime::run_stage_direction(
         std::printf("stage: group %s\n", name.empty() ? "(none)" : name.c_str());
         return true;
     }
-    if (action == "place") {
-        int32_t player = -1;
-        std::string name;
-        int32_t x = 0;
-        int32_t z = 0;
-        if (!(line >> player >> name >> x >> z))
-            throw std::runtime_error(where + ": place takes PLAYER TYPE X Z [FACING]");
-        uint8_t facing = oa::sim::unit_spawn::facing_south;
-        if (std::string word; line >> word) {
-            const auto named = std::find_if(
-                kFacingNames.begin(), kFacingNames.end(), [&word](const FacingName& entry) {
-                    return entry.name == word;
-                }
+    if (action == "group-add") {
+        uint32_t unit{};
+        if (stage_->group.empty() || !(line >> unit))
+            throw std::runtime_error(where + ": group-add takes UNIT after a named group");
+        const auto& slots = match_->world().slots;
+        if (unit == 0 || unit >= slots.size() || slots[unit].unit == nullptr ||
+            slots[unit].record.type_index == 0 ||
+            !oa::unit_is_live_target(slots[unit].record.flags))
+            throw std::runtime_error(where + ": group-add needs a live unit");
+        const auto last = stage_->last_unit;
+        join_stage_group(static_cast<uint16_t>(unit));
+        stage_->last_unit = last;
+        std::printf("stage: group-add %s: unit %u\n", stage_->group.c_str(), unsigned(unit));
+        return true;
+    }
+    // The facing a place or formation line names; south when it names none.
+    const auto named_facing = [&](const std::string& word, std::string_view line_kind) -> uint8_t {
+        if (word.empty())
+            return oa::sim::unit_spawn::facing_south;
+        const auto named = std::find_if(
+            kFacingNames.begin(), kFacingNames.end(), [&word](const FacingName& entry) {
+                return entry.name == word;
+            }
+        );
+        if (named == kFacingNames.end())
+            throw std::runtime_error(
+                where + ": a " + std::string(line_kind) +
+                " line faces south, east, north or west, not " + word
             );
-            if (named == kFacingNames.end())
-                throw std::runtime_error(
-                    where + ": a place line faces south, east, north or west, not " + word
-                );
-            facing = named->facing;
-        }
+        return named->facing;
+    };
+    // The type a place or formation line names, for a player who plays.
+    const auto placed_type = [&](const std::string& name, int32_t player) {
         const auto type = oa::sim::unit_spawn::find_type_index(spawn_type_names_, name);
         if (type == 0)
             throw std::runtime_error(where + ": the game has no type " + name);
@@ -242,11 +256,21 @@ bool Runtime::run_stage_direction(
             throw std::runtime_error(
                 where + ": player " + std::to_string(player) + " is not playing"
             );
+        return type;
+    };
+    // Whether map pixel X, Z is on the map.
+    const auto on_map = [&](int64_t x, int64_t z) {
         const auto& game = match_->state().game;
-        if (x < 0 || z < 0 || x >= game.map_pixel_width || z >= game.map_pixel_height)
-            throw std::runtime_error(
-                where + ": " + std::to_string(x) + "," + std::to_string(z) + " is off the map"
-            );
+        return x >= 0 && z >= 0 && x < game.map_pixel_width && z < game.map_pixel_height;
+    };
+    // A finished unit placed at a map pixel on the map, which joins the
+    // group; the place and formation lines place theirs so.
+    const auto place_unit = [&](int32_t player,
+                                uint16_t type,
+                                const std::string& name,
+                                int32_t x,
+                                int32_t z,
+                                uint8_t facing) -> uint16_t {
         const auto point = ground_point(*match_, x, z);
         oa::sim::unit_spawn::Request request;
         request.player = static_cast<uint8_t>(player);
@@ -261,15 +285,81 @@ bool Runtime::run_stage_direction(
         request.facing = facing;
         const auto* placed = match_->create(request);
         if (placed == nullptr || placed->unit == nullptr)
-            throw std::runtime_error(where + ": " + name + " could not be placed");
+            throw std::runtime_error(
+                where + ": " + name + " could not be placed at " + std::to_string(x) + "," +
+                std::to_string(z)
+            );
         join_stage_group(placed->unit_index);
+        return placed->unit_index;
+    };
+    if (action == "place") {
+        int32_t player = -1;
+        std::string name;
+        int32_t x = 0;
+        int32_t z = 0;
+        if (!(line >> player >> name >> x >> z))
+            throw std::runtime_error(where + ": place takes PLAYER TYPE X Z [FACING]");
+        std::string word;
+        line >> word;
+        const uint8_t facing = named_facing(word, "place");
+        const auto type = placed_type(name, player);
+        if (!on_map(x, z))
+            throw std::runtime_error(
+                where + ": " + std::to_string(x) + "," + std::to_string(z) + " is off the map"
+            );
+        const auto unit = place_unit(player, type, name, x, z, facing);
         std::printf(
             "stage: unit %u %s of player %d at %d,%d\n",
-            static_cast<unsigned>(placed->unit_index),
+            static_cast<unsigned>(unit),
             name.c_str(),
             player,
             x,
             z
+        );
+        return true;
+    }
+    if (action == "formation") {
+        // A block of units of one type, placed one by one as place lines
+        // at the same map pixels, in the same order, would place them.
+        StageFormation formation;
+        if (std::string error; !read_stage_formation(line, formation, error))
+            throw std::runtime_error(where + ": " + error);
+        const uint8_t facing = named_facing(formation.facing, "formation");
+        const auto type = placed_type(formation.type, formation.player);
+        // The whole block is on the map, or none of it is placed.
+        const auto far = formation_far_corner(formation);
+        if (!on_map(formation.x, formation.z) || !on_map(far[0], far[1]))
+            throw std::runtime_error(
+                where + ": the formation from " + std::to_string(formation.x) + "," +
+                std::to_string(formation.z) + " to " + std::to_string(far[0]) + "," +
+                std::to_string(far[1]) + " is not all on the map"
+            );
+        uint16_t first = 0;
+        uint16_t last = 0;
+        for (uint32_t index = 0; index < formation.count; ++index) {
+            const auto point = formation_point(formation, index);
+            last = place_unit(
+                formation.player,
+                type,
+                formation.type,
+                static_cast<int32_t>(point[0]),
+                static_cast<int32_t>(point[1]),
+                facing
+            );
+            if (index == 0)
+                first = last;
+        }
+        std::printf(
+            "stage: formation %u %s of player %d from %d,%d to %lld,%lld: units %u to %u\n",
+            formation.count,
+            formation.type.c_str(),
+            formation.player,
+            formation.x,
+            formation.z,
+            static_cast<long long>(far[0]),
+            static_cast<long long>(far[1]),
+            static_cast<unsigned>(first),
+            static_cast<unsigned>(last)
         );
         return true;
     }

@@ -17,6 +17,7 @@
 #include "oa/data/defs/unit_def_loader.hpp"
 #include "oa/data/defs/unit_header.hpp"
 #include "oa/data/defs/unit_records.hpp"
+#include "oa/data/enhanced_mode.hpp"
 #include "oa/data/mission_types.hpp"
 #include "oa/sim/session.hpp"
 #include "oa/ui/console/game_fields.hpp"
@@ -524,6 +525,10 @@ void Runtime::bootstrap_match(const MatchBootstrap& bootstrap) {
     // map selection, nor the last game's end screen.
     release_endgame();
     teardown_match();
+    if (engine_settings_ && engine_settings_->restored_enhanced_choice) {
+        engine_settings_->restored_enhanced_started = true;
+        engine_settings_->enhanced_mode_holds.clear();
+    }
     // A pack map's files are mounted, and checked, before the match reads
     // anything: the weapons, then the features its terrain names. The map
     // chosen in the setup is mounted already; a map that does not fit is not
@@ -1130,11 +1135,12 @@ void Runtime::bootstrap_match(const MatchBootstrap& bootstrap) {
     std::vector<oa::sim::map_runtime::CollisionPlot>().swap(prepared_map_->collision_plots);
     const auto counter =
         static_cast<uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count());
-    const auto random_seed = options_.seed.value_or(
+    // A Brain Lab setup's seed wins over --seed for the match it starts.
+    const auto random_seed = next_match_seed_.value_or(options_.seed.value_or(
         options_.fixed_clock
             ? kFixedRandomSeed
             : static_cast<uint32_t>(counter) + static_cast<uint32_t>(counter >> 32U)
-    );
+    ));
     brain_match_seed_ = static_cast<uint32_t>(random_seed);
     // A campaign plays under the rules block its mission loader wrote, a
     // skirmish under its own settings; the session flags apply either.
@@ -1216,6 +1222,20 @@ void Runtime::bootstrap_match(const MatchBootstrap& bootstrap) {
             view_settings_, inputs.rules.orders.con_patrol_guard_options
         );
         inputs.profile_sim_hash = profile->sim_hash;
+    }
+    if (oa::data::enhanced_mode::features(inputs.rules)
+            .has(oa::data::enhanced_mode::Feature::capacity)) {
+        // Campaign scripts may introduce players beyond the initial two.
+        // Skirmishes reserve ranges only for players participating in the match.
+        for (std::size_t player = 0; player < OA_PLAYER_COUNT; ++player) {
+            const auto controller = skirmish_settings_.slots[player].controller;
+            if (campaign_mission_ || controller == entry::controller::human ||
+                controller == entry::controller::computer)
+                inputs.unit_player_mask |= static_cast<uint16_t>(1U << player);
+        }
+        if (bootstrap.unit_player_mask != 0)
+            inputs.unit_player_mask = bootstrap.unit_player_mask;
+        inputs.projectile_capacity = sim::weapon_execution::maximum_projectile_capacity;
     }
     inputs.mutator_digest = match_mutator_digest();
     // Records for another type table than this one are not this match's.

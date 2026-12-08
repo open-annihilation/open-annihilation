@@ -5,6 +5,15 @@
 // campaign matches.
 #include "oa/app/hook_call.hpp"
 #include "oa/app/runtime.hpp"
+#include "oa/app/battle_benchmark.hpp"
+#include "benchmark_thread_cpu.hpp"
+#include "oa/app/enhanced_mode.hpp"
+#include "bench.hpp"
+#include "oa/data/limits.hpp"
+#if __has_include("oa_engine_build.hpp")
+#include "oa_engine_build.hpp"
+#endif
+#include "oa/app/version_line.hpp"
 #include "renderer_effect_events.hpp"
 #include "engine_settings_state.hpp"
 #include "oa_layer.hpp"
@@ -12,7 +21,9 @@
 #include "oa/ui/kit/layout.hpp"
 #include "match_models.hpp"
 #include "stage_state.hpp"
+#include "stage_view.hpp"
 #include "oa/sim/selection.hpp"
+#include "oa/sim/match_runtime/enhanced_counters.hpp"
 #include "oa/platform/files.hpp"
 #include "match_fault.hpp"
 #include <SDL3/SDL.h>
@@ -31,12 +42,41 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace oa::app {
 namespace {
 
 using BenchClock = std::chrono::steady_clock;
+
+/// Charges each existing simulation profile mark to its tick's wall time.
+struct BattleTickProfile {
+    oa::sim::match_runtime::Match::ProfileHook previous{};
+    std::array<uint64_t, OA_PROFILE_CATEGORY_COUNT> elapsed{};
+    BenchClock::time_point last{};
+
+    void begin() {
+        elapsed.fill(0);
+        last = BenchClock::now();
+    }
+
+    void mark(int32_t category) {
+        const auto now = BenchClock::now();
+        if (category >= 0 && category < OA_PROFILE_CATEGORY_COUNT)
+            elapsed[static_cast<std::size_t>(category)] += static_cast<uint64_t>(
+                std::chrono::duration_cast<std::chrono::nanoseconds>(now - last).count()
+            );
+        last = now;
+    }
+
+    static void sample(void* context, int32_t category) {
+        auto& self = *static_cast<BattleTickProfile*>(context);
+        self.mark(category);
+        if (self.previous.mark != nullptr)
+            self.previous.mark(self.previous.context, category);
+    }
+};
 
 [[nodiscard]] int64_t elapsed_ns(BenchClock::time_point since) {
     return std::chrono::duration_cast<std::chrono::nanoseconds>(BenchClock::now() - since).count();
@@ -215,6 +255,453 @@ constexpr int32_t kVersionRoomBottom = 22;
     return digest;
 }
 
+/// Follows a staged battle outside the timed simulation step: the units the
+/// stage left, births and deaths, strike targets, ground ownership and the
+/// path of every ground step. It only reads the match.
+class StagedObserver {
+  public:
+
+    /// Reads the crossing lines before the match starts.
+    ///
+    /// Throws std::runtime_error naming a line that does not read.
+    ///
+    /// @param crossing_texts the crossing lines, each NAME=X0,Z0,X1,Z1
+    /// @param stage the stage file
+    StagedObserver(const std::vector<std::string>& crossing_texts, const fs::path& stage) {
+        result_.stage = oa::platform::path_to_utf8(stage);
+        result_.window_ticks = battle_benchmark::stationary_window_ticks;
+        for (const auto& text : crossing_texts) {
+            const auto line = battle_benchmark::parse_crossing_line(text);
+            if (!line)
+                throw std::runtime_error(
+                    "--benchmark-crossing " + text +
+                    ": expects NAME=X0,Z0,X1,Z1, a name of letters, digits, - or _ and two "
+                    "different map pixels from 0 to 32767"
+                );
+            result_.lines.push_back(*line);
+        }
+        if (result_.lines.size() > battle_benchmark::maximum_crossing_lines)
+            throw std::runtime_error("--benchmark-crossing is given at most 8 times");
+    }
+
+    /// Starts tracking every unit live once the stage has run.
+    ///
+    /// @param match the staged match
+    void begin(sim::match_runtime::Match& match) {
+        namespace benchmark = battle_benchmark;
+        const auto& slots = match.world().slots;
+        generation_.assign(slots.size(), 0);
+        owner_.assign(slots.size(), 0);
+        live_.assign(slots.size(), false);
+        for (std::size_t index = 0; index < slots.size(); ++index) {
+            const auto& slot = slots[index];
+            if (!live(slot))
+                continue;
+            const auto id = static_cast<uint16_t>(index);
+            live_[index] = true;
+            owner_[index] = slot.record.owner_index;
+            generation_[index] = match.runtime_state(id).instance_generation;
+            std::optional<benchmark::Point> goal;
+            sim::match_runtime::Match::OrderRecordView head{};
+            if (match.queue_records(id, false, &head, 1) == 1 && head.target == 0 &&
+                takes_destination(head.kind))
+                goal = benchmark::Point{
+                    head.point[0] >> static_cast<int32_t>(kFixedShift),
+                    head.point[2] >> static_cast<int32_t>(kFixedShift)
+                };
+            tracked_.push_back(id);
+            tracked_generation_.push_back(generation_[index]);
+            previous_.push_back(slot.record.position);
+            units_.push_back(
+                benchmark::begin_staged_unit(
+                    slot.record.owner_index, pixels(slot.record.position), goal, result_.lines, id
+                )
+            );
+        }
+        keep_step_state(match);
+    }
+
+    /// Samples the match after one completed tick.
+    ///
+    /// @param match the staged match
+    /// @param in_window whether the tick is one of the final stationary ticks
+    void observe(sim::match_runtime::Match& match, bool in_window) {
+        audit_steps(match);
+        const auto& slots = match.world().slots;
+        for (std::size_t index = 0; index < slots.size() && index < live_.size(); ++index) {
+            const auto& slot = slots[index];
+            const bool now = live(slot);
+            const auto generation =
+                now ? match.runtime_state(static_cast<uint16_t>(index)).instance_generation : 0;
+            if (live_[index] && (!now || generation != generation_[index]))
+                ++deaths_[owner_[index] % deaths_.size()];
+            if (now && (!live_[index] || generation != generation_[index]))
+                ++births_[slot.record.owner_index % births_.size()];
+            live_[index] = now;
+            generation_[index] = generation;
+            if (now)
+                owner_[index] = slot.record.owner_index;
+        }
+        for (std::size_t entry = 0; entry < tracked_.size(); ++entry) {
+            const auto index = tracked_[entry];
+            const auto& slot = slots[index];
+            const bool same = live_[index] && generation_[index] == tracked_generation_[entry];
+            const auto& position = slot.record.position;
+            const bool moved = position.x != previous_[entry].x ||
+                               position.y != previous_[entry].y || position.z != previous_[entry].z;
+            battle_benchmark::sample_staged_unit(
+                units_[entry],
+                result_.lines,
+                pixels(position),
+                moved,
+                same,
+                in_window,
+                same && engaged(slot.record)
+            );
+            if (same)
+                previous_[entry] = position;
+        }
+    }
+
+    /// Samples the unit each attacker of every player is ordered to attack,
+    /// and counts the attackers that switched targets since the last sample.
+    ///
+    /// @param match the staged match
+    void sample_targets(sim::match_runtime::Match& match) {
+        for (auto& targets : targets_scratch_)
+            targets.clear();
+        const auto& slots = match.world().slots;
+        strike_now_.assign(slots.size(), {});
+        for (std::size_t index = 0; index < slots.size(); ++index) {
+            if (!live(slots[index]))
+                continue;
+            const auto id = static_cast<uint16_t>(index);
+            auto& strike = strike_now_[index];
+            strike.live = true;
+            strike.player = slots[index].record.owner_index;
+            strike.generation = match.runtime_state(id).instance_generation;
+            sim::match_runtime::Match::OrderRecordView head{};
+            if (match.queue_records(id, false, &head, 1) != 1 || head.target == 0 ||
+                (head.kind != sim::match_runtime::attack_chase_kind &&
+                 head.kind != sim::match_runtime::attack_no_move_kind))
+                continue;
+            targets_scratch_[slots[index].record.owner_index % targets_scratch_.size()].push_back(
+                head.target
+            );
+            if (head.target < slots.size() && live(slots[head.target])) {
+                strike.target = head.target;
+                strike.target_generation = match.runtime_state(head.target).instance_generation;
+            }
+        }
+        for (std::size_t player = 0; player < targets_.size(); ++player)
+            battle_benchmark::add_target_sample(targets_[player], targets_scratch_[player]);
+        if (strike_sampled_)
+            battle_benchmark::add_target_churn(churn_, strike_before_, strike_now_);
+        strike_sampled_ = true;
+        std::swap(strike_before_, strike_now_);
+    }
+
+    /// Audits the ground and air ownership of every live, finished,
+    /// unattached mobile unit's footprint.
+    ///
+    /// @param match the staged match
+    /// @param tick the measured tick
+    void audit(sim::match_runtime::Match& match, uint32_t tick) {
+        audited_.clear();
+        const auto& slots = match.world().slots;
+        for (std::size_t index = 0; index < slots.size(); ++index) {
+            const auto& slot = slots[index];
+            const auto& record = slot.record;
+            const auto id = static_cast<uint16_t>(index);
+            const auto layer = record.flags & OA_UNIT_FLAG_OCCUPANCY_MASK;
+            if (!live(slot) || !oa::unit_is_live_target(record.flags) ||
+                match.ground_runtime(id) == nullptr || record.attach_parent != 0 ||
+                (record.flags & OA_UNIT_FLAG_BUILDING) != 0 || record.build_remaining != 0.0F ||
+                (layer != ground_layer && layer != air_layer))
+                continue;
+            audited_.push_back(
+                {id,
+                 record.cell_x,
+                 record.cell_z,
+                 record.footprint_x,
+                 record.footprint_z,
+                 layer == air_layer}
+            );
+        }
+        const auto& spatial = match.spatial();
+        battle_benchmark::audit_ownership(
+            result_.audit,
+            tick,
+            spatial.terrain_width,
+            spatial.terrain_height,
+            audited_,
+            &spatial,
+            [](const void* context, std::size_t cell, bool air) -> uint16_t {
+                const auto& plots = static_cast<const sim::spatial_state::World*>(context)->plots;
+                if (cell >= plots.size())
+                    return 0;
+                return air ? plots[cell].air : plots[cell].ground;
+            },
+            audit_scratch_
+        );
+    }
+
+    /// Ends the run: the per-player results.
+    ///
+    /// @param match the staged match
+    /// @return the staged battle's results
+    [[nodiscard]] battle_benchmark::StagedBattle finish(const sim::match_runtime::Match& match) {
+        result_.players = battle_benchmark::summarize_staged(
+            units_, result_.lines.size(), battle_benchmark::stationary_window_ticks
+        );
+        for (auto& player : result_.players) {
+            const auto index = static_cast<std::size_t>(player.player) % births_.size();
+            player.births = births_[index];
+            player.deaths = deaths_[index];
+            player.strike_targets = targets_[index];
+            player.strike_churn = churn_[index];
+            player.computer = match.state().game.players[index].status == OA_PLAYER_STATUS_COMPUTER;
+        }
+        return result_;
+    }
+
+  private:
+
+    /// The occupancy layers a mobile unit's flags name.
+    static constexpr uint32_t ground_layer = 1;
+    static constexpr uint32_t air_layer = 2;
+
+    [[nodiscard]] static bool live(const sim::unit_spawn::Slot& slot) noexcept {
+        return slot.unit != nullptr && slot.record.type_index != 0;
+    }
+
+    [[nodiscard]] static battle_benchmark::Point pixels(const oa::FixedVec3& position) noexcept {
+        return {
+            position.x >> static_cast<int32_t>(kFixedShift),
+            position.z >> static_cast<int32_t>(kFixedShift)
+        };
+    }
+
+    /// Tells whether a unit is engaged: one of its weapons holds a target, a
+    /// unit or a point, or is reloading after a shot.
+    [[nodiscard]] static bool engaged(const oa::Unit& record) noexcept {
+        for (const auto& weapon : record.weapons) {
+            const bool targeted = weapon.target_a != 0 || weapon.target_b != OA_UNIT_TARGET_IS_UNIT;
+            if (targeted || weapon.reload != 0)
+                return true;
+        }
+        return false;
+    }
+
+    /// Tells whether an order kind sends its unit to a point: a move or a patrol.
+    [[nodiscard]] static bool takes_destination(uint8_t kind) noexcept {
+        namespace orders = sim::ground_orders;
+        namespace mr = sim::match_runtime;
+        return kind == orders::move_ground_kind || kind == mr::qmove_kind ||
+               kind == mr::patrol_kind || kind == mr::qpatrol_kind ||
+               kind == mr::repair_patrol_kind || kind == orders::vtol_move_kind ||
+               kind == mr::vtol_patrol_kind || kind == mr::vtol_repair_patrol_kind;
+    }
+
+    /// What the swept-step check keeps of a unit slot from one observation to the next.
+    struct StepUnit {
+        bool live{};
+        /// Live, unattached and on the ground layer, with a movement object and
+        /// no air driver: a unit the ground movement step moves.
+        bool walking{};
+        uint32_t generation{};
+        std::array<int32_t, 2> position{}; ///< signed 16.16 world X and Z
+        std::array<int16_t, 2> cell{};     ///< footprint origin
+        std::array<int16_t, 2> footprint{};
+    };
+
+    /// What the swept-step check keeps of a map cell from one observation to the next.
+    struct StepPlot {
+        uint16_t ground{}; ///< the ground occupant word
+        uint8_t high_height{};
+        uint8_t low_height{};
+        bool blocking_feature{};
+    };
+
+    /// What read_origin reads for one stepping unit.
+    struct StepView {
+        const sim::spatial_state::World* world{};
+        const std::vector<StepPlot>* plots_before{};
+        const std::vector<StepUnit>* units_before{};
+        const std::vector<StepUnit>* units_now{};
+        const sim::spatial_state::Unit* unit{}; ///< the stepping unit's water depths and slopes
+        uint16_t id{};
+        std::array<int16_t, 2> footprint{};
+    };
+
+    /// Reads every unit slot for the swept-step check.
+    ///
+    /// @param match the staged match
+    /// @param[out] units one entry a slot
+    static void read_step_units(sim::match_runtime::Match& match, std::vector<StepUnit>& units) {
+        const auto& slots = match.world().slots;
+        units.assign(slots.size(), {});
+        for (std::size_t index = 0; index < slots.size(); ++index) {
+            const auto& slot = slots[index];
+            if (!live(slot))
+                continue;
+            const auto id = static_cast<uint16_t>(index);
+            const auto& record = slot.record;
+            auto& unit = units[index];
+            unit.live = true;
+            unit.generation = match.runtime_state(id).instance_generation;
+            unit.walking = record.attach_parent == 0 &&
+                           (record.flags & OA_UNIT_FLAG_OCCUPANCY_MASK) == ground_layer &&
+                           match.ground_runtime(id) != nullptr && match.air_driver(id) == nullptr;
+            unit.position = {record.position.x, record.position.z};
+            unit.cell = {record.cell_x, record.cell_z};
+            unit.footprint = {record.footprint_x, record.footprint_z};
+        }
+    }
+
+    /// Keeps the units and the map's cells as they stand, for the next tick's check.
+    ///
+    /// @param match the staged match
+    void keep_step_state(sim::match_runtime::Match& match) {
+        if (step_now_.empty())
+            read_step_units(match, step_before_);
+        else
+            std::swap(step_before_, step_now_);
+        const auto& plots = match.spatial().plots;
+        plots_before_.resize(plots.size());
+        for (std::size_t plot_index = 0; plot_index < plots.size(); ++plot_index) {
+            const auto& plot = plots[plot_index];
+            plots_before_[plot_index] = {
+                plot.ground, plot.high_height, plot.low_height, plot.blocking_feature
+            };
+        }
+    }
+
+    /// Tells whether a cell's heights refuse a unit, as the ground movement
+    /// step's footprint test does: below its deepest water, above its
+    /// shallowest, or steeper than its slope (or its water slope, under water).
+    [[nodiscard]] static bool ground_refuses(
+        const sim::spatial_state::Unit& unit,
+        int32_t sea_level,
+        uint8_t high_height,
+        uint8_t low_height
+    ) noexcept {
+        const int32_t high = high_height, low = low_height;
+        if (low < sea_level - unit.max_water_depth || sea_level - unit.min_water_depth < high)
+            return true;
+        const auto slope = high - low;
+        return int32_t{unit.max_slope} < slope &&
+               (sea_level <= low || int32_t{unit.max_water_slope} < slope);
+    }
+
+    /// Tells what blocked a footprint origin for a stepping unit through the
+    /// whole tick: a cell past the map's edge, a blocking feature or heights
+    /// that refuse the unit both before and after the tick, or a cell another
+    /// unit held both before and after it, the same live unit throughout.
+    [[nodiscard]] static battle_benchmark::OriginBlock
+    read_origin(const void* context, battle_benchmark::Cell origin) {
+        using battle_benchmark::OriginBlock;
+        const auto& view = *static_cast<const StepView*>(context);
+        const auto& world = *view.world;
+        const int64_t width = world.terrain_width, height = world.terrain_height;
+        if (origin[0] < 0 || origin[1] < 0 || origin[0] + view.footprint[0] >= width ||
+            origin[1] + view.footprint[1] >= height)
+            return OriginBlock::ground;
+        const int32_t sea_level = world.sea_level;
+        bool occupied = false;
+        for (int32_t row = 0; row < view.footprint[1]; ++row)
+            for (int32_t column = 0; column < view.footprint[0]; ++column) {
+                const auto plot_index =
+                    static_cast<std::size_t>(origin[1] + row) * world.terrain_width +
+                    static_cast<std::size_t>(origin[0] + column);
+                const auto& after = world.plots[plot_index];
+                const auto& before = (*view.plots_before)[plot_index];
+                if (after.blocking_feature && before.blocking_feature)
+                    return OriginBlock::ground;
+                if (ground_refuses(*view.unit, sea_level, after.high_height, after.low_height) &&
+                    ground_refuses(*view.unit, sea_level, before.high_height, before.low_height))
+                    return OriginBlock::ground;
+                const auto occupant = after.ground;
+                if (occupant == sim::spatial_state::no_unit || occupant == view.id ||
+                    occupant != before.ground || occupant >= view.units_now->size())
+                    continue;
+                const auto& then = (*view.units_before)[occupant];
+                const auto& now = (*view.units_now)[occupant];
+                if (then.live && now.live && then.generation == now.generation)
+                    occupied = true;
+            }
+        return occupied ? OriginBlock::unit : OriginBlock::clear;
+    }
+
+    /// Checks every ground step of the tick just played
+    /// (battle_benchmark::audit_ground_step), then keeps the units and the
+    /// map's cells for the next tick.
+    ///
+    /// A ground step is a unit that was walking at both observations, the same
+    /// unit with the same footprint, whose footprint origin changed.
+    ///
+    /// @param match the staged match
+    void audit_steps(sim::match_runtime::Match& match) {
+        read_step_units(match, step_now_);
+        const auto& spatial = match.spatial();
+        const uint32_t tick = match.simulation().tick;
+        StepView step_view{&spatial, &plots_before_, &step_before_, &step_now_};
+        const auto slot_count =
+            std::min(std::min(step_now_.size(), step_before_.size()), spatial.units.size());
+        for (std::size_t index = 0; index < slot_count; ++index) {
+            const auto& before = step_before_[index];
+            const auto& after = step_now_[index];
+            if (!before.walking || !after.walking || before.generation != after.generation ||
+                before.footprint != after.footprint || before.cell == after.cell)
+                continue;
+            // The movement step's footprint test fills the unit's projection.
+            const auto& projected = spatial.units[index];
+            if (projected.id != index || projected.bm_code == 0)
+                continue;
+            step_view.unit = &projected;
+            step_view.id = static_cast<uint16_t>(index);
+            step_view.footprint = after.footprint;
+            const battle_benchmark::GroundStep step{
+                before.position,
+                after.position,
+                {after.footprint[0], after.footprint[1]},
+                {before.cell[0], before.cell[1]},
+                {after.cell[0], after.cell[1]}
+            };
+            battle_benchmark::audit_ground_step(
+                result_.swept_steps, tick, step, &step_view, read_origin, step_scratch_
+            );
+        }
+        keep_step_state(match);
+    }
+
+    battle_benchmark::StagedBattle result_{};
+    std::vector<battle_benchmark::StagedUnit> units_{};
+    std::vector<uint16_t> tracked_{};
+    std::vector<uint32_t> tracked_generation_{};
+    std::vector<oa::FixedVec3> previous_{};
+    std::vector<uint32_t> generation_{};
+    std::vector<uint8_t> owner_{};
+    std::vector<bool> live_{};
+    std::array<uint64_t, OA_PLAYER_COUNT> births_{};
+    std::array<uint64_t, OA_PLAYER_COUNT> deaths_{};
+    std::array<battle_benchmark::TargetSpread, OA_PLAYER_COUNT> targets_{};
+    std::array<std::vector<uint16_t>, OA_PLAYER_COUNT> targets_scratch_{};
+    std::array<battle_benchmark::TargetChurn, OA_PLAYER_COUNT> churn_{};
+    /// Every unit slot at the last strike sample, and at this one.
+    std::vector<battle_benchmark::StrikeSlot> strike_before_{};
+    std::vector<battle_benchmark::StrikeSlot> strike_now_{};
+    bool strike_sampled_{};
+    std::vector<battle_benchmark::AuditUnit> audited_{};
+    std::vector<uint8_t> audit_scratch_{};
+    /// Every unit slot at the last observation, and at this one.
+    std::vector<StepUnit> step_before_{};
+    std::vector<StepUnit> step_now_{};
+    /// Every map cell at the last observation.
+    std::vector<StepPlot> plots_before_{};
+    std::vector<battle_benchmark::Cell> step_scratch_{};
+};
+
 } // namespace
 
 void Runtime::step_match_simulation() {
@@ -264,7 +751,7 @@ void Runtime::benchmark_scene(std::string_view label, std::size_t frames, bool s
                 step_match_simulation();
             } catch (const std::exception& error) {
                 match_tick_blocked_ = true;
-                std::fprintf(stderr, "benchmark tick stopped: %s\n", error.what());
+                throw std::runtime_error(std::string("benchmark tick stopped: ") + error.what());
             }
             phase_times_.simulation += elapsed_ns(sim_start);
         }
@@ -551,6 +1038,40 @@ void Runtime::run_stage_lines(std::span<const StageLine> lines) {
                 name.c_str(),
                 x,
                 z
+            );
+        } else if (action == "view") {
+            StageView view;
+            if (!read_stage_view(line, view))
+                throw std::runtime_error(
+                    where + ": view takes X Z ZOOM YAW PITCH with finite values and positive zoom"
+                );
+            if (options_.headless_check || options_.match_ticks || sdl_.window == nullptr)
+                throw std::runtime_error(where + ": view needs the normal game window");
+            const float zoom =
+                std::clamp(static_cast<float>(view.zoom), least_match_zoom(), most_match_zoom());
+            match_zoom_ = match_zoom_target_ = zoom;
+            place_match_view(
+                view.centre_x - match_layout_.battlefield_width() / (2.0 * zoom),
+                view.centre_z - match_layout_.battlefield_height() / (2.0 * zoom)
+            );
+            const bool turned = view.yaw != 0 || view.pitch != 0;
+            const float yaw = static_cast<float>(view.yaw);
+            const float pitch = static_cast<float>(view.pitch);
+            const auto angles = live_camera_angles();
+            if (angles[0] != yaw || angles[1] != pitch) {
+                const bool changed = turn_live_camera(yaw, pitch);
+                if (turned && !changed)
+                    throw std::runtime_error(
+                        where + ": the requested turned camera is unavailable"
+                    );
+            }
+            std::printf(
+                "stage: view %.3f %.3f %.6f %.3f %.3f\n",
+                view.centre_x,
+                view.centre_z,
+                static_cast<double>(zoom),
+                view.yaw,
+                view.pitch
             );
         } else if (action == "console") {
             std::string rest;
@@ -1534,6 +2055,637 @@ int Runtime::run_headless_campaign(std::size_t ticks) {
     std::fflush(stdout);
     print_shadow_reports();
     return failed_ticks == 0 ? 0 : 1;
+}
+
+void Runtime::run_battle_benchmark() {
+    namespace benchmark = oa::app::battle_benchmark;
+    benchmark::Report report;
+    report.map = options_.benchmark_map;
+    report.scenario = options_.benchmark_scenario;
+    report.seed = options_.seed.value_or(kFixedRandomSeed);
+    report.requested_units_per_side = options_.benchmark_units;
+    report.warmup_ticks = options_.benchmark_warmup;
+    report.measured_ticks = options_.match_ticks.value_or(300);
+    namespace mode = oa::data::enhanced_mode;
+    const auto note_choice = [&](const mode::Choice& choice) {
+        report.enhanced_revision = choice.revision;
+        report.enhanced_features.clear();
+        for (uint32_t id = 1; id < 64; ++id) {
+            const auto feature = static_cast<mode::Feature>(static_cast<uint8_t>(id));
+            if (!choice.features.has(feature))
+                continue;
+            const std::string_view name = mode::feature_name(feature);
+            if (!name.empty())
+                report.enhanced_features.emplace_back(name);
+        }
+        report.enhanced_mode = choice.revision != 0;
+    };
+    note_choice(enhanced_mode_choice(*this));
+    report.engine_version = running_engine_version_line();
+    report.error = "the benchmark did not complete";
+    report.thread_cpu_clock = benchmark_timing::thread_cpu_clock_name();
+    bool sample_thread_cpu = false;
+    if (report.thread_cpu_clock != "unsupported") {
+        sample_thread_cpu = benchmark_timing::thread_cpu_nanoseconds().has_value();
+        report.thread_cpu_status = sample_thread_cpu ? "available" : "read_failed";
+        if (sample_thread_cpu)
+            report.thread_cpu_ticks = benchmark::Timing{};
+    }
+    auto kept_preferences = preferences_;
+    auto kept_skirmish = skirmish_settings_;
+    const uint16_t kept_limit = frontend_game().max_units_setting;
+    bool held_rules_for_setup = false;
+    const auto restore_setup = [&] {
+        if (held_rules_for_setup)
+            release_enhanced_rules_once(true);
+        std::swap(preferences_, kept_preferences);
+        std::swap(skirmish_settings_, kept_skirmish);
+        frontend_game().max_units_setting = kept_limit;
+    };
+
+    struct RestoreSetup {
+        const decltype(restore_setup)& restore;
+
+        ~RestoreSetup() { restore(); }
+    } restore{restore_setup};
+
+    const auto write_report = [&] {
+        // The features the match played.
+        if (match_) {
+            report.enhanced_features.clear();
+            const auto played = match_->enhanced_features();
+            for (const auto& row : oa::data::enhanced_mode::feature_table())
+                if (played.has(row.id))
+                    report.enhanced_features.emplace_back(row.name);
+        }
+        report.enhanced_features_spec = options_.enhanced_features.value_or(std::string{});
+        report.data_faults = reported_data_faults_.size();
+        const std::string json = benchmark::report_json(report);
+        const auto bytes =
+            std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(json.data()), json.size());
+        std::string error;
+        if (!oa::platform::replace_file(options_.battle_benchmark_report, bytes, &error))
+            throw std::runtime_error("cannot write battle benchmark report: " + error);
+    };
+    // A run that starts replaces an earlier success with an incomplete
+    // report before doing any work. Only a completed run marks it successful.
+    write_report();
+    std::vector<uint64_t> samples;
+    samples.reserve(report.measured_ticks);
+    std::vector<uint64_t> thread_cpu_samples;
+    if (sample_thread_cpu)
+        thread_cpu_samples.reserve(report.measured_ticks);
+    const auto summarize_timings = [&] {
+        report.ticks = benchmark::summarize(samples);
+        if (sample_thread_cpu)
+            report.thread_cpu_ticks = benchmark::summarize(thread_cpu_samples);
+    };
+    std::array<std::vector<benchmark::ProgressState>, 2> goal_progress;
+    const auto census = [this] {
+        std::size_t live = 0;
+        if (match_)
+            for (const auto& slot : match_->world().slots)
+                if (slot.unit != nullptr && slot.record.type_index != 0)
+                    ++live;
+        return live;
+    };
+    const auto note_work = [&] {
+        if (!match_)
+            return;
+        const auto& spatial = match_->spatial_query_counters();
+        report.projection_preparations = spatial.projection_preparations;
+        report.projected_slots = spatial.projected_slots;
+        report.bucket_queries = spatial.bucket_queries;
+        report.bucket_candidates = spatial.bucket_candidates;
+        report.projectile_capacity = oa::world_projectile_capacity(&match_->world().record);
+        report.projectile_allocation_failures = match_->projectile_usage().allocation_failures;
+        const auto flow = match_->enhanced_counters();
+        report.shared_route_requests = flow.shared_route_requests;
+        report.shared_route_hits = flow.shared_route_hits;
+        report.shared_route_fields = flow.shared_route_fields;
+        report.shared_route_cells = flow.shared_route_cells;
+        report.shared_route_waits = flow.shared_route_waits;
+        report.shared_route_invalidations = flow.shared_route_invalidations;
+        report.full_route_searches = flow.full_route_searches;
+        report.local_flow_probes = flow.local_flow_probes;
+        report.local_flow_moving_blockers = flow.moving_blockers;
+        report.local_flow_steering_adjustments = flow.steering_adjustments;
+        report.local_flow_yielded_ticks = flow.yielded_ticks;
+        report.local_flow_blocked_ticks = flow.blocked_ticks;
+        report.local_flow_deferred_replans = flow.deferred_replans;
+        report.target_queries = flow.target_queries;
+        report.target_candidates = flow.target_candidates;
+        report.target_full_scans = flow.target_full_scans;
+        if (report.goal_metrics_available)
+            for (std::size_t side = 0; side < goal_progress.size(); ++side)
+                report.goal_progress[side] = benchmark::summarize_progress(goal_progress[side]);
+    };
+    // The stage scenario plays the preferences' skirmish and a stage file, and
+    // follows its units outside the timed step.
+    const bool staged = options_.benchmark_scenario == "stage";
+    std::optional<StagedObserver> observer;
+    if (staged)
+        report.requested_units_per_side = 0;
+    try {
+        if (options_.enhanced_revision || options_.enhanced_features) {
+            const uint32_t revision = options_.enhanced_revision.value_or(mode::highest_revision);
+            mode::FeatureSet features = mode::revision_features(revision);
+            if (options_.enhanced_features) {
+                std::string list_error;
+                if (!bench::resolve_feature_list(
+                        *options_.enhanced_features,
+                        revision,
+                        features,
+                        list_error,
+                        "--enhanced-features"
+                    ))
+                    throw std::runtime_error(list_error);
+            }
+            const mode::Choice requested{revision, features};
+            if (!report.enhanced_mode)
+                throw std::runtime_error("an Enhanced Mode choice requires Enhanced Mode");
+            if (!hold_enhanced_rules_once(requested))
+                throw std::runtime_error("the requested Enhanced Mode rules could not be selected");
+            held_rules_for_setup = true;
+            note_choice(requested);
+        }
+        std::array<std::vector<uint16_t>, 2> armies;
+        if (staged) {
+            // The skirmish the preferences set up, computer players included,
+            // started as a headless staged run starts it; then the stage.
+            observer.emplace(options_.benchmark_crossings, options_.stage_file);
+            start_benchmark_skirmish();
+            held_rules_for_setup = false;
+            report.map = played_map_name();
+            report.unit_limit = match_->state().game.units_per_player;
+            report.simulation_hash = simulation_hash(*this);
+            note_choice(enhanced_mode_choice(*this));
+            apply_stage();
+            observer->begin(*match_);
+        } else {
+            const auto capacity = report.enhanced_mode
+                                      ? oa::data::limits::highest_enhanced_units_per_player
+                                      : oa::data::limits::highest_units_per_player;
+            if (options_.benchmark_units == 0 || options_.benchmark_units > capacity)
+                throw std::runtime_error(
+                    "battle benchmark population exceeds the current unit capacity"
+                );
+            exercise_click(menu::resource_name(menu::Button::single_player));
+            exercise_click(entry::resource_name(entry::Button::skirmish));
+            cancel_brain_seats_once();
+            setup_brain_seats(oa::data::brain_library::Setup::skirmish) = {};
+            for (uint8_t player = 0; player < OA_PLAYER_COUNT; ++player)
+                set_brain_seat(player, std::nullopt);
+            // Pin session choices instead of inheriting the player's last setup.
+            preferences_.skirmish = {1, 1, 1, 1};
+            preferences_.skirmish_location = 1;
+            skirmish_settings_.slot_count = 2;
+            skirmish_settings_.map_name = options_.benchmark_map;
+            for (std::size_t side = 0; side < skirmish_settings_.slots.size(); ++side) {
+                auto& slot = skirmish_settings_.slots[side];
+                slot.controller = side < 2 ? entry::controller::human : entry::controller::disabled;
+                slot.side = static_cast<int32_t>(side % 2);
+                slot.color = static_cast<int32_t>(side);
+                slot.alliance = entry::unassigned_alliance;
+                slot.metal = 1000;
+                slot.energy = 1000;
+            }
+            state_.player_count = 2;
+            if (select_map(options_.benchmark_map) == 0 || map_player_capacity() < 2)
+                throw std::runtime_error(
+                    "battle benchmark map needs two start positions: " + options_.benchmark_map
+                );
+            frontend_game().max_units_setting = static_cast<uint16_t>(options_.benchmark_units);
+            apply_skirmish_players();
+            if (match_ && !altitude_sight_blocked_)
+                enter_match_view();
+            if (screen_ != Screen::match || !match_ || !selected_tnt_)
+                throw std::runtime_error("battle benchmark could not start its skirmish");
+            // A loaded match now owns the held rules until its normal teardown.
+            held_rules_for_setup = false;
+            report.unit_limit = match_->state().game.units_per_player;
+            if (report.unit_limit < options_.benchmark_units)
+                throw std::runtime_error(
+                    "battle benchmark population exceeds the resolved match capacity"
+                );
+            report.simulation_hash = simulation_hash(*this);
+            note_choice(enhanced_mode_choice(*this));
+            const auto dimensions = shown_map_size();
+            const auto width = static_cast<uint32_t>(dimensions[0]);
+            const auto height = static_cast<uint32_t>(dimensions[1]);
+            constexpr uint32_t spacing = 32;
+            const auto candidates = benchmark::maximum_layout_units(width, height, spacing);
+            const auto planned = benchmark::plan_layout(width, height, candidates, spacing);
+            if (!planned.layout)
+                throw std::runtime_error(planned.error);
+            for (const auto& slot : match_->world().slots)
+                if (slot.unit != nullptr && slot.record.type_index != 0 &&
+                    slot.record.owner_index < 2)
+                    armies[slot.record.owner_index].push_back(slot.unit_index);
+            constexpr std::array<std::string_view, 2> unit_names{"ARMPW", "CORAK"};
+            std::array<uint16_t, 2> troop_types;
+            std::array<uint16_t, 2> commander_types;
+            for (uint8_t side = 0; side < 2; ++side) {
+                if (armies[side].size() != 1)
+                    throw std::runtime_error(
+                        "battle benchmark needs exactly one starting commander per side"
+                    );
+                troop_types[side] =
+                    sim::unit_spawn::find_type_index(spawn_type_names_, unit_names[side]);
+                if (troop_types[side] == 0 || troop_types[side] >= spawn_types_.size())
+                    throw std::runtime_error(
+                        "battle benchmark lacks unit type " + std::string(unit_names[side])
+                    );
+                commander_types[side] = match_->world().slots[armies[side][0]].record.type_index;
+                if (commander_types[side] == 0 || commander_types[side] >= spawn_types_.size())
+                    throw std::runtime_error("battle benchmark has an unknown commander type");
+                const auto& definition = spawn_types_[troop_types[side]];
+                if (definition.footprint_x <= 0 || definition.footprint_z <= 0 ||
+                    definition.footprint_x > 2 || definition.footprint_z > 2)
+                    throw std::runtime_error("battle benchmark units exceed its placement spacing");
+            }
+            std::optional<benchmark::Layout> arrivals;
+            if (options_.benchmark_scenario == "group-march") {
+                const auto available =
+                    benchmark::maximum_layout_units(width, height, benchmark::arrival_spacing);
+                const auto destinations = benchmark::plan_group_arrivals(width, height, available);
+                if (!destinations.layout)
+                    throw std::runtime_error(destinations.error);
+                std::array<std::vector<benchmark::Footprint>, 2> footprints;
+                for (uint8_t side = 0; side < 2; ++side) {
+                    const auto& troop = spawn_types_[troop_types[side]];
+                    const auto& commander = spawn_types_[commander_types[side]];
+                    if (commander.footprint_x <= 0 || commander.footprint_z <= 0)
+                        throw std::runtime_error(
+                            "battle benchmark commander has an invalid footprint"
+                        );
+                    footprints[side].assign(
+                        options_.benchmark_units,
+                        {static_cast<uint16_t>(troop.footprint_x),
+                         static_cast<uint16_t>(troop.footprint_z)}
+                    );
+                    footprints[side][0] = {
+                        static_cast<uint16_t>(commander.footprint_x),
+                        static_cast<uint16_t>(commander.footprint_z)
+                    };
+                }
+
+                struct ArrivalContext {
+                    sim::match_runtime::Match& match;
+                    const std::array<uint16_t, 2>& troop_types;
+                    const std::array<uint16_t, 2>& commander_types;
+                    const std::array<std::vector<benchmark::Footprint>, 2>& footprints;
+                } context{*match_, troop_types, commander_types, footprints};
+
+                const auto can_stand =
+                    [](void* opaque, uint8_t side, std::size_t index, benchmark::Point point) {
+                        auto& access = *static_cast<ArrivalContext*>(opaque);
+                        const auto footprint = access.footprints[side][index];
+                        const auto type =
+                            index == 0 ? access.commander_types[side] : access.troop_types[side];
+                        const auto cell_x = (point.x + 8 - footprint.x * 8) / 16;
+                        const auto cell_z = (point.z + 8 - footprint.z * 8) / 16;
+                        return access.match.site_clear_for(type, cell_x, cell_z, 0, 1);
+                    };
+                // Validate terrain before the additional armies occupy their start
+                // sites. The original commanders' occupied cells are skipped too.
+                auto selected = benchmark::select_arrivals(
+                    width,
+                    height,
+                    *destinations.layout,
+                    {std::span<const benchmark::Footprint>(footprints[0]),
+                     std::span<const benchmark::Footprint>(footprints[1])},
+                    {&context, can_stand}
+                );
+                if (!selected.layout)
+                    throw std::runtime_error("battle benchmark arrival sites: " + selected.error);
+                arrivals = std::move(*selected.layout);
+            }
+            for (uint8_t side = 0; side < 2; ++side) {
+                const auto type = troop_types[side];
+                const auto& definition = spawn_types_[type];
+                for (const auto& point : planned.layout->armies[side]) {
+                    if (armies[side].size() == options_.benchmark_units)
+                        break;
+                    const auto cell_x = (point.x + 8 - definition.footprint_x * 8) / 16;
+                    const auto cell_z = (point.z + 8 - definition.footprint_z * 8) / 16;
+                    if (!match_->site_clear_for(type, cell_x, cell_z, 0, 1))
+                        continue;
+                    const auto x = static_cast<uint32_t>(point.x) << kFixedShift;
+                    const auto z = static_cast<uint32_t>(point.z) << kFixedShift;
+                    sim::unit_spawn::Request request;
+                    request.player = side;
+                    request.type = type;
+                    request.finished = true;
+                    request.state = kGroundOccupancyState;
+                    request.position = {
+                        x, static_cast<uint32_t>(match_->map_height(x, z)) << kFixedShift, z
+                    };
+                    const auto* placed = match_->create(request);
+                    if (placed == nullptr || placed->unit == nullptr)
+                        throw std::runtime_error(
+                            "battle benchmark could not allocate its requested army"
+                        );
+                    armies[side].push_back(placed->unit_index);
+                }
+                if (armies[side].size() != options_.benchmark_units)
+                    throw std::runtime_error(
+                        "battle benchmark map has too few clear placement sites for side " +
+                        std::to_string(side)
+                    );
+            }
+            report.goal_metrics_available = options_.benchmark_scenario == "march" ||
+                                            options_.benchmark_scenario == "group-march";
+            for (auto& progress : goal_progress)
+                progress.reserve(options_.benchmark_units);
+            for (uint8_t side = 0; side < 2; ++side)
+                for (std::size_t index = 0; index < armies[side].size(); ++index) {
+                    const auto unit = armies[side][index];
+                    if (options_.benchmark_scenario == "combat") {
+                        const auto target = armies[1 - side][index % armies[1 - side].size()];
+                        if (!match_->issue_attack_command(unit, target, false, nullptr))
+                            throw std::runtime_error(
+                                "battle benchmark could not issue an attack order"
+                            );
+                    } else {
+                        if (report.goal_metrics_available) {
+                            const auto& record = match_->world().slots[unit].record;
+                            const benchmark::Point start{
+                                record.position.x >> kFixedShift, record.position.z >> kFixedShift
+                            };
+                            const auto goal =
+                                arrivals ? arrivals->armies[side][index]
+                                         : benchmark::Point{
+                                               static_cast<int32_t>(width) - start.x, start.z
+                                           };
+                            goal_progress[side].push_back(benchmark::begin_progress(start, goal));
+                            const auto x = static_cast<uint32_t>(goal.x) << kFixedShift;
+                            const auto z = static_cast<uint32_t>(goal.z) << kFixedShift;
+                            const sim::ground_orders::Point destination{
+                                static_cast<int32_t>(x),
+                                static_cast<int32_t>(
+                                    static_cast<uint32_t>(match_->map_height(x, z)) << kFixedShift
+                                ),
+                                static_cast<int32_t>(z)
+                            };
+                            match_->issue_ground_move(unit, destination, false);
+                        }
+                        // A new unqueued move clears older state orders. Put the
+                        // standing order first only after the move is installed.
+                        if (!give_state_order(unit, "Standing_FireOrder", 0))
+                            throw std::runtime_error("battle benchmark could not set hold fire");
+                    }
+                }
+        }
+        report.initial_units = census();
+        const auto slots = match_->world().slots.size();
+        std::vector<oa::FixedVec3> previous_positions(slots);
+        std::vector<int16_t> previous_health(slots);
+        std::vector<bool> previously_live(slots);
+        const auto note_activity = [&](bool compare) {
+            for (std::size_t index = 0; index < slots; ++index) {
+                const auto& slot = match_->world().slots[index];
+                const bool live = slot.unit != nullptr && slot.record.type_index != 0;
+                if (compare && previously_live[index]) {
+                    if (!live || slot.record.health < previous_health[index])
+                        ++report.damaged_unit_ticks;
+                    if (live && (slot.record.position.x != previous_positions[index].x ||
+                                 slot.record.position.y != previous_positions[index].y ||
+                                 slot.record.position.z != previous_positions[index].z))
+                        ++report.moved_unit_ticks;
+                }
+                previously_live[index] = live;
+                if (live) {
+                    previous_positions[index] = slot.record.position;
+                    previous_health[index] = slot.record.health;
+                }
+            }
+            if (compare && report.goal_metrics_available)
+                for (std::size_t side = 0; side < armies.size(); ++side)
+                    for (std::size_t index = 0; index < armies[side].size(); ++index) {
+                        const auto& slot = match_->world().slots[armies[side][index]];
+                        benchmark::sample_progress(
+                            goal_progress[side][index],
+                            {slot.record.position.x >> kFixedShift,
+                             slot.record.position.z >> kFixedShift},
+                            slot.unit != nullptr && slot.record.type_index != 0
+                        );
+                    }
+            report.projectile_high_water =
+                std::max<uint64_t>(report.projectile_high_water, match_->projectiles().size());
+            report.activity_observed =
+                options_.benchmark_scenario == "idle" ||
+                (report.goal_metrics_available
+                     ? report.moved_unit_ticks != 0
+                     : report.projectile_high_water != 0 || report.damaged_unit_ticks != 0);
+        };
+        note_activity(false);
+        BattleTickProfile tick_profile;
+        tick_profile.previous = match_->profile;
+        match_->profile = {&tick_profile, BattleTickProfile::sample};
+
+        struct RestoreProfile {
+            sim::match_runtime::Match& match;
+            BattleTickProfile& profile;
+
+            ~RestoreProfile() { match.profile = profile.previous; }
+        } restore_profile{*match_, tick_profile};
+
+        std::array<std::vector<uint64_t>, OA_PROFILE_CATEGORY_COUNT> phase_samples;
+        for (auto& phase : phase_samples)
+            phase.reserve(report.measured_ticks);
+        for (std::size_t tick = 0; tick < report.warmup_ticks; ++tick) {
+            tick_profile.begin();
+            step_match_simulation();
+            ++report.successful_warmup_ticks;
+            note_activity(true);
+            if (observer)
+                observer->observe(*match_, false);
+        }
+        // A staged battle's audits and target samples count measured ticks.
+        const auto window_start =
+            report.measured_ticks > battle_benchmark::stationary_window_ticks
+                ? report.measured_ticks - battle_benchmark::stationary_window_ticks
+                : 0;
+        if (observer) {
+            observer->audit(*match_, 0);
+            observer->sample_targets(*match_);
+        }
+        std::printf(
+            "battle benchmark: measuring %zu units for %zu ticks\n", census(), report.measured_ticks
+        );
+        std::fflush(stdout);
+        for (std::size_t tick = 0; tick < report.measured_ticks; ++tick) {
+            const auto cpu_started = sample_thread_cpu ? benchmark_timing::thread_cpu_nanoseconds()
+                                                       : std::optional<uint64_t>{};
+            const auto started = BenchClock::now();
+            tick_profile.begin();
+            step_match_simulation();
+            tick_profile.mark(OA_PROFILE_MISC);
+            const auto wall_elapsed = static_cast<uint64_t>(elapsed_ns(started));
+            const auto cpu_finished = sample_thread_cpu ? benchmark_timing::thread_cpu_nanoseconds()
+                                                        : std::optional<uint64_t>{};
+            samples.push_back(wall_elapsed);
+            if (sample_thread_cpu) {
+                if (cpu_started && cpu_finished && *cpu_finished >= *cpu_started) {
+                    thread_cpu_samples.push_back(*cpu_finished - *cpu_started);
+                } else {
+                    sample_thread_cpu = false;
+                    thread_cpu_samples.clear();
+                    report.thread_cpu_ticks.reset();
+                    report.thread_cpu_status = "read_failed";
+                }
+            }
+            for (std::size_t phase = 0; phase < phase_samples.size(); ++phase)
+                phase_samples[phase].push_back(tick_profile.elapsed[phase]);
+            ++report.successful_ticks;
+            note_activity(true);
+            if (observer) {
+                const auto measured = tick + 1;
+                observer->observe(*match_, tick >= window_start);
+                if (measured % battle_benchmark::target_sample_interval_ticks == 0)
+                    observer->sample_targets(*match_);
+                if (measured % battle_benchmark::audit_interval_ticks == 0 ||
+                    measured == report.measured_ticks)
+                    observer->audit(*match_, static_cast<uint32_t>(measured));
+            }
+        }
+        report.final_units = census();
+        std::array<char, 17> digest{};
+        std::snprintf(
+            digest.data(),
+            digest.size(),
+            "%016llx",
+            static_cast<unsigned long long>(frame_run_digest())
+        );
+        report.world_digest = digest.data();
+        summarize_timings();
+        constexpr std::array<std::string_view, OA_PROFILE_CATEGORY_COUNT> phase_names{
+            "sync",
+            "units",
+            "logic",
+            "render_static",
+            "render_stuff",
+            "render_fog",
+            "effects",
+            "projectiles",
+            "misc"
+        };
+        for (std::size_t phase = 0; phase < phase_samples.size(); ++phase)
+            report.simulation_phases.push_back(
+                {std::string(phase_names[phase]), benchmark::summarize(phase_samples[phase])}
+            );
+        note_work();
+        if (observer)
+            report.staged = observer->finish(*match_);
+        report.completed = true;
+        report.error.clear();
+        write_report();
+        std::printf(
+            "battle benchmark: %zu ticks, %zu initial units, p50 %.3f ms p95 %.3f ms p99 %.3f ms "
+            "max %.3f ms; renderer none\n",
+            report.successful_ticks,
+            report.initial_units,
+            static_cast<double>(report.ticks.p50_ns) / 1.0e6,
+            static_cast<double>(report.ticks.p95_ns) / 1.0e6,
+            static_cast<double>(report.ticks.p99_ns) / 1.0e6,
+            static_cast<double>(report.ticks.max_ns) / 1.0e6
+        );
+        if (report.thread_cpu_ticks) {
+            const auto& cpu = *report.thread_cpu_ticks;
+            std::printf(
+                "battle benchmark thread CPU: p50 %.3f ms p95 %.3f ms p99 %.3f ms max %.3f ms; "
+                "%llu wall and %llu CPU ticks over %.6f ms\n",
+                static_cast<double>(cpu.p50_ns) / 1.0e6,
+                static_cast<double>(cpu.p95_ns) / 1.0e6,
+                static_cast<double>(cpu.p99_ns) / 1.0e6,
+                static_cast<double>(cpu.max_ns) / 1.0e6,
+                static_cast<unsigned long long>(report.ticks.over_budget_count),
+                static_cast<unsigned long long>(cpu.over_budget_count),
+                static_cast<double>(benchmark::tick_budget_ns) / 1.0e6
+            );
+        } else {
+            std::printf(
+                "battle benchmark thread CPU: %s (%s)\n",
+                report.thread_cpu_status.c_str(),
+                report.thread_cpu_clock.c_str()
+            );
+        }
+        std::printf("battle benchmark phase p50 ms:");
+        for (const auto& phase : report.simulation_phases)
+            std::printf(
+                " %s=%.3f", phase.name.c_str(), static_cast<double>(phase.ticks.p50_ns) / 1.0e6
+            );
+        std::printf(
+            "\nbattle benchmark routing: %llu requests, %llu hits, %llu fields, %llu full "
+            "searches; "
+            "%llu blocked unit-ticks\n",
+            static_cast<unsigned long long>(report.shared_route_requests),
+            static_cast<unsigned long long>(report.shared_route_hits),
+            static_cast<unsigned long long>(report.shared_route_fields),
+            static_cast<unsigned long long>(report.full_route_searches),
+            static_cast<unsigned long long>(report.local_flow_blocked_ticks)
+        );
+        if (report.goal_metrics_available)
+            for (std::size_t side = 0; side < report.goal_progress.size(); ++side) {
+                const auto& progress = report.goal_progress[side];
+                std::printf(
+                    "battle benchmark side %zu: %llu/%llu progressed, %llu arrived, longest stall "
+                    "%llu ticks\n",
+                    side,
+                    static_cast<unsigned long long>(progress.progressed_units),
+                    static_cast<unsigned long long>(progress.goal_units),
+                    static_cast<unsigned long long>(progress.arrived_units),
+                    static_cast<unsigned long long>(progress.longest_stall_ticks)
+                );
+            }
+        if (report.staged) {
+            for (const auto& player : report.staged->players) {
+                const auto window = player.window_live_unit_ticks;
+                std::printf(
+                    "battle benchmark player %u: %llu staged units, %llu live, %llu deaths, %llu "
+                    "births, mean progress %.1f px, %.2f%% stationary in the last %u ticks\n",
+                    static_cast<unsigned>(player.player),
+                    static_cast<unsigned long long>(player.tracked_units),
+                    static_cast<unsigned long long>(player.live_tracked_units),
+                    static_cast<unsigned long long>(player.deaths),
+                    static_cast<unsigned long long>(player.births),
+                    player.mean_progress_pixels,
+                    window == 0 ? 0.0
+                                : 100.0 * static_cast<double>(player.window_stationary_unit_ticks) /
+                                      static_cast<double>(window),
+                    static_cast<unsigned>(report.staged->window_ticks)
+                );
+            }
+            const auto& audit = report.staged->audit;
+            std::printf(
+                "battle benchmark ownership: %llu audits, %llu ownership errors, %llu overlap "
+                "cells\n",
+                static_cast<unsigned long long>(audit.audits),
+                static_cast<unsigned long long>(audit.ownership_errors),
+                static_cast<unsigned long long>(audit.overlap_cells)
+            );
+            const auto& swept = report.staged->swept_steps;
+            std::printf(
+                "battle benchmark swept steps: %llu ground steps, %llu through blocked ground "
+                "(%llu ground, %llu units), %llu unchecked\n",
+                static_cast<unsigned long long>(swept.steps),
+                static_cast<unsigned long long>(swept.misses),
+                static_cast<unsigned long long>(swept.ground_misses),
+                static_cast<unsigned long long>(swept.unit_misses),
+                static_cast<unsigned long long>(swept.unchecked_steps)
+            );
+        }
+        std::fflush(stdout);
+    } catch (const std::exception& error) {
+        report.completed = false;
+        report.error = error.what();
+        report.final_units = census();
+        summarize_timings();
+        note_work();
+        write_report();
+        throw;
+    }
 }
 
 void Runtime::run_benchmark(std::size_t frames) {

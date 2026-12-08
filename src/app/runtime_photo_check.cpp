@@ -844,15 +844,31 @@ gamma_mapped(const renderer::Surface& world, const std::array<uint8_t, 256>& tab
     return rgb;
 }
 
-/// The game's cursor as a frame draws it at the pointer: the sprite's
-/// rectangle in canvas pixels, and which of its pixels it covers.
+/// The game's cursor as a frame draws it at the pointer: the rectangle it
+/// covers in canvas pixels, at the size Cursor size gives it, and which of
+/// its pixels it covers.
 struct CursorSprite {
     int x = 0;
     int y = 0;
-    int width = 0;
-    int height = 0;
+    int width = 0;        ///< as drawn: the sprite's width at the cursor's size
+    int height = 0;       ///< as drawn: the sprite's height at the cursor's size
+    int percent = 100;    ///< the cursor's size, in percent
+    int source_width = 0; ///< the sprite's own width
     std::vector<uint8_t> pixels;
     std::vector<uint8_t> coverage;
+
+    /// Returns the place in the sprite's own pixels of the pixel that a
+    /// canvas pixel of the cursor's rectangle shows: the one whose middle it
+    /// falls on.
+    ///
+    /// @param at_x the pixel's column, inside the rectangle
+    /// @param at_y the pixel's row, inside the rectangle
+    /// @return the index into `pixels` and `coverage`
+    [[nodiscard]] std::size_t source_index(int at_x, int at_y) const noexcept {
+        const auto column = static_cast<std::size_t>((2 * (at_x - x) + 1) * 100 / (2 * percent));
+        const auto row = static_cast<std::size_t>((2 * (at_y - y) + 1) * 100 / (2 * percent));
+        return row * static_cast<std::size_t>(source_width) + column;
+    }
 
     /// Tells whether the cursor covers a canvas pixel.
     ///
@@ -862,8 +878,7 @@ struct CursorSprite {
     [[nodiscard]] bool covers(int at_x, int at_y) const noexcept {
         if (at_x < x || at_y < y || at_x >= x + width || at_y >= y + height)
             return false;
-        const auto at = static_cast<std::size_t>(at_y - y) * static_cast<std::size_t>(width) +
-                        static_cast<std::size_t>(at_x - x);
+        const auto at = source_index(at_x, at_y);
         return at < coverage.size() && coverage[at] != 0;
     }
 };
@@ -873,8 +888,10 @@ struct CursorSprite {
 /// @param image the cursor's frame, or none
 /// @param pointer_x the pointer, canvas pixels
 /// @param pointer_y the pointer, canvas pixels
+/// @param percent the cursor's size, in percent (Runtime::cursor_size_percent)
 /// @return the sprite; empty without an image or one that does not render
-CursorSprite cursor_sprite(const oa::formats::gaf::Frame* image, float pointer_x, float pointer_y) {
+CursorSprite
+cursor_sprite(const oa::formats::gaf::Frame* image, float pointer_x, float pointer_y, int percent) {
     CursorSprite sprite;
     if (image == nullptr)
         return sprite;
@@ -882,10 +899,13 @@ CursorSprite cursor_sprite(const oa::formats::gaf::Frame* image, float pointer_x
     if (!rendered.ok())
         return sprite;
     const oa::formats::gaf::RenderedFrame& frame = *rendered.frame;
-    sprite.x = static_cast<int>(pointer_x) - frame.origin_x;
-    sprite.y = static_cast<int>(pointer_y) - frame.origin_y;
-    sprite.width = frame.width;
-    sprite.height = frame.height;
+    const auto enlarged = [percent](int pixels) { return pixels * percent / 100; };
+    sprite.x = static_cast<int>(pointer_x) - enlarged(frame.origin_x);
+    sprite.y = static_cast<int>(pointer_y) - enlarged(frame.origin_y);
+    sprite.width = enlarged(frame.width);
+    sprite.height = enlarged(frame.height);
+    sprite.percent = percent;
+    sprite.source_width = frame.width;
     sprite.pixels = frame.pixels;
     sprite.coverage = frame.coverage;
     return sprite;
@@ -921,9 +941,7 @@ CursorShown cursor_pixels_shown(
             if (!sprite.covers(x, y) || x < 0 || y < 0 || x >= static_cast<int>(frame.width) ||
                 y >= static_cast<int>(frame.height))
                 continue;
-            const std::size_t texel =
-                static_cast<std::size_t>(row) * static_cast<std::size_t>(sprite.width) +
-                static_cast<std::size_t>(column);
+            const std::size_t texel = sprite.source_index(x, y);
             if (texel >= sprite.pixels.size())
                 continue;
             const std::size_t entry = static_cast<std::size_t>(sprite.pixels[texel]) * 4U;
@@ -2111,7 +2129,8 @@ void Runtime::check_photo_panel() {
         }
         // With the panel hidden the arrow still shows where the drag ended,
         // so the next drag can be aimed. It is left out of the comparison.
-        const CursorSprite resting = cursor_sprite(cursor_image_, pointer_x_, pointer_y_);
+        const CursorSprite resting =
+            cursor_sprite(cursor_image_, pointer_x_, pointer_y_, cursor_size_percent());
         require(
             static_cast<int>(pointer_x_) == static_cast<int>(from_x - 80.0F) &&
                 static_cast<int>(pointer_y_) == static_cast<int>(from_y),
@@ -2395,7 +2414,8 @@ void Runtime::check_photo_pad_touch() {
     // where the mouse left the pointer too.
     require(photo_hides_pointer(), "photo mode shows a pointer while the pad frames the shot");
     const renderer::Surface pad_frame = shown_frame();
-    const CursorSprite pad_resting = cursor_sprite(cursor_image_, pointer_x_, pointer_y_);
+    const CursorSprite pad_resting =
+        cursor_sprite(cursor_image_, pointer_x_, pointer_y_, cursor_size_percent());
     tap_button(SDL_GAMEPAD_BUTTON_SOUTH);
     wait_for_photos();
     const std::string saved = saved_photo_name(status_);
@@ -2433,7 +2453,8 @@ void Runtime::check_photo_pad_touch() {
     require(!photo_hides_pointer(), "the mouse did not take the pointer back from the pad");
     {
         const renderer::Surface mouse_frame = shown_frame();
-        const CursorSprite arrow = cursor_sprite(cursor_image_, pointer_x_, pointer_y_);
+        const CursorSprite arrow =
+            cursor_sprite(cursor_image_, pointer_x_, pointer_y_, cursor_size_percent());
         if (window_one_to_one(sdl_.window)) {
             const auto& palette =
                 match_palette_.size() >= 1024 ? match_palette_ : resources_.gui_palette;
@@ -3200,7 +3221,7 @@ void Runtime::check_photo_looks() {
             match_layout_.top,
             match_layout_.width,
             match_layout_.height,
-            cursor_sprite(cursor_image_, pointer_x_, pointer_y_)
+            cursor_sprite(cursor_image_, pointer_x_, pointer_y_, cursor_size_percent())
 
         );
         require(file_contains(file, "\"preset\":\"dusk\""), "the record does not name the grade");
@@ -3274,7 +3295,7 @@ void Runtime::check_photo_looks() {
                         match_layout_.top,
                         match_layout_.width,
                         match_layout_.height,
-                        cursor_sprite(cursor_image_, pointer_x_, pointer_y_)
+                        cursor_sprite(cursor_image_, pointer_x_, pointer_y_, cursor_size_percent())
 
                     );
                     const std::string sha = sha256_hex(rows);
@@ -3367,7 +3388,7 @@ void Runtime::check_photo_looks() {
                         match_layout_.top + crop.y + static_cast<int>(kInside),
                         match_layout_.width,
                         match_layout_.height,
-                        cursor_sprite(cursor_image_, pointer_x_, pointer_y_)
+                        cursor_sprite(cursor_image_, pointer_x_, pointer_y_, cursor_size_percent())
 
                     );
                     photo_->guide = 0;
@@ -3435,7 +3456,8 @@ void Runtime::check_photo_looks() {
                     const uint32_t first = height - static_cast<uint32_t>(bar);
                     // The window draws the cursor over the bar after the
                     // photo is read; its pixels are left out.
-                    const CursorSprite drawn = cursor_sprite(cursor_image_, pointer_x_, pointer_y_);
+                    const CursorSprite drawn =
+                        cursor_sprite(cursor_image_, pointer_x_, pointer_y_, cursor_size_percent());
                     for (uint32_t y = first; y < height - inset; ++y) {
                         for (uint32_t x = inset; x < width - inset; ++x) {
                             const int window_x = match_layout_.left + kept.x + static_cast<int>(x);
@@ -3634,7 +3656,7 @@ void Runtime::check_photo_looks() {
                         match_layout_.top + crop.y + static_cast<int>(kInside),
                         match_layout_.width,
                         match_layout_.height,
-                        cursor_sprite(cursor_image_, pointer_x_, pointer_y_)
+                        cursor_sprite(cursor_image_, pointer_x_, pointer_y_, cursor_size_percent())
 
                     );
                     photo_->guide = 0;
@@ -7165,7 +7187,8 @@ void Runtime::check_photo_pointer(std::string_view failure, std::string_view lab
     point_at(panel);
     const renderer::Surface away = shown();
     require(cursor_index_ == kNormalCursor, "over the panel the cursor is not the arrow");
-    const CursorSprite away_sprite = cursor_sprite(cursor_image_, pointer_x_, pointer_y_);
+    const CursorSprite away_sprite =
+        cursor_sprite(cursor_image_, pointer_x_, pointer_y_, cursor_size_percent());
     require_cursor_shown(away, away_sprite, "over the panel");
     const DecodedPng away_photo = shoot();
 
@@ -7175,7 +7198,8 @@ void Runtime::check_photo_pointer(std::string_view failure, std::string_view lab
         cursor_index_ == kNormalCursor,
         "with Attack armed the cursor is " + std::to_string(cursor_index_) + ", not the arrow"
     );
-    const CursorSprite at_sprite = cursor_sprite(cursor_image_, pointer_x_, pointer_y_);
+    const CursorSprite at_sprite =
+        cursor_sprite(cursor_image_, pointer_x_, pointer_y_, cursor_size_percent());
     require(at_sprite.width > 0 && at_sprite.height > 0, "the arrow has no picture");
     require_cursor_shown(at, at_sprite, "over the battlefield");
     const DecodedPng at_photo = shoot();
@@ -8237,7 +8261,7 @@ void Runtime::check_photo_capture() {
                 match_layout_.top,
                 match_layout_.width,
                 match_layout_.height,
-                cursor_sprite(cursor_image_, pointer_x_, pointer_y_)
+                cursor_sprite(cursor_image_, pointer_x_, pointer_y_, cursor_size_percent())
 
             );
         }
@@ -8298,7 +8322,7 @@ void Runtime::check_photo_capture() {
                 match_layout_.top,
                 match_layout_.width,
                 match_layout_.height,
-                cursor_sprite(cursor_image_, pointer_x_, pointer_y_)
+                cursor_sprite(cursor_image_, pointer_x_, pointer_y_, cursor_size_percent())
 
             );
         require(rows == expected, "the photo is not the held picture");
@@ -8476,7 +8500,7 @@ void Runtime::check_photo_capture() {
             match_layout_.top,
             match_layout_.width,
             match_layout_.height,
-            cursor_sprite(cursor_image_, pointer_x_, pointer_y_)
+            cursor_sprite(cursor_image_, pointer_x_, pointer_y_, cursor_size_percent())
 
         );
         require_no_partials(shots);
@@ -8577,7 +8601,7 @@ void Runtime::check_photo_capture() {
                     match_layout_.top,
                     match_layout_.width,
                     match_layout_.height,
-                    cursor_sprite(cursor_image_, pointer_x_, pointer_y_)
+                    cursor_sprite(cursor_image_, pointer_x_, pointer_y_, cursor_size_percent())
 
                 );
                 photo_sha = sha256_hex(rows);
@@ -8955,7 +8979,7 @@ int Runtime::check_photo_live() {
             match_layout_.top,
             match_layout_.width,
             match_layout_.height,
-            cursor_sprite(cursor_image_, pointer_x_, pointer_y_)
+            cursor_sprite(cursor_image_, pointer_x_, pointer_y_, cursor_size_percent())
 
         );
         check_photo_pointer("photo capture check: ", "turned");
@@ -9036,7 +9060,7 @@ int Runtime::check_photo_live() {
                 match_layout_.top,
                 match_layout_.width,
                 match_layout_.height,
-                cursor_sprite(cursor_image_, pointer_x_, pointer_y_)
+                cursor_sprite(cursor_image_, pointer_x_, pointer_y_, cursor_size_percent())
 
             );
         require(rows == expected, "the photo is not the held picture");

@@ -257,6 +257,63 @@ ships and tanks fighting across a canal rendered 300 frames at 1280x720 in
 about 5 s on the card against 2.4 s on the processor, and 240 frames at
 3840x2160 with 2x2 anti-aliasing in about 14 s.
 
+## Frame times
+
+```sh
+OA_DIRECTOR_ENCODER=none open-annihilation --render-script videos/battle.oascript \
+  --hardware-acceleration=full --frame-times videos/battle-times.txt
+```
+
+`--frame-times FILE` writes how long each drawn frame of a render took,
+part by part, with no window and on the render's own clock: the frames and
+the ticks between them are the script's, so two builds draw the same
+frames from the same ticks, and their times, and their frames' hashes,
+compare part by part. The file starts with a line naming the columns. Each
+drawn frame then has a line: its number, the tick it shows, the ticks
+played since the frame drawn before (none for the first), and the
+columns' values, the times in milliseconds of wall time:
+
+| Column | What it measures |
+|---|---|
+| `sim_ms` | the match's ticks played for the frame, the simulation alone |
+| `capture_ms` | what the presentation notes after each of those ticks: the units' poses, shots and debris, the units of players this machine does not simulate, and the effects |
+| `plan_ms` | the frame's draw list: the planner, which poses each unit's model on the drawing threads, the HUD, the fog and the painters' layer; on the processor, the whole frame, and for a turned camera, the live renderer's frame |
+| `upload_ms` | on the card, the HUD's and the painters' layers uploaded |
+| `build_ms` | the card's frame laid out: the terrain's and the fog's quads |
+| `stage_ms` | the Full tier's model and sprite stages: every unit's, feature's and projectile's triangles, and their pages' texels uploaded |
+| `execute_ms` | the card's frame handed to SDL's renderer, which queues each draw |
+| `effects_ms` | the world effects over the card's picture; heat distortion reads the picture back, which waits for the card |
+| `finish_ms` | the rest of the Full tier's frame but its present: the zoomed-out picture moved onto the frame, the painters' layer and the HUD |
+| `flush_ms` | the frame's present, with what is laid over the card's picture then: SDL's renderer turning its queue into the card's commands, copying the queued vertices up and submitting the commands |
+| `gpu_ms` | the card waited for, by reading one pixel back: what the card has left to draw once the processor has submitted the frame |
+| `readback_ms` | the frame read back and converted, which a player's frame does not do; on the processor, the frame's copy |
+| `output_ms` | the frame handed to the hashing and the encoder |
+| `vertices`, `indices`, `batches` | the card's frame |
+| `calls` | geometry calls made to SDL's renderer |
+| `queued_vertices`, `queued_bytes` | the vertices SDL's renderer queued for those calls, one an index drawn, and their bytes: six floats each, eight from a page |
+| `uploaded_bytes` | bytes written to the card's pages and the painters' layer |
+| `units` | units the draw list drew |
+| `polygons` | polygons of models the model stage emitted as triangles |
+
+After the last frame, lines that begin with `#` give each column's mean,
+median, 95th and 99th percentile and largest value, then the frames and
+ticks, `draw_ms` (the processor's time a frame from `plan_ms` to
+`flush_ms`, the card's wait, the read-back and the output left out),
+`tick_ms` (a tick's `sim_ms` and `capture_ms`), and the frame time and
+frames a second those imply on one thread that ticks and draws at 30
+ticks a second: a frame of F milliseconds also plays 30 F / 1000 ticks, so
+F = `draw_ms` / (1 - 30 `tick_ms` / 1000), or the card's mean wait where
+that is longer. The run's last line gives the same in short:
+
+```text
+director: frame times of 600 frames: drawing 98.4 ms a frame (104.2 at the 99th percentile), a tick 6.8 ms, the card's wait 2.1 ms; on one thread 123.7 ms a frame, 8.1 frames a second: videos/battle-times.txt
+```
+
+The times are wall time on a machine that may be doing other things, and
+the read-back of each frame and the one-pixel wait are the render's, not a
+player's; the frames themselves are the same with the option and without.
+`OA_DIRECTOR_ENCODER=none` keeps the encoder off the machine meanwhile.
+
 ## Bundles
 
 A bundle (`.oamovie`) is a zip archive holding one script at its root,
@@ -445,7 +502,8 @@ all of this but the frames: its sound, its world and its files are the
 same, and its frames' pixels are the card's.
 
 `native-director-render` renders a small script over the headless skirmish
-with encoding off, whole and its second chunk alone, and pins the frames'
+with encoding off, whole and its second chunk alone, the second with its
+frame times (a line a frame drawn and the summary), and pins the frames'
 and the sound's hashes; `native-stage-render` renders a script that names a
 stage, twice, with two stills, and checks that both renders draw the same
 frames; `native-director-render-relative` renders it with

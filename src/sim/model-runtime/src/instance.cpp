@@ -7,9 +7,11 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <bit>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 
 namespace oa::sim::model_runtime {
 namespace {
@@ -30,13 +32,17 @@ bool equal_fold_ascii(std::string_view a, std::string_view b) {
     return true;
 }
 
+// The first revision of the next series PoseRevision::start hands out. Only
+// readers of poses use the revisions; the simulation never reads them.
+std::atomic<uint64_t> next_pose_series{pose_revisions_per_series};
+
 // A coordinate outside 32 bits keeps its low 32 bits.
 int32_t low32(int64_t value) noexcept {
     return std::bit_cast<int32_t>(static_cast<uint32_t>(static_cast<uint64_t>(value)));
 }
 
 void rotate_pair(int32_t& a, int32_t& b, int16_t angle) {
-    if (angle == 0)
+    if (angle == 0 || (a == 0 && b == 0))
         return;
     const auto rotated = base::game_math::rotate_pair(a, b, angle);
     // Each coordinate rounds to the nearest integer, ties to even.
@@ -57,6 +63,10 @@ int32_t negate(int32_t value) noexcept {
 }
 
 } // namespace
+
+void PoseRevision::start() noexcept {
+    value_ = next_pose_series.fetch_add(pose_revisions_per_series, std::memory_order_relaxed);
+}
 
 oa::formats::objects3d::FixedVector3
 rotate_vector(oa::formats::objects3d::FixedVector3 value, RotationWords words) {
@@ -130,12 +140,14 @@ Instance make_instance(
         Instance empty;
         empty.model_ = std::move(model);
         empty.owner_token_ = owner_token;
+        empty.pose_revision_.start();
         return empty;
     }
 
     Instance instance;
     instance.model_ = std::move(model);
     instance.owner_token_ = owner_token;
+    instance.pose_revision_.start();
     instance.pieces_.reserve(instance.model_->objects.size());
     for (uint32_t oi = 0; oi < instance.model_->objects.size(); ++oi) {
         const auto& object = instance.model_->objects[oi];
@@ -278,6 +290,51 @@ void place_in_parent(
     );
 }
 
+/// The three prepared pair rotations, in the game's axis order.
+struct PreparedRotationWords {
+    base::game_math::PreparedIntegerRotation xy{};
+    base::game_math::PreparedIntegerRotation yz{};
+    base::game_math::PreparedIntegerRotation xz{};
+};
+
+/// Prepares the turns shared by every vertex of one ancestor transform.
+PreparedRotationWords prepare_rotation_words(RotationWords words) {
+    return {
+        base::game_math::prepare_integer_rotation(words.xy),
+        base::game_math::prepare_integer_rotation(words.yz),
+        base::game_math::prepare_integer_rotation(words.xz)
+    };
+}
+
+/// Rounds a prepared pair rotation and keeps each coordinate's low 32 bits.
+void rotate_pair(int32_t& a, int32_t& b, const base::game_math::PreparedIntegerRotation& rotation) {
+    if (rotation.angle == 0 || (a == 0 && b == 0))
+        return;
+    const auto rotated = base::game_math::rotate_pair_rounded(a, b, rotation);
+    a = low32(rotated.first);
+    b = low32(rotated.second);
+}
+
+/// Turns a point with proved integer estimates, then applies the same offsets.
+void place_in_parent(
+    oa::formats::objects3d::FixedVector3& point,
+    const PreparedRotationWords& turn,
+    const oa::formats::objects3d::Object& source,
+    const PieceState& state
+) {
+    rotate_pair(point.x, point.y, turn.xy);
+    rotate_pair(point.y, point.z, turn.yz);
+    rotate_pair(point.x, point.z, turn.xz);
+    point.x = low32(
+        static_cast<int64_t>(point.x) + negate(source.offset_from_parent.x) + state.translation.x
+    );
+    point.y =
+        low32(static_cast<int64_t>(point.y) + source.offset_from_parent.y + state.translation.y);
+    point.z = low32(
+        static_cast<int64_t>(point.z) + negate(source.offset_from_parent.z) + state.translation.z
+    );
+}
+
 // The turns piece_box holds for a piece and its nearest ancestors; a deeper
 // piece works out the turns of the levels past them for each vertex.
 constexpr std::size_t kHeldTurns = 8;
@@ -341,6 +398,10 @@ bool Instance::posed_as_built(uint32_t piece_index) const {
 }
 
 void Instance::rebuild_transforms(RotationWords root_rotation) {
+    rebuild_transforms(root_rotation, false);
+}
+
+void Instance::rebuild_transforms(RotationWords root_rotation, bool checked_integer_rotation) {
     // The transforms are a function of the root rotation and of the
     // translations and rotations from each piece up to the root alone, so a
     // piece whose inputs are those of the last rebuild keeps what it left. A
@@ -366,9 +427,16 @@ void Instance::rebuild_transforms(RotationWords root_rotation) {
             const auto& source = model_->objects[state.object_index];
             // Every point of the piece turns by the same words.
             const RotationWords turn = turning_words(current, root_rotation);
-            place_in_parent(piece.transformed_origin, turn, source, state);
-            for (auto& vertex : piece.transformed_vertices)
-                place_in_parent(vertex, turn, source, state);
+            if (checked_integer_rotation) {
+                const auto prepared = prepare_rotation_words(turn);
+                place_in_parent(piece.transformed_origin, prepared, source, state);
+                for (auto& vertex : piece.transformed_vertices)
+                    place_in_parent(vertex, prepared, source, state);
+            } else {
+                place_in_parent(piece.transformed_origin, turn, source, state);
+                for (auto& vertex : piece.transformed_vertices)
+                    place_in_parent(vertex, turn, source, state);
+            }
         }
     }
     for (auto& piece : pieces_) {
@@ -378,6 +446,214 @@ void Instance::rebuild_transforms(RotationWords root_rotation) {
     transforms_built_ = true;
     built_root_ = root_rotation;
     transforms_dirty_ = false;
+    if (++materialization_revision_ == 0)
+        ++materialization_revision_;
+}
+
+bool Instance::reuse_transforms(const Instance& from, RotationWords root_rotation) noexcept {
+    if (this == &from || !model_ || model_ != from.model_ || root_piece_ != from.root_piece_ ||
+        root_piece_ >= pieces_.size() || pieces_.size() != from.pieces_.size() ||
+        pieces_.size() != model_->objects.size() || !from.transforms_built_ ||
+        from.transforms_dirty_ || !same_words(from.built_root_, root_rotation) ||
+        pieces_[root_piece_].object_index != 0)
+        return false;
+    const auto linked_object = [&](uint32_t piece, uint32_t object) {
+        return object == kNoPiece
+                   ? piece == kNoPiece
+                   : piece < from.pieces_.size() && from.pieces_[piece].object_index == object;
+    };
+    for (size_t index = 0; index < pieces_.size(); ++index) {
+        const auto& mine = pieces_[index];
+        const auto& theirs = from.pieces_[index];
+        if (mine.object_index != theirs.object_index || mine.parent != theirs.parent ||
+            mine.first_child != theirs.first_child || mine.next_sibling != theirs.next_sibling ||
+            theirs.object_index >= model_->objects.size() ||
+            !same_vector(theirs.translation, theirs.built_translation) ||
+            !same_words(theirs.rotation, theirs.built_rotation) ||
+            !same_vector(mine.translation, theirs.built_translation) ||
+            !same_words(mine.rotation, theirs.built_rotation))
+            return false;
+        const auto& object = model_->objects[theirs.object_index];
+        if (!linked_object(theirs.parent, object.parent) ||
+            !linked_object(theirs.first_child, object.first_child) ||
+            !linked_object(theirs.next_sibling, object.next_sibling) ||
+            theirs.transformed_vertices.size() != object.vertices.size() ||
+            mine.transformed_vertices.capacity() < theirs.transformed_vertices.size())
+            return false;
+    }
+    for (size_t index = 0; index < pieces_.size(); ++index) {
+        auto& mine = pieces_[index];
+        const auto& theirs = from.pieces_[index];
+        mine.transformed_origin = theirs.transformed_origin;
+        mine.transformed_vertices.resize(theirs.transformed_vertices.size());
+        std::copy(
+            theirs.transformed_vertices.begin(),
+            theirs.transformed_vertices.end(),
+            mine.transformed_vertices.begin()
+        );
+        mine.transform_marker = 0;
+        mine.built_translation = mine.translation;
+        mine.built_rotation = mine.rotation;
+    }
+    transforms_built_ = true;
+    built_root_ = root_rotation;
+    transforms_dirty_ = false;
+    if (++materialization_revision_ == 0)
+        ++materialization_revision_;
+    return true;
+}
+
+bool Instance::root_transforms_changed(RotationWords root_rotation) const noexcept {
+    if (root_piece_ >= pieces_.size())
+        return false;
+    const auto& root = pieces_[root_piece_];
+    return !transforms_built_ || !same_words(built_root_, root_rotation) ||
+           !same_vector(root.translation, root.built_translation) ||
+           !same_words(root.rotation, root.built_rotation);
+}
+
+bool Instance::reuse_root_prefix_transforms(
+    const Instance& from, RotationWords root_rotation
+) noexcept {
+    if (this == &from || !model_ || model_ != from.model_ || root_piece_ != from.root_piece_ ||
+        root_piece_ >= pieces_.size() || pieces_.size() != from.pieces_.size() ||
+        pieces_.size() != model_->objects.size() || !from.transforms_built_ ||
+        from.transforms_dirty_ || pieces_[root_piece_].object_index != 0 ||
+        pieces_[root_piece_].parent != kNoPiece)
+        return false;
+    const auto sum_word = [](int16_t a, int16_t b) {
+        return static_cast<uint16_t>(static_cast<uint16_t>(a) + static_cast<uint16_t>(b));
+    };
+    const auto& source_root = from.pieces_[root_piece_];
+    const auto& root = pieces_[root_piece_];
+    if (sum_word(source_root.rotation.xz, from.built_root_.xz) != 0 ||
+        sum_word(root.rotation.xy, root_rotation.xy) !=
+            sum_word(source_root.rotation.xy, from.built_root_.xy) ||
+        sum_word(root.rotation.yz, root_rotation.yz) !=
+            sum_word(source_root.rotation.yz, from.built_root_.yz))
+        return false;
+    const auto linked_object = [&](uint32_t piece, uint32_t object) {
+        return object == kNoPiece
+                   ? piece == kNoPiece
+                   : piece < from.pieces_.size() && from.pieces_[piece].object_index == object;
+    };
+    for (size_t index = 0; index < pieces_.size(); ++index) {
+        const auto& mine = pieces_[index];
+        const auto& theirs = from.pieces_[index];
+        if (mine.object_index != theirs.object_index || mine.parent != theirs.parent ||
+            mine.first_child != theirs.first_child || mine.next_sibling != theirs.next_sibling ||
+            theirs.object_index >= model_->objects.size() ||
+            !same_vector(theirs.translation, theirs.built_translation) ||
+            !same_words(theirs.rotation, theirs.built_rotation) ||
+            (index != root_piece_ && (!same_vector(mine.translation, theirs.built_translation) ||
+                                      !same_words(mine.rotation, theirs.built_rotation))))
+            return false;
+        const auto& object = model_->objects[theirs.object_index];
+        if ((object.parent != kNoPiece && object.parent >= theirs.object_index) ||
+            !linked_object(theirs.parent, object.parent) ||
+            !linked_object(theirs.first_child, object.first_child) ||
+            !linked_object(theirs.next_sibling, object.next_sibling) ||
+            theirs.transformed_vertices.size() != object.vertices.size() ||
+            mine.transformed_vertices.capacity() < theirs.transformed_vertices.size())
+            return false;
+    }
+    const auto& root_object = model_->objects[root.object_index];
+    const auto translation = [&](const PieceState& piece) {
+        return oa::formats::objects3d::FixedVector3{
+            low32(
+                static_cast<int64_t>(negate(root_object.offset_from_parent.x)) + piece.translation.x
+            ),
+            low32(static_cast<int64_t>(root_object.offset_from_parent.y) + piece.translation.y),
+            low32(
+                static_cast<int64_t>(negate(root_object.offset_from_parent.z)) + piece.translation.z
+            )
+        };
+    };
+    const auto before = translation(source_root), after = translation(root);
+    const auto turn = base::game_math::prepare_integer_rotation(
+        std::bit_cast<int16_t>(sum_word(root.rotation.xz, root_rotation.xz))
+    );
+    const auto placed = [&](oa::formats::objects3d::FixedVector3 point) {
+        point.x = low32(static_cast<int64_t>(point.x) - before.x);
+        point.y = low32(static_cast<int64_t>(point.y) - before.y);
+        point.z = low32(static_cast<int64_t>(point.z) - before.z);
+        rotate_pair(point.x, point.z, turn);
+        point.x = low32(static_cast<int64_t>(point.x) + after.x);
+        point.y = low32(static_cast<int64_t>(point.y) + after.y);
+        point.z = low32(static_cast<int64_t>(point.z) + after.z);
+        return point;
+    };
+    const bool built = transforms_built_ && same_words(built_root_, root_rotation);
+    for (uint32_t index = 0; index < pieces_.size(); ++index) {
+        auto& mine = pieces_[index];
+        const auto& theirs = from.pieces_[index];
+        mine.transform_marker = 0;
+        const bool rooted = under_root(index);
+        if (built && (!rooted || posed_as_built(index)))
+            continue;
+        mine.transformed_origin =
+            rooted ? placed(theirs.transformed_origin) : theirs.transformed_origin;
+        mine.transformed_vertices.resize(theirs.transformed_vertices.size());
+        for (size_t vertex = 0; vertex < theirs.transformed_vertices.size(); ++vertex)
+            mine.transformed_vertices[vertex] = rooted ? placed(theirs.transformed_vertices[vertex])
+                                                       : theirs.transformed_vertices[vertex];
+    }
+    for (auto& piece : pieces_) {
+        piece.built_translation = piece.translation;
+        piece.built_rotation = piece.rotation;
+    }
+    transforms_built_ = true;
+    built_root_ = root_rotation;
+    transforms_dirty_ = false;
+    if (++materialization_revision_ == 0)
+        ++materialization_revision_;
+    return true;
+}
+
+bool Instance::rebuild_retained_transforms(
+    std::span<TransformPose> poses, RotationWords root_rotation, bool checked_integer_rotation
+) noexcept {
+    if (!model_ || poses.size() != pieces_.size())
+        return false;
+    // A retained recipe is admitted only after ordinary geometry exists.
+    // Check every capacity before swapping inputs, so this write cannot allocate.
+    for (const auto& piece : pieces_)
+        if (piece.object_index >= model_->objects.size() ||
+            piece.transformed_vertices.capacity() <
+                model_->objects[piece.object_index].vertices.size())
+            return false;
+    const bool dirty = transforms_dirty_;
+    for (size_t i = 0; i < poses.size(); ++i) {
+        std::swap(pieces_[i].translation, poses[i].translation);
+        std::swap(pieces_[i].rotation, poses[i].rotation);
+    }
+    rebuild_transforms(root_rotation, checked_integer_rotation);
+    for (size_t i = 0; i < poses.size(); ++i) {
+        std::swap(pieces_[i].translation, poses[i].translation);
+        std::swap(pieces_[i].rotation, poses[i].rotation);
+        if (!same_vector(pieces_[i].translation, pieces_[i].built_translation) ||
+            !same_words(pieces_[i].rotation, pieces_[i].built_rotation))
+            transforms_dirty_ = true;
+    }
+    transforms_dirty_ |= dirty;
+    return true;
+}
+
+size_t Instance::transform_storage_bytes() const noexcept {
+    constexpr size_t maximum = std::numeric_limits<size_t>::max();
+    if (pieces_.capacity() > maximum / sizeof(PieceState))
+        return maximum;
+    size_t bytes = pieces_.capacity() * sizeof(PieceState);
+    const auto append = [&](size_t vertices) {
+        if (vertices > (maximum - bytes) / sizeof(oa::formats::objects3d::FixedVector3))
+            return false;
+        bytes += vertices * sizeof(oa::formats::objects3d::FixedVector3);
+        return true;
+    };
+    for (const auto& piece : pieces_)
+        if (!append(piece.transformed_vertices.capacity()))
+            return maximum;
+    return append(spare_piece_.transformed_vertices.capacity()) ? bytes : maximum;
 }
 
 void Instance::take_pose(const Instance& from) {
@@ -391,7 +667,16 @@ void Instance::take_pose(const Instance& from) {
                       mine.next_sibling == theirs.next_sibling;
     }
     if (!same_pieces) {
+        const uint64_t previous_revision = materialization_revision_;
+        // The copy does not make this instance the other: it keeps its own
+        // pose revision, which moves on.
+        PoseRevision pose_revision = std::move(pose_revision_);
         *this = from;
+        materialization_revision_ = previous_revision + 1;
+        if (materialization_revision_ == 0)
+            ++materialization_revision_;
+        pose_revision_ = std::move(pose_revision);
+        pose_revision_.note_change();
         transforms_dirty_ = true;
         return;
     }
@@ -405,6 +690,7 @@ void Instance::take_pose(const Instance& from) {
     }
     spare_piece_ = from.spare_piece_;
     owner_token_ = from.owner_token_;
+    pose_revision_.note_change();
     transforms_dirty_ = true;
 }
 

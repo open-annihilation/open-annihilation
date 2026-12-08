@@ -228,6 +228,35 @@ CardScale Runtime::accelerated_card_scale(
     return {filter, factor};
 }
 
+void Runtime::ensure_hud_prescale(double density) {
+    auto& state = accelerated_;
+    // The HUD layer's prescale target, at the chrome's scale on the
+    // display (in placed mode the largest a region draws at), made larger
+    // only when a taller build page needs it. A smaller layer drawn into it
+    // fills the column and row past itself too, so that LINEAR never reads
+    // a larger layer's texels at its edge (PrescaleTarget).
+    const double chrome = hud_chrome_scale(match_layout_) * density;
+    const uint32_t hud_w = match_hud_cpu_.width;
+    const uint32_t hud_h = match_hud_cpu_.height;
+    if (hud_w == 0 || hud_h == 0 ||
+        policy::hud_filter(&state.rung, false, chrome) != policy::ScaleFilter::sharp_bilinear)
+        return;
+    const uint32_t factor = accelerated_prescale_factor(chrome, hud_w, hud_h, 0);
+    if (factor <= 1 || (state.hud_prescale.width() >= factor * hud_w &&
+                        state.hud_prescale.height() >= factor * hud_h))
+        return;
+    const uint32_t target_w = std::max(state.hud_prescale.width(), factor * hud_w);
+    const uint32_t target_h = std::max(state.hud_prescale.height(), factor * hud_h);
+    if (!accelerated_buffer_allowed(
+            policy::AcceleratedBuffer::prescale, uint64_t{target_w} * target_h * bytes_per_texel
+        ))
+        return;
+    begin_accelerated_path(renderer_state::AcceleratedPath::prescale);
+    state.hud_prescale.ensure(
+        sdl_.renderer, nullptr, target_w, target_h, state.texture_limit, state.counts
+    );
+}
+
 void Runtime::ensure_accelerated_match_textures() {
     auto& state = accelerated_;
     // A new layout, or a display of another density, remakes the card's
@@ -248,32 +277,7 @@ void Runtime::ensure_accelerated_match_textures() {
     const auto bf_w = static_cast<uint32_t>(battlefield_width);
     const auto bf_h = static_cast<uint32_t>(battlefield_height);
     const uint32_t limit = state.texture_limit;
-    // The HUD layer's prescale target, at the chrome's scale on the
-    // display (in placed mode the largest a region draws at), made larger
-    // only when a taller build page needs it. A smaller layer drawn into it
-    // fills the column and row past itself too, so that LINEAR never reads
-    // a larger layer's texels at its edge (PrescaleTarget).
-    const double chrome = hud_chrome_scale(match_layout_) * density;
-    const uint32_t hud_w = match_hud_cpu_.width;
-    const uint32_t hud_h = match_hud_cpu_.height;
-    if (hud_w != 0 && hud_h != 0 &&
-        policy::chrome_filter(state.rung, chrome) == policy::ScaleFilter::sharp_bilinear) {
-        const uint32_t factor = accelerated_prescale_factor(chrome, hud_w, hud_h, 0);
-        if (factor > 1 && (state.hud_prescale.width() < factor * hud_w ||
-                           state.hud_prescale.height() < factor * hud_h)) {
-            const uint32_t target_w = std::max(state.hud_prescale.width(), factor * hud_w);
-            const uint32_t target_h = std::max(state.hud_prescale.height(), factor * hud_h);
-            if (accelerated_buffer_allowed(
-                    policy::AcceleratedBuffer::prescale,
-                    uint64_t{target_w} * target_h * bytes_per_texel
-                )) {
-                begin_accelerated_path(renderer_state::AcceleratedPath::prescale);
-                state.hud_prescale.ensure(
-                    sdl_.renderer, nullptr, target_w, target_h, limit, state.counts
-                );
-            }
-        }
-    }
+    ensure_hud_prescale(density);
     // The magnified world's textures are made at the first frame drawn
     // through them, so that the stage of the path's first frames, which
     // counts the frames drawn with it, begins with its first draws.
@@ -578,7 +582,7 @@ void Runtime::draw_accelerated_hud_strips() {
     }
     const double chrome = hud_chrome_scale(match_layout_) * match_display_density();
     const CardScale hud_scale = accelerated_card_scale(
-        policy::chrome_filter(state.rung, chrome),
+        policy::hud_filter(&state.rung, false, chrome),
         chrome,
         match_hud_cpu_.width,
         match_hud_cpu_.height,

@@ -4359,6 +4359,13 @@ struct Runtime::LibraryScreen final : LayerScreen {
                 host.rebuild(runtime_);
             }
             return false;
+        case library::Action::open_brain_lab:
+            if (entry != nullptr) {
+                const std::string_view first =
+                    library::is_built_in_brain(entry->id) ? std::string_view{} : entry->id.key;
+                std::ignore = runtime_.open_brain_lab_setup(first);
+            }
+            return false;
         case library::Action::add_expansion:
             // G22 opens the locator. This press does not.
             return false;
@@ -4759,15 +4766,18 @@ void Runtime::reopen_kept_library() {
     } else {
         host.kept_replay.reset();
     }
-    if (pending_replay_refused_) {
-        pending_replay_refused_ = false;
-        if (shown.replay && !shown.replay->empty()) {
-            library::refuse_replay(
-                host.model,
-                *shown.replay,
-                std::string(library::shown(host.model.text, library::words::replay_cannot_watch))
-            );
-        }
+    // A replay a switch restarted for that could not be played says why.
+    std::optional<std::string> refusal = std::exchange(pending_replay_refusal_, std::nullopt);
+    if (!refusal)
+        refusal = shown.refusal;
+    if (refusal && shown.replay && !shown.replay->empty()) {
+        library::refuse_replay(
+            host.model,
+            *shown.replay,
+            refusal->empty()
+                ? std::string(library::shown(host.model.text, library::words::replay_cannot_watch))
+                : std::move(*refusal)
+        );
     }
     ++host.model_revision;
 }

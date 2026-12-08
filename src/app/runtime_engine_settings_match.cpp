@@ -67,7 +67,22 @@ settings::Locks Runtime::engine_settings_locks() const {
         oa::app::command_line::launch_language(options_.launch) != nullptr;
     state.native_density_windows = options_.native_density_windows;
     state.native_density_from_command_line = options_.native_density;
-    return settings::settings_locks(state);
+    auto locks = settings::settings_locks(state);
+    locks.enhanced_mode = enhanced_mode_lock();
+    return locks;
+}
+
+settings::Lock Runtime::enhanced_mode_lock() const {
+    const uint32_t extension = current_extension_state();
+    if (match_)
+        return (extension & (extension_state::shared_match | extension_state::replay)) != 0
+                   ? settings::Lock::set_by_host
+                   : settings::Lock::in_game;
+    if ((extension & extension_state::multiplayer) != 0)
+        return settings::Lock::set_by_host;
+    if (options_.enhanced_mode.has_value())
+        return settings::Lock::command_line;
+    return settings::Lock::none;
 }
 
 } // namespace oa::app

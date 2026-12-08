@@ -14,8 +14,23 @@
 // Direct3D 9 device's answers read as its states. Then SDL's software
 // renderer on the dummy video driver, described as the game describes it,
 // and its device state, unknown; and the adapter of a graphics device,
+// where the video driver can make one. A Vulkan memory budget summed over
+// the device-local heaps, and no memory read without an adapter; where the
+// video driver can make a graphics device or a Metal renderer, their
+// memory read on Apple systems, and the device's allocations counted in it.
+// On Windows, the test's own executable, which links the probe and SDL,
+// imports no graphics library.
 // where the video driver can make one. On Windows, the test's own
 // executable, which links the probe and SDL, imports no graphics library.
+// The graphics card row's list made from what a system lists: software
+// rasterisers left out, a virtual machine's adapter kept, a card listed
+// twice named once; the machine's own list; and a graphics device made
+// with each preference for a card. What the Graphics card choice asks of
+// the environment on Linux, for each machine's cards and each choice,
+// through a stand-in for the process's environment, and the card an
+// adapter's name is.
+#include "oa/platform/render_probe/gpu_environment.hpp"
+#include "oa/platform/render_probe/graphics_cards.hpp"
 #include "oa/platform/render_probe.hpp"
 
 #include "oa/test/check.hpp"
@@ -34,9 +49,14 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdint>
 #include <cstdio>
+#include <optional>
+#include <set>
+#include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -503,6 +523,514 @@ void test_gpu_device_adapter() {
     SDL_Quit();
 }
 
+/// A Vulkan memory budget summed over the device-local heaps alone: the
+/// usage and the budget of each heap whose flags hold bit 0, whatever its
+/// other bits; heaps past the shortest span left out; nothing read without a
+/// device-local heap or where their budget is 0.
+void test_sum_device_local_heaps() {
+    constexpr uint64_t kMegabyte = uint64_t{1} << 20U;
+    // A discrete card: its own memory, then the system's memory it can reach.
+    const std::array<uint32_t, 2> card_flags{1, 0};
+    const std::array<uint64_t, 2> card_usage{700 * kMegabyte, 40 * kMegabyte};
+    const std::array<uint64_t, 2> card_budget{7500 * kMegabyte, 16000 * kMegabyte};
+    VideoMemory memory = sum_device_local_heaps(card_flags, card_usage, card_budget);
+    OA_CHECK(memory.read);
+    OA_CHECK(memory.used == 700 * kMegabyte);
+    OA_CHECK(memory.available == 7500 * kMegabyte);
+    OA_CHECK(!memory.unified);
+    // Two device-local heaps, one with the multi-instance bit (2) as well,
+    // around a heap of the system's memory.
+    const std::array<uint32_t, 3> split_flags{1, 0, 3};
+    const std::array<uint64_t, 3> split_usage{100, 50, 200};
+    const std::array<uint64_t, 3> split_budget{1000, 500, 2000};
+    memory = sum_device_local_heaps(split_flags, split_usage, split_budget);
+    OA_CHECK(memory.read && memory.used == 300 && memory.available == 3000);
+    // Spans of different lengths: only the heaps all three hold.
+    memory = sum_device_local_heaps(
+        split_flags, std::span(split_usage).first(1), std::span(split_budget)
+    );
+    OA_CHECK(memory.read && memory.used == 100 && memory.available == 1000);
+    memory = sum_device_local_heaps({}, split_usage, split_budget);
+    OA_CHECK(!memory.read && memory.used == 0 && memory.available == 0);
+    // No device-local heap, or no budget, reads nothing.
+    const std::array<uint32_t, 2> host_flags{0, 0};
+    OA_CHECK(!sum_device_local_heaps(host_flags, card_usage, card_budget).read);
+    const std::array<uint64_t, 2> no_budget{0, 0};
+    memory = sum_device_local_heaps(card_flags, card_usage, no_budget);
+    OA_CHECK(!memory.read && memory.used == 0 && memory.available == 0);
+}
+
+/// No renderer and no device read no memory, and neither does SDL's
+/// software renderer, which has no adapter.
+void test_no_video_memory() {
+    OA_CHECK(!renderer_video_memory(nullptr).read);
+    OA_CHECK(!gpu_device_video_memory(nullptr).read);
+    if (!SDL_Init(SDL_INIT_VIDEO)) {
+        std::fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
+        OA_CHECK(false);
+        return;
+    }
+    constexpr int kWindowWidth = 64;
+    constexpr int kWindowHeight = 48;
+    SDL_Window* window = SDL_CreateWindow("render probe test", kWindowWidth, kWindowHeight, 0);
+    SDL_Renderer* renderer =
+        window != nullptr ? SDL_CreateRenderer(window, software_renderer.data()) : nullptr;
+    OA_CHECK(renderer != nullptr);
+    if (renderer != nullptr) {
+        const VideoMemory memory = renderer_video_memory(renderer);
+        OA_CHECK(!memory.read && memory.used == 0 && memory.available == 0);
+        SDL_DestroyRenderer(renderer);
+    }
+    if (window != nullptr)
+        SDL_DestroyWindow(window);
+    SDL_Quit();
+}
+
+/// Prints memory figures as the test reads them.
+///
+/// @param what what was read
+/// @param memory the figures
+void print_memory(const char* what, const VideoMemory& memory) {
+    constexpr uint64_t kMegabyte = uint64_t{1} << 20U;
+    std::printf(
+        "%s: read %d, %llu MB used of %llu, unified %d\n",
+        what,
+        memory.read ? 1 : 0,
+        static_cast<unsigned long long>(memory.used / kMegabyte),
+        static_cast<unsigned long long>(memory.available / kMegabyte),
+        memory.unified ? 1 : 0
+    );
+}
+
+/// Where the video driver can make a graphics device, its memory: on Apple
+/// systems read, with a working set, shared with the system on Apple's own
+/// processors, and a 64 MB texture the device makes counted in what it
+/// uses. On the dummy video driver the test runs on, which makes no device,
+/// it is skipped; run by hand on a Mac's own driver it reads the Metal
+/// device. Elsewhere the figures are printed, not checked: whether the
+/// driver gives them depends on the machine.
+void test_gpu_device_video_memory() {
+    if (!SDL_Init(SDL_INIT_VIDEO)) {
+        std::fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
+        OA_CHECK(false);
+        return;
+    }
+    SDL_GPUDevice* device = SDL_CreateGPUDevice(
+        SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_DXIL | SDL_GPU_SHADERFORMAT_MSL,
+        false,
+        nullptr
+    );
+    if (device == nullptr) {
+        std::printf("no graphics device on this video driver: %s\n", SDL_GetError());
+        SDL_Quit();
+        return;
+    }
+    const VideoMemory before = gpu_device_video_memory(device);
+    print_memory("graphics device memory", before);
+    // A 4096 by 4096 texture of four bytes a texel: 64 MB.
+    constexpr uint32_t kSide = 4096;
+    constexpr uint64_t kTextureBytes = uint64_t{kSide} * kSide * 4;
+    SDL_GPUTextureCreateInfo texture_info{};
+    texture_info.type = SDL_GPU_TEXTURETYPE_2D;
+    texture_info.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+    texture_info.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    texture_info.width = kSide;
+    texture_info.height = kSide;
+    texture_info.layer_count_or_depth = 1;
+    texture_info.num_levels = 1;
+    SDL_GPUTexture* texture = SDL_CreateGPUTexture(device, &texture_info);
+    const VideoMemory with_texture = gpu_device_video_memory(device);
+    print_memory("with a 64 MB texture", with_texture);
+#if defined(__APPLE__)
+    OA_CHECK(before.read);
+    OA_CHECK(before.available > 0);
+#if defined(__aarch64__) || defined(__arm64__)
+    OA_CHECK(before.unified);
+#endif
+    OA_CHECK(texture != nullptr);
+    OA_CHECK(with_texture.read);
+    OA_CHECK(with_texture.used >= before.used + kTextureBytes / 2);
+#else
+    static_cast<void>(kTextureBytes);
+#endif
+    if (texture != nullptr)
+        SDL_ReleaseGPUTexture(device, texture);
+    SDL_DestroyGPUDevice(device);
+    SDL_Quit();
+}
+
+/// Where the video driver can make a Metal renderer, its memory read: the
+/// same figures as the system's Metal device of its adapter's name. On the
+/// dummy video driver, and on other systems, it is skipped.
+void test_metal_renderer_video_memory() {
+#if defined(__APPLE__)
+    if (!SDL_Init(SDL_INIT_VIDEO)) {
+        std::fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
+        OA_CHECK(false);
+        return;
+    }
+    constexpr int kWindowWidth = 64;
+    constexpr int kWindowHeight = 48;
+    SDL_Window* window =
+        SDL_CreateWindow("render probe test", kWindowWidth, kWindowHeight, SDL_WINDOW_HIDDEN);
+    SDL_Renderer* renderer = window != nullptr ? SDL_CreateRenderer(window, "metal") : nullptr;
+    if (renderer == nullptr) {
+        std::printf("no Metal renderer on this video driver: %s\n", SDL_GetError());
+    } else {
+        const VideoMemory memory = renderer_video_memory(renderer);
+        print_memory("Metal renderer memory", memory);
+        OA_CHECK(memory.read);
+        OA_CHECK(memory.available > 0);
+        SDL_DestroyRenderer(renderer);
+    }
+    if (window != nullptr)
+        SDL_DestroyWindow(window);
+    SDL_Quit();
+#endif
+}
+
+/// The row's list: an adapter marked as drawing on the processor, a
+/// software rasteriser and the Microsoft Basic Render Driver are left out;
+/// a virtual machine's adapter stays; the same card listed twice is named
+/// once, two cards of one name with other identifiers twice; names are
+/// cleaned, and one that cleans to nothing is left out.
+void test_card_list() {
+    const std::vector<ListedCard> listed{
+        {"  Intel(R) UHD Graphics 630 ", 0x8086, 0x3e9b, false},
+        {"NVIDIA GeForce RTX 3060 Laptop GPU", 0x10de, 0x2520, false},
+        {"Microsoft Basic Render Driver", 0x1414, 0x008c, true},
+        {"llvmpipe (LLVM 15.0.7, 256 bits)", 0x10005, 0, false},
+        {"Some adapter", 0x1234, 0x5678, true},
+        {"NVIDIA GeForce RTX 3060 Laptop GPU", 0x10de, 0x2520, false},
+        {"\t\n", 0x1, 0x2, false},
+    };
+    const GraphicsCardList list = card_list(listed);
+    OA_CHECK(list.listed);
+    const std::vector<std::string> wanted{
+        "Intel(R) UHD Graphics 630", "NVIDIA GeForce RTX 3060 Laptop GPU"
+    };
+    OA_CHECK(list.names == wanted);
+    OA_CHECK(!list.single());
+    // Each card kept brings its identifiers and kind, in the same order.
+    OA_CHECK(list.identities.size() == 2);
+    OA_CHECK(list.identities[0].vendor_id == 0x8086 && list.identities[0].device_id == 0x3e9b);
+    OA_CHECK(list.identities[0].kind == CardKind::unknown);
+    OA_CHECK(list.identities[1].vendor_id == 0x10de && list.identities[1].device_id == 0x2520);
+    const std::vector<ListedCard> kinds{
+        {"Integrated", 0x1002, 0x1636, false, CardKind::integrated},
+        {"Discrete", 0x1002, 0x73df, false, CardKind::discrete},
+    };
+    const GraphicsCardList kinded = card_list(kinds);
+    OA_CHECK(kinded.identities.size() == 2);
+    OA_CHECK(kinded.identities[0].kind == CardKind::integrated);
+    OA_CHECK(kinded.identities[1].kind == CardKind::discrete);
+    // The Basic Render Driver is known by its identifiers too.
+    const std::vector<ListedCard> renamed{{"Renamed", 0x1414, 0x008c, false}};
+    OA_CHECK(card_list(renamed).names.empty());
+    const std::vector<ListedCard> virtual_machine{{"VMware SVGA 3D", 0x15ad, 0x0405, false}};
+    const GraphicsCardList one = card_list(virtual_machine);
+    OA_CHECK(one.single() && one.names.front() == "VMware SVGA 3D");
+    const std::vector<ListedCard> twins{
+        {"AMD Radeon Pro W6800", 0x1002, 0x73a3, false},
+        {"AMD Radeon Pro W6800", 0x1002, 0x73a5, false}
+    };
+    OA_CHECK(card_list(twins).names.size() == 2);
+    // A list that was never read locks nothing.
+    const GraphicsCardList unread{{"Apple M2"}, false};
+    OA_CHECK(!unread.single());
+    OA_CHECK(card_list({}).listed);
+}
+
+/// A stand-in for the process's environment and libraries.
+struct FakeEnvironment {
+    std::set<std::string> variables{};                          ///< the variables the process has
+    std::set<std::string> loadable{};                           ///< the libraries that load
+    std::vector<std::pair<std::string, std::string>> set_calls; ///< what was asked to be set
+    int loads_asked{}; ///< how many libraries were asked about
+};
+
+/// Returns hooks over a stand-in environment. Setting a variable the
+/// stand-in has leaves it, as the process's setenv does without overwrite.
+///
+/// @param fake the stand-in
+/// @return the hooks, valid while the stand-in is
+EnvironmentHooks hooks_over(FakeEnvironment& fake) {
+    EnvironmentHooks hooks;
+    hooks.context = &fake;
+    hooks.is_set = [](void* context, std::string_view name) {
+        return static_cast<FakeEnvironment*>(context)->variables.count(std::string(name)) != 0;
+    };
+    hooks.set = [](void* context, std::string_view name, std::string_view value) {
+        auto& self = *static_cast<FakeEnvironment*>(context);
+        self.set_calls.emplace_back(name, value);
+        self.variables.insert(std::string(name));
+    };
+    hooks.can_load = [](void* context, std::string_view library) {
+        auto& self = *static_cast<FakeEnvironment*>(context);
+        ++self.loads_asked;
+        return self.loadable.count(std::string(library)) != 0;
+    };
+    return hooks;
+}
+
+/// Returns the variables of a request as "NAME=value" texts, in order.
+///
+/// @param asked what the choice asked of the environment
+/// @return the variables to set
+std::vector<std::string> assignments(const GpuEnvironment& asked) {
+    std::vector<std::string> texts;
+    for (const EnvironmentVariable& variable : asked.to_set)
+        texts.push_back(variable.name + "=" + variable.value);
+    return texts;
+}
+
+/// A laptop's Radeon built into the processor, as Vulkan lists it.
+const ListedCard radeon_integrated{
+    "AMD Radeon Graphics (RADV RENOIR)", 0x1002, 0x1636, false, CardKind::integrated
+};
+/// A laptop's separate Radeon.
+const ListedCard radeon_discrete{
+    "AMD Radeon RX 6700M (RADV NAVI22)", 0x1002, 0x73df, false, CardKind::discrete
+};
+/// A laptop's separate NVIDIA card.
+const ListedCard nvidia_discrete{
+    "NVIDIA GeForce RTX 3060 Laptop GPU", 0x10de, 0x2520, false, CardKind::discrete
+};
+/// A laptop's Intel graphics built into the processor.
+const ListedCard intel_integrated{
+    "Intel(R) Xe Graphics (TGL GT2)", 0x8086, 0x9a49, false, CardKind::integrated
+};
+
+/// What the Graphics card choice asks of the environment on Linux: nothing
+/// for Automatic, for fewer than two cards (one, software only, a list not
+/// read, a virtual machine's with another) and for no card of the kind;
+/// DRI_PRIME 0 for the least power; for the fastest, NVIDIA's offload
+/// variables where its GLX library loads and the vendor and device
+/// identifiers for Mesa otherwise and for every other maker; a variable the
+/// process has left as it is; and the library asked about only when its
+/// answer matters.
+void test_gpu_environment() {
+    const std::optional<bool> fastest{false};
+    const std::optional<bool> least_power{true};
+    const std::vector<std::string> nvidia_offload{
+        "__NV_PRIME_RENDER_OFFLOAD=1",
+        "__GLX_VENDOR_LIBRARY_NAME=nvidia",
+        "__VK_LAYER_NV_optimus=NVIDIA_only"
+    };
+
+    // A Radeon built in and an NVIDIA card: the fastest is NVIDIA's own
+    // offload with its library, and Mesa's with identifiers without.
+    const GraphicsCardList hybrid = card_list(std::vector{radeon_integrated, nvidia_discrete});
+    FakeEnvironment with_library;
+    with_library.loadable.insert(std::string(nvidia_glx_library));
+    GpuEnvironment asked = linux_gpu_environment(fastest, hybrid, hooks_over(with_library));
+    OA_CHECK(asked.card == std::optional<std::size_t>{1});
+    OA_CHECK(assignments(asked) == nvidia_offload);
+    OA_CHECK(asked.kept.empty());
+    FakeEnvironment without_library;
+    asked = linux_gpu_environment(fastest, hybrid, hooks_over(without_library));
+    OA_CHECK(asked.card == std::optional<std::size_t>{1});
+    const std::vector<std::string> nvidia_mesa{
+        "DRI_PRIME=10de:2520", "MESA_VK_DEVICE_SELECT=10de:2520"
+    };
+    OA_CHECK(assignments(asked) == nvidia_mesa);
+    OA_CHECK(without_library.loads_asked == 1);
+    // The least power is Mesa's default card, whatever else is installed.
+    asked = linux_gpu_environment(least_power, hybrid, hooks_over(with_library));
+    OA_CHECK(asked.card == std::optional<std::size_t>{0});
+    OA_CHECK(assignments(asked) == std::vector<std::string>{"DRI_PRIME=0"});
+
+    // Two Radeons: the separate one by its identifiers, the built-in one for
+    // the least power.
+    const GraphicsCardList two_radeons = card_list(std::vector{radeon_integrated, radeon_discrete});
+    FakeEnvironment bare;
+    asked = linux_gpu_environment(fastest, two_radeons, hooks_over(bare));
+    OA_CHECK(asked.card == std::optional<std::size_t>{1});
+    const std::vector<std::string> radeon_mesa{
+        "DRI_PRIME=1002:73df", "MESA_VK_DEVICE_SELECT=1002:73df"
+    };
+    OA_CHECK(assignments(asked) == radeon_mesa);
+    asked = linux_gpu_environment(least_power, two_radeons, hooks_over(bare));
+    OA_CHECK(asked.card == std::optional<std::size_t>{0});
+    OA_CHECK(assignments(asked) == std::vector<std::string>{"DRI_PRIME=0"});
+    // Nothing but NVIDIA's own vendor asks about its library.
+    OA_CHECK(bare.loads_asked == 0);
+
+    // Intel built in and a Radeon: the Radeon, wherever the list puts it.
+    const GraphicsCardList intel_radeon = card_list(std::vector{radeon_discrete, intel_integrated});
+    asked = linux_gpu_environment(fastest, intel_radeon, hooks_over(bare));
+    OA_CHECK(asked.card == std::optional<std::size_t>{0});
+    OA_CHECK(assignments(asked) == radeon_mesa);
+    asked = linux_gpu_environment(least_power, intel_radeon, hooks_over(bare));
+    OA_CHECK(asked.card == std::optional<std::size_t>{1});
+
+    // Identifiers are written in lower case, four digits each.
+    const GraphicsCardList small_ids = card_list(
+        std::vector{intel_integrated, ListedCard{"Card", 0x1002, 0x0068, false, CardKind::discrete}}
+    );
+    asked = linux_gpu_environment(fastest, small_ids, hooks_over(bare));
+    OA_CHECK(asked.to_set.size() == 2 && asked.to_set[0].value == "1002:0068");
+    const GraphicsCardList no_ids = card_list(
+        std::vector{intel_integrated, ListedCard{"Card", 0, 0, false, CardKind::discrete}}
+    );
+    asked = linux_gpu_environment(fastest, no_ids, hooks_over(bare));
+    OA_CHECK(asked.card == std::optional<std::size_t>{1} && asked.to_set.empty());
+
+    // The system's own choice asks for nothing.
+    asked = linux_gpu_environment(std::nullopt, hybrid, hooks_over(with_library));
+    OA_CHECK(!asked.card && asked.to_set.empty() && asked.kept.empty());
+
+    // No choice to make: one card, software rasterisers only, a list that
+    // was not read, a virtual machine's adapter beside one card, and two
+    // built-in cards with no separate one for the fastest.
+    const std::vector<GraphicsCardList> unchoosable{
+        card_list(std::vector{nvidia_discrete}),
+        card_list(std::vector{ListedCard{"llvmpipe (LLVM 15.0.7, 256 bits)", 0x10005, 0, false}}),
+        card_list({}),
+        GraphicsCardList{},
+        card_list(
+            std::vector{
+                radeon_discrete,
+                ListedCard{"VMware SVGA 3D", 0x15ad, 0x0405, false, CardKind::virtual_gpu}
+            }
+        ),
+    };
+    for (const GraphicsCardList& cards : unchoosable)
+        for (const std::optional<bool> low_power : {fastest, least_power}) {
+            asked = linux_gpu_environment(low_power, cards, hooks_over(bare));
+            OA_CHECK(!asked.card && asked.to_set.empty() && asked.kept.empty());
+        }
+    const GraphicsCardList both_built_in =
+        card_list(std::vector{radeon_integrated, intel_integrated});
+    asked = linux_gpu_environment(fastest, both_built_in, hooks_over(bare));
+    OA_CHECK(!asked.card && asked.to_set.empty());
+    OA_CHECK(card_asked_for(fastest, both_built_in) == std::nullopt);
+    OA_CHECK(card_asked_for(std::nullopt, hybrid) == std::nullopt);
+    OA_CHECK(card_asked_for(fastest, hybrid) == std::optional<std::size_t>{1});
+
+    // A variable the process has stays: the others are still set.
+    FakeEnvironment partly;
+    partly.variables.insert("DRI_PRIME");
+    asked = linux_gpu_environment(fastest, two_radeons, hooks_over(partly));
+    OA_CHECK(assignments(asked) == std::vector<std::string>{"MESA_VK_DEVICE_SELECT=1002:73df"});
+    OA_CHECK(asked.kept == std::vector<std::string>{"DRI_PRIME"});
+    FakeEnvironment all_set;
+    all_set.variables.insert({"DRI_PRIME", "MESA_VK_DEVICE_SELECT"});
+    asked = linux_gpu_environment(fastest, two_radeons, hooks_over(all_set));
+    OA_CHECK(asked.to_set.empty() && asked.kept.size() == 2);
+    FakeEnvironment offload_set;
+    offload_set.loadable.insert(std::string(nvidia_glx_library));
+    offload_set.variables.insert("__GLX_VENDOR_LIBRARY_NAME");
+    asked = linux_gpu_environment(fastest, hybrid, hooks_over(offload_set));
+    OA_CHECK(asked.to_set.size() == 2 && asked.kept.size() == 1);
+    // Even for the least power: the player's own DRI_PRIME decides.
+    FakeEnvironment player_chose;
+    player_chose.variables.insert("DRI_PRIME");
+    asked = linux_gpu_environment(least_power, hybrid, hooks_over(player_chose));
+    OA_CHECK(asked.to_set.empty() && asked.kept == std::vector<std::string>{"DRI_PRIME"});
+
+    // Hooks left null: no variable is set, and no library loads.
+    asked = linux_gpu_environment(fastest, hybrid, EnvironmentHooks{});
+    OA_CHECK(assignments(asked) == nvidia_mesa);
+    apply_gpu_environment(asked, EnvironmentHooks{});
+
+    // The apply layer sets what was asked, in order, through the hook.
+    FakeEnvironment applied;
+    applied.loadable.insert(std::string(nvidia_glx_library));
+    const EnvironmentHooks applying = hooks_over(applied);
+    apply_gpu_environment(linux_gpu_environment(fastest, hybrid, applying), applying);
+    OA_CHECK(applied.set_calls.size() == 3);
+    OA_CHECK(applied.set_calls[0].first == "__NV_PRIME_RENDER_OFFLOAD");
+    OA_CHECK(applied.set_calls[0].second == "1");
+    OA_CHECK(applied.set_calls[2].first == "__VK_LAYER_NV_optimus");
+    // A second start in the same environment finds them all set.
+    const GpuEnvironment again = linux_gpu_environment(fastest, hybrid, applying);
+    OA_CHECK(again.to_set.empty() && again.kept.size() == 3);
+}
+
+/// The card an adapter's name is: each interface words a card's name its
+/// own way, so the card whose name shares most words with it is chosen; a
+/// name that shares none, and a draw, name no card.
+void test_card_of_adapter() {
+    const GraphicsCardList radeons = card_list(std::vector{radeon_integrated, radeon_discrete});
+    // OpenGL's names, from Mesa.
+    OA_CHECK(
+        card_of_adapter(radeons, "AMD Radeon Graphics (renoir, LLVM 15.0.7, DRM 3.49, 6.1.0)") ==
+        std::optional<std::size_t>{0}
+    );
+    OA_CHECK(
+        card_of_adapter(
+            radeons, "AMD Radeon RX 6700M (radeonsi, navi22, LLVM 15.0.7, DRM 3.49, 6.1.0)"
+        ) == std::optional<std::size_t>{1}
+    );
+    // Vulkan's own names for the cards.
+    OA_CHECK(
+        card_of_adapter(radeons, "AMD Radeon Graphics (RADV RENOIR)") ==
+        std::optional<std::size_t>{0}
+    );
+    OA_CHECK(
+        card_of_adapter(radeons, "amd radeon rx 6700m (radv navi22)") ==
+        std::optional<std::size_t>{1}
+    );
+    const GraphicsCardList hybrid = card_list(std::vector{intel_integrated, nvidia_discrete});
+    OA_CHECK(
+        card_of_adapter(hybrid, "NVIDIA GeForce RTX 3060 Laptop GPU/PCIe/SSE2") ==
+        std::optional<std::size_t>{1}
+    );
+    OA_CHECK(
+        card_of_adapter(hybrid, "Mesa Intel(R) Xe Graphics (TGL GT2)") ==
+        std::optional<std::size_t>{0}
+    );
+    // Nothing in common, and a name that fits two cards alike.
+    OA_CHECK(!card_of_adapter(hybrid, "llvmpipe (LLVM 15.0.7, 256 bits)"));
+    OA_CHECK(!card_of_adapter(hybrid, ""));
+    OA_CHECK(!card_of_adapter(card_list({}), "AMD Radeon Graphics"));
+    OA_CHECK(!card_of_adapter(radeons, "AMD Radeon"));
+    // The single letters of a trademarked name are no words.
+    OA_CHECK(!card_of_adapter(hybrid, "R"));
+}
+
+/// The machine's own list, which every Apple system answers with at least
+/// one device; and a graphics device made with each preference for a card,
+/// each made where SDL's own choice is.
+void test_machine_cards() {
+    const GraphicsCardList cards = list_graphics_cards();
+    std::printf("graphics cards listed: %s\n", cards.listed ? "yes" : "no");
+    for (const std::string& name : cards.names)
+        std::printf("  %s\n", name.c_str());
+#if defined(__APPLE__)
+    OA_CHECK(cards.listed && !cards.names.empty());
+#endif
+    OA_CHECK(!device_power_preference().has_value());
+    if (!SDL_Init(SDL_INIT_VIDEO)) {
+        std::fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
+        OA_CHECK(false);
+        return;
+    }
+    constexpr uint32_t formats = SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_MSL;
+    bool default_made = false;
+    for (const std::optional<bool> low_power :
+         {std::optional<bool>{}, std::optional<bool>{true}, std::optional<bool>{false}}) {
+        set_device_power_preference(low_power);
+        OA_CHECK(device_power_preference() == low_power);
+        SDL_GPUDevice* device = create_gpu_device(formats);
+        const std::string adapter = gpu_device_adapter(device);
+        std::printf(
+            "graphics device asking for %s: %s\n",
+            !low_power ? "SDL's choice" : (*low_power ? "least power" : "the fastest"),
+            device != nullptr ? adapter.c_str() : SDL_GetError()
+        );
+        if (!low_power)
+            default_made = device != nullptr;
+        else
+            OA_CHECK(!default_made || device != nullptr);
+        if (device != nullptr)
+            SDL_DestroyGPUDevice(device);
+    }
+    set_device_power_preference(std::nullopt);
+    SDL_Quit();
+}
+
 #if defined(_WIN32)
 /// The libraries of the graphics interfaces the readers reach, which no
 /// Windows build links: Direct3D 9, 11 and 12, DXGI, OpenGL, OpenGL ES 2
@@ -623,6 +1151,14 @@ int main() {
     test_native_window_framebuffer();
     test_software_renderer();
     test_gpu_device_adapter();
+    test_sum_device_local_heaps();
+    test_no_video_memory();
+    test_gpu_device_video_memory();
+    test_metal_renderer_video_memory();
+    test_card_list();
+    test_gpu_environment();
+    test_card_of_adapter();
+    test_machine_cards();
 #if defined(_WIN32)
     test_no_graphics_library_imported();
 #endif

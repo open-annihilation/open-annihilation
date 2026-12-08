@@ -420,14 +420,48 @@ void single_player_tests() {
     single_player_click(setup, &host, "PrevMenu");
     expect(r.signal == signal::back, "PrevMenu goes back");
 
+    // Show Play Any Game, on by default: Any Mission shows on entry, every
+    // mission unlocked or not, and the code toggles only the stored unlock.
+    expect(setup->play_any_game, "Show Play Any Game is on by default");
+    r = {};
+    single_player_enter(setup, &host, nullptr);
+    expect(
+        (setup->unlock_flags & kAllMissionsUnlocked) == 0 && logged(r, "value AnyMsn=1"),
+        "Any Mission shows while locked"
+    );
     r = {};
     check_cheat_code(setup, &host, "DRDEATH");
     expect(
         (setup->unlock_flags & kAllMissionsUnlocked) != 0 && logged(r, "value AnyMsn=1"),
         "cheat unlocks"
     );
+    r = {};
     check_cheat_code(setup, &host, "DRDEATH");
-    expect((setup->unlock_flags & kAllMissionsUnlocked) == 0, "cheat toggles back");
+    expect(
+        (setup->unlock_flags & kAllMissionsUnlocked) == 0 && logged(r, "value AnyMsn=1"),
+        "cheat toggles back, Any Mission still shown"
+    );
+    // Off, as 3.1c: Any Mission waits for the code, and goes with it.
+    setup->play_any_game = false;
+    r = {};
+    single_player_enter(setup, &host, nullptr);
+    expect(!logged(r, "value AnyMsn=1"), "Any Mission hidden while locked and off");
+    r = {};
+    check_cheat_code(setup, &host, "DRDEATH");
+    expect(
+        (setup->unlock_flags & kAllMissionsUnlocked) != 0 && logged(r, "value AnyMsn=1"),
+        "cheat shows Any Mission while off"
+    );
+    r = {};
+    single_player_enter(setup, &host, nullptr);
+    expect(logged(r, "value AnyMsn=1"), "Any Mission shows while unlocked and off");
+    r = {};
+    check_cheat_code(setup, &host, "DRDEATH");
+    expect(
+        (setup->unlock_flags & kAllMissionsUnlocked) == 0 && logged(r, "value AnyMsn=0"),
+        "cheat toggles back and hides Any Mission while off"
+    );
+    setup->play_any_game = true;
     check_cheat_code(setup, &host, "DRDEATX");
     expect((setup->unlock_flags & kAllMissionsUnlocked) == 0, "wrong code ignored");
 

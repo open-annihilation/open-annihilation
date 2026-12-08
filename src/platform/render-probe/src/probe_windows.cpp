@@ -7,7 +7,10 @@
 // library: the adapter is read through the device and swap chain SDL made
 // for its renderer, by calls on those objects alone, with the interface
 // identifiers defined here; Wine is found by looking up a function of
-// ntdll.dll, which every process has loaded.
+// ntdll.dll, which every process has loaded. The local video memory of a
+// DXGI adapter is read in the same way, through the adapter of SDL's device,
+// or through a DXGI factory made by the CreateDXGIFactory1 of the dxgi.dll
+// the process has already loaded.
 #include "readers.hpp"
 
 #ifndef NOMINMAX
@@ -33,6 +36,7 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <cstring>
 #include <iterator>
 #include <string>
 #include <string_view>
@@ -48,10 +52,18 @@ constexpr GUID kDxgiDeviceInterface{
 constexpr GUID kDxgiAdapter1Interface{
     0x29038f61, 0x3839, 0x4626, {0x91, 0xfd, 0x08, 0x68, 0x79, 0x01, 0x1a, 0x05}
 };
+/// The IDXGIFactory1 interface's identifier.
+constexpr GUID kDxgiFactory1Interface{
+    0x770aae78, 0xf26f, 0x4dba, {0xa8, 0x29, 0x25, 0x3c, 0x83, 0xd1, 0xb3, 0x87}
+};
 #if defined(OA_RENDER_PROBE_DIRECT3D12)
 /// The IDXGIFactory4 interface's identifier.
 constexpr GUID kDxgiFactory4Interface{
     0x1bc6ea02, 0xef36, 0x464f, {0xbf, 0x0c, 0x21, 0xca, 0x39, 0xe5, 0x16, 0x8a}
+};
+/// The IDXGIAdapter3 interface's identifier.
+constexpr GUID kDxgiAdapter3Interface{
+    0x645967a4, 0x1392, 0x4310, {0xa7, 0x98, 0x80, 0x53, 0xce, 0x3e, 0x93, 0xfd}
 };
 #endif
 
@@ -255,6 +267,114 @@ bool read_direct3d12(
 #endif
 }
 
+#if defined(OA_RENDER_PROBE_DIRECT3D12)
+/// Reads a DXGI adapter's local video memory (IDXGIAdapter3, from Windows
+/// 10): this process's usage and its budget.
+///
+/// @param adapter the adapter
+/// @return the figures; read is false where the adapter does not give them
+VideoMemory dxgi_adapter_memory(IUnknown* adapter) {
+    Reference<IDXGIAdapter3> newer;
+    if (FAILED(adapter->QueryInterface(kDxgiAdapter3Interface, newer.out_untyped())) ||
+        newer.get() == nullptr)
+        return {};
+    DXGI_QUERY_VIDEO_MEMORY_INFO info{};
+    if (FAILED(newer->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &info)))
+        return {};
+    VideoMemory memory{};
+    memory.read = true;
+    memory.used = info.CurrentUsage;
+    memory.available = info.Budget;
+    return memory;
+}
+
+/// Reads the local video memory of the DXGI adapter of SDL's Direct3D 11
+/// device.
+///
+/// @param properties the renderer's properties
+/// @return the figures; read is false where none were given
+VideoMemory direct3d11_memory(SDL_PropertiesID properties) {
+    auto* device = static_cast<IUnknown*>(
+        SDL_GetPointerProperty(properties, SDL_PROP_RENDERER_D3D11_DEVICE_POINTER, nullptr)
+    );
+    if (device == nullptr)
+        return {};
+    Reference<IDXGIDevice> dxgi_device;
+    if (FAILED(device->QueryInterface(kDxgiDeviceInterface, dxgi_device.out_untyped())) ||
+        dxgi_device.get() == nullptr)
+        return {};
+    Reference<IDXGIAdapter> adapter;
+    if (FAILED(dxgi_device->GetAdapter(adapter.out())) || adapter.get() == nullptr)
+        return {};
+    return dxgi_adapter_memory(adapter.get());
+}
+
+/// Reads the local video memory of the DXGI adapter of SDL's Direct3D 12
+/// device, found by the device's locally unique identifier through the swap
+/// chain's factory.
+///
+/// @param properties the renderer's properties
+/// @return the figures; read is false where none were given
+VideoMemory direct3d12_memory(SDL_PropertiesID properties) {
+    auto* device = static_cast<ID3D12Device*>(
+        SDL_GetPointerProperty(properties, SDL_PROP_RENDERER_D3D12_DEVICE_POINTER, nullptr)
+    );
+    auto* swap_chain = static_cast<IDXGISwapChain*>(
+        SDL_GetPointerProperty(properties, SDL_PROP_RENDERER_D3D12_SWAPCHAIN_POINTER, nullptr)
+    );
+    if (device == nullptr || swap_chain == nullptr)
+        return {};
+    const LUID adapter_id = device->GetAdapterLuid();
+    Reference<IDXGIFactory4> factory;
+    if (FAILED(swap_chain->GetParent(kDxgiFactory4Interface, factory.out_untyped())) ||
+        factory.get() == nullptr)
+        return {};
+    Reference<IDXGIAdapter1> adapter;
+    if (FAILED(
+            factory->EnumAdapterByLuid(adapter_id, kDxgiAdapter1Interface, adapter.out_untyped())
+        ) ||
+        adapter.get() == nullptr)
+        return {};
+    return dxgi_adapter_memory(adapter.get());
+}
+
+/// The shape of CreateDXGIFactory1.
+using CreateFactory1 = HRESULT(WINAPI*)(const GUID&, void**);
+
+/// Makes a DXGI factory through the CreateDXGIFactory1 of the dxgi.dll the
+/// process has loaded; none where it has not loaded it.
+///
+/// @param[out] factory where the factory goes
+/// @return true when it was made
+bool make_dxgi_factory(Reference<IDXGIFactory1>& factory) {
+    const HMODULE dxgi = GetModuleHandleW(L"dxgi.dll");
+    if (dxgi == nullptr)
+        return false;
+    // A direct cast of GetProcAddress is a cast between function types,
+    // which this build rejects; the pointer is copied instead.
+    const auto looked_up = GetProcAddress(dxgi, "CreateDXGIFactory1");
+    CreateFactory1 create = nullptr;
+    static_assert(sizeof(create) == sizeof(looked_up));
+    std::memcpy(&create, &looked_up, sizeof(create));
+    return create != nullptr && SUCCEEDED(create(kDxgiFactory1Interface, factory.out_untyped())) &&
+           factory.get() != nullptr;
+}
+
+/// Reads a hardware adapter's description: its name, cleaned.
+///
+/// @param adapter the adapter
+/// @param[out] name its name
+/// @return false for an adapter that draws on the processor, or one whose
+///     description could not be read
+bool hardware_adapter_name(IDXGIAdapter1* adapter, std::string& name) {
+    DXGI_ADAPTER_DESC1 description{};
+    if (FAILED(adapter->GetDesc1(&description)) ||
+        (description.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) != 0)
+        return false;
+    name = clean_name(utf8_from_wide(description.Description, std::size(description.Description)));
+    return true;
+}
+#endif
 } // namespace
 
 bool read_direct3d_adapter(SDL_Renderer* renderer, AdapterFacts& facts) {
@@ -273,6 +393,79 @@ DeviceState direct3d9_device_state(SDL_Renderer* renderer) noexcept {
     if (device == nullptr)
         return DeviceState::unknown;
     return device_state_from_result(static_cast<int32_t>(device->TestCooperativeLevel()));
+}
+
+VideoMemory read_direct3d_memory(
+    [[maybe_unused]] SDL_Renderer* renderer, [[maybe_unused]] std::string_view name
+) {
+#if defined(OA_RENDER_PROBE_DIRECT3D12)
+    const SDL_PropertiesID properties = SDL_GetRendererProperties(renderer);
+    if (name == kDirect3d11Renderer)
+        return direct3d11_memory(properties);
+    if (name != kDirect3d9Renderer)
+        return direct3d12_memory(properties);
+#endif
+    return {};
+}
+
+VideoMemory read_dxgi_memory_by_name([[maybe_unused]] std::string_view adapter) {
+#if defined(OA_RENDER_PROBE_DIRECT3D12)
+    Reference<IDXGIFactory1> factory;
+    if (!make_dxgi_factory(factory))
+        return {};
+    // The adapter of the name, or the only hardware adapter there is.
+    constexpr UINT kNone = ~UINT{0};
+    UINT only = kNone;
+    UINT hardware = 0;
+    for (UINT index = 0;; ++index) {
+        Reference<IDXGIAdapter1> candidate;
+        if (FAILED(factory->EnumAdapters1(index, candidate.out())) || candidate.get() == nullptr)
+            break;
+        std::string name;
+        if (!hardware_adapter_name(candidate.get(), name))
+            continue;
+        if (!adapter.empty() && name == adapter)
+            return dxgi_adapter_memory(candidate.get());
+        only = index;
+        ++hardware;
+    }
+    if (hardware != 1)
+        return {};
+    Reference<IDXGIAdapter1> chosen;
+    if (FAILED(factory->EnumAdapters1(only, chosen.out())) || chosen.get() == nullptr)
+        return {};
+    return dxgi_adapter_memory(chosen.get());
+#else
+    return {};
+#endif
+}
+
+bool list_dxgi_cards(std::vector<ListedCard>& listed) {
+    // dxgi.dll comes with Vista; a Windows before it lists nothing. The
+    // library stays loaded, as SDL's own Direct3D renderers keep it.
+    const HMODULE library = LoadLibraryW(L"dxgi.dll");
+    if (library == nullptr)
+        return false;
+    using CreateFactory = HRESULT(WINAPI*)(REFIID, void**);
+    const auto create_factory = reinterpret_cast<CreateFactory>(
+        reinterpret_cast<void*>(GetProcAddress(library, "CreateDXGIFactory1"))
+    );
+    if (create_factory == nullptr)
+        return false;
+    Reference<IDXGIFactory1> factory;
+    if (FAILED(create_factory(kDxgiFactory1Interface, factory.out_untyped())) ||
+        factory.get() == nullptr)
+        return false;
+    for (UINT index = 0;; ++index) {
+        Reference<IDXGIAdapter1> adapter;
+        if (FAILED(factory->EnumAdapters1(index, adapter.out())) || adapter.get() == nullptr)
+            break;
+        AdapterFacts facts;
+        if (!read_dxgi_adapter(adapter.get(), facts))
+            continue;
+        listed.push_back({facts.adapter, facts.vendor_id, facts.device_id, facts.software_flag});
+    }
+    return true;
 }
 
 bool running_under_wine() {

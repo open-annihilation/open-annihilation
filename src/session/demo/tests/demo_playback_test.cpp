@@ -8,6 +8,8 @@
 // match records its own datagrams, stored as the recorder stores them, as a
 // demo that a second match then replays.
 
+#include "oa/base/sha256.hpp"
+#include "oa/data/enhanced_mode.hpp"
 #include "oa/session/demo.hpp"
 #include "oa/session/demo/recording.hpp"
 #include "oa/session/demo/recording_stream.hpp"
@@ -16,6 +18,8 @@
 #include "oa/formats/oademo/oademo.hpp"
 #include "oa/formats/zip/writer.hpp"
 #include "oa/netgame/unit_state.hpp"
+#include "oa/netgame/private_channel.hpp"
+#include "oa/netgame/recorder_messages.hpp"
 
 #include "oa/data/defs/unit_records.hpp"
 #include "oa/netgame/match/launch.hpp"
@@ -226,32 +230,24 @@ void frames_rebuild_broadcast_sequences() {
     CHECK(playback.stats.frames == 3 && playback.stats.empty_packets == 2);
     CHECK(playback.stats.recorder_records == 1 && playback.stats.untimed_unit_states == 4);
     CHECK(playback.stats.empty_ticks == 1);
-    CHECK(playback.frames.size() == 3);
-    if (playback.frames.size() != 3)
+    const std::vector<DemoFrame> frames = demo_frames(playback);
+    CHECK(frames.size() == 3 && playback.frame_count == 3);
+    if (frames.size() != 3)
         return;
-    CHECK(
-        playback.frames[0].sender == 1 && playback.frames[0].time_ms == 0 &&
-        playback.frames[0].due_tick == 0
-    );
-    CHECK(
-        playback.frames[1].sender == 2 && playback.frames[1].time_ms == 50 &&
-        playback.frames[1].due_tick == 0
-    );
-    CHECK(
-        playback.frames[2].sender == 1 && playback.frames[2].time_ms == 1050 &&
-        playback.frames[2].due_tick == 6
-    );
+    CHECK(frames[0].sender == 1 && frames[0].time_ms == 0 && frames[0].due_tick == 0);
+    CHECK(frames[1].sender == 2 && frames[1].time_ms == 50 && frames[1].due_tick == 0);
+    CHECK(frames[2].sender == 1 && frames[2].time_ms == 1050 && frames[2].due_tick == 6);
     const auto sequence_of = [](const DemoFrame& frame) {
         const auto decoded = oa::netgame::network::decode_frame(frame.datagram);
         return static_cast<int32_t>(load_u32(decoded.data()));
     };
-    CHECK(sequence_of(playback.frames[0]) == first_broadcast_frame_sequence);
-    CHECK(sequence_of(playback.frames[1]) == first_broadcast_frame_sequence);
-    CHECK(sequence_of(playback.frames[2]) == next_frame_sequence(first_broadcast_frame_sequence));
+    CHECK(sequence_of(frames[0]) == first_broadcast_frame_sequence);
+    CHECK(sequence_of(frames[1]) == first_broadcast_frame_sequence);
+    CHECK(sequence_of(frames[2]) == next_frame_sequence(first_broadcast_frame_sequence));
     // The elided state at tick 5, then the empty tick 6 as a minimal 0x2c:
     // header, 16-bit terminator, flag bit and a 2-bit empty full record.
     constexpr std::size_t minimal_state_bytes = unit_state_header_bytes + 3;
-    const auto state = oa::netgame::network::decode_frame(playback.frames[2].datagram);
+    const auto state = oa::netgame::network::decode_frame(frames[2].datagram);
     CHECK(state.size() == frame_header_bytes + unit_state_header_bytes + 3 + minimal_state_bytes);
     CHECK(state[frame_header_bytes] == static_cast<uint8_t>(RecordType::unit_state));
     CHECK(load_u32(state.data() + frame_header_bytes + unit_state_prefix_bytes) == 5);
@@ -295,10 +291,11 @@ void compressed_packets_rebuild_without_spurious_records() {
     std::string error;
     CHECK(demo_load(&playback, recording.bytes(), &error));
     CHECK(playback.stats.frames == 1 && playback.stats.bad_packets == 1);
-    CHECK(playback.stats.empty_packets == 1 && playback.frames.size() == 1);
-    if (playback.frames.size() != 1)
+    const std::vector<DemoFrame> frames = demo_frames(playback);
+    CHECK(playback.stats.empty_packets == 1 && frames.size() == 1 && playback.frame_count == 1);
+    if (frames.size() != 1)
         return;
-    const auto frame = oa::netgame::network::decode_frame(playback.frames[0].datagram);
+    const auto frame = oa::netgame::network::decode_frame(frames[0].datagram);
     CHECK(frame.size() == frame_header_bytes + 58);
     CHECK(frame[frame_header_bytes] == 0x28 && frame.back() == 0x44);
 }
@@ -332,12 +329,14 @@ void stored_unit_states_time_their_frame() {
     DemoPlayback playback;
     std::string error;
     CHECK(demo_load(&playback, recording.bytes(), &error));
-    CHECK(playback.frames.size() == 2 && playback.stats.untimed_unit_states == 0);
-    if (playback.frames.size() != 2)
+    const std::vector<DemoFrame> frames = demo_frames(playback);
+    CHECK(frames.size() == 2 && playback.stats.untimed_unit_states == 0);
+    if (frames.size() != 2)
         return;
-    CHECK(playback.frames[0].due_tick == first_tick + states - 1);
-    CHECK(playback.frames[1].due_tick == first_tick + states - 1);
-    const auto frame = oa::netgame::network::decode_frame(playback.frames[0].datagram);
+    CHECK(frames[0].due_tick == first_tick + states - 1);
+    CHECK(frames[1].due_tick == first_tick + states - 1);
+    CHECK(playback.last_due_tick == first_tick + states - 1);
+    const auto frame = oa::netgame::network::decode_frame(frames[0].datagram);
     CHECK(frame.size() == frame_header_bytes + payload.size() - 1);
     CHECK(std::equal(payload.begin() + 1, payload.end(), frame.begin() + frame_header_bytes));
 }
@@ -396,10 +395,11 @@ void transport_follows_the_ticks() {
     DemoPlayback playback;
     std::string error;
     CHECK(demo_load(&playback, recording.bytes(), &error));
-    CHECK(playback.frames.size() == 3);
-    if (playback.frames.size() != 3)
+    const std::vector<DemoFrame> frames = demo_frames(playback);
+    CHECK(frames.size() == 3 && playback.frame_count == 3);
+    if (frames.size() != 3)
         return;
-    CHECK(playback.frames[1].due_tick == 4 && playback.frames[2].due_tick == 4);
+    CHECK(frames[1].due_tick == 4 && frames[2].due_tick == 4);
     auto transport = demo_transport(&playback);
     std::array<uint8_t, 64> buffer{};
     uint32_t from = 0, to = 7, size = static_cast<uint32_t>(buffer.size());
@@ -416,8 +416,8 @@ void transport_follows_the_ticks() {
     );
     // Room for the probe frame only: the unit-state frame is dropped.
     playback.tick = 4;
-    size = static_cast<uint32_t>(playback.frames[2].datagram.size());
-    CHECK(size < playback.frames[1].datagram.size());
+    size = static_cast<uint32_t>(frames[2].datagram.size());
+    CHECK(size < frames[1].datagram.size());
     CHECK(
         transport.receive(transport.context, &from, &to, buffer.data(), &size) ==
         transport_result::ok
@@ -727,7 +727,11 @@ struct Machine {
         fields[1].movement_class = 0;
     }
 
-    void build(uint8_t viewpoint) {
+    void build(
+        uint8_t viewpoint,
+        uint16_t allocated_players = 0,
+        const oa::data::enhanced_mode::FeatureSet& enhanced_features = {}
+    ) {
         sim::match_runtime::OfflineInputs input{
             map,
             loaded,
@@ -748,6 +752,12 @@ struct Machine {
             collision_plots,
             sim::visibility_state::AltitudeSightData{8, 8, altitude_cells, altitude_patterns}
         };
+        if (!enhanced_features.empty()) {
+            oa::data::enhanced_mode::store_choice(
+                input.rules.setup.enhanced_mode, {1, enhanced_features}
+            );
+            input.unit_player_mask = allocated_players;
+        }
         match = std::make_unique<sim::match_runtime::Match>(input, services);
         match->configure_strategic_environment({0, 0.5f, 0});
     }
@@ -832,11 +842,9 @@ void append_recorded_state(
     payload->insert(payload->end(), body.begin(), body.end());
 }
 
-// paused_while_recording: the recording machine pauses the game for a few
-// ticks while the unit moves; playback runs through the pause.
 // The verdict of an unbound session, whose spacing is the recording's unit
 // limit: each count that makes a replay unclean, the two a different unit
-// table forgives, and the edges of the full records' spacing.
+// table forgives, and the full records' spacing on their sender's ticks.
 void verdict_judges_errors_and_spacing() {
     constexpr uint16_t period = 100;
     DemoSession session;
@@ -859,17 +867,28 @@ void verdict_judges_errors_and_spacing() {
     CHECK(!demo_session_verdict(session, true).clean);
     session.binding.refused_creates = 0;
 
-    // Gaps of the period, then of the period give or take the slack.
-    constexpr auto slack = static_cast<uint32_t>(full_record_slack_ticks);
-    for (const uint32_t tick : {10u, 10u + period, 10u + 2 * period + slack, 10u + 3 * period})
-        session.tracked.push_back({tick, {}, {}});
+    // A guest's recording: the full records are a period of their sender's ticks apart, while
+    // the replay applied them as the guest heard them, behind a machine that ran ahead by a lead
+    // that grew, then shrank. Paced.
+    constexpr std::array<std::array<uint32_t, 2>, 4> drifting{{
+        {{500, 10}},
+        {{700, 10 + period}},
+        {{760, 10 + 2 * period}},
+        {{1500, 10 + 3 * period}},
+    }};
+    for (const auto& [replay_tick, sender_tick] : drifting)
+        session.tracked.push_back({replay_tick, sender_tick, {}, {}});
     verdict = demo_session_verdict(session, false);
     CHECK(verdict.clean && verdict.paced);
-    session.tracked.push_back({session.tracked.back().tick + period + slack + 1, {}, {}});
-    CHECK(!demo_session_verdict(session, false).paced);
-    session.tracked.back().tick -= 2 * slack + 2; // period - slack - 1
-    CHECK(!demo_session_verdict(session, false).paced);
-    ++session.tracked.back().tick; // period - slack
+    // A full record missing, one a sender tick early or late, and one applied twice.
+    const uint32_t last = session.tracked.back().sender_tick;
+    for (const uint32_t unpaced : {last + 2 * period, last + period - 1, last + period + 1, last}) {
+        session.tracked.push_back({session.tracked.back().tick + period, unpaced, {}, {}});
+        CHECK(!demo_session_verdict(session, false).paced);
+        session.tracked.pop_back();
+    }
+    // The next record on its sender's tick, applied at any replay tick.
+    session.tracked.push_back({session.tracked.back().tick + 1, last + period, {}, {}});
     CHECK(demo_session_verdict(session, false).paced);
 }
 
@@ -881,6 +900,98 @@ struct RecordedGame {
     uint16_t index{};
     uint32_t ticks{};
 };
+
+// How the recorder's datagrams go into a recording. Left as they are, they are the recording
+// of the recorder alone. A second player may run ahead of the recorder: its unit states, empty,
+// are then recorded just before each of the recorder's packets, as a machine hears them in a
+// game where one machine runs further and further ahead of the other.
+struct Packing {
+    uint32_t
+        ahead_pace{}; ///< how many times as fast as the recorder the second player runs; 0 for none
+    std::optional<uint32_t> missing_tick{}; ///< a tick of the recorder whose unit state is left out
+};
+
+// The recorder's datagrams as the .tad keeps them, six sender ticks per packet as the game
+// sends: marker, records, unit states behind a tick base.
+Recording pack_recording(const Recorder& recorder, const Packing& packing) {
+    constexpr std::size_t ticks_per_packet = 6;
+    constexpr uint32_t milliseconds_per_tick = 33;
+    constexpr uint8_t recorder_number = 1;
+    constexpr uint8_t ahead_number = 2;
+    const auto def_bits =
+        static_cast<unsigned>(recorder.machine.match->state().game.unit_def_id_bits);
+    auto recording = make_recording(kUnitsPerPlayer, packing.ahead_pace != 0 ? 2 : 1);
+    if (packing.ahead_pace != 0) {
+        // Unit ranges follow ids: the second player's id is above the recorder's, so the
+        // recorder keeps the first range, whose unit indices its creates carry.
+        PlayerSetupInfo ahead{};
+        ahead.player_id = recorded_id(0) + 0x1000u;
+        ahead.side = recording.demo.players[1].side;
+        ahead.color = recorded_color(1);
+        recording.status_datagrams[1] = status_datagram(ahead);
+    }
+    std::vector<uint8_t> payload{formats::tad::payload_marker};
+    std::size_t in_packet = 0;
+    uint32_t packet_tick = 0;
+    uint32_t previous_packet_tick = 0;
+    uint32_t next_state_tick = 0;
+    bool based = false;
+    const auto end_packet = [&] {
+        if (payload.size() > 1)
+            recording.add(
+                recorder_number,
+                static_cast<uint16_t>((packet_tick - previous_packet_tick) * milliseconds_per_tick),
+                payload
+            );
+        previous_packet_tick = packet_tick;
+        payload.assign(1, formats::tad::payload_marker);
+        in_packet = 0;
+        based = false;
+    };
+    const auto ahead_packet = [&] {
+        std::vector<uint8_t> ahead{formats::tad::payload_marker};
+        ahead.push_back(static_cast<uint8_t>(formats::tad::RecordType::tick_base));
+        append32(&ahead, packet_tick * packing.ahead_pace);
+        for (std::size_t tick = 0; tick < ticks_per_packet; ++tick)
+            ahead.push_back(static_cast<uint8_t>(formats::tad::RecordType::empty_tick));
+        recording.add(ahead_number, 0, ahead);
+    };
+    for (const auto& captured : recorder.capture.datagrams) {
+        const auto frame = oa::netgame::network::decode_frame(captured.datagram);
+        if (in_packet == 0) {
+            packet_tick = captured.tick;
+            if (packing.ahead_pace != 0)
+                ahead_packet();
+        }
+        for (std::size_t offset = frame_header_bytes; offset < frame.size();) {
+            const auto length =
+                formats::tad::record_length({frame.data() + offset, frame.size() - offset});
+            CHECK(length != 0);
+            if (length == 0)
+                break;
+            const std::span<const uint8_t> record(frame.data() + offset, length);
+            offset += length;
+            if (record[0] != static_cast<uint8_t>(RecordType::unit_state)) {
+                payload.insert(payload.end(), record.begin(), record.end());
+                continue;
+            }
+            const auto tick = load_u32(record.data() + unit_state_prefix_bytes);
+            if (packing.missing_tick == tick)
+                continue;
+            if (!based || tick != next_state_tick) {
+                payload.push_back(static_cast<uint8_t>(formats::tad::RecordType::tick_base));
+                append32(&payload, tick);
+                based = true;
+            }
+            append_recorded_state(record, def_bits, &payload);
+            next_state_tick = tick + 1;
+        }
+        if (++in_packet == ticks_per_packet)
+            end_packet();
+    }
+    end_packet();
+    return recording;
+}
 
 // paused_while_recording: the recording machine pauses the game for a few ticks while the unit
 // moves; playback runs through the pause.
@@ -916,63 +1027,7 @@ RecordedGame record_a_walking_unit(bool paused_while_recording) {
     const auto& recorded_unit = recorder->machine.match->state().units[index];
     CHECK(recorded_unit.position.z != 48 * kFixedOne);
     CHECK(recorder->capture.datagrams.size() > recorded_ticks / 2);
-
-    // The recorder's datagrams as the .tad keeps them, six sender ticks per
-    // packet as the game sends: marker, records, unit states behind a
-    // tick base.
-    constexpr std::size_t ticks_per_packet = 6;
-    constexpr uint32_t milliseconds_per_tick = 33;
-    const auto def_bits =
-        static_cast<unsigned>(recorder->machine.match->state().game.unit_def_id_bits);
-    auto recording = make_recording(kUnitsPerPlayer, 1);
-    std::vector<uint8_t> payload{formats::tad::payload_marker};
-    std::size_t in_packet = 0;
-    uint32_t packet_tick = 0;
-    uint32_t previous_packet_tick = 0;
-    uint32_t next_state_tick = 0;
-    bool based = false;
-    const auto end_packet = [&] {
-        if (payload.size() > 1)
-            recording.add(
-                1,
-                static_cast<uint16_t>((packet_tick - previous_packet_tick) * milliseconds_per_tick),
-                payload
-            );
-        previous_packet_tick = packet_tick;
-        payload.assign(1, formats::tad::payload_marker);
-        in_packet = 0;
-        based = false;
-    };
-    for (const auto& captured : recorder->capture.datagrams) {
-        const auto frame = oa::netgame::network::decode_frame(captured.datagram);
-        if (in_packet == 0)
-            packet_tick = captured.tick;
-        for (std::size_t offset = frame_header_bytes; offset < frame.size();) {
-            const auto length =
-                formats::tad::record_length({frame.data() + offset, frame.size() - offset});
-            CHECK(length != 0);
-            if (length == 0)
-                break;
-            const std::span<const uint8_t> record(frame.data() + offset, length);
-            offset += length;
-            if (record[0] != static_cast<uint8_t>(RecordType::unit_state)) {
-                payload.insert(payload.end(), record.begin(), record.end());
-                continue;
-            }
-            const auto tick = load_u32(record.data() + unit_state_prefix_bytes);
-            if (!based || tick != next_state_tick) {
-                payload.push_back(static_cast<uint8_t>(formats::tad::RecordType::tick_base));
-                append32(&payload, tick);
-                based = true;
-            }
-            append_recorded_state(record, def_bits, &payload);
-            next_state_tick = tick + 1;
-        }
-        if (++in_packet == ticks_per_packet)
-            end_packet();
-    }
-    end_packet();
-    game.recording = std::move(recording);
+    game.recording = pack_recording(*recorder, {});
     game.index = index;
     game.ticks = recorded_ticks;
     return game;
@@ -1463,6 +1518,86 @@ void a_session_with_a_unit_of_its_own_is_refused() {
     CHECK(!refusal.empty());
 }
 
+// What a replay of a packed recording of the walking unit gave.
+struct PacedReplay {
+    DemoVerdict verdict{};
+    std::vector<FullRecordSample> tracked;
+    uint32_t record_errors{};
+    uint32_t tick_errors{};
+    bool finished{};
+};
+
+// Plays a packed recording of the walking unit to its end, the watcher in the slot after the
+// recorded players.
+PacedReplay replay_packed(const Recorder& recorder, const Packing& packing) {
+    PacedReplay result;
+    auto recording = pack_recording(recorder, packing);
+    const uint8_t watcher = packing.ahead_pace != 0 ? 2 : 1;
+    Machine replay;
+    replay.build(watcher);
+    std::array<uint8_t, OA_PLAYER_COUNT> watcher_allies{};
+    watcher_allies[watcher] = 1;
+    replay.match->configure_outcomes(watcher, watcher_allies, false);
+    std::unique_ptr<DemoSession, void (*)(DemoSession*)> session{
+        new DemoSession(), release_session
+    };
+    std::string error;
+    CHECK(demo_load(&session->playback, recording.bytes(), &error));
+    CHECK(demo_session_begin(session.get(), replay.match.get(), &error));
+    if (session->match == nullptr)
+        return result;
+    CHECK(session->watcher_slot == watcher);
+    constexpr uint32_t most_frames = 2000;
+    for (uint32_t frame = 0; frame < most_frames && !demo_session_finished(*session); ++frame)
+        demo_session_frame(session.get());
+    result.verdict = demo_session_verdict(*session, false);
+    result.tracked = session->tracked;
+    result.record_errors = session->net.record_errors;
+    result.tick_errors = session->tick_errors;
+    result.finished = demo_session_finished(*session);
+    return result;
+}
+
+// A recording of a game in which one machine ran further and further ahead
+// of the machine that owns the followed unit, as a host ran ahead of a guest.
+// Whichever of the two recorded it, the replay meets the owner's packets
+// behind the other's it heard before them, each once the replay reaches the
+// other machine's tick, so it applies the owner's full records late by that
+// machine's lead, at uneven ticks of its own. They are still a round of the
+// owner's own ticks apart, and the check passes. Without one of the owner's
+// unit states that carried a full record of the unit, the same recording
+// fails it.
+void a_drifting_games_recording_keeps_its_pace() {
+    auto game = record_a_walking_unit(false);
+    if (game.recorder == nullptr)
+        return;
+    constexpr uint32_t period = kUnitsPerPlayer;
+    constexpr uint32_t ahead_pace = 10;
+    const auto drifted = replay_packed(*game.recorder, {ahead_pace});
+    CHECK(drifted.finished && drifted.record_errors == 0 && drifted.tick_errors == 0);
+    CHECK(drifted.tracked.size() >= 10);
+    uint32_t widest_replay_gap = 0;
+    bool sender_paced = true;
+    for (std::size_t i = 1; i < drifted.tracked.size(); ++i) {
+        const auto& before = drifted.tracked[i - 1];
+        const auto& after = drifted.tracked[i];
+        widest_replay_gap = std::max(widest_replay_gap, after.tick - before.tick);
+        sender_paced = sender_paced && after.sender_tick - before.sender_tick == period;
+    }
+    // The replay's own ticks stray from the period by far more than delivery spreads records.
+    CHECK(widest_replay_gap > ahead_pace * period);
+    CHECK(sender_paced);
+    CHECK(drifted.verdict.clean && drifted.verdict.paced);
+
+    // The unit's full records ride on the recorder's ticks that are multiples of the period.
+    const uint32_t missing = drifted.tracked[drifted.tracked.size() / 2].sender_tick;
+    CHECK(missing % period == 0);
+    const auto missed = replay_packed(*game.recorder, {ahead_pace, missing});
+    CHECK(missed.finished && missed.record_errors == 0 && missed.tick_errors == 0);
+    CHECK(missed.tracked.size() + 1 == drifted.tracked.size());
+    CHECK(missed.verdict.clean && !missed.verdict.paced);
+}
+
 // Records that reach the match's own hooks (an economy record asking for an
 // answer, an alliance, a resource give) reach the binding behind them, and
 // a packet from a player number no player chunk names is dropped rather
@@ -1495,7 +1630,7 @@ void recorded_records_reach_the_binding() {
     std::string error;
     CHECK(demo_load(&session->playback, recording.bytes(), &error));
     CHECK(session->playback.stats.unknown_senders == 1);
-    CHECK(session->playback.frames.size() == 1);
+    CHECK(session->playback.frame_count == 1 && demo_frames(session->playback).size() == 1);
     CHECK(session->playback.watcher_id == watcher_id);
     Machine replay;
     replay.build(1);
@@ -1867,7 +2002,7 @@ void a_partial_recording_is_finished_into_a_file_that_loads() {
     DemoPlayback playback;
     CHECK(demo_open(&playback, destination, &error));
     CHECK(playback.players.size() == 2);
-    CHECK(!playback.frames.empty());
+    CHECK(playback.frame_count != 0);
 
     // A recording that holds no packet is not made into a replay.
     DemoRecording nothing;
@@ -1906,6 +2041,209 @@ void a_partial_recording_is_finished_into_a_file_that_loads() {
     const auto cut_bytes = file_bytes(tad_destination);
     const auto cut_parsed = formats::tad::parse(cut_bytes);
     CHECK(cut_parsed.ok() && cut_parsed.demo->packets.size() == added - 1);
+    std::error_code removed;
+    std::filesystem::remove_all(scratch, removed);
+}
+
+// The hex SHA-256 of a file's bytes.
+std::string sha256_of(std::span<const uint8_t> bytes) {
+    const auto hex = oa::base::sha256::to_hex(oa::base::sha256::digest_of(bytes));
+    return std::string(hex.data(), hex.size());
+}
+
+// A recording that finishes today finishes to the bytes it always gave. Two streams, one small
+// and one of a few megabytes (past the size at which a zstd frame made in pieces would differ
+// from one made whole), finish into replays whose size and SHA-256 are pinned to what the game
+// wrote before a stream could be finished in pieces. The recorder hack's file is the stream.
+void a_finished_recording_keeps_its_bytes() {
+    struct Pinned {
+        uint32_t records{};
+        uint64_t stream_bytes{};
+        uint64_t replay_bytes{};
+        std::string_view sha256{};
+    };
+
+    constexpr std::array<Pinned, 2> pinned{{
+        {60, 2254, 1729, "24c921ba24b531628893561765e2c5a063e9a52958c6278094b4cd40e48f22a6"},
+        {90000, 2430634, 77180, "ead7691baadc7137ec3746b72c0cedef17499757ee845b3bd790cb83bc00bc9d"},
+    }};
+    const auto scratch = oa::test::make_scratch_directory("demo-pinned");
+    ReplayFacts facts;
+    facts.recorded_at = "2026-11-06T01:02:03Z";
+    facts.recorded_by = "open-annihilation 0.9.1";
+    facts.platform = "macos-arm64";
+    facts.engine_version = "0.9.1";
+    facts.map_name = "Test Map";
+    facts.players = {{"Ada", "human", true}, {"Bo", "computer", false}};
+    for (const Pinned& pin : pinned) {
+        DemoRecording recording;
+        recording_begin(&recording, live_setup(2, false));
+        const auto stream_file = scratch / "pinned.oademo.part";
+        std::string error;
+        CHECK(recording_stream_to(&recording, stream_file, &error));
+        add_sample_records(&recording, pin.records);
+        CHECK(recording.stream->close(&error));
+        const auto stream_bytes = file_bytes(stream_file);
+        const auto destination = scratch / "pinned.oademo";
+        const auto result = finish_as_replay(
+            stream_file,
+            replay_begin(recording.setup, facts),
+            ReplayEnd{"finished", uint64_t{1234}, false},
+            destination
+        );
+        CHECK(result.ok);
+        const auto bytes = file_bytes(destination);
+        const std::string digest = sha256_of(bytes);
+        if (stream_bytes.size() != pin.stream_bytes || bytes.size() != pin.replay_bytes ||
+            digest != pin.sha256)
+            std::fprintf(
+                stderr,
+                "pinned replay of %u records: stream %zu bytes, replay %zu bytes, sha256 %s\n",
+                pin.records,
+                stream_bytes.size(),
+                bytes.size(),
+                digest.c_str()
+            );
+        CHECK(stream_bytes.size() == pin.stream_bytes);
+        CHECK(bytes.size() == pin.replay_bytes && digest == pin.sha256);
+        // The recorder hack's file is the stream, byte for byte.
+        const auto tad_stream = scratch / "pinned.tad.part";
+        write_bytes(tad_stream, stream_bytes);
+        const auto tad_destination = scratch / "pinned.tad";
+        CHECK(finish_as_tad(tad_stream, tad_destination, true).ok);
+        CHECK(file_bytes(tad_destination) == stream_bytes);
+        std::error_code removed;
+        std::filesystem::remove(destination, removed);
+        std::filesystem::remove(tad_destination, removed);
+    }
+    std::error_code removed;
+    std::filesystem::remove_all(scratch, removed);
+}
+
+// A stream finished in pieces makes the replay a stream finished in one piece makes: the same
+// recording, description and manifest, and only the frame's bytes may differ. So it is for a
+// whole stream and for one a crash cut part way through a packet, and a stream that cannot be
+// finished in one piece cannot be finished in pieces either, for the same reason.
+void a_stream_finished_in_pieces_holds_the_same_replay() {
+    const auto scratch = oa::test::make_scratch_directory("demo-pieces");
+    ReplayFacts facts;
+    facts.recorded_at = "2026-11-06T01:02:03Z";
+    facts.recorded_by = "open-annihilation 0.9.1";
+    facts.map_name = "Test Map";
+    facts.players = {{"Ada", "human", true}, {"Bo", "computer", false}};
+    std::string error;
+    for (const uint32_t count : {60u, 90000u}) {
+        DemoRecording recording;
+        recording_begin(&recording, live_setup(2, false));
+        const auto stream_file = scratch / "made.oademo.part";
+        CHECK(recording_stream_to(&recording, stream_file, &error));
+        add_sample_records(&recording, count);
+        CHECK(recording.stream->close(&error));
+        const auto complete = file_bytes(stream_file);
+        for (const bool cut : {false, true}) {
+            const auto stream = std::span(complete).first(complete.size() - (cut ? 3 : 0));
+            ReplayEnd end;
+            end.ended = cut ? "cut" : "finished";
+            end.length_ticks = 100 + count;
+            end.after_crash = cut;
+            const auto one_stream = scratch / "one.oademo.part";
+            const auto pieces_stream = scratch / "pieces.oademo.part";
+            write_bytes(one_stream, stream);
+            write_bytes(pieces_stream, stream);
+            const auto one = finish_as_replay(
+                one_stream, replay_begin(recording.setup, facts), end, scratch / "one.oademo"
+            );
+            const auto pieces = finish_as_replay(
+                pieces_stream,
+                replay_begin(recording.setup, facts),
+                end,
+                scratch / "pieces.oademo",
+                true,
+                0
+            );
+            CHECK(one.ok && pieces.ok && one.packets == pieces.packets);
+            CHECK(!std::filesystem::exists(pieces_stream));
+            CHECK(!std::filesystem::exists(scratch / "pieces.oademo.part.writing"));
+            const auto from_one = formats::oademo::read(file_bytes(scratch / "one.oademo"));
+            const auto from_pieces = formats::oademo::read(file_bytes(scratch / "pieces.oademo"));
+            CHECK(from_one.ok() && from_pieces.ok());
+            if (!from_one.ok() || !from_pieces.ok())
+                continue;
+            CHECK(from_pieces.replay->recording == from_one.replay->recording);
+            CHECK(
+                formats::oademo::meta_text(from_pieces.replay->meta) ==
+                formats::oademo::meta_text(from_one.replay->meta)
+            );
+            CHECK(
+                formats::oademo::manifest_text(from_pieces.replay->manifest) ==
+                formats::oademo::manifest_text(from_one.replay->manifest)
+            );
+            DemoPlayback playback;
+            CHECK(demo_open(&playback, scratch / "pieces.oademo", &error));
+        }
+    }
+
+    // A stream with no packet, one cut inside its header, one with a packed packet and one
+    // with a sector of network addresses are refused in pieces as in one piece.
+    const auto refusal = [&](std::span<const uint8_t> stream, const RecordingSetup& setup) {
+        const auto one_stream = scratch / "refused-one.oademo.part";
+        const auto pieces_stream = scratch / "refused-pieces.oademo.part";
+        write_bytes(one_stream, stream);
+        write_bytes(pieces_stream, stream);
+        const ReplayEnd end{"finished", {}, false};
+        const auto one = finish_as_replay(
+            one_stream, replay_begin(setup, facts), end, scratch / "refused-one.oademo"
+        );
+        const auto pieces = finish_as_replay(
+            pieces_stream,
+            replay_begin(setup, facts),
+            end,
+            scratch / "refused-pieces.oademo",
+            true,
+            0
+        );
+        CHECK(!one.ok && !pieces.ok && one.error == pieces.error && one.empty == pieces.empty);
+        CHECK(!one.transient && !pieces.transient);
+        CHECK(std::filesystem::exists(pieces_stream));
+        CHECK(!std::filesystem::exists(scratch / "refused-pieces.oademo"));
+        return pieces;
+    };
+    DemoRecording nothing;
+    recording_begin(&nothing, live_setup(2, false));
+    const auto header = recording_header(nothing.setup).bytes;
+    CHECK(refusal(header, nothing.setup).empty);
+    CHECK(
+        refusal(std::span(header).first(header.size() - 1), nothing.setup).error ==
+        "the recording does not hold its header"
+    );
+    DemoRecording packed;
+    recording_begin(&packed, live_setup(2, true));
+    const auto packed_stream = scratch / "packed.part";
+    CHECK(recording_stream_to(&packed, packed_stream, &error));
+    add_sample_records(&packed, 10);
+    CHECK(packed.stream->close(&error));
+    CHECK(
+        refusal(file_bytes(packed_stream), packed.setup).error ==
+        "the recording holds a packet that is not plain"
+    );
+    DemoRecording plain;
+    recording_begin(&plain, live_setup(2, false));
+    add_sample_records(&plain, 6);
+    const auto written = recording_write(plain);
+    const auto parsed = formats::tad::parse(written.bytes);
+    CHECK(parsed.ok());
+    if (parsed.ok()) {
+        formats::tad::Demo with_address = *parsed.demo;
+        const std::vector<uint8_t> masked{0x1a ^ 0x2a, 0x2a ^ 0x2a};
+        with_address.sectors.push_back(
+            {static_cast<uint32_t>(formats::tad::SectorType::player_address), masked}
+        );
+        const auto rewritten = formats::tad::write(with_address);
+        CHECK(
+            refusal(rewritten.bytes, plain.setup).error ==
+            formats::oademo::recording_holds_addresses
+        );
+    }
     std::error_code removed;
     std::filesystem::remove_all(scratch, removed);
 }
@@ -2696,6 +3034,328 @@ void recording_carries_limits() {
     }
 }
 
+/// Maps source peer zero, noncontiguous ids and embedded peer references exactly once.
+void recording_remaps_source_peer_ids() {
+    auto setup = live_setup(3, false);
+    const std::array<uint32_t, 3> source_ids{0, 4, 8};
+    const std::array<uint32_t, 3> recorded_ids{2, 3, 1};
+    for (std::size_t slot = 0; slot < setup.players.size(); ++slot) {
+        setup.players[slot].source_player_id = source_ids[slot];
+        setup.players[slot].player_id = recorded_ids[slot];
+    }
+    DemoRecording recording;
+    recording_begin(&recording, setup);
+    const auto store = [&]<class Record>(const Record& original) {
+        std::array<uint8_t, record_table_length(static_cast<uint8_t>(Record::type))> bytes{};
+        CHECK(encode_record(original, bytes.data(), bytes.size(), nullptr) == WireError::ok);
+        const auto unchanged = bytes;
+        recording_add(&recording, 0, recording.packet_count, bytes);
+        CHECK(bytes == unchanged && recording.dropped_records == 0);
+        CHECK(recording.packet_count == recording.packets.size());
+        const auto& packet = recording.packets.back();
+        CHECK(packet[2] == 1 && packet[3] == formats::tad::payload_marker);
+        Record mapped{};
+        CHECK(decode_record(packet.data() + 4, packet.size() - 4, &mapped) == WireError::ok);
+        return mapped;
+    };
+    UnitKilledRecord killed{};
+    killed.unit_index = 4;
+    killed.attacker_owner_id = 4;
+    killed.attacker_unit_index = 8;
+    const auto mapped_killed = store(killed);
+    CHECK(mapped_killed.unit_index == 4 && mapped_killed.attacker_unit_index == 8);
+    CHECK(mapped_killed.attacker_owner_id == 3);
+    killed.attacker_owner_id = no_player_id;
+    CHECK(store(killed).attacker_owner_id == no_player_id);
+    UnitTransferRecord transfer{};
+    transfer.unit_index = 4;
+    transfer.new_owner_id = 8;
+    transfer.health = 73;
+    const auto mapped_transfer = store(transfer);
+    CHECK(
+        mapped_transfer.new_owner_id == 1 && mapped_transfer.unit_index == 4 &&
+        mapped_transfer.health == 73
+    );
+    ResourceGiveRecord resources{};
+    resources.from_id = 0;
+    resources.to_id = 4;
+    resources.amount = 17.0f;
+    const auto mapped_resources = store(resources);
+    CHECK(
+        mapped_resources.from_id == 2 && mapped_resources.to_id == 3 &&
+        mapped_resources.amount == 17.0f
+    );
+    AllianceRecord alliance{};
+    alliance.player_id_a = 0;
+    alliance.player_id_b = 8;
+    alliance.both_sides = 4;
+    const auto mapped_alliance = store(alliance);
+    CHECK(
+        mapped_alliance.player_id_a == 2 && mapped_alliance.player_id_b == 1 &&
+        mapped_alliance.both_sides == 4
+    );
+    PingRecord ping{};
+    ping.origin_player_id = 0;
+    ping.origin_tick_count = 4;
+    ping.echo_tick_count = 8;
+    const auto mapped_ping = store(ping);
+    CHECK(
+        mapped_ping.origin_player_id == 2 && mapped_ping.origin_tick_count == 4 &&
+        mapped_ping.echo_tick_count == 8
+    );
+    RejectRecord reject{};
+    reject.player_id = 8;
+    CHECK(store(reject).player_id == 1);
+    DisconnectNoticeRecord disconnect{};
+    disconnect.player_id = 4;
+    CHECK(store(disconnect).player_id == 3);
+    StartPositionAckRecord ack{};
+    ack.player_id = 0;
+    CHECK(store(ack).player_id == 2);
+    PlayerInfoRecord info{};
+    info.player_id = 4;
+    info.info_head[0] = 0x5a;
+    info.info_tail[0] = 0xc7;
+    const auto mapped_info = store(info);
+    CHECK(
+        mapped_info.player_id == 3 && mapped_info.info_head[0] == 0x5a &&
+        mapped_info.info_tail[0] == 0xc7
+    );
+    MachineGroupRequestRecord group{};
+    group.player_id = 4;
+    group.same_machine_id = no_player_id;
+    const auto mapped_group = store(group);
+    CHECK(mapped_group.player_id == 3 && mapped_group.same_machine_id == no_player_id);
+    MachineGroupReplyRecord reply{};
+    reply.player_id = 8;
+    CHECK(store(reply).player_id == 1);
+    PlayerTeamRecord team{};
+    team.player_id = 0;
+    CHECK(store(team).player_id == 2);
+    IntegrityNoticeRecord integrity{};
+    integrity.player_id = 4;
+    CHECK(store(integrity).player_id == 3);
+    SlotTableRecord slots{};
+    slots.slot_ids[0] = 0;
+    slots.slot_ids[1] = 4;
+    slots.slot_ids[2] = 8;
+    slots.slot_ids[3] = no_player_id;
+    slots.slot_ids[4] = 12345;
+    const auto mapped_slots = store(slots);
+    CHECK(
+        mapped_slots.slot_ids[0] == 0 && mapped_slots.slot_ids[1] == 3 &&
+        mapped_slots.slot_ids[2] == 1
+    );
+    CHECK(mapped_slots.slot_ids[3] == no_player_id && mapped_slots.slot_ids[4] == 12345);
+
+    PrivateMessage vote{};
+    vote.sub_id = private_sub_vote;
+    vote.op = vote_op_propose;
+    store_u32(vote.payload + vote_target_offset, 0);
+    vote.payload[vote_flag_offset] = vote_flag_manual;
+    std::array<uint8_t, private_record_bytes> vote_bytes{};
+    std::size_t vote_size = 0;
+    CHECK(
+        encode_private_message(vote, vote_bytes.data(), vote_bytes.size(), &vote_size) ==
+        WireError::ok
+    );
+    CHECK(vote_size == vote_bytes.size());
+    recording_add(&recording, 4, 100, vote_bytes);
+    const auto& vote_packet = recording.packets.back();
+    PrivateMessage mapped_vote{};
+    CHECK(vote_packet[2] == 2);
+    CHECK(
+        decode_private_message(vote_packet.data() + 4, vote_packet.size() - 4, &mapped_vote) ==
+        WireError::ok
+    );
+    CHECK(
+        load_u32(mapped_vote.payload + vote_target_offset) == 2 &&
+        mapped_vote.payload[vote_flag_offset] == vote_flag_manual
+    );
+    std::vector<uint8_t> ally(recorder_ally_chat_bytes, 0x5a);
+    ally[0] = static_cast<uint8_t>(RecorderRecordType::ally_chat);
+    store_u32(ally.data() + 1, 0);
+    store_u32(ally.data() + 5, 8);
+    recording_add(&recording, 8, 101, ally);
+    const auto& ally_packet = recording.packets.back();
+    CHECK(ally_packet[2] == 3);
+    CHECK(load_u32(ally_packet.data() + 5) == 2 && load_u32(ally_packet.data() + 9) == 1);
+    CHECK(std::equal(ally.begin() + 9, ally.end(), ally_packet.begin() + 13));
+
+    // A setup with no source ids keeps both the sender convention and every record byte.
+    for (auto& player : setup.players)
+        player.source_player_id.reset();
+    DemoRecording original;
+    recording_begin(&original, setup);
+    std::array<uint8_t, record_table_length(static_cast<uint8_t>(UnitKilledRecord::type))> bytes{};
+    CHECK(encode_record(killed, bytes.data(), bytes.size(), nullptr) == WireError::ok);
+    recording_add(&original, 2, 0, bytes);
+    CHECK(original.dropped_records == 0 && original.packets.size() == 1);
+    CHECK(std::equal(bytes.begin(), bytes.end(), original.packets[0].begin() + 4));
+    const std::array<uint8_t, 2> broken{static_cast<uint8_t>(RecordType::unit_transfer), 4};
+    recording_add(&recording, 0, 102, broken);
+    CHECK(std::equal(broken.begin(), broken.end(), recording.packets.back().begin() + 4));
+}
+
+/// Replays all campaign allocations and restored range order, including silent participants.
+void enhanced_recordings_keep_their_unit_ranges() {
+    for (const uint8_t count : {uint8_t{3}, uint8_t{OA_PLAYER_COUNT}}) {
+        auto setup = live_setup(count, false);
+        setup.unit_checks.resize(1);
+        setup.enhanced_mode = {1, oa::data::enhanced_mode::revision_features(1)};
+        // Slot 1 owns the first range, slot 0 the last: this is a restored
+        // allocation order, independent of the record's player-list order.
+        for (uint8_t slot = 0; slot < count; ++slot) {
+            setup.players[slot].source_player_id = slot;
+            setup.players[slot].player_id = slot == 0 ? count : slot;
+            setup.players[slot].info.options &= static_cast<uint16_t>(~OA_SETUP_OPTION_WATCHER);
+        }
+        DemoRecording recording;
+        recording_begin(&recording, setup);
+        const auto add = [&]<class Record>(uint32_t source, uint64_t now, const Record& record) {
+            std::array<uint8_t, record_table_length(static_cast<uint8_t>(Record::type))> bytes{};
+            CHECK(encode_record(record, bytes.data(), bytes.size(), nullptr) == WireError::ok);
+            recording_add(&recording, source, now, bytes);
+        };
+        UnitCreatedRecord local{};
+        local.unit_def_index = 1;
+        local.unit_index = static_cast<uint16_t>((count - 1) * kUnitsPerPlayer + 1);
+        local.position[0] = 48 * kFixedOne;
+        local.position[2] = 48 * kFixedOne;
+        add(0, 0, local);
+        // The intervening participants send no records. A campaign script
+        // can activate slot 1 later without changing its original range.
+        UnitCreatedRecord later = local;
+        later.unit_index = 1;
+        later.position[0] = 112 * kFixedOne;
+        later.position[2] = 112 * kFixedOne;
+        add(1, 100, later);
+        ResourceGiveRecord resources{};
+        resources.subtype = 2; // metal
+        resources.from_id = 0;
+        resources.to_id = 1;
+        resources.amount = 17.0f;
+        add(0, 101, resources);
+        AllianceRecord alliance{};
+        alliance.player_id_a = 0;
+        alliance.player_id_b = 1;
+        alliance.value = 1;
+        add(0, 102, alliance);
+        const auto written = recording_write(recording);
+        CHECK(written.ok());
+        const auto release = [](DemoSession* session) {
+            demo_session_end(session);
+            delete session;
+        };
+        std::unique_ptr<DemoSession, decltype(release)> session(new DemoSession(), release);
+        std::string error;
+        CHECK(demo_load(&session->playback, written.bytes, &error));
+        session->playback.ten_player_replay = TenPlayerReplay::watcher_view;
+        Machine replay;
+        const auto mask = static_cast<uint16_t>((1u << count) - 1u);
+        replay.build(
+            count == OA_PLAYER_COUNT ? 0 : count,
+            mask,
+            oa::data::enhanced_mode::revision_features(1)
+        );
+        std::array<uint8_t, OA_PLAYER_COUNT> allies{};
+        allies[0] = 1;
+        replay.match->configure_outcomes(0, allies, false);
+        CHECK(demo_session_begin(session.get(), replay.match.get(), &error));
+        if (session->match == nullptr) {
+            std::fprintf(stderr, "Enhanced ranges: %s\n", error.c_str());
+            continue;
+        }
+        auto& world = replay.match->state();
+        CHECK(world.unit_slot_count == static_cast<uint32_t>(count * kUnitsPerPlayer + 1));
+        CHECK(world.game.players[0].first_unit == oa_ref_from_index(local.unit_index));
+        CHECK(world.game.players[1].first_unit == oa_ref_from_index(1));
+        for (uint8_t slot = 0; slot < count; ++slot)
+            CHECK(world.game.players[slot].status == OA_PLAYER_STATUS_MIRRORED);
+        for (uint32_t tick = 0; tick < 20; ++tick)
+            demo_session_frame(session.get());
+        CHECK(session->tick_errors == 0 && session->net.record_errors == 0);
+        CHECK(world.game.tick == 20);
+        CHECK(
+            world.units[local.unit_index].type_index == 1 &&
+            world.units[local.unit_index].owner_index == 0
+        );
+        CHECK(
+            world.units[later.unit_index].type_index == 1 &&
+            world.units[later.unit_index].owner_index == 1
+        );
+        const auto* staging = world_player_economy(&world, &world.game.players[1]);
+        CHECK(staging != nullptr && staging->metal.produced == 17.0f);
+        CHECK(world.game.players[0].alliance[1] == 1);
+        CHECK(replay.match->outcome() == sim::scenario::Outcome::ongoing);
+        CHECK(demo_session_finished(*session));
+        CHECK((count == OA_PLAYER_COUNT) == demo_watches_without_slot(session->playback));
+    }
+}
+
+/// Records a nonzero Enhanced Mode revision after the limits and omits revision zero.
+void recording_carries_enhanced_mode() {
+    for (const auto& features :
+         {oa::data::enhanced_mode::FeatureSet{}.with(oa::data::enhanced_mode::Feature::capacity),
+          oa::data::enhanced_mode::revision_features(1)}) {
+        DemoRecording recorded;
+        recording_begin(&recorded, live_setup(2, false));
+        const auto plain = recording_write(recorded);
+        CHECK(plain.ok());
+        recorded.setup.limits = formats::tad::RecordedLimits{1024, 10};
+        const oa::data::enhanced_mode::Choice choice{1, features};
+        recorded.setup.enhanced_mode = choice;
+        const char* needed = oa::data::enhanced_mode::needed_engine_version(choice);
+        recorded.setup.needed_engine_version =
+            needed != nullptr ? oa::data::enhanced_mode::packed_engine_version(needed) : 0;
+        const auto written = recording_write(recorded);
+        CHECK(written.ok());
+        const auto header = recording_header(recorded.setup);
+        CHECK(header.ok() && header.bytes == written.bytes);
+        const auto parsed = formats::tad::parse(header.bytes);
+        CHECK(parsed.ok());
+        if (parsed.ok()) {
+            const auto* sector =
+                formats::tad::find_sector(*parsed.demo, formats::tad::SectorType::enhanced_mode);
+            CHECK(sector != nullptr);
+            if (sector != nullptr) {
+                const formats::tad::RecordedEnhancedMode expected{
+                    choice.revision,
+                    oa::data::enhanced_mode::sector_feature_bits(choice.features),
+                    recorded.setup.needed_engine_version
+                };
+                CHECK(formats::tad::decode_enhanced_mode_sector(*sector) == expected);
+            }
+            int limits_at = -1;
+            int enhanced_at = -1;
+            for (std::size_t at = 0; at < parsed.demo->sectors.size(); ++at) {
+                const auto type = parsed.demo->sectors[at].type;
+                if (type == static_cast<uint32_t>(formats::tad::SectorType::limits))
+                    limits_at = static_cast<int>(at);
+                if (type == static_cast<uint32_t>(formats::tad::SectorType::enhanced_mode))
+                    enhanced_at = static_cast<int>(at);
+            }
+            CHECK(limits_at >= 0 && enhanced_at == limits_at + 1);
+            CHECK(
+                formats::tad::find_sector(*parsed.demo, formats::tad::SectorType::player_address) ==
+                nullptr
+            );
+        }
+        recorded.setup.limits.reset();
+        recorded.setup.enhanced_mode = {};
+        recorded.setup.needed_engine_version = 0;
+        const auto disabled = recording_write(recorded);
+        CHECK(disabled.ok() && disabled.bytes == plain.bytes);
+        const auto off = formats::tad::parse(disabled.bytes);
+        CHECK(off.ok());
+        if (off.ok())
+            CHECK(
+                formats::tad::find_sector(*off.demo, formats::tad::SectorType::enhanced_mode) ==
+                nullptr
+            );
+    }
+}
+
 // The container's wide lengths are the wire's.
 void tad_wide_lengths_match_the_wire() {
     CHECK(formats::tad::wide_record_lengths.size() == wide_record_type_count);
@@ -2739,10 +3399,10 @@ uint32_t applied_wide_records(std::optional<formats::tad::RecordedLimits> limits
     CHECK(demo_load(&session->playback, recording.bytes(), &error));
     const bool wide = limits && limits->weapon_types > formats::tad::recorded_base_weapon_types;
     CHECK(session->playback.stats.wide_records == (wide ? 1u : 0u));
-    CHECK(session->playback.frames.size() == (wide ? 1u : 0u));
-    if (wide && !session->playback.frames.empty()) {
-        const auto unwrapped =
-            oa::netgame::network::unwrap_frame(session->playback.frames[0].datagram);
+    const std::vector<DemoFrame> frames = demo_frames(session->playback);
+    CHECK(session->playback.frame_count == (wide ? 1u : 0u) && frames.size() == (wide ? 1u : 0u));
+    if (wide && !frames.empty()) {
+        const auto unwrapped = oa::netgame::network::unwrap_frame(frames[0].datagram);
         CHECK(unwrapped.ok());
         if (unwrapped.ok()) {
             const auto& frame = *unwrapped.value;
@@ -2877,7 +3537,13 @@ void oademo_loads_the_same_playback() {
     if (!error.empty())
         std::fprintf(stderr, "oademo load: %s\n", error.c_str());
     CHECK(error.empty());
-    CHECK(from_oademo.file == tad_bytes);
+    // Each holds the recording's part before its packets, which is the start of the `.tad`.
+    CHECK(from_oademo.file == from_tad.file && !from_tad.file.empty());
+    CHECK(
+        from_tad.file.size() <= tad_bytes.size() &&
+        std::equal(from_tad.file.begin(), from_tad.file.end(), tad_bytes.begin())
+    );
+    CHECK(from_oademo.duration_ms == from_tad.duration_ms);
     CHECK(from_tad.players.size() == from_oademo.players.size());
     for (std::size_t index = 0; index < from_tad.players.size(); ++index) {
         CHECK(from_tad.players[index].from_status == from_oademo.players[index].from_status);
@@ -2894,12 +3560,15 @@ void oademo_loads_the_same_playback() {
         CHECK(from_tad.demo.players[index].name == from_oademo.demo.players[index].name);
         CHECK(from_tad.demo.players[index].number == from_oademo.demo.players[index].number);
     }
-    CHECK(from_tad.frames.size() == from_oademo.frames.size());
-    for (std::size_t index = 0; index < from_tad.frames.size(); ++index) {
-        CHECK(from_tad.frames[index].datagram == from_oademo.frames[index].datagram);
-        CHECK(from_tad.frames[index].time_ms == from_oademo.frames[index].time_ms);
-        CHECK(from_tad.frames[index].sender == from_oademo.frames[index].sender);
-        CHECK(from_tad.frames[index].due_tick == from_oademo.frames[index].due_tick);
+    const std::vector<DemoFrame> tad_frames = demo_frames(from_tad);
+    const std::vector<DemoFrame> oademo_frames = demo_frames(from_oademo);
+    CHECK(tad_frames.size() == oademo_frames.size() && tad_frames.size() == from_tad.frame_count);
+    for (std::size_t index = 0; index < tad_frames.size() && index < oademo_frames.size();
+         ++index) {
+        CHECK(tad_frames[index].datagram == oademo_frames[index].datagram);
+        CHECK(tad_frames[index].time_ms == oademo_frames[index].time_ms);
+        CHECK(tad_frames[index].sender == oademo_frames[index].sender);
+        CHECK(tad_frames[index].due_tick == oademo_frames[index].due_tick);
     }
     CHECK(from_tad.recorded_definitions == from_oademo.recorded_definitions);
     CHECK(from_tad.recorded_verdicts == from_oademo.recorded_verdicts);
@@ -3060,6 +3729,7 @@ int main() {
     a_keyframe_restores_the_replay();
     a_field_left_out_is_a_keyframe_fault();
     a_session_with_a_unit_of_its_own_is_refused();
+    a_drifting_games_recording_keeps_its_pace();
     a_jump_gives_the_viewer_its_picture_back();
     recorded_records_reach_the_binding();
     live_recording_round_trips(false);
@@ -3068,11 +3738,16 @@ int main() {
     no_written_recording_holds_a_player_address();
     a_partial_recording_is_finished_into_a_file_that_loads();
     a_finished_file_replaces_another_only_when_asked();
+    a_finished_recording_keeps_its_bytes();
+    a_stream_finished_in_pieces_holds_the_same_replay();
     a_replay_describes_the_game_it_was_made_from();
     ten_players_watch_without_a_slot();
     recording_carries_loadout_text();
     recording_carries_brains_text();
     recording_carries_limits();
+    recording_carries_enhanced_mode();
+    recording_remaps_source_peer_ids();
+    enhanced_recordings_keep_their_unit_ranges();
     tad_wide_lengths_match_the_wire();
     wide_records_reach_the_binding();
     limits_verdicts();

@@ -33,7 +33,7 @@ hacks:
 
 Watching a recording normally seats the viewer as a watcher in the first free slot after the recorded players. With ten recorded players there is none.
 
-- `off`, as in 3.1c: a recording of ten players is refused with "demo has no free slot for the watcher".
+- `off`, as in 3.1c: a recording of ten players is refused with "This replay holds all ten players, so no slot is left to watch it from.", which the Library's card shows and the log names.
 - `watcher-view`: the viewer takes no slot and watches.
 - `allied-fake-player`: the viewer takes no slot and is every recorded player's ally.
 

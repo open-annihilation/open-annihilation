@@ -2,13 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Opening a web address for an extension: only http and https are handed to
-// an opener, and a Steam Deck in Game Mode has no browser to hand one to.
+// the opener the runtime installed, and a Steam Deck in Game Mode has no
+// browser to hand one to.
 #include "web_address.hpp"
 
 #include "oa/app/extension.hpp"
 #include "oa/platform/machine.hpp"
-
-#include <SDL3/SDL.h>
 
 #include <string_view>
 
@@ -70,22 +69,9 @@ bool acceptable_web_address(const char* address) noexcept {
     return true;
 }
 
-/// Opens `address` in the system's browser.
-///
-/// @param address the address
-/// @return false when the browser could not be opened
-bool open_with_system_browser(void*, const char* address) {
-    return SDL_OpenURL(address);
-}
-
-/// Returns the opener that hands an address to the system's browser.
-///
-/// @return the opener; it needs no context
-WebAddressOpener system_web_address_opener() noexcept {
-    WebAddressOpener opener{};
-    opener.open = open_with_system_browser;
-    return opener;
-}
+/// The opener open_web_address(const char*) uses: the runtime's web link
+/// hooks while a game runs, else empty.
+WebAddressOpener installed_opener{};
 
 } // namespace
 
@@ -99,10 +85,18 @@ bool open_web_address_with(const char* address, const WebAddressOpener& opener) 
     return opener.open(opener.context, address);
 }
 
+void install_web_address_opener(const WebAddressOpener& opener) noexcept {
+    installed_opener = opener;
+}
+
+WebAddressOpener installed_web_address_opener() noexcept {
+    return installed_opener;
+}
+
 bool open_web_address(const char* address) {
     if (!web_address_available())
         return false;
-    return open_web_address_with(address, system_web_address_opener());
+    return open_web_address_with(address, installed_opener);
 }
 
 } // namespace oa::app

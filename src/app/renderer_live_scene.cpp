@@ -2,17 +2,23 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "renderer_live_scene.hpp"
+#include "ground_index.hpp"
 #include "bench_timers.hpp"
 #include "renderer_live_camera.hpp"
+#include "renderer_live_frame.hpp"
+#include "renderer_live_sight.hpp"
 #include "renderer_effect_sources.hpp"
 #include "renderer_aircraft_shadow.hpp"
 #include "renderer_water_appearance.hpp"
 #include "renderer_water_surface.hpp"
+#include "model_shadow_metadata.hpp"
+#include "parallel_model_cards.hpp"
 
 #include "oa/present/world_renderer/world_fog.hpp"
 #include "oa/sim/visibility_state.hpp"
 #include "oa/present/rle.hpp"
 #include "oa/present/gpu_world/model_meshes.hpp"
+#include "oa/base/float_precision.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -20,17 +26,26 @@
 #include <atomic>
 #include <exception>
 #include <cstring>
+#include <functional>
 #include <limits>
+#include <memory>
 #include <mutex>
+#include <new>
 #include <cmath>
 #include <optional>
 #include <span>
 #include <stdexcept>
 #include <unordered_set>
 
+#if defined(_MSC_VER) && !defined(__clang__)
+#include <intrin.h>
+#endif
+
 namespace oa::app::renderer_live_scene {
 namespace {
 using renderer_live_gpu::Vertex;
+using renderer_live_sight::Fog;
+using renderer_live_sight::fog_at;
 namespace model = present::model;
 constexpr uint32_t channels = 4;
 constexpr int32_t cell_edge = formats::tnt::layout::attribute_cell_pixels;
@@ -47,6 +62,10 @@ constexpr uint64_t digest_prime_2 = 0xC2B2AE3D27D4EB4FULL;
 constexpr uint64_t digest_prime_4 = 0x85EBCA77C2B2AE63ULL;
 constexpr uint64_t digest_prime_5 = 0x27D4EB2F165667C5ULL;
 constexpr std::size_t maximum_vertices = renderer_live_gpu::largest_vertex_count;
+/// The most shadows with distinct depths in the map's 16-bit depth target.
+constexpr uint32_t most_cast_depths = 65000;
+/// Surface vertices available to a unit's reflected geometry.
+constexpr std::size_t reflection_vertex_allowance = 24576;
 constexpr uint32_t maximum_atlas_edge = 4096;
 /// A terrain material's square in the atlas at full detail: the tile's 32
 /// pixels in its own palette and in the grey one side by side, each with its
@@ -94,7 +113,12 @@ class OutOfRoom : public std::runtime_error {
 class AtlasFull : public OutOfRoom {
   public:
 
-    AtlasFull() : OutOfRoom("experimental material atlas is full") {}
+    /// Names a persistent material whose height must fit outside frame rows.
+    /// @param height its texel height, or zero when terrain ran out of room
+    explicit AtlasFull(uint32_t height = 0)
+        : OutOfRoom("experimental material atlas is full"), material_height(height) {}
+
+    uint32_t material_height{};
 };
 
 /// A ground packed ahead of the frame that takes it that would have to
@@ -113,32 +137,6 @@ class GeometryFull : public OutOfRoom {
 
     GeometryFull() : OutOfRoom("experimental scene exceeds its geometry budget") {}
 };
-
-/// Separates undiscovered ground from mapped ground outside current sight.
-enum class Fog : uint8_t { seen, grey, black };
-
-/// Reads mapping before line of sight, so unexplored cells stay black.
-Fog fog_at(const full::SightView& sight, int32_t x, int32_t z) {
-    constexpr int32_t fog_edge = present::world_renderer::fog_cell_pixels;
-    const int32_t column = x / fog_edge;
-    const int32_t row = z / fog_edge;
-    if (x < 0 || z < 0 || column >= sight.width || row >= sight.height)
-        return sight.mapping ? Fog::black : Fog::seen;
-    const std::size_t index = static_cast<std::size_t>(row) * sight.width + column;
-    if (sight.mapping &&
-        (index >= sight.player_bits.size() || (sight.player_bits[index] & sight.mapped_bits) == 0))
-        return Fog::black;
-    const present::world_renderer::FogOptions options{
-        sight.line_of_sight, sight.mapping, sight.shared_bits
-    };
-    const bool visible = present::world_renderer::cell_shown_in_sight(
-        index < sight.coverage.size() ? sight.coverage[index] : uint16_t{0},
-        index < sight.player_bits.size() ? sight.player_bits[index] : uint16_t{0},
-        static_cast<uint16_t>(sight.mapped_bits & ~sight.shared_bits),
-        options
-    );
-    return present::world_renderer::view_greys(options) && !visible ? Fog::grey : Fog::seen;
-}
 
 /// What the fog shows of each sight cell, as fog_at reads it, held for a
 /// frame's ground: every point of it reads a dozen cells.
@@ -238,6 +236,10 @@ float fog_brightness(
 
 /// Interpolates fog inside known ground and fades to black before unknown cells.
 float brightness_at(const full::SightView& sight, float x, float y, float unseen = -1) {
+    // With neither visibility restriction, every sample is seen, including
+    // samples beyond the sight grid, so interpolation is uniformly one.
+    if (!sight.mapping && !sight.line_of_sight)
+        return 1.0F;
     return fog_brightness(
         [&sight](int32_t column, int32_t row) { return fog_at(sight, column, row); },
         sight.width,
@@ -461,6 +463,77 @@ void begin_draw(Pass& pass, std::size_t draw) {
     mark_cards(list.cards);
 }
 
+/// Adds completed unit emissions without changing any draw or budget state.
+void add_body_counts(BodyLodCounts& into, const BodyLodCounts& from) noexcept {
+    into.full_mesh_models += from.full_mesh_models;
+    into.body_lod_models += from.body_lod_models;
+    into.distance_markers += from.distance_markers;
+    into.budget_markers += from.budget_markers;
+    into.full_mesh_vertices += from.full_mesh_vertices;
+    into.body_lod_vertices += from.body_lod_vertices;
+    into.shadow_vertices += from.shadow_vertices;
+}
+
+/// Counts only geometry a completed canonical-unit draw actually retained.
+class UnitEmission {
+  public:
+
+    /// @param pass the exclusive model or marker pass
+    /// @param id complete canonical unit ID, or zero for scenery
+    /// @param marker this draw selected a strategic or adaptive marker
+    /// @param budget the marker was selected by geometry pressure
+    UnitEmission(Pass& pass, uint16_t id, bool marker = false, bool budget = false) noexcept
+        : list_(pass.list), id_(id), marker_(marker), budget_(budget),
+          vertices_(list_.vertices.size() + list_.translucent_vertices.size()),
+          card_vertices_(list_.cards.vertices), units_(list_.cards.units.size()),
+          shadow_(list_.cards.cast_corners), exceptions_(std::uncaught_exceptions()) {}
+
+    UnitEmission(const UnitEmission&) = delete;
+    UnitEmission& operator=(const UnitEmission&) = delete;
+
+    /// Commits telemetry only after material retries and ordinary fallbacks finish.
+    ~UnitEmission() {
+        if (id_ == 0 || std::uncaught_exceptions() != exceptions_)
+            return;
+        auto& counts = list_.body_lod_counts;
+        counts.shadow_vertices += list_.cards.cast_corners - shadow_;
+        // A draw in its type's group counts the corners the card draws.
+        std::size_t listed = 0;
+        for (std::size_t at = units_; at < list_.cards.units.size(); ++at)
+            if (list_.cards.units[at].listed)
+                listed += list_.cards.units[at].index_count;
+        const auto count = list_.vertices.size() + list_.translucent_vertices.size() - vertices_ +
+                           list_.cards.vertices - card_vertices_ + listed;
+        if (count == 0)
+            return;
+        if (marker_) {
+            if (budget_)
+                ++counts.budget_markers;
+            else
+                ++counts.distance_markers;
+            return;
+        }
+        bool coarse = false;
+        for (std::size_t at = units_; at < list_.cards.units.size(); ++at)
+            coarse |= list_.cards.units[at].body_lod && list_.cards.units[at].index_count != 0;
+        if (coarse) {
+            ++counts.body_lod_models;
+            counts.body_lod_vertices += count;
+        } else {
+            ++counts.full_mesh_models;
+            counts.full_mesh_vertices += count;
+        }
+    }
+
+  private:
+
+    PassList& list_;
+    uint16_t id_{};
+    bool marker_{}, budget_{};
+    std::size_t vertices_{}, card_vertices_{}, units_{}, shadow_{};
+    int exceptions_{};
+};
+
 /// Mixes eight bytes into a digest at once: every bit of the word reaches
 /// every bit of the digest.
 ///
@@ -501,6 +574,17 @@ uint64_t palette_digest(const Scene& scene, const PaletteBytes& palette) {
 ///     may take: all but the frame's own (Scene::frame_rows)
 uint32_t kept_rows(const Scene& scene) {
     return scene.texture_height - std::min(scene.frame_rows, scene.texture_height);
+}
+
+/// The room the terrain leaves the other materials: least_material_room,
+/// half again the area they took when last measured, or the room they
+/// needed when the frame's own last overflowed its rows
+/// (Scene::frame_material_room), whichever is most.
+///
+/// @param scene the atlas
+/// @return the room, in texels of the atlas at its largest
+uint64_t material_room(const Scene& scene) {
+    return std::max({least_material_room, scene.material_area / 2 * 3, scene.frame_material_room});
 }
 
 /// Notes a rectangle's rows among those the frame uploads
@@ -589,76 +673,35 @@ uint64_t material_digest(
     return digest;
 }
 
-std::optional<AtlasRect> material_square(Scene& scene, uint32_t width, uint32_t height);
-
-/// Packs palette pixels with coverage and fog, sharing identical materials
-/// (material_digest), in the rows, or in a terrain square where a moving
-/// camera's frame finds the rows full (Scene::moving_packing). A pass that
-/// may not pack (Pass::packing) only finds them.
-AtlasRect material(
-    Pass& pass,
+/// Writes exactly the palette, coverage, fog and flash representation of a material.
+/// @param[in,out] scene the atlas
+/// @param rect the material's destination
+/// @param palette its palette bytes
+/// @param pixels its row-major indices
+/// @param coverage its row-major coverage, or empty for its transparent index
+/// @param transparent its transparent index, or minus one for none
+/// @param fog its material fog mode
+/// @param light_mask its indices name flash light-table rows
+/// @param flash_strength the flash brightness choice
+/// @param alpha_coverage its coverage bytes hold alpha values
+void write_material(
+    Scene& scene,
+    const AtlasRect& rect,
     const PaletteBytes& palette,
-    uint32_t width,
-    uint32_t height,
     std::span<const uint8_t> pixels,
     std::span<const uint8_t> coverage,
     int32_t transparent,
     Fog fog,
-    bool light_mask = false,
-    FlashStrength flash_strength = FlashStrength::full,
-    bool alpha_coverage = false
+    bool light_mask,
+    FlashStrength flash_strength,
+    bool alpha_coverage
 ) {
-    auto& scene = pass.scene;
-    const std::size_t count = static_cast<std::size_t>(width) * height;
-    if (width == 0 || height == 0 || pixels.size() < count ||
-        (!coverage.empty() && coverage.size() < count))
-        throw std::runtime_error("experimental scene received an invalid material");
     const bool black = fog == Fog::black && !light_mask;
-    if (!coverage.empty())
-        coverage = coverage.first(count);
-    const uint64_t digest = material_digest(
-        scene,
-        palette,
-        width,
-        height,
-        pixels,
-        coverage,
-        transparent,
-        fog,
-        light_mask,
-        flash_strength,
-        alpha_coverage
-    );
-    if (const auto found = scene.materials.find(digest); found != scene.materials.end())
-        return found->second;
-    if (!pass.packing)
-        throw Unpacked();
-    ++pass.list.materials_packed;
-    pass.list.texels_packed += uint64_t{width} * height;
-    if (width > scene.texture_width || height > scene.texture_height)
-        throw std::runtime_error("experimental material is larger than its atlas");
-    uint32_t row_x = scene.next_x;
-    uint32_t row_y = scene.next_y;
-    uint32_t row_height = scene.row_height;
-    if (row_x + width > scene.texture_width) {
-        row_x = 0;
-        row_y += row_height;
-        row_height = 0;
-    }
-    // Past the rows, a moving camera's material takes a terrain square.
-    std::optional<AtlasRect> square;
-    if (row_y + height > kept_rows(scene)) {
-        if (scene.moving_packing)
-            square = material_square(scene, width, height);
-        if (!square)
-            throw AtlasFull();
-    }
-    const AtlasRect rect{square ? square->x : row_x, square ? square->y : row_y, width, height};
     if (black)
         write_black(scene, rect, pixels, coverage, transparent, alpha_coverage);
-    for (uint32_t y = 0; y < height && !black; ++y) {
-        for (uint32_t x = 0; x < width; ++x) {
-            const auto source = static_cast<std::size_t>(y) * width + x;
+    for (uint32_t y = 0; y < rect.height && !black; ++y) {
+        for (uint32_t x = 0; x < rect.width; ++x) {
+            const auto source = static_cast<std::size_t>(y) * rect.width + x;
             const auto target =
                 (static_cast<std::size_t>(rect.y + y) * scene.texture_width + rect.x + x) *
                 channels;
@@ -696,8 +739,96 @@ AtlasRect material(
             }
         }
     }
+}
+
+std::optional<AtlasRect> material_square(Scene& scene, uint32_t width, uint32_t height);
+
+/// Packs palette pixels with coverage and fog, sharing identical materials
+/// (material_digest), in the rows, or in a terrain square where a moving
+/// camera's frame finds the rows full (Scene::moving_packing). A pass that
+/// may not pack (Pass::packing) only finds them.
+AtlasRect material(
+    Pass& pass,
+    const PaletteBytes& palette,
+    uint32_t width,
+    uint32_t height,
+    std::span<const uint8_t> pixels,
+    std::span<const uint8_t> coverage,
+    int32_t transparent,
+    Fog fog,
+    bool light_mask = false,
+    FlashStrength flash_strength = FlashStrength::full,
+    bool alpha_coverage = false,
+    bench_timers::MaterialKind kind = bench_timers::MaterialKind::surface
+) {
+    auto& scene = pass.scene;
+    const std::size_t count = static_cast<std::size_t>(width) * height;
+    if (width == 0 || height == 0 || pixels.size() < count ||
+        (!coverage.empty() && coverage.size() < count))
+        throw std::runtime_error("experimental scene received an invalid material");
+    if (!coverage.empty())
+        coverage = coverage.first(count);
+    const uint64_t digest = material_digest(
+        scene,
+        palette,
+        width,
+        height,
+        pixels,
+        coverage,
+        transparent,
+        fog,
+        light_mask,
+        flash_strength,
+        alpha_coverage
+    );
+    if (const auto found = scene.materials.find(digest); found != scene.materials.end())
+        return found->second;
+    if (!pass.packing)
+        throw Unpacked();
+    ++pass.list.materials_packed;
+    pass.list.texels_packed += uint64_t{width} * height;
+    if (width > scene.texture_width || height > scene.texture_height)
+        throw std::runtime_error("experimental material is larger than its atlas");
+    uint32_t row_x = scene.next_x;
+    uint32_t row_y = scene.next_y;
+    uint32_t row_height = scene.row_height;
+    const uint32_t rows_before = scene.next_y + scene.row_height;
+    if (row_x + width > scene.texture_width) {
+        row_x = 0;
+        row_y += row_height;
+        row_height = 0;
+    }
+    // Past the rows, a moving camera's material takes a terrain square.
+    std::optional<AtlasRect> square;
+    if (row_y + height > kept_rows(scene)) {
+        if (scene.moving_packing)
+            square = material_square(scene, width, height);
+        if (!square)
+            throw AtlasFull(height);
+    }
+    const AtlasRect rect{square ? square->x : row_x, square ? square->y : row_y, width, height};
+    write_material(
+        scene,
+        rect,
+        palette,
+        pixels,
+        coverage,
+        transparent,
+        fog,
+        light_mask,
+        flash_strength,
+        alpha_coverage
+    );
     scene.materials.emplace(digest, rect);
     scene.packed_material_area += uint64_t{width} * height;
+    const uint32_t rows_after =
+        square ? scene.next_y + scene.row_height : row_y + std::max(row_height, height);
+    scene.packed_material_rows += rows_after - std::min(rows_before, rows_after);
+    bench_timers::count_persistent_material(
+        kind,
+        uint64_t{width} * height,
+        uint64_t{rows_after - std::min(rows_before, rows_after)} * scene.texture_width
+    );
     ++scene.texture_revision;
     if (square) {
         scene.atlas_update.regions.push_back({rect.x, rect.y, rect.width, rect.height});
@@ -758,6 +889,47 @@ void write_frame_material(
     note_rows(scene, scene.atlas_update.frame_first_row, scene.atlas_update.frame_end_row, rect);
 }
 
+/// Tries the frame's reserved rows without spilling into persistent storage.
+/// @param[in,out] pass the calling thread's packing pass
+/// @param[in,out] frame the frame's shared skyline and previous order
+/// @param digest the exact material digest
+/// @param width the material's texel width
+/// @param height its texel height
+/// @param[out] written its bytes differ from the rectangle's previous contents
+/// @return its frame-local rectangle, or nothing when its rows cannot hold it
+std::optional<AtlasRect> frame_rectangle(
+    Pass& pass, FramePacking& frame, uint64_t digest, uint32_t width, uint32_t height, bool& written
+) {
+    auto& scene = pass.scene;
+    written = false;
+    uint32_t x = frame.next_x;
+    uint32_t y = frame.next_y;
+    uint32_t row_height = frame.row_height;
+    if (x + width > scene.texture_width) {
+        x = 0;
+        y += row_height;
+        row_height = 0;
+    }
+    frame.row_demand = std::max(frame.row_demand, y + height);
+    if (width > scene.texture_width || y + height > scene.frame_rows ||
+        scene.frame_rows >= scene.texture_height)
+        return std::nullopt;
+    ++pass.list.materials_packed;
+    pass.list.texels_packed += uint64_t{width} * height;
+    frame.next_x = x + width;
+    frame.next_y = y;
+    frame.row_height = std::max(row_height, height);
+    const AtlasRect rect{x, kept_rows(scene) + y, width, height};
+    frame.materials.emplace(digest, rect);
+    const std::size_t index = frame.packed++;
+    if (index < frame.order.size() && frame.order[index] == digest)
+        return rect;
+    frame.order.resize(index);
+    frame.order.push_back(digest);
+    written = true;
+    return rect;
+}
+
 /// Packs a black material that changes from frame to frame, the shadow a
 /// unit casts from its picture, into the rows kept for the frame's own
 /// materials (Scene::frame_rows); with the other materials when those rows
@@ -794,51 +966,26 @@ AtlasRect frame_material(
     if (const auto found = frame.materials.find(digest); found != frame.materials.end())
         return found->second;
     frame.material_area += uint64_t{width} * height;
-    uint32_t x = frame.next_x;
-    uint32_t y = frame.next_y;
-    uint32_t row_height = frame.row_height;
-    if (x + width > scene.texture_width) {
-        x = 0;
-        y += row_height;
-        row_height = 0;
-    }
-    if (width > scene.texture_width || y + height > scene.frame_rows ||
-        scene.frame_rows >= scene.texture_height) {
-        frame.spilled_area += uint64_t{width} * height;
-        // Measured with the frame's own materials, not twice.
-        const uint64_t packed = scene.packed_material_area;
-        const auto rect = material(
-            pass,
-            *scene.frame_palette,
-            width,
-            height,
-            coverage,
-            coverage,
-            -1,
-            Fog::black,
-            false,
-            FlashStrength::full,
-            alpha_coverage
-        );
-        scene.packed_material_area = packed;
-        return rect;
-    }
-    ++pass.list.materials_packed;
-    pass.list.texels_packed += uint64_t{width} * height;
-    frame.next_x = x + width;
-    frame.next_y = y;
-    frame.row_height = std::max(row_height, height);
-    const AtlasRect rect{x, kept_rows(scene) + y, width, height};
-    frame.materials.emplace(digest, rect);
-    // Each material's place follows from the sizes of those packed before
-    // it this frame, all of them in its digest: one packed in the same
-    // place by an earlier frame, after the same ones, is still there.
-    const std::size_t index = frame.packed++;
-    if (index < frame.order.size() && frame.order[index] == digest)
-        return rect;
-    frame.order.resize(index);
-    frame.order.push_back(digest);
-    written = true;
+    if (const auto rect = frame_rectangle(pass, frame, digest, width, height, written))
+        return *rect;
+    frame.spilled_area += uint64_t{width} * height;
+    // Measured with the frame's own materials, not twice.
+    const uint64_t packed = scene.packed_material_area;
+    const auto rect = material(
+        pass,
+        *scene.frame_palette,
+        width,
+        height,
+        coverage,
+        coverage,
+        -1,
+        Fog::black,
+        false,
+        FlashStrength::full,
+        alpha_coverage,
+        bench_timers::MaterialKind::shadow
+    );
+    scene.packed_material_area = packed;
     return rect;
 }
 
@@ -1091,15 +1238,14 @@ bool drop_terrain_materials(Scene& scene, uint64_t since) {
 
 /// The atlas rows a moving camera's terrain leaves the other materials
 /// while it can make room of its own (MovingRoom): the room the terrain's
-/// plan leaves them (least_material_room, or half again what they took
-/// when last measured), in whole rows.
+/// plan leaves them (material_room), in whole rows.
 ///
 /// @param scene the atlas
 /// @return the rows
 uint32_t moving_material_rows(const Scene& scene) {
     if (scene.texture_width == 0)
         return scene.texture_height;
-    const uint64_t room = std::max(least_material_room, scene.material_area / 2 * 3);
+    const uint64_t room = material_room(scene);
     return static_cast<uint32_t>(std::min<uint64_t>(
         scene.texture_height, (room + scene.texture_width - 1) / scene.texture_width
     ));
@@ -1426,12 +1572,6 @@ AtlasRect terrain_material(
     return rect;
 }
 
-/// One terrain tile a frame draws, and how near the camera it comes.
-struct TileDemand {
-    uint64_t key{};
-    float nearest{}; ///< the greatest depth of its cells: nearer is greater
-};
-
 /// The tile key of a painted tile position: its tile, and black for
 /// undiscovered ground, as the terrain pass packs it.
 uint64_t terrain_tile_key(const Inputs& in, int32_t tile_x, int32_t tile_y) {
@@ -1629,7 +1769,7 @@ std::optional<TerrainCrop> widened_crop(const Inputs& in, float margin) {
 /// @param in the frame
 /// @param room the atlas area the terrain may take
 /// @return each tile key once, nearest the camera first
-std::vector<TileDemand> terrain_demand(const Inputs& in, uint64_t room) {
+std::vector<TileDemand> measure_terrain_demand(const Inputs& in, uint64_t room) {
     const auto& map = *in.map;
     const auto crop = terrain_crop(in);
     std::vector<TileDemand> demand;
@@ -1689,6 +1829,151 @@ std::vector<TileDemand> terrain_demand(const Inputs& in, uint64_t room) {
         return a.nearest != b.nearest ? a.nearest > b.nearest : a.key < b.key;
     });
     return demand;
+}
+
+/// Returns the bounded bytes needed to retain the survey's exact sources.
+/// @param map the height and tile grids
+/// @return source bytes, or none when they exceed the retained storage limit
+std::optional<std::size_t> terrain_demand_source_bytes(const formats::tnt::Map& map) {
+    constexpr std::size_t room = TerrainDemandCache::storage_limit - sizeof(TerrainDemandCache);
+    const uint64_t heights = uint64_t{map.attribute_width} * map.attribute_height;
+    const uint64_t tiles = uint64_t{map.tile_width} * map.tile_height;
+    constexpr std::size_t tile_bytes = sizeof(uint16_t) + sizeof(uint8_t);
+    if (heights > room || tiles > (room - heights) / tile_bytes)
+        return std::nullopt;
+    return static_cast<std::size_t>(heights + tiles * tile_bytes);
+}
+
+/// Names every scalar that the survey's depth and source reads depend on.
+/// @param in the frame's map and projection
+/// @param crop the painted rectangle surveyed
+/// @return the scalar sources, with exact projection and rounding settings
+TerrainDemandKey terrain_demand_key(const Inputs& in, const TerrainCrop& crop) {
+    const auto& map = *in.map;
+    const auto control = base::float_precision::save_float_control();
+    return {
+        in.map,
+        {map.attribute_width, map.attribute_height, map.tile_width, map.tile_height},
+        {crop.left, crop.top, crop.right, crop.bottom},
+        {std::bit_cast<uint32_t>(in.clip_projection[8]),
+         std::bit_cast<uint32_t>(in.clip_projection[9]),
+         std::bit_cast<uint32_t>(in.clip_projection[10]),
+         std::bit_cast<uint32_t>(in.clip_projection[11])},
+        {control.older_unit, control.vector_unit, control.arm_unit}
+    };
+}
+
+/// Compares every owned height, tile and black-fog byte before a survey reuse.
+/// @param cache the retained survey and source bytes
+/// @param in the frame's current sources
+/// @param key the current scalar sources
+/// @param source_bytes the current source byte count
+/// @return true when the retained survey was measured from these exact sources
+bool terrain_demand_matches(
+    const TerrainDemandCache& cache,
+    const Inputs& in,
+    const TerrainDemandKey& key,
+    std::size_t source_bytes
+) {
+    if (!cache.valid || cache.key != key || cache.source.size() != source_bytes)
+        return false;
+    const auto& map = *in.map;
+    const auto heights = static_cast<std::size_t>(map.attribute_width) * map.attribute_height;
+    for (std::size_t cell = 0; cell < heights; ++cell)
+        if (cache.source[cell] != map.attributes[cell].height)
+            return false;
+    const auto tiles = static_cast<std::size_t>(map.tile_width) * map.tile_height;
+    const auto tile_bytes = tiles * sizeof(uint16_t);
+    if (std::memcmp(cache.source.data() + heights, map.tile_indices.data(), tile_bytes) != 0)
+        return false;
+    const auto* black = cache.source.data() + heights + tile_bytes;
+    if (!in.sight.mapping)
+        return std::all_of(black, black + tiles, [](uint8_t value) { return value == 0; });
+    for (uint32_t row = 0; row < map.tile_height; ++row)
+        for (uint32_t column = 0; column < map.tile_width; ++column) {
+            const auto now = fog_at(in.sight, column * tile_edge, row * tile_edge) == Fog::black;
+            if (black[static_cast<std::size_t>(row) * map.tile_width + column] != uint8_t(now))
+                return false;
+        }
+    return true;
+}
+
+/// Retains one exact survey when its complete owned storage fits the limit.
+/// @param[in,out] cache the bounded survey storage
+/// @param in the frame's current sources
+/// @param key the scalar sources measured
+/// @param source_bytes the current source byte count
+/// @param demand the measured tile keys and depths
+void remember_terrain_demand(
+    TerrainDemandCache& cache,
+    const Inputs& in,
+    const TerrainDemandKey& key,
+    std::size_t source_bytes,
+    std::span<const TileDemand> demand
+) {
+    constexpr std::size_t room = TerrainDemandCache::storage_limit - sizeof(TerrainDemandCache);
+    if (source_bytes > room || demand.size() > (room - source_bytes) / sizeof(TileDemand))
+        return;
+    // Release the old entry before allocating its replacement. The ordinary
+    // measured result stays with the caller even if the optional copy fails.
+    cache = {};
+    try {
+        cache.source.resize(source_bytes);
+        cache.demand.assign(demand.begin(), demand.end());
+        if (cache.storage_bytes() > TerrainDemandCache::storage_limit) {
+            cache = {};
+            return;
+        }
+        const auto& map = *in.map;
+        const auto heights = static_cast<std::size_t>(map.attribute_width) * map.attribute_height;
+        for (std::size_t cell = 0; cell < heights; ++cell)
+            cache.source[cell] = map.attributes[cell].height;
+        const auto tiles = static_cast<std::size_t>(map.tile_width) * map.tile_height;
+        const auto tile_bytes = tiles * sizeof(uint16_t);
+        std::memcpy(cache.source.data() + heights, map.tile_indices.data(), tile_bytes);
+        auto* black = cache.source.data() + heights + tile_bytes;
+        if (!in.sight.mapping)
+            std::fill_n(black, tiles, uint8_t{0});
+        else
+            for (uint32_t row = 0; row < map.tile_height; ++row)
+                for (uint32_t column = 0; column < map.tile_width; ++column)
+                    black[static_cast<std::size_t>(row) * map.tile_width + column] =
+                        fog_at(in.sight, column * tile_edge, row * tile_edge) == Fog::black;
+        cache.key = key;
+        cache.valid = true;
+    } catch (const std::bad_alloc&) {
+        cache = {};
+    }
+}
+
+/// Reuses a survey only after its exact sources have been compared afresh.
+/// @param in the frame's current sources
+/// @param[in,out] scene the retained survey and this build's hit counter
+/// @param room the atlas area available for terrain
+/// @param[out] measured the ordinary result when the retained survey cannot be reused
+/// @return tile keys and depths in the retained cache or measured result
+std::span<const TileDemand>
+terrain_demand(const Inputs& in, Scene& scene, uint64_t room, std::vector<TileDemand>& measured) {
+    const auto crop = terrain_crop(in);
+    if (crop.right <= crop.left || crop.bottom <= crop.top)
+        return {};
+    constexpr uint64_t full_area = uint64_t{full_terrain_square} * full_terrain_square;
+    const auto reach =
+        static_cast<uint64_t>((crop.right - crop.left) / tile_edge + 2) *
+        static_cast<uint64_t>((crop.bottom - crop.top + maximum_terrain_row_shift) / tile_edge + 2);
+    if (reach * full_area <= room)
+        return {};
+    const auto bytes = terrain_demand_source_bytes(*in.map);
+    const auto key = terrain_demand_key(in, crop);
+    auto& cache = scene.terrain_demand_cache;
+    if (bytes && terrain_demand_matches(cache, in, key, *bytes)) {
+        ++scene.terrain_demand_hits;
+        return cache.demand;
+    }
+    measured = measure_terrain_demand(in, room);
+    if (bytes)
+        remember_terrain_demand(cache, in, key, *bytes, measured);
+    return measured;
 }
 
 /// Chooses each surveyed tile's square so that the terrain fits the room:
@@ -1795,6 +2080,14 @@ bool note_ground_source(GroundSource& source, const Inputs& in, const Scene& sce
     note(source.sight_height, in.sight.height);
     note(source.mapping, in.sight.mapping);
     note(source.dithered, in.sight.dithered);
+    note(source.contained_views, in.ground_holds_contained_views);
+    if (source.contained_views) {
+        const auto control = base::float_precision::save_float_control();
+        note(
+            source.float_control,
+            std::array<uint64_t, 3>{control.older_unit, control.vector_unit, control.arm_unit}
+        );
+    }
     constexpr int32_t fog_edge = present::world_renderer::fog_cell_pixels;
     const auto sight_cells = static_cast<std::size_t>(std::max(in.sight.width, 0)) *
                              static_cast<std::size_t>(std::max(in.sight.height, 0));
@@ -1862,6 +2155,57 @@ float picture_shift(
     return furthest;
 }
 
+/// Tells whether the complete widened picture lies inside the kept ground's
+/// picture. An affine projection reaches each coordinate's extremes at a
+/// picture corner and at the least or greatest terrain height. The inverse
+/// and projection are evaluated in double; a conservative float rounding
+/// allowance keeps boundary cases on the ordinary redraw path.
+///
+/// @param source the kept ground and its picture
+/// @param picture the new affine picture
+/// @return true only when every widened corner is strictly inside
+bool ground_contains_picture(const GroundSource& source, const std::array<float, 12>& picture) {
+    if (!source.contained_views || source.clip_width == 0 || source.clip_height == 0)
+        return false;
+    if (!std::all_of(picture.begin(), picture.end(), [](float value) {
+            return std::isfinite(value);
+        }))
+        return false;
+    const double a = picture[0], b = picture[2], c = picture[4], d = picture[6];
+    const double determinant = a * d - b * c;
+    constexpr double rounding_share = 64 * std::numeric_limits<float>::epsilon();
+    if (!(std::abs(determinant) > rounding_share * (std::abs(a * d) + std::abs(b * c))))
+        return false;
+    const double right = source.clip_width + double(screen_ground_margin);
+    const double bottom = source.clip_height + double(screen_ground_margin);
+    const double margin = screen_ground_margin + double(source.picture_margin);
+    for (const double height : {double(source.lowest), double(source.highest)})
+        for (const double screen_y : {-double(screen_ground_margin), bottom})
+            for (const double screen_x : {-double(screen_ground_margin), right}) {
+                const double horizontal = screen_x - picture[1] * height - picture[3];
+                const double vertical = screen_y - picture[5] * height - picture[7];
+                const double x = (d * horizontal - b * vertical) / determinant;
+                const double z = (a * vertical - c * horizontal) / determinant;
+                for (const std::size_t row : {std::size_t{0}, std::size_t{4}}) {
+                    const auto& old = source.clip_projection;
+                    const double terms[] = {
+                        old[row] * x, old[row + 1] * height, old[row + 2] * z, old[row + 3]
+                    };
+                    double coordinate = 0, magnitude = 1;
+                    for (const double term : terms) {
+                        coordinate += term;
+                        magnitude += std::abs(term);
+                    }
+                    const double allowance = rounding_share * magnitude;
+                    const double edge = row == 0 ? source.clip_width : source.clip_height;
+                    if (!(coordinate > -margin + allowance &&
+                          coordinate < edge + margin - allowance))
+                        return false;
+                }
+            }
+    return true;
+}
+
 /// Tells whether the ground drawn from source holds every cell the frame's
 /// picture shows: it was drawn for the same picture, or for one of the
 /// same size whose margin (GroundSource::picture_margin) is wider than any
@@ -1873,10 +2217,19 @@ float picture_shift(
 /// @param source what the kept ground was drawn from
 /// @param in the frame
 /// @param crop the frame's crop
+/// @param holding the camera is moving or has not settled yet
 /// @return true when the frame may take the kept ground
-bool ground_covers(const GroundSource& source, const Inputs& in, const TerrainCrop& crop) {
+bool ground_covers(
+    const GroundSource& source, const Inputs& in, const TerrainCrop& crop, bool holding
+) {
     if (source.clip_width != in.clip_width || source.clip_height != in.clip_height)
         return false;
+    const int32_t edge = cell_edge * std::max(source.step, 1);
+    if (in.ground_holds_contained_views && holding && (crop.left - source.crop[0]) % edge == 0 &&
+        (crop.top - source.crop[1]) % edge == 0 && source.crop[0] <= crop.left &&
+        source.crop[1] <= crop.top && source.crop[2] >= crop.right &&
+        source.crop[3] >= crop.bottom && ground_contains_picture(source, in.clip_projection))
+        return true;
     if (source.picture_margin == 0)
         return source.clip_projection == in.clip_projection &&
                source.crop == std::array{crop.left, crop.top, crop.right, crop.bottom};
@@ -1894,6 +2247,35 @@ bool ground_covers(const GroundSource& source, const Inputs& in, const TerrainCr
 uint64_t new_ground_revision() {
     static std::atomic<uint64_t> last{};
     return ++last;
+}
+
+/// Keeps exact coordinate bits while their newly generated ground is still hot.
+/// A failed optional allocation leaves every query on its original vertex span.
+void remember_ground_points(Scene& scene, std::span<const Vertex> ground, uint64_t revision) {
+    scene.ground_points_revision = 0;
+    auto& points = scene.ground_points;
+    if (revision == 0 || ground.size() > maximum_vertices)
+        return;
+    try {
+        // Grow from empty rather than retaining a geometric capacity beyond
+        // the frame's vertex budget; there is only one coordinate cache.
+        if (ground.size() > points.capacity())
+            std::vector<GroundCoordinate>().swap(points);
+        points.resize(ground.size());
+    } catch (const std::bad_alloc&) {
+        std::vector<GroundCoordinate>().swap(points);
+        return;
+    }
+    if (points.capacity() > maximum_vertices) {
+        std::vector<GroundCoordinate>().swap(points);
+        return;
+    }
+    for (std::size_t index = 0; index < ground.size(); ++index) {
+        std::memcpy(&points[index].x, &ground[index].x, sizeof(float));
+        std::memcpy(&points[index].z, &ground[index].z, sizeof(float));
+        std::memcpy(&points[index].height, &ground[index].height, sizeof(float));
+    }
+    scene.ground_points_revision = revision;
 }
 
 /// Tells whether every tile the kept ground draws would come out of the
@@ -2914,7 +3296,9 @@ bool drawn_alike(const GroundSource& a, const GroundSource& b) {
            a.tile_art_bytes == b.tile_art_bytes && a.heights == b.heights &&
            a.tile_indices == b.tile_indices && a.step == b.step && a.distant == b.distant &&
            a.fog_divisions == b.fog_divisions && a.fog == b.fog && a.sight_width == b.sight_width &&
-           a.sight_height == b.sight_height && a.mapping == b.mapping && a.dithered == b.dithered;
+           a.sight_height == b.sight_height && a.mapping == b.mapping && a.dithered == b.dithered &&
+           a.contained_views == b.contained_views &&
+           (!a.contained_views || a.float_control == b.float_control);
 }
 
 /// Starts drawing the ground ahead of a moving camera (GroundAhead) once
@@ -2947,6 +3331,9 @@ void plan_ground_ahead(const Inputs& in, Scene& scene, const std::array<float, 1
         );
     };
     constexpr auto drawing_frames = static_cast<float>(ground_ahead_pipeline);
+    if (in.ground_holds_contained_views &&
+        ground_contains_picture(source, expected(drawing_frames + 1)))
+        return;
     if (shift(source.clip_projection, expected(drawing_frames + 1)) <= margin)
         return;
     const float pace = shift(expected(-1), in.clip_projection);
@@ -3135,6 +3522,8 @@ bool kept_ground_runs_out(
     std::array<float, 12> next{};
     for (std::size_t index = 0; index < next.size(); ++index)
         next[index] = in.clip_projection[index] + motion[index];
+    if (in.ground_holds_contained_views && ground_contains_picture(source, next))
+        return false;
     return !(
         picture_shift(
             source.clip_projection,
@@ -3182,6 +3571,7 @@ void take_ground_ahead(const Inputs& in, Scene& scene, const TerrainPlan& plan) 
     source.clip_height = ahead.source.clip_height;
     source.picture_margin = ahead.source.picture_margin;
     if (ahead.placed && ground_ahead_holds(in, scene, plan)) {
+        scene.ground_points_revision = 0;
         std::swap(scene.ground_vertices, ahead.vertices);
         scene.ground_tiles = std::move(ahead.tiles);
         scene.ground_kept = true;
@@ -3216,6 +3606,7 @@ void take_ground_ahead(const Inputs& in, Scene& scene, const TerrainPlan& plan) 
     }
     scene.ground_pass = ++scene.terrain_passes;
     scene.ground_kept = false;
+    scene.ground_points_revision = 0;
     scene.ground_revision = new_ground_revision();
     auto drawn = pack_ground_tiles(
         in, scene, plan, ahead.bands, true, ahead.packed_late, scene.ground_vertices
@@ -3224,6 +3615,7 @@ void take_ground_ahead(const Inputs& in, Scene& scene, const TerrainPlan& plan) 
     scene.ground_kept = true;
     scene.kept_ground_revision = scene.ground_revision;
     scene.terrain_vertex_count = scene.ground_vertices.size();
+    remember_ground_points(scene, scene.ground_vertices, scene.ground_revision);
 }
 
 /// Emits the frame's ground (draw_ground), or takes a kept ground: the kept
@@ -3288,7 +3680,7 @@ bool terrain(
     auto& source = scene.ground_source;
     const auto crop = terrain_crop(in);
     const bool same_source = note_ground_source(source, in, scene, step);
-    const bool same_picture = ground_covers(source, in, crop);
+    const bool same_picture = ground_covers(source, in, crop, plan.holding);
     // A moving camera's ground reaches beyond the picture for the frames
     // after it.
     const bool moving = plan.holding && widen && in.clip_width != 0 && in.clip_height != 0;
@@ -3311,7 +3703,7 @@ bool terrain(
         const bool ready =
             !kept || ahead.packed_late ||
             (ahead.placed && ahead.cut && ahead.sent == ahead_card_vertices(ahead).size());
-        if (whole && ready && ground_covers(ahead.source, in, crop)) {
+        if (whole && ready && ground_covers(ahead.source, in, crop, plan.holding)) {
             take_ground_ahead(in, scene, plan);
             return true;
         }
@@ -3337,6 +3729,7 @@ bool terrain(
     // too and so cannot give back.
     const bool first_of_move = moving && scene.ground_kept && source.picture_margin == 0;
     scene.ground_kept = false;
+    scene.ground_points_revision = 0;
     scene.ground_revision = new_ground_revision();
     float margin = 0;
     std::optional<TerrainCrop> widened;
@@ -3355,7 +3748,8 @@ bool terrain(
     source.clip_width = in.clip_width;
     source.clip_height = in.clip_height;
     source.picture_margin = margin;
-    if (margin == 0 && !(same_source && (drawn_before || camera_still))) {
+    if (margin == 0 && !(same_source && (drawn_before || camera_still)) &&
+        !(in.ground_holds_contained_views && plan.holding)) {
         scene.listed_ground_revision = 0;
         draw_ground(in, scene, plan, ground_draw(source), scene.vertices, moving);
         scene.terrain_vertex_count = scene.vertices.size();
@@ -3367,6 +3761,7 @@ bool terrain(
     scene.ground_kept = true;
     scene.kept_ground_revision = scene.ground_revision;
     scene.terrain_vertex_count = scene.ground_vertices.size();
+    remember_ground_points(scene, scene.ground_vertices, scene.ground_revision);
     return true;
 }
 
@@ -3606,6 +4001,349 @@ void decal(
         }
 }
 
+/// Qualifies every packet point through its global raw box, including hidden pieces.
+/// The GPU validates that box after its four-corner turn; per-piece boxes alone
+/// could admit a wider global-box corner beyond the same local or world limits.
+bool root_prefix_packet_in_domain(const ModelDraw& draw, const RootPrefixRecipe& recipe) noexcept {
+    const auto& geometry = recipe.geometry;
+    if (!geometry || !draw.model.unit || geometry->objects.empty() ||
+        geometry->piece_bounds.size() != geometry->objects.size() ||
+        geometry->piece_vertices.size() != geometry->objects.size() + 1 ||
+        geometry->piece_vertices.front() != 0 ||
+        geometry->piece_vertices.back() != geometry->points.size() ||
+        !root_prefix_detail::valid_rotation(recipe.rotation))
+        return false;
+    RootPrefixBounds raw{};
+    bool found = false;
+    for (std::size_t piece = 0; piece < geometry->objects.size(); ++piece) {
+        const auto first = geometry->piece_vertices[piece];
+        const auto last = geometry->piece_vertices[piece + 1];
+        if (first > last || last > geometry->points.size())
+            return false;
+        if (first == last)
+            continue;
+        const auto& box = geometry->piece_bounds[piece];
+        if (!root_prefix_detail::bounded_point(box.low) ||
+            !root_prefix_detail::bounded_point(box.high) || box.low.x > box.high.x ||
+            box.low.y > box.high.y || box.low.z > box.high.z)
+            return false;
+        if (!found)
+            raw = box;
+        else {
+            raw.low = {
+                std::min(raw.low.x, box.low.x),
+                std::min(raw.low.y, box.low.y),
+                std::min(raw.low.z, box.low.z)
+            };
+            raw.high = {
+                std::max(raw.high.x, box.high.x),
+                std::max(raw.high.y, box.high.y),
+                std::max(raw.high.z, box.high.z)
+            };
+        }
+        found = true;
+    }
+    if (!found)
+        return false;
+    std::array<int64_t, 3> low{
+        std::numeric_limits<int64_t>::max(),
+        int64_t{raw.low.y} + recipe.placement.y,
+        std::numeric_limits<int64_t>::max()
+    };
+    std::array<int64_t, 3> high{
+        std::numeric_limits<int64_t>::min(),
+        int64_t{raw.high.y} + recipe.placement.y,
+        std::numeric_limits<int64_t>::min()
+    };
+    for (const auto x : {raw.low.x, raw.high.x})
+        for (const auto z : {raw.low.z, raw.high.z}) {
+            const auto point = rotate_root_prefix_point({x, 0, z}, recipe.rotation);
+            const int64_t placed_x = int64_t{point.x} + recipe.placement.x;
+            const int64_t placed_z = int64_t{point.z} + recipe.placement.z;
+            low[0] = std::min(low[0], placed_x);
+            high[0] = std::max(high[0], placed_x);
+            low[2] = std::min(low[2], placed_z);
+            high[2] = std::max(high[2], placed_z);
+        }
+    for (std::size_t axis = 0; axis < low.size(); ++axis)
+        if (low[axis] < -root_prefix_local_limit || high[axis] > root_prefix_local_limit)
+            return false;
+    const auto position = draw.shown_position.value_or(draw.model.unit->position);
+    const std::array origin{
+        position.x / fixed_scale, position.y / fixed_scale, position.z / fixed_scale
+    };
+    const std::array placed_low{
+        static_cast<float>(low[0]) / fixed_scale,
+        static_cast<float>(low[1]) / fixed_scale,
+        -(static_cast<float>(high[2]) / fixed_scale)
+    };
+    const std::array placed_high{
+        static_cast<float>(high[0]) / fixed_scale,
+        static_cast<float>(high[1]) / fixed_scale,
+        -(static_cast<float>(low[2]) / fixed_scale)
+    };
+    constexpr float world_limit = 32768;
+    for (std::size_t axis = 0; axis < origin.size(); ++axis)
+        if (origin[axis] < -world_limit || origin[axis] > world_limit ||
+            origin[axis] + placed_low[axis] < -world_limit ||
+            origin[axis] + placed_high[axis] > world_limit)
+            return false;
+    return true;
+}
+
+/// Encloses a recipe through piece boxes, without resolving source points.
+std::optional<RootPrefixViewBounds> root_prefix_view_bounds_uncached(
+    const Inputs& in,
+    const ModelDraw& draw,
+    const RootPrefixRecipe& recipe,
+    uint64_t mask = std::numeric_limits<uint64_t>::max()
+) noexcept {
+    if (!recipe.geometry || !draw.model.instance || !draw.model.unit ||
+        recipe.geometry->objects.size() != draw.model.instance->pieces().size() ||
+        recipe.geometry->piece_vertices.size() != recipe.geometry->objects.size() + 1)
+        return std::nullopt;
+    const auto position = draw.shown_position.value_or(draw.model.unit->position);
+    const std::array origin{
+        position.x / fixed_scale, position.y / fixed_scale, position.z / fixed_scale
+    };
+    RootPrefixViewBounds result;
+    result.low.fill(std::numeric_limits<float>::infinity());
+    result.high.fill(-std::numeric_limits<float>::infinity());
+    const auto pieces = draw.model.instance->pieces();
+    bool found = false;
+    for (std::size_t piece = 0; piece < pieces.size(); ++piece) {
+        if (piece >= root_prefix_piece_limit || (mask & (uint64_t{1} << piece)) == 0 ||
+            (pieces[piece].flags & static_cast<uint16_t>(sim::model_runtime::PieceFlag::visible)) ==
+                0 ||
+            recipe.geometry->piece_vertices[piece] == recipe.geometry->piece_vertices[piece + 1])
+            continue;
+        const auto bounds = root_prefix_piece_bounds(recipe, static_cast<uint32_t>(piece));
+        if (!bounds)
+            return std::nullopt;
+        const std::array low{
+            origin[0] + bounds->low.x / fixed_scale,
+            origin[1] + bounds->low.y / fixed_scale,
+            origin[2] - bounds->high.z / fixed_scale
+        };
+        const std::array high{
+            origin[0] + bounds->high.x / fixed_scale,
+            origin[1] + bounds->high.y / fixed_scale,
+            origin[2] - bounds->low.z / fixed_scale
+        };
+        for (std::size_t axis = 0; axis < low.size(); ++axis) {
+            if (!std::isfinite(low[axis]) || !std::isfinite(high[axis]))
+                return std::nullopt;
+            result.low[axis] = std::min(result.low[axis], low[axis]);
+            result.high[axis] = std::max(result.high[axis], high[axis]);
+        }
+        found = true;
+    }
+    if (!found)
+        return std::nullopt;
+    for (std::size_t row = 0; row < 2; ++row) {
+        float low = in.clip_projection[row * 4 + 3], high = low;
+        for (std::size_t axis = 0; axis < result.low.size(); ++axis) {
+            const auto coefficient = in.clip_projection[row * 4 + axis];
+            low += coefficient * (coefficient < 0 ? result.high[axis] : result.low[axis]);
+            high += coefficient * (coefficient < 0 ? result.low[axis] : result.high[axis]);
+        }
+        if (!std::isfinite(low) || !std::isfinite(high))
+            return std::nullopt;
+        result.picture[row] = low;
+        result.picture[row + 2] = high;
+    }
+    return result;
+}
+
+/// Checks the frame identity and arithmetic before looking at any retained draw.
+bool root_prefix_bounds_context(const Inputs& in) noexcept {
+    const auto* memo = in.root_prefix_bounds;
+    if (!in.root_prefix_enabled || !memo || !in.draws ||
+        in.root_prefix_bounds_epoch != memo->epoch || memo->epoch == 0 ||
+        memo->draws.size() != in.draws->models.size() ||
+        memo->first_draw != reinterpret_cast<uintptr_t>(in.draws->models.data()))
+        return false;
+    for (std::size_t at = 0; at < memo->projection.size(); ++at)
+        if (memo->projection[at] != std::bit_cast<uint32_t>(in.clip_projection[at]))
+            return false;
+    const auto control = base::float_precision::save_float_control();
+    return memo->float_control ==
+           std::array<uint64_t, 3>{control.older_unit, control.vector_unit, control.arm_unit};
+}
+
+/// Maps only an actual current draw-array element; copied references stay uncached.
+std::optional<std::size_t>
+root_prefix_bounds_index(const Inputs& in, const ModelDraw& draw) noexcept {
+    if (!root_prefix_bounds_context(in))
+        return std::nullopt;
+    const auto address = reinterpret_cast<uintptr_t>(&draw);
+    const auto first = in.root_prefix_bounds->first_draw;
+    if (address < first || (address - first) % sizeof(ModelDraw) != 0)
+        return std::nullopt;
+    const auto index = (address - first) / sizeof(ModelDraw);
+    return index < in.root_prefix_bounds->draws.size() ? std::optional<std::size_t>{index}
+                                                       : std::nullopt;
+}
+
+/// Names every piece whose visibility can affect a bounds request.
+uint64_t root_prefix_visible_mask(const ModelDraw& draw) noexcept {
+    uint64_t mask{};
+    const auto pieces = draw.model.instance->pieces();
+    for (std::size_t piece = 0; piece < pieces.size(); ++piece)
+        if ((pieces[piece].flags & static_cast<uint16_t>(sim::model_runtime::PieceFlag::visible)) !=
+            0)
+            mask |= uint64_t{1} << piece;
+    return mask;
+}
+
+/// Returns only a complete matching record; an epoch key never changes under workers.
+const RootPrefixBoundsRecord* root_prefix_bounds_record(
+    const Inputs& in, const ModelDraw& draw, const RootPrefixRecipe& recipe
+) noexcept {
+    if (!recipe.geometry || !draw.model.instance || !draw.model.unit ||
+        recipe.geometry->objects.size() != draw.model.instance->pieces().size() ||
+        recipe.geometry->objects.size() > root_prefix_piece_limit ||
+        recipe.geometry->piece_vertices.size() != recipe.geometry->objects.size() + 1)
+        return nullptr;
+    const auto index = root_prefix_bounds_index(in, draw);
+    if (!index)
+        return nullptr;
+    const auto& memo = *in.root_prefix_bounds;
+    const auto& record = memo.draws[*index];
+    const auto position = draw.shown_position.value_or(draw.model.unit->position);
+    const auto& owned = record.recipe.geometry;
+    if (record.epoch != memo.epoch || !owned || owned.get() != recipe.geometry.get() ||
+        owned.owner_before(recipe.geometry) || recipe.geometry.owner_before(owned) ||
+        record.recipe.rotation.sine != recipe.rotation.sine ||
+        record.recipe.rotation.cosine != recipe.rotation.cosine ||
+        !root_prefix_detail::same_point(record.recipe.placement, recipe.placement) ||
+        record.origin != std::array<int32_t, 3>{position.x, position.y, position.z} ||
+        record.visible_mask != root_prefix_visible_mask(draw) ||
+        record.piece_count != recipe.geometry->objects.size() ||
+        record.first_piece > memo.pieces.size() ||
+        record.piece_count > memo.pieces.size() - record.first_piece)
+        return nullptr;
+    return &record;
+}
+
+/// Merges world endpoints in original piece order, then projects the same containing box.
+std::optional<RootPrefixViewBounds> merge_root_prefix_bounds(
+    const Inputs& in, const RootPrefixBoundsRecord& record, uint64_t mask
+) noexcept {
+    RootPrefixViewBounds result;
+    result.low.fill(std::numeric_limits<float>::infinity());
+    result.high.fill(-std::numeric_limits<float>::infinity());
+    const uint64_t selected = mask & record.visible_mask & record.nonempty_mask;
+    if (selected == 0)
+        return std::nullopt;
+    for (std::size_t piece = 0; piece < record.piece_count; ++piece) {
+        if ((selected & (uint64_t{1} << piece)) == 0)
+            continue;
+        const auto& bounds = in.root_prefix_bounds->pieces[record.first_piece + piece];
+        if (!bounds.valid)
+            return std::nullopt;
+        for (std::size_t axis = 0; axis < bounds.low.size(); ++axis) {
+            if (!std::isfinite(bounds.low[axis]) || !std::isfinite(bounds.high[axis]))
+                return std::nullopt;
+            result.low[axis] = std::min(result.low[axis], bounds.low[axis]);
+            result.high[axis] = std::max(result.high[axis], bounds.high[axis]);
+        }
+    }
+    for (std::size_t row = 0; row < 2; ++row) {
+        float low = in.clip_projection[row * 4 + 3], high = low;
+        for (std::size_t axis = 0; axis < result.low.size(); ++axis) {
+            const auto coefficient = in.clip_projection[row * 4 + axis];
+            low += coefficient * (coefficient < 0 ? result.high[axis] : result.low[axis]);
+            high += coefficient * (coefficient < 0 ? result.low[axis] : result.high[axis]);
+        }
+        if (!std::isfinite(low) || !std::isfinite(high))
+            return std::nullopt;
+        result.picture[row] = low;
+        result.picture[row + 2] = high;
+    }
+    return result;
+}
+
+/// Seeds only an unused slot on the caller thread, before any Scene worker starts.
+const RootPrefixBoundsRecord* seed_root_prefix_bounds(
+    const Inputs& in, const ModelDraw& draw, const RootPrefixRecipe& recipe
+) noexcept {
+    if (const auto* existing = root_prefix_bounds_record(in, draw, recipe))
+        return existing;
+    const auto index = root_prefix_bounds_index(in, draw);
+    if (!index || !recipe.geometry || !draw.model.instance || !draw.model.unit ||
+        recipe.geometry->objects.size() != draw.model.instance->pieces().size() ||
+        recipe.geometry->objects.size() > root_prefix_piece_limit ||
+        recipe.geometry->piece_vertices.size() != recipe.geometry->objects.size() + 1)
+        return nullptr;
+    auto& memo = *in.root_prefix_bounds;
+    auto& record = memo.draws[*index];
+    // A scalar mutation during this epoch deliberately keeps the old uncached path.
+    if (record.epoch == memo.epoch || record.piece_count != recipe.geometry->objects.size() ||
+        record.first_piece > memo.pieces.size() ||
+        record.piece_count > memo.pieces.size() - record.first_piece)
+        return nullptr;
+    record.recipe = recipe;
+    const auto position = draw.shown_position.value_or(draw.model.unit->position);
+    record.origin = {position.x, position.y, position.z};
+    record.visible_mask = root_prefix_visible_mask(draw);
+    record.nonempty_mask = 0;
+    record.domain = root_prefix_packet_in_domain(draw, recipe);
+    record.full_view_valid = false;
+    record.epoch = memo.epoch;
+    if (!record.domain)
+        return &record;
+    const std::array origin{
+        position.x / fixed_scale, position.y / fixed_scale, position.z / fixed_scale
+    };
+    for (std::size_t piece = 0; piece < record.piece_count; ++piece) {
+        auto& cached = memo.pieces[record.first_piece + piece];
+        cached = {};
+        const auto bit = uint64_t{1} << piece;
+        if (recipe.geometry->piece_vertices[piece] == recipe.geometry->piece_vertices[piece + 1])
+            continue;
+        record.nonempty_mask |= bit;
+        if ((record.visible_mask & bit) == 0)
+            continue;
+        const auto box = root_prefix_piece_bounds(recipe, static_cast<uint32_t>(piece));
+        if (!box)
+            continue;
+        cached.fixed = *box;
+        cached.low = {
+            origin[0] + box->low.x / fixed_scale,
+            origin[1] + box->low.y / fixed_scale,
+            origin[2] - box->high.z / fixed_scale
+        };
+        cached.high = {
+            origin[0] + box->high.x / fixed_scale,
+            origin[1] + box->high.y / fixed_scale,
+            origin[2] - box->low.z / fixed_scale
+        };
+        cached.valid = true;
+    }
+    const auto full = merge_root_prefix_bounds(in, record, std::numeric_limits<uint64_t>::max());
+    if (full) {
+        record.full_view = *full;
+        record.full_view_valid = true;
+    }
+    return &record;
+}
+
+/// Reuses serially seeded pieces without changing worker-owned state or float order.
+std::optional<RootPrefixViewBounds> root_prefix_view_bounds(
+    const Inputs& in,
+    const ModelDraw& draw,
+    const RootPrefixRecipe& recipe,
+    uint64_t mask = std::numeric_limits<uint64_t>::max()
+) noexcept {
+    if (const auto* record = root_prefix_bounds_record(in, draw, recipe)) {
+        if ((mask & record->visible_mask) == record->visible_mask)
+            return record->full_view_valid ? std::optional{record->full_view} : std::nullopt;
+        return merge_root_prefix_bounds(in, *record, mask);
+    }
+    return root_prefix_view_bounds_uncached(in, draw, recipe, mask);
+}
+
 /// How a model's draw casts its shadow, as the game lays it from its
 /// picture (read_shadows), before the picture is read.
 struct DrawShadow {
@@ -3627,7 +4365,8 @@ struct DrawShadow {
 /// Returns how a model's draw casts its shadow, if it casts one: with the
 /// shadows on, a type that casts one, a building, a digger, or a vehicle
 /// with vehicle shadows on that neither floats nor hovers, not a feature's
-/// building sunk under the sea, drawn from a picture that has pixels.
+/// building sunk under the sea. Ordinary draws require picture pixels or
+/// verified metadata; owned root bodies cast their declared physical mesh.
 ///
 /// @param in the frame
 /// @param draw the model's draw
@@ -3640,7 +4379,8 @@ DrawShadow shadow_of_draw(const Inputs& in, const ModelDraw& draw) {
     const Unit* unit = ref.unit;
     if (draw.stand_in >= 0 && static_cast<std::size_t>(draw.stand_in) < in.draws->stand_ins.size())
         unit = &in.draws->stand_ins[static_cast<std::size_t>(draw.stand_in)];
-    if (!draw.plan.linked.drawn || !draw.plan.model.from_image || unit == nullptr ||
+    const bool prefix = in.root_prefix_enabled && draw.root_prefix.has_value();
+    if (!draw.plan.linked.drawn || (!draw.plan.model.from_image && !prefix) || unit == nullptr ||
         ref.state == nullptr)
         return shadow;
     const uint32_t flags = ref.def ? ref.def->flags : 0;
@@ -3654,16 +4394,36 @@ DrawShadow shadow_of_draw(const Inputs& in, const ModelDraw& draw) {
         return shadow;
     if (building && unit->type_index == 0 && unit->position.y / fixed_scale < in.sea_level)
         return shadow;
+    if (prefix) {
+        shadow.casts = true;
+        shadow.unit = unit;
+        shadow.position = draw.shown_position.value_or(unit->position);
+        shadow.receiver = std::max(
+            height_at(*in.map, shadow.position.x / 65536, shadow.position.z / 65536),
+            float(in.sea_level)
+        );
+        shadow.altitude = std::max(0.0F, shadow.position.y / fixed_scale - shadow.receiver);
+        return shadow;
+    }
     const auto& source = building ? ref.state->shadow : ref.state->image;
     const auto& image = source.sprite;
-    const auto count = static_cast<std::size_t>(image.width) * image.height;
-    if (image.data == nullptr || count == 0 || count > maximum_vertices)
+    const auto* deferred = in.geometry_shadow_metadata && ref.state->deferred_image &&
+                                   geometry_shadow_metadata_candidate(draw, in.sea_level)
+                               ? &*ref.state->deferred_image
+                               : nullptr;
+    const auto width = deferred != nullptr ? deferred->width : image.width;
+    const auto height = deferred != nullptr ? deferred->height : image.height;
+    const auto count = static_cast<std::size_t>(width) * height;
+    if ((deferred == nullptr && image.data == nullptr) || width <= 0 || height <= 0 ||
+        count > maximum_vertices)
         return shadow;
     shadow.casts = true;
     shadow.building = building;
     shadow.digger = digger;
     shadow.unit = unit;
-    shadow.source = &source;
+    // A deferred frame was checked against the current card type before
+    // the passes began. Only its geometry casts; no CPU reader sees it.
+    shadow.source = deferred != nullptr ? nullptr : &source;
     shadow.position = draw.shown_position.value_or(unit->position);
     const auto& position = shadow.position;
     shadow.receiver =
@@ -3716,6 +4476,8 @@ void read_shadows(
     if ((in.graphics_flags & model::graphics_shadows) == 0 || in.draws->shadow_level == 0)
         return;
     for (std::size_t index = first; index < last; ++index) {
+        if (index < scene.unit_detail.size() && scene.unit_detail[index].marker)
+            continue;
         const auto& draw = in.draws->models[index];
         const auto shadow = shadow_of_draw(in, draw);
         // A shadow the card casts from its model is not read here.
@@ -4715,6 +5477,25 @@ void naval_reflection(
     }
 }
 
+/// Whether the draw follows cached-image material rules. Owned root bodies
+/// retain those rules without claiming that their frozen native image is current.
+bool uses_model_image(const ModelDraw& draw) {
+    const auto* state = draw.model.state;
+    return draw.root_prefix.has_value() ||
+           (draw.plan.model.from_image && state != nullptr &&
+            (state->image.sprite.data != nullptr || state->deferred_image.has_value()));
+}
+
+/// Whether an image draw keeps depth for construction, water and attachments.
+bool model_image_has_depth(const ModelDraw& draw) {
+    if (draw.root_prefix)
+        return draw.model.unit != nullptr &&
+               (draw.model.unit->flags2 & OA_UNIT_FLAG2_Z_BUFFER) != 0;
+    const auto& state = *draw.model.state;
+    return state.image.sprite.data != nullptr ? state.image.sprite.aux != nullptr
+                                              : state.deferred_image_depth;
+}
+
 /// Tells whether a piece's animated textures show their first frame, as the
 /// classic tiers draw the piece (the processor's cached image, and the Full
 /// tier's model stage): a piece the unit's image holds always does, and an
@@ -4731,12 +5512,10 @@ void naval_reflection(
 bool shows_first_frame(
     const ModelDraw& draw, const Unit& unit, bool cached, bool moving_pieces_once_built
 ) {
-    const auto* state = draw.model.state;
-    const bool image =
-        draw.plan.model.from_image && state != nullptr && state->image.sprite.data != nullptr;
+    const bool image = uses_model_image(draw);
     if (!image)
         return draw.plan.linked.unlit;
-    const bool depth_image = state->image.sprite.aux != nullptr;
+    const bool depth_image = model_image_has_depth(draw);
     if (depth_image && unit.build_remaining != 0.0F)
         return (unit.flags & OA_UNIT_FLAG_BUILDING) != 0 || moving_pieces_once_built;
     if (cached)
@@ -4744,18 +5523,1278 @@ bool shows_first_frame(
     return !depth_image && draw.plan.linked.unlit;
 }
 
-/// The atlas places of the colours and frames the models pass has found
-/// this frame, which its draws on the card and in the vertices share.
-struct ModelMaterials {
-    std::array<std::optional<AtlasRect>, 256>& colors;
-    std::unordered_map<const Sprite*, AtlasRect>& textures;
+/// The inverse camera's first two columns: one pixel across and down at
+/// constant depth. A singular or nonfinite projection keeps full models.
+bool marker_axes(const Inputs& in, std::array<float, 3>& across, std::array<float, 3>& down) {
+    const auto& p = in.clip_projection;
+    const std::array a{p[0], p[1], p[2]}, b{p[4], p[5], p[6]}, c{p[8], p[9], p[10]};
+    across = {b[1] * c[2] - b[2] * c[1], b[2] * c[0] - b[0] * c[2], b[0] * c[1] - b[1] * c[0]};
+    down = {c[1] * a[2] - c[2] * a[1], c[2] * a[0] - c[0] * a[2], c[0] * a[1] - c[1] * a[0]};
+    const float determinant = a[0] * across[0] + a[1] * across[1] + a[2] * across[2];
+    if (!std::isfinite(determinant) || std::abs(determinant) < 1e-12F)
+        return false;
+    for (std::size_t axis = 0; axis < 3; ++axis) {
+        across[axis] /= determinant;
+        down[axis] /= determinant;
+        if (!std::isfinite(across[axis]) || !std::isfinite(down[axis]))
+            return false;
+    }
+    return true;
+}
+
+/// A conservative body and construction-ribbon allowance, shared by all
+/// draws of a prepared model. No posed vertices or triangle streams are made.
+struct ModelAllowance {
+    std::size_t body{};
+    std::size_t ribbons{};
 };
 
-/// Counts the vertices a model drawn on the card would have listed against
-/// the frame's geometry budget, as listing() counts them.
+ModelAllowance model_allowance(const ModelDraw& draw) {
+    ModelAllowance result;
+    const auto& source = draw.model.instance->model();
+    for (const auto& piece : draw.model.instance->pieces()) {
+        const auto& object = source.objects.at(piece.object_index);
+        for (const auto& primitive :
+             draw.model.prepared->objects.at(piece.object_index).primitives) {
+            if (static_cast<int32_t>(primitive.source_index) == object.selection_primitive)
+                continue;
+            const auto corners = object.primitives.at(primitive.source_index).vertex_indices.size();
+            if (corners >= 3) {
+                result.body += (corners - 2) * 3;
+                result.ribbons += corners * 6;
+            }
+        }
+    }
+    return result;
+}
+
+/// A marker must have at least one drawable front face. Hidden pieces,
+/// selection polygons, image-key walls and missing textures cannot reveal
+/// a unit through an owner-coloured marker.
+bool marker_has_face(
+    const Inputs& in, const ModelDraw& draw, const Unit& unit, std::vector<Vertex>& corners
+) {
+    const bool image = uses_model_image(draw);
+    const auto pieces = draw.model.instance->pieces();
+    for (std::size_t index = 0; index < pieces.size(); ++index) {
+        const auto& piece = pieces[index];
+        if ((piece.flags & static_cast<uint16_t>(sim::model_runtime::PieceFlag::visible)) == 0)
+            continue;
+        const auto& points = index < draw.shown_vertices.size() ? draw.shown_vertices[index]
+                                                                : piece.transformed_vertices;
+        const auto& object = draw.model.instance->model().objects.at(piece.object_index);
+        const bool first = shows_first_frame(
+            draw,
+            unit,
+            (piece.flags & static_cast<uint16_t>(sim::model_runtime::PieceFlag::cached)) != 0,
+            in.moving_pieces_once_built
+        );
+        for (const auto& primitive :
+             draw.model.prepared->objects.at(piece.object_index).primitives) {
+            if (static_cast<int32_t>(primitive.source_index) == object.selection_primitive)
+                continue;
+            const auto& face = object.primitives.at(primitive.source_index);
+            const bool colored = (primitive.flags & model::primitive_colored) != 0;
+            if (face.vertex_indices.size() < 3 ||
+                (colored && image && primitive.color == model::image_key))
+                continue;
+            if (!colored) {
+                const auto* frame = model::primitive_texture(
+                    primitive, first, in.team_colors[unit.owner_index % in.team_colors.size()]
+                );
+                if (face.vertex_indices.size() != 4 || !frame || !frame->data ||
+                    frame->encoding != OA_SPRITE_RAW)
+                    continue;
+            }
+            corners.clear();
+            for (const auto vertex : face.vertex_indices) {
+                const auto& point = points.at(vertex);
+                corners.push_back(
+                    {point.x / fixed_scale, point.y / fixed_scale, -point.z / fixed_scale}
+                );
+            }
+            if (!back_facing(corners, in.view_direction))
+                return true;
+        }
+    }
+    return false;
+}
+
+constexpr std::size_t detail_pose_limit = 1024;
+constexpr std::size_t detail_pose_point_limit = 131072;
+constexpr std::size_t detail_pose_piece_limit = 32768;
+constexpr std::size_t detail_pose_lookup_slots = detail_pose_limit * 2;
+constexpr std::size_t detail_pose_lookup_probes = 8;
+
+/// Returns a piece's exact presented local points, before world translation.
+std::span<const formats::objects3d::FixedVector3>
+detail_points(const ModelDraw& draw, std::size_t piece) {
+    return piece < draw.shown_vertices.size()
+               ? std::span<const formats::objects3d::FixedVector3>{draw.shown_vertices[piece]}
+               : std::span<const formats::objects3d::FixedVector3>{
+                     draw.model.instance->pieces()[piece].transformed_vertices
+                 };
+}
+
+/// What a detail pose measures of its visible points: their exact local
+/// extrema and, for its lookup, a digest in six lanes. Each lane takes every
+/// sixth word of the points, so no lane's round waits on another's.
+struct PoseMeasure {
+    std::array<int32_t, 3> least{}, greatest{};
+    std::array<uint64_t, 6> lanes{};
+};
+
+/// One round of a pose digest's lane: the word is spread, added and the
+/// lane turned and spread again (XXH64's round).
+constexpr uint64_t pose_digest_round(uint64_t lane, uint64_t word) {
+    return std::rotl(lane + word * digest_prime_2, 31) * digest_prime_1;
+}
+
+/// Measures a piece's points four at a time: twelve coordinates, each with
+/// running extrema of its own, and two to a word of a digest's lane. The
+/// last points are measured one by one.
 ///
-/// @param[in,out] pass the models pass
-/// @param count the vertices
+/// @tparam digest the points are mixed into the lanes too
+/// @param[in,out] measure the pose's measure so far
+/// @param points the piece's exact points
+template <bool digest>
+void measure_pose_points(
+    PoseMeasure& measure, std::span<const formats::objects3d::FixedVector3> points
+) noexcept {
+    using formats::objects3d::FixedVector3;
+    static_assert(sizeof(FixedVector3) == 3 * sizeof(int32_t));
+    constexpr std::size_t block_points = 4;
+    constexpr std::size_t block_coordinates = block_points * 3;
+    static_assert(block_coordinates == 2 * std::tuple_size_v<decltype(PoseMeasure::lanes)>);
+    std::array<int32_t, block_coordinates> least{}, greatest{};
+    for (std::size_t at = 0; at < block_coordinates; ++at) {
+        least[at] = measure.least[at % 3];
+        greatest[at] = measure.greatest[at % 3];
+    }
+    std::size_t point = 0;
+    for (; point + block_points <= points.size(); point += block_points) {
+        std::array<int32_t, block_coordinates> block{};
+        std::memcpy(block.data(), points.data() + point, sizeof(block));
+        for (std::size_t at = 0; at < block_coordinates; ++at) {
+            least[at] = std::min(least[at], block[at]);
+            greatest[at] = std::max(greatest[at], block[at]);
+        }
+        if constexpr (digest)
+            for (std::size_t lane = 0; lane < measure.lanes.size(); ++lane) {
+                uint64_t word{};
+                std::memcpy(&word, block.data() + lane * 2, sizeof(word));
+                measure.lanes[lane] = pose_digest_round(measure.lanes[lane], word);
+            }
+    }
+    for (std::size_t at = 0; at < block_coordinates; ++at) {
+        measure.least[at % 3] = std::min(measure.least[at % 3], least[at]);
+        measure.greatest[at % 3] = std::max(measure.greatest[at % 3], greatest[at]);
+    }
+    for (std::size_t lane = 0; point < points.size(); ++point, lane += 2) {
+        const std::array coordinates{points[point].x, points[point].y, points[point].z};
+        for (std::size_t axis = 0; axis < coordinates.size(); ++axis) {
+            measure.least[axis] = std::min(measure.least[axis], coordinates[axis]);
+            measure.greatest[axis] = std::max(measure.greatest[axis], coordinates[axis]);
+        }
+        if constexpr (digest) {
+            measure.lanes[lane] = pose_digest_round(
+                measure.lanes[lane],
+                uint64_t{static_cast<uint32_t>(coordinates[0])} |
+                    (uint64_t{static_cast<uint32_t>(coordinates[1])} << 32)
+            );
+            measure.lanes[lane + 1] =
+                pose_digest_round(measure.lanes[lane + 1], static_cast<uint32_t>(coordinates[2]));
+        }
+    }
+}
+
+/// Asks the processor to bring a line of memory into its caches ahead of a
+/// read; a hint, which changes nothing read.
+inline void prefetch_line(const void* address) noexcept {
+#if defined(__GNUC__) || defined(__clang__)
+    __builtin_prefetch(address);
+#elif defined(_MSC_VER) && (defined(_M_X64) || defined(_M_IX86))
+    _mm_prefetch(static_cast<const char*>(address), _MM_HINT_T0);
+#elif defined(_MSC_VER) && defined(_M_ARM64)
+    __prefetch(address);
+#else
+    static_cast<void>(address);
+#endif
+}
+
+/// The bytes between the lines prefetch_span asks for: the shortest cache
+/// line of the processors the engine runs on.
+constexpr std::size_t prefetch_stride = 64;
+
+/// Asks for the lines of a span ahead of reading it.
+template <typename Value>
+void prefetch_span(std::span<Value> values) noexcept {
+    const auto bytes = std::as_bytes(values);
+    for (std::size_t at = 0; at < bytes.size(); at += prefetch_stride)
+        prefetch_line(bytes.data() + at);
+}
+
+/// Asks for a draw's instance and unit, which a detail pose reads first.
+void prefetch_detail_instance(const ModelDraw& draw) noexcept {
+    prefetch_line(draw.model.instance);
+    prefetch_line(draw.model.unit);
+}
+
+/// Asks for the piece records of a draw's instance and its presented
+/// points' list, read before the points themselves.
+void prefetch_detail_pieces(const ModelDraw& draw) noexcept {
+    if (draw.model.instance == nullptr)
+        return;
+    prefetch_span(draw.model.instance->pieces());
+    prefetch_span(std::span{draw.shown_vertices});
+}
+
+/// Asks for the points of a draw's visible pieces, which its detail pose
+/// bounds and compares.
+void prefetch_detail_points(const ModelDraw& draw) noexcept {
+    if (draw.model.instance == nullptr)
+        return;
+    const auto pieces = draw.model.instance->pieces();
+    for (std::size_t piece = 0; piece < pieces.size(); ++piece)
+        if ((pieces[piece].flags & static_cast<uint16_t>(sim::model_runtime::PieceFlag::visible)) !=
+            0)
+            prefetch_span(detail_points(draw, piece));
+}
+
+/// Clears the bounded lookup while retaining its storage between frames.
+template <typename Memo>
+void clear_detail_poses(Memo& scene) {
+    scene.detail_poses.clear();
+    scene.detail_pose_points.clear();
+    scene.detail_pose_pieces.clear();
+    scene.detail_pose_hits = 0;
+    scene.detail_pose_slots.assign(detail_pose_lookup_slots, {});
+    scene.detail_pose_recent.assign(detail_pose_limit, 0);
+}
+
+/// Finds exact local geometry already measured in this build, or measures it.
+/// Source points, piece visibility and texture context are compared exactly;
+/// a full lookup falls back to the caller's summary without retaining it.
+template <typename Memo>
+DetailPose& detail_pose(
+    const Inputs& in, Memo& scene, const ModelDraw& draw, const Unit& unit, DetailPose& unshared
+) {
+    const auto& reference = draw.model;
+    const auto pieces = reference.instance->pieces();
+    const bool image = uses_model_image(draw);
+    const DetailPoseContext context{
+        in.team_colors[unit.owner_index % in.team_colors.size()],
+        image,
+        image && model_image_has_depth(draw),
+        draw.plan.linked.unlit,
+        unit.build_remaining != 0,
+        (unit.flags & OA_UNIT_FLAG_BUILDING) != 0,
+        in.moving_pieces_once_built
+    };
+    const auto matches = [&](const DetailPose& pose) {
+        if (pose.prepared != reference.prepared || pose.model != &reference.instance->model() ||
+            pose.context != context || pose.piece_count != pieces.size())
+            return false;
+        std::size_t at = pose.first_point;
+        for (std::size_t piece = 0; piece < pieces.size(); ++piece) {
+            const auto& saved = scene.detail_pose_pieces[pose.first_piece + piece];
+            const auto& source = pieces[piece];
+            if (saved.object_index != source.object_index || saved.flags != source.flags)
+                return false;
+            if ((source.flags & static_cast<uint16_t>(sim::model_runtime::PieceFlag::visible)) == 0)
+                continue;
+            const auto points = detail_points(draw, piece);
+            if (saved.point_count != points.size() ||
+                (!points.empty() &&
+                 std::memcmp(
+                     scene.detail_pose_points.data() + at, points.data(), points.size_bytes()
+                 ) != 0))
+                return false;
+            at += points.size();
+        }
+        return true;
+    };
+    const auto recent = std::hash<const model::PreparedModel*>{}(reference.prepared) %
+                        scene.detail_pose_recent.size();
+    const auto found = [&](uint32_t named) -> DetailPose* {
+        if (named != 0 && named <= scene.detail_poses.size() &&
+            matches(scene.detail_poses[named - 1])) {
+            ++scene.detail_pose_hits;
+            scene.detail_pose_recent[recent] = named;
+            return &scene.detail_poses[named - 1];
+        }
+        return nullptr;
+    };
+    if (auto* pose = found(scene.detail_pose_recent[recent]))
+        return *pose;
+    unshared = {};
+    unshared.prepared = reference.prepared;
+    unshared.model = &reference.instance->model();
+    unshared.context = context;
+    unshared.least.fill(std::numeric_limits<int32_t>::max());
+    unshared.greatest.fill(std::numeric_limits<int32_t>::min());
+    const bool lookup = scene.detail_poses.size() < detail_pose_limit &&
+                        scene.detail_pose_points.size() < detail_pose_point_limit &&
+                        pieces.size() <= detail_pose_piece_limit - scene.detail_pose_pieces.size();
+    uint64_t digest =
+        mix_word(hash_start, std::hash<const model::PreparedModel*>{}(reference.prepared));
+    digest = mix_word(digest, context.team);
+    digest = mix_word(digest, context.image);
+    digest = mix_word(digest, context.depth_image);
+    digest = mix_word(digest, context.unlit);
+    digest = mix_word(digest, context.unfinished);
+    digest = mix_word(digest, context.building);
+    digest = mix_word(digest, context.moving_pieces_once_built);
+    // The digest only finds candidates, which matches() then compares
+    // exactly, so its lanes may take the points in any fixed order.
+    PoseMeasure measure{
+        unshared.least,
+        unshared.greatest,
+        {digest_prime_1, digest_prime_2, digest_prime_4, digest_prime_5, hash_start, 0}
+    };
+    std::size_t point_count{};
+    for (std::size_t piece = 0; piece < pieces.size(); ++piece) {
+        if (lookup)
+            measure.lanes[0] = pose_digest_round(
+                measure.lanes[0],
+                uint64_t{pieces[piece].object_index} | (uint64_t{pieces[piece].flags} << 32)
+            );
+        if ((pieces[piece].flags & static_cast<uint16_t>(sim::model_runtime::PieceFlag::visible)) ==
+            0)
+            continue;
+        const auto points = detail_points(draw, piece);
+        point_count += points.size();
+        if (lookup) {
+            measure.lanes[1] = pose_digest_round(measure.lanes[1], points.size());
+            measure_pose_points<true>(measure, points);
+        } else {
+            measure_pose_points<false>(measure, points);
+        }
+    }
+    unshared.least = measure.least;
+    unshared.greatest = measure.greatest;
+    unshared.bounded = point_count != 0;
+    if (lookup)
+        for (const auto lane : measure.lanes)
+            digest = mix_word(digest, lane);
+    std::size_t empty = scene.detail_pose_slots.size();
+    for (std::size_t probe = 0; lookup && probe < detail_pose_lookup_probes; ++probe) {
+        const auto at = (digest + probe) & (detail_pose_lookup_slots - 1);
+        const auto& slot = scene.detail_pose_slots[at];
+        if (slot.pose == 0) {
+            empty = at;
+            break;
+        }
+        if (slot.digest == digest)
+            if (auto* pose = found(slot.pose))
+                return *pose;
+    }
+    if (empty == scene.detail_pose_slots.size() || scene.detail_poses.size() >= detail_pose_limit ||
+        point_count > detail_pose_point_limit - scene.detail_pose_points.size() ||
+        pieces.size() > detail_pose_piece_limit - scene.detail_pose_pieces.size())
+        return unshared;
+    unshared.first_piece = static_cast<uint32_t>(scene.detail_pose_pieces.size());
+    unshared.piece_count = static_cast<uint32_t>(pieces.size());
+    unshared.first_point = static_cast<uint32_t>(scene.detail_pose_points.size());
+    for (std::size_t piece = 0; piece < pieces.size(); ++piece) {
+        const bool visible = (pieces[piece].flags &
+                              static_cast<uint16_t>(sim::model_runtime::PieceFlag::visible)) != 0;
+        const auto points = visible ? detail_points(draw, piece)
+                                    : std::span<const formats::objects3d::FixedVector3>{};
+        scene.detail_pose_pieces.push_back(
+            {pieces[piece].object_index, static_cast<uint32_t>(points.size()), pieces[piece].flags}
+        );
+        scene.detail_pose_points.insert(
+            scene.detail_pose_points.end(), points.begin(), points.end()
+        );
+    }
+    scene.detail_poses.push_back(unshared);
+    const auto named = static_cast<uint32_t>(scene.detail_poses.size());
+    scene.detail_pose_slots[empty] = {digest, named};
+    scene.detail_pose_recent[recent] = named;
+    return scene.detail_poses.back();
+}
+
+/// Bounded pose scratch retained separately by each drawing thread. No
+/// borrowed source pointer is used again before the next invocation clears it.
+struct DetailPoseMemo {
+    std::vector<DetailPose> detail_poses{};
+    std::vector<formats::objects3d::FixedVector3> detail_pose_points{};
+    std::vector<DetailPosePiece> detail_pose_pieces{};
+    std::vector<DetailPoseSlot> detail_pose_slots{};
+    std::vector<uint32_t> detail_pose_recent{};
+    std::size_t detail_pose_hits{};
+};
+
+/// Returns the active shadow-map rectangle, including its rounded edge texels.
+/// @param in the frame's world crop
+/// @return the map drawn by the shadow pass
+renderer_live_gpu::ShadowMap shadow_map_for(const Inputs& in);
+
+/// Proves an ordinary ground shadow lies beyond one shadow-map clipping plane.
+///
+/// Every visible vertex is enclosed, including pieces not in the cached
+/// shadow. The world addition, subtraction and floor order follows the
+/// cast's placement. Wider bounds and two texels of margin keep uncertain
+/// edge and filtering cases on their ordinary path.
+///
+/// @param in the frame and its conservative shadow policy
+/// @param draw the completed unlinked ground draw
+/// @param shadow the ordinary geometry shadow
+/// @param map the actual active shadow map
+/// @param origin the instance's world origin
+/// @param low least translated coordinates of all visible vertices
+/// @param high greatest translated coordinates of all visible vertices
+/// @return true only when the complete laid bounds cannot touch the map
+bool ground_shadow_outside(
+    const Inputs& in,
+    const ModelDraw& draw,
+    const DrawShadow& shadow,
+    const renderer_live_gpu::ShadowMap& map,
+    const std::array<float, 3>& origin,
+    const std::array<float, 3>& low,
+    const std::array<float, 3>& high
+) noexcept {
+    if (!in.geometry_shadows_in_view || !shadow.casts || shadow.building || shadow.digger ||
+        shadow.soft || !geometry_shadow_metadata_candidate(draw, in.sea_level) ||
+        in.translucent_units || (draw.model.unit->state_flags & model::unit_state_cloaked) != 0 ||
+        map.width == 0 || map.height == 0 || !std::isfinite(map.scale) || !(map.scale > 0))
+        return false;
+    constexpr float coordinate_limit = 32768;
+    for (std::size_t axis = 0; axis < low.size(); ++axis)
+        if (!std::isfinite(low[axis]) || !std::isfinite(high[axis]) ||
+            low[axis] < -coordinate_limit || high[axis] > coordinate_limit)
+            return false;
+    std::array<float, 3> least{}, greatest{};
+    for (std::size_t axis = 0; axis < least.size(); ++axis) {
+        least[axis] = std::floor(low[axis] - origin[axis]);
+        greatest[axis] = std::floor(high[axis] - origin[axis]);
+    }
+    const float ground_half = static_cast<float>(draw.plan.model.ground) * height_lift;
+    const float across = origin[0] + 0.0F;
+    const float down = origin[2] + -ground_half;
+    const float left = across + (model::shadow_offset_x + least[0]);
+    const float right = across + (model::shadow_offset_x + greatest[0]);
+    const float top = down + (least[2] - std::floor(greatest[1] * 0.5F));
+    const float bottom = down + (greatest[2] - std::floor(least[1] * 0.5F));
+    constexpr float margin_texels = 2;
+    constexpr float margin_world = 1;
+    const float margin = margin_texels * map.scale + margin_world;
+    const float map_right = map.left + map.width * map.scale;
+    const float map_bottom = map.top + map.height * map.scale;
+    return right < map.left - margin || left > map_right + margin || bottom < map.top - margin ||
+           top > map_bottom + margin;
+}
+
+/// The physical body bands use screen pixels, independently of map zoom.
+constexpr float body_lod_minimum_pixels = 6;
+constexpr float body_lod_medium_pixels = 12;
+constexpr float body_lod_mesh_pixels = 20;
+constexpr float body_lod_hysteresis = 0.05F;
+constexpr float body_lod_small_piece_pixels = 0.45F;
+constexpr std::size_t body_lod_low_piece_limit = 6;
+constexpr std::size_t body_lod_piece_limit = 64;
+
+/// Retains the prior physical detail across small camera or pose changes.
+uint8_t desired_body_detail(float pixels, uint8_t previous) noexcept {
+    const float low = body_lod_medium_pixels;
+    const float high = body_lod_mesh_pixels;
+    if (previous == 1 && pixels <= low * (1 + body_lod_hysteresis))
+        return 1;
+    if (previous == 2 && pixels >= low * (1 - body_lod_hysteresis) &&
+        pixels <= high * (1 + body_lod_hysteresis))
+        return 2;
+    if (previous == 3 && pixels >= high * (1 - body_lod_hysteresis))
+        return 0;
+    return pixels <= low ? 1 : pixels <= high ? 2 : 0;
+}
+
+/// Checks every coarse representative material before it can replace a mesh.
+bool body_materials_ready(const Inputs& in, const CardType& type, const Unit& unit) {
+    const auto team = in.team_colors[unit.owner_index % in.team_colors.size()];
+    for (const auto& slot : type.slots) {
+        if (slot.primitive == nullptr)
+            continue;
+        const auto* frame = model::primitive_texture(*slot.primitive, slot.first_frame, team);
+        if (frame == nullptr || frame->data == nullptr || frame->encoding != OA_SPRITE_RAW ||
+            frame->width == 0 || frame->height == 0)
+            return false;
+    }
+    return true;
+}
+
+/// Material results owned by one read-only detail-planning range. They are
+/// discarded before atlas packing, texture animation or another build can run.
+struct BodyMaterialMemo {
+    struct Entry {
+        const CardType* type{};
+        uint8_t team{};
+        bool ready{};
+    };
+
+    static constexpr std::size_t capacity = 128;
+    std::array<Entry, capacity> entries{};
+};
+
+/// Reuses only a live model library entry's result for this immutable range.
+/// An occupied different key or an unknown owner keeps the ordinary check.
+bool body_materials_ready(
+    const Inputs& in,
+    const CardType& type,
+    uint32_t type_index,
+    const Unit& unit,
+    BodyMaterialMemo& memo
+) {
+    const auto team = in.team_colors[unit.owner_index % in.team_colors.size()];
+    const auto at = (std::size_t{type_index} * 37 + std::size_t{team} * 13) % memo.capacity;
+    auto& entry = memo.entries[at];
+    if (entry.type != nullptr) {
+        if (entry.type == &type && entry.team == team)
+            return entry.ready;
+        return body_materials_ready(in, type, unit);
+    }
+    if (type.prepared == nullptr || type.prepared->model == nullptr)
+        return body_materials_ready(in, type, unit);
+    const auto owner = type.prepared->owner.lock();
+    const auto model_owner = type.model.lock();
+    if (!owner || !model_owner || owner.get() != type.prepared->model ||
+        model_owner.get() != type.prepared->model || type.model.owner_before(owner) ||
+        owner.owner_before(type.model))
+        return body_materials_ready(in, type, unit);
+    const bool ready = body_materials_ready(in, type, unit);
+    entry = {&type, team, ready};
+    return ready;
+}
+
+/// The construction lights a body is kept on its lit path near: of sixteen
+/// particles sampled evenly through the frame's, those that glow in sight.
+struct BodyLights {
+    static constexpr std::size_t samples = 16;
+    std::array<std::array<float, 3>, samples> positions{};
+    std::size_t count{};
+};
+
+/// Finds the frame's construction lights once for a detail range.
+/// @param in the frame, its particles and sight
+/// @return the lights, none without nanolathe lighting
+BodyLights body_lights(const Inputs& in) {
+    BodyLights result;
+    if (!in.nanolathe_lighting)
+        return result;
+    const auto& particles = in.draws->spatial_particles;
+    const auto stride = std::max<std::size_t>(1, particles.size() / BodyLights::samples);
+    for (std::size_t at = 0, count = 0; at < particles.size() && count < BodyLights::samples;
+         at += stride, ++count) {
+        const auto& light = particles[at];
+        if (!light.emissive ||
+            fog_at(
+                in.sight,
+                light.position.x / 65536,
+                static_cast<int32_t>((light.position.z - light.position.y * 0.5F) / fixed_scale)
+            ) != Fog::seen)
+            continue;
+        result.positions[result.count++] = {
+            light.position.x / fixed_scale,
+            light.position.y / fixed_scale,
+            light.position.z / fixed_scale
+        };
+    }
+    return result;
+}
+
+/// Leaves models reached by construction light on their original lit path.
+bool body_light_near(
+    const BodyLights& lights, const std::array<float, 3>& low, const std::array<float, 3>& high
+) {
+    constexpr float radius = 32;
+    for (std::size_t at = 0; at < lights.count; ++at) {
+        const auto& position = lights.positions[at];
+        float distance{};
+        for (std::size_t axis = 0; axis < position.size(); ++axis) {
+            const auto gap =
+                std::max({0.0F, low[axis] - position[axis], position[axis] - high[axis]});
+            distance += gap * gap;
+        }
+        if (distance < radius * radius)
+            return true;
+    }
+    return false;
+}
+
+/// Counts only visible selected pieces of a retained physical body type.
+std::size_t body_allowance(const CardType& type, uint64_t mask) noexcept {
+    std::size_t count{};
+    for (std::size_t piece = 0; piece + 1 < type.piece_polygons.size(); ++piece)
+        if ((mask & (uint64_t{1} << piece)) != 0)
+            for (auto polygon = type.piece_polygons[piece];
+                 polygon < type.piece_polygons[piece + 1];
+                 ++polygon)
+                count += (type.polygons[polygon].corners - 2) * 3;
+    return count;
+}
+
+/// Measures physical piece choices from native points or declared root-piece boxes.
+/// A read-only detail range fixes the view and types for every measured pose.
+void measure_body_geometry(
+    const Inputs& in,
+    const ModelDraw& draw,
+    const CardType& low_type,
+    const CardType& medium_type,
+    DetailBodyGeometry& geometry
+) {
+    geometry = {};
+    geometry.low_type = &low_type;
+    geometry.medium_type = &medium_type;
+    geometry.measured = true;
+
+    struct PieceSize {
+        std::size_t piece{};
+        float pixels{};
+        bool moving{};
+    };
+
+    std::array<PieceSize, body_lod_piece_limit> visible{};
+    std::size_t count{};
+    const auto pieces = draw.model.instance->pieces();
+    const auto* cached =
+        draw.root_prefix ? root_prefix_bounds_record(in, draw, *draw.root_prefix) : nullptr;
+    for (std::size_t piece = 0; piece < pieces.size(); ++piece) {
+        if ((pieces[piece].flags & static_cast<uint16_t>(sim::model_runtime::PieceFlag::visible)) ==
+                0 ||
+            low_type.piece_polygons[piece] == low_type.piece_polygons[piece + 1])
+            continue;
+        std::array<float, 2> least{
+            std::numeric_limits<float>::infinity(), std::numeric_limits<float>::infinity()
+        };
+        std::array<float, 2> greatest{-least[0], -least[1]};
+        if (draw.root_prefix) {
+            const auto box =
+                cached && in.root_prefix_bounds->pieces[cached->first_piece + piece].valid
+                    ? std::optional{in.root_prefix_bounds->pieces[cached->first_piece + piece]
+                                        .fixed}
+                    : root_prefix_piece_bounds(*draw.root_prefix, static_cast<uint32_t>(piece));
+            if (!box)
+                return;
+            const std::array low{
+                box->low.x / fixed_scale, box->low.y / fixed_scale, -(box->high.z / fixed_scale)
+            };
+            const std::array high{
+                box->high.x / fixed_scale, box->high.y / fixed_scale, -(box->low.z / fixed_scale)
+            };
+            for (std::size_t row = 0; row < least.size(); ++row) {
+                least[row] = greatest[row] = 0;
+                for (std::size_t axis = 0; axis < low.size(); ++axis) {
+                    const auto coefficient = in.clip_projection[row * 4 + axis];
+                    least[row] += coefficient * (coefficient < 0 ? high[axis] : low[axis]);
+                    greatest[row] += coefficient * (coefficient < 0 ? low[axis] : high[axis]);
+                }
+            }
+        } else {
+            for (const auto& point : detail_points(draw, piece)) {
+                const std::array position{
+                    point.x / fixed_scale, point.y / fixed_scale, -(point.z / fixed_scale)
+                };
+                for (std::size_t row = 0; row < least.size(); ++row) {
+                    float projected{};
+                    for (std::size_t axis = 0; axis < position.size(); ++axis)
+                        projected += in.clip_projection[row * 4 + axis] * position[axis];
+                    least[row] = std::min(least[row], projected);
+                    greatest[row] = std::max(greatest[row], projected);
+                }
+            }
+        }
+        const auto pixels = std::max(greatest[0] - least[0], greatest[1] - least[1]);
+        if (!std::isfinite(pixels) || pixels < 0)
+            return;
+        const auto moving = (pieces[piece].flags &
+                             static_cast<uint16_t>(sim::model_runtime::PieceFlag::cached)) == 0;
+        visible[count++] = {piece, pixels, moving};
+        if (pixels >= body_lod_small_piece_pixels)
+            geometry.medium_piece_mask |= uint64_t{1} << piece;
+    }
+    if (count == 0)
+        return;
+    std::sort(
+        visible.begin(),
+        visible.begin() + static_cast<std::ptrdiff_t>(count),
+        [](const PieceSize& a, const PieceSize& b) {
+            return a.pixels != b.pixels ? a.pixels > b.pixels : a.piece < b.piece;
+        }
+    );
+    std::size_t kept{};
+    bool moving_kept = false;
+    for (std::size_t at = 0; at < count && kept < body_lod_low_piece_limit; ++at) {
+        const auto& part = visible[at];
+        if (kept != 0 && part.pixels < body_lod_small_piece_pixels)
+            continue;
+        geometry.low_piece_mask |= uint64_t{1} << part.piece;
+        moving_kept |= part.moving;
+        ++kept;
+    }
+    // A budget body retains a moving part whenever one is visible. The largest
+    // part remains its anchor, even when a small limb replaces its last detail.
+    if (!moving_kept && kept > 1)
+        for (std::size_t at = 0; at < count; ++at)
+            if (visible[at].moving && visible[at].pixels >= body_lod_small_piece_pixels) {
+                for (std::size_t last = count; last-- > 1;)
+                    if ((geometry.low_piece_mask & (uint64_t{1} << visible[last].piece)) != 0) {
+                        geometry.low_piece_mask &= ~(uint64_t{1} << visible[last].piece);
+                        break;
+                    }
+                geometry.low_piece_mask |= uint64_t{1} << visible[at].piece;
+                break;
+            }
+    if (geometry.medium_piece_mask == 0)
+        geometry.medium_piece_mask = uint64_t{1} << visible[0].piece;
+    geometry.low_surface = body_allowance(low_type, geometry.low_piece_mask);
+    geometry.medium_surface = body_allowance(medium_type, geometry.medium_piece_mask);
+    geometry.valid = true;
+}
+
+/// Finds physical hull choices from the same visible animated pieces as the mesh.
+void plan_body_detail(
+    const Inputs& in,
+    const Scene& scene,
+    const ModelDraw& draw,
+    const Unit& unit,
+    std::size_t index,
+    UnitDetail& detail,
+    DetailPose& pose,
+    const std::array<float, 3>& low,
+    const std::array<float, 3>& high,
+    BodyMaterialMemo& materials,
+    const BodyLights& lights
+) {
+    if (!in.body_lod_enabled || !in.models_on_card ||
+        in.draws->models.size() >= renderer_live_gpu::largest_model_instance_count ||
+        index >= scene.card_types.body_draw_types_low.size() ||
+        index >= scene.card_types.body_draw_types_medium.size() ||
+        draw.model.instance->pieces().size() > body_lod_piece_limit ||
+        body_light_near(lights, low, high))
+        return;
+    const auto low_index = scene.card_types.body_draw_types_low[index];
+    const auto medium_index = scene.card_types.body_draw_types_medium[index];
+    if (low_index < 0 || medium_index < 0)
+        return;
+    const auto& low_type = scene.card_types.types[static_cast<std::size_t>(low_index)];
+    const auto& medium_type = scene.card_types.types[static_cast<std::size_t>(medium_index)];
+    if (!body_materials_ready(in, low_type, static_cast<uint32_t>(low_index), unit, materials) ||
+        !body_materials_ready(
+            in, medium_type, static_cast<uint32_t>(medium_index), unit, materials
+        ))
+        return;
+    // Hidden points are not part of the shared visible-pose key, but their
+    // layout still has to match before a physical body can use this type.
+    for (std::size_t piece = 0; piece < low_type.source_vertex_counts.size(); ++piece)
+        if ((draw.root_prefix
+                 ? draw.root_prefix->geometry->piece_vertices[piece + 1] -
+                       draw.root_prefix->geometry->piece_vertices[piece]
+                 : detail_points(draw, piece).size()) != low_type.source_vertex_counts[piece])
+            return;
+    auto& geometry = pose.body_geometry;
+    if (!geometry.measured || geometry.low_type != &low_type ||
+        geometry.medium_type != &medium_type)
+        measure_body_geometry(in, draw, low_type, medium_type, geometry);
+    detail.body_piece_mask = geometry.low_piece_mask;
+    detail.body_medium_piece_mask = geometry.medium_piece_mask;
+    detail.body_low_surface = geometry.low_surface;
+    detail.body_medium_surface = geometry.medium_surface;
+    if (!geometry.valid)
+        return;
+    detail.body_low_shadow = detail.shadow == 0 ? 0 : detail.body_low_surface;
+    detail.body_medium_shadow = detail.shadow == 0 ? 0 : detail.body_medium_surface;
+    detail.body_available = detail.body_low_surface > 0 && detail.body_low_surface < detail.surface;
+    if (detail.body_available) {
+        const auto previous = unit.id < scene.body_detail_history.size()
+                                  ? scene.body_detail_history[unit.id]
+                                  : uint8_t{};
+        detail.desired_body_lod = desired_body_detail(detail.pixels, previous);
+    }
+}
+
+/// Summarizes the declared root-body policy from at most one box per visible piece.
+DetailPose root_prefix_detail_pose(
+    const Inputs& in, const Scene& scene, const ModelDraw& draw, const Unit& unit, std::size_t index
+) {
+    DetailPose result;
+    result.least.fill(std::numeric_limits<int32_t>::max());
+    result.greatest.fill(std::numeric_limits<int32_t>::min());
+    if (!draw.root_prefix || !draw.root_prefix->geometry)
+        return result;
+    const auto pieces = draw.model.instance->pieces();
+    const auto& geometry = *draw.root_prefix->geometry;
+    const auto* cached = root_prefix_bounds_record(in, draw, *draw.root_prefix);
+    const auto named =
+        index < scene.card_types.draw_types.size() ? scene.card_types.draw_types[index] : -1;
+    const auto* type =
+        named >= 0 ? &scene.card_types.types[static_cast<std::size_t>(named)] : nullptr;
+    const auto team = in.team_colors[unit.owner_index % in.team_colors.size()];
+    for (std::size_t piece = 0; piece < pieces.size(); ++piece) {
+        if ((pieces[piece].flags & static_cast<uint16_t>(sim::model_runtime::PieceFlag::visible)) ==
+                0 ||
+            geometry.piece_vertices[piece] == geometry.piece_vertices[piece + 1])
+            continue;
+        const auto box =
+            cached && in.root_prefix_bounds->pieces[cached->first_piece + piece].valid
+                ? std::optional{in.root_prefix_bounds->pieces[cached->first_piece + piece].fixed}
+                : root_prefix_piece_bounds(*draw.root_prefix, static_cast<uint32_t>(piece));
+        if (!box)
+            return {};
+        const std::array low{box->low.x, box->low.y, box->low.z};
+        const std::array high{box->high.x, box->high.y, box->high.z};
+        for (std::size_t axis = 0; axis < low.size(); ++axis) {
+            result.least[axis] = std::min(result.least[axis], low[axis]);
+            result.greatest[axis] = std::max(result.greatest[axis], high[axis]);
+        }
+        result.bounded = true;
+        if (result.has_face || type == nullptr || piece + 1 >= type->piece_polygons.size())
+            continue;
+        const bool first = shows_first_frame(
+            draw,
+            unit,
+            (pieces[piece].flags & static_cast<uint16_t>(sim::model_runtime::PieceFlag::cached)) !=
+                0,
+            in.moving_pieces_once_built
+        );
+        for (auto polygon = type->piece_polygons[piece]; polygon < type->piece_polygons[piece + 1];
+             ++polygon) {
+            const auto& face = type->polygons[polygon];
+            if (face.colored) {
+                result.has_face = face.color != model::image_key;
+            } else {
+                const auto slot = first ? face.first_slot : face.running_slot;
+                if (slot < type->slots.size() && type->slots[slot].primitive) {
+                    const auto& material = type->slots[slot];
+                    const auto* frame =
+                        model::primitive_texture(*material.primitive, material.first_frame, team);
+                    result.has_face = frame && frame->data && frame->encoding == OA_SPRITE_RAW &&
+                                      frame->width > 0 && frame->height > 0;
+                }
+            }
+            if (result.has_face)
+                break;
+        }
+    }
+    // This policy submits visible source fans for GPU triangle-facing tests.
+    result.face_checked = true;
+    return result;
+}
+
+/// How many draws ahead detail planning asks for a draw's instance, its
+/// piece records and its points: each read waits on the one before.
+constexpr std::size_t detail_prefetch_instances = 15;
+constexpr std::size_t detail_prefetch_pieces = 10;
+constexpr std::size_t detail_prefetch_points = 5;
+
+/// Classifies a disjoint range without changing materials, model types or
+/// canonical state. Each range owns its pose memo and corner scratch.
+template <typename Memo>
+bool plan_unit_details(
+    const Inputs& in, Scene& scene, Memo& memo, std::size_t first, std::size_t last
+) {
+    clear_detail_poses(memo);
+    std::optional<BodyMaterialMemo> materials;
+    if (in.body_lod_enabled)
+        materials.emplace();
+    const auto lights = in.body_lod_enabled ? body_lights(in) : BodyLights{};
+    const auto& draws = in.draws->models;
+    // Removing an invisible cast must not admit a later draw past the
+    // depth-slot or instance limit. A model contributes at most one slot.
+    const bool bounded_shadows =
+        in.geometry_shadows_in_view &&
+        draws.size() < std::min<std::size_t>(
+                           most_cast_depths, renderer_live_gpu::largest_model_instance_count
+                       );
+    const auto shadow_map = bounded_shadows ? shadow_map_for(in) : renderer_live_gpu::ShadowMap{};
+    std::unordered_map<const model::PreparedModel*, ModelAllowance> allowances;
+    std::vector<Vertex> corners;
+    bool eligible{};
+    for (std::size_t index = first; index < last; ++index) {
+        // A battle's points are far more than the caches hold: the lines
+        // of the draws ahead are asked for while this one is read.
+        if (index + detail_prefetch_instances < last)
+            prefetch_detail_instance(draws[index + detail_prefetch_instances]);
+        if (index + detail_prefetch_pieces < last)
+            prefetch_detail_pieces(draws[index + detail_prefetch_pieces]);
+        if (index + detail_prefetch_points < last)
+            prefetch_detail_points(draws[index + detail_prefetch_points]);
+        const auto& draw = draws[index];
+        const auto& reference = draw.model;
+        const auto* unit = reference.unit;
+        if (draw.stand_in >= 0 &&
+            static_cast<std::size_t>(draw.stand_in) < in.draws->stand_ins.size())
+            unit = &in.draws->stand_ins[static_cast<std::size_t>(draw.stand_in)];
+        auto& detail = scene.unit_detail[index];
+        if (!draw.plan.linked.drawn || !unit || !reference.instance || !reference.prepared)
+            continue;
+        auto [allowance, inserted] = allowances.try_emplace(reference.prepared);
+        if (inserted)
+            allowance->second = model_allowance(draw);
+        detail.surface = allowance->second.body;
+        if (unit->build_remaining > 0)
+            detail.surface += allowance->second.ribbons;
+        const bool reflecting = reference.def &&
+                                (reference.def->flags & OA_UNIT_DEF_FLAG_FLOATER) != 0 &&
+                                in.water.reflections > 0 && in.water.detail > 0;
+        if (reflecting)
+            detail.surface += reflection_vertex_allowance;
+        // A shadow the card casts takes nothing of the shadows' allowance: it
+        // is cast in its type's group, its corners those its body draws.
+        const auto shadow = shadow_of_draw(in, draw);
+        const bool casts_on_card = shadow_on_card(in, scene, index, shadow);
+        const auto position = draw.shown_position.value_or(unit->position);
+        const std::array origin{
+            position.x / fixed_scale, position.y / fixed_scale, position.z / fixed_scale
+        };
+        const auto fog = fog_at(
+            in.sight,
+            static_cast<int32_t>(origin[0]),
+            static_cast<int32_t>(origin[2] - origin[1] * height_lift)
+        );
+        // The ordinary model path casts before testing fog. Only its
+        // surface allowance disappears here; its shadow is still reserved.
+        if (fog == Fog::black) {
+            detail.surface = 0;
+            continue;
+        }
+        detail.brightness = brightness_at(in.sight, origin[0], origin[2] - origin[1] * height_lift);
+        DetailPose unshared;
+        if (draw.root_prefix)
+            unshared = root_prefix_detail_pose(in, scene, draw, *unit, index);
+        auto& pose = draw.root_prefix ? unshared : detail_pose(in, memo, draw, *unit, unshared);
+        // Translate the extrema before finding their centre or extent. This
+        // keeps the same rounding as translating every vertex separately.
+        const std::array low{
+            origin[0] + pose.least[0] / fixed_scale,
+            origin[1] + pose.least[1] / fixed_scale,
+            origin[2] - pose.greatest[2] / fixed_scale
+        };
+        const std::array high{
+            origin[0] + pose.greatest[0] / fixed_scale,
+            origin[1] + pose.greatest[1] / fixed_scale,
+            origin[2] - pose.least[2] / fixed_scale
+        };
+        bool valid = pose.bounded;
+        for (std::size_t axis = 0; axis < 3; ++axis) {
+            valid &= std::isfinite(low[axis]) && std::isfinite(high[axis]);
+            detail.center[axis] = (low[axis] + high[axis]) * 0.5F;
+        }
+        if (!valid) {
+            detail.surface = detail.shadow = 0;
+            continue;
+        }
+        if (bounded_shadows && casts_on_card &&
+            ground_shadow_outside(in, draw, shadow, shadow_map, origin, low, high))
+            detail.shadow_outside = true;
+        const auto& p = in.clip_projection;
+        detail.depth =
+            p[11] + p[8] * detail.center[0] + p[9] * detail.center[1] + p[10] * detail.center[2];
+        // Project the containing box, using all three axes; animated
+        // extended pieces can only increase this conservative diameter.
+        bool outside = false;
+        for (std::size_t row = 0; row < 2; ++row) {
+            float extent{}, center = p[row * 4 + 3], margin{};
+            for (std::size_t axis = 0; axis < 3; ++axis) {
+                extent += std::abs(p[row * 4 + axis]) * (high[axis] - low[axis]);
+                center += p[row * 4 + axis] * detail.center[axis];
+                margin += std::abs(p[row * 4 + axis]);
+            }
+            detail.pixels = std::max(detail.pixels, extent);
+            const float edge = static_cast<float>(row == 0 ? in.clip_width : in.clip_height);
+            outside |=
+                center + extent * 0.5F + margin < 0 || center - extent * 0.5F - margin > edge;
+        }
+        if (outside && !reflecting) {
+            detail.surface = 0;
+            detail.surface_outside = true;
+            continue;
+        }
+        // Complex/transparent geometry keeps its full path and opacity.
+        // Attachments are kept together with their transported unit.
+        if (draw.on_map || draw.stand_in >= 0 || unit->id == 0 ||
+            (unit->flags & OA_UNIT_FLAG_BUILDING) != 0 || unit->build_remaining != 0 ||
+            (unit->state_flags & model::unit_state_cloaked) != 0 || in.translucent_units ||
+            unit->attach_parent != 0 || unit->attach_first_child != 0 || reflecting ||
+            shadow.digger || fog != Fog::seen ||
+            (origin[1] < in.sea_level && water_depth(in, origin[0], origin[2]) > 0))
+            continue;
+        if (!std::isfinite(detail.pixels))
+            continue;
+        if (!pose.face_checked) {
+            pose.has_face = marker_has_face(in, draw, *unit, corners);
+            pose.face_checked = true;
+        }
+        if (!pose.has_face) {
+            detail.surface = 0;
+            continue;
+        }
+        // A later budget decision must not leave a decoded CPU silhouette
+        // behind. Distant units are decided now, before shadow decoding;
+        // near soft/CPU shadows retain their full model.
+        if (detail.pixels > in.unit_marker_pixels && shadow.casts &&
+            !shadow_on_card(in, scene, index, shadow))
+            continue;
+        detail.eligible = true;
+        detail.marker = detail.pixels <= in.unit_marker_pixels;
+        if (in.body_lod_enabled) {
+            detail.marker = detail.pixels < body_lod_minimum_pixels;
+            plan_body_detail(
+                in, scene, draw, *unit, index, detail, pose, low, high, *materials, lights
+            );
+        }
+        detail.distance_marker = detail.marker;
+        eligible = true;
+    }
+    return eligible;
+}
+
+/// Classifies presented vertices or owned animated piece boxes before shadow
+/// decoding, card positions or triangle emission. Static footprint bounds do
+/// not contain arbitrary current piece translations and cannot replace either.
+void plan_unit_detail(const Inputs& in, Scene& scene) {
+    scene.unit_detail.clear();
+    scene.unit_detail_active = false;
+    scene.detail_water.clear();
+    scene.detail_poses.clear();
+    scene.detail_pose_points.clear();
+    scene.detail_pose_pieces.clear();
+    scene.detail_pose_hits = 0;
+    scene.unit_marker_radius = 0;
+    std::array<float, 3> across{}, down{};
+    constexpr float strategic_marker_pixels = 5;
+    const bool adaptive = in.unit_marker_pixels > 0 && std::isfinite(in.unit_marker_pixels);
+    const float marker_pixels =
+        adaptive ? in.unit_marker_pixels
+                 : (in.draws->unit_markers.empty() ? 0 : strategic_marker_pixels);
+    if (!(marker_pixels > 0) || in.clip_width == 0 || in.clip_height == 0 ||
+        !std::all_of(
+            in.clip_projection.begin(),
+            in.clip_projection.end(),
+            [](float value) { return std::isfinite(value); }
+        ) ||
+        !marker_axes(in, across, down))
+        return;
+    scene.unit_marker_across = across;
+    scene.unit_marker_down = down;
+    scene.unit_marker_radius = std::min(64.0F, marker_pixels) * 0.5F;
+    if (!adaptive)
+        return;
+    const auto& draws = in.draws->models;
+    scene.unit_detail.resize(draws.size());
+    if (in.body_lod_enabled && scene.body_detail_history.empty())
+        scene.body_detail_history.resize(std::size_t{1} << 16);
+    constexpr std::size_t draws_per_detail_band = 512;
+    const auto threads =
+        in.pool ? std::min(in.pool->threads(), platform::job_pool::max_threads) : uint32_t{1};
+    const auto bands = static_cast<uint32_t>(std::max<std::size_t>(
+        1, std::min<std::size_t>(threads, draws.size() / draws_per_detail_band)
+    ));
+    if (bands == 1) {
+        scene.unit_detail_active = plan_unit_details(in, scene, scene, 0, draws.size());
+        return;
+    }
+    std::array<bool, platform::job_pool::max_threads> eligible{};
+    std::array<std::size_t, platform::job_pool::max_threads> hits{};
+    std::array<std::exception_ptr, platform::job_pool::max_threads> failures{};
+    const auto control = base::float_precision::save_float_control();
+    platform::job_pool::run_bands(in.pool, bands, [&](uint32_t band) noexcept {
+        // A pool can hand successive ranges to one thread; clear before
+        // each one, so no pose or texture context survives an invocation.
+        thread_local DetailPoseMemo memo;
+        const auto previous = base::float_precision::save_float_control();
+        base::float_precision::restore_float_control(control);
+        try {
+            const auto first = draws.size() * band / bands;
+            const auto last = draws.size() * (band + 1) / bands;
+            eligible[band] = plan_unit_details(in, scene, memo, first, last);
+            hits[band] = memo.detail_pose_hits;
+        } catch (...) {
+            failures[band] = std::current_exception();
+        }
+        base::float_precision::restore_float_control(previous);
+    });
+    // Ranges cover consecutive draw indices; report the same first
+    // failing range and retain the original serial budget and draw order.
+    for (uint32_t band = 0; band < bands; ++band) {
+        if (failures[band])
+            std::rethrow_exception(failures[band]);
+        scene.unit_detail_active |= eligible[band];
+        scene.detail_pose_hits += hits[band];
+    }
+}
+
+/// Orders two units the budget may draw in full: the nearer the viewer
+/// first, since the turned view's projection draws a unit one size at every
+/// depth, then the larger on screen, then the lower unit ID, independently
+/// of planning order.
+///
+/// @param in the frame's inputs
+/// @param scene the scene, its unit details planned
+/// @param a one unit's draw
+/// @param b the other's
+/// @return true when a keeps its model before b
+bool keeps_model_before(const Inputs& in, const Scene& scene, std::size_t a, std::size_t b) {
+    const auto& left = scene.unit_detail[a];
+    const auto& right = scene.unit_detail[b];
+    if (left.depth != right.depth)
+        return left.depth > right.depth;
+    if (left.pixels != right.pixels)
+        return left.pixels > right.pixels;
+    return in.draws->models[a].model.unit->id < in.draws->models[b].model.unit->id;
+}
+
+/// Bounds distinct posed points even when every unit has a unique animation.
+/// Omitted pieces still belong to a coarse type's shared point layout.
+std::size_t body_position_allowance(const Scene& scene, std::size_t index, uint8_t detail) {
+    const auto& choices = detail == 1   ? scene.card_types.body_draw_types_low
+                          : detail == 2 ? scene.card_types.body_draw_types_medium
+                                        : scene.card_types.draw_types;
+    if (index >= choices.size() || choices[index] < 0)
+        return 0;
+    const auto& type = scene.card_types.types[static_cast<std::size_t>(choices[index])];
+    return type.drawable && !type.piece_vertices.empty() ? type.piece_vertices.back() : 0;
+}
+
+/// Reserves animated low hulls before spending room on nearer mesh detail.
+void budget_physical_bodies(const Inputs& in, Scene& scene, std::size_t rest) {
+    std::size_t surface = rest, shadow{}, positions{};
+    // Full meshes can safely fall back to their already reserved CPU geometry.
+    // Keep their worst-case upload ahead of coarse bodies, whose CPU fallback
+    // would otherwise be larger than the physical hull reservation.
+    for (std::size_t index = 0; index < scene.unit_detail.size(); ++index)
+        if (!scene.unit_detail[index].eligible)
+            positions =
+                std::min(maximum_vertices, positions + body_position_allowance(scene, index, 0));
+    std::vector<std::size_t> near;
+    for (std::size_t index = 0; index < scene.unit_detail.size(); ++index) {
+        auto& detail = scene.unit_detail[index];
+        if (!detail.eligible) {
+            surface += detail.surface;
+            shadow += detail.shadow;
+            continue;
+        }
+        detail.body_lod = 0;
+        if (detail.distance_marker) {
+            detail.marker = true;
+            surface += 6;
+        } else {
+            near.push_back(index);
+            if (detail.body_available) {
+                detail.marker = false;
+                detail.body_lod = 1;
+                surface += detail.body_low_surface;
+                shadow += detail.body_low_shadow;
+                positions += body_position_allowance(scene, index, 1);
+            } else {
+                detail.marker = true;
+                detail.budget_marker = true;
+                surface += 6;
+            }
+        }
+        const auto* unit = in.draws->models[index].model.unit;
+        if (unit && unit->id < scene.body_detail_history.size())
+            scene.body_detail_history[unit->id] = detail.distance_marker ? 0
+                                                  : detail.desired_body_lod == 0
+                                                      ? 3
+                                                      : detail.desired_body_lod;
+    }
+    std::sort(near.begin(), near.end(), [&](std::size_t a, std::size_t b) {
+        return keeps_model_before(in, scene, a, b);
+    });
+    // Exceptional models may still exceed a frame's physical minimum. Give
+    // room back from the farthest hulls first; every such marker is reported.
+    for (auto at = near.rbegin();
+         at != near.rend() &&
+         (surface > maximum_vertices || shadow > maximum_vertices || positions > maximum_vertices);
+         ++at) {
+        auto& detail = scene.unit_detail[*at];
+        if (detail.body_lod == 0)
+            continue;
+        surface -= detail.body_low_surface;
+        surface += 6;
+        shadow -= detail.body_low_shadow;
+        positions -= body_position_allowance(scene, *at, 1);
+        detail.body_lod = 0;
+        detail.marker = detail.budget_marker = true;
+    }
+    if (surface > maximum_vertices || shadow > maximum_vertices)
+        throw GeometryFull();
+    for (const auto index : near) {
+        auto& detail = scene.unit_detail[index];
+        const auto held_surface = detail.marker          ? std::size_t{6}
+                                  : detail.body_lod == 1 ? detail.body_low_surface
+                                                         : detail.surface;
+        const auto held_shadow = detail.marker          ? std::size_t{}
+                                 : detail.body_lod == 1 ? detail.body_low_shadow
+                                                        : detail.shadow;
+        const auto held_positions =
+            detail.marker ? std::size_t{} : body_position_allowance(scene, index, detail.body_lod);
+        const auto wanted = detail.body_available ? detail.desired_body_lod : uint8_t{};
+        const auto wanted_positions = body_position_allowance(scene, index, wanted);
+        const auto wanted_surface = wanted == 1   ? detail.body_low_surface
+                                    : wanted == 2 ? detail.body_medium_surface
+                                                  : detail.surface;
+        const auto wanted_shadow = wanted == 1   ? detail.body_low_shadow
+                                   : wanted == 2 ? detail.body_medium_shadow
+                                                 : detail.shadow;
+        const auto surface_without = surface - held_surface;
+        const auto shadow_without = shadow - held_shadow;
+        const auto positions_without = positions - held_positions;
+        if (wanted_surface <= maximum_vertices - surface_without &&
+            wanted_shadow <= maximum_vertices - shadow_without &&
+            wanted_positions <= maximum_vertices - positions_without) {
+            surface = surface_without + wanted_surface;
+            shadow = shadow_without + wanted_shadow;
+            positions = positions_without + wanted_positions;
+            detail.body_lod = wanted;
+            detail.marker = detail.budget_marker = false;
+        }
+    }
+}
+
+/// Reserves every marker first, then keeps the nearest full models that fit
+/// both the remaining surface allowance and the shadow index limit, the
+/// larger first at one depth (keeps_model_before).
+void budget_unit_detail(const Inputs& in, Scene& scene, std::size_t rest) {
+    if (in.body_lod_enabled) {
+        budget_physical_bodies(in, scene, rest);
+        return;
+    }
+    std::size_t surface = rest, shadow{};
+    std::vector<std::size_t> near;
+    for (std::size_t index = 0; index < scene.unit_detail.size(); ++index) {
+        auto& detail = scene.unit_detail[index];
+        if (!detail.eligible) {
+            surface += detail.surface;
+            shadow += detail.shadow;
+        } else {
+            surface += 6;
+            if (!detail.marker)
+                near.push_back(index);
+            detail.marker = true;
+            detail.budget_marker = !detail.distance_marker;
+        }
+    }
+    std::sort(near.begin(), near.end(), [&](std::size_t a, std::size_t b) {
+        return keeps_model_before(in, scene, a, b);
+    });
+    if (surface > maximum_vertices || shadow > maximum_vertices)
+        throw GeometryFull();
+    for (const auto index : near) {
+        auto& detail = scene.unit_detail[index];
+        const auto extra = detail.surface > 6 ? detail.surface - 6 : 0;
+        if (extra <= maximum_vertices - surface && detail.shadow <= maximum_vertices - shadow) {
+            detail.marker = false;
+            detail.budget_marker = false;
+            surface += extra;
+            shadow += detail.shadow;
+        }
+    }
+}
+
+/// Counts a card draw against the same logical triangle budget as vertices.
+/// @param[in,out] pass the pass receiving its geometry
+/// @param count its logical vertices
 void count_on_card(Pass& pass, std::size_t count) {
     auto& list = pass.list;
     const std::size_t held = list.vertices.size() + list.cards.vertices + count;
@@ -4764,6 +6803,124 @@ void count_on_card(Pass& pass, std::size_t count) {
         throw GeometryFull();
     list.cards.vertices += count;
 }
+
+/// Lists the same billboard corners on the card with its picking metadata.
+void marker_on_card(
+    const Inputs& in, Pass& pass, const std::array<Vertex, 4>& corners, uint16_t unit
+) {
+    count_on_card(pass, 6);
+    auto& cards = pass.list.cards;
+    const std::array uv{corners[0].u, corners[0].v};
+    if (cards.markers.empty()) {
+        cards.marker_uv = uv;
+        cards.marker_first_index = static_cast<uint32_t>(cards.indices.size());
+        constexpr std::array<uint32_t, 6> fan{0, 1, 2, 0, 2, 3};
+        cards.indices.insert(cards.indices.end(), fan.begin(), fan.end());
+    }
+    if (cards.marker_uv != uv)
+        throw std::runtime_error("Strategic marker material changed within one list");
+    renderer_live_gpu::MarkerInstance marker{};
+    std::array<std::array<float, 3>, 4> points{};
+    constexpr float none = std::numeric_limits<float>::infinity();
+    std::array<float, 4> bounds{none, none, -none, -none};
+    const auto& m = in.clip_projection;
+    for (std::size_t index = 0; index < corners.size(); ++index) {
+        const auto& corner = corners[index];
+        marker.corners[index] = {corner.x, corner.height, corner.z};
+        const auto point = points[index] = {
+            m[0] * corner.x + m[1] * corner.height + m[2] * corner.z + m[3],
+            m[4] * corner.x + m[5] * corner.height + m[6] * corner.z + m[7],
+            m[8] * corner.x + m[9] * corner.height + m[10] * corner.z + m[11]
+        };
+        bounds[0] = std::min(bounds[0], point[0]);
+        bounds[1] = std::min(bounds[1], point[1]);
+        bounds[2] = std::max(bounds[2], point[0]);
+        bounds[3] = std::max(bounds[3], point[1]);
+    }
+    marker.brightness = corners[0].brightness;
+    marker.color = {corners[0].red, corners[0].green, corners[0].blue};
+    const auto instance = static_cast<uint32_t>(cards.markers.size());
+    cards.markers.push_back(marker);
+    const auto vertex = pass.list.vertices.size();
+    if (cards.marker_runs.empty() || cards.marker_runs.back().vertex != vertex)
+        cards.marker_runs.push_back({vertex, instance, 0});
+    ++cards.marker_runs.back().instance_count;
+    auto& drawn = cards.units.emplace_back();
+    drawn.unit_id = unit;
+    drawn.vertex = vertex;
+    drawn.instance = instance;
+    drawn.first_index = cards.marker_first_index;
+    drawn.index_count = 6;
+    drawn.left = bounds[0];
+    drawn.top = bounds[1];
+    drawn.right = bounds[2];
+    drawn.bottom = bounds[3];
+    drawn.bounded = renderer_live_camera::triangle_hit_bounded({points[0], points[1], points[2]}) &&
+                    renderer_live_camera::triangle_hit_bounded({points[0], points[2], points[3]});
+    drawn.marker = true;
+}
+
+/// Draws a fixed-pixel billboard through the ordinary triangle stream, so
+/// the same visible surface supplies unit picking and HUD bounds.
+void unit_marker(
+    const Inputs& in,
+    Pass& pass,
+    const UnitDetail& detail,
+    const Unit& unit,
+    std::optional<AtlasRect>& white_material,
+    const PaletteBytes& white_palette,
+    bool strategic = false
+) {
+    const auto& across = pass.scene.unit_marker_across;
+    const auto& down = pass.scene.unit_marker_down;
+    const float radius = pass.scene.unit_marker_radius;
+    auto center = detail.center;
+    // Keep the complete billboard above its anchor, including
+    // at shallow camera angles where its down axis changes world height.
+    center[1] += radius * (std::abs(across[1]) + std::abs(down[1])) + 0.25F;
+    const auto& p = in.clip_projection;
+    const float sx = p[0] * center[0] + p[1] * center[1] + p[2] * center[2] + p[3];
+    const float sy = p[4] * center[0] + p[5] * center[1] + p[6] * center[2] + p[7];
+    if (sx + radius < 0 || sy + radius < 0 || sx - radius > in.clip_width ||
+        sy - radius > in.clip_height)
+        return;
+    if (!white_material) {
+        constexpr std::array<uint8_t, 1> pixel{0};
+        white_material = material(pass, white_palette, 1, 1, pixel, {}, -1, Fog::seen);
+    }
+    const auto rect = *white_material;
+    const auto& color = in.owner_colors[unit.owner_index % in.owner_colors.size()];
+    const auto corner = [&](float x, float y) {
+        Vertex vertex{
+            center[0] + radius * (x * across[0] + y * down[0]),
+            center[1] + radius * (x * across[1] + y * down[1]),
+            center[2] + radius * (x * across[2] + y * down[2]),
+            (rect.x + 0.5F) / pass.scene.texture_width,
+            (rect.y + 0.5F) / pass.scene.texture_height,
+            detail.brightness
+        };
+        vertex.red = color[0] / 255.0F;
+        vertex.green = color[1] / 255.0F;
+        vertex.blue = color[2] / 255.0F;
+        return vertex;
+    };
+    const auto first = pass.list.vertices.size();
+    const std::array corners{corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)};
+    if (strategic && in.markers_on_card)
+        marker_on_card(in, pass, corners, unit.id);
+    else {
+        polygon(pass, corners);
+        pass.list.unit_ranges.push_back({unit.id, first, 6});
+    }
+    ++pass.list.drawn;
+}
+
+/// The atlas places of the colours and frames the models pass has found
+/// this frame, which its draws on the card and in the vertices share.
+struct ModelMaterials {
+    std::array<std::optional<AtlasRect>, 256>& colors;
+    std::unordered_map<const Sprite*, AtlasRect>& textures;
+};
 
 /// Returns where a type's textures for a team start in the frame's model
 /// draws, made unfound the first time the frame draws the type for it.
@@ -4779,7 +6936,9 @@ uint32_t card_table(ModelCards& cards, uint32_t type, std::size_t slots, uint8_t
             return table->first;
     const auto first = static_cast<uint32_t>(cards.slot_states.size());
     cards.slot_states.resize(cards.slot_states.size() + slots, 0);
-    cards.textures.resize(cards.textures.size() + 4 * slots);
+    cards.textures.resize(
+        cards.textures.size() + 4 * slots, renderer_live_gpu::model_texture_unfound
+    );
     cards.tables.push_back({type, team, first});
     return first;
 }
@@ -4854,9 +7013,10 @@ void find_card_slot(
 
 /// Returns the instance of the draw the models pass is listing, made the
 /// first time the draw asks for it: its model's vertices placed as its
-/// vertices would be, each piece's first or running frame, and its type's
-/// textures for its team, found as its polygons need them; its brightness
-/// full until its surface is drawn.
+/// vertices would be, by the card from its pieces' records where the frame
+/// places them (Inputs::models_placed_on_card), each piece's first or
+/// running frame, and its type's textures for its team, found as its
+/// polygons need them; its brightness full until its surface is drawn.
 ///
 /// @param in the frame
 /// @param[in,out] pass the models pass
@@ -4875,27 +7035,26 @@ int64_t card_instance(
         return -1;
     const auto& type = pass.scene.card_types.types[type_index];
     const auto pieces = draw.model.instance->pieces();
-    // Its vertices, placed as its vertices would be.
+    // Its exact posed vertices can be shared; each instance places them.
     const auto position = draw.shown_position.value_or(unit.position);
     const float x = position.x / fixed_scale;
     const float h = position.y / fixed_scale;
     const float z = position.z / fixed_scale;
-    const std::size_t first_position = cards.positions.size();
-    for (std::size_t piece = 0; piece < pieces.size(); ++piece) {
-        const auto& points = piece < draw.shown_vertices.size()
-                                 ? draw.shown_vertices[piece]
-                                 : pieces[piece].transformed_vertices;
-        if (points.size() != type.piece_vertices[piece + 1] - type.piece_vertices[piece]) {
-            cards.positions.resize(first_position);
-            return -1;
-        }
-        for (const auto& point : points) {
-            const std::array world{
-                x + point.x / fixed_scale, h + point.y / fixed_scale, z - point.z / fixed_scale
-            };
-            cards.positions.insert(cards.positions.end(), world.begin(), world.end());
-        }
-    }
+    const int64_t prefix =
+        draw.root_prefix ? card_root_prefix(cards, type_index, type, *draw.root_prefix) : -1;
+    // The card places a model whose pieces' transformed vertices are its
+    // instance's, built from the pose its records give; vertices taken
+    // before the instance could build them again stay the processor's.
+    const int64_t placement =
+        !draw.root_prefix && in.models_placed_on_card && draw.shown_vertices.empty()
+            ? card_placement(cards, type_index, type, *draw.model.instance)
+            : -1;
+    const int64_t first_position =
+        draw.root_prefix ? (prefix >= 0 ? 0 : -1)
+        : placement >= 0 ? cards.placements[static_cast<std::size_t>(placement)].first_vertex
+                         : card_positions(cards, type_index, type, pieces, draw.shown_vertices);
+    if (first_position < 0)
+        return -1;
     // Each piece's first frame or its running one.
     const bool first_cached = shows_first_frame(draw, unit, true, in.moving_pieces_once_built);
     const bool first_moving = shows_first_frame(draw, unit, false, in.moving_pieces_once_built);
@@ -4912,20 +7071,74 @@ int64_t card_instance(
     cards.instances.push_back(
         {type.first_record,
          type.record_count,
-         static_cast<uint32_t>(first_position / 3),
+         static_cast<uint32_t>(first_position),
          type.piece_vertices.back(),
          first_piece,
          static_cast<uint32_t>(pieces.size()),
          table,
          static_cast<uint32_t>(type.slots.size()),
-         1.0F}
+         1.0F,
+         {x, h, z},
+         draw.root_prefix ? static_cast<uint32_t>(prefix + 1) : 0U,
+         placement >= 0 ? static_cast<uint32_t>(placement + 1) : 0U}
     );
     return cards.draw_instance;
 }
 
-/// The most shadows a frame casts, each at a depth of its own in the
-/// shadows' map's 16-bit depth.
-constexpr uint32_t most_cast_depths = 65000;
+/// Returns a point of a card instance's type as the card has it before its
+/// instance's origin is added: from the processor's floats, or, for an
+/// instance the card places, from the draw's posed vertex, as the card
+/// writes it.
+///
+/// @param cards the frame's model draws
+/// @param instance the draw's instance
+/// @param type its type
+/// @param draw the model's draw
+/// @param piece the point's piece
+/// @param point the point, among its type's
+/// @return the point's x/65536, height/65536 and -(z/65536)
+std::array<float, 3> card_point(
+    const ModelCards& cards,
+    const renderer_live_gpu::ModelInstance& instance,
+    const CardType& type,
+    const ModelDraw& draw,
+    std::size_t piece,
+    std::size_t point
+) {
+    if (instance.placement == 0) {
+        const float* local = cards.positions.data() + (std::size_t{instance.positions} + point) * 3;
+        return {local[0], local[1], local[2]};
+    }
+    const auto& posed =
+        draw.model.instance->pieces()[piece].transformed_vertices
+            [type.body_detail ? type.source_vertices[point] : point - type.piece_vertices[piece]];
+    return {posed.x / fixed_scale, posed.y / fixed_scale, -(posed.z / fixed_scale)};
+}
+
+/// Calls an action with every point of a card instance's type, as card_point
+/// gives it, piece after piece, until the action returns false.
+///
+/// @param cards the frame's model draws
+/// @param instance the draw's instance
+/// @param type its type
+/// @param draw the model's draw
+/// @param action takes a point; false stops the visit
+/// @return false where the action stopped it
+template <typename Action>
+bool visit_card_points(
+    const ModelCards& cards,
+    const renderer_live_gpu::ModelInstance& instance,
+    const CardType& type,
+    const ModelDraw& draw,
+    Action&& action
+) {
+    for (std::size_t piece = 0; piece + 1 < type.piece_vertices.size(); ++piece)
+        for (std::size_t point = type.piece_vertices[piece]; point < type.piece_vertices[piece + 1];
+             ++point)
+            if (!action(card_point(cards, instance, type, draw, piece, point)))
+                return false;
+    return true;
+}
 
 /// Casts the shadow of the draw the models pass is listing into the
 /// shadows' map, where the card casts it (shadow_on_card): a building's
@@ -4937,7 +7150,9 @@ constexpr uint32_t most_cast_depths = 65000;
 /// the model, at the ground's height under it, at the frame's shadow level,
 /// its corners at the whole pixels from the model's place that its picture
 /// takes them at; the card leaves out the faces whose corners run
-/// anticlockwise as laid, as the game's fill does.
+/// anticlockwise as laid, as the game's fill does. The pieces each kind
+/// casts are marked in its instance's piece words, and the card casts it in
+/// its type's group (group_card_casts).
 ///
 /// @param in the frame
 /// @param[in,out] pass the models pass
@@ -4949,14 +7164,18 @@ void cast_on_card(
     Pass& pass,
     const ModelDraw& draw,
     const DrawShadow& shadow,
-    uint32_t type_index
+    uint32_t type_index,
+    uint64_t piece_mask = std::numeric_limits<uint64_t>::max()
 ) {
     auto& cards = pass.list.cards;
     if (cards.cast_depths >= most_cast_depths)
         return;
     const int64_t made = card_instance(in, pass, draw, *shadow.unit, type_index);
-    if (made < 0)
+    if (made < 0) {
+        if (draw.root_prefix)
+            throw GeometryFull();
         return;
+    }
     const auto instance = static_cast<uint32_t>(made);
     const auto& type = pass.scene.card_types.types[type_index];
     const auto pieces = draw.model.instance->pieces();
@@ -4977,16 +7196,26 @@ void cast_on_card(
         float top = left;
         float right = -left;
         float bottom = -left;
-        for (std::size_t at = std::size_t{record.positions} * 3;
-             at < (std::size_t{record.positions} + record.position_count) * 3;
-             at += 3) {
-            const float corner_across = cards.positions[at];
-            const float corner_down =
-                cards.positions[at + 2] - (cards.positions[at + 1] - base) * 0.5F;
-            left = std::min(left, corner_across);
-            right = std::max(right, corner_across);
-            top = std::min(top, corner_down);
-            bottom = std::max(bottom, corner_down);
+        if (draw.root_prefix) {
+            const auto bounds = root_prefix_view_bounds(in, draw, *draw.root_prefix, piece_mask);
+            if (!bounds)
+                return;
+            left = bounds->low[0];
+            right = bounds->high[0];
+            top = bounds->low[2] - (bounds->high[1] - base) * 0.5F;
+            bottom = bounds->high[2] - (bounds->low[1] - base) * 0.5F;
+        } else {
+            visit_card_points(cards, record, type, draw, [&](const std::array<float, 3>& local) {
+                const float corner_across = record.origin[0] + local[0];
+                const float corner_height = record.origin[1] + local[1];
+                const float corner_z = record.origin[2] + local[2];
+                const float corner_down = corner_z - (corner_height - base) * 0.5F;
+                left = std::min(left, corner_across);
+                right = std::max(right, corner_across);
+                top = std::min(top, corner_down);
+                bottom = std::max(bottom, corner_down);
+                return true;
+            });
         }
         const float diameter = std::min(right - left, bottom - top) * in.detail_scale;
         opacity *= std::clamp((diameter - 0.25F) / 0.75F, 0.0F, 1.0F);
@@ -4999,48 +7228,47 @@ void cast_on_card(
     constexpr float every_height = -std::numeric_limits<float>::max();
     float least_height = every_height;
     const int32_t lift = std::max(0, in.sea_level - shadow.position.y / 65536);
-    if (!shadow.building && state.image.sprite.aux != nullptr && (shadow.digger || lift > 0))
+    if (!draw.root_prefix && !shadow.building && state.image.sprite.aux != nullptr &&
+        (shadow.digger || lift > 0))
         least_height = shadow.digger ? 0.0F : static_cast<float>(lift);
     // The pieces the cached picture holds.
-    const bool every_piece = unit.build_remaining != 0.0F || state.image_unfinished;
-    const auto add_cast = [&](uint32_t kind, float light, bool cached_only, bool walls) {
-        const auto cast = static_cast<uint32_t>(cards.casts.size());
+    const bool every_piece =
+        draw.root_prefix.has_value() || unit.build_remaining != 0.0F || state.image_unfinished;
+    // The pieces its picture casts and those its silhouette casts, marked in
+    // its instance's piece words, and the corners each takes.
+    std::size_t picture_corners{}, silhouette_corners{};
+    auto* words = cards.piece_frames.data() + cards.instances[instance].pieces;
+    for (std::size_t piece = 0; piece < pieces.size(); ++piece) {
+        if (type.body_detail &&
+            (piece >= body_lod_piece_limit || (piece_mask & (uint64_t{1} << piece)) == 0))
+            continue;
+        const uint16_t flags = pieces[piece].flags;
+        const bool cached =
+            (flags & static_cast<uint16_t>(sim::model_runtime::PieceFlag::cached)) != 0;
+        if ((flags & static_cast<uint16_t>(sim::model_runtime::PieceFlag::visible)) == 0 ||
+            (!cached && !every_piece))
+            continue;
+        words[piece] |= renderer_live_gpu::model_piece_cast;
+        picture_corners += type.piece_picture_corners[piece];
+        if (shadow.building && cached) {
+            words[piece] |= renderer_live_gpu::model_piece_silhouette;
+            silhouette_corners += type.piece_silhouette_corners[piece];
+        }
+    }
+    const auto add_cast = [&](uint32_t kind, float light) {
         cards.casts.push_back(
             {instance, kind, base, ground_half, least_height, light, depth, across, down}
         );
-        if (cards.cast_runs.empty() ||
-            cast - cards.cast_runs.back().first_instance >= renderer_live_gpu::model_run_instances)
-            cards.cast_runs.push_back(
-                {0, static_cast<uint32_t>(cards.cast_indices.size()), 0, cast}
-            );
-        auto& run = cards.cast_runs.back();
-        const uint32_t named = (cast - run.first_instance) << renderer_live_gpu::model_corner_bits;
-        const std::size_t first_index = cards.cast_indices.size();
-        for (std::size_t piece = 0; piece < pieces.size(); ++piece) {
-            const uint16_t flags = pieces[piece].flags;
-            const bool cached =
-                (flags & static_cast<uint16_t>(sim::model_runtime::PieceFlag::cached)) != 0;
-            if ((flags & static_cast<uint16_t>(sim::model_runtime::PieceFlag::visible)) == 0 ||
-                (!cached && (cached_only || !every_piece)))
-                continue;
-            for (uint32_t at = type.piece_polygons[piece]; at < type.piece_polygons[piece + 1];
-                 ++at) {
-                const auto& polygon = type.polygons[at];
-                if (!walls && polygon.colored && polygon.color == model::image_key)
-                    continue;
-                const std::size_t count = (polygon.corners - 2) * 3;
-                for (uint32_t corner = 0; corner < count; ++corner)
-                    cards.cast_indices.push_back(named | (polygon.record + corner));
-            }
-        }
-        run.index_count += static_cast<uint32_t>(cards.cast_indices.size() - first_index);
+        cards.cast_types.push_back(type_index);
+        cards.cast_corners +=
+            kind == renderer_live_gpu::shadow_cast_sheared ? silhouette_corners : picture_corners;
     };
     if (shadow.building) {
         // The building's own picture first, at the silhouette's depth.
-        add_cast(renderer_live_gpu::shadow_cast_cut, 1.0F, false, false);
-        add_cast(renderer_live_gpu::shadow_cast_sheared, 1.0F - opacity, true, true);
+        add_cast(renderer_live_gpu::shadow_cast_cut, 1.0F);
+        add_cast(renderer_live_gpu::shadow_cast_sheared, 1.0F - opacity);
     } else {
-        add_cast(renderer_live_gpu::shadow_cast_picture, 1.0F - opacity, false, false);
+        add_cast(renderer_live_gpu::shadow_cast_picture, 1.0F - opacity);
     }
 }
 
@@ -5053,11 +7281,110 @@ void cast_on_card(
 void find_card_types(const Inputs& in, CardTypes& types) {
     const auto& models = in.draws->models;
     types.draw_types.assign(in.models_on_card ? models.size() : 0, -1);
+    const auto physical = in.models_on_card && in.body_lod_enabled ? models.size() : 0;
+    types.body_draw_types_low.assign(physical, -1);
+    types.body_draw_types_medium.assign(physical, -1);
+    // Instances the frames no longer draw are forgotten now and then.
+    if (types.by_instance.size() > 4 * models.size() + 1024)
+        types.by_instance.clear();
+    constexpr int32_t unfound = -2;
     for (std::size_t index = 0; index < types.draw_types.size(); ++index) {
         const auto& reference = models[index].model;
-        if (models[index].plan.linked.drawn && reference.instance != nullptr &&
-            reference.prepared != nullptr)
-            types.draw_types[index] = card_type(types, *reference.instance, *reference.prepared);
+        const bool found = reference.instance != nullptr && reference.prepared != nullptr &&
+                           reference.instance->model_handle();
+        // An instance keeps its model's pieces: the types found for it under
+        // these types' revision hold while it draws the same prepared model.
+        CardInstanceTypes* memo = nullptr;
+        if (found) {
+            memo = &types.by_instance[reference.instance];
+            if (memo->revision != types.revision || types.revision == 0 ||
+                memo->prepared != reference.prepared ||
+                memo->model != reference.instance->model_handle().get())
+                *memo = {
+                    types.revision,
+                    reference.prepared,
+                    reference.instance->model_handle().get(),
+                    {unfound, unfound, unfound}
+                };
+        }
+        const auto type_of = [&](std::size_t detail) {
+            auto& known = memo->types[detail];
+            if (known == unfound)
+                known = detail == 0
+                            ? card_type(types, *reference.instance, *reference.prepared)
+                            : card_type(
+                                  types,
+                                  *reference.instance,
+                                  *reference.prepared,
+                                  detail == 1 ? body_lod::Quality::low : body_lod::Quality::medium
+                              );
+            return known;
+        };
+        if ((models[index].plan.linked.drawn || models[index].preplan_omitted) && found)
+            types.draw_types[index] = type_of(0);
+        if (models[index].root_prefix && types.draw_types[index] < 0)
+            throw std::runtime_error("Root prefix draw has no supported GPU type");
+        if (index < physical && models[index].plan.linked.drawn && found &&
+            reference.instance->pieces().size() <= body_lod_piece_limit) {
+            types.body_draw_types_low[index] = type_of(1);
+            types.body_draw_types_medium[index] = type_of(2);
+        }
+    }
+}
+
+/// Rechecks an omitted plan's producer before any policy can bypass validation.
+/// Tagged records retain their references and original indices but no geometry.
+/// @param in the frame's current policy and sight
+/// @param types the types freshly found after registry trimming
+void verify_preplanned_omissions(const Inputs& in, const CardTypes& types) {
+    const auto& draws = in.draws->models;
+    for (std::size_t index = 0; index < draws.size(); ++index) {
+        const auto& draw = draws[index];
+        if (!draw.preplan_omitted)
+            continue;
+        if (!in.geometry_shadows_in_view || !in.geometry_shadow_metadata || !in.models_on_card ||
+            draw.plan.linked.drawn || draw.plan.level != model::UnitSupersampling::off ||
+            !draw.plan.model.carried.empty() || !draw.shown_vertices.empty() ||
+            !draw.shown_position ||
+            draws.size() >= std::min<std::size_t>(
+                                most_cast_depths, renderer_live_gpu::largest_model_instance_count
+                            ) ||
+            index >= types.draw_types.size() || types.draw_types[index] < 0 ||
+            !geometry_shadow_metadata_candidate(draw, in.sea_level) || in.translucent_units ||
+            (draw.model.unit->state_flags & model::unit_state_cloaked) != 0 ||
+            (draw.model.unit->flags & OA_UNIT_FLAG_SELECTED) != 0)
+            throw std::runtime_error("3D preplanned model needs its ordinary plan");
+        const auto position = *draw.shown_position;
+        const float x = position.x / fixed_scale;
+        const float h = position.y / fixed_scale;
+        const float z = position.z / fixed_scale;
+        if (fog_at(in.sight, static_cast<int32_t>(x), static_cast<int32_t>(z - h * height_lift)) !=
+            Fog::seen)
+            throw std::runtime_error("3D preplanned model needs its ordinary sight plan");
+    }
+}
+
+/// Refuses deferred shadow pixels without the current frame's geometry support.
+/// @param in the frame and its image policy
+/// @param types the model types freshly found for every draw
+void verify_geometry_shadow_metadata(const Inputs& in, const CardTypes& types) {
+    if (!in.geometry_shadow_metadata || (in.graphics_flags & model::graphics_shadows) == 0 ||
+        in.draws->shadow_level == 0)
+        return;
+    const auto& draws = in.draws->models;
+    for (std::size_t index = 0; index < draws.size(); ++index) {
+        const auto& draw = draws[index];
+        if (draw.root_prefix)
+            continue;
+        if (draw.preplan_omitted)
+            continue;
+        if (draw.model.state == nullptr || !draw.model.state->deferred_image)
+            continue;
+        const auto& image = *draw.model.state->deferred_image;
+        if (!in.models_on_card || index >= types.draw_types.size() || types.draw_types[index] < 0 ||
+            !geometry_shadow_metadata_candidate(draw, in.sea_level) || image.width <= 0 ||
+            image.height <= 0 || uint64_t(image.width) * uint64_t(image.height) > maximum_vertices)
+            throw std::runtime_error("3D model shadow needs its cached image pixels");
     }
 }
 
@@ -5068,25 +7395,16 @@ void find_card_types(const Inputs& in, CardTypes& types) {
 /// @param in the frame
 /// @return the map
 renderer_live_gpu::ShadowMap shadow_map_for(const Inputs& in) {
-    constexpr uint32_t widest = renderer_live_gpu::largest_edge;
-    constexpr float coarsest = 8;
-    renderer_live_gpu::ShadowMap map;
-    map.left = static_cast<float>(in.left);
-    map.top = static_cast<float>(in.top);
-    const auto across = static_cast<float>(std::max(1, in.right - in.left));
-    const auto down = static_cast<float>(std::max(1, in.bottom - in.top));
-    while (map.scale < coarsest && (across / map.scale > widest || down / map.scale > widest))
-        map.scale *= 2;
-    map.width = std::min(widest, static_cast<uint32_t>(std::ceil(across / map.scale)));
-    map.height = std::min(widest, static_cast<uint32_t>(std::ceil(down / map.scale)));
-    return map;
+    return renderer_live_frame::shadow_map_for_crop(in.left, in.top, in.right, in.bottom);
 }
 
-/// Draws a model on the card where it can (Inputs::models_on_card): its
-/// type's triangles that its vertices would have listed, in their order,
-/// with the textures they would have taken, from its vertices placed as
-/// they would have been. The caller has found it drawn whole, unlit by its
-/// build, uncloaked, unreflected and unshaded.
+/// Draws a model on the card where it can (Inputs::models_on_card), in its
+/// type's group: the card draws every triangle corner of its type from its
+/// vertices placed as they would have been, with the textures they would
+/// have taken, leaving out the pieces it does not draw, the polygons whose
+/// textures have no frame or of the image key where it draws its picture,
+/// and the triangles facing away. The caller has found it drawn whole, unlit
+/// by its build, uncloaked, unreflected and unshaded.
 ///
 /// @param in the frame
 /// @param[in,out] pass the models pass
@@ -5098,8 +7416,7 @@ renderer_live_gpu::ShadowMap shadow_map_for(const Inputs& in) {
 /// @param brightness its light from the fog
 /// @param image it draws from its picture
 /// @param lights the nanolathe particles that light units' vertices
-/// @param[in,out] corners room for a polygon's corners
-/// @param[in,out] points room for its corners through the camera
+/// @param piece_mask the pieces a coarse body type draws
 /// @return false where the card cannot draw it, having added nothing
 bool draw_on_card(
     const Inputs& in,
@@ -5112,8 +7429,7 @@ bool draw_on_card(
     float brightness,
     bool image,
     std::span<const std::array<float, 3>> lights,
-    std::vector<CardCorner>& corners,
-    std::vector<std::array<float, 3>>& points
+    uint64_t piece_mask = std::numeric_limits<uint64_t>::max()
 ) {
     auto& cards = pass.list.cards;
     const auto& reference = draw.model;
@@ -5123,32 +7439,48 @@ bool draw_on_card(
     const auto instance = static_cast<uint32_t>(made);
     const auto& type = pass.scene.card_types.types[type_index];
     const auto pieces = reference.instance->pieces();
-    const std::size_t first_position = std::size_t{cards.instances[instance].positions} * 3;
-    const std::size_t end_position =
-        first_position + std::size_t{cards.instances[instance].position_count} * 3;
+    const auto& made_instance = cards.instances[instance];
+    const auto& origin = made_instance.origin;
     // A nanolathe particle within a light's reach of a vertex would light
     // it; such a model's surface stays in the vertices. A particle that far
     // from the box around the vertices reaches none of them, as the
-    // vertices' distances are worked out.
-    std::array<float, 3> low{place};
-    std::array<float, 3> high{place};
-    for (std::size_t at = first_position; at < end_position; at += 3)
-        for (std::size_t axis = 0; axis < low.size(); ++axis) {
-            low[axis] = std::min(low[axis], cards.positions[at + axis]);
-            high[axis] = std::max(high[axis], cards.positions[at + axis]);
-        }
-    constexpr float light_radius = 32.0F;
-    for (const auto& light : lights) {
-        std::array<float, 3> gap{};
-        for (std::size_t axis = 0; axis < gap.size(); ++axis)
-            gap[axis] = std::max({0.0F, low[axis] - light[axis], light[axis] - high[axis]});
-        if (gap[0] * gap[0] + gap[1] * gap[1] + gap[2] * gap[2] >= light_radius * light_radius)
-            continue;
-        for (std::size_t at = first_position; at < end_position; at += 3) {
-            const float dx = cards.positions[at] - light[0];
-            const float dy = cards.positions[at + 1] - light[1];
-            const float dz = cards.positions[at + 2] - light[2];
-            if (dx * dx + dy * dy + dz * dz < light_radius * light_radius)
+    // vertices' distances are worked out. A placement's box is its
+    // vertices': each world coordinate rounds in their order.
+    if (!draw.root_prefix && !lights.empty()) {
+        std::array<float, 3> low{place};
+        std::array<float, 3> high{place};
+        if (made_instance.placement != 0) {
+            const auto& placement = cards.placements[made_instance.placement - 1];
+            for (std::size_t axis = 0; axis < low.size(); ++axis) {
+                low[axis] = std::min(low[axis], origin[axis] + placement.low[axis]);
+                high[axis] = std::max(high[axis], origin[axis] + placement.high[axis]);
+            }
+        } else
+            visit_card_points(
+                cards, made_instance, type, draw, [&](const std::array<float, 3>& local) {
+                    for (std::size_t axis = 0; axis < low.size(); ++axis) {
+                        const float coordinate = origin[axis] + local[axis];
+                        low[axis] = std::min(low[axis], coordinate);
+                        high[axis] = std::max(high[axis], coordinate);
+                    }
+                    return true;
+                }
+            );
+        constexpr float light_radius = 32.0F;
+        for (const auto& light : lights) {
+            std::array<float, 3> gap{};
+            for (std::size_t axis = 0; axis < gap.size(); ++axis)
+                gap[axis] = std::max({0.0F, low[axis] - light[axis], light[axis] - high[axis]});
+            if (gap[0] * gap[0] + gap[1] * gap[1] + gap[2] * gap[2] >= light_radius * light_radius)
+                continue;
+            if (!visit_card_points(
+                    cards, made_instance, type, draw, [&](const std::array<float, 3>& local) {
+                        const float dx = (origin[0] + local[0]) - light[0];
+                        const float dy = (origin[1] + local[1]) - light[1];
+                        const float dz = (origin[2] + local[2]) - light[2];
+                        return !(dx * dx + dy * dy + dz * dz < light_radius * light_radius);
+                    }
+                ))
                 return false;
         }
     }
@@ -5156,18 +7488,9 @@ bool draw_on_card(
     const uint32_t first_piece = cards.instances[instance].pieces;
     const uint32_t table = cards.instances[instance].textures;
     const uint8_t team = in.team_colors[unit.owner_index % in.team_colors.size()];
-    // A run takes the models drawn one after another among the vertices,
-    // as many as its indices can name.
     const std::size_t vertex = pass.list.vertices.size();
-    if (cards.runs.empty() || cards.runs.back().vertex != vertex ||
-        instance - cards.runs.back().first_instance >= renderer_live_gpu::model_run_instances)
-        cards.runs.push_back({vertex, static_cast<uint32_t>(cards.indices.size()), 0, instance});
-    auto& run = cards.runs.back();
-    const uint32_t named = (instance - run.first_instance) << renderer_live_gpu::model_corner_bits;
-    const auto first_index = static_cast<uint32_t>(cards.indices.size());
-    const auto& source = reference.instance->model();
-    const float* positions = cards.positions.data() + first_position;
-    // The bounds the pick takes, through the camera as it projects vertices.
+    // The pieces it draws, their textures found. The pick takes the bounds
+    // of their vertices through the camera, as it projects vertices.
     const auto& camera = in.clip_projection;
     std::array<float, 4> bounds{
         std::numeric_limits<float>::infinity(),
@@ -5175,14 +7498,17 @@ bool draw_on_card(
         -std::numeric_limits<float>::infinity(),
         -std::numeric_limits<float>::infinity()
     };
-    bool bounded = true;
+    uint32_t corner_count = 0;
     for (std::size_t piece = 0; piece < pieces.size(); ++piece) {
+        if (type.body_detail &&
+            (piece >= body_lod_piece_limit || (piece_mask & (uint64_t{1} << piece)) == 0))
+            continue;
         if ((pieces[piece].flags & static_cast<uint16_t>(sim::model_runtime::PieceFlag::visible)) ==
             0)
             continue;
-        const auto& object = source.objects[type.objects[piece]];
-        const float* piece_positions = positions + std::size_t{type.piece_vertices[piece]} * 3;
-        const bool first = cards.piece_frames[first_piece + piece] != 0;
+        auto& word = cards.piece_frames[first_piece + piece];
+        const bool first = (word & renderer_live_gpu::model_piece_first_frame) != 0;
+        const uint32_t drawn_before = corner_count;
         for (uint32_t at = type.piece_polygons[piece]; at < type.piece_polygons[piece + 1]; ++at) {
             const auto& polygon = type.polygons[at];
             // A polygon of the image key is clear in a unit's picture.
@@ -5191,74 +7517,159 @@ bool draw_on_card(
             const uint32_t slot = table + (first ? polygon.first_slot : polygon.running_slot);
             if (cards.slot_states[slot] == 0)
                 find_card_slot(in, pass, materials, type.slots[slot - table], slot, team);
-            if (cards.slot_states[slot] != 1)
-                continue;
-            const auto& indices = object.primitives[polygon.primitive].vertex_indices;
-            corners.clear();
-            for (const uint16_t index : indices) {
-                const float* point = piece_positions + std::size_t{index} * 3;
-                corners.push_back({point[0], point[1], point[2]});
-            }
-            if (back_facing_corners(std::span<const CardCorner>(corners), in.view_direction))
-                continue;
-            const std::size_t count = (polygon.corners - 2) * 3;
-            count_on_card(pass, count);
-            for (uint32_t corner = 0; corner < count; ++corner)
-                cards.indices.push_back(named | (polygon.record + corner));
-            points.clear();
-            for (const auto& corner : corners) {
-                const float across = camera[0] * corner.x + camera[1] * corner.height +
-                                     camera[2] * corner.z + camera[3];
-                const float down = camera[4] * corner.x + camera[5] * corner.height +
-                                   camera[6] * corner.z + camera[7];
-                bounds = {
-                    std::min(bounds[0], across),
-                    std::min(bounds[1], down),
-                    std::max(bounds[2], across),
-                    std::max(bounds[3], down)
-                };
-                points.push_back({across, down, 0});
-            }
-            for (std::size_t fan = 1; bounded && fan + 1 < points.size(); ++fan)
-                bounded = renderer_live_camera::triangle_hit_bounded(
-                    {points[0], points[fan], points[fan + 1]}
-                );
+            if (cards.slot_states[slot] == 1)
+                corner_count += (polygon.corners - 2) * 3;
+        }
+        if (corner_count == drawn_before)
+            continue;
+        word |= renderer_live_gpu::model_piece_drawn |
+                (image ? renderer_live_gpu::model_piece_picture : 0);
+        if (draw.root_prefix)
+            continue;
+        for (std::size_t point = type.piece_vertices[piece]; point < type.piece_vertices[piece + 1];
+             ++point) {
+            const auto local = card_point(cards, made_instance, type, draw, piece, point);
+            const float x = origin[0] + local[0];
+            const float height = origin[1] + local[1];
+            const float z = origin[2] + local[2];
+            const float across = camera[0] * x + camera[1] * height + camera[2] * z + camera[3];
+            const float down = camera[4] * x + camera[5] * height + camera[6] * z + camera[7];
+            bounds = {
+                std::min(bounds[0], across),
+                std::min(bounds[1], down),
+                std::max(bounds[2], across),
+                std::max(bounds[3], down)
+            };
         }
     }
-    const auto index_count = static_cast<uint32_t>(cards.indices.size() - first_index);
-    run.index_count += index_count;
+    cards.listings.push_back({vertex, type_index, instance});
     const bool picked = !draw.on_map && unit.id != 0;
     auto& drawn = cards.units.emplace_back();
     drawn.unit_id = picked ? unit.id : uint16_t{0};
     drawn.vertex = vertex;
     drawn.instance = instance;
     drawn.type = type_index;
-    drawn.first_index = first_index;
-    drawn.index_count = index_count;
-    if (index_count != 0) {
-        drawn.left = bounds[0];
-        drawn.top = bounds[1];
-        drawn.right = bounds[2];
-        drawn.bottom = bounds[3];
-        drawn.bounded = bounded;
+    drawn.index_count = corner_count;
+    drawn.listed = true;
+    drawn.body_lod = type.body_detail.has_value() && corner_count != 0;
+    drawn.root_prefix = draw.root_prefix.has_value();
+    if (draw.root_prefix)
+        drawn.displayed_anchor = {
+            std::round(
+                camera[0] * origin[0] + camera[1] * origin[1] + camera[2] * origin[2] + camera[3]
+            ),
+            std::round(
+                camera[4] * origin[0] + camera[5] * origin[1] + camera[6] * origin[2] + camera[7]
+            )
+        };
+    if (corner_count == 0)
+        return true;
+    // The pick takes a triangle only inside its own bounds, which a root
+    // prefix's proxy holds with a pixel to spare.
+    if (draw.root_prefix) {
+        constexpr float margin = 1;
+        const auto proxy = root_prefix_view_bounds(in, draw, *draw.root_prefix, piece_mask);
+        if (!proxy)
+            throw std::runtime_error("Root prefix draw has no bounded selection proxy");
+        const float radius_x = std::ceil(
+            std::max(
+                std::abs(proxy->picture[0] - drawn.displayed_anchor[0]),
+                std::abs(proxy->picture[2] - drawn.displayed_anchor[0])
+            ) +
+            margin
+        );
+        const float radius_y = std::ceil(
+            std::max(
+                std::abs(proxy->picture[1] - drawn.displayed_anchor[1]),
+                std::abs(proxy->picture[3] - drawn.displayed_anchor[1])
+            ) +
+            margin
+        );
+        bounds = {
+            drawn.displayed_anchor[0] - radius_x,
+            drawn.displayed_anchor[1] - radius_y,
+            drawn.displayed_anchor[0] + radius_x,
+            drawn.displayed_anchor[1] + radius_y
+        };
     }
+    drawn.left = bounds[0];
+    drawn.top = bounds[1];
+    drawn.right = bounds[2];
+    drawn.bottom = bounds[3];
     return true;
 }
 
-/// Uses the actual animated, rotated model vertices prepared for this frame.
+/// Lists one strategic marker using only the immutable frame inputs.
+/// @param in the frame
+/// @param[in,out] pass the marker's exclusive output list
+/// @param index the marker's position in WorldDrawList::unit_markers
+/// @param[in,out] white_material the ordinary marker material, found once
+/// @param white_palette the marker's fixed white palette
+void strategic_marker(
+    const Inputs& in,
+    Pass& pass,
+    std::size_t index,
+    std::optional<AtlasRect>& white_material,
+    const PaletteBytes& white_palette
+) {
+    const auto& marker = in.draws->unit_markers[index];
+    const auto* unit = marker.unit;
+    if (unit == nullptr || unit->id == 0 || unit->attach_parent != 0 ||
+        !(pass.scene.unit_marker_radius > 0))
+        return;
+    const auto& position = marker.shown_position;
+    const float x = position.x / fixed_scale;
+    const float y = position.y / fixed_scale;
+    const float z = position.z / fixed_scale;
+    const float fog_z = z - y * height_lift;
+    if (fog_at(in.sight, static_cast<int32_t>(x), static_cast<int32_t>(fog_z)) == Fog::black)
+        return;
+    UnitDetail detail{};
+    // Strategic dots sit above their terrain or water receiver;
+    // an aircraft retains its displayed altitude. No record moves.
+    detail.center = {
+        x,
+        std::max(
+            {y,
+             float(in.sea_level),
+             height_at(*in.map, static_cast<int32_t>(x), static_cast<int32_t>(z))}
+        ),
+        z
+    };
+    detail.brightness = brightness_at(in.sight, x, fog_z);
+    UnitEmission emitted(pass, unit->id, true);
+    unit_marker(in, pass, detail, *unit, white_material, white_palette, true);
+    return;
+}
+
+/// Lists a consecutive marker range with an already persistent white material.
+void marker_range(
+    const Inputs& in,
+    Pass& pass,
+    std::size_t first,
+    std::size_t last,
+    AtlasRect white,
+    const PaletteBytes& palette
+) {
+    std::optional<AtlasRect> material = white;
+    for (auto index = first; index < last; ++index) {
+        begin_draw(pass, in.draws->models.size() + index);
+        strategic_marker(in, pass, index, material, palette);
+    }
+}
+
+/// Lists the animated model geometry, including owned GPU root recipes.
 ///
 /// @param in the frame
 /// @param[in,out] pass the models pass
-/// @param first the first draw listed, in WorldDrawList::models
+/// @param first the first draw, models followed by strategic unit markers
 /// @param last the draw after the last
 void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
     auto& list = pass.list;
-    std::size_t reflection_budget = 24576;
+    std::size_t reflection_budget = reflection_vertex_allowance;
     std::array<std::optional<AtlasRect>, 256> colors;
     std::unordered_map<const Sprite*, AtlasRect> textures;
     ModelMaterials materials{colors, textures};
-    std::vector<CardCorner> card_corners;
-    std::vector<std::array<float, 3>> card_points;
     std::unordered_map<const Sprite*, AtlasRect> bright_textures;
     PaletteBytes bright_palette = *in.palette;
     for (auto& channel : bright_palette)
@@ -5310,7 +7721,21 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
         }
     }
     for (std::size_t draw_index = first; draw_index < last; ++draw_index) {
+        // A nondrawn model changes only the retry snapshot. Keep the final
+        // snapshot of this range; the next actual draw replaces earlier ones.
+        if (in.body_lod_enabled && draw_index < in.draws->models.size() &&
+            !in.draws->models[draw_index].plan.linked.drawn) {
+            if (draw_index == last - 1)
+                begin_draw(pass, draw_index);
+            continue;
+        }
         begin_draw(pass, draw_index);
+        if (draw_index >= in.draws->models.size()) {
+            strategic_marker(
+                in, pass, draw_index - in.draws->models.size(), white_material, white_palette
+            );
+            continue;
+        }
         const auto& draw = in.draws->models[draw_index];
         if (!draw.plan.linked.drawn)
             continue;
@@ -5322,16 +7747,51 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
             unit = &in.draws->stand_ins[static_cast<std::size_t>(draw.stand_in)];
         if (unit == nullptr || reference.instance == nullptr || reference.prepared == nullptr)
             continue;
+        const auto* detail = draw_index < pass.scene.unit_detail.size()
+                                 ? &pass.scene.unit_detail[draw_index]
+                                 : nullptr;
+        UnitEmission emitted(
+            pass,
+            draw.on_map || draw.stand_in >= 0 ? uint16_t{} : unit->id,
+            detail && detail->marker,
+            detail && detail->budget_marker
+        );
+        if (detail && detail->marker) {
+            unit_marker(
+                in, pass, pass.scene.unit_detail[draw_index], *unit, white_material, white_palette
+            );
+            continue;
+        }
         // Its type on the card, and the shadow the card casts from it, on
         // screen or not.
         const auto& draw_types = pass.scene.card_types.draw_types;
-        const int32_t card_type_index =
+        int32_t card_type_index =
             in.models_on_card && draw_index < draw_types.size() ? draw_types[draw_index] : -1;
+        uint64_t body_piece_mask = std::numeric_limits<uint64_t>::max();
+        if (detail && detail->body_lod != 0) {
+            const auto& choices = detail->body_lod == 1
+                                      ? pass.scene.card_types.body_draw_types_low
+                                      : pass.scene.card_types.body_draw_types_medium;
+            if (draw_index < choices.size() && choices[draw_index] >= 0) {
+                card_type_index = choices[draw_index];
+                body_piece_mask = detail->body_lod == 1 ? detail->body_piece_mask
+                                                        : detail->body_medium_piece_mask;
+            }
+        }
         if (card_type_index >= 0) {
             const auto shadow = shadow_of_draw(in, draw);
-            if (shadow_on_card(in, pass.scene, draw_index, shadow))
-                cast_on_card(in, pass, draw, shadow, static_cast<uint32_t>(card_type_index));
+            const bool outside = draw_index < pass.scene.unit_detail.size() &&
+                                 pass.scene.unit_detail[draw_index].shadow_outside;
+            if (!outside && shadow_on_card(in, pass.scene, draw_index, shadow))
+                cast_on_card(
+                    in, pass, draw, shadow, static_cast<uint32_t>(card_type_index), body_piece_mask
+                );
         }
+        // Detail planning already enclosed every posed vertex with the same
+        // surface margin. Its retained ground cast above is independent of
+        // that proof, so an offscreen caster needs no second full point scan.
+        if (detail && detail->surface_outside)
+            continue;
         // A cloaked unit, or every unit under the debug overlay, is blended
         // at half its opacity, as the classic view blends its picture.
         constexpr float translucent_opacity = 0.5F;
@@ -5345,6 +7805,37 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
             fog_at(in.sight, static_cast<int32_t>(x), static_cast<int32_t>(z - h * height_lift));
         if (fog == Fog::black)
             continue;
+        if (draw.root_prefix) {
+            if (card_type_index < 0)
+                throw std::runtime_error("Root prefix draw needs its retained GPU type");
+            const auto proxy =
+                root_prefix_view_bounds(in, draw, *draw.root_prefix, body_piece_mask);
+            if (!proxy)
+                throw std::runtime_error("Root prefix draw has no finite piece bounds");
+            constexpr float proxy_margin = 1;
+            if (proxy->picture[2] + proxy_margin < 0 ||
+                proxy->picture[0] - proxy_margin > in.clip_width ||
+                proxy->picture[3] + proxy_margin < 0 ||
+                proxy->picture[1] - proxy_margin > in.clip_height)
+                continue;
+            const float brightness = brightness_at(in.sight, x, z - h * height_lift);
+            if (!draw_on_card(
+                    in,
+                    pass,
+                    materials,
+                    draw,
+                    *unit,
+                    static_cast<uint32_t>(card_type_index),
+                    {x, h, z},
+                    brightness,
+                    true,
+                    {},
+                    body_piece_mask
+                ))
+                throw std::runtime_error("Root prefix draw exceeds its bounded GPU packet");
+            ++list.drawn;
+            continue;
+        }
         const bool reflects =
             !draw.on_map && reference.def &&
             (reference.def->flags & OA_UNIT_DEF_FLAG_FLOATER) != 0 &&
@@ -5353,6 +7844,19 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
             in.water.detail > 0 && reflection_budget >= 6;
         // Bound the actual animated geometry in the same screen space as the GPU.
         // Without a projection the painted crop only guarantees heights 0..255.
+        constexpr float nanoframe_margin = 1;
+        const float margin_x =
+            screen_bounds ? nanoframe_margin * (std::abs(projection[0]) + std::abs(projection[1]) +
+                                                std::abs(projection[2]))
+                          : nanoframe_margin;
+        const float margin_y =
+            screen_bounds ? nanoframe_margin * (std::abs(projection[4]) + std::abs(projection[5]) +
+                                                std::abs(projection[6]))
+                          : nanoframe_margin;
+        const float left = screen_bounds ? 0.0F : static_cast<float>(in.left);
+        const float top = screen_bounds ? 0.0F : static_cast<float>(in.top);
+        const float right = screen_bounds ? float(in.clip_width) : in.right;
+        const float bottom = screen_bounds ? float(in.clip_height) : in.bottom;
         float min_x = std::numeric_limits<float>::infinity();
         float min_y = min_x, max_x = -min_x, max_y = -min_x;
         bool bounded = true;
@@ -5389,6 +7893,14 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                 max_x = std::max(max_x, bound_x);
                 min_y = std::min(min_y, bound_y);
                 max_y = std::max(max_y, bound_y);
+                // Further vertices only widen these extrema. Once their prefix
+                // cannot be rejected on any side, the complete box cannot be
+                // rejected either; later nonfinite points also keep the draw.
+                if (screen_bounds && max_x + margin_x >= left && min_x - margin_x <= right &&
+                    max_y + margin_y >= top && min_y - margin_y <= bottom) {
+                    bounded = false;
+                    break;
+                }
                 // A hull outside the viewport can still cast an on-screen reflection.
                 if (reflects && height >= in.sea_level) {
                     const float mirrored_height = 2 * in.sea_level - height;
@@ -5409,19 +7921,6 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
             if (!bounded)
                 break;
         }
-        constexpr float nanoframe_margin = 1;
-        const float margin_x =
-            screen_bounds ? nanoframe_margin * (std::abs(projection[0]) + std::abs(projection[1]) +
-                                                std::abs(projection[2]))
-                          : nanoframe_margin;
-        const float margin_y =
-            screen_bounds ? nanoframe_margin * (std::abs(projection[4]) + std::abs(projection[5]) +
-                                                std::abs(projection[6]))
-                          : nanoframe_margin;
-        const float left = screen_bounds ? 0.0F : static_cast<float>(in.left);
-        const float top = screen_bounds ? 0.0F : static_cast<float>(in.top);
-        const float right = screen_bounds ? float(in.clip_width) : in.right;
-        const float bottom = screen_bounds ? float(in.clip_height) : in.bottom;
         if (bounded && (max_x + margin_x < left || min_x - margin_x > right ||
                         max_y + margin_y < top || min_y - margin_y > bottom))
             continue;
@@ -5430,8 +7929,7 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
         // unlit by its build and unshaded, from its type's model.
         if (in.models_on_card && !translucent && !reflects &&
             std::clamp(unit->build_remaining, 0.0F, 1.0F) == 0) {
-            const bool image =
-                draw.plan.model.from_image && reference.state && reference.state->image.sprite.data;
+            const bool image = uses_model_image(draw);
             const bool shaded = shade_ready && image &&
                                 (unit->flags & OA_UNIT_FLAG_BUILDING) != 0 &&
                                 (in.graphics_flags & model::graphics_shading) != 0;
@@ -5447,8 +7945,7 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                     brightness,
                     image,
                     nanolathe_lights,
-                    card_corners,
-                    card_points
+                    body_piece_mask
                 )) {
                 ++list.drawn;
                 continue;
@@ -5468,8 +7965,7 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                 continue;
             const auto& object = reference.instance->model().objects.at(piece.object_index);
             const auto& prepared = reference.prepared->objects.at(piece.object_index);
-            const bool image =
-                draw.plan.model.from_image && reference.state && reference.state->image.sprite.data;
+            const bool image = uses_model_image(draw);
             const bool rows =
                 shade_ready && image && (unit->flags & OA_UNIT_FLAG_BUILDING) != 0 &&
                 (in.graphics_flags & model::graphics_shading) != 0 &&
@@ -5614,7 +8110,7 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                     nanoframe(in, pass, corners, 1, preview_outlines[bands.outline], bands.outline);
                     continue;
                 }
-                const float detail = 1 - remaining;
+                const float built = 1 - remaining;
                 if (reflects && !back_facing(corners, reflected_view)) {
                     for (std::size_t corner = 1; corner + 1 < corners.size() &&
                                                  reflected_faces.size() + 3 <= reflection_budget;
@@ -5648,11 +8144,11 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                     vertex.emission_r = std::min(1.0F, visible_glow * 0.12F);
                     vertex.emission_g = std::min(1.0F, visible_glow);
                     vertex.emission_b = std::min(1.0F, visible_glow * 0.25F);
-                    vertex.opacity = detail * detail * (3 - 2 * detail);
+                    vertex.opacity = built * built * (3 - 2 * built);
                     if (translucent)
                         vertex.opacity *= translucent_opacity;
                 }
-                if (detail > 0)
+                if (built > 0)
                     polygon(pass, corners);
                 if (remaining > 0)
                     nanoframe(in, pass, corners, remaining, frame_material);
@@ -5890,296 +8386,239 @@ void particles(const Inputs& in, Pass& pass, std::size_t first, std::size_t last
     }
 }
 
-/// The frame's ground triangles listed by place along two axes of the
-/// ground plane, so that a query of a point or of an area tests only the
-/// triangles that may reach it rather than every triangle of the ground.
-/// Each triangle is listed once, in the square bucket holding its least
-/// place along both axes, and a query looks as many buckets before its area
-/// as a listed triangle reaches past its own. The few triangles that reach
-/// further are tested by every query instead, so that one stray triangle
-/// cannot widen them all. Listed once foundations has cut the ground, it
-/// stays true while the frame adds its other geometry after the ground.
-class GroundIndex {
-  public:
-
-    /// Two axes of the ground plane: a world point x, z lies at
-    /// axes[0] * x + axes[1] * z along the first and axes[2] * x + axes[3] * z
-    /// along the second.
-    using Axes = std::array<double, 4>;
-
-    /// Lists the ground's triangles by their bounds.
-    ///
-    /// @param axes the axes the bounds lie along
-    /// @param[in,out] memory the index's memory, holding each triangle's
-    ///        bounds along the axes in drawing order
-    /// @param reach the greatest distance of a ground vertex from the world's
-    ///        origin along x or z, in map pixels
-    GroundIndex(const Axes& axes, GroundIndexMemory& memory, double reach)
-        : axes_(axes), memory_(&memory), reach_(reach) {
-        const auto& bounds = memory.bounds;
-        for (const auto& bound : bounds) {
-            low_[0] = std::min(low_[0], double{bound[0]});
-            high_[0] = std::max(high_[0], double{bound[1]});
-            low_[1] = std::min(low_[1], double{bound[2]});
-            high_[1] = std::max(high_[1], double{bound[3]});
-        }
-        auto& oversized = memory.oversized;
-        oversized.clear();
-        if (bounds.empty())
-            return;
-        const auto count = [&](std::size_t axis) {
-            return std::floor((high_[axis] - low_[axis]) / edge_) + 1;
-        };
-        while (count(0) * count(1) > static_cast<double>(maximum_buckets))
-            edge_ *= 2;
-        inverse_edge_ = 1 / edge_;
-        columns_ = static_cast<std::size_t>(count(0));
-        rows_ = static_cast<std::size_t>(count(1));
-        auto& listed = memory.buckets;
-        auto& starts = memory.starts;
-        auto& triangles = memory.triangles;
-        listed.resize(bounds.size());
-        // The triangles by the most buckets they reach past their own along
-        // either axis; the last count holds those reaching further still.
-        std::array<std::size_t, listed_reach_limit + 2> reaches{};
-        const auto further = [](uint16_t last, uint16_t first) {
-            return static_cast<uint8_t>(std::min(last - first, 255));
-        };
-        for (std::size_t triangle = 0; triangle < bounds.size(); ++triangle) {
-            const auto& bound = bounds[triangle];
-            const uint16_t column = bucket(bound[0], 0, columns_);
-            const uint16_t row = bucket(bound[2], 1, rows_);
-            const auto& entry = listed[triangle] = {
-                static_cast<uint16_t>(row * columns_ + column),
-                further(bucket(bound[1], 0, columns_), column),
-                further(bucket(bound[3], 1, rows_), row)
-            };
-            ++reaches[std::min<std::size_t>(
-                std::max(entry.columns, entry.rows), listed_reach_limit + 1
-            )];
-        }
-        // The least reach a listed triangle may have that leaves few enough
-        // for every query to test.
-        std::size_t reach_limit{};
-        std::size_t reaching_further = bounds.size() - reaches[0];
-        while (reach_limit < listed_reach_limit && reaching_further > oversized_limit)
-            reaching_further -= reaches[++reach_limit];
-        starts.assign(columns_ * rows_ + 1, 0);
-        for (std::size_t triangle = 0; triangle < bounds.size(); ++triangle) {
-            const auto& entry = listed[triangle];
-            if (std::max(entry.columns, entry.rows) > reach_limit) {
-                oversized.push_back(static_cast<uint32_t>(triangle));
-                continue;
-            }
-            listed_reach_[0] = std::max<std::size_t>(listed_reach_[0], entry.columns);
-            listed_reach_[1] = std::max<std::size_t>(listed_reach_[1], entry.rows);
-            ++starts[entry.bucket + 1];
-        }
-        for (std::size_t index = 1; index < starts.size(); ++index)
-            starts[index] += starts[index - 1];
-        triangles.resize(starts.back());
-        // Each bucket's start moves on as it is filled, to the next one's.
-        for (std::size_t triangle = 0; triangle < bounds.size(); ++triangle) {
-            const auto& entry = listed[triangle];
-            if (std::max(entry.columns, entry.rows) <= reach_limit)
-                triangles[starts[entry.bucket]++] = static_cast<uint32_t>(triangle);
-        }
-        for (std::size_t index = starts.size() - 1; index > 0; --index)
-            starts[index] = starts[index - 1];
-        starts[0] = 0;
-    }
-
-    /// @return the axes the triangles are listed along
-    [[nodiscard]] const Axes& axes() const { return axes_; }
-
-    /// @return the greatest distance of a ground vertex from the world's
-    ///         origin along x or z, in map pixels
-    [[nodiscard]] double reach() const { return reach_; }
-
-    /// Places a world point on the axes.
-    ///
-    /// @param x the point's world x, in map pixels
-    /// @param z its world z, in map pixels
-    /// @return its place along the first axis and along the second
-    [[nodiscard]] std::array<double, 2> along(double x, double z) const {
-        return {axes_[0] * x + axes_[1] * z, axes_[2] * x + axes_[3] * z};
-    }
-
-    /// Calls visit with the first vertex of each triangle whose bounds along
-    /// the axes overlap an area, once each and in no set order.
-    ///
-    /// @param first_low the area's least place along the first axis
-    /// @param first_high its greatest place along the first axis
-    /// @param second_low its least place along the second axis
-    /// @param second_high its greatest place along the second axis
-    /// @param visit called with the index of a triangle's first vertex
-    template <typename Visit>
-    void visit(
-        double first_low, double first_high, double second_low, double second_high, Visit&& visit
-    ) const {
-        if (columns_ == 0 || !(first_high >= low_[0] && first_low <= high_[0] &&
-                               second_high >= low_[1] && second_low <= high_[1]))
-            return;
-        // A triangle whose bounds overlap the area ends in a bucket at or
-        // after the area's first, as a larger place is never in an earlier
-        // bucket, and is listed at most its reach before that, at or before
-        // the area's last.
-        const std::size_t low_column = bucket(first_low, 0, columns_);
-        const std::size_t low_row = bucket(second_low, 1, rows_);
-        const std::size_t first_column = low_column - std::min(low_column, listed_reach_[0]);
-        const std::size_t first_row = low_row - std::min(low_row, listed_reach_[1]);
-        const std::size_t last_column = bucket(first_high, 0, columns_);
-        const std::size_t last_row = bucket(second_high, 1, rows_);
-        const auto& bounds = memory_->bounds;
-        const auto overlapping = [&](uint32_t triangle) {
-            const auto& bound = bounds[triangle];
-            if (bound[1] >= first_low && bound[0] <= first_high && bound[3] >= second_low &&
-                bound[2] <= second_high)
-                visit(std::size_t{triangle} * 3);
-        };
-        const auto& starts = memory_->starts;
-        const auto& triangles = memory_->triangles;
-        for (std::size_t row = first_row; row <= last_row; ++row) {
-            const std::size_t row_start = row * columns_;
-            for (std::size_t entry = starts[row_start + first_column];
-                 entry < starts[row_start + last_column + 1];
-                 ++entry)
-                overlapping(triangles[entry]);
-        }
-        for (const uint32_t triangle : memory_->oversized)
-            overlapping(triangle);
-    }
-
-  private:
-
-    /// The buckets' edge to begin with, along either axis.
-    static constexpr double first_edge = 32;
-    /// The most buckets an index holds; a wider ground takes larger ones.
-    static constexpr std::size_t maximum_buckets = std::size_t{1} << 16;
-    /// The most buckets past its own a listed triangle may reach.
-    static constexpr std::size_t listed_reach_limit = 15;
-    /// The most triangles every query tests rather than listing them, unless
-    /// more reach past listed_reach_limit.
-    static constexpr std::size_t oversized_limit = 32;
-
-    /// Finds the bucket that holds a place, never one before a smaller place's.
-    ///
-    /// @param place a place along an axis
-    /// @param axis 0 for the first axis, 1 for the second
-    /// @param count the buckets along that axis
-    /// @return the bucket holding the place, or the nearest end one
-    [[nodiscard]] uint16_t bucket(double place, std::size_t axis, std::size_t count) const {
-        const double offset = (place - low_[axis]) * inverse_edge_;
-        if (!(offset > 0))
-            return 0;
-        const double last = static_cast<double>(count - 1);
-        return static_cast<uint16_t>(offset < last ? offset : last);
-    }
-
-    Axes axes_{};
-    GroundIndexMemory* memory_{};
-    double reach_{};
-    std::array<double, 2> low_{
-        std::numeric_limits<double>::infinity(), std::numeric_limits<double>::infinity()
-    };
-    std::array<double, 2> high_{
-        -std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity()
-    };
-    double edge_{first_edge};
-    double inverse_edge_{1 / first_edge};
-    std::size_t columns_{};
-    std::size_t rows_{};
-    /// The most buckets past its own a listed triangle reaches along the
-    /// first axis and along the second. Buckets are counted row by row, and
-    /// each bucket's triangles are listed in drawing order, a triangle
-    /// numbering its first vertex divided by three.
-    std::array<std::size_t, 2> listed_reach_{};
-};
-
-/// The ground indices of a sprite pass, listed together when first needed.
+/// The ground index of a sprite pass, listed when first needed.
 struct GroundIndices {
-    bool listed{}; ///< list_ground has run for the pass
-    /// The axes card lists along: the camera-facing cards' across and above.
-    GroundIndex::Axes card_axes{};
-    /// The triangles along world x and z; none when a ground vertex lies
-    /// nowhere finite, and a query then tests every triangle itself.
+    uint64_t revision{}; ///< a known retained geometry, zero for an uncached ground
+    bool listed{};       ///< list_ground has run for the pass
+    /// The triangles along world x and z, which both the ground's height
+    /// below a point and the ground a standing card covers are found from;
+    /// none when a ground vertex lies nowhere finite, and a query then tests
+    /// every triangle itself.
     std::optional<GroundIndex> world{};
-    /// The triangles along the cards' axes; none as for world, or when the
-    /// cards have no axes.
-    std::optional<GroundIndex> card{};
+    /// A caller-prepared list awaits its first real query. A different
+    /// query thread's controls retain the original lazy build.
+    std::optional<GroundIndexKey> prepared{};
 };
 
-/// Lists the frame's ground triangles along world x and z and along the
-/// cards' axes, reading each ground vertex once.
+/// Names exactly the geometry and arithmetic a ground list is built with.
+GroundIndexKey ground_index_key(uint64_t revision, std::size_t vertices) {
+    const auto control = base::float_precision::save_float_control();
+    return {revision, vertices, {control.older_unit, control.vector_unit, control.arm_unit}};
+}
+
+/// A query reads compact coordinates only for the exact retained generation.
+struct GroundCoordinates {
+    std::span<const Vertex> vertices{};
+    std::span<const GroundCoordinate> points{};
+
+    [[nodiscard]] std::size_t size() const { return vertices.size(); }
+
+    [[nodiscard]] GroundCoordinate operator[](std::size_t index) const {
+        if (!points.empty())
+            return points[index];
+        const auto& vertex = vertices[index];
+        return {vertex.x, vertex.z, vertex.height};
+    }
+};
+
+GroundCoordinates
+ground_coordinates(const Scene& scene, std::span<const Vertex> ground, uint64_t revision) {
+    const bool remembered = revision != 0 && revision == scene.ground_points_revision &&
+                            ground.size() == scene.ground_points.size();
+    return {
+        ground,
+        remembered ? std::span<const GroundCoordinate>(scene.ground_points)
+                   : std::span<const GroundCoordinate>{}
+    };
+}
+
+/// Lists the frame's ground triangles along world x and z, reading each
+/// ground vertex once.
 ///
-/// @param[in,out] scene the frame; the lists are kept in its
+/// @param[in,out] scene the frame; the list is kept in its
 ///        ground_index_memory
 /// @param ground the frame's ground triangles, cut by foundations
-/// @param card_axes the cards' across and above, or none when they have none
-/// @param[out] indices the pass's ground indices, listed afresh
+/// @param[out] indices the pass's ground index, listed afresh
+/// @param pool the free pool for independent bounds, or none for the lazy path
 void list_ground(
     Scene& scene,
     std::span<const Vertex> ground,
-    const GroundIndex::Axes* card_axes,
-    GroundIndices& indices
+    GroundIndices& indices,
+    platform::job_pool::Pool* pool = nullptr
 ) {
     indices.listed = true;
     indices.world.reset();
-    indices.card.reset();
-    if (card_axes != nullptr)
-        indices.card_axes = *card_axes;
     const std::size_t triangles = ground.size() / 3;
-    auto& world_bounds = scene.ground_index_memory[0].bounds;
-    auto& card_bounds = scene.ground_index_memory[1].bounds;
-    world_bounds.resize(triangles);
-    card_bounds.resize(card_axes != nullptr ? triangles : 0);
-    constexpr float none = std::numeric_limits<float>::infinity();
-    double reach{};
-    for (std::size_t triangle = 0; triangle < triangles; ++triangle) {
-        std::array<float, 4> world{none, -none, none, -none};
-        std::array<double, 4> card{none, -none, none, -none};
-        for (std::size_t corner = 0; corner < 3; ++corner) {
-            const auto& vertex = ground[triangle * 3 + corner];
-            if (!std::isfinite(vertex.x) || !std::isfinite(vertex.z) ||
-                !std::isfinite(vertex.height))
+    const auto coordinates = ground_coordinates(scene, ground, indices.revision);
+    const auto control = base::float_precision::save_float_control();
+    const auto key = ground_index_key(indices.revision, ground.size());
+    auto& cache = scene.ground_index_cache;
+    auto& work = scene.passes.ground_indices;
+    auto& memory = scene.ground_index_memory;
+    constexpr GroundIndex::Axes world_axes{1, 0, 0, 1};
+    if (key.revision != 0 && cache.valid && cache.key == key) {
+        indices.world.emplace(world_axes, memory, cache.layout);
+        ++work.hits;
+        return;
+    }
+    const auto old_cache = cache;
+    const bool compare_bounds = old_cache.valid && old_cache.key.revision != 0 &&
+                                key.revision != 0 && old_cache.key.vertices == key.vertices &&
+                                old_cache.key.float_control == key.float_control &&
+                                memory.bounds.size() == triangles;
+    GroundIndexBuild* diagnostic = nullptr;
+    if (bench_timers::timers.on) {
+        auto& records = work.diagnostics;
+        if (records.size < records.capacity) {
+            diagnostic = &records.records[records.size++];
+            *diagnostic = {};
+            diagnostic->before = cache.key;
+            diagnostic->requested = key;
+            diagnostic->previous_attempts = cache.attempts;
+            diagnostic->was_valid = cache.valid;
+            diagnostic->reasons =
+                (!cache.valid ? static_cast<uint32_t>(GroundIndexMiss::index_invalid) : 0U) |
+                (key.revision == 0 ? static_cast<uint32_t>(GroundIndexMiss::index_uncached) : 0U) |
+                (cache.key.revision != key.revision
+                     ? static_cast<uint32_t>(GroundIndexMiss::index_revision)
+                     : 0U) |
+                (cache.key.vertices != key.vertices
+                     ? static_cast<uint32_t>(GroundIndexMiss::index_vertices)
+                     : 0U) |
+                (cache.key.float_control != key.float_control
+                     ? static_cast<uint32_t>(GroundIndexMiss::index_float_control)
+                     : 0U);
+        } else
+            ++records.dropped;
+    }
+    ++cache.attempts;
+    cache.valid = false;
+    ++work.builds;
+    work.triangles += triangles;
+    const uint64_t began = bench_timers::timers.on ? bench_timers::now_ns() : 0;
+
+    struct BuildTime {
+        GroundIndexWork& work;
+        uint64_t began{};
+        GroundIndexBuild* diagnostic{};
+        uint64_t phase_started{};
+        uint64_t* phase{};
+
+        void next(uint64_t* following) {
+            if (!diagnostic)
                 return;
-            world = {
-                std::min(world[0], vertex.x),
-                std::max(world[1], vertex.x),
-                std::min(world[2], vertex.z),
-                std::max(world[3], vertex.z)
-            };
-            if (card_axes != nullptr) {
-                const auto& axes = *card_axes;
-                const double across = axes[0] * vertex.x + axes[1] * vertex.z;
-                const double above = axes[2] * vertex.x + axes[3] * vertex.z;
-                card = {
-                    std::min(card[0], across),
-                    std::max(card[1], across),
-                    std::min(card[2], above),
-                    std::max(card[3], above)
-                };
+            const auto now = bench_timers::now_ns();
+            if (phase != nullptr)
+                *phase += now - phase_started;
+            phase = following;
+            phase_started = now;
+        }
+
+        ~BuildTime() {
+            if (began) {
+                const auto ended = bench_timers::now_ns();
+                work.build_nanoseconds += ended - began;
+                if (diagnostic) {
+                    diagnostic->total_nanoseconds = ended - began;
+                    if (phase != nullptr)
+                        *phase += ended - phase_started;
+                }
             }
         }
-        reach = std::max(
-            {reach,
-             std::abs(double{world[0]}),
-             std::abs(double{world[1]}),
-             std::abs(double{world[2]}),
-             std::abs(double{world[3]})}
-        );
-        world_bounds[triangle] = world;
-        if (card_axes != nullptr)
-            card_bounds[triangle] = {
-                static_cast<float>(card[0]),
-                static_cast<float>(card[1]),
-                static_cast<float>(card[2]),
-                static_cast<float>(card[3])
-            };
+    } build_time{
+        work, began, diagnostic, began, diagnostic ? &diagnostic->bounds_nanoseconds : nullptr
+    };
+
+    auto& world_bounds = memory.bounds;
+    world_bounds.resize(triangles);
+    constexpr float none = std::numeric_limits<float>::infinity();
+
+    struct BoundSummary {
+        double reach{};
+        bool finite{true};
+        bool same{};
+    };
+
+    const auto same_bound = [](const std::array<float, 4>& a, const std::array<float, 4>& b) {
+        for (std::size_t coordinate = 0; coordinate < a.size(); ++coordinate)
+            if (std::bit_cast<uint32_t>(a[coordinate]) != std::bit_cast<uint32_t>(b[coordinate]))
+                return false;
+        return true;
+    };
+
+    const auto bounds = [&](std::size_t first, std::size_t last) {
+        BoundSummary result;
+        result.same = compare_bounds;
+        for (std::size_t triangle = first; triangle < last; ++triangle) {
+            std::array<float, 4> world{none, -none, none, -none};
+            for (std::size_t corner = 0; corner < 3; ++corner) {
+                const auto vertex = coordinates[triangle * 3 + corner];
+                if (!std::isfinite(vertex.x) || !std::isfinite(vertex.z) ||
+                    !std::isfinite(vertex.height))
+                    return BoundSummary{0, false, false};
+                world = {
+                    std::min(world[0], vertex.x),
+                    std::max(world[1], vertex.x),
+                    std::min(world[2], vertex.z),
+                    std::max(world[3], vertex.z)
+                };
+            }
+            result.reach = std::max(
+                {result.reach,
+                 std::abs(double{world[0]}),
+                 std::abs(double{world[1]}),
+                 std::abs(double{world[2]}),
+                 std::abs(double{world[3]})}
+            );
+            if (result.same && !same_bound(world_bounds[triangle], world))
+                result.same = false;
+            world_bounds[triangle] = world;
+        }
+        return result;
+    };
+    // Every band keeps the original corner order and writes only its own
+    // triangles. Finite nonnegative maxima reduce exactly in any order.
+    constexpr std::size_t triangles_per_band = 16'384;
+    constexpr std::size_t maximum_bands =
+        (maximum_vertices / 3 + triangles_per_band - 1) / triangles_per_band;
+    std::array<BoundSummary, maximum_bands> summaries{};
+    const auto bands = static_cast<uint32_t>(
+        pool != nullptr && pool->threads() > 1
+            ? std::min(maximum_bands, (triangles + triangles_per_band - 1) / triangles_per_band)
+            : 1
+    );
+    platform::job_pool::run_bands(pool, bands, [&](uint32_t band) {
+        const auto previous = base::float_precision::save_float_control();
+        base::float_precision::restore_float_control(control);
+        summaries[band] = bounds(triangles * band / bands, triangles * (band + 1) / bands);
+        base::float_precision::restore_float_control(previous);
+    });
+    double reach{};
+    bool same = compare_bounds;
+    for (uint32_t band = 0; band < bands; ++band) {
+        if (!summaries[band].finite)
+            return;
+        reach = std::max(reach, summaries[band].reach);
+        same = same && summaries[band].same;
     }
-    indices.world.emplace(GroundIndex::Axes{1, 0, 0, 1}, scene.ground_index_memory[0], reach);
-    if (card_axes != nullptr)
-        indices.card.emplace(*card_axes, scene.ground_index_memory[1], reach);
+    // Revision labels may change without changing any triangle's index
+    // bounds. Restore only an exactly identical ordered list and reach.
+    if (same && std::bit_cast<uint64_t>(reach) == std::bit_cast<uint64_t>(old_cache.layout.reach)) {
+        indices.world.emplace(world_axes, memory, old_cache.layout);
+        cache.key = key;
+        cache.layout = old_cache.layout;
+        cache.valid = true;
+        if (diagnostic)
+            diagnostic->completed = true;
+        return;
+    }
+    build_time.next(diagnostic ? &diagnostic->world_nanoseconds : nullptr);
+    indices.world.emplace(world_axes, memory, reach);
+    cache.key = key;
+    cache.layout = indices.world->layout();
+    cache.valid = key.revision != 0;
+    if (diagnostic)
+        diagnostic->completed = true;
 }
 
 /// Finds the rendered ground's height on one triangle below a world point.
@@ -6190,7 +8629,7 @@ void list_ground(
 /// @param z its world z, in map pixels
 /// @return the height there, or nothing when the triangle does not hold the point
 std::optional<float>
-ground_on_triangle(std::span<const Vertex> ground, std::size_t first, float x, float z) {
+ground_on_triangle(GroundCoordinates ground, std::size_t first, float x, float z) {
     const auto& a = ground[first];
     const auto& b = ground[first + 1];
     const auto& c = ground[first + 2];
@@ -6219,7 +8658,7 @@ ground_on_triangle(std::span<const Vertex> ground, std::size_t first, float x, f
 /// @param z its world z, in map pixels
 /// @return the ground's height there, or nothing off the ground
 std::optional<float>
-rendered_ground(std::span<const Vertex> ground, GroundIndices& indices, float x, float z) {
+rendered_ground(GroundCoordinates ground, const GroundIndices& indices, float x, float z) {
     std::optional<float> result;
     const auto test = [&](std::size_t first) {
         const auto height = ground_on_triangle(ground, first, x, z);
@@ -6238,6 +8677,82 @@ rendered_ground(std::span<const Vertex> ground, GroundIndices& indices, float x,
     return result;
 }
 
+/// The camera-facing card's float basis.
+struct StandingAxes {
+    std::array<float, 3> right{}, up{};
+};
+
+/// Computes the basis of every standing effect card.
+/// @param view_direction direction toward the camera, in x,height,z order
+/// @return the exact across and above vectors used by standing effects
+StandingAxes standing_axes(const std::array<float, 3>& view_direction) {
+    auto direction = view_direction;
+    float horizontal = std::hypot(direction[0], direction[2]);
+    if (horizontal < 0.0001F) {
+        direction = {0, 1, height_lift};
+        horizontal = height_lift;
+    }
+    const float length = std::hypot(horizontal, direction[1]);
+    const std::array right{direction[2] / horizontal, 0.0F, -direction[0] / horizontal};
+    const float vertical_scale = std::sqrt(1 + height_lift * height_lift);
+    const std::array up{
+        direction[1] * right[2] / length / vertical_scale,
+        horizontal / length / vertical_scale,
+        -direction[1] * right[0] / length / vertical_scale
+    };
+    return {right, up};
+}
+
+/// The inverse of a standing card's basis on the ground plane, which its
+/// ground query works along.
+struct SurfaceAxes {
+    float determinant{};
+    bool facing{};
+    GroundIndex::Axes card{};
+};
+
+SurfaceAxes surface_axes(const std::array<float, 3>& right, const std::array<float, 3>& up) {
+    const float determinant = right[0] * up[2] - right[2] * up[0];
+    const bool facing = std::abs(determinant) >= 0.000001F;
+    const double inverse = 1.0 / static_cast<double>(determinant);
+    return {
+        determinant,
+        facing,
+        {up[2] * inverse, -up[0] * inverse, -right[2] * inverse, right[0] * inverse}
+    };
+}
+
+/// Finds a ground triangle's least and greatest places along two axes of
+/// the ground plane, each worked out in doubles from its corners in order
+/// and rounded to a float.
+///
+/// @param ground the frame's ground triangles
+/// @param first the index of the triangle's first vertex
+/// @param axes the axes, as GroundIndex::Axes holds them
+/// @return its least and greatest place along the first axis, then along the second
+std::array<float, 4>
+ground_bounds_along(GroundCoordinates ground, std::size_t first, const GroundIndex::Axes& axes) {
+    constexpr double none = std::numeric_limits<double>::infinity();
+    std::array<double, 4> bound{none, -none, none, -none};
+    for (std::size_t corner = 0; corner < 3; ++corner) {
+        const auto vertex = ground[first + corner];
+        const double across = axes[0] * vertex.x + axes[1] * vertex.z;
+        const double above = axes[2] * vertex.x + axes[3] * vertex.z;
+        bound = {
+            std::min(bound[0], across),
+            std::max(bound[1], across),
+            std::min(bound[2], above),
+            std::max(bound[3], above)
+        };
+    }
+    return {
+        static_cast<float>(bound[0]),
+        static_cast<float>(bound[1]),
+        static_cast<float>(bound[2]),
+        static_cast<float>(bound[3])
+    };
+}
+
 /// Keeps a near-ground explosion's covered card above every intersected terrain plane.
 /// The translation leaves its UVs and shape intact; airborne effects retain their altitude.
 float surface_effect_lift(
@@ -6254,35 +8769,33 @@ float surface_effect_lift(
 ) {
     constexpr float ground_near_distance = 4;
     constexpr float clearance = 0.1F;
-    const float determinant = right[0] * up[2] - right[2] * up[0];
-    const bool facing = std::abs(determinant) >= 0.000001F;
+    const auto projected = surface_axes(right, up);
+    const float determinant = projected.determinant;
+    const bool facing = projected.facing;
     // The card's own axes: a ground vertex lies at its place along them less
     // the card origin's, as the test below works it out.
-    const double inverse = 1.0 / static_cast<double>(determinant);
-    const GroundIndex::Axes axes{
-        up[2] * inverse, -up[0] * inverse, -right[2] * inverse, right[0] * inverse
-    };
-    // Indices shared by a pass's bands are listed once, by the first band
-    // that needs them, and only read after; a card whose axes they were not
-    // listed along tests every triangle instead, which finds the same.
-    GroundIndices* used = &listed;
-    std::optional<GroundIndices> unlisted_axes;
+    const auto& axes = projected.card;
+    // The index shared by a pass's bands is listed once, by the first band
+    // that needs it, and only read after.
     if (lock != nullptr) {
-        {
-            const std::lock_guard guard(*lock);
-            if (!listed.listed)
-                list_ground(scene, ground_triangles, facing ? &axes : nullptr, listed);
+        const std::lock_guard guard(*lock);
+        if (listed.prepared) {
+            const auto requested = ground_index_key(listed.revision, ground_triangles.size());
+            const bool matches = requested == *listed.prepared;
+            listed.prepared.reset();
+            if (!matches) {
+                listed.listed = false;
+                listed.world.reset();
+            }
         }
-        if (facing && listed.card_axes != axes) {
-            unlisted_axes = listed;
-            unlisted_axes->card.reset();
-            used = &*unlisted_axes;
-        }
-    } else if (!listed.listed || (facing && listed.card_axes != axes)) {
-        list_ground(scene, ground_triangles, facing ? &axes : nullptr, listed);
+        if (!listed.listed)
+            list_ground(scene, ground_triangles, listed);
+    } else if (!listed.listed) {
+        list_ground(scene, ground_triangles, listed);
     }
-    auto& indices = *used;
-    const auto ground = rendered_ground(ground_triangles, indices, x, z);
+    const auto& indices = listed;
+    const auto coordinates = ground_coordinates(scene, ground_triangles, indices.revision);
+    const auto ground = rendered_ground(coordinates, indices, x, z);
     if (!ground || height > *ground + ground_near_distance)
         return 0;
     int32_t left = frame.width, top = frame.height, right_pixel{}, bottom{};
@@ -6313,7 +8826,7 @@ float surface_effect_lift(
         GroundPolygon local{};
         local.count = 3;
         for (std::size_t corner = 0; corner < local.count; ++corner) {
-            const auto& vertex = ground_triangles[first + corner];
+            const auto vertex = coordinates[first + corner];
             const float dx = vertex.x - x;
             const float dz = vertex.z - z;
             local.points[corner] = {
@@ -6339,32 +8852,253 @@ float surface_effect_lift(
             lift = std::max(lift, point.height + clearance - (height + up[1] * point.y));
         }
     };
-    if (!indices.card) {
+    if (!indices.world) {
         for (std::size_t first = 0; first + 2 < ground_triangles.size(); first += 3)
             test(first);
         return lift;
     }
     // The test above rounds each place by less than a 2^-21 part of the
-    // reach times the axis's scale, and the index's bounds by less than a
-    // 2^-23 part; the area is widened by a 2^-16 part, so that every
-    // triangle the test would keep is visited.
+    // reach times the axis's scale, and a triangle's bounds along the axes
+    // by less than a 2^-23 part; the area is widened by a 2^-16 part, so
+    // that every triangle the test would keep is tested.
     const double reach =
-        std::max({indices.card->reach(), std::abs(double{x}), std::abs(double{z})});
+        std::max({indices.world->reach(), std::abs(double{x}), std::abs(double{z})});
     constexpr double rounding_share = 0x1p-16;
     constexpr double least_margin = 0x1p-8;
     const double across_margin =
         (std::abs(axes[0]) + std::abs(axes[1])) * reach * rounding_share + least_margin;
     const double above_margin =
         (std::abs(axes[2]) + std::abs(axes[3])) * reach * rounding_share + least_margin;
-    const auto origin = indices.card->along(x, z);
-    indices.card->visit(
-        origin[0] + min_across - across_margin,
-        origin[0] + max_across + across_margin,
-        origin[1] + min_above - above_margin,
-        origin[1] + max_above + above_margin,
-        test
+    const double origin_across = axes[0] * double{x} + axes[1] * double{z};
+    const double origin_above = axes[2] * double{x} + axes[3] * double{z};
+    const double first_low = origin_across + min_across - across_margin;
+    const double first_high = origin_across + max_across + across_margin;
+    const double second_low = origin_above + min_above - above_margin;
+    const double second_high = origin_above + max_above + above_margin;
+    // The world index offers the triangles that may lie in the area along
+    // the card's axes; each is tested whose bounds along them, worked out
+    // from its corners as an index along them would list it, overlap the
+    // area. The greatest lift is the same whatever order they come in.
+    indices.world->visit_along(
+        axes, first_low, first_high, second_low, second_high, [&](std::size_t first) {
+            const auto bound = ground_bounds_along(coordinates, first, axes);
+            if (bound[1] >= first_low && bound[0] <= first_high && bound[3] >= second_low &&
+                bound[2] <= second_high)
+                test(first);
+        }
     );
     return lift;
+}
+
+/// Applies the same visibility and crop tests before sprite material packing and drawing.
+/// @param in the frame
+/// @param sprite the card being considered
+/// @param light_mask its indices name light-table rows
+/// @param ground_pass the card is drawn on terrain rather than standing up
+/// @return whether its current pass can draw it
+bool sprite_drawn(const Inputs& in, const SpriteDraw& sprite, bool light_mask, bool ground_pass) {
+    const bool submerged_effect = sprite.world_position && !sprite.on_map &&
+                                  sprite.world_position->y / fixed_scale < in.sea_level;
+    if (sprite.frame == nullptr ||
+        (sprite.terrain_decal || sprite.shadow || (light_mask && !submerged_effect)) != ground_pass)
+        return false;
+    const auto& frame = *sprite.frame;
+    const int32_t x = in.camera_x + sprite.place.x;
+    const int32_t y = in.camera_y + sprite.place.y;
+    const auto fog = fog_at(in.sight, x, y);
+    if ((fog == Fog::black || (light_mask && fog != Fog::seen)) && !ground_pass)
+        return false;
+    if (ground_pass) {
+        if (sprite.shadow && in.draws->shadow_level == 0)
+            return false;
+        const float left = float(x) - frame.origin_x;
+        const float top = float(y) - frame.origin_y;
+        const float right = left + frame.width;
+        const float bottom = top + frame.height;
+        const float crop_left = std::floor(float(in.left) / cell_edge) * cell_edge;
+        const float crop_top = std::floor(float(in.top) / cell_edge) * cell_edge;
+        const float crop_right = std::ceil(float(in.right) / cell_edge) * cell_edge;
+        const float crop_bottom = std::ceil(float(in.bottom) / cell_edge) * cell_edge;
+        if (right <= crop_left || bottom <= crop_top || left >= crop_right || top >= crop_bottom)
+            return false;
+        // A black origin can overlap mapped ground. Match decal's cell fog
+        // tests rather than discarding its still-visible edge.
+        bool mapped = false;
+        const int32_t first_x = static_cast<int32_t>(
+            std::max({0.0F, crop_left, std::floor(left / cell_edge) * cell_edge})
+        );
+        const int32_t first_y = static_cast<int32_t>(
+            std::max({0.0F, crop_top, std::floor(top / cell_edge) * cell_edge})
+        );
+        const float last_x =
+            std::min({right, crop_right, float(in.map->attribute_width * cell_edge)});
+        const float last_y =
+            std::min({bottom, crop_bottom, float(in.map->attribute_height * cell_edge)});
+        for (int32_t row = first_y; row < last_y && !mapped; row += cell_edge)
+            for (int32_t column = first_x; column < last_x; column += cell_edge)
+                if (fog_at(in.sight, column, row) != Fog::black) {
+                    mapped = true;
+                    break;
+                }
+        if (!mapped)
+            return false;
+    }
+    return true;
+}
+
+/// Keeps one immutable lookup for each eligible frame and light-mask variant.
+struct PreparedEffectMaterial {
+    bool visited{};
+    std::optional<AtlasRect> rectangle{};
+};
+
+/// Packs world effects beside unit shadows before any sprite worker reads the atlas.
+/// @param in the frame's immutable draw list and art
+/// @param[in,out] scene the shared frame rows and per-draw rectangle table
+/// @param find_surface_query also check for a guaranteed standing ground query
+/// @return a standing band reaches a surface query using only prepared materials
+bool prepare_frame_effects(const Inputs& in, Scene& scene, bool find_surface_query) {
+    // Above this bound, every draw retains the ordinary material path.
+    constexpr std::size_t maximum_effect_draws = 65'536;
+    auto& passes = scene.passes;
+    auto& rectangles = passes.effect_materials;
+    const auto& sprites = in.draws->sprites;
+    rectangles.clear();
+    if (sprites.size() > maximum_effect_draws)
+        return false;
+    rectangles.resize(sprites.size());
+    std::vector<bool> lights(sprites.size());
+    for (const auto& draw : in.draws->draws)
+        if (draw.kind == WorldDrawKind::lit_sprite && draw.index < lights.size())
+            lights[draw.index] = true;
+    std::unordered_map<const formats::gaf::RenderedFrame*, std::array<PreparedEffectMaterial, 2>>
+        prepared;
+    std::unordered_map<uint64_t, std::optional<AtlasRect>> digests;
+    auto& frame = passes.frame;
+    uint32_t wanted_x = frame.next_x;
+    uint32_t wanted_y = frame.next_y;
+    uint32_t wanted_height = frame.row_height;
+    Pass pass{scene, passes.effect_packing, false, 0};
+    bool ready_prefix = true;
+    bool surface_query = false;
+    for (std::size_t index = 0; index < sprites.size(); ++index) {
+        const auto& sprite = sprites[index];
+        if (index % ground_card_band_draws == 0)
+            ready_prefix = true;
+        const bool light = lights[index];
+        const bool standing = find_surface_query && ready_prefix && !surface_query &&
+                              sprite_drawn(in, sprite, light, false);
+        if (standing && (!sprite.world_position || sprite.on_map || sprite.shadow))
+            ready_prefix = false;
+        if (!sprite.world_position || sprite.on_map || sprite.shadow || !sprite.frame)
+            continue;
+        const bool submerged = sprite.world_position->y / fixed_scale < in.sea_level;
+        const bool ground = sprite.terrain_decal || (light && !submerged);
+        if (!sprite_drawn(in, sprite, light, ground))
+            continue;
+        auto& cached = prepared[sprite.frame][light ? 1 : 0];
+        if (!cached.visited) {
+            cached.visited = true;
+            const auto& art = *sprite.frame;
+            // A taller picture cannot fit the bounded frame arena. Keep its
+            // existing persistent path, including its atlas-room fallback.
+            if (art.height > maximum_atlas_edge / 2) {
+                if (standing)
+                    ready_prefix = false;
+                continue;
+            }
+            const uint64_t count = uint64_t{art.width} * art.height;
+            if (art.width == 0 || art.height == 0 || art.pixels.size() < count ||
+                (!art.coverage.empty() && art.coverage.size() < count))
+                throw std::runtime_error("experimental scene received an invalid material");
+            if (art.width > scene.texture_width || art.height > scene.texture_height)
+                throw std::runtime_error("experimental material is larger than its atlas");
+            const auto coverage =
+                std::span<const uint8_t>(art.coverage)
+                    .first(art.coverage.empty() ? 0 : static_cast<std::size_t>(count));
+            const uint64_t digest = material_digest(
+                scene,
+                *in.palette,
+                art.width,
+                art.height,
+                art.pixels,
+                coverage,
+                art.transparency_index,
+                Fog::seen,
+                light,
+                in.draws->flash_strength,
+                false
+            );
+            if (const auto scene_found = scene.materials.find(digest);
+                scene_found != scene.materials.end()) {
+                // Retain already cached art without moving its texels. New
+                // animation variants use the frame rows rather than growing it.
+                cached.rectangle = scene_found->second;
+            } else if (
+                const auto frame_found = frame.materials.find(digest);
+                frame_found != frame.materials.end()
+            ) {
+                cached.rectangle = frame_found->second;
+            } else if (
+                const auto digest_found = digests.find(digest); digest_found != digests.end()
+            ) {
+                cached.rectangle = digest_found->second;
+            } else {
+                frame.material_area += count;
+                frame.effect_area += count;
+                if (wanted_x + art.width > scene.texture_width) {
+                    wanted_x = 0;
+                    wanted_y += wanted_height;
+                    wanted_height = 0;
+                }
+                wanted_x += art.width;
+                wanted_height = std::max<uint32_t>(wanted_height, art.height);
+                frame.row_demand = std::max(frame.row_demand, wanted_y + wanted_height);
+                bool written{};
+                cached.rectangle =
+                    frame_rectangle(pass, frame, digest, art.width, art.height, written);
+                if (cached.rectangle) {
+                    if (written) {
+                        write_material(
+                            scene,
+                            *cached.rectangle,
+                            *in.palette,
+                            art.pixels,
+                            coverage,
+                            art.transparency_index,
+                            Fog::seen,
+                            light,
+                            in.draws->flash_strength,
+                            false
+                        );
+                        ++scene.texture_revision;
+                        note_rows(
+                            scene,
+                            scene.atlas_update.frame_first_row,
+                            scene.atlas_update.frame_end_row,
+                            *cached.rectangle
+                        );
+                    }
+                } else {
+                    frame.spilled_area += count;
+                }
+                digests.emplace(digest, cached.rectangle);
+            }
+        }
+        rectangles[index] = cached.rectangle;
+        if (standing && ready_prefix) {
+            if (!cached.rectangle)
+                ready_prefix = false;
+            // Another sprite worker may round the fixed height differently.
+            // A fixed height at or above sea level guarantees its query too.
+            else if (
+                sprite.surface_effect && !submerged &&
+                int64_t{sprite.world_position->y} >= int64_t{in.sea_level} * 65536
+            )
+                surface_query = true;
+        }
+    }
+    return surface_query;
 }
 
 /// Lifts sprites into upright cutouts preserving their classic pixel placement.
@@ -6400,58 +9134,21 @@ void sprites(const Inputs& in, Pass& pass, bool ground_pass, std::size_t first, 
         begin_draw(pass, index);
         const auto& sprite = in.draws->sprites[index];
         const bool light_mask = light_masks[index];
-        const bool submerged_effect = sprite.world_position && !sprite.on_map &&
-                                      sprite.world_position->y / fixed_scale < in.sea_level;
-        if (sprite.frame == nullptr || (sprite.terrain_decal || sprite.shadow ||
-                                        (light_mask && !submerged_effect)) != ground_pass)
+        if (!sprite_drawn(in, sprite, light_mask, ground_pass))
             continue;
         const auto& frame = *sprite.frame;
         const int32_t x = in.camera_x + sprite.place.x;
         const int32_t y = in.camera_y + sprite.place.y;
-        const auto fog = fog_at(in.sight, x, y);
-        if ((fog == Fog::black || (light_mask && fog != Fog::seen)) && !ground_pass)
-            continue;
-        if (ground_pass) {
-            if (sprite.shadow && in.draws->shadow_level == 0)
-                continue;
-            const float left = float(x) - frame.origin_x;
-            const float top = float(y) - frame.origin_y;
-            const float right = left + frame.width;
-            const float bottom = top + frame.height;
-            const float crop_left = std::floor(float(in.left) / cell_edge) * cell_edge;
-            const float crop_top = std::floor(float(in.top) / cell_edge) * cell_edge;
-            const float crop_right = std::ceil(float(in.right) / cell_edge) * cell_edge;
-            const float crop_bottom = std::ceil(float(in.bottom) / cell_edge) * cell_edge;
-            if (right <= crop_left || bottom <= crop_top || left >= crop_right ||
-                top >= crop_bottom)
-                continue;
-            // A black origin can overlap mapped ground. Match decal's cell fog
-            // tests rather than discarding its still-visible edge.
-            bool mapped = false;
-            const int32_t first_x = static_cast<int32_t>(
-                std::max({0.0F, crop_left, std::floor(left / cell_edge) * cell_edge})
-            );
-            const int32_t first_y = static_cast<int32_t>(
-                std::max({0.0F, crop_top, std::floor(top / cell_edge) * cell_edge})
-            );
-            const float last_x =
-                std::min({right, crop_right, float(in.map->attribute_width * cell_edge)});
-            const float last_y =
-                std::min({bottom, crop_bottom, float(in.map->attribute_height * cell_edge)});
-            for (int32_t row = first_y; row < last_y && !mapped; row += cell_edge)
-                for (int32_t column = first_x; column < last_x; column += cell_edge)
-                    if (fog_at(in.sight, column, row) != Fog::black) {
-                        mapped = true;
-                        break;
-                    }
-            if (!mapped)
-                continue;
-        }
+        const bool submerged_effect = sprite.world_position && !sprite.on_map &&
+                                      sprite.world_position->y / fixed_scale < in.sea_level;
         constexpr unsigned shadow_material = 1;
         constexpr unsigned light_material = 2;
         const unsigned variant =
             (sprite.shadow ? shadow_material : 0) | (light_mask ? light_material : 0);
         auto& cached = prepared[sprite.frame][variant];
+        if (!cached && sprite.world_position && !sprite.on_map && !sprite.shadow &&
+            index < scene.passes.effect_materials.size())
+            cached = scene.passes.effect_materials[index];
         if (!cached)
             cached = material(
                 pass,
@@ -6463,7 +9160,12 @@ void sprites(const Inputs& in, Pass& pass, bool ground_pass, std::size_t first, 
                 frame.transparency_index,
                 sprite.shadow ? Fog::black : Fog::seen,
                 light_mask,
-                in.draws->flash_strength
+                in.draws->flash_strength,
+                false,
+                sprite.shadow                             ? bench_timers::MaterialKind::shadow
+                : light_mask                              ? bench_timers::MaterialKind::light
+                : sprite.world_position && !sprite.on_map ? bench_timers::MaterialKind::effect
+                                                          : bench_timers::MaterialKind::scenery
             );
         const auto rect = *cached;
         // Scenery keeps its colours under the water. An opaque frame also
@@ -6483,7 +9185,11 @@ void sprites(const Inputs& in, Pass& pass, bool ground_pass, std::size_t first, 
                     frame.pixels,
                     frame.coverage,
                     frame.transparency_index,
-                    Fog::seen
+                    Fog::seen,
+                    false,
+                    FlashStrength::full,
+                    false,
+                    bench_timers::MaterialKind::scenery
                 );
             grey_rect = cached_grey;
         }
@@ -6524,20 +9230,9 @@ void sprites(const Inputs& in, Pass& pass, bool ground_pass, std::size_t first, 
         const float origin_z = sprite.world_position ? sprite.world_position->z / fixed_scale
                                                      : y + ground * height_lift;
         // Effects face the camera at their actual altitude. Scenery keeps its upright card.
-        auto direction = in.view_direction;
-        float horizontal = std::hypot(direction[0], direction[2]);
-        if (horizontal < 0.0001F) {
-            direction = {0, 1, height_lift};
-            horizontal = height_lift;
-        }
-        const float length = std::hypot(horizontal, direction[1]);
-        const std::array right{direction[2] / horizontal, 0.0F, -direction[0] / horizontal};
-        const float vertical_scale = std::sqrt(1 + height_lift * height_lift);
-        const std::array up{
-            direction[1] * right[2] / length / vertical_scale,
-            horizontal / length / vertical_scale,
-            -direction[1] * right[0] / length / vertical_scale
-        };
+        const auto basis = standing_axes(in.view_direction);
+        const auto& right = basis.right;
+        const auto& up = basis.up;
         const float surface_lift =
             sprite.surface_effect && sprite.world_position && !submerged_effect
                 ? surface_effect_lift(
@@ -6835,6 +9530,7 @@ void clear_list(PassList& list, std::size_t end) {
     list.peak = 0;
     list.drawn = 0;
     list.nano_particles = 0;
+    list.body_lod_counts = {};
     list.stopped = end;
     list.draw_vertices = 0;
     list.draw_translucent = 0;
@@ -7125,6 +9821,11 @@ class PassTimes {
             return;
         using bench_timers::Stage;
         const auto& passes = scene_.passes;
+        const auto& indices = passes.ground_indices;
+        bench_timers::count_ground_indices(
+            indices.builds, indices.hits, indices.triangles, indices.build_nanoseconds
+        );
+        bench_timers::count_ground_index_builds(indices.diagnostics);
         const auto add = [](Stage stage, const PassList& list) {
             bench_timers::add_nanoseconds(stage, list.nanoseconds);
             bench_timers::count_packed_materials(stage, list.materials_packed, list.texels_packed);
@@ -7136,6 +9837,7 @@ class PassTimes {
             );
         }
         add(Stage::shadows, passes.shadow_packing);
+        add(Stage::sprites, passes.effect_packing);
         for (std::size_t band = 0; band < shadow_bands; ++band) {
             add(Stage::shadows, passes.shadows[band]);
             bench_timers::add_nanoseconds(Stage::shadows, passes.shadow_bands[band].nanoseconds);
@@ -7145,6 +9847,8 @@ class PassTimes {
             bench_timers::add_nanoseconds(Stage::foundations, passes.ground[band].nanoseconds);
         bench_timers::add_nanoseconds(Stage::foundations, foundations + ground_listing);
         add(Stage::models, passes.models);
+        for (const auto& band : passes.marker_bands)
+            add(Stage::models, band);
         add(Stage::projectiles, passes.projectiles);
         for (std::size_t band = 0; band < ground_card_bands; ++band)
             add(Stage::sprites, passes.cards[band]);
@@ -7211,6 +9915,401 @@ void write_frame_materials(const Inputs& in, Scene& scene) {
     }
 }
 
+/// Joins a marker band's owned packets and picks in the original band order.
+void append_marker_cards(ModelCards& into, const ModelCards& from, std::size_t vertex) {
+    if (from.markers.empty())
+        return;
+    if (into.markers.empty()) {
+        into.marker_uv = from.marker_uv;
+        into.marker_first_index = static_cast<uint32_t>(into.indices.size());
+        constexpr std::array<uint32_t, 6> fan{0, 1, 2, 0, 2, 3};
+        into.indices.insert(into.indices.end(), fan.begin(), fan.end());
+    }
+    if (into.marker_uv != from.marker_uv)
+        throw std::runtime_error("Strategic marker bands use different white materials");
+    const auto first = static_cast<uint32_t>(into.markers.size());
+    into.markers.insert(into.markers.end(), from.markers.begin(), from.markers.end());
+    for (auto run : from.marker_runs) {
+        run.vertex += vertex;
+        run.first_instance += first;
+        if (!into.marker_runs.empty() && into.marker_runs.back().vertex == run.vertex &&
+            into.marker_runs.back().first_instance + into.marker_runs.back().instance_count ==
+                run.first_instance)
+            into.marker_runs.back().instance_count += run.instance_count;
+        else
+            into.marker_runs.push_back(run);
+    }
+    for (auto unit : from.units) {
+        unit.vertex += vertex;
+        unit.instance += first;
+        unit.first_index = into.marker_first_index;
+        into.units.push_back(unit);
+    }
+    into.vertices += from.vertices;
+}
+
+/// Retained packet storage for at most four independent unit ranges.
+/// No scene or game pointers survive an invocation.
+struct ParallelModelLists {
+    static constexpr uint32_t maximum_bands = 4;
+    std::array<PassList, maximum_bands> lists{};
+};
+
+/// One independently prepared interval in the original draw order.
+struct ParallelModelSpan {
+    std::size_t first{}, last{};
+};
+
+/// Completed packet intervals beside the ordinary draws between them.
+struct ParallelModelRange {
+    ParallelModelLists* storage{};
+    std::array<ParallelModelSpan, ParallelModelLists::maximum_bands> spans{};
+    uint32_t bands{};
+    uint32_t slots{};
+    uint64_t nanoseconds{};
+};
+
+/// Selects an ordinary, independently owned GPU unit, or a draw already omitted.
+/// Complex and marker draws stay on the serial side of the range.
+bool parallel_model_candidate(const Inputs& in, const Scene& scene, std::size_t index) {
+    const auto& draw = in.draws->models[index];
+    if (!draw.plan.linked.drawn)
+        return true;
+    return index < scene.unit_detail.size() && !scene.unit_detail[index].marker &&
+           index < scene.card_types.draw_types.size() && scene.card_types.draw_types[index] >= 0 &&
+           geometry_shadow_metadata_candidate(draw, in.sea_level) &&
+           !draw.model.state->image_unfinished &&
+           (draw.model.unit->state_flags & model::unit_state_cloaked) == 0;
+}
+
+/// Prepares substantial unit intervals while the pool is free, with at most
+/// four packets in total. Smaller intervening draws keep their ordinary path.
+/// Workers only read the atlas. Any retry, CPU fallback or marker packet leaves
+/// the complete ordinary model pass responsible for the frame instead.
+ParallelModelRange prepare_parallel_models(const Inputs& in, Scene& scene, bool timing) {
+    ParallelModelRange result;
+    constexpr std::size_t minimum_draws_per_band = 256;
+    if (!in.geometry_shadow_metadata || !in.models_on_card || in.translucent_units ||
+        in.pool == nullptr || in.pool->threads() < 2 || !scene.unit_detail_active ||
+        in.draws->models.size() >=
+            std::min<std::size_t>(
+                most_cast_depths, renderer_live_gpu::largest_model_instance_count
+            ))
+        return result;
+    const uint64_t started = pass_clock(timing);
+    // A segmented pass must not reset the original shared reflection allowance.
+    for (const auto& draw : in.draws->models)
+        if (draw.plan.linked.drawn && draw.model.def != nullptr &&
+            (draw.model.def->flags & OA_UNIT_DEF_FLAG_FLOATER) != 0)
+            return result;
+
+    struct Candidate {
+        std::size_t first{}, last{};
+        uint64_t weight{};
+    };
+
+    constexpr auto maximum_bands = ParallelModelLists::maximum_bands;
+    const auto available = std::min(maximum_bands, in.pool->threads());
+    std::array<Candidate, maximum_bands> candidates{};
+    std::size_t candidate_count{};
+    std::size_t run_first{}, run_drawn{};
+    uint64_t run_weight{};
+    const auto draw_weight = [&](std::size_t index) {
+        if (!in.draws->models[index].plan.linked.drawn)
+            return uint64_t{0};
+        const auto& detail = scene.unit_detail[index];
+        return uint64_t{1} +
+               (detail.body_lod == 1   ? detail.body_low_surface + detail.body_low_shadow
+                : detail.body_lod == 2 ? detail.body_medium_surface + detail.body_medium_shadow
+                                       : detail.surface + detail.shadow);
+    };
+    for (std::size_t index = 0; index <= in.draws->models.size(); ++index) {
+        if (index != in.draws->models.size() && parallel_model_candidate(in, scene, index)) {
+            run_weight += draw_weight(index);
+            run_drawn += in.draws->models[index].plan.linked.drawn;
+            continue;
+        }
+        if (run_drawn >= minimum_draws_per_band) {
+            const Candidate candidate{run_first, index, run_weight};
+            std::size_t at{};
+            while (at < candidate_count && candidates[at].weight >= candidate.weight)
+                ++at;
+            if (at < available) {
+                const auto count = std::min<std::size_t>(candidate_count + 1, available);
+                for (auto move = count; move-- > at + 1;)
+                    candidates[move] = candidates[move - 1];
+                candidates[at] = candidate;
+                candidate_count = count;
+            }
+        }
+        run_first = index + 1;
+        run_drawn = 0;
+        run_weight = 0;
+    }
+    // Minimise estimated worker work plus the candidate work left serial.
+    // Giving every small interval a packet could leave the largest army on
+    // one worker. The fixed packet limit makes these allocations bounded.
+    std::array<uint32_t, maximum_bands> proposed{}, chosen{};
+    uint32_t bands{};
+    uint64_t saved{};
+    const auto allocate = [&](auto&& self,
+                              std::size_t at,
+                              uint32_t assigned,
+                              uint64_t selected,
+                              uint64_t longest) -> void {
+        if (at == candidate_count) {
+            if (assigned >= 2 &&
+                (selected - longest > saved || (selected - longest == saved && assigned > bands))) {
+                chosen = proposed;
+                bands = assigned;
+                saved = selected - longest;
+            }
+            return;
+        }
+        const auto& candidate = candidates[at];
+        const auto capacity = static_cast<uint32_t>(std::min<std::size_t>(
+            available - assigned, (candidate.last - candidate.first) / minimum_draws_per_band
+        ));
+        for (uint32_t count = 0; count <= capacity; ++count) {
+            proposed[at] = count;
+            const auto work =
+                count == 0 ? uint64_t{}
+                           : candidate.weight / count + (candidate.weight % count != 0 ? 1 : 0);
+            self(
+                self,
+                at + 1,
+                assigned + count,
+                selected + (count == 0 ? 0 : candidate.weight),
+                std::max(longest, work)
+            );
+        }
+    };
+    allocate(allocate, 0, 0, 0, 0);
+    if (bands < 2)
+        return result;
+    // Each invocation clears all records; only bounded packet capacities remain.
+    // The lists are made on the first such range a thread prepares, so the
+    // game's other threads do not each carry their room.
+    thread_local std::unique_ptr<ParallelModelLists> storage;
+    if (!storage)
+        storage = std::make_unique<ParallelModelLists>();
+    result.storage = storage.get();
+    result.bands = bands;
+    scene.model_work_counts.candidate_bands = bands;
+    std::array<std::size_t, maximum_bands> order{};
+    for (std::size_t at = 0; at < candidate_count; ++at)
+        order[at] = at;
+    std::sort(
+        order.begin(),
+        order.begin() + static_cast<std::ptrdiff_t>(candidate_count),
+        [&](std::size_t a, std::size_t b) { return candidates[a].first < candidates[b].first; }
+    );
+    uint32_t packet{};
+    for (std::size_t at = 0; at < candidate_count; ++at) {
+        const auto choice = order[at];
+        const auto count = chosen[choice];
+        if (count == 0)
+            continue;
+        const auto& candidate = candidates[choice];
+        std::size_t first = candidate.first, next = first;
+        uint64_t preceding{};
+        for (uint32_t band = 0; band < count; ++band) {
+            auto last = candidate.last;
+            if (band + 1 < count) {
+                const uint64_t target = candidate.weight / count * (band + 1) +
+                                        candidate.weight % count * (band + 1) / count;
+                const auto limit = candidate.last - (count - band - 1);
+                while (next < limit && (preceding < target || next == first)) {
+                    preceding += draw_weight(next);
+                    ++next;
+                }
+                last = next;
+            }
+            result.spans[packet++] = {first, last};
+            result.slots += static_cast<uint32_t>(last - first);
+            first = last;
+        }
+    }
+    scene.model_work_counts.candidate_slots = result.slots;
+    const auto control = base::float_precision::save_float_control();
+    platform::job_pool::run_bands(in.pool, bands, [&](uint32_t band) noexcept {
+        const auto previous = base::float_precision::save_float_control();
+        base::float_precision::restore_float_control(control);
+        // Resolve the caller's TLS once, rather than each worker's own storage.
+        run_beside(
+            scene, result.storage->lists[band], result.spans[band].last, timing, [&](Pass& pass) {
+                models(in, pass, result.spans[band].first, result.spans[band].last);
+            }
+        );
+        base::float_precision::restore_float_control(previous);
+    });
+    for (uint32_t band = 0; band < bands; ++band) {
+        const auto& list = storage->lists[band];
+        if (list.failure || list.stopped != result.spans[band].last || !list.vertices.empty() ||
+            !list.translucent_vertices.empty() || !list.unit_ranges.empty() ||
+            !list.translucent_ranges.empty() || !list.cards.markers.empty() ||
+            !list.cards.marker_runs.empty() || list.materials_packed != 0 ||
+            list.texels_packed != 0) {
+            // A partial worker allocation must not consume the memory
+            // the ordinary serial retry needs.
+            for (auto& temporary : storage->lists)
+                temporary = {};
+            result.bands = 0;
+            scene.model_work_counts.fallback_frames = 1;
+            break;
+        }
+    }
+    result.nanoseconds = pass_clock(timing) - started;
+    return result;
+}
+
+/// Keeps at most sixteen MiB of packet capacity for each idle worker band.
+/// Larger frames may use their ordinary bounded geometry while being built,
+/// but their temporary storage is released once the ordered list owns it.
+void trim_parallel_model_lists(const ParallelModelRange& range, bool release = false) {
+    if (range.storage == nullptr)
+        return;
+    constexpr std::size_t retained_bytes = 16 * 1024 * 1024;
+    for (auto& list : range.storage->lists) {
+        std::size_t bytes{};
+        const auto holds = [&]<typename T>(const std::vector<T>& values) {
+            if (values.capacity() > (retained_bytes - bytes) / sizeof(T))
+                return false;
+            bytes += values.capacity() * sizeof(T);
+            return true;
+        };
+        const auto& cards = list.cards;
+        const bool bounded =
+            !release && holds(list.vertices) && holds(list.unit_ranges) &&
+            holds(list.translucent_vertices) && holds(list.translucent_ranges) &&
+            holds(list.cut_vertices) && holds(cards.instances) && holds(cards.positions) &&
+            holds(cards.root_prefix_points) && holds(cards.root_prefix_poses) &&
+            holds(cards.root_prefix_recipes) && holds(cards.root_prefix_ranges) &&
+            holds(cards.root_prefix_slots) && holds(cards.piece_records) &&
+            holds(cards.placements) && holds(cards.placement_slots) && holds(cards.piece_frames) &&
+            holds(cards.textures) && holds(cards.slot_states) && holds(cards.tables) &&
+            holds(cards.indices) && holds(cards.runs) && holds(cards.listings) &&
+            holds(cards.listed) && holds(cards.groups) && holds(cards.units) &&
+            holds(cards.markers) && holds(cards.marker_runs) && holds(cards.casts) &&
+            holds(cards.cast_types) && holds(cards.cast_listed) && holds(cards.cast_groups) &&
+            holds(cards.poses) && holds(cards.pose_points) && holds(cards.pose_slots) &&
+            holds(cards.recent_poses);
+        if (!bounded)
+            list = {};
+    }
+}
+
+/// Lists serial gaps and completed packet intervals in their original order.
+/// A rejected join is discarded before the ordinary complete pass is retried.
+bool models_with_parallel_range(
+    const Inputs& in, Pass& pass, std::size_t end, const ParallelModelRange& range
+) {
+    auto& work = pass.scene.model_work_counts;
+    work.accepted_bands = work.accepted_slots = 0;
+    if (range.bands == 0) {
+        models(in, pass, 0, end);
+        return false;
+    }
+    bool retrying_serial = false;
+    const auto serial_retry = [&] {
+        retrying_serial = true;
+        work.accepted_bands = work.accepted_slots = 0;
+        work.fallback_frames = 1;
+        trim_parallel_model_lists(range, true);
+        const auto packed = pass.list.materials_packed;
+        const auto texels = pass.list.texels_packed;
+        clear_list(pass.list, end);
+        // Ordered Enhanced gaps can have packed persistent materials. Their
+        // atlas entries and packing counters survive this geometry retry.
+        pass.list.materials_packed = packed;
+        pass.list.texels_packed = texels;
+        models(in, pass, 0, end);
+        return false;
+    };
+    try {
+        std::size_t next{};
+        for (uint32_t first_band = 0; first_band < range.bands;) {
+            models(in, pass, next, range.spans[first_band].first);
+            auto last_band = first_band + 1;
+            while (last_band < range.bands &&
+                   range.spans[last_band - 1].last == range.spans[last_band].first)
+                ++last_band;
+            bool batch_joined = false;
+            if (in.body_lod_enabled) {
+                std::array<const ModelCards*, ParallelModelLists::maximum_bands> cards{};
+                auto held = pass.list.vertices.size() + pass.list.cards.vertices;
+                const auto allowance =
+                    maximum_vertices - std::min(maximum_vertices, pass.listed_before);
+                bool admitted = true;
+                for (uint32_t band = first_band; band < last_band; ++band) {
+                    const auto& from = range.storage->lists[band].cards;
+                    cards[band - first_band] = &from;
+                    if (from.vertices > maximum_vertices - std::min(maximum_vertices, held)) {
+                        admitted = false;
+                        break;
+                    }
+                    held += from.vertices;
+                    if (held > allowance) {
+                        admitted = false;
+                        break;
+                    }
+                }
+                // Budget failures retain per-packet admission and the
+                // original first-crossing peak/GeometryFull behavior.
+                if (admitted) {
+                    if (!append_parallel_model_card_bands(
+                            pass.list.cards,
+                            std::span<const ModelCards* const>{
+                                cards.data(), last_band - first_band
+                            },
+                            pass.list.vertices.size()
+                        ))
+                        return serial_retry();
+                    batch_joined = true;
+                }
+            }
+            for (uint32_t band = first_band; band < last_band; ++band) {
+                const auto& from = range.storage->lists[band];
+                if (!batch_joined) {
+                    const auto held = pass.list.vertices.size() + pass.list.cards.vertices;
+                    if (from.cards.vertices > maximum_vertices - std::min(maximum_vertices, held) ||
+                        !append_parallel_model_cards(
+                            pass.list.cards, from.cards, pass.list.vertices.size()
+                        ))
+                        return serial_retry();
+                }
+                pass.list.drawn += from.drawn;
+                pass.list.nano_particles += from.nano_particles;
+                add_body_counts(pass.list.body_lod_counts, from.body_lod_counts);
+                (void)listing(pass, 0);
+            }
+            next = range.spans[last_band - 1].last;
+            first_band = last_band;
+        }
+        // Only complete coverage is published. These exact packets remain
+        // retained if the serial suffix pauses for its own missing material.
+        work.accepted_bands = range.bands;
+        work.accepted_slots = range.slots;
+        models(in, pass, next, end);
+        return true;
+    } catch (const Unpacked&) {
+        // A middle material pause cannot leave an unreported subset of the
+        // proposed packets retained. Its ordinary retry may pause again;
+        // that exception then reaches the original ordered packing path.
+        if (work.accepted_bands == 0 && !retrying_serial)
+            return serial_retry();
+        throw;
+    } catch (const std::bad_alloc&) {
+        // Worker packets are only temporary. Give their memory back before
+        // the ordinary pass retries the complete draw order.
+        return serial_retry();
+    } catch (...) {
+        if (work.accepted_bands == 0)
+            work.fallback_frames = 1;
+        throw;
+    }
+}
+
 /// Builds what the frame draws after its terrain: the cards laid on the
 /// ground, the units' shadows, the foundations, the models, the
 /// projectiles, the standing cards and the particles, each pass listing
@@ -7238,12 +10337,63 @@ void write_frame_materials(const Inputs& in, Scene& scene) {
 /// @param ahead_bands the bands of the ground ahead to draw
 void run_passes(const Inputs& in, Scene& scene, bool ground_kept, std::size_t ahead_bands) {
     auto& passes = scene.passes;
+    passes.ground_indices = {};
+    scene.model_work_counts = {};
     const auto& draws = *in.draws;
+    const std::size_t model_draws = draws.models.size() + draws.unit_markers.size();
     const bool timing = bench_timers::timers.on;
     trim_card_types(scene.card_types);
     find_card_types(in, scene.card_types);
+    verify_preplanned_omissions(in, scene.card_types);
+    verify_geometry_shadow_metadata(in, scene.card_types);
+    plan_unit_detail(in, scene);
+    // The ordinary model pass packs a missing marker material in its
+    // original order. Only its already persistent rectangle may be read
+    // concurrently, after detail planning has kept the full-model policy.
+    PaletteBytes marker_palette{};
+    marker_palette[0] = marker_palette[1] = marker_palette[2] = 255;
+    std::optional<AtlasRect> marker_white;
+    constexpr std::size_t markers_per_band = 512;
+    std::size_t marker_bands = 0;
+    if (in.pool != nullptr && !scene.unit_detail_active && scene.unit_marker_radius > 0) {
+        marker_bands =
+            std::min<std::size_t>(in.pool->threads(), draws.unit_markers.size() / markers_per_band);
+        if (marker_bands > 1) {
+            constexpr std::array<uint8_t, 1> pixel{0};
+            const auto digest = material_digest(
+                scene,
+                marker_palette,
+                1,
+                1,
+                pixel,
+                {},
+                -1,
+                Fog::seen,
+                false,
+                FlashStrength::full,
+                false
+            );
+            if (const auto found = scene.materials.find(digest); found != scene.materials.end())
+                marker_white = found->second;
+        }
+    }
+    if (!marker_white)
+        marker_bands = 0;
+    try {
+        passes.marker_bands.resize(marker_bands);
+    } catch (const std::bad_alloc&) {
+        passes.marker_bands.clear();
+        marker_bands = 0;
+    }
+    for (auto& band : passes.marker_bands)
+        clear_list(band, 0);
+    const auto models_end = marker_bands != 0 ? draws.models.size() : model_draws;
     for (auto* list :
-         {&passes.shadow_packing, &passes.models, &passes.projectiles, &passes.particles})
+         {&passes.shadow_packing,
+          &passes.effect_packing,
+          &passes.models,
+          &passes.projectiles,
+          &passes.particles})
         clear_list(*list, 0);
     PassTimes times(scene, timing);
     // The cards laid on the ground, in bands of their draws.
@@ -7375,6 +10525,7 @@ void run_passes(const Inputs& in, Scene& scene, bool ground_kept, std::size_t ah
         // The cut is kept for the frames after; until the passes are in it
         // is kept for none.
         scene.cut_source = 0;
+        scene.ground_points_revision = 0;
         list_bands(in, std::span(passes.ground).first(ground_bands), scene.cut_ground);
         for (std::size_t band = 0; band < ground_bands; ++band)
             ground_cut |= passes.ground[band].cut;
@@ -7390,6 +10541,8 @@ void run_passes(const Inputs& in, Scene& scene, bool ground_kept, std::size_t ah
         cut_ground = scene.vertices;
     }
     scene.terrain_vertex_count = cut_ground.size();
+    standing_ground.revision =
+        cut_before ? scene.cut_revision : (kept && ground_bands == 0 ? source : 0);
     const bool list_ground_beside = cut_before || cut_now || (ground_kept && ground_bands == 0);
     times.foundations += pass_clock(timing) - start;
     // The shadows' materials packed among the frame's own, as far as one
@@ -7401,6 +10554,8 @@ void run_passes(const Inputs& in, Scene& scene, bool ground_kept, std::size_t ah
     frame.order.assign(scene.frame.order.begin(), scene.frame.order.end());
     frame.packed = 0;
     frame.material_area = frame.spilled_area = 0;
+    frame.effect_area = 0;
+    frame.row_demand = 0;
     frame.aircraft_shadows.clear();
     passes.frame_writes.clear();
     std::size_t stop_band = shadow_bands;
@@ -7427,6 +10582,31 @@ void run_passes(const Inputs& in, Scene& scene, bool ground_kept, std::size_t ah
         }
     }
     passes.shadow_packing.nanoseconds += pass_clock(timing) - start;
+    start = pass_clock(timing);
+    // A large, actually queried cold ground can list its independent bounds
+    // on the free pool here. Inside a sprite job the same pool is busy.
+    constexpr std::size_t parallel_index_vertices = 3 * 32'768;
+    const bool prepare_index = in.ground_index_before_passes && in.pool != nullptr &&
+                               in.pool->threads() > 1 &&
+                               cut_ground.size() >= parallel_index_vertices;
+    const bool surface_query = prepare_frame_effects(in, scene, prepare_index);
+    if (surface_query) {
+        const auto key = ground_index_key(standing_ground.revision, cut_ground.size());
+        if (key.revision == 0 || !scene.ground_index_cache.valid ||
+            scene.ground_index_cache.key != key) {
+            try {
+                list_ground(scene, cut_ground, standing_ground, in.pool);
+                standing_ground.prepared = key;
+            } catch (...) {
+                // Preparation cannot move a failure before the original material
+                // or pass failures. Its first real query retries the lazy path.
+                const auto revision = standing_ground.revision;
+                standing_ground = {};
+                standing_ground.revision = revision;
+            }
+        }
+    }
+    passes.effect_packing.nanoseconds += pass_clock(timing) - start;
     // Every pass at once, the longest first, then the ground ahead.
     const auto shadows_drawn = [&](std::size_t band) {
         return band < stop_band    ? passes.shadow_bands[band].pictures.size()
@@ -7445,16 +10625,37 @@ void run_passes(const Inputs& in, Scene& scene, bool ground_kept, std::size_t ah
         pass.shared_ground = &standing_ground;
         pass.ground_lock = &standing_ground_lock;
     };
-    const auto bands = static_cast<uint32_t>(pass_bands + ahead_bands);
+    const auto bands = static_cast<uint32_t>(pass_bands + marker_bands + ahead_bands);
     auto& ahead = scene.ground_ahead;
     const auto ahead_draw = ground_draw(ahead.source);
     const std::size_t first_ahead = ahead.bands_drawn;
+    const auto marker_control = base::float_precision::save_float_control();
     platform::job_pool::run_bands(in.pool, bands, [&](uint32_t band) {
-        if (band >= pass_bands) {
-            draw_ground_band(ahead_draw, ahead.bands[first_ahead + band - pass_bands], timing);
+        if (band >= pass_bands + marker_bands) {
+            draw_ground_band(
+                ahead_draw, ahead.bands[first_ahead + band - pass_bands - marker_bands], timing
+            );
+        } else if (band >= pass_bands) {
+            const auto index = band - pass_bands;
+            const auto first = draws.unit_markers.size() * index / marker_bands;
+            const auto last = draws.unit_markers.size() * (index + 1) / marker_bands;
+            const auto previous = base::float_precision::save_float_control();
+            base::float_precision::restore_float_control(marker_control);
+            run_beside(
+                scene,
+                passes.marker_bands[index],
+                draws.models.size() + last,
+                timing,
+                [&](Pass& pass) {
+                    marker_range(in, pass, first, last, *marker_white, marker_palette);
+                }
+            );
+            base::float_precision::restore_float_control(previous);
         } else if (band == 0) {
-            run_beside(scene, passes.models, draws.models.size(), timing, [&](Pass& pass) {
-                models(in, pass, 0, draws.models.size());
+            if (scene.unit_detail_active)
+                return;
+            run_beside(scene, passes.models, models_end, timing, [&](Pass& pass) {
+                models(in, pass, 0, models_end);
             });
         } else if (band == 1 || band >= first_standing_band) {
             const std::size_t index = band == 1 ? 0 : band - first_standing_band + 1;
@@ -7546,6 +10747,8 @@ void run_passes(const Inputs& in, Scene& scene, bool ground_kept, std::size_t ah
     std::swap(scene.frame.packed, frame.packed);
     std::swap(scene.frame.material_area, frame.material_area);
     std::swap(scene.frame.spilled_area, frame.spilled_area);
+    std::swap(scene.frame.effect_area, frame.effect_area);
+    std::swap(scene.frame.row_demand, frame.row_demand);
     std::swap(scene.frame.aircraft_shadows, frame.aircraft_shadows);
     write_frame_materials(in, scene);
     if (stop_band < shadow_bands) {
@@ -7604,46 +10807,114 @@ void run_passes(const Inputs& in, Scene& scene, bool ground_kept, std::size_t ah
             scene.cut_plots = std::move(plots.plots);
             scene.cut_source = source;
             scene.cut_revision = scene.ground_revision;
+            remember_ground_points(scene, scene.cut_ground, scene.cut_revision);
         }
         times.foundations += pass_clock(timing) - start;
     }
     const std::size_t models_first = listed;
-    take_list(
-        scene,
-        passes.models,
-        draws.models.size(),
-        listed,
-        timing,
-        [&](Pass& pass, std::size_t from) { models(in, pass, from, draws.models.size()); }
-    );
-    listed += passes.models.cards.vertices;
-    take_list(
-        scene,
-        passes.projectiles,
-        draws.projectiles.size(),
-        listed,
-        timing,
-        [&](Pass& pass, std::size_t from) { projectiles(in, pass, from, draws.projectiles.size()); }
-    );
-    for (std::size_t band = 0; band < card_bands; ++band) {
-        const std::size_t end = card_band_end(band);
+    const auto take_models = [&] {
         take_list(
-            scene, passes.cards[band], end, listed, timing, [&](Pass& pass, std::size_t from) {
-                standing(pass);
-                sprites(in, pass, false, from, end);
+            scene, passes.models, models_end, listed, timing, [&](Pass& pass, std::size_t from) {
+                models(in, pass, from, models_end);
             }
         );
-    }
-    take_list(
-        scene,
-        passes.particles,
-        draws.spatial_particles.size(),
-        listed,
-        timing,
-        [&](Pass& pass, std::size_t from) {
-            particles(in, pass, from, draws.spatial_particles.size());
+        listed += passes.models.cards.vertices;
+        for (std::size_t band = 0; band < marker_bands; ++band) {
+            const auto end =
+                draws.models.size() + draws.unit_markers.size() * (band + 1) / marker_bands;
+            take_list(
+                scene,
+                passes.marker_bands[band],
+                end,
+                listed,
+                timing,
+                [&](Pass& pass, std::size_t from) {
+                    marker_range(
+                        in,
+                        pass,
+                        from - draws.models.size(),
+                        end - draws.models.size(),
+                        *marker_white,
+                        marker_palette
+                    );
+                }
+            );
+            listed += passes.marker_bands[band].cards.vertices;
         }
-    );
+    };
+    const auto take_effects = [&] {
+        take_list(
+            scene,
+            passes.projectiles,
+            draws.projectiles.size(),
+            listed,
+            timing,
+            [&](Pass& pass, std::size_t from) {
+                projectiles(in, pass, from, draws.projectiles.size());
+            }
+        );
+        for (std::size_t band = 0; band < card_bands; ++band) {
+            const std::size_t end = card_band_end(band);
+            take_list(
+                scene, passes.cards[band], end, listed, timing, [&](Pass& pass, std::size_t from) {
+                    standing(pass);
+                    sprites(in, pass, false, from, end);
+                }
+            );
+        }
+        take_list(
+            scene,
+            passes.particles,
+            draws.spatial_particles.size(),
+            listed,
+            timing,
+            [&](Pass& pass, std::size_t from) {
+                particles(in, pass, from, draws.spatial_particles.size());
+            }
+        );
+    };
+    if (scene.unit_detail_active) {
+        // Finalise each other pass once, then budget from its actual
+        // geometry. Joining below still uses the original draw order.
+        take_effects();
+        // These passes depend only on the ground and frame inputs. Build
+        // them once now to reserve their actual geometry, then place them
+        // after the translucent units as before.
+        const auto before_water = scene.vertices.size();
+        water_surface(in, scene);
+        water_disturbances(in, scene);
+        scene.detail_water.assign(
+            scene.vertices.begin() + static_cast<std::ptrdiff_t>(before_water), scene.vertices.end()
+        );
+        scene.vertices.resize(before_water);
+        constexpr std::size_t marker_vertices = 6;
+        if (draws.unit_markers.size() > maximum_vertices / marker_vertices)
+            throw GeometryFull();
+        budget_unit_detail(
+            in,
+            scene,
+            listed + scene.detail_water.size() + draws.unit_markers.size() * marker_vertices
+        );
+        const auto parallel = prepare_parallel_models(in, scene, timing);
+        run_beside(scene, passes.models, model_draws, timing, [&](Pass& pass) {
+            // Worker packets have joined and the other passes' geometry has
+            // finalized the physical-body budget. Only this ordered Enhanced
+            // model pass may now pack serial gap materials on the atlas owner.
+            auto ordered = pass;
+            if (in.body_lod_enabled) {
+                ordered.packing = true;
+                ordered.listed_before = listed;
+            }
+            (void)models_with_parallel_range(in, ordered, model_draws, parallel);
+        });
+        passes.models.nanoseconds += parallel.nanoseconds;
+        trim_parallel_model_lists(parallel);
+        take_models();
+    } else {
+        // With no eligible units the existing pass schedule is unchanged.
+        take_models();
+        take_effects();
+    }
     // The lists joined after the ground in the passes' order.
     start = pass_clock(timing);
     const auto laid = [plotted](const PassList& list) -> const std::vector<Vertex>& {
@@ -7665,13 +10936,28 @@ void run_passes(const Inputs& in, Scene& scene, bool ground_kept, std::size_t ah
         shadows += passes.shadows[band].drawn;
     }
     join(passes.models.vertices);
+    auto& on_card = passes.models.cards;
     for (auto range : passes.models.unit_ranges) {
         range.first_vertex += models_first;
         scene.unit_ranges.push_back(range);
     }
+    uint32_t markers_drawn{};
+    for (const auto& band : passes.marker_bands) {
+        const auto first = scene.vertices.size();
+        join(band.vertices);
+        for (auto range : band.unit_ranges) {
+            range.first_vertex += first;
+            scene.unit_ranges.push_back(range);
+        }
+        append_marker_cards(on_card, band.cards, first - models_first);
+        markers_drawn += band.drawn;
+    }
     // The models drawn on the card, among the models' vertices.
-    auto& on_card = passes.models.cards;
     for (auto& run : on_card.runs)
+        run.vertex += models_first;
+    group_card_listings(on_card, models_first);
+    group_card_casts(on_card);
+    for (auto& run : on_card.marker_runs)
         run.vertex += models_first;
     for (auto& unit : on_card.units)
         unit.vertex += models_first;
@@ -7691,7 +10977,10 @@ void run_passes(const Inputs& in, Scene& scene, bool ground_kept, std::size_t ah
     }
     join(passes.particles.vertices);
     scene.shadow_count = shadows + scene.cards.cast_depths;
-    scene.model_count = passes.models.drawn;
+    scene.model_count = passes.models.drawn + markers_drawn;
+    scene.body_lod_counts = passes.models.body_lod_counts;
+    for (const auto& band : passes.marker_bands)
+        add_body_counts(scene.body_lod_counts, band.body_lod_counts);
     scene.sprite_count = ground_cards + standing_cards;
     scene.particle_count = passes.particles.drawn;
     scene.nano_particle_count = passes.particles.nano_particles;
@@ -7731,16 +11020,20 @@ void card_ground(Scene& scene) {
 ///
 /// @param[in,out] scene the atlas
 void grow_frame_rows(Scene& scene) {
-    if (scene.frame.spilled_area == 0 || scene.frame_rows == 0)
+    if (scene.frame.spilled_area == 0 || (scene.frame_rows == 0 && scene.frame.effect_area == 0))
         return;
     const uint64_t step_area = uint64_t{scene.texture_width} * frame_row_step;
-    const uint64_t wanted = (scene.frame.spilled_area * 2 + step_area - 1) / step_area;
+    const uint64_t area_rows =
+        (scene.frame.spilled_area * 2 + step_area - 1) / step_area * frame_row_step;
+    const uint64_t skyline_rows =
+        (uint64_t{scene.frame.row_demand} + frame_row_step - 1) / frame_row_step * frame_row_step;
+    const uint64_t wanted =
+        std::max(area_rows, skyline_rows - std::min(skyline_rows, uint64_t{scene.frame_rows}));
     const uint32_t packed = std::min(scene.next_y + scene.row_height, kept_rows(scene));
     const uint32_t free_steps = (kept_rows(scene) - packed) / frame_row_step;
-    const uint32_t most =
-        maximum_atlas_edge / 2 - std::min(scene.frame_rows, maximum_atlas_edge / 2);
-    const auto rows =
-        std::min<uint64_t>({wanted * frame_row_step, uint64_t{free_steps} * frame_row_step, most});
+    const uint32_t limit = scene.texture_height / 2 / frame_row_step * frame_row_step;
+    const uint32_t most = limit - std::min(scene.frame_rows, limit);
+    const auto rows = std::min<uint64_t>({wanted, uint64_t{free_steps} * frame_row_step, most});
     if (rows == 0)
         return;
     scene.frame_rows += static_cast<uint32_t>(rows);
@@ -7748,7 +11041,215 @@ void grow_frame_rows(Scene& scene) {
 }
 } // namespace
 
-bool build(const Inputs& inputs, Scene& scene, std::string& error) {
+void begin_root_prefix_bounds(Inputs& inputs, Scene& scene, std::size_t byte_limit) noexcept {
+    inputs.root_prefix_bounds = nullptr;
+    inputs.root_prefix_bounds_epoch = 0;
+    if (!inputs.root_prefix_enabled || !inputs.draws) {
+        auto& memo = scene.root_prefix_bounds;
+        if (memo.prepared) {
+            // Only an abandoned preflight needs ownership cleanup here.
+            for (auto& record : memo.draws)
+                record.recipe = {};
+            memo.prepared = false;
+        }
+        return;
+    }
+    auto& memo = scene.root_prefix_bounds;
+    memo.prepared = true;
+    if (++memo.epoch == 0)
+        ++memo.epoch;
+    memo.first_draw = reinterpret_cast<uintptr_t>(inputs.draws->models.data());
+    for (std::size_t at = 0; at < memo.projection.size(); ++at)
+        memo.projection[at] = std::bit_cast<uint32_t>(inputs.clip_projection[at]);
+    const auto control = base::float_precision::save_float_control();
+    memo.float_control = {control.older_unit, control.vector_unit, control.arm_unit};
+    inputs.root_prefix_bounds = &memo;
+    inputs.root_prefix_bounds_epoch = memo.epoch;
+    const auto release = [&] {
+        memo.draws = std::vector<RootPrefixBoundsRecord>{};
+        memo.pieces = std::vector<RootPrefixPieceView>{};
+    };
+    const auto limit = std::min(byte_limit, RootPrefixBoundsMemo::storage_limit);
+    const auto count = inputs.draws->models.size();
+    if (limit < sizeof(memo) || count > (limit - sizeof(memo)) / sizeof(RootPrefixBoundsRecord)) {
+        release();
+        return;
+    }
+    const auto piece_limit = (limit - sizeof(memo) - count * sizeof(RootPrefixBoundsRecord)) /
+                             sizeof(RootPrefixPieceView);
+    std::size_t pieces{};
+    for (const auto& draw : inputs.draws->models) {
+        if (!draw.root_prefix || !draw.root_prefix->geometry)
+            continue;
+        const auto size = draw.root_prefix->geometry->objects.size();
+        if (size > root_prefix_piece_limit)
+            continue;
+        if (size > piece_limit - pieces) {
+            release();
+            return;
+        }
+        pieces += size;
+    }
+    try {
+        const auto draw_capacity = std::max(count, memo.draws.capacity());
+        const auto piece_capacity = std::max(pieces, memo.pieces.capacity());
+        if (draw_capacity > (limit - sizeof(memo)) / sizeof(RootPrefixBoundsRecord) ||
+            piece_capacity >
+                (limit - sizeof(memo) - draw_capacity * sizeof(RootPrefixBoundsRecord)) /
+                    sizeof(RootPrefixPieceView))
+            release();
+        memo.draws.reserve(count);
+        memo.pieces.reserve(pieces);
+        if (memo.storage_bytes() > limit) {
+            release();
+            return;
+        }
+        memo.draws.resize(count);
+        memo.pieces.resize(pieces);
+        uint32_t first{};
+        for (std::size_t at = 0; at < count; ++at) {
+            auto& record = memo.draws[at];
+            record.recipe = {};
+            record.epoch = 0;
+            record.first_piece = first;
+            record.piece_count = 0;
+            const auto& draw = inputs.draws->models[at];
+            if (!draw.root_prefix || !draw.root_prefix->geometry)
+                continue;
+            const auto size = draw.root_prefix->geometry->objects.size();
+            if (size > root_prefix_piece_limit)
+                continue;
+            record.piece_count = static_cast<uint32_t>(size);
+            first += record.piece_count;
+        }
+    } catch (...) {
+        // Cache storage never changes whether the original bounds recipe can draw.
+        release();
+    }
+}
+
+bool root_prefix_supported(
+    const Inputs& in, const ModelDraw& draw, const RootPrefixRecipe& recipe
+) noexcept {
+    if (!in.root_prefix_enabled || !in.models_on_card || !in.map || !in.draws ||
+        in.clip_width == 0 || in.clip_height == 0 || in.translucent_units ||
+        !draw.shown_vertices.empty() || draw.plan.level != present::model::UnitSupersampling::off ||
+        !draw.plan.model.carried.empty() || !geometry_shadow_metadata_candidate(draw, in.sea_level))
+        return false;
+    const auto& map = *in.map;
+    if (map.attribute_width == 0 || map.attribute_height == 0 ||
+        map.attribute_width > formats::tnt::limit::attribute_dimension ||
+        map.attribute_height > formats::tnt::limit::attribute_dimension ||
+        map.attributes.size() <
+            static_cast<std::size_t>(map.attribute_width) * map.attribute_height)
+        return false;
+    const auto& ref = draw.model;
+    const auto& unit = *ref.unit;
+    const auto& handle = ref.instance->model_handle();
+    if (!recipe.geometry || !recipe.geometry->model || !handle ||
+        recipe.geometry->model.get() != handle.get() ||
+        recipe.geometry->model.owner_before(handle) ||
+        handle.owner_before(recipe.geometry->model) ||
+        recipe.geometry->objects.size() != ref.instance->pieces().size() ||
+        recipe.geometry->objects.size() > root_prefix_piece_limit ||
+        (unit.state_flags & present::model::unit_state_cloaked) != 0 || ref.state->finer ||
+        ref.state->build_bands || ref.state->image_unfinished ||
+        !std::all_of(in.clip_projection.begin(), in.clip_projection.end(), [](float value) {
+            return std::isfinite(value);
+        }))
+        return false;
+    const auto* cached = seed_root_prefix_bounds(in, draw, recipe);
+    if (cached ? !cached->domain : !root_prefix_packet_in_domain(draw, recipe))
+        return false;
+    const auto bounds = root_prefix_view_bounds(in, draw, recipe);
+    if (!bounds)
+        return false;
+    // Integer proxy endpoints and their symmetric centres stay exactly representable.
+    constexpr float picture_limit = 1048576;
+    for (const auto value : bounds->picture)
+        if (std::abs(value) > picture_limit)
+            return false;
+    const auto position = draw.shown_position.value_or(unit.position);
+    const float x = position.x / fixed_scale, y = position.y / fixed_scale;
+    const float z = position.z / fixed_scale;
+    for (std::size_t row = 0; row < 2; ++row) {
+        const float anchor = in.clip_projection[row * 4] * x + in.clip_projection[row * 4 + 1] * y +
+                             in.clip_projection[row * 4 + 2] * z + in.clip_projection[row * 4 + 3];
+        if (!std::isfinite(anchor) || std::abs(anchor) > picture_limit)
+            return false;
+        float magnitude = std::abs(in.clip_projection[row * 4 + 3]);
+        for (std::size_t axis = 0; axis < bounds->low.size(); ++axis)
+            magnitude += std::abs(in.clip_projection[row * 4 + axis]) *
+                         std::max(std::abs(bounds->low[axis]), std::abs(bounds->high[axis]));
+        // Leave half a pixel for affine rounding inside the one-pixel proxy margin.
+        constexpr float rounding_allowance = 0.5F;
+        constexpr float rounding_operations = 16;
+        if (rounding_operations * std::numeric_limits<float>::epsilon() * magnitude >
+            rounding_allowance)
+            return false;
+    }
+    if (water_depth(in, x, z) > 0 ||
+        fog_at(in.sight, static_cast<int32_t>(x), static_cast<int32_t>(z - y * height_lift)) !=
+            Fog::seen)
+        return false;
+    if (!in.nanolathe_lighting)
+        return true;
+    constexpr std::size_t samples = 16;
+    constexpr float radius = 32;
+    const auto& particles = in.draws->spatial_particles;
+    const auto stride = std::max<std::size_t>(1, particles.size() / samples);
+    for (std::size_t at = 0, count = 0; at < particles.size() && count < samples;
+         at += stride, ++count) {
+        const auto& light = particles[at];
+        if (!light.emissive ||
+            fog_at(
+                in.sight,
+                light.position.x / 65536,
+                static_cast<int32_t>((light.position.z - light.position.y * 0.5F) / fixed_scale)
+            ) != Fog::seen)
+            continue;
+        const std::array point{
+            light.position.x / fixed_scale,
+            light.position.y / fixed_scale,
+            light.position.z / fixed_scale
+        };
+        float distance{};
+        for (std::size_t axis = 0; axis < point.size(); ++axis) {
+            const float gap =
+                std::max({0.0F, bounds->low[axis] - point[axis], point[axis] - bounds->high[axis]});
+            distance += gap * gap;
+        }
+        if (distance < radius * radius)
+            return false;
+    }
+    return true;
+}
+
+bool build(const Inputs& supplied, Scene& scene, std::string& error) {
+    std::optional<Inputs> owned_inputs;
+    const Inputs* selected = &supplied;
+    if (supplied.root_prefix_enabled) {
+        const auto& memo = scene.root_prefix_bounds;
+        if (supplied.root_prefix_bounds != &memo ||
+            supplied.root_prefix_bounds_epoch != memo.epoch || !memo.prepared) {
+            owned_inputs.emplace(supplied);
+            begin_root_prefix_bounds(*owned_inputs, scene);
+            selected = &*owned_inputs;
+        }
+        scene.root_prefix_bounds.prepared = false;
+    }
+    const auto& inputs = *selected;
+
+    struct BoundsLease {
+        RootPrefixBoundsMemo* memo{};
+
+        ~BoundsLease() {
+            if (memo)
+                for (auto& record : memo->draws)
+                    record.recipe = {};
+        }
+    } bounds_lease{inputs.root_prefix_enabled ? &scene.root_prefix_bounds : nullptr};
+
     auto& update = scene.atlas_update;
     update.previous_revision = scene.texture_revision;
     update.first_row = update.frame_first_row = scene.texture_height;
@@ -7756,6 +11257,7 @@ bool build(const Inputs& inputs, Scene& scene, std::string& error) {
     update.regions.clear();
     scene.out_of_room = false;
     scene.frame_palette = nullptr;
+    scene.terrain_demand_hits = 0;
     try {
         if (inputs.map == nullptr || inputs.palette == nullptr || inputs.draws == nullptr ||
             inputs.map->attribute_width == 0 || inputs.map->attribute_height == 0)
@@ -7771,6 +11273,9 @@ bool build(const Inputs& inputs, Scene& scene, std::string& error) {
             map.tile_height < (map.attribute_height + 1) / 2 ||
             map.tile_indices.size() < static_cast<std::size_t>(map.tile_width) * map.tile_height)
             throw std::runtime_error("experimental renderer received incomplete terrain");
+        for (const auto& draw : inputs.draws->models)
+            if (draw.root_prefix && !root_prefix_supported(inputs, draw, *draw.root_prefix))
+                throw std::runtime_error("Root prefix draw needs ordinary model preparation");
         if (inputs.left > inputs.right || inputs.top > inputs.bottom)
             throw std::runtime_error("experimental renderer received a reversed terrain crop");
         if (scene.texture_width == 0 || scene.texture_height == 0 ||
@@ -7807,11 +11312,10 @@ bool build(const Inputs& inputs, Scene& scene, std::string& error) {
         // materials: in full squares while every tile it draws fits so, and
         // otherwise the tiles nearest the camera in the larger squares that fit.
         constexpr uint64_t atlas_area = uint64_t{maximum_atlas_edge} * maximum_atlas_edge;
-        const uint64_t starting_room =
-            atlas_area -
-            std::min(atlas_area, std::max(least_material_room, scene.material_area / 2 * 3));
+        uint64_t starting_room = atlas_area - std::min(atlas_area, material_room(scene));
         bench_timers::Span surveying(bench_timers::Stage::survey);
-        const auto demand = terrain_demand(inputs, starting_room);
+        std::vector<TileDemand> measured_demand;
+        const auto demand = terrain_demand(inputs, scene, starting_room, measured_demand);
         // A view whose terrain last had to halve its room, surveying as many
         // tiles, starts in the room it fitted (Scene::terrain_room) rather
         // than emptying the atlas twice more to find it again.
@@ -7840,9 +11344,11 @@ bool build(const Inputs& inputs, Scene& scene, std::string& error) {
         constexpr uint32_t attempts = 4;
         bool emptied = scene.next_x == 0 && scene.next_y == 0 && scene.materials.empty() &&
                        scene.terrain_materials.empty();
+        bool frame_rows_released = false;
         // A moving camera's ground may reach beyond the picture's margin
         // until its triangles do not fit.
         bool widen = true;
+        bool contained_ground_retried = false;
         for (uint32_t attempt = 0; attempt < attempts;) {
             // The ground listed from a kept ground stays at the head of the
             // vertices for a frame that lists the same (run_passes).
@@ -7856,10 +11362,12 @@ bool build(const Inputs& inputs, Scene& scene, std::string& error) {
             clear_cards(scene.cards);
             scene.shadow_count = 0;
             scene.model_count = 0;
+            scene.body_lod_counts = {};
             scene.sprite_count = 0;
             scene.particle_count = 0;
             scene.nano_particle_count = 0;
             scene.packed_material_area = 0;
+            scene.packed_material_rows = 0;
             scene.frame.next_x = 0;
             scene.frame.next_y = 0;
             scene.frame.row_height = 0;
@@ -7867,6 +11375,12 @@ bool build(const Inputs& inputs, Scene& scene, std::string& error) {
             scene.frame.packed = 0;
             scene.frame.material_area = 0;
             scene.frame.spilled_area = 0;
+            scene.frame.effect_area = 0;
+            scene.frame.row_demand = 0;
+            scene.passes.frame.material_area = 0;
+            scene.passes.frame.spilled_area = 0;
+            scene.passes.frame.effect_area = 0;
+            scene.passes.frame.row_demand = 0;
             scene.frame.aircraft_shadows.clear();
             scene.texture_rgba.resize(
                 static_cast<std::size_t>(scene.texture_width) * scene.texture_height * channels
@@ -7905,12 +11419,22 @@ bool build(const Inputs& inputs, Scene& scene, std::string& error) {
                     scene.translucent_vertices.begin(),
                     scene.translucent_vertices.end()
                 );
-                water_surface(inputs, scene);
-                water_disturbances(inputs, scene);
+                if (scene.unit_detail_active) {
+                    scene.vertices.insert(
+                        scene.vertices.end(), scene.detail_water.begin(), scene.detail_water.end()
+                    );
+                } else {
+                    water_surface(inputs, scene);
+                    water_disturbances(inputs, scene);
+                }
+                if (scene.vertices.size() + scene.cards.vertices > maximum_vertices)
+                    throw GeometryFull();
                 // Every other material this frame draws was packed into the
                 // emptied atlas, so their area is what they need.
-                if (emptied)
+                if (emptied) {
                     scene.material_area = scene.packed_material_area + scene.frame.material_area;
+                    scene.material_rows = scene.packed_material_rows;
+                }
                 scene.last_frame_material_area = scene.frame.material_area;
                 if (room < starting_room) {
                     scene.terrain_room = room;
@@ -7922,6 +11446,16 @@ bool build(const Inputs& inputs, Scene& scene, std::string& error) {
             } catch (const GeometryFull&) {
                 // A frame tried again draws its ground afresh.
                 scene.ground_ahead.active = false;
+                // A contained picture can use wider ground than it needs.
+                // Give its own crop room before reducing terrain detail.
+                if (inputs.ground_holds_contained_views && !contained_ground_retried &&
+                    scene.ground_kept &&
+                    scene.ground_source.clip_projection != inputs.clip_projection) {
+                    contained_ground_retried = true;
+                    scene.ground_kept = false;
+                    widen = false;
+                    continue;
+                }
                 // The ground beyond a moving camera's picture goes first.
                 if (widen && scene.ground_source.picture_margin != 0) {
                     widen = false;
@@ -7936,32 +11470,76 @@ bool build(const Inputs& inputs, Scene& scene, std::string& error) {
                     scene.terrain_square_limit, cells / (static_cast<uint64_t>(step) * step) / 2
                 );
                 step *= 2;
-            } catch (const AtlasFull&) {
+            } catch (const AtlasFull& full) {
                 scene.ground_ahead.active = false;
                 scene.moving_packing = holding;
                 bench_timers::count_atlas_emptied();
-                if (++attempt == attempts)
+                // A persistent picture that still cannot fit a freshly packed
+                // atlas gets one bounded retry with its original room. Do not
+                // spend the ordinary detail-reduction attempts on that retry.
+                const bool release_frame_rows =
+                    !frame_rows_released && emptied && scene.frame_rows != 0 &&
+                    (full.material_height != 0 || attempt + 1 == attempts);
+                if (release_frame_rows)
+                    frame_rows_released = true;
+                else if (++attempt == attempts)
                     throw;
                 // The rows kept for the frame's own materials hold half as
                 // much again as a frame packs, as the terrain leaves the
                 // other materials room.
-                const uint64_t frame_need =
-                    std::max(scene.last_frame_material_area, scene.frame.material_area);
+                const uint64_t frame_need = std::max(
+                    {scene.last_frame_material_area,
+                     scene.frame.material_area,
+                     scene.passes.frame.material_area}
+                );
+                const uint32_t row_demand =
+                    std::max(scene.frame.row_demand, scene.passes.frame.row_demand);
+                const uint32_t frame_limit = frame_rows_released ? 0 : maximum_atlas_edge / 2;
                 const auto frame_rows = std::min(
-                    maximum_atlas_edge / 2,
-                    static_cast<uint32_t>(
-                        (frame_need / 2 * 3 + uint64_t{maximum_atlas_edge} * frame_row_step - 1) /
-                        (uint64_t{maximum_atlas_edge} * frame_row_step)
-                    ) * frame_row_step
+                    frame_limit,
+                    std::max(
+                        static_cast<uint32_t>(
+                            (frame_need / 2 * 3 + uint64_t{maximum_atlas_edge} * frame_row_step -
+                             1) /
+                            (uint64_t{maximum_atlas_edge} * frame_row_step)
+                        ) * frame_row_step,
+                        (row_demand + frame_row_step - 1) / frame_row_step * frame_row_step
+                    )
                 );
                 scene.frame_rows = frame_rows;
                 scene.frame.order.clear();
+                // The terrain leaves the rows now kept for the frame's own
+                // materials beside the others', from this attempt on and in
+                // the frames after it (Scene::frame_material_room). Only a
+                // material the atlas at its largest refused moves it; an
+                // atlas growing to its largest does not.
+                if (frame_rows == 0)
+                    scene.frame_material_room = 0;
+                else if (
+                    full.material_height != 0 && scene.texture_width == maximum_atlas_edge &&
+                    scene.texture_height == maximum_atlas_edge
+                )
+                    scene.frame_material_room =
+                        (uint64_t{scene.material_rows} / 2 * 3 + frame_rows) * maximum_atlas_edge;
+                const uint64_t left = atlas_area - std::min(atlas_area, material_room(scene));
+                if (left < starting_room) {
+                    starting_room = left;
+                    if (room > starting_room) {
+                        room = starting_room;
+                        plan = plan_terrain(demand, room, holding);
+                    }
+                }
                 // An emptied atlas at its largest could not hold the plan.
                 // Otherwise the atlas is emptied for it, and the frame plans
                 // from the room it would start with had none been
                 // remembered, as the frames before it did.
-                if (emptied && scene.texture_width == maximum_atlas_edge &&
-                    scene.texture_height == maximum_atlas_edge) {
+                if (release_frame_rows) {
+                    // Try this ground with the persistent path's original room
+                    // before reducing its detail further.
+                } else if (
+                    emptied && scene.texture_width == maximum_atlas_edge &&
+                    scene.texture_height == maximum_atlas_edge
+                ) {
                     room = std::min(room, planned_area(demand, plan)) / 2;
                     plan = plan_terrain(demand, room, holding);
                 } else if (room != starting_room) {
@@ -8017,10 +11595,38 @@ bool build(const Inputs& inputs, Scene& scene, std::string& error) {
         scene.shadow_count = 0;
         scene.terrain_vertex_count = 0;
         scene.model_count = 0;
+        scene.body_lod_counts = {};
         scene.sprite_count = 0;
         scene.particle_count = 0;
         scene.nano_particle_count = 0;
         error = exception.what();
+        return false;
+    }
+}
+
+bool prepare_ground_queries(Scene& scene, platform::job_pool::Pool* pool) noexcept {
+    const auto count = scene.terrain_vertex_count;
+    const auto revision = scene.ground_revision;
+    const bool retained_base =
+        revision == scene.kept_ground_revision && scene.ground_vertices.size() == count;
+    const bool retained_cut = scene.cut_source == scene.kept_ground_revision &&
+                              scene.cut_revision == revision && scene.cut_ground.size() == count;
+    if (scene.frame_palette != nullptr || !scene.ground_kept || scene.kept_ground_revision == 0 ||
+        revision == 0 || (!retained_base && !retained_cut) || count == 0 || count % 3 != 0 ||
+        count > maximum_vertices || count > scene.vertices.size() ||
+        scene.card_ground.revision != revision || scene.card_ground.vertex_count != count)
+        return false;
+    try {
+        GroundIndices indices;
+        indices.revision = revision;
+        list_ground(scene, std::span<const Vertex>(scene.vertices).first(count), indices, pool);
+        const auto key = ground_index_key(revision, count);
+        return indices.world.has_value() && scene.ground_index_cache.valid &&
+               scene.ground_index_cache.key == key;
+    } catch (...) {
+        // No query can observe a partially prepared index. The first actual
+        // effect retains its ordinary build and failure order.
+        scene.ground_index_cache.valid = false;
         return false;
     }
 }

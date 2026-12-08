@@ -4,7 +4,9 @@
 // Composition of the match battlefield frame, and the groups of text it
 // lays over the backings painted with them (BackedText).
 #include "oa/app/runtime.hpp"
+#include "runtime_classic_overlay_check.hpp"
 #include "bench_timers.hpp"
+#include "plan_work_counts.hpp"
 #include "gui_actions.hpp"
 #include "oa/app/far_view.hpp"
 #include "oa/ui/hud/command_buttons.hpp"
@@ -17,6 +19,12 @@
 #include "render_run.hpp"
 #include "render_state.hpp"
 #include "world_draws.hpp"
+#include "model_shadow_metadata.hpp"
+#include "renderer_live_sight.hpp"
+#include "renderer_live_frame.hpp"
+#include "renderer_live_scene.hpp"
+#include "renderer_legacy_scene.hpp"
+#include "root_prefix_model_plan.hpp"
 #include "renderer_weapon_style.hpp"
 #include "xrgb_conversion.hpp"
 #include "oa/base/float_precision.hpp"
@@ -43,6 +51,7 @@
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -54,6 +63,7 @@
 #include <iostream>
 #include <limits>
 #include <memory>
+#include <new>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -71,6 +81,9 @@ static_assert(
 );
 
 namespace {
+
+/// Explicitly enabled render-tier check state, never a gameplay setting.
+thread_local classic_overlay_check::State classic_overlay_observations{};
 
 namespace model_render = oa::present::model;
 namespace unit_playout = oa::present::unit_playout;
@@ -140,7 +153,8 @@ model_render::ModelRef unit_model(MatchModels& models, uint16_t slot) {
 /// with a model instance, as unit_model would grow them slot by slot.
 ///
 /// @param[in,out] models the match's renderer state
-void hold_unit_draw_states(MatchModels& models) {
+/// @param deferred_geometry this frame keeps deferred body storage
+void hold_unit_draw_states(MatchModels& models, bool deferred_geometry) {
     const uint32_t slots = models.offline->world().record.unit_slot_count;
     uint32_t highest = 0;
     for (uint32_t slot = 1; slot < slots; ++slot)
@@ -148,6 +162,52 @@ void hold_unit_draw_states(MatchModels& models) {
             highest = slot;
     if (models.units.size() <= highest)
         models.units.resize(static_cast<std::size_t>(highest) + 1);
+    auto& deferred = models.deferred_geometry;
+    if (deferred_geometry && deferred.units.size() <= highest)
+        try {
+            deferred.units.resize(static_cast<size_t>(highest) + 1);
+        } catch (const std::bad_alloc&) {
+            // Slots without admitted storage keep ordinary planning.
+        }
+    size_t snapshot_warm_room = DeferredModelGeometries::snapshot_warm_frame_limit;
+    for (size_t slot = 1; slot < deferred.units.size(); ++slot) {
+        auto& kept = deferred.units[slot];
+        if (slot >= slots) {
+            kept.pending = false;
+            kept.fresh_geometry = kept.fresh_source_images = kept.fresh_copy_images = false;
+            continue;
+        }
+        auto& runtime = models.offline->runtime_state(static_cast<uint16_t>(slot));
+        if (!runtime.instance) {
+            kept.pending = false;
+            kept.fresh_geometry = kept.fresh_source_images = kept.fresh_copy_images = false;
+            continue;
+        }
+        auto& instance = runtime.instance->model();
+        deferred.prepare(slot, runtime.instance_generation, instance, false);
+        if (deferred_geometry) {
+            auto& draw_state = unit_draw_state(
+                models.units, static_cast<uint16_t>(slot), runtime.instance_generation
+            );
+            std::ignore = deferred.prewarm_snapshots(
+                draw_state, instance.pieces().size(), snapshot_warm_room
+            );
+        }
+        const auto& unit = models.offline->world().record.units[slot];
+        // A carrier can reach children before their own plan is visited.
+        if (unit.attach_parent != 0 || unit.attach_first_child != 0) {
+            const auto model = unit_model(models, static_cast<uint16_t>(slot));
+            if (kept.fresh_source_images) {
+                invalidate_model_images(*model.state);
+                kept.fresh_source_images = false;
+            }
+            if (kept.fresh_geometry)
+                model.state->transforms_dirty = true;
+            model_render::update_model_transforms(model);
+            kept.fresh_geometry = false;
+            kept.revision = instance.materialization_revision();
+        }
+    }
 }
 
 /// Returns the prepared model of a unit type's model known only by address.
@@ -204,6 +264,37 @@ bool unit_or_cargo_moved(const MatchModels& models, const oa::World& world, uint
     return false;
 }
 
+/// Tells whether a model or any attached descendant needs its current-rig copy.
+/// The walk stays within the validated unit pool and allocates no traversal list.
+/// @param models the match's renderer state
+/// @param world the match's World
+/// @param slot the drawn unit's slot
+/// @return true when a current-only rig occurs in the attachment tree
+bool unit_or_cargo_primed(const MatchModels& models, const oa::World& world, uint16_t slot) {
+    const auto* root = oa::world_unit_at(&world, slot);
+    const auto* at = root;
+    const auto& histories = models.presentation.units;
+    const uint64_t limit = uint64_t{world.unit_slot_count} * 2;
+    for (uint64_t visited = 0; at != nullptr && visited < limit; ++visited) {
+        const auto index = oa::world_unit_slot(&world, at);
+        if (index < histories.size() && histories[index].rig_primed)
+            return true;
+        if (const auto* child = oa::world_unit(&world, at->attach_first_child)) {
+            at = child;
+            continue;
+        }
+        while (at != root && at != nullptr && at->attach_next == 0) {
+            if (++visited >= limit)
+                return false;
+            at = oa::world_unit(&world, at->attach_parent);
+        }
+        if (at == root || at == nullptr)
+            break;
+        at = oa::world_unit(&world, at->attach_next);
+    }
+    return false;
+}
+
 /// Places the copies a unit draws from for the draw being drawn: its record
 /// and model instance, placed between its two poses when it moved, and on
 /// its playout where it has a pose there (presented_unit).
@@ -225,7 +316,16 @@ void place_unit_copies(
     // The copies keep their transforms from their last draw, which the
     // rebuild before this draw works out again only where the pose differs.
     motion.instance.take_pose(instance);
-    if (motion.moved)
+    if (motion.rig_primed) {
+        // A Dots-to-model transition has no earlier piece endpoint. Keep
+        // root interpolation, but display the captured current rig without
+        // inferring a previous rotation or spinning around a fabricated one.
+        if (motion.moved)
+            blend_unit_root_pose(
+                motion.previous, motion.current, presentation.fraction, motion.record
+            );
+        place_current_unit_pieces(motion.current, motion.instance);
+    } else if (motion.moved)
         blend_unit_pose(
             motion.previous,
             motion.current,
@@ -288,6 +388,11 @@ model_render::ModelRef presented_unit(MatchModels& models, uint16_t slot) {
                 models, world.record, slot, playout_moment(presentation, presentation.fraction)
             )
         );
+    if (slot < models.deferred_geometry.units.size() &&
+        models.deferred_geometry.units[slot].fresh_copy_images) {
+        invalidate_model_images(motion.state);
+        models.deferred_geometry.units[slot].fresh_copy_images = false;
+    }
     return {
         &motion.instance,
         &model_render::prepare_model(models.library, motion.instance.model_handle()),
@@ -537,9 +642,320 @@ struct UnitPlanFrame {
     /// gets a record of its own.
     bool live_world{};
     /// The live renderer is active: each model drawn keeps its place and
-    /// its pieces' vertices as planned.
+    /// any transforms a shared instance could lose during later planning.
     bool live_renderer{};
+    /// Captures exclusive unit instances for a reference drawing too.
+    bool snapshot_unlinked_vertices{};
+    /// A native world frame with every model shadow disabled needs image metadata only.
+    model_render::ModelImagePlan image_plan{model_render::ModelImagePlan::pixels};
+    /// The immutable retained GPU type registry; null disables shadow metadata.
+    void* shadow_type_context{};
+    /// Checks the retained type without changing the registry; null keeps pixels.
+    bool (*shadow_type_supported)(void* context, const model_render::ModelRef& model) noexcept {};
+    /// Sea level in world pixels, bounding ordinary ground shadows.
+    int32_t sea_level{};
+    const PreplanningVisibility* preplanning{};
+    const full::SightView* preplanning_sight{};
+    uint16_t probe_unit{};
+    /// Enhanced Mode permits proved integer estimates during model rebuilds.
+    bool checked_integer_rotation{};
+    /// The version-10 local GPU frame permits explicit unconsumed geometry obligations.
+    bool defer_geometry{};
+    /// An explicit Enhanced Full prototype may draw owned Q30 root-prefix recipes.
+    bool root_prefix_enabled{};
 };
+
+/// Checks a completed copy's ownership and storage before replacing its raw pose.
+/// @param models the match's presentation histories
+/// @param plan the current original and its unit slot
+/// @return its built revision when the slot owns a warm copy not yet placed this draw
+std::optional<uint64_t>
+warm_owned_model_copy(const MatchModels& models, const UnitPlan& plan) noexcept {
+    if (plan.unit_index >= models.presentation.units.size())
+        return std::nullopt;
+    const auto& motion = models.presentation.units[plan.unit_index];
+    const auto& state = motion.state;
+    const auto& source_model = plan.model.instance->model_handle();
+    const auto& copy_model = motion.instance.model_handle();
+    const auto revision = motion.instance.materialization_revision();
+    if (!motion.seen || !motion.rig_valid || motion.rig_primed || motion.blended_draw == 0 ||
+        motion.blended_draw == models.presentation.draw || revision == 0 ||
+        motion.tick != models.presentation.tick ||
+        motion.instance_generation != plan.preplanning_generation ||
+        state.pieces.size() != motion.instance.pieces().size() || state.image_builds == 0 ||
+        (state.image.sprite.data == nullptr && !state.deferred_image) || state.finer ||
+        state.build_bands || state.image_unfinished || plan.preplanning_owner == 0 ||
+        plan.model.instance->owner_token() != plan.preplanning_owner ||
+        motion.instance.owner_token() != plan.preplanning_owner || !source_model || !copy_model ||
+        source_model.get() != copy_model.get() || source_model.owner_before(copy_model) ||
+        copy_model.owner_before(source_model) ||
+        plan.model.instance->root_piece() != motion.instance.root_piece())
+        return std::nullopt;
+    return revision;
+}
+
+/// Checks that the current owned copy alone can satisfy this GPU metadata draw.
+/// @param models the match's current presentation histories
+/// @param frame the versioned metadata policy and immutable supported-type registry
+/// @param plan the freshly placed visible copy and its canonical original
+/// @param geometry_needed whether the original's current vectors need an update
+/// @return true when original-only debt leaves all current draw and effect consumers safe
+bool copy_supplies_model_draw(
+    const MatchModels& models,
+    const UnitPlanFrame& frame,
+    const UnitPlan& plan,
+    bool geometry_needed
+) noexcept {
+    if (!frame.defer_geometry || !frame.shadow_type_supported ||
+        plan.unit_index == frame.probe_unit || plan.unit_index >= models.presentation.units.size())
+        return false;
+    const auto& model = plan.model;
+    const auto& shown = plan.shown;
+    const auto& motion = models.presentation.units[plan.unit_index];
+    // Effects can use Instance dirtiness without consulting renderer obligations.
+    // A root-only renderer invalidation therefore keeps the eager original path.
+    if ((geometry_needed && !model.instance->transforms_dirty()) ||
+        shown.instance != &motion.instance || shown.state != &motion.state ||
+        shown.unit != &motion.record || motion.blended_draw != models.presentation.draw ||
+        (model.unit->flags & OA_UNIT_FLAG_SELECTED) != 0 ||
+        (shown.unit->flags & OA_UNIT_FLAG_SELECTED) != 0 ||
+        (model.unit->state_flags & model_render::unit_state_cloaked) != 0 ||
+        (shown.unit->state_flags & model_render::unit_state_cloaked) != 0)
+        return false;
+    ModelDraw original, copy;
+    original.model = model;
+    copy.model = shown;
+    return geometry_shadow_metadata_candidate(original, frame.sea_level) &&
+           geometry_shadow_metadata_candidate(copy, frame.sea_level) &&
+           frame.shadow_type_supported(frame.shadow_type_context, shown);
+}
+
+/// Prepares immutable object boxes once on the caller thread, before workers.
+const preplanning_visibility::Geometry*
+preplanning_geometry(MatchModels& models, const model_render::ModelRef& model) {
+    auto& state = models.preplanning_visibility;
+    if (!state.view || state.geometry_unavailable || !model.instance)
+        return nullptr;
+    const auto& handle = model.instance->model_handle();
+    if (!handle)
+        return nullptr;
+    try {
+        auto [entry, inserted] = state.geometry.try_emplace(handle.get());
+        if (inserted)
+            entry->second = preplanning_visibility::prepare_geometry(handle);
+        return entry->second.model ? &entry->second : nullptr;
+    } catch (const std::bad_alloc&) {
+        state.geometry_unavailable = true;
+        return nullptr;
+    }
+}
+
+/// Omits an invisible presentation copy; the caller resolves its original when required.
+bool omit_presented_model(
+    MatchModels& models,
+    model_render::ModelRenderer& renderer,
+    const UnitPlanFrame& frame,
+    UnitPlan& plan,
+    PreplanningVisibility::Worker* worker
+) {
+    const plan_work::Span work_span(plan_work::Phase::omission_proof);
+    if (!worker || !frame.preplanning || !frame.preplanning->view ||
+        !frame.preplanning->budget_safe || !frame.preplanning_sight || !plan.from_copies ||
+        plan.linked || !plan.preplanning_geometry || frame.snapshot_unlinked_vertices ||
+        !frame.shadow_type_supported || plan.unit_index == frame.probe_unit ||
+        plan.unit_index >= models.presentation.units.size())
+        return false;
+    const auto& shown = plan.shown;
+    const auto& motion = models.presentation.units[plan.unit_index];
+    if (!shown.instance || !shown.state || !shown.unit || shown.instance != &motion.instance ||
+        !motion.seen || !motion.rig_valid || motion.blended_draw != models.presentation.draw ||
+        motion.instance_generation != plan.preplanning_generation ||
+        !frame.shadow_type_supported(frame.shadow_type_context, shown) ||
+        renderer.ground_height == nullptr)
+        return false;
+    // Keep the copy's threshold/cache invalidation where its update would
+    // put them. Its vertex and image planning stay lazy after a proof;
+    // ingress or a classic retry runs that ordinary planning in full.
+    model_render::set_model_shift(
+        shown, {shown.unit->bank, static_cast<int16_t>(shown.unit->heading), shown.unit->pitch}
+    );
+    constexpr float fixed_scale = 65536;
+    const auto& position = shown.unit->position;
+    const auto fog = renderer_live_sight::fog_at(
+        *frame.preplanning_sight,
+        static_cast<int32_t>(position.x / fixed_scale),
+        static_cast<int32_t>(position.z / fixed_scale - position.y / fixed_scale * 0.5F)
+    );
+    preplanning_visibility::Eligibility gate;
+    gate.enhanced = gate.local = gate.rig_resolved = gate.ground_resolved =
+        gate.gpu_type_supported = gate.budget_safe = gate.native_geometry_resolved =
+            gate.ordinary_model_path = true;
+    gate.fog_seen = fog == renderer_live_sight::Fog::seen;
+    gate.frame = models.presentation.draw;
+    gate.owner_token = plan.preplanning_owner;
+    gate.generation = plan.preplanning_generation;
+    gate.rig_generation = motion.instance_generation;
+    gate.sea_level = frame.sea_level;
+    gate.ground_height = renderer.ground_height(renderer.user, position);
+    if (!preplanning_visibility::raw_rejection_proof(
+            *plan.preplanning_geometry,
+            shown,
+            shown.state->shift,
+            *frame.preplanning->view,
+            gate,
+            worker->scratch,
+            frame.defer_geometry
+        ))
+        return false;
+    plan.draw = {};
+    plan.draw.model = shown;
+    plan.draw.shown_position = position;
+    plan.draw.preplan_omitted = true;
+    plan.carried.clear();
+    plan.adds_draw = true;
+    ++worker->omitted_count;
+    return true;
+}
+
+/// Omits completed whole-tick geometry only after ordinary planning's side effects.
+bool omit_completed_model(
+    MatchModels& models,
+    const UnitPlanFrame& frame,
+    UnitPlan& plan,
+    PreplanningVisibility::Worker* worker
+) {
+    const plan_work::Span work_span(plan_work::Phase::omission_proof);
+    if (!worker || !frame.preplanning || !frame.preplanning->view ||
+        !frame.preplanning->budget_safe || !frame.preplanning_sight || plan.from_copies ||
+        models.presentation.fraction != whole_tick || plan.linked || !plan.carried.empty() ||
+        frame.snapshot_unlinked_vertices || !frame.shadow_type_supported ||
+        plan.unit_index == frame.probe_unit || plan.unit_index >= models.presentation.units.size())
+        return false;
+    const auto& shown = plan.draw.model;
+    const auto& motion = models.presentation.units[plan.unit_index];
+    if (!shown.instance || !shown.state || !shown.unit || shown.instance != plan.model.instance ||
+        shown.state != plan.model.state || shown.unit != plan.model.unit || !motion.seen ||
+        !motion.rig_valid || motion.tick != models.presentation.tick ||
+        motion.instance_generation != plan.preplanning_generation ||
+        !frame.shadow_type_supported(frame.shadow_type_context, shown))
+        return false;
+    constexpr float fixed_scale = 65536;
+    const auto& position = shown.unit->position;
+    const auto fog = renderer_live_sight::fog_at(
+        *frame.preplanning_sight,
+        static_cast<int32_t>(position.x / fixed_scale),
+        static_cast<int32_t>(position.z / fixed_scale - position.y / fixed_scale * 0.5F)
+    );
+    preplanning_visibility::Eligibility gate;
+    gate.enhanced = gate.local = gate.rig_resolved = gate.ground_resolved =
+        gate.gpu_type_supported = gate.budget_safe = gate.native_geometry_resolved =
+            gate.ordinary_model_path = true;
+    gate.fog_seen = fog == renderer_live_sight::Fog::seen;
+    gate.frame = models.presentation.draw;
+    gate.owner_token = plan.preplanning_owner;
+    gate.generation = plan.preplanning_generation;
+    gate.rig_generation = motion.instance_generation;
+    gate.sea_level = frame.sea_level;
+    gate.ground_height = plan.draw.plan.model.ground;
+    if (!preplanning_visibility::completed_rejection_proof(
+            plan.draw, *frame.preplanning->view, gate, worker->scratch
+        ))
+        return false;
+    // Keep the original's transforms, image/cache state and completed plan.
+    // Only Scene emission changes; a failed consumer repeats ordinary planning.
+    plan.draw.plan.linked.drawn = false;
+    plan.draw.preplan_omitted = true;
+    ++worker->whole_tick_postplan_omitted_count;
+    return true;
+}
+
+/// Freezes an invisible original's presentation until a real consumer needs it.
+/// Cached animation does not build images or vectors while every contribution is outside.
+bool defer_invisible_model(
+    MatchModels& models,
+    model_render::ModelRenderer& renderer,
+    const UnitPlanFrame& frame,
+    UnitPlan& plan,
+    PreplanningVisibility::Worker* worker,
+    DeferredModelGeometry* deferred
+) {
+    const plan_work::Span work_span(plan_work::Phase::omission_proof);
+    if (!deferred || !worker || !frame.defer_geometry || !frame.checked_integer_rotation ||
+        !frame.preplanning || !frame.preplanning->view || !frame.preplanning->budget_safe ||
+        !frame.preplanning_sight || plan.from_copies || plan.linked || !plan.preplanning_geometry ||
+        frame.snapshot_unlinked_vertices || frame.level != model_render::UnitSupersampling::off ||
+        !frame.live_world || !frame.shadow_type_supported || !renderer.ground_height ||
+        plan.unit_index == frame.probe_unit || plan.unit_index >= models.presentation.units.size())
+        return false;
+    const auto& model = plan.model;
+    const auto& motion = models.presentation.units[plan.unit_index];
+    if (!motion.seen || !motion.rig_valid || motion.tick != models.presentation.tick ||
+        motion.instance_generation != plan.preplanning_generation ||
+        deferred->generation != plan.preplanning_generation ||
+        model.instance->pieces().size() > DeferredModelGeometries::maximum_pieces ||
+        model.state->finer || model.state->build_bands || model.state->image_unfinished ||
+        !frame.shadow_type_supported(frame.shadow_type_context, model))
+        return false;
+    model_render::set_model_shift(
+        model, {model.unit->bank, static_cast<int16_t>(model.unit->heading), model.unit->pitch}
+    );
+    constexpr float fixed_scale = 65536;
+    const auto& position = model.unit->position;
+    const auto fog = renderer_live_sight::fog_at(
+        *frame.preplanning_sight,
+        static_cast<int32_t>(position.x / fixed_scale),
+        static_cast<int32_t>(position.z / fixed_scale - position.y / fixed_scale * 0.5F)
+    );
+    preplanning_visibility::Eligibility gate;
+    gate.enhanced = gate.local = gate.rig_resolved = gate.ground_resolved =
+        gate.gpu_type_supported = gate.budget_safe = gate.native_geometry_resolved =
+            gate.ordinary_model_path = true;
+    gate.fog_seen = fog == renderer_live_sight::Fog::seen;
+    gate.frame = models.presentation.draw;
+    gate.owner_token = plan.preplanning_owner;
+    gate.generation = plan.preplanning_generation;
+    gate.rig_generation = motion.instance_generation;
+    gate.sea_level = frame.sea_level;
+    gate.ground_height = renderer.ground_height(renderer.user, position);
+    const bool geometry_needed = deferred->fresh_geometry || model.state->transforms_dirty ||
+                                 model.instance->transforms_dirty();
+    // A newer effect can leave current geometry at its exact root rotation.
+    // When no update is due, prove against those actual vectors, not an older shift.
+    const bool outside = geometry_needed
+                             ? preplanning_visibility::raw_rejection_proof(
+                                   *plan.preplanning_geometry,
+                                   model,
+                                   model.state->shift,
+                                   *frame.preplanning->view,
+                                   gate,
+                                   worker->scratch
+                               )
+                             : preplanning_visibility::detail::rejection_proof_with_bounds(
+                                   model, *frame.preplanning->view, gate, [&] {
+                                       return preplanning_visibility::bound_completed_instance(
+                                           *model.instance, worker->scratch
+                                       );
+                                   }
+                               );
+    if (!outside)
+        return false;
+    deferred->freeze_current(*model.instance, geometry_needed, false);
+    model.state->transforms_dirty = false;
+    plan.draw = {};
+    plan.draw.model = model;
+    plan.draw.shown_position = position;
+    plan.draw.plan.level = model_render::UnitSupersampling::off;
+    plan.draw.plan.covered = {0, 0, -1, -1};
+    plan.draw.plan.model.ground = gate.ground_height;
+    plan.draw.plan.linked.unlit = plan.idle;
+    plan.draw.preplan_omitted = true;
+    plan.carried.clear();
+    plan.adds_draw = true;
+    ++worker->whole_tick_preplan_omitted_count;
+    if (geometry_needed)
+        ++worker->deferred_geometry_count;
+    return true;
+}
 
 // The units a drawing thread takes at a time to plan: few enough that the
 // threads finish a frame's units together, and enough that taking them
@@ -605,6 +1021,7 @@ oa::Rect32 model_region(
 /// @param level how finely it is drawn
 /// @param stand_in the place of a 3D feature's stand-in record in the list;
 ///     -1 for a unit
+/// @param snapshot_vertices captures transforms that later planning may change
 /// @param[out] drawn its draw, made afresh; the vertex buffers it holds are
 ///     reused for its pieces' vertices
 /// @param[out] carried a record of each unit it carries where the live
@@ -618,6 +1035,7 @@ void plan_model(
     bool idle,
     model_render::UnitSupersampling level,
     int32_t stand_in,
+    bool snapshot_vertices,
     ModelDraw& drawn,
     std::vector<ModelDraw>& carried
 ) {
@@ -626,16 +1044,57 @@ void plan_model(
     drawn.model = model;
     drawn.stand_in = stand_in;
     carried.clear();
-    model_render::plan_unit_supersampled(renderer, bridge, model, region, idle, level, drawn.plan);
+    // Unfinished images can retain moving pieces from an earlier build;
+    // linked models compose their cargo. Keep those cached pixels ready.
+    auto image_plan = stand_in < 0 && model.unit->build_remaining == 0.0F &&
+                              model.unit->attach_parent == 0 && model.unit->attach_first_child == 0
+                          ? frame.image_plan
+                          : model_render::ModelImagePlan::pixels;
+    const bool verified_geometry_shadow =
+        image_plan == model_render::ModelImagePlan::pixels &&
+        frame.shadow_type_supported != nullptr &&
+        geometry_shadow_metadata_candidate(drawn, frame.sea_level) &&
+        frame.shadow_type_supported(frame.shadow_type_context, model);
+    if (verified_geometry_shadow)
+        image_plan = model_render::ModelImagePlan::metadata;
+    const auto work_phase = image_plan == model_render::ModelImagePlan::metadata
+                                ? plan_work::Phase::model_plan_metadata
+                                : plan_work::Phase::model_plan_pixels;
+    const auto builds_before = plan_work::recording() ? model.state->image_builds : 0;
+    plan_work::Span work_span(work_phase);
+    model_render::plan_unit_supersampled(
+        renderer,
+        bridge,
+        model,
+        region,
+        idle,
+        level,
+        drawn.plan,
+        image_plan,
+        verified_geometry_shadow ? model_render::ModelShadowSource::verified_geometry
+                                 : model_render::ModelShadowSource::cached_image
+    );
+    work_span.stop();
+    // Carried and finer images have their own states; this counts the model's state only.
+    if (plan_work::recording())
+        plan_work::count(
+            image_plan == model_render::ModelImagePlan::metadata
+                ? plan_work::Work::metadata_image_builds
+                : plan_work::Work::pixel_image_builds,
+            model.state->image_builds - builds_before
+        );
     if (frame.live_renderer && drawn.plan.linked.drawn) {
         drawn.shown_position = model.unit->position;
-        const auto pieces = model.instance->pieces();
-        vertices.resize(pieces.size());
-        for (std::size_t piece = 0; piece < pieces.size(); ++piece)
-            vertices[piece].assign(
-                pieces[piece].transformed_vertices.begin(), pieces[piece].transformed_vertices.end()
-            );
-        drawn.shown_vertices = std::move(vertices);
+        if (snapshot_vertices) {
+            const auto pieces = model.instance->pieces();
+            vertices.resize(pieces.size());
+            for (std::size_t piece = 0; piece < pieces.size(); ++piece)
+                vertices[piece].assign(
+                    pieces[piece].transformed_vertices.begin(),
+                    pieces[piece].transformed_vertices.end()
+                );
+            drawn.shown_vertices = std::move(vertices);
+        }
     }
     if (stand_in >= 0)
         drawn.model.unit = nullptr;
@@ -674,41 +1133,221 @@ void plan_model(
 /// @param frame what every plan of the frame reads
 /// @param[in,out] plan the unit, as found in the draw order; takes what it
 ///     is drawn as and its draw
+/// @param transforms this worker's exact geometry cache; null keeps native rebuilds
 void plan_unit_model(
     MatchModels& models,
     model_render::ModelRenderer& renderer,
     const UnitPlanFrame& frame,
-    UnitPlan& plan
+    UnitPlan& plan,
+    ModelTransformCache* transforms,
+    PreplanningVisibility::Worker* preplanning_worker
 ) {
+    const plan_work::UnitSampling work_sample(plan.unit_index);
     const auto& model = plan.model;
     plan.shown = model;
     plan.adds_draw = false;
     if (model.instance == nullptr)
         return;
+    plan_work::count(plan_work::Work::unit_plans);
+    if (plan.from_copies)
+        plan_work::count(plan_work::Work::copy_plans);
+    if (plan.linked)
+        plan_work::count(plan_work::Work::linked_plans);
+    auto* deferred = plan.unit_index < models.deferred_geometry.units.size()
+                         ? &models.deferred_geometry.units[plan.unit_index]
+                         : nullptr;
+    if (deferred)
+        deferred->observe_fresh(*model.instance);
+    const auto update = [&](const model_render::ModelRef& shown) {
+        const bool original = shown.instance == model.instance;
+        const plan_work::Span work_span(
+            original ? plan_work::Phase::source_update : plan_work::Phase::copy_update
+        );
+        if (shown.state->transforms_dirty || shown.instance->transforms_dirty())
+            plan_work::count(
+                original ? plan_work::Work::source_updates_dirty
+                         : plan_work::Work::copy_updates_dirty
+            );
+        if (plan.linked || transforms == nullptr) {
+            model_render::update_linked_transforms(renderer, shown);
+            return;
+        }
+        const auto& unit = *shown.unit;
+        // The effective shift retains the ordinary small-angle threshold;
+        // world position and owner identity never enter model-space geometry.
+        model_render::set_model_shift(
+            shown, {unit.bank, static_cast<int16_t>(unit.heading), unit.pitch}
+        );
+        if (shown.state->transforms_dirty || shown.instance->transforms_dirty()) {
+            if (transforms->reuse(*shown.instance, shown.state->shift)) {
+                plan_work::count(plan_work::Work::transform_cache_hits);
+            } else {
+                const bool prefix = frame.checked_integer_rotation &&
+                                    shown.instance->root_transforms_changed(shown.state->shift);
+                const bool root_reused =
+                    prefix && transforms->reuse_root_prefix(*shown.instance, shown.state->shift);
+                if (root_reused) {
+                    plan_work::count(plan_work::Work::root_prefix_hits);
+                } else {
+                    plan_work::count(plan_work::Work::transform_rebuilds);
+                    shown.instance->rebuild_transforms(
+                        shown.state->shift, frame.checked_integer_rotation
+                    );
+                    if (prefix)
+                        transforms->remember_root_prefix(*shown.instance, shown.state->shift);
+                    else if (frame.checked_integer_rotation)
+                        transforms->remember_incremental(*shown.instance, shown.state->shift);
+                    else
+                        transforms->remember(*shown.instance, shown.state->shift);
+                }
+            }
+            shown.state->transforms_dirty = false;
+        }
+    };
+    const auto note = [&](const model_render::ModelRef& shown) {
+        const plan_work::Span work_span(
+            shown.instance == model.instance ? plan_work::Phase::source_note
+                                             : plan_work::Phase::copy_note
+        );
+        model_render::note_piece_changes(shown);
+    };
+    // Resolve only current inputs. Frozen offscreen image history is discarded
+    // before a genuine image or a classic/sample region can consume the model.
+    const auto consume_original = [&] {
+        if (!deferred)
+            return;
+        const bool fresh = deferred->fresh_geometry || deferred->fresh_source_images;
+        if (deferred->fresh_source_images) {
+            invalidate_model_images(*model.state);
+            deferred->fresh_source_images = false;
+        }
+        if (deferred->fresh_geometry)
+            model.state->transforms_dirty = true;
+        if (fresh)
+            update(model);
+        deferred->fresh_geometry = false;
+        deferred->revision = model.instance->materialization_revision();
+    };
+    const auto consume_copy = [&] {
+        if (deferred && deferred->fresh_copy_images) {
+            invalidate_model_images(*plan.shown.state);
+            deferred->fresh_copy_images = false;
+        }
+    };
+    const auto try_root_prefix = [&](const model_render::ModelRef& shown, bool copied) {
+        if (!frame.root_prefix_enabled || !transforms || !deferred ||
+            deferred->instance != model.instance ||
+            deferred->generation != plan.preplanning_generation || !frame.live_world ||
+            !frame.live_renderer || plan.linked || frame.snapshot_unlinked_vertices ||
+            frame.level != model_render::UnitSupersampling::off ||
+            plan.unit_index == frame.probe_unit || !frame.preplanning ||
+            !frame.preplanning->budget_safe || !frame.shadow_type_supported ||
+            plan.preplanning_owner == 0 ||
+            model.instance->owner_token() != plan.preplanning_owner || !shown.instance ||
+            !shown.state || !shown.unit || !shown.def ||
+            shown.instance->owner_token() != plan.preplanning_owner || shown.state->finer ||
+            shown.state->build_bands || shown.state->image_unfinished ||
+            copied != (shown.instance != model.instance) ||
+            (shown.unit->state_flags & model_render::unit_state_cloaked) != 0)
+            return false;
+        ModelDraw candidate;
+        candidate.model = shown;
+        candidate.shown_position = shown.unit->position;
+        if (!geometry_shadow_metadata_candidate(candidate, frame.sea_level) ||
+            !frame.shadow_type_supported(frame.shadow_type_context, shown))
+            return false;
+        model_render::set_model_shift(
+            shown, {shown.unit->bank, static_cast<int16_t>(shown.unit->heading), shown.unit->pitch}
+        );
+        auto recipe = transforms->find_root_prefix_recipe(*shown.instance, shown.state->shift);
+        if (!recipe)
+            return false;
+        const int32_t ground = renderer.ground_height
+                                   ? renderer.ground_height(renderer.user, shown.unit->position)
+                                   : 0;
+        if (!publish_root_prefix_draw(
+                model, shown, *deferred, std::move(*recipe), ground, plan.idle, plan.draw
+            ))
+            return false;
+        plan.carried.clear();
+        plan.adds_draw = true;
+        plan_work::count(plan_work::Work::root_prefix_hits);
+        return true;
+    };
     if (plan.from_copies) {
-        // The unit's own transforms are rebuilt as a draw of the whole tick
-        // rebuilds them, so that the next such draw measures the region it
-        // may touch from them as before, and the unit draws from its copies
-        // placed between the ticks, which take its pieces' poses but keep
-        // their own transforms. The image cache of the unit's own draw
-        // state waits for a draw of a whole tick, which leaves it as it
-        // would have been.
-        // A carried unit is drawn, and its transforms rebuilt, by its
-        // carrier (draw_linked_model).
         const bool carried = model.unit->attach_parent != 0;
-        model_render::note_piece_changes(model);
-        if (!carried)
-            model_render::update_linked_transforms(renderer, model);
-        // While a unit draws from its copies, the units it carries draw
-        // from theirs (carried_model).
+        const bool may_freeze =
+            frame.defer_geometry && frame.level == model_render::UnitSupersampling::off &&
+            frame.live_world && !plan.linked && !frame.snapshot_unlinked_vertices &&
+            frame.preplanning && frame.preplanning->view && frame.preplanning->budget_safe &&
+            deferred && deferred->generation == plan.preplanning_generation &&
+            model.instance->pieces().size() <= DeferredModelGeometries::maximum_pieces &&
+            !model.state->finer && !model.state->build_bands && !model.state->image_unfinished;
+        const auto warm_copy_revision = may_freeze && deferred->instance == model.instance
+                                            ? warm_owned_model_copy(models, plan)
+                                            : std::nullopt;
+        if (!may_freeze) {
+            consume_original();
+            note(model);
+            if (!carried)
+                update(model);
+        } else {
+            // Tracking the inexpensive effective root keeps the rejection proof
+            // and fresh ingress on the same thresholded orientation.
+            model_render::set_model_shift(
+                model,
+                {model.unit->bank, static_cast<int16_t>(model.unit->heading), model.unit->pitch}
+            );
+        }
         std::optional<Blending> blending;
         if (plan.linked)
             blending.emplace(models.presentation);
-        plan.shown = unit_copies(models, plan.unit_index, model, plan.pose);
-        model_render::note_piece_changes(plan.shown);
+        {
+            const plan_work::Span work_span(plan_work::Phase::copy_place);
+            plan.shown = unit_copies(models, plan.unit_index, model, plan.pose);
+        }
+        if (!may_freeze) {
+            consume_copy();
+            note(plan.shown);
+        }
         if (carried)
             return;
-        model_render::update_linked_transforms(renderer, plan.shown);
+        const bool omitted =
+            omit_presented_model(models, renderer, frame, plan, preplanning_worker);
+        if (omitted && may_freeze) {
+            const bool needed = deferred->fresh_geometry || model.state->transforms_dirty ||
+                                model.instance->transforms_dirty();
+            deferred->freeze_current(*model.instance, needed, true);
+            model.state->transforms_dirty = false;
+            if (needed) {
+                ++preplanning_worker->deferred_geometry_count;
+                ++preplanning_worker->copy_deferred_geometry_count;
+            }
+            return;
+        }
+        if (may_freeze && !omitted && try_root_prefix(plan.shown, true))
+            return;
+        if (may_freeze) {
+            const bool needed = deferred->fresh_geometry || model.state->transforms_dirty ||
+                                model.instance->transforms_dirty();
+            // Compatible take_pose updates raw pose only. A changed model/root/piece
+            // layout replaces geometry and advances its revision, keeping ingress eager.
+            const bool compatible_copy =
+                warm_copy_revision &&
+                plan.shown.instance->materialization_revision() == *warm_copy_revision;
+            if (compatible_copy && copy_supplies_model_draw(models, frame, plan, needed)) {
+                deferred->freeze_original(*model.instance, needed);
+            } else {
+                consume_original();
+                note(model);
+                update(model);
+            }
+            consume_copy();
+            note(plan.shown);
+        }
+        if (omitted)
+            return;
+        update(plan.shown);
         plan_model(
             renderer,
             models.bridge,
@@ -718,13 +1357,21 @@ void plan_unit_model(
             plan.idle,
             frame.level,
             -1,
+            plan.linked || frame.snapshot_unlinked_vertices,
             plan.draw,
             plan.carried
         );
         plan.adds_draw = true;
         return;
     }
-    model_render::note_piece_changes(model);
+    if (defer_invisible_model(models, renderer, frame, plan, preplanning_worker, deferred))
+        return;
+    if (try_root_prefix(model, false))
+        return;
+    consume_original();
+    note(model);
+    if (!plan.linked && transforms != nullptr)
+        update(model);
     plan_model(
         renderer,
         models.bridge,
@@ -734,10 +1381,12 @@ void plan_unit_model(
         plan.idle,
         frame.level,
         -1,
+        plan.linked || frame.snapshot_unlinked_vertices,
         plan.draw,
         plan.carried
     );
     plan.adds_draw = true;
+    std::ignore = omit_completed_model(models, frame, plan, preplanning_worker);
 }
 
 /// Plans a run of the frame's units (plan_unit_model) on the drawing
@@ -766,6 +1415,7 @@ void plan_unit_model(
 void plan_unit_draws(
     MatchModels& models, const UnitPlanFrame& frame, oa::platform::job_pool::Pool* pool
 ) {
+    plan_work::Span prepare_span(plan_work::Phase::run_prepare, true);
     auto& unit_plans = models.unit_plans;
     const oa::World& world = models.offline->world().record;
     // The units that the run's carriers carry, which their plans reach.
@@ -788,6 +1438,11 @@ void plan_unit_draws(
         plan.linked =
             unit != nullptr && (unit->attach_parent != 0 || unit->attach_first_child != 0 ||
                                 unit_plans.carried_in_run[plan.unit_index] == unit_plans.runs);
+        // Exclusive original and presentation instances stay unchanged
+        // until this draw's scene consumes them. Only shared attachment
+        // plans need their own vertex buffers.
+        if (frame.live_renderer && (plan.linked || frame.snapshot_unlinked_vertices))
+            give_spare_vertices(unit_plans, plan.draw);
         if (plan.linked)
             unit_plans.order.push_back(place);
     }
@@ -805,6 +1460,24 @@ void plan_unit_draws(
     const uint32_t threads =
         pool != nullptr ? std::min(pool->threads(), oa::platform::job_pool::max_threads) : 1U;
     const uint32_t bands = std::min(threads, items);
+    const bool reuse_transforms = frame.live_renderer && !frame.snapshot_unlinked_vertices;
+    auto& preplanning_workers = models.preplanning_visibility.workers;
+    bool preplanning_ready = frame.preplanning && frame.preplanning->view.has_value();
+    if (preplanning_ready)
+        try {
+            preplanning_workers.resize(bands);
+            for (auto& worker : preplanning_workers) {
+                worker.omitted_count = 0;
+                worker.whole_tick_postplan_omitted_count = 0;
+                worker.whole_tick_preplan_omitted_count = 0;
+                worker.deferred_geometry_count = 0;
+                worker.copy_deferred_geometry_count = 0;
+            }
+        } catch (const std::bad_alloc&) {
+            preplanning_ready = false;
+        }
+    if (reuse_transforms && models.transform_caches.size() < bands)
+        models.transform_caches.resize(bands);
     if (models.band_scratch.size() + 1 < bands)
         models.band_scratch.resize(bands - 1);
     for (uint32_t band = 1; band < bands; ++band)
@@ -815,12 +1488,29 @@ void plan_unit_draws(
     std::atomic<uint32_t> next_item{0};
     // Each thread notes the first item it failed on, and why.
     std::array<std::pair<uint32_t, std::string>, oa::platform::job_pool::max_threads> failures{};
+    const bool measured = plan_work::recording();
+    std::optional<std::array<plan_work::Collector, oa::platform::job_pool::max_threads>>
+        work_collectors;
+    if (measured) {
+        work_collectors.emplace();
+        for (uint32_t band = 0; band < bands; ++band) {
+            (*work_collectors)[band].counts.frame_id = plan_work::source_frame();
+            (*work_collectors)[band].sample = false;
+        }
+    }
+    prepare_span.stop();
+    plan_work::Span wait_span(plan_work::Phase::run_wait, true);
     oa::platform::job_pool::run_bands(
         bands > 1 ? pool : nullptr, bands, [&](uint32_t band) noexcept {
+            const plan_work::Binding work_binding(measured ? &(*work_collectors)[band] : nullptr);
+            const plan_work::Span worker_span(plan_work::Phase::worker_plan, true);
             auto& renderer = band == 0 ? models.renderer : models.band_scratch[band - 1].renderer;
             oa::present::DisplayContext* bound = oa::present::display_context();
             oa::present::bind_display(&models.display.context);
             oa::base::float_precision::restore_float_control(program_control);
+            auto* transforms = reuse_transforms ? &models.transform_caches[band] : nullptr;
+            if (transforms)
+                transforms->begin_frame();
             auto& failure = failures[band];
             for (uint32_t item = next_item.fetch_add(1, std::memory_order_relaxed); item < items;
                  item = next_item.fetch_add(1, std::memory_order_relaxed)) {
@@ -830,10 +1520,19 @@ void plan_unit_draws(
                 const uint32_t end =
                     linked_item ? linked : std::min(units, begin + kUnitsPerPlanItem);
                 try {
-                    for (uint32_t at = begin; at < end; ++at)
+                    for (uint32_t at = begin; at < end; ++at) {
                         plan_unit_model(
-                            models, renderer, frame, unit_plans.plans[unit_plans.order[at]]
+                            models,
+                            renderer,
+                            frame,
+                            unit_plans.plans[unit_plans.order[at]],
+                            transforms,
+                            preplanning_ready ? &preplanning_workers[band] : nullptr
                         );
+                        const auto& completed = unit_plans.plans[unit_plans.order[at]];
+                        if (completed.adds_draw && completed.draw.preplan_omitted)
+                            plan_work::count(plan_work::Work::omitted_plans);
+                    }
                 } catch (const std::exception& error) {
                     if (failure.second.empty())
                         failure = {
@@ -847,6 +1546,24 @@ void plan_unit_draws(
             oa::present::bind_display(bound);
         }
     );
+    wait_span.stop();
+    if (measured)
+        for (uint32_t band = 0; band < bands; ++band)
+            plan_work::merge_active((*work_collectors)[band].counts);
+    if (preplanning_ready)
+        for (const auto& worker : preplanning_workers) {
+            models.preplanning_visibility.copy_preplan_omitted_count += worker.omitted_count;
+            models.preplanning_visibility.whole_tick_preplan_omitted_count +=
+                worker.whole_tick_preplan_omitted_count;
+            models.preplanning_visibility.deferred_geometry_count += worker.deferred_geometry_count;
+            models.preplanning_visibility.copy_deferred_geometry_count +=
+                worker.copy_deferred_geometry_count;
+            models.preplanning_visibility.whole_tick_postplan_omitted_count +=
+                worker.whole_tick_postplan_omitted_count;
+            models.preplanning_visibility.omitted_count +=
+                worker.omitted_count + worker.whole_tick_postplan_omitted_count +
+                worker.whole_tick_preplan_omitted_count;
+        }
     const std::pair<uint32_t, std::string>* first_failure = nullptr;
     for (uint32_t band = 0; band < bands; ++band)
         if (!failures[band].second.empty() &&
@@ -910,25 +1627,69 @@ model_render::BuildEffectBands build_preview_bands(
     return bands;
 }
 
-/// Writes each piece's turn per tick into `turns`, three words a piece in
-/// xy, xz, yz order. A unit with no script leaves them zero. Script axis 0
-/// is the yz word, axis 1 the xz word and axis 2 the xy word.
-void piece_turn_words(oa::sim::match_runtime::UnitInstance& instance, std::vector<int32_t>& turns) {
-    const auto count = instance.model().pieces().size();
-    turns.assign(count * 3, 0);
-    auto* script = instance.script();
-    if (script == nullptr)
-        return;
-    for (std::size_t piece = 0; piece < count; ++piece) {
-        const auto at = piece * 3;
-        const auto index = static_cast<uint32_t>(piece);
-        turns[at] = script->piece_turn_speed(index, 2);
-        turns[at + 1] = script->piece_turn_speed(index, 1);
-        turns[at + 2] = script->piece_turn_speed(index, 0);
+/// Makes the draws whose root-prefix recipe a turned view's scene refuses
+/// ordinary pixel plans (resolve_root_prefix_fallbacks).
+///
+/// @param[in,out] models the current match renderer and its completed draw list
+/// @param supported whether the scene takes a draw's recipe
+template <class Supported>
+void resolve_refused_root_prefixes(MatchModels& models, const Supported& supported) {
+    for (auto& draw : models.draws.models) {
+        if (!draw.root_prefix || supported(draw, *draw.root_prefix))
+            continue;
+        const auto model = draw.model;
+        if (!model.instance || !model.state || !model.unit)
+            throw std::runtime_error("root-prefix fallback has no ordinary model");
+        DeferredModelGeometry* deferred{};
+        const auto slot = model.unit->id;
+        if (slot < models.deferred_geometry.units.size() &&
+            slot < models.offline->world().record.unit_slot_count) {
+            auto& kept = models.deferred_geometry.units[slot];
+            auto& runtime = models.offline->runtime_state(slot);
+            if (runtime.instance && kept.instance == &runtime.instance->model() &&
+                kept.generation == runtime.instance_generation)
+                deferred = &kept;
+        }
+        const auto builds_before = model.state->image_builds;
+        const plan_work::Span work_span(plan_work::Phase::model_plan_pixels);
+        if (!materialize_root_prefix_draw(models.renderer, models.bridge, draw, deferred))
+            throw std::runtime_error("root-prefix fallback cannot prepare its ordinary model");
+        plan_work::count(
+            plan_work::Work::pixel_image_builds, model.state->image_builds - builds_before
+        );
     }
 }
 
 } // namespace
+
+void resolve_root_prefix_fallbacks(MatchModels& models, const renderer_live_scene::Inputs& inputs) {
+    resolve_refused_root_prefixes(models, [&inputs](const auto& draw, const auto& recipe) {
+        return renderer_live_scene::root_prefix_supported(inputs, draw, recipe);
+    });
+}
+
+void resolve_root_prefix_fallbacks(
+    MatchModels& models, const renderer_legacy_scene::Inputs& inputs
+) {
+    resolve_refused_root_prefixes(models, [&inputs](const auto& draw, const auto& recipe) {
+        return renderer_legacy_scene::root_prefix_supported(inputs, draw, recipe);
+    });
+}
+
+void classic_overlay_check::begin(bool reference) noexcept {
+    classic_overlay_observations = {};
+    classic_overlay_observations.watching = true;
+    classic_overlay_observations.reference = reference;
+}
+
+void classic_overlay_check::end() noexcept {
+    classic_overlay_observations.watching = false;
+    classic_overlay_observations.reference = false;
+}
+
+classic_overlay_check::State classic_overlay_check::read() noexcept {
+    return classic_overlay_observations;
+}
 
 unit_playout::FrameTime
 playout_moment(const MatchPresentation& presentation, uint32_t fraction) noexcept {
@@ -993,7 +1754,69 @@ FixedVec3 shown_unit_position(const MatchModels& models, const oa::World& world,
     return shown_unit_position(models, world, slot, models.presentation.fraction);
 }
 
-void observe_match_tick(MatchModels& models, oa::sim::match_runtime::Match& match) {
+namespace {
+
+/// Fewest unit slots for each drawing band when a tick's capture uses the pool.
+constexpr uint32_t slots_per_capture_band = 512;
+/// Unit slots a drawing band takes at a time in a tick's capture: the bands
+/// take runs in turn until none is left, so that no band waits on another
+/// whose units cost more.
+constexpr uint32_t slots_per_capture_run = 128;
+
+/// What one unit slot asks of a tick's capture.
+enum class SlotCapture : uint8_t {
+    none,    ///< nothing: no unit and no history, or a unit noted at this tick already
+    forget,  ///< a history whose slot holds no unit (forget_unit)
+    misfit,  ///< a unit whose model instance is not its own (instance_fits_unit)
+    capture, ///< a unit whose pose to note
+};
+
+/// Finds what one unit slot asks of a tick's capture. Reads the match and the
+/// slot's history and writes neither, so that drawing workers find the
+/// slots of their bands at once.
+///
+/// @param match the match
+/// @param presentation the presentation, with a history for the slot
+/// @param slot unit slot, 1 or more and inside the pool
+/// @param tick the match's tick
+/// @param fields the fields the capture notes
+/// @param[out] item the unit's capture inputs, when it is to be captured
+/// @return what the slot asks for
+SlotCapture find_slot_capture(
+    oa::sim::match_runtime::Match& match,
+    MatchPresentation& presentation,
+    uint32_t slot,
+    uint32_t tick,
+    UnitPoseCapture fields,
+    UnitCaptureItem& item
+) {
+    auto& motion = presentation.units[slot];
+    const oa::Unit& record = match.world().record.units[slot];
+    auto* runtime =
+        record.type_index != 0 ? &match.runtime_state(static_cast<uint16_t>(slot)) : nullptr;
+    if (runtime == nullptr || !runtime->instance)
+        return motion.seen ? SlotCapture::forget : SlotCapture::none;
+    // The redraw as the save dialog closed once crashed reading the pieces of
+    // an instance (a mod's game on Linux), for a cause not found: an instance
+    // that is not the unit's own is left out of the motion, and logged once.
+    const auto& instance = runtime->instance->model();
+    if (!instance_fits_unit(instance, match.spawn_slot(slot).unit))
+        return SlotCapture::misfit;
+    if (motion.seen && motion.instance_generation == runtime->instance_generation &&
+        motion.tick == tick && (fields == UnitPoseCapture::root || motion.rig_valid))
+        return SlotCapture::none;
+    item = {&motion, &record, &instance, runtime->instance->script(), runtime->instance_generation};
+    return SlotCapture::capture;
+}
+
+} // namespace
+
+void observe_match_tick(
+    MatchModels& models,
+    oa::sim::match_runtime::Match& match,
+    oa::platform::job_pool::Pool* pool,
+    bool global_dots
+) {
     const uint32_t tick = match.simulation().tick;
     auto& presentation = models.presentation;
     if (!presentation.seen || presentation.tick != tick) {
@@ -1003,48 +1826,169 @@ void observe_match_tick(MatchModels& models, oa::sim::match_runtime::Match& matc
         presentation.seen = true;
     }
     auto& world = match.world();
+    const auto fields = unit_pose_capture(global_dots);
     const uint32_t slots = world.record.unit_slot_count;
     if (presentation.units.size() < slots)
         presentation.units.resize(slots);
-    std::vector<int32_t> turns;
-    for (uint32_t slot = 1; slot < slots; ++slot) {
+    UnitCaptureTotals work;
+    const auto add_work = [&](const UnitCaptureTotals& captured) {
+        work.units += captured.units;
+        work.pieces += captured.pieces;
+        work.triplets += captured.triplets;
+    };
+    // Notes a slot on the calling thread, which may allocate and log.
+    const auto note_slot = [&](uint32_t slot) {
+        UnitCaptureItem item;
         auto& motion = presentation.units[slot];
-        const oa::Unit& record = world.record.units[slot];
-        auto* runtime =
-            record.type_index != 0 ? &match.runtime_state(static_cast<uint16_t>(slot)) : nullptr;
-        if (runtime == nullptr || !runtime->instance) {
+        switch (find_slot_capture(match, presentation, slot, tick, fields, item)) {
+        case SlotCapture::none:
+            break;
+        case SlotCapture::forget:
+            forget_unit(motion);
+            break;
+        case SlotCapture::misfit: {
             if (motion.seen)
                 forget_unit(motion);
-            continue;
+            if (presentation.misfit_logged)
+                break;
+            presentation.misfit_logged = true;
+            const auto& instance =
+                match.runtime_state(static_cast<uint16_t>(slot)).instance->model();
+            const auto* owner = match.spawn_slot(slot).unit;
+            std::cerr << "open-annihilation: tick " << tick << ": unit slot " << slot
+                      << "'s model instance is not its own (owner "
+                      << (instance.owner_token() == reinterpret_cast<uintptr_t>(owner) ? "its unit"
+                                                                                       : "another")
+                      << ", " << instance.pieces().size()
+                      << " pieces); left out of the motion (logged once a match)\n";
+            break;
         }
-        // The redraw as the save dialog closed once crashed reading the pieces of
-        // an instance (a mod's game on Linux), for a cause not found: an instance
-        // that is not the unit's own is left out of the motion, and logged once.
-        const auto& instance = runtime->instance->model();
-        const auto* owner = match.spawn_slot(slot).unit;
-        if (!instance_fits_unit(instance, owner)) {
-            if (motion.seen)
-                forget_unit(motion);
-            if (!presentation.misfit_logged) {
-                presentation.misfit_logged = true;
-                std::cerr << "open-annihilation: tick " << tick << ": unit slot " << slot
-                          << "'s model instance is not its own (owner "
-                          << (instance.owner_token() == reinterpret_cast<uintptr_t>(owner)
-                                  ? "its unit"
-                                  : "another")
-                          << ", " << instance.pieces().size()
-                          << " pieces); left out of the motion (logged once a match)\n";
+        case SlotCapture::capture:
+            if (fields == UnitPoseCapture::full)
+                presentation.capture_band_pieces =
+                    std::max(presentation.capture_band_pieces, item.instance->pieces().size());
+            add_work(capture_unit_poses(
+                std::span<const UnitCaptureItem>(&item, 1),
+                tick,
+                presentation.capture_scratch,
+                nullptr,
+                fields
+            ));
+            break;
+        }
+    };
+    const uint32_t bands =
+        pool != nullptr ? std::min(pool->threads(), slots / slots_per_capture_band) : 1;
+    auto& band_scratch = presentation.capture_bands;
+    bool banded = bands >= 2;
+    if (banded)
+        try {
+            band_scratch.resize(bands);
+            for (auto& band : band_scratch) {
+                band.later.clear();
+                band.later.reserve(slots);
+                band.turns.reserve(presentation.capture_band_pieces * 3);
             }
-            continue;
+            presentation.capture_later.reserve(slots);
+        } catch (const std::bad_alloc&) {
+            banded = false;
         }
-        piece_turn_words(*runtime->instance, turns);
-        observe_unit(
-            motion, tick, runtime->instance_generation, record, runtime->instance->model(), turns
-        );
+    if (!banded) {
+        for (uint32_t slot = 1; slot < slots; ++slot)
+            note_slot(slot);
+    } else {
+        // The bands take runs of slots in turn. Each forgets the histories of
+        // empty slots and captures every history that needs no storage. The
+        // rest wait for this thread, in slot order: units whose instance is
+        // not their own, and new or growing histories, which it captures as
+        // the drawing workers never allocate.
+        const auto control = oa::base::float_precision::save_float_control();
+        for (auto& band : band_scratch) {
+            band.totals = {};
+            band.failure = {};
+        }
+        const uint32_t runs = (slots - 1 + slots_per_capture_run - 1) / slots_per_capture_run;
+        std::atomic<uint32_t> next_run{0};
+        oa::platform::job_pool::run_bands(pool, bands, [&](uint32_t index) noexcept {
+            const auto previous = oa::base::float_precision::save_float_control();
+            oa::base::float_precision::restore_float_control(control);
+            auto& band = band_scratch[index];
+            for (uint32_t run = next_run.fetch_add(1, std::memory_order_relaxed);
+                 run < runs && !band.failure;
+                 run = next_run.fetch_add(1, std::memory_order_relaxed)) {
+                const uint32_t first = 1 + run * slots_per_capture_run;
+                const uint32_t end = std::min(slots, first + slots_per_capture_run);
+                for (uint32_t slot = first; slot < end; ++slot) {
+                    UnitCaptureItem item;
+                    try {
+                        switch (find_slot_capture(match, presentation, slot, tick, fields, item)) {
+                        case SlotCapture::none:
+                            break;
+                        case SlotCapture::forget:
+                            forget_unit(presentation.units[slot]);
+                            break;
+                        case SlotCapture::misfit:
+                            band.later.push_back(slot);
+                            break;
+                        case SlotCapture::capture:
+                            if (!capture_unit_pose_in_place(
+                                    item, tick, band.turns, fields, band.totals
+                                ))
+                                band.later.push_back(slot);
+                            break;
+                        }
+                    } catch (...) {
+                        band.failure = std::current_exception();
+                        band.failed_slot = slot;
+                        break;
+                    }
+                }
+            }
+            oa::base::float_precision::restore_float_control(previous);
+        });
+        // A failure is rethrown here, the first slot's first, as a capture
+        // on this thread would throw it.
+        const SlotCaptureBand* failed = nullptr;
+        for (const auto& band : band_scratch) {
+            add_work(band.totals);
+            if (band.failure && (failed == nullptr || band.failed_slot < failed->failed_slot))
+                failed = &band;
+        }
+        if (failed != nullptr)
+            std::rethrow_exception(failed->failure);
+        auto& later = presentation.capture_later;
+        later.clear();
+        for (const auto& band : band_scratch)
+            later.insert(later.end(), band.later.begin(), band.later.end());
+        std::sort(later.begin(), later.end());
+        for (const uint32_t slot : later)
+            note_slot(slot);
     }
+    bench_timers::count_pose_capture(work.units, work.pieces, work.triplets);
     observe_shots(presentation.shots, tick, match.projectiles());
     const auto& effects = match.effects();
     observe_debris(presentation.debris, tick, effects.debris);
+}
+
+PresentationPolicy Runtime::frame_presentation(bool global_dots, bool ignore_photo) {
+    PresentationInputs inputs;
+    inputs.enhanced = screen_ == Screen::match && match_ != nullptr &&
+                      match_->rules().setup.enhanced_mode.enabled;
+    inputs.global_dots = global_dots;
+    inputs.headless = options_.headless_check;
+    inputs.explicit_check = options_.check_live_renderer;
+    inputs.photo = ignore_photo ? false : photo_mode();
+    inputs.director = director_ != nullptr;
+    inputs.debug_lines = options_.debug_order_lines;
+    inputs.gpu_ready = live_markers_on_card();
+    inputs.retained = turned_overlay_checked_;
+    if (live_renderer_active())
+        inputs.tier = PresentationTier::card;
+    else if (full_presentation())
+        inputs.tier = PresentationTier::full;
+    inputs.prototype_root_prefix = options_.prototype_root_prefix;
+    inputs.lighter_far_units = engine_settings().lighter_far_units;
+    return presentation_policy(inputs);
 }
 
 void Runtime::place_tracking_camera() {
@@ -1054,7 +1998,12 @@ void Runtime::place_tracking_camera() {
     if (oa::world_unit_at(&world, tracked_match_unit_) == nullptr)
         return;
     auto& models = match_models();
-    observe_match_tick(models, *match_);
+    const bool dots = live_renderer_active() ? zoomed_out_units_frame() : dots_frame();
+    // Explicit debug queries keep the full snapshot at its original instant.
+    const bool root_capture = frame_presentation(dots).root_pose_capture;
+    observe_match_tick(
+        models, *match_, draw_pool_.get(), dots && !options_.debug_order_lines && root_capture
+    );
     const FixedVec3 shown = shown_unit_position(
         models, world, tracked_match_unit_, tick_fraction(presentation_alpha())
     );
@@ -1139,16 +2088,22 @@ void Runtime::release_model_images() {
     // Images drawn finer (enhanced anti-aliasing) go with the game's.
     for (auto& tracked : match_models_->units) {
         tracked.state.image = {};
+        tracked.state.deferred_image.reset();
+        tracked.state.deferred_image_depth = false;
         tracked.state.shadow = {};
         tracked.state.finer.reset();
     }
     for (auto& motion : match_models_->presentation.units) {
         motion.state.image = {};
+        motion.state.deferred_image.reset();
+        motion.state.deferred_image_depth = false;
         motion.state.shadow = {};
         motion.state.finer.reset();
     }
     for (auto& feature : match_features_) {
         feature.state.image = {};
+        feature.state.deferred_image.reset();
+        feature.state.deferred_image_depth = false;
         feature.state.shadow = {};
     }
 }
@@ -1432,6 +2387,7 @@ void Runtime::render_match_surface() {
 bool Runtime::draw_match_surface() {
     if (!match_ || !selected_tnt_)
         throw std::logic_error("match renderer requires an initialized offline match");
+    plan_work::Frame work_frame(plan_work::enabled);
     // Before any pixel. A turned view that just ended can leave the zoom
     // farther out than Full draws; easing would hand those frames to the
     // processor. Photo mode takes the zoom to the new end first.
@@ -1471,7 +2427,11 @@ bool Runtime::draw_match_surface() {
     // zoom where the models would take too much memory, each unit is a dot
     // of its owner's colour and no model is drawn at all. A director's frame
     // stays rendered until its picture cannot be allocated.
-    bool dots = !directed && !live_renderer_active() && dots_frame();
+    // The live view's dots follow the explicit graphics choice; its unit
+    // geometry does not need the processor's model bridge memory fallback.
+    static_cast<void>(engine_settings());
+    const bool live_dots = !directed && live_renderer_active() && zoomed_out_units_frame();
+    bool dots = !directed && (live_dots || (!live_renderer_active() && dots_frame()));
     // The map the view shows: the fill below draws nothing beyond it. The
     // player's camera is held within the view's limits, which let it go
     // past the map's edges (view_camera), and the limits then hold the next
@@ -1542,8 +2502,29 @@ bool Runtime::draw_match_surface() {
     // The frame's place between the ticks. Each draw notes the tick the
     // match is on first, so that the poses of the tick before are at hand.
     auto& models = match_models();
-    observe_match_tick(models, *match_);
+    models.preplanning_visibility.view.reset();
+    models.preplanning_visibility.omitted_count = 0;
+    models.preplanning_visibility.copy_preplan_omitted_count = 0;
+    models.preplanning_visibility.deferred_geometry_count = 0;
+    models.preplanning_visibility.copy_deferred_geometry_count = 0;
+    models.preplanning_visibility.whole_tick_postplan_omitted_count = 0;
+    models.preplanning_visibility.whole_tick_preplan_omitted_count = 0;
+    models.preplanning_visibility.geometry_unavailable = false;
+    models.preplanning_visibility.budget_safe = false;
+    {
+        const plan_work::Span work_span(plan_work::Phase::pose_capture, true);
+        const bool root_capture = frame_presentation(dots).root_pose_capture;
+        observe_match_tick(
+            models, *match_, draw_pool_.get(), dots && !options_.debug_order_lines && root_capture
+        );
+    }
     auto& presentation = models.presentation;
+    const bool primed_rigs = !dots && frame_presentation(dots).root_pose_capture &&
+                             std::any_of(
+                                 presentation.units.begin(),
+                                 presentation.units.end(),
+                                 [](const UnitMotion& unit) { return unit.rig_primed; }
+                             );
     presentation.fraction = tick_fraction(presentation_alpha());
     apply_photo_fraction(presentation.fraction);
     // The moment the units of other machines' players are drawn at on their
@@ -1568,6 +2549,7 @@ bool Runtime::draw_match_surface() {
     // Each draw places the copies it draws from afresh: a mirrored unit draws
     // from them on whole ticks too.
     ++presentation.draw;
+    work_frame.set_frame(presentation.draw);
     {
         const uint32_t tick = match_->simulation().tick;
         const auto shots = match_->projectiles();
@@ -1749,6 +2731,7 @@ bool Runtime::draw_match_surface() {
     // band then draws the list.
     auto& draw_list = models.draws;
     mark(Stage::match_plan);
+    plan_work::Span list_prepare_span(plan_work::Phase::list_prepare, true);
     keep_spare_vertices(models.unit_plans, draw_list);
     clear_world_draws(draw_list);
     draw_list.spatial_particles.clear();
@@ -1896,7 +2879,8 @@ bool Runtime::draw_match_surface() {
     // which must not move while the frame's draws point into it: it grows
     // now to hold every slot with a model instance, which is every slot
     // the draws can reach (unit_model).
-    hold_unit_draw_states(models);
+    // Photo frames still allocate deferred storage, as they did before.
+    hold_unit_draw_states(models, frame_presentation(false, true).deferred_geometry);
     // The model bridge holds the scene's map pixels and writes them back at
     // the draw scale.
     const auto scale = scene_view.scale == 0.0F ? 1.0F : scene_view.scale;
@@ -1944,6 +2928,7 @@ bool Runtime::draw_match_surface() {
     }
     // The "+stats" panel says when this frame drew the units as dots.
     frame_draws_.units_as_dots = dots;
+    const auto drawing = frame_presentation(dots);
     // Models draw into the bridge and sprites straight into the RGB frame,
     // so the bridge's pixels go back to the frame before a sprite draws over
     // them (a commit), and the next model captures the frame again.
@@ -1955,7 +2940,64 @@ bool Runtime::draw_match_surface() {
     const auto unit_level = directed || full_presentation() || far
                                 ? model_render::UnitSupersampling::off
                                 : unit_supersampling_;
-    const UnitPlanFrame plan_frame{unit_level, live_world, live_renderer_active()};
+    const bool metadata_images = live_world && !models.unit_plans.snapshot_unlinked_vertices &&
+                                 unit_level == model_render::UnitSupersampling::off &&
+                                 draw_list.shadow_level == 0 &&
+                                 (renderer.graphics_flags & model_render::graphics_shadows) == 0;
+    const bool geometry_shadow_metadata = local_geometry_shadow_frame(
+                                              world_record.game,
+                                              drawing.geometry_shadow_metadata,
+                                              director_ != nullptr || photo_mode()
+                                          ) &&
+                                          live_world && live_models_on_card() &&
+                                          !models.unit_plans.snapshot_unlinked_vertices &&
+                                          unit_level == model_render::UnitSupersampling::off;
+    full::SightView preplanning_sight;
+    if (geometry_shadow_metadata && !dots && !far && !directed && !scaling.apart &&
+        std::isfinite(match_zoom()) && match_zoom() > 0.0F && !options_.debug_order_lines &&
+        world_record.game.debug_overlay == 0 && !models.preplanning_visibility.force_ordinary) {
+        preplanning_visibility::FrameView prepared;
+        if (prepare_preplanning_visibility_frame(prepared)) {
+            models.preplanning_visibility.view = prepared;
+            const auto& sight = match_->sight();
+            preplanning_sight.coverage = match_->player_coverage(match_view_player());
+            preplanning_sight.player_bits = sight.player_bits;
+            preplanning_sight.width = sight.width;
+            preplanning_sight.height = sight.height;
+            preplanning_sight.shared_bits = allied_mapped_bits();
+            preplanning_sight.mapped_bits = static_cast<uint16_t>(
+                (1U << (sight.viewpoint_player & 0x1fU)) | preplanning_sight.shared_bits
+            );
+            preplanning_sight.mapping = match_mapping_on();
+            preplanning_sight.line_of_sight = match_line_of_sight_on();
+        }
+    }
+    const UnitPlanFrame plan_frame{
+        unit_level,
+        live_world,
+        live_renderer_active(),
+        models.unit_plans.snapshot_unlinked_vertices,
+        metadata_images ? model_render::ModelImagePlan::metadata
+                        : model_render::ModelImagePlan::pixels,
+        this,
+        geometry_shadow_metadata
+            ? +[](void* context, const model_render::ModelRef& model) noexcept {
+                  return static_cast<const Runtime*>(context)->live_geometry_shadow_type(model);
+              }
+            : nullptr,
+        world_record.game.sea_level,
+        &models.preplanning_visibility,
+        &preplanning_sight,
+        frame_draws_.probe_unit,
+        drawing.checked_integer_rotation,
+        drawing.deferred_geometry,
+        drawing.root_prefix && full_presentation() && geometry_shadow_metadata &&
+            !options_.debug_order_lines && world_record.game.debug_overlay == 0 &&
+            !models.preplanning_visibility.force_ordinary
+    };
+    if (live_world && dots)
+        for (auto& cache : models.transform_caches)
+            cache.begin_frame();
     // A model's draw adds the units it carries after it (plan_model).
     std::vector<ModelDraw> carried_draws;
     // A model readied and planned for the frame's draws on this thread.
@@ -1975,6 +3017,7 @@ bool Runtime::draw_match_surface() {
             idle,
             level,
             stand_in,
+            true,
             drawn,
             carried_draws
         );
@@ -2140,14 +3183,12 @@ bool Runtime::draw_match_surface() {
     // else what its plan worked out before (plan_unit_draws).
     const auto plan_unit = [&](uint16_t unit_index, UnitPlan& plan) {
         if (dots) {
-            const auto model = unit_model(models, unit_index);
+            const auto& model = plan.model;
             if (model.instance == nullptr)
                 return;
             // Where the unit shows: between the ticks, or on another
             // machine's playout, where its copies are drawn.
-            const bool shown_elsewhere =
-                between_ticks ||
-                mirrored_pose(models, world_record, unit_index, moment).has_value();
+            const bool shown_elsewhere = between_ticks || plan.pose.has_value();
             const auto screen =
                 shown_elsewhere
                     ? project_match_point(
@@ -2465,11 +3506,16 @@ bool Runtime::draw_match_surface() {
             {feature.cell_x, feature.cell_z, feature_height(feature.feature_index)}
         );
     }
+    list_prepare_span.stop();
+    plan_work::Span unit_sites_span(plan_work::Phase::unit_sites, true);
     std::vector<uint16_t> units_to_draw;
     std::vector<oa::present::world_renderer::UnitDrawSite> unit_sites;
+    auto& unit_plans = models.unit_plans;
+    std::size_t attached_units{};
     for (auto& slot : match_->world().slots) {
         if (slot.unit_index == 0 || slot.unit == nullptr || slot.record.type_index == 0)
             continue;
+        attached_units += slot.record.attach_parent != 0;
         try {
             if (!match_->unit_shown(static_cast<uint8_t>(match_view_player()), slot.unit_index))
                 continue;
@@ -2485,9 +3531,43 @@ bool Runtime::draw_match_surface() {
         );
         if (!on_battlefield(unit_screen.x, unit_screen.y))
             continue;
+        if (live_world && dots) {
+            // Strategic dots use record interpolation alone: no model image,
+            // piece pose, transform or carried model is prepared for them.
+            if (!match_->runtime_state(slot.unit_index).instance)
+                continue;
+            const bool shown_elsewhere = between_ticks || pose.has_value();
+            const auto shown = shown_elsewhere
+                                   ? shown_unit_position(models, world_record, slot.unit_index)
+                                   : slot.record.position;
+            note_unit_drawn(slot.unit_index, slot.record, shown_elsewhere);
+            if (slot.unit_index == frame_draws_.probe_unit) {
+                frame_draws_.probe_x = shown.x;
+                frame_draws_.probe_z = shown.z;
+            }
+            // Attached children share their carrier's dot, as in the classic view.
+            if (slot.record.attach_parent == 0)
+                draw_list.unit_markers.push_back({&slot.record, shown});
+            continue;
+        }
         const auto model = unit_model(models, slot.unit_index);
         if (model.instance == nullptr)
             continue;
+        // These lookups also serve the deferred plan: no tick runs between
+        // finding a unit's draw site and preparing its model in draw order.
+        const auto place = units_to_draw.size();
+        if (unit_plans.plans.size() <= place)
+            unit_plans.plans.emplace_back();
+        auto& plan = unit_plans.plans[place];
+        plan.unit_index = slot.unit_index;
+        plan.model = model;
+        plan.pose = pose;
+        plan.preplanning_geometry = nullptr;
+        plan.preplanning_owner = reinterpret_cast<uintptr_t>(slot.unit);
+        plan.preplanning_generation = match_->runtime_state(slot.unit_index).instance_generation;
+        if (models.preplanning_visibility.view && plan_frame.shadow_type_supported &&
+            plan_frame.shadow_type_supported(plan_frame.shadow_type_context, model))
+            plan.preplanning_geometry = preplanning_geometry(models, model);
         units_to_draw.push_back(slot.unit_index);
         unit_sites.push_back(
             {pose ? pose->position.z : model.unit->position.z,
@@ -2497,6 +3577,16 @@ bool Runtime::draw_match_surface() {
              model.unit->footprint_z}
         );
     }
+    // A carrier may add one real child record beside that child's ordinary
+    // false-linked slot. Features and the possible build ghost complete a
+    // conservative upper bound before any sentinel can change allowances.
+    static_assert(renderer_live_gpu::largest_model_instance_count < 65000);
+    const uint64_t model_upper_bound =
+        uint64_t{units_to_draw.size()} + attached_units + match_features_.size() + 1;
+    models.preplanning_visibility.budget_safe =
+        model_upper_bound < renderer_live_gpu::largest_model_instance_count;
+    unit_sites_span.stop();
+    plan_work::Span sort_span(plan_work::Phase::battlefield_sort, true);
     oa::present::world_renderer::BattlefieldDrawPlan draw_plan;
     // The game counts the ground's draw rows from the camera, so a Full
     // photo tile counts them from the whole photo's camera: a unit and a
@@ -2507,6 +3597,7 @@ bool Runtime::draw_match_surface() {
     oa::present::world_renderer::plan_battlefield_draws(
         feature_sites, unit_sites, order_camera_y, draw_plan
     );
+    sort_span.stop();
     const auto plan_feature = [&](uint32_t index) {
         auto& feature = features_to_draw[index];
         if (feature.object != nullptr)
@@ -2518,17 +3609,13 @@ bool Runtime::draw_match_surface() {
     // before the list takes them: what each is drawn as is found here, in
     // the order, then each is planned on whichever drawing thread takes it
     // (plan_unit_draws). A frame of dots plans none.
-    auto& unit_plans = models.unit_plans;
-    if (unit_plans.plans.size() < units_to_draw.size())
-        unit_plans.plans.resize(units_to_draw.size());
     const auto plan_unit_run = [&] {
         if (dots)
             return;
+        plan_work::Span run_prepare_span(plan_work::Phase::run_prepare, true);
         for (const auto place : unit_plans.run) {
             const uint16_t unit_index = units_to_draw[place];
             auto& plan = unit_plans.plans[place];
-            plan.unit_index = unit_index;
-            plan.model = unit_model(models, unit_index);
             if (plan.model.instance == nullptr)
                 continue;
             // The movement state's speed: an idle mobile shows the first
@@ -2541,12 +3628,12 @@ bool Runtime::draw_match_surface() {
             // every frame, whole ticks included: they stand on its playout,
             // near its simulated place and moved on ahead of it between
             // records.
-            plan.pose = mirrored_pose(models, world_record, unit_index, moment);
             plan.from_copies =
+                (primed_rigs && unit_or_cargo_primed(models, world_record, unit_index)) ||
                 (between_ticks && unit_or_cargo_moved(models, world_record, unit_index)) ||
                 plan.pose.has_value();
-            give_spare_vertices(unit_plans, plan.draw);
         }
+        run_prepare_span.stop();
         plan_unit_draws(models, plan_frame, draw_pool_.get());
     };
     // The battlefield draws far to near: effect layers 0 to 2 (wakes among
@@ -2554,11 +3641,13 @@ bool Runtime::draw_match_surface() {
     // units and the standing features, layers 5 and 6, the projectiles,
     // debris and explosions, layer 7, the units off the ground, then layers 8
     // and 9 (smoke); the fog goes over them all, and the order overlays over
-    // the fog.
+    // the fog. The Full tier lays New unit shadows over the draws before the
+    // ground pass (WorldDrawList::ground_pass_start).
     plan_effect_layers(0, 2);
     for (const auto index : draw_plan.lying_features)
         plan_feature(index);
     plan_effect_layers(3, 4);
+    draw_list.ground_pass_start = draw_list.draws.size();
     unit_plans.run.clear();
     for (const auto& draw : draw_plan.ground)
         if (draw.kind == oa::present::world_renderer::DrawnThing::unit)
@@ -2777,7 +3866,7 @@ bool Runtime::draw_match_surface() {
     if (!live_world && !covered)
         fog_pass(FogPasses::both);
     // The dots over the fog, as the minimap shows its units over its own.
-    if (dots) {
+    if (dots && !live_world) {
         const int32_t picture_w = static_cast<int32_t>(world_surface.width);
         const int32_t picture_h = static_cast<int32_t>(world_surface.height);
         for (FarViewDot& dot : far_dots) {
@@ -2998,6 +4087,7 @@ bool Runtime::draw_match_surface() {
         overlay_target_ = nullptr;
         hud_source_space_ = false;
         paint_origin_ = {};
+        work_frame.finish(drawn);
         return drawn;
     }
     // The HUD overlay: resource bars, bottom panel, then radar at
@@ -3013,6 +4103,22 @@ bool Runtime::draw_match_surface() {
     const auto bar_size = oa::ui::hud::health_bar_size(match_zoom());
     // The digits lie over every unit's bar and over each other's boxes.
     std::optional<BackedText> unit_digits(std::in_place, *this);
+    bool countdowns_only = drawing.countdown_overlays;
+    if (countdowns_only)
+        for (uint8_t owner = 0; owner < OA_PLAYER_COUNT; ++owner) {
+            const auto& player = world_record.game.players[owner];
+            if (player.in_use != 0 && player.status == OA_PLAYER_STATUS_MIRRORED) {
+                // A mirrored pose records the playout moment even where
+                // no label paints; keep that observation in its old order.
+                countdowns_only = false;
+                break;
+            }
+        }
+    auto* overlay_check = options_.check_render_tiers && classic_overlay_observations.watching
+                              ? &classic_overlay_observations
+                              : nullptr;
+    const bool skip_zero_countdowns =
+        countdowns_only && !(overlay_check != nullptr && overlay_check->reference);
     for (const auto& slot : match_->world().slots) {
         if (live_renderer_active())
             break;
@@ -3026,6 +4132,22 @@ bool Runtime::draw_match_surface() {
         } catch (const std::exception&) {
             continue;
         }
+        if (overlay_check != nullptr)
+            ++overlay_check->eligible;
+        uint16_t early_countdown{};
+        if (skip_zero_countdowns) {
+            // Dots paint neither health bars nor squad digits. Keep the
+            // original visibility queries, including their fault behavior,
+            // then project only the self-destruct labels that can paint.
+            early_countdown = match_->self_destruct_remaining(slot.unit_index);
+            if (early_countdown == 0) {
+                if (overlay_check != nullptr)
+                    ++overlay_check->skipped;
+                continue;
+            }
+        }
+        if (overlay_check != nullptr)
+            ++overlay_check->projected;
         // The bars and digits stay with the unit where it shows.
         const bool shown_elsewhere =
             between_ticks ||
@@ -3084,10 +4206,16 @@ bool Runtime::draw_match_surface() {
                 std::string(1, oa::ui::hud::squad_digit(slot.record)),
                 255
             );
-        if (const auto count = match_->self_destruct_remaining(slot.unit_index); count != 0)
+        const uint16_t count = skip_zero_countdowns
+                                   ? early_countdown
+                                   : match_->self_destruct_remaining(slot.unit_index);
+        if (count != 0) {
+            if (overlay_check != nullptr)
+                ++overlay_check->countdowns;
             draw_match_label(
                 bar_x - 4, bar_y - bar_size.half_height - 10, std::to_string(count), 1
             );
+        }
     }
     unit_digits.reset();
     // The rotated view replaces the battlefield's picture, so it is drawn
@@ -3101,6 +4229,7 @@ bool Runtime::draw_match_surface() {
         overlay_target_ = nullptr;
         hud_source_space_ = false;
         paint_origin_ = {};
+        work_frame.finish(false);
         return false;
     }
     // ui.megamap draws over the battlefield in its place; where it covers
@@ -3189,6 +4318,7 @@ bool Runtime::draw_match_surface() {
     // Director mode composes its own frame (draw_director_frame).
     if (!match_use_layers_ && !directed)
         compose_match_frame(surface_);
+    work_frame.finish(true);
     return true;
 }
 

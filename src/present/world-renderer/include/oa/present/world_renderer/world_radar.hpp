@@ -219,7 +219,8 @@ struct RadarContactHost {
 /// Composes the final radar image.
 ///
 /// Copies the mapped image into the final image, then draws every shown unit's
-/// blip (blinking while its damage countdown runs), the marker over the unit
+/// blip (flashing to the cursor's bright blip while its damage countdown
+/// runs, where 3.1c left it out), the marker over the unit
 /// under the cursor, the radar, sonar, jammer and interceptor rings of selected
 /// units and each projectile as a dot or its owner's icon. Shown units are
 /// listed in `hot_units` with their screen position, and the count of them is

@@ -3,6 +3,7 @@
 
 // Runtime construction, main loop and screen loading.
 #include "oa/app/runtime.hpp"
+#include "bench.hpp"
 #include "oa_layer.hpp"
 #include "photo_clipboard.hpp"
 #include "photo_state.hpp"
@@ -380,6 +381,10 @@ Runtime::Runtime(
     : options_(std::move(options)), assets_(assets), extension_(extension),
       unit_sound_catalog_(oa::audio::game_audio::UnitSoundCatalog::load(assets)),
       audio_player_(assets), offline_effects_(effect_boundary_, effect_boundary_) {
+    // The turned view's module the run asks for; the renderer chosen keeps
+    // it in step from the first frame (use_turned_module).
+    live_renderer_legacy_ =
+        options_.legacy_3d || options_.renderer == oa::ui::engine_settings::Renderer::legacy_3d;
     // The C library's generator draws the choices made outside the
     // simulation, such as random start positions and the battle room's
     // random picks. Each start of the game seeds it from the clock, so they
@@ -639,6 +644,17 @@ int Runtime::run() {
     // --mission name the match it starts. The headless campaign return would
     // run that mission and never reach the check.
     if (options_.headless_check && !options_.check_away_pause) {
+        if (!options_.battle_benchmark_report.empty()) {
+            run_battle_benchmark();
+            return 0;
+        }
+        if constexpr (self_checks_built) {
+            if (options_.check_enhanced_mode) {
+                check_enhanced_mode();
+                flush_preferences();
+                return 0;
+            }
+        }
         // The director's runs come before the extension's headless runs,
         // which never see them; an extension takes part only through
         // open_recording.
@@ -710,6 +726,11 @@ int Runtime::run() {
             flush_preferences();
             return status;
         }
+        if (!options_.brain_lab.empty()) {
+            const int status = run_headless_brain_lab(options_.match_ticks.value_or(0));
+            flush_preferences();
+            return status;
+        }
         if (options_.match_ticks) {
             if (options_.frame_rate)
                 run_headless_frames(*options_.match_ticks, *options_.frame_rate);
@@ -769,6 +790,11 @@ int Runtime::run() {
         }
         if (options_.check_registered_kit) {
             check_registered_kit();
+            flush_preferences();
+            return 0;
+        }
+        if (options_.check_brain_lab) {
+            check_brain_lab();
             flush_preferences();
             return 0;
         }
@@ -877,6 +903,16 @@ int Runtime::run() {
             flush_preferences();
             return 0;
         }
+        if (options_.check_enhanced_room) {
+            check_enhanced_room();
+            flush_preferences();
+            return 0;
+        }
+        if (options_.check_enhanced_skirmish) {
+            check_enhanced_skirmish();
+            flush_preferences();
+            return 0;
+        }
         if (options_.check_mod_map_settings) {
             check_mod_map_settings();
             flush_preferences();
@@ -939,6 +975,11 @@ int Runtime::run() {
         }
         if (options_.check_library_replays) {
             check_library_replays();
+            flush_preferences();
+            return 0;
+        }
+        if (!options_.check_library_replay.empty()) {
+            check_library_replay();
             flush_preferences();
             return 0;
         }
@@ -1706,6 +1747,8 @@ void Runtime::idle_tick() {
     step_match_frame();
     if (screen_ == Screen::match && match_)
         present_match_outcome();
+    // A Brain Lab match ends by its own rule, and one that is due starts.
+    tick_brain_lab();
     // The frame is drawn between the ticks at the fraction the clock step
     // chose; whatever draws after it shows whole ticks.
     frame_draws_.units_drawn = 0;
@@ -1947,6 +1990,7 @@ bool Runtime::run_one_match_step() {
             frame_stats_, frame_pacing::FrameMeasure::tick, static_cast<uint64_t>(tick_ns)
         );
         phase_times_.simulation += tick_ns;
+        bench::note_simulation_step(match_timing_.tick, static_cast<uint64_t>(tick_ns));
     }
     // The step's records are applied: the playout of the units of
     // players this machine does not simulate reads where they are.

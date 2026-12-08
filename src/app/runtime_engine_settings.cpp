@@ -6,6 +6,7 @@
 // main menu and in a match.
 
 #include "engine_settings_state.hpp"
+#include "graphics_card.hpp"
 #include "library_host.hpp"
 #include "mod_install_state.hpp"
 #include "oa_layer.hpp"
@@ -37,6 +38,8 @@
 #include "oa/data/key_library/library.hpp"
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/data/mod_profile/overrides.hpp"
+#include "oa/data/enhanced_mode.hpp"
+#include "bench.hpp"
 #include "oa/formats/oakeys/manifest.hpp"
 #include "oa/ui/key_editor/text.hpp"
 #include "render_host.hpp"
@@ -1178,6 +1181,8 @@ void Runtime::load_engine_settings() {
     const bool switch_alt = (preferences_.graphics_flags & init::preference_flags::switch_alt) != 0;
     auto read =
         settings::read_settings(preference_values_, EngineSettingsState::inputs(*this), switch_alt);
+    if (options_.enhanced_mode)
+        read.enhanced_mode = *options_.enhanced_mode;
     state.dropped_mod_folder.clear();
     if (!options_.mod_dir.empty() || options_.base_game) {
         // --mod-dir and --base-game set the Mod setting aside for the run,
@@ -1196,6 +1201,17 @@ void Runtime::load_engine_settings() {
     // The layers start afresh: the overrides read are laid over the profile
     // even when the settings in effect held them already.
     apply_hack_overrides();
+    if (state.current.enhanced_mode) {
+        // Resolve the mode's unit bounds before reading a stored larger limit.
+        // The command line may have enabled the mode after the first read.
+        auto enhanced_inputs = EngineSettingsState::inputs(*this);
+        auto enhanced_values = preference_values_;
+        enhanced_values[std::string(settings::key::enhanced_mode)] = "1";
+        const auto enhanced_read =
+            settings::read_settings(enhanced_values, enhanced_inputs, switch_alt);
+        state.current.unit_limit = enhanced_read.unit_limit;
+        read.unit_limit = enhanced_read.unit_limit;
+    }
     // The run's unit limit starts at the setting.
     frontend_game().max_units_setting = read.unit_limit;
     show_frame_stats(read.frame_stats);
@@ -1398,6 +1414,11 @@ double Runtime::match_chrome_most_scale() const noexcept {
                                                                       : 1.0;
 }
 
+int32_t Runtime::cursor_size_percent() const noexcept {
+    return engine_settings_ ? settings::cursor_size_percent(engine_settings_->current.cursor_size)
+                            : 100;
+}
+
 const settings::EngineSettings& Runtime::engine_settings() {
     EngineSettingsState::take_live_settings(*this);
     return engine_settings_state().current;
@@ -1433,7 +1454,7 @@ void Runtime::apply_engine_settings(const settings::EngineSettings& chosen) {
         middle_pan_ = {};
         middle_pan_swallow_button_ = 0;
     }
-    // ui.megamap acts only while the wheel zoom is off.
+    // ui.megamap's minimap picture follows the wheel zoom.
     if (before.wheel_zoom != chosen.wheel_zoom && match_)
         megamap_wheel_zoom_changed();
     if (before.sticky_modifiers != chosen.sticky_modifiers)
@@ -1461,6 +1482,10 @@ void Runtime::apply_engine_settings(const settings::EngineSettings& chosen) {
     // The next new game plays at a changed limit; a running game keeps its own.
     if (chosen.unit_limit != before.unit_limit)
         frontend_game().max_units_setting = chosen.unit_limit;
+    // The graphics card applies from the next start; Windows' own value for
+    // the game is written now, so that the next start already has it.
+    if (chosen.graphics_card != before.graphics_card)
+        note_graphics_card_change(chosen.graphics_card, !options_.preferences_file.has_value());
     // --max-fps holds for the run.
     if (!options_.max_frames_per_second_given)
         options_.max_frames_per_second = chosen.max_frame_rate;
@@ -1476,9 +1501,12 @@ void Runtime::apply_engine_settings(const settings::EngineSettings& chosen) {
     frame_pacing::set_frame_history_seconds(
         frame_stats_.history, static_cast<uint32_t>(chosen.frame_graph)
     );
-    // Off applies at once; so do Basic and Full, but in a shared game or a
-    // replay, which keeps the tier it began with until it ends.
-    if (chosen.hardware_acceleration != before.hardware_acceleration) {
+    // Off applies at once; so do the renderers that use the card, but in a
+    // shared game or a replay, which keeps the tier it began with until it
+    // ends. Legacy 3D and Full 3D share a tier and switch the turned view's
+    // module between them.
+    if (chosen.renderer != before.renderer ||
+        chosen.hardware_acceleration != before.hardware_acceleration) {
         update_render_tier();
         if (!full_presentation() && !options_.headless_check)
             reset_live_renderer();
@@ -1493,7 +1521,8 @@ void Runtime::apply_engine_settings(const settings::EngineSettings& chosen) {
     // HUD scaling lays a game out again at once.
     else if (chosen.hud_scaling != before.hud_scaling && screen_ == Screen::match)
         apply_output_mode();
-    if (chosen.developer_mode != before.developer_mode ||
+    if (chosen.enhanced_mode != before.enhanced_mode ||
+        chosen.developer_mode != before.developer_mode ||
         chosen.hack_overrides != before.hack_overrides)
         apply_hack_overrides();
     // The language shows at once, on the screen under the settings too.
@@ -1510,6 +1539,48 @@ const oa::data::mod_profile::ModProfile* Runtime::mod_profile() const noexcept {
     if (engine_settings_ && engine_settings_->layered)
         return engine_settings_->plays_base_rules ? nullptr : engine_settings_->played.get();
     return options_.mod_profile.get();
+}
+
+bool Runtime::hold_enhanced_rules_once(const oa::data::enhanced_mode::Choice& choice) {
+    if (oa::data::enhanced_mode::choice_problem(choice) != nullptr)
+        return false;
+    auto& state = engine_settings_state();
+    const auto before = state.restored_enhanced_choice;
+    const bool started = state.restored_enhanced_started;
+    state.enhanced_mode_holds.push_back({before, started});
+    state.restored_enhanced_choice = choice;
+    state.restored_enhanced_started = false;
+    try {
+        apply_hack_overrides();
+        return true;
+    } catch (const std::exception& error) {
+        state.restored_enhanced_choice = before;
+        state.restored_enhanced_started = started;
+        state.enhanced_mode_holds.pop_back();
+        std::cerr << "open-annihilation: Enhanced Mode: " << error.what() << '\n';
+        return false;
+    }
+}
+
+void Runtime::release_enhanced_rules_once(bool restore_previous) noexcept {
+    if (!engine_settings_ || !engine_settings_->restored_enhanced_choice)
+        return;
+    auto& state = *engine_settings_;
+    if (restore_previous && !state.enhanced_mode_holds.empty()) {
+        const auto previous = state.enhanced_mode_holds.back();
+        state.enhanced_mode_holds.pop_back();
+        state.restored_enhanced_choice = previous.choice;
+        state.restored_enhanced_started = previous.started;
+    } else {
+        state.restored_enhanced_choice.reset();
+        state.restored_enhanced_started = false;
+        state.enhanced_mode_holds.clear();
+    }
+    try {
+        apply_hack_overrides();
+    } catch (const std::exception& error) {
+        std::cerr << "open-annihilation: Enhanced Mode: " << error.what() << '\n';
+    }
 }
 
 const oa::data::mod_profile::ModProfile* Runtime::next_match_profile() const noexcept {
@@ -1538,6 +1609,19 @@ void Runtime::play_latest_profile() noexcept {
                       << error.what() << '\n';
         }
     }
+    const auto* profile = mod_profile();
+    const bool enhanced_on = profile != nullptr && profile->rules.setup.enhanced_mode.enabled;
+    limits_.units_per_player = enhanced_on ? profile->limits.units_per_player
+                               : options_.mod_profile
+                                   ? options_.mod_profile->limits.units_per_player
+                                   : oa::data::limits::Limits{}.units_per_player;
+    if (!enhanced_on &&
+        frontend_game().max_units_setting > oa::data::limits::highest_units_per_player)
+        frontend_game().max_units_setting = std::clamp(
+            state.current.unit_limit,
+            limits_.units_per_player.minimum,
+            settings::highest_offered_unit_limit(limits_.units_per_player)
+        );
 }
 
 const oa::data::mod_profile::UiRules& Runtime::ui_rules() const noexcept {
@@ -1619,15 +1703,54 @@ void Runtime::apply_hack_overrides() {
     const auto& settings = state.current;
     std::shared_ptr<const profiles::ModProfile> latest = options_.mod_profile;
     std::vector<std::string> refused;
-    if (settings.developer_mode && !settings.hack_overrides.empty()) {
+    namespace mode = oa::data::enhanced_mode;
+    mode::Choice choice;
+    if (state.restored_enhanced_choice) {
+        choice = *state.restored_enhanced_choice;
+    } else if (options_.enhanced_revision || options_.enhanced_features) {
+        const uint32_t revision = options_.enhanced_revision.value_or(mode::highest_revision);
+        if (revision < 1 || revision > mode::highest_revision ||
+            mode::revision_features(revision).empty())
+            throw std::runtime_error("enhanced_revision takes a revision this build plays");
+        mode::FeatureSet features = mode::revision_features(revision);
+        if (options_.enhanced_features) {
+            std::string list_error;
+            if (!bench::resolve_feature_list(
+                    *options_.enhanced_features,
+                    revision,
+                    features,
+                    list_error,
+                    "--enhanced-features"
+                ))
+                throw std::runtime_error(list_error);
+        }
+        choice = mode::Choice{revision, features};
+    } else if (!settings.enhanced_mode) {
+        choice = {};
+    } else {
+        choice =
+            mode::Choice{mode::highest_revision, mode::revision_features(mode::highest_revision)};
+    }
+    if (choice.revision == 0 && options_.mod_profile &&
+        options_.mod_profile->rules.setup.enhanced_mode.enabled)
+        throw std::runtime_error("the profile's enhanced rules require Enhanced Mode");
+    if (choice.revision != 0 || (settings.developer_mode && !settings.hack_overrides.empty())) {
         if (!state.profile_source) {
+            if (choice.revision != 0)
+                throw std::runtime_error("Enhanced Mode cannot resolve the game's rules");
             refused.emplace_back("the profile cannot be read again; no override applies");
         } else {
             auto options = state.profile_source->options;
-            options.overrides = settings.hack_overrides;
-            auto result = profiles::resolve_profile(
-                state.profile_source->text, state.profile_source->name, options
+            if (settings.developer_mode)
+                options.overrides = settings.hack_overrides;
+            auto result = mode::resolve_profile(
+                state.profile_source->text, state.profile_source->name, options, choice
             );
+            if (!result.resolution && (choice.revision != 0 || result.errors.size() > 0))
+                throw std::runtime_error(
+                    result.errors.empty() ? "Enhanced Mode cannot resolve the game's rules"
+                                          : profiles::format_diagnostic(result.errors.front())
+                );
             // The profile's own warnings were reported as the game started;
             // those of the overrides are reported here.
             constexpr std::string_view left_out = "the override is left out";
@@ -1681,6 +1804,9 @@ AccelerationFacts Runtime::acceleration_facts() const {
         );
         facts.asked = hardware_acceleration_asked(options_, setting);
         facts.flag = options_.hardware_acceleration;
+        facts.renderer_asked = asked_renderer();
+        facts.renderer_active = active_renderer();
+        facts.turned = turned_card_reason();
         facts.force_capable = options_.force_capable;
         render_run_->host->fill_record_facts(facts);
         const std::string_view renderer_name = render_run_->host->facts().renderer;
@@ -1699,6 +1825,8 @@ AccelerationFacts Runtime::acceleration_facts() const {
     }
     facts.asked = hardware_acceleration_asked(options_, setting);
     facts.flag = options_.hardware_acceleration;
+    facts.renderer_asked = asked_renderer();
+    facts.turned = turned_card_reason();
     facts.force_capable = options_.force_capable;
     const char* named_driver = SDL_GetHint(SDL_HINT_RENDER_DRIVER);
     const char* video_driver = SDL_GetCurrentVideoDriver();
@@ -1793,6 +1921,10 @@ std::optional<std::string> Runtime::save_engine_settings(
         stored.mod_folder = std::move(state.dropped_mod_folder);
         state.dropped_mod_folder.clear();
     }
+    const std::string mode_key(settings::key::enhanced_mode);
+    const auto mode = preference_values_.find(mode_key);
+    const std::optional<std::string> stored_mode =
+        mode != preference_values_.end() ? std::optional<std::string>{mode->second} : std::nullopt;
     settings::write_settings(
         preference_values_,
         stored,
@@ -1801,11 +1933,48 @@ std::optional<std::string> Runtime::save_engine_settings(
         restored,
         engine_settings_state().profile_id
     );
+    // A command-line mode lasts for this run, including when Restore
+    // defaults writes the other settings back to the preferences file.
+    if (options_.enhanced_mode.has_value()) {
+        if (stored_mode)
+            preference_values_[mode_key] = *stored_mode;
+        else
+            preference_values_.erase(mode_key);
+    }
     // SwitchAlt keeps 3.1c's own key, written only when it changed.
     if (chosen.switch_alt != opened.switch_alt || restored)
         write_number(init::general_section, "SwitchAlt", chosen.switch_alt ? 1U : 0U);
     preferences_dirty_ = true;
     return EngineSettingsState::flush(*this);
+}
+
+bool Runtime::choose_enhanced_mode(bool on) {
+    if (engine_settings_dialog() != nullptr || enhanced_mode_lock() != settings::Lock::none)
+        return false;
+    const settings::EngineSettings opened = engine_settings();
+    if (opened.enhanced_mode == on)
+        return true;
+    settings::EngineSettings chosen = opened;
+    // The unit limit offered without Enhanced Mode, as the dialog offers it.
+    settings::choose_enhanced_mode(
+        chosen,
+        on,
+        settings::highest_offered_unit_limit(
+            options_.mod_profile ? options_.mod_profile->limits.units_per_player
+                                 : oa::data::limits::Limits{}.units_per_player
+        )
+    );
+    try {
+        apply_engine_settings(chosen);
+    } catch (const std::exception& error) {
+        // A mod whose own rules need Enhanced Mode cannot play Off.
+        std::cerr << "open-annihilation: Enhanced Mode: " << error.what() << '\n';
+        apply_engine_settings(opened);
+        return false;
+    }
+    if (const auto failure = save_engine_settings(opened, chosen, false))
+        EngineSettingsState::report_failed_save(*this, *failure);
+    return true;
 }
 
 std::optional<oa::platform::file_types::OpenerReport> show_system_openers(settings::Dialog& dialog);
@@ -2124,13 +2293,18 @@ settings::Dialog& Runtime::open_engine_settings_dialog(settings::DialogKind kind
         kVersionText,
         state.last_page,
         acceleration_report().status,
-        settings::highest_offered_unit_limit(limits_.units_per_player),
+        settings::highest_offered_unit_limit(
+            options_.mod_profile ? options_.mod_profile->limits.units_per_player
+                                 : oa::data::limits::Limits{}.units_per_player
+        ),
         state.profile_hacks,
         &system_language(),
         touch_controls_active(),
         game_files,
         pad_used()
     );
+    if (match_)
+        dialog.match_enhanced_mode = match_->rules().setup.enhanced_mode.enabled;
     // Nothing can speak when this build leaves the bridge out and the
     // system has no voice. The status line is that fact, and only then.
     dialog.speech_unavailable = !oa::platform::screen_reader::compiled_in() &&

@@ -2147,7 +2147,8 @@ void Runtime::show_match_pause_menu() {
         session.ingame.session = ingame_session(
             campaign_mission_, (current_extension_state() & extension_state::multiplayer) != 0
         );
-        session.ingame.saved_games_offered = offers_saved_games();
+        // A Brain Lab match is not saved: every seat is a computer's.
+        session.ingame.saved_games_offered = offers_saved_games() && !brain_lab_running();
         session.ingame.replay = (current_extension_state() & extension_state::replay) != 0;
         session.ingame.difficulty_names = difficulty_names();
         // A match with a return label names it in the exit menus.
@@ -2233,6 +2234,10 @@ void Runtime::present_match_outcome() {
     const auto result = match_->outcome();
     if (result == sim::scenario::Outcome::ongoing)
         return;
+    show_match_outcome(result);
+}
+
+void Runtime::show_match_outcome(sim::scenario::Outcome result) {
     // Victory and defeat put the interface back before the outcome covers
     // the battlefield. Entering is refused once the match is finished.
     // The keys overlay stays closed: the match is ending, and the finished
@@ -2553,8 +2558,10 @@ void Runtime::draw_end_overlay() {
     match_dialog_side_.height = 0;
     match_dialog_side_.rgb.clear();
     if (match_finished_) {
-        // No victory or defeat banner is drawn for a watcher.
-        if ((current_extension_state() & extension_state::local_watcher) == 0) {
+        // No victory or defeat banner is drawn for a watcher, nor over a
+        // Brain Lab match, which the person only watches.
+        if ((current_extension_state() & extension_state::local_watcher) == 0 &&
+            !brain_lab_running()) {
             const bool won = match_outcome_ == sim::scenario::Outcome::victory;
             draw_igtitle(won ? "igvictory" : "igdefeat");
             if (won)
@@ -4091,6 +4098,11 @@ ui::GameSettingsView Runtime::game_settings_view() {
 }
 
 void Runtime::restart_match() {
+    // A Brain Lab match plays its own setup again.
+    if (brain_lab_running()) {
+        restart_brain_lab();
+        return;
+    }
     auto& session = match_menu_session();
     RestartRun run{
         this,

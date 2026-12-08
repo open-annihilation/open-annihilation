@@ -809,6 +809,32 @@ ScaleFilter chrome_filter(const LadderState& state, double scale) noexcept {
     return ScaleFilter::nearest;
 }
 
+bool hud_wants_pixelart(double scale) noexcept {
+    return scale > 0.0 && std::floor(scale) != scale;
+}
+
+ScaleFilter hud_filter(const LadderState* accelerated, bool pixelart, double scale) noexcept {
+    if (!hud_wants_pixelart(scale))
+        return ScaleFilter::nearest;
+    if (accelerated != nullptr)
+        return chrome_filter(*accelerated, scale);
+    return pixelart ? ScaleFilter::pixelart : ScaleFilter::nearest;
+}
+
+ScaleFilter processor_chrome_filter(double scale) noexcept {
+    if (!(scale > 0.0) || std::floor(scale) == scale)
+        return ScaleFilter::nearest;
+    return ScaleFilter::sharp_bilinear;
+}
+
+uint32_t processor_prescale_factor(double scale) noexcept {
+    if (!(scale > 1.0))
+        return 1;
+    if (scale >= static_cast<double>(most_processor_prescale_factor))
+        return most_processor_prescale_factor;
+    return static_cast<uint32_t>(std::ceil(scale));
+}
+
 FrameFit frame_fit(
     MenuScaling scaling,
     int32_t window_width,

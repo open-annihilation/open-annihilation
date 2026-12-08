@@ -4,6 +4,7 @@
 // Saved orders: the order words a savegame keeps, taken from and given back
 // to the runtime order records.
 #include "tick_internal.hpp"
+#include "enhanced_state.hpp"
 
 #include "oa/data/mission_types.hpp"
 
@@ -289,6 +290,8 @@ sim::simulation_state::Order& Match::restore_saved_order(
         return id != 0 && id < units_.size() && live(&units_[id]) ? &units_[id] : nullptr;
     };
     auto entry = std::make_unique<RuntimeOrder>();
+    if (enhanced_ && enhanced_->order_ownership)
+        (void)enhanced_->order_ownership->fresh(&entry->order);
     entry->unit = &unit;
     auto& order = entry->order;
     order.kind = saved.kind;
@@ -349,6 +352,8 @@ sim::simulation_state::Order& Match::restore_saved_order(
         break;
     }
     case data::persist::SavedGoalKind::air_target: {
+        if (enhanced_ && indexes_searches(enhanced_features_))
+            enhanced_->air_goal_cleanup_required = true;
         auto& air_goal = entry->air_goal;
         const auto& from = goal.air_target;
         air_goal.kind = sim::air::AirGoalKind::target;
@@ -367,6 +372,8 @@ sim::simulation_state::Order& Match::restore_saved_order(
         break;
     }
     case data::persist::SavedGoalKind::air_seek: {
+        if (enhanced_ && indexes_searches(enhanced_features_))
+            enhanced_->air_goal_cleanup_required = true;
         auto& air_goal = entry->air_goal;
         const auto& from = goal.air_seek;
         air_goal.kind = sim::air::AirGoalKind::seek;

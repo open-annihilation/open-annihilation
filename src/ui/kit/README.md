@@ -451,8 +451,11 @@ contract from version 15 (`src/app/include/oa/app/extension.hpp`).
   `update-pill.open` and its button `update-pill.<id>`.
 - `rows.hpp`: declared rows. A settings page is a table of `RowSpec`s,
   each made by a factory that takes the row's id first: `toggle`, `choice`,
-  `slider`, `levels`, `value_and_button`, `buttons`, `text_field`, `link`
-  and `text`, bound to a model's fields or to its get and set functions:
+  `slider`, `levels`, `value_and_button`, `buttons`, `text_field`, `link`,
+  `text` and `heading`, bound to a model's fields or to its get and set
+  functions. A `heading` row names the rows under it in the section
+  heading's look, with no control and no focus; a spec's `control_below`
+  stands a strip too wide for its label's line on the line under it:
 
   ```cpp
   constexpr std::array<kit::RowSpec<Downloads>, 3> kDownloadsRows{

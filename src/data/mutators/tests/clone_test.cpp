@@ -7,12 +7,12 @@
 #include "oa/data/mutators/pipeline.hpp"
 #include "oa/formats/oamut/manifest.hpp"
 #include "oa/test/check.hpp"
+#include "oa/test/processor_time.hpp"
 #include "oa/test/scratch_directory.hpp"
 
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
-#include <ctime>
 #include <filesystem>
 #include <fstream>
 #include <optional>
@@ -749,20 +749,20 @@ void expect_budget_stop(const fs::path& game, const fs::path& package, std::stri
     input.time_limit = k_budget_time_limit;
     // The bound is on the processor time this test spends, so other programs
     // sharing the machine do not stretch it. The real time is printed too.
-    const std::clock_t processor_started = std::clock();
-    const auto started = std::chrono::steady_clock::now();
+    const oa::test::WorkTimer timer;
     const mutators::PipelineResult result = mutators::run_pipeline(store, input);
-    const auto elapsed = std::chrono::steady_clock::now() - started;
-    const double processor_seconds =
-        static_cast<double>(std::clock() - processor_started) / CLOCKS_PER_SEC;
-    const auto milliseconds =
-        std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count();
+    const oa::test::WorkTime took = timer.elapsed();
+    expect(
+        took.processor_seconds.has_value(),
+        std::string(label) + " could not read the processor time"
+    );
+    const double spent_seconds = took.processor_seconds.value_or(k_budget_stop_seconds);
     std::printf(
         "%.*s stopped in %lld ms (%.0f ms of processor time)\n",
         static_cast<int>(label.size()),
         label.data(),
-        static_cast<long long>(milliseconds),
-        processor_seconds * 1000.0
+        static_cast<long long>(took.real.count()),
+        spent_seconds * 1000.0
     );
     expect(!result.playable(), std::string(label) + " applied");
     expect(!result.mutators.empty(), std::string(label) + " result");
@@ -779,8 +779,8 @@ void expect_budget_stop(const fs::path& game, const fs::path& package, std::stri
         expect(result.mutators[0].phase == mutators::Phase::hooks, std::string(label) + " phase");
     }
     expect(
-        processor_seconds < k_budget_stop_seconds,
-        std::string(label) + " took " + std::to_string(processor_seconds) + " s of processor time"
+        spent_seconds < k_budget_stop_seconds,
+        std::string(label) + " took " + std::to_string(spent_seconds) + " s of processor time"
     );
     expect(result.layer.entries.empty(), std::string(label) + " served a file");
     expect(!store.mutator_layer_mounted(), std::string(label) + " left a layer mounted");

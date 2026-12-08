@@ -4,6 +4,10 @@ Every document in the repository, by what you want to do.
 
 ## Installing and playing
 
+- [enhanced-mode.md](enhanced-mode.md): Enhanced Mode, Off or Revision 1:
+  what the revision changes, the skirmish setup's switch, how a battle
+  room decides, and what a save and a recording keep.
+
 - [README.md](../README.md): what Open Annihilation is, multiplayer and
   playing the free demo.
 - Installation guides, step by step: downloading the release, getting the
@@ -36,7 +40,8 @@ Every document in the repository, by what you want to do.
   what every setting in Controls (the key layout card), Accessibility (the
   input helpers and the practice pad), Touch, Controller, Graphics, User
   Interface (Menu scaling, Window frame, HUD scaling, Interface size,
-  Window size, Reset window positions and Escape opens the game menu),
+  Window size, Reset window positions, Escape opens the game menu and
+  Cursor size),
   Language & Text, Game files, Downloads, Updates, Game Content, Engine
   Limits, System and Developer does, its default, when it takes effect and
   when to change it; the command-line options that set them for one run,

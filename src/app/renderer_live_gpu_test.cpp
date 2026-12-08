@@ -3,18 +3,26 @@
 
 // Exercise persistent GPU resources, atlas revisions, resizing and invalid input without a window.
 #include "renderer_live_gpu.hpp"
+#include "renderer_live_scene.hpp"
+#include "renderer_live_picking.hpp"
 #include "renderer_effects.hpp"
 #include "renderer_live_camera.hpp"
 #include "renderer_water_appearance.hpp"
+#include "root_prefix_geometry.hpp"
 #include "oa/test/check.hpp"
 
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <array>
+#include <bit>
+#include <memory>
+#include <string>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <functional>
+#include <cstring>
 #include <limits>
 #include <span>
 #include <vector>
@@ -654,6 +662,11 @@ int persistent_frames() {
         std::fprintf(stderr, "live GPU frame: %s\n", scene.error.c_str());
         return oa::test::check_exit_status();
     }
+    std::printf(
+        "Live GPU lifecycle: %s device on %s video, without a window\n",
+        SDL_GetGPUDeviceDriver(opened_device(scene.context)),
+        SDL_GetCurrentVideoDriver()
+    );
     const auto initial_vertices = scene.vertices;
     for (const auto& bound : vertex_bounds) {
         for (float accepted : {bound.low, bound.high}) {
@@ -1985,20 +1998,24 @@ struct ModelFrame {
     std::vector<uint32_t> corners{};
     std::vector<ModelInstance> instances{};
     std::vector<float> positions{};
+    std::vector<oa::formats::objects3d::FixedVector3> root_prefix_points{};
+    std::vector<RootPrefixPose> root_prefix_poses{};
     std::vector<uint32_t> piece_frames{};
     std::vector<float> textures{};
     std::vector<uint32_t> indices{};
     std::vector<ModelRun> runs{};
+    std::vector<uint32_t> listed{};
+    std::vector<ModelGroup> groups{};
     std::vector<ShadowCast> casts{};
-    std::vector<uint32_t> cast_indices{};
-    std::vector<ModelRun> cast_runs{};
+    std::vector<uint32_t> cast_listed{};
+    std::vector<ShadowGroup> cast_groups{};
     ShadowMap shadow_map{};
     std::size_t shadow_vertex{};
     std::size_t shadow_ground{};
 
     /// The draws, borrowing the frame.
     [[nodiscard]] ModelDraws draws(uint64_t revision) const {
-        return {
+        ModelDraws result{
             corners,
             revision,
             instances,
@@ -2008,12 +2025,17 @@ struct ModelFrame {
             indices,
             runs,
             casts,
-            cast_indices,
-            cast_runs,
             shadow_map,
             shadow_vertex,
             shadow_ground
         };
+        result.root_prefix_points = root_prefix_points;
+        result.root_prefix_poses = root_prefix_poses;
+        result.listed = listed;
+        result.groups = groups;
+        result.cast_listed = cast_listed;
+        result.cast_groups = cast_groups;
+        return result;
     }
 
     /// The vertex a corner of an instance gives: its place, the atlas place
@@ -2023,14 +2045,28 @@ struct ModelFrame {
         const uint32_t place = corners[2 * (drawn.corners + corner)];
         const uint32_t texture = corners[2 * (drawn.corners + corner) + 1];
         const uint32_t at = 3 * (drawn.positions + (place & 0xffffU));
-        const bool first = piece_frames[drawn.pieces + (place >> model_piece_shift)] != 0;
+        const bool first = (piece_frames[drawn.pieces + (place >> model_piece_shift)] &
+                            model_piece_first_frame) != 0;
         const uint32_t slot = first ? texture & 0x3fffU : (texture >> model_texture_bits) & 0x3fffU;
         const uint32_t polygon_corner = (texture >> model_polygon_corner_shift) & 3U;
         const float* places = textures.data() + 4 * (drawn.textures + slot);
+        std::array<float, 3> local{};
+        if (drawn.root_prefix == 0) {
+            local = {positions[at], positions[at + 1], positions[at + 2]};
+        } else {
+            const auto& pose = root_prefix_poses[drawn.root_prefix - 1];
+            const auto point = oa::app::place_root_prefix_point(
+                root_prefix_points[pose.first_point + (place & 0xffffU)],
+                {pose.sine, pose.cosine},
+                {pose.placement[0], pose.placement[1], pose.placement[2]}
+            );
+            constexpr float fixed_scale = oa::app::root_prefix_fixed_scale;
+            local = {point.x / fixed_scale, point.y / fixed_scale, -(point.z / fixed_scale)};
+        }
         Vertex made{};
-        made.x = positions[at];
-        made.height = positions[at + 1];
-        made.z = positions[at + 2];
+        made.x = drawn.origin[0] + local[0];
+        made.height = drawn.origin[1] + local[1];
+        made.z = drawn.origin[2] + local[2];
         made.u = places[polygon_corner == 1 || polygon_corner == 2 ? 2 : 0];
         made.v = places[polygon_corner >= 2 ? 3 : 1];
         made.brightness = drawn.brightness;
@@ -2060,6 +2096,152 @@ struct ModelFrame {
     }
 };
 
+/// Refuses malformed raw prefixes before opening any graphics device.
+void root_prefix_packet_validation() {
+    constexpr int32_t fixed = oa::app::root_prefix_fixed_scale;
+    ModelFrame models;
+    models.corners = {0, 0, 1, 0, 2, 0};
+    models.root_prefix_points = {{0, 0, 0}, {fixed, 0, 0}, {0, 0, -fixed}};
+    models.root_prefix_poses = {{0, 3, 0, root_prefix_coefficient_one, {}}};
+    models.piece_frames = {0};
+    models.textures = {0, 0, 1, 1};
+    models.indices = {0, 1, 2};
+    models.runs = {{0, 0, 3, 0}};
+    models.instances = {{0, 3, 0, 3, 0, 1, 0, 1, 1, {}, 1}};
+    Scene scene;
+    scene.context.device_unavailable = true;
+    OA_CHECK(scene.context.root_prefix_counts.instances == 0);
+    OA_CHECK(scene.context.root_prefix_counts.surface_indices == 0);
+    const auto invoke = [&](const ModelFrame& frame) {
+        const auto draws = frame.draws(1);
+        return render(
+            scene.context,
+            scene.vertices,
+            scene.atlas,
+            1,
+            1,
+            1,
+            small_target,
+            small_target,
+            classic_projection,
+            scene.pixels,
+            scene.error,
+            1,
+            nullptr,
+            nullptr,
+            nullptr,
+            {},
+            nullptr,
+            &draws
+        );
+    };
+    scene.context.root_prefix_counts = {7, 11};
+    OA_CHECK(invoke(models) == Result::unavailable);
+    OA_CHECK(scene.context.root_prefix_counts.instances == 0);
+    OA_CHECK(scene.context.root_prefix_counts.surface_indices == 0);
+    const auto refuses = [&](const auto& change) {
+        auto broken = models;
+        change(broken);
+        scene.pixels.assign(channels, full_channel);
+        scene.context.root_prefix_counts = {7, 11};
+        OA_CHECK(invoke(broken) == Result::failed);
+        OA_CHECK(scene.pixels.empty() && !scene.error.empty());
+        OA_CHECK(scene.context.root_prefix_counts.instances == 0);
+        OA_CHECK(scene.context.root_prefix_counts.surface_indices == 0);
+    };
+    refuses([](auto& frame) { frame.instances[0].root_prefix = 2; });
+    refuses([](auto& frame) { frame.instances[0].positions = 1; });
+    refuses([](auto& frame) { ++frame.instances[0].position_count; });
+    refuses([](auto& frame) { frame.root_prefix_poses.clear(); });
+    refuses([](auto& frame) { ++frame.root_prefix_poses[0].point_count; });
+    refuses([](auto& frame) { frame.root_prefix_poses[0].first_point = UINT32_MAX; });
+    refuses([](auto& frame) { frame.root_prefix_poses[0].point_count = 0; });
+    refuses([](auto& frame) { frame.root_prefix_poses[0].sine = root_prefix_coefficient_one + 1; });
+    refuses([](auto& frame) {
+        frame.root_prefix_poses[0].cosine = -root_prefix_coefficient_one - 1;
+    });
+    refuses([](auto& frame) {
+        frame.root_prefix_points[0].x = oa::app::root_prefix_coordinate_limit + 1;
+    });
+    refuses([](auto& frame) {
+        frame.root_prefix_poses[0].placement[0] = oa::app::root_prefix_local_limit + 1;
+    });
+    refuses([](auto& frame) { frame.root_prefix_poses[0].placement[2] = INT32_MIN; });
+    refuses([](auto& frame) { frame.instances[0].origin[0] = coordinate_limit; });
+}
+
+/// Validate origins and translated ranges before any graphics device is opened.
+void model_origin_validation() {
+    ModelFrame models;
+    models.corners = {0, 0, 1, 0, 2, 0};
+    models.positions = {0, 0, 0, 1, 0, 0, 0, 0, 1};
+    models.piece_frames = {0};
+    models.textures = {0, 0, 1, 1};
+    models.indices = {0, 1, 2};
+    models.runs = {{0, 0, 3, 0}};
+    models.instances = {{0, 3, 0, 3, 0, 1, 0, 1, 1}};
+    Scene scene;
+    scene.context.device_unavailable = true;
+    const auto result = [&](const ModelFrame& frame) {
+        const auto draws = frame.draws(1);
+        return render(
+            scene.context,
+            scene.vertices,
+            scene.atlas,
+            1,
+            1,
+            1,
+            small_target,
+            small_target,
+            classic_projection,
+            scene.pixels,
+            scene.error,
+            1,
+            nullptr,
+            nullptr,
+            nullptr,
+            {},
+            nullptr,
+            &draws
+        );
+    };
+    OA_CHECK(result(models) == Result::unavailable);
+    constexpr float limit = 32768;
+    for (std::size_t axis = 0; axis < 3; ++axis)
+        for (const float invalid :
+             {std::numeric_limits<float>::quiet_NaN(),
+              std::numeric_limits<float>::infinity(),
+              -std::numeric_limits<float>::infinity(),
+              std::nextafter(limit, std::numeric_limits<float>::infinity()),
+              std::nextafter(-limit, -std::numeric_limits<float>::infinity())}) {
+            auto broken = models;
+            broken.instances[0].origin[axis] = invalid;
+            OA_CHECK(result(broken) == Result::failed);
+            OA_CHECK(scene.pixels.empty());
+        }
+    for (std::size_t axis = 0; axis < 3; ++axis) {
+        auto translated = models;
+        translated.instances[0].origin[axis] = limit;
+        translated.positions[axis] = 1;
+        OA_CHECK(result(translated) == Result::failed);
+        translated.instances[0].origin[axis] = -limit;
+        translated.positions[axis] = -1;
+        OA_CHECK(result(translated) == Result::failed);
+        translated.positions[axis] = 0;
+        OA_CHECK(result(translated) == Result::unavailable);
+    }
+    // An unreferenced pose can widen the whole list's box. Only this
+    // instance's own range must fit after its origin is added.
+    models.positions.insert(models.positions.end(), {limit, limit, limit});
+    models.instances[0].origin = {16, 16, 16};
+    models.instances.push_back(models.instances[0]);
+    models.instances.back().origin = {-16, -16, -16};
+    OA_CHECK(result(models) == Result::unavailable);
+    models.instances.back().position_count = 4;
+    models.instances.back().origin = {16, 16, 16};
+    OA_CHECK(result(models) == Result::failed);
+}
+
 /// Adds a box of six faces, two pieces of three faces each, as a type's
 /// triangle corners: every face a fan of two triangles from its first
 /// corner, its first and running textures two of three.
@@ -2077,27 +2259,16 @@ void add_box_type(ModelFrame& frame) {
         }
 }
 
-/// Model draws render() draws on the card give the picture their triangles
-/// give as the frame's own vertices, to the byte: in the frame's order
-/// among its vertices, before and after a half transparent face and a kept
-/// ground, with one sample, multisampled and supersampled, and in the
-/// surface the lights reach. Corners added under the same revision are
-/// added to those the card keeps; a new revision replaces them. Draws that
-/// do not hold together are refused, as are any where the card may not
-/// draw them.
-void card_models() {
-    constexpr uint32_t size = 40;
+/// Adds boxes of two sizes about a 40 by 48 frame, turned and lifted, as
+/// instances of the box type (add_box_type), each with its own textures in
+/// the 4 by 2 atlas: a texel, two across or two down.
+///
+/// @param[in,out] models the model draws
+/// @param box_count the boxes
+void add_boxes(ModelFrame& models, uint32_t box_count) {
+    constexpr uint32_t corners_a_box = 36;
     constexpr uint32_t atlas_width = 4;
     constexpr uint32_t atlas_height = 2;
-    const std::vector<uint8_t> atlas{200, 40,  40,  255, 40,  200, 40,  255, 40,  40,  200,
-                                     255, 200, 200, 40,  255, 40,  200, 200, 255, 200, 40,
-                                     200, 255, 120, 120, 120, 255, 250, 250, 250, 255};
-    ModelFrame models;
-    add_box_type(models);
-    // Boxes of two sizes about the frame, turned and lifted, each with its
-    // own textures: a texel, two across or two down.
-    constexpr uint32_t box_count = 600;
-    constexpr uint32_t corners_a_box = 36;
     for (uint32_t box = 0; box < box_count; ++box) {
         const float x = 3.25F + float(box * 7 % 33);
         const float z = 4.5F + float(box * 13 % 31);
@@ -2137,6 +2308,28 @@ void card_models() {
         }
         models.instances.push_back(instance);
     }
+}
+
+/// Model draws render() draws on the card give the picture their triangles
+/// give as the frame's own vertices, to the byte: in the frame's order
+/// among its vertices, before and after a half transparent face and a kept
+/// ground, with one sample, multisampled and supersampled, and in the
+/// surface the lights reach. Corners added under the same revision are
+/// added to those the card keeps; a new revision replaces them. Draws that
+/// do not hold together are refused, as are any where the card may not
+/// draw them.
+void card_models() {
+    constexpr uint32_t size = 40;
+    constexpr uint32_t atlas_width = 4;
+    constexpr uint32_t atlas_height = 2;
+    const std::vector<uint8_t> atlas{200, 40,  40,  255, 40,  200, 40,  255, 40,  40,  200,
+                                     255, 200, 200, 40,  255, 40,  200, 200, 255, 200, 40,
+                                     200, 255, 120, 120, 120, 255, 250, 250, 250, 255};
+    ModelFrame models;
+    add_box_type(models);
+    constexpr uint32_t box_count = 600;
+    constexpr uint32_t corners_a_box = 36;
+    add_boxes(models, box_count);
     // The frame: ground, then boxes, a half transparent face over them, and
     // the rest of the boxes over that.
     std::vector<Vertex> frame;
@@ -2180,7 +2373,8 @@ void card_models() {
                           const KeptGround* kept,
                           const Lights* lights,
                           const ModelFrame& drawn_models,
-                          uint64_t revision) {
+                          uint64_t revision,
+                          const std::array<float, 12>& camera = classic_projection) {
         const auto draws = drawn_models.draws(revision);
         const auto vertices = drawn_models.expanded(frame);
         const bool on_card = render(
@@ -2192,7 +2386,7 @@ void card_models() {
                                  1,
                                  size,
                                  size,
-                                 classic_projection,
+                                 camera,
                                  drawn,
                                  error,
                                  supersample,
@@ -2213,7 +2407,7 @@ void card_models() {
                                        1,
                                        size,
                                        size,
-                                       classic_projection,
+                                       camera,
                                        expected,
                                        error,
                                        supersample,
@@ -2231,6 +2425,22 @@ void card_models() {
         {28, 14, 6, 9, 6, 0.3F, 0.6F, 1, 2, 0, 0, 0}
     };
     const Lights lights{sources, {true, true, false}, 1.5};
+    // A repeated pose has one vertex range, with each instance translated
+    // independently. Texture frames, teams and brightness remain per draw.
+    auto shared = models;
+    shared.positions.assign(models.positions.begin(), models.positions.begin() + 24);
+    for (std::size_t at = 0; at < shared.positions.size(); at += 3) {
+        shared.positions[at] -= 3.25F;
+        shared.positions[at + 2] -= 4.5F;
+    }
+    for (uint32_t box = 0; box < box_count; ++box) {
+        auto& instance = shared.instances[box];
+        instance.positions = 0;
+        instance.origin = {
+            3.25F + float(box * 7 % 33), float(box % 5) * 0.75F, 4.5F + float(box * 13 % 31)
+        };
+    }
+    OA_CHECK(shared.positions.size() * box_count == models.positions.size());
     for (const bool multisampling : {true, false})
         for (const uint32_t supersample : {1U, 2U, 4U}) {
             context.multisampling_allowed = reference.multisampling_allowed = multisampling;
@@ -2239,8 +2449,54 @@ void card_models() {
             OA_CHECK(both(supersample, &kept, nullptr, models, 5));
             OA_CHECK(both(supersample, &kept, &lights, models, 5));
             OA_CHECK(context.lights_drawn == reference.lights_drawn);
+            OA_CHECK(both(supersample, &kept, &lights, shared, 5));
+            OA_CHECK(context.lights_drawn == reference.lights_drawn);
         }
     context.multisampling_allowed = reference.multisampling_allowed = true;
+    // Negative and large world coordinates remain visible through a
+    // compensating camera translation. Compare actual pixels with the
+    // processor-expanded positions, including fractional origins.
+    constexpr std::array<std::array<float, 3>, 2> origins{
+        {{-128.00390625F, -64.0625F, -256.015625F}, {30000.125F, 30000.375F, 30000.625F}}
+    };
+    for (const auto& offset : origins) {
+        auto translated = shared;
+        constexpr float fixed_fraction = 1.0F / 65536.0F;
+        constexpr float sample_edge_shift = 0.25F;
+        translated.positions[0] -= fixed_fraction;
+        translated.positions[3] += fixed_fraction;
+        for (auto& instance : translated.instances)
+            for (std::size_t axis = 0; axis < offset.size(); ++axis)
+                instance.origin[axis] += offset[axis];
+        // A local Q16 difference can round away at a large origin. Keep
+        // the left edge at a pixel centre to exercise that rounding.
+        for (auto& instance : translated.instances)
+            instance.origin[0] += sample_edge_shift;
+        auto camera = classic_projection;
+        for (std::size_t row = 0; row < offset.size(); ++row)
+            camera[row * 4 + 3] -= camera[row * 4] * offset[0] + camera[row * 4 + 1] * offset[1] +
+                                   camera[row * 4 + 2] * offset[2];
+        OA_CHECK(both(1, nullptr, nullptr, translated, 5, camera));
+        OA_CHECK(both(2, nullptr, nullptr, translated, 5, camera));
+        std::vector<uint8_t> without_models;
+        OA_CHECK(
+            render(
+                reference,
+                frame,
+                atlas,
+                atlas_width,
+                atlas_height,
+                1,
+                size,
+                size,
+                camera,
+                without_models,
+                error,
+                2
+            ) == Result::success
+        );
+        OA_CHECK(without_models != drawn);
+    }
     // The models change the picture.
     std::vector<uint8_t> bare;
     OA_CHECK(
@@ -2388,7 +2644,7 @@ void card_models() {
     broken.instances[9].positions = uint32_t(broken.positions.size() / 3);
     OA_CHECK(refused(broken));
     broken = models;
-    broken.piece_frames[1] = 2;
+    broken.piece_frames[1] = 32;
     OA_CHECK(refused(broken));
     broken = models;
     broken.instances[1].brightness = 1.25F;
@@ -2404,11 +2660,25 @@ void card_models() {
     OA_CHECK(both(1, nullptr, nullptr, models, 5));
 }
 
+/// Whether a cast in its type's group takes a corner of its type: one of a
+/// piece its kind takes, and not of the image key where its kind leaves
+/// that out.
+bool cast_takes(const ModelFrame& models, const ShadowCast& cast, uint32_t corner) {
+    const auto& instance = models.instances[cast.instance];
+    const uint32_t place = models.corners[2 * (instance.corners + corner)];
+    const uint32_t drawn = models.corners[2 * (instance.corners + corner) + 1];
+    const uint32_t word = models.piece_frames[instance.pieces + (place >> model_piece_shift)];
+    return cast.kind == shadow_cast_sheared
+               ? (word & model_piece_silhouette) != 0
+               : (word & model_piece_cast) != 0 && (drawn & model_image_key_bit) == 0;
+}
+
 /// The light the shadows' map leaves at each texel's centre, as the card
 /// casts it: each cast's triangles laid as its kind lays them from their
-/// corners' whole pixels from the model's place, a texel taking a cast's
-/// light once, where no cast at its depth or nearer took it, and not where
-/// the corners' height above the base does not pass the cast's.
+/// corners' whole pixels from the model's place, in the groups' order, a
+/// texel taking a cast's light once, where it holds no depth of the same
+/// cast's (or its cut's), and not where the corners' height above the base
+/// does not pass the cast's.
 std::vector<float> expected_shadow_map(const ModelFrame& models, const ShadowMap& map) {
     std::vector<float> light(std::size_t{map.width} * map.height, 1.0F);
     std::vector<float> depth(light.size(), 1.0F);
@@ -2420,9 +2690,9 @@ std::vector<float> expected_shadow_map(const ModelFrame& models, const ShadowMap
             const float* point =
                 models.positions.data() + 3 * (instance.positions + (place & 0xffffU));
             // The whole pixels from the model's place.
-            const float whole_x = std::floor(point[0] - cast.across);
-            const float whole_y = std::floor(point[1] - cast.base);
-            const float whole_z = std::floor(point[2] - cast.down);
+            const float whole_x = std::floor((instance.origin[0] + point[0]) - cast.across);
+            const float whole_y = std::floor((instance.origin[1] + point[1]) - cast.base);
+            const float whole_z = std::floor((instance.origin[2] + point[2]) - cast.down);
             const float across =
                 cast.across + (cast.kind == shadow_cast_cut ? whole_x : whole_x + 5);
             const float down = cast.down - cast.ground_half + whole_z;
@@ -2448,22 +2718,211 @@ std::vector<float> expected_shadow_map(const ModelFrame& models, const ShadowMap
                     wa * a[2] + wb * b[2] + wc * c[2] <= cast.least_height)
                     continue;
                 const std::size_t at = std::size_t{y} * map.width + x;
-                if (!(cast.depth < depth[at]))
+                if (cast.depth == depth[at])
                     continue;
                 depth[at] = cast.depth;
                 light[at] *= cast.light;
             }
     };
-    for (const auto& run : models.cast_runs)
-        for (uint32_t first = 0; first + 2 < run.index_count; first += 3) {
-            const uint32_t index = models.cast_indices[run.first_index + first];
-            const auto& cast = models.casts[run.first_instance + (index >> model_corner_bits)];
-            std::array<uint32_t, 3> corners{};
-            for (uint32_t corner = 0; corner < 3; ++corner)
-                corners[corner] = models.cast_indices[run.first_index + first + corner] & 0xffffU;
-            add(cast, corners);
+    for (const auto& group : models.cast_groups)
+        for (uint32_t listed = 0; listed < group.listed_count; ++listed) {
+            const auto& cast = models.casts[models.cast_listed[group.first_listed + listed]];
+            for (uint32_t first = 0; first + 2 < group.corner_count; first += 3)
+                if (cast_takes(models, cast, first))
+                    add(cast, std::array{first, first + 1, first + 2});
         }
     return light;
+}
+
+/// Instances drawn in their type's groups give the picture their triangles
+/// give in runs, to the byte, once the runs leave out what a group does: a
+/// piece its instance does not draw, a texture with no frame, a polygon of
+/// the image key where the instance draws its picture, and a face turned
+/// away. The groups fall among the frame's vertices in its order, with one
+/// sample and supersampled, and in the surface the lights reach. Groups
+/// that do not hold together are refused.
+void card_model_groups() {
+    constexpr uint32_t size = 40;
+    constexpr uint32_t atlas_width = 4;
+    constexpr uint32_t atlas_height = 2;
+    const std::vector<uint8_t> atlas{200, 40,  40,  255, 40,  200, 40,  255, 40,  40,  200,
+                                     255, 200, 200, 40,  255, 40,  200, 200, 255, 200, 40,
+                                     200, 255, 120, 120, 120, 255, 250, 250, 250, 255};
+    constexpr uint32_t box_count = 300;
+    constexpr uint32_t corners_a_box = 36;
+    constexpr uint32_t key_face = 5;
+    ModelFrame models;
+    add_box_type(models);
+    for (uint32_t corner = key_face * 6; corner < corners_a_box; ++corner)
+        models.corners[2 * corner + 1] |= model_image_key_bit;
+    add_boxes(models, box_count);
+    // The second piece undrawn in one box in four; the picture drawn in one
+    // in three; the third texture unfound in one in seven.
+    for (uint32_t box = 0; box < box_count; ++box) {
+        const auto& instance = models.instances[box];
+        for (uint32_t piece = 0; piece < instance.piece_count; ++piece)
+            models.piece_frames[instance.pieces + piece] |=
+                (piece == 1 && box % 4 == 3 ? 0 : model_piece_drawn) |
+                (box % 3 == 0 ? model_piece_picture : 0);
+        if (box % 7 == 0)
+            std::fill_n(
+                models.textures.begin() + 4 * (instance.textures + 2), 4, model_texture_unfound
+            );
+    }
+    const auto& camera = classic_projection;
+    // A triangle's area in the picture, whose rows run down: positive where
+    // its corners run clockwise, as the card draws a face.
+    const auto area = [&](uint32_t box, uint32_t first) {
+        std::array<std::array<float, 2>, 3> points{};
+        for (uint32_t corner = 0; corner < 3; ++corner) {
+            const auto made = models.vertex(box, first + corner);
+            points[corner] = {
+                camera[0] * made.x + camera[1] * made.height + camera[2] * made.z + camera[3],
+                camera[4] * made.x + camera[5] * made.height + camera[6] * made.z + camera[7]
+            };
+        }
+        return (double(points[1][0]) - points[0][0]) * (double(points[2][1]) - points[0][1]) -
+               (double(points[1][1]) - points[0][1]) * (double(points[2][0]) - points[0][0]);
+    };
+    // A box with a face all but edge on is left out: the card and these
+    // sums may round its area to either side.
+    const auto clear_faces = [&](uint32_t box) {
+        for (uint32_t first = 0; first < corners_a_box; first += 3)
+            if (std::abs(area(box, first)) < 0.5)
+                return false;
+        return true;
+    };
+    std::vector<Vertex> frame;
+    const auto quad =
+        [&](
+            float left, float right, float front, float back, float height, float u, float opacity
+        ) {
+            Vertex a{left, height, front, u, 0.25F};
+            a.opacity = opacity;
+            Vertex b = a, c = a, d = a;
+            b.x = c.x = right;
+            c.z = d.z = back;
+            frame.insert(frame.end(), {a, b, d, b, c, d});
+        };
+    // The runs draw each box alone, in the groups' order, with the triangles
+    // its group draws.
+    ModelFrame runs = models;
+    const auto add_group = [&](const std::vector<uint32_t>& boxes, std::size_t vertex) {
+        ModelGroup group{vertex, uint32_t(models.listed.size()), 0, corners_a_box};
+        for (const uint32_t box : boxes) {
+            if (!clear_faces(box))
+                continue;
+            models.listed.push_back(box);
+            ++group.listed_count;
+            const auto& instance = models.instances[box];
+            ModelRun run{vertex, uint32_t(runs.indices.size()), 0, box};
+            for (uint32_t first = 0; first < corners_a_box; first += 3) {
+                const uint32_t face = first / 6;
+                const uint32_t word = models.piece_frames[instance.pieces + face / 3];
+                const uint32_t slot =
+                    (word & model_piece_first_frame) != 0 ? face % 3 : (face + 1) % 3;
+                if ((word & model_piece_drawn) == 0 ||
+                    models.textures[4 * (instance.textures + slot)] < 0 ||
+                    ((word & model_piece_picture) != 0 && face == key_face) ||
+                    !(area(box, first) > 0))
+                    continue;
+                runs.indices.insert(runs.indices.end(), {first, first + 1, first + 2});
+            }
+            run.index_count = uint32_t(runs.indices.size()) - run.first_index;
+            runs.runs.push_back(run);
+        }
+        models.groups.push_back(group);
+    };
+    quad(0, 40, 0, 48, 0, 0.875F, 1);
+    std::vector<uint32_t> first_boxes;
+    for (uint32_t box = 150; box-- > 0;)
+        first_boxes.push_back(box);
+    add_group(first_boxes, frame.size());
+    quad(6, 30, 8, 36, 3, 0.375F, 0.5F);
+    std::vector<uint32_t> second_boxes;
+    for (uint32_t box = 150; box < box_count; ++box)
+        second_boxes.push_back(box);
+    add_group(second_boxes, frame.size());
+    quad(20, 36, 2, 20, 1, 0.125F, 0.6F);
+    OA_CHECK(models.listed.size() > box_count / 2 && runs.indices.size() > 3 * 1000);
+    OA_CHECK(runs.indices.size() < models.listed.size() * corners_a_box);
+    Context context;
+    Context reference;
+    std::vector<uint8_t> drawn;
+    std::vector<uint8_t> expected;
+    std::string error;
+    using oa::app::renderer_effects::Source;
+    const std::vector<Source> sources{
+        {12, 20, 9, 10, 8, 1, 0.6F, 0.2F, 1.5F, 1, 0, 0},
+        {28, 14, 6, 9, 6, 0.3F, 0.6F, 1, 2, 0, 0, 0}
+    };
+    const Lights lights{sources, {true, true, false}, 1.5};
+    const auto drawn_by = [&](const ModelFrame& drawing, uint32_t supersample, const Lights* lit) {
+        const auto draws = drawing.draws(1);
+        return render(
+            context,
+            frame,
+            atlas,
+            atlas_width,
+            atlas_height,
+            1,
+            size,
+            size,
+            camera,
+            drawn,
+            error,
+            supersample,
+            nullptr,
+            nullptr,
+            nullptr,
+            {},
+            lit,
+            &draws
+        );
+    };
+    for (const uint32_t supersample : {1U, 2U})
+        for (const Lights* lit : {static_cast<const Lights*>(nullptr), &lights}) {
+            OA_CHECK(drawn_by(models, supersample, lit) == Result::success);
+            const auto grouped = drawn;
+            const auto vertices = runs.expanded(frame);
+            OA_CHECK(
+                render(
+                    reference,
+                    vertices,
+                    atlas,
+                    atlas_width,
+                    atlas_height,
+                    1,
+                    size,
+                    size,
+                    camera,
+                    expected,
+                    error,
+                    supersample,
+                    nullptr,
+                    nullptr,
+                    nullptr,
+                    {},
+                    lit
+                ) == Result::success
+            );
+            OA_CHECK(!grouped.empty() && grouped == expected);
+        }
+    auto broken = models;
+    broken.listed[0] = box_count;
+    OA_CHECK(drawn_by(broken, 1, nullptr) == Result::failed);
+    broken = models;
+    broken.groups[0].corner_count -= 6;
+    OA_CHECK(drawn_by(broken, 1, nullptr) == Result::failed);
+    broken = models;
+    std::swap(broken.groups[0], broken.groups[1]);
+    OA_CHECK(drawn_by(broken, 1, nullptr) == Result::failed);
+    broken = models;
+    broken.groups[1].listed_count += 1;
+    OA_CHECK(drawn_by(broken, 1, nullptr) == Result::failed);
+    broken = models;
+    broken.piece_frames[0] |= 32;
+    OA_CHECK(drawn_by(broken, 1, nullptr) == Result::failed);
 }
 
 /// A unit's shadow cast on the card darkens the ground under it as the
@@ -2517,7 +2976,9 @@ void card_shadows() {
                   std::pair{side_length, side_length},
                   std::pair{0.0F, side_length}})
                 models.positions.insert(models.positions.end(), {x + dx, level, z + dz});
-        models.piece_frames.insert(models.piece_frames.end(), {0, 0});
+        // Its picture and its silhouette cast both its pieces.
+        constexpr uint32_t casts = model_piece_cast | model_piece_silhouette;
+        models.piece_frames.insert(models.piece_frames.end(), {casts, casts});
         models.textures.insert(models.textures.end(), 12, 0.5F);
         models.instances.push_back(instance);
     };
@@ -2538,11 +2999,11 @@ void card_shadows() {
              places[instance][0],
              places[instance][1]}
         );
-        if (models.cast_runs.empty())
-            models.cast_runs.push_back({0, 0, 0, 0});
-        for (uint32_t corner = 0; corner < 36; ++corner)
-            models.cast_indices.push_back(at << model_corner_bits | corner);
-        models.cast_runs.back().index_count += 36;
+        // The boxes' one type, cast in one group, in the casts' order.
+        if (models.cast_groups.empty())
+            models.cast_groups.push_back({0, 0, 36});
+        models.cast_listed.push_back(at);
+        ++models.cast_groups.back().listed_count;
     };
     constexpr float every = -1e30F;
     cast(0, shadow_cast_picture, 0.5F, every, 0.9F);
@@ -2629,6 +3090,77 @@ void card_shadows() {
         if (supersample == 1)
             single = shadowed;
     }
+    // Another instance shares the first box's posed vertices but casts
+    // from a different world origin. Expanding origins on the processor
+    // gives exactly the same shadow pixels as adding them in the stage.
+    auto shared = models;
+    auto translated = shared.instances[0];
+    translated.origin = {5.25F, 2.5F, -3.75F};
+    shared.instances.push_back(translated);
+    const auto instance = static_cast<uint32_t>(shared.instances.size() - 1);
+    const auto cast_index = static_cast<uint32_t>(shared.casts.size());
+    auto translated_cast = shared.casts[0];
+    translated_cast.instance = instance;
+    translated_cast.base += translated.origin[1];
+    translated_cast.across += translated.origin[0];
+    translated_cast.down += translated.origin[2];
+    translated_cast.light = 0.375F;
+    translated_cast.depth = 0.5F;
+    shared.casts.push_back(translated_cast);
+    shared.cast_listed.push_back(cast_index);
+    ++shared.cast_groups.back().listed_count;
+    auto expanded_origins = shared;
+    expanded_origins.positions.clear();
+    for (std::size_t at = 0; at < shared.instances.size(); ++at) {
+        auto& target = expanded_origins.instances[at];
+        const auto& source = shared.instances[at];
+        target.positions = static_cast<uint32_t>(expanded_origins.positions.size() / 3);
+        target.origin = {};
+        for (uint32_t vertex = 0; vertex < source.position_count; ++vertex)
+            for (std::size_t axis = 0; axis < source.origin.size(); ++axis)
+                expanded_origins.positions.push_back(
+                    source.origin[axis] +
+                    shared.positions[(std::size_t{source.positions} + vertex) * 3 + axis]
+                );
+    }
+    OA_CHECK(
+        expected_shadow_map(shared, shared.shadow_map) ==
+        expected_shadow_map(expanded_origins, expanded_origins.shadow_map)
+    );
+    for (const uint32_t supersample : {1U, 2U}) {
+        std::vector<uint8_t> shared_pixels;
+        for (const auto* source : {&shared, &expanded_origins}) {
+            const auto model_draws = source->draws(9);
+            OA_CHECK(
+                render(
+                    context,
+                    frame,
+                    atlas,
+                    2,
+                    1,
+                    1,
+                    size,
+                    size,
+                    classic_projection,
+                    shadowed,
+                    error,
+                    supersample,
+                    nullptr,
+                    nullptr,
+                    nullptr,
+                    {},
+                    nullptr,
+                    &model_draws
+                ) == Result::success
+            );
+            if (source == &shared)
+                shared_pixels = shadowed;
+            else
+                OA_CHECK(shadowed == shared_pixels);
+        }
+        if (supersample == 1)
+            OA_CHECK(shared_pixels != single);
+    }
     // A frame whose map needs more texels makes the texture larger; the
     // next frame's shadows fall on the texels they fell on before.
     auto larger = models;
@@ -2663,12 +3195,13 @@ void card_shadows() {
     // darkens the ground under it. The box's first face, its bottom, runs
     // clockwise as laid, and its second, its top, anticlockwise.
     for (const bool clockwise : {true, false}) {
+        // A type of the one face, in place of the box's.
         auto facing = models;
         facing.casts.assign(1, models.casts[0]);
-        facing.cast_indices.clear();
-        for (uint32_t corner = 0; corner < 6; ++corner)
-            facing.cast_indices.push_back(clockwise ? corner : 6 + corner);
-        facing.cast_runs = {{0, 0, 6, 0}};
+        facing.instances[0].corners = clockwise ? 0 : 6;
+        facing.instances[0].corner_count = 6;
+        facing.cast_listed = {0};
+        facing.cast_groups = {{0, 1, 6}};
         const auto facing_light = expected_shadow_map(facing, facing.shadow_map);
         const bool casts = std::any_of(facing_light.begin(), facing_light.end(), [](float light) {
             return light < 1;
@@ -2764,7 +3297,10 @@ void card_shadows() {
     broken.casts[0].light = 1.5F;
     OA_CHECK(refused(broken));
     broken = models;
-    broken.cast_indices[0] = 5U << model_corner_bits;
+    broken.cast_listed[0] = 9;
+    OA_CHECK(refused(broken));
+    broken = models;
+    broken.cast_groups[0].corner_count = 30;
     OA_CHECK(refused(broken));
     broken = models;
     broken.shadow_map.scale = 3;
@@ -2772,6 +3308,2602 @@ void card_shadows() {
     broken = models;
     broken.shadow_vertex = frame.size() + 1;
     OA_CHECK(refused(broken));
+}
+
+/// Shadows cast in their types' groups give the picture the same casts give
+/// cast one by one, each of a type of the corners it takes alone, to the
+/// byte: a group leaves out a piece the cast's kind does not take, and a
+/// polygon of the image key where its kind leaves those out (every kind but
+/// a building's silhouette). The groups take the casts out of their order,
+/// types interleaved, and give the same picture as one group a cast in their
+/// order; a building's picture still keeps its silhouette off where it
+/// stands, and a cast whose corners do not all pass its height casts only
+/// the rest. Taking no piece casts nothing. Groups that do not hold together
+/// are refused.
+void card_shadow_groups() {
+    constexpr uint32_t size = 48;
+    constexpr uint32_t corners_a_box = 36;
+    constexpr uint32_t key_face = 2;
+    const std::vector<uint8_t> atlas{200, 160, 120, 255, 90, 180, 60, 255};
+    std::vector<Vertex> frame;
+    {
+        Vertex a{0, 0, 0, 0.25F, 0.5F};
+        Vertex b = a, c = a, d = a;
+        b.x = c.x = 48;
+        c.z = d.z = 48;
+        frame.insert(frame.end(), {a, b, d, b, c, d});
+    }
+    const std::size_t ground = frame.size();
+    // Two types of box, the second's third face of the image key.
+    ModelFrame models;
+    add_box_type(models);
+    add_box_type(models);
+    for (uint32_t corner = corners_a_box + key_face * 6;
+         corner < corners_a_box + (key_face + 1) * 6;
+         ++corner)
+        models.corners[2 * corner + 1] |= model_image_key_bit;
+    std::vector<std::array<float, 2>> places;
+    const auto box = [&](uint32_t type, float x, float z, float side, float height, float turn) {
+        places.push_back({x, z});
+        const float across = std::cos(turn) * side;
+        const float down = std::sin(turn) * side;
+        ModelInstance instance;
+        instance.corners = type * corners_a_box;
+        instance.corner_count = corners_a_box;
+        instance.positions = uint32_t(models.positions.size() / 3);
+        instance.position_count = 8;
+        instance.pieces = uint32_t(models.piece_frames.size());
+        instance.piece_count = 2;
+        instance.textures = uint32_t(models.textures.size() / 4);
+        instance.texture_count = 3;
+        for (const float level : {0.0F, height})
+            for (const auto& [dx, dz] :
+                 {std::pair{0.0F, 0.0F},
+                  std::pair{across, down},
+                  std::pair{across - down, down + across},
+                  std::pair{-down, across}})
+                models.positions.insert(models.positions.end(), {x + dx, level, z + dz});
+        models.piece_frames.insert(models.piece_frames.end(), {0, 0});
+        models.textures.insert(models.textures.end(), 12, 0.5F);
+        models.instances.push_back(instance);
+    };
+    // Turned boxes of both types in turn, overlapping, every fifth a
+    // building; the last stands alone and casts a lighter shadow.
+    constexpr uint32_t box_count = 24;
+    for (uint32_t at = 0; at + 1 < box_count; ++at)
+        box(at % 2,
+            6.3F + float(at * 7 % 27),
+            3.1F + float(at * 11 % 25),
+            4.4F + float(at % 3) * 1.7F,
+            4.6F + float(at % 4) * 2.9F,
+            float(at) * 0.61F);
+    box(1, 40.4F, 46.2F, 3.3F, 5.5F, 0.3F);
+    uint32_t depths = 0;
+    const auto depth = [&] { return float(65534U - depths++) / 65535.0F; };
+    const auto cast = [&](uint32_t instance, uint32_t kind, float light, float least, float at) {
+        models.casts.push_back(
+            {instance, kind, 0.0F, 0.0F, least, light, at, places[instance][0], places[instance][1]}
+        );
+    };
+    constexpr float every = -1e30F;
+    for (uint32_t at = 0; at < box_count; ++at) {
+        // Every piece cast but the second in one box in four; a building
+        // silhouettes its first piece alone.
+        auto* words = models.piece_frames.data() + models.instances[at].pieces;
+        const bool building = at % 5 == 0;
+        words[0] |= model_piece_cast | (building ? model_piece_silhouette : 0);
+        words[1] |= at % 4 == 3 ? 0 : model_piece_cast;
+        if (building) {
+            const float shared = depth();
+            cast(at, shadow_cast_cut, 1.0F, every, shared);
+            cast(at, shadow_cast_sheared, 0.5F, every, shared);
+        } else {
+            cast(
+                at,
+                shadow_cast_picture,
+                at + 1 == box_count ? 0.75F : 0.5F,
+                at == 7 ? 1.5F : every,
+                depth()
+            );
+        }
+    }
+    models.shadow_map = {0, -8, 1, 64, 64};
+    models.shadow_vertex = ground;
+    models.shadow_ground = ground;
+    // The same casts, each of a type of the corners it takes alone, made
+    // beforehand, one group a cast in their order.
+    const auto chosen = [&](const ModelFrame& from) {
+        auto result = from;
+        result.cast_listed.clear();
+        result.cast_groups.clear();
+        const auto pieces = uint32_t(result.piece_frames.size());
+        constexpr uint32_t both = model_piece_cast | model_piece_silhouette;
+        result.piece_frames.insert(result.piece_frames.end(), {both, both});
+        for (uint32_t at = 0; at < from.casts.size(); ++at) {
+            auto instance = from.instances[from.casts[at].instance];
+            const auto first = uint32_t(result.corners.size() / 2);
+            for (uint32_t corner = 0; corner < instance.corner_count; ++corner)
+                if (cast_takes(from, from.casts[at], corner)) {
+                    const auto word = 2 * (std::size_t{instance.corners} + corner);
+                    result.corners.push_back(from.corners[word]);
+                    result.corners.push_back(from.corners[word + 1] & ~model_image_key_bit);
+                }
+            instance.corners = first;
+            instance.corner_count = uint32_t(result.corners.size() / 2) - first;
+            instance.pieces = pieces;
+            result.casts[at].instance = uint32_t(result.instances.size());
+            result.instances.push_back(instance);
+            result.cast_listed.push_back(at);
+            result.cast_groups.push_back({at, 1, instance.corner_count});
+        }
+        return result;
+    };
+    // The groups: a type's casts in their order, the types as first cast.
+    auto grouped = models;
+    for (const uint32_t type : {0U, 1U}) {
+        ShadowGroup group{uint32_t(grouped.cast_listed.size()), 0, corners_a_box};
+        for (uint32_t at = 0; at < models.casts.size(); ++at)
+            if (models.instances[models.casts[at].instance].corners == type * corners_a_box) {
+                grouped.cast_listed.push_back(at);
+                ++group.listed_count;
+            }
+        grouped.cast_groups.push_back(group);
+    }
+    auto one_by_one = models;
+    for (uint32_t at = 0; at < models.casts.size(); ++at) {
+        one_by_one.cast_listed.push_back(at);
+        one_by_one.cast_groups.push_back({at, 1, corners_a_box});
+    }
+    const auto reference = chosen(models);
+    // Some corners are left out, and some casts take every one.
+    const std::size_t taken = (reference.corners.size() - models.corners.size()) / 2;
+    OA_CHECK(taken > 0 && taken < models.casts.size() * corners_a_box);
+    OA_CHECK(grouped.cast_listed != one_by_one.cast_listed);
+    Context context;
+    Context plain_context;
+    std::vector<uint8_t> picture;
+    std::vector<uint8_t> plain;
+    std::string error;
+    const auto drawn_by = [&](Context& drawing, const ModelFrame* from, uint32_t supersample) {
+        const auto draws = from ? from->draws(9) : ModelDraws{};
+        return render(
+                   drawing,
+                   frame,
+                   atlas,
+                   2,
+                   1,
+                   1,
+                   size,
+                   size,
+                   classic_projection,
+                   picture,
+                   error,
+                   supersample,
+                   nullptr,
+                   nullptr,
+                   nullptr,
+                   {},
+                   nullptr,
+                   from ? &draws : nullptr
+               ) == Result::success;
+    };
+    for (const uint32_t supersample : {1U, 2U}) {
+        OA_CHECK(drawn_by(plain_context, nullptr, supersample));
+        plain = picture;
+        OA_CHECK(drawn_by(context, &reference, supersample));
+        const auto expected = picture;
+        std::size_t darkened = 0;
+        for (std::size_t at = 0; at < expected.size(); at += channels)
+            darkened += expected[at] < plain[at];
+        OA_CHECK(darkened > 300);
+        for (const auto* from : {&grouped, &one_by_one}) {
+            OA_CHECK(drawn_by(context, from, supersample));
+            OA_CHECK(picture == expected);
+        }
+        // Taking no piece casts nothing.
+        auto none = grouped;
+        for (auto& word : none.piece_frames)
+            word &= ~(model_piece_cast | model_piece_silhouette);
+        OA_CHECK(drawn_by(context, &none, supersample));
+        OA_CHECK(picture == plain);
+    }
+    // Groups that do not hold together are refused.
+    const auto refused = [&](const ModelFrame& broken) {
+        picture.assign(1, 1);
+        return !drawn_by(context, &broken, 1) && picture.empty();
+    };
+    auto broken = grouped;
+    broken.cast_listed[0] = uint32_t(models.casts.size());
+    OA_CHECK(refused(broken));
+    broken = grouped;
+    broken.cast_groups[0].corner_count -= 6;
+    OA_CHECK(refused(broken));
+    broken = grouped;
+    broken.cast_groups[1].listed_count += 1;
+    OA_CHECK(refused(broken));
+    broken = grouped;
+    std::swap(broken.cast_listed[0], broken.cast_listed[broken.cast_groups[1].first_listed]);
+    OA_CHECK(refused(broken));
+}
+
+/// Expands the integer policy with CPU wide products, independently of shader word arithmetic.
+ModelFrame materialized_root_prefixes(const ModelFrame& source) {
+    auto result = source;
+    constexpr float fixed_scale = oa::app::root_prefix_fixed_scale;
+    for (auto& instance : result.instances) {
+        if (instance.root_prefix == 0)
+            continue;
+        const auto& pose = source.root_prefix_poses[instance.root_prefix - 1];
+        instance.positions = static_cast<uint32_t>(result.positions.size() / 3);
+        for (const auto raw :
+             std::span{source.root_prefix_points}.subspan(pose.first_point, pose.point_count)) {
+            const auto point = oa::app::place_root_prefix_point(
+                raw,
+                {pose.sine, pose.cosine},
+                {pose.placement[0], pose.placement[1], pose.placement[2]}
+            );
+            result.positions.insert(
+                result.positions.end(),
+                {point.x / fixed_scale, point.y / fixed_scale, -(point.z / fixed_scale)}
+            );
+        }
+        instance.root_prefix = 0;
+    }
+    result.root_prefix_points.clear();
+    result.root_prefix_poses.clear();
+    return result;
+}
+
+/// Amplifies a fixed-coordinate unit to one pixel and checks the declared front winding.
+void root_prefix_models_readback() {
+    constexpr uint32_t edge = 48;
+    constexpr int32_t fixed = oa::app::root_prefix_fixed_scale;
+    constexpr float fixed_scale = fixed;
+    constexpr int32_t margin = 128;
+    constexpr int32_t limit = oa::app::root_prefix_coordinate_limit - margin;
+    constexpr std::array<uint16_t, 9> angles{0, 1, 1117, 8192, 16384, 24001, 32768, 49152, 65535};
+    constexpr std::array<std::array<int32_t, 2>, 4> centres{
+        {{limit, limit}, {-limit, limit}, {limit, -limit}, {-limit, -limit}}
+    };
+    constexpr std::array<float, 12> projection{
+        fixed_scale, 0, 0, 0, 0, 0, fixed_scale, 0, 0, 1, 0, 0
+    };
+    const std::array<Vertex, 3> outside{Vertex{-2, 0, -2}, Vertex{-1, 0, -2}, Vertex{-2, 0, -1}};
+    const std::array<uint8_t, 4> atlas{240, 80, 30, 255};
+    Context actual_context, expected_context;
+    std::vector<uint8_t> actual, expected, forward;
+    std::string error;
+    const auto draw =
+        [&](Context& context, const ModelFrame& model, uint32_t aa, std::vector<uint8_t>& pixels) {
+            const auto draws = model.draws(73);
+            return render(
+                context,
+                outside,
+                atlas,
+                1,
+                1,
+                1,
+                edge,
+                edge,
+                projection,
+                pixels,
+                error,
+                aa,
+                nullptr,
+                nullptr,
+                nullptr,
+                {},
+                nullptr,
+                &draws
+            );
+        };
+    for (const auto& centre : centres)
+        for (const auto word : angles) {
+            const auto rotation =
+                oa::app::prepare_root_prefix_rotation(std::bit_cast<int16_t>(word));
+            OA_CHECK(rotation.has_value());
+            if (!rotation)
+                continue;
+            const oa::app::RootPrefixPoint base{centre[0], 7, centre[1]};
+            const auto placed_base = oa::app::rotate_root_prefix_point(base, *rotation);
+            ModelFrame model;
+            model.corners = {0, 0, 1, 0, 2, 0};
+            model.root_prefix_points = {
+                base, {base.x + 16, base.y, base.z}, {base.x, base.y, base.z - 16}
+            };
+            model.root_prefix_poses = {
+                {0,
+                 3,
+                 rotation->sine,
+                 rotation->cosine,
+                 {-placed_base.x, -placed_base.y, -placed_base.z}}
+            };
+            model.piece_frames = {0};
+            model.textures = {0, 0, 1, 1};
+            model.indices = {0, 1, 2};
+            model.runs = {{0, 0, 3, 0}};
+            model.instances = {
+                {0, 3, 0, 3, 0, 1, 0, 1, 1, {24.25F / fixed_scale, 0, 24.25F / fixed_scale}, 1}
+            };
+            const auto reference = materialized_root_prefixes(model);
+            for (const uint32_t aa : {1U, 2U}) {
+                OA_CHECK(draw(actual_context, model, aa, actual) == Result::success);
+                OA_CHECK(actual_context.root_prefix_counts.instances == 1);
+                OA_CHECK(actual_context.root_prefix_counts.surface_indices == 3);
+                OA_CHECK(draw(expected_context, reference, aa, expected) == Result::success);
+                OA_CHECK(expected_context.root_prefix_counts.instances == 0);
+                OA_CHECK(expected_context.root_prefix_counts.surface_indices == 0);
+                OA_CHECK(!actual.empty() && actual == expected);
+                OA_CHECK(std::any_of(actual.begin(), actual.end(), [](uint8_t value) {
+                    return value == 240;
+                }));
+            }
+            if (word == 0 && centre == centres.front()) {
+                auto mixed = model;
+                mixed.positions = reference.positions;
+                mixed.instances.push_back(reference.instances[0]);
+                for (const uint32_t corner : {0U, 1U, 2U})
+                    mixed.indices.push_back((1U << model_corner_bits) | corner);
+                mixed.runs[0].index_count = static_cast<uint32_t>(mixed.indices.size());
+                OA_CHECK(draw(actual_context, mixed, 1, actual) == Result::success);
+                OA_CHECK(actual_context.root_prefix_counts.instances == 1);
+                OA_CHECK(actual_context.root_prefix_counts.surface_indices == 3);
+                auto unused = mixed;
+                unused.instances.push_back(model.instances[0]);
+                OA_CHECK(draw(actual_context, unused, 1, actual) == Result::success);
+                OA_CHECK(actual_context.root_prefix_counts.instances == 2);
+                OA_CHECK(actual_context.root_prefix_counts.surface_indices == 3);
+                auto broken = mixed;
+                broken.instances[0].root_prefix = 2;
+                OA_CHECK(draw(actual_context, broken, 1, actual) == Result::failed);
+                OA_CHECK(actual_context.root_prefix_counts.instances == 0);
+                OA_CHECK(actual_context.root_prefix_counts.surface_indices == 0);
+                OA_CHECK(draw(actual_context, reference, 1, actual) == Result::success);
+                OA_CHECK(actual_context.root_prefix_counts.instances == 0);
+                OA_CHECK(actual_context.root_prefix_counts.surface_indices == 0);
+            }
+            // Large signed local values lose fixed-coordinate bits during
+            // binary32 conversion, before their independent origins are added.
+            if (centre == centres.front() && (word == 0 || word == 1117))
+                for (const int32_t shift :
+                     {1024 * fixed + 4, -1024 * fixed - 4, 2047 * fixed + 7, -2047 * fixed - 7}) {
+                    auto translated = model;
+                    translated.root_prefix_poses[0].placement[0] += shift;
+                    translated.root_prefix_poses[0].placement[2] -= shift;
+                    translated.instances[0].origin[0] -= shift / fixed_scale;
+                    translated.instances[0].origin[2] -= shift / fixed_scale;
+                    const auto translated_reference = materialized_root_prefixes(translated);
+                    OA_CHECK(draw(actual_context, translated, 1, actual) == Result::success);
+                    OA_CHECK(
+                        draw(expected_context, translated_reference, 1, expected) == Result::success
+                    );
+                    OA_CHECK(!actual.empty() && actual == expected);
+                }
+            if (word == 1117 && centre == centres.front()) {
+                forward = actual;
+                auto reversed = model;
+                std::swap(reversed.indices[1], reversed.indices[2]);
+                auto absent = reference;
+                absent.indices.clear();
+                absent.runs.clear();
+                OA_CHECK(draw(actual_context, reversed, 2, actual) == Result::success);
+                OA_CHECK(draw(expected_context, absent, 2, expected) == Result::success);
+                OA_CHECK(actual == expected && actual != forward);
+            }
+        }
+}
+
+/// Shadows cast from shared prefixes in their type's group give the picture
+/// their points placed on the processor give, with one sample and
+/// supersampled.
+void root_prefix_shadows_readback() {
+    constexpr uint32_t size = 48;
+    constexpr int32_t fixed = oa::app::root_prefix_fixed_scale;
+    const std::vector<uint8_t> atlas{200, 160, 120, 255, 90, 180, 60, 255};
+    std::vector<Vertex> frame;
+    {
+        Vertex a{0, 0, 0, 0.25F, 0.5F};
+        Vertex b = a, c = a, d = a;
+        b.x = c.x = 48;
+        c.z = d.z = 48;
+        frame.insert(frame.end(), {a, b, d, b, c, d});
+    }
+    ModelFrame model;
+    add_box_type(model);
+    // One box's points about its place, which every cast turns its own way.
+    for (const float level : {0.0F, 3.5F})
+        for (const auto& [x, z] :
+             {std::pair{-2.25F, -1.75F},
+              std::pair{2.25F, -1.75F},
+              std::pair{2.25F, 1.75F},
+              std::pair{-2.25F, 1.75F}})
+            model.root_prefix_points.push_back(
+                {static_cast<int32_t>(std::llrint(x * fixed)),
+                 static_cast<int32_t>(std::llrint(level * fixed)),
+                 -static_cast<int32_t>(std::llrint(z * fixed))}
+            );
+    constexpr uint32_t count = 24;
+    constexpr uint32_t casts = model_piece_cast | model_piece_silhouette;
+    for (uint32_t at = 0; at < count; ++at) {
+        const auto rotation =
+            oa::app::prepare_root_prefix_rotation(static_cast<int16_t>(1 + at * 1117));
+        OA_CHECK(rotation.has_value());
+        if (!rotation)
+            return;
+        model.root_prefix_poses.push_back({0, 8, rotation->sine, rotation->cosine, {}});
+        const float x = 5.25F + float(at % 6) * 7;
+        const float z = 6.5F + float(at / 6) * 9;
+        ModelInstance instance;
+        instance.corner_count = 36;
+        instance.position_count = 8;
+        instance.pieces = uint32_t(model.piece_frames.size());
+        instance.piece_count = 2;
+        instance.textures = uint32_t(model.textures.size() / 4);
+        instance.texture_count = 3;
+        instance.origin = {x, 0, z};
+        instance.root_prefix = at + 1;
+        model.instances.push_back(instance);
+        model.piece_frames.insert(model.piece_frames.end(), {casts, casts});
+        model.textures.insert(model.textures.end(), 12, 0.5F);
+        model.casts.push_back(
+            {at, shadow_cast_picture, 0, 0, -1e30F, 0.5F, float(65534U - at) / 65535.0F, x, z}
+        );
+        model.cast_listed.push_back(at);
+    }
+    model.cast_groups = {{0, count, 36}};
+    model.shadow_map = {0, -8, 1, 64, 64};
+    model.shadow_vertex = model.shadow_ground = frame.size();
+    const auto reference = materialized_root_prefixes(model);
+    Context prefix_context, placed_context;
+    std::vector<uint8_t> prefixed, placed, plain;
+    std::string error;
+    const auto draw = [&](Context& context, const ModelFrame* from, uint32_t aa, auto& pixels) {
+        const auto draws = from ? from->draws(37) : ModelDraws{};
+        return render(
+            context,
+            frame,
+            atlas,
+            2,
+            1,
+            1,
+            size,
+            size,
+            classic_projection,
+            pixels,
+            error,
+            aa,
+            nullptr,
+            nullptr,
+            nullptr,
+            {},
+            nullptr,
+            from ? &draws : nullptr
+        );
+    };
+    for (const uint32_t aa : {1U, 2U})
+        for (uint32_t repeat = 0; repeat < 2; ++repeat) {
+            OA_CHECK(draw(prefix_context, &model, aa, prefixed) == Result::success);
+            OA_CHECK(prefix_context.root_prefix_counts.instances == count);
+            OA_CHECK(prefix_context.root_prefix_counts.surface_indices == 0);
+            OA_CHECK(draw(placed_context, &reference, aa, placed) == Result::success);
+            OA_CHECK(draw(placed_context, nullptr, aa, plain) == Result::success);
+            OA_CHECK(!prefixed.empty() && prefixed == placed && prefixed != plain);
+        }
+}
+
+/// Scene policy preserves full composition and gives distant units stable,
+/// owner-coloured pixels through the ordinary retained GPU readback path.
+void scene_marker_readback() {
+    namespace live_scene = oa::app::renderer_live_scene;
+    namespace object = oa::formats::objects3d;
+    namespace drawing = oa::present::model;
+    namespace runtime = oa::sim::model_runtime;
+    constexpr int32_t fixed = object::kThreeDoUnitsPerWorldUnit;
+    constexpr uint32_t edge = 32;
+    constexpr std::array<uint8_t, 3> orange{255, 96, 0};
+    constexpr std::array<uint8_t, 3> cyan{0, 160, 255};
+    constexpr std::array<float, 12> overhead{1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0};
+
+    struct Fixture {
+        oa::formats::tnt::Map map{};
+        oa::PaletteBytes palette{};
+        oa::app::WorldDrawList draws{};
+        std::array<uint16_t, 1> coverage{1};
+        std::array<uint16_t, 1> mapped{1};
+        live_scene::Inputs inputs{};
+        std::array<oa::Unit, 6> units{};
+        std::array<runtime::Instance, 6> instances{};
+        drawing::PreparedModel prepared{};
+        drawing::ModelState pictured{};
+        oa::formats::gaf::RenderedFrame sprite{};
+        std::array<oa::app::renderer_water::Disturbance, 1> disturbances{{{16, 20, 0, 1}}};
+
+        Fixture() {
+            map.attribute_width = map.attribute_height = 2;
+            map.tile_width = map.tile_height = map.tile_count = 1;
+            map.tile_indices = {0};
+            map.attributes.resize(4);
+            map.tile_palette_indices.assign(32 * 32, 1);
+            const std::array<std::array<uint8_t, 3>, 3> colors{
+                std::array<uint8_t, 3>{24, 36, 48},
+                std::array<uint8_t, 3>{40, 110, 210},
+                std::array<uint8_t, 3>{90, 200, 45}
+            };
+            for (std::size_t index = 0; index < colors.size(); ++index)
+                for (std::size_t channel = 0; channel < 3; ++channel)
+                    palette[(index + 1) * oa::palette_entry_bytes + channel] =
+                        colors[index][channel];
+            inputs.map = &map;
+            inputs.palette = &palette;
+            inputs.draws = &draws;
+            inputs.sight.coverage = coverage;
+            inputs.sight.player_bits = mapped;
+            inputs.sight.width = inputs.sight.height = 1;
+            inputs.sight.mapped_bits = 1;
+            inputs.sight.line_of_sight = inputs.sight.mapping = true;
+            inputs.right = inputs.bottom = 32;
+            inputs.clip_width = inputs.clip_height = 32;
+            inputs.clip_projection = classic_projection;
+            inputs.view_direction = {0, 1, 0.5F};
+            inputs.owner_colors[0] = {255, 96, 0};
+            inputs.owner_colors[1] = {0, 160, 255};
+            inputs.nanolathe_lighting = false;
+            inputs.tick = 12;
+            inputs.water_disturbances = disturbances;
+            draws.shown_map_width = draws.shown_map_height = 32;
+            prepared.objects.resize(1);
+            prepared.objects[0].primitives.resize(1);
+            prepared.objects[0].primitives[0].flags = drawing::primitive_colored;
+            prepared.objects[0].primitives[0].color = 2;
+            draws.models.resize(units.size());
+            const auto source = [](int32_t side) {
+                auto model = std::make_shared<object::Model>();
+                model->objects.resize(1);
+                auto& body = model->objects[0];
+                constexpr int32_t scale = object::kThreeDoUnitsPerWorldUnit;
+                body.vertices = {
+                    {0, 4 * scale, 0},
+                    {side * scale, 4 * scale, 0},
+                    {side * scale, 4 * scale, -side * scale},
+                    {0, 4 * scale, -side * scale}
+                };
+                body.primitives.resize(1);
+                body.primitives[0].vertex_indices = {0, 1, 2, 3};
+                return model;
+            };
+            const auto large = source(8);
+            const auto small = source(2);
+            constexpr int32_t scale = object::kThreeDoUnitsPerWorldUnit;
+            for (std::size_t index = 0; index < units.size(); ++index) {
+                instances[index] = runtime::make_instance(index == 0 || index == 5 ? large : small);
+                instances[index].rebuild_transforms();
+                auto& unit = units[index];
+                unit.id = static_cast<uint16_t>(index + 11);
+                unit.owner_index = static_cast<uint8_t>(index % 2);
+                unit.position = {
+                    static_cast<int32_t>(index == 0 ? 4 : 15 + index * 3) * scale,
+                    0,
+                    static_cast<int32_t>(index == 0 ? 10 : 5 + index * 4) * scale
+                };
+                auto& draw = draws.models[index];
+                draw.model.instance = &instances[index];
+                draw.model.prepared = &prepared;
+                draw.model.unit = &unit;
+                draw.plan.linked.drawn = true;
+            }
+            units[0].position.y = units[5].position.y = 6 * fixed;
+            units[1].state_flags = drawing::unit_state_cloaked;
+            units[2].flags = OA_UNIT_FLAG_BUILDING;
+            // A canonical-ID-zero feature is always a full model, never an owner marker.
+            units[3].id = 0;
+            draws.stand_ins.push_back(units[3]);
+            draws.models[3].stand_in = 0;
+            draws.models[3].on_map = true;
+            units[4].build_remaining = 0.4F;
+            pictured.image = oa::present::create_sprite(8, 8);
+            pictured.image.sprite.key = 1;
+            std::fill(pictured.image.pixels.begin(), pictured.image.pixels.end(), 0);
+            draws.models[0].model.state = &pictured;
+            draws.models[0].plan.model.from_image = true;
+            inputs.graphics_flags = drawing::graphics_shadows | drawing::graphics_vehicle_shadows;
+            sprite.width = sprite.height = 3;
+            sprite.pixels.assign(9, 3);
+            sprite.coverage.assign(9, 1);
+            draws.sprites.push_back({&sprite, {16, 16}});
+            draws.sprites.back().world_position = oa::FixedVec3{16 * scale, 6 * scale, 19 * scale};
+            draws.sprites.back().effect_opacity = 0.5F;
+            draws.spatial_particles.push_back(
+                {{14 * scale, 5 * scale, 17 * scale}, {230, 210, 70}, false}
+            );
+            draws.projectiles.emplace_back();
+            auto& shot = draws.projectiles.back();
+            shot.position = {20 * scale, 0, 16 * scale};
+            shot.object = &instances[0].model().objects[0];
+            shot.prepared = &prepared.objects[0];
+        }
+    } fixture;
+
+    const auto readback =
+        [&](live_scene::Scene& scene, Context& context, std::vector<uint8_t>& rgba) {
+            std::string error;
+            const bool built = live_scene::build(fixture.inputs, scene, error);
+            OA_CHECK(built);
+            if (!built) {
+                std::fprintf(stderr, "scene marker build: %s\n", error.c_str());
+                return false;
+            }
+            const auto models = live_scene::card_draws(scene.card_types, scene.cards);
+            const auto result = render(
+                context,
+                scene.vertices,
+                scene.texture_rgba,
+                scene.texture_width,
+                scene.texture_height,
+                scene.texture_revision,
+                edge,
+                edge,
+                fixture.inputs.clip_projection,
+                rgba,
+                error,
+                1,
+                &scene.atlas_update,
+                &fixture.inputs.water,
+                &scene.card_ground,
+                {},
+                nullptr,
+                &models
+            );
+            OA_CHECK(result == Result::success);
+            if (result != Result::success) {
+                std::fprintf(stderr, "scene marker readback: %s\n", error.c_str());
+                return false;
+            }
+            OA_CHECK(!context.kept_on_card && rgba.size() == edge * edge * 4);
+            return rgba.size() == edge * edge * 4;
+        };
+    const auto any_marker = [](const live_scene::Scene& scene) {
+        return std::any_of(
+            scene.unit_detail.begin(), scene.unit_detail.end(), [](const auto& detail) {
+                return detail.marker;
+            }
+        );
+    };
+    const auto marker_pixels = [](const std::vector<uint8_t>& rgba,
+                                  const std::array<uint8_t, 3>& color) {
+        std::size_t count = 0;
+        for (std::size_t offset = 0; offset + 3 < rgba.size(); offset += 4)
+            count += rgba[offset] == color[0] && rgba[offset + 1] == color[1] &&
+                     rgba[offset + 2] == color[2] && rgba[offset + 3] == 255;
+        return count;
+    };
+    const auto pixel = [](const std::vector<uint8_t>& rgba,
+                          uint32_t x,
+                          uint32_t y,
+                          const std::array<uint8_t, 3>& color) {
+        const auto offset = (std::size_t(y) * edge + x) * 4;
+        return offset + 3 < rgba.size() && rgba[offset] == color[0] &&
+               rgba[offset + 1] == color[1] && rgba[offset + 2] == color[2] &&
+               rgba[offset + 3] == 255;
+    };
+
+    // Full-size ordinary models, cloaked units, buildings, features and
+    // construction keep every pixel, including their shadows and the
+    // half-transparent card/particle passes. Rebuilds exercise atlas reuse.
+    for (const bool on_card : {false, true}) {
+        fixture.inputs.models_on_card = on_card;
+        std::array<live_scene::Scene, 2> scenes;
+        std::array<Context, 2> contexts;
+        std::array<std::vector<uint8_t>, 2> pixels;
+        for (const bool water : {false, true}) {
+            fixture.inputs.sea_level = water ? 3 : 0;
+            fixture.inputs.water = {};
+            if (water) {
+                fixture.inputs.water.sea_level = 3;
+                fixture.inputs.water.seconds = 1.25F;
+                fixture.inputs.water.detail = 1;
+                fixture.inputs.water.shimmer = 0.5F;
+                fixture.inputs.water.coastal_waves = 0.5F;
+                fixture.inputs.water.ripples = 0.5F;
+                fixture.inputs.water.wind.strength = 1;
+            }
+            for (int frame = 0; frame < 3; ++frame) {
+                fixture.inputs.unit_marker_pixels = 0;
+                if (!readback(scenes[0], contexts[0], pixels[0]))
+                    return;
+                fixture.inputs.unit_marker_pixels = 5;
+                if (!readback(scenes[1], contexts[1], pixels[1]))
+                    return;
+                OA_CHECK(!any_marker(scenes[1]));
+                OA_CHECK(scenes[1].unit_detail_active);
+                if (water)
+                    OA_CHECK(!scenes[1].detail_water.empty());
+                OA_CHECK(!pixels[0].empty() && pixels[0] == pixels[1]);
+                OA_CHECK(scenes[0].model_count == scenes[1].model_count);
+                OA_CHECK(scenes[0].shadow_count == scenes[1].shadow_count);
+            }
+        }
+    }
+
+    // Two eligible, fully seen 2x2 hulls. Half-pixel centres and the
+    // overhead matrix put each five-pixel marker on a known 5x5 square.
+    fixture.inputs.sea_level = 0;
+    fixture.inputs.water = {};
+    fixture.inputs.graphics_flags = 0;
+    fixture.inputs.clip_projection = overhead;
+    fixture.inputs.view_direction = {0, 1, 0};
+    fixture.inputs.unit_marker_pixels = 5;
+    fixture.inputs.models_on_card = true;
+    fixture.draws.sprites.clear();
+    fixture.draws.spatial_particles.clear();
+    fixture.draws.projectiles.clear();
+    fixture.draws.models.resize(2);
+    fixture.draws.stand_ins.clear();
+    fixture.units[0].position = {13 * fixed / 2, 0, 21 * fixed / 2};
+    fixture.units[1].position = {45 * fixed / 2, 0, 21 * fixed / 2};
+    fixture.units[1].state_flags = 0;
+    fixture.units[1].flags = 0;
+    fixture.draws.models[0].model.instance = &fixture.instances[1];
+    fixture.draws.models[0].model.state = nullptr;
+    fixture.draws.models[0].plan.model.from_image = false;
+    fixture.draws.models[1].model.instance = &fixture.instances[2];
+    live_scene::Scene marker_scene;
+    Context marker_context;
+    std::vector<uint8_t> rgba;
+    for (int frame = 0; frame < 3; ++frame) {
+        if (!readback(marker_scene, marker_context, rgba))
+            return;
+        OA_CHECK(marker_scene.unit_detail.size() == 2);
+        OA_CHECK(
+            marker_scene.unit_detail.size() == 2 && marker_scene.unit_detail[0].marker &&
+            marker_scene.unit_detail[1].marker
+        );
+        OA_CHECK(marker_scene.unit_ranges.size() == 2);
+        OA_CHECK(marker_scene.cards.units.empty());
+        OA_CHECK(marker_pixels(rgba, orange) == 25 && marker_pixels(rgba, cyan) == 25);
+        OA_CHECK(pixel(rgba, 7, 11, orange) && pixel(rgba, 23, 11, cyan));
+        for (const auto& range : marker_scene.unit_ranges)
+            OA_CHECK(
+                range.vertex_count == 6 &&
+                (range.unit_id == fixture.units[0].id || range.unit_id == fixture.units[1].id)
+            );
+        for (const auto& unit : {fixture.units[0], fixture.units[1]})
+            OA_CHECK(
+                std::count_if(
+                    marker_scene.unit_ranges.begin(),
+                    marker_scene.unit_ranges.end(),
+                    [&](const auto& range) { return range.unit_id == unit.id; }
+                ) == 1
+            );
+    }
+    const auto initial = rgba;
+    fixture.units[0].position.x += 8 * fixed;
+    if (!readback(marker_scene, marker_context, rgba))
+        return;
+    OA_CHECK(rgba != initial);
+    OA_CHECK(!pixel(rgba, 7, 11, orange) && pixel(rgba, 15, 11, orange));
+    OA_CHECK(pixel(rgba, 23, 11, cyan));
+    OA_CHECK(marker_pixels(rgba, orange) == 25 && marker_pixels(rgba, cyan) == 25);
+
+    // Hidden geometry does not become an owner-coloured marker. The other
+    // actor remains visible through the same scene, atlas and GPU context.
+    auto& piece = fixture.instances[1].pieces()[0];
+    const auto visible = static_cast<uint16_t>(runtime::PieceFlag::visible);
+    piece.flags = static_cast<uint16_t>(piece.flags & ~visible);
+    if (!readback(marker_scene, marker_context, rgba))
+        return;
+    OA_CHECK(!marker_scene.unit_detail[0].marker);
+    OA_CHECK(marker_pixels(rgba, orange) == 0 && marker_pixels(rgba, cyan) == 25);
+    piece.flags = static_cast<uint16_t>(piece.flags | visible);
+    fixture.draws.models[0].plan.linked.drawn = false;
+    if (!readback(marker_scene, marker_context, rgba))
+        return;
+    OA_CHECK(!marker_scene.unit_detail[0].marker);
+    OA_CHECK(marker_pixels(rgba, orange) == 0 && marker_pixels(rgba, cyan) == 25);
+    fixture.draws.models[0].plan.linked.drawn = true;
+
+    // An unexplored sight cell hides both full models and markers. Retained
+    // device/atlas state must not leave a coloured unit in the black frame.
+    fixture.coverage[0] = fixture.mapped[0] = 0;
+    for (int frame = 0; frame < 2; ++frame) {
+        if (!readback(marker_scene, marker_context, rgba))
+            return;
+        OA_CHECK(!any_marker(marker_scene));
+        OA_CHECK(marker_pixels(rgba, orange) == 0 && marker_pixels(rgba, cyan) == 0);
+        for (std::size_t offset = 0; offset + 3 < rgba.size(); offset += 4)
+            OA_CHECK(rgba[offset] == 0 && rgba[offset + 1] == 0 && rgba[offset + 2] == 0);
+    }
+}
+
+/// A scene whose card places its units' vertices from their pieces'
+/// records draws the picture the processor's floats give, to the byte:
+/// three-piece units in several poses, two sharing a placement, one whose
+/// pose moved since it was built, one whose vertices were taken before its
+/// instance built them again, one never built and one built with the
+/// Enhanced rotation, with their shadows cast from the placed vertices,
+/// with one sample and supersampled, frame after frame as their poses move
+/// and a new type's vertices join those the card keeps. Placements that do
+/// not hold together are refused, as are any where the card may not place
+/// them.
+void placed_scene_readback() {
+    namespace live_scene = oa::app::renderer_live_scene;
+    namespace object = oa::formats::objects3d;
+    namespace drawing = oa::present::model;
+    namespace runtime = oa::sim::model_runtime;
+    namespace camera = oa::app::renderer_live_camera;
+    constexpr int32_t fixed = object::kThreeDoUnitsPerWorldUnit;
+    constexpr uint32_t edge = 96;
+    constexpr std::size_t population = 8;
+    constexpr uint8_t first_colour = 60;
+
+    struct Fixture {
+        oa::formats::tnt::Map map{};
+        oa::PaletteBytes palette{};
+        oa::app::WorldDrawList draws{};
+        std::array<uint16_t, 1> coverage{1};
+        std::array<uint16_t, 1> mapped{1};
+        live_scene::Inputs inputs{};
+        std::shared_ptr<object::Model> turreted{};
+        std::shared_ptr<object::Model> block{};
+        drawing::PreparedModel turreted_prepared{};
+        drawing::PreparedModel block_prepared{};
+        std::array<oa::Unit, population> units{};
+        std::array<runtime::Instance, population> instances{};
+        std::array<drawing::ModelState, 2> pictures{};
+
+        Fixture() {
+            map.attribute_width = map.attribute_height = 8;
+            map.tile_width = map.tile_height = 4;
+            map.tile_count = 1;
+            map.tile_indices.assign(16, 0);
+            map.attributes.resize(64);
+            for (std::size_t cell = 0; cell < map.attributes.size(); ++cell)
+                map.attributes[cell].height = static_cast<uint8_t>(cell * 3 % 5);
+            map.tile_palette_indices.resize(32 * 32);
+            for (std::size_t pixel = 0; pixel < map.tile_palette_indices.size(); ++pixel)
+                map.tile_palette_indices[pixel] = static_cast<uint8_t>(1 + pixel % 3);
+            for (std::size_t index = 1; index < 256; ++index)
+                for (std::size_t channel = 0; channel < 3; ++channel)
+                    palette[index * oa::palette_entry_bytes + channel] =
+                        static_cast<uint8_t>((index * (37 + channel * 29) + channel * 71) % 256);
+            inputs.map = &map;
+            inputs.palette = &palette;
+            inputs.draws = &draws;
+            inputs.sight.coverage = coverage;
+            inputs.sight.player_bits = mapped;
+            inputs.sight.width = inputs.sight.height = 1;
+            inputs.sight.mapped_bits = 1;
+            inputs.sight.line_of_sight = inputs.sight.mapping = false;
+            inputs.right = inputs.bottom = 128;
+            inputs.clip_width = inputs.clip_height = edge;
+            const bool turned = camera::projection(
+                {30, -40, true}, {64, 0, 64, 48, 48, 0.75F}, inputs.clip_projection
+            );
+            OA_CHECK(turned);
+            inputs.view_direction = {
+                inputs.clip_projection[8], inputs.clip_projection[9], inputs.clip_projection[10]
+            };
+            inputs.graphics_flags = drawing::graphics_shadows | drawing::graphics_vehicle_shadows;
+            inputs.detail_scale = 0.75F;
+            inputs.nanolathe_lighting = false;
+            inputs.models_on_card = true;
+            draws.shown_map_width = draws.shown_map_height = 128;
+            // A body with a turret on it and a barrel on the turret.
+            turreted = std::make_shared<object::Model>();
+            turreted->objects.resize(3);
+            auto& body = turreted->objects[0];
+            body.first_child = 1;
+            body.vertices = {
+                {-3 * fixed, 0, -3 * fixed},
+                {3 * fixed, 0, -3 * fixed},
+                {3 * fixed, 0, 3 * fixed},
+                {-3 * fixed, 0, 3 * fixed},
+                {-3 * fixed, 2 * fixed, -3 * fixed},
+                {3 * fixed, 2 * fixed, -3 * fixed},
+                {3 * fixed + fixed / 3, 2 * fixed, 3 * fixed},
+                {-3 * fixed, 2 * fixed + fixed / 7, 3 * fixed}
+            };
+            body.primitives.resize(5);
+            body.primitives[0].vertex_indices = {4, 5, 6, 7};
+            body.primitives[1].vertex_indices = {0, 1, 5, 4};
+            body.primitives[2].vertex_indices = {1, 2, 6, 5};
+            body.primitives[3].vertex_indices = {2, 3, 7, 6};
+            body.primitives[4].vertex_indices = {3, 0, 4, 7};
+            auto& turret = turreted->objects[1];
+            turret.parent = 0;
+            turret.first_child = 2;
+            turret.offset_from_parent = {fixed / 3, 2 * fixed, -fixed / 5};
+            turret.vertices = {
+                {-2 * fixed, 0, -2 * fixed},
+                {2 * fixed, 0, -2 * fixed},
+                {0, 0, 2 * fixed + fixed / 9},
+                {0, 2 * fixed, 0}
+            };
+            turret.primitives.resize(3);
+            turret.primitives[0].vertex_indices = {0, 1, 3};
+            turret.primitives[1].vertex_indices = {1, 2, 3};
+            turret.primitives[2].vertex_indices = {2, 0, 3};
+            auto& barrel = turreted->objects[2];
+            barrel.parent = 1;
+            barrel.offset_from_parent = {0, fixed, fixed};
+            barrel.vertices = {
+                {0, 0, 0}, {fixed / 2, 0, 0}, {fixed / 2, 0, 5 * fixed}, {0, fixed / 2, 5 * fixed}
+            };
+            barrel.primitives.resize(1);
+            barrel.primitives[0].vertex_indices = {0, 1, 2, 3};
+            // A block of one piece, a type a later frame adds.
+            block = std::make_shared<object::Model>();
+            block->objects.resize(1);
+            block->objects[0].vertices = body.vertices;
+            block->objects[0].primitives = body.primitives;
+            for (auto [model, prepared] :
+                 {std::pair{turreted.get(), &turreted_prepared},
+                  std::pair{block.get(), &block_prepared}}) {
+                prepared->objects.resize(model->objects.size());
+                for (uint32_t object = 0; object < model->objects.size(); ++object)
+                    for (uint32_t polygon = 0; polygon < model->objects[object].primitives.size();
+                         ++polygon) {
+                        drawing::PreparedPrimitive primitive;
+                        primitive.source_index = polygon;
+                        primitive.flags = drawing::primitive_colored;
+                        primitive.color = static_cast<uint8_t>(
+                            first_colour + object * 8 + polygon + (model == block.get() ? 30 : 0)
+                        );
+                        prepared->objects[object].primitives.push_back(primitive);
+                    }
+            }
+            for (auto& picture : pictures)
+                for (auto* image : {&picture.image, &picture.shadow}) {
+                    *image = oa::present::create_sprite(12, 10);
+                    image->sprite.key = 1;
+                    for (std::size_t pixel = 0; pixel < image->pixels.size(); ++pixel)
+                        image->pixels[pixel] = pixel % 3 == 0 ? 1 : 2;
+                }
+            draws.models.resize(population);
+            for (std::size_t index = 0; index < population; ++index) {
+                instances[index] = runtime::make_instance(turreted);
+                auto& unit = units[index];
+                unit.id = static_cast<uint16_t>(index + 1);
+                unit.owner_index = static_cast<uint8_t>(index % 2);
+                unit.position = {
+                    static_cast<int32_t>(18 + index * 13) * fixed + fixed / 5,
+                    static_cast<int32_t>(index % 3) * fixed,
+                    static_cast<int32_t>(30 + index * 37 % 70) * fixed - fixed / 7
+                };
+                auto& draw = draws.models[index];
+                draw.model.unit = &unit;
+                draw.model.instance = &instances[index];
+                draw.model.prepared = &turreted_prepared;
+                draw.model.state = &pictures[index % pictures.size()];
+                draw.plan.linked.drawn = true;
+                draw.plan.model.from_image = true;
+            }
+            units[2].flags = OA_UNIT_FLAG_BUILDING;
+        }
+
+        /// Poses the units for a frame: two in one pose; two built in another,
+        /// one of whose poses then moves on; one whose vertices are taken
+        /// before it is built again; one never built; one built with the
+        /// Enhanced rotation; and, from the second frame, a unit of another
+        /// type.
+        void pose(int frame) {
+            const auto turn = static_cast<int16_t>(4096 + frame * 1500);
+            instances[0].rebuild_transforms({0, turn, 0});
+            instances[1].rebuild_transforms({0, turn, 0});
+            for (const std::size_t index : {std::size_t{2}, std::size_t{3}, std::size_t{4}}) {
+                instances[index].pieces()[1].rotation = {
+                    0, static_cast<int16_t>(9000 - frame * 700), -200
+                };
+                instances[index].pieces()[2].translation = {
+                    0, fixed / 3, fixed / 2 + frame * fixed
+                };
+                instances[index].rebuild_transforms(
+                    {200, static_cast<int16_t>(-7000 + frame * 300), 300}
+                );
+            }
+            instances[3].pieces()[1].rotation = {0, -16000, 0};
+            auto& snapshot = draws.models[4];
+            snapshot.shown_vertices.clear();
+            for (const auto& piece : instances[4].pieces())
+                snapshot.shown_vertices.push_back(piece.transformed_vertices);
+            instances[4].pieces()[2].translation.z += fixed;
+            instances[4].rebuild_transforms({200, -7000, 300});
+            instances[6].pieces()[1].rotation = {300, static_cast<int16_t>(21000 + frame * 900), 0};
+            instances[6].rebuild_transforms({0, 12345, -40}, true);
+            if (frame >= 1 && draws.models[7].model.prepared != &block_prepared) {
+                instances[7] = runtime::make_instance(block);
+                draws.models[7].model.prepared = &block_prepared;
+            }
+            if (frame >= 1)
+                instances[7].rebuild_transforms({0, static_cast<int16_t>(frame * 2000), 0});
+        }
+    } fixture;
+
+    const auto render_scene = [&](live_scene::Scene& scene,
+                                  Context& context,
+                                  const ModelDraws* models,
+                                  uint32_t supersample,
+                                  std::vector<uint8_t>& rgba,
+                                  std::string& error) {
+        return render(
+            context,
+            scene.vertices,
+            scene.texture_rgba,
+            scene.texture_width,
+            scene.texture_height,
+            scene.texture_revision,
+            edge,
+            edge,
+            fixture.inputs.clip_projection,
+            rgba,
+            error,
+            supersample,
+            &scene.atlas_update,
+            &fixture.inputs.water,
+            &scene.card_ground,
+            {},
+            nullptr,
+            models
+        );
+    };
+    std::array<live_scene::Scene, 2> scenes;
+    std::array<Context, 2> contexts;
+    std::array<std::vector<uint8_t>, 2> pixels;
+    std::vector<uint8_t> previous;
+    for (int frame = 0; frame < 4; ++frame) {
+        fixture.pose(frame);
+        const uint32_t supersample = frame % 2 == 0 ? 1U : 2U;
+        for (std::size_t drawing_index = 0; drawing_index < scenes.size(); ++drawing_index) {
+            // The first scene's card places its units' vertices; the
+            // second's take the processor's floats.
+            fixture.inputs.models_placed_on_card = drawing_index == 0;
+            std::string error;
+            auto& scene = scenes[drawing_index];
+            OA_CHECK(live_scene::build(fixture.inputs, scene, error));
+            const auto models = live_scene::card_draws(scene.card_types, scene.cards);
+            const auto result = render_scene(
+                scene, contexts[drawing_index], &models, supersample, pixels[drawing_index], error
+            );
+            OA_CHECK(result == Result::success);
+            if (result != Result::success) {
+                std::fprintf(stderr, "placed scene readback: %s\n", error.c_str());
+                return;
+            }
+        }
+        const auto& placed = scenes[0].cards;
+        const auto& floats = scenes[1].cards;
+        // Units 0 and 1 share a placement, 2 and 3 another, 6 its own, and 7
+        // its own once it is drawn; 4 and 5 keep the processor's floats.
+        OA_CHECK(placed.placements.size() == (frame == 0 ? 3U : 4U));
+        OA_CHECK(floats.placements.empty() && !floats.positions.empty());
+        OA_CHECK(placed.positions.size() < floats.positions.size());
+        OA_CHECK(!placed.casts.empty() && placed.casts.size() == floats.casts.size());
+        OA_CHECK(scenes[0].cards.units.size() == population);
+        OA_CHECK(draws_placements(contexts[0]));
+        OA_CHECK(!pixels[0].empty() && pixels[0] == pixels[1]);
+        // The units turn from frame to frame, in the picture too.
+        OA_CHECK(pixels[0] != previous);
+        previous = pixels[0];
+    }
+
+    // A record turned otherwise turns the units placed by it.
+    {
+        auto& scene = scenes[0];
+        auto turned = live_scene::card_draws(scene.card_types, scene.cards);
+        std::vector<uint32_t> records(turned.piece_records.begin(), turned.piece_records.end());
+        constexpr uint32_t turret_record = 1;
+        constexpr uint32_t turns_word = 2;
+        records[turret_record * 8 + turns_word] += 2000;
+        turned.piece_records = records;
+        std::vector<uint8_t> rgba;
+        std::string error;
+        OA_CHECK(render_scene(scene, contexts[0], &turned, 2, rgba, error) == Result::success);
+        OA_CHECK(!rgba.empty() && rgba != pixels[1]);
+    }
+
+    // Placements that do not hold together are refused.
+    auto& scene = scenes[0];
+    const auto draws = live_scene::card_draws(scene.card_types, scene.cards);
+    std::vector<uint8_t> refused_pixels;
+    const auto refused = [&](const ModelDraws& broken) {
+        std::string error;
+        return render_scene(scene, contexts[0], &broken, 1, refused_pixels, error) ==
+                   Result::failed &&
+               refused_pixels.empty() && !error.empty();
+    };
+    std::vector<ModelPlacement> placements(draws.placements.begin(), draws.placements.end());
+    std::vector<ModelInstance> instances(draws.instances.begin(), draws.instances.end());
+    std::vector<uint32_t> records(draws.piece_records.begin(), draws.piece_records.end());
+    std::vector<uint32_t> type_vertices(draws.type_vertices.begin(), draws.type_vertices.end());
+    const auto placed_instance = static_cast<std::size_t>(
+        std::find_if(
+            instances.begin(),
+            instances.end(),
+            [](const auto& instance) { return instance.placement != 0; }
+        ) -
+        instances.begin()
+    );
+    OA_CHECK(placed_instance < instances.size() && placements.size() > 1);
+    if (placed_instance >= instances.size() || placements.size() <= 1)
+        return;
+    const auto broken_by = [&](const auto& change) {
+        auto broken_placements = placements;
+        auto broken_instances = instances;
+        auto broken_records = records;
+        auto broken_type_vertices = type_vertices;
+        auto broken = draws;
+        change(broken, broken_placements, broken_instances, broken_records, broken_type_vertices);
+        broken.placements = broken_placements;
+        broken.instances = broken_instances;
+        broken.piece_records = broken_records;
+        broken.type_vertices = broken_type_vertices;
+        return refused(broken);
+    };
+    OA_CHECK(broken_by([](auto&, auto& placed, auto&, auto&, auto&) { ++placed[1].first_vertex; }));
+    OA_CHECK(broken_by([](auto&, auto& placed, auto&, auto&, auto& vertices) {
+        placed[1].type_vertex = static_cast<uint32_t>(vertices.size() / 4);
+    }));
+    OA_CHECK(broken_by([](auto&, auto& placed, auto&, auto& kept, auto&) {
+        placed[1].record = static_cast<uint32_t>(kept.size() / 8);
+    }));
+    OA_CHECK(broken_by([](auto&, auto&, auto&, auto& kept, auto&) { kept.pop_back(); }));
+    OA_CHECK(broken_by([](auto&, auto&, auto&, auto&, auto& vertices) { vertices.pop_back(); }));
+    OA_CHECK(broken_by([](auto&, auto& placed, auto&, auto&, auto&) {
+        placed[0].low[1] = std::numeric_limits<float>::quiet_NaN();
+    }));
+    OA_CHECK(broken_by([](auto&, auto& placed, auto&, auto&, auto&) {
+        placed[0].high[0] = placed[0].low[0] - 1;
+    }));
+    // A box that takes an instance past the coordinates' limits.
+    OA_CHECK(broken_by([&](auto&, auto& placed, auto& made, auto&, auto&) {
+        placed[made[placed_instance].placement - 1].high[2] = 40000;
+    }));
+    OA_CHECK(broken_by([&](auto&, auto& placed, auto& made, auto&, auto&) {
+        made[placed_instance].placement = static_cast<uint32_t>(placed.size() + 1);
+    }));
+    OA_CHECK(broken_by([&](auto&, auto&, auto& made, auto&, auto&) {
+        ++made[placed_instance].positions;
+    }));
+    OA_CHECK(broken_by([](auto& broken, auto&, auto&, auto&, auto&) {
+        broken.type_vertices_revision = 0;
+    }));
+    // A card that may not place them refuses them; the processor's floats
+    // draw again.
+    contexts[0].placement_allowed = false;
+    OA_CHECK(!draws_placements(contexts[0]));
+    OA_CHECK(refused(draws));
+    std::string error;
+    fixture.inputs.models_placed_on_card = false;
+    OA_CHECK(live_scene::build(fixture.inputs, scene, error));
+    const auto unplaced = live_scene::card_draws(scene.card_types, scene.cards);
+    OA_CHECK(
+        render_scene(scene, contexts[0], &unplaced, 1, refused_pixels, error) == Result::success
+    );
+    OA_CHECK(!draws_placements(contexts[0]));
+}
+
+/// Frame-local effects match persistent art on the real card, including filtered edges and row updates.
+void frame_effect_material_readback() {
+    namespace live_scene = oa::app::renderer_live_scene;
+    constexpr uint32_t edge = 128;
+    constexpr int32_t fixed = oa::formats::objects3d::kThreeDoUnitsPerWorldUnit;
+    oa::formats::tnt::Map map{};
+    map.attribute_width = map.attribute_height = 8;
+    map.tile_width = map.tile_height = 4;
+    map.tile_count = 1;
+    map.attributes.resize(64);
+    map.tile_indices.assign(16, 0);
+    map.tile_palette_indices.assign(32 * 32, 1);
+    oa::PaletteBytes palette{};
+    constexpr std::array<std::array<uint8_t, 3>, 3> colors{
+        {{40, 60, 80}, {240, 90, 20}, {20, 170, 240}}
+    };
+    for (std::size_t index = 0; index < colors.size(); ++index)
+        std::copy(
+            colors[index].begin(),
+            colors[index].end(),
+            palette.begin() + (index + 1) * oa::palette_entry_bytes
+        );
+    std::array<oa::formats::gaf::RenderedFrame, 2> art{};
+    art[0].width = art[0].height = 12;
+    art[0].origin_x = 6;
+    art[0].origin_y = 12;
+    art[0].pixels.assign(144, 2);
+    art[0].coverage.assign(144, 1);
+    for (uint32_t y = 0; y < 12; ++y)
+        for (uint32_t x = 0; x < 12; ++x) {
+            const auto at = y * 12 + x;
+            art[0].pixels[at] = static_cast<uint8_t>(2 + (x + y) % 2);
+            art[0].coverage[at] = static_cast<uint8_t>(x != 0 && y != 0 && x != 11 && y != 11);
+        }
+    art[1].width = art[1].height = 24;
+    art[1].origin_x = art[1].origin_y = 12;
+    art[1].pixels.assign(24 * 24, 100);
+    art[1].coverage.assign(24 * 24, 1);
+    oa::app::WorldDrawList draws{};
+    draws.sprites.push_back({&art[0], {40, 52}});
+    draws.sprites[0].world_position = oa::FixedVec3{40 * fixed + fixed / 4, 8 * fixed, 56 * fixed};
+    draws.sprites[0].soft_effect = true;
+    draws.sprites[0].surface_effect = true;
+    draws.sprites[0].effect_scale = 1.25F;
+    draws.sprites[0].effect_opacity = 0.7F;
+    draws.sprites.push_back({&art[1], {44, 52}});
+    draws.sprites[1].world_position = oa::FixedVec3{44 * fixed, 0, 52 * fixed};
+    draws.sprites.push_back(draws.sprites[1]);
+    draws.sprites[2].world_position->x += 4 * fixed;
+    draws.draws.push_back({oa::app::WorldDrawKind::blended_sprite, 0});
+    draws.draws.push_back({oa::app::WorldDrawKind::lit_sprite, 1});
+    draws.draws.push_back({oa::app::WorldDrawKind::lit_sprite, 2});
+    oa::present::model::ModelState state{};
+    state.image = oa::present::create_sprite(8, 8);
+    state.image.sprite.key = 1;
+    std::fill(state.image.pixels.begin(), state.image.pixels.end(), 0);
+    oa::Unit unit{};
+    unit.position = {52 * fixed, 0, 56 * fixed};
+    oa::UnitDef definition{};
+    draws.models.resize(1);
+    draws.models[0].model.unit = &unit;
+    draws.models[0].model.state = &state;
+    draws.models[0].model.def = &definition;
+    draws.models[0].plan.linked.drawn = true;
+    draws.models[0].plan.model.from_image = true;
+    live_scene::Inputs inputs{};
+    inputs.map = &map;
+    inputs.palette = &palette;
+    inputs.draws = &draws;
+    inputs.right = inputs.bottom = edge;
+    inputs.clip_width = inputs.clip_height = edge;
+    inputs.clip_projection = classic_projection;
+    inputs.view_direction = {0, 1, 0.5F};
+    inputs.sight.mapping = inputs.sight.line_of_sight = false;
+    inputs.graphics_flags =
+        oa::present::model::graphics_shadows | oa::present::model::graphics_vehicle_shadows;
+    const auto readback = [&](live_scene::Scene& scene,
+                              Context& context,
+                              std::vector<uint8_t>& pixels,
+                              uint32_t frame,
+                              bool partial) {
+        std::string error;
+        const bool built = live_scene::build(inputs, scene, error);
+        OA_CHECK(built);
+        if (!built) {
+            std::fprintf(stderr, "effect scene build: %s\n", error.c_str());
+            return false;
+        }
+        const uint64_t revision = partial
+                                      ? scene.texture_revision
+                                      : 100'000 + uint64_t{frame} * 100 + scene.texture_revision;
+        const auto result = render(
+            context,
+            scene.vertices,
+            scene.texture_rgba,
+            scene.texture_width,
+            scene.texture_height,
+            revision,
+            edge,
+            edge,
+            inputs.clip_projection,
+            pixels,
+            error,
+            1,
+            partial ? &scene.atlas_update : nullptr,
+            &inputs.water,
+            &scene.card_ground
+        );
+        OA_CHECK(result == Result::success);
+        if (result != Result::success)
+            std::fprintf(stderr, "effect scene GPU readback: %s\n", error.c_str());
+        return result == Result::success;
+    };
+    live_scene::Scene warm{};
+    warm.frame_rows = 64;
+    Context warm_context{};
+    Context reference_context{};
+    std::array<std::vector<uint8_t>, 2> pixels{};
+    std::vector<uint8_t> first{};
+    bool reused_ground_index = false;
+    for (uint32_t frame = 0; frame < 12; ++frame) {
+        art[0].pixels[13] = static_cast<uint8_t>(2 + frame % 2);
+        art[1].pixels[12 * 24 + 12] = static_cast<uint8_t>(80 + frame * 2);
+        state.image.pixels[8 + frame % 8] ^= 1;
+        draws.flash_strength =
+            frame % 2 ? oa::app::FlashStrength::reduced : oa::app::FlashStrength::full;
+        if (frame == 6)
+            palette[oa::palette_entry_bytes] += 7;
+        live_scene::Scene reference{};
+        if (!readback(warm, warm_context, pixels[0], frame, true) ||
+            !readback(reference, reference_context, pixels[1], frame, false))
+            return;
+        OA_CHECK(warm.sprite_count == 3 && warm.shadow_count == 1);
+        reused_ground_index = reused_ground_index || warm.passes.ground_indices.hits != 0;
+        OA_CHECK(warm.passes.effect_materials.size() == 3);
+        OA_CHECK(warm.passes.effect_materials[0].has_value());
+        OA_CHECK(warm.passes.effect_materials[1] == warm.passes.effect_materials[2]);
+        OA_CHECK(pixels[0].size() == edge * edge * channels);
+        OA_CHECK(pixels[0] == pixels[1]);
+        if (frame == 0)
+            first = pixels[0];
+    }
+    OA_CHECK(pixels[0] != first);
+    OA_CHECK(reused_ground_index);
+}
+
+/// Cold parallel ground bounds preserve clipped surface effects on the real card.
+void parallel_ground_indices_readback() {
+    namespace live = oa::app::renderer_live_scene;
+    constexpr uint32_t target = 128, tiles = 96, cells = tiles * 2;
+    constexpr int32_t extent = tiles * 32, centre = extent / 2, fixed = 65536;
+    constexpr float scale = static_cast<float>(target) / extent;
+    oa::formats::tnt::Map map{};
+    map.attribute_width = map.attribute_height = cells;
+    map.tile_width = map.tile_height = tiles;
+    map.tile_count = 1;
+    map.attributes.resize(cells * cells);
+    for (uint32_t z = 0; z < cells; ++z)
+        for (uint32_t x = 0; x < cells; ++x)
+            map.attributes[z * cells + x].height = static_cast<uint8_t>(((x + z) & 1U) * 32);
+    map.tile_indices.assign(tiles * tiles, 0);
+    map.tile_palette_indices.assign(32 * 32, 1);
+    oa::PaletteBytes palette{};
+    const std::array<uint8_t, 3> ground{40, 60, 80}, effect{240, 90, 20};
+    std::copy(ground.begin(), ground.end(), palette.begin() + oa::palette_entry_bytes);
+    std::copy(effect.begin(), effect.end(), palette.begin() + 2 * oa::palette_entry_bytes);
+    oa::formats::gaf::RenderedFrame art{};
+    art.width = 256;
+    art.height = 512;
+    art.origin_x = 128;
+    art.origin_y = 384;
+    art.pixels.assign(256 * 512, 2);
+    art.coverage.assign(256 * 512, 1);
+    for (uint32_t z = 0; z < art.height; ++z)
+        for (uint32_t x = 0; x < art.width; ++x)
+            art.coverage[z * art.width + x] = static_cast<uint8_t>(
+                x > 8 && x + 8 < art.width && z > 8 && z + 8 < art.height && (x + z) % 11 != 0
+            );
+    oa::app::WorldDrawList draws{};
+    draws.sprites.push_back({&art, {centre, centre}});
+    auto& sprite = draws.sprites[0];
+    sprite.world_position = oa::FixedVec3{centre * fixed, 0, centre * fixed};
+    sprite.soft_effect = true;
+    sprite.effect_opacity = 0.7F;
+    draws.draws.push_back({oa::app::WorldDrawKind::blended_sprite, 0});
+    live::Inputs in{};
+    in.map = &map;
+    in.palette = &palette;
+    in.draws = &draws;
+    in.right = in.bottom = extent;
+    in.clip_width = in.clip_height = target;
+    in.clip_projection = {scale, 0, 0, 0, 0, -0.5F * scale, scale, 0, 0, 1, 0, 0};
+    in.view_direction = {0, 1, 0.5F};
+    in.sight.mapping = in.sight.line_of_sight = false;
+    oa::platform::job_pool::Pool pool{4};
+    std::array<live::Scene, 2> scenes{};
+    std::array<Context, 2> contexts{};
+    std::array<std::vector<uint8_t>, 2> pixels{};
+    std::vector<uint8_t> unlifted;
+    std::string error;
+    for (uint32_t frame = 0; frame < 8; ++frame) {
+        sprite.surface_effect = frame >= 3;
+        // A turned camera queries the same index along world x and z.
+        if (frame == 4)
+            in.view_direction = {0.5F, 1, 0.5F};
+        if (frame == 6) {
+            // The serial reference constructs fresh buckets, while only the
+            // parallel scene's retained revision label differs from its query.
+            scenes[0].ground_index_cache.valid = false;
+            ++scenes[1].ground_index_cache.key.revision;
+        }
+        for (std::size_t index = 0; index < scenes.size(); ++index) {
+            in.pool = index == 0 ? nullptr : &pool;
+            auto& scene = scenes[index];
+            if (index == 0 && frame >= 3) {
+                // The reference reads the original GPU-sized vertices;
+                // the other scene keeps only its compact query coordinates.
+                scene.ground_points_revision = 0;
+                scene.ground_points.clear();
+            }
+            OA_CHECK(live::build(in, scene, error));
+            if (index == 1 && frame >= 3) {
+                OA_CHECK(scene.ground_points_revision == scene.ground_revision);
+                OA_CHECK(scene.ground_points.size() == scene.terrain_vertex_count);
+                OA_CHECK(!scene.ground_points.empty());
+            }
+            OA_CHECK(error.empty());
+            if (frame >= 2)
+                OA_CHECK(scene.terrain_vertex_count >= 3 * 32'768);
+            if (frame < 3)
+                OA_CHECK(scene.passes.ground_indices.builds == 0);
+            else if (frame == 3 || frame == 6)
+                OA_CHECK(scene.passes.ground_indices.builds == 1);
+            else
+                OA_CHECK(scene.passes.ground_indices.hits == 1);
+            const auto result = render(
+                contexts[index],
+                scene.vertices,
+                scene.texture_rgba,
+                scene.texture_width,
+                scene.texture_height,
+                scene.texture_revision,
+                target,
+                target,
+                in.clip_projection,
+                pixels[index],
+                error,
+                2,
+                &scene.atlas_update,
+                &in.water,
+                &scene.card_ground
+            );
+            OA_CHECK(result == Result::success);
+            if (result != Result::success) {
+                std::fprintf(stderr, "parallel ground-index GPU readback: %s\n", error.c_str());
+                return;
+            }
+        }
+        OA_CHECK(pixels[0] == pixels[1]);
+        OA_CHECK(pixels[0].size() == target * target * channels);
+        if (frame == 2)
+            unlifted = pixels[0];
+        if (frame == 3)
+            OA_CHECK(pixels[0] != unlifted);
+    }
+}
+
+/// Reject malformed marker packets and runs before opening any graphics device.
+void marker_packet_validation() {
+    Scene scene;
+    std::array<MarkerInstance, 1> packets{};
+    std::vector<MarkerRun> runs{{0, 0, 1}};
+    ModelDraws models;
+    models.markers = packets;
+    models.marker_runs = runs;
+    models.marker_uv = {0.5F, 0.5F};
+    const auto rejected = [&] {
+        scene.pixels.assign(4, 255);
+        const auto result = render(
+            scene.context,
+            scene.vertices,
+            scene.atlas,
+            1,
+            1,
+            1,
+            small_target,
+            small_target,
+            scene.projection,
+            scene.pixels,
+            scene.error,
+            1,
+            nullptr,
+            nullptr,
+            nullptr,
+            {},
+            nullptr,
+            &models
+        );
+        OA_CHECK(result == Result::failed && scene.pixels.empty() && !scene.error.empty());
+        OA_CHECK(opened_device(scene.context) == nullptr);
+    };
+    const float infinity = std::numeric_limits<float>::infinity();
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    for (std::size_t corner = 0; corner < 4; ++corner)
+        for (std::size_t axis = 0; axis < 3; ++axis)
+            for (float invalid : {nan, infinity, -infinity, 32769.0F, -32769.0F}) {
+                packets[0].corners[corner][axis] = invalid;
+                rejected();
+                packets[0].corners[corner][axis] = 0;
+            }
+    for (float invalid : {nan, infinity, -0.25F, 1.25F}) {
+        packets[0].brightness = invalid;
+        rejected();
+        packets[0].brightness = 1;
+        for (auto& channel : packets[0].color) {
+            channel = invalid;
+            rejected();
+            channel = 1;
+        }
+        for (auto& channel : models.marker_uv) {
+            channel = invalid;
+            rejected();
+            channel = 0.5F;
+        }
+    }
+    models.marker_runs = {};
+    rejected();
+    models.marker_runs = runs;
+    models.markers = {};
+    rejected();
+    models.markers = packets;
+    for (const auto run :
+         {MarkerRun{scene.vertices.size() + 3, 0, 1},
+          MarkerRun{1, 0, 1},
+          MarkerRun{0, 1, 1},
+          MarkerRun{0, 0, 0},
+          MarkerRun{0, 0, std::numeric_limits<uint32_t>::max()}}) {
+        runs[0] = run;
+        rejected();
+    }
+    std::array<MarkerInstance, 2> two_packets{};
+    models.markers = two_packets;
+    for (const auto& invalid :
+         {std::array{MarkerRun{0, 0, 1}, MarkerRun{0, 0, 1}},
+          std::array{MarkerRun{0, 1, 1}, MarkerRun{0, 0, 1}},
+          std::array{MarkerRun{3, 0, 1}, MarkerRun{0, 1, 1}}}) {
+        models.marker_runs = invalid;
+        rejected();
+    }
+    // The span owns its advertised elements; validation must reject the
+    // virtual six-vertex budget without reading an invented overlong span.
+    std::vector<MarkerInstance> over_limit(largest_vertex_count / 6 + 1);
+    runs = {{0, 0, static_cast<uint32_t>(over_limit.size())}};
+    models.marker_runs = runs;
+    models.markers = over_limit;
+    rejected();
+    // Active ordinary-model runs still validate their arrays when marker
+    // runs share the frame; only completely unused arrays may be ignored.
+    const std::array<ModelRun, 1> active_runs{{{0, 0, 3, 0}}};
+    const std::array<float, 1> invalid_positions{nan};
+    runs = {{0, 0, 1}};
+    models.marker_runs = runs;
+    models.markers = packets;
+    models.runs = active_runs;
+    models.positions = invalid_positions;
+    rejected();
+}
+
+/// Compact corners preserve all pixels through both fragment stages and retained frames.
+void compact_marker_readback() {
+    constexpr uint32_t size = 64;
+    const std::vector<uint8_t> atlas{40, 70, 100, 255, 255, 255, 255, 255};
+    std::array<MarkerInstance, 4> packets;
+    const auto packet =
+        [](float x, float z, float height, float brightness, std::array<float, 3> color) {
+            return MarkerInstance{
+                {{{x, height, z},
+                  {x + 11.25F, height, z},
+                  {x + 11.25F, height, z + 10.5F},
+                  {x, height, z + 10.5F}}},
+                brightness,
+                color
+            };
+        };
+    packets[0] = packet(-1.75F, 5.25F, 4, 1, {1, 0.3F, 0.05F});
+    packets[1] = packet(22.5F, 20.75F, 7, 0.375F, {0.1F, 0.7F, 1});
+    packets[2] = packet(3.25F, 9.5F, 4, 0.75F, {0.3F, 1, 0.2F});
+    packets[3] = packet(52.5F, 60.25F, 3, 0, {1, 0, 1});
+    std::vector<MarkerRun> runs{{6, 0, 2}, {9, 2, 2}};
+    std::vector<Vertex> ordinary{
+        {0, 0, 0, 0.25F, 0.5F},
+        {64, 0, 0, 0.25F, 0.5F},
+        {64, 0, 64, 0.25F, 0.5F},
+        {0, 0, 0, 0.25F, 0.5F},
+        {64, 0, 64, 0.25F, 0.5F},
+        {0, 0, 64, 0.25F, 0.5F},
+        {3, 4, 9, 0.25F, 0.5F},
+        {15, 4, 9, 0.25F, 0.5F},
+        {3, 4, 21, 0.25F, 0.5F}
+    };
+    const auto expanded = [&] {
+        std::vector<Vertex> vertices;
+        std::size_t from{};
+        constexpr std::array<std::size_t, 6> fan{0, 1, 2, 0, 2, 3};
+        for (const auto& run : runs) {
+            vertices.insert(
+                vertices.end(),
+                ordinary.begin() + static_cast<std::ptrdiff_t>(from),
+                ordinary.begin() + static_cast<std::ptrdiff_t>(run.vertex)
+            );
+            from = run.vertex;
+            for (uint32_t at = 0; at < run.instance_count; ++at) {
+                const auto& instance = packets[run.first_instance + at];
+                for (const auto corner : fan) {
+                    const auto& point = instance.corners[corner];
+                    Vertex vertex{point[0], point[1], point[2], 0.75F, 0.5F, instance.brightness};
+                    vertex.red = instance.color[0];
+                    vertex.green = instance.color[1];
+                    vertex.blue = instance.color[2];
+                    vertices.push_back(vertex);
+                }
+            }
+        }
+        vertices.insert(
+            vertices.end(), ordinary.begin() + static_cast<std::ptrdiff_t>(from), ordinary.end()
+        );
+        return vertices;
+    };
+    ModelDraws models;
+    models.markers = packets;
+    models.marker_runs = runs;
+    models.marker_uv = {0.75F, 0.5F};
+    using oa::app::renderer_effects::Source;
+    const std::array<Source, 1> sources{{{16, 22, 11, 18, 8, 1, 0.6F, 0.2F, 1.5F, 1, 0, 0}}};
+    const Lights lights{sources, {true, true, false}, 2.5};
+    WaterEffects water{1, 1, 1, 1, 8, 0.37F, 1};
+    water.wind.strength = 1;
+    std::array<Context, 2> contexts;
+    std::array<std::vector<uint8_t>, 2> pixels;
+    std::string error;
+    const auto frame = [&](bool compact,
+                           const Lights* illumination,
+                           uint32_t aa,
+                           const std::array<float, 12>& projection,
+                           bool keep,
+                           bool wet) {
+        auto& context = contexts[compact ? 1 : 0];
+        context.keep_on_card = keep;
+        const auto reference = expanded();
+        const auto result = render(
+            context,
+            compact ? std::span<const Vertex>(ordinary) : std::span<const Vertex>(reference),
+            atlas,
+            2,
+            1,
+            1,
+            size,
+            size,
+            projection,
+            pixels[compact ? 1 : 0],
+            error,
+            aa,
+            nullptr,
+            wet ? &water : nullptr,
+            nullptr,
+            {},
+            illumination,
+            compact ? &models : nullptr
+        );
+        OA_CHECK(result == Result::success);
+        if (result != Result::success)
+            std::fprintf(stderr, "compact marker GPU: %s\n", error.c_str());
+        return result == Result::success;
+    };
+    bool lit_difference = false, wet_difference = false;
+    for (const uint32_t aa : {1U, 4U}) {
+        auto projection = classic_projection;
+        projection[3] = 0.37F;
+        projection[7] = 0.61F;
+        std::vector<uint8_t> dry_plain;
+        for (bool wet : {false, true}) {
+            for (std::size_t vertex = 0; vertex < 6; ++vertex) {
+                ordinary[vertex].terrain_size = wet ? -2.0F : 0.0F;
+                ordinary[vertex].terrain_x = wet ? 2.0F : 0.0F;
+                ordinary[vertex].terrain_y = wet ? 1.0F : 0.0F;
+            }
+            std::vector<uint8_t> plain;
+            for (const Lights* illumination : {static_cast<const Lights*>(nullptr), &lights}) {
+                for (bool compact : {false, true})
+                    if (!frame(compact, illumination, aa, projection, false, wet))
+                        return;
+                OA_CHECK(draws_markers(contexts[1]));
+                OA_CHECK(pixels[0].size() == size * size * channels && pixels[0] == pixels[1]);
+                if (illumination) {
+                    OA_CHECK(contexts[0].lights_drawn && contexts[1].lights_drawn);
+                    lit_difference |= pixels[0] != plain;
+                } else {
+                    plain = pixels[0];
+                }
+                std::vector<uint8_t> expected;
+                for (int held = 0; held < 2; ++held) {
+                    for (auto& corner : packets[1].corners)
+                        corner[0] += 0.25F;
+                    if (!frame(false, illumination, aa, projection, false, wet))
+                        return;
+                    expected = pixels[0];
+                    if (!frame(true, illumination, aa, projection, true, wet))
+                        return;
+                    OA_CHECK(contexts[1].kept_on_card && pixels[1].empty());
+                }
+                OA_CHECK(read_picture(contexts[1], pixels[1], error) == Result::success);
+                OA_CHECK(pixels[1] == expected);
+                for (auto& corner : packets[1].corners)
+                    corner[0] -= 0.5F;
+            }
+            if (wet)
+                wet_difference |= plain != dry_plain;
+            else
+                dry_plain = plain;
+        }
+    }
+    OA_CHECK(lit_difference && wet_difference);
+    // A second affine camera proves the packet corners reach the turned view unchanged.
+    auto turned = classic_projection;
+    OA_CHECK(
+        oa::app::renderer_live_camera::projection({20, -53, true}, {24, 4, 28, 32, 32, 1}, turned)
+    );
+    for (bool compact : {false, true})
+        if (!frame(compact, &lights, 4, turned, false, true))
+            return;
+    OA_CHECK(pixels[0] == pixels[1] && draws_markers(contexts[1]));
+    ordinary.clear();
+    runs = {{0, 0, static_cast<uint32_t>(packets.size())}};
+    models.marker_runs = runs;
+    for (bool compact : {false, true})
+        if (!frame(compact, nullptr, 1, classic_projection, false, false))
+            return;
+    OA_CHECK(pixels[0] == pixels[1] && !pixels[1].empty());
+    const auto marker_upload_bytes = model_upload_bytes(contexts[1]);
+    OA_CHECK(marker_upload_bytes >= models.markers.size() * sizeof(MarkerInstance));
+    // A marker-only frame must not inspect retained ordinary-model arrays.
+    // Every span owns its advertised storage, including the over-limit
+    // instance array and the malformed, nonmultiple position/texture spans.
+    const uint32_t stale = std::numeric_limits<uint32_t>::max();
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    const std::array<uint32_t, 3> stale_corners{stale, stale, stale};
+    const std::array<uint32_t, 1> stale_indices{stale};
+    const std::array<uint32_t, 1> stale_pieces{stale};
+    const std::array<float, 2> stale_positions{nan, -32769};
+    const std::array<float, 2> stale_textures{nan, -1};
+    const std::array<ShadowGroup, 1> stale_cast_groups{{{stale, stale, stale}}};
+    const std::vector<ModelInstance> stale_instances(largest_model_instance_count + 1);
+    models.corners = stale_corners;
+    models.corners_revision = std::numeric_limits<uint64_t>::max();
+    models.instances = stale_instances;
+    models.positions = stale_positions;
+    models.piece_frames = stale_pieces;
+    models.textures = stale_textures;
+    models.indices = stale_indices;
+    models.cast_listed = stale_indices;
+    models.cast_groups = stale_cast_groups;
+    models.shadow_vertex = models.shadow_ground = std::numeric_limits<std::size_t>::max();
+    models.shadow_map = {nan, nan, nan, stale, stale};
+    OA_CHECK(models.runs.empty() && models.casts.empty() && !models.markers.empty());
+    for (const uint32_t aa : {1U, 4U}) {
+        for (bool compact : {false, true})
+            if (!frame(compact, &lights, aa, classic_projection, false, false))
+                return;
+        OA_CHECK(pixels[0] == pixels[1] && !pixels[1].empty() && draws_markers(contexts[1]));
+        OA_CHECK(model_upload_bytes(contexts[1]) == marker_upload_bytes);
+    }
+}
+
+/// Serial, four-thread and compact strategic markers preserve every owner-coloured pixel.
+void strategic_marker_bands_readback() {
+    namespace live_scene = oa::app::renderer_live_scene;
+    constexpr uint32_t columns = 200, rows = 100, spacing = 8;
+    constexpr uint32_t population = columns * rows;
+    constexpr uint32_t width = columns * spacing, height = rows * spacing;
+    constexpr int32_t fixed = oa::formats::objects3d::kThreeDoUnitsPerWorldUnit;
+    constexpr std::array<float, 12> projection{1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0};
+    oa::formats::tnt::Map map;
+    map.attribute_width = width / 16;
+    map.attribute_height = height / 16;
+    map.tile_width = width / 32;
+    map.tile_height = height / 32;
+    map.tile_count = 1;
+    map.attributes.resize(map.attribute_width * map.attribute_height);
+    map.tile_indices.assign(map.tile_width * map.tile_height, 0);
+    map.tile_palette_indices.assign(32 * 32, 1);
+    oa::PaletteBytes palette{};
+    palette[oa::palette_entry_bytes] = 24;
+    palette[oa::palette_entry_bytes + 1] = 36;
+    palette[oa::palette_entry_bytes + 2] = 48;
+    std::vector<oa::Unit> units(population);
+    oa::app::WorldDrawList draws;
+    draws.unit_markers.resize(population);
+    draws.shown_map_width = width;
+    draws.shown_map_height = height;
+    live_scene::Inputs inputs;
+    inputs.map = &map;
+    inputs.palette = &palette;
+    inputs.draws = &draws;
+    inputs.right = width;
+    inputs.bottom = height;
+    inputs.clip_width = width;
+    inputs.clip_height = height;
+    inputs.clip_projection = projection;
+    inputs.sight.mapping = inputs.sight.line_of_sight = false;
+    inputs.owner_colors[0] = {255, 96, 0};
+    inputs.owner_colors[1] = {0, 160, 255};
+    oa::platform::job_pool::Pool pool(4);
+    std::array<live_scene::Scene, 3> scenes;
+    std::array<Context, 3> contexts;
+    std::array<std::vector<uint8_t>, 3> pixels;
+    const uint32_t sight_width = width / 32, sight_height = height / 32;
+    std::vector<uint16_t> coverage(sight_width * sight_height, 1);
+    std::vector<uint16_t> mapped(coverage.size(), 1);
+    inputs.sight.coverage = coverage;
+    inputs.sight.player_bits = mapped;
+    inputs.sight.width = static_cast<int32_t>(sight_width);
+    inputs.sight.height = static_cast<int32_t>(sight_height);
+    inputs.sight.mapped_bits = 1;
+    std::vector<uint8_t> first;
+    std::string error;
+    bool used_bands = false, used_packets = false;
+    for (uint32_t frame = 0; frame < 6; ++frame) {
+        for (uint32_t index = 0; index < population; ++index) {
+            auto& unit = units[index];
+            unit.id = static_cast<uint16_t>(index + 1);
+            unit.owner_index = static_cast<uint8_t>(index % 2);
+            const int32_t quarter = static_cast<int32_t>(frame % 3) * fixed / 4;
+            const oa::FixedVec3 shown{
+                static_cast<int32_t>(index % columns * spacing) * fixed + 9 * fixed / 2 + quarter,
+                0,
+                static_cast<int32_t>(index / columns * spacing) * fixed + 9 * fixed / 2
+            };
+            draws.unit_markers[index].unit = &unit;
+            draws.unit_markers[index].shown_position = shown;
+        }
+        if (frame == 3) {
+            palette[oa::palette_entry_bytes] += 11;
+            inputs.owner_colors[0] = {180, 240, 80};
+        }
+        inputs.sight.line_of_sight = inputs.sight.mapping = frame == 4;
+        for (std::size_t cell = 0; cell < coverage.size(); ++cell) {
+            coverage[cell] = frame == 4 && cell % 3 != 0 ? 0 : 1;
+            mapped[cell] = frame == 4 && cell % 7 == 0 ? 0 : 1;
+        }
+        for (std::size_t version = 0; version < scenes.size(); ++version) {
+            inputs.pool = version == 0 ? nullptr : &pool;
+            inputs.markers_on_card = version == 2;
+            auto& scene = scenes[version];
+            const bool built = live_scene::build(inputs, scene, error);
+            OA_CHECK(built);
+            if (!built) {
+                std::fprintf(stderr, "strategic marker bands Scene: %s\n", error.c_str());
+                return;
+            }
+            if (version == 1) {
+                OA_CHECK(
+                    frame == 0 ? scene.passes.marker_bands.empty()
+                               : scene.passes.marker_bands.size() == pool.threads()
+                );
+                used_bands |= !scene.passes.marker_bands.empty();
+            }
+            const auto models = live_scene::card_draws(scene.card_types, scene.cards);
+            OA_CHECK(scene.model_count > 0 && scene.model_count <= population);
+            if (version == 2) {
+                OA_CHECK(models.markers.size() == scene.model_count && !models.marker_runs.empty());
+                OA_CHECK(
+                    scene.unit_ranges.empty() && scene.cards.units.size() == models.markers.size()
+                );
+                OA_CHECK(
+                    std::all_of(
+                        scene.cards.units.begin(), scene.cards.units.end(), [](const auto& unit) {
+                            return unit.marker && unit.unit_id != 0 && unit.index_count == 6;
+                        }
+                    )
+                );
+                used_packets |= !models.markers.empty();
+            } else {
+                OA_CHECK(scene.unit_ranges.size() == scene.model_count);
+            }
+            const auto result = render(
+                contexts[version],
+                scene.vertices,
+                scene.texture_rgba,
+                scene.texture_width,
+                scene.texture_height,
+                scene.texture_revision,
+                width,
+                height,
+                projection,
+                pixels[version],
+                error,
+                1,
+                &scene.atlas_update,
+                &inputs.water,
+                &scene.card_ground,
+                {},
+                nullptr,
+                &models
+            );
+            OA_CHECK(result == Result::success);
+            if (result != Result::success) {
+                std::fprintf(stderr, "strategic marker bands GPU: %s\n", error.c_str());
+                return;
+            }
+        }
+        OA_CHECK(pixels[0].size() == width * height * channels);
+        OA_CHECK(pixels[0] == pixels[1] && pixels[0] == pixels[2]);
+        OA_CHECK(draws_markers(contexts[2]));
+        if (frame == 4)
+            OA_CHECK(scenes[0].model_count < population);
+        else
+            OA_CHECK(scenes[0].model_count == population);
+        if (frame == 0)
+            first = pixels[0];
+    }
+    OA_CHECK(used_bands && used_packets && pixels[0] != first);
+}
+
+/// A synthetic twenty-thousand-unit scene reaches the real GPU, with one
+/// nonoverlapping five-pixel marker and canonical pick range per unit.
+void large_marker_scene_readback() {
+    namespace live_scene = oa::app::renderer_live_scene;
+    namespace object = oa::formats::objects3d;
+    namespace drawing = oa::present::model;
+    namespace runtime = oa::sim::model_runtime;
+    constexpr uint32_t columns = 200, rows = 100, spacing = 8;
+    constexpr uint32_t population = columns * rows;
+    constexpr uint32_t width = columns * spacing, height = rows * spacing;
+    constexpr int32_t fixed = object::kThreeDoUnitsPerWorldUnit;
+    constexpr std::array<uint8_t, 3> ground{24, 36, 48};
+    constexpr std::array<std::array<uint8_t, 3>, 2> owners{{{255, 96, 0}, {0, 160, 255}}};
+    constexpr std::array<float, 12> projection{1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0};
+    static_assert(width <= largest_edge && height <= largest_edge);
+    oa::formats::tnt::Map map;
+    map.attribute_width = width / 16;
+    map.attribute_height = height / 16;
+    map.tile_width = width / 32;
+    map.tile_height = height / 32;
+    map.tile_count = 1;
+    map.attributes.resize(map.attribute_width * map.attribute_height);
+    map.tile_indices.assign(map.tile_width * map.tile_height, 0);
+    map.tile_palette_indices.assign(32 * 32, 1);
+    oa::PaletteBytes palette{};
+    std::copy(ground.begin(), ground.end(), palette.begin() + oa::palette_entry_bytes);
+    auto source = std::make_shared<object::Model>();
+    source->objects.resize(1);
+    auto& body = source->objects[0];
+    body.vertices = {
+        {0, 4 * fixed, 0},
+        {2 * fixed, 4 * fixed, 0},
+        {2 * fixed, 4 * fixed, -2 * fixed},
+        {0, 4 * fixed, -2 * fixed}
+    };
+    body.primitives.resize(1);
+    body.primitives[0].vertex_indices = {0, 1, 2, 3};
+    auto instance = runtime::make_instance(source);
+    instance.rebuild_transforms();
+    drawing::PreparedModel prepared;
+    prepared.objects.resize(1);
+    prepared.objects[0].primitives.resize(1);
+    prepared.objects[0].primitives[0].flags = drawing::primitive_colored;
+    prepared.objects[0].primitives[0].color = 2;
+    std::vector<oa::Unit> units(population);
+    oa::app::WorldDrawList draws;
+    draws.shown_map_width = width;
+    draws.shown_map_height = height;
+    draws.models.resize(population);
+    for (uint32_t index = 0; index < population; ++index) {
+        auto& unit = units[index];
+        unit.id = static_cast<uint16_t>(index + 1);
+        unit.owner_index = index % columns < columns / 2 ? 0 : 1;
+        // The model centre is one world pixel left/up from its origin.
+        // Half-pixel centres give exact 5x5 squares at offsets 2..6.
+        unit.position = {
+            static_cast<int32_t>(index % columns * spacing) * fixed + 11 * fixed / 2,
+            0,
+            static_cast<int32_t>(index / columns * spacing) * fixed + 11 * fixed / 2
+        };
+        auto& draw = draws.models[index];
+        draw.model.instance = &instance;
+        draw.model.prepared = &prepared;
+        draw.model.unit = &unit;
+        draw.plan.linked.drawn = true;
+    }
+    live_scene::Inputs inputs;
+    inputs.map = &map;
+    inputs.palette = &palette;
+    inputs.draws = &draws;
+    inputs.right = width;
+    inputs.bottom = height;
+    inputs.clip_width = width;
+    inputs.clip_height = height;
+    inputs.clip_projection = projection;
+    inputs.view_direction = {0, 1, 0};
+    inputs.unit_marker_pixels = 5;
+    inputs.owner_colors[0] = owners[0];
+    inputs.owner_colors[1] = owners[1];
+    inputs.sight.line_of_sight = inputs.sight.mapping = false;
+    inputs.models_on_card = true;
+    live_scene::Scene scene;
+    std::string error;
+    const bool built = live_scene::build(inputs, scene, error);
+    OA_CHECK(built);
+    if (!built) {
+        std::fprintf(stderr, "twenty-thousand-marker scene: %s\n", error.c_str());
+        return;
+    }
+    OA_CHECK(scene.unit_detail_active && scene.model_count == population);
+    OA_CHECK(scene.unit_ranges.size() == population);
+    OA_CHECK(scene.vertices.size() == scene.terrain_vertex_count + population * 6);
+    OA_CHECK(scene.vertices.size() + scene.cards.vertices <= largest_vertex_count);
+    OA_CHECK(scene.cards.instances.empty() && scene.cards.positions.empty());
+    OA_CHECK(scene.cards.indices.empty() && scene.cards.casts.empty());
+    OA_CHECK(scene.camera_projection == projection);
+    OA_CHECK(scene.camera_width == width && scene.camera_height == height);
+    std::vector<uint8_t> seen(population + 1);
+    for (const auto& range : scene.unit_ranges) {
+        const bool valid = range.unit_id > 0 && range.unit_id <= population;
+        OA_CHECK(valid && range.vertex_count == 6);
+        OA_CHECK(
+            range.first_vertex >= scene.terrain_vertex_count &&
+            range.first_vertex + range.vertex_count <= scene.vertices.size()
+        );
+        if (valid)
+            ++seen[range.unit_id];
+    }
+    OA_CHECK(std::all_of(seen.begin() + 1, seen.end(), [](uint8_t count) { return count == 1; }));
+    const auto models = live_scene::card_draws(scene.card_types, scene.cards);
+    Context context;
+    std::vector<uint8_t> pixels;
+    const auto result = render(
+        context,
+        scene.vertices,
+        scene.texture_rgba,
+        scene.texture_width,
+        scene.texture_height,
+        scene.texture_revision,
+        width,
+        height,
+        projection,
+        pixels,
+        error,
+        1,
+        &scene.atlas_update,
+        &inputs.water,
+        &scene.card_ground,
+        {},
+        nullptr,
+        &models
+    );
+    OA_CHECK(result == Result::success);
+    if (result != Result::success) {
+        std::fprintf(stderr, "twenty-thousand-marker GPU readback: %s\n", error.c_str());
+        return;
+    }
+    OA_CHECK(!context.kept_on_card && pixels.size() == width * height * channels);
+    if (pixels.size() != width * height * channels)
+        return;
+    std::size_t mismatches{};
+    std::array<std::size_t, 2> owner_pixels{};
+    for (uint32_t y = 0; y < height; ++y)
+        for (uint32_t x = 0; x < width; ++x) {
+            const auto offset = (std::size_t(y) * width + x) * channels;
+            const bool marker =
+                x % spacing >= 2 && x % spacing < 7 && y % spacing >= 2 && y % spacing < 7;
+            const auto& expected = marker ? owners[x / spacing < columns / 2 ? 0 : 1] : ground;
+            const std::array actual{pixels[offset], pixels[offset + 1], pixels[offset + 2]};
+            mismatches += actual != expected || pixels[offset + 3] != 255;
+            for (std::size_t owner = 0; owner < owners.size(); ++owner)
+                owner_pixels[owner] += actual == owners[owner] && pixels[offset + 3] == 255;
+        }
+    OA_CHECK(mismatches == 0);
+    OA_CHECK(owner_pixels[0] == population / 2 * 25 && owner_pixels[1] == population / 2 * 25);
+    std::printf(
+        "Synthetic marker Scene GPU: %zu unit ranges, %zu/%zu owner pixels, %ux%u, no window\n",
+        scene.unit_ranges.size(),
+        owner_pixels[0],
+        owner_pixels[1],
+        width,
+        height
+    );
+}
+
+/// Retains the actual GPU shadow and model pixels with deferred image frames,
+/// including multisampling and a later translated unit.
+void deferred_geometry_shadow_readback() {
+    namespace object = oa::formats::objects3d;
+    namespace drawing = oa::present::model;
+    namespace runtime = oa::sim::model_runtime;
+    namespace live_scene = oa::app::renderer_live_scene;
+    constexpr uint32_t target = 64;
+    constexpr int32_t fixed = object::kThreeDoUnitsPerWorldUnit;
+    oa::formats::tnt::Map map;
+    map.attribute_width = map.attribute_height = 4;
+    map.tile_width = map.tile_height = 2;
+    map.tile_count = 1;
+    map.tile_indices.assign(4, 0);
+    map.attributes.resize(16);
+    map.tile_palette_indices.assign(32 * 32, 1);
+    oa::PaletteBytes palette{};
+    for (const auto channel : {0U, 1U, 2U}) {
+        palette[oa::palette_entry_bytes + channel] = 160;
+        palette[2 * oa::palette_entry_bytes + channel] = 220;
+    }
+    auto source = std::make_shared<object::Model>();
+    source->objects.resize(1);
+    auto& body = source->objects[0];
+    body.vertices = {
+        {0, 6 * fixed, 0},
+        {8 * fixed, 6 * fixed, 0},
+        {8 * fixed, 6 * fixed, -8 * fixed},
+        {0, 6 * fixed, -8 * fixed}
+    };
+    body.primitives.resize(2);
+    body.primitives[0].vertex_indices = {0, 1, 2, 3};
+    body.primitives[1].vertex_indices = {3, 2, 1, 0};
+    auto instance = runtime::make_instance(source);
+    instance.rebuild_transforms();
+    drawing::PreparedModel prepared;
+    prepared.objects.resize(1);
+    for (uint32_t index = 0; index < 2; ++index) {
+        drawing::PreparedPrimitive primitive;
+        primitive.source_index = index;
+        primitive.flags = drawing::primitive_colored;
+        primitive.color = 2;
+        prepared.objects[0].primitives.push_back(primitive);
+    }
+    oa::Unit unit{};
+    unit.id = 11;
+    unit.type_index = 1;
+    unit.position = {24 * fixed, 0, 32 * fixed};
+    oa::UnitDef definition{};
+    drawing::ModelState state;
+    state.image = oa::present::create_sprite(16, 16);
+    std::fill(state.image.pixels.begin(), state.image.pixels.end(), 2);
+    oa::app::WorldDrawList draws;
+    draws.models.resize(1);
+    auto& draw = draws.models[0];
+    draw.model.unit = &unit;
+    draw.model.def = &definition;
+    draw.model.instance = &instance;
+    draw.model.prepared = &prepared;
+    draw.model.state = &state;
+    draw.plan.linked.drawn = true;
+    draw.plan.model.from_image = true;
+    live_scene::Inputs inputs;
+    inputs.map = &map;
+    inputs.palette = &palette;
+    inputs.draws = &draws;
+    inputs.right = inputs.bottom = target;
+    inputs.clip_width = inputs.clip_height = target;
+    inputs.clip_projection = classic_projection;
+    inputs.view_direction = {0, 1, 0};
+    inputs.sight.mapping = inputs.sight.line_of_sight = false;
+    inputs.models_on_card = true;
+    inputs.graphics_flags = drawing::graphics_shadows | drawing::graphics_vehicle_shadows;
+    std::array<Context, 3> contexts;
+    std::array<std::vector<uint8_t>, 3> pictures;
+    std::string error;
+    for (const auto multisampling : {false, true})
+        for (const uint32_t supersample : {1U, 2U}) {
+            for (auto& context : contexts)
+                context.multisampling_allowed = multisampling;
+            for (uint32_t frame = 0; frame < 2; ++frame) {
+                unit.position.x = static_cast<int32_t>(24 + frame * 3) * fixed;
+                std::array<live_scene::Scene, 3> scenes;
+                for (std::size_t variant = 0; variant < scenes.size(); ++variant) {
+                    const bool deferred = variant == 1;
+                    inputs.geometry_shadow_metadata = deferred;
+                    inputs.graphics_flags = variant == 2 ? 0
+                                                         : drawing::graphics_shadows |
+                                                               drawing::graphics_vehicle_shadows;
+                    oa::present::SpriteBuffer image;
+                    if (deferred) {
+                        image = std::move(state.image);
+                        state.image = {};
+                        state.deferred_image = drawing::ImageFrame{
+                            image.sprite.width,
+                            image.sprite.height,
+                            image.sprite.origin_x,
+                            image.sprite.origin_y
+                        };
+                        state.deferred_image_depth = image.sprite.aux != nullptr;
+                    }
+                    auto& scene = scenes[variant];
+                    const bool built = live_scene::build(inputs, scene, error);
+                    OA_CHECK(built);
+                    if (!built)
+                        std::fprintf(stderr, "deferred shadow Scene: %s\n", error.c_str());
+                    if (deferred) {
+                        OA_CHECK(state.image.sprite.data == nullptr && state.image.pixels.empty());
+                        state.image = std::move(image);
+                        state.deferred_image.reset();
+                        state.deferred_image_depth = false;
+                    }
+                    if (!built)
+                        return;
+                    const auto models = live_scene::card_draws(scene.card_types, scene.cards);
+                    const auto result = render(
+                        contexts[variant],
+                        scene.vertices,
+                        scene.texture_rgba,
+                        scene.texture_width,
+                        scene.texture_height,
+                        scene.texture_revision,
+                        target,
+                        target,
+                        classic_projection,
+                        pictures[variant],
+                        error,
+                        supersample,
+                        &scene.atlas_update,
+                        &inputs.water,
+                        &scene.card_ground,
+                        {},
+                        nullptr,
+                        &models
+                    );
+                    OA_CHECK(result == Result::success);
+                    if (result != Result::success)
+                        std::fprintf(stderr, "deferred shadow GPU: %s\n", error.c_str());
+                }
+                OA_CHECK(pictures[0].size() == target * target * channels);
+                OA_CHECK(pictures[0] == pictures[1]);
+                OA_CHECK(pictures[0] != pictures[2]);
+                OA_CHECK(scenes[0].shadow_count == 1 && scenes[1].shadow_count == 1);
+                OA_CHECK(scenes[0].cards.cast_corners == scenes[1].cards.cast_corners);
+                OA_CHECK(scenes[0].cards.cast_listed == scenes[1].cards.cast_listed);
+                OA_CHECK(scenes[0].cards.piece_frames == scenes[1].cards.piece_frames);
+                OA_CHECK(scenes[0].cards.units.size() == 1 && scenes[1].cards.units.size() == 1);
+                if (scenes[0].cards.units.size() == 1 && scenes[1].cards.units.size() == 1) {
+                    const auto& a = scenes[0].cards.units[0];
+                    const auto& b = scenes[1].cards.units[0];
+                    OA_CHECK(a.unit_id == unit.id && a.unit_id == b.unit_id);
+                    OA_CHECK(
+                        a.left == b.left && a.top == b.top && a.right == b.right &&
+                        a.bottom == b.bottom && a.bounded == b.bounded
+                    );
+                }
+            }
+        }
+}
+
+/// Keeps a real visible caster beside a large offscreen army in a cropped view.
+struct ShadowViewFixture {
+    static constexpr uint32_t view_edge = 64;
+    static constexpr int32_t view_origin = 7168;
+    static constexpr int32_t fixed = oa::formats::objects3d::kThreeDoUnitsPerWorldUnit;
+    oa::formats::tnt::Map map{};
+    oa::PaletteBytes palette{};
+    std::shared_ptr<oa::formats::objects3d::Model> source{};
+    oa::sim::model_runtime::Instance instance{};
+    oa::present::model::PreparedModel prepared{};
+    oa::UnitDef definition{};
+    oa::present::model::ModelState state{};
+    std::vector<oa::Unit> units{};
+    oa::app::WorldDrawList few{};
+    oa::app::WorldDrawList many{};
+    oa::app::renderer_live_scene::Inputs inputs{};
+
+    /// Builds a shared posed model whose ordinary shadow allowance is substantial.
+    /// @param population visible unit and offscreen units in the army
+    explicit ShadowViewFixture(uint32_t population) : units(population) {
+        namespace drawing = oa::present::model;
+        constexpr uint32_t world_edge = 8192;
+        constexpr uint32_t primitives = 256;
+        map.attribute_width = map.attribute_height = world_edge / 16;
+        map.tile_width = map.tile_height = world_edge / 32;
+        map.tile_count = 1;
+        map.tile_indices.assign(map.tile_width * map.tile_height, 0);
+        map.attributes.resize(map.attribute_width * map.attribute_height);
+        map.tile_palette_indices.assign(32 * 32, 1);
+        for (const auto channel : {0U, 1U, 2U}) {
+            palette[oa::palette_entry_bytes + channel] = 160;
+            palette[2 * oa::palette_entry_bytes + channel] = 220;
+        }
+        source = std::make_shared<oa::formats::objects3d::Model>();
+        source->objects.resize(1);
+        auto& object = source->objects[0];
+        object.vertices = {
+            {0, 6 * fixed, 0},
+            {8 * fixed, 6 * fixed, 0},
+            {8 * fixed, 6 * fixed, -8 * fixed},
+            {0, 6 * fixed, -8 * fixed}
+        };
+        object.primitives.resize(primitives);
+        prepared.objects.resize(1);
+        for (uint32_t index = 0; index < primitives; ++index) {
+            object.primitives[index].vertex_indices = index % 2 == 0
+                                                          ? std::vector<uint16_t>{0, 1, 2, 3}
+                                                          : std::vector<uint16_t>{3, 2, 1, 0};
+            drawing::PreparedPrimitive primitive;
+            primitive.source_index = index;
+            primitive.flags = drawing::primitive_colored;
+            primitive.color = 2;
+            prepared.objects[0].primitives.push_back(primitive);
+        }
+        instance = oa::sim::model_runtime::make_instance(source);
+        instance.rebuild_transforms();
+        state.image = oa::present::create_sprite(16, 16);
+        std::fill(state.image.pixels.begin(), state.image.pixels.end(), 2);
+        many.models.resize(population);
+        for (uint32_t index = 0; index < population; ++index) {
+            auto& unit = units[index];
+            unit.id = static_cast<uint16_t>(index + 1);
+            unit.type_index = 1;
+            unit.position = {
+                static_cast<int32_t>(1024 + index % 256) * fixed,
+                0,
+                static_cast<int32_t>(1024 + index / 256) * fixed
+            };
+            auto& draw = many.models[index];
+            draw.model.unit = &unit;
+            draw.model.def = &definition;
+            draw.model.instance = &instance;
+            draw.model.prepared = &prepared;
+            draw.model.state = &state;
+            draw.plan.linked.drawn = true;
+            draw.plan.model.from_image = true;
+        }
+        units[0].position = {(view_origin + 24) * fixed, 0, (view_origin + 32) * fixed};
+        few.models.push_back(many.models[0]);
+        inputs.map = &map;
+        inputs.palette = &palette;
+        inputs.draws = &many;
+        inputs.left = inputs.top = view_origin;
+        inputs.right = inputs.bottom = view_origin + view_edge;
+        inputs.clip_width = inputs.clip_height = view_edge;
+        inputs.clip_projection = {
+            1, 0, 0, -float(view_origin), 0, -0.5F, 1, -float(view_origin), 0, 1, 0.5F, 0
+        };
+        inputs.view_direction = {0, 1, 0};
+        inputs.sight.mapping = inputs.sight.line_of_sight = false;
+        inputs.models_on_card = true;
+        inputs.unit_marker_pixels = 1;
+        inputs.graphics_flags = drawing::graphics_shadows | drawing::graphics_vehicle_shadows;
+    }
+};
+
+/// Keeps real GPU pixels and picking while omitting provably invisible casts.
+void ground_shadow_view_readback() {
+    namespace live_scene = oa::app::renderer_live_scene;
+    ShadowViewFixture fixture(20000);
+    auto& inputs = fixture.inputs;
+    std::string error;
+    std::array<Context, 3> contexts;
+    std::array<std::vector<uint8_t>, 3> pictures;
+    const auto read = [&](live_scene::Scene& scene,
+                          Context& context,
+                          std::vector<uint8_t>& picture,
+                          uint32_t supersample) {
+        const auto models = live_scene::card_draws(scene.card_types, scene.cards);
+        const auto result = render(
+            context,
+            scene.vertices,
+            scene.texture_rgba,
+            scene.texture_width,
+            scene.texture_height,
+            scene.texture_revision,
+            ShadowViewFixture::view_edge,
+            ShadowViewFixture::view_edge,
+            inputs.clip_projection,
+            picture,
+            error,
+            supersample,
+            &scene.atlas_update,
+            &inputs.water,
+            &scene.card_ground,
+            {},
+            nullptr,
+            &models
+        );
+        OA_CHECK(result == Result::success);
+        if (result != Result::success)
+            std::fprintf(stderr, "shadow-view GPU: %s\n", error.c_str());
+    };
+    for (const auto multisampling : {false, true})
+        for (const uint32_t supersample : {1U, 2U}) {
+            for (auto& context : contexts)
+                context.multisampling_allowed = multisampling;
+            for (std::size_t variant = 0; variant < 3; ++variant) {
+                inputs.draws = variant == 0 ? &fixture.few : &fixture.many;
+                inputs.geometry_shadows_in_view = variant != 0;
+                inputs.graphics_flags = variant == 2
+                                            ? 0
+                                            : oa::present::model::graphics_shadows |
+                                                  oa::present::model::graphics_vehicle_shadows;
+                live_scene::Scene scene;
+                const bool built = live_scene::build(inputs, scene, error);
+                OA_CHECK(built);
+                if (!built) {
+                    std::fprintf(stderr, "shadow-view Scene: %s\n", error.c_str());
+                    return;
+                }
+                OA_CHECK(scene.cards.units.size() == 1);
+                OA_CHECK(scene.cards.casts.size() == (variant == 2 ? 0U : 1U));
+                read(scene, contexts[variant], pictures[variant], supersample);
+            }
+            OA_CHECK(
+                pictures[0].size() ==
+                ShadowViewFixture::view_edge * ShadowViewFixture::view_edge * channels
+            );
+            OA_CHECK(pictures[0] == pictures[1]);
+            OA_CHECK(pictures[0] != pictures[2]);
+        }
+    // Exercise both sides of each shadow-map edge at fractional origins,
+    // including a visible body whose shadow lies beyond the map.
+    fixture.few.models.push_back(fixture.many.models[1]);
+    // Remove an earlier offscreen cast as well: the visible caster's
+    // absolute depth changes while its actual shadow stays the same.
+    std::swap(fixture.few.models[0], fixture.few.models[1]);
+    inputs.draws = &fixture.few;
+    inputs.graphics_flags =
+        oa::present::model::graphics_shadows | oa::present::model::graphics_vehicle_shadows;
+    constexpr int32_t fixed = ShadowViewFixture::fixed;
+    const std::array<std::array<int32_t, 2>, 16> offsets{
+        {{-16 * fixed - 1, 32 * fixed + fixed / 4},
+         {-16 * fixed + 1, 32 * fixed - fixed / 4},
+         {-12 * fixed + fixed / 4, 32 * fixed},
+         {-5 * fixed + fixed / 4, 32 * fixed},
+         {50 * fixed - fixed / 4, 32 * fixed},
+         {59 * fixed - 1, 32 * fixed},
+         {63 * fixed - 1, 32 * fixed + fixed / 4},
+         {63 * fixed + 1, 32 * fixed - fixed / 4},
+         {24 * fixed, -9 * fixed - 1},
+         {24 * fixed, -8 * fixed + 1},
+         {24 * fixed, -4 * fixed - fixed / 4},
+         {24 * fixed, fixed / 4},
+         {24 * fixed, 61 * fixed + fixed / 4},
+         {24 * fixed, 66 * fixed + fixed / 4},
+         {24 * fixed, 70 * fixed - 1},
+         {24 * fixed, 70 * fixed + 1}}
+    };
+    std::size_t culled{}, kept{};
+    for (const auto& offset : offsets) {
+        fixture.units[1].position = {
+            ShadowViewFixture::view_origin * fixed + offset[0],
+            0,
+            ShadowViewFixture::view_origin * fixed + offset[1]
+        };
+        std::array<live_scene::Scene, 2> scenes;
+        for (std::size_t variant = 0; variant < scenes.size(); ++variant) {
+            inputs.geometry_shadows_in_view = variant != 0;
+            const bool built = live_scene::build(inputs, scenes[variant], error);
+            OA_CHECK(built);
+            if (!built)
+                return;
+            read(scenes[variant], contexts[variant], pictures[variant], 1);
+        }
+        OA_CHECK(pictures[0] == pictures[1]);
+        OA_CHECK(scenes[0].cards.units.size() == scenes[1].cards.units.size());
+        for (std::size_t index = 0;
+             index < std::min(scenes[0].cards.units.size(), scenes[1].cards.units.size());
+             ++index) {
+            const auto& a = scenes[0].cards.units[index];
+            const auto& b = scenes[1].cards.units[index];
+            OA_CHECK(
+                a.unit_id == b.unit_id && a.left == b.left && a.top == b.top &&
+                a.right == b.right && a.bottom == b.bottom && a.bounded == b.bounded
+            );
+        }
+        OA_CHECK(scenes[1].unit_detail.size() == 2);
+        if (scenes[1].unit_detail.size() == 2) {
+            if (scenes[1].unit_detail[0].shadow_outside)
+                ++culled;
+            else
+                ++kept;
+        }
+    }
+    OA_CHECK(culled != 0 && kept != 0);
+}
+
+/// Contained zooms show the same GPU pixels and unit picking triangles as
+/// freshly rebuilt terrain, including relief and a changed fog boundary.
+void contained_ground_readback() {
+    namespace live = oa::app::renderer_live_scene;
+    constexpr uint32_t tiles = 32, target = 128, tile_edge = 32;
+    constexpr int32_t extent = tiles * tile_edge;
+    constexpr int32_t fixed = oa::formats::objects3d::kThreeDoUnitsPerWorldUnit;
+    constexpr std::array<float, 12> projection{
+        0.5F, 0, -0.25F, -64, 0.25F, -0.4F, 0.5F, -320, 0, 1, 0, 0
+    };
+    oa::formats::tnt::Map map{};
+    map.attribute_width = map.attribute_height = tiles * 2;
+    map.tile_width = map.tile_height = tiles;
+    map.tile_count = 1;
+    map.attributes.resize(map.attribute_width * map.attribute_height);
+    map.tile_indices.assign(tiles * tiles, 0);
+    map.tile_palette_indices.resize(tile_edge * tile_edge);
+    for (uint32_t row = 0; row < map.attribute_height; ++row)
+        for (uint32_t column = 0; column < map.attribute_width; ++column)
+            map.attributes[row * map.attribute_width + column].height =
+                static_cast<uint8_t>((column * 3 + row * 5) % 40);
+    for (std::size_t pixel = 0; pixel < map.tile_palette_indices.size(); ++pixel)
+        map.tile_palette_indices[pixel] = static_cast<uint8_t>(1 + pixel % 3);
+    oa::PaletteBytes palette{};
+    for (uint32_t index = 1; index <= 3; ++index) {
+        palette[index * oa::palette_entry_bytes] = static_cast<uint8_t>(index * 50);
+        palette[index * oa::palette_entry_bytes + 1] = static_cast<uint8_t>(180 - index * 30);
+        palette[index * oa::palette_entry_bytes + 2] = static_cast<uint8_t>(index * 35);
+    }
+    oa::Unit marker{};
+    marker.id = 19;
+    marker.position = {512 * fixed, 20 * fixed, 512 * fixed};
+    oa::app::WorldDrawList draws{};
+    draws.unit_markers = {{&marker, marker.position}};
+    live::Inputs in{};
+    in.map = &map;
+    in.palette = &palette;
+    in.draws = &draws;
+    in.right = in.bottom = extent;
+    in.clip_width = in.clip_height = target;
+    in.clip_projection = projection;
+    in.detail_scale = 0.4F;
+    in.tiles_hold_while_moving = true;
+    in.sight.mapping = in.sight.line_of_sight = false;
+    in.owner_colors[0] = {255, 80, 20};
+    std::array<live::Scene, 2> scenes{};
+    std::array<Context, 2> contexts{};
+    std::array<std::vector<uint8_t>, 2> pixels{};
+    std::string error;
+    std::array<uint16_t, tiles * tiles> coverage{}, mapped{};
+    coverage.fill(1);
+    mapped.fill(1);
+    uint64_t retained{};
+    for (uint32_t frame = 0; frame < 10; ++frame) {
+        const float zoom = frame < 2 ? 1 : 1 + (frame - 1) * 0.1F;
+        for (const std::size_t row : {std::size_t{0}, std::size_t{4}}) {
+            for (std::size_t column = 0; column < 4; ++column)
+                in.clip_projection[row + column] = projection[row + column] * zoom;
+            in.clip_projection[row + 3] += target / 2.0F * (1 - zoom);
+        }
+        if (frame == 6) {
+            in.sight.width = in.sight.height = tiles;
+            in.sight.coverage = coverage;
+            in.sight.player_bits = mapped;
+            in.sight.mapped_bits = 1;
+            in.sight.mapping = in.sight.line_of_sight = true;
+            for (uint32_t row = 0; row < tiles; ++row)
+                coverage[row * tiles + tiles / 2] = 0;
+        }
+        if (frame >= 8) {
+            in.sea_level = 20;
+            in.water.sea_level = 20;
+            in.water.ripples = in.water.coastal_waves = 1;
+            in.water.seconds = static_cast<float>(frame);
+        }
+        for (std::size_t index = 0; index < scenes.size(); ++index) {
+            in.ground_holds_contained_views = index == 0;
+            OA_CHECK(live::build(in, scenes[index], error));
+            auto& scene = scenes[index];
+            std::array<std::vector<std::array<float, 3>>, 2> picking_points;
+            for (auto& points : picking_points)
+                points.resize(scene.vertices.size());
+            const auto coordinates =
+                oa::app::renderer_live_picking::ground_coordinates(scene, true);
+            constexpr std::size_t picking_block_vertices = 32 * 3;
+            for (std::size_t first = 0; first < scene.vertices.size();
+                 first += picking_block_vertices) {
+                const auto end = std::min(scene.vertices.size(), first + picking_block_vertices);
+                const auto a = oa::app::renderer_live_picking::project_block(
+                    scene.vertices, {}, in.clip_projection, first, end, picking_points[0]
+                );
+                const auto b = oa::app::renderer_live_picking::project_block(
+                    scene.vertices, coordinates, in.clip_projection, first, end, picking_points[1]
+                );
+                OA_CHECK(std::memcmp(a.data(), b.data(), sizeof(a)) == 0);
+            }
+            OA_CHECK(
+                std::memcmp(
+                    picking_points[0].data(),
+                    picking_points[1].data(),
+                    picking_points[0].size() * sizeof(picking_points[0][0])
+                ) == 0
+            );
+            OA_CHECK(
+                render(
+                    contexts[index],
+                    scene.vertices,
+                    scene.texture_rgba,
+                    scene.texture_width,
+                    scene.texture_height,
+                    scene.texture_revision,
+                    target,
+                    target,
+                    in.clip_projection,
+                    pixels[index],
+                    error,
+                    1,
+                    &scene.atlas_update,
+                    &in.water,
+                    &scene.card_ground
+                ) == Result::success
+            );
+        }
+        if (frame == 1)
+            retained = scenes[0].ground_revision;
+        if (frame > 1 && frame < 6)
+            OA_CHECK(scenes[0].ground_revision == retained);
+        if (frame == 6)
+            OA_CHECK(scenes[0].ground_revision != retained);
+        OA_CHECK(pixels[0].size() == target * target * channels);
+        OA_CHECK(pixels[0] == pixels[1]);
+        OA_CHECK(scenes[0].unit_ranges.size() == 1 && scenes[1].unit_ranges.size() == 1);
+        if (scenes[0].unit_ranges.size() == 1 && scenes[1].unit_ranges.size() == 1) {
+            const auto& a = scenes[0].unit_ranges[0];
+            const auto& b = scenes[1].unit_ranges[0];
+            OA_CHECK(a.unit_id == marker.id && a.unit_id == b.unit_id);
+            OA_CHECK(a.vertex_count == b.vertex_count);
+            OA_CHECK(
+                std::memcmp(
+                    scenes[0].vertices.data() + a.first_vertex,
+                    scenes[1].vertices.data() + b.first_vertex,
+                    a.vertex_count * sizeof(Vertex)
+                ) == 0
+            );
+        }
+    }
 }
 
 /// A vertex of constant camera depth whose classic projection lands on (x, y).
@@ -2965,6 +6097,9 @@ void sampling_fits_the_asked_level() {
 /// Run validation on every platform and skip real rendering only when no device is available.
 int main() {
     invalid_input();
+    model_origin_validation();
+    root_prefix_packet_validation();
+    marker_packet_validation();
     sampling_fits_the_asked_level();
     if (oa::test::check_exit_status() != 0)
         return oa::test::check_exit_status();
@@ -2986,7 +6121,21 @@ int main() {
         card_lights();
         picture_on_card();
         card_models();
+        card_model_groups();
         card_shadows();
+        card_shadow_groups();
+        root_prefix_models_readback();
+        root_prefix_shadows_readback();
+        deferred_geometry_shadow_readback();
+        ground_shadow_view_readback();
+        scene_marker_readback();
+        placed_scene_readback();
+        frame_effect_material_readback();
+        parallel_ground_indices_readback();
+        large_marker_scene_readback();
+        strategic_marker_bands_readback();
+        compact_marker_readback();
+        contained_ground_readback();
         const int depth = depth_cues();
         if (depth != 0)
             return depth;

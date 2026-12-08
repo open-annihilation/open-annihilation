@@ -6,6 +6,8 @@
 
 #include <SDL3/SDL.h>
 
+#include <iostream>
+
 namespace oa::app {
 
 std::string web_link_caption(std::string_view address) {
@@ -30,6 +32,7 @@ WebLinkHooks recorded_web_links(std::vector<std::string>& requests) noexcept {
     hooks.context = &requests;
     hooks.open = [](void* context, const char* address) {
         static_cast<std::vector<std::string>*>(context)->emplace_back(address);
+        std::cerr << recorded_web_link_line << address << '\n' << std::flush;
         return true;
     };
     return hooks;

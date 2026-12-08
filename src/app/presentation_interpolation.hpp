@@ -14,6 +14,9 @@
 // a draw between ticks works on copies of the unit records and model
 // instances, and never writes the match's own. The debug grid's random
 // numbers are kept from a tick's first draw for its later draws.
+// Root-only observations keep unit motion without sampling their rigs. When
+// models resume, their pieces show the current captured pose until another
+// full observation supplies the earlier endpoint needed for interpolation.
 #pragma once
 
 #include "oa/core/projectile.h"
@@ -147,6 +150,21 @@ struct PiecePose {
     std::array<int32_t, 3> turn_per_tick{};
 };
 
+/// What a unit's piece poses are captured from: the revisions of its model
+/// instance's translations and rotations and of its script's turn rates. Two
+/// captures of one unit from equal sources with a nonzero pose revision hold
+/// the same piece poses, rates included.
+struct RigSource {
+    uint64_t pose_revision{}; ///< Instance::pose_revision; 0 for no known source
+    uint64_t turn_revision{}; ///< ScriptInstance::piece_turn_revision; 0 without a script
+
+    /// Tells whether two sources are the same.
+    ///
+    /// @param other another source
+    /// @return true when both revisions are equal
+    [[nodiscard]] bool operator==(const RigSource& other) const noexcept = default;
+};
+
 /// What a draw shows of one unit at a tick: its place, its orientation, the
 /// unit carrying it and its pieces' poses.
 struct UnitPose {
@@ -156,6 +174,9 @@ struct UnitPose {
     int16_t bank{};     ///< Unit.bank
     oa_ref32 attach_parent{};
     std::vector<PiecePose> pieces; ///< in the instance's piece order
+    /// What `pieces` were captured from; no known source once they are taken
+    /// from elsewhere.
+    RigSource rig{};
 };
 
 /// Tells whether a slot's model instance is its unit's own, as spawn binds
@@ -198,6 +219,25 @@ void capture_unit_pose(
 /// @param current the pose at the current tick
 /// @return true when a frame between the two may show the unit between them
 [[nodiscard]] bool pose_continues(const UnitPose& previous, const UnitPose& current) noexcept;
+
+/// Places only a unit record's position and orientation between its root poses.
+///
+/// @param previous the root pose at the tick before
+/// @param current the root pose at the current tick
+/// @param fraction the part of the way, 0 to whole_tick
+/// @param[in,out] record a copy of the unit's record; other fields stay unchanged
+void blend_unit_root_pose(
+    const UnitPose& previous, const UnitPose& current, uint32_t fraction, oa::Unit& record
+);
+
+/// Places a model copy's pieces at a captured current pose without interpolation.
+///
+/// Only corresponding pieces' translations and rotations are written. Their
+/// flags and the instance's transforms stay unchanged; the caller rebuilds them.
+///
+/// @param pose the captured current pose
+/// @param[in,out] instance the model copy
+void place_current_unit_pieces(const UnitPose& pose, oa::sim::model_runtime::Instance& instance);
 
 /// Places copies of a unit's record and model instance part of the way from
 /// one pose to the next.
@@ -263,6 +303,11 @@ struct UnitMotion {
     /// than its record (on its playout) shows its pieces between them even
     /// when it jumped.
     bool pieces_moved{};
+    bool rig_valid{true}; ///< the current pose's piece fields and rates were captured
+    /// The current rig was captured after root-only observations, without a
+    /// previous rig endpoint; draws use its current pieces until the next full tick.
+    bool rig_primed{};
+    std::size_t root_piece_count{}; ///< the piece count at the last root capture
     UnitPose previous{};
     UnitPose current{};
     // The copies a draw between ticks draws, and their own draw state: the
@@ -276,13 +321,37 @@ struct UnitMotion {
 // The slot list grows by moving its motions.
 static_assert(std::is_nothrow_move_constructible_v<UnitMotion>);
 
+/// Notes a unit's root pose without reading or copying its pieces or rates.
+///
+/// Root continuity follows observe_unit, including the instance's piece count.
+/// A new root observation invalidates rig history but retains its storage; a
+/// repeated tick of the same generation changes nothing, including a valid rig.
+///
+/// @param[in,out] motion the slot's motion
+/// @param tick the match's tick
+/// @param instance_generation the slot's SlotRuntime::instance_generation
+/// @param unit the unit record
+/// @param instance its model instance; only its piece count is read
+void observe_unit_root(
+    UnitMotion& motion,
+    uint32_t tick,
+    uint32_t instance_generation,
+    const oa::Unit& unit,
+    const oa::sim::model_runtime::Instance& instance
+);
+
 /// Notes a unit's pose at a tick.
 ///
 /// A unit of another instance generation than the one noted starts afresh,
 /// with draw state of its own. At a tick up to most_batch_ticks after the
 /// one noted (batch_ticks), the noted pose becomes the previous one; at any
 /// other new tick the unit has no previous pose. The tick noted already
-/// changes nothing.
+/// changes nothing, including piece rates changed by a script query later
+/// during that same tick. Visible piece changes are compared while capturing
+/// the current pose; changing rates alone does not mark a piece as moved.
+/// After a root-only observation, the current rig is captured without making
+/// up an earlier rig pose. A same-tick capture preserves both root endpoints
+/// and their continuity flags; the following full tick supplies two rig endpoints.
 ///
 /// @param[in,out] motion the slot's motion
 /// @param tick the match's tick
@@ -291,13 +360,42 @@ static_assert(std::is_nothrow_move_constructible_v<UnitMotion>);
 /// @param instance its model instance
 /// @param piece_turns three turn-per-tick words a piece, in xy, xz, yz
 ///        order; empty when the unit's pieces are still
+/// @param rig what the instance's pieces and `piece_turns` are, which the
+///        captured pieces note (UnitPose::rig); no known source by default
 void observe_unit(
     UnitMotion& motion,
     uint32_t tick,
     uint32_t instance_generation,
     const oa::Unit& unit,
     const oa::sim::model_runtime::Instance& instance,
-    std::span<const int32_t> piece_turns = {}
+    std::span<const int32_t> piece_turns = {},
+    RigSource rig = {}
+);
+
+/// Notes a unit's pose at a new tick as observe_unit does, when the pieces
+/// and rates the motion's current pose was captured from are still the
+/// instance's: the root is read from the unit, and the pieces are those the
+/// motion holds, never read from the instance or its script.
+///
+/// Notes only a motion seen for the same instance generation, with a valid
+/// rig, at a tick other than the one noted, whose current pieces were
+/// captured from `rig` (UnitPose::rig); for any other it notes nothing.
+///
+/// @param[in,out] motion the slot's motion
+/// @param tick the match's tick
+/// @param instance_generation the slot's SlotRuntime::instance_generation
+/// @param unit the unit record
+/// @param instance its model instance; only its piece count is read
+/// @param rig what the instance's pieces and its script's rates are now; a
+///        zero pose revision never matches
+/// @return true when the pose was noted
+[[nodiscard]] bool observe_unit_same_rig(
+    UnitMotion& motion,
+    uint32_t tick,
+    uint32_t instance_generation,
+    const oa::Unit& unit,
+    const oa::sim::model_runtime::Instance& instance,
+    RigSource rig
 );
 
 /// Forgets the unit of a slot that holds none: its poses, the copies of its

@@ -13,11 +13,13 @@
 // copy by its own health, and a weapon hit on a feature goes to the host,
 // which applies it and has every machine start the die sequence.
 
+#include "oa/data/enhanced_mode.hpp"
 #include "oa/netgame/condenser.hpp"
 #include "oa/netgame/match/match_binding.hpp"
 #include "oa/sim/air/driver.hpp"
 #include "oa/sim/air/goal.hpp"
 #include "oa/sim/ground_orders/orders.hpp"
+#include "oa/sim/unit_movement/local_flow.hpp"
 #include "oa/sim/match_runtime/construction_orders.hpp"
 #include "oa/sim/weapon_execution/interceptor.hpp"
 #include "oa/sim/weapon_execution/projectile_pool.hpp"
@@ -62,6 +64,20 @@ constexpr uint16_t kFloaterType = 4;
 constexpr uint32_t kNavalSeaLevel = 60;
 constexpr int8_t kFloaterWaterline = 4;
 constexpr uint32_t kUptimeMilliseconds = 1000;
+// The Enhanced Mode features the machines play: Off; capacity alone; local
+// traffic flow over shared routes on the fine regional grid; and Revision 1.
+const oa::data::enhanced_mode::FeatureSet released_mode{};
+const oa::data::enhanced_mode::FeatureSet enhanced_capacity_mode =
+    oa::data::enhanced_mode::FeatureSet{}.with(oa::data::enhanced_mode::Feature::capacity);
+const oa::data::enhanced_mode::FeatureSet enhanced_flow_mode =
+    oa::data::enhanced_mode::close_features(
+        oa::data::enhanced_mode::FeatureSet{}.with(
+            oa::data::enhanced_mode::Feature::routes_fine_regions
+        )
+    );
+const oa::data::enhanced_mode::FeatureSet revision_1_mode =
+    oa::data::enhanced_mode::revision_features(1);
+constexpr uint16_t participating_players = (1u << 0) | (1u << 1);
 // The transport machines' air transport, air pad and cargo types. The cargo
 // stands kCargoHeight units high; the pad's landing piece sits on its deck.
 constexpr uint16_t kTransportType = 5;
@@ -99,6 +115,8 @@ struct Inbox {
     std::deque<Datagram> queue;
     Inbox* peer{};
     std::vector<Datagram> sent; // every datagram this machine sent, oldest first
+    uint32_t drop_every{};      // every this many datagrams one is lost on the way; 0 loses none
+    uint32_t sends{};
 };
 
 uint32_t inbox_send(
@@ -107,7 +125,8 @@ uint32_t inbox_send(
     auto* inbox = static_cast<Inbox*>(context);
     Datagram datagram{from, to, std::vector<uint8_t>(data, data + size)};
     inbox->sent.push_back(datagram);
-    inbox->peer->queue.push_back(std::move(datagram));
+    if (inbox->drop_every == 0 || ++inbox->sends % inbox->drop_every != 0)
+        inbox->peer->queue.push_back(std::move(datagram));
     return transport_result::ok;
 }
 
@@ -341,6 +360,9 @@ struct Machine {
     NetConnection connection{};
     std::unique_ptr<NetMatch> net = std::make_unique<NetMatch>();
     MatchBinding binding;
+    uint16_t units_per_player = kUnitsPerPlayer;
+    // The network rules the connection plays by; 3.1c's unless a test sets them before start.
+    WireRules wire{};
 
     explicit Machine(
         uint16_t structure_type = 0,
@@ -572,7 +594,7 @@ struct Machine {
             masks,
             sight_cells,
             sight_cells,
-            kUnitsPerPlayer,
+            units_per_player,
             2,
             local_slot,
             30,
@@ -584,10 +606,17 @@ struct Machine {
         };
         input.feature_defs = feature_defs;
         input.rules = rules;
+        if (rules.setup.enhanced_mode.enabled)
+            input.unit_player_mask = participating_players;
         input.unit_type_rules = unit_type_rules;
         // Both machines read the same uptime, so a hovercraft's bob agrees.
         input.uptime_milliseconds = [] { return kUptimeMilliseconds; };
         match = std::make_unique<sim::match_runtime::Match>(input, services);
+        if (const char* fault = match->fault()) {
+            std::fprintf(stderr, "match construction: %s\n", fault);
+            CHECK(fault == nullptr);
+            return;
+        }
         match->configure_strategic_environment({0, 0.5f, 0});
         auto& world = match->state();
         world.game.map_pixel_width = world.game.map_pixel_height = cells * 16;
@@ -615,6 +644,8 @@ struct Machine {
         connection.packets = new PacketLayer();
         packet_layer_create(connection.packets);
         packet_layer_start(connection.packets, NetTransport{&inbox, inbox_send, inbox_receive});
+        if (!(wire == WireRules{}))
+            net_connection_set_rules(&connection, wire);
         match_binding_init(&binding, match.get(), net.get());
         net_match_begin(
             net.get(),
@@ -737,7 +768,10 @@ struct Pair {
         bool armed = false,
         bool killable = false,
         bool naval = false,
-        bool transports = false
+        bool transports = false,
+        const oa::data::enhanced_mode::FeatureSet& enhanced_features = released_mode,
+        uint16_t units_per_player = kUnitsPerPlayer,
+        const WireRules& wire = {}
     )
         : host(
               std::make_unique<Machine>(structure_type, cells, armed, killable, naval, transports)
@@ -747,10 +781,60 @@ struct Pair {
           ) {
         host->inbox.peer = &joiner->inbox;
         joiner->inbox.peer = &host->inbox;
+        for (auto* machine : {host.get(), joiner.get()}) {
+            oa::data::enhanced_mode::store_choice(
+                machine->rules.setup.enhanced_mode,
+                enhanced_features.empty() ? oa::data::enhanced_mode::Choice{}
+                                          : oa::data::enhanced_mode::Choice{1, enhanced_features}
+            );
+            machine->units_per_player = units_per_player;
+            machine->wire = wire;
+        }
         host->start(0);
         joiner->start(1);
     }
 };
+
+/// Preparing an existing match for recording keeps its ranges and canonical records.
+void preparing_a_binding_keeps_canonical_records() {
+    constexpr int16_t recorded_squad = 7;
+    for (const auto& features : {released_mode, enhanced_capacity_mode, revision_1_mode}) {
+        Pair pair(0, kMapCells, false, false, false, false, features);
+        for (auto* machine : {pair.host.get(), pair.joiner.get()}) {
+            CHECK(machine->match->fault() == nullptr);
+            if (machine->match->fault() != nullptr)
+                continue;
+            auto& world = machine->match->state();
+            CHECK(world.game.players[1].first_unit == oa_ref_from_index(1));
+            CHECK(world.game.players[0].first_unit == oa_ref_from_index(kUnitsPerPlayer + 1));
+            // Reassigning ranges now would reverse both participants' ranges
+            // and overwrite the recorded unit's owner and squad.
+            auto first_id = world.game.players[0].player_id;
+            auto second_id = world.game.players[1].player_id;
+            std::swap(first_id, second_id);
+            world.game.players[0].player_id = first_id;
+            world.game.players[1].player_id = second_id;
+            world.units[1].squad = recorded_squad;
+            const Game game = world.game;
+            std::vector<uint8_t> units(sizeof(Unit) * world.unit_slot_count);
+            std::memcpy(units.data(), world.units, units.size());
+
+            MatchBinding prepared;
+            prepared.created_remote = 1;
+            prepared.refused_creates = 1;
+            prepared.creates_past_table = 1;
+            match_binding_prepare(&prepared, machine->match.get(), machine->net.get());
+
+            CHECK(prepared.match == machine->match.get());
+            CHECK(prepared.net == machine->net.get());
+            CHECK(prepared.movement.size() == world.unit_slot_count);
+            CHECK(prepared.created_remote == 0 && prepared.refused_creates == 0);
+            CHECK(prepared.creates_past_table == 0);
+            CHECK(std::memcmp(&game, &world.game, sizeof game) == 0);
+            CHECK(std::memcmp(units.data(), world.units, units.size()) == 0);
+        }
+    }
+}
 
 void replicated_play() {
     Pair pair;
@@ -854,6 +938,298 @@ void replicated_play() {
     }
     CHECK(staging != nullptr && staging->metal.produced >= before + 50.0F - 0.01F);
     CHECK(host_world.game.players[0].metal == 450.0F);
+}
+
+/// Shares traffic detours and their return to the original route at the owner's tick.
+void local_traffic_heads_keep_their_copies() {
+    // Keep both routes above the map's hidden bottom edge.
+    constexpr uint16_t traffic_map_cells = kMapCells * 2;
+    for (const auto& features :
+         {released_mode, enhanced_capacity_mode, enhanced_flow_mode, revision_1_mode}) {
+        Pair pair(0, traffic_map_cells, false, false, false, false, features);
+        auto& host = *pair.host;
+        auto& joiner = *pair.joiner;
+        if (host.match->fault() != nullptr || joiner.match->fault() != nullptr)
+            continue;
+        auto* southbound = host.match->create(
+            {0, 1, {72u << 16, 0, 48u << 16}, true, 1, 0, sim::unit_spawn::facing_north}
+        );
+        auto* northbound = host.match->create({0, 1, {72u << 16, 0, 144u << 16}, true, 1, 0});
+        CHECK(southbound != nullptr && northbound != nullptr);
+        if (southbound == nullptr || northbound == nullptr)
+            continue;
+        const std::array<uint16_t, 2> indices{southbound->unit_index, northbound->unit_index};
+        std::array<Divergence, 2> divergence;
+        bool saw_head = false;
+        bool saw_saved_route = false;
+        bool resumed = false;
+        for (uint32_t t = 0; t < 320; ++t) {
+            if (t == 30) {
+                (void)host.match->issue_ground_move(indices[0], {72 << 16, 0, 200 << 16}, false);
+                (void)host.match->issue_ground_move(indices[1], {72 << 16, 0, 24 << 16}, false);
+            }
+            if (t == 32) {
+                // Both valid routes share a lane. Local traffic steering may
+                // temporarily leave it while the missions retain these goals.
+                for (std::size_t i = 0; i < indices.size(); ++i) {
+                    auto& nav = host.match->ground_runtime(indices[i])->navigation;
+                    const int16_t start = i == 0 ? 48 : 144;
+                    const int16_t end = i == 0 ? 200 : 24;
+                    nav.points[0] = {72, start};
+                    nav.points[1] = nav.points[2] = {72, end};
+                    nav.count = 3;
+                    nav.flags = sim::ground_orders::route_present_flag |
+                                sim::ground_orders::route_changed_flag;
+                }
+            }
+            if (t == 240)
+                for (const auto index : indices)
+                    (void)host.match->issue_stop(index);
+            step(host);
+            for (std::size_t i = 0; i < indices.size(); ++i)
+                divergence[i].note_owner(host, indices[i]);
+            step(joiner);
+            bool active = false;
+            for (std::size_t i = 0; i < indices.size(); ++i) {
+                // The first full-record cycle shares the initial facing.
+                if (t >= 10)
+                    divergence[i].compare(joiner, 0, indices[i]);
+                const auto* head = host.match->local_flow_head(indices[i]);
+                const auto* owner = host.match->ground_runtime(indices[i]);
+                const auto* copy = joiner.match->ground_runtime(indices[i]);
+                if (head == nullptr || !head->active)
+                    continue;
+                active = true;
+                saw_head = true;
+                saw_saved_route =
+                    saw_saved_route || (owner->navigation.count > 1 && head->count > 1 &&
+                                        owner->navigation.points[1] != head->points[1]);
+                if (copy != nullptr && joiner.match->state().game.players[0].last_sim_tick ==
+                                           static_cast<int32_t>(host.match->state().game.tick)) {
+                    CHECK(copy->mirrored_navigation.count == head->count);
+                    for (uint8_t point = 0; point < head->count; ++point)
+                        CHECK(copy->mirrored_navigation.points[point] == head->points[point]);
+                }
+            }
+            if (t > 250 && saw_head && !active)
+                resumed = true;
+        }
+        for (const auto& tracked : divergence) {
+            CHECK(tracked.compared >= 300 && tracked.moving > 10);
+            CHECK(tracked.differing == 0);
+        }
+        CHECK(host.net->record_errors == 0 && joiner.net->record_errors == 0);
+        if (features.has(oa::data::enhanced_mode::Feature::local_flow)) {
+            if (!saw_head || !saw_saved_route || !resumed)
+                std::fprintf(
+                    stderr,
+                    "Enhanced traffic: head %d, original route %d, resumed %d; units at %d,%d / "
+                    "%d,%d\n",
+                    saw_head,
+                    saw_saved_route,
+                    resumed,
+                    host.match->state().units[indices[0]].position.x >> 16,
+                    host.match->state().units[indices[0]].position.z >> 16,
+                    host.match->state().units[indices[1]].position.x >> 16,
+                    host.match->state().units[indices[1]].position.z >> 16
+                );
+            CHECK(saw_head && saw_saved_route && resumed);
+        } else
+            CHECK(!saw_head);
+    }
+}
+
+/// Two thousand traffic heads turned in one tick travel as one complete route
+/// batch: every copy steps through its owner's poses, over a lossless wire
+/// and over one that loses frames both ways, each held step bounded.
+void local_traffic_heads_keep_their_copies_in_a_burst() {
+    constexpr uint16_t burst_units = 2000;
+    constexpr uint16_t burst_map_cells = 128;
+    constexpr uint16_t columns = 50;
+    constexpr int32_t spacing = 24;
+    constexpr int32_t march = 320;
+    WireRules wire{};
+    wire.route_batches = true;
+    for (const uint32_t drop_every : {0u, 6u}) {
+        Pair pair(
+            0,
+            burst_map_cells,
+            false,
+            false,
+            false,
+            false,
+            enhanced_flow_mode,
+            burst_units + 4,
+            wire
+        );
+        auto& host = *pair.host;
+        auto& joiner = *pair.joiner;
+        CHECK(host.match->fault() == nullptr && joiner.match->fault() == nullptr);
+        if (host.match->fault() != nullptr || joiner.match->fault() != nullptr)
+            continue;
+        std::vector<uint16_t> indices;
+        std::vector<std::array<int32_t, 2>> starts;
+        for (uint16_t i = 0; i < burst_units; ++i) {
+            const int32_t x = 64 + (i % columns) * spacing;
+            const int32_t z = 64 + (i / columns) * spacing;
+            auto* made = host.match->create(
+                {0,
+                 1,
+                 {static_cast<uint32_t>(x << 16), 0, static_cast<uint32_t>(z << 16)},
+                 true,
+                 1,
+                 0}
+            );
+            if (made == nullptr)
+                break;
+            indices.push_back(made->unit_index);
+            starts.push_back({x, z});
+        }
+        CHECK(indices.size() == burst_units);
+        if (indices.size() != burst_units)
+            continue;
+        std::vector<Divergence> divergence(burst_units);
+        constexpr uint32_t ticks = 200;
+        for (uint32_t t = 0; t < ticks + 3 * route_batch_resend_ticks; ++t) {
+            if (t == 10) {
+                // Every copy now stands; from here frames are lost both ways.
+                host.inbox.drop_every = drop_every;
+                joiner.inbox.drop_every = drop_every != 0 ? drop_every + 1 : 0;
+            }
+            if (t >= ticks) {
+                // Without loss the joiner soon holds every batch.
+                host.inbox.drop_every = joiner.inbox.drop_every = 0;
+                if (joiner.net->route_inboxes[0].pending.empty())
+                    break;
+            }
+            if (t == 30)
+                for (std::size_t i = 0; i < indices.size(); ++i)
+                    (void)host.match->issue_ground_move(
+                        indices[i], {starts[i][0] << 16, 0, (starts[i][1] + march) << 16}, false
+                    );
+            if (t == 32) {
+                // The burst: every route head turns in this one tick.
+                for (std::size_t i = 0; i < indices.size(); ++i) {
+                    auto& nav = host.match->ground_runtime(indices[i])->navigation;
+                    const auto x = static_cast<int16_t>(starts[i][0]);
+                    nav.points[0] = {x, static_cast<int16_t>(starts[i][1])};
+                    nav.points[1] = nav.points[2] = {x, static_cast<int16_t>(starts[i][1] + march)};
+                    nav.count = 3;
+                    nav.flags = sim::ground_orders::route_present_flag |
+                                sim::ground_orders::route_changed_flag;
+                }
+            }
+            step(host);
+            for (std::size_t i = 0; i < indices.size(); ++i)
+                divergence[i].note_owner(host, indices[i]);
+            step(joiner);
+            if (t >= 10)
+                for (std::size_t i = 0; i < indices.size(); ++i)
+                    divergence[i].compare(joiner, 0, indices[i]);
+        }
+        uint32_t moving = 0;
+        uint32_t differing = 0;
+        uint32_t least_compared = UINT32_MAX;
+        for (const auto& tracked : divergence) {
+            moving += tracked.moving != 0 ? 1u : 0u;
+            differing += tracked.differing;
+            least_compared = std::min(least_compared, tracked.compared);
+        }
+        const auto& sent = host.net->route_batches;
+        const auto& applied = joiner.net->route_batches.applied;
+        std::printf(
+            "net-match-runtime: %u movers, frames lost every %u: largest batch %u changes in %u "
+            "parts, %u resent, longest hold %u ticks, %u copies moved\n",
+            burst_units,
+            drop_every,
+            sent.largest_changes,
+            sent.largest_parts,
+            sent.parts_resent,
+            applied.longest_hold,
+            moving
+        );
+        CHECK(sent.largest_changes >= burst_units && sent.largest_parts > 1);
+        CHECK(applied.largest_changes == sent.largest_changes);
+        CHECK(applied.given_up == 0 && applied.errors == 0);
+        CHECK(applied.batches == sent.batches_sent);
+        CHECK(differing == 0 && least_compared >= 150 && moving == burst_units);
+        CHECK((sent.parts_resent != 0) == (drop_every != 0));
+        CHECK(applied.longest_hold <= route_batch_resend_ticks + 2 * route_batch_fast_resend_ticks);
+        CHECK(host.net->record_errors == 0 && joiner.net->record_errors == 0);
+    }
+}
+
+/// Publishes restored braking and steering heads without replacing the saved route.
+void restored_traffic_heads_publish_their_effective_route() {
+    Pair pair(0, kMapCells, false, false, false, false, enhanced_flow_mode);
+    auto& host = *pair.host;
+    if (host.match->fault() != nullptr)
+        return;
+    auto* unit = host.match->create({0, 1, {48u << 16, 0, 48u << 16}, true, 1, 0});
+    CHECK(unit != nullptr);
+    if (unit == nullptr)
+        return;
+    const auto index = unit->unit_index;
+    for (uint32_t t = 0; t < 4; ++t) {
+        step(host);
+        step(*pair.joiner);
+    }
+    auto& world = host.match->state();
+    auto& nav = host.match->ground_runtime(index)->navigation;
+    nav.points[0] = {48, 48};
+    nav.points[1] = nav.points[2] = {48, 176};
+    nav.count = 3;
+    nav.flags = sim::ground_orders::route_present_flag;
+    const auto original = nav.points;
+    const auto* table = sim::match_runtime::find_rule_state(host.match->rule_state(), "local-flow");
+    CHECK(table != nullptr && table->restore != nullptr);
+    if (table == nullptr || table->restore == nullptr)
+        return;
+    std::vector<sim::unit_movement::LocalFlowHead> heads(world.unit_slot_count);
+    std::vector<uint8_t> bytes(heads.size() * sim::unit_movement::local_flow_head_bytes);
+    // A saved active head can brake, steer, or relinquish its temporary
+    // target. Each published delta must describe that effective route.
+    constexpr uint8_t braking = 0, steering = 1, saved_route = 2;
+    for (const auto state : {braking, steering, saved_route}) {
+        auto& head = heads[index];
+        head.active = state != saved_route;
+        head.tick = world.game.tick;
+        head.count = state == braking ? 0 : 3;
+        head.points = {{{48, 48}, {64, 96}, {48, 176}}};
+        CHECK(sim::unit_movement::write_local_flow_heads(heads, bytes));
+        CHECK(table->restore(table->context, bytes));
+        nav.flags |= sim::ground_orders::route_changed_flag;
+        host.inbox.sent.clear();
+        auto& hooks = host.match->multiplayer;
+        hooks.local_player_ticked(hooks.context, world.game.players[0]);
+        packet_layer_flush(host.connection.packets, 0, true);
+        CHECK(nav.count == 3 && nav.points == original);
+        CHECK(sim::ground_orders::route_present(nav));
+        CHECK((nav.flags & sim::ground_orders::route_changed_flag) == 0);
+        const auto records = sent_of(host.inbox, RecordType::unit_state);
+        CHECK(records.size() == 1);
+        if (records.size() != 1)
+            continue;
+        const auto& record = records[0].bytes;
+        BitReader reader{};
+        bit_reader_init(&reader, record.data(), record.size());
+        (void)bit_reader_read(&reader, 8);
+        (void)bit_reader_read(&reader, 16);
+        (void)bit_reader_read(&reader, 32);
+        CHECK(
+            bit_reader_read(&reader, unit_state_unit_index_bits) ==
+            static_cast<uint32_t>(index - world.game.players[0].base_unit_id)
+        );
+        CHECK(bit_reader_read(&reader, world.game.unit_def_id_bits) == 1);
+        WaypointDelta delta{};
+        read_waypoint_delta(&reader, &delta);
+        CHECK(!bit_reader_overrun(&reader));
+        CHECK(delta.count == (state == braking ? 0 : 3));
+        for (uint8_t point = 0; point < delta.count; ++point) {
+            const auto& expected = state == steering ? head.points[point] : original[point];
+            CHECK(delta.points[point][0] == expected[0] && delta.points[point][1] == expected[1]);
+        }
+    }
 }
 
 // The joiner's copy of the host's unit, driven through the joiner's
@@ -2877,7 +3253,11 @@ void wide_interceptions_reach_the_shot_s_owner() {
 }
 
 int main() {
+    preparing_a_binding_keeps_canonical_records();
     replicated_play();
+    local_traffic_heads_keep_their_copies();
+    local_traffic_heads_keep_their_copies_in_a_burst();
+    restored_traffic_heads_publish_their_effective_route();
     remote_driver_brakes_and_blocks();
     remote_aircraft_follow_their_owner();
     aircraft_arriving_inside_a_radius_keep_their_copy();

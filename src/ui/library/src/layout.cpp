@@ -249,6 +249,8 @@ std::string_view action_word(Action action) {
         return "check-with-mod";
     case Action::use_by_default:
         return "use-by-default";
+    case Action::open_brain_lab:
+        return "open-in-brain-lab";
     case Action::get_with:
         return "get-with";
     case Action::use_layout:

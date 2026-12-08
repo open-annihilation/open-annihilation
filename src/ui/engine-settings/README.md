@@ -38,6 +38,7 @@ the locks a running game puts on them (`settings_locks`).
 | Engine Limits | Unit limit | 50 to 1500 per player, steps of 50, or on to a mod's higher maximum | the installation's `totala.ini` UnitLimit, else 250 or a mod's default | `open-annihilation.unit-limit` |
 | | Pathfinding cycles | 1× to 8× of 1333 path nodes a tick, or of a mod's budget | 1× | `open-annihilation.path-search-nodes` |
 | | Skirmish players: how many player rows the skirmish setup shows. The dialog's working copy of the setup's own count; OK stores it only when the slider moved, and the setup's key codes write the same count | 2 to 10; a stored count outside that shows as it is until the slider moves | 10 when none is stored | `NumSkirmishPlayers` |
+| | Enhanced Mode: On plays Enhanced Mode, Revision 1, in skirmishes, campaigns and the battle rooms you host, from the next game; locked during a match, showing that match's mode while retaining the preference for new games, and locked by `--enhanced-mode` and `--no-enhanced-mode`. The skirmish setup's switch turns the same setting through `choose_enhanced_mode`, and gives a lock's words through `lock_words` | Off, On | Off | `open-annihilation.enhanced-mode` (`0` or `1`) |
 | | Set by the mod: the heading over Weapon types and Sides. It keeps no setting | | | |
 | | Weapon types: how many weapon types the mod allows. In a match it shows how many of that limit the match loaded, as "312 of 4096". The same for every player. It takes no input | the mod's limit; the base game allows 256 | the mod's limit | |
 | | Sides: how many sides the mod allows. In a match it shows how many of that limit the match loaded, as "7 of 10". The same for every player. It takes no input | the mod's limit; the base game has 5 | the mod's limit | |
@@ -48,28 +49,36 @@ the locks a running game puts on them (`settings_locks`).
 | | Font shadow | Off, On | On | `open-annihilation.text-shadow` |
 | | Game text background | Off, On | Off | `open-annihilation.text-background` |
 | | Enable Unicode Multiplayer Chat; On, locked, while a language whose pack asks for it is chosen | Off, On | Off | `open-annihilation.unicode-chat` |
-| Graphics | Maximum frame rate | 30 to 120, steps of 5 | 120; 60 on a Raspberry Pi or a light machine with the player's own preferences file; a Steam Deck's screen rate (60 on the LCD model, 90 on the OLED) on a Deck with the player's own preferences file | `open-annihilation.max-fps` |
+| Graphics | Graphics mode: the heading of the renderer's rows. It keeps no setting, nor do the five headings after it | | | |
+| | Renderer: what draws the game; its two hint lines are its status, saying which renderer is in use and, if not the one chosen, why | Software, Hardware 2D, Legacy 3D, Full 3D | Full 3D with the player's own preferences file on every machine; Software with `--preferences-file` | `open-annihilation.renderer` (`software`, `hardware-2d`, `legacy-3d` or `full-3d`); without it, `open-annihilation.hardware-acceleration`'s `off`, `basic` or `full` reads as Software, Hardware 2D or Full 3D |
+| | Graphics card, from the next start: the card the game asks the system for; its hint names the cards the host found (`set_graphics_cards`), and with one card the row is locked with its name | Automatic, Power saving, High performance | Automatic | `open-annihilation.graphics-card` (`automatic`, `power-saving` or `high-performance`) |
 | | Enhanced anti-aliasing | Off, 2×, 4×, 8×, 16×; a stored level between reads as the one below it, a stored 3 as 2× | Off, a Raspberry Pi and a light machine included | `open-annihilation.anti-aliasing` |
+| | Display: the heading of the window's and the frames' rows | | | |
 | | Screen size, when OK is pressed | Desktop, then the sizes the display offers from 640×480 (`Dialog::offered_screen_sizes`), in a window shown at the window's own size until moved, as Custom where the display offers no such size; Desktop, 640×480, 800×600, 1024×768 and 1280×1024 where the game does not say | Desktop; 800×600 on a light machine with the player's own preferences file, 640×480 when its desktop is smaller | `open-annihilation.screen-size` (`desktop`, or a size such as `2560x1440`) |
-| | Hardware acceleration | Off, Basic, Full | Full with the player's own preferences file on every machine; Off with `--preferences-file` | `open-annihilation.hardware-acceleration` (`off`, `basic` or `full`) |
+| | Native pixel density, from the next start | Off, On; always On where the platform opens every window at native density | Off | `open-annihilation.native-density` |
+| | Maximum frame rate | 30 to 120, steps of 5 | 120; 60 on a Raspberry Pi or a light machine with the player's own preferences file; a Steam Deck's screen rate (60 on the LCD model, 90 on the OLED) on a Deck with the player's own preferences file | `open-annihilation.max-fps` |
 | | Vertical sync | Off, On | Off | `open-annihilation.vertical-sync` |
 | | Smooth motion: whether the frames between two ticks show units, their pieces, projectiles, debris and particles part of the way from one tick to the next, or each frame the latest tick whole | Off, On | On | `open-annihilation.smooth-motion` |
-| | Native pixel density, from the next start | Off, On; always On where the platform opens every window at native density | Off | `open-annihilation.native-density` |
+| | Camera: the heading of the turned view's rows | | | |
+| | 3D camera: whether the camera may turn away from the classic view; locked "Needs Legacy 3D or Full 3D" with Software and Hardware 2D | Off, On | On | `open-annihilation.allow-full-3d` |
+| | Unlocked camera, locked "Needs Legacy 3D or Full 3D" with Software and Hardware 2D, and "Needs 3D camera" while 3D camera is Off | Off, On | Off | `open-annihilation.unlocked-camera` |
+| | Units: the heading of how units are drawn | | | |
+| | Zoomed out units: how units are drawn farther out than After zoom | Rendered, Dots; Icons shown faded, not offered | Dots | `open-annihilation.zoomed-out-units` (`rendered` or `dots`; any other word, `icons` among them, reads as Dots) |
+| | After zoom, a drop-down, locked "Needs Dots" while Zoomed out units is Rendered | Unit size; 2x, 1x, 1/2, 1/3, 1/4, 1/6, 1/8, 1/12, 1/16 of normal size | Unit size | `open-annihilation.zoomed-out-after` (`unit-size`, `2`, `1`, `1/2`, `1/3`, `1/4`, `1/6`, `1/8`, `1/12` or `1/16`) |
+| | Lighter far units: in an Enhanced Mode game, far units use simpler animated bodies on the graphics card. Enhanced Mode Off draws nothing from it | Off, On | Off | `open-annihilation.lighter-far-units` (`0` or `1`; absent stays Off) |
+| | New unit shadows: the shadows of units and wrecks Open Annihilation draws where the graphics card draws the battlefield (Legacy 3D or Full 3D), or the game's own; the processor always draws the game's own | Off, On | On | `open-annihilation.new-unit-shadows` (`0` or `1`) |
+| | Effects: the heading of the light, glow and fog effects | | | |
 | | Explosion flash; a mod's profile may draw the flashes lower still (`ui.explosion-flash`), and the lower of the two is drawn | Off, Reduced, Full | Full | `open-annihilation.explosion-flash` (`off`, `reduced` or `full`) |
-| | Fog of War: how the graphics card draws the fog's edges (Hardware acceleration Full); the processor always draws them Classic | Classic, Smooth | Smooth | `open-annihilation.fog-of-war` (`classic` or `smooth`; any other word reads as Smooth) |
-| | Zoomed out units: how units are drawn farther out than After zoom | Rendered, Dots; Icons shown faded, not offered | Rendered | `open-annihilation.zoomed-out-units` (`rendered` or `dots`; any other word, `icons` among them, reads as Rendered) |
-| | After zoom, a drop-down, locked "Needs Dots" while Zoomed out units is Rendered | 1/2, 1/3, 1/4, 1/6, 1/8, 1/12, 1/16 of normal size | 1/6 | `open-annihilation.zoomed-out-after` (`1/2`, `1/3`, `1/4`, `1/6`, `1/8`, `1/12` or `1/16`) |
-| | Allow full 3D mode: whether the camera may turn away from the classic view, with Full hardware acceleration | Off, On | On | `open-annihilation.allow-full-3d` |
-| | Unlocked camera, locked "Needs Allow full 3D mode" while Allow full 3D mode is Off | Off, On | Off | `open-annihilation.unlocked-camera` |
-| | Coloured weapon lighting, in the classic and the rotated view | 0–200%, steps of 10% | 20% with Hardware acceleration Full, else 0%; leaving Full sets 0%, reaching it 20% | `open-annihilation.weapon-lighting.intensity`; without it, an earlier `open-annihilation.weapon-lighting` switch reads as 0% or 100% |
-| | Nanolathe glow, in the classic and the rotated view | 0–200%, steps of 10% | 20% with Hardware acceleration Full, else 0%; leaving Full sets 0%, reaching it 20% | `open-annihilation.nanolathe-lighting.intensity`; without it, an earlier `open-annihilation.nanolathe-lighting` switch reads as 0% or 100% |
-| | Wreck glow, in the classic and the rotated view | 0–200%, steps of 10% | 30% with Hardware acceleration Full, else 0%; leaving Full sets 0%, reaching it 30% | `open-annihilation.wreck-glow.intensity`; without it, an earlier `open-annihilation.wreck-glow` switch reads as 0% or 100% |
-| | Heat distortion, in the classic and the rotated view | 0–200%, steps of 10% | 40% with Hardware acceleration Full, else 0%; leaving Full sets 0%, reaching it 40% | `open-annihilation.heat-distortion.intensity`; without it, an earlier `open-annihilation.heat-distortion` switch reads as 0% or 100% |
-| | Water ripples, locked "Needs Full acceleration" while Hardware acceleration is not Full | 0–200%, steps of 10% | 60% | `open-annihilation.water-ripples.intensity` |
+| | Fog of War: how the graphics card draws the fog's edges (Legacy 3D or Full 3D); the processor always draws them Classic | Classic, Smooth | Smooth | `open-annihilation.fog-of-war` (`classic` or `smooth`; any other word reads as Smooth) |
+| | Coloured weapon lighting, in the classic and the rotated view | 0–200%, steps of 10% | 20% with Legacy 3D or Full 3D, else 0%; leaving them sets 0%, reaching them 20% | `open-annihilation.weapon-lighting.intensity`; without it, an earlier `open-annihilation.weapon-lighting` switch reads as 0% or 100% |
+| | Nanolathe glow, in the classic and the rotated view | 0–200%, steps of 10% | 20% with Legacy 3D or Full 3D, else 0%; leaving them sets 0%, reaching them 20% | `open-annihilation.nanolathe-lighting.intensity`; without it, an earlier `open-annihilation.nanolathe-lighting` switch reads as 0% or 100% |
+| | Wreck glow, in the classic and the rotated view | 0–200%, steps of 10% | 30% with Legacy 3D or Full 3D, else 0%; leaving them sets 0%, reaching them 30% | `open-annihilation.wreck-glow.intensity`; without it, an earlier `open-annihilation.wreck-glow` switch reads as 0% or 100% |
+| | Heat distortion, in the classic and the rotated view | 0–200%, steps of 10% | 40% with Legacy 3D or Full 3D, else 0%; leaving them sets 0%, reaching them 40% | `open-annihilation.heat-distortion.intensity`; without it, an earlier `open-annihilation.heat-distortion` switch reads as 0% or 100% |
+| | Water: the heading of the water's effects | | | |
+| | Water ripples, locked "Needs Legacy 3D or Full 3D" with Software and Hardware 2D | 0–200%, steps of 10% | 60% | `open-annihilation.water-ripples.intensity` |
 | | Coastal waves, locked as Water ripples is | 0–200%, steps of 10% | 30% | `open-annihilation.coastal-waves.intensity` |
 | | Underwater shimmer, locked as Water ripples is | 0–200%, steps of 10% | 100% | `open-annihilation.underwater-shimmer.intensity` |
 | | Naval reflections, locked as Water ripples is | 0–200%, steps of 10% | 100% | `open-annihilation.naval-reflections.intensity` |
-| | New unit shadows, Graphics' last row: the shadows of units and wrecks Open Annihilation draws where the graphics card draws the battlefield (Hardware acceleration Full), or the game's own; the processor always draws the game's own | Off, On | On | `open-annihilation.new-unit-shadows` (`0` or `1`) |
 | User Interface | Menu scaling | Sharp, Whole steps, Unfiltered | Sharp | `open-annihilation.menu-scaling` (`sharp`, `whole-steps` or `unfiltered`) |
 | | Window frame: whether a window shows its title bar and borders while a game is played; the game menu, a panel it opens and every other screen show them | Hidden in play, Always shown | Hidden in play | `open-annihilation.window-frame` (`hidden-in-play` or `always-shown`) |
 | | HUD scaling: whether a game's side column and bars grow with the window, up to twice the original game's size, or keep its size | Off, On | On | `open-annihilation.hud-scaling` |
@@ -77,7 +86,9 @@ the locks a running game puts on them (`settings_locks`).
 | | Window size, a drop-down, when OK is pressed: the size class Settings, the Library, the key editor and the pickers take. Auto takes the largest class whose dialog fits the window with 24 points round it; a chosen class shows wherever its dialog fits whole, and is held to the largest that does elsewhere. The OA layer reads the same key (`src/app/window_placement.hpp`) | Auto, Compact, Regular, Large | Auto | `open-annihilation.ui.window-size` (`auto`, `compact`, `regular` or `large`; absent or any other text is Auto) |
 | | Reset window positions: Reset puts every window the player moved back in the middle, at once (`Dialog::window_reset_asked`); the row then says so (`Dialog::window_places_reset`). Cancel does not move them again | | | none. The host forgets every `open-annihilation.window.*` key |
 | | Escape opens the game menu | Off, On | On on macOS, Off elsewhere and with `--preferences-file` | `open-annihilation.escape-opens-menu` |
-| | Look, the section's last row, as it is chosen, the open dialog among them: the letters of Open Annihilation's own screens and overlays (Settings, the Library, the key editor, the pickers, the notices and prompts, the overlays in a match). Modern draws them in Barlow, tracked titles and headings in Barlow Condensed, at the kit's type scale, with DejaVu Sans, the endonym face and Noto Emoji drawing what Barlow lacks; Classic in the game's own two fonts. The 3.1c game's own screens keep the game's fonts either way. Cancel puts back the look the dialog opened with | Modern, Classic | Modern with the player's own file, one written before the setting existed among them; Classic with `--preferences-file` | `open-annihilation.ui.look` (`modern` or `classic`; absent or any other text is the default) |
+| | Look, as it is chosen, the open dialog among them: the letters of Open Annihilation's own screens and overlays (Settings, the Library, the key editor, the pickers, the notices and prompts, the overlays in a match). Modern draws them in Barlow, tracked titles and headings in Barlow Condensed, at the kit's type scale, with DejaVu Sans, the endonym face and Noto Emoji drawing what Barlow lacks; Classic in the game's own two fonts. The 3.1c game's own screens keep the game's fonts either way. Cancel puts back the look the dialog opened with | Modern, Classic | Modern with the player's own file, one written before the setting existed among them; Classic with `--preferences-file` | `open-annihilation.ui.look` (`modern` or `classic`; absent or any other text is the default) |
+| | Show Play Any Game: whether Single Player shows Play Any Game, the screen that starts any mission of a campaign, from the start. Off, it shows only once DRDEATH, typed on Single Player, has unlocked every mission, as in 3.1c | Off, On | On | `open-annihilation.play-any-game` |
+| | Cursor size, a drop-down, as it is chosen, the section's last row: how large the game's cursor is drawn, in a match and on every screen, the sprite's hot spot staying on the pointer's point. 100% is the original game's size, and every screen of the original game is drawn as it was at that size | 100%, 150%, 200%, 300%, 400% | 100% | `open-annihilation.cursor-size` (`100`, `150`, `200`, `300` or `400`; absent, or any other text, `0` and `auto` among them, reads as 100%) |
 | Accessibility, listed in every dialog of the engine's settings, after Controls and before Touch, with its practice pad ([The practice pad](#the-practice-pad)) | Colour vision, a drop-down, as it is chosen: the player colours, the minimap, the bars, the war map and the status colours for that eye, on this machine only. A mode other than Off turns Shape cues on; Off leaves them as they are | Off, Protanopia, Deuteranopia, Tritanopia, Achromatopsia | Off | `open-annihilation.access.colour-vision` (`off`, `protanopia`, `deuteranopia`, `tritanopia` or `achromatopsia`) |
 | | Shape cues, as it is chosen: a shape with each player colour, side symbols, notched bars and a mark on every status. Locked on, "Achromatopsia keeps shape cues on", while Colour vision shows Achromatopsia (`Lock::keeps_shapes`) | Off, On | Off | `open-annihilation.access.shape-cues`; Achromatopsia writes `1` |
 | | Preview: the ten player colours, then OK, caution, danger and information, in the mode Colour vision shows, from the colour-vision module (`preview_player_srgb`, `semantic_colours`). Chips and words, no control and no Tab stop | | | none |
@@ -140,11 +151,12 @@ the locks a running game puts on them (`settings_locks`).
 | | Update channel, a strip: the feed the check for a new Open Annihilation reads. Stable is the release every player gets; Testing, beside it, gets a release first, which may be unfinished. It takes changes whatever Developer Mode is, takes effect at OK, and the host looks at the channel at once | Stable, Testing | Stable | `open-annihilation.update-channel` (`stable` or `testing`); Cancel and Restore defaults apply |
 | | The overrides of the profile's standard hacks, in Developer Mode's list | any hack on or off, with its parameters | none | `open-annihilation.hack-overrides.<id>`, the id of the profile the game plays, `ta-3.1c` without a mod, `folder:<path>` for a mod folder without a profile |
 
-Mouse wheel zoom, while on, also leaves a profile's megamap off for the
-player: the wheel zooms the battlefield in its place, out to the whole map
-with Maximum zoom out at Whole map
-([ui.megamap](../../../docs/mods/standard-hacks/ui.megamap.md)). Turning it
-on during a match closes an open megamap.
+Mouse wheel zoom, while on, also keeps the wheel from opening a profile's
+megamap: the wheel zooms the battlefield instead, out to the whole map with
+Maximum zoom out at Whole map, and the minimap keeps the game's own picture
+([ui.megamap](../../../docs/mods/standard-hacks/ui.megamap.md)). Tab still
+opens and closes the megamap, and turning the setting on during a match
+leaves an open megamap open.
 
 Maximum zoom out and Maximum zoom in hold every zoom of the player's view,
 with Mouse wheel zoom off too, since a pinch and the touch zoom buttons
@@ -230,11 +242,30 @@ the hint says where they allow fewer. The host tells the dialog the factor in us
 (`AccelerationStatus::full_supersample`, 0 outside Full), and the hint
 then says what the level does in Full at that factor, 1:1 at Off.
 
-Hardware acceleration has three levels (`HardwareAcceleration`). Off is the
-game as it always drew: the processor draws and scales every frame. Basic
-lets the graphics card scale and compose the frames where it is able to;
-the processor still draws every pixel the game decides. Full lets the
-card also draw the battlefield. Its default depends only on the preferences
+The renderer (`Renderer`) is one of four, each described once in
+`renderer_table` (`renderer_info`): its stored word and caption, the level
+of hardware acceleration it presents with (`HardwareAcceleration`), what it
+can do (`RendererCapabilities`: use the graphics card, draw the battlefield
+there, the turned view, that view placed on the card, the effects) and the
+renderer that takes over when it cannot start. Software is the game as it
+always drew: the processor draws and scales every frame, at Off. Hardware
+2D lets the graphics card scale and compose the frames where it is able
+to, at Basic; the processor still draws every pixel the game decides.
+Legacy 3D and Full 3D let the card also draw the battlefield, at Full:
+Legacy 3D draws the turned view as 0.9.3 did, Full 3D places it on the
+card. `EngineSettings::set_renderer` chooses one and keeps
+`EngineSettings::hardware_acceleration` with it; a file without the
+renderer's key reads the hardware acceleration key it had, Off as
+Software, Basic as Hardware 2D and Full as Full 3D, and writing the
+renderer's key erases that one. The Graphics page shows it as a strip of
+four on the line under its label. Rows a renderer cannot use lock from the
+table: the water's effects, 3D camera and Unlocked camera "Needs Legacy 3D
+or Full 3D". Graphics card (`GraphicsCard`) asks the system for a card from
+the next start; the host names the cards it found with
+`set_graphics_cards`, and with one the row is locked with its name. With
+two or more, its hint names them, and, as a notice, the card the window is
+drawn on when the host says it is not the one asked for
+(`GraphicsCards::window_card`). Its default depends only on the preferences
 file, never on the machine: whether the card is used is decided apart, and
 the card is used only with a renderer able to and 2 GiB of memory, which a
 machine sold with 2 GB counts as having. Its two hint lines are its status
@@ -277,7 +308,8 @@ it changes nothing a match shares, saves or records.
 New unit shadows is never locked, and takes effect at once, in a game too.
 It changes only what the graphics card draws (`ModelFrameInputs::new_unit_shadows`
 in `src/app/runtime_full.hpp`, `renderer_live_scene::Inputs::new_unit_shadows`):
-On, every unit's, wreck's and shot's shadow is laid on the ground before
+On, every unit's, wreck's and shot's shadow is laid on the ground, and
+over the flat features lying on it such as the metal patches, before
 anything stands on it, so that overlapping shadows darken once and a
 unit's shadow lies under the trees and units beside it, and an aircraft's
 shadow has a soft edge; Off, each casts the game's own shadow with its
@@ -355,6 +387,13 @@ nothing. After zoom says where Dots begins, so while the dialog shows
 Rendered it is locked, faded with a padlock and "Needs Dots"
 (`Lock::needs_dots`, which the dialog sets itself in
 `Locks::zoomed_out_after`); choosing Dots lifts the lock at once.
+Dots with Unit size is the fresh default: models remain while the average unit is
+at least 20% larger on screen than its dot. Farther out, units become dots.
+The fixed choices apply dots below the chosen zoom; at that zoom and closer,
+units are models. Saved fixed choices keep the same boundary, and an explicit
+Rendered choice keeps models at every zoom.
+The 1x and 2x choices can keep dots visible through normal-size views while
+zooming toward a smaller group of units.
 
 Window frame is never locked, and takes effect at once: the application
 shows or hides the window's title bar and borders each frame
@@ -383,6 +422,19 @@ OA layer lays its screens out again at the new size from the next frame
 no part of a game's interface (HUD scaling) and no 3.1c menu (Menu
 scaling). In a match the in-game Settings starts from it too, held to the
 side column's scale ([Sizes](#sizes)).
+
+Cursor size is never locked: it changes nothing a match or a replay
+shares. A size chosen in its drop-down applies as it is chosen, the open
+dialog among them, and Cancel puts back the size the dialog opened with: the
+cursor is drawn at it from the next frame (`Runtime::cursor_size_percent`). It is no
+part of Interface size or HUD scaling, and no resolution changes it: only
+the player's choice does, and 100%, the default, draws the 3.1c screens and
+matches exactly as before. Above 100% the application draws the sprite
+that many times larger, nearest-neighbour, with its hot spot on the pointer's
+point; the screens of the original game's front end no longer take the
+cursor in their 640 by 480 picture, and it is drawn above the picture
+instead, at the picture's scale times the choice
+([The OA layer](../../app/README.md#the-oa-layer)).
 
 150% is drawn in the modern fonts, as the game's bitmap fonts take only
 whole steps, so the drop-down offers it, between 100% and 200%, only while
@@ -429,12 +481,12 @@ in the application), which no profile's kebab-case id can be either.
 
 Developer Mode is described [below](#developer-mode).
 
-With every default the game plays as it does without the settings. Pathfinding
-cycles, Unit limit and Mod are locked during a game; a shared game or a replay
+With every default the game plays as it does without the settings. Enhanced
+Mode, Pathfinding cycles, Unit limit and Mod are locked during a game; a shared game or a replay
 always plays at 1× pathfinding and the host's unit limit. Vertical sync is
 locked during a shared game or a replay, its value set before the game kept
-in effect; Hardware acceleration never is, so that it can always be set to
-Off, and set to Basic or Full there it takes effect from the next game.
+in effect; the renderer never is, so that it can always be set to
+Software, and set to another there it takes effect from the next game.
 
 `engine_settings/file_types.hpp` turns System's eight file-type switches
 into the file types they choose, each switch its own type alone:
@@ -526,7 +578,7 @@ selected, laid out on Kit 2 ([Sizes](#sizes)):
   (`Dialog::updates_badge`);
 - the open section's heading and rows: a label, a hint of one or two lines,
   and an Off/On switch, a level strip (Off, 2x, 4x, 8x, 16x for Enhanced
-  anti-aliasing; Off, Basic, Full for Hardware acceleration; Automatic,
+  anti-aliasing; Software, Hardware 2D, Legacy 3D, Full 3D for Renderer; Automatic,
   Box, Scroll for One-finger drag; Stay on, One action for QUEUE and ADD;
   Standard, Large, Larger for Control size; and the Controller section's
   Scheme, Right trackpad, Pointer acceleration, Right stick and Haptics),
@@ -551,7 +603,7 @@ a switch's, its thumb as tall as the view's share of the section and never
 under 16 pixels. At Compact, Graphics is taller than its view by 988
 pixels, Controls, with the key layout card, by 383, User Interface, with
 Window size and Reset window positions, by 230, Language & Text by 204,
-Engine Limits by 149 and Touch by 137; a section that fits draws as if
+Engine Limits by 208 and Touch by 137; a section that fits draws as if
 there were no scrolling, with no bar. While the dialog's words are drawn in the modern fonts, as in
 Simplified Chinese, whose ideographs stand as tall as a hint line, the
 lines of a hint or a notice lie three pixels further apart
@@ -741,7 +793,7 @@ English.
 
 A locked setting is faded, takes no press and no keyboard focus, and shows a
 padlock with "Locked during a game", "Set by the host", "Set on the command
-line" (the frame rate under `--max-fps`, Hardware acceleration under
+line" (the frame rate under `--max-fps`, Renderer under `--renderer`,
 `--hardware-acceleration`, in any of its forms, or
 `--no-hardware-acceleration`, Native pixel density under
 `--native-density`), "Not available here" (Hardware
@@ -776,8 +828,8 @@ more. A longer list scrolls with the wheel, a notch an item, and shows a
 thumb at its right edge; the wheel over an open list never scrolls the
 section. Every switch reads
 and sets its value through one table, and every strip through another. Each
-press of Restore defaults, and each time Hardware acceleration passes to a
-higher level, from Off to Basic or Full or from Basic to Full, adds one to
+press of Restore defaults, and each time Renderer passes to a later
+renderer, as from Software to Hardware 2D or from Legacy 3D to Full 3D, adds one to
 `Dialog::forget_renderer_failures`, the
 player's requests to have the graphics card tried afresh; Restore defaults
 reports a change every time, even when no setting moved, so that the host
@@ -1508,7 +1560,10 @@ with and without the player's own file, its six words each read and
 written alone, `150` with the modern fonts On, and as 100% read with them
 Off from the key or from a named file's default, the words it refuses
 (`0` among them) read as Auto, other keys left as they were, and Restore
-defaults; and the eight file-type switches: on by default, only `off`
+defaults; and Cursor size: its key, 100% by default with and without the
+player's own file, its five words each read and written alone, the words it
+refuses (`0` among them) read as 100%, other keys left as they were
+(Interface size's included), and Restore defaults; and the eight file-type switches: on by default, only `off`
 turning one off, the launch file's switch stored alone as `off` and as `on`
 with the other seven keys untouched, and erased by Restore defaults;
 `ui-engine-settings-file-types` that each file-type switch stands for its
@@ -1553,7 +1608,7 @@ while the modern fonts are Off, lifted as they turn On; the Language
 drop-down's choices, each language named in itself, its field and list,
 the pointer and the keys on them, a press off the list, the command line's
 lock, and lists that scroll or open over their field;
-the Graphics section's twenty-two rows, New unit shadows last, their places at every offset
+the Graphics section's twenty-three rows, Lighter far units then New unit shadows last, their places at every offset
 and under every lock, the focus scrolling them into view, both forms of a
 locked row, Smooth motion's and New unit shadows' switches and their two hints each, Zoomed out units' faded Icons and After zoom's lock, every status of Hardware acceleration, Full's included, and
 the requests to try the graphics card afresh; User Interface's seven rows, Menu scaling, Window frame, HUD scaling, Interface size, Window size, Reset window positions and Escape opens the game menu, Window frame's two ways and HUD scaling's two hints; Accessibility's twenty-three rows, a colour-vision mode turning Shape cues on, Achromatopsia locking it, the preview's fourteen chips, the captions at both ends of each range, Choose… opening the key editor on Latchable while Edit keys… stays on All, and each change applying at once; Interface size's drop-down

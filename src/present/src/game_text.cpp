@@ -236,6 +236,15 @@ FontCharacters FontCharacters::gui_font(const HasGlyph& has_glyph) {
     for (uint32_t byte = gui_font_first_letter; byte <= gui_font_last_letter; ++byte)
         if (has_glyph(static_cast<uint8_t>(byte)))
             add(byte, static_cast<uint8_t>(byte));
+    // The mission marks' pictures, by the character each stands for and by
+    // the code page's letter at its byte, which is what the byte reads as in
+    // game text. They come before the DOS letters: ÿ draws the picture of a
+    // lost mission, as the byte did in 3.1c, not the DOS slot's letter.
+    for (const MissionMark& mark : mission_marks)
+        if (has_glyph(mark.byte)) {
+            add(mark.character, mark.byte);
+            add(code_page_character(mark.byte), mark.byte);
+        }
     for (std::size_t index = 0; index < gui_font_dos_letters.size(); ++index) {
         const auto byte = static_cast<uint8_t>(first_high_byte + index);
         if (gui_font_dos_letters[index] != 0 && has_glyph(byte))

@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "match_state.hpp"
+#include "enhanced_state.hpp"
+#include "oa/data/enhanced_mode.hpp"
 #include "oa/sim/ballistics.hpp"
 #include "oa/sim/weapon_execution/weapon_launch.hpp"
 #include <cstring>
@@ -17,13 +19,29 @@
 #include <memory>
 
 namespace oa::sim::match_runtime {
+using data::enhanced_mode::Feature;
+
 namespace {
+/// Bounds allocation before the constructor reports invalid match inputs.
+///
+/// @param input the match inputs
+/// @param features the Enhanced Mode features their rules play
+/// @return the shot pool's size
+std::size_t projectile_pool_size(
+    const OfflineInputs& input, data::enhanced_mode::FeatureSet features
+) noexcept {
+    if (!features.has(Feature::capacity) || input.projectile_capacity < OA_PROJECTILE_CAPACITY ||
+        input.projectile_capacity > sim::weapon_execution::maximum_projectile_capacity)
+        return OA_PROJECTILE_CAPACITY;
+    return input.projectile_capacity;
+}
+
 /// Empties the match's shot pool (the "WEAPON ARRAY" block): every record
 /// cleared and none in flight.
 ///
 /// @param[in,out] world World whose projectile pool and count are reset.
 void clear_projectile_pool(oa::World& world) {
-    std::fill_n(world.projectiles, OA_PROJECTILE_CAPACITY, oa::Projectile{});
+    std::fill_n(world.projectiles, oa::world_projectile_capacity(&world), oa::Projectile{});
     world.game.projectile_count = 0;
 }
 
@@ -222,7 +240,13 @@ const char* Match::input_error(const OfflineInputs& input) noexcept {
         input.fields.size() != input.types.size() ||
         (!input.unit_defs.empty() && input.unit_defs.size() != input.types.size()))
         return "offline runtime type tables differ";
-    if (sim::unit_spawn::unit_pool_size(input.per_player_limit) == 0)
+    if (data::enhanced_mode::features(input.rules).has(Feature::capacity)) {
+        if (sim::unit_spawn::unit_pool_size(input.per_player_limit, input.unit_player_mask) == 0)
+            return "Enhanced Mode participants exceed the 15-bit unit id capacity";
+        if (input.projectile_capacity < OA_PROJECTILE_CAPACITY ||
+            input.projectile_capacity > sim::weapon_execution::maximum_projectile_capacity)
+            return "Enhanced Mode projectile capacity exceeds the 15-bit projectile id capacity";
+    } else if (sim::unit_spawn::unit_pool_size(input.per_player_limit) == 0)
         return "unit pool limit would wrap the 16-bit unit count";
     if (input.viewpoint_player >= 10)
         return "offline viewpoint outside ten players";
@@ -243,10 +267,24 @@ const char* Match::input_error(const OfflineInputs& input) noexcept {
     return nullptr;
 }
 
-Match::State::State(const OfflineInputs& input)
+Match::State::State(const OfflineInputs& input, data::enhanced_mode::FeatureSet features)
     : world(std::make_unique<oa::World>()),
-      units(sim::unit_spawn::unit_pool_size(input.per_player_limit)), unit_defs(input.types.size()),
-      projectiles(OA_PROJECTILE_CAPACITY), assets(units.size()), orders(units.size()) {
+      units(
+          features.has(Feature::capacity)
+              ? sim::unit_spawn::unit_pool_size(input.per_player_limit, input.unit_player_mask)
+              : sim::unit_spawn::unit_pool_size(input.per_player_limit)
+      ),
+      unit_defs(input.types.size()), projectiles(projectile_pool_size(input, features)),
+      projectile_compaction_storage(
+          projectiles.size() > OA_PROJECTILE_CAPACITY
+              ? std::make_unique<int16_t[]>(projectiles.size())
+              : nullptr
+      ),
+      projectile_compaction(
+          projectile_compaction_storage.get(),
+          projectile_compaction_storage ? projectiles.size() : 0
+      ),
+      assets(units.size()), orders(units.size()) {
     // Refused inputs build the side tables only; the match stops at once.
     if (Match::input_error(input) == nullptr)
         load_types(input);
@@ -268,6 +306,7 @@ Match::State::State(const OfflineInputs& input)
     world->placed_features = reinterpret_cast<uint8_t*>(placed_features.get());
     world->placed_feature_count = static_cast<uint32_t>(sim::feature_runtime::slot_capacity);
     world->projectiles = projectiles.data();
+    world->projectile_capacity = static_cast<uint32_t>(projectiles.size());
     clear_projectile_pool(*world);
     world->game.viewpoint_player = input.viewpoint_player;
     world->game.difficulty = OA_DIFFICULTY_MEDIUM;
@@ -285,7 +324,12 @@ Match::State::State(const OfflineInputs& input)
         player.energy_storage = 1000.0F;
         player.metal_storage = 1000.0F;
     }
-    (void)sim::unit_spawn::init_unit_pool(*world, input.per_player_limit);
+    if (features.has(Feature::capacity))
+        (void)sim::unit_spawn::init_unit_pool(
+            *world, input.per_player_limit, input.unit_player_mask
+        );
+    else
+        (void)sim::unit_spawn::init_unit_pool(*world, input.per_player_limit);
     tables = {input.types, assets, setups};
     views =
         std::make_unique<sim::unit_spawn::LegacyViews>(*world, input.types, assets, setups, orders);
@@ -348,11 +392,13 @@ void Match::replace_unit_def(std::size_t type, const oa::UnitDef& record) {
 }
 
 Match::Match(const OfflineInputs& input, OfflineServices& services)
-    : input_(input), services_(services), state_(input), simulation_(state_.views->simulation()),
-      world_(state_.views->world()), slots_(state_.views->slots()), units_(state_.views->units()),
-      spatial_units_(slots_.size()), weapons_(slots_.size()), movement_(slots_.size()),
-      air_drivers_(slots_.size()), mirrored_air_goals_(slots_.size()), terrain_(input.map),
-      random_(input.random_seed), lcg_seed_(input.random_seed) {
+    : input_(input), enhanced_features_(data::enhanced_mode::features(input.rules)),
+      services_(services), state_(input, enhanced_features_),
+      simulation_(state_.views->simulation()), world_(state_.views->world()),
+      slots_(state_.views->slots()), units_(state_.views->units()), spatial_units_(slots_.size()),
+      weapons_(slots_.size()), movement_(slots_.size()), air_drivers_(slots_.size()),
+      mirrored_air_goals_(slots_.size()), terrain_(input.map), random_(input.random_seed),
+      lcg_seed_(input.random_seed) {
     target_observers_ = std::make_unique<RuntimeOrder*[]>(units_.size());
     if (const auto* refusal = input_error(input)) {
         fault_.note(refusal);
@@ -361,6 +407,37 @@ Match::Match(const OfflineInputs& input, OfflineServices& services)
     keep_rules(input);
     keep_repair_remainders();
     keep_unit_rules();
+    if (!enhanced_features_.empty())
+        enhanced_ = std::make_unique<EnhancedState>();
+    const bool local_flow = enhanced_ && enhanced_features_.has(Feature::local_flow);
+    const bool shared_routes = enhanced_ && builds_shared_routes(enhanced_features_);
+    if (local_flow) {
+        enhanced_->unit_count = slots_.size();
+        enhanced_->local_flow_heads =
+            std::make_unique<sim::unit_movement::LocalFlowHead[]>(slots_.size());
+        enhanced_->local_flow_save_bytes =
+            std::make_unique<uint8_t[]>(slots_.size() * sim::unit_movement::local_flow_head_bytes);
+        enhanced_->local_flow_progress_bytes = std::make_unique<uint8_t[]>(slots_.size() * 4);
+        enhanced_->local_flow_progress_at_tick_start = std::make_unique<uint32_t[]>(slots_.size());
+    }
+    if (shared_routes)
+        enhanced_->static_passability_memo = std::make_unique<StaticPassabilityMemo>();
+    if (enhanced_ && indexes_searches(enhanced_features_)) {
+        enhanced_->order_ownership = std::make_unique<OrderOwnershipIndex>(slots_.size());
+        constexpr size_t orders_per_unit = 4;
+        orders_.reserve(slots_.size() * orders_per_unit);
+        enhanced_->target_query_slots = std::make_unique<uint16_t[]>(2 * slots_.size());
+        enhanced_->target_query_extras = std::make_unique<uint16_t[]>(slots_.size());
+        enhanced_->target_sighting_membership =
+            std::make_unique<uint8_t[]>(slots_.size() * OA_PLAYER_COUNT);
+        sighting_query_.reserve(slots_.size());
+        for (size_t player = 0; player < seen_before_.size(); ++player) {
+            seen_before_[player] = std::make_unique<sim::detection::SightedUnit[]>(slots_.size());
+            seen_before_room_[player] = static_cast<uint32_t>(slots_.size());
+        }
+        seen_work_ = std::make_unique<sim::detection::SightedUnit[]>(3 * slots_.size());
+        seen_work_room_ = static_cast<uint32_t>(slots_.size());
+    }
     target_projection_.resize(slots_.size());
     const auto sighting_capacity = static_cast<uint32_t>(slots_.size());
     // Each player's seen, radar and pad lists.
@@ -443,6 +520,187 @@ Match::Match(const OfflineInputs& input, OfflineServices& services)
         static_cast<uint8_t>(input.visibility_flags & ~OA_VISIBILITY_FOG_MASK_CURRENT);
     spatial_.terrain_width = input.map.attribute_width;
     spatial_.terrain_height = input.map.attribute_height;
+    if (shared_routes) {
+        constexpr uint32_t fine_flow_field_limit = 80;
+        constexpr uint32_t fine_flow_cell_limit = 8 * 1024 * 1024;
+        // Movement class and player pairs whose landmasses are labelled, so
+        // that a goal a unit cannot reach is replaced by the nearest point it
+        // can.
+        constexpr uint32_t fine_flow_landmass_slots = 8;
+        // A field reaches a coarse node (units * 6 + 4) / 9 breadth-first
+        // levels late, units being its player's own ground units in the 3x3
+        // nodes around it, so an army's routes spread over ways of about the
+        // same length instead of all taking the one its crowds stand in.
+        constexpr uint32_t fine_flow_crowd_weight = 6;
+        // A field that met a crowd, and that units asked for since it
+        // completed, is built again round the crowds of the moment 240 ticks
+        // (eight seconds) after it completed.
+        constexpr uint32_t fine_flow_crowd_rebuild_ticks = 240;
+        auto flow_limits = sim::ground_orders::FlowLimits{};
+        flow_limits.fields = fine_flow_field_limit;
+        flow_limits.total_cells = fine_flow_cell_limit;
+        flow_limits.landmass_slots = fine_flow_landmass_slots;
+        flow_limits.crowd_weight = fine_flow_crowd_weight;
+        flow_limits.crowd_rebuild_ticks = fine_flow_crowd_rebuild_ticks;
+        flow_limits.straighten_routes = enhanced_features_.has(Feature::straight_shared_routes);
+        flow_limits.fitted_graph = enhanced_features_.has(Feature::fitted_route_graph);
+        enhanced_->shared_routes = std::make_unique<sim::ground_orders::FlowCache>(
+            spatial_.terrain_width, spatial_.terrain_height, flow_limits
+        );
+        // One grid of counts for each participant: a slot outside the
+        // participants owns no unit slots.
+        auto& crowds = enhanced_->crowd_counts;
+        if (enhanced_->shared_routes->crowd_shaped()) {
+            crowds.columns = (spatial_.terrain_width + 1) / 2;
+            crowds.rows = (spatial_.terrain_height + 1) / 2;
+            const uint16_t participants = unit_player_mask();
+            crowds.grid_of.fill(CrowdCounts::no_grid);
+            for (uint8_t player = 0; player < OA_PLAYER_COUNT; ++player)
+                if (participants == 0 || (participants & (1u << player)) != 0)
+                    crowds.grid_of[player] = static_cast<uint8_t>(crowds.grids++);
+            crowds.units = std::make_unique<uint8_t[]>(
+                crowds.grids * crowds.columns * static_cast<size_t>(crowds.rows)
+            );
+        }
+    }
+    // A save restores these tables by name in the order they were added:
+    // keep this order.
+    const auto add_navigation_table = [this](bool used, const RuleStateTable& table) {
+        return !used || add_rule_state(rule_state_, table);
+    };
+    const bool routes_added = add_navigation_table(
+        shared_routes,
+        {"shared-routes",
+         enhanced_.get(),
+         [](void* context) {
+             return static_cast<EnhancedState*>(context)->shared_routes->state_bytes();
+         },
+         [](void* context, std::span<const uint8_t> bytes) {
+             auto& state = *static_cast<EnhancedState*>(context);
+             if (!state.shared_routes->restore(bytes))
+                 return false;
+             return true;
+         },
+         false}
+    );
+    const bool heads_added = add_navigation_table(
+        local_flow,
+        {"local-flow",
+         enhanced_.get(),
+         [](void* context) -> std::span<const uint8_t> {
+             auto& state = *static_cast<EnhancedState*>(context);
+             std::span<uint8_t> bytes{
+                 state.local_flow_save_bytes.get(),
+                 state.unit_count * sim::unit_movement::local_flow_head_bytes
+             };
+             if (!sim::unit_movement::write_local_flow_heads(
+                     {state.local_flow_heads.get(), state.unit_count}, bytes
+                 ))
+                 return {};
+             return bytes;
+         },
+         [](void* context, std::span<const uint8_t> bytes) {
+             auto& state = *static_cast<EnhancedState*>(context);
+             return sim::unit_movement::read_local_flow_heads(
+                 {state.local_flow_heads.get(), state.unit_count}, bytes
+             );
+         },
+         false}
+    );
+    const bool revision_added = add_navigation_table(
+        shared_routes,
+        {"flow-map-version",
+         enhanced_.get(),
+         [](void* context) -> std::span<const uint8_t> {
+             auto& state = *static_cast<EnhancedState*>(context);
+             for (size_t byte = 0; byte < state.shared_static_revision_bytes.size(); ++byte)
+                 state.shared_static_revision_bytes[byte] =
+                     static_cast<uint8_t>(state.shared_static_revision >> (byte * 8));
+             return state.shared_static_revision_bytes;
+         },
+         [](void* context, std::span<const uint8_t> bytes) {
+             if (bytes.size() != 4)
+                 return false;
+             auto& state = *static_cast<EnhancedState*>(context);
+             state.shared_static_revision = 0;
+             for (size_t byte = 0; byte < bytes.size(); ++byte)
+                 state.shared_static_revision |= static_cast<uint32_t>(bytes[byte]) << (byte * 8);
+             return true;
+         },
+         false}
+    );
+    const bool progress_added = add_navigation_table(
+        local_flow,
+        {"flow-progress",
+         this,
+         [](void* context) -> std::span<const uint8_t> {
+             auto& match = *static_cast<Match*>(context);
+             for (size_t id = 0; id < match.enhanced_->unit_count; ++id) {
+                 const auto* ground = match.ground_runtime(static_cast<uint16_t>(id));
+                 const auto tick = ground != nullptr ? ground->movement.last_motion_tick : 0;
+                 for (size_t byte = 0; byte < 4; ++byte)
+                     match.enhanced_->local_flow_progress_bytes[id * 4 + byte] =
+                         static_cast<uint8_t>(tick >> (byte * 8));
+             }
+             return {
+                 match.enhanced_->local_flow_progress_bytes.get(), match.enhanced_->unit_count * 4
+             };
+         },
+         [](void* context, std::span<const uint8_t> bytes) {
+             auto& match = *static_cast<Match*>(context);
+             if (bytes.size() != match.enhanced_->unit_count * 4)
+                 return false;
+             for (size_t id = 0; id < match.enhanced_->unit_count; ++id) {
+                 if (auto* ground = match.ground_runtime(static_cast<uint16_t>(id))) {
+                     uint32_t tick = 0;
+                     for (size_t byte = 0; byte < 4; ++byte)
+                         tick |= static_cast<uint32_t>(bytes[id * 4 + byte]) << (byte * 8);
+                     ground->movement.last_motion_tick = tick;
+                 }
+             }
+             return true;
+         },
+         false}
+    );
+    const bool scan_added = add_navigation_table(
+        shared_routes,
+        {"shared-route-scan",
+         enhanced_.get(),
+         [](void* context) -> std::span<const uint8_t> {
+             return static_cast<EnhancedState*>(context)->shared_route_scan_state;
+         },
+         [](void* context, std::span<const uint8_t> bytes) {
+             auto& state = *static_cast<EnhancedState*>(context);
+             if (bytes.size() != state.shared_route_scan_state.size() || bytes[0] > 1 ||
+                 (bytes[0] == 0 && std::any_of(bytes.begin() + 1, bytes.end(), [](uint8_t byte) {
+                      return byte != 0;
+                  })))
+                 return false;
+             std::copy(bytes.begin(), bytes.end(), state.shared_route_scan_state.begin());
+             return true;
+         },
+         false}
+    );
+    if (!routes_added || !heads_added || !revision_added || !progress_added || !scan_added)
+        fault_.note("Enhanced navigation state could not be registered");
+    if (enhanced_ && enhanced_features_.has(Feature::ai_strike_retarget)) {
+        const bool retarget_added = add_rule_state(
+            rule_state_,
+            {"ai-retarget",
+             this,
+             [](void* context) -> std::span<const uint8_t> {
+                 auto& match = *static_cast<Match*>(context);
+                 return match.enhanced_->ai_retarget.state_bytes(match.slots_.size());
+             },
+             [](void* context, std::span<const uint8_t> bytes) {
+                 auto& match = *static_cast<Match*>(context);
+                 return match.enhanced_->ai_retarget.restore(bytes, match.slots_.size());
+             },
+             false}
+        );
+        if (!retarget_added)
+            fault_.note("Enhanced strike retarget state could not be registered");
+    }
     spatial_.plots.resize(cells);
     spatial_.units = spatial_units_;
     spatial_.sea_level = state().game.sea_level;
@@ -548,6 +806,42 @@ Match::Match(const OfflineInputs& input, OfflineServices& services)
     add_allied_sight_state();
 }
 
+Match::~Match() = default;
+
+void Match::invalidate_target_query_extras() noexcept {
+    if (enhanced_ && indexes_searches(enhanced_features_))
+        enhanced_->target_query_extras_valid = false;
+}
+
+EnhancedCounters Match::enhanced_counters() const noexcept {
+    if (!enhanced_)
+        return {};
+    auto result = enhanced_->counters;
+    const auto& local = enhanced_->local_flow_counters;
+    result.local_flow_probes = local.probes;
+    result.moving_blockers = local.moving_blockers;
+    result.steering_adjustments = local.steering_adjustments;
+    result.yielded_ticks = local.yielded_ticks;
+    result.blocked_ticks = local.blocked_ticks;
+    result.deferred_replans = local.deferred_replans;
+    if (enhanced_->shared_routes) {
+        const auto shared = enhanced_->shared_routes->counters();
+        result.shared_route_requests = shared.requests;
+        result.shared_route_hits = shared.hits;
+        result.shared_route_fields = shared.fields_started;
+        result.shared_route_cells = shared.cells_cleared + shared.cells_expanded;
+        result.shared_route_waits = shared.waits;
+        result.shared_route_invalidations = shared.invalidations;
+    }
+    return result;
+}
+
+const sim::unit_movement::LocalFlowHead* Match::local_flow_head(uint16_t unit) const noexcept {
+    if (!enhanced_ || !enhanced_features_.has(Feature::local_flow) || unit >= enhanced_->unit_count)
+        return nullptr;
+    return &enhanced_->local_flow_heads[unit];
+}
+
 void Match::note_wind(sim::world_environment::WindRefresh result) noexcept {
     switch (result) {
     case sim::world_environment::WindRefresh::random_out_of_range:
@@ -598,6 +892,7 @@ const RuntimeTypeFields& Match::unresolved_fields() noexcept {
 }
 
 sim::unit_spawn::Slot* Match::create(const sim::unit_spawn::Request& request, uint16_t builder) {
+    invalidate_target_query_extras();
     auto* slot = bridge_->create(request);
     report_created(slot, request.finished, builder);
     return slot;
@@ -612,6 +907,7 @@ sim::unit_spawn::StartResult Match::start_player(
     int32_t height,
     sim::unit_spawn::StartHost& host
 ) {
+    invalidate_target_query_extras();
     const auto started = bridge_->start_player(
         player, setup, markers, index, input_.viewpoint_player, width, height, host
     );
@@ -655,6 +951,12 @@ std::size_t Match::event_listener_count() const noexcept {
 }
 
 void Match::report_created(const sim::unit_spawn::Slot* slot, bool finished, uint16_t builder) {
+    if (enhanced_ && slot != nullptr && slot->unit_index < enhanced_->unit_count) {
+        enhanced_->local_flow_heads[slot->unit_index] = {};
+        const auto* ground = ground_runtime(slot->unit_index);
+        enhanced_->local_flow_progress_at_tick_start[slot->unit_index] =
+            ground != nullptr ? ground->movement.last_motion_tick : simulation_.tick;
+    }
     if (slot == nullptr || slot->unit == nullptr)
         return;
     const auto unit = slot->unit_index;
@@ -673,6 +975,7 @@ void Match::report_created(const sim::unit_spawn::Slot* slot, bool finished, uin
         }
     }
     bridge_->runtime(slots_.at(unit)).finished_reported = false;
+    bridge_->runtime(slots_.at(unit)).idle_reported = false;
     const auto& world = state();
     emit_event<&EventHooks::unit_created>(world, unit);
     emit_event<&EventHooks::unit_created_by>(world, unit, builder);
@@ -781,6 +1084,15 @@ void Match::tick(sim::simulation_state::Host& host) {
         return;
     }
     resolve_effect_sequences();
+    if (enhanced_ && enhanced_->local_flow_progress_at_tick_start) {
+        for (size_t id = 0; id < enhanced_->unit_count; ++id) {
+            const auto* ground = ground_runtime(static_cast<uint16_t>(id));
+            enhanced_->local_flow_progress_at_tick_start[id] =
+                ground != nullptr ? ground->movement.last_motion_tick : 0;
+        }
+        enhanced_->local_flow_progress_snapshot_tick = simulation_.tick;
+        enhanced_->local_flow_progress_snapshot_valid = true;
+    }
     // The game loop's order: units and their scripts, projectiles, then
     // explosions, so records a script or an impact logs are stepped in the
     // tick that logs them.
@@ -857,7 +1169,7 @@ void Match::assign_squad(sim::unit_spawn::Slot& slot, uint32_t group) {
     auto& groups = groups_[owner];
     if (slot.record.squad != -1) {
         auto& old = groups[static_cast<uint32_t>(slot.record.squad)];
-        auto found = std::find(old.begin(), old.end(), slot.unit_index);
+        const auto found = std::find(old.begin(), old.end(), slot.unit_index);
         if (found != old.end()) {
             *found = old.back();
             old.pop_back();
@@ -940,6 +1252,8 @@ sim::unit_spawn::AssetHandle Match::create_movement(sim::unit_spawn::Slot& slot)
     driver = {};
     mirrored_air_goals_.at(slot.unit_index) = {};
     if (slot.unit->type && (slot.unit->type->flags & OA_UNIT_DEF_FLAG_CAN_FLY) != 0) {
+        if (enhanced_ && indexes_searches(enhanced_features_))
+            enhanced_->air_goal_cleanup_required = true;
         if (runtime->mirrored_driver)
             sim::air::air_driver_init_mirrored(&driver, &slot.record);
         else
@@ -1031,6 +1345,8 @@ sim::spatial_state::Unit& Match::project_spatial(sim::unit_spawn::Slot& slot) {
 }
 
 void Match::prepare_spatial_state() {
+    ++spatial_query_counters_.projection_preparations;
+    spatial_query_counters_.projected_slots += slots_.size();
     const auto& world = state();
     for (std::size_t i = 0; i < slots_.size(); ++i)
         fill_projection(world, world.units[i], spatial_units_[i]);
@@ -1645,6 +1961,7 @@ void Match::keep_rules(const OfflineInputs& input) {
     input_.weapon_rules = {weapon_rules_.get(), weapon_rule_count_};
     value_rules = rules_view();
     value_limits = &input_.limits;
+    value_features = enhanced_features_;
     keep_build_site_kickout();
     keep_structure_gifts();
 }
@@ -1661,10 +1978,11 @@ uint64_t Match::fold_rule_state(uint64_t digest) const noexcept {
     std::span<const uint8_t> held{};
     if (input_.mutator_digest)
         held = *input_.mutator_digest;
-    if (rule_state_.count == 0 && held.empty())
+    const auto digested_count = digested_rule_state_count(rule_state_);
+    if (digested_count == 0 && held.empty())
         return digest;
     std::span<const uint8_t> profile_hash{};
-    if (rule_state_.count != 0 && input_.profile_sim_hash)
+    if (digested_count != 0 && input_.profile_sim_hash)
         profile_hash = *input_.profile_sim_hash;
     return digest_rule_state(digest, rule_state_, profile_hash, held);
 }

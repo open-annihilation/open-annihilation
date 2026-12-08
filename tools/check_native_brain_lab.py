@@ -1,0 +1,312 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""Brain Lab matches of 2 and 10 computer seats start and play, headless and in a window.
+
+Each headless play is Ashap Plateau for 600 ticks with a fresh preferences
+file. Two seats, a brain folder against the built-in player, report the
+same lines twice. Ten built-in seats on two teams report each seat. A time
+limit ends a match early, and a missing map, a brain that cannot be seated
+and a setup file with a mistake are refused with their reasons. A window
+started with --brain-lab starts the match once the main menu shows. Last,
+--check-brain-lab starts one from the Library's Brains tab.
+"""
+
+import argparse
+import os
+from pathlib import Path
+import re
+import shlex
+import subprocess
+import tempfile
+import native_offline
+
+# A command that starts the executable under test, such as the compatibility
+# layer a cross build runs its tests through; empty runs the executable directly.
+RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
+
+MAP = "Ashap Plateau"
+TICKS = "600"
+RUN_TIMEOUT_SECONDS = 300
+
+TWO_HEADING = re.compile(r"^brain lab: map Ashap Plateau seats 2 seed 4242 ticks 600$")
+TEN_HEADING = re.compile(r"^brain lab: map Ashap Plateau seats 10 seed 77 ticks 600$")
+STEADY = re.compile(r"^brain lab: seat 1 steady-commander 1\.2 level calm side 0 team none$")
+BUILTIN = re.compile(r"^brain lab: seat (\d+) built-in level (easy|medium|hard) side (\d) team (none|\d)$")
+TOTALS = re.compile(
+    r"^brain lab: seat (\d+) units -?\d+ built -?\d+ lost -?\d+ kills -?\d+ "
+    r"metal -?\d+ energy -?\d+ metal-produced -?\d+ energy-produced -?\d+ "
+    r"instructions (-|\d+) status (playing|built-in|stopped-at \d+)$"
+)
+DIGEST = re.compile(r"^brain lab: digest ([0-9a-f]{16})$")
+
+STEADY_MANIFEST = """oabrain: 1
+id: steady-commander
+name: "Steady Commander"
+version: "1.2"
+author:
+  name: "Ridge Testers"
+description: "Holds the line."
+tags: ["teaching"]
+works-with: ["*"]
+levels:
+  - id: calm
+    name: "Calm"
+    difficulty: easy
+"""
+
+# The commander walks a little every 150 ticks, from draws of its own.
+STEADY_SCRIPT = """local hooks = {}
+function hooks.onTick(tick)
+  if tick % 150 == 0 then
+    local dx = brain.random(401) - 201
+    local dz = brain.random(401) - 201
+    pcall(function()
+      local unit = me:units()[1]
+      if unit ~= nil and type(unit.move) == "function" then
+        unit:move({x = unit.x + dx, z = unit.z + dz})
+      end
+    end)
+  end
+end
+return hooks
+"""
+
+TWO_SEATS = """brain-lab: 1
+map: Ashap Plateau
+seats:
+  - brain: ./packages/steady-commander
+    level: calm
+    side: 0
+  - brain: builtin
+    level: hard
+    side: 1
+seed: 4242
+"""
+
+
+def ten_seats():
+    """Ten built-in seats, alternating sides, teams 1 and 2."""
+    lines = ["brain-lab: 1", "map: Ashap Plateau", "seats:"]
+    for seat in range(10):
+        lines.append("  - brain: builtin")
+        lines.append(f"    side: {seat % 2}")
+        lines.append(f"    team: {seat % 2 + 1}")
+    lines.append("seed: 77")
+    return "\n".join(lines) + "\n"
+
+
+class ScriptFailure(Exception):
+    """A play that did not do what the check asked."""
+
+
+def require(condition, output, message):
+    """Stops the check when a play did not do what it should."""
+    if condition:
+        return
+    print(output, end="" if output.endswith("\n") or output == "" else "\n")
+    raise ScriptFailure(message)
+
+
+def launch(native, game_dir, work, name, extra):
+    """Runs the game once with fresh preferences. Returns the status and the output."""
+    preferences = work / f"{name}.conf"
+    native_offline.ensure(preferences)
+    environment = dict(os.environ, SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy")
+    command = [
+        *RUNNER,
+        str(native),
+        "--game-dir",
+        str(game_dir),
+        "--skip-intro",
+        "--mute",
+        "--preferences-file",
+        str(preferences),
+        "--user-folder",
+        str(work / f"{name}-user"),
+        "--data-dir",
+        str(work / f"{name}-data"),
+        *extra,
+    ]
+    result = subprocess.run(
+        command,
+        cwd=work,
+        env=environment,
+        timeout=RUN_TIMEOUT_SECONDS,
+        check=False,
+        capture_output=True,
+        text=True,
+        errors="replace",
+    )
+    return result.returncode, result.stdout + result.stderr
+
+
+def headless(setup, ticks=TICKS):
+    """The headless command for a setup file."""
+    return ["--headless-check", "--match-ticks", ticks, "--brain-lab", str(setup)]
+
+
+def report_lines(output):
+    """The lines the Brain Lab report printed."""
+    return [line for line in output.splitlines() if line.startswith("brain lab: ")
+            and not line.startswith("brain lab: started ")]
+
+
+def digest_of(lines):
+    """The world digest, or None when the report has none."""
+    for line in lines:
+        found = DIGEST.match(line)
+        if found:
+            return found.group(1)
+    return None
+
+
+def totals(lines):
+    """Each seat's instructions and status, by seat number."""
+    found = {}
+    for line in lines:
+        matched = TOTALS.match(line)
+        if matched:
+            found[int(matched.group(1))] = (matched.group(2), matched.group(3))
+    return found
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--native", type=Path, required=True)
+    parser.add_argument("--game-dir", type=Path, required=True)
+    parser.add_argument("--scratch-root", type=Path)
+    arguments = parser.parse_args()
+    native = arguments.native.resolve()
+    game_dir = arguments.game_dir.resolve()
+    if arguments.scratch_root:
+        arguments.scratch_root.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="brain-lab-", dir=arguments.scratch_root) as scratch:
+        work = Path(scratch)
+        steady = work / "packages" / "steady-commander"
+        steady.mkdir(parents=True)
+        (steady / "oabrain.yaml").write_text(STEADY_MANIFEST, encoding="utf-8")
+        (steady / "brain.lua").write_text(STEADY_SCRIPT, encoding="utf-8")
+        two = work / "two.yaml"
+        two.write_text(TWO_SEATS, encoding="utf-8")
+        ten = work / "ten.yaml"
+        ten.write_text(ten_seats(), encoding="utf-8")
+
+        # Two seats: a brain folder read from the setup's folder, and the built-in player.
+        status, first_out = launch(native, game_dir, work, "two-first", headless(two))
+        first = report_lines(first_out)
+        require(status == 0, first_out, f"the two-seat match exited with {status}")
+        require(TWO_HEADING.match(first[0]) is not None, first_out, f"heading was {first[0]!r}")
+        require(STEADY.match(first[1]) is not None, first_out, f"seat 1 was {first[1]!r}")
+        require(
+            first[2] == "brain lab: seat 2 built-in level hard side 1 team none",
+            first_out,
+            f"seat 2 was {first[2]!r}",
+        )
+        require(
+            first[3] == "brain lab: end tick 600 winner none reason time",
+            first_out,
+            f"the end was {first[3]!r}",
+        )
+        seats = totals(first)
+        require(seats.keys() == {1, 2}, first_out, "a totals line is missing")
+        require(seats[1][1] == "playing" and seats[1][0] not in ("-", "0"), first_out,
+                f"seat 1 totals were {seats[1]}")
+        require(seats[2] == ("-", "built-in"), first_out, f"seat 2 totals were {seats[2]}")
+        require(digest_of(first) is not None, first_out, "the digest is missing")
+        require(str(work) not in "\n".join(first), first_out, "the report names the scratch folder")
+        status, second_out = launch(native, game_dir, work, "two-second", headless(two))
+        require(status == 0, second_out, f"the second two-seat match exited with {status}")
+        require(report_lines(second_out) == first, second_out, "the two reports differ")
+        print("brain lab check: two seats played 600 ticks twice alike")
+
+        # Ten seats on two teams.
+        status, ten_out = launch(native, game_dir, work, "ten", headless(ten))
+        tens = report_lines(ten_out)
+        require(status == 0, ten_out, f"the ten-seat match exited with {status}")
+        require(TEN_HEADING.match(tens[0]) is not None, ten_out, f"heading was {tens[0]!r}")
+        for seat in range(1, 11):
+            line = tens[seat]
+            matched = BUILTIN.match(line)
+            require(
+                matched is not None and int(matched.group(1)) == seat
+                and matched.group(3) == str((seat - 1) % 2)
+                and matched.group(4) == str((seat - 1) % 2 + 1),
+                ten_out,
+                f"seat {seat} was {line!r}",
+            )
+        require(tens[11] == "brain lab: end tick 600 winner none reason time", ten_out,
+                f"the end was {tens[11]!r}")
+        require(totals(tens).keys() == set(range(1, 11)), ten_out, "a totals line is missing")
+        require(digest_of(tens) is not None, ten_out, "the digest is missing")
+        print("brain lab check: ten seats on two teams played 600 ticks")
+
+        # A time limit ends the match on its tick.
+        limited = work / "limited.yaml"
+        limited.write_text(TWO_SEATS + "time-limit: 300\n", encoding="utf-8")
+        status, limited_out = launch(native, game_dir, work, "limited", headless(limited))
+        require(status == 0, limited_out, f"the time-limited match exited with {status}")
+        require(
+            "brain lab: end tick 300 winner none reason time" in report_lines(limited_out),
+            limited_out,
+            "the time limit did not end the match at tick 300",
+        )
+
+        def refused(name, setup_text, phrase):
+            setup = work / f"{name}.yaml"
+            setup.write_text(setup_text, encoding="utf-8")
+            code, output = launch(native, game_dir, work, name, headless(setup))
+            require(code == 1, output, f"{name} exited with {code}")
+            require(phrase in output, output, f"{name} did not say {phrase!r}")
+
+        refused(
+            "missing-map",
+            TWO_SEATS.replace("Ashap Plateau", "Not A Map"),
+            "brain lab: cannot start: the map Not A Map is not installed",
+        )
+        refused(
+            "missing-brain",
+            TWO_SEATS.replace("./packages/steady-commander", "ridge-raider"),
+            "brain lab: seat 1 ridge-raider was not seated:",
+        )
+        refused(
+            "bad-key",
+            TWO_SEATS + "weather: rain\n",
+            "line 11, column 1: a setup has no key weather",
+        )
+        refused(
+            "one-team",
+            "brain-lab: 1\nmap: Ashap Plateau\nseats:\n  - {brain: builtin, team: 1}\n"
+            "  - {brain: builtin, side: 1, team: 1}\n",
+            "every seat is on one team",
+        )
+        print("brain lab check: a missing map, a missing brain and bad setups are refused")
+
+        # In a window, --brain-lab starts the match once the main menu shows.
+        status, window_out = launch(
+            native, game_dir, work, "window", ["--brain-lab", str(ten), "--frames", "180"]
+        )
+        require(status == 0, window_out, f"the windowed run exited with {status}")
+        require(
+            "brain lab: started Ashap Plateau with 10 seats, seed 77" in window_out,
+            window_out,
+            "the windowed run did not start the match",
+        )
+        require("brain lab: cannot start" not in window_out, window_out, "the window refused it")
+        print("brain lab check: a window started the ten-seat match from --brain-lab")
+
+        # From the menus: Library › Brains › Open in Brain Lab, then START.
+        status, menus_out = launch(native, game_dir, work, "menus", ["--check-brain-lab"])
+        require(status == 0, menus_out, f"--check-brain-lab exited with {status}")
+        require("brain lab check: passed" in menus_out, menus_out, "the menus check did not pass")
+        print("brain lab check: the menus started and watched a match")
+    print("brain lab check: done")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ScriptFailure, subprocess.TimeoutExpired) as failure:
+        print(f"brain lab check: {failure}")
+        raise SystemExit(1)

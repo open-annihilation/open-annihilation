@@ -8,6 +8,7 @@
 #pragma once
 
 #include "oa/core/world.h"
+#include "oa/data/enhanced_mode.hpp"
 #include "oa/data/limits.hpp"
 #include "oa/data/match_rules.hpp"
 #include "oa/sim/detection.hpp"
@@ -23,6 +24,9 @@ inline constexpr uint32_t squad_count = 10;
 inline constexpr uint32_t type_categories_bytes = 256;
 inline constexpr uint32_t sort_interval_ticks = 30;
 inline constexpr int32_t unlimited = -1;
+/// A temporary strike-refresh mask has one bit for each 16-bit unit slot.
+inline constexpr uint32_t strike_refresh_word_bits = 64;
+inline constexpr uint32_t strike_refresh_mask_words = 1024;
 
 /// Unit.squad values the computer player sorts its units into.
 enum class Squad : uint32_t {
@@ -151,6 +155,9 @@ struct ComputerPlayers {
     // them; set before computer_players_initialize and at every pass. Unset,
     // 3.1c's.
     data::match_rules::MatchRulesView rules{};
+    // The Enhanced Mode features the match plays (Match::enhanced_features),
+    // set with rules. Unset, none, as in 3.1c.
+    data::enhanced_mode::FeatureSet features{};
     ComputerPlayer players[OA_PLAYER_COUNT]{};
     uint8_t initialized{};
     uint8_t downloadables_restricted{}; // options state 1 skips downloadable types
@@ -225,6 +232,15 @@ struct ComputerHost {
     /// @param player player index, 0 to 9
     /// @param section `section_sort`, a task's squad index, or `section_start`
     void (*note_section)(void* context, uint8_t player, uint8_t section){};
+    /// Returns the current compatible source-owned primary attack target's global slot.
+    /// Zero is the reserved invalid slot; a null callback supplies no prior.
+    /// The result proves neither AI authorship nor historical queue provenance.
+    ///
+    /// @param context ComputerHost::context
+    /// @param player expected owner of the source
+    /// @param source global source-unit slot
+    /// @return live canonical target slot, or zero for an unsupported or missing head
+    uint16_t (*owned_attack_target)(void* context, uint8_t player, uint16_t source){};
 };
 
 /// The squad sort. A task's section is its squad index, 1 to 9.
@@ -335,6 +351,26 @@ bool computer_players_reload_profile(
 /// @param player player index; nothing for a player without a computer controller
 void computer_player_tick_orders(
     ComputerPlayers* state, const ComputerHost& host, uint8_t player
+) noexcept;
+
+/// Refreshes only selected strike members without recruiting or moving its deadline.
+///
+/// Cohort-target rules select targets from the entire current strike. The mask
+/// limits attack callbacks to members whose current target was lost; an empty
+/// mask changes no order. Earlier presets do nothing.
+///
+/// @param[in,out] state computer players and their retained native tasks
+/// @param host canonical records and ordinary attack callbacks
+/// @param player controller to refresh
+/// @param squad land or naval strike whose members are selected
+/// @param sources exactly strike_refresh_mask_words words, one bit per unit slot
+/// @return true when an ordinary attack callback accepted at least one order
+[[nodiscard]] bool computer_player_refresh_strike_targets(
+    ComputerPlayers* state,
+    const ComputerHost& host,
+    uint8_t player,
+    Squad squad,
+    std::span<const uint64_t> sources
 ) noexcept;
 
 /// Sums the base weights of the units a player has sighted near a point.

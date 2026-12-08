@@ -5,19 +5,43 @@
 
 #include "computer_internal.hpp"
 #include "oa/base/game_math.hpp"
+#include "oa/data/enhanced_mode.hpp"
 #include "oa/sim/unit_movement/movement.hpp"
 #include "oa/sim/simulation_state.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstdlib>
 #include <cstring>
 #include <iterator>
+#include <limits>
+#include <optional>
 #include <string_view>
 
 namespace oa::sim::ai {
 namespace {
 
 constexpr uint32_t strike_interval_ticks = 300;
+/// Under wide_strike_recruits, the most new strike members one dispatch
+/// recruits, counting the seed of an empty squad.
+constexpr uint32_t wide_recruits_per_dispatch = 1024;
+/// Spatial attack groups span four bands along their larger horizontal extent.
+constexpr uint32_t strike_cohort_bands = 4;
+constexpr uint32_t strike_cohort_depths = 2;
+constexpr uint32_t strike_cohort_count = strike_cohort_bands * strike_cohort_depths;
+/// Keeps an exactly coincident target's weighted distance responsive to load.
+constexpr uint64_t strike_target_distance_floor = 1;
+/// Keeps a group's target until its squared distance exceeds the nearest by 25%.
+constexpr uint64_t strike_front_distance_denominator = 4;
+constexpr uint64_t strike_front_distance_numerator = 5;
+/// Under paced_cohort_targets, the most members without a chase that one strike
+/// dispatch or refresh orders; the rest wait for the next refresh.
+constexpr uint32_t paced_first_orders_per_call = 256;
+/// Under dispatch_cohort_retention at a periodic dispatch, retains a majority
+/// prior within 12.5% of the best weighted squared distance.
+constexpr uint64_t strike_retention_cost_denominator = 8;
+constexpr uint64_t strike_retention_cost_numerator = 9;
+static_assert(wide_recruits_per_dispatch > 0 && wide_recruits_per_dispatch <= max_recruits);
 constexpr uint32_t rally_interval_ticks = 150;
 constexpr uint32_t construction_interval_ticks = 90;
 constexpr uint32_t structures_interval_ticks = 30;
@@ -197,6 +221,9 @@ oa::Unit* nearest_enemy(
         relation[i] = host.allied(host.context, ai.player, i) ? 1 : 0;
     relation[OA_PLAYER_COUNT] = 1;
     sim::simulation_state::CandidateFilter filter{};
+    // A dying replacement would consume the strike's cooldown without a live target.
+    filter.skip_dying = task.kind == TaskKind::strike && state != nullptr &&
+                        state->features.has(data::enhanced_mode::Feature::ai_strike_retarget);
     if (ai_rules(state).nearest_enemy_filter.rules ==
         data::match_rules::AiNearestEnemyFilterRules::skip_submerged) {
         filter.widened_flags = true;
@@ -249,6 +276,492 @@ void order_squad(
     }
 }
 
+/// Holds the horizontal extent used to divide a strike into spatial groups.
+struct StrikeExtent {
+    int32_t least_x{std::numeric_limits<int32_t>::max()};
+    int32_t greatest_x{std::numeric_limits<int32_t>::min()};
+    int32_t least_z{std::numeric_limits<int32_t>::max()};
+    int32_t greatest_z{std::numeric_limits<int32_t>::min()};
+    bool along_x{};
+};
+
+/// Holds one spatial group's centroid sums and selected target's slot and position.
+struct StrikeCohort {
+    int64_t sum_x{};
+    int64_t sum_z{};
+    uint32_t members{};
+    uint16_t target{};
+    std::array<int32_t, 2> target_position{}; // selected target's whole-world X/Z
+};
+
+/// Keeps the fresh optimum and an eligible prior from one bounded enemy walk.
+struct CohortChoice {
+    const oa::Unit* unit{};
+    uint64_t cost{};
+    uint32_t eligible_count{};
+    const oa::Unit* prior_unit{};
+    uint64_t prior_cost{};
+};
+
+/// Holds one group's candidate slot and independently confirmed prior votes.
+struct CohortPrior {
+    uint16_t candidate{};
+    uint32_t balance{};
+    uint32_t votes{};
+};
+
+/// Holds one admitted enemy's unweighted cost for one cohort.
+struct CohortFront {
+    const oa::Unit* unit{};
+    uint64_t base_cost{};
+    uint16_t slot{};
+};
+
+/// Keeps the nearest distinct fronts and a separately admitted majority prior.
+struct CohortCandidates {
+    std::array<CohortFront, strike_cohort_count> nearest{};
+    CohortFront prior{};
+    uint32_t count{};
+    uint32_t eligible_count{};
+};
+
+// Before the last group, at most seven distinct targets carry earlier load.
+static_assert(strike_cohort_count == 8);
+static_assert(sizeof(std::array<CohortCandidates, strike_cohort_count>) <= 2048);
+
+/// Tells whether a feature set divides built-in strikes into spatial cohorts.
+///
+/// @param features the match's Enhanced Mode features
+/// @return true under paced_cohort_targets
+bool uses_strike_cohorts(const data::enhanced_mode::FeatureSet& features) noexcept {
+    return features.has(data::enhanced_mode::Feature::paced_cohort_targets);
+}
+
+/// Tells whether a strike call keeps each cohort's verified prior target.
+///
+/// @param features the match's Enhanced Mode features
+/// @param dispatch whether the call is the strike's periodic dispatch, which
+///     orders every member, rather than a refresh of some members
+/// @return true under dispatch_cohort_retention at a periodic dispatch
+bool keeps_cohort_priors(const data::enhanced_mode::FeatureSet& features, bool dispatch) noexcept {
+    return dispatch && features.has(data::enhanced_mode::Feature::dispatch_cohort_retention);
+}
+
+/// Tests whether a finished live member can receive a strike's attack command.
+bool strike_member(const oa::Unit& unit, uint8_t player, Squad squad) noexcept {
+    return unit.type_index != 0 && unit.owner_index == player &&
+           unit.squad == static_cast<int32_t>(squad) && oa::unit_is_live_target(unit.flags) &&
+           unit.health > 0 && unit.build_remaining == 0;
+}
+
+/// Finds a coordinate's stable band inside an inclusive whole-world extent.
+uint32_t strike_band(int32_t value, int32_t least, int32_t greatest, uint32_t bands) noexcept {
+    const auto offset = static_cast<uint64_t>(static_cast<int64_t>(value) - least);
+    const auto width = static_cast<uint64_t>(static_cast<int64_t>(greatest) - least) + 1;
+    return static_cast<uint32_t>(offset * bands / width);
+}
+
+/// Finds a member's spatial group without depending on squad-vector ordering.
+uint32_t strike_cohort(const oa::Unit& unit, const StrikeExtent& extent) noexcept {
+    const auto x = word(unit.position.x);
+    const auto z = word(unit.position.z);
+    const auto bands = extent.along_x
+                           ? strike_band(x, extent.least_x, extent.greatest_x, strike_cohort_bands)
+                           : strike_band(z, extent.least_z, extent.greatest_z, strike_cohort_bands);
+    const auto depth =
+        extent.along_x ? strike_band(z, extent.least_z, extent.greatest_z, strike_cohort_depths)
+                       : strike_band(x, extent.least_x, extent.greatest_x, strike_cohort_depths);
+    return bands * strike_cohort_depths + depth;
+}
+
+/// Collects and verifies one possible majority prior per current spatial group.
+///
+/// Cancellation finds a candidate without bounding the number of distinct
+/// targets in existing heads. A second walk confirms its count before any
+/// attack callback can replace a head. Empty and unsupported heads do not vote;
+/// the group's full member count remains the later majority denominator.
+///
+/// @param host read-only owned-head callback and canonical world
+/// @param ai controller whose source members are inspected
+/// @param task current strike task
+/// @param units canonical player-unit records in slot order
+/// @param extent the same whole-world partition used by the strike
+/// @return candidates and verified votes, with zero meaning no candidate slot
+std::array<CohortPrior, strike_cohort_count> strike_cohort_priors(
+    const ComputerHost& host,
+    const ComputerPlayer& ai,
+    const ComputerTask& task,
+    std::span<const oa::Unit> units,
+    const StrikeExtent& extent
+) noexcept {
+    std::array<CohortPrior, strike_cohort_count> priors{};
+    if (host.owned_attack_target == nullptr)
+        return priors;
+    for (const auto& unit : units) {
+        if (!strike_member(unit, ai.player, task.squad))
+            continue;
+        const auto slot = static_cast<uint16_t>(oa::world_unit_slot(host.world, &unit));
+        const auto target = host.owned_attack_target(host.context, ai.player, slot);
+        if (target == 0)
+            continue;
+        auto& prior = priors[strike_cohort(unit, extent)];
+        if (prior.balance == 0) {
+            prior.candidate = target;
+            prior.balance = 1;
+        } else if (prior.candidate == target)
+            ++prior.balance;
+        else
+            --prior.balance;
+    }
+    for (const auto& unit : units) {
+        if (!strike_member(unit, ai.player, task.squad))
+            continue;
+        auto& prior = priors[strike_cohort(unit, extent)];
+        if (prior.candidate == 0)
+            continue;
+        const auto slot = static_cast<uint16_t>(oa::world_unit_slot(host.world, &unit));
+        if (host.owned_attack_target(host.context, ai.player, slot) == prior.candidate)
+            ++prior.votes;
+    }
+    return priors;
+}
+
+/// Tests the same enemy flags and water states used by the strike search.
+bool cohort_enemy_eligible(
+    const oa::Unit& unit, const sim::simulation_state::CandidateFilter& filter
+) noexcept {
+    constexpr uint32_t occupancy_upper_states = 0x2u;
+    constexpr uint32_t move_rate_upper_tiers = 0x8u;
+    constexpr uint32_t widened_skip =
+        occupancy_upper_states | move_rate_upper_tiers | OA_UNIT_FLAG_NOT_SELECTABLE;
+    constexpr uint32_t submerged_occupy_code = 3;
+    if (!oa::unit_is_live_target(unit.flags) || unit.health <= 0 ||
+        (unit.state_flags & OA_UNIT_STATE_CLOAKED) != 0)
+        return false;
+    if (filter.widened_flags) {
+        if ((unit.flags & widened_skip) != 0)
+            return false;
+    } else if (
+        (unit.flags & OA_UNIT_FLAG_OCCUPANCY_MASK) == occupancy_upper_states ||
+        (unit.flags & OA_UNIT_FLAG_NOT_SELECTABLE) != 0
+    ) {
+        return false;
+    }
+    if (filter.skip_submerged) {
+        uint32_t occupy_code{};
+        std::memcpy(&occupy_code, unit.last_occupy_code, sizeof occupy_code);
+        if (occupy_code == submerged_occupy_code)
+            return false;
+    }
+    return true;
+}
+
+/// Orders unweighted fronts by squared distance, then canonical target slot.
+bool nearer_cohort_front(const CohortFront& first, const CohortFront& second) noexcept {
+    return first.base_cost < second.base_cost ||
+           (first.base_cost == second.base_cost && first.slot < second.slot);
+}
+
+/// Keeps a fixed max-heap of the nearest eight distinct canonical target slots.
+void admit_cohort_front(CohortCandidates& candidates, const CohortFront& front) noexcept {
+    auto& nearest = candidates.nearest;
+    if (candidates.count == nearest.size() && !nearer_cohort_front(front, nearest.front()))
+        return;
+    for (uint32_t index = 0; index < candidates.count; ++index)
+        if (nearest[index].slot == front.slot)
+            return;
+    if (candidates.count < nearest.size()) {
+        nearest[candidates.count++] = front;
+        std::push_heap(nearest.begin(), nearest.begin() + candidates.count, nearer_cohort_front);
+    } else {
+        std::pop_heap(nearest.begin(), nearest.end(), nearer_cohort_front);
+        nearest.back() = front;
+        std::push_heap(nearest.begin(), nearest.end(), nearer_cohort_front);
+    }
+}
+
+/// Admits enemy records once, retaining enough fronts for every exact load choice.
+///
+/// At most seven distinct targets have earlier assignments. Among a group's
+/// eight nearest distinct targets, one therefore has no load penalty and beats
+/// every target outside that set, including a distance tie by canonical slot.
+/// A majority prior may lie outside the nearest set and is retained separately.
+/// All choices finish before any attack callback can change canonical records.
+///
+/// @param host alliances and canonical unit records
+/// @param relation the controller's alliance row, including the no-player entry
+/// @param filter the strike's additional water and occupancy exclusions
+/// @param cohorts current groups whose centroids remain fixed during selection
+/// @param prior_targets independently verified majority target slots, or zero
+/// @return bounded nearest sets, eligible priors and the original candidate counts
+std::array<CohortCandidates, strike_cohort_count> collect_cohort_candidates(
+    const ComputerHost& host,
+    std::span<const uint8_t> relation,
+    const sim::simulation_state::CandidateFilter& filter,
+    const std::array<StrikeCohort, strike_cohort_count>& cohorts,
+    const std::array<uint16_t, strike_cohort_count>& prior_targets
+) noexcept {
+    std::array<CohortCandidates, strike_cohort_count> candidates{};
+    std::array<int64_t, strike_cohort_count> center_x{}, center_z{};
+    for (uint32_t index = 0; index < cohorts.size(); ++index) {
+        const auto& cohort = cohorts[index];
+        if (cohort.members != 0) {
+            center_x[index] = cohort.sum_x / cohort.members;
+            center_z[index] = cohort.sum_z / cohort.members;
+        }
+    }
+    uint32_t eligible_count{};
+    for (uint8_t player_index = 0; player_index < OA_PLAYER_COUNT; ++player_index) {
+        const auto& player = host.world->game.players[player_index];
+        if (!sim::simulation_state::player_slot_active(player_index, player) ||
+            relation[player.index] != 0)
+            continue;
+        uint32_t count{};
+        const auto* units = oa::world_player_units(host.world, &player, &count);
+        if (units == nullptr)
+            continue;
+        for (uint32_t index = 0; index < count; ++index) {
+            const auto& unit = units[index];
+            if (!cohort_enemy_eligible(unit, filter))
+                continue;
+            ++eligible_count;
+            const auto slot = static_cast<uint16_t>(oa::world_unit_slot(host.world, &unit));
+            const auto x = word(unit.position.x);
+            const auto z = word(unit.position.z);
+            for (uint32_t cohort_index = 0; cohort_index < cohorts.size(); ++cohort_index) {
+                if (cohorts[cohort_index].members == 0)
+                    continue;
+                const int64_t dx = center_x[cohort_index] - x;
+                const int64_t dz = center_z[cohort_index] - z;
+                const CohortFront front{
+                    &unit,
+                    static_cast<uint64_t>(dx * dx + dz * dz) + strike_target_distance_floor,
+                    slot
+                };
+                auto& group = candidates[cohort_index];
+                if (prior_targets[cohort_index] != 0 && slot == prior_targets[cohort_index])
+                    group.prior = front;
+                admit_cohort_front(group, front);
+            }
+        }
+    }
+    for (uint32_t index = 0; index < cohorts.size(); ++index)
+        if (cohorts[index].members != 0)
+            candidates[index].eligible_count = eligible_count;
+    return candidates;
+}
+
+/// Charges a front for each earlier group finalized to its canonical target slot.
+uint64_t
+cohort_front_cost(const CohortFront& front, std::span<const StrikeCohort> earlier) noexcept {
+    uint64_t assignments{};
+    for (const auto& previous : earlier)
+        assignments += previous.target == front.slot ? 1 : 0;
+    return front.base_cost * (assignments + 1);
+}
+
+/// Chooses the exact weighted optimum and admitted prior from a fixed nearest set.
+///
+/// @param candidates nearest distinct fronts and the separately admitted prior
+/// @param earlier groups whose final targets already contribute load
+/// @return the fresh optimum, eligible prior, their costs and candidate count
+CohortChoice choose_cohort_target(
+    const CohortCandidates& candidates, std::span<const StrikeCohort> earlier
+) noexcept {
+    CohortChoice choice{};
+    choice.eligible_count = candidates.eligible_count;
+    uint16_t best_slot{};
+    for (uint32_t index = 0; index < candidates.count; ++index) {
+        const auto& front = candidates.nearest[index];
+        const auto cost = cohort_front_cost(front, earlier);
+        if (choice.unit == nullptr || cost < choice.cost ||
+            (cost == choice.cost && front.slot < best_slot)) {
+            choice.unit = front.unit;
+            choice.cost = cost;
+            best_slot = front.slot;
+        }
+    }
+    if (candidates.prior.unit != nullptr) {
+        choice.prior_unit = candidates.prior.unit;
+        choice.prior_cost = cohort_front_cost(candidates.prior, earlier);
+    }
+    return choice;
+}
+
+/// Measures a member's squared whole-world distance from a selected front.
+///
+/// @param unit canonical member whose integer world position is compared
+/// @param front selected target's integer world position
+/// @return squared X/Z distance, widened before multiplication
+uint64_t strike_front_distance(const oa::Unit& unit, const StrikeCohort& front) noexcept {
+    const int64_t dx = static_cast<int64_t>(word(unit.position.x)) - front.target_position[0];
+    const int64_t dz = static_cast<int64_t>(word(unit.position.z)) - front.target_position[1];
+    return static_cast<uint64_t>(dx * dx + dz * dz);
+}
+
+/// Retains the group's target unless another selected front is materially closer.
+///
+/// Only the at most eight targets already selected for the strike are compared.
+/// The group's squared distance must exceed the nearest front's by more than
+/// 25%: four times the group's distance must exceed five times the nearest
+/// front's. Equality retains the group's target; equal nearest fronts
+/// choose the lower canonical slot. No enemy record is searched or reread here.
+///
+/// @param unit canonical member about to receive an attack callback
+/// @param own the member's spatial group and its selected front
+/// @param fronts the strike's selected targets and whole-world positions
+/// @return canonical target slot, or zero when the group has no target
+uint16_t strike_member_target(
+    const oa::Unit& unit, const StrikeCohort& own, std::span<const StrikeCohort> fronts
+) noexcept {
+    if (own.target == 0)
+        return 0;
+    const auto own_distance = strike_front_distance(unit, own);
+    auto best_distance = own_distance;
+    auto best_target = own.target;
+    for (const auto& front : fronts) {
+        if (front.target == 0)
+            continue;
+        const auto distance = strike_front_distance(unit, front);
+        if (distance < best_distance || (distance == best_distance && front.target < best_target)) {
+            best_distance = distance;
+            best_target = front.target;
+        }
+    }
+    return strike_front_distance_denominator * own_distance >
+                   strike_front_distance_numerator * best_distance
+               ? best_target
+               : own.target;
+}
+
+/// Orders live strike members toward nearby targets shared by spatial groups.
+///
+/// Three unit-slot walks find the extent, form at most eight centroids and
+/// dispatch. Retention (dispatch_cohort_retention, at a periodic dispatch
+/// only) adds two owned-head walks before dispatch. Each occupied
+/// group searches enemy records once; a confirmed majority can retain a
+/// comparable prior. Order callbacks keep ordinary mission and same-target
+/// handling. Under paced_cohort_targets at most paced_first_orders_per_call
+/// members without a compatible owned chase (new recruits, and members whose
+/// chase has ended) receive a callback, in unit-slot order; members already
+/// chasing an enemy are not limited. The match's cohort refresh orders the
+/// members left over a few ticks later.
+///
+/// @param state computer players and AI exclusions
+/// @param host canonical records, alliances and ordinary order callbacks
+/// @param ai the controller whose strike is dispatched
+/// @param task the land or naval strike task
+/// @param sources selected source-slot bits; empty dispatches every member
+/// @return true when at least one attack callback accepted an order
+bool order_strike_cohorts(
+    const ComputerPlayers* state,
+    const ComputerHost& host,
+    const ComputerPlayer& ai,
+    const ComputerTask& task,
+    std::span<const uint64_t> sources = {}
+) noexcept {
+    const auto& player = host.world->game.players[ai.player];
+    uint32_t count{};
+    auto* units = oa::world_player_units(host.world, &player, &count);
+    if (units == nullptr)
+        return false;
+    StrikeExtent extent{};
+    bool populated = false;
+    for (uint32_t index = 0; index < count; ++index) {
+        const auto& unit = units[index];
+        if (!strike_member(unit, ai.player, task.squad))
+            continue;
+        const auto x = word(unit.position.x);
+        const auto z = word(unit.position.z);
+        extent.least_x = std::min(extent.least_x, x);
+        extent.greatest_x = std::max(extent.greatest_x, x);
+        extent.least_z = std::min(extent.least_z, z);
+        extent.greatest_z = std::max(extent.greatest_z, z);
+        populated = true;
+    }
+    if (!populated)
+        return false;
+    extent.along_x = static_cast<int64_t>(extent.greatest_x) - extent.least_x >=
+                     static_cast<int64_t>(extent.greatest_z) - extent.least_z;
+    std::array<StrikeCohort, strike_cohort_count> cohorts{};
+    for (uint32_t index = 0; index < count; ++index) {
+        const auto& unit = units[index];
+        if (!strike_member(unit, ai.player, task.squad))
+            continue;
+        auto& cohort = cohorts[strike_cohort(unit, extent)];
+        cohort.sum_x += word(unit.position.x);
+        cohort.sum_z += word(unit.position.z);
+        ++cohort.members;
+    }
+    std::array<uint8_t, OA_PLAYER_COUNT + 1> relation{};
+    for (uint8_t index = 0; index < OA_PLAYER_COUNT; ++index)
+        relation[index] = host.allied(host.context, ai.player, index) ? 1 : 0;
+    relation[OA_PLAYER_COUNT] = 1;
+    sim::simulation_state::CandidateFilter filter{};
+    filter.skip_dying = true;
+    if (ai_rules(state).nearest_enemy_filter.rules ==
+        data::match_rules::AiNearestEnemyFilterRules::skip_submerged) {
+        filter.widened_flags = true;
+        filter.skip_submerged = task.source_squad != Squad::navy;
+    }
+    std::array<CohortPrior, strike_cohort_count> priors{};
+    if (state != nullptr && keeps_cohort_priors(state->features, sources.empty()))
+        priors = strike_cohort_priors(host, ai, task, {units, count}, extent);
+    std::array<uint16_t, strike_cohort_count> prior_targets{};
+    for (uint32_t index = 0; index < cohorts.size(); ++index)
+        if (priors[index].votes > cohorts[index].members / 2)
+            prior_targets[index] = priors[index].candidate;
+    const auto candidates =
+        collect_cohort_candidates(host, relation, filter, cohorts, prior_targets);
+    bool targeted = false;
+    for (uint32_t index = 0; index < cohorts.size(); ++index) {
+        auto& cohort = cohorts[index];
+        if (cohort.members == 0)
+            continue;
+        const auto choice = choose_cohort_target(
+            candidates[index], std::span<const StrikeCohort>(cohorts).first(index)
+        );
+        if (choice.unit != nullptr) {
+            const bool retained = choice.prior_unit != nullptr &&
+                                  strike_retention_cost_denominator * choice.prior_cost <=
+                                      strike_retention_cost_numerator * choice.cost;
+            const auto* selected = retained ? choice.prior_unit : choice.unit;
+            cohort.target = static_cast<uint16_t>(oa::world_unit_slot(host.world, selected));
+            cohort.target_position = {word(selected->position.x), word(selected->position.z)};
+            targeted = true;
+        }
+    }
+    if (!targeted)
+        return false;
+    const bool paced = state != nullptr &&
+                       state->features.has(data::enhanced_mode::Feature::paced_cohort_targets) &&
+                       host.owned_attack_target != nullptr;
+    uint32_t first_orders = 0;
+    bool issued = false;
+    for (uint32_t index = 0; index < count; ++index) {
+        const auto& unit = units[index];
+        if (!strike_member(unit, ai.player, task.squad))
+            continue;
+        const auto slot = static_cast<uint16_t>(oa::world_unit_slot(host.world, &unit));
+        if (!sources.empty() && (sources[slot / strike_refresh_word_bits] &
+                                 (uint64_t{1} << (slot % strike_refresh_word_bits))) == 0)
+            continue;
+        const auto target =
+            strike_member_target(unit, cohorts[strike_cohort(unit, extent)], cohorts);
+        if (target == 0)
+            continue;
+        if (paced && host.owned_attack_target(host.context, ai.player, slot) == 0) {
+            // Starting a chase for a member that has none tears down its
+            // current order, which costs far more than keeping or switching one.
+            if (first_orders == paced_first_orders_per_call)
+                continue;
+            ++first_orders;
+        }
+        issued = host.order_attack(host.context, slot, target) || issued;
+    }
+    return issued;
+}
+
 /// Pulls members of a source squad within the per-member radius into the task's squad.
 ///
 /// Seeds an empty task squad with the source's first member, then sheds the farthest
@@ -260,19 +773,24 @@ void order_squad(
 /// @param task task whose squad recruits
 /// @param source squad recruited from; the task's own squad does nothing
 /// @param radius squared world units allowed per member
+/// @param budget maximum new members including the seed; none retains the legacy joining limit
 void recruit_squad(
     const ComputerHost& host,
     ComputerPlayer& ai,
     const ComputerTask& task,
     Squad source,
-    int32_t radius
+    int32_t radius,
+    std::optional<uint32_t> budget
 ) noexcept {
-    if (source == task.squad)
+    if (source == task.squad || (budget && *budget == 0))
         return;
+    uint32_t joining_limit = budget ? std::min(*budget, max_recruits) : max_recruits;
     if (squad_size(host, ai, task.squad) == 0) {
         if (squad_size(host, ai, source) == 0)
             return;
         host.set_squad(host.context, squad_member(host, ai, source, 0), task.squad);
+        if (budget)
+            --joining_limit;
     }
     int32_t sum_x = 0, sum_z = 0;
     for (uint32_t i = 0; i < squad_size(host, ai, task.squad); ++i) {
@@ -311,7 +829,7 @@ void recruit_squad(
     uint32_t joining_count = 0;
     const auto own = static_cast<int32_t>(squad_size(host, ai, task.squad));
     const auto candidates = squad_size(host, ai, source);
-    for (uint32_t i = 0; i < candidates && joining_count < max_recruits; ++i) {
+    for (uint32_t i = 0; i < candidates && joining_count < joining_limit; ++i) {
         const auto slot = squad_member(host, ai, source, i);
         const auto* unit = unit_at(host, slot);
         const auto dx = word(unit->position.x) - center_x;
@@ -336,7 +854,11 @@ void run_strike(
     const ComputerPlayers* state, const ComputerHost& host, ComputerPlayer& ai, ComputerTask& task
 ) noexcept {
     task.next_tick = tick_of(host) + strike_interval_ticks;
-    recruit_squad(host, ai, task, task.source_squad, task.merge_radius);
+    const auto features = state != nullptr ? state->features : data::enhanced_mode::FeatureSet{};
+    std::optional<uint32_t> budget;
+    if (features.has(data::enhanced_mode::Feature::wide_strike_recruits))
+        budget = wide_recruits_per_dispatch;
+    recruit_squad(host, ai, task, task.source_squad, task.merge_radius, budget);
     if (squad_empty(host, ai, task.squad))
         return;
     const auto count = static_cast<int32_t>(squad_size(host, ai, task.squad));
@@ -352,6 +874,10 @@ void run_strike(
         }
     }
     task.attacking = 1;
+    if (uses_strike_cohorts(features)) {
+        (void)order_strike_cohorts(state, host, ai, task);
+        return;
+    }
     oa::FixedVec3 center{};
     (void)squad_centroid(host, ai, task.squad, &center);
     const auto* target = nearest_enemy(state, host, ai, task, center);
@@ -861,6 +1387,30 @@ void computer_player_create(
     siege.siege_probe = centre;
     siege.siege_step = centre;
     siege.siege_weight = 0;
+}
+
+bool computer_player_refresh_strike_targets(
+    ComputerPlayers* state,
+    const ComputerHost& host,
+    uint8_t player,
+    Squad squad,
+    std::span<const uint64_t> sources
+) noexcept {
+    if (state == nullptr || host.world == nullptr || player >= OA_PLAYER_COUNT ||
+        !state->players[player].present || sources.size() != strike_refresh_mask_words ||
+        host.allied == nullptr || host.order_attack == nullptr ||
+        std::none_of(sources.begin(), sources.end(), [](uint64_t bits) { return bits != 0; }))
+        return false;
+    if (!uses_strike_cohorts(state->features))
+        return false;
+    const auto index = static_cast<uint32_t>(squad);
+    if (index >= squad_count)
+        return false;
+    const auto& ai = state->players[player];
+    const auto& task = ai.tasks[index];
+    if (task.kind != TaskKind::strike || task.attacking == 0)
+        return false;
+    return order_strike_cohorts(state, host, ai, task, sources);
 }
 
 void computer_player_tick_orders(

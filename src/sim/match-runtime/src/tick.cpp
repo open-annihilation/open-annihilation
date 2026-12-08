@@ -4,16 +4,26 @@
 #include "oa/sim/ai.hpp"
 #include "oa/sim/scenario/commander_rules.hpp"
 #include "tick_internal.hpp"
+#include "enhanced_state.hpp"
+#include "oa/data/enhanced_mode.hpp"
+#include "route_prefix.hpp"
+#include "preferred_search_candidate.hpp"
+#include "oa/sim/ground_orders/shared_routes.hpp"
 
+#include <algorithm>
 #include <array>
+#include <cstdlib>
 #include <cstddef>
 #include <cstdint>
 
 namespace oa::sim::match_runtime {
+using data::enhanced_mode::Feature;
+
 namespace {
 // Ticks between a player slot's deadlines: the local slot's outcome checks,
 // the slot's economy settlement and the viewpoint's contact scan.
 constexpr uint32_t player_update_period = 30;
+constexpr uint32_t distributed_seed_step_limit = 256;
 } // namespace
 
 void Match::tick() {
@@ -156,8 +166,48 @@ void Match::run_player_controller(uint8_t player) {
     if (computer) {
         const SeatHooks hooks = seat_hooks_[player];
         const bool played = hooks.play != nullptr && hooks.play(hooks.context, *this, player);
-        if (!played)
+        auto* retarget = enhanced_ != nullptr && enhanced_features_.has(Feature::ai_strike_retarget)
+                             ? &enhanced_->ai_retarget
+                             : nullptr;
+        if (retarget != nullptr) {
+            const auto bit = static_cast<uint16_t>(uint16_t(1) << player);
+            if (played)
+                retarget->builtin_players &= static_cast<uint16_t>(~bit);
+            else
+                retarget->builtin_players |= bit;
+        }
+        if (!played) {
+            if (retarget != nullptr)
+                enhanced_->prepare_ai_retarget(*this, player);
+
+            // Attribution ends with this call, including a callback that unwinds it.
+            struct RetargetScope {
+                AiRetargetState* state;
+                bool previous_dispatch;
+                uint8_t previous_player;
+
+                ~RetargetScope() {
+                    if (state != nullptr) {
+                        state->builtin_dispatch = previous_dispatch;
+                        state->builtin_player = previous_player;
+                    }
+                }
+            } scope{
+                retarget,
+                retarget != nullptr && retarget->builtin_dispatch,
+                retarget != nullptr ? retarget->builtin_player : uint8_t(0)
+            };
+
+            if (retarget != nullptr) {
+                retarget->builtin_dispatch = true;
+                retarget->builtin_player = player;
+            }
             sim::ai::tick_match_computer_orders(*this, player);
+            if (retarget != nullptr) {
+                enhanced_->refresh_ai_cohort_targets(*this, player);
+                enhanced_->capture_ai_retarget(*this, player);
+            }
+        }
     }
     sweep_weapon_targets(player, computer);
 }
@@ -175,12 +225,31 @@ bool Match::prepare_search_job(
     // searching unit's own tick reads as the current one there. It walks
     // them only when its projection moves, on its class's first search of a
     // tick, so the tick's later searches of the class gather none.
+    // Planning that passes through moving units needs only the units whose
+    // refresh reaches the map's far edges, where the whole-map build pads
+    // past the edge and a refresh reads it as off the map; the footprint
+    // listener (movement_maps.cpp) keeps the same refreshes.
+    const bool skip_inside = enhanced_features_.has(Feature::static_interior_refresh_skip);
+    const auto& class_map = *klass->map;
+    const auto stays_inside = [&class_map](const oa::Unit& unit) {
+        // The refresh reaches anchors up to cell + footprint; each needs its
+        // footprint, its rim and one cell more inside the map.
+        constexpr int64_t edge_band = 2;
+        return unit.cell_x >= 0 && unit.cell_z >= 0 && unit.footprint_x > 0 &&
+               unit.footprint_z > 0 && class_map.footprint_x() > 0 && class_map.footprint_z() > 0 &&
+               int64_t{unit.cell_x} + unit.footprint_x + class_map.footprint_x() + edge_band <=
+                   class_map.width() &&
+               int64_t{unit.cell_z} + unit.footprint_z + class_map.footprint_z() + edge_band <=
+                   class_map.height();
+    };
     occupancy_feed_.clear();
     if (klass->map->projection_moves(begin.current_tick))
         for (std::size_t i = 1; i < slots_.size(); ++i) {
             if (i == slot.unit_index || !movement_[i])
                 continue;
             const auto& unit = state().units[i];
+            if (skip_inside && stays_inside(unit))
+                continue;
             occupancy_feed_.push_back(
                 {sim::ground_orders::occupancy_rectangle(unit),
                  spatial_units_[i].object_tick,
@@ -191,11 +260,139 @@ bool Match::prepare_search_job(
     begin.occupancy = occupancy_feed_;
     begin.world_width = spatial_.terrain_width;
     begin.world_height = spatial_.terrain_height;
+    if (enhanced_features_.has(Feature::credited_fallback_search))
+        begin.seed_step_limit = distributed_seed_step_limit;
     map = &*klass->map;
     return true;
 }
 
+void Match::EnhancedState::count_crowds(const Match& match) noexcept {
+    auto& crowds = crowd_counts;
+    const auto grid_size = crowds.columns * static_cast<size_t>(crowds.rows);
+    std::fill_n(crowds.units.get(), crowds.grids * grid_size, uint8_t{0});
+    for (size_t i = 1; i < match.slots_.size(); ++i) {
+        if (!match.movement_[i])
+            continue;
+        // An aircraft has movement state too, but stands in no ground route.
+        const auto& slot = match.slots_[i];
+        if (!slot.unit || !slot.unit->type ||
+            (slot.unit->type->flags & OA_UNIT_DEF_FLAG_CAN_FLY) != 0)
+            continue;
+        const auto& unit = match.state().units[i];
+        if ((unit.flags & OA_UNIT_FLAG_LIVE) == 0 || unit.attach_parent != 0 ||
+            unit.owner_index >= OA_PLAYER_COUNT)
+            continue;
+        const auto grid = crowds.grid_of[unit.owner_index];
+        const int32_t column = (unit.cell_x + 1) / 2, row = (unit.cell_z + 1) / 2;
+        if (grid == CrowdCounts::no_grid || column < 0 || row < 0 ||
+            static_cast<uint32_t>(column) >= crowds.columns ||
+            static_cast<uint32_t>(row) >= crowds.rows)
+            continue;
+        auto& count = crowds.units
+                          [grid * grid_size + static_cast<size_t>(row) * crowds.columns +
+                           static_cast<uint32_t>(column)];
+        if (count != CrowdCounts::max_count)
+            ++count;
+    }
+    crowds.counted = true;
+}
+
 void Match::advance_path_search() {
+    if (enhanced_ && enhanced_->static_passability_memo)
+        enhanced_->static_passability_memo->begin_pass();
+    // Counted again from unit state when a field first asks in this call.
+    if (enhanced_)
+        enhanced_->crowd_counts.counted = false;
+    // Static fields ignore temporary mobile occupancy. Unknown plots retain
+    // the ordinary search's passable classification, so fields reveal no fog.
+    sim::ground_orders::FlowSampler flow_sampler{
+        this, [](void* c, uint32_t class_index, uint32_t player, int32_t x, int32_t z) -> uint8_t {
+            auto& match = *static_cast<Match*>(c);
+            if (class_index >= match.movement_classes_.size() || player >= OA_PLAYER_COUNT)
+                return 0;
+            const auto& klass = match.movement_classes_[class_index];
+            if (!klass.map || x < 0 || z < 0 || static_cast<uint32_t>(x) >= klass.map->width() ||
+                static_cast<uint32_t>(z) >= klass.map->height())
+                return 0;
+            auto classifier = klass.record;
+            const int32_t sight_x = (classifier.footprint_x >> 2) + (x >> 1);
+            const int32_t sight_z = (classifier.footprint_z >> 2) + (z >> 1);
+            const auto sight_width = match.spatial_.terrain_width >> 1;
+            const auto sight_height = match.spatial_.terrain_height >> 1;
+            if (sight_x < 0 || sight_z < 0 || static_cast<uint32_t>(sight_x) >= sight_width ||
+                static_cast<uint32_t>(sight_z) >= sight_height)
+                return 0;
+            const auto index =
+                static_cast<std::size_t>(sight_z) * sight_width + static_cast<uint32_t>(sight_x);
+            if (index >= match.sight_.player_bits.size())
+                return 0;
+            if ((match.sight_.player_bits[index] & (1u << player)) == 0)
+                return 2;
+            // Structures/features still block. Objects with movement state
+            // have object_present set and are ignored at revision zero.
+            classifier.occupancy_before_tick = 0;
+            auto* memo = match.enhanced_ ? match.enhanced_->static_passability_memo.get() : nullptr;
+            uint8_t value{};
+            if (!memo || !memo->find(class_index, x, z, value)) {
+                value = sim::ground_orders::static_flow_passable(classifier, x, z, match.spatial_)
+                            ? 1
+                            : 0;
+                if (memo)
+                    memo->remember(class_index, x, z, value);
+            }
+            if (value == 0 || !settled_units_block(match.enhanced_features_))
+                return value;
+            // The player's own parked ground units block too: those that
+            // have stood still for settled_unit_ticks with no ground goal.
+            // A unit just ordered has a goal, so a group does not block its
+            // own way out; other players' units tell nothing through fog.
+            const auto before = settled_before_tick(match.simulation_.tick);
+            for (int32_t row = 0; row < classifier.footprint_z; ++row)
+                for (int32_t column = 0; column < classifier.footprint_x; ++column) {
+                    const auto plot =
+                        static_cast<std::size_t>(z + row) * match.spatial_.terrain_width +
+                        static_cast<std::size_t>(x + column);
+                    if (plot >= match.spatial_.plots.size())
+                        continue;
+                    const auto occupant = match.spatial_.plots[plot].ground;
+                    if (occupant == sim::spatial_state::no_unit ||
+                        occupant >= match.spatial_units_.size() ||
+                        occupant >= match.state().unit_slot_count)
+                        continue;
+                    const auto& spatial = match.spatial_units_[occupant];
+                    if (!spatial.object_present || spatial.object_tick >= before ||
+                        match.state().units[occupant].owner_index != player)
+                        continue;
+                    const auto* runtime = match.ground_runtime(occupant);
+                    if (runtime && !runtime->navigation.goal)
+                        return 0;
+                }
+            return value;
+        }
+    };
+    // A field goes round its own player's ground units only, so no field
+    // tells of units the fog hides.
+    if (enhanced_ && enhanced_->crowd_counts.units)
+        flow_sampler.ground_units =
+            [](void* c, uint32_t player, int32_t column, int32_t row) -> uint32_t {
+            auto& match = *static_cast<Match*>(c);
+            auto& crowds = match.enhanced_->crowd_counts;
+            if (!crowds.counted)
+                match.enhanced_->count_crowds(match);
+            if (player >= OA_PLAYER_COUNT || crowds.grid_of[player] == CrowdCounts::no_grid ||
+                column < 0 || row < 0 || static_cast<uint32_t>(column) >= crowds.columns ||
+                static_cast<uint32_t>(row) >= crowds.rows)
+                return 0;
+            return crowds.units
+                [crowds.grid_of[player] * crowds.columns * static_cast<size_t>(crowds.rows) +
+                 static_cast<size_t>(row) * crowds.columns + static_cast<uint32_t>(column)];
+        };
+    const bool shared_routes =
+        builds_shared_routes(enhanced_features_) && enhanced_ && enhanced_->shared_routes;
+    if (shared_routes)
+        enhanced_->shared_routes->advance(
+            simulation_.tick, enhanced_->shared_static_revision, flow_sampler
+        );
     auto find_slot = [this](sim::simulation_state::Unit& unit) -> sim::unit_spawn::Slot* {
         const auto id = unit.record.id;
         if (id < slots_.size() && slots_[id].unit == &unit)
@@ -206,10 +403,34 @@ void Match::advance_path_search() {
         return nullptr;
     };
 
+    struct PreferredCandidate {
+        sim::simulation_state::Unit* unit{};
+        sim::ground_orders::Goal* goal{};
+        sim::ground_orders::Goal geometry{};
+        uint32_t unit_index{}, generation{}, age{};
+        uint16_t stable_id{};
+    };
+
     struct Context {
         Match* match;
         decltype(find_slot)* find;
-    } context{this, &find_slot};
+        const sim::ground_orders::FlowSampler* sampler;
+        bool shared_routes;
+        bool preferred_searches;
+        bool local_flow;
+        bool collecting{};
+        uint32_t polled_index{};
+        std::array<PreferredCandidate, OA_PLAYER_COUNT> candidates{};
+        sim::simulation_state::Unit* preferred_dispatch{};
+        sim::ground_orders::Goal* preferred_goal{};
+    } context{
+        this,
+        &find_slot,
+        &flow_sampler,
+        shared_routes,
+        shared_routes && enhanced_features_.has(Feature::credited_fallback_search),
+        enhanced_ && enhanced_features_.has(Feature::local_flow)
+    };
 
     sim::ground_orders::SearchUnitAccess access;
     access.context = &context;
@@ -220,7 +441,164 @@ void Match::advance_path_search() {
         auto* runtime = slot ? ctx.match->ground_runtime(slot->unit_index) : nullptr;
         if (!runtime || runtime->mirrored_driver || !runtime->movement_class)
             return nullptr;
-        return &runtime->navigation;
+        auto& navigation = runtime->navigation;
+        if (ctx.preferred_dispatch == &unit) {
+            ctx.preferred_dispatch = nullptr;
+            const auto* goal = ctx.preferred_goal;
+            ctx.preferred_goal = nullptr;
+            // This credited pick already has a validated fallback from this
+            // tick's poll. Exhausted shared credits must not turn a second
+            // query into Pending and suppress the admitted ordinary search.
+            if (navigation.goal == goal)
+                return &navigation;
+        }
+        const auto* traffic = ctx.shared_routes && ctx.match->enhanced_->local_flow_heads
+                                  ? &ctx.match->enhanced_->local_flow_heads[slot->unit_index]
+                                  : nullptr;
+        if (ctx.shared_routes && navigation.needs_search() && navigation.goal &&
+            ctx.match->simulation_.tick >=
+                navigation.last_search_tick + sim::ground_orders::search_retry_ticks) {
+            auto* klass = ctx.match->movement_class_map(runtime->movement_class);
+            if (klass) {
+                const auto class_index =
+                    static_cast<uint32_t>(klass - ctx.match->movement_classes_.data());
+                const sim::ground_orders::FlowContext flow{
+                    class_index,
+                    unit.record.owner_index,
+                    ctx.match->enhanced_->shared_static_revision,
+                    0,
+                    static_cast<uint32_t>(klass->record.footprint_x),
+                    static_cast<uint32_t>(klass->record.footprint_z)
+                };
+                const bool mature_collision =
+                    traffic && traffic->blocked_ticks >= sim::unit_movement::local_flow_retry_ticks;
+                std::array<sim::ground_orders::RoutePoint, sim::ground_orders::navigation_capacity>
+                    route{};
+                uint32_t count{};
+                // Where the route leads: the goal, or the nearest point of the
+                // unit's own landmass when the goal is out of its reach.
+                sim::ground_orders::RoutePoint destination{};
+                const auto result = ctx.match->enhanced_->shared_routes->route(
+                    flow, unit.record, *navigation.goal, route, count, *ctx.sampler, &destination
+                );
+                if (result == sim::ground_orders::FlowResult::ready) {
+                    // A unit already at the nearest point of its own ground,
+                    // its goal out of reach, gets no route there again: it
+                    // stops, as when a search finds no way. So does one held
+                    // up near it, where others of its group already stand.
+                    if (ctx.match->enhanced_features_.has(Feature::nearest_ground_stops)) {
+                        const auto& goal = *navigation.goal;
+                        const sim::ground_orders::RoutePoint requested{
+                            static_cast<int16_t>((goal.cell[0] * 2 + flow.footprint_x) * 8),
+                            static_cast<int16_t>((goal.cell[1] * 2 + flow.footprint_z) * 8)
+                        };
+                        const int32_t to_x =
+                            int32_t{destination[0]} - (unit.record.position.x >> 16);
+                        const int32_t to_z =
+                            int32_t{destination[1]} - (unit.record.position.z >> 16);
+                        const auto reach =
+                            mature_collision ? nearest_ground_blocked_reach : nearest_ground_reach;
+                        if (destination != requested && std::abs(to_x) <= reach &&
+                            std::abs(to_z) <= reach) {
+                            // Held up short of that point, it waits: its order
+                            // goes on, so a patrol does not turn back in traffic.
+                            if (std::abs(to_x) > nearest_ground_reach ||
+                                std::abs(to_z) > nearest_ground_reach) {
+                                navigation.flags = static_cast<uint8_t>(
+                                    (navigation.flags &
+                                     ~(sim::ground_orders::route_present_flag |
+                                       sim::ground_orders::search_pending_flag)) |
+                                    sim::ground_orders::route_changed_flag
+                                );
+                                navigation.last_search_tick = ctx.match->simulation_.tick;
+                                ctx.match->enhanced_->local_flow_heads[slot->unit_index].active =
+                                    false;
+                                ctx.match->enhanced_->local_flow_heads[slot->unit_index].count = 0;
+                                return nullptr;
+                            }
+                            std::array<uint8_t, 3> flags{};
+                            sim::ground_orders::UnitView view{
+                                unit,
+                                runtime->geometry,
+                                runtime->movement,
+                                navigation,
+                                slot->record.attach_parent != 0,
+                                flags
+                            };
+                            (void)sim::ground_orders::accept_path(view, {});
+                            navigation.last_search_tick = ctx.match->simulation_.tick;
+                            ctx.match->enhanced_->local_flow_heads[slot->unit_index].active = false;
+                            ctx.match->enhanced_->local_flow_heads[slot->unit_index].count = 0;
+                            return nullptr;
+                        }
+                    }
+                    if (mature_collision) {
+                        const bool direct_goal = count == 2 && route[1] == destination;
+                        const bool same_route =
+                            sim::ground_orders::route_present(navigation) &&
+                            navigation.count <= navigation.points.size() &&
+                            is_route_prefix(
+                                std::span{navigation.points}.first(navigation.count),
+                                std::span{route}.first(count)
+                            );
+                        // A static guide cannot resolve settled traffic by
+                        // reinstalling the same route or its clear goal leg.
+                        // A real terrain detour remains useful even when its
+                        // first wall is farther away than a local traffic probe.
+                        if (direct_goal || same_route)
+                            return &navigation;
+                    }
+                    std::array<uint8_t, 3> flags{};
+                    sim::ground_orders::UnitView view{
+                        unit,
+                        runtime->geometry,
+                        runtime->movement,
+                        navigation,
+                        slot->record.attach_parent != 0,
+                        flags
+                    };
+                    // The same publication seam as full A*: route_changed
+                    // is picked up by the network's local-player tick hook.
+                    (void)sim::ground_orders::accept_path(view, std::span{route}.first(count));
+                    // A delivered path gets the ordinary retry interval.
+                    // Pending fields keep the previous stamp so their first
+                    // usable route can still be picked up promptly.
+                    navigation.last_search_tick = ctx.match->simulation_.tick;
+                    ctx.match->enhanced_->local_flow_heads[slot->unit_index].active = false;
+                    ctx.match->enhanced_->local_flow_heads[slot->unit_index].count = 0;
+                    return nullptr;
+                }
+                // Returning no job lets the cursor visit other units. Do
+                // not consume the ordinary search's 60-tick retry stamp.
+                if (result == sim::ground_orders::FlowResult::fallback && ctx.collecting &&
+                    preferred_search_unit_is_live(unit.record) && traffic &&
+                    preferred_fallback_search(
+                        navigation, runtime->movement, *traffic, ctx.match->simulation_.tick
+                    )) {
+                    const auto owner = unit.record.owner_index;
+                    const auto* owned = ctx.match->runtime_order(navigation.goal->order);
+                    if (owner < ctx.candidates.size() && owned && owned->unit == &unit) {
+                        const auto age = ctx.match->simulation_.tick - navigation.last_search_tick;
+                        auto& candidate = ctx.candidates[owner];
+                        if (!candidate.unit || age > candidate.age ||
+                            (age == candidate.age && unit.record.id < candidate.stable_id)) {
+                            candidate = {
+                                &unit,
+                                navigation.goal,
+                                *navigation.goal,
+                                ctx.polled_index,
+                                ctx.match->bridge_->runtime(*slot).instance_generation,
+                                age,
+                                unit.record.id
+                            };
+                        }
+                    }
+                }
+                if (result == sim::ground_orders::FlowResult::pending && !mature_collision)
+                    return nullptr;
+            }
+        }
+        return &navigation;
     };
     access.prepare = [](void* c,
                         sim::simulation_state::Unit& unit,
@@ -228,7 +606,10 @@ void Match::advance_path_search() {
                         sim::ground_orders::MovementMap*& map) {
         auto& ctx = *static_cast<Context*>(c);
         auto* slot = (*ctx.find)(unit);
-        return slot && ctx.match->prepare_search_job(*slot, begin, map);
+        const bool prepared = slot && ctx.match->prepare_search_job(*slot, begin, map);
+        if (prepared && ctx.match->enhanced_)
+            ++ctx.match->enhanced_->counters.full_route_searches;
+        return prepared;
     };
     access.publish = [](void* c,
                         sim::simulation_state::Unit& unit,
@@ -239,16 +620,35 @@ void Match::advance_path_search() {
         auto* runtime = slot ? ctx.match->ground_runtime(slot->unit_index) : nullptr;
         if (!runtime)
             return;
+        // A unit held up in traffic whose search finds no way past the
+        // parked units round it keeps its route and waits, its order going
+        // on, so a patrol caught in a jam does not turn back.
+        auto& navigation = runtime->navigation;
+        if (route.empty() && settled_units_block(ctx.match->enhanced_features_) && ctx.local_flow &&
+            navigation.goal &&
+            ctx.match->enhanced_->local_flow_heads[slot->unit_index].blocked_ticks >=
+                sim::unit_movement::local_flow_retry_ticks &&
+            !sim::ground_orders::goal_contains_unit(*navigation.goal, runtime->geometry)) {
+            navigation.flags =
+                static_cast<uint8_t>(navigation.flags & ~sim::ground_orders::search_pending_flag);
+            return;
+        }
         std::array<uint8_t, 3> flags{};
         sim::ground_orders::UnitView view{
             unit,
             runtime->geometry,
             runtime->movement,
-            runtime->navigation,
+            navigation,
             slot->record.attach_parent != 0,
             flags
         };
         const bool unreachable = sim::ground_orders::accept_path(view, route);
+        // A replacement route supersedes the old traffic detour even when
+        // the destination has not changed. Keep its collision retry clock.
+        if (ctx.local_flow) {
+            ctx.match->enhanced_->local_flow_heads[slot->unit_index].active = false;
+            ctx.match->enhanced_->local_flow_heads[slot->unit_index].count = 0;
+        }
         if (!unreachable)
             return;
         const auto* goal = runtime->navigation.goal;
@@ -273,6 +673,86 @@ void Match::advance_path_search() {
         if (auto* slot = (*ctx.find)(unit))
             changed_tick = ctx.match->spatial_units_[slot->unit_index].object_tick;
     };
+    if (context.preferred_searches)
+        access.preferred_unit = [](void* c, uint8_t player, uint32_t tick, uint32_t& index) {
+            auto& ctx = *static_cast<Context*>(c);
+            if (player >= ctx.candidates.size() || player >= ctx.match->simulation_.players.size())
+                return false;
+            const auto candidate = ctx.candidates[player];
+            ctx.candidates[player] = {};
+            auto& units = ctx.match->simulation_.players[player].units;
+            if (!candidate.unit || candidate.unit_index >= units.size())
+                return false;
+            auto& unit = units[candidate.unit_index];
+            if (&unit != candidate.unit || unit.record.id != candidate.stable_id ||
+                unit.record.owner_index != player || !preferred_search_unit_is_live(unit.record))
+                return false;
+            auto* slot = (*ctx.find)(unit);
+            auto* runtime = slot ? ctx.match->ground_runtime(slot->unit_index) : nullptr;
+            if (!runtime || runtime->mirrored_driver || !runtime->movement_class ||
+                ctx.match->bridge_->runtime(*slot).instance_generation != candidate.generation ||
+                runtime->navigation.goal != candidate.goal ||
+                !same_preferred_search_goal(*candidate.goal, candidate.geometry))
+                return false;
+            const auto* owned = ctx.match->runtime_order(candidate.goal->order);
+            if (!ctx.match->enhanced_->local_flow_heads)
+                return false;
+            const auto& traffic = ctx.match->enhanced_->local_flow_heads[slot->unit_index];
+            if (!owned || owned->unit != &unit ||
+                !preferred_fallback_search(runtime->navigation, runtime->movement, traffic, tick))
+                return false;
+            index = candidate.unit_index;
+            ctx.preferred_dispatch = &unit;
+            ctx.preferred_goal = candidate.goal;
+            return true;
+        };
+    if (shared_routes) {
+        auto& scan = enhanced_->shared_route_scan_state;
+        uint32_t previous_tick = 0;
+        for (size_t byte = 1; byte < scan.size(); ++byte)
+            previous_tick |= uint32_t(scan[byte]) << ((byte - 1) * 8);
+        if (scan[0] == 0 || previous_tick != simulation_.tick) {
+            scan[0] = 1;
+            for (size_t byte = 1; byte < scan.size(); ++byte)
+                scan[byte] = static_cast<uint8_t>(simulation_.tick >> ((byte - 1) * 8));
+            uint32_t active_players = 0;
+            std::array<uint8_t, OA_PLAYER_COUNT> active_slots{};
+            for (uint8_t player = 0; player < simulation_.players.size(); ++player)
+                if (sim::simulation_state::player_slot_active(player, simulation_.players[player]))
+                    active_slots[active_players++] = player;
+            constexpr uint32_t shared_units_per_tick = 1024;
+            const auto per_player = shared_units_per_tick / std::max(active_players, uint32_t{1});
+            context.collecting = context.preferred_searches;
+            for (uint32_t seat = 0; seat < active_players; ++seat) {
+                // Extraction shares a bounded probe budget. Rotate its first
+                // claimant so a large army cannot always exhaust it before
+                // another player's pending routes are polled.
+                const auto player =
+                    active_slots[(uint64_t(simulation_.tick) + seat) % active_players];
+                auto& record = simulation_.players[player];
+                if (record.units.empty())
+                    continue;
+                // Pending fields must be revisited independently of full A*
+                // jobs, whose cursor can take minutes to circle a large army.
+                // Tick-derived ranges need no queue or per-unit allocation.
+                const auto first = static_cast<size_t>(
+                    uint64_t(simulation_.tick) * per_player % record.units.size()
+                );
+                const auto count = std::min(record.units.size(), size_t(per_player));
+                for (size_t offset = 0; offset < count; ++offset) {
+                    const auto index = (first + offset) % record.units.size();
+                    auto& unit = record.units[index];
+                    if (!search_.controller.idle() && search_.controller.active().unit == &unit)
+                        continue;
+                    if (unit.record.type_index != 0 && unit.record.movement != 0) {
+                        context.polled_index = static_cast<uint32_t>(index);
+                        (void)access.navigator(access.context, unit);
+                    }
+                }
+            }
+            context.collecting = false;
+        }
+    }
     auto& game = simulation_.record.game;
     const auto player_count = participant_count();
     uint16_t units_per_player = game.pool_units_per_player;
@@ -421,6 +901,7 @@ void Match::apply_carry_link(uint16_t child, uint16_t parent, int8_t piece, uint
 }
 
 void Match::link_carried_unit(uint16_t child, uint16_t parent, int8_t piece, uint8_t mode) {
+    invalidate_target_query_extras();
     auto& child_slot = slots_[child];
     auto& child_unit = *child_slot.unit;
     // A bucket outside the world is noted, and its link is left as it is.
