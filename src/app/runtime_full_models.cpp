@@ -19,15 +19,19 @@
 // leaves out the parts that lie under polygons drawn before it. A unit
 // without one keeps the processor's order. A polygon of a unit's picture
 // filled with the image key, which the image leaves clear, draws nothing and
-// cuts what it covers out of the polygons drawn before it. The palette's
-// shade table maps textured texels through each interpolated integer row;
-// clipped triangle bands keep the authored palette colours. The alpha table
-// is approximated as alpha 0.5, the blue table as a halved colour and an
-// additive lift, the nanoframe's bands per polygon with its outline as the processor finds its
-// pixels. The texture frames are placed on sprite pages (sprite_pages.hpp)
-// on first sight: keyed, where the source image key is transparent as in a
-// cached image, and flat, where it is a colour as in a flat draw, each with
-// variants for the indexed shade rows.
+// cuts what it covers out of the polygons drawn before it. The shade table
+// is read as the processor reads it: a lit building's textured polygon is
+// cut into a band for each whole row it spans (renderer_model_shading.hpp),
+// each drawn from its texture's frame remapped through that row, and a lit
+// colour polygon is cut along the same lines; a polygon whose rows find no
+// room on the pages is drawn with its row as a multiplier, from the bright
+// page above the unlit row. The alpha table is approximated as alpha 0.5,
+// the blue table as a halved colour and an additive lift, the nanoframe's
+// bands per polygon with its outline as the processor finds its pixels.
+// The texture frames are placed on sprite pages (sprite_pages.hpp) on first
+// sight, in variants: keyed, where the image key is transparent as in a
+// cached image, and flat, where it is a colour as in a flat draw, and of
+// each a frame for each shade row a lit polygon reads.
 // Nothing here writes the match or the planner's state.
 #include "runtime_full.hpp"
 #include "full_plane_orders.hpp"
