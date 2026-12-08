@@ -261,8 +261,10 @@ blue, for the seats the console shows. A stop's tick also runs down
 every graph. Running the match back to a mark waits for a later Brain
 Lab.
 
-Writing the console and the timeline leaves the match as it is: a
-match plays the same with the panels shown or hidden.
+What the console and the timeline read leaves the match as it is: the
+lines are the brain log `--brain-trace` writes, which changes no result,
+and the rest is read from the match after each tick. The panels step
+aside while the game menu is open and in photo mode.
 
 ### Brain Lab's keys
 
