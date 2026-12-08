@@ -263,12 +263,22 @@ struct UiClickSnap {
     bool operator==(const UiClickSnap&) const = default;
 };
 
+/// The values of ui.build-preview sweep.
+enum class UiBuildPreviewSweep : uint8_t {
+    climb, ///< climb
+    facing, ///< facing
+};
+/// @return the number of UiBuildPreviewSweep values
+[[nodiscard]] constexpr size_t enum_size(UiBuildPreviewSweep) noexcept { return 2; }
+
 /// ui.build-preview: Nanoframe build preview under the cursor ("BuildGhost"), rotation ghost
 /// overlay and rotate key hint.
 struct UiBuildPreview {
     bool enabled{}; ///< the profile turns the hack on
     /// fill; 3.1c: false
     bool fill{false};
+    /// sweep; 3.1c: climb
+    UiBuildPreviewSweep sweep{UiBuildPreviewSweep::climb};
     /// Compares every field.
     bool operator==(const UiBuildPreview&) const = default;
 };

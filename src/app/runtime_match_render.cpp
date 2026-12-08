@@ -4,6 +4,7 @@
 // Composition of the match battlefield frame, and the groups of text it
 // lays over the backings painted with them (BackedText).
 #include "oa/app/runtime.hpp"
+#include "build_preview_bands.hpp"
 #include "runtime_classic_overlay_check.hpp"
 #include "bench_timers.hpp"
 #include "plan_work_counts.hpp"
@@ -1571,56 +1572,6 @@ void plan_unit_draws(
             first_failure = &failures[band];
     if (first_failure != nullptr)
         throw std::runtime_error("cannot plan the battlefield's units: " + first_failure->second);
-}
-
-/// The build effect the building being placed is drawn with at a tick of
-/// its pulse (ui.build-preview, view_rules::build_preview_look): its
-/// outline, its fill or nothing, and the scanline over the heights the
-/// look lights, counted from the lowest point of its visible pieces.
-///
-/// @param model the building, its pieces placed for the frame
-/// @param pulse_tick ticks since its pulse started
-/// @param fill the preview fills the model
-/// @return the bands its image is drawn with
-model_render::BuildEffectBands
-build_preview_bands(const model_render::ModelRef& model, uint32_t pulse_tick, bool fill) {
-    constexpr uint16_t visible = static_cast<uint16_t>(oa::sim::model_runtime::PieceFlag::visible);
-    constexpr int32_t whole_shift = 16;
-    std::optional<std::pair<int32_t, int32_t>> heights;
-    for (const auto& piece : model.instance->pieces()) {
-        if ((piece.flags & visible) == 0)
-            continue;
-        for (const auto& vertex : piece.transformed_vertices) {
-            const int32_t height = vertex.y >> whole_shift;
-            if (!heights)
-                heights = std::pair{height, height};
-            heights->first = std::min(heights->first, height);
-            heights->second = std::max(heights->second, height);
-        }
-    }
-    const auto [lowest, highest] = heights.value_or(std::pair{0, 0});
-    const auto look = view_rules::build_preview_look(pulse_tick, fill, highest - lowest);
-    // Depths are heights over the model's base, as its image's depth plane
-    // holds them.
-    const bool digger = model.def != nullptr && (model.def->flags & OA_UNIT_DEF_FLAG_DIGGER) != 0;
-    const int32_t base =
-        model_render::model_depth_base + (digger ? model_render::digger_depth_bias : 0);
-    const auto depth = [&](int32_t up) {
-        constexpr int32_t deepest = 0xff;
-        return static_cast<uint8_t>(std::clamp(base + lowest + up, 0, deepest));
-    };
-    model_render::BuildEffectBands bands;
-    const int32_t body = look.fill ? int32_t{*look.fill} : model_render::remap_clear;
-    bands.below = body;
-    bands.band = body;
-    bands.above = body;
-    bands.outline = look.outline;
-    if (look.scanning) {
-        bands.band_low = depth(look.scan_low);
-        bands.band_end = depth(look.scan_high + 1);
-        bands.band = view_rules::build_preview_scan_colour;
-    }
-    return bands;
 }
 
 /// Makes the draws whose root-prefix recipe a turned view's scene refuses
@@ -3774,8 +3725,12 @@ bool Runtime::draw_match_surface() {
         // player turns it, at every zoom and however often frames are drawn.
         constexpr uint32_t pulse = view_rules::build_preview_pulse_ticks;
         const uint32_t pulse_tick = (renderer.tick % pulse + pulse - build_turn_phase_) % pulse;
-        preview.state.build_bands =
-            build_preview_bands(model, pulse_tick, ui_rules().build_preview.fill);
+        // A sweep runs toward the facing the building is built in, which
+        // the build order carries, also while the preview of a type that
+        // faces its opponent is turned toward the nearest enemy.
+        preview.state.build_bands = build_preview_bands(
+            model, ui_rules().build_preview, pending_build_facing(), pulse_tick
+        );
         draw_list.stand_ins.push_back(preview.unit);
         add_model(
             model,
