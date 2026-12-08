@@ -197,7 +197,8 @@ Two outputs exist (`oa/audio/sound_output_backends.hpp`):
   mixes the streams into one SDL audio stream of 16-bit stereo at 44100 Hz
   on the default playback device, which SDL plays as it is where the device
   takes that format. The device stream opens with the first `start` or
-  stream and closes with the last `stop` once no stream is open; `start`
+  stream and closes with the last `stop` once no stream is open, after the
+  fade of a stream stopped as it sounded; `start`
   and `stop` are SDL's audio subsystem, counted as `SDL_InitSubSystem`
   counts. SDL's thread asks for the mix as the device plays out what it
   holds, every device period (about 10 ms on Windows); a `FeedTimer` times
@@ -237,8 +238,11 @@ having filled the last mix with more to play, does not stop on its last
 frame: the mix fades that frame to silence over the next 441 frames
 (`mixer_release_frames`, 10 ms), so the device never steps from a loud
 sample straight to silence, heard as a pop; a stream that runs out of
-samples stops where they end. `PcmResampler` (`oa/audio/resampler.hpp`) is
-a Kaiser-windowed sinc of 6 zero crossings each side (window 0.1102 * (80 -
+samples stops where they end. SDL's output mixes a fade under way before it
+closes its device, and `settle_sound_output`, which the game calls before it
+shuts SDL down, waits for it too, at most 100 ms. `PcmResampler`
+(`oa/audio/resampler.hpp`) is a Kaiser-windowed sinc of 6 zero crossings
+each side (window 0.1102 * (80 -
 8.7), zeros on the lower rate's frames) with 14-bit taps whose phases each
 sum to one; the input is silent beyond its ends, N frames give
 ceil(N * 44100 / rate), and its 32-bit output keeps a band-limited signal's

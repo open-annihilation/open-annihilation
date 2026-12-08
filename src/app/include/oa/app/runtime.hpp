@@ -29,6 +29,7 @@
 #include "renderer_registry.hpp"
 #include "oa/ui/display_layout.hpp"
 #include "oa/audio/sdl_audio.hpp"
+#include "oa/audio/sound_output.hpp"
 #include "oa/base/game_loop.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/data/defs/locale.hpp"
@@ -392,8 +393,11 @@ struct SdlObjects {
     /// Resets the SDL objects and, unless they were borrowed, shuts SDL down.
     ~SdlObjects() {
         reset();
-        if (!borrowed)
+        if (!borrowed) {
+            // A sound stopped as the runtime ends fades out before SDL closes the device.
+            oa::audio::settle_sound_output();
             SDL_Quit();
+        }
     }
 };
 

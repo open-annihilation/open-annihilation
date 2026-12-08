@@ -198,4 +198,10 @@ void set_sound_output(SoundOutput* output) noexcept {
     chosen_output = output;
 }
 
+void settle_sound_output() {
+    SoundOutput* output = chosen_output != nullptr ? chosen_output : own_output;
+    if (output != nullptr)
+        output->settle();
+}
+
 } // namespace oa::audio

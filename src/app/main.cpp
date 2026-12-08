@@ -37,6 +37,7 @@
 #include "oa/app/netgame/launch_file.hpp"
 #include "map_packs.hpp"
 #include "net_options.hpp"
+#include "oa/audio/sound_output.hpp"
 #include "oa/base/text.hpp"
 #include "oa/data/campaign/campaign_assets.hpp"
 #include "oa/data/campaign/map_catalog.hpp"
@@ -616,8 +617,11 @@ struct HostDisplay {
         if (window != nullptr)
             SDL_DestroyWindow(window);
         window = nullptr;
-        if (active)
+        if (active) {
+            // A sound stopped as the game ends fades out before SDL closes the device.
+            oa::audio::settle_sound_output();
             SDL_Quit();
+        }
     }
 };
 

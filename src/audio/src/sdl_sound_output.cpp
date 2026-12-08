@@ -19,6 +19,9 @@ namespace {
 
 /// Bytes of one mixed frame: 16-bit left and right.
 constexpr int mixed_frame_bytes = static_cast<int>(mixer_output_channels * sizeof(int16_t));
+/// The longest the device waits for a fade to be mixed before it closes,
+/// in milliseconds: the fade's own 10 ms and a few of SDL's buffers.
+constexpr uint64_t release_wait_ms = 100;
 constexpr uint64_t nanoseconds_per_second = 1'000'000'000;
 constexpr uint64_t milliseconds_per_second = 1000;
 
@@ -84,6 +87,8 @@ class SdlOutput final : public SoundOutput {
     }
 
     std::string last_error() const override { return SDL_GetError(); }
+
+    void settle() override { wait_for_fades(); }
 
     std::string take_log() override {
         std::string log;
@@ -223,11 +228,24 @@ class SdlOutput final : public SoundOutput {
         return true;
     }
 
-    /// Closes the device stream, if it is open, with its start of SDL's audio.
+    /// Waits for the fade of a stream stopped as it sounded
+    /// (SoftwareMixer::releasing) to be mixed for the device, at most
+    /// release_wait_ms, while the device is open.
+    void wait_for_fades() {
+        if (device_ == nullptr || SDL_WasInit(SDL_INIT_AUDIO) == 0)
+            return;
+        const uint64_t began = SDL_GetTicks();
+        while (mixer_.releasing() && SDL_GetTicks() - began < release_wait_ms)
+            SDL_Delay(1);
+    }
+
+    /// Closes the device stream, if it is open, with its start of SDL's
+    /// audio, once a fade under way has been mixed (wait_for_fades).
     void close_device() {
         if (device_ == nullptr)
             return;
         if (SDL_WasInit(SDL_INIT_AUDIO) != 0) {
+            wait_for_fades();
             SDL_DestroyAudioStream(device_);
             SDL_QuitSubSystem(SDL_INIT_AUDIO);
         }

@@ -190,6 +190,11 @@ class SoundOutput {
     /// @return the lines, each ending in a line feed; "" when there is
     ///         nothing new to say
     [[nodiscard]] virtual std::string take_log() { return {}; }
+
+    /// Waits a moment for the streams stopped as they sounded to fade out
+    /// on the device, so that shutting the sound system down does not stop
+    /// it on a loud sample. Called before the program shuts SDL down.
+    virtual void settle() {}
 };
 
 /// How long the device may ask for sound after the sound it held ran out,
@@ -281,5 +286,9 @@ class FeedTimer {
 /// @param output the output to use, which must outlive its use; null
 ///        returns to the process's own
 void set_sound_output(SoundOutput* output) noexcept;
+
+/// Lets the output sound_output() gives settle (SoundOutput::settle) before
+/// the program shuts SDL down; nothing when no output has been made.
+void settle_sound_output();
 
 } // namespace oa::audio

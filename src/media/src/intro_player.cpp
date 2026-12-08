@@ -318,8 +318,10 @@ PlaybackResult IntroPlayer::play(const PlaybackOptions& options) {
                 SDL_DestroyRenderer(renderer);
             if (window != nullptr)
                 SDL_DestroyWindow(window);
-            if (sdl_initialized)
+            if (sdl_initialized) {
+                oa::audio::settle_sound_output();
                 SDL_Quit();
+            }
         }
         texture = nullptr;
         if (!host_display) {
