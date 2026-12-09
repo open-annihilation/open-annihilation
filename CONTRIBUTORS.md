@@ -10,6 +10,8 @@
 - [mderryberry](https://github.com/Silencer0151)
 - [MattA9K](https://github.com/MattA9K)
 - [Tenax84](https://github.com/Tenax84)
+- [itconor](https://github.com/itconor)
+- [TAG_Venom](https://github.com/TAG-Venom)
 - JulienS: the Open Annihilation logo and the settings icon
 
 Contributions are welcome. Everyone taking part is expected to follow the
