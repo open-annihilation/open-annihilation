@@ -3949,6 +3949,9 @@ bool Runtime::draw_match_surface() {
             (modifier_role_active("order.queue-modifier") || virtual_shift(ModifierUse::order)))
             // What the pass drew is for the checks alone.
             std::ignore = draw_order_overlays(world_surface, painted);
+        // What the brains of a Brain Lab match draw, under its panels.
+        if (!live_renderer_active() && brain_lab_drawing_shown())
+            std::ignore = draw_brain_lab_drawing(world_surface, painted);
         if (build_queue_drag_ && build_queue_drag_->moved)
             draw_build_queue_drag(world_surface, painted);
         else

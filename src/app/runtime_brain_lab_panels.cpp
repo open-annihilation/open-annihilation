@@ -88,6 +88,7 @@ constexpr std::string_view kCalls = "Calls";
 constexpr std::string_view kSections = "Sections";
 constexpr std::string_view kDraws = "Draws";
 constexpr std::string_view kStops = "Stops";
+constexpr std::string_view kDebug = "Debug";
 constexpr std::string_view kAllSeats = "All seats";
 constexpr std::string_view kPause = "Pause";
 constexpr std::string_view kResume = "Resume";
@@ -179,7 +180,8 @@ panels::Words panel_words() {
         lab_word(kRefused),
         lab_word(kSections),
         lab_word(kDraws),
-        lab_word(kStops)
+        lab_word(kStops),
+        lab_word(kDebug)
     };
     words.all_seats = lab_word(kAllSeats);
     words.pause = lab_word(kPause);
@@ -1082,6 +1084,10 @@ bool Runtime::brain_lab_action(std::string_view id) {
     }
     if (id == "watch.lab-whole-map") {
         show_brain_lab_view(-1);
+        return true;
+    }
+    if (id == "watch.lab-drawing") {
+        show_brain_lab_drawing(!state.drawing_shown);
         return true;
     }
     if (id != "watch.lab-next-seat" && id != "watch.lab-previous-seat")

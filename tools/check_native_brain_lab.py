@@ -6,14 +6,18 @@
 
 Each headless play is Ashap Plateau for 600 ticks with a fresh preferences
 file. Two seats, a brain folder against the built-in player, report the
-same lines twice, and a third time with the brain log written. Ten built-in
+same lines twice, and a third time with the brain log written. A brain that
+draws with brain.debug reports the same lines and digest with the brain log
+written as without, and the log holds its shapes. Ten built-in
 seats on two teams report each seat. A time limit ends a match early, and a
 missing map, a brain that cannot be seated and a setup file with a mistake
 are refused with their reasons. A window started with --brain-lab starts
 the match once the main menu shows. Last, --check-brain-lab starts one from
 the Library's Brains tab and checks the panels: the seat bar, the clock,
 the console, the timeline and the unit inspector, which shows a clicked
-unit as the match holds it and leaves the match's digest as it was.
+unit as the match holds it and leaves the match's digest as it was, and the
+battlefield draws a brain's brain.debug shapes, which leave the digest as
+it was too.
 """
 
 import argparse
@@ -71,6 +75,25 @@ function hooks.onTick(tick)
         unit:move({x = unit.x + dx, z = unit.z + dz})
       end
     end)
+  end
+end
+return hooks
+"""
+
+# Draws each shape every turn, and on tick 20 more than a turn keeps.
+PAINTER_SCRIPT = """local hooks = {}
+function hooks.onTick(tick)
+  local lead = me:units()[1]
+  if lead ~= nil then
+    brain.debug.line({x = lead.x, z = lead.z}, {x = lead.x + 160, z = lead.z}, 0xff0000)
+    brain.debug.circle({x = lead.x, z = lead.z}, 96)
+    brain.debug.text({x = lead.x, z = lead.z + 80}, "tick " .. tick)
+    brain.debug.mark(lead, "lead", 0x00ff00)
+  end
+  if tick == 20 then
+    for index = 1, 300 do
+      brain.debug.circle({x = 64 + index, z = 64}, 4)
+    end
   end
 end
 return hooks
@@ -235,6 +258,40 @@ def main():
         require(trace.is_file() and trace.stat().st_size > 0, traced_out, "the brain log is empty")
         print("brain lab check: the brain log leaves the report and the digest alike")
 
+        # A brain that draws plays alike with its shapes logged and without.
+        painter = work / "packages" / "painter"
+        painter.mkdir(parents=True)
+        (painter / "oabrain.yaml").write_text(
+            STEADY_MANIFEST.replace("id: steady-commander", "id: painter"), encoding="utf-8"
+        )
+        (painter / "brain.lua").write_text(PAINTER_SCRIPT, encoding="utf-8")
+        painted = work / "painted.yaml"
+        painted.write_text(TWO_SEATS.replace("steady-commander", "painter"), encoding="utf-8")
+        status, plain_out = launch(native, game_dir, work, "painted", headless(painted))
+        drawn = report_lines(plain_out)
+        require(status == 0, plain_out, f"the drawing match exited with {status}")
+        require(totals(drawn).get(1, ("-", ""))[1] == "playing", plain_out,
+                "the drawing brain did not play to the end")
+        require(digest_of(drawn) is not None, plain_out, "the drawing match has no digest")
+        drawn_trace = work / "painted-trace.txt"
+        status, traced_out = launch(
+            native, game_dir, work, "painted-traced",
+            headless(painted) + ["--brain-trace", str(drawn_trace)],
+        )
+        require(status == 0, traced_out, f"the traced drawing match exited with {status}")
+        require(report_lines(traced_out) == drawn, traced_out,
+                "logging the shapes changed the report or the digest")
+        log = drawn_trace.read_text(encoding="utf-8")
+        for shape in (
+            re.compile(r"^debug line #ff0000 -?\d+ -?\d+ -?\d+ -?\d+$", re.MULTILINE),
+            re.compile(r"^debug circle seat -?\d+ -?\d+ 96$", re.MULTILINE),
+            re.compile(r"^debug text seat -?\d+ -?\d+ tick \d+$", re.MULTILINE),
+            re.compile(r"^debug mark #00ff00 \d+ \d+ lead$", re.MULTILINE),
+            re.compile(r"^tick 20 seat 0 brain\n(?:(?!tick ).*\n)*debug dropped 48$", re.MULTILINE),
+        ):
+            require(shape.search(log) is not None, log[-4000:], f"the brain log has no {shape.pattern!r}")
+        print("brain lab check: a drawing brain reports alike with its shapes logged")
+
         # Ten seats on two teams.
         status, ten_out = launch(native, game_dir, work, "ten", headless(ten))
         tens = report_lines(ten_out)
@@ -320,6 +377,7 @@ def main():
             "brain lab check: the inspector showed seat 1's commander as the match holds it",
             "brain lab check: the console, the seat bar and the timeline kept the brain's streams",
             "brain lab check: the console's filters show and hide kinds and seats",
+            "brain lab check: the battlefield drew the brain's lines, circles, text and marks",
         ):
             require(line in menus_out, menus_out, f"the menus check did not say {line!r}")
         require(
@@ -331,6 +389,16 @@ def main():
             is not None,
             menus_out,
             "the menus check did not compare the inspected match's digest",
+        )
+        require(
+            re.search(
+                r"^brain lab check: drawing left the match's digest at tick \d+ as it was$",
+                menus_out,
+                re.MULTILINE,
+            )
+            is not None,
+            menus_out,
+            "the menus check did not compare the drawn match's digest",
         )
         print("brain lab check: the menus started and watched a match, with its panels")
     print("brain lab check: done")

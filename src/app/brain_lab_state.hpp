@@ -66,6 +66,9 @@ struct Runtime::BrainLabState {
     std::array<std::array<uint64_t, 6>, brain_lab_stream_seats> refusals_seen{};
     /// The panels show. Brain Lab's panels key hides and shows them.
     bool panels_shown{true};
+    /// The battlefield shows what the brains draw with brain.debug, for the
+    /// seats the console shows. Brain Lab's drawing key hides and shows it.
+    bool drawing_shown{true};
     /// The seats the console shows.
     BrainLabSeats console_seats{brain_lab_every_seat};
     /// The kinds of line the console shows.

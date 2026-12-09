@@ -2682,7 +2682,8 @@ class Runtime final : public menu::Host,
     void open_brain_lab_panels();
 
     /// Takes one of Brain Lab's own keys (`watch.lab-` and the rest): pause,
-    /// step one tick, run to a tick, show or hide the panels, and the views.
+    /// step one tick, run to a tick, show or hide the panels or the brains'
+    /// drawing, and the views.
     ///
     /// @param id the action
     /// @return true when a Brain Lab match runs and the id is one of its keys
@@ -2750,6 +2751,31 @@ class Runtime final : public menu::Host,
     /// @param unit the unit's slot
     /// @return true for the inspected unit while a Brain Lab match runs
     [[nodiscard]] bool brain_lab_marks(uint16_t unit) const noexcept;
+
+    /// Tells whether the running Brain Lab match's battlefield shows what
+    /// the brains draw.
+    ///
+    /// @return true while a Brain Lab match runs and its drawing is not hidden
+    [[nodiscard]] bool brain_lab_drawing_shown() const noexcept;
+
+    /// Shows or hides what the brains of the running Brain Lab match draw.
+    ///
+    /// @param shown true to show it
+    void show_brain_lab_drawing(bool shown);
+
+    /// Draws the brain.debug shapes of the running Brain Lab match over the
+    /// battlefield frame: what each seat the console shows drew on its last
+    /// brain turn, terrain-following, after the fog and under the panels. A
+    /// mark follows its unit while its slot holds it. It only reads the
+    /// match. Does nothing while the drawing is hidden.
+    ///
+    /// @param[in,out] destination battlefield frame
+    /// @param viewport the frame's viewport, aligned as the order overlays' is
+    /// @return the shapes drawn
+    std::size_t draw_brain_lab_drawing(
+        oa::present::world_renderer::Surface& destination,
+        const oa::present::world_renderer::BattlefieldViewport& viewport
+    );
 
     /// Runs the --campaign mission headless with the computer player active.
     ///

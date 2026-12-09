@@ -6,9 +6,11 @@
 // with its tick, and one sample of the seat a tick (its resources, units,
 // army, orders, refusals, instructions, bank and Lua memory), folded into a
 // timeline of bounded length, with marks for stops, refused orders and
-// brain.section labels, and the newest order lines each unit was given. The
-// console, the seat bar, the timeline and the unit inspector read it.
-// Nothing here reads the match: the app hands each line and sample over.
+// brain.section labels, the newest order lines each unit was given, and the
+// shapes each seat's last brain turn drew with brain.debug. The console, the
+// seat bar, the timeline, the unit inspector and the battlefield's drawing
+// read it. Nothing here reads the match: the app hands each line and sample
+// over.
 #pragma once
 
 #include <array>
@@ -34,10 +36,11 @@ enum class BrainLabLineKind : uint8_t {
     section, ///< a `brain.section` label: `section`
     draw,    ///< a random draw: `draw`, `own-draw`, and a `resync`
     stop,    ///< the brain stopped: the error, and each line of its traceback
+    debug,   ///< a `brain.debug` shape, or the shapes a turn left out: `debug`
 };
 
 /// How many kinds a console line has.
-inline constexpr std::size_t brain_lab_line_kinds = 7;
+inline constexpr std::size_t brain_lab_line_kinds = 8;
 
 /// A set of line kinds: bit `1 << kind` for each kind it holds.
 using BrainLabKinds = uint8_t;
@@ -47,11 +50,12 @@ inline constexpr BrainLabKinds brain_lab_every_kind = (1U << brain_lab_line_kind
 
 /// The kinds the console shows until the person changes them: every kind
 /// but the hook calls and the draws, which a built-in seat writes many of
-/// each tick.
+/// each tick, and the debug shapes, which the battlefield draws.
 inline constexpr BrainLabKinds brain_lab_shown_kinds =
     brain_lab_every_kind & static_cast<BrainLabKinds>(
                                ~((1U << static_cast<unsigned>(BrainLabLineKind::call)) |
-                                 (1U << static_cast<unsigned>(BrainLabLineKind::draw)))
+                                 (1U << static_cast<unsigned>(BrainLabLineKind::draw)) |
+                                 (1U << static_cast<unsigned>(BrainLabLineKind::debug)))
                            );
 
 /// A set of seats: bit `1 << seat` for each seat it holds.
@@ -135,6 +139,38 @@ struct BrainLabPoint {
     uint64_t instructions{}; ///< the most instructions one tick of it used
 };
 
+/// What a `brain.debug` shape is.
+enum class BrainLabShapeKind : uint8_t {
+    line,   ///< a line between two points: `brain.debug.line`
+    circle, ///< a circle around a point: `brain.debug.circle`
+    text,   ///< text at a point: `brain.debug.text`
+    mark,   ///< a ring round a unit, with text over it: `brain.debug.mark`
+};
+
+/// One shape a seat's brain drew, as its brain log line gives it. Places
+/// are whole world units.
+struct BrainLabShape {
+    BrainLabShapeKind kind{}; ///< what it is
+    bool seat_colour{true};   ///< drawn in the seat's colour
+    uint32_t colour{};        ///< 0xRRGGBB, when not in the seat's colour
+    int32_t x{};              ///< the point, a line's first end or a circle's centre
+    int32_t z{};              ///< the same, down the map
+    int32_t to_x{};           ///< a line's second end
+    int32_t to_z{};           ///< the same, down the map
+    int32_t radius{};         ///< a circle's radius
+    uint16_t unit{};          ///< a mark's unit, by its slot
+    uint32_t generation{};    ///< the units its slot had made when it was marked
+    std::string text{};       ///< a text's or a mark's words; may be empty for a mark
+};
+
+/// What one seat's last brain turn drew.
+struct BrainLabDrawing {
+    std::vector<BrainLabShape> shapes{}; ///< the shapes, in the order drawn
+    uint32_t tick{};                     ///< the turn's tick
+    uint32_t dropped{};                  ///< shapes the turn drew past the log's limit
+    bool drawn{};                        ///< a brain turn of the seat has been read
+};
+
 /// What one seat's row of the seat bar reads.
 struct BrainLabSeatTotals {
     BrainLabSample latest{}; ///< the last sample taken; tick 0 before any
@@ -168,6 +204,8 @@ class BrainLabStreams {
     static constexpr std::size_t section_marks_a_turn = 8;
     /// Order lines kept for each unit.
     static constexpr std::size_t unit_orders_kept = 32;
+    /// Shapes kept of one seat's turn: the most its brain log holds.
+    static constexpr std::size_t shapes_a_turn = 256;
 
     /// Empties every stream for a match of `seats` seats.
     ///
@@ -187,8 +225,9 @@ class BrainLabStreams {
     /// toward that seat's orders, and a `refused` line (a shadow's) toward
     /// its refusals, until its next sample; both are kept too among the
     /// lines of the unit they name. When a seat's turn ends, a `section`
-    /// the seat's turn before did not have marks the tick. Text for a seat
-    /// outside the match is dropped.
+    /// the seat's turn before did not have marks the tick, and a brain
+    /// turn's `debug` shapes replace the seat's drawing, even with none.
+    /// Text for a seat outside the match is dropped.
     ///
     /// @param text one or more lines, each ended by a newline
     void take_log(std::string_view text);
@@ -307,6 +346,13 @@ class BrainLabStreams {
     /// @param unit the unit's slot
     void forget_unit(uint16_t unit);
 
+    /// Returns what a seat's last brain turn drew.
+    ///
+    /// @param seat the engine player index
+    /// @return its drawing; empty for a seat outside the match or one no
+    ///     brain plays
+    [[nodiscard]] const BrainLabDrawing& drawing(uint8_t seat) const noexcept;
+
     /// Returns a number that changes whenever the streams take something.
     ///
     /// @return the revision
@@ -328,6 +374,7 @@ class BrainLabStreams {
         std::string refused_name{}; ///< the first refused order's name or reason since then
         /// The sections of its last turn, sorted.
         std::vector<std::string> sections{};
+        BrainLabDrawing drawing{}; ///< what its last brain turn drew
     };
 
     /// A turn of the brain log being read.
@@ -335,7 +382,10 @@ class BrainLabStreams {
         bool open{};                         ///< a heading has been read
         uint8_t seat{};                      ///< the seat it names
         uint32_t tick{};                     ///< the tick it names
+        bool brain{};                        ///< a brain's turn, not the built-in player's
         std::vector<std::string> sections{}; ///< its section labels
+        std::vector<BrainLabShape> shapes{}; ///< its debug shapes
+        uint32_t dropped{};                  ///< the shapes it left out
     };
 
     /// Keeps a line and counts the revision.
@@ -388,6 +438,23 @@ class BrainLabStreams {
 /// @return true when the line is a heading
 [[nodiscard]] bool
 brain_lab_log_heading(std::string_view line, uint32_t& tick, uint8_t& seat) noexcept;
+
+/// Reads a brain log `debug` line's shape: `debug line <colour> <x> <z>
+/// <to-x> <to-z>`, `debug circle <colour> <x> <z> <radius>`, `debug text
+/// <colour> <x> <z> <text>` or `debug mark <colour> <unit> <generation>
+/// [<text>]`, where the colour is `seat` or `#rrggbb`.
+///
+/// @param line the line, without its newline
+/// @param[out] shape the shape
+/// @return false for any other line, `debug dropped` among them
+[[nodiscard]] bool brain_lab_debug_shape(std::string_view line, BrainLabShape& shape);
+
+/// Reads the shapes a `debug dropped <n>` line says a turn left out.
+///
+/// @param line the line, without its newline
+/// @param[out] dropped the count
+/// @return false for any other line
+[[nodiscard]] bool brain_lab_debug_dropped(std::string_view line, uint32_t& dropped) noexcept;
 
 /// Reads the unit a brain log order or `refused` line names: the second
 /// word of an order line, the third of an `order <name> …` or a

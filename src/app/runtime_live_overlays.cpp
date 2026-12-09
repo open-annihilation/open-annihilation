@@ -58,6 +58,20 @@ void Runtime::draw_live_overlays() {
                 );
         }
     }
+    // What the brains of a Brain Lab match draw, under its panels.
+    if (brain_lab_drawing_shown()) {
+        oa::present::world_renderer::Surface surface{
+            match_world_cpu_.width, match_world_cpu_.height, std::move(match_world_cpu_.rgb)
+        };
+        const auto viewport = live_viewport(match_camera_x_, match_camera_z_);
+        const auto old_clip = world_pixel_clip_;
+        world_pixel_clip_ = {
+            0, 0, static_cast<int32_t>(surface.width), static_cast<int32_t>(surface.height)
+        };
+        std::ignore = draw_brain_lab_drawing(surface, viewport);
+        world_pixel_clip_ = old_clip;
+        match_world_cpu_.rgb = std::move(surface.rgb);
+    }
     if (modifier_role_active("order.queue-modifier") || virtual_shift(ModifierUse::order)) {
         oa::present::world_renderer::Surface surface{
             match_world_cpu_.width, match_world_cpu_.height, std::move(match_world_cpu_.rgb)

@@ -18,7 +18,12 @@
 // a brain that prints, enters sections, has an order refused and stops: the
 // console holds its lines and the stop's traceback, its filters show and
 // hide kinds and seats, the seat bar marks the stop, and the timeline has
-// each seat's points and the marks.
+// each seat's points and the marks. A third match seats a brain that draws
+// a line, a circle, text and a mark each turn: the battlefield shows its
+// last turn's shapes in their colours, the drawing key and the console's
+// seat filter hide them, a turn that draws too many has its count in the
+// console, and the setup played to the same tick with the drawing shown and
+// hidden digests alike.
 
 #include "oa/app/runtime.hpp"
 
@@ -73,6 +78,11 @@ constexpr uint32_t kBrainTicks = 150;
 constexpr uint32_t kInspectTicks = 120;
 /// The order records the check reads of a queue.
 constexpr std::size_t kQueueRead = 32;
+/// The ticks the drawing brain plays before its drawing is looked at.
+constexpr uint32_t kPaintTicks = 40;
+/// The ticks the drawing brain's setup plays with its drawing shown, and
+/// again hidden.
+constexpr uint32_t kDrawnTicks = 120;
 
 /// The brain the panels' second match seats: it prints, enters sections,
 /// gives one order its commander cannot carry out, and stops at tick 95.
@@ -105,6 +115,42 @@ function hooks.onTick(tick)
   end
   if tick == 95 then
     error("chatty stops here")
+  end
+end
+return hooks
+)";
+
+/// The brain the panels' third match seats: each turn it draws a red line
+/// east of its commander, a green circle round it, yellow text above it
+/// and a mark on it, and on tick 20 more circles than a turn keeps.
+constexpr std::string_view kPainterManifest = R"(oabrain: 1
+id: painter
+name: "Painter"
+version: "1.0"
+author:
+  name: "Brain Lab check"
+description: "Draws a line, a circle, text and a mark each turn."
+tags: ["teaching"]
+works-with: ["*"]
+levels:
+  - id: calm
+    name: "Calm"
+    difficulty: easy
+)";
+constexpr std::string_view kPainterScript = R"(local hooks = {}
+function hooks.onTick(tick)
+  local lead = me:units()[1]
+  if lead ~= nil then
+    local at = { x = lead.x, z = lead.z }
+    brain.debug.line(at, { x = lead.x + 160, z = lead.z }, 0xff0000)
+    brain.debug.circle(at, 96, 0x00ff00)
+    brain.debug.text({ x = lead.x, z = lead.z - 72 }, "painter " .. tick, 0xffff00)
+    brain.debug.mark(lead, "lead")
+  end
+  if tick == 20 then
+    for index = 1, 300 do
+      brain.debug.circle({ x = 64 + index, z = 64 }, 4)
+    end
   end
 end
 return hooks
@@ -748,6 +794,145 @@ void Runtime::check_brain_lab() {
     );
     snapshot("panels-brain");
     std::cout << "brain lab check: the console's filters show and hide kinds and seats\n";
+    leave_match();
+
+    // A brain that draws: the battlefield shows its last turn's shapes.
+    const fs::path painter = user_folder() / "brain-lab-check" / "painter";
+    fs::create_directories(painter, made);
+    require(!made, "the check cannot make " + oa::platform::path_to_utf8(painter));
+    {
+        std::ofstream manifest(painter / "oabrain.yaml", std::ios::binary | std::ios::trunc);
+        manifest << kPainterManifest;
+        std::ofstream script(painter / "brain.lua", std::ios::binary | std::ios::trunc);
+        script << kPainterScript;
+        require(manifest.good() && script.good(), "the check cannot write the painter brain");
+    }
+    BrainLabSetup painted = brainy;
+    painted.seats[0].brain = oa::platform::path_to_utf8(painter);
+    load(Screen::main_menu);
+    frames(2);
+    start_brain_lab_when_free(painted);
+    for (int index = 0; index < kStartFrames && !brain_lab_running(); ++index)
+        frame();
+    require(brain_lab_running(), "the drawing match did not start: " + status_);
+    frames(2);
+    while (match_->state().game.tick < kPaintTicks && run_granted_ticks(10, false).ran > 0) {
+    }
+    require(match_->state().game.tick >= kPaintTicks, "the drawing match did not play");
+    set_brain_lab_paused(true);
+    frames(2);
+    require(brain_lab_drawing_shown(), "the drawing does not show at the start");
+    const BrainLabDrawing& drawing = streams.drawing(0);
+    require(
+        drawing.drawn && drawing.shapes.size() == 4 && drawing.dropped == 0 &&
+            drawing.tick + 2 >= match_->state().game.tick,
+        "the drawing is not the brain's last turn: " + std::to_string(drawing.shapes.size()) +
+            " shapes at tick " + std::to_string(drawing.tick)
+    );
+    require(
+        drawing.shapes[0].kind == BrainLabShapeKind::line && !drawing.shapes[0].seat_colour &&
+            drawing.shapes[0].colour == 0xff0000U &&
+            drawing.shapes[1].kind == BrainLabShapeKind::circle && drawing.shapes[1].radius == 96 &&
+            drawing.shapes[2].kind == BrainLabShapeKind::text &&
+            drawing.shapes[3].kind == BrainLabShapeKind::mark && drawing.shapes[3].seat_colour &&
+            drawing.shapes[3].text == "lead",
+        "the drawing's shapes are not the brain's"
+    );
+    require(!streams.drawing(1).drawn, "the built-in seat has a drawing");
+    const BrainLabKinds debug_kind = kind(BrainLabLineKind::debug);
+    require(
+        (brain_lab_state().console_kinds & debug_kind) == 0,
+        "the console shows debug lines at first"
+    );
+    const std::vector<const BrainLabLine*> debug_lines = streams.lines(0b01, debug_kind, 0, 1024);
+    require(
+        std::any_of(
+            debug_lines.begin(),
+            debug_lines.end(),
+            [](const BrainLabLine* line) {
+                return line->text == "debug dropped 48" && line->tick >= 20 && line->tick <= 21;
+            }
+        ),
+        "the console does not say how many shapes tick 20 left out"
+    );
+    // The shapes are in the battlefield's frame in their colours, and only
+    // while the drawing shows and the console shows the seat.
+    const uint16_t lead = first_unit_of(0);
+    require(lead != 0, "the drawing brain has no unit");
+    center_camera_on_unit(lead);
+    const auto coloured = [&] {
+        render_match_surface();
+        std::array<std::size_t, 3> counts{};
+        constexpr std::array<std::array<uint8_t, 3>, 3> colours{
+            {{0xff, 0x00, 0x00}, {0x00, 0xff, 0x00}, {0xff, 0xff, 0x00}}
+        };
+        const std::vector<uint8_t>& rgb = match_world_cpu_.rgb;
+        for (std::size_t at = 0; at + 2 < rgb.size(); at += 3)
+            for (std::size_t which = 0; which < colours.size(); ++which)
+                if (rgb[at] == colours[which][0] && rgb[at + 1] == colours[which][1] &&
+                    rgb[at + 2] == colours[which][2])
+                    ++counts[which];
+        return counts;
+    };
+    const std::array<std::size_t, 3> drawn_colours = coloured();
+    tap(SDLK_D);
+    frame();
+    require(!brain_lab_drawing_shown(), "D did not hide the drawing");
+    const std::array<std::size_t, 3> hidden_colours = coloured();
+    require(
+        drawn_colours[0] > hidden_colours[0] + 40 && drawn_colours[1] > hidden_colours[1] + 100 &&
+            drawn_colours[2] > hidden_colours[2],
+        "the battlefield did not draw the line, the circle and the text: " +
+            std::to_string(drawn_colours[0]) + "/" + std::to_string(hidden_colours[0]) + " red, " +
+            std::to_string(drawn_colours[1]) + "/" + std::to_string(hidden_colours[1]) +
+            " green, " + std::to_string(drawn_colours[2]) + "/" +
+            std::to_string(hidden_colours[2]) + " yellow"
+    );
+    tap(SDLK_D);
+    frame();
+    require(brain_lab_drawing_shown(), "D did not show the drawing again");
+    require(coloured() == drawn_colours, "the drawing did not come back as it was");
+    click_named(panels + "seats.1");
+    require(coloured() == hidden_colours, "the seat filter did not hide seat 1's drawing");
+    click_named(panels + "seats.all");
+    require(coloured() == drawn_colours, "every seat's filter did not show the drawing again");
+    window_of(1280, 720);
+    center_camera_on_unit(lead);
+    frames(2);
+    snapshot("panels-debug");
+    window_of(kCanvasWidth, kCanvasHeight);
+    std::cout
+        << "brain lab check: the battlefield drew the brain's lines, circles, text and marks\n";
+
+    // Drawing reads only what the turns logged: the setup played to the same
+    // tick with the drawing shown and drawn after every tick, and hidden,
+    // digests alike.
+    const auto play_drawn = [&](bool drawn) {
+        restart_match();
+        require(brain_lab_running(), "Restart did not play the drawing setup again");
+        set_brain_lab_paused(true);
+        show_brain_lab_drawing(drawn);
+        frames(2);
+        center_camera_on_unit(first_unit_of(0));
+        for (uint32_t index = 0; index < kDrawnTicks; ++index) {
+            require(step_brain_lab(), "a step did not play");
+            render_match_surface();
+        }
+        require(
+            brain_lab_state().streams.drawing(0).shapes.size() == 4,
+            "the drawing brain did not draw on its last turn"
+        );
+        return std::pair{match_->state().game.tick, match_world_digest()};
+    };
+    const auto with_drawing = play_drawn(true);
+    const auto without = play_drawn(false);
+    show_brain_lab_drawing(true);
+    require(
+        with_drawing.first == without.first && with_drawing.second == without.second,
+        "the match drawn digests otherwise at tick " + std::to_string(with_drawing.first)
+    );
+    std::cout << "brain lab check: drawing left the match's digest at tick " << with_drawing.first
+              << " as it was\n";
     leave_match();
     fs::remove_all(user_folder() / "brain-lab-check", made);
     std::cout << "brain lab check: passed\n";
