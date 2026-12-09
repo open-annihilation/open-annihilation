@@ -566,6 +566,10 @@ struct ModelStageCounts {
     /// clear of the polygons drawn before them, each found once a draw
     /// whatever the polygons under it.
     uint64_t cleared_regions{};
+    /// Polygons whose texture reads the shade table drawn with their rows as
+    /// a multiplier, as before the rows were read, because a row's frame
+    /// found no room on the pages or a row was not one of the table's.
+    uint64_t shade_fallbacks{};
 };
 
 /// The model stage: the meshes, the texture pages and the shadow target
@@ -744,6 +748,12 @@ class ModelStage {
     [[nodiscard]] const oa::present::gpu_world::SpritePages& bright_pages() const noexcept {
         return bright_pages_;
     }
+
+    /// Returns the pages of lit building textures remapped through the shade
+    /// table's rows.
+    ///
+    /// @return the shade pages
+    [[nodiscard]] const oa::present::gpu_world::SpritePages& shade_pages() const noexcept;
 
     /// Returns the bounded pages holding current complete cached unit images.
     /// @return the independent animated image atlas

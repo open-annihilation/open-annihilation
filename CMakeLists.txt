@@ -698,6 +698,14 @@ if(OA_BUILD_PLATFORM)
     # The overlay is held to the painters' own blends and text.
     target_link_libraries(oa-app-renderer-live-overlay-test PRIVATE oa-present
       oa-ui-frontend-renderer)
+    # The bands of shade rows the Full tier and both turned views cut a lit
+    # building's faces into (renderer_model_shading.hpp): their areas and
+    # rows, the polygons refused, the cuts two bands and two faces share,
+    # and every pixel covered once under a graphics card's edge rule.
+    add_executable(oa-app-model-shading-test src/app/renderer_model_shading_test.cpp)
+    target_link_libraries(oa-app-model-shading-test PRIVATE oa-test-support oa-options)
+    add_test(NAME app-model-shading COMMAND oa-app-model-shading-test)
+    set_tests_properties(app-model-shading PROPERTIES TIMEOUT 30)
   endif()
   # Legacy 3D: the turned view as 0.9.3 drew it, its scene, model cards,
   # card renderer and shaders (src/app/shaders/legacy-3d) kept apart from

@@ -1197,6 +1197,8 @@ struct Scene {
         in.library = &library;
         in.display = &display;
         in.graphics_flags = world->game.graphics_flags;
+        std::copy(std::begin(renderer.light), std::end(renderer.light), in.light.begin());
+        in.light_scale = renderer.light_scale;
         in.water_shimmer = water_shimmer;
         in.water_sea_level = world->game.sea_level;
         in.vertex_heights = vertex_heights;
@@ -2620,9 +2622,256 @@ void test_no_order_shows() {
     }
 }
 
-// A lit building: the squares facing the camera take the bright row their
-// normals give under the light and draw from the bright page, the steep
-// ramp a dark row, and a flat square's colour goes through the shade table.
+/// Authored rows retain orange hues and apply coverage before remapping indices.
+void test_authored_texture_shading() {
+    constexpr uint8_t orange = 197;
+    constexpr uint8_t shaded_orange = 196;
+    constexpr uint8_t row = 20;
+    TextureFixture textures;
+    auto& source = *textures.texels.front();
+    std::fill(source.begin(), source.end(), orange);
+    auto palette = gray_palette();
+    palette.entries[orange] = {255, 170, 0, 0};
+    palette.entries[shaded_orange] = {239, 187, 51, 0};
+    palette.entries[240] = {255, 239, 0, 0};
+    palette.entries[draw::image_key] = {9, 23, 77, 0};
+    Scene scene(palette, std::move(textures.library));
+    scene.renderer.light_scale = 12;
+    OA_CHECK(
+        oa::present::gpu_world::shade_row(
+            0, -1, 0, scene.renderer.light, scene.renderer.light_scale
+        ) == row
+    );
+    scene.display.shade[row * OA_PALETTE_COLORS + orange] = shaded_orange;
+    auto model = square_model();
+    model->objects[0].primitives[0] = primitive({0, 3, 2, 1}, 0, "plain");
+    SceneUnit& building = scene.add_unit(model, 1, unit_x, unit_z);
+    building.unit->flags |= OA_UNIT_FLAG_BUILDING;
+    building.unit->flags2 |= OA_UNIT_FLAG2_Z_BUFFER;
+    ProcessorPicture processor;
+    scene.begin_frame(processor, draw::graphics_shading);
+    scene.plan_unit(building);
+    scene.raster_processor(processor);
+    Card card(scene);
+    const auto orange_picture = card.raster(scene);
+    const auto* pixel = orange_picture.at(unit_x, unit_z);
+    OA_CHECK(pixel[0] == 239 && pixel[1] == 187 && pixel[2] == 51 && pixel[3] == 255);
+    OA_CHECK(processor.at(unit_x, unit_z)[0] == pixel[0]);
+    OA_CHECK(processor.at(unit_x, unit_z)[1] == pixel[1]);
+    OA_CHECK(processor.at(unit_x, unit_z)[2] == pixel[2]);
+    const auto placed = card.stage.counts().frames_placed;
+    OA_CHECK(card.raster(scene).rgba == orange_picture.rgba);
+    OA_CHECK(card.stage.counts().frames_placed == placed);
+
+    // The table changing invalidates cached row textures. An opaque source
+    // texel mapped to the image key keeps coverage; a source key stays clear
+    // even when its row maps to an opaque orange.
+    scene.display.shade[row * OA_PALETTE_COLORS + orange] = draw::image_key;
+    scene.display.shade[row * OA_PALETTE_COLORS + draw::image_key] = shaded_orange;
+    for (size_t y = 0; y < 16; ++y)
+        std::fill_n(source.begin() + y * 16, 8, draw::image_key);
+    // The stage compares the table once a frame.
+    card.stage.begin_frame();
+    const auto keyed_picture = card.raster(scene);
+    size_t covered = 0, clear = 0;
+    for (int32_t y = unit_z - half_side; y < unit_z + half_side; ++y)
+        for (int32_t x = unit_x - half_side; x < unit_x + half_side; ++x) {
+            const auto* texel = keyed_picture.at(x, y);
+            if (texel[3] == 0) {
+                ++clear;
+                continue;
+            }
+            ++covered;
+            OA_CHECK(texel[0] == 9 && texel[1] == 23 && texel[2] == 77 && texel[3] == 255);
+        }
+    OA_CHECK(covered > 0 && clear > 0);
+    OA_CHECK(card.stage.counts().frames_placed > placed);
+}
+
+/// A roof of two textured slopes over a ridge, a flat colour apron along
+/// its foot and a gable at one end. The corners' normals are shared by the
+/// faces that meet there, so each slope spans many shade rows, and the
+/// gable's end of each shared edge takes another row than the other end.
+std::shared_ptr<Model> roof_model() {
+    auto model = std::make_shared<Model>();
+    Object object;
+    object.vertices = {
+        {-16 * unit, 0, -12 * unit},
+        {16 * unit, 0, -12 * unit},
+        {16 * unit, 12 * unit, 0},
+        {-16 * unit, 12 * unit, 0},
+        {16 * unit, 0, 12 * unit},
+        {-16 * unit, 0, 12 * unit},
+        {16 * unit, 0, 24 * unit},
+        {-16 * unit, 0, 24 * unit}
+    };
+    object.primitives.push_back(primitive({0, 3, 2, 1}, 0, "plain"));
+    object.primitives.push_back(primitive({3, 5, 4, 2}, 0, "plain"));
+    object.primitives.push_back(primitive({5, 7, 6, 4}, ink, nullptr));
+    object.primitives.push_back(primitive({0, 5, 3}, second_ink, nullptr));
+    model->objects.push_back(object);
+    return model;
+}
+
+/// A lit roof cut into its shade rows' bands covers every pixel the roof
+/// covers unshaded: no pinhole between two bands, along the ridge the
+/// slopes share, or along the edge the apron, cut along the same lines,
+/// shares with a slope.
+void test_shade_row_seams() {
+    for (const float zoom : {1.0F, 1.5F, 2.0F}) {
+        TextureFixture textures;
+        Scene scene(gray_palette(), std::move(textures.library));
+        scene.renderer.light_scale = 30;
+        SceneUnit& building = scene.add_unit(roof_model(), 1, unit_x, unit_z);
+        building.unit->flags |= OA_UNIT_FLAG_BUILDING;
+        building.unit->flags2 |= OA_UNIT_FLAG2_Z_BUFFER;
+        ProcessorPicture processor;
+        scene.begin_frame(processor, draw::graphics_shading);
+        scene.plan_unit(building);
+        scene.raster_processor(processor);
+        Card card(scene, zoom);
+        card.stage.begin_frame();
+        const CardPicture shaded = card.raster(scene, zoom);
+        OA_CHECK(card.stage.error().empty());
+        OA_CHECK(card.stage.counts().shade_fallbacks == 0);
+        // The slopes' texture in several rows.
+        OA_CHECK(card.stage.shade_pages().memory().frames >= 4);
+        building.state = {};
+        scene.begin_frame(processor, 0);
+        scene.plan_unit(building);
+        scene.raster_processor(processor);
+        Card unshaded(scene, zoom);
+        unshaded.stage.begin_frame();
+        const CardPicture plain = unshaded.raster(scene, zoom);
+        std::size_t covered = 0;
+        std::size_t differing = 0;
+        for (std::size_t at = 3; at < plain.rgba.size(); at += 4) {
+            covered += plain.rgba[at] != 0 ? 1 : 0;
+            differing += (shaded.rgba[at] != 0) != (plain.rgba[at] != 0) ? 1 : 0;
+        }
+        OA_CHECK(covered > 32 * 30);
+        OA_CHECK(differing == 0);
+        // A face's bands on one page are drawn in one batch with it, as the
+        // unshaded faces are: the bands cost no batches of their own.
+        OA_CHECK(card.frame.batches.size() == unshaded.frame.batches.size());
+        if (differing != 0)
+            std::printf("shade row seams at zoom %.1f: %zu pixels differ\n", zoom, differing);
+    }
+}
+
+/// The textures, so large that the shade rows' pages hold two of them: a lit
+/// building's face whose row finds no room is drawn whole as before the
+/// rows, its row a multiplier over the bright page, never left out.
+void test_shade_rows_out_of_room() {
+    // Each frame takes a page of its own, half the shade rows' pages' memory.
+    constexpr uint16_t side = 1024;
+    const auto make_textures = [&]() {
+        TextureFixture textures;
+        textures.library.sequences.clear();
+        textures.add("plain", 1, side, side, false);
+        textures.add("blink", 3, side, side, false);
+        textures.add("logo", 10, side, side, true);
+        return textures;
+    };
+    auto textures = make_textures();
+    Scene scene(gray_palette(), std::move(textures.library));
+    SceneUnit& building = scene.add_unit(textured_model(), 1, unit_x, unit_z);
+    building.unit->flags |= OA_UNIT_FLAG_BUILDING;
+    building.unit->flags2 |= OA_UNIT_FLAG2_Z_BUFFER;
+    ProcessorPicture processor;
+    // The squares face up, a bright row: the bright pages take them.
+    scene.begin_frame(processor, draw::graphics_shading);
+    scene.plan_unit(building);
+    scene.raster_processor(processor);
+    Card card(scene);
+    card.stage.begin_frame();
+    const CardPicture shaded = card.raster(scene);
+    OA_CHECK(card.stage.error().empty());
+    OA_CHECK(card.stage.counts().shade_fallbacks >= 1);
+    OA_CHECK(card.stage.bright_pages().memory().frames >= 1);
+    // Every face is drawn whole: the picture covers what the building
+    // covers with textures small enough for every row.
+    TextureFixture small;
+    Scene reference(gray_palette(), std::move(small.library));
+    SceneUnit& fitting = reference.add_unit(textured_model(), 1, unit_x, unit_z);
+    fitting.unit->flags |= OA_UNIT_FLAG_BUILDING;
+    fitting.unit->flags2 |= OA_UNIT_FLAG2_Z_BUFFER;
+    reference.begin_frame(processor, draw::graphics_shading);
+    reference.plan_unit(fitting);
+    reference.raster_processor(processor);
+    Card fits(reference);
+    fits.stage.begin_frame();
+    const CardPicture plain = fits.raster(reference);
+    OA_CHECK(fits.stage.counts().shade_fallbacks == 0);
+    std::size_t covered = 0;
+    for (std::size_t at = 3; at < plain.rgba.size(); at += 4) {
+        OA_CHECK((shaded.rgba[at] != 0) == (plain.rgba[at] != 0));
+        covered += plain.rgba[at] != 0 ? 1 : 0;
+    }
+    OA_CHECK(covered >= 3 * 4 * half_side * half_side);
+    std::printf(
+        "lit building out of room: %llu fallbacks, %u frames on the shade rows' pages, %u on the "
+        "bright\n",
+        static_cast<unsigned long long>(card.stage.counts().shade_fallbacks),
+        card.stage.shade_pages().memory().frames,
+        card.stage.bright_pages().memory().frames
+    );
+}
+
+// Lit buildings gathered on drawing threads (ModelStage::prepare_draws)
+// emit the frame they emit without them, bit for bit, their faces cut into
+// the same shade rows' bands from the same frames on the same pages. The
+// threads never compare the shade table or clear the pages: a table that
+// changes between frames empties the pages once, on the stage's own
+// emitter, and both stages place their rows again alike.
+void test_prepared_lit_buildings() {
+    TextureFixture textures;
+    Scene scene(gray_palette(), std::move(textures.library));
+    scene.renderer.light_scale = 30;
+    constexpr uint16_t unit_count = 15;
+    for (uint16_t slot = 1; slot <= unit_count; ++slot) {
+        SceneUnit& added = scene.add_unit(
+            slot % 2 == 0 ? roof_model() : lit_model(),
+            slot,
+            unit_x - 60 + (slot % 4) * 40,
+            unit_z - 60 + (slot / 4) * 30
+        );
+        added.unit->flags |= OA_UNIT_FLAG_BUILDING;
+        added.unit->flags2 |= OA_UNIT_FLAG2_Z_BUFFER;
+        if (slot % 3 == 0)
+            added.unit->heading = static_cast<uint16_t>(turned_heading.xz);
+    }
+    oa::platform::job_pool::Pool pool(4);
+    Card serial(scene);
+    Card threaded(scene);
+    ProcessorPicture processor;
+    for (int frame = 0; frame < 3; ++frame) {
+        if (frame == 2)
+            for (std::size_t at = 0; at < scene.display.shade.size(); at += 7)
+                scene.display.shade[at] = static_cast<uint8_t>(scene.display.shade[at] ^ 0x10);
+        scene.begin_frame(processor, draw::graphics_shading);
+        for (int repeat = 0; repeat < 5; ++repeat)
+            for (SceneUnit& added : scene.units)
+                scene.plan_unit(added);
+        serial.stage.begin_frame();
+        threaded.stage.begin_frame();
+        const auto placed = serial.stage.counts().frames_placed;
+        const CardPicture by_serial = serial.raster(scene);
+        const CardPicture by_threads = threaded.raster(scene, 1.0F, true, 0, 0, false, &pool);
+        OA_CHECK(same_frames(serial.frame, threaded.frame));
+        OA_CHECK(by_serial.rgba == by_threads.rgba);
+        OA_CHECK(serial.stage.counts().polygons == threaded.stage.counts().polygons);
+        OA_CHECK(serial.stage.counts().frames_placed == threaded.stage.counts().frames_placed);
+        OA_CHECK(threaded.stage.counts().shade_fallbacks == 0);
+        OA_CHECK(serial.stage.error().empty() && threaded.stage.error().empty());
+        OA_CHECK(!serial.frame.indices.empty());
+        // The rows are placed once, and again once the table has changed.
+        OA_CHECK((serial.stage.counts().frames_placed > placed) == (frame != 1));
+    }
+}
+
+// A lit building: each textured face reads the indexed shade row its normals
+// give under the light, and a flat square's colour reads the same table.
 void test_lit_building() {
     TextureFixture textures(true);
     Scene scene(gray_palette(), std::move(textures.library));
@@ -2641,16 +2890,19 @@ void test_lit_building() {
     // The ramp's steep edges step more than a row a column, where the
     // card's centre sampling lands a pixel further than the processor's.
     OA_CHECK(lit.far_coverage <= steep_edge_pixels_allowed);
-    // The rows scale the texels: the table snaps to the nearest gray, the
-    // card multiplies, within the tolerance; the squares' row is a bright
-    // one, so their frames went to the bright page.
+    // Textures use the table's snapped colours, including its bright rows.
     OA_CHECK(lit.far_colours == 0 || !card_samples_triangle_texels());
     if (lit.far_colours != 0)
         print_far(drawn, processor, scene);
-    OA_CHECK(card.stage.bright_pages().memory().frames == 3);
-    OA_CHECK(card.stage.pages().memory().frames == 1);
+    // Each face's texture in its own row alone, on the shade rows' pages:
+    // the squares' three in their bright row, the ramp's in its dark one.
+    OA_CHECK(card.stage.bright_pages().memory().frames == 0);
+    OA_CHECK(card.stage.pages().memory().frames == 0);
+    OA_CHECK(card.stage.shade_pages().memory().frames == 4);
     std::printf(
-        "lit building: %u frames on the pages, %u on the bright pages\n",
+        "lit building: %u frames on the shade rows' pages, %u on the pages, %u on the bright "
+        "pages\n",
+        card.stage.shade_pages().memory().frames,
         card.stage.pages().memory().frames,
         card.stage.bright_pages().memory().frames
     );
@@ -4291,7 +4543,8 @@ void test_installed_unit_models(oa::AssetStore& assets, const char* dumped) {
     }
     std::printf(
         "models: %zu loaded, %zu missing, %zu refused; %zu meshes, %zu bytes; %u pages, %u "
-        "frames, %zu texel bytes; bright pages %u, %u frames\n",
+        "frames, %zu texel bytes; bright pages %u, %u frames; shade rows' pages %u, %u "
+        "frames, %zu texel bytes\n",
         loaded,
         missing,
         refused,
@@ -4301,7 +4554,10 @@ void test_installed_unit_models(oa::AssetStore& assets, const char* dumped) {
         card.stage.pages().memory().frames,
         card.stage.pages().memory().page_bytes,
         card.stage.bright_pages().memory().pages,
-        card.stage.bright_pages().memory().frames
+        card.stage.bright_pages().memory().frames,
+        card.stage.shade_pages().memory().pages,
+        card.stage.shade_pages().memory().frames,
+        card.stage.shade_pages().memory().page_bytes
     );
     OA_CHECK(loaded >= least_installed_models);
     // How far two triangles would move a textured quad's texels from where
@@ -5413,7 +5669,11 @@ int main(int argc, char** argv) {
         test_resting_on_depth_plane();
         test_shared_depth_plane_geometry();
         test_prepared_draws();
+        test_prepared_lit_buildings();
         test_no_order_shows();
+        test_authored_texture_shading();
+        test_shade_rows_out_of_room();
+        test_shade_row_seams();
         test_lit_building();
         test_cloaked();
         test_nanoframe();

@@ -15,6 +15,7 @@
 #include "renderer_water_surface.hpp"
 #include "model_shadow_metadata.hpp"
 #include "renderer_legacy_parallel_cards.hpp"
+#include "renderer_model_shading.hpp"
 
 #include "oa/present/world_renderer/world_fog.hpp"
 #include "oa/sim/visibility_state.hpp"
@@ -563,6 +564,36 @@ uint64_t palette_digest(const Scene& scene, const PaletteBytes& palette) {
     return mix_bytes(hash_start, palette);
 }
 
+/// Makes the frame's palette through each row of the shade table
+/// (Scene::shade_palettes), when the palette or the table differs from the
+/// one they were made from.
+///
+/// @param[in,out] scene the scene, its frame palette taken
+/// @param inputs the frame
+void prepare_shade_palettes(Scene& scene, const Inputs& inputs) {
+    constexpr std::size_t rows = 32;
+    scene.shade_palettes_ready = false;
+    if (inputs.palette == nullptr || inputs.shade_table.size() < rows * OA_PALETTE_COLORS)
+        return;
+    const auto table = inputs.shade_table.first(rows * OA_PALETTE_COLORS);
+    const uint64_t source = mix_bytes(scene.frame_palette_digest, table);
+    scene.shade_palettes_ready = true;
+    if (source == scene.shade_palettes_source && scene.shade_palettes_source != 0)
+        return;
+    scene.shade_palettes_source = source;
+    const auto& palette = *inputs.palette;
+    for (std::size_t row = 0; row < rows; ++row) {
+        auto& shaded = scene.shade_palettes[row];
+        for (std::size_t index = 0; index < OA_PALETTE_COLORS; ++index)
+            std::copy_n(
+                palette.data() + table[row * OA_PALETTE_COLORS + index] * palette_entry_bytes,
+                palette_entry_bytes,
+                shaded.data() + index * palette_entry_bytes
+            );
+        scene.shade_palette_digests[row] = mix_bytes(hash_start, shaded);
+    }
+}
+
 /// @return the rows of the atlas the materials kept from frame to frame
 ///     may take: all but the frame's own (Scene::frame_rows)
 uint32_t kept_rows(const Scene& scene) {
@@ -628,13 +659,10 @@ void write_black(
     }
 }
 
-/// The digest material() looks a material up by. A black material
-/// (Fog::black, no light mask) is black whatever the palette: it is shared
-/// by every material of its size whose texels are covered alike, keyed on
-/// its coverage alone where it has one.
-uint64_t material_digest(
-    const Scene& scene,
-    const PaletteBytes& palette,
+/// The part of material_digest the palette has no part in: the whole
+/// digest of a black material, and what the palette's digest is mixed into
+/// for any other.
+uint64_t material_content_digest(
     uint32_t width,
     uint32_t height,
     std::span<const uint8_t> pixels,
@@ -659,11 +687,41 @@ uint64_t material_digest(
         digest = mix_word(digest, static_cast<uint64_t>(transparent + 1));
         digest = mix_bytes(digest, pixels.first(count));
     }
-    digest = mix_bytes(digest, coverage);
+    return mix_bytes(digest, coverage);
+}
+
+/// The digest material() looks a material up by. A black material
+/// (Fog::black, no light mask) is black whatever the palette: it is shared
+/// by every material of its size whose texels are covered alike, keyed on
+/// its coverage alone where it has one.
+uint64_t material_digest(
+    const Scene& scene,
+    const PaletteBytes& palette,
+    uint32_t width,
+    uint32_t height,
+    std::span<const uint8_t> pixels,
+    std::span<const uint8_t> coverage,
+    int32_t transparent,
+    Fog fog,
+    bool light_mask,
+    FlashStrength flash_strength,
+    bool alpha_coverage
+) {
+    const uint64_t digest = material_content_digest(
+        width,
+        height,
+        pixels,
+        coverage,
+        transparent,
+        fog,
+        light_mask,
+        flash_strength,
+        alpha_coverage
+    );
     // A palette change must invalidate the cached material colours too.
-    if (!black)
-        digest = mix_word(digest, palette_digest(scene, palette));
-    return digest;
+    if (fog == Fog::black && !light_mask)
+        return digest;
+    return mix_word(digest, palette_digest(scene, palette));
 }
 
 /// Writes exactly the palette, coverage, fog and flash representation of a material.
@@ -5268,6 +5326,36 @@ Vertex water_edge(const Vertex& a, const Vertex& b, float t) {
     return out;
 }
 
+/// A corner of a model's face cut at a shade row's line: every attribute
+/// the face's triangles carry, by the fraction along the edge. The same
+/// corners and fraction give the same corner every time, as the cut needs
+/// (renderer_model_shading).
+template <class Corner>
+Corner band_edge(const Corner& a, const Corner& b, float t) {
+    const auto mix = [t](float from, float to) { return from + t * (to - from); };
+    Corner out = a;
+    auto& vertex = out.vertex;
+    const auto& from = a.vertex;
+    const auto& to = b.vertex;
+    vertex.x = mix(from.x, to.x);
+    vertex.height = mix(from.height, to.height);
+    vertex.z = mix(from.z, to.z);
+    vertex.u = mix(from.u, to.u);
+    vertex.v = mix(from.v, to.v);
+    vertex.brightness = mix(from.brightness, to.brightness);
+    vertex.red = mix(from.red, to.red);
+    vertex.green = mix(from.green, to.green);
+    vertex.blue = mix(from.blue, to.blue);
+    vertex.opacity = mix(from.opacity, to.opacity);
+    vertex.emission_r = mix(from.emission_r, to.emission_r);
+    vertex.emission_g = mix(from.emission_g, to.emission_g);
+    vertex.emission_b = mix(from.emission_b, to.emission_b);
+    vertex.terrain_x = mix(from.terrain_x, to.terrain_x);
+    vertex.terrain_y = mix(from.terrain_y, to.terrain_y);
+    out.row = mix(a.row, b.row);
+    return out;
+}
+
 /// Clips a triangle to positive water depth, including the shoreline intersection.
 ///
 /// @param[in,out] listing the scene, or a pass, the triangle is listed in
@@ -7660,10 +7748,21 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
     std::vector<CardCorner> card_corners;
     std::vector<std::array<float, 3>> card_points;
     CardVertexCache card_vertices;
+
+    // A lit texture's rows: each frame's digest without its palette, taken
+    // once, and the material of each row a face reads, by the frame and
+    // whether its image key is clear.
+    struct ShadedFrame {
+        std::optional<uint64_t> content;
+        std::array<std::optional<AtlasRect>, renderer_model_shading::shade_rows> rows;
+    };
+
+    std::array<std::unordered_map<const Sprite*, ShadedFrame>, 2> shaded_frames;
+    // A lit face whose rows cannot be read through the table is drawn as
+    // before the rows: its row a multiplier, over a bright palette where its
+    // brightest corner is a bright row.
     std::unordered_map<const Sprite*, AtlasRect> bright_textures;
-    PaletteBytes bright_palette = *in.palette;
-    for (auto& channel : bright_palette)
-        channel = static_cast<uint8_t>(std::min(255, 2 * int(channel)));
+    std::optional<PaletteBytes> bright_palette;
     PaletteBytes white_palette{};
     white_palette[0] = white_palette[1] = white_palette[2] = 255;
     std::optional<AtlasRect> white_material;
@@ -7674,6 +7773,129 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
             in.light.begin(), in.light.end(), [](float value) { return std::isfinite(value); }
         ) &&
         std::any_of(in.light.begin(), in.light.end(), [](float value) { return value != 0; });
+
+    struct ShadeCorner {
+        Vertex vertex;
+        float row{};
+    };
+
+    // Each row keeps the original indices and coverage; only its palette
+    // changes. The scene keeps the rows' palettes and their digests, so a
+    // row's material is found by the frame's digest, taken once, and the
+    // row's palette's.
+    const auto shaded_texture = [&](const Sprite& frame, uint8_t row, bool keyed) {
+        auto& entry = shaded_frames[keyed ? 1 : 0][&frame];
+        auto& rect = entry.rows[row];
+        if (rect)
+            return *rect;
+        const std::span<const uint8_t> pixels{
+            static_cast<const uint8_t*>(frame.data), std::size_t{frame.width} * frame.height
+        };
+        const int32_t transparent = keyed ? model::image_key : -1;
+        auto& scene = pass.scene;
+        if (!entry.content)
+            entry.content = material_content_digest(
+                frame.width,
+                frame.height,
+                pixels,
+                {},
+                transparent,
+                Fog::seen,
+                false,
+                FlashStrength::full,
+                false
+            );
+        const uint64_t digest = mix_word(*entry.content, scene.shade_palette_digests[row]);
+        if (const auto found = scene.materials.find(digest); found != scene.materials.end())
+            rect = found->second;
+        else
+            rect = material(
+                pass,
+                scene.shade_palettes[row],
+                frame.width,
+                frame.height,
+                pixels,
+                {},
+                transparent,
+                Fog::seen
+            );
+        return *rect;
+    };
+    // Cuts a face's fan into the bands of its corners' rows, each handed
+    // on with its row. The bands of faces that share an edge meet on it
+    // at the same points (renderer_model_shading). The bands are built in
+    // the pass's own scratch, kept from face to face.
+    std::vector<ShadeCorner> band_scratch(renderer_model_shading::maximum_band_corners);
+    std::vector<Vertex> band_vertices;
+    const auto band_surface =
+        [&](std::span<const Vertex> corners, std::span<const int32_t> rows, auto&& on_band) {
+            for (std::size_t corner = 1; corner + 1 < corners.size(); ++corner) {
+                const std::array triangle{
+                    ShadeCorner{corners[0], float(rows[0])},
+                    ShadeCorner{corners[corner], float(rows[corner])},
+                    ShadeCorner{corners[corner + 1], float(rows[corner + 1])}
+                };
+                const auto emit_band = [&](uint8_t row, std::span<const ShadeCorner> band) {
+                    band_vertices.clear();
+                    for (const auto& corner : band)
+                        band_vertices.push_back(corner.vertex);
+                    on_band(row, std::span<Vertex>(band_vertices));
+                };
+                // The caller checked the rows (valid_rows): the bands refuse
+                // none. Should they, the triangle is still drawn, whole, at
+                // its first corner's row.
+                if (!renderer_model_shading::for_shade_bands<ShadeCorner>(
+                        triangle,
+                        [](const ShadeCorner& vertex) { return vertex.row; },
+                        band_edge<ShadeCorner>,
+                        emit_band,
+                        std::span<ShadeCorner>(band_scratch)
+                    ))
+                    emit_band(
+                        static_cast<uint8_t>(
+                            std::clamp(rows[0], 0, renderer_model_shading::shade_rows - 1)
+                        ),
+                        triangle
+                    );
+            }
+        };
+    // A textured face: each band drawn from its row's material.
+    const auto shade_surface = [&](std::span<const Vertex> corners,
+                                   const Sprite& frame,
+                                   const AtlasRect& source,
+                                   std::span<const int32_t> rows,
+                                   bool keyed,
+                                   auto emit) {
+        // The face's rows' materials, each found once for the face.
+        std::array<std::optional<AtlasRect>, renderer_model_shading::shade_rows> targets{};
+        band_surface(corners, rows, [&](uint8_t row, std::span<Vertex> band) {
+            auto& found = targets[row];
+            if (!found)
+                found = shaded_texture(frame, row, keyed);
+            const AtlasRect target = *found;
+            for (auto& vertex : band) {
+                vertex.u += (float(target.x) - source.x) / pass.scene.texture_width;
+                vertex.v += (float(target.y) - source.y) / pass.scene.texture_height;
+            }
+            emit(std::span<const Vertex>(band));
+        });
+    };
+    // A colour face of a lit piece, cut along the same lines as its textured
+    // neighbours, its corners' colours carried along: the edges they share
+    // then meet at the same points, with no pinhole where one face's cut
+    // would land a rounding off the other's edge.
+    const auto split_surface =
+        [&](std::span<const Vertex> corners, std::span<const int32_t> rows, auto emit) {
+            band_surface(corners, rows, [&](uint8_t, std::span<Vertex> band) {
+                emit(std::span<const Vertex>(band));
+            });
+        };
+    // Whether every corner's row is one of the table's.
+    const auto valid_rows = [](std::span<const int32_t> rows) {
+        return std::all_of(rows.begin(), rows.end(), [](int32_t row) {
+            return renderer_model_shading::valid_shade_row(static_cast<float>(row));
+        });
+    };
     std::optional<AtlasRect> frame_material;
     const auto& projection = in.clip_projection;
     const bool screen_bounds = in.clip_width > 0 && in.clip_height > 0 &&
@@ -7961,6 +8183,10 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
             const auto& object = reference.instance->model().objects.at(piece.object_index);
             const auto& prepared = reference.prepared->objects.at(piece.object_index);
             const bool image = uses_model_image(draw);
+            const bool keyed =
+                image &&
+                (model_image_has_depth(draw) ||
+                 (piece.flags & static_cast<uint16_t>(sim::model_runtime::PieceFlag::cached)) != 0);
             const bool rows =
                 shade_ready && image && (unit->flags & OA_UNIT_FLAG_BUILDING) != 0 &&
                 (in.graphics_flags & model::graphics_shading) != 0 &&
@@ -7996,8 +8222,6 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                             );
                         }
                     }
-                const bool bright = !colored && rows &&
-                                    *std::max_element(shade_rows.begin(), shade_rows.end()) >= 16;
                 const bool shaded_color = colored && rows && in.shade_table.size() >= 32 * 256;
                 // A polygon of the image key at every corner is clear in a
                 // unit's picture: a wall that hides the pieces sunk below the
@@ -8010,6 +8234,11 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                     }))
                     continue;
                 AtlasRect rect{};
+                const Sprite* texture_frame = nullptr;
+                // A textured face whose rows can be read is cut into their
+                // bands (shade_surface); one whose rows cannot falls back.
+                bool banded = false;
+                bool bright = false;
                 if (shaded_color) {
                     if (!white_material) {
                         const std::array<uint8_t, 1> pixel{0};
@@ -8033,29 +8262,45 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                     if (frame == nullptr || frame->data == nullptr ||
                         frame->encoding != OA_SPRITE_RAW || source.vertex_indices.size() != 4)
                         continue;
+                    texture_frame = frame;
+                    banded = rows && valid_rows(shade_rows) && pass.scene.shade_palettes_ready;
+                    bright = rows && !banded &&
+                             *std::max_element(shade_rows.begin(), shade_rows.end()) >= 16;
+                    if (bright && !bright_palette) {
+                        bright_palette = *in.palette;
+                        for (auto& channel : *bright_palette)
+                            channel = static_cast<uint8_t>(std::min(255, 2 * int(channel)));
+                    }
                     // primitive_texture already selects animation and team colour.
                     // Its frame pointer is stable only for this build's read-only pass.
-                    auto& texture_cache = bright ? bright_textures : textures;
-                    auto found = texture_cache.find(frame);
-                    if (found == texture_cache.end())
-                        found =
-                            texture_cache
-                                .emplace(
-                                    frame,
-                                    material(
-                                        pass,
-                                        bright ? bright_palette : *in.palette,
-                                        frame->width,
-                                        frame->height,
-                                        {static_cast<const uint8_t*>(frame->data),
-                                         static_cast<std::size_t>(frame->width) * frame->height},
-                                        {},
-                                        -1,
-                                        Fog::seen
-                                    )
-                                )
-                                .first;
-                    rect = found->second;
+                    // A banded face's corners take its first corner's row's
+                    // material, which each band moves from to its own: the
+                    // unshaded frame is never packed for it.
+                    if (banded) {
+                        rect = shaded_texture(*frame, static_cast<uint8_t>(shade_rows[0]), keyed);
+                    } else {
+                        auto& texture_cache = bright ? bright_textures : textures;
+                        auto found = texture_cache.find(frame);
+                        if (found == texture_cache.end())
+                            found = texture_cache
+                                        .emplace(
+                                            frame,
+                                            material(
+                                                pass,
+                                                bright ? *bright_palette : *in.palette,
+                                                frame->width,
+                                                frame->height,
+                                                {static_cast<const uint8_t*>(frame->data),
+                                                 static_cast<std::size_t>(frame->width) *
+                                                     frame->height},
+                                                {},
+                                                -1,
+                                                Fog::seen
+                                            )
+                                        )
+                                        .first;
+                        rect = found->second;
+                    }
                 }
                 constexpr std::array<float, 4> u{0, 1, 1, 0};
                 constexpr std::array<float, 4> v{0, 0, 1, 1};
@@ -8082,7 +8327,7 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                             (*in.palette)[palette_index * palette_entry_bytes + 1] / 255.0F;
                         corner.blue =
                             (*in.palette)[palette_index * palette_entry_bytes + 2] / 255.0F;
-                    } else if (!colored && rows) {
+                    } else if (!colored && rows && !banded) {
                         corner.brightness *= std::clamp(
                             shade_rows[index] * 0.06875F * (bright ? 0.5F : 1.0F), 0.0F, 1.0F
                         );
@@ -8090,14 +8335,26 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                 }
                 const float remaining = std::clamp(unit->build_remaining, 0.0F, 1.0F);
                 const float built = 1 - remaining;
+                const bool split = shaded_color && lit && valid_rows(shade_rows);
                 if (reflects && !back_facing(corners, reflected_view)) {
-                    for (std::size_t corner = 1; corner + 1 < corners.size() &&
-                                                 reflected_faces.size() + 3 <= reflection_budget;
-                         ++corner)
-                        reflected_faces.insert(
-                            reflected_faces.end(),
-                            {corners[0], corners[corner], corners[corner + 1]}
+                    const auto reflect_surface = [&](std::span<const Vertex> surface) {
+                        for (std::size_t corner = 1;
+                             corner + 1 < surface.size() &&
+                             reflected_faces.size() + 3 <= reflection_budget;
+                             ++corner)
+                            reflected_faces.insert(
+                                reflected_faces.end(),
+                                {surface[0], surface[corner], surface[corner + 1]}
+                            );
+                    };
+                    if (banded)
+                        shade_surface(
+                            corners, *texture_frame, rect, shade_rows, keyed, reflect_surface
                         );
+                    else if (split)
+                        split_surface(corners, shade_rows, reflect_surface);
+                    else
+                        reflect_surface(corners);
                 }
                 if (remaining == 0 && back_facing(corners, in.view_direction))
                     continue;
@@ -8127,8 +8384,19 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                     if (translucent)
                         vertex.opacity *= translucent_opacity;
                 }
-                if (built > 0)
-                    polygon(pass, corners);
+                if (built > 0) {
+                    const auto draw_surface = [&](std::span<const Vertex> surface) {
+                        polygon(pass, surface);
+                    };
+                    if (banded)
+                        shade_surface(
+                            corners, *texture_frame, rect, shade_rows, keyed, draw_surface
+                        );
+                    else if (split)
+                        split_surface(corners, shade_rows, draw_surface);
+                    else
+                        polygon(pass, corners);
+                }
                 if (remaining > 0)
                     nanoframe(in, pass, corners, remaining, frame_material);
             }
@@ -11585,6 +11853,7 @@ bool build(const Inputs& supplied, Scene& scene, std::string& error) {
             throw std::runtime_error("experimental renderer has no prepared match scene");
         scene.frame_palette_digest = mix_bytes(hash_start, *inputs.palette);
         scene.frame_palette = inputs.palette;
+        prepare_shade_palettes(scene, inputs);
         const auto& map = *inputs.map;
         if (map.attribute_width > formats::tnt::limit::attribute_dimension ||
             map.attribute_height > formats::tnt::limit::attribute_dimension ||

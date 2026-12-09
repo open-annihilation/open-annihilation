@@ -362,6 +362,14 @@ int Runtime::check_live_renderer() {
         !match_->rules().setup.enhanced_mode.enabled,
         "the released renderer fixtures did not start with Enhanced Mode off"
     );
+    const auto& model_display = match_models().display;
+    require(
+        display_.context.shade_table != nullptr &&
+            std::equal(
+                model_display.shade.begin(), model_display.shade.end(), display_.context.shade_table
+            ),
+        "the models' shade table differs from the one the game loaded"
+    );
     select_local_commander();
     require(selected_match_unit_ != 0, "Skirmish did not select a commander");
     const auto commander = selected_match_unit_;
