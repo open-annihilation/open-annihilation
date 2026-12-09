@@ -3,7 +3,8 @@
 
 // A brain log and brain.record. Two runs of one match write the same lines.
 // A built-in seat's lines are the shadow call log's lines. A record is
-// checked and charged whether or not a log is open.
+// checked and charged whether or not a log is open. So is a brain.debug
+// shape, which only an open log keeps, 256 a turn.
 
 #include "match_fixture.hpp"
 
@@ -53,6 +54,26 @@ function hooks.onTick(tick)
       },
       decision = 17
     }
+  end
+end
+return hooks
+)";
+
+// Draws one of each shape a turn, and on tick 2 more than a turn keeps.
+constexpr char drawing_script[] = R"(local hooks = {}
+function hooks.onTick(tick)
+  brain.debug.line({x = 8, z = 8}, {x = fixed(72.5), z = -3})
+  brain.debug.circle({x = 40, z = 40}, 24, 0xff8000)
+  brain.debug.text({x = 40, z = 40}, "tick " .. tick, 0x00ff00)
+  local units = me:units()
+  if units[1] ~= nil then
+    brain.debug.mark(units[1], "lead")
+    brain.debug.mark(units[1])
+  end
+  if tick == 2 then
+    for index = 1, 300 do
+      brain.debug.line({x = index, z = 0}, {x = index, z = 16})
+    end
   end
 end
 return hooks
@@ -388,6 +409,181 @@ void record_refusals_and_the_same_charge() {
     CHECK(sandbox->instructions_used() >= 64);
 }
 
+std::size_t count_of(const std::string& text, const char* needle) {
+    std::size_t count = 0;
+    for (std::size_t at = text.find(needle); at != std::string::npos;
+         at = text.find(needle, at + 1))
+        ++count;
+    return count;
+}
+
+std::string drawing_match(Tape* tape, uint32_t ticks) {
+    Fixture fixture;
+    ready_lists(fixture);
+    fixture.spawn(computer, vehicle, 10, 10);
+    if (tape != nullptr)
+        arm_log(fixture, *tape, false);
+    seat_script(fixture, drawing_script, false);
+    play(fixture, ticks);
+    return tape != nullptr ? tape->text : std::string();
+}
+
+void debug_shapes_are_logged() {
+    Tape first;
+    Tape second;
+    const std::string left = drawing_match(&first, 4);
+    const std::string right = drawing_match(&second, 4);
+    CHECK(left == right);
+    CHECK(contains(left, "\ndebug line seat 8 8 72 -3\n"));
+    CHECK(contains(left, "\ndebug circle #ff8000 40 40 24\n"));
+    CHECK(contains(left, "\ndebug text #00ff00 40 40 tick 1\n"));
+    CHECK(contains(left, "\ndebug mark seat "));
+    CHECK(contains(left, " lead\n"));
+    // Tick 2 drew 305 shapes: the log keeps 256 and says how many it left.
+    const std::size_t two = left.find("tick 2 seat 1 brain\n");
+    const std::size_t three = left.find("tick 3 seat 1 brain\n");
+    CHECK(two != std::string::npos && three != std::string::npos);
+    const std::string turn = left.substr(two, three - two);
+    CHECK(count_of(turn, "\ndebug ") == 257);
+    CHECK(contains(turn, "\ndebug dropped 49\n"));
+    CHECK(!contains(left.substr(three), "debug dropped"));
+}
+
+void debug_shapes_do_not_change_the_match() {
+    Fixture logged;
+    Fixture plain;
+    ready_lists(logged);
+    ready_lists(plain);
+    logged.spawn(computer, vehicle, 10, 10);
+    plain.spawn(computer, vehicle, 10, 10);
+    Tape tape;
+    arm_log(logged, tape, false);
+    seat_script(logged, drawing_script, false);
+    seat_script(plain, drawing_script, false);
+    for (uint32_t index = 0; index < 120; ++index) {
+        ++logged.match->state().game.tick;
+        ++plain.match->state().game.tick;
+        logged.match->tick();
+        plain.match->tick();
+        CHECK(state_hash(logged) == state_hash(plain));
+        CHECK(
+            brains::seat_instructions(*logged.match, computer) ==
+            brains::seat_instructions(*plain.match, computer)
+        );
+    }
+    CHECK(contains(tape.text, "debug circle"));
+    const host::Sandbox* logged_box = brains::seat_sandbox(*logged.match, computer);
+    const host::Sandbox* plain_box = brains::seat_sandbox(*plain.match, computer);
+    CHECK(logged_box != nullptr && plain_box != nullptr);
+    CHECK(logged_box->memory_in_use() == plain_box->memory_in_use());
+}
+
+void debug_refusals_and_the_same_charge() {
+    Fixture logged;
+    Fixture plain;
+    ready_lists(logged);
+    ready_lists(plain);
+    logged.spawn(computer, vehicle, 10, 10);
+    plain.spawn(computer, vehicle, 10, 10);
+    Tape tape;
+    arm_log(logged, tape, false);
+    seat_script(logged, quiet_script, false);
+    seat_script(plain, quiet_script, false);
+    for (Fixture* fixture : {&logged, &plain}) {
+        host::Sandbox* sandbox = brains::seat_sandbox(*fixture->match, computer);
+        CHECK(sandbox != nullptr);
+        CHECK(probe_fails(
+            *sandbox,
+            "brain.debug.line(5, {x = 2, z = 2})\n",
+            "brain.debug.line expects a position: a table with x and z"
+        ));
+        CHECK(probe_fails(
+            *sandbox,
+            "brain.debug.line({x = 1}, {x = 2, z = 2})\n",
+            "brain.debug.line: z must be a fixed value or a whole number"
+        ));
+        CHECK(probe_fails(
+            *sandbox,
+            "brain.debug.line({x = 1, z = 1}, {x = 2, z = 2}, 0x1000000)\n",
+            "brain.debug.line: the colour must be nil or an integer from 0 to 16777215"
+        ));
+        CHECK(probe_fails(
+            *sandbox,
+            "brain.debug.line({x = 1, z = 1}, {x = 2, z = 2}, 'red')\n",
+            "brain.debug.line: the colour must be nil or an integer from 0 to 16777215"
+        ));
+        CHECK(probe_fails(
+            *sandbox,
+            "brain.debug.circle({x = 1, z = 1}, 0)\n",
+            "brain.debug.circle: the radius must be a fixed value or a whole number from 1 to "
+            "32767"
+        ));
+        CHECK(probe_fails(
+            *sandbox,
+            "brain.debug.circle({x = 1, z = 1}, fixed(0.5))\n",
+            "brain.debug.circle: the radius must be a fixed value or a whole number from 1 to "
+            "32767"
+        ));
+        CHECK(probe_fails(
+            *sandbox,
+            "brain.debug.text({x = 1, z = 1}, '')\n",
+            "brain.debug.text: the text must be 1 to 64 bytes of UTF-8 with no control characters"
+        ));
+        CHECK(probe_fails(
+            *sandbox,
+            "brain.debug.text({x = 1, z = 1}, string.rep('x', 65))\n",
+            "brain.debug.text: the text must be 1 to 64 bytes of UTF-8 with no control characters"
+        ));
+        CHECK(probe_fails(
+            *sandbox,
+            "brain.debug.text({x = 1, z = 1}, 'two\\nlines')\n",
+            "brain.debug.text: the text must be 1 to 64 bytes of UTF-8 with no control characters"
+        ));
+        CHECK(probe_fails(
+            *sandbox,
+            "brain.debug.text({x = 1, z = 1}, '\\xff')\n",
+            "brain.debug.text: the text must be 1 to 64 bytes of UTF-8 with no control characters"
+        ));
+        CHECK(probe_fails(*sandbox, "brain.debug.mark(7)\n", "brain.debug.mark expects a unit"));
+        CHECK(probe_fails(
+            *sandbox,
+            "brain.debug.mark(me:units()[1], 5)\n",
+            "brain.debug.mark: the text must be nil, or 1 to 64 bytes of UTF-8 with no control "
+            "characters"
+        ));
+        CHECK(probe_fails(
+            *sandbox,
+            "brain.debug.mark(me:units()[1], 'ok', -1)\n",
+            "brain.debug.mark: the colour must be nil or an integer from 0 to 16777215"
+        ));
+        CHECK(probe_fails(
+            *sandbox,
+            "brain.debug.text({x = 1, z = 1}, 'Gr\\u{fc}\\u{df}e')\nerror('drawn')\n",
+            "drawn"
+        ));
+    }
+    // A shape costs the same with the log open as with none.
+    const char* good = "brain.debug.line({x = 1, z = 1}, {x = 2, z = 2})\n"
+                       "brain.debug.circle({x = 1, z = 1}, 3)\n"
+                       "brain.debug.text({x = 1, z = 1}, 'here')\n";
+    host::Sandbox* sandbox = brains::seat_sandbox(*logged.match, computer);
+    host::Sandbox* plain_box = brains::seat_sandbox(*plain.match, computer);
+    Chunk logged_chunk{good};
+    Chunk plain_chunk{good};
+    host::CallHooks logged_hooks;
+    logged_hooks.context = &logged_chunk;
+    logged_hooks.push = push_chunk;
+    host::CallHooks plain_hooks;
+    plain_hooks.context = &plain_chunk;
+    plain_hooks.push = push_chunk;
+    host::ScriptError logged_error;
+    host::ScriptError plain_error;
+    CHECK(sandbox->call("probe", logged_hooks, logged_error));
+    CHECK(plain_box->call("probe", plain_hooks, plain_error));
+    CHECK(sandbox->instructions_used() == plain_box->instructions_used());
+    CHECK(sandbox->instructions_used() >= 48);
+}
+
 brains::SeatOutcome check_script(const char* script) {
     const std::string text(script);
     const auto bytes =
@@ -427,6 +623,30 @@ void record_outside_a_match_is_charged() {
     CHECK(refused.error.message.find("brain.record: expects one table") != std::string::npos);
 }
 
+void debug_outside_a_match_is_checked() {
+    const brains::SeatOutcome plain =
+        check_script("local hooks = {}\nfunction hooks.fits() return true end\nreturn hooks\n");
+    const brains::SeatOutcome drawn = check_script(
+        "local hooks = {}\n"
+        "function hooks.fits()\n"
+        "  brain.debug.circle({x = 1, z = 1}, 3)\n"
+        "  return true\n"
+        "end\n"
+        "return hooks\n"
+    );
+    CHECK(plain.result == brains::SeatResult::seated);
+    CHECK(drawn.result == brains::SeatResult::seated);
+    CHECK(drawn.fits_instructions >= plain.fits_instructions + 16);
+    const brains::SeatOutcome refused = check_script(
+        "local hooks = {}\nfunction hooks.fits()\n  brain.debug.circle({x = 1, z = 1})\n"
+        "  return true\nend\nreturn hooks\n"
+    );
+    CHECK(refused.result == brains::SeatResult::failed);
+    CHECK(
+        refused.error.message.find("brain.debug.circle: the radius must be") != std::string::npos
+    );
+}
+
 } // namespace
 
 int main() {
@@ -436,6 +656,10 @@ int main() {
         hooks_do_not_change_the_match();
         record_refusals_and_the_same_charge();
         record_outside_a_match_is_charged();
+        debug_shapes_are_logged();
+        debug_shapes_do_not_change_the_match();
+        debug_refusals_and_the_same_charge();
+        debug_outside_a_match_is_checked();
     } catch (const std::exception& error) {
         std::fprintf(stderr, "sim-brains-logs: %s\n", error.what());
         return 1;
