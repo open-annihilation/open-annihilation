@@ -206,16 +206,18 @@ shown and every unit is a radar contact. A click on a seat's row in the
 seat bar shows that seat's view, with its sight, radar and resources,
 and **Whole map** at the top of the bar shows the whole map again.
 **Tab** steps to the next seat's view, then back to the whole map;
-**Shift+Tab** steps back, and **Q** shows the whole map. A double-click
-keeps the unit under the pointer in the middle. Nothing you click or
-press selects a seat's unit or gives it an order. The game speed works
+**Shift+Tab** steps back, and **Q** shows the whole map. A click on a
+unit shows it in the [unit inspector](#the-unit-inspector), and a
+double-click also keeps it in the middle. Nothing you click or press
+selects a seat's unit or gives it an order. The game speed works
 as in a skirmish, and **Restart** in the game menu plays the same setup
 again. A Brain Lab match is not saved.
 
 ### The panels
 
-Three panels lie over the battlefield. **F10** hides them and shows
-them again.
+Three panels lie over the battlefield, and a fourth, the
+[unit inspector](#the-unit-inspector), while a unit is inspected.
+**F10** hides them and shows them again.
 
 The seat bar runs across the top, one row a seat in the seat's colour:
 the seat's number and player, then **Metal** and **Energy** stored,
@@ -265,6 +267,53 @@ What the console and the timeline read leaves the match as it is: the
 lines are the brain log `--brain-trace` writes, which changes no result,
 and the rest is read from the match after each tick. The panels step
 aside while the game menu is open and in photo mode.
+
+### The unit inspector
+
+Click any seat's unit to show it in the unit inspector; a click on
+another unit shows that one, and **Close** closes it. The inspected unit
+has the box a selected unit has. The inspector is a column at the right
+under the seat bar: in a big enough window it runs down to the bottom
+and the dock narrows beside it, and in a small one it stops above the
+dock. The wheel scrolls it, and the number at its bottom right counts
+the rows below.
+
+Its title is the unit's number (its slot, the number the brain log and
+the brain API give it), its name and its type. Under the title:
+
+- **Owner**, **Health** (its hit points and the most its type has),
+  **Built** while it is a nanoframe, **Position** (x, height and z in
+  map pixels, and its heading in degrees), **Stance** (its standing move
+  and fire orders, in `unit:stance`'s words) and **Flags**: `live`,
+  `death-pending`, `structure`, `has-weapons`, `air-base`,
+  `not-selectable`, `contact` (on radar or in sight), `jammed`,
+  `cloak-running`, `cloak-locked`, `active`, `cloaked`, its script's
+  `build-stance`, `busy`, `yard-open` and `bugger-off`, and `carried`.
+- **Order queue**: the orders it carries out, the one it is on first:
+  the mission, what it builds and how many, its target unit (such as
+  `#251`) and its point. **Secondary queue** when it has orders there.
+- **Path**: the route its navigator holds, a point a row in world x and
+  z, or "Searching for a route" while it waits for one.
+- **Weapons**: each weapon slot's weapon, its **Reload** (the ticks left
+  of the ticks a reload takes) and its **Target**: a unit, or a point on
+  the ground.
+- **Orders given**: the last 32 order lines its seat gave it, newest
+  first, each with its tick. These are the console's order lines that
+  name the unit, a built-in seat's included, and a shadow seat's refused
+  ones in amber.
+- **Script threads**: its unit script's running threads, each with the
+  script it is in and what it does: running, sleeping until a tick, or
+  waiting for a piece to turn or move or for a script it called.
+- **Pieces**: each of its script's pieces, how far it is moved along x,
+  y and z and turned about them in degrees, and whether it is hidden.
+
+The inspector reads the unit when you click it and again at the end of
+every tick, so it moves on with the clock: paused, it holds; a step or a
+run to a tick moves it on with the match. A unit that dies stays in the
+inspector as it was last read, with the tick it was gone by. Reading the
+unit leaves the match as it is: no script runs, no order is given and
+nothing in the match changes, and a match played with a unit inspected
+ends on the same digest as one played without.
 
 ### Brain Lab's keys
 
