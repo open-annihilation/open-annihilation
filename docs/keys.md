@@ -789,6 +789,7 @@ These answer only while a [Brain Lab](playing-with-brains.md#brain-lab) match pl
 | Next seat's view | `Tab` | `watch.lab-next-seat` |
 | Previous seat's view | `Shift+Tab` | `watch.lab-previous-seat` |
 | Brain Lab whole map | `Q` | `watch.lab-whole-map` |
+| Brain Lab drawing | `D` | `watch.lab-drawing` |
 
 ### Chat
 

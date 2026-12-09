@@ -244,11 +244,13 @@ The console shows every seat's lines, newest at the bottom, each with
 its tick and its seat: what a brain printed (**Prints**), the hooks it
 was called on (**Calls**), the orders each seat gave (**Orders**), the
 orders the engine refused and why (**Refused**), `brain.section` labels
-(**Sections**), the random draws (**Draws**) and a brain's stop with its
-traceback under it (**Stops**). The lines other than prints and stops are
-the [brain log](command-line.md#--brain-trace-and---brain-record); a
+(**Sections**), the random draws (**Draws**), a brain's stop with its
+traceback under it (**Stops**), and the shapes a brain drew
+(**Debug**, [below](#drawing)). The lines other than prints and stops
+are the [brain log](command-line.md#--brain-trace-and---brain-record); a
 built-in seat writes its orders, sections and draws there too. The
-kind buttons show and hide each kind; Calls and Draws start hidden. The
+kind buttons show and hide each kind; Calls, Draws and Debug start
+hidden. The
 numbered buttons show and hide each seat, and **All seats** shows every
 seat. The wheel scrolls back; scrolled to the bottom, the console
 follows the newest line. Each seat keeps its newest 1,024 lines of each
@@ -315,6 +317,31 @@ unit leaves the match as it is: no script runs, no order is given and
 nothing in the match changes, and a match played with a unit inspected
 ends on the same digest as one played without.
 
+### Drawing
+
+A brain draws over the battlefield with
+[`brain.debug`](brains/oabrain-standard.md#57-debug-drawing): lines,
+circles, text, and a ring round a unit with a label above it, each in
+the seat's colour or one the brain chose. Lines and circles follow the
+ground. A mark follows its unit, and goes when the unit does.
+
+What shows is each seat's last turn: a turn's shapes replace the turn
+before's, so the drawing moves on with the clock, holds while the match
+is paused, and is cleared by a turn that draws nothing. A brain that
+stops keeps the drawing of the turn it stopped in. A turn draws its
+first 256 shapes; the console's Debug lines end such a turn with
+`debug dropped` and how many it left out.
+
+The drawing lies over the fog and under the panels, for the seats the
+console shows: the console's numbered buttons hide and show a seat's
+drawing with its lines. **D** hides all of it and shows it again. Photo
+mode leaves it out.
+
+The drawing is read from the brain log after each turn, so it leaves the
+match as it is: a brain's calls cost the same and answer the same
+whether anything is drawn, and a match played with the drawing shown
+ends on the same digest as one played with it hidden.
+
 ### Brain Lab's keys
 
 These answer only in a Brain Lab match.
@@ -328,6 +355,7 @@ These answer only in a Brain Lab match.
 | Next seat's view | `Tab` | `watch.lab-next-seat` |
 | Previous seat's view | `Shift+Tab` | `watch.lab-previous-seat` |
 | The whole map | `Q` | `watch.lab-whole-map` |
+| Show or hide the drawing | `D` | `watch.lab-drawing` |
 
 The game's own **Pause** key pauses a Brain Lab match too. Holding `.`
 keeps stepping.

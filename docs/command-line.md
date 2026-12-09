@@ -530,7 +530,7 @@ Network play's own checks, the last rows, are in every build.
 | `--check-scroll-bars` | Drives the scroll bars of the lists and the options. |
 | `--check-engine-settings` | Drives Open Annihilation's own settings. |
 | `--check-registered-kit` | Drives a settings page, a screen, a notice and a prompt registered from inside the engine. |
-| `--check-brain-lab` | Starts a Brain Lab match from the Library's Brains tab and checks how it is watched, then its panels: the seat bar, the clock, the console and the timeline, with a brain that prints, is refused and stops, and the unit inspector, whose fields must be the match's own and which must leave the match's digest as it was. |
+| `--check-brain-lab` | Starts a Brain Lab match from the Library's Brains tab and checks how it is watched, then its panels: the seat bar, the clock, the console and the timeline, with a brain that prints, is refused and stops, and the unit inspector, whose fields must be the match's own and which must leave the match's digest as it was; then a brain's `brain.debug` drawing, which must show in its colours, hide with D and with the console's seat filter, and leave the digest as it was too. With `--snapshot`, writes the setup, the match, the panels and the inspector at 640x480, 1280x720 and 1920x1080, and `panels-brain` and `panels-debug`. |
 | `--check-kit-gallery` | Opens the UI kit's gallery at three window sizes. |
 | `--check-user-folder` | Drives your Open Annihilation folder and its buttons in Settings. |
 | `--check-mod-switch` | Switches the mod thirteen times and checks the memory in use stays level. |
@@ -1172,6 +1172,11 @@ attack_point <slot> <x> <y> <z>
 stance <slot> <move> <fire>
 refused <name> <slot>
 resync <state>
+debug line <colour> <x> <z> <x> <z>
+debug circle <colour> <x> <z> <radius>
+debug text <colour> <x> <z> <text>
+debug mark <colour> <slot> <generation> [<text>]
+debug dropped <count>
 ```
 
 Numbers are decimal. Coordinates are signed 16.16 integers. `call` is
@@ -1184,6 +1189,13 @@ and an amount is the amount the hook receives. A timer is named `timer`.
 `brain.shared_random` is a `draw` line. An order the lines above already
 name is written as that line. Any other order is `order` and its numbers
 follow in the order the brain passed them.
+
+A `debug` line is a shape a brain drew with
+[`brain.debug`](brains/oabrain-standard.md#57-debug-drawing). Its places
+and radius are whole world units, its colour `seat` or `#` and six
+lower-case hex digits, and a mark's unit is its slot and the slot's
+count of units made. A turn writes its first 256 shapes, then
+`debug dropped` and how many it left out.
 
 `--brain-record FILE` writes JSON lines, UTF-8, one record a line. Keys
 stay in the order shown. Numbers are whole. The same match writes the
