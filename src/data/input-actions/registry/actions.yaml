@@ -2465,6 +2465,16 @@ actions:
     source: [OA]
     default: ["Q"]
     words: {name: "Brain Lab whole map", description: "Shows the whole map and every unit in Brain Lab"}
+  watch.lab-drawing:
+    area: watching
+    order: 25
+    context: [watch]
+    when: [brain-lab]
+    kind: press
+    by: letter
+    source: [OA]
+    default: ["D"]
+    words: {name: "Brain Lab drawing", description: "Shows or hides what the brains draw over the battlefield"}
   ui.settings:
     area: window
     order: 1

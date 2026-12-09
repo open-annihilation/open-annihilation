@@ -3,8 +3,8 @@
 
 // A Brain Lab setup: its seats, its file, when its match ends, and the lines
 // a headless one prints; a windowed match's streams (its console lines,
-// samples, timeline, marks and each unit's orders), its panels' layout, and
-// the unit inspector's texts and rows.
+// samples, timeline, marks, each unit's orders and each seat's brain.debug
+// drawing), its panels' layout, and the unit inspector's texts and rows.
 
 #include "oa/app/brain_lab.hpp"
 #include "oa/app/brain_lab_inspector.hpp"
@@ -489,6 +489,16 @@ void brain_log_lines_have_kinds() {
     OA_CHECK(
         lab::brain_lab_log_kind("own-draw 1 6 3", kind) && kind == lab::BrainLabLineKind::draw
     );
+    OA_CHECK(
+        lab::brain_lab_log_kind("debug circle seat 1 2 3", kind) &&
+        kind == lab::BrainLabLineKind::debug
+    );
+    OA_CHECK(
+        lab::brain_lab_log_kind("debug dropped 4", kind) && kind == lab::BrainLabLineKind::debug
+    );
+    OA_CHECK(
+        (lab::brain_lab_shown_kinds & lab::brain_lab_kind_bit(lab::BrainLabLineKind::debug)) == 0
+    );
     uint32_t tick = 0;
     uint8_t seat = 0;
     OA_CHECK(lab::brain_lab_log_heading("tick 4000000000 seat 9 builtin", tick, seat));
@@ -596,6 +606,87 @@ void the_console_keeps_each_seat_and_kind() {
     streams.reset(2);
     OA_CHECK(streams.count(lab::brain_lab_every_seat, every) == 0 && streams.marks().empty());
     OA_CHECK(!streams.totals(0).sampled && !streams.totals(2).sampled);
+}
+
+void debug_lines_are_shapes() {
+    lab::BrainLabShape shape;
+    OA_CHECK(lab::brain_lab_debug_shape("debug line seat 8 -8 72 3", shape));
+    OA_CHECK(shape.kind == lab::BrainLabShapeKind::line && shape.seat_colour);
+    OA_CHECK(shape.x == 8 && shape.z == -8 && shape.to_x == 72 && shape.to_z == 3);
+    OA_CHECK(lab::brain_lab_debug_shape("debug circle #ff8000 40 41 24", shape));
+    OA_CHECK(shape.kind == lab::BrainLabShapeKind::circle && !shape.seat_colour);
+    OA_CHECK(shape.colour == 0xff8000U && shape.x == 40 && shape.z == 41 && shape.radius == 24);
+    OA_CHECK(lab::brain_lab_debug_shape("debug text #00ff00 -32768 32767 two words  here", shape));
+    OA_CHECK(shape.kind == lab::BrainLabShapeKind::text && shape.colour == 0x00ff00U);
+    OA_CHECK(shape.x == -32768 && shape.z == 32767 && shape.text == "two words  here");
+    OA_CHECK(lab::brain_lab_debug_shape("debug mark seat 251 3 lead", shape));
+    OA_CHECK(shape.kind == lab::BrainLabShapeKind::mark && shape.seat_colour);
+    OA_CHECK(shape.unit == 251 && shape.generation == 3 && shape.text == "lead");
+    OA_CHECK(lab::brain_lab_debug_shape("debug mark #000000 7 1", shape));
+    OA_CHECK(shape.unit == 7 && shape.text.empty() && !shape.seat_colour && shape.colour == 0);
+    for (const std::string_view bad : {
+             "debug dropped 3",
+             "debug line seat 1 2 3",
+             "debug line seat 1 2 3 4 5",
+             "debug line #FF0000 1 2 3 4",
+             "debug line #ff00 1 2 3 4",
+             "debug line red 1 2 3 4",
+             "debug circle seat 1 2 0",
+             "debug circle seat 1 2 x",
+             "debug text seat 1 2",
+             "debug mark seat 70000 1",
+             "debug square seat 1 2 3",
+             "section debug",
+         }) {
+        const bool read = lab::brain_lab_debug_shape(bad, shape);
+        OA_CHECK(!read);
+        if (read)
+            std::fprintf(stderr, "read %.*s\n", int(bad.size()), bad.data());
+    }
+    uint32_t dropped = 0;
+    OA_CHECK(lab::brain_lab_debug_dropped("debug dropped 49", dropped) && dropped == 49);
+    OA_CHECK(!lab::brain_lab_debug_dropped("debug dropped", dropped));
+    OA_CHECK(!lab::brain_lab_debug_dropped("debug line seat 1 2 3 4", dropped));
+}
+
+void each_brain_turn_draws_anew() {
+    lab::BrainLabStreams streams;
+    streams.reset(2);
+    OA_CHECK(!streams.drawing(0).drawn && streams.drawing(0).shapes.empty());
+    streams.take_log(
+        "tick 4 seat 0 brain\ncall onTick 4\ndebug line seat 1 2 3 4\n"
+        "debug circle #ff0000 5 6 7\ndebug text seat 8 9 hello\n"
+    );
+    const lab::BrainLabDrawing& first = streams.drawing(0);
+    OA_CHECK(first.drawn && first.tick == 4 && first.shapes.size() == 3 && first.dropped == 0);
+    OA_CHECK(first.shapes[2].kind == lab::BrainLabShapeKind::text);
+    // The lines are console lines too, of their own kind.
+    const lab::BrainLabKinds debug = lab::brain_lab_kind_bit(lab::BrainLabLineKind::debug);
+    OA_CHECK(streams.count(0b01, debug) == 3);
+    OA_CHECK(streams.count(0b01, lab::brain_lab_shown_kinds) == 0);
+    // The built-in player's turn leaves it; another seat's is its own.
+    streams.take_log("tick 5 seat 0 builtin\ndraw 4 1\n");
+    streams.take_log("tick 5 seat 1 brain\ndebug mark seat 9 1 x\n");
+    OA_CHECK(streams.drawing(0).shapes.size() == 3 && streams.drawing(0).tick == 4);
+    OA_CHECK(streams.drawing(1).shapes.size() == 1 && streams.drawing(1).tick == 5);
+    // The next brain turn replaces it, even with nothing.
+    streams.take_log("tick 5 seat 0 brain\ncall onTick 5\n");
+    OA_CHECK(streams.drawing(0).drawn && streams.drawing(0).shapes.empty());
+    OA_CHECK(streams.drawing(0).tick == 5);
+    // A turn keeps 256 shapes, and counts the ones past them and the ones
+    // its log left out.
+    std::string many = "tick 6 seat 0 brain\n";
+    for (int index = 0; index < 300; ++index)
+        many += "debug line seat " + std::to_string(index) + " 0 0 0\n";
+    many += "debug dropped 10\n";
+    streams.take_log(many);
+    OA_CHECK(streams.drawing(0).shapes.size() == lab::BrainLabStreams::shapes_a_turn);
+    OA_CHECK(streams.drawing(0).shapes.back().x == 255);
+    OA_CHECK(streams.drawing(0).dropped == 300 - 256 + 10);
+    // A seat outside the match has none.
+    OA_CHECK(!streams.drawing(5).drawn && streams.drawing(5).shapes.empty());
+    streams.reset(2);
+    OA_CHECK(!streams.drawing(0).drawn && streams.drawing(1).shapes.empty());
 }
 
 void samples_count_orders_and_fold_the_timeline() {
@@ -948,7 +1039,7 @@ void the_panels_fit_three_battlefields() {
         "Bank",
         "Lua memory"
     };
-    words.kinds = {"Prints", "Calls", "Orders", "Refused", "Sections", "Draws", "Stops"};
+    words.kinds = {"Prints", "Calls", "Orders", "Refused", "Sections", "Draws", "Stops", "Debug"};
     words.all_seats = "All seats";
     words.pause = "Pause";
     words.resume = "Resume";
@@ -967,6 +1058,8 @@ void the_panels_fit_three_battlefields() {
             const panels::Layout laid = panels::lay_out(size, seats, words, nullptr);
             controls_fit(laid, name);
             OA_CHECK(laid.rows.size() == seats && laid.seat_filters.size() == seats);
+            OA_CHECK(laid.kind_filters.size() == lab::brain_lab_line_kinds);
+            OA_CHECK(laid.kind_filters[7].width > 0);
             OA_CHECK(laid.line_rows >= 3);
             OA_CHECK(laid.graphs[3].height >= 8);
             OA_CHECK(laid.dock.y >= laid.seat_bar.y + laid.seat_bar.height);
@@ -1050,6 +1143,8 @@ int main() {
         the_report_prints_fixed_lines();
         brain_log_lines_have_kinds();
         the_console_keeps_each_seat_and_kind();
+        debug_lines_are_shapes();
+        each_brain_turn_draws_anew();
         samples_count_orders_and_fold_the_timeline();
         order_lines_name_their_unit();
         each_unit_keeps_its_orders();

@@ -30974,6 +30974,22 @@
 	it=Mostra la mappa intera e ogni unità nel Brain Lab;
 	}
 
+[Brain Lab drawing]
+	{
+	de=Brain-Lab-Zeichnungen;
+	fr=Dessins du Brain Lab;
+	es=Dibujos del Brain Lab;
+	it=Disegni del Brain Lab;
+	}
+
+[Shows or hides what the brains draw over the battlefield]
+	{
+	de=Zeigt oder verbirgt, was die Gehirne über das Schlachtfeld zeichnen;
+	fr=Affiche ou masque ce que les cerveaux dessinent sur le champ de bataille;
+	es=Muestra u oculta lo que los cerebros dibujan sobre el campo de batalla;
+	it=Mostra o nasconde ciò che i cervelli disegnano sul campo di battaglia;
+	}
+
 [Army]
 	{
 	de=Armee;
@@ -31060,6 +31076,14 @@
 	fr=Arrêts;
 	es=Paradas;
 	it=Arresti;
+	}
+
+[Debug]
+	{
+	de=Debug;
+	fr=Débogage;
+	es=Depuración;
+	it=Debug;
 	}
 
 [All seats]

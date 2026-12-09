@@ -264,7 +264,7 @@ void draw(
 /// Returns the automation word of a line kind's filter.
 ///
 /// @param kind the kind
-/// @return print, calls, orders, refused, sections, draws or stops
+/// @return print, calls, orders, refused, sections, draws, stops or debug
 [[nodiscard]] std::string_view kind_word(BrainLabLineKind kind) noexcept;
 
 } // namespace oa::app::brain_lab_panels

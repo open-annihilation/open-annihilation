@@ -639,6 +639,7 @@ inline constexpr std::string_view interface_words[] = {
     "Sections",
     "Draws",
     "Stops",
+    "Debug",
     "All seats",
     "Pause",
     "Resume",

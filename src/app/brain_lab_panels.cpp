@@ -137,6 +137,7 @@ kit::Colour line_colour(BrainLabLineKind kind) {
     case BrainLabLineKind::refused:
         return kRefusalColour;
     case BrainLabLineKind::section:
+    case BrainLabLineKind::debug:
         return kSectionColour;
     case BrainLabLineKind::stop:
         return kStopColour;
@@ -490,6 +491,8 @@ std::string_view kind_word(BrainLabLineKind kind) noexcept {
         return "draws";
     case BrainLabLineKind::stop:
         return "stops";
+    case BrainLabLineKind::debug:
+        return "debug";
     }
     return "print";
 }

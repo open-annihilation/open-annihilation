@@ -59,6 +59,62 @@ bool read_whole(std::string_view text, uint64_t most, uint64_t& value) noexcept 
     return true;
 }
 
+/// Reads a whole number that may start with a minus sign.
+///
+/// @param text the digits
+/// @param[out] value the number
+/// @return false when the text is not a number from -2147483648 to 2147483647
+bool read_signed(std::string_view text, int32_t& value) noexcept {
+    const bool negative = !text.empty() && text.front() == '-';
+    uint64_t number = 0;
+    if (!read_whole(negative ? text.substr(1) : text, uint64_t{2147483648}, number))
+        return false;
+    if (!negative && number > uint64_t{2147483647})
+        return false;
+    value = negative ? static_cast<int32_t>(-static_cast<int64_t>(number))
+                     : static_cast<int32_t>(number);
+    return true;
+}
+
+/// Takes a line's first word off it.
+///
+/// @param[in,out] rest the line; what follows the word and its space is left
+/// @return the word
+std::string_view take_word(std::string_view& rest) noexcept {
+    const std::string_view word = first_word(rest);
+    rest = word.size() < rest.size() ? rest.substr(word.size() + 1) : std::string_view();
+    return word;
+}
+
+/// Reads a debug line's colour: `seat`, or `#rrggbb`.
+///
+/// @param word the word
+/// @param[out] shape takes the colour
+/// @return false for any other word
+bool read_colour(std::string_view word, BrainLabShape& shape) noexcept {
+    if (word == "seat") {
+        shape.seat_colour = true;
+        shape.colour = 0;
+        return true;
+    }
+    if (word.size() != 7 || word.front() != '#')
+        return false;
+    uint32_t colour = 0;
+    for (const char digit : word.substr(1)) {
+        uint32_t value = 0;
+        if (digit >= '0' && digit <= '9')
+            value = static_cast<uint32_t>(digit - '0');
+        else if (digit >= 'a' && digit <= 'f')
+            value = static_cast<uint32_t>(digit - 'a' + 10);
+        else
+            return false;
+        colour = colour * 16 + value;
+    }
+    shape.seat_colour = false;
+    shape.colour = colour;
+    return true;
+}
+
 /// Returns a line cut to the longest line kept, on a character's first byte.
 ///
 /// @param text the line
@@ -99,6 +155,59 @@ bool brain_lab_log_heading(std::string_view line, uint32_t& tick, uint8_t& seat)
         return false;
     tick = static_cast<uint32_t>(tick_number);
     seat = static_cast<uint8_t>(seat_number);
+    return true;
+}
+
+bool brain_lab_debug_shape(std::string_view line, BrainLabShape& shape) {
+    std::string_view rest = line;
+    if (take_word(rest) != "debug")
+        return false;
+    const std::string_view kind = take_word(rest);
+    BrainLabShape read;
+    if (!read_colour(take_word(rest), read))
+        return false;
+    if (kind == "line") {
+        read.kind = BrainLabShapeKind::line;
+        if (!read_signed(take_word(rest), read.x) || !read_signed(take_word(rest), read.z) ||
+            !read_signed(take_word(rest), read.to_x) || !read_signed(take_word(rest), read.to_z) ||
+            !rest.empty())
+            return false;
+    } else if (kind == "circle") {
+        read.kind = BrainLabShapeKind::circle;
+        if (!read_signed(take_word(rest), read.x) || !read_signed(take_word(rest), read.z) ||
+            !read_signed(take_word(rest), read.radius) || read.radius < 1 || !rest.empty())
+            return false;
+    } else if (kind == "text") {
+        read.kind = BrainLabShapeKind::text;
+        if (!read_signed(take_word(rest), read.x) || !read_signed(take_word(rest), read.z) ||
+            rest.empty())
+            return false;
+        read.text = std::string(rest);
+    } else if (kind == "mark") {
+        read.kind = BrainLabShapeKind::mark;
+        uint64_t slot = 0;
+        uint64_t generation = 0;
+        if (!read_whole(take_word(rest), UINT16_MAX, slot) ||
+            !read_whole(take_word(rest), UINT32_MAX, generation))
+            return false;
+        read.unit = static_cast<uint16_t>(slot);
+        read.generation = static_cast<uint32_t>(generation);
+        read.text = std::string(rest);
+    } else {
+        return false;
+    }
+    shape = std::move(read);
+    return true;
+}
+
+bool brain_lab_debug_dropped(std::string_view line, uint32_t& dropped) noexcept {
+    std::string_view rest = line;
+    if (take_word(rest) != "debug" || take_word(rest) != "dropped")
+        return false;
+    uint64_t count = 0;
+    if (!read_whole(rest, UINT32_MAX, count))
+        return false;
+    dropped = static_cast<uint32_t>(count);
     return true;
 }
 
@@ -143,6 +252,10 @@ bool brain_lab_log_kind(std::string_view line, BrainLabLineKind& kind) noexcept 
     }
     if (word == "section") {
         kind = BrainLabLineKind::section;
+        return true;
+    }
+    if (word == "debug") {
+        kind = BrainLabLineKind::debug;
         return true;
     }
     if (std::find(kOrderWords.begin(), kOrderWords.end(), word) != kOrderWords.end()) {
@@ -223,6 +336,17 @@ void BrainLabStreams::end_turn() {
     }
     seat.sections = std::move(sections);
     turn_.sections = {};
+    // A brain's turn draws anew, even when it drew nothing; the built-in
+    // player's, after a stop, leaves the stopped brain's last drawing.
+    if (turn_.brain) {
+        seat.drawing.shapes = std::move(turn_.shapes);
+        seat.drawing.tick = turn_.tick;
+        seat.drawing.dropped = turn_.dropped;
+        seat.drawing.drawn = true;
+        ++revision_;
+    }
+    turn_.shapes = {};
+    turn_.dropped = 0;
 }
 
 void BrainLabStreams::take_log(std::string_view text) {
@@ -239,6 +363,7 @@ void BrainLabStreams::take_log(std::string_view text) {
             turn_.open = true;
             turn_.seat = seat;
             turn_.tick = tick;
+            turn_.brain = line.ends_with(" brain");
             continue;
         }
         BrainLabLineKind kind{};
@@ -255,6 +380,17 @@ void BrainLabStreams::take_log(std::string_view text) {
         } else if (kind == BrainLabLineKind::section) {
             const std::string_view rest = line.substr(first_word(line).size());
             turn_.sections.emplace_back(cut_line(rest.empty() ? rest : rest.substr(1)));
+        } else if (kind == BrainLabLineKind::debug) {
+            BrainLabShape shape;
+            uint32_t dropped = 0;
+            if (brain_lab_debug_shape(line, shape)) {
+                if (turn_.shapes.size() < shapes_a_turn)
+                    turn_.shapes.push_back(std::move(shape));
+                else
+                    ++turn_.dropped;
+            } else if (brain_lab_debug_dropped(line, dropped)) {
+                turn_.dropped += dropped;
+            }
         }
         keep(turn_.seat, turn_.tick, kind, line, false);
         uint16_t unit = 0;
@@ -495,6 +631,13 @@ std::vector<uint16_t> BrainLabStreams::ordered_units() const {
 void BrainLabStreams::forget_unit(uint16_t unit) {
     if (unit_orders_.erase(unit) != 0)
         ++revision_;
+}
+
+const BrainLabDrawing& BrainLabStreams::drawing(uint8_t seat) const noexcept {
+    static const BrainLabDrawing none;
+    if (seat >= seats_)
+        return none;
+    return seat_[seat].drawing;
 }
 
 const std::vector<BrainLabPoint>& BrainLabStreams::timeline(uint8_t seat) const noexcept {
