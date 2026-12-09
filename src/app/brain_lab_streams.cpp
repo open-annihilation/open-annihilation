@@ -102,6 +102,29 @@ bool brain_lab_log_heading(std::string_view line, uint32_t& tick, uint8_t& seat)
     return true;
 }
 
+bool brain_lab_order_unit(std::string_view line, uint16_t& unit) noexcept {
+    const std::string_view word = first_word(line);
+    // `order <name> <unit> …` and `refused <name> <unit>` name the unit
+    // third; the other order lines second.
+    std::size_t words_before = 1;
+    if (word == "order" || word == "refused")
+        words_before = 2;
+    else if (std::find(kOrderWords.begin(), kOrderWords.end(), word) == kOrderWords.end())
+        return false;
+    std::string_view rest = line;
+    for (std::size_t skipped = 0; skipped < words_before; ++skipped) {
+        const std::size_t space = rest.find(' ');
+        if (space == std::string_view::npos)
+            return false;
+        rest = rest.substr(space + 1);
+    }
+    uint64_t slot = 0;
+    if (!read_whole(first_word(rest), UINT16_MAX, slot))
+        return false;
+    unit = static_cast<uint16_t>(slot);
+    return true;
+}
+
 bool brain_lab_log_kind(std::string_view line, BrainLabLineKind& kind) noexcept {
     if (line.empty() || line == kLogBanner)
         return false;
@@ -140,6 +163,7 @@ void BrainLabStreams::reset(std::size_t seats) {
     for (Seat& seat : seat_)
         seat = Seat{};
     marks_.clear();
+    unit_orders_.clear();
     turn_ = Turn{};
     next_number_ = 1;
     ticks_a_point_ = 1;
@@ -233,6 +257,14 @@ void BrainLabStreams::take_log(std::string_view text) {
             turn_.sections.emplace_back(cut_line(rest.empty() ? rest : rest.substr(1)));
         }
         keep(turn_.seat, turn_.tick, kind, line, false);
+        uint16_t unit = 0;
+        if ((kind == BrainLabLineKind::order || kind == BrainLabLineKind::refused) &&
+            brain_lab_order_unit(line, unit)) {
+            Lines& given = unit_orders_[unit];
+            if (given.size() >= unit_orders_kept)
+                given.pop_front();
+            given.push_back(owner.lines[static_cast<std::size_t>(kind)].back());
+        }
     }
     // A turn is handed over whole, so the text's end ends it.
     end_turn();
@@ -444,6 +476,25 @@ std::vector<const BrainLabLine*> BrainLabStreams::lines(
     }
     std::reverse(newest_first.begin(), newest_first.end());
     return newest_first;
+}
+
+const std::deque<BrainLabLine>& BrainLabStreams::unit_orders(uint16_t unit) const noexcept {
+    static const Lines none;
+    const auto found = unit_orders_.find(unit);
+    return found == unit_orders_.end() ? none : found->second;
+}
+
+std::vector<uint16_t> BrainLabStreams::ordered_units() const {
+    std::vector<uint16_t> units;
+    units.reserve(unit_orders_.size());
+    for (const auto& entry : unit_orders_)
+        units.push_back(entry.first);
+    return units;
+}
+
+void BrainLabStreams::forget_unit(uint16_t unit) {
+    if (unit_orders_.erase(unit) != 0)
+        ++revision_;
 }
 
 const std::vector<BrainLabPoint>& BrainLabStreams::timeline(uint8_t seat) const noexcept {

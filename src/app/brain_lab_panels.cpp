@@ -9,6 +9,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -44,6 +45,8 @@ constexpr int32_t kTickWidth = 34;
 constexpr int32_t kSwatchWidth = 4;
 constexpr int32_t kSeatNumberWidth = 14;
 constexpr int32_t kTracebackIndent = 8;
+/// Points between an inspector row's label and its value.
+constexpr int32_t kLabelGap = 6;
 /// How opaque the panels' ground is, in 256ths.
 constexpr uint32_t kGroundOpacity = 212;
 /// How opaque the selected row's face is, in 256ths.
@@ -283,6 +286,117 @@ void draw_series(
     flush();
 }
 
+/// Draws the unit inspector: its title, its close button and its rows from
+/// the first one not scrolled out. Each part's labels take one column, as
+/// wide as the part's widest label and at most half the rows' width.
+///
+/// @param canvas where it is drawn
+/// @param layout where everything is
+/// @param view what is shown
+/// @param words the words
+void draw_inspector(
+    const kit::Canvas& canvas, const Layout& layout, const View& view, const Words& words
+) {
+    if (layout.inspector.width <= 0 || view.unit == nullptr || view.unit->id == 0)
+        return;
+    const BrainLabUnit& unit = *view.unit;
+    kit::blend_rect(canvas, layout.inspector, colour::band, kGroundOpacity);
+
+    // The title: the owner's swatch, the unit's number, its name and its type.
+    const kit::Rect& title = layout.inspector_title;
+    kit::fill_rect(
+        canvas,
+        {title.x + kCellPadding, title.y + 3, 6, row_height - 6},
+        seat_colour(view, unit.owner)
+    );
+    std::string heading = "#" + std::to_string(unit.id) + " " + unit.name;
+    if (!unit.type.empty() && unit.type != unit.name)
+        heading += " · " + unit.type;
+    draw_cut_text(
+        canvas,
+        {title.x + kCellPadding + 9, title.y, title.width - kCellPadding - 9, row_height},
+        heading,
+        kit::Align::left,
+        unit.gone ? kStopColour : colour::text
+    );
+    draw_button_face(
+        canvas,
+        layout.inspector_close,
+        words.inspector.close,
+        view.hovered == inspector_close,
+        false
+    );
+
+    // The rows, each part's labels in a column of their own.
+    const kit::Rect& area = layout.inspector_rows;
+    kit::fill_rect(canvas, area, colour::well);
+    const std::vector<BrainLabRow> rows = inspector_rows(view, words);
+    std::vector<int32_t> label_widths(rows.size(), 0);
+    for (std::size_t first = 0; first < rows.size();) {
+        std::size_t end = first + 1;
+        while (end < rows.size() && rows[end].tone != BrainLabRowTone::heading)
+            ++end;
+        int32_t widest = 0;
+        for (std::size_t index = first; index < end; ++index)
+            if (rows[index].tone != BrainLabRowTone::heading)
+                widest = std::max(
+                    widest, kit::measure_text(canvas, kit::FontRole::small, rows[index].label)
+                );
+        for (std::size_t index = first; index < end; ++index)
+            label_widths[index] = std::min(widest, area.width / 2);
+        first = end;
+    }
+    const std::size_t skip = std::min(view.inspector_skip, rows.size());
+    const std::size_t shown = std::min(rows.size() - skip, layout.inspector_row_count);
+    const int32_t left = area.x + kCellPadding;
+    const int32_t right = right_of(area) - kCellPadding;
+    int32_t row_y = area.y;
+    for (std::size_t index = skip; index < skip + shown; ++index) {
+        const BrainLabRow& row = rows[index];
+        if (row.tone == BrainLabRowTone::heading || row.tone == BrainLabRowTone::gone) {
+            draw_cut_text(
+                canvas,
+                {left, row_y, right - left, row_height},
+                row.label,
+                kit::Align::left,
+                row.tone == BrainLabRowTone::gone ? kStopColour : colour::accent
+            );
+        } else {
+            const int32_t label_width = label_widths[index];
+            draw_cut_text(
+                canvas,
+                {left, row_y, label_width, row_height},
+                row.label,
+                kit::Align::left,
+                colour::text_tertiary
+            );
+            const int32_t value_x = left + label_width + (label_width > 0 ? kLabelGap : 0);
+            kit::Colour ink = colour::text;
+            if (row.tone == BrainLabRowTone::quiet)
+                ink = colour::text_tertiary;
+            else if (row.tone == BrainLabRowTone::refused)
+                ink = kRefusalColour;
+            draw_cut_text(
+                canvas,
+                {value_x, row_y, std::max(right - value_x, int32_t{0}), row_height},
+                row.value,
+                kit::Align::left,
+                ink
+            );
+        }
+        row_y += row_height;
+    }
+    // The rows below the bottom, counted at its right.
+    if (rows.size() > skip + shown)
+        draw_cut_text(
+            canvas,
+            {area.x, bottom_of(area) - row_height, area.width - kCellPadding, row_height},
+            "+" + std::to_string(rows.size() - skip - shown),
+            kit::Align::right,
+            colour::accent
+        );
+}
+
 } // namespace
 
 std::string short_number(int64_t number) {
@@ -380,7 +494,9 @@ std::string_view kind_word(BrainLabLineKind kind) noexcept {
     return "print";
 }
 
-Layout lay_out(kit::Point size, std::size_t seats, const Words& words, const kit::Fonts* fonts) {
+Layout lay_out(
+    kit::Point size, std::size_t seats, const Words& words, const kit::Fonts* fonts, bool inspector
+) {
     Layout laid;
     laid.size = size;
     laid.seats = std::min(seats, brain_lab_stream_seats);
@@ -423,8 +539,46 @@ Layout lay_out(kit::Point size, std::size_t seats, const Words& words, const kit
     dock_height = std::max(std::min(dock_height, left_over), int32_t{0});
     laid.dock = {margin, size.y - margin - dock_height, inner, dock_height};
 
+    // The unit inspector: a column at the right, from under the seat bar.
+    // Where the dock keeps least_dock_width beside it, it runs down to the
+    // bottom and the dock narrows; elsewhere it stops above the dock.
+    if (inspector) {
+        const int32_t width = std::min(
+            std::clamp(inner * inspector_share / 100, least_inspector, most_inspector), inner / 2
+        );
+        const int32_t top = bottom_of(laid.seat_bar) + margin;
+        const int32_t least_height = row_height * (least_inspector_rows + 1) + kGap;
+        if (inner - width - margin >= least_dock_width) {
+            laid.dock.width = inner - width - margin;
+            laid.inspector = {
+                right_of(laid.seat_bar) - width, top, width, bottom_of(laid.dock) - top
+            };
+        } else if (laid.dock.y - margin - top >= least_height) {
+            laid.inspector = {
+                right_of(laid.seat_bar) - width, top, width, laid.dock.y - margin - top
+            };
+        }
+    }
+    if (laid.inspector.width > 0) {
+        const kit::Rect& column = laid.inspector;
+        const int32_t close_width = small_width(fonts, words.inspector.close) + 2 * kButtonPadding;
+        laid.inspector_close = {
+            right_of(column) - close_width - 1, column.y + 1, close_width, row_height - 1
+        };
+        laid.inspector_title = {
+            column.x,
+            column.y,
+            std::max(laid.inspector_close.x - kGap - column.x, int32_t{0}),
+            row_height
+        };
+        const int32_t rows_top = column.y + row_height + kGap;
+        laid.inspector_rows = {column.x, rows_top, column.width, bottom_of(column) - rows_top};
+        laid.inspector_row_count =
+            static_cast<std::size_t>(laid.inspector_rows.height / row_height);
+    }
+
     // The clock: pause, step, the run-to field and its button, then the tick.
-    laid.clock = {laid.dock.x, laid.dock.y, inner, clock_height};
+    laid.clock = {laid.dock.x, laid.dock.y, laid.dock.width, clock_height};
     int32_t clock_x = laid.dock.x;
     const auto clock_part = [&](int32_t width) {
         const kit::Rect part{clock_x, laid.dock.y + 1, width, clock_height - 2};
@@ -446,7 +600,7 @@ Layout lay_out(kit::Point size, std::size_t seats, const Words& words, const kit
     // The console on the left, the timeline on the right.
     const int32_t body_top = laid.dock.y + clock_height + kGap;
     const int32_t body_height = std::max(bottom_of(laid.dock) - body_top, int32_t{0});
-    const int32_t console_width = (inner - margin) * kConsoleShare / 100;
+    const int32_t console_width = (laid.dock.width - margin) * kConsoleShare / 100;
     laid.console = {laid.dock.x, body_top, console_width, body_height};
     laid.timeline = {
         right_of(laid.console) + margin,
@@ -518,6 +672,15 @@ Layout lay_out(kit::Point size, std::size_t seats, const Words& words, const kit
         words.run_to
     );
     add_control(list, run_button, laid.run, kit::ControlKind::button, screen + ".run", words.run);
+    if (laid.inspector.width > 0)
+        add_control(
+            list,
+            inspector_close,
+            laid.inspector_close,
+            kit::ControlKind::button,
+            screen + ".inspector.close",
+            words.inspector.close
+        );
     for (std::size_t kind = 0; kind < brain_lab_line_kinds; ++kind)
         add_control(
             list,
@@ -572,16 +735,42 @@ Layout lay_out(kit::Point size, std::size_t seats, const Words& words, const kit
         screen + ".timeline",
         words.timeline
     );
+    if (laid.inspector.width > 0)
+        add_control(
+            list,
+            inspector_area,
+            laid.inspector_rows,
+            kit::ControlKind::area,
+            screen + ".inspector",
+            words.inspector.inspector
+        );
     return laid;
 }
 
 bool covers(const Layout& layout, kit::Point at) noexcept {
-    return kit::contains(layout.seat_bar, at) || kit::contains(layout.dock, at);
+    return kit::contains(layout.seat_bar, at) || kit::contains(layout.dock, at) ||
+           kit::contains(layout.inspector, at);
+}
+
+std::vector<BrainLabRow> inspector_rows(const View& view, const Words& words) {
+    if (view.unit == nullptr || view.unit->id == 0)
+        return {};
+    static const std::deque<BrainLabLine> none;
+    const std::string_view owner = view.unit->owner < view.seats.size()
+                                       ? std::string_view(view.seats[view.unit->owner].name)
+                                       : std::string_view();
+    return brain_lab_inspector_rows(
+        *view.unit,
+        owner,
+        view.streams != nullptr ? view.streams->unit_orders(view.unit->id) : none,
+        words.inspector
+    );
 }
 
 void draw(const kit::Canvas& canvas, const Layout& layout, const View& view, const Words& words) {
     if (layout.seat_bar.width <= 0)
         return;
+    draw_inspector(canvas, layout, view, words);
     const BrainLabStreams* streams = view.streams;
     kit::blend_rect(canvas, layout.seat_bar, colour::band, kGroundOpacity);
     if (layout.dock.height > 0)

@@ -3,18 +3,22 @@
 
 // A Brain Lab setup: its seats, its file, when its match ends, and the lines
 // a headless one prints; a windowed match's streams (its console lines,
-// samples, timeline and marks) and its panels' layout.
+// samples, timeline, marks and each unit's orders), its panels' layout, and
+// the unit inspector's texts and rows.
 
 #include "oa/app/brain_lab.hpp"
+#include "oa/app/brain_lab_inspector.hpp"
 #include "oa/app/brain_lab_panels.hpp"
 #include "oa/app/brain_lab_streams.hpp"
 
 #include "oa/test/check.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <deque>
 #include <exception>
 #include <optional>
 #include <span>
@@ -676,6 +680,223 @@ void samples_count_orders_and_fold_the_timeline() {
     OA_CHECK(streams.timeline(1).back().units == 6);
 }
 
+void order_lines_name_their_unit() {
+    uint16_t unit = 0;
+    OA_CHECK(lab::brain_lab_order_unit("move 12 1 2 3 0", unit) && unit == 12);
+    OA_CHECK(lab::brain_lab_order_unit("assign 251 4", unit) && unit == 251);
+    OA_CHECK(lab::brain_lab_order_unit("stance 5001 1 2", unit) && unit == 5001);
+    OA_CHECK(lab::brain_lab_order_unit("order requeue 7 1 2", unit) && unit == 7);
+    OA_CHECK(lab::brain_lab_order_unit("refused build 30", unit) && unit == 30);
+    OA_CHECK(!lab::brain_lab_order_unit("section sort", unit));
+    OA_CHECK(!lab::brain_lab_order_unit("draw 4 1", unit));
+    OA_CHECK(!lab::brain_lab_order_unit("call onTick 30", unit));
+    OA_CHECK(!lab::brain_lab_order_unit("move", unit));
+    OA_CHECK(!lab::brain_lab_order_unit("order guard", unit));
+    OA_CHECK(!lab::brain_lab_order_unit("move x 1 2", unit));
+    OA_CHECK(!lab::brain_lab_order_unit("move 70000 1 2", unit));
+}
+
+void each_unit_keeps_its_orders() {
+    lab::BrainLabStreams streams;
+    streams.reset(2);
+    streams.take_log(
+        "tick 10 seat 0 brain\nmove 12 1 2 3 0\nsection sort\nattack 12 251\nmove 13 0 0 0 0\n"
+    );
+    streams.take_log("tick 11 seat 1 builtin\nassign 251 4\nrefused build 251\n");
+    const std::deque<lab::BrainLabLine>& twelve = streams.unit_orders(12);
+    OA_CHECK(twelve.size() == 2);
+    OA_CHECK(
+        twelve.front().text == "move 12 1 2 3 0" && twelve.front().tick == 10 &&
+        twelve.front().seat == 0 && twelve.front().kind == lab::BrainLabLineKind::order
+    );
+    OA_CHECK(twelve.back().text == "attack 12 251");
+    const std::deque<lab::BrainLabLine>& enemy = streams.unit_orders(251);
+    OA_CHECK(
+        enemy.size() == 2 && enemy.front().seat == 1 &&
+        enemy.back().kind == lab::BrainLabLineKind::refused
+    );
+    OA_CHECK(streams.unit_orders(99).empty());
+    OA_CHECK((streams.ordered_units() == std::vector<uint16_t>{12, 13, 251}));
+    // The console keeps the same lines.
+    OA_CHECK(streams.count(0b11, lab::brain_lab_kind_bit(lab::BrainLabLineKind::order)) == 4);
+    // A unit keeps its newest unit_orders_kept lines.
+    std::string many = "tick 12 seat 0 brain\n";
+    for (int index = 0; index < 40; ++index)
+        many += "on 13 " + std::to_string(index % 2) + "\n";
+    streams.take_log(many);
+    const std::deque<lab::BrainLabLine>& thirteen = streams.unit_orders(13);
+    OA_CHECK(thirteen.size() == lab::BrainLabStreams::unit_orders_kept);
+    OA_CHECK(thirteen.back().text == "on 13 1" && thirteen.back().tick == 12);
+    const uint64_t before = streams.revision();
+    streams.forget_unit(13);
+    OA_CHECK(streams.unit_orders(13).empty() && streams.revision() != before);
+    OA_CHECK((streams.ordered_units() == std::vector<uint16_t>{12, 251}));
+    streams.reset(2);
+    OA_CHECK(streams.unit_orders(12).empty() && streams.ordered_units().empty());
+}
+
+/// Returns the inspector's words in English.
+///
+/// @return the words
+lab::BrainLabInspectorWords inspector_words() {
+    lab::BrainLabInspectorWords words;
+    words.inspector = "Unit";
+    words.close = "Close";
+    words.owner = "Owner";
+    words.health = "Health";
+    words.built = "Built";
+    words.position = "Position";
+    words.stance = "Stance";
+    words.flags = "Flags";
+    words.orders = "Order queue";
+    words.secondary = "Secondary queue";
+    words.path = "Path";
+    words.searching = "Searching for a route";
+    words.weapons = "Weapons";
+    words.reload = "Reload";
+    words.target = "Target";
+    words.stockpile = "Stockpile";
+    words.brain_orders = "Orders given";
+    words.threads = "Script threads";
+    words.pieces = "Pieces";
+    words.none = "None";
+    words.no_script = "No script";
+    words.gone = "Gone at tick {tick}";
+    words.running = "Running";
+    words.sleeping = "Sleeping until tick {tick}";
+    words.turning = "Waiting for {piece} to turn";
+    words.moving = "Waiting for {piece} to move";
+    words.calling = "Waiting for a script it called";
+    words.hidden = "hidden";
+    words.more = "More not shown";
+    return words;
+}
+
+void the_inspector_words_numbers_and_orders() {
+    OA_CHECK(lab::brain_lab_fixed_text(0) == "0");
+    OA_CHECK(lab::brain_lab_fixed_text(3 * 65536 + 32768) == "3.5");
+    OA_CHECK(lab::brain_lab_fixed_text(-(12 * 65536 + 19661)) == "-12.3");
+    OA_CHECK(lab::brain_lab_fixed_text(2 * 65536 - 1) == "2");
+    OA_CHECK(lab::brain_lab_degrees(0) == 0);
+    OA_CHECK(lab::brain_lab_degrees(16384) == 90);
+    OA_CHECK(lab::brain_lab_degrees(32768) == 180);
+    OA_CHECK(lab::brain_lab_degrees(65535) == 0);
+    OA_CHECK(lab::brain_lab_stance_text(1, 2) == "move manoeuvre · fire at_will");
+    OA_CHECK(lab::brain_lab_stance_text(0, 7) == "move hold · fire 7");
+    lab::OrderRecord build;
+    build.kind = "MobileBuild";
+    build.build = "ARMSOLAR";
+    build.parameter_2 = 3;
+    build.x = 1024;
+    build.z = 768;
+    OA_CHECK(lab::brain_lab_order_text(build) == "MobileBuild ARMSOLAR (3) 1024, 768");
+    lab::OrderRecord attack;
+    attack.kind = "Attack";
+    attack.target = 251;
+    OA_CHECK(lab::brain_lab_order_text(attack) == "Attack #251");
+    OA_CHECK(lab::brain_lab_order_text({}) == "?");
+}
+
+void the_inspector_lists_a_unit() {
+    const lab::BrainLabInspectorWords words = inspector_words();
+    lab::BrainLabUnit unit;
+    unit.id = 12;
+    unit.tick = 300;
+    unit.type = "ARMCOM";
+    unit.name = "Commander";
+    unit.health = 2800;
+    unit.max_health = 3000;
+    unit.built = 100;
+    unit.position = {1024, 40, 768};
+    unit.heading = 16384;
+    unit.flags = {"live", "has-weapons", "active", "build-stance"};
+    unit.move_stance = 1;
+    unit.fire_stance = 2;
+    lab::OrderRecord move;
+    move.kind = "Move";
+    move.x = 1100;
+    move.z = 800;
+    unit.orders.primary = {move};
+    unit.moves = true;
+    unit.path = {{1050, 780}, {1100, 800}};
+    unit.weapons[0].name = "ARM_DISINTEGRATOR";
+    unit.weapons[0].reload = 12;
+    unit.weapons[0].reload_time = 30;
+    unit.weapons[0].target_unit = 251;
+    unit.scripted = true;
+    unit.threads = {
+        {"MotionControl", lab::BrainLabThreadState::sleeping, 4, {}, 0},
+        {"AimPrimary", lab::BrainLabThreadState::turning, 0, "turret", 1},
+    };
+    unit.pieces = {
+        {"turret", {0, 3 * 65536 + 32768, 0}, {0, 16384, 0}, false},
+        {"barrel", {}, {}, true},
+    };
+    std::deque<lab::BrainLabLine> given;
+    given.push_back({1, 10, 0, lab::BrainLabLineKind::order, false, "move 12 1100 0 800 0"});
+    given.push_back({2, 11, 0, lab::BrainLabLineKind::refused, false, "refused build 12"});
+
+    std::vector<lab::BrainLabRow> rows =
+        lab::brain_lab_inspector_rows(unit, "1 Built-in · Hard", given, words);
+    const auto at = [&](std::string_view label) {
+        const auto found = std::find_if(rows.begin(), rows.end(), [&](const lab::BrainLabRow& row) {
+            return row.label == label;
+        });
+        return static_cast<std::size_t>(found - rows.begin());
+    };
+    const auto value = [&](std::size_t index) {
+        return index < rows.size() ? rows[index].value : std::string("(missing)");
+    };
+    OA_CHECK(rows.front().label == "Owner" && rows.front().value == "1 Built-in · Hard");
+    OA_CHECK(value(at("Health")) == "2800/3000");
+    OA_CHECK(at("Built") == rows.size());
+    OA_CHECK(value(at("Position")) == "1024, 40, 768 · 90°");
+    OA_CHECK(value(at("Stance")) == "move manoeuvre · fire at_will");
+    const std::size_t flags = at("Flags");
+    OA_CHECK(value(flags) == "live has-weapons active");
+    OA_CHECK(rows[flags + 1].label.empty() && value(flags + 1) == "build-stance");
+    const std::size_t orders = at("Order queue (1)");
+    OA_CHECK(rows[orders].tone == lab::BrainLabRowTone::heading);
+    OA_CHECK(rows[orders + 1].label == "1" && value(orders + 1) == "Move 1100, 800");
+    OA_CHECK(at("Secondary queue (0)") == rows.size());
+    const std::size_t path = at("Path (2)");
+    OA_CHECK(rows[path + 1].label == "1" && value(path + 1) == "1050, 780");
+    OA_CHECK(value(at("ARM_DISINTEGRATOR")).empty());
+    OA_CHECK(value(at("Reload")) == "12/30");
+    OA_CHECK(value(at("Target")) == "#251");
+    // The orders given, newest first.
+    const std::size_t orders_given = at("Orders given (2)");
+    OA_CHECK(rows[orders_given + 1].label == "11" && value(orders_given + 1) == "refused build 12");
+    OA_CHECK(rows[orders_given + 1].tone == lab::BrainLabRowTone::refused);
+    OA_CHECK(rows[orders_given + 2].label == "10");
+    OA_CHECK(value(at("MotionControl")) == "Sleeping until tick 304");
+    OA_CHECK(value(at("AimPrimary")) == "Waiting for turret y to turn");
+    OA_CHECK(at("Script threads (2)") < at("Pieces (2)"));
+    OA_CHECK(value(at("turret")) == "0, 3.5, 0 · 0°, 90°, 0°");
+    OA_CHECK(value(at("barrel")) == "0, 0, 0 · 0°, 0°, 0° · hidden");
+
+    // Unfinished, gone, without a script, a weapon or a route.
+    unit.built = 45;
+    unit.gone = true;
+    unit.gone_tick = 300;
+    unit.scripted = false;
+    unit.threads.clear();
+    unit.pieces.clear();
+    unit.weapons = {};
+    unit.path.clear();
+    unit.searching = true;
+    rows = lab::brain_lab_inspector_rows(unit, "1", {}, words);
+    OA_CHECK(
+        rows.front().tone == lab::BrainLabRowTone::gone && rows.front().label == "Gone at tick 300"
+    );
+    OA_CHECK(value(at("Built")) == "45%");
+    OA_CHECK(value(at("Path (0)") + 1) == "Searching for a route");
+    OA_CHECK(value(at("Weapons") + 1) == "None");
+    OA_CHECK(value(at("Orders given (0)") + 1) == "None");
+    OA_CHECK(value(at("Script threads (0)") + 1) == "No script");
+    OA_CHECK(value(at("Pieces (0)") + 1) == "None");
+}
+
 /// Checks that no control of a layout lies outside the battlefield or meets another.
 void controls_fit(const oa::app::brain_lab_panels::Layout& laid, std::string_view size) {
     for (const oa::ui::kit::Control& control : laid.list.controls) {
@@ -734,6 +955,7 @@ void the_panels_fit_three_battlefields() {
     words.step = "Step";
     words.run_to = "Run to tick";
     words.run = "Run";
+    words.inspector = inspector_words();
     // The battlefields of 640x480, 1280x720 and 1920x1080 windows at the chrome's scale.
     const std::array<std::pair<oa::ui::kit::Point, std::string_view>, 3> sizes{{
         {{512, 416}, "640x480"},
@@ -761,8 +983,55 @@ void the_panels_fit_three_battlefields() {
                 oa::ui::kit::hit(laid.list, {laid.run_to.x + 2, laid.run_to.y + 2}) ==
                 panels::run_to_field
             );
+
+            // The unit inspector takes a column at the right under the seat
+            // bar: down to the bottom beside a narrower dock where the dock
+            // keeps its least width, and above the dock on the smallest.
+            OA_CHECK(laid.inspector.width == 0);
+            const panels::Layout inspecting = panels::lay_out(size, seats, words, nullptr, true);
+            controls_fit(inspecting, name);
+            const oa::ui::kit::Rect& column = inspecting.inspector;
+            OA_CHECK(column.width >= panels::least_inspector && column.width <= size.x / 2);
+            OA_CHECK(column.x + column.width == laid.seat_bar.x + laid.seat_bar.width);
+            OA_CHECK(column.y > laid.seat_bar.y + laid.seat_bar.height);
+            OA_CHECK(inspecting.inspector_row_count >= 3);
+            OA_CHECK(
+                inspecting.seat_bar.height == laid.seat_bar.height &&
+                inspecting.dock.y == laid.dock.y && inspecting.dock.height == laid.dock.height
+            );
+            const bool tall = size.x > 512;
+            if (tall) {
+                OA_CHECK(column.y + column.height == laid.dock.y + laid.dock.height);
+                OA_CHECK(inspecting.dock.x + inspecting.dock.width + panels::margin == column.x);
+                OA_CHECK(inspecting.dock.width >= panels::least_dock_width);
+                OA_CHECK(inspecting.console.width < laid.console.width);
+                OA_CHECK(inspecting.line_rows >= 3);
+            } else {
+                OA_CHECK(column.y + column.height < laid.dock.y);
+                OA_CHECK(
+                    inspecting.console.x == laid.console.x &&
+                    inspecting.console.width == laid.console.width &&
+                    inspecting.timeline.width == laid.timeline.width
+                );
+            }
+            const oa::ui::kit::Point inside{column.x + 2, column.y + 2};
+            OA_CHECK(panels::covers(inspecting, inside) && !panels::covers(laid, inside));
+            OA_CHECK(
+                oa::ui::kit::hit(
+                    inspecting.list,
+                    {inspecting.inspector_close.x + 2, inspecting.inspector_close.y + 2}
+                ) == panels::inspector_close
+            );
+            OA_CHECK(
+                oa::ui::kit::hit(
+                    inspecting.list,
+                    {inspecting.inspector_rows.x + 2, inspecting.inspector_rows.y + 2}
+                ) == panels::inspector_area
+            );
         }
     }
+    // Nothing is inspected, so there are no rows.
+    OA_CHECK(panels::inspector_rows(panels::View{}, words).empty());
 }
 
 } // namespace
@@ -782,6 +1051,10 @@ int main() {
         brain_log_lines_have_kinds();
         the_console_keeps_each_seat_and_kind();
         samples_count_orders_and_fold_the_timeline();
+        order_lines_name_their_unit();
+        each_unit_keeps_its_orders();
+        the_inspector_words_numbers_and_orders();
+        the_inspector_lists_a_unit();
         the_panels_fit_three_battlefields();
     } catch (const std::exception& failure) {
         std::fprintf(stderr, "app-brain-lab: %s\n", failure.what());

@@ -8,11 +8,14 @@
 // with the clock (pause, step one tick, run to a tick), the console (every
 // seat's lines, filtered by seat and kind) and the timeline (each seat's
 // metal, energy, units and instructions, with marks for stops, refusals
-// and brain.section labels). The layout is in the battlefield's points;
-// the words come in already in the language shown, and the streams hold
-// what is drawn. Nothing here reads the match or the window.
+// and brain.section labels), and, while a unit is inspected, the unit
+// inspector in a column at the right under the seat bar. The layout is in the
+// battlefield's points; the words come in already in the language shown,
+// and the streams and the inspected unit hold what is drawn. Nothing here
+// reads the match or the window.
 #pragma once
 
+#include "oa/app/brain_lab_inspector.hpp"
 #include "oa/app/brain_lab_streams.hpp"
 #include "oa/ui/kit/canvas.hpp"
 #include "oa/ui/kit/layout.hpp"
@@ -72,6 +75,7 @@ struct Words {
     std::string run_to{};                                  ///< the run-to field's label
     std::string run{};                                     ///< the run-to button
     std::array<std::string, graph_count> graphs{};         ///< each graph's title
+    BrainLabInspectorWords inspector{};                    ///< the unit inspector's words
 };
 
 /// One seat as the panels show it.
@@ -88,12 +92,14 @@ struct View {
     int32_t viewed{-1};               ///< the seat whose view shows, or -1 for the whole map
     BrainLabSeats console_seats{brain_lab_every_seat};  ///< the seats the console shows
     BrainLabKinds console_kinds{brain_lab_shown_kinds}; ///< the kinds the console shows
-    std::size_t console_skip{}; ///< the newest lines scrolled out below the console
-    bool paused{};              ///< the match is paused
-    std::string clock{};        ///< the clock's line: the tick, and paused or running
-    std::string run_to{};       ///< the digits in the run-to field
-    bool run_to_focused{};      ///< the run-to field takes the keys
-    int32_t hovered{-1};        ///< the control under the pointer, or -1
+    std::size_t console_skip{};   ///< the newest lines scrolled out below the console
+    bool paused{};                ///< the match is paused
+    std::string clock{};          ///< the clock's line: the tick, and paused or running
+    std::string run_to{};         ///< the digits in the run-to field
+    bool run_to_focused{};        ///< the run-to field takes the keys
+    int32_t hovered{-1};          ///< the control under the pointer, or -1
+    const BrainLabUnit* unit{};   ///< the inspected unit; null while none is
+    std::size_t inspector_skip{}; ///< the inspector's rows scrolled out above its top
 };
 
 /// The controls' numbers. A seat's row is seat_row and its index; a kind's
@@ -107,6 +113,8 @@ enum Control : oa::ui::kit::ControlId {
     all_seats_filter,
     console_area,
     timeline_area,
+    inspector_close,
+    inspector_area,
     seat_row = 32,
     kind_filter = 64,
     seat_filter = 96,
@@ -138,7 +146,15 @@ struct Layout {
     oa::ui::kit::Rect timeline{};                                       ///< the timeline
     oa::ui::kit::Rect marks{};                                          ///< the marks' strip
     std::array<oa::ui::kit::Rect, graph_count> graphs{};                ///< each graph
-    oa::ui::kit::DisplayList list{}; ///< the controls, for a press and for automation
+    /// The unit inspector, a column at the right under the seat bar, down to
+    /// the bottom or above the dock; empty when no unit is inspected or
+    /// there is no room for it.
+    oa::ui::kit::Rect inspector{};
+    oa::ui::kit::Rect inspector_title{}; ///< its title: the unit's number, type and owner
+    oa::ui::kit::Rect inspector_close{}; ///< its close button
+    oa::ui::kit::Rect inspector_rows{};  ///< its rows
+    std::size_t inspector_row_count{};   ///< the rows that fit
+    oa::ui::kit::DisplayList list{};     ///< the controls, for a press and for automation
 };
 
 /// Points between the panels and the battlefield's edges, and between panels.
@@ -153,6 +169,18 @@ inline constexpr int32_t marks_height = 10;
 inline constexpr int32_t least_dock = 96;
 /// The dock's greatest height, in points.
 inline constexpr int32_t most_dock = 260;
+/// The unit inspector's share of the battlefield's width, in percent.
+inline constexpr int32_t inspector_share = 30;
+/// The unit inspector's least width, in points.
+inline constexpr int32_t least_inspector = 180;
+/// The unit inspector's greatest width, in points.
+inline constexpr int32_t most_inspector = 300;
+/// The rows the unit inspector shows at least below its title, or it is
+/// not laid out.
+inline constexpr int32_t least_inspector_rows = 3;
+/// The dock's least width beside a unit inspector that runs down to the
+/// bottom, in points; with less, the inspector stops above the dock.
+inline constexpr int32_t least_dock_width = 480;
 
 /// Lays the panels out over a battlefield.
 ///
@@ -162,16 +190,26 @@ inline constexpr int32_t most_dock = 260;
 /// the timeline on the right. The columns take their headings' width, at
 /// least their own least widths, and the names' column what is left, the
 /// columns giving way to it down to their least widths. A filter row that
-/// is full goes on in a second row.
+/// is full goes on in a second row. The unit inspector, when asked for,
+/// takes inspector_share of the width, from least_inspector to
+/// most_inspector points and at most half, in a column at the right under
+/// the seat bar. Where the dock keeps least_dock_width beside it, the
+/// column runs down to the bottom and the dock narrows; elsewhere it stops
+/// above the dock, if least_inspector_rows rows fit there under its title.
 ///
 /// @param size the battlefield, in points
 /// @param seats the match's seats, 2 to 10
 /// @param words the words, for the controls' widths and names
 /// @param fonts the fonts the words are measured in; null measures six
 ///     points a character
+/// @param inspector a unit is inspected
 /// @return the layout, with its controls
 [[nodiscard]] Layout lay_out(
-    oa::ui::kit::Point size, std::size_t seats, const Words& words, const oa::ui::kit::Fonts* fonts
+    oa::ui::kit::Point size,
+    std::size_t seats,
+    const Words& words,
+    const oa::ui::kit::Fonts* fonts,
+    bool inspector = false
 );
 
 /// Draws the panels.
@@ -188,8 +226,16 @@ void draw(
 ///
 /// @param layout where everything is
 /// @param at the point, in the battlefield's points
-/// @return true on the seat bar or the dock
+/// @return true on the seat bar, the dock or the unit inspector
 [[nodiscard]] bool covers(const Layout& layout, oa::ui::kit::Point at) noexcept;
+
+/// Returns the rows the unit inspector shows for what is shown.
+///
+/// @param view what is shown; its unit, its seats for the owner, and its
+///     streams for the orders the unit was given
+/// @param words the words
+/// @return the rows; none while no unit is inspected
+[[nodiscard]] std::vector<BrainLabRow> inspector_rows(const View& view, const Words& words);
 
 /// Returns a number as a seat bar cell shows it: up to 9,999 whole, then
 /// thousands with a k, then millions with an M, a tenth's digit while the

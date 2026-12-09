@@ -6,7 +6,8 @@
 // with its tick, and one sample of the seat a tick (its resources, units,
 // army, orders, refusals, instructions, bank and Lua memory), folded into a
 // timeline of bounded length, with marks for stops, refused orders and
-// brain.section labels. The console, the seat bar and the timeline read it.
+// brain.section labels, and the newest order lines each unit was given. The
+// console, the seat bar, the timeline and the unit inspector read it.
 // Nothing here reads the match: the app hands each line and sample over.
 #pragma once
 
@@ -14,6 +15,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <map>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -164,6 +166,8 @@ class BrainLabStreams {
     static constexpr std::size_t line_bytes = 512;
     /// New `brain.section` labels marked for one seat's turn at most.
     static constexpr std::size_t section_marks_a_turn = 8;
+    /// Order lines kept for each unit.
+    static constexpr std::size_t unit_orders_kept = 32;
 
     /// Empties every stream for a match of `seats` seats.
     ///
@@ -181,9 +185,10 @@ class BrainLabStreams {
     /// Each line becomes a console line of the seat and tick its heading
     /// names, its kind read from its first word. An order line counts
     /// toward that seat's orders, and a `refused` line (a shadow's) toward
-    /// its refusals, until its next sample. When a seat's turn ends, a
-    /// `section` the seat's turn before did not have marks the tick. Text
-    /// for a seat outside the match is dropped.
+    /// its refusals, until its next sample; both are kept too among the
+    /// lines of the unit they name. When a seat's turn ends, a `section`
+    /// the seat's turn before did not have marks the tick. Text for a seat
+    /// outside the match is dropped.
     ///
     /// @param text one or more lines, each ended by a newline
     void take_log(std::string_view text);
@@ -282,6 +287,26 @@ class BrainLabStreams {
     /// @return the tick
     [[nodiscard]] uint32_t last_tick() const noexcept { return last_tick_; }
 
+    /// Returns the newest order lines a unit was given, oldest first: the
+    /// brain log's order lines that name it (`move <unit> …`,
+    /// `order <name> <unit> …` and the rest) and its `refused <name> <unit>`
+    /// lines, unit_orders_kept at most.
+    ///
+    /// @param unit the unit's slot
+    /// @return its lines; empty for a unit given none, or forgotten
+    [[nodiscard]] const std::deque<BrainLabLine>& unit_orders(uint16_t unit) const noexcept;
+
+    /// Returns the units that have order lines kept.
+    ///
+    /// @return their slots, in ascending order
+    [[nodiscard]] std::vector<uint16_t> ordered_units() const;
+
+    /// Forgets a unit's order lines, as its slot is emptied: a unit that
+    /// takes the slot later starts with none.
+    ///
+    /// @param unit the unit's slot
+    void forget_unit(uint16_t unit);
+
     /// Returns a number that changes whenever the streams take something.
     ///
     /// @return the revision
@@ -337,6 +362,7 @@ class BrainLabStreams {
     std::size_t seats_{};                             ///< the match's seats
     std::array<Seat, brain_lab_stream_seats> seat_{}; ///< each seat's streams
     std::deque<BrainLabMark> marks_{};                ///< the marks, oldest first
+    std::map<uint16_t, Lines> unit_orders_{};         ///< each unit's order lines, by slot
     Turn turn_{};                                     ///< the log's turn being read
     uint64_t next_number_{1};                         ///< the next line's number
     uint32_t ticks_a_point_{1};                       ///< ticks a timeline point covers
@@ -362,5 +388,15 @@ class BrainLabStreams {
 /// @return true when the line is a heading
 [[nodiscard]] bool
 brain_lab_log_heading(std::string_view line, uint32_t& tick, uint8_t& seat) noexcept;
+
+/// Reads the unit a brain log order or `refused` line names: the second
+/// word of an order line, the third of an `order <name> …` or a
+/// `refused <name> …` line.
+///
+/// @param line the line, without its newline
+/// @param[out] unit the unit's slot
+/// @return false for a line of another kind, or one whose word there is
+///     not a slot
+[[nodiscard]] bool brain_lab_order_unit(std::string_view line, uint16_t& unit) noexcept;
 
 } // namespace oa::app
