@@ -729,6 +729,8 @@ void log_arm_seat(Seat& seat) noexcept {
 void log_begin_turn(Seat& seat, uint32_t tick, bool brain) noexcept {
     seat.log_used = 0;
     seat.log_open = false;
+    seat.debug_shapes = 0;
+    seat.debug_dropped = 0;
     if (!lines_open(seat))
         return;
     char storage[128];
@@ -744,6 +746,16 @@ void log_end_turn(Seat& seat) noexcept {
         seat.log_used = 0;
         return;
     }
+    if (seat.debug_dropped > 0) {
+        char storage[64];
+        const int wrote = std::snprintf(
+            storage,
+            sizeof storage,
+            "debug dropped %lu\n",
+            static_cast<unsigned long>(seat.debug_dropped)
+        );
+        log_append_written(seat, storage, wrote, static_cast<uint32_t>(sizeof storage));
+    }
     seat.log_open = false;
     if (seat.log_text != nullptr && seat.log_used > 0) {
         const LogHooks hooks = seat_log_hooks(seat);
@@ -755,6 +767,18 @@ void log_end_turn(Seat& seat) noexcept {
 
 void log_call(Seat& seat, const char* name, const int64_t* numbers, uint32_t count) noexcept {
     log_words(seat, "call", name, numbers, count);
+}
+
+void log_debug(Seat& seat, const char* line, uint32_t length) noexcept {
+    if (!seat.log_open || line == nullptr || length == 0)
+        return;
+    if (seat.debug_shapes >= debug_shapes_per_turn) {
+        ++seat.debug_dropped;
+        return;
+    }
+    ++seat.debug_shapes;
+    log_append(seat, line, length);
+    log_append(seat, "\n", 1);
 }
 
 void log_own_integer(Seat& seat, int64_t low, int64_t high, int64_t value) noexcept {
