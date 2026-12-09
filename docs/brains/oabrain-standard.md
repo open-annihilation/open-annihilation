@@ -551,6 +551,56 @@ be opened is printed as
 `: the log could not be written`. That index is not the number in the
 file name. The file and the header use the player index plus one.
 
+### 5.7 Debug drawing
+
+`brain.debug` holds four calls that draw over the world in a
+[Brain Lab](../playing-with-brains.md#brain-lab) match. They are
+installed for every brain. Anywhere else, in a game, a replay, a
+headless run or a check, they draw nothing, as `brain.section` marks
+nothing in a game. A call is checked, charged and answered the same
+everywhere: it costs 16 instructions, returns nothing, and raises the
+same refusals, so a brain that draws plays the same in Brain Lab as
+anywhere else.
+
+```lua
+brain.debug.line(from, to, colour)
+brain.debug.circle(at, radius, colour)
+brain.debug.text(at, text, colour)
+brain.debug.mark(unit, text, colour)
+```
+
+- `from`, `to` and `at` are positions, as an order takes them: a table
+  with `x` and `z`, each a `fixed` value or a whole number of world
+  units. A `y` is checked the same way and not used: a shape lies on the
+  ground under its points.
+- `radius` is a `fixed` value or a whole number of world units, from 1
+  to 32767.
+- `text` is 1 to 64 bytes of UTF-8 with no control characters. A mark's
+  text may be nil.
+- `unit` is a unit handle. The mark rings the unit, with its text above
+  it, for as long as the handle's unit holds its slot.
+- `colour` is nil, for the seat's own colour, or an integer from 0 to
+  16777215, written `0xRRGGBB`.
+
+A seat's drawing is its last turn's: each turn's shapes replace the
+turn before's, and a turn that draws nothing clears them. A brain that
+stops keeps the drawing of the turn it stopped in. A turn keeps its
+first 256 shapes and draws no more. The shapes are kept only in the
+seat's brain log, the one
+[`--brain-trace`](../command-line.md#--brain-trace-and---brain-record)
+writes, which also says how many a turn left out. Nothing in the match
+reads them.
+
+| Refusal | Message |
+| --- | --- |
+| A position that is not a table | `brain.debug.line expects a position: a table with x and z`, with the call's name |
+| A bad coordinate | `brain.debug.line: x must be a fixed value or a whole number`, with the call's name and the axis |
+| A bad radius | `brain.debug.circle: the radius must be a fixed value or a whole number from 1 to 32767` |
+| A bad text | `brain.debug.text: the text must be 1 to 64 bytes of UTF-8 with no control characters` |
+| A bad mark text | `brain.debug.mark: the text must be nil, or 1 to 64 bytes of UTF-8 with no control characters` |
+| Not a unit handle | `brain.debug.mark expects a unit` |
+| A bad colour | `brain.debug.line: the colour must be nil or an integer from 0 to 16777215`, with the call's name |
+
 ## 6. Hooks
 
 The entry returns one table. The engine calls the functions it finds
@@ -1531,6 +1581,8 @@ Any other brain has neither function. A shadow is a tooling run, named on
 letters, digits or hyphens. Anything else raises
 `brain.section: a section name is up to 15 letters, digits or hyphens`.
 In a game the mark does nothing.
+`brain.debug` is installed for every brain too, and draws only in Brain
+Lab: [5.7 Debug drawing](#57-debug-drawing).
 
 Full awareness is not in this list. It is the manifest flag.
 

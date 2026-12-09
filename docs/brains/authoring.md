@@ -868,6 +868,51 @@ Steady Commander never calls `brain.record`, so there is no `sample`
 line. The two `result` lines are written because the match played to its
 report.
 
+### Drawing in Brain Lab
+
+`brain.debug` draws over the battlefield of a
+[Brain Lab](../playing-with-brains.md#brain-lab) match: lines, circles,
+text, and a ring with a label on a unit. Each turn's drawing replaces the
+last, so a brain draws what it is thinking now. This brain marks a post
+96 world units east of its commander:
+
+```lua
+local hooks = {}
+function hooks.onTick(tick)
+  local commander = me:units()[1]
+  if commander == nil then
+    return
+  end
+  local post = { x = commander.x + 96, z = commander.z }
+  brain.debug.line({ x = commander.x, z = commander.z }, post)
+  brain.debug.circle(post, 32, 0xffcc00)
+  brain.debug.text(post, "post")
+  brain.debug.mark(commander, "tick " .. tick)
+end
+return hooks
+```
+
+The line and the text take the seat's colour, the circle is amber, and
+the commander wears a ring labelled with the tick. In a game, a replay or
+a headless match the calls draw nothing, and they cost a brain the same
+16 instructions there as in Brain Lab, so the drawing never changes how
+it plays. A brain match of it against the built-in player, seed 4242 on
+Ashap Plateau, with `--brain-trace`, logs each turn's shapes:
+
+```text
+tick 2 seat 0 brain
+call onTick 2
+debug line seat 3504 304 3600 304
+debug circle #ffcc00 3600 304 32
+debug text seat 3600 304 post
+debug mark seat 1 1 tick 2
+```
+
+Places are whole world units, and a mark names its unit's slot and the
+slot's count of units made. A turn draws its first 256 shapes. The
+arguments, the limits and the refusals are
+[5.7 Debug drawing](oabrain-standard.md#57-debug-drawing).
+
 ### The seat log
 
 The app writes `<data>/logs/brains/seat-<n>.log`, where n is the player
