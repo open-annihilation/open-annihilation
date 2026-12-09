@@ -3017,6 +3017,10 @@ void Runtime::draw_live_selection(bool selection_only) {
     for (const auto id : selected_local_ids())
         if (const auto bounds = live_unit_bounds(id))
             box(*bounds, selection_color);
+    // Brain Lab's inspected unit is boxed as a selected one is.
+    if (const uint16_t inspected = brain_lab_inspected(); inspected != 0)
+        if (const auto bounds = live_unit_bounds(inspected))
+            box(*bounds, selection_color);
     // Photo mode draws the selection without the unit overlay, so the
     // markers go here. The ordinary turned view stamps them with that overlay.
     if (selection_only) {

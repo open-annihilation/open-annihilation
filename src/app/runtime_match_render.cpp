@@ -3152,7 +3152,9 @@ bool Runtime::draw_match_surface() {
             // A carried unit shows in its carrier's dot.
             if (model.unit->attach_parent != 0)
                 return;
-            const bool selected = show_boxes && (model.unit->flags & OA_UNIT_FLAG_SELECTED) != 0;
+            // Brain Lab's inspected unit is marked as a selected one is.
+            const bool selected = show_boxes && ((model.unit->flags & OA_UNIT_FLAG_SELECTED) != 0 ||
+                                                 brain_lab_marks(model.unit->id));
             // The seat is set only while cues are in effect, which is what
             // leaves the square out for the marker.
             const int seat = oa::present::colour_vision::shape_cues_active() &&
@@ -3173,9 +3175,10 @@ bool Runtime::draw_match_surface() {
             return;
         const auto& shown = plan.shown;
         note_unit_drawn(unit_index, *shown.unit, plan.from_copies);
-        // A selected unit's box is outlined before the unit draws, unless the
-        // interface is not drawn.
-        if (show_boxes && (shown.unit->flags & OA_UNIT_FLAG_SELECTED) != 0 &&
+        // A selected unit's box, and Brain Lab's inspected unit's, is
+        // outlined before the unit draws, unless the interface is not drawn.
+        if (show_boxes &&
+            ((shown.unit->flags & OA_UNIT_FLAG_SELECTED) != 0 || brain_lab_marks(shown.unit->id)) &&
             !shown.instance->model().objects.empty())
             oa::present::world_renderer::overlay_selection_box(
                 *selection_game,

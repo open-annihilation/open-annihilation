@@ -7,8 +7,10 @@
 // modal: a press off them goes on to the match. Each seat's prints, stops
 // and brain log reach the match's streams through the brain hooks, and each
 // tick's end samples every seat. The clock pauses, steps one tick and runs
-// to a tick through the match's own steps. Nothing here writes the match
-// but its pause and those steps.
+// to a tick through the match's own steps. A click on a unit shows it in
+// the unit inspector, which each tick's end reads again
+// (runtime_brain_lab_inspector.cpp). Nothing here writes the match but its
+// pause and those steps.
 
 #include "oa/app/runtime.hpp"
 
@@ -100,6 +102,35 @@ constexpr std::string_view kEasy = "Easy";
 constexpr std::string_view kMedium = "Medium";
 constexpr std::string_view kHard = "Hard";
 constexpr std::string_view kNotAfter = "The match is already past tick {tick}.";
+constexpr std::string_view kUnit = "Unit";
+constexpr std::string_view kClose = "Close";
+constexpr std::string_view kOwner = "Owner";
+constexpr std::string_view kHealth = "Health";
+constexpr std::string_view kBuilt = "Built";
+constexpr std::string_view kPosition = "Position";
+constexpr std::string_view kStance = "Stance";
+constexpr std::string_view kFlags = "Flags";
+constexpr std::string_view kOrderQueue = "Order queue";
+constexpr std::string_view kSecondaryQueue = "Secondary queue";
+constexpr std::string_view kPath = "Path";
+constexpr std::string_view kSearching = "Searching for a route";
+constexpr std::string_view kWeapons = "Weapons";
+constexpr std::string_view kReload = "Reload";
+constexpr std::string_view kTarget = "Target";
+constexpr std::string_view kStockpile = "Stockpile";
+constexpr std::string_view kOrdersGiven = "Orders given";
+constexpr std::string_view kScriptThreads = "Script threads";
+constexpr std::string_view kPieces = "Pieces";
+constexpr std::string_view kNone = "None";
+constexpr std::string_view kNoScript = "No script";
+constexpr std::string_view kGone = "Gone at tick {tick}";
+constexpr std::string_view kRunning = "Running";
+constexpr std::string_view kSleeping = "Sleeping until tick {tick}";
+constexpr std::string_view kTurning = "Waiting for {piece} to turn";
+constexpr std::string_view kMoving = "Waiting for {piece} to move";
+constexpr std::string_view kCalling = "Waiting for a script it called";
+constexpr std::string_view kHidden = "hidden";
+constexpr std::string_view kMore = "More not shown";
 
 /// Returns one of the interface's words in the language shown.
 ///
@@ -157,6 +188,36 @@ panels::Words panel_words() {
     words.run_to = lab_word(kRunToTick);
     words.run = lab_word(kRun);
     words.graphs = {lab_word(kMetal), lab_word(kEnergy), lab_word(kUnits), lab_word(kInstructions)};
+    BrainLabInspectorWords& inspector = words.inspector;
+    inspector.inspector = lab_word(kUnit);
+    inspector.close = lab_word(kClose);
+    inspector.owner = lab_word(kOwner);
+    inspector.health = lab_word(kHealth);
+    inspector.built = lab_word(kBuilt);
+    inspector.position = lab_word(kPosition);
+    inspector.stance = lab_word(kStance);
+    inspector.flags = lab_word(kFlags);
+    inspector.orders = lab_word(kOrderQueue);
+    inspector.secondary = lab_word(kSecondaryQueue);
+    inspector.path = lab_word(kPath);
+    inspector.searching = lab_word(kSearching);
+    inspector.weapons = lab_word(kWeapons);
+    inspector.reload = lab_word(kReload);
+    inspector.target = lab_word(kTarget);
+    inspector.stockpile = lab_word(kStockpile);
+    inspector.brain_orders = lab_word(kOrdersGiven);
+    inspector.threads = lab_word(kScriptThreads);
+    inspector.pieces = lab_word(kPieces);
+    inspector.none = lab_word(kNone);
+    inspector.no_script = lab_word(kNoScript);
+    inspector.gone = lab_word(kGone);
+    inspector.running = lab_word(kRunning);
+    inspector.sleeping = lab_word(kSleeping);
+    inspector.turning = lab_word(kTurning);
+    inspector.moving = lab_word(kMoving);
+    inspector.calling = lab_word(kCalling);
+    inspector.hidden = lab_word(kHidden);
+    inspector.more = lab_word(kMore);
     return words;
 }
 
@@ -262,10 +323,10 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
         if (points.x <= 0 || points.y <= 0)
             return;
         const std::size_t seats = runtime_.brain_lab_state().setup.seats.size();
-        if (points.x == layout_.size.x && points.y == layout_.size.y && seats == layout_.seats)
+        if (points.x == layout_.size.x && points.y == layout_.size.y && seats == layout_.seats &&
+            inspecting() == laid_inspecting_)
             return;
-        layout_ = panels::lay_out(points, seats, words_, runtime_.oa_layer().screen_fonts());
-        ++revision_;
+        lay_out_at(points);
     }
 
     /// The match under the panels still takes input.
@@ -409,12 +470,22 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
         return layout_.run_to;
     }
 
-    /// Scrolls the console under the pointer; elsewhere the wheel goes on.
+    /// Scrolls the console or the unit inspector under the pointer;
+    /// elsewhere the wheel goes on.
     ///
     /// @param at the pointer, in the screen's points
     /// @param notches the turn; positive away from the player, back in time
+    ///     in the console and up in the inspector
     /// @return what the panels did
     LayerAnswer wheel(kit::Point at, float notches) override {
+        if (shown() && kit::contains(layout_.inspector_rows, at)) {
+            const int32_t rows = static_cast<int32_t>(std::lround(notches * kWheelLines));
+            if (rows == 0)
+                return LayerAnswer::none;
+            scroll_inspector(rows);
+            ++revision_;
+            return LayerAnswer::redraw;
+        }
         if (!shown() || !kit::contains(layout_.lines, at))
             return shown() && panels::covers(layout_, at) ? LayerAnswer::none : LayerAnswer::pass;
         const int32_t lines = static_cast<int32_t>(std::lround(notches * kWheelLines));
@@ -454,6 +525,8 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
                 control.checked = runtime_.brain_lab_viewed() < 0;
             else if (control.id == panels::run_to_field)
                 control.text = state.run_to_text;
+            else if (control.id == panels::inspector_area)
+                control.text = std::to_string(state.inspected);
         }
         return list;
     }
@@ -476,13 +549,18 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
     LayerAnswer tick() override {
         if (!runtime_.brain_lab_running())
             return LayerAnswer::close;
+        // The inspector opening or closing takes its column, or gives it back.
+        if (inspecting() != laid_inspecting_ && layout_.size.x > 0)
+            lay_out_at(layout_.size);
         const BrainLabState& state = runtime_.brain_lab_state();
         const Seen seen{
             state.streams.revision(),
             shown(),
             runtime_.brain_lab_paused(),
             state.run_to.has_value(),
-            runtime_.brain_lab_viewed()
+            runtime_.brain_lab_viewed(),
+            state.inspection_revision,
+            state.inspector_skip
         };
         if (seen == seen_)
             return LayerAnswer::none;
@@ -500,6 +578,27 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
     void close(bool /*by_key*/) override {}
 
   private:
+
+    /// Tells whether a unit is inspected, so the inspector takes its column.
+    ///
+    /// @return true while one is
+    [[nodiscard]] bool inspecting() const { return runtime_.brain_lab_inspected() != 0; }
+
+    /// Lays the panels out across a battlefield of a size, with the
+    /// inspector's column while a unit is inspected.
+    ///
+    /// @param points the battlefield, in the panels' points
+    void lay_out_at(kit::Point points) {
+        laid_inspecting_ = inspecting();
+        layout_ = panels::lay_out(
+            points,
+            runtime_.brain_lab_state().setup.seats.size(),
+            words_,
+            runtime_.oa_layer().screen_fonts(),
+            laid_inspecting_
+        );
+        ++revision_;
+    }
 
     /// Tells whether the panels show.
     ///
@@ -540,6 +639,9 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
         shown_view.run_to = state.run_to_text;
         shown_view.run_to_focused = state.run_to_focused;
         shown_view.hovered = hovered_;
+        if (state.inspected != 0)
+            shown_view.unit = &state.inspection;
+        shown_view.inspector_skip = state.inspector_skip;
         return shown_view;
     }
 
@@ -553,6 +655,8 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
         const auto every = static_cast<BrainLabSeats>((1U << layout_.seats) - 1U);
         if (control == panels::whole_map) {
             runtime_.show_brain_lab_view(-1);
+        } else if (control == panels::inspector_close) {
+            runtime_.inspect_brain_lab_unit(0);
         } else if (control == panels::pause_button) {
             runtime_.set_brain_lab_paused(!runtime_.brain_lab_paused());
         } else if (control == panels::step_button) {
@@ -629,6 +733,21 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
         state.console_anchor = bottom.empty() ? 0 : bottom.front()->number;
     }
 
+    /// Scrolls the inspector's rows: up toward the top for a positive
+    /// count, down for a negative one, no further than its last row.
+    ///
+    /// @param rows how many rows
+    void scroll_inspector(int32_t rows) {
+        BrainLabState& state = runtime_.brain_lab_state();
+        const std::size_t total = panels::inspector_rows(view(), words_).size();
+        const auto most = static_cast<int64_t>(
+            total > layout_.inspector_row_count ? total - layout_.inspector_row_count : 0
+        );
+        state.inspector_skip = static_cast<std::size_t>(
+            std::clamp<int64_t>(static_cast<int64_t>(state.inspector_skip) - rows, 0, most)
+        );
+    }
+
     /// Returns each seat as the panels show it: its number and player, and
     /// its colour.
     ///
@@ -667,14 +786,17 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
     panels::Layout layout_{};                 ///< where everything is
     kit::ControlId hovered_{kit::no_control}; ///< the control under the pointer
     uint64_t revision_{1};                    ///< changes with what is drawn
+    bool laid_inspecting_{};                  ///< the layout has the inspector's column
 
     /// What the panels draw from, as the last tick saw it.
     struct Seen {
-        uint64_t streams{}; ///< the streams' revision
-        bool shown{};       ///< the panels show
-        bool paused{};      ///< the match is paused
-        bool running_to{};  ///< a run to a tick is on
-        int32_t viewed{-1}; ///< the seat whose view shows
+        uint64_t streams{};           ///< the streams' revision
+        bool shown{};                 ///< the panels show
+        bool paused{};                ///< the match is paused
+        bool running_to{};            ///< a run to a tick is on
+        int32_t viewed{-1};           ///< the seat whose view shows
+        uint64_t inspection{};        ///< the inspector's revision
+        std::size_t inspector_skip{}; ///< the inspector's rows scrolled out
         /// Tells whether two are the same.
         ///
         /// @return true when every field is
@@ -779,6 +901,13 @@ void Runtime::sample_brain_lab_tick() {
         }
         state.streams.take_sample(player, sample);
     }
+    // A unit's order lines go once its slot is empty, so a unit that takes
+    // the slot later starts with none.
+    for (const uint16_t unit : state.streams.ordered_units())
+        if (world.units == nullptr || unit >= world.unit_slot_count ||
+            world.units[unit].type_index == 0)
+            state.streams.forget_unit(unit);
+    read_brain_lab_unit();
 }
 
 void Runtime::note_brain_lab_refusals(uint8_t player, uint32_t tick) {

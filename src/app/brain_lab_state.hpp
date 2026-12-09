@@ -6,6 +6,7 @@
 #pragma once
 
 #include "oa/app/brain_lab.hpp"
+#include "oa/app/brain_lab_inspector.hpp"
 #include "oa/app/brain_lab_streams.hpp"
 #include "oa/app/runtime.hpp"
 #include "oa/ui/brain_picker/model.hpp"
@@ -80,6 +81,17 @@ struct Runtime::BrainLabState {
     std::optional<uint32_t> run_to{};
     /// Why the last run to a tick did not start, until another starts.
     std::string run_refusal{};
+
+    // The unit inspector (runtime_brain_lab_inspector.cpp).
+
+    /// The unit the inspector shows, by its slot; 0 while none is.
+    uint16_t inspected{};
+    /// The inspected unit as the click or the last tick's end left it.
+    BrainLabUnit inspection{};
+    /// Changes whenever the inspector opens, closes or reads its unit again.
+    uint64_t inspection_revision{};
+    /// The inspector's rows scrolled out above its top.
+    std::size_t inspector_skip{};
 };
 
 } // namespace oa::app

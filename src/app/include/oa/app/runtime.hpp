@@ -2621,7 +2621,8 @@ class Runtime final : public menu::Host,
 
     /// Empties Brain Lab's streams for a match of `seats` seats, puts the
     /// console's filters and the clock's run back as a new match has them,
-    /// and starts collecting unless the run is headless.
+    /// closes the unit inspector, and starts collecting unless the run is
+    /// headless.
     ///
     /// @param seats the match's seats
     void start_brain_lab_streams(std::size_t seats);
@@ -2663,8 +2664,9 @@ class Runtime final : public menu::Host,
 
     /// Samples every seat of a windowed Brain Lab match as a tick ends: its
     /// metal and energy, units and army, the instructions its brain used,
-    /// the bank and the Lua memory. It only reads the match. Does nothing
-    /// unless brain_lab_collecting holds.
+    /// the bank and the Lua memory; forgets the order lines of units whose
+    /// slots emptied, and reads the inspected unit again. It only reads the
+    /// match. Does nothing unless brain_lab_collecting holds.
     void sample_brain_lab_tick();
 
     /// Hands a Brain Lab match's streams the orders a seat's brain had
@@ -2723,6 +2725,31 @@ class Runtime final : public menu::Host,
     ///
     /// @return the seat, from 0; -1 for the whole map or without a match
     [[nodiscard]] int32_t brain_lab_viewed() const noexcept;
+
+    /// Shows a unit in the running Brain Lab match's unit inspector, read
+    /// from the match as it is now, or closes the inspector.
+    ///
+    /// @param unit the unit's slot; 0, or a slot that holds no live unit,
+    ///     closes the inspector
+    void inspect_brain_lab_unit(uint16_t unit);
+
+    /// Reads the inspected unit from the match again, as each tick's end
+    /// does: its record, order queues, route, weapons, and its script's
+    /// threads and pieces. A unit its slot no longer holds keeps its last
+    /// reading, marked gone. It only reads the match.
+    void read_brain_lab_unit();
+
+    /// Returns the unit the running Brain Lab match's inspector shows.
+    ///
+    /// @return its slot; 0 while none is, or without a match
+    [[nodiscard]] uint16_t brain_lab_inspected() const noexcept;
+
+    /// Tells whether the battlefield marks a unit as Brain Lab's inspected
+    /// one, with the box a selected unit has.
+    ///
+    /// @param unit the unit's slot
+    /// @return true for the inspected unit while a Brain Lab match runs
+    [[nodiscard]] bool brain_lab_marks(uint16_t unit) const noexcept;
 
     /// Runs the --campaign mission headless with the computer player active.
     ///

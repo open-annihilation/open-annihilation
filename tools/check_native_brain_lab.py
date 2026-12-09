@@ -12,7 +12,8 @@ missing map, a brain that cannot be seated and a setup file with a mistake
 are refused with their reasons. A window started with --brain-lab starts
 the match once the main menu shows. Last, --check-brain-lab starts one from
 the Library's Brains tab and checks the panels: the seat bar, the clock,
-the console and the timeline.
+the console, the timeline and the unit inspector, which shows a clicked
+unit as the match holds it and leaves the match's digest as it was.
 """
 
 import argparse
@@ -316,10 +317,21 @@ def main():
         for line in (
             "brain lab check: the seat bar's rows show each seat's view",
             "brain lab check: the panels fit 640x480, 1280x720 and 1920x1080",
+            "brain lab check: the inspector showed seat 1's commander as the match holds it",
             "brain lab check: the console, the seat bar and the timeline kept the brain's streams",
             "brain lab check: the console's filters show and hide kinds and seats",
         ):
             require(line in menus_out, menus_out, f"the menus check did not say {line!r}")
+        require(
+            re.search(
+                r"^brain lab check: inspecting a unit left the match's digest at tick \d+ as it was$",
+                menus_out,
+                re.MULTILINE,
+            )
+            is not None,
+            menus_out,
+            "the menus check did not compare the inspected match's digest",
+        )
         print("brain lab check: the menus started and watched a match, with its panels")
     print("brain lab check: done")
 

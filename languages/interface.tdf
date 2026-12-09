@@ -31101,3 +31101,211 @@
 	es=La partida ya pasó el tick {tick}.;
 	it=La partita ha già superato il tick {tick}.;
 	}
+
+[Unit]
+	{
+	de=Einheit;
+	fr=Unité;
+	es=Unidad;
+	it=Unità;
+	}
+
+[Owner]
+	{
+	de=Besitzer;
+	fr=Propriétaire;
+	es=Propietario;
+	it=Proprietario;
+	}
+
+[Health]
+	{
+	de=Gesundheit;
+	fr=Santé;
+	es=Salud;
+	it=Salute;
+	}
+
+[Built]
+	{
+	de=Gebaut;
+	fr=Construit;
+	es=Construido;
+	it=Costruito;
+	}
+
+[Position]
+	{
+	de=Position;
+	fr=Position;
+	es=Posición;
+	it=Posizione;
+	}
+
+[Stance]
+	{
+	de=Haltung;
+	fr=Attitude;
+	es=Actitud;
+	it=Atteggiamento;
+	}
+
+[Flags]
+	{
+	de=Flags;
+	fr=Indicateurs;
+	es=Indicadores;
+	it=Indicatori;
+	}
+
+[Order queue]
+	{
+	de=Befehlsschlange;
+	fr=File d'ordres;
+	es=Cola de órdenes;
+	it=Coda degli ordini;
+	}
+
+[Secondary queue]
+	{
+	de=Zweite Befehlsschlange;
+	fr=File secondaire;
+	es=Cola secundaria;
+	it=Coda secondaria;
+	}
+
+[Path]
+	{
+	de=Weg;
+	fr=Chemin;
+	es=Ruta;
+	it=Percorso;
+	}
+
+[Searching for a route]
+	{
+	de=Sucht einen Weg;
+	fr=Recherche d'un chemin;
+	es=Buscando una ruta;
+	it=Ricerca di un percorso;
+	}
+
+[Reload]
+	{
+	de=Nachladen;
+	fr=Rechargement;
+	es=Recarga;
+	it=Ricarica;
+	}
+
+[Target]
+	{
+	de=Ziel;
+	fr=Cible;
+	es=Objetivo;
+	it=Bersaglio;
+	}
+
+[Stockpile]
+	{
+	de=Vorrat;
+	fr=Stock;
+	es=Reserva;
+	it=Scorta;
+	}
+
+[Orders given]
+	{
+	de=Erteilte Befehle;
+	fr=Ordres donnés;
+	es=Órdenes dadas;
+	it=Ordini dati;
+	}
+
+[Script threads]
+	{
+	de=Skript-Threads;
+	fr=Fils du script;
+	es=Hilos del script;
+	it=Thread dello script;
+	}
+
+[Pieces]
+	{
+	de=Teile;
+	fr=Pièces;
+	es=Piezas;
+	it=Pezzi;
+	}
+
+[No script]
+	{
+	de=Kein Skript;
+	fr=Pas de script;
+	es=Sin script;
+	it=Nessuno script;
+	}
+
+[Gone at tick {tick}]
+	{
+	de=Weg seit Tick {tick};
+	fr=Disparue au tick {tick};
+	es=Desaparecida en el tick {tick};
+	it=Scomparsa al tick {tick};
+	}
+
+[Running]
+	{
+	de=Läuft;
+	fr=En cours;
+	es=En ejecución;
+	it=In esecuzione;
+	}
+
+[Sleeping until tick {tick}]
+	{
+	de=Schläft bis Tick {tick};
+	fr=En sommeil jusqu'au tick {tick};
+	es=Duerme hasta el tick {tick};
+	it=In pausa fino al tick {tick};
+	}
+
+[Waiting for {piece} to turn]
+	{
+	de=Wartet, bis {piece} sich gedreht hat;
+	fr=Attend que {piece} ait tourné;
+	es=Espera a que {piece} termine de girar;
+	it=Attende che {piece} finisca di ruotare;
+	}
+
+[Waiting for {piece} to move]
+	{
+	de=Wartet, bis {piece} sich bewegt hat;
+	fr=Attend que {piece} ait bougé;
+	es=Espera a que {piece} termine de moverse;
+	it=Attende che {piece} finisca di muoversi;
+	}
+
+[Waiting for a script it called]
+	{
+	de=Wartet auf ein aufgerufenes Skript;
+	fr=Attend un script qu'il a appelé;
+	es=Espera a un script que llamó;
+	it=Attende uno script che ha chiamato;
+	}
+
+[hidden]
+	{
+	de=verborgen;
+	fr=masquée;
+	es=oculta;
+	it=nascosto;
+	}
+
+[More not shown]
+	{
+	de=Weitere nicht gezeigt;
+	fr=D'autres ne sont pas affichés;
+	es=Hay más sin mostrar;
+	it=Altri non mostrati;
+	}

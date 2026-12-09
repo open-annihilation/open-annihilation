@@ -131,6 +131,7 @@ void Runtime::forget_brain_lab_match() noexcept {
     brain_lab_->ended = false;
     brain_lab_->run_to.reset();
     brain_lab_->run_to_focused = false;
+    brain_lab_->inspected = 0;
 }
 
 void Runtime::start_brain_lab_streams(std::size_t seats) {
@@ -146,6 +147,10 @@ void Runtime::start_brain_lab_streams(std::size_t seats) {
     state.run_to.reset();
     state.run_to_focused = false;
     state.run_refusal.clear();
+    state.inspected = 0;
+    state.inspection = BrainLabUnit{};
+    state.inspector_skip = 0;
+    ++state.inspection_revision;
 }
 
 void Runtime::start_brain_lab_when_free(BrainLabSetup setup) {

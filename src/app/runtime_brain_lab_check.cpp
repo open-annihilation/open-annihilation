@@ -11,19 +11,29 @@
 // The panels over the match: a seat bar row shows that seat's view, the
 // clock pauses, steps one tick and runs to a tick by its buttons and its
 // keys, the panels fit and nothing of theirs meets at 640x480, 1280x720 and
-// 1920x1080, F10 hides them, and they step aside for the game menu. A second match seats a brain that prints,
-// enters sections, has an order refused and stops: the console holds its
-// lines and the stop's traceback, its filters show and hide kinds and
-// seats, the seat bar marks the stop, and the timeline has each seat's
-// points and the marks.
+// 1920x1080, F10 hides them, and they step aside for the game menu. A click
+// on a unit shows it in the unit inspector, whose fields are the match's own
+// and fit beside the panels at each size, and the setup played to the same
+// tick with a unit inspected and without digests alike. A second match seats
+// a brain that prints, enters sections, has an order refused and stops: the
+// console holds its lines and the stop's traceback, its filters show and
+// hide kinds and seats, the seat bar marks the stop, and the timeline has
+// each seat's points and the marks.
 
 #include "oa/app/runtime.hpp"
 
 #include "brain_lab_state.hpp"
 #include "oa/app/brain_lab.hpp"
+#include "oa/app/brain_lab_inspector.hpp"
 #include "oa/app/brain_lab_panels.hpp"
 #include "oa/app/brain_lab_streams.hpp"
+#include "oa/core/unit.h"
+#include "oa/core/world.h"
+#include "oa/formats/cob.hpp"
 #include "oa/platform/files.hpp"
+#include "oa/sim/ground_orders/ground_runtime.hpp"
+#include "oa/sim/match_runtime.hpp"
+#include "oa/sim/script_vm.hpp"
 #include "oa/ui/frontend_renderer.hpp"
 #include "oa/ui/library/library.hpp"
 #include "oa_layer.hpp"
@@ -32,7 +42,10 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <array>
+#include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -40,6 +53,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace oa::app {
@@ -54,6 +68,11 @@ constexpr int kStartFrames = 240;
 constexpr int kRunFrames = 600;
 /// The ticks the brain match plays: past its prints, refusal and stop.
 constexpr uint32_t kBrainTicks = 150;
+/// The ticks the setup plays with a unit inspected, and again without:
+/// past the built-in players' first orders.
+constexpr uint32_t kInspectTicks = 120;
+/// The order records the check reads of a queue.
+constexpr std::size_t kQueueRead = 32;
 
 /// The brain the panels' second match seats: it prints, enters sections,
 /// gives one order its commander cannot carry out, and stops at tick 95.
@@ -411,7 +430,7 @@ void Runtime::check_brain_lab() {
     std::cout << "brain lab check: the clock paused, stepped and ran to tick " << target << '\n';
 
     // The panels fit three windows, and nothing of theirs meets.
-    const auto panels_fit = [&](std::string_view size) {
+    const auto panels_fit = [&](std::string_view size, std::string_view word) {
         const LayerScreen* screen = oa_layer().find(brain_lab_panels::screen_name);
         require(screen != nullptr, "the panels are not open");
         const LayerPlacement placed = screen->placement(oa_layer().view());
@@ -435,14 +454,14 @@ void Runtime::check_brain_lab() {
                 require(!meet, control.name + " meets " + other.name + " at " + std::string(size));
             }
         }
-        snapshot("panels-" + std::string(size));
+        snapshot(std::string(word) + "-" + std::string(size));
     };
     window_of(1920, 1080);
-    panels_fit("1920x1080");
+    panels_fit("1920x1080", "panels");
     window_of(1280, 720);
-    panels_fit("1280x720");
+    panels_fit("1280x720", "panels");
     window_of(kCanvasWidth, kCanvasHeight);
-    panels_fit("640x480");
+    panels_fit("640x480", "panels");
     tap(SDLK_F10);
     require(
         !brain_lab_state().panels_shown && !named(panels + "seat.1").has_value(),
@@ -464,6 +483,153 @@ void Runtime::check_brain_lab() {
         named(panels + "seat.1").has_value(), "the panels did not come back after the game menu"
     );
     std::cout << "brain lab check: the panels fit 640x480, 1280x720 and 1920x1080\n";
+
+    // The unit inspector: a click on seat 1's first unit, its commander,
+    // shows it as the match holds it, and each tick's end reads it again.
+    const auto first_unit_of = [this](uint8_t owner) -> uint16_t {
+        const oa::World& world = match_->state();
+        for (uint32_t slot = 1; slot < world.unit_slot_count; ++slot) {
+            const oa::Unit& unit = world.units[slot];
+            if (unit.type_index != 0 && unit.owner_index == owner &&
+                (unit.flags & OA_UNIT_FLAG_LIVE) != 0)
+                return static_cast<uint16_t>(slot);
+        }
+        return 0;
+    };
+    const auto click_unit = [&](uint16_t id) {
+        center_camera_on_unit(id);
+        render_match_surface();
+        const auto screen = project_match_point(
+            live_viewport(match_camera_x_, match_camera_z_),
+            match_->world().slots[id].unit->position
+        );
+        const auto x = static_cast<float>(screen.x);
+        const auto y = static_cast<float>(screen.y);
+        update_pointer(x, y);
+        require(
+            hovered_match_unit_ == id,
+            "the pointer over unit " + std::to_string(id) + " found unit " +
+                std::to_string(hovered_match_unit_)
+        );
+        handle_match_left_click(x, y, 1);
+        frame();
+    };
+    // Every field the inspector shows of a unit is the match's own, at its tick.
+    const auto shows_the_match = [&](uint16_t id) {
+        const BrainLabUnit& shown = brain_lab_state().inspection;
+        const oa::World& world = match_->state();
+        const oa::Unit& unit = world.units[id];
+        const std::string named_unit = "the inspector's unit " + std::to_string(id);
+        require(
+            shown.id == id && shown.tick == world.game.tick && !shown.gone,
+            named_unit + " was not read at tick " + std::to_string(world.game.tick)
+        );
+        require(
+            shown.owner == unit.owner_index && shown.health == unit.health &&
+                shown.type_index == unit.type_index && shown.max_health > 0,
+            named_unit + " has another owner, health or type"
+        );
+        require(
+            shown.position[0] == (unit.position.x >> 16) &&
+                shown.position[2] == (unit.position.z >> 16) && shown.heading == unit.heading,
+            named_unit + " is somewhere else"
+        );
+        std::array<oa::sim::match_runtime::Match::OrderRecordView, kQueueRead> records{};
+        const std::size_t queued = match_->queue_records(id, false, records.data(), records.size());
+        require(shown.orders.primary.size() == queued, named_unit + " has another order queue");
+        for (std::size_t slot = 0; slot < shown.weapons.size(); ++slot)
+            require(
+                shown.weapons[slot].reload == unit.weapons[slot].reload,
+                named_unit + " has another reload"
+            );
+        const auto* mover = match_->ground_runtime(id);
+        require(shown.moves == (mover != nullptr), named_unit + " moves otherwise");
+        if (mover != nullptr && oa::sim::ground_orders::route_present(mover->navigation))
+            require(
+                shown.path.size() == mover->navigation.count, named_unit + " has another route"
+            );
+        auto* instance = match_->instance(id);
+        require(
+            instance != nullptr && instance->script() != nullptr && shown.scripted,
+            named_unit + " has no script"
+        );
+        require(
+            shown.threads.size() == instance->script()->vm().active_count(),
+            named_unit + " has another count of script threads"
+        );
+        require(
+            !shown.pieces.empty() &&
+                shown.pieces.size() <= instance->script()->program().piece_names.size(),
+            named_unit + " has no pieces"
+        );
+    };
+    const uint16_t commander = first_unit_of(0);
+    require(commander != 0, "seat 1 has no unit");
+    click_unit(commander);
+    require(brain_lab_inspected() == commander, "a click did not show seat 1's commander");
+    require(!has_local_selection(), "the inspector's click selected a unit");
+    require(
+        named(panels + "inspector").has_value() &&
+            named(panels + "inspector")->text == std::to_string(commander) &&
+            named(panels + "inspector.close").has_value(),
+        "the inspector is not shown"
+    );
+    shows_the_match(commander);
+    require(step_brain_lab(), "a step did not play with the inspector open");
+    shows_the_match(commander);
+    // A second click on the inspected unit keeps it.
+    click_unit(commander);
+    require(brain_lab_inspected() == commander, "a second click lost the inspected unit");
+    window_of(1920, 1080);
+    panels_fit("1920x1080", "inspector");
+    window_of(1280, 720);
+    panels_fit("1280x720", "inspector");
+    snapshot("panels-inspector");
+    window_of(kCanvasWidth, kCanvasHeight);
+    panels_fit("640x480", "inspector");
+    click_named(panels + "inspector.close");
+    require(
+        brain_lab_inspected() == 0 && !named(panels + "inspector").has_value(),
+        "Close did not close the inspector"
+    );
+    inspect_brain_lab_unit(static_cast<uint16_t>(match_->state().unit_slot_count - 1));
+    require(brain_lab_inspected() == 0, "an empty slot opened the inspector");
+    std::cout << "brain lab check: the inspector showed seat 1's commander as the match holds it\n";
+
+    // Reading a unit each tick leaves the match as it is: the setup played
+    // to the same tick with the commander inspected, and with the inspector
+    // closed after the same click, digests alike.
+    const auto play_watched = [&](bool inspecting) {
+        restart_match();
+        require(brain_lab_running(), "Restart did not play the setup again");
+        set_brain_lab_paused(true);
+        frames(2);
+        const uint16_t watched = first_unit_of(0);
+        require(watched != 0, "seat 1 has no unit after Restart");
+        click_unit(watched);
+        require(brain_lab_inspected() == watched, "a click did not show the commander");
+        if (!inspecting)
+            inspect_brain_lab_unit(0);
+        for (uint32_t index = 0; index < kInspectTicks; ++index)
+            require(step_brain_lab(), "a step did not play");
+        if (inspecting) {
+            shows_the_match(watched);
+            const std::deque<BrainLabLine>& given = brain_lab_state().streams.unit_orders(watched);
+            require(
+                !given.empty() && given.front().seat == 0,
+                "the inspector has none of the orders seat 1 gave its commander"
+            );
+        }
+        return std::pair{match_->state().game.tick, match_world_digest()};
+    };
+    const auto inspected = play_watched(true);
+    const auto plain = play_watched(false);
+    require(
+        inspected.first == plain.first && inspected.second == plain.second,
+        "the match inspected digests otherwise at tick " + std::to_string(inspected.first)
+    );
+    std::cout << "brain lab check: inspecting a unit left the match's digest at tick "
+              << inspected.first << " as it was\n";
     leave_match();
 
     // A brain that prints, enters sections, is refused and stops.
