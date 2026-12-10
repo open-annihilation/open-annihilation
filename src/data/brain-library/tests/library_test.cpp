@@ -196,6 +196,11 @@ void test_listing(const Scratch& scratch) {
         brains / "steady-commander" / ".backup" / "oabrain.yaml",
         brain::write_manifest(manifest_of("hidden-backup", "Hidden"))
     );
+    // Brain Lab's working copies are neither listed nor a problem.
+    write_brain(
+        brains / std::string(lib::workbench_folder_name) / "quiet-hold",
+        manifest_of("quiet-hold", "Quiet Hold")
+    );
     const fs::path notes = brains / "notes.txt";
     const std::string note = "the player's own notes\n";
     write_text(notes, note);
@@ -269,6 +274,8 @@ void test_listing(const Scratch& scratch) {
     OA_CHECK(problem_has(listing, "beta-copy: it has the same id other-id as alpha-copy"));
     OA_CHECK(!problem_has(listing, "staged"));
     OA_CHECK(!problem_has(listing, "hidden-backup"));
+    OA_CHECK(!problem_has(listing, "Workbench"));
+    OA_CHECK(!problem_has(listing, "same id quiet-hold"));
     if (!link_error)
         OA_CHECK(!problem_has(listing, "linked-away") && !problem_has(listing, "linked-hands"));
 

@@ -18,6 +18,11 @@ namespace oa::data::brain_library {
 /// The folder of the player's own folder that holds installed brains.
 inline constexpr std::string_view brains_folder_name = "Brains";
 
+/// The folder in the Brains folder that holds Brain Lab's working copies of
+/// installed brains, one folder a brain under its id. A brain id is lower
+/// case, so no installed brain has this name.
+inline constexpr std::string_view workbench_folder_name = "Workbench";
+
 /// One installed brain, as its folder's manifest and origin record state it.
 ///
 /// The origin facts are empty, or 0, when the folder has no readable origin
@@ -45,8 +50,9 @@ struct Listing {
 /// Lists the brains installed in a Brains folder.
 ///
 /// A missing folder is an empty listing. A folder whose name starts with '.'
-/// is the installer's own and is skipped, and so is a symbolic link, which
-/// is never followed. A plain file at the top is neither listed nor opened.
+/// is the installer's own and is skipped, the Workbench folder is Brain
+/// Lab's and is skipped, and so is a symbolic link, which is never followed.
+/// A plain file at the top is neither listed nor opened.
 /// Each real directory is read for `oabrain.yaml` (at most 256 KiB) and
 /// `.oa-origin.yaml` (at most 4,096 bytes) and for nothing else. A network
 /// file the manifest names is measured, when it is a regular file inside the

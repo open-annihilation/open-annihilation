@@ -742,10 +742,17 @@ std::string Runtime::BrainLabScreen::player_words(const BrainLabSeat& seat) cons
         );
         return brains::seat_label(shown, false, hooks);
     }
-    shown.name = seat.brain;
+    // A folder's brain is named by the folder, as a seat seats it: the
+    // installed brain of that id gives its name and levels.
+    std::string id = seat.brain;
+    if (brain_lab_seat_folder(seat.brain)) {
+        const std::size_t slash = seat.brain.find_last_of("/\\");
+        id = slash == std::string::npos ? seat.brain : seat.brain.substr(slash + 1);
+    }
+    shown.name = id;
     shown.level = seat.level;
     for (const auto& installed : runtime_.installed_brains().brains) {
-        if (installed.manifest.id != seat.brain)
+        if (installed.manifest.id != id)
             continue;
         shown.name = installed.manifest.name;
         for (const auto& level : installed.manifest.levels) {

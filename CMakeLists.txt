@@ -434,13 +434,15 @@ target_link_libraries(oa-app-brain-match PUBLIC oa-app-headers
 target_link_libraries(oa-app-game-options PRIVATE oa-app-brain-match)
 # A Brain Lab match: its setup and setup file, when it ends, and the lines a
 # headless one prints (brain_lab.hpp); a windowed one's streams
-# (brain_lab_streams.hpp), the unit inspector's rows (brain_lab_inspector.hpp)
-# and the panels that show them (brain_lab_panels.hpp).
+# (brain_lab_streams.hpp), the unit inspector's rows (brain_lab_inspector.hpp),
+# the editor's files and buffers (brain_lab_editor.hpp) and the panels that
+# show them (brain_lab_panels.hpp).
 add_library(oa-app-brain-lab src/app/brain_lab.cpp src/app/brain_lab_streams.cpp
-  src/app/brain_lab_inspector.cpp src/app/brain_lab_panels.cpp)
+  src/app/brain_lab_inspector.cpp src/app/brain_lab_panels.cpp src/app/brain_lab_editor.cpp)
 add_library(oa::app::brain_lab ALIAS oa-app-brain-lab)
 target_link_libraries(oa-app-brain-lab PUBLIC oa-app-headers oa-ui-kit
-  PRIVATE oa-formats-oabrain oa-formats-oascript oa-options)
+  PRIVATE oa-formats-oabrain oa-formats-oascript oa-data-brain-library oa-data-script-host
+  oa-platform-shims oa-options)
 # Brains seated on this machine's computer players (brain_seats.hpp).
 add_library(oa-app-brain-seats src/app/brain_seats.cpp)
 add_library(oa::app::brain_seats ALIAS oa-app-brain-seats)
@@ -1650,6 +1652,7 @@ set(oa_game_sources src/app/main.cpp src/app/full_screen.cpp src/app/runtime_win
   src/app/runtime_brains.cpp
   src/app/runtime_brain_lab.cpp
   src/app/runtime_brain_lab_drawing.cpp
+  src/app/runtime_brain_lab_editor.cpp
   src/app/runtime_brain_lab_inspector.cpp
   src/app/runtime_brain_lab_panels.cpp
   src/app/runtime_brain_lab_screen.cpp

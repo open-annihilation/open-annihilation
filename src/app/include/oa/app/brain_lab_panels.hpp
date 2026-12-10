@@ -9,12 +9,16 @@
 // seat's lines, filtered by seat and kind) and the timeline (each seat's
 // metal, energy, units and instructions, with marks for stops, refusals
 // and brain.section labels), and, while a unit is inspected, the unit
-// inspector in a column at the right under the seat bar. The layout is in the
+// inspector in a column at the right under the seat bar, and, while it is
+// open, the editor between the seat bar and the dock (a brain's files, the
+// lines of the one shown with their numbers and colours, find, and the
+// status of the last save). The layout is in the
 // battlefield's points; the words come in already in the language shown,
 // and the streams and the inspected unit hold what is drawn. Nothing here
 // reads the match or the window.
 #pragma once
 
+#include "oa/app/brain_lab_editor.hpp"
 #include "oa/app/brain_lab_inspector.hpp"
 #include "oa/app/brain_lab_streams.hpp"
 #include "oa/ui/kit/canvas.hpp"
@@ -25,6 +29,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -76,6 +81,12 @@ struct Words {
     std::string run{};                                     ///< the run-to button
     std::array<std::string, graph_count> graphs{};         ///< each graph's title
     BrainLabInspectorWords inspector{};                    ///< the unit inspector's words
+    std::string editor{};                                  ///< the clock's editor button
+    std::string save{};                                    ///< the editor's save button
+    std::string find{};                                    ///< the editor's find field's label
+    std::string previous{};                                ///< find the words before the caret
+    std::string next{};                                    ///< find the words after the caret
+    std::string no_file{};                                 ///< the editor with no file shown
 };
 
 /// One seat as the panels show it.
@@ -92,14 +103,15 @@ struct View {
     int32_t viewed{-1};               ///< the seat whose view shows, or -1 for the whole map
     BrainLabSeats console_seats{brain_lab_every_seat};  ///< the seats the console shows
     BrainLabKinds console_kinds{brain_lab_shown_kinds}; ///< the kinds the console shows
-    std::size_t console_skip{};   ///< the newest lines scrolled out below the console
-    bool paused{};                ///< the match is paused
-    std::string clock{};          ///< the clock's line: the tick, and paused or running
-    std::string run_to{};         ///< the digits in the run-to field
-    bool run_to_focused{};        ///< the run-to field takes the keys
-    int32_t hovered{-1};          ///< the control under the pointer, or -1
-    const BrainLabUnit* unit{};   ///< the inspected unit; null while none is
-    std::size_t inspector_skip{}; ///< the inspector's rows scrolled out above its top
+    std::size_t console_skip{};     ///< the newest lines scrolled out below the console
+    bool paused{};                  ///< the match is paused
+    std::string clock{};            ///< the clock's line: the tick, and paused or running
+    std::string run_to{};           ///< the digits in the run-to field
+    bool run_to_focused{};          ///< the run-to field takes the keys
+    int32_t hovered{-1};            ///< the control under the pointer, or -1
+    const BrainLabUnit* unit{};     ///< the inspected unit; null while none is
+    std::size_t inspector_skip{};   ///< the inspector's rows scrolled out above its top
+    const BrainLabEditor* editor{}; ///< the editor; null draws it empty
 };
 
 /// The controls' numbers. A seat's row is seat_row and its index; a kind's
@@ -115,6 +127,14 @@ enum Control : oa::ui::kit::ControlId {
     timeline_area,
     inspector_close,
     inspector_area,
+    editor_button,
+    editor_save,
+    editor_close,
+    editor_find,
+    editor_previous,
+    editor_next,
+    editor_files,
+    editor_text,
     seat_row = 32,
     kind_filter = 64,
     seat_filter = 96,
@@ -154,7 +174,27 @@ struct Layout {
     oa::ui::kit::Rect inspector_close{}; ///< its close button
     oa::ui::kit::Rect inspector_rows{};  ///< its rows
     std::size_t inspector_row_count{};   ///< the rows that fit
-    oa::ui::kit::DisplayList list{};     ///< the controls, for a press and for automation
+    oa::ui::kit::Rect editor_open{};     ///< the clock's button that opens and closes the editor
+    /// The editor, between the seat bar and the dock and left of a unit
+    /// inspector beside it; empty while it is closed or has no room.
+    oa::ui::kit::Rect editor{};
+    oa::ui::kit::Rect editor_title{};      ///< its title: the brain and the file shown
+    oa::ui::kit::Rect editor_find_label{}; ///< the find field's label
+    oa::ui::kit::Rect editor_find{};       ///< the find field
+    oa::ui::kit::Rect editor_previous{};   ///< find the words before the caret
+    oa::ui::kit::Rect editor_next{};       ///< find the words after the caret
+    oa::ui::kit::Rect editor_save{};       ///< save the file shown
+    oa::ui::kit::Rect editor_close{};      ///< close the editor
+    oa::ui::kit::Rect editor_files{};      ///< the folder's files, one a row
+    std::size_t editor_file_rows{};        ///< the files that fit
+    /// The breakpoint gutter left of the line numbers. Nothing draws in it
+    /// yet: the debugger's breakpoints will.
+    oa::ui::kit::Rect editor_gutter{};
+    oa::ui::kit::Rect editor_numbers{}; ///< the line numbers
+    oa::ui::kit::Rect editor_text{};    ///< the lines of the file shown
+    std::size_t editor_rows{};          ///< the lines that fit
+    oa::ui::kit::Rect editor_status{};  ///< the status line: the last save, a mistake or a change
+    oa::ui::kit::DisplayList list{};    ///< the controls, for a press and for automation
 };
 
 /// Points between the panels and the battlefield's edges, and between panels.
@@ -181,6 +221,18 @@ inline constexpr int32_t least_inspector_rows = 3;
 /// The dock's least width beside a unit inspector that runs down to the
 /// bottom, in points; with less, the inspector stops above the dock.
 inline constexpr int32_t least_dock_width = 480;
+/// The lines the editor shows at least, or it is not laid out.
+inline constexpr int32_t least_editor_rows = 4;
+/// The editor's file list's share of its width, in percent.
+inline constexpr int32_t editor_files_share = 22;
+/// The file list's least width, in points.
+inline constexpr int32_t least_editor_files = 80;
+/// The file list's greatest width, in points.
+inline constexpr int32_t most_editor_files = 160;
+/// The breakpoint gutter's width, in points.
+inline constexpr int32_t editor_gutter_width = 8;
+/// The find field's width, in points.
+inline constexpr int32_t editor_find_width = 90;
 
 /// Lays the panels out over a battlefield.
 ///
@@ -196,6 +248,12 @@ inline constexpr int32_t least_dock_width = 480;
 /// the seat bar. Where the dock keeps least_dock_width beside it, the
 /// column runs down to the bottom and the dock narrows; elsewhere it stops
 /// above the dock, if least_inspector_rows rows fit there under its title.
+/// The editor, when asked for, takes what lies between the seat bar and the
+/// dock and left of the inspector, if least_editor_rows lines fit there
+/// under its title and over its status line: the file list on its left,
+/// editor_files_share of its width from least_editor_files to
+/// most_editor_files points, then the breakpoint gutter, the line numbers
+/// and the lines.
 ///
 /// @param size the battlefield, in points
 /// @param seats the match's seats, 2 to 10
@@ -203,13 +261,15 @@ inline constexpr int32_t least_dock_width = 480;
 /// @param fonts the fonts the words are measured in; null measures six
 ///     points a character
 /// @param inspector a unit is inspected
+/// @param editor the editor is open
 /// @return the layout, with its controls
 [[nodiscard]] Layout lay_out(
     oa::ui::kit::Point size,
     std::size_t seats,
     const Words& words,
     const oa::ui::kit::Fonts* fonts,
-    bool inspector = false
+    bool inspector = false,
+    bool editor = false
 );
 
 /// Draws the panels.
@@ -226,8 +286,32 @@ void draw(
 ///
 /// @param layout where everything is
 /// @param at the point, in the battlefield's points
-/// @return true on the seat bar, the dock or the unit inspector
+/// @return true on the seat bar, the dock, the unit inspector or the editor
 [[nodiscard]] bool covers(const Layout& layout, oa::ui::kit::Point at) noexcept;
+
+/// Returns the line and the column a point of the editor's lines falls on.
+///
+/// @param layout where everything is
+/// @param editor the editor, whose shown buffer's lines and scroll are read
+/// @param at the point, in the battlefield's points
+/// @param fonts the fonts the lines are measured in; null measures six
+///     points a character
+/// @return the place, held to the text; none off the lines or with no buffer
+[[nodiscard]] std::optional<oa::ui::kit::AreaPlace> editor_place(
+    const Layout& layout,
+    const BrainLabEditor& editor,
+    oa::ui::kit::Point at,
+    const oa::ui::kit::Fonts* fonts
+);
+
+/// Returns the file of the editor's list a point falls on.
+///
+/// @param layout where everything is
+/// @param editor the editor, whose files and scroll are read
+/// @param at the point, in the battlefield's points
+/// @return the file's index in `editor.files`, or none
+[[nodiscard]] std::optional<std::size_t>
+editor_file_at(const Layout& layout, const BrainLabEditor& editor, oa::ui::kit::Point at) noexcept;
 
 /// Returns the rows the unit inspector shows for what is shown.
 ///

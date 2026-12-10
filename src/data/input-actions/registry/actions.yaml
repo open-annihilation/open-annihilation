@@ -2475,6 +2475,16 @@ actions:
     source: [OA]
     default: ["D"]
     words: {name: "Brain Lab drawing", description: "Shows or hides what the brains draw over the battlefield"}
+  watch.lab-editor:
+    area: watching
+    order: 26
+    context: [watch]
+    when: [brain-lab]
+    kind: press
+    by: letter
+    source: [OA]
+    default: ["E"]
+    words: {name: "Brain Lab editor", description: "Opens or closes the editor on a seat's brain"}
   ui.settings:
     area: window
     order: 1

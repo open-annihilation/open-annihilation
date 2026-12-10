@@ -680,6 +680,14 @@ inline constexpr std::string_view interface_words[] = {
     "Waiting for a script it called",
     "hidden",
     "More not shown",
+    "Editor",
+    "Save",
+    "Find",
+    "Next",
+    "No file is open.",
+    "Saved {file}.",
+    "Editing the Workbench copy of {brain}.",
+    "No seat plays a brain.",
 };
 
 } // namespace oa::app

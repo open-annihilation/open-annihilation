@@ -369,7 +369,7 @@ Listing list_installed(const fs::path& brains_folder) {
             if (status_error || !fs::is_directory(status))
                 continue;
             const std::string name = utf8_of(entry.path().filename());
-            if (name.empty() || name.front() == '.')
+            if (name.empty() || name.front() == '.' || name == workbench_folder_name)
                 continue;
             folders.push_back(NamedFolder{name, entry.path()});
         }

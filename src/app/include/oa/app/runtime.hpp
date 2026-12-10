@@ -276,6 +276,8 @@ struct RecordSample;
 
 namespace oa::app {
 
+enum class BrainLabSaved : uint8_t;
+
 enum class AwayAction : uint8_t;
 
 /// A pointer or a key offered to a screen. Defined in screen_registry.hpp.
@@ -2762,6 +2764,59 @@ class Runtime final : public menu::Host,
     ///
     /// @param shown true to show it
     void show_brain_lab_drawing(bool shown);
+
+    /// Opens Brain Lab's editor on a seat's brain, its lines taking the keys.
+    ///
+    /// The seat asked for when a brain plays it, else the seat whose view
+    /// shows, else the first seat a brain plays. A seat that plays from a
+    /// folder opens that folder. An installed brain is copied to
+    /// Brains/Workbench/<id> first, unless a copy is there, and this
+    /// setup's seats of that brain play the copy from the next Restart on.
+    /// The match goes on with the code it was started with.
+    ///
+    /// @param seat the seat, from 0; -1 for none in particular
+    /// @return true when the editor shows; otherwise the clock says why
+    bool open_brain_lab_editor(int32_t seat);
+
+    /// Closes Brain Lab's editor. Its files stay open, with their changes,
+    /// for when it opens on the same folder again.
+    void close_brain_lab_editor();
+
+    /// Tells whether Brain Lab's editor shows.
+    ///
+    /// @return true while a Brain Lab match runs and the editor is open
+    [[nodiscard]] bool brain_lab_editor_shown() const noexcept;
+
+    /// Shows a file of the editor's folder, its caret at a line.
+    ///
+    /// @param path the file's path in the folder, with `/` separators
+    /// @param line the line, from 1; 0 keeps the file's caret where it was
+    /// @return true when the file shows; otherwise the status says why
+    bool open_brain_lab_file(std::string_view path, int32_t line);
+
+    /// Saves the file the editor shows and checks its syntax, as Ctrl+S
+    /// does; the status line tells how it went, and a mistake's line is
+    /// marked and brought into view.
+    ///
+    /// @return saved, mistake, or unwritten (also with no file shown)
+    BrainLabSaved save_brain_lab_editor();
+
+    /// Takes a key while Brain Lab's editor's lines or its find field take
+    /// the keys: editing, Ctrl+S, Ctrl+F, Ctrl+V, F3, Escape. A key that
+    /// types text is taken here and its text comes to
+    /// brain_lab_editor_text. Function keys and other command keys pass.
+    ///
+    /// @param sdl_key the key
+    /// @param modifiers the modifiers held
+    /// @return true when the editor took the key
+    bool brain_lab_editor_key(uint32_t sdl_key, uint16_t modifiers);
+
+    /// Takes typed text while Brain Lab's editor's lines or its find field
+    /// take the keys.
+    ///
+    /// @param utf8 the text
+    /// @return true when the editor took it
+    bool brain_lab_editor_text(std::string_view utf8);
 
     /// Draws the brain.debug shapes of the running Brain Lab match over the
     /// battlefield frame: what each seat the console shows drew on its last

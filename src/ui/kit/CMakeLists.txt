@@ -16,6 +16,9 @@ add_library(oa-ui-kit src/text.cpp src/wrap.cpp src/layout.cpp src/input.cpp src
   src/keys.cpp)
 # Declared rows: a settings page as a table (include/oa/ui/kit/rows.hpp).
 target_sources(oa-ui-kit PRIVATE src/rows.cpp)
+# Many lines of text and a caret, for a screen that edits a file
+# (include/oa/ui/kit/text_area.hpp).
+target_sources(oa-ui-kit PRIVATE src/text_area.cpp)
 # Ok, caution, danger and information follow the colour-vision mode
 # (include/oa/ui/kit/state_colours.hpp).
 target_sources(oa-ui-kit PRIVATE src/state_colours.cpp)
@@ -62,6 +65,11 @@ if(BUILD_TESTING)
   target_link_libraries(oa-ui-kit-input-test PRIVATE oa-ui-kit oa-test-support oa-options)
   add_test(NAME ui-kit-input COMMAND oa-ui-kit-input-test)
   set_tests_properties(ui-kit-input PROPERTIES TIMEOUT 30)
+
+  add_executable(oa-ui-kit-text-area-test tests/text_area_test.cpp)
+  target_link_libraries(oa-ui-kit-text-area-test PRIVATE oa-ui-kit oa-test-support oa-options)
+  add_test(NAME ui-kit-text-area COMMAND oa-ui-kit-text-area-test)
+  set_tests_properties(ui-kit-text-area PROPERTIES TIMEOUT 30)
 
   add_executable(oa-ui-kit-components-test tests/components_test.cpp)
   target_link_libraries(oa-ui-kit-components-test PRIVATE oa-ui-kit oa-test-support oa-options)

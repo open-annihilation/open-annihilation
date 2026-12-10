@@ -171,6 +171,8 @@ std::string Runtime::start_brain_lab(const BrainLabSetup& setup) {
                    " is not one of this game's " + std::to_string(side_table_.count) + " sides";
     }
 
+    // Another setup's match starts with the editor closed; a Restart keeps it.
+    close_brain_lab_editor();
     // The skirmish setup is entered as its own button does, so a match that
     // ends goes back to it.
     exercise_click(menu::resource_name(menu::Button::single_player));

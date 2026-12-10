@@ -30990,6 +30990,22 @@
 	it=Mostra o nasconde ciò che i cervelli disegnano sul campo di battaglia;
 	}
 
+[Brain Lab editor]
+	{
+	de=Brain-Lab-Editor;
+	fr=Éditeur du Brain Lab;
+	es=Editor del Brain Lab;
+	it=Editor del Brain Lab;
+	}
+
+[Opens or closes the editor on a seat's brain]
+	{
+	de=Öffnet oder schließt den Editor für das Gehirn eines Platzes;
+	fr=Ouvre ou ferme l'éditeur sur le cerveau d'une place;
+	es=Abre o cierra el editor del cerebro de un puesto;
+	it=Apre o chiude l'editor sul cervello di un posto;
+	}
+
 [Army]
 	{
 	de=Armee;
@@ -31332,4 +31348,44 @@
 	fr=D'autres ne sont pas affichés;
 	es=Hay más sin mostrar;
 	it=Altri non mostrati;
+	}
+
+[Editor]
+	{
+	de=Editor;
+	fr=Éditeur;
+	es=Editor;
+	it=Editor;
+	}
+
+[No file is open.]
+	{
+	de=Keine Datei ist geöffnet.;
+	fr=Aucun fichier n'est ouvert.;
+	es=No hay ningún archivo abierto.;
+	it=Nessun file è aperto.;
+	}
+
+[Saved {file}.]
+	{
+	de={file} gespeichert.;
+	fr={file} enregistré.;
+	es={file} guardado.;
+	it={file} salvato.;
+	}
+
+[Editing the Workbench copy of {brain}.]
+	{
+	de=Die Workbench-Kopie von {brain} wird bearbeitet.;
+	fr=Modification de la copie Workbench de {brain}.;
+	es=Se edita la copia de Workbench de {brain}.;
+	it=Si modifica la copia Workbench di {brain}.;
+	}
+
+[No seat plays a brain.]
+	{
+	de=Kein Platz wird von einem Gehirn gespielt.;
+	fr=Aucune place n'est jouée par un cerveau.;
+	es=Ningún puesto lo juega un cerebro.;
+	it=Nessun posto è giocato da un cervello.;
 	}

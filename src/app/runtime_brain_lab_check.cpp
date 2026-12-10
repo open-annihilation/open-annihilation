@@ -23,13 +23,17 @@
 // last turn's shapes in their colours, the drawing key and the console's
 // seat filter hide them, a turn that draws too many has its count in the
 // console, and the setup played to the same tick with the drawing shown and
-// hidden digests alike.
+// hidden digests alike. A fourth match seats an installed brain: the editor
+// opens its Workbench copy, typing edits it, a save with a mistake marks the
+// line, and the installed brain stays as it was.
 
 #include "oa/app/runtime.hpp"
 
 #include "brain_lab_state.hpp"
 #include "oa/app/brain_lab.hpp"
+#include "oa/app/brain_lab_editor.hpp"
 #include "oa/app/brain_lab_inspector.hpp"
+#include "oa/app/brain_seats.hpp"
 #include "oa/app/brain_lab_panels.hpp"
 #include "oa/app/brain_lab_streams.hpp"
 #include "oa/core/unit.h"
@@ -54,10 +58,12 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -155,6 +161,43 @@ function hooks.onTick(tick)
 end
 return hooks
 )";
+
+/// The installed brain the editor's part opens: it counts its turns, and
+/// keeps the count through save and start.
+constexpr std::string_view kKeeperManifest = R"(oabrain: 1
+id: lab-keeper
+name: "Lab Keeper"
+version: "1.0"
+author:
+  name: "Brain Lab check"
+description: "Counts its turns and keeps the count through a reload."
+tags: ["teaching"]
+works-with: ["*"]
+levels:
+  - id: calm
+    name: "Calm"
+    difficulty: easy
+)";
+constexpr std::string_view kKeeperScript = R"(local hooks = {}
+local count = 0
+function hooks.start(game, me, saved)
+  if saved ~= nil then
+    count = saved.count
+    print("keeper resumes at " .. count)
+  end
+end
+function hooks.onTick(tick)
+  count = count + 1
+end
+function hooks.save()
+  return { count = count }
+end
+return hooks
+)";
+/// The line the editor's part types into the keeper as its third, first
+/// with a mistake and then without.
+constexpr std::string_view kKeeperMistake = "local mistake = = 1";
+constexpr std::string_view kKeeperEdit = "print(\"keeper edited\")";
 
 /// Throws when a step of the check failed.
 ///
@@ -933,6 +976,129 @@ void Runtime::check_brain_lab() {
     );
     std::cout << "brain lab check: drawing left the match's digest at tick " << with_drawing.first
               << " as it was\n";
+    leave_match();
+
+    // The editor: an installed brain opens in its Workbench copy, typing
+    // edits it, a save with a mistake marks its line, and a save without
+    // one clears it; the installed brain stays as it was.
+    const fs::path brains_root = user_folder() / std::string(brains_folder_name);
+    const fs::path keeper = brains_root / "lab-keeper";
+    fs::create_directories(keeper, made);
+    require(!made, "the check cannot make " + oa::platform::path_to_utf8(keeper));
+    {
+        std::ofstream manifest(keeper / "oabrain.yaml", std::ios::binary | std::ios::trunc);
+        manifest << kKeeperManifest;
+        std::ofstream script(keeper / "brain.lua", std::ios::binary | std::ios::trunc);
+        script << kKeeperScript;
+        require(manifest.good() && script.good(), "the check cannot write the keeper brain");
+    }
+    BrainLabSetup kept = brainy;
+    kept.seats[0].brain = "lab-keeper";
+    load(Screen::main_menu);
+    frames(2);
+    start_brain_lab_when_free(kept);
+    for (int index = 0; index < kStartFrames && !brain_lab_running(); ++index)
+        frame();
+    require(brain_lab_running(), "the keeper match did not start: " + status_);
+    set_brain_lab_paused(true);
+    frames(2);
+    const auto type = [this](std::string_view text) {
+        const std::string typed_text(text);
+        SDL_Event typed{};
+        typed.type = SDL_EVENT_TEXT_INPUT;
+        typed.text.text = typed_text.c_str();
+        bool going = true;
+        dispatch_event(typed, going);
+        require(going, "typing ended the run");
+    };
+    tap(SDLK_E);
+    frame();
+    const BrainLabEditor& editor = brain_lab_state().editor;
+    const fs::path workbench = brains_root / "Workbench" / "lab-keeper";
+    require(brain_lab_editor_shown() && editor.focused, "E did not open the editor");
+    require(
+        editor.folder == workbench && fs::is_regular_file(workbench / "brain.lua"),
+        "the installed brain did not open in its Workbench copy"
+    );
+    require(
+        brain_lab_state().setup.seats[0].brain == oa::platform::path_to_utf8(workbench),
+        "the setup's seat does not play the Workbench copy"
+    );
+    const BrainLabBuffer* shown_file = brain_lab_current(editor);
+    require(
+        shown_file != nullptr && shown_file->path == "brain.lua" &&
+            shown_file->area.lines.size() == 16,
+        "the editor does not show the keeper's brain.lua"
+    );
+    require(named(panels + "editor.text").has_value(), "the editor's lines are not shown");
+    // While the lines take the keys, Brain Lab's keys type: a step key or
+    // E neither steps nor closes the editor.
+    const uint32_t typed_at = match_->state().game.tick;
+    tap(SDLK_PERIOD);
+    tap(SDLK_E);
+    frame();
+    require(
+        match_->state().game.tick == typed_at && brain_lab_editor_shown() && editor.focused,
+        "a key reached the match while the editor took the keys"
+    );
+    // The third line: the end of the second, Enter, and the mistake.
+    tap(SDLK_HOME, SDL_KMOD_CTRL);
+    tap(SDLK_DOWN);
+    tap(SDLK_END);
+    tap(SDLK_RETURN);
+    type(kKeeperMistake);
+    frame();
+    require(
+        shown_file->area.lines[2] == kKeeperMistake && brain_lab_changed(*shown_file),
+        "typing did not edit the third line"
+    );
+    tap(SDLK_S, SDL_KMOD_CTRL);
+    frame();
+    require(
+        shown_file->mistake_line == 3 && editor.status_mistake && !brain_lab_changed(*shown_file),
+        "the save did not mark the mistake's line: " + editor.status
+    );
+    for (const auto& [width, height, size] :
+         {std::tuple{1920, 1080, "1920x1080"},
+          std::tuple{1280, 720, "1280x720"},
+          std::tuple{kCanvasWidth, kCanvasHeight, "640x480"}}) {
+        window_of(width, height);
+        panels_fit(size, "editor");
+        require(
+            named(panels + "editor.save").has_value(),
+            std::string("the editor has no room at ") + size
+        );
+        if (width == 1280)
+            snapshot("panels-editor");
+    }
+    // The mistake's line goes, and a print takes its place.
+    tap(SDLK_END);
+    for (std::size_t index = 0; index < kKeeperMistake.size(); ++index)
+        tap(SDLK_BACKSPACE);
+    type(kKeeperEdit);
+    tap(SDLK_S, SDL_KMOD_CTRL);
+    frame();
+    require(
+        shown_file->mistake_line == 0 && !editor.status_mistake &&
+            shown_file->area.lines[2] == kKeeperEdit,
+        "the save after the fix still marks a mistake: " + editor.status
+    );
+    {
+        std::ifstream copied(workbench / "brain.lua", std::ios::binary);
+        const std::string text{std::istreambuf_iterator<char>(copied), {}};
+        require(text.find(kKeeperEdit) != std::string::npos, "the Workbench copy was not saved");
+        std::ifstream original(keeper / "brain.lua", std::ios::binary);
+        const std::string kept_text{std::istreambuf_iterator<char>(original), {}};
+        require(kept_text == kKeeperScript, "the installed brain changed");
+    }
+    // Escape gives the keys back to the match; E closes the editor.
+    tap(SDLK_ESCAPE);
+    require(!editor.focused && brain_lab_editor_shown(), "Escape did not leave the editor's lines");
+    tap(SDLK_E);
+    frame();
+    require(!brain_lab_editor_shown(), "E did not close the editor");
+    std::cout << "brain lab check: the editor edited the keeper's Workbench copy and marked a "
+                 "mistake's line\n";
     leave_match();
     fs::remove_all(user_folder() / "brain-lab-check", made);
     std::cout << "brain lab check: passed\n";

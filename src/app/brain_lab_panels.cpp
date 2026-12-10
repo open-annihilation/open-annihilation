@@ -5,13 +5,17 @@
 
 #include "oa/app/brain_lab_panels.hpp"
 
+#include "oa/ui/kit/text_area.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <vector>
 
 namespace oa::app::brain_lab_panels {
@@ -59,6 +63,12 @@ constexpr std::string_view kNothing = "-";
 constexpr kit::Colour kStopColour = colour::danger;
 constexpr kit::Colour kRefusalColour = colour::lock;
 constexpr kit::Colour kSectionColour = colour::information;
+/// How opaque the band across the line of a mistake is, in 256ths.
+constexpr uint32_t kMistakeOpacity = 56;
+/// The digits the editor's line numbers make room for.
+constexpr std::string_view kNumberRoom = "00000";
+/// The mark after a changed file's name.
+constexpr std::string_view kChangedMark = " *";
 
 /// Returns a text's width in the small font.
 ///
@@ -398,6 +408,282 @@ void draw_inspector(
         );
 }
 
+/// Returns the colour a piece of a Lua line is drawn in.
+///
+/// @param ink the piece's colour
+/// @return the colour
+kit::Colour lua_colour(LuaInk ink) {
+    switch (ink) {
+    case LuaInk::plain:
+        return colour::text;
+    case LuaInk::keyword:
+        return colour::category_groups;
+    case LuaInk::global:
+        return colour::information;
+    case LuaInk::string:
+        return colour::brand_light;
+    case LuaInk::number:
+        return colour::category_camera;
+    case LuaInk::comment:
+        return colour::text_tertiary;
+    }
+    return colour::text;
+}
+
+/// Tells whether a file is a Lua file, whose lines are coloured.
+///
+/// @param path the file's path
+/// @return true for a `.lua` file
+bool lua_file(std::string_view path) {
+    return path.size() > 4 && path.substr(path.size() - 4) == ".lua";
+}
+
+/// Returns the byte of a line's shown text a byte of the line falls on: the
+/// same byte, moved on by the spaces each tab before it shows as.
+///
+/// @param line the line
+/// @param byte a byte of it, or its end
+/// @return the byte of shown_line(line)
+std::size_t shown_byte(std::string_view line, std::size_t byte) {
+    std::size_t shown = 0;
+    std::size_t column = 0;
+    for (std::size_t at = 0; at < byte && at < line.size(); ++at) {
+        const char next = line[at];
+        if (next == '\t') {
+            const std::size_t spaces = kit::tab_width - column % kit::tab_width;
+            shown += spaces;
+            column += spaces;
+            continue;
+        }
+        ++shown;
+        if ((static_cast<unsigned char>(next) & 0xC0U) != 0x80U)
+            ++column;
+    }
+    return shown;
+}
+
+/// Draws a text field: its well, its outline, its words and, while it takes
+/// the keys, the caret after them.
+///
+/// @param canvas where it is drawn
+/// @param field the field
+/// @param text its words
+/// @param focused it takes the keys
+void draw_field(
+    const kit::Canvas& canvas, const kit::Rect& field, std::string_view text, bool focused
+) {
+    kit::fill_rect(canvas, field, colour::well);
+    kit::outline_rect(canvas, field, focused ? colour::accent : colour::control_border);
+    const kit::Rect inside{
+        field.x + kCellPadding, field.y, field.width - 2 * kCellPadding, field.height
+    };
+    draw_cut_text(canvas, inside, text, kit::Align::left, colour::text);
+    if (focused) {
+        const int32_t caret = std::min(
+            inside.x + kit::measure_text(canvas, kit::FontRole::small, text) + 1,
+            right_of(inside) - 1
+        );
+        kit::fill_rect(canvas, {caret, field.y + 2, 1, field.height - 4}, colour::text);
+    }
+}
+
+/// Draws the editor: its title and buttons, the folder's files, the lines
+/// of the file shown with their numbers, colours and caret, the band across
+/// a line with a mistake, and the status line.
+///
+/// @param canvas where it is drawn
+/// @param layout where everything is
+/// @param view what is shown
+/// @param words the words
+void draw_editor(
+    const kit::Canvas& canvas, const Layout& layout, const View& view, const Words& words
+) {
+    if (layout.editor.width <= 0)
+        return;
+    kit::blend_rect(canvas, layout.editor, colour::band, kGroundOpacity);
+    const BrainLabEditor* editor = view.editor;
+    const BrainLabBuffer* buffer = editor != nullptr ? brain_lab_current(*editor) : nullptr;
+
+    // The title: the brain, and the file shown with a mark while it has changes.
+    std::string title = editor != nullptr ? editor->id : std::string();
+    if (buffer != nullptr) {
+        title += " · " + buffer->path;
+        if (brain_lab_changed(*buffer))
+            title += kChangedMark;
+    }
+    draw_cut_text(
+        canvas,
+        {layout.editor_title.x + kCellPadding,
+         layout.editor_title.y,
+         layout.editor_title.width - kCellPadding,
+         row_height},
+        title,
+        kit::Align::left,
+        colour::text
+    );
+    draw_cut_text(
+        canvas, layout.editor_find_label, words.find, kit::Align::right, colour::text_secondary
+    );
+    draw_field(
+        canvas,
+        layout.editor_find,
+        editor != nullptr ? std::string_view(editor->find) : std::string_view(),
+        editor != nullptr && editor->find_focused
+    );
+    draw_button_face(
+        canvas, layout.editor_previous, words.previous, view.hovered == editor_previous, false
+    );
+    draw_button_face(canvas, layout.editor_next, words.next, view.hovered == editor_next, false);
+    draw_button_face(canvas, layout.editor_save, words.save, view.hovered == editor_save, false);
+    draw_button_face(
+        canvas, layout.editor_close, words.inspector.close, view.hovered == editor_close, false
+    );
+
+    // The folder's files, the one shown on the chosen row's face.
+    kit::fill_rect(canvas, layout.editor_files, colour::well);
+    if (editor != nullptr) {
+        const std::size_t skip = std::min(editor->files_skip, editor->files.size());
+        int32_t row_y = layout.editor_files.y;
+        for (std::size_t index = skip;
+             index < editor->files.size() && index < skip + layout.editor_file_rows;
+             ++index) {
+            const std::string& path = editor->files[index];
+            const kit::Rect row{
+                layout.editor_files.x, row_y, layout.editor_files.width, row_height
+            };
+            const bool shown = buffer != nullptr && buffer->path == path;
+            if (shown)
+                kit::blend_rect(canvas, row, colour::list_selected, kSelectedOpacity);
+            std::string name = path;
+            for (const BrainLabBuffer& opened : editor->buffers)
+                if (opened.path == path && brain_lab_changed(opened))
+                    name += kChangedMark;
+            kit::Colour ink = colour::text_secondary;
+            if (shown)
+                ink = colour::text;
+            else if (!brain_lab_text_file(path))
+                ink = colour::text_tertiary;
+            draw_cut_text(
+                canvas,
+                {row.x + kCellPadding, row.y, row.width - 2 * kCellPadding, row_height},
+                name,
+                kit::Align::left,
+                ink
+            );
+            row_y += row_height;
+        }
+    }
+
+    // The gutter waits for the debugger's breakpoints; the numbers and the lines.
+    kit::fill_rect(canvas, layout.editor_gutter, colour::list);
+    kit::fill_rect(canvas, layout.editor_numbers, colour::well);
+    kit::fill_rect(canvas, layout.editor_text, colour::well);
+    if (buffer == nullptr) {
+        draw_cut_text(
+            canvas,
+            {layout.editor_text.x + kCellPadding,
+             layout.editor_text.y,
+             layout.editor_text.width - kCellPadding,
+             row_height},
+            words.no_file,
+            kit::Align::left,
+            colour::text_tertiary
+        );
+    } else {
+        const kit::TextArea& area = buffer->area;
+        const bool lua = lua_file(buffer->path);
+        // The colours carried into the first line shown, from the lines above.
+        LuaCarry carry;
+        if (lua)
+            for (std::size_t line = 0; line < area.top && line < area.lines.size(); ++line)
+                std::ignore = lua_spans(area.lines[line], carry);
+        const kit::Canvas lines = kit::clipped(canvas, layout.editor_text);
+        int32_t row_y = layout.editor_text.y;
+        const int32_t text_x = layout.editor_text.x + kCellPadding;
+        for (std::size_t row = 0; row < layout.editor_rows; ++row) {
+            const std::size_t line = area.top + row;
+            if (line >= area.lines.size())
+                break;
+            const std::string& raw = area.lines[line];
+            const bool mistaken = buffer->mistake_line > 0 &&
+                                  static_cast<std::size_t>(buffer->mistake_line) == line + 1;
+            if (mistaken)
+                kit::blend_rect(
+                    canvas,
+                    {layout.editor_numbers.x,
+                     row_y,
+                     right_of(layout.editor_text) - layout.editor_numbers.x,
+                     row_height},
+                    kStopColour,
+                    kMistakeOpacity
+                );
+            draw_cut_text(
+                canvas,
+                {layout.editor_numbers.x,
+                 row_y,
+                 layout.editor_numbers.width - kCellPadding,
+                 row_height},
+                std::to_string(line + 1),
+                kit::Align::right,
+                mistaken ? kStopColour : colour::text_tertiary
+            );
+            const std::string shown = kit::shown_line(raw);
+            if (lua) {
+                int32_t x = text_x;
+                for (const LuaSpan& span : lua_spans(raw, carry)) {
+                    const std::size_t from = shown_byte(raw, span.start);
+                    const std::size_t to = shown_byte(raw, span.start + span.length);
+                    const std::string_view piece = std::string_view(shown).substr(from, to - from);
+                    const int32_t width = kit::measure_text(canvas, kit::FontRole::small, piece);
+                    if (piece.find_first_not_of(' ') != std::string_view::npos)
+                        kit::box_text(
+                            lines,
+                            kit::FontRole::small,
+                            piece,
+                            {x, row_y, std::max(width + 1, int32_t{1}), row_height},
+                            kit::Align::left,
+                            lua_colour(span.ink)
+                        );
+                    x += width;
+                }
+            } else if (!shown.empty()) {
+                kit::box_text(
+                    lines,
+                    kit::FontRole::small,
+                    shown,
+                    {text_x,
+                     row_y,
+                     std::max(right_of(layout.editor_text) - text_x, int32_t{0}),
+                     row_height},
+                    kit::Align::left,
+                    colour::text
+                );
+            }
+            if (editor->focused && area.caret.line == line) {
+                const std::string_view before =
+                    std::string_view(shown).substr(0, shown_byte(raw, area.caret.column));
+                const int32_t caret_x =
+                    text_x + kit::measure_text(canvas, kit::FontRole::small, before);
+                kit::fill_rect(lines, {caret_x, row_y + 1, 1, row_height - 2}, colour::text);
+            }
+            row_y += row_height;
+        }
+    }
+
+    // The status line: the last save, a mistake, or a change on disk.
+    if (editor != nullptr)
+        draw_cut_text(
+            canvas,
+            {layout.editor_status.x + kCellPadding,
+             layout.editor_status.y,
+             layout.editor_status.width - kCellPadding,
+             row_height},
+            editor->status,
+            kit::Align::left,
+            editor->status_mistake ? kStopColour : colour::text_secondary
+        );
+}
+
 } // namespace
 
 std::string short_number(int64_t number) {
@@ -498,7 +784,12 @@ std::string_view kind_word(BrainLabLineKind kind) noexcept {
 }
 
 Layout lay_out(
-    kit::Point size, std::size_t seats, const Words& words, const kit::Fonts* fonts, bool inspector
+    kit::Point size,
+    std::size_t seats,
+    const Words& words,
+    const kit::Fonts* fonts,
+    bool inspector,
+    bool editor
 ) {
     Layout laid;
     laid.size = size;
@@ -580,6 +871,70 @@ Layout lay_out(
             static_cast<std::size_t>(laid.inspector_rows.height / row_height);
     }
 
+    // The editor: between the seat bar and the dock, left of the inspector.
+    if (editor) {
+        const int32_t top = bottom_of(laid.seat_bar) + margin;
+        const int32_t bottom = laid.dock.y - margin;
+        const int32_t right =
+            laid.inspector.width > 0 ? laid.inspector.x - margin : right_of(laid.seat_bar);
+        const int32_t width = right - margin;
+        const int32_t least_height = row_height * (least_editor_rows + 2) + 2 * kGap;
+        const int32_t files_width =
+            std::clamp(width * editor_files_share / 100, least_editor_files, most_editor_files);
+        const int32_t numbers_width = small_width(fonts, kNumberRoom) + 2 * kCellPadding;
+        if (bottom - top >= least_height &&
+            width >= files_width + editor_gutter_width + numbers_width + least_editor_files)
+            laid.editor = {margin, top, width, bottom - top};
+    }
+    if (laid.editor.width > 0) {
+        const kit::Rect& panel = laid.editor;
+        // The title row, its buttons from the right: close, save, next,
+        // previous, the find field and its label.
+        int32_t button_x = right_of(panel);
+        const auto title_part = [&](int32_t width) {
+            button_x -= width;
+            const kit::Rect part{button_x, panel.y + 1, width, row_height - 1};
+            button_x -= kGap;
+            return part;
+        };
+        laid.editor_close =
+            title_part(small_width(fonts, words.inspector.close) + 2 * kButtonPadding);
+        laid.editor_save = title_part(small_width(fonts, words.save) + 2 * kButtonPadding);
+        laid.editor_next = title_part(small_width(fonts, words.next) + 2 * kButtonPadding);
+        laid.editor_previous = title_part(small_width(fonts, words.previous) + 2 * kButtonPadding);
+        laid.editor_find = title_part(editor_find_width);
+        laid.editor_find_label = title_part(small_width(fonts, words.find) + kCellPadding);
+        laid.editor_title = {
+            panel.x, panel.y, std::max(button_x - panel.x, int32_t{0}), row_height
+        };
+        // The status line along the bottom; the files, the gutter, the
+        // numbers and the lines between.
+        laid.editor_status = {panel.x, bottom_of(panel) - row_height, panel.width, row_height};
+        const int32_t body_y = panel.y + row_height + kGap;
+        const int32_t body_height = std::max(laid.editor_status.y - kGap - body_y, int32_t{0});
+        const int32_t files_width = std::clamp(
+            panel.width * editor_files_share / 100, least_editor_files, most_editor_files
+        );
+        laid.editor_files = {panel.x, body_y, files_width, body_height};
+        laid.editor_file_rows = static_cast<std::size_t>(body_height / row_height);
+        laid.editor_gutter = {
+            right_of(laid.editor_files) + margin, body_y, editor_gutter_width, body_height
+        };
+        laid.editor_numbers = {
+            right_of(laid.editor_gutter),
+            body_y,
+            small_width(fonts, kNumberRoom) + 2 * kCellPadding,
+            body_height
+        };
+        laid.editor_text = {
+            right_of(laid.editor_numbers),
+            body_y,
+            std::max(right_of(panel) - right_of(laid.editor_numbers), int32_t{0}),
+            body_height
+        };
+        laid.editor_rows = static_cast<std::size_t>(body_height / row_height);
+    }
+
     // The clock: pause, step, the run-to field and its button, then the tick.
     laid.clock = {laid.dock.x, laid.dock.y, laid.dock.width, clock_height};
     int32_t clock_x = laid.dock.x;
@@ -596,6 +951,7 @@ Layout lay_out(
     laid.run_to_label = clock_part(small_width(fonts, words.run_to) + kCellPadding);
     laid.run_to = clock_part(kFieldWidth);
     laid.run = clock_part(small_width(fonts, words.run) + 2 * kButtonPadding);
+    laid.editor_open = clock_part(small_width(fonts, words.editor) + 2 * kButtonPadding);
     laid.clock_text = {
         clock_x, laid.dock.y, std::max(right_of(laid.clock) - clock_x, int32_t{0}), clock_height
     };
@@ -675,6 +1031,14 @@ Layout lay_out(
         words.run_to
     );
     add_control(list, run_button, laid.run, kit::ControlKind::button, screen + ".run", words.run);
+    add_control(
+        list,
+        editor_button,
+        laid.editor_open,
+        kit::ControlKind::button,
+        screen + ".editor",
+        words.editor
+    );
     if (laid.inspector.width > 0)
         add_control(
             list,
@@ -684,6 +1048,48 @@ Layout lay_out(
             screen + ".inspector.close",
             words.inspector.close
         );
+    if (laid.editor.width > 0) {
+        add_control(
+            list,
+            editor_find,
+            laid.editor_find,
+            kit::ControlKind::text_field,
+            screen + ".editor.find",
+            words.find
+        );
+        add_control(
+            list,
+            editor_previous,
+            laid.editor_previous,
+            kit::ControlKind::button,
+            screen + ".editor.previous",
+            words.previous
+        );
+        add_control(
+            list,
+            editor_next,
+            laid.editor_next,
+            kit::ControlKind::button,
+            screen + ".editor.next",
+            words.next
+        );
+        add_control(
+            list,
+            editor_save,
+            laid.editor_save,
+            kit::ControlKind::button,
+            screen + ".editor.save",
+            words.save
+        );
+        add_control(
+            list,
+            editor_close,
+            laid.editor_close,
+            kit::ControlKind::button,
+            screen + ".editor.close",
+            words.inspector.close
+        );
+    }
     for (std::size_t kind = 0; kind < brain_lab_line_kinds; ++kind)
         add_control(
             list,
@@ -747,12 +1153,81 @@ Layout lay_out(
             screen + ".inspector",
             words.inspector.inspector
         );
+    if (laid.editor.width > 0) {
+        add_control(
+            list,
+            editor_files,
+            laid.editor_files,
+            kit::ControlKind::area,
+            screen + ".editor.files",
+            words.editor
+        );
+        add_control(
+            list,
+            editor_text,
+            {laid.editor_numbers.x,
+             laid.editor_text.y,
+             right_of(laid.editor_text) - laid.editor_numbers.x,
+             laid.editor_text.height},
+            kit::ControlKind::area,
+            screen + ".editor.text",
+            words.editor
+        );
+    }
     return laid;
 }
 
 bool covers(const Layout& layout, kit::Point at) noexcept {
     return kit::contains(layout.seat_bar, at) || kit::contains(layout.dock, at) ||
-           kit::contains(layout.inspector, at);
+           kit::contains(layout.inspector, at) || kit::contains(layout.editor, at);
+}
+
+std::optional<kit::AreaPlace> editor_place(
+    const Layout& layout, const BrainLabEditor& editor, kit::Point at, const kit::Fonts* fonts
+) {
+    const BrainLabBuffer* buffer = brain_lab_current(editor);
+    const kit::Rect lines{
+        layout.editor_numbers.x,
+        layout.editor_text.y,
+        right_of(layout.editor_text) - layout.editor_numbers.x,
+        layout.editor_text.height
+    };
+    if (buffer == nullptr || !kit::contains(lines, at))
+        return std::nullopt;
+    const kit::TextArea& area = buffer->area;
+    const std::size_t row = static_cast<std::size_t>((at.y - layout.editor_text.y) / row_height);
+    const std::size_t line = std::min(area.top + row, area.lines.size() - 1);
+    const std::string& raw = area.lines[line];
+    // The character whose middle lies past the point, measured as drawn.
+    const int32_t along = at.x - (layout.editor_text.x + kCellPadding);
+    const std::string shown = kit::shown_line(raw);
+    std::size_t column = 0;
+    while (column < raw.size()) {
+        std::size_t next = column + 1;
+        while (next < raw.size() && (static_cast<unsigned char>(raw[next]) & 0xC0U) == 0x80U)
+            ++next;
+        const int32_t left =
+            small_width(fonts, std::string_view(shown).substr(0, shown_byte(raw, column)));
+        const int32_t right =
+            small_width(fonts, std::string_view(shown).substr(0, shown_byte(raw, next)));
+        if (along < (left + right) / 2)
+            break;
+        column = next;
+    }
+    return kit::AreaPlace{line, column};
+}
+
+std::optional<std::size_t>
+editor_file_at(const Layout& layout, const BrainLabEditor& editor, kit::Point at) noexcept {
+    if (!kit::contains(layout.editor_files, at))
+        return std::nullopt;
+    const std::size_t row = static_cast<std::size_t>((at.y - layout.editor_files.y) / row_height);
+    if (row >= layout.editor_file_rows)
+        return std::nullopt;
+    const std::size_t index = editor.files_skip + row;
+    if (index >= editor.files.size())
+        return std::nullopt;
+    return index;
 }
 
 std::vector<BrainLabRow> inspector_rows(const View& view, const Words& words) {
@@ -774,6 +1249,7 @@ void draw(const kit::Canvas& canvas, const Layout& layout, const View& view, con
     if (layout.seat_bar.width <= 0)
         return;
     draw_inspector(canvas, layout, view, words);
+    draw_editor(canvas, layout, view, words);
     const BrainLabStreams* streams = view.streams;
     kit::blend_rect(canvas, layout.seat_bar, colour::band, kGroundOpacity);
     if (layout.dock.height > 0)
@@ -891,6 +1367,13 @@ void draw(const kit::Canvas& canvas, const Layout& layout, const View& view, con
         );
     }
     draw_button_face(canvas, layout.run, words.run, view.hovered == run_button, false);
+    draw_button_face(
+        canvas,
+        layout.editor_open,
+        words.editor,
+        view.hovered == editor_button,
+        layout.editor.width > 0
+    );
     draw_cut_text(canvas, layout.clock_text, view.clock, kit::Align::right, colour::text_secondary);
 
     // The console's filters.

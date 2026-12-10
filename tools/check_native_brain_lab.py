@@ -17,7 +17,8 @@ the Library's Brains tab and checks the panels: the seat bar, the clock,
 the console, the timeline and the unit inspector, which shows a clicked
 unit as the match holds it and leaves the match's digest as it was, and the
 battlefield draws a brain's brain.debug shapes, which leave the digest as
-it was too.
+it was too, and the editor edits an installed brain's Workbench copy and
+marks the line of a mistake a save finds.
 """
 
 import argparse
@@ -378,6 +379,8 @@ def main():
             "brain lab check: the console, the seat bar and the timeline kept the brain's streams",
             "brain lab check: the console's filters show and hide kinds and seats",
             "brain lab check: the battlefield drew the brain's lines, circles, text and marks",
+            "brain lab check: the editor edited the keeper's Workbench copy and marked a "
+            "mistake's line",
         ):
             require(line in menus_out, menus_out, f"the menus check did not say {line!r}")
         require(

@@ -4,14 +4,19 @@
 // A Brain Lab setup: its seats, its file, when its match ends, and the lines
 // a headless one prints; a windowed match's streams (its console lines,
 // samples, timeline, marks, each unit's orders and each seat's brain.debug
-// drawing), its panels' layout, and the unit inspector's texts and rows.
+// drawing), its panels' layout, the unit inspector's texts and rows, and
+// the editor: the colours of Lua, a folder's files, saving with the syntax
+// check, the places tracebacks name, Workbench copies, and finding words.
 
 #include "oa/app/brain_lab.hpp"
+#include "oa/app/brain_lab_editor.hpp"
 #include "oa/app/brain_lab_inspector.hpp"
 #include "oa/app/brain_lab_panels.hpp"
 #include "oa/app/brain_lab_streams.hpp"
 
 #include "oa/test/check.hpp"
+#include "oa/test/scratch_directory.hpp"
+#include "oa/ui/kit/text_area.hpp"
 
 #include <algorithm>
 #include <array>
@@ -20,11 +25,15 @@
 #include <cstdio>
 #include <deque>
 #include <exception>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <optional>
 #include <span>
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -988,6 +997,226 @@ void the_inspector_lists_a_unit() {
     OA_CHECK(value(at("Pieces (0)") + 1) == "None");
 }
 
+/// Returns a Lua line's pieces as ink letters, one a byte: p plain, k
+/// keyword, g global, s string, n number, c comment.
+std::string inks(std::string_view line, lab::LuaCarry& carry) {
+    std::string letters(line.size(), '?');
+    std::size_t covered = 0;
+    for (const lab::LuaSpan& span : lab::lua_spans(line, carry)) {
+        OA_CHECK(span.start == covered && span.length > 0);
+        covered = span.start + span.length;
+        constexpr std::string_view letter = "pkgsnc";
+        for (std::size_t at = span.start; at < covered && at < letters.size(); ++at)
+            letters[at] = letter[static_cast<std::size_t>(span.ink)];
+    }
+    OA_CHECK(covered == line.size());
+    return letters;
+}
+
+void lua_lines_take_their_colours() {
+    lab::LuaCarry carry;
+    OA_CHECK(inks("local x = 1", carry) == "kkkkkpppppn");
+    OA_CHECK(inks("brain.me.game(me)", carry) == "gggggpppppppppggp");
+    OA_CHECK(inks("s = \"a\\\"b\" .. brain", carry) == "ppppssssssppppggggg");
+    OA_CHECK(inks("n = 0x1F + 2.5e-3", carry) == "ppppnnnnpppnnnnnn");
+    OA_CHECK(inks("x = 1 -- note", carry) == "ppppnpccccccc");
+    OA_CHECK(carry == lab::LuaCarry{});
+    // A long string and a long comment go on to the lines after them.
+    OA_CHECK(inks("a = [==[one", carry) == "ppppsssssss");
+    OA_CHECK(carry.open == lab::LuaInk::string && carry.level == 2);
+    OA_CHECK(inks("]] still", carry) == "ssssssss");
+    OA_CHECK(inks("two]==] end", carry) == "ssssssspkkk");
+    OA_CHECK(carry == lab::LuaCarry{});
+    OA_CHECK(inks("--[[ open", carry) == "ccccccccc");
+    OA_CHECK(carry.open == lab::LuaInk::comment && carry.level == 0);
+    OA_CHECK(inks("shut ]] if", carry) == "cccccccpkk");
+    OA_CHECK(inks("print('it''s')", carry) == "gggggpsssssssp");
+    OA_CHECK(inks("", carry).empty());
+}
+
+/// Writes a file, making its folder.
+void write_file(const std::filesystem::path& file, std::string_view text) {
+    std::filesystem::create_directories(file.parent_path());
+    std::ofstream out(file, std::ios::binary | std::ios::trunc);
+    out.write(text.data(), static_cast<std::streamsize>(text.size()));
+}
+
+/// Reads a file whole.
+std::string file_text(const std::filesystem::path& file) {
+    std::ifstream in(file, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+void a_brain_folder_lists_its_files() {
+    namespace fs = std::filesystem;
+    const fs::path scratch = oa::test::make_scratch_directory("oa-brain-lab-files");
+    const fs::path brain = scratch / "scout";
+    write_file(brain / "brain.lua", "return {}\n");
+    write_file(brain / "oabrain.yaml", "oabrain: 1\n");
+    write_file(brain / "lua" / "tasks" / "raid.lua", "return 1\n");
+    write_file(brain / "nets" / "scout.oann", "\x01\x02");
+    write_file(brain / "LICENSE", "MIT\n");
+    write_file(brain / ".oa-origin.yaml", "oa-origin: 1\n");
+    write_file(brain / ".git" / "HEAD", "ref\n");
+    std::string error;
+    const std::vector<std::string> files = lab::brain_lab_folder_files(brain, error);
+    OA_CHECK(error.empty());
+    const std::vector<std::string> wanted{
+        "LICENSE", "brain.lua", "lua/tasks/raid.lua", "nets/scout.oann", "oabrain.yaml"
+    };
+    OA_CHECK(files == wanted);
+    OA_CHECK(lab::brain_lab_text_file("brain.lua") && lab::brain_lab_text_file("LICENSE"));
+    OA_CHECK(lab::brain_lab_text_file("README.MD") && lab::brain_lab_text_file("oabrain.yaml"));
+    OA_CHECK(!lab::brain_lab_text_file("nets/scout.oann"));
+    OA_CHECK(lab::brain_lab_folder_files(scratch / "missing", error).empty() && !error.empty());
+
+    // What the folder holds changes when a file does.
+    const lab::BrainLabFolderStamp before = lab::brain_lab_folder_stamp(brain);
+    OA_CHECK(before.size() == wanted.size());
+    OA_CHECK(lab::brain_lab_folder_stamp(brain) == before);
+    write_file(brain / "lua" / "tasks" / "raid.lua", "return 22\n");
+    OA_CHECK(lab::brain_lab_folder_stamp(brain) != before);
+    std::error_code ignored;
+    fs::remove_all(scratch, ignored);
+}
+
+void a_file_is_saved_and_its_syntax_checked() {
+    namespace fs = std::filesystem;
+    const fs::path scratch = oa::test::make_scratch_directory("oa-brain-lab-save");
+    write_file(scratch / "brain.lua", "local hooks = {}\r\nreturn hooks\r\n");
+    std::string error;
+    std::optional<lab::BrainLabBuffer> buffer =
+        lab::brain_lab_read_buffer(scratch, "brain.lua", error);
+    OA_CHECK(buffer.has_value() && error.empty());
+    if (!buffer)
+        return;
+    OA_CHECK(buffer->area.crlf && buffer->area.lines.size() == 3);
+    OA_CHECK(!lab::brain_lab_changed(*buffer));
+    oa::ui::kit::area_place(buffer->area, {1, 0});
+    OA_CHECK(oa::ui::kit::area_type(buffer->area, "print(1)"));
+    oa::ui::kit::area_break(buffer->area);
+    OA_CHECK(lab::brain_lab_changed(*buffer));
+    OA_CHECK(lab::brain_lab_save_buffer(scratch, *buffer, error) == lab::BrainLabSaved::saved);
+    OA_CHECK(
+        file_text(scratch / "brain.lua") == "local hooks = {}\r\nprint(1)\r\nreturn hooks\r\n"
+    );
+    OA_CHECK(!lab::brain_lab_changed(*buffer) && buffer->mistake_line == 0);
+
+    // A mistake is saved too, and its line is kept.
+    oa::ui::kit::area_place(buffer->area, {1, 0});
+    OA_CHECK(oa::ui::kit::area_type(buffer->area, "local = "));
+    OA_CHECK(lab::brain_lab_save_buffer(scratch, *buffer, error) == lab::BrainLabSaved::mistake);
+    OA_CHECK(buffer->mistake_line == 2 && !buffer->mistake.empty());
+    OA_CHECK(file_text(scratch / "brain.lua").find("local = print(1)") != std::string::npos);
+    int32_t line = 0;
+    std::string mistake;
+    OA_CHECK(lab::brain_lab_check_lua("x.lua", "return 1\n", line, mistake) && line == 0);
+    OA_CHECK(!lab::brain_lab_check_lua("x.lua", "\n\nif then\n", line, mistake) && line == 3);
+
+    // Text that is not UTF-8, and a file that is not text, are not opened.
+    write_file(scratch / "odd.lua", "\xff\xfe");
+    OA_CHECK(!lab::brain_lab_read_buffer(scratch, "odd.lua", error) && !error.empty());
+    write_file(scratch / "nets" / "a.oann", "x");
+    OA_CHECK(!lab::brain_lab_read_buffer(scratch, "nets/a.oann", error) && !error.empty());
+    OA_CHECK(!lab::brain_lab_read_buffer(scratch, "absent.lua", error) && !error.empty());
+
+    // A file where its folder should be is not written over.
+    write_file(scratch / "blocker", "x");
+    lab::BrainLabBuffer lost;
+    lost.path = "brain.lua";
+    OA_CHECK(
+        lab::brain_lab_save_buffer(scratch / "blocker", lost, error) ==
+        lab::BrainLabSaved::unwritten
+    );
+    OA_CHECK(!error.empty() && file_text(scratch / "blocker") == "x");
+    std::error_code ignored;
+    fs::remove_all(scratch, ignored);
+}
+
+void a_traceback_names_its_source() {
+    std::optional<lab::BrainLabSource> found =
+        lab::brain_lab_source_of("lua/build.lua:42: in function 'place'");
+    OA_CHECK(found && found->path == "lua/build.lua" && found->line == 42);
+    found = lab::brain_lab_source_of("chatty: tick: brain.lua:12: chatty stops here");
+    OA_CHECK(found && found->path == "brain.lua" && found->line == 12);
+    found = lab::brain_lab_source_of("...ks/strike.lua:7: in upvalue 'go'");
+    OA_CHECK(found && found->path == "ks/strike.lua" && found->line == 7);
+    OA_CHECK(!lab::brain_lab_source_of("[C]: in function 'error'"));
+    OA_CHECK(!lab::brain_lab_source_of("brain.lua: no line"));
+    OA_CHECK(!lab::brain_lab_source_of("chatty tick 30"));
+}
+
+void an_installed_brain_is_copied_to_the_workbench() {
+    namespace fs = std::filesystem;
+    const fs::path scratch = oa::test::make_scratch_directory("oa-brain-lab-workbench");
+    const fs::path brains = scratch / "Brains";
+    write_file(brains / "scout" / "brain.lua", "return {}\n");
+    write_file(brains / "scout" / "lua" / "raid.lua", "return 1\n");
+    write_file(brains / "scout" / ".oa-origin.yaml", "oa-origin: 1\n");
+    bool made = false;
+    std::string error;
+    const std::optional<fs::path> copy =
+        lab::brain_lab_workbench_copy(brains, "scout", made, error);
+    OA_CHECK(copy.has_value() && made && error.empty());
+    if (!copy)
+        return;
+    OA_CHECK(*copy == brains / "Workbench" / "scout");
+    OA_CHECK(file_text(*copy / "lua" / "raid.lua") == "return 1\n");
+    OA_CHECK(!fs::exists(*copy / ".oa-origin.yaml"));
+    OA_CHECK(!fs::exists(brains / "Workbench" / ".scout.copying"));
+    // A copy that is there keeps its changes; the installed brain keeps its own.
+    write_file(*copy / "brain.lua", "return { changed = true }\n");
+    OA_CHECK(lab::brain_lab_workbench_copy(brains, "scout", made, error) == copy && !made);
+    OA_CHECK(file_text(*copy / "brain.lua") == "return { changed = true }\n");
+    OA_CHECK(file_text(brains / "scout" / "brain.lua") == "return {}\n");
+    OA_CHECK(!lab::brain_lab_workbench_copy(brains, "absent", made, error) && !error.empty());
+    std::error_code ignored;
+    fs::remove_all(scratch, ignored);
+}
+
+void the_editor_opens_finds_and_reads_changes() {
+    namespace fs = std::filesystem;
+    const fs::path scratch = oa::test::make_scratch_directory("oa-brain-lab-editor");
+    write_file(scratch / "brain.lua", "local Tick = 0\nfunction tick() return Tick end\n");
+    write_file(scratch / "lua" / "aaa.lua", "return 'aaa'\n");
+    lab::BrainLabEditor editor;
+    std::string error;
+    OA_CHECK(lab::brain_lab_open_folder(editor, scratch, error) && error.empty());
+    const lab::BrainLabBuffer* shown = lab::brain_lab_current(editor);
+    OA_CHECK(shown != nullptr && shown->path == "brain.lua");
+    OA_CHECK(editor.files.size() == 2 && !editor.stamp.empty());
+
+    // Find goes forward from the caret, round the end, and back.
+    editor.find = "tick";
+    OA_CHECK(lab::brain_lab_find(editor, true));
+    shown = lab::brain_lab_current(editor);
+    OA_CHECK(shown->area.caret == (oa::ui::kit::AreaPlace{0, 6}));
+    OA_CHECK(lab::brain_lab_find(editor, true));
+    OA_CHECK(shown->area.caret == (oa::ui::kit::AreaPlace{1, 9}));
+    OA_CHECK(lab::brain_lab_find(editor, true));
+    OA_CHECK(shown->area.caret == (oa::ui::kit::AreaPlace{1, 23}));
+    OA_CHECK(lab::brain_lab_find(editor, false));
+    OA_CHECK(shown->area.caret == (oa::ui::kit::AreaPlace{1, 9}));
+    editor.find = "absent";
+    OA_CHECK(!lab::brain_lab_find(editor, true));
+
+    // A file opens once; a changed file is read again unless it has changes.
+    OA_CHECK(lab::brain_lab_open_file(editor, "lua/aaa.lua", error));
+    OA_CHECK(lab::brain_lab_open_file(editor, "brain.lua", error) && editor.buffers.size() == 2);
+    write_file(scratch / "lua" / "aaa.lua", "return 'bbb'\n");
+    OA_CHECK(lab::brain_lab_read_changed(editor).empty());
+    OA_CHECK(editor.buffers[1].area.lines[0] == "return 'bbb'");
+    OA_CHECK(oa::ui::kit::area_type(editor.buffers[0].area, "-- mine\n") == false);
+    OA_CHECK(oa::ui::kit::area_type(editor.buffers[0].area, "-- mine "));
+    write_file(scratch / "brain.lua", "return 2\n");
+    const std::vector<std::string> kept = lab::brain_lab_read_changed(editor);
+    OA_CHECK(kept.size() == 1 && kept[0] == "brain.lua");
+    OA_CHECK(editor.buffers[0].area.lines[1].find("-- mine") != std::string::npos);
+    OA_CHECK(!lab::brain_lab_open_file(editor, "absent.lua", error) && !error.empty());
+    std::error_code ignored;
+    fs::remove_all(scratch, ignored);
+}
+
 /// Checks that no control of a layout lies outside the battlefield or meets another.
 void controls_fit(const oa::app::brain_lab_panels::Layout& laid, std::string_view size) {
     for (const oa::ui::kit::Control& control : laid.list.controls) {
@@ -1047,6 +1276,12 @@ void the_panels_fit_three_battlefields() {
     words.run_to = "Run to tick";
     words.run = "Run";
     words.inspector = inspector_words();
+    words.editor = "Editor";
+    words.save = "Save";
+    words.find = "Find";
+    words.previous = "Previous";
+    words.next = "Next";
+    words.no_file = "No file is open.";
     // The battlefields of 640x480, 1280x720 and 1920x1080 windows at the chrome's scale.
     const std::array<std::pair<oa::ui::kit::Point, std::string_view>, 3> sizes{{
         {{512, 416}, "640x480"},
@@ -1121,8 +1356,84 @@ void the_panels_fit_three_battlefields() {
                     {inspecting.inspector_rows.x + 2, inspecting.inspector_rows.y + 2}
                 ) == panels::inspector_area
             );
+
+            // The editor takes what lies between the seat bar and the dock,
+            // left of the inspector, with room for its lines.
+            OA_CHECK(laid.editor.width == 0 && laid.editor_open.width > 0);
+            for (const bool beside : {false, true}) {
+                const panels::Layout editing =
+                    panels::lay_out(size, seats, words, nullptr, beside, true);
+                controls_fit(editing, name);
+                const oa::ui::kit::Rect& panel = editing.editor;
+                OA_CHECK(panel.width > 0);
+                OA_CHECK(panel.y > editing.seat_bar.y + editing.seat_bar.height);
+                OA_CHECK(panel.y + panel.height < editing.dock.y);
+                if (beside)
+                    OA_CHECK(panel.x + panel.width < editing.inspector.x);
+                OA_CHECK(editing.editor_rows >= std::size_t{panels::least_editor_rows});
+                OA_CHECK(editing.editor_file_rows == editing.editor_rows);
+                OA_CHECK(
+                    editing.editor_gutter.width == panels::editor_gutter_width &&
+                    editing.editor_gutter.x < editing.editor_numbers.x &&
+                    editing.editor_numbers.x < editing.editor_text.x
+                );
+                OA_CHECK(panels::covers(editing, {panel.x + 2, panel.y + 2}));
+                OA_CHECK(
+                    oa::ui::kit::hit(
+                        editing.list, {editing.editor_save.x + 2, editing.editor_save.y + 2}
+                    ) == panels::editor_save
+                );
+                OA_CHECK(
+                    oa::ui::kit::hit(
+                        editing.list, {editing.editor_text.x + 4, editing.editor_text.y + 4}
+                    ) == panels::editor_text
+                );
+                OA_CHECK(
+                    oa::ui::kit::hit(
+                        editing.list, {editing.editor_files.x + 4, editing.editor_files.y + 4}
+                    ) == panels::editor_files
+                );
+            }
         }
     }
+
+    // A point of the editor's lines is a line and a character, six points
+    // a character with no fonts; a point of its list is a file.
+    lab::BrainLabEditor editor;
+    editor.files = {"brain.lua", "lua/raid.lua"};
+    lab::BrainLabBuffer buffer;
+    buffer.path = "brain.lua";
+    buffer.area = oa::ui::kit::text_area("first\n\tsecond\nthird");
+    editor.buffers.push_back(buffer);
+    const panels::Layout editing = panels::lay_out({1152, 656}, 2, words, nullptr, false, true);
+    const int32_t text_x = editing.editor_text.x + 2;
+    const int32_t second_y = editing.editor_text.y + panels::row_height + 2;
+    std::optional<oa::ui::kit::AreaPlace> place = panels::editor_place(
+        editing, editor, {text_x + 2 * 6 + 1, editing.editor_text.y + 2}, nullptr
+    );
+    OA_CHECK(place && place->line == 0 && place->column == 2);
+    // The tab shows as four characters: the fifth is the 'e' of second.
+    place = panels::editor_place(editing, editor, {text_x + 5 * 6 + 1, second_y}, nullptr);
+    OA_CHECK(place && place->line == 1 && place->column == 2);
+    place = panels::editor_place(
+        editing, editor, {text_x + 900, second_y + panels::row_height * 9}, nullptr
+    );
+    OA_CHECK(place && place->line == 2 && place->column == 5);
+    OA_CHECK(
+        !panels::editor_place(editing, editor, {editing.editor_files.x + 2, second_y}, nullptr)
+    );
+    OA_CHECK(
+        panels::editor_file_at(
+            editing,
+            editor,
+            {editing.editor_files.x + 2, editing.editor_files.y + panels::row_height + 2}
+        ) == std::optional<std::size_t>{1}
+    );
+    OA_CHECK(!panels::editor_file_at(
+        editing,
+        editor,
+        {editing.editor_files.x + 2, editing.editor_files.y + panels::row_height * 2 + 2}
+    ));
     // Nothing is inspected, so there are no rows.
     OA_CHECK(panels::inspector_rows(panels::View{}, words).empty());
 }
@@ -1150,6 +1461,12 @@ int main() {
         each_unit_keeps_its_orders();
         the_inspector_words_numbers_and_orders();
         the_inspector_lists_a_unit();
+        lua_lines_take_their_colours();
+        a_brain_folder_lists_its_files();
+        a_file_is_saved_and_its_syntax_checked();
+        a_traceback_names_its_source();
+        an_installed_brain_is_copied_to_the_workbench();
+        the_editor_opens_finds_and_reads_changes();
         the_panels_fit_three_battlefields();
     } catch (const std::exception& failure) {
         std::fprintf(stderr, "app-brain-lab: %s\n", failure.what());

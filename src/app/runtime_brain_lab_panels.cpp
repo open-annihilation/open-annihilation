@@ -9,12 +9,14 @@
 // tick's end samples every seat. The clock pauses, steps one tick and runs
 // to a tick through the match's own steps. A click on a unit shows it in
 // the unit inspector, which each tick's end reads again
-// (runtime_brain_lab_inspector.cpp). Nothing here writes the match but its
-// pause and those steps.
+// (runtime_brain_lab_inspector.cpp). The editor shows a brain's files and
+// takes the keys while its lines do (runtime_brain_lab_editor.cpp). Nothing
+// here writes the match but its pause and those steps.
 
 #include "oa/app/runtime.hpp"
 
 #include "oa/app/brain_lab.hpp"
+#include "oa/app/brain_lab_editor.hpp"
 #include "oa/app/brain_lab_panels.hpp"
 #include "oa/app/brain_lab_streams.hpp"
 #include "oa/app/brain_match.hpp"
@@ -31,6 +33,7 @@
 #include "oa/ui/hud/shared_views.hpp"
 #include "oa/ui/kit/input.hpp"
 #include "oa/ui/kit/layout.hpp"
+#include "oa/ui/kit/text_area.hpp"
 #include "brain_lab_state.hpp"
 #include "oa_layer.hpp"
 
@@ -132,6 +135,12 @@ constexpr std::string_view kMoving = "Waiting for {piece} to move";
 constexpr std::string_view kCalling = "Waiting for a script it called";
 constexpr std::string_view kHidden = "hidden";
 constexpr std::string_view kMore = "More not shown";
+constexpr std::string_view kEditor = "Editor";
+constexpr std::string_view kSave = "Save";
+constexpr std::string_view kFind = "Find";
+constexpr std::string_view kPrevious = "Previous";
+constexpr std::string_view kNext = "Next";
+constexpr std::string_view kNoFile = "No file is open.";
 
 /// Returns one of the interface's words in the language shown.
 ///
@@ -220,6 +229,12 @@ panels::Words panel_words() {
     inspector.calling = lab_word(kCalling);
     inspector.hidden = lab_word(kHidden);
     inspector.more = lab_word(kMore);
+    words.editor = lab_word(kEditor);
+    words.save = lab_word(kSave);
+    words.find = lab_word(kFind);
+    words.previous = lab_word(kPrevious);
+    words.next = lab_word(kNext);
+    words.no_file = lab_word(kNoFile);
     return words;
 }
 
@@ -326,7 +341,7 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
             return;
         const std::size_t seats = runtime_.brain_lab_state().setup.seats.size();
         if (points.x == layout_.size.x && points.y == layout_.size.y && seats == layout_.seats &&
-            inspecting() == laid_inspecting_)
+            inspecting() == laid_inspecting_ && editing() == laid_editing_)
             return;
         lay_out_at(points);
     }
@@ -393,27 +408,31 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
         }
         if (!on_panel) {
             // A press on the match hands the keys back to it.
+            BrainLabState& state = runtime_.brain_lab_state();
             if (kind == ScreenInputKind::pointer_down &&
-                runtime_.brain_lab_state().run_to_focused) {
-                runtime_.brain_lab_state().run_to_focused = false;
+                (state.run_to_focused || state.editor.focused || state.editor.find_focused)) {
+                state.run_to_focused = false;
+                state.editor.focused = false;
+                state.editor.find_focused = false;
                 ++revision_;
             }
             return LayerAnswer::pass;
         }
         if (kind != ScreenInputKind::pointer_down || button != SDL_BUTTON_LEFT)
             return LayerAnswer::none;
-        press(under);
+        press(under, at);
         ++revision_;
         return LayerAnswer::redraw;
     }
 
     /// Takes a key while the run-to field is focused; every other key goes
-    /// on to the match.
+    /// on to the match. The editor takes its keys in shortcut.
     ///
     /// @param pressed the key
     /// @return what the panels did
     LayerAnswer key(kit::Key pressed, uint32_t /*sdl_key*/) override {
         BrainLabState& state = runtime_.brain_lab_state();
+        // The editor took its keys in shortcut; what it passed goes on.
         if (!shown() || !state.run_to_focused)
             return LayerAnswer::pass;
         if (pressed == kit::Key::escape) {
@@ -430,14 +449,19 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
         return LayerAnswer::redraw;
     }
 
-    /// While the run-to field is focused, keeps every key from the match:
-    /// Enter runs, Escape leaves the field, Backspace takes a digit back,
-    /// and the digits arrive as text.
+    /// While the editor's lines or its find field take the keys, hands them
+    /// the keys (brain_lab_editor_key). While the run-to field is focused,
+    /// keeps every key from the match: Enter runs, Escape leaves the field,
+    /// Backspace takes a digit back, and the digits arrive as text.
     ///
     /// @param sdl_key the key
     /// @return what the panels did
-    LayerAnswer shortcut(uint32_t sdl_key, uint16_t /*modifiers*/) override {
-        if (!shown() || !runtime_.brain_lab_state().run_to_focused)
+    LayerAnswer shortcut(uint32_t sdl_key, uint16_t modifiers) override {
+        const BrainLabState& state = runtime_.brain_lab_state();
+        if (shown() && (state.editor.focused || state.editor.find_focused))
+            return runtime_.brain_lab_editor_key(sdl_key, modifiers) ? LayerAnswer::redraw
+                                                                     : LayerAnswer::pass;
+        if (!shown() || !state.run_to_focused)
             return LayerAnswer::pass;
         if (sdl_key == SDLK_RETURN || sdl_key == SDLK_KP_ENTER)
             return key(kit::Key::enter, sdl_key);
@@ -448,12 +472,15 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
         return LayerAnswer::none;
     }
 
-    /// Takes digits typed into the focused run-to field.
+    /// Takes text typed into the editor's lines or its find field, and
+    /// digits typed into the focused run-to field.
     ///
     /// @param utf8 the typed text
     /// @return what the panels did
     LayerAnswer text(std::string_view utf8) override {
         BrainLabState& state = runtime_.brain_lab_state();
+        if (shown() && (state.editor.focused || state.editor.find_focused))
+            return runtime_.brain_lab_editor_text(utf8) ? LayerAnswer::redraw : LayerAnswer::pass;
         if (!shown() || !state.run_to_focused)
             return LayerAnswer::pass;
         for (const char typed : utf8)
@@ -463,23 +490,41 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
         return LayerAnswer::redraw;
     }
 
-    /// Returns the run-to field while it is focused.
+    /// Returns the field that takes typed text: the editor's lines, its
+    /// find field, or the run-to field.
     ///
-    /// @return the field; none while it is not focused
+    /// @return the field; none while none takes the keys
     [[nodiscard]] std::optional<kit::Rect> text_field() const override {
-        if (!shown() || !runtime_.brain_lab_state().run_to_focused)
+        if (!shown())
+            return std::nullopt;
+        const BrainLabState& state = runtime_.brain_lab_state();
+        if (state.editor.focused && layout_.editor_text.width > 0)
+            return layout_.editor_text;
+        if (state.editor.find_focused && layout_.editor_find.width > 0)
+            return layout_.editor_find;
+        if (!state.run_to_focused)
             return std::nullopt;
         return layout_.run_to;
     }
 
-    /// Scrolls the console or the unit inspector under the pointer;
-    /// elsewhere the wheel goes on.
+    /// Scrolls the editor's lines or files, the console or the unit
+    /// inspector under the pointer; elsewhere the wheel goes on.
     ///
     /// @param at the pointer, in the screen's points
     /// @param notches the turn; positive away from the player, back in time
     ///     in the console and up in the inspector
     /// @return what the panels did
     LayerAnswer wheel(kit::Point at, float notches) override {
+        if (shown() &&
+            (kit::contains(layout_.editor_text, at) || kit::contains(layout_.editor_numbers, at) ||
+             kit::contains(layout_.editor_files, at))) {
+            const int32_t rows = static_cast<int32_t>(std::lround(notches * kWheelLines));
+            if (rows == 0)
+                return LayerAnswer::none;
+            scroll_editor(rows, kit::contains(layout_.editor_files, at));
+            ++revision_;
+            return LayerAnswer::redraw;
+        }
         if (shown() && kit::contains(layout_.inspector_rows, at)) {
             const int32_t rows = static_cast<int32_t>(std::lround(notches * kWheelLines));
             if (rows == 0)
@@ -529,6 +574,16 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
                 control.text = state.run_to_text;
             else if (control.id == panels::inspector_area)
                 control.text = std::to_string(state.inspected);
+            else if (control.id == panels::editor_find)
+                control.text = state.editor.find;
+            else if (control.id == panels::editor_text) {
+                // The file shown and the caret's line, as path:line.
+                const BrainLabBuffer* buffer = brain_lab_current(state.editor);
+                control.text = buffer == nullptr ? std::string()
+                                                 : buffer->path + ":" +
+                                                       std::to_string(buffer->area.caret.line + 1);
+            } else if (control.id == panels::editor_button)
+                control.checked = state.editor.shown;
         }
         return list;
     }
@@ -539,8 +594,13 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
     [[nodiscard]] kit::Interaction interaction() const override {
         kit::Interaction interaction;
         interaction.hovered = hovered_;
-        if (runtime_.brain_lab_state().run_to_focused)
+        const BrainLabState& state = runtime_.brain_lab_state();
+        if (state.run_to_focused)
             interaction.focused = panels::run_to_field;
+        else if (state.editor.focused)
+            interaction.focused = panels::editor_text;
+        else if (state.editor.find_focused)
+            interaction.focused = panels::editor_find;
         return interaction;
     }
 
@@ -551,8 +611,9 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
     LayerAnswer tick() override {
         if (!runtime_.brain_lab_running())
             return LayerAnswer::close;
-        // The inspector opening or closing takes its column, or gives it back.
-        if (inspecting() != laid_inspecting_ && layout_.size.x > 0)
+        // The inspector and the editor opening or closing take their room,
+        // or give it back.
+        if ((inspecting() != laid_inspecting_ || editing() != laid_editing_) && layout_.size.x > 0)
             lay_out_at(layout_.size);
         const BrainLabState& state = runtime_.brain_lab_state();
         const Seen seen{
@@ -562,7 +623,8 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
             state.run_to.has_value(),
             runtime_.brain_lab_viewed(),
             state.inspection_revision,
-            state.inspector_skip
+            state.inspector_skip,
+            state.editor.revision
         };
         if (seen == seen_)
             return LayerAnswer::none;
@@ -586,19 +648,31 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
     /// @return true while one is
     [[nodiscard]] bool inspecting() const { return runtime_.brain_lab_inspected() != 0; }
 
+    /// Tells whether the editor is open, so it takes its room.
+    ///
+    /// @return true while it is
+    [[nodiscard]] bool editing() const { return runtime_.brain_lab_editor_shown(); }
+
     /// Lays the panels out across a battlefield of a size, with the
     /// inspector's column while a unit is inspected.
     ///
     /// @param points the battlefield, in the panels' points
     void lay_out_at(kit::Point points) {
         laid_inspecting_ = inspecting();
+        laid_editing_ = editing();
+        BrainLabState& state = runtime_.brain_lab_state();
         layout_ = panels::lay_out(
             points,
-            runtime_.brain_lab_state().setup.seats.size(),
+            state.setup.seats.size(),
             words_,
             runtime_.oa_layer().screen_fonts(),
-            laid_inspecting_
+            laid_inspecting_,
+            laid_editing_
         );
+        // The page keys and the scroll keep to the lines that show.
+        state.editor.rows = layout_.editor_rows;
+        if (BrainLabBuffer* buffer = brain_lab_current(state.editor))
+            kit::area_show(buffer->area, state.editor.rows);
         ++revision_;
     }
 
@@ -644,18 +718,52 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
         if (state.inspected != 0)
             shown_view.unit = &state.inspection;
         shown_view.inspector_skip = state.inspector_skip;
+        shown_view.editor = &state.editor;
         return shown_view;
     }
 
     /// Acts on a press of a control.
     ///
     /// @param control the control pressed; no_control does nothing
-    void press(kit::ControlId control) {
+    /// @param at where it was pressed, in the screen's points
+    void press(kit::ControlId control, kit::Point at) {
         BrainLabState& state = runtime_.brain_lab_state();
+        BrainLabEditor& editor = state.editor;
         if (control != panels::run_to_field)
             state.run_to_focused = false;
+        // A press in the editor's lines or its find field gives it the keys;
+        // its buttons leave them where they were; a press elsewhere takes them.
+        const bool editor_button = control == panels::editor_save ||
+                                   control == panels::editor_previous ||
+                                   control == panels::editor_next;
+        if (!editor_button) {
+            editor.focused = control == panels::editor_text;
+            editor.find_focused = control == panels::editor_find;
+            ++editor.revision;
+        }
         const auto every = static_cast<BrainLabSeats>((1U << layout_.seats) - 1U);
-        if (control == panels::whole_map) {
+        if (control == panels::editor_button) {
+            if (editor.shown)
+                runtime_.close_brain_lab_editor();
+            else
+                std::ignore = runtime_.open_brain_lab_editor(-1);
+        } else if (control == panels::editor_close) {
+            runtime_.close_brain_lab_editor();
+        } else if (control == panels::editor_save) {
+            std::ignore = runtime_.save_brain_lab_editor();
+        } else if (control == panels::editor_previous || control == panels::editor_next) {
+            std::ignore = brain_lab_find(editor, control == panels::editor_next);
+            if (BrainLabBuffer* buffer = brain_lab_current(editor))
+                kit::area_show(buffer->area, editor.rows);
+        } else if (control == panels::editor_files) {
+            if (const std::optional<std::size_t> file = panels::editor_file_at(layout_, editor, at))
+                std::ignore = runtime_.open_brain_lab_file(editor.files[*file], 0);
+        } else if (control == panels::editor_text) {
+            if (const std::optional<kit::AreaPlace> place =
+                    panels::editor_place(layout_, editor, at, runtime_.oa_layer().screen_fonts()))
+                if (BrainLabBuffer* buffer = brain_lab_current(editor))
+                    kit::area_place(buffer->area, *place);
+        } else if (control == panels::whole_map) {
             runtime_.show_brain_lab_view(-1);
         } else if (control == panels::inspector_close) {
             runtime_.inspect_brain_lab_unit(0);
@@ -750,6 +858,32 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
         );
     }
 
+    /// Scrolls the editor's lines or its file list: up toward the top for a
+    /// positive count, down for a negative one, no further than the last.
+    ///
+    /// @param rows how many rows
+    /// @param files true for the file list
+    void scroll_editor(int32_t rows, bool files) {
+        BrainLabEditor& editor = runtime_.brain_lab_state().editor;
+        if (files) {
+            const std::size_t total = editor.files.size();
+            const auto most = static_cast<int64_t>(
+                total > layout_.editor_file_rows ? total - layout_.editor_file_rows : 0
+            );
+            editor.files_skip = static_cast<std::size_t>(
+                std::clamp<int64_t>(static_cast<int64_t>(editor.files_skip) - rows, 0, most)
+            );
+        } else if (BrainLabBuffer* buffer = brain_lab_current(editor)) {
+            const std::size_t total = buffer->area.lines.size();
+            const auto most =
+                static_cast<int64_t>(total > layout_.editor_rows ? total - layout_.editor_rows : 0);
+            buffer->area.top = static_cast<std::size_t>(
+                std::clamp<int64_t>(static_cast<int64_t>(buffer->area.top) - rows, 0, most)
+            );
+        }
+        ++editor.revision;
+    }
+
     /// Returns each seat as the panels show it: its number and player, and
     /// its colour.
     ///
@@ -789,6 +923,7 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
     kit::ControlId hovered_{kit::no_control}; ///< the control under the pointer
     uint64_t revision_{1};                    ///< changes with what is drawn
     bool laid_inspecting_{};                  ///< the layout has the inspector's column
+    bool laid_editing_{};                     ///< the layout has the editor
 
     /// What the panels draw from, as the last tick saw it.
     struct Seen {
@@ -799,6 +934,7 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
         int32_t viewed{-1};           ///< the seat whose view shows
         uint64_t inspection{};        ///< the inspector's revision
         std::size_t inspector_skip{}; ///< the inspector's rows scrolled out
+        uint64_t editor{};            ///< the editor's revision
         /// Tells whether two are the same.
         ///
         /// @return true when every field is
@@ -1088,6 +1224,13 @@ bool Runtime::brain_lab_action(std::string_view id) {
     }
     if (id == "watch.lab-drawing") {
         show_brain_lab_drawing(!state.drawing_shown);
+        return true;
+    }
+    if (id == "watch.lab-editor") {
+        if (state.editor.shown)
+            close_brain_lab_editor();
+        else
+            std::ignore = open_brain_lab_editor(-1);
         return true;
     }
     if (id != "watch.lab-next-seat" && id != "watch.lab-previous-seat")

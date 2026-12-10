@@ -6,6 +6,7 @@
 #pragma once
 
 #include "oa/app/brain_lab.hpp"
+#include "oa/app/brain_lab_editor.hpp"
 #include "oa/app/brain_lab_inspector.hpp"
 #include "oa/app/brain_lab_streams.hpp"
 #include "oa/app/runtime.hpp"
@@ -95,6 +96,12 @@ struct Runtime::BrainLabState {
     uint64_t inspection_revision{};
     /// The inspector's rows scrolled out above its top.
     std::size_t inspector_skip{};
+
+    // The editor (runtime_brain_lab_editor.cpp).
+
+    /// The brain's folder the editor shows, its files and the files
+    /// opened. Kept across a Restart, as the panels' state is.
+    BrainLabEditor editor{};
 };
 
 } // namespace oa::app
