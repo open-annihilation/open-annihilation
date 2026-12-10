@@ -1741,6 +1741,8 @@ void Runtime::idle_tick() {
         pick_cursor_unit(false);
     // A held scroll bar or arrow moves its knob in the frame's update.
     tick_scroll_bars();
+    // A picked side's emblem dims in the same update.
+    fade_campaign_buttons();
     // The pause the window's absence holds ends a moment after it is back,
     // before the match clock steps.
     settle_away_pause();

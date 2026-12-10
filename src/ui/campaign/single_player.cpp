@@ -178,6 +178,16 @@ void apply_side_selection(CampaignSetup* setup, const FrontendHost* host) {
     }
 }
 
+void announce_side_pick(int32_t side, const FrontendHost* host) {
+    host_sound(host, side == 0 ? "SideSelect" : "SideSelect2");
+    if (host != nullptr && host->light_button != nullptr)
+        host->light_button(host->context, side == 0 ? "Side0" : "Side1", kPickedSideLight);
+}
+
+int32_t faded_button_light(int32_t level) {
+    return level > kButtonLightFall ? level - kButtonLightFall : 0;
+}
+
 void show_difficulty(
     int32_t difficulty, const FrontendHost* host, const data::match_rules::AiDifficultyNames& names
 ) {
@@ -433,7 +443,7 @@ void campaign_setup_click(CampaignSetup* setup, const FrontendHost* host, const 
         } else if (named(control, "Side0") || named(control, oa::data::defs::side_name(0))) {
             host_select_group(host, oa::data::defs::side_name(0));
             host_select_group(host, "Side0");
-            host_sound(host, "SideSelect");
+            announce_side_pick(0, host);
             setup->side = 0;
             setup->player_side[0] = 0;
             setup->player_side[1] = 1;
@@ -444,7 +454,7 @@ void campaign_setup_click(CampaignSetup* setup, const FrontendHost* host, const 
         } else if (named(control, "Side1") || named(control, oa::data::defs::side_name(1))) {
             host_select_group(host, oa::data::defs::side_name(1));
             host_select_group(host, "Side1");
-            host_sound(host, "SideSelect2");
+            announce_side_pick(1, host);
             setup->side = 1;
             setup->player_side[0] = 1;
             setup->player_side[1] = 0;

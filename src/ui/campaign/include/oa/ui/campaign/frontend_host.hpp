@@ -79,6 +79,9 @@ struct FrontendHost {
     void (*focus_control)(void* context, const char* name){};
     // Whether a Campaign list selection refills the Missions list.
     void (*set_campaign_refills_missions)(void* context, bool refills){};
+    // Lights the named button's picture: 1 to 31 draws it through that row of
+    // the light table, 0 as it is. The level then falls each GUI tick.
+    void (*light_button)(void* context, const char* name, int32_t level){};
 };
 
 // Null-safe wrappers used by the panels: a null host or member does nothing.

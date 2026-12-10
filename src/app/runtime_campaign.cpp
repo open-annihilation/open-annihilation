@@ -1360,6 +1360,45 @@ void Runtime::discover_campaigns() {
     load_campaign_missions(selected_campaign_index_);
 }
 
+void Runtime::pick_campaign_side(uint32_t side) {
+    const uint8_t picked = side == 0 ? uint8_t{0} : uint8_t{1};
+    set_button_status(oa::data::defs::side_name(picked), 1);
+    set_button_status(picked == 0 ? "Side0" : "Side1", 1);
+    auto host = single_player_host();
+    host.play_sound = [](void* context, const char* name) {
+        static_cast<Runtime*>(context)->play_ui_sound(name, 0);
+    };
+    host.light_button = [](void* context, const char* name, int32_t level) {
+        if (auto* gadget = static_cast<Runtime*>(context)->widget(name))
+            gadget->common.foreground_color = static_cast<uint16_t>(level);
+    };
+    campaign::announce_side_pick(picked, &host);
+    preferences_.side = picked;
+    write_number(init::general_section, "side", picked);
+    flush_preferences();
+    // The Campaign list plays its own sound as it refills: on every pick of
+    // Arm, and on a pick of Core where the screen lists the campaigns.
+    if (picked == 0 || !new_game_setup().fixed_side_campaign)
+        play_ui_sound("smlbutton", 0);
+    discover_campaigns();
+    sync_campaign_option_widgets();
+    rebuild_surface();
+}
+
+void Runtime::fade_campaign_buttons() {
+    if (screen_ != Screen::new_campaign && screen_ != Screen::any_mission)
+        return;
+    const uint32_t tick = frontend_tick();
+    if (static_cast<int32_t>(tick - campaign_light_tick_) < 1)
+        return;
+    campaign_light_tick_ = tick;
+    for (auto& gadget : resources_.layout.gadgets)
+        if (gadget.common.type == oa::ui::gui_layout::GadgetType::button &&
+            gadget.common.foreground_color != 0)
+            gadget.common.foreground_color =
+                static_cast<uint16_t>(campaign::faded_button_light(gadget.common.foreground_color));
+}
+
 void Runtime::name_campaigns() {
     campaign::FrontendHost host;
     host.context = this;

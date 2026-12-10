@@ -11572,12 +11572,28 @@ class Runtime final : public menu::Host,
 
     /// Clicks the hovered gadget of the new-campaign or any-mission screen.
     ///
-    /// PrevMenu returns to Single Player; the side buttons show the chosen
-    /// side's Arm/Core and emblem buttons pressed, save the side and refill the
-    /// Campaign list with its campaigns (and, on Any Mission, the Missions
-    /// list); Difficulty cycles and saves the difficulty; Start marks
-    /// every mission unplayed and opens the chosen mission's briefing.
+    /// PrevMenu returns to Single Player; the side buttons pick their side
+    /// (pick_campaign_side); Difficulty cycles and saves the difficulty; Start
+    /// marks every mission unplayed and opens the chosen mission's briefing.
     void activate_campaign_gadget();
+
+    /// Picks a side on the new-campaign or any-mission screen, by its emblem
+    /// (Side0, Side1) or its name button (Arm, Core).
+    ///
+    /// The side's name button and emblem show pressed; the pick plays the
+    /// side's sound and lights its emblem (campaign::announce_side_pick); the
+    /// side is saved; and the Campaign list, with its own sound, is refilled
+    /// with the side's campaigns (and, on Any Mission, the Missions list).
+    /// The list's sound plays for every pick of Arm and for a pick of Core
+    /// where the screen lists the campaigns.
+    ///
+    /// @param side 0 for Arm, 1 for Core
+    void pick_campaign_side(uint32_t side);
+
+    /// Dims the lit buttons of the new-campaign or any-mission screen, two
+    /// light levels each frontend tick (campaign::faded_button_light), at
+    /// most once a frame.
+    void fade_campaign_buttons();
 
     /// Starts NEWGAME.GUI's choice, as its Start button does.
     ///
@@ -24291,6 +24307,8 @@ class Runtime final : public menu::Host,
     // NEWGAME.GUI's gadget with the keyboard focus: the one its setup
     // focuses, then the control last pressed.
     std::string campaign_setup_focus_{};
+    // The frontend tick NEWGAME.GUI's lit buttons were last dimmed on.
+    uint32_t campaign_light_tick_ = 0;
     /// The mounted folders, archives, language and language packs
     /// side_has_campaign remembers its answers for.
     [[nodiscard]] std::string side_campaign_mount_key() const;

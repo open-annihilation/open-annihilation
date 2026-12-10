@@ -77,6 +77,25 @@ std::size_t build_side_name_list(
 /// @param host Selects Arm/Side0 or Core/Side1.
 void apply_side_selection(CampaignSetup* setup, const FrontendHost* host);
 
+// A picked side's emblem lights at the light table's brightest row, and a lit
+// button falls this many rows a GUI tick (30 a second) until it shows as drawn.
+inline constexpr int32_t kPickedSideLight = 0x1F;
+inline constexpr int32_t kButtonLightFall = 2;
+
+/// Answers a pick of a side on NEWGAME.GUI, by its emblem or by its name
+/// button: side 0 plays SideSelect and lights Side0, any other side plays
+/// SideSelect2 and lights Side1, each at kPickedSideLight.
+///
+/// @param side Picked side; 0 Arm, else Core.
+/// @param host Frontend services.
+void announce_side_pick(int32_t side, const FrontendHost* host);
+
+/// The light level a lit button shows one GUI tick later.
+///
+/// @param level Light level now; 0 for none.
+/// @return `level` less kButtonLightFall, and never below 0.
+[[nodiscard]] int32_t faded_button_light(int32_t level);
+
 /// Shows a difficulty as the Difficulty button's stage and selects its Easy/Medium/Hard radio label.
 ///
 /// The label is the name the difficulty carries (ai.difficulty-names).
@@ -193,12 +212,12 @@ void new_game_enter(CampaignSetup* setup, const FrontendHost* host, bool any_mis
 /// Handles a click on NEWGAME.GUI.
 ///
 /// PrevMenu raises the back signal. Difficulty cycles easy, medium, hard;
-/// Side0/Arm and Side1/Core choose a side and refresh the lists. Start (or the
-/// Campaign list, or the Missions list for any mission) checks the Campaign
-/// CD, loads the campaign (the side's own campaign when fixed), binds its
-/// first or selected mission, sets the player colours to 0 and 1,
-/// saves the game options and raises the briefing signal. A closing panel
-/// drops the list counts.
+/// Side0/Arm and Side1/Core choose a side, announce it (announce_side_pick)
+/// and refresh the lists. Start (or the Campaign list, or the Missions list
+/// for any mission) checks the Campaign CD, loads the campaign (the side's
+/// own campaign when fixed), binds its first or selected mission, sets the
+/// player colours to 0 and 1, saves the game options and raises the briefing
+/// signal. A closing panel drops the list counts.
 ///
 /// @param[in,out] setup Setup state.
 /// @param host Frontend services.

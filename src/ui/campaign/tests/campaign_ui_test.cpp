@@ -93,7 +93,15 @@ FrontendHost recording_host(Recorder& r) {
     host.clear_attributes = [](void* c, const char* n, uint32_t bits) {
         recorder(c)->log.push_back(std::string("attributes ") + n + "&~" + std::to_string(bits));
     };
+    host.light_button = [](void* c, const char* n, int32_t level) {
+        recorder(c)->log.push_back(std::string("light ") + n + "=" + std::to_string(level));
+    };
     return host;
+}
+
+// Where an entry first shows in the log; the log's size when it never does.
+std::size_t logged_at(const Recorder& r, const std::string& entry) {
+    return static_cast<std::size_t>(std::find(r.log.begin(), r.log.end(), entry) - r.log.begin());
 }
 
 bool logged(const Recorder& r, const std::string& entry) {
@@ -489,6 +497,39 @@ void single_player_tests() {
             logged(r, "group Core") && logged(r, "sound SideSelect2"),
         "side 1 selection"
     );
+    // A pick lights the side's emblem at the light table's brightest, by the
+    // emblem or by the side's name button, after the side's own sound and
+    // before the Campaign list's.
+    expect(logged(r, "light Side1=31") && !logged(r, "light Side0=31"), "Side1 lights Side1");
+    r = {};
+    campaign_setup_click(setup, &host, "Arm");
+    expect(
+        setup->side == 0 && logged(r, "group Side0") && logged(r, "light Side0=31") &&
+            !logged(r, "light Side1=31"),
+        "Arm picks side 0 and lights Side0"
+    );
+    expect(
+        logged_at(r, "sound SideSelect") < logged_at(r, "light Side0=31") &&
+            logged_at(r, "light Side0=31") < logged_at(r, "sound smlbutton") &&
+            logged_at(r, "sound smlbutton") < r.log.size(),
+        "Arm plays SideSelect, lights Side0, then refills the Campaign list"
+    );
+    r = {};
+    campaign_setup_click(setup, &host, "Core");
+    expect(
+        setup->side == 1 && logged(r, "sound SideSelect2") && logged(r, "light Side1=31"),
+        "Core plays SideSelect2 and lights Side1"
+    );
+    // The light falls two rows a GUI tick, to none: 16 ticks from the brightest.
+    int32_t level = kPickedSideLight;
+    int32_t ticks = 0;
+    for (; level != 0 && ticks < 64; ++ticks) {
+        const int32_t next = faded_button_light(level);
+        expect(next == std::max(level - 2, 0), "a lit button falls two rows a tick");
+        level = next;
+    }
+    expect(ticks == 16, "the brightest light is gone after 16 GUI ticks");
+    expect(faded_button_light(0) == 0, "an unlit button stays unlit");
 
     const char names[2][kSideNameBytes] = {"ARM", "CORE"};
     char list[64];

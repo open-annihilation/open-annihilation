@@ -4954,28 +4954,13 @@ void Runtime::activate_campaign_gadget() {
         load(Screen::single_player);
         return;
     }
-    // The side buttons refill the Campaign list with the chosen side's
-    // campaigns and, on Any Mission, the Missions list.
+    // The side buttons, emblem or name, pick their side.
     if (name == "Side0" || name == oa::data::defs::side_name(0)) {
-        set_button_status(oa::data::defs::side_name(0), 1);
-        set_button_status("Side0", 1);
-        preferences_.side = 0;
-        write_number(init::general_section, "side", 0);
-        flush_preferences();
-        discover_campaigns();
-        sync_campaign_option_widgets();
-        rebuild_surface();
+        pick_campaign_side(0);
         return;
     }
     if (name == "Side1" || name == oa::data::defs::side_name(1)) {
-        set_button_status(oa::data::defs::side_name(1), 1);
-        set_button_status("Side1", 1);
-        preferences_.side = 1;
-        write_number(init::general_section, "side", 1);
-        flush_preferences();
-        discover_campaigns();
-        sync_campaign_option_widgets();
-        rebuild_surface();
+        pick_campaign_side(1);
         return;
     }
     if (name == "Difficulty") {
