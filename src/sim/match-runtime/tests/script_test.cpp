@@ -269,7 +269,7 @@ int main() {
         (std::vector<std::array<int32_t, 3>>{{0, 0, -81920}, {1, 0, 0}, {0, 0, -81920}, {1, 0, 0}})
     );
     // Each unit handed its fault over; the log kept the first.
-    CHECK(first_unit.vm().piece_faults().empty() && second_unit.vm().piece_faults().empty());
+    CHECK(first_unit.vm().script_faults().empty() && second_unit.vm().script_faults().empty());
     auto piece_notes = piece_log.pending();
     CHECK(piece_notes.size() == 1);
     CHECK(piece_notes[0].program == hellfire.get() && piece_notes[0].script == 0);
@@ -290,6 +290,62 @@ int main() {
     CHECK(piece_notes.size() == 1 && piece_notes[0].script == 1 && piece_notes[0].fault.pc == 13);
     CHECK(script_at(*hellfire, 12) == 0 && script_at(*hellfire, 16) == 1);
     CHECK(script_at(*hellfire, 0) == 0 && script_at(*queries, 4) == 0);
+    // A metal maker some mods carry (scripts/CKMMKR.COB): in SweetSpot and
+    // Killed a POP's word reads as SLEEP, so a query of either sleeps, and
+    // the script ends at the POP's operand on the next tick. Another mod's
+    // Killed (scripts/CMGEO.COB) ends at a stray word after it chose its
+    // corpse. Each script ends there as in 3.1c: the match notes no fault, a
+    // query reads its locals back, and the log keeps the word once for the type.
+    constexpr uint32_t pop_read_as_sleep = 0x10013002U;
+    auto maker = std::make_shared<oa::formats::cob::CobProgram>();
+    maker->code = {
+        opcode::stack_alloc, // 0: SweetSpot
+        opcode::push_constant,
+        0,
+        pop_read_as_sleep,
+        0,
+        opcode::push_constant,
+        0,
+        opcode::return_,
+        opcode::push_constant, // 8: Killed
+        3,
+        opcode::pop_local,
+        1,
+        opcode::push_constant,
+        4,
+        1,
+        opcode::explode,
+        0,
+        opcode::push_constant,
+        0,
+        opcode::return_,
+    };
+    maker->entry_points = {0, 8};
+    maker->scripts = {{"SweetSpot", 0}, {"Killed", 8}};
+    maker->piece_names = {"base"};
+    const auto maker_shared = prepare_type_script(maker);
+    MatchFault maker_fault;
+    ScriptFaultLog maker_log;
+    ScriptInstance metal_maker(maker, maker_shared, vmhost, 30, &maker_fault, &maker_log);
+    std::array<int32_t, 4> spot_args{-1, 0, 0, 0};
+    CHECK(metal_maker.query(ScriptFunction::sweet_spot, spot_args) && spot_args[0] == -1);
+    CHECK(metal_maker.vm().active_count() == 1 && maker_log.pending().empty());
+    CHECK(metal_maker.tick(1) && maker_fault.text() == nullptr);
+    CHECK(metal_maker.vm().active_count() == 0);
+    auto maker_notes = maker_log.pending();
+    CHECK(maker_notes.size() == 1 && maker_notes[0].program == maker.get());
+    CHECK(maker_notes[0].script == 0 && maker_notes[0].fault.pc == 4);
+    CHECK(maker_notes[0].fault.code == ErrorCode::unsupported_opcode);
+    CHECK(maker_notes[0].fault.opcode == 0);
+    maker_log.clear();
+    // The query of Killed copies back the corpse it chose before the word.
+    std::array<int32_t, 4> killed_args{50, 0, 0, 0};
+    CHECK(metal_maker.query(ScriptFunction::killed, killed_args));
+    CHECK(killed_args[0] == 50 && killed_args[1] == 3 && maker_fault.text() == nullptr);
+    CHECK(metal_maker.vm().active_count() == 0);
+    maker_notes = maker_log.pending();
+    CHECK(maker_notes.size() == 1 && maker_notes[0].script == 1);
+    CHECK(maker_notes[0].fault.pc == 14 && maker_notes[0].fault.opcode == 1);
     oa::sim::unit_spawn::LegacyWorld world(2);
     world.types()[1].simulation.maximum_health = 100;
     world.load_types();

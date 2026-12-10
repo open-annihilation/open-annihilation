@@ -59,13 +59,29 @@ words; script and static tables at 65,536 entries each.
 `find_script` returns `-1` for a null query or a null name-table entry. Every
 other comparison is the game's case-sensitive exact match, bounded by the
 supplied script count. Every stack access, inline operand, static/local index,
-jump, signed division and per-tick instruction count is checked. An
-unsupported instruction returns `unsupported_opcode` without changing state
-for that instruction; in a tick it stops its context, and the tick goes on
-with the other contexts and the pieces' motion.
+program counter, signed division and per-tick instruction count is checked.
+
+A word that is no instruction ends its script there, as in the game
+(`ScriptFault`, `unsupported_opcode`). 3.1c's interpreter has no case for
+it: it stops the context, as RETURN does but without the return value and
+without waking a caller waiting on it, and runs the other contexts. Here the
+context stops the same way, keeping its words; a query of it reads its
+slots back. A script that goes past its code ends the same way
+(`program_counter_out_of_range`), whether a jump takes it there or it runs on
+past its last word: 3.1c's next fetch reads the COB's entry-point table,
+which follows the code in the file it loaded and holds no instruction. Past
+that table 3.1c reads whatever lies there; here the script ends all the same. Neither is an error: the tick goes on with the
+other contexts and the pieces' motion. Mods' scripts reach both, though the
+game's own reach neither. In a metal maker of TA Frenzy, CRAP, GMTA and
+TAUCP, SweetSpot and Killed hold a POP whose word reads as SLEEP, and its
+operand is then the next instruction. Killed of CMGEO (Absolute
+Annihilation, SEAL, TA: Twilight, CRAP, TAUCP) holds a stray word after it
+chooses its corpse, and the SmokeUnit of some XTA and CCRA units jumps into
+an instruction's operand. Twenty-six Killed scripts, TA: Twilight's CORCRW
+and AATA's resource buildings among them, jump to the end of the code.
 
 A piece instruction with a bad operand runs on, as in the game
-(`PieceFault`). 3.1c checks neither the piece, the axis nor the stack of its
+(`ScriptFault`). 3.1c checks neither the piece, the axis nor the stack of its
 piece transforms (MOVE, TURN, SPIN, STOP_SPIN, MOVE_NOW, TURN_NOW), their
 waits, the piece flags and the piece effects: it indexes its piece tables
 with whatever it is given, and a pop from an empty stack reads the word below
@@ -74,10 +90,10 @@ one), and lowers the stack pointer past the bottom. Here an instruction whose
 piece or axis lies outside the script is skipped, taking the values it would
 have taken that the stack holds, and a value the stack lacks reads 0 and
 leaves the stack empty; the script goes on either way. TAUIP's Hellfire, for
-one, moves a piece in Create with no value pushed. Each such instruction is
-noted the first time a VM runs it (`Vm::piece_faults`), for the match to log
-once per unit type and script; running it again costs what a sound
-instruction does.
+one, moves a piece in Create with no value pushed. Each such instruction, and
+each word where a script ended, is noted the first time a VM meets it
+(`Vm::script_faults`), for the match to log once per unit type and script;
+meeting it again costs what a sound instruction does.
 
 Implemented: immediate/local/static push, allocation, local/static/discard
 pop, wrapping 32-bit add/subtract/multiply, checked signed divide,
@@ -115,16 +131,19 @@ byte-identically to the uninterrupted VM.
 Live import additionally requires one of the six context-state words, a stack
 pointer in `-1..31`, an in-range target for piece-wait states, and an active
 count equal to the number of non-stopped contexts. These checks are a safety
-policy. Program counters and child-context words remain bit-exact; the
-interpreter bounds a program counter when execution reaches it, while the
-no-free-child sentinel `0xFFFFFFFF` can intentionally wait forever.
+policy. Program counters and child-context words remain bit-exact; a context
+restored at a program counter past the code ends its script when it runs,
+while the no-free-child sentinel `0xFFFFFFFF` can intentionally wait forever.
 
 Still unsupported: every instruction 3.1c does not handle, including extension
-opcode `0x10039000`. The often-documented sound opcode `0x10072000` is not
-handled by 3.1c either, so it is not invented here. Invalid PUSH/POP flag
-combinations are rejected, and so are opcode `0x10063000` counts above four. A
-host start or query that finds all eight contexts occupied reports
-`no_free_context`, where the game returns 0.
+opcode `0x10039000`, which ends its script as above. The often-documented sound
+opcode `0x10072000` is not handled by 3.1c either, so it is not invented here.
+Invalid PUSH/POP flag combinations are rejected, and so are opcode
+`0x10063000` counts above four: such an instruction returns
+`unsupported_opcode` or `invalid_argument_count` without changing state for
+that instruction, and in a tick an invalid PUSH or POP stops its context and
+the tick goes on. A host start or query that finds all eight contexts occupied
+reports `no_free_context`, where the game returns 0.
 
 The tests are known-answer cases constructed from the instruction semantics
 above.

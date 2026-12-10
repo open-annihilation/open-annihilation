@@ -108,9 +108,10 @@ inline constexpr std::size_t stack_slots = 4096;
 // lets a script visit all 65536 slots with a few hundred instructions each
 // and still stops one that never sleeps.
 inline constexpr std::size_t instructions_per_tick = std::size_t{1} << 24;
-// Faulty piece instructions one VM notes (Vm::piece_faults); the ones past
-// these run as the others do, unnoted.
-inline constexpr std::size_t piece_faults = 4;
+// Script faults one VM notes (Vm::script_faults); a faulty piece instruction
+// past these runs as the others do, and a script that ends past these ends
+// as the others do, unnoted.
+inline constexpr std::size_t script_faults = 4;
 } // namespace limit
 
 namespace unit {
@@ -347,28 +348,46 @@ struct Error {
     std::string message;
 };
 
-/// A piece instruction a script gave a piece or axis outside its tables, or
-/// fewer stack values than the instruction takes.
+/// A fault in a script's own code that the script runs past or ends at, as
+/// in 3.1c, rather than an error.
 ///
-/// 3.1c checks none of them. It indexes its piece tables with whatever piece
-/// and axis it is given, and a pop from an empty stack reads the word below
-/// the stack, the context's return callback, which is zero for a script
-/// started without one, and lowers the stack pointer past the stack's bottom.
-/// The VM runs on as the game does, without the stray reads and writes: an
-/// instruction whose piece or axis is outside the script is skipped, taking
-/// the values it would have taken that the stack holds, and a value the stack
-/// lacks reads 0 and leaves the stack empty. These are the piece transforms
-/// (MOVE, TURN, SPIN, STOP_SPIN, MOVE_NOW, TURN_NOW), the waits on them, the
-/// piece flags (SHOW, HIDE, CACHE, DONT_CACHE, SHADE, DONT_SHADE) and the
-/// piece effects (EMIT_SFX, EXPLODE).
-struct PieceFault {
-    /// invalid_piece, invalid_axis or stack_underflow
+/// A piece instruction a script gave a piece or axis outside its tables, or
+/// fewer stack values than the instruction takes, runs on (invalid_piece,
+/// invalid_axis, stack_underflow). 3.1c checks none of them. It indexes its
+/// piece tables with whatever piece and axis it is given, and a pop from an
+/// empty stack reads the word below the stack, the context's return
+/// callback, which is zero for a script started without one, and lowers the
+/// stack pointer past the stack's bottom. The VM runs on as the game does,
+/// without the stray reads and writes: an instruction whose piece or axis is
+/// outside the script is skipped, taking the values it would have taken that
+/// the stack holds, and a value the stack lacks reads 0 and leaves the stack
+/// empty. These are the piece transforms (MOVE, TURN, SPIN, STOP_SPIN,
+/// MOVE_NOW, TURN_NOW), the waits on them, the piece flags (SHOW, HIDE,
+/// CACHE, DONT_CACHE, SHADE, DONT_SHADE) and the piece effects (EMIT_SFX,
+/// EXPLODE).
+///
+/// A word that is no instruction ends its script there (unsupported_opcode),
+/// and so does a script that goes past its code (program_counter_out_of_range).
+/// 3.1c's interpreter has no case for such a word: it stops the context, as
+/// RETURN does but without the return value and without waking a caller
+/// waiting on it, and runs the other contexts. Past the code it reads the
+/// COB's entry-point table, which follows the code in the file it loaded and
+/// holds no instruction. Mods' scripts reach both: in some, a POP's word
+/// reads as SLEEP, and its operand is then the next instruction; some jump
+/// to the end of their last script, past its code.
+struct ScriptFault {
+    /// invalid_piece, invalid_axis, stack_underflow, unsupported_opcode or
+    /// program_counter_out_of_range
     ErrorCode code = ErrorCode::none;
     /// The context that ran it.
     std::size_t context = context_count;
-    /// The instruction's first word.
+    /// The instruction's first word. For program_counter_out_of_range, the
+    /// instruction that sent the script past its code, or the word past it
+    /// when none did, for a context restored there.
     uint32_t pc = 0;
-    /// Its opcode, as the VM dispatches it (opcode::move and the rest).
+    /// Its opcode, as the VM dispatches it (opcode::move and the rest). For
+    /// unsupported_opcode, the whole word, which is no instruction; for
+    /// program_counter_out_of_range, 0 when no instruction sent it there.
     uint32_t opcode = 0;
     /// Its piece operand.
     uint32_t piece = 0;
@@ -378,7 +397,20 @@ struct PieceFault {
     uint32_t takes = 0;
     /// Of those, the values the stack held.
     uint32_t held = 0;
+    /// For program_counter_out_of_range, the word past the code the script
+    /// went on to; 0 otherwise.
+    uint32_t reached = 0;
 };
+
+/// Returns whether a script fault ended its script.
+///
+/// @param fault the fault
+/// @return true for a word that is no instruction and for a script past its
+///         code; false for a piece instruction the script ran past
+[[nodiscard]] constexpr bool ends_script(const ScriptFault& fault) noexcept {
+    return fault.code == ErrorCode::unsupported_opcode ||
+           fault.code == ErrorCode::program_counter_out_of_range;
+}
 
 struct StartResult {
     std::size_t context = context_count;
@@ -511,13 +543,15 @@ class Vm {
     query(uint32_t script_index, const std::array<int32_t*, 4>& arguments);
     /// Steps every context in ascending order, then integrates piece motion.
     ///
-    /// A context that meets an instruction outside the machine's set stops
+    /// A script that reaches a word that is no instruction, or goes past its
+    /// code, ends there as in 3.1c (ScriptFault), and the tick goes on. A
+    /// PUSH or POP with an operand kind the machine lacks stops its context
     /// there, with that instruction's state unchanged, and the tick goes on.
     ///
     /// @param elapsed scheduler ticks since the previous tick
     /// @param instruction_budget instructions allowed across all contexts; 0 is an error
-    /// @return instructions executed, and the first fault: an unknown
-    ///         instruction's, or any other, which stops the tick
+    /// @return instructions executed, and the first fault: an unsupported
+    ///         PUSH or POP's, or any other, which stops the tick
     [[nodiscard]] TickResult
     tick(uint32_t elapsed, std::size_t instruction_budget = limit::instructions_per_tick);
 
@@ -631,23 +665,24 @@ class Vm {
     /// @return the revision, never 0
     [[nodiscard]] uint64_t turn_revision() const noexcept { return turn_revision_; }
 
-    /// Returns the faulty piece instructions this VM ran past (PieceFault) and
-    /// has not cleared.
+    /// Returns the script faults this VM met (ScriptFault) and has not
+    /// cleared: the faulty piece instructions its scripts ran past and the
+    /// words where its scripts ended.
     ///
-    /// Each instruction is noted the first time this VM runs it, at most
-    /// limit::piece_faults of them; running it again notes nothing, so a
+    /// Each is noted the first time this VM meets it, at most
+    /// limit::script_faults of them; meeting it again notes nothing, so a
     /// script that repeats one costs no more than a sound instruction. The
     /// notes are for the log: no tick, save or digest reads them.
     ///
     /// @return the notes, oldest first
-    [[nodiscard]] std::span<const PieceFault> piece_faults() const noexcept {
-        return std::span<const PieceFault>(piece_faults_)
-            .subspan(piece_faults_cleared_, piece_faults_noted_ - piece_faults_cleared_);
+    [[nodiscard]] std::span<const ScriptFault> script_faults() const noexcept {
+        return std::span<const ScriptFault>(script_faults_)
+            .subspan(script_faults_cleared_, script_faults_noted_ - script_faults_cleared_);
     }
 
-    /// Forgets the noted piece faults; their instructions stay noted, so
-    /// running them again notes nothing.
-    void clear_piece_faults() noexcept { piece_faults_cleared_ = piece_faults_noted_; }
+    /// Forgets the noted script faults; they stay noted, so meeting them
+    /// again notes nothing.
+    void clear_script_faults() noexcept { script_faults_cleared_ = script_faults_noted_; }
 
   private:
 
@@ -700,17 +735,26 @@ class Vm {
 
     /// Moves turn_revision on by one.
     void count_turn_change() noexcept;
-    // The faulty piece instructions noted: the first piece_faults_noted_,
-    // those from piece_faults_cleared_ on not yet cleared.
-    std::array<PieceFault, limit::piece_faults> piece_faults_{};
-    std::size_t piece_faults_noted_ = 0;
-    std::size_t piece_faults_cleared_ = 0;
+    // The script faults noted: the first script_faults_noted_, those from
+    // script_faults_cleared_ on not yet cleared.
+    std::array<ScriptFault, limit::script_faults> script_faults_{};
+    std::size_t script_faults_noted_ = 0;
+    std::size_t script_faults_cleared_ = 0;
 
-    /// Notes a faulty piece instruction, unless its word is noted already or
-    /// limit::piece_faults are.
+    /// Notes a script fault, unless its word is noted already or
+    /// limit::script_faults are.
     ///
-    /// @param fault what the instruction got wrong
-    void note_piece_fault(const PieceFault& fault);
+    /// @param fault what the script got wrong, and where
+    void note_script_fault(const ScriptFault& fault);
+
+    /// Ends a context's script where 3.1c's interpreter does at a word that
+    /// is no instruction: the context stops and leaves the active count,
+    /// keeping its words, and no caller waiting on it is woken. A RETURN in
+    /// that context's slot by a later script, or a SIGNAL that stops one
+    /// there, wakes such a caller, as in 3.1c.
+    ///
+    /// @param index context index
+    void end_script(std::size_t index);
 
     /// Claims the lowest free context for a script.
     ///

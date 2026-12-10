@@ -136,8 +136,9 @@ class SpawnBridge final : public sim::unit_spawn::Host {
     ///     which is noted.
     sim::unit_spawn::Slot* create(const sim::unit_spawn::Request& request);
 
-    /// Returns the faulty piece instructions the unit scripts ran past, each
-    /// kept once per program and script (ScriptFaultLog).
+    /// Returns the script faults the unit scripts met, the faulty piece
+    /// instructions they ran past and the words where they ended, each kept
+    /// once per program and script (ScriptFaultLog).
     ///
     /// @return the match's log of them
     [[nodiscard]] ScriptFaultLog& script_faults() noexcept { return script_faults_; }

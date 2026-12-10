@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The log lines for the faulty piece instructions a unit script ran past:
-// each names the unit type, its script file, the script, the instruction and
-// the piece, and says what the engine did instead.
+// The log lines for the faults in a unit script's own code: each names the
+// unit type, its script file, the script, the instruction and the piece or
+// the code word, and says what the engine did instead.
 
 #include "oa/app/script_faults.hpp"
 
@@ -33,14 +33,16 @@ int main() {
         line(
             {program.get(),
              0,
-             {vm::ErrorCode::stack_underflow, 0, 5, vm::opcode::move_now, 1, 0, 1, 0}}
+             {vm::ErrorCode::stack_underflow, 0, 5, vm::opcode::move_now, 1, 0, 1, 0, 0}}
         ) ==
         "open-annihilation: scripts/hellfire.COB (hellfire), Create: MOVE_NOW of piece Flare2 on "
         "the x axis has no value on the stack; it reads 0 and the script goes on"
     );
     OA_CHECK(
         line(
-            {program.get(), 0, {vm::ErrorCode::stack_underflow, 0, 2, vm::opcode::move, 0, 2, 2, 1}}
+            {program.get(),
+             0,
+             {vm::ErrorCode::stack_underflow, 0, 2, vm::opcode::move, 0, 2, 2, 1, 0}}
         ) ==
         "open-annihilation: scripts/hellfire.COB (hellfire), Create: MOVE of piece Flare1 on the "
         "z axis lacks 1 of its 2 stack values; it reads 0 and the script goes on"
@@ -49,14 +51,16 @@ int main() {
         line(
             {program.get(),
              1,
-             {vm::ErrorCode::stack_underflow, 0, 13, vm::opcode::spin, 1, 1, 2, 0}}
+             {vm::ErrorCode::stack_underflow, 0, 13, vm::opcode::spin, 1, 1, 2, 0, 0}}
         ) ==
         "open-annihilation: scripts/hellfire.COB (hellfire), Other: SPIN of piece Flare2 on the "
         "y axis lacks 2 of its 2 stack values; they read 0 and the script goes on"
     );
     OA_CHECK(
         line(
-            {program.get(), 1, {vm::ErrorCode::invalid_piece, 0, 13, vm::opcode::turn, 9, 1, 2, 0}}
+            {program.get(),
+             1,
+             {vm::ErrorCode::invalid_piece, 0, 13, vm::opcode::turn, 9, 1, 2, 0, 0}}
         ) == "open-annihilation: scripts/hellfire.COB (hellfire), Other: TURN of piece 9, past the "
              "script's 2 pieces, is skipped and the script goes on"
     );
@@ -64,7 +68,7 @@ int main() {
         line(
             {program.get(),
              0,
-             {vm::ErrorCode::invalid_axis, 0, 2, vm::opcode::wait_turn, 1, 4, 0, 0}}
+             {vm::ErrorCode::invalid_axis, 0, 2, vm::opcode::wait_turn, 1, 4, 0, 0, 0}}
         ) ==
         "open-annihilation: scripts/hellfire.COB (hellfire), Create: WAIT_FOR_TURN of piece Flare2 "
         "on axis 4, outside x, y and z, is skipped and the script goes on"
@@ -73,17 +77,80 @@ int main() {
         line(
             {program.get(),
              0,
-             {vm::ErrorCode::stack_underflow, 0, 3, vm::opcode::explode, 0, 0, 1, 0}}
+             {vm::ErrorCode::stack_underflow, 0, 3, vm::opcode::explode, 0, 0, 1, 0, 0}}
         ) ==
         "open-annihilation: scripts/hellfire.COB (hellfire), Create: EXPLODE of piece Flare1 has "
         "no value on the stack; it reads 0 and the script goes on"
     );
     OA_CHECK(
         line(
-            {program.get(), -1, {vm::ErrorCode::invalid_piece, 0, 40, vm::opcode::hide, 2, 0, 0, 0}}
+            {program.get(),
+             -1,
+             {vm::ErrorCode::invalid_piece, 0, 40, vm::opcode::hide, 2, 0, 0, 0, 0}}
         ) ==
         "open-annihilation: scripts/hellfire.COB (hellfire), code word 40: HIDE of piece 2, past "
         "the script's 2 pieces, is skipped and the script goes on"
+    );
+    // A metal maker some mods carry: a POP's word reads as SLEEP, and the
+    // script ends at its operand.
+    OA_CHECK(
+        line({program.get(), 1, {vm::ErrorCode::unsupported_opcode, 0, 30, 1, 0, 0, 0, 0, 0}}) ==
+        "open-annihilation: scripts/hellfire.COB (hellfire), Other: code word 30 holds "
+        "0x00000001, which is no instruction; the script ends there, as in 3.1c"
+    );
+    OA_CHECK(
+        line(
+            {program.get(),
+             -1,
+             {vm::ErrorCode::unsupported_opcode, 0, 9, 0x10039000, 0, 0, 0, 0, 0}}
+        ) ==
+        "open-annihilation: scripts/hellfire.COB (hellfire), code word 9 holds 0x10039000, which "
+        "is no instruction; the script ends there, as in 3.1c"
+    );
+    // Some mods' Killed scripts jump to the end of the code.
+    program->code.resize(60);
+    OA_CHECK(
+        line(
+            {program.get(),
+             1,
+             {vm::ErrorCode::program_counter_out_of_range,
+              0,
+              44,
+              vm::opcode::jump_if_false,
+              0,
+              0,
+              0,
+              0,
+              60}}
+        ) ==
+        "open-annihilation: scripts/hellfire.COB (hellfire), Other: JUMP_IF_FALSE at code word 44 "
+        "goes on to word 60, past the code's 60 words; the script ends there, as in 3.1c"
+    );
+    OA_CHECK(
+        line(
+            {program.get(),
+             1,
+             {vm::ErrorCode::program_counter_out_of_range,
+              0,
+              58,
+              vm::opcode::pop_static & 0x100ff000U,
+              0,
+              0,
+              0,
+              0,
+              60}}
+        ) ==
+        "open-annihilation: scripts/hellfire.COB (hellfire), Other: the instruction at code word "
+        "58 goes on to word 60, past the code's 60 words; the script ends there, as in 3.1c"
+    );
+    OA_CHECK(
+        line(
+            {program.get(),
+             1,
+             {vm::ErrorCode::program_counter_out_of_range, 0, 61, 0, 0, 0, 0, 0, 61}}
+        ) ==
+        "open-annihilation: scripts/hellfire.COB (hellfire), Other: the script goes on to word "
+        "61, past the code's 60 words; the script ends there, as in 3.1c"
     );
     return oa::test::check_exit_status();
 }

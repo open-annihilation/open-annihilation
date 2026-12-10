@@ -465,6 +465,9 @@ void Vm::advance_motions(uint32_t elapsed) {
 std::optional<Error>
 Vm::execute_context(std::size_t index, std::size_t& instructions, std::size_t instruction_budget) {
     auto& context = contexts_[index];
+    // The instruction this run last carried out, which names where a script
+    // that goes past its code went from.
+    std::optional<uint32_t> previous;
     while (context.state == ContextState::active) {
         if (instructions >= instruction_budget) {
             return make_error(
@@ -472,16 +475,27 @@ Vm::execute_context(std::size_t index, std::size_t& instructions, std::size_t in
             );
         }
         if (context.pc >= program_->code.size()) {
-            return make_error(
-                ErrorCode::program_counter_out_of_range,
-                index,
-                context.pc,
-                0,
-                "program counter is outside code"
+            // 3.1c reads on into the entry-point table that follows the code,
+            // whose words are no instruction, and ends the script there.
+            const uint32_t from = previous.value_or(context.pc);
+            const uint32_t sent_by = previous ? program_->code[from] & opcode_dispatch_mask : 0U;
+            note_script_fault(
+                {ErrorCode::program_counter_out_of_range,
+                 index,
+                 from,
+                 sent_by,
+                 0,
+                 0,
+                 0,
+                 0,
+                 context.pc}
             );
+            end_script(index);
+            return std::nullopt;
         }
 
         const uint32_t pc = context.pc;
+        previous = pc;
         const uint32_t raw = program_->code[pc];
         const uint32_t op = raw & opcode_dispatch_mask;
         auto fail = [&](ErrorCode code, std::string message) -> std::optional<Error> {
@@ -508,7 +522,7 @@ Vm::execute_context(std::size_t index, std::size_t& instructions, std::size_t in
         };
         auto note_piece =
             [&](ErrorCode code, uint32_t piece, uint32_t axis, int32_t takes, int32_t held) {
-                note_piece_fault(
+                note_script_fault(
                     {code,
                      index,
                      pc,
@@ -516,7 +530,8 @@ Vm::execute_context(std::size_t index, std::size_t& instructions, std::size_t in
                      piece,
                      axis,
                      static_cast<uint32_t>(takes),
-                     static_cast<uint32_t>(held)}
+                     static_cast<uint32_t>(held),
+                     0}
                 );
             };
 
@@ -590,7 +605,7 @@ Vm::execute_context(std::size_t index, std::size_t& instructions, std::size_t in
                 (op == opcode::move || op == opcode::turn || op == opcode::spin) ? 2 : 1;
             const int32_t held = std::min(pop_count, context.sp + 1);
             // A piece or axis outside the script skips the transform, and the
-            // script goes on (PieceFault).
+            // script goes on (ScriptFault).
             if (!valid_piece(piece) || !valid_axis(axis)) {
                 note_piece(
                     valid_piece(piece) ? ErrorCode::invalid_axis : ErrorCode::invalid_piece,
@@ -975,13 +990,12 @@ Vm::execute_context(std::size_t index, std::size_t& instructions, std::size_t in
             context.state = ContextState::sleeping;
             break;
         }
+        // A jump past the code ends the script there, as in 3.1c, when the
+        // next instruction is fetched.
         case opcode::jump: {
             if (!need_words(2))
                 return fail(ErrorCode::truncated_instruction, "JUMP lacks its target");
-            const auto target = program_->code[pc + 1];
-            if (target >= program_->code.size())
-                return fail(ErrorCode::invalid_jump, "JUMP target is outside code");
-            context.pc = target;
+            context.pc = program_->code[pc + 1];
             break;
         }
         case opcode::jump_if_false: {
@@ -990,11 +1004,8 @@ Vm::execute_context(std::size_t index, std::size_t& instructions, std::size_t in
             if (!need_stack(1))
                 return fail(ErrorCode::stack_underflow, "JUMP_IF_FALSE requires a condition");
             const auto condition = top();
-            const auto target = program_->code[pc + 1];
-            if (condition == 0 && target >= program_->code.size())
-                return fail(ErrorCode::invalid_jump, "taken JUMP_IF_FALSE target is outside code");
             --context.sp;
-            context.pc = condition == 0 ? target : pc + 2;
+            context.pc = condition == 0 ? program_->code[pc + 1] : pc + 2;
             break;
         }
         case opcode::start_script:
@@ -1084,7 +1095,11 @@ Vm::execute_context(std::size_t index, std::size_t& instructions, std::size_t in
             break;
         }
         default:
-            return fail(ErrorCode::unsupported_opcode, "opcode is outside the supported subset");
+            // 3.1c's interpreter has no case for the word: the script ends
+            // here, its context keeping its words, and the tick goes on.
+            note_script_fault({ErrorCode::unsupported_opcode, index, pc, raw, 0, 0, 0, 0, 0});
+            end_script(index);
+            return std::nullopt;
         }
         ++instructions;
     }
@@ -1107,9 +1122,9 @@ TickResult Vm::tick(uint32_t elapsed, std::size_t instruction_budget) {
         result.instructions += step.instructions;
         if (!step.error)
             continue;
-        // An instruction outside the machine's set stops its context, and
-        // the tick goes on with the other contexts and the pieces' motion;
-        // the tick still reports it.
+        // A PUSH or POP with an operand kind the machine lacks stops its
+        // context, and the tick goes on with the other contexts and the
+        // pieces' motion; the tick still reports it.
         if (step.error->code == ErrorCode::unsupported_opcode) {
             stop_context(i);
             if (!result.error)
@@ -1384,13 +1399,21 @@ bool Vm::set_static(std::size_t index, int32_t value) noexcept {
     return true;
 }
 
-void Vm::note_piece_fault(const PieceFault& fault) {
-    if (piece_faults_noted_ == piece_faults_.size())
+void Vm::note_script_fault(const ScriptFault& fault) {
+    if (script_faults_noted_ == script_faults_.size())
         return;
-    for (std::size_t index = 0; index < piece_faults_noted_; ++index)
-        if (piece_faults_[index].pc == fault.pc)
+    for (std::size_t index = 0; index < script_faults_noted_; ++index)
+        if (script_faults_[index].pc == fault.pc)
             return;
-    piece_faults_[piece_faults_noted_++] = fault;
+    script_faults_[script_faults_noted_++] = fault;
+}
+
+void Vm::end_script(std::size_t index) {
+    auto& context = contexts_[index];
+    if (context.state == ContextState::stopped)
+        return;
+    context.state = ContextState::stopped;
+    --active_count_;
 }
 
 void Vm::set_turn_speed(AxisMotion& motion, int32_t speed) noexcept {

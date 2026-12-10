@@ -1432,7 +1432,10 @@ void state_import_rejects_invalid_context_before_mutation() {
     );
 }
 
-void unsupported_is_side_effect_free_at_fault() {
+// A word that is no instruction ends its script there, as 3.1c's
+// interpreter does: the context stops, keeping its words, the tick reports
+// nothing, and the fault is noted once.
+void unknown_word_ends_its_script() {
     constexpr uint32_t unhandled_extension_opcode = 0x10039000U;
     auto machine = make_vm({
         vm::opcode::push_constant,
@@ -1443,27 +1446,32 @@ void unsupported_is_side_effect_free_at_fault() {
     const auto started = machine.start(0);
     require(started.ok(), "unsupported-op script did not start");
     const auto first = machine.tick(0);
+    require(first.ok() && first.instructions == 1, "a word that is no instruction was an error");
+    const auto ended = machine.context(started.context);
     require(
-        !first.ok() && first.error->code == vm::ErrorCode::unsupported_opcode,
-        "unsupported engine opcode was not reported"
+        ended.state == vm::ContextState::stopped && ended.pc == 2 && ended.stack_pointer == 0 &&
+            ended.slots[0] == 7 && machine.active_count() == 0,
+        "the script did not end at the word, keeping its state"
     );
-    const auto before = machine.context(started.context);
+    const auto noted = machine.script_faults();
     require(
-        before.pc == 2 && before.stack_pointer == 0 && before.slots[0] == 7,
-        "state before unsupported opcode is unexpected"
+        noted.size() == 1 && noted[0].code == vm::ErrorCode::unsupported_opcode &&
+            noted[0].context == 0 && noted[0].pc == 2 &&
+            noted[0].opcode == unhandled_extension_opcode && noted[0].reached == 0 &&
+            vm::ends_script(noted[0]),
+        "the word that ended the script was noted wrong"
     );
     const auto second = machine.tick(0);
-    const auto after = machine.context(started.context);
-    require(
-        second.ok() && after.pc == before.pc && after.stack_pointer == before.stack_pointer &&
-            after.slots == before.slots && machine.active_count() == 0,
-        "an unsupported opcode did not stop its context, or changed its state"
-    );
+    require(second.ok() && second.instructions == 0, "the ended script ran again");
+    // Running it again notes nothing more.
+    machine.clear_script_faults();
+    require(machine.start(0).ok() && machine.tick(0).ok(), "the script did not start again");
+    require(machine.script_faults().empty(), "the same word was noted twice");
 }
 
-// An unknown instruction in one context stops that context alone: a later
+// A script that ends at a word that is no instruction ends alone: a later
 // context runs in the same tick.
-void unsupported_stops_only_its_context() {
+void unknown_word_ends_only_its_script() {
     constexpr uint32_t unhandled_extension_opcode = 0x10039000U;
     auto machine = make_vm(
         {
@@ -1477,21 +1485,145 @@ void unsupported_stops_only_its_context() {
         {0, 1}
     );
     require(machine.start(0).ok() && machine.start(1).ok(), "both scripts did not start");
-    const auto run = machine.tick(0);
-    require(
-        !run.ok() && run.error->code == vm::ErrorCode::unsupported_opcode,
-        "the unknown instruction was not reported"
-    );
+    require(machine.tick(0).ok(), "the word that is no instruction stopped the tick");
     require(machine.static_value(0) == 5, "the later context did not run in the same tick");
     require(machine.active_count() == 0, "a context stayed active");
-    require(machine.tick(0).ok(), "the stopped context faulted again");
+    require(machine.tick(0).ok(), "the ended script faulted again");
+}
+
+// A POP whose word reads as SLEEP, as in the metal makers some mods carry
+// (scripts/CKMMKR.COB): SLEEP takes the value and yields, and the script
+// ends at the POP's operand on the next tick, as in 3.1c. A query of it
+// sleeps, and reads its slots back.
+void sleep_on_a_pop_word_ends_at_its_operand() {
+    constexpr uint32_t pop_read_as_sleep = 0x10013002U;
+    auto machine = make_vm({
+        vm::opcode::stack_alloc,
+        vm::opcode::push_constant,
+        3,
+        pop_read_as_sleep,
+        1,
+        vm::opcode::push_constant,
+        0,
+        vm::opcode::return_,
+    });
+    std::array<int32_t, 4> slots{9, 8, 7, 6};
+    const auto queried = machine.query(0, {&slots[0], &slots[1], &slots[2], &slots[3]});
+    require(queried.ok() && slots == (std::array<int32_t, 4>{9, 8, 7, 6}), "the query faulted");
+    require(
+        machine.context(0).state == vm::ContextState::sleeping && machine.context(0).pc == 4,
+        "the word did not sleep as SLEEP"
+    );
+    require(machine.tick(5).ok(), "the operand that is no instruction was an error");
+    require(
+        machine.active_count() == 0 && machine.context(0).pc == 4 &&
+            machine.script_faults().size() == 1 && machine.script_faults()[0].pc == 4 &&
+            machine.script_faults()[0].opcode == 1,
+        "the script did not end at the operand"
+    );
+}
+
+// A caller waiting on a script that ends at a word that is no instruction is
+// not woken, as in 3.1c; a later script's RETURN in the same context slot
+// wakes it.
+void unknown_word_leaves_its_caller_waiting() {
+    constexpr uint32_t unhandled_extension_opcode = 0x10039000U;
+    auto machine = make_vm(
+        {
+            vm::opcode::call_script, // 0: calls script 1, which ends
+            1,
+            0,
+            vm::opcode::push_constant,
+            9,
+            vm::opcode::pop_static,
+            0,
+            vm::opcode::return_,
+            unhandled_extension_opcode, // 8: script 1
+            vm::opcode::return_,        // 9: script 2
+        },
+        {0, 8, 9}
+    );
+    const auto caller = machine.start(0);
+    require(caller.ok(), "the caller did not start");
+    require(machine.tick(0).ok(), "the call faulted");
+    require(
+        machine.context(caller.context).state == vm::ContextState::waiting_for_child &&
+            machine.context(caller.context).child == 1 && machine.active_count() == 1 &&
+            machine.static_value(0) == 0,
+        "the child's end woke its caller"
+    );
+    require(machine.tick(0).ok() && machine.static_value(0) == 0, "the caller ran on");
+    const auto later = machine.start(2);
+    require(later.ok() && later.context == 1, "the later script did not take the child's slot");
+    require(machine.tick(0).ok() && machine.static_value(0) == 0, "the later script faulted");
+    require(
+        machine.tick(0).ok() && machine.static_value(0) == 9 && machine.active_count() == 0,
+        "the RETURN in the child's slot did not wake the caller"
+    );
+}
+
+// A script that goes past its code ends there, as 3.1c's does in the
+// entry-point table that follows the code: by a taken JUMP_IF_FALSE or a
+// JUMP to the code's end, as some mods' Killed scripts do, or by running off
+// its last word. The tick goes on with the other contexts.
+void past_the_code_ends_its_script() {
+    const std::vector<uint32_t> code{
+        vm::opcode::push_constant, // 0: script 0, a taken JUMP_IF_FALSE to the end
+        0,
+        vm::opcode::jump_if_false,
+        15,
+        vm::opcode::jump, // 4: script 1, a JUMP to the end
+        15,
+        vm::opcode::push_constant, // 6: script 2, the later context
+        5,
+        vm::opcode::pop_static,
+        0,
+        vm::opcode::return_,
+        vm::opcode::push_constant, // 11: script 3, runs off the end
+        6,
+        vm::opcode::pop_static,
+        1,
+    };
+    vm::Vm machine(owning_program(code, {0, 4, 6, 11}, 2));
+    for (uint32_t script = 0; script < 4; ++script)
+        require(machine.start(script).ok(), "a script did not start");
+    const auto run = machine.tick(0);
+    require(run.ok() && run.instructions == 8, "a script past its code was an error");
+    require(
+        machine.active_count() == 0 && machine.static_value(0) == 5 && machine.static_value(1) == 6,
+        "the scripts did not end, or the later ones did not run"
+    );
+
+    struct Expected {
+        uint32_t pc, opcode;
+    };
+
+    const std::array<Expected, 3> expected{{
+        {2, vm::opcode::jump_if_false},
+        {4, vm::opcode::jump},
+        {13, vm::opcode::pop_static & 0x100ff000U},
+    }};
+    const auto noted = machine.script_faults();
+    require(noted.size() == expected.size(), "each script past its code was not noted");
+    for (std::size_t i = 0; i < expected.size(); ++i)
+        require(
+            noted[i].code == vm::ErrorCode::program_counter_out_of_range &&
+                noted[i].pc == expected[i].pc && noted[i].opcode == expected[i].opcode &&
+                noted[i].reached == 15 && vm::ends_script(noted[i]),
+            "script past its code " + std::to_string(i) + " was noted wrong"
+        );
+    require(
+        machine.context(0).pc == 15 && machine.context(0).stack_pointer == -1,
+        "the taken JUMP_IF_FALSE did not take its condition"
+    );
+    require(machine.tick(0).ok() && machine.tick(0).instructions == 0, "an ended script ran");
 }
 
 // A piece instruction with a bad operand runs on, as 3.1c does: TAUIP's
 // Hellfire moves a piece in Create with no value pushed. A value the stack
 // lacks reads 0, an instruction whose piece or axis is outside the script is
 // skipped, and the script goes on in the same tick. Each faulty instruction
-// is noted once per machine, the first limit::piece_faults of them, so
+// is noted once per machine, the first limit::script_faults of them, so
 // running one again costs no more than a sound one.
 void piece_faults_run_on() {
     MockHost host;
@@ -1548,7 +1680,7 @@ void piece_faults_run_on() {
         {vm::ErrorCode::stack_underflow, 31, vm::opcode::explode, 1, 0, 1, 0},
     }};
     const auto require_noted = [&](const vm::Vm& machine, std::size_t from, std::size_t count) {
-        const auto noted = machine.piece_faults();
+        const auto noted = machine.script_faults();
         require(noted.size() == count, "the faulty piece instructions were not each noted");
         for (std::size_t i = 0; i < count; ++i) {
             const auto& fault = noted[i];
@@ -1579,10 +1711,10 @@ void piece_faults_run_on() {
         "a skipped piece instruction reached the host, or EXPLODE did not read 0"
     );
     // Seven faulty instructions ran; the first four are noted.
-    require_noted(machine, 0, vm::limit::piece_faults);
+    require_noted(machine, 0, vm::limit::script_faults);
     // Run again and again: nothing more is noted, and every run takes the
     // instructions the first did.
-    machine.clear_piece_faults();
+    machine.clear_script_faults();
     for (int run = 0; run < 1000; ++run) {
         require(machine.start(0).ok(), "faulty piece script did not start again");
         const auto again = machine.tick(0);
@@ -1591,7 +1723,7 @@ void piece_faults_run_on() {
             "a faulty piece instruction cost more on a later run"
         );
     }
-    require(machine.piece_faults().empty(), "a faulty piece instruction was noted twice");
+    require(machine.script_faults().empty(), "a faulty piece instruction was noted twice");
     // A script that starts at the wait notes it and the three after it.
     vm::Vm later(owning_program(code, {22}, 1, 2), host, 1);
     require(later.start(0).ok() && later.tick(0).ok(), "the later faults stopped the tick");
@@ -1599,7 +1731,7 @@ void piece_faults_run_on() {
 }
 
 // A context a save left at a piece instruction without its value, as a match
-// before PieceFault left a Hellfire's Create, runs on from it once restored.
+// before ScriptFault left a Hellfire's Create, runs on from it once restored.
 void saved_context_at_a_piece_fault_runs_on() {
     MockHost host;
     host.positions[1][0] = 77;
@@ -1629,7 +1761,7 @@ void saved_context_at_a_piece_fault_runs_on() {
     require(restored.tick(1).ok(), "the restored context stopped at its piece fault");
     require(
         restored.active_count() == 0 && restored.static_value(0) == 3000 &&
-            host.positions[1][0] == 0 && restored.piece_faults().size() == 1,
+            host.positions[1][0] == 0 && restored.script_faults().size() == 1,
         "the restored context did not run on past its piece fault"
     );
 }
@@ -1921,8 +2053,11 @@ int main() {
         state_bridge_round_trip_and_continuation();
         state_restore_clears_return_callback();
         state_import_rejects_invalid_context_before_mutation();
-        unsupported_is_side_effect_free_at_fault();
-        unsupported_stops_only_its_context();
+        unknown_word_ends_its_script();
+        unknown_word_ends_only_its_script();
+        sleep_on_a_pop_word_ends_at_its_operand();
+        unknown_word_leaves_its_caller_waiting();
+        past_the_code_ends_its_script();
         faults_do_not_consume_operands();
         piece_faults_run_on();
         saved_context_at_a_piece_fault_runs_on();

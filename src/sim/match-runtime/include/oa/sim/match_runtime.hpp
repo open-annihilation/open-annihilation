@@ -615,13 +615,14 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     /// Forgets the noted fault, so the next one is noted.
     void clear_fault() noexcept { fault_.clear(); }
 
-    /// Returns the faulty piece instructions the unit scripts ran past since
-    /// the last clear_script_faults, each kept once per unit type and script.
+    /// Returns the script faults the unit scripts met since the last
+    /// clear_script_faults, each kept once per unit type and script.
     ///
     /// A piece instruction with a piece or axis outside its script, or with
     /// values missing from the stack, is no fault of the match: the script
-    /// goes on as in 3.1c (script_vm::PieceFault), and the instruction is
-    /// kept for the log (ScriptFaultLog).
+    /// goes on as in 3.1c. Nor is a word that is no instruction, or a jump
+    /// past the code: the script ends there as in 3.1c, and the match goes
+    /// on (script_vm::ScriptFault). Each is kept for the log (ScriptFaultLog).
     ///
     /// @return the faults, oldest first
     [[nodiscard]] std::span<const ScriptFaultNote> script_faults() const noexcept {

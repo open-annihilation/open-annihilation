@@ -92,7 +92,7 @@ UnitInstance::UnitInstance(
     int32_t scale,
     const SharedScriptProgram* type_script,
     MatchFault* fault,
-    ScriptFaultLog* piece_faults
+    ScriptFaultLog* script_faults
 )
     : slot_(slot), world_(state), model_(construct_model(loaded, slot)),
       host_(model_, slot, pool, state, values, effects, random), fault_(fault) {
@@ -111,7 +111,7 @@ UnitInstance::UnitInstance(
             note("unit type has no prepared script program");
         else {
             script_ = std::make_unique<ScriptInstance>(
-                loaded.script, *type_script, host_, scale, fault, piece_faults
+                loaded.script, *type_script, host_, scale, fault, script_faults
             );
             // Engine callers reach this interpreter through the World's script table.
             oa::sim::unit_script::unit_script_attach(

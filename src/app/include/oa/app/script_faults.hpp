@@ -1,13 +1,15 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The log line for a faulty piece instruction a unit script ran past
-// (sim::script_vm::PieceFault): a piece or axis outside the script, or
-// values missing from the stack. The script goes on as in 3.1c, and the
-// match keeps the fault once per unit type and script
+// The log line for a fault in a unit script's own code
+// (sim::script_vm::ScriptFault): a faulty piece instruction the script ran
+// past, with a piece or axis outside the script or values missing from the
+// stack, or a word where the script ended, one that is no instruction or one
+// past the code. The script goes on, or ends, as in 3.1c, and the match keeps
+// the fault once per unit type and script
 // (sim::match_runtime::ScriptFaultLog); the line names the unit type, its
-// script file, the script, the instruction and the piece, so that a mod's
-// author can find it.
+// script file, the script and the instruction, and the piece or the code
+// word, so that a mod's author can find it.
 #pragma once
 
 #include "oa/sim/match_runtime/script.hpp"
@@ -17,7 +19,7 @@
 
 namespace oa::app {
 
-/// Words a faulty piece instruction as a line for the log.
+/// Words a script fault as a line for the log.
 ///
 /// @param unit_name the unit type's name
 /// @param script_path the unit type's script file

@@ -58,11 +58,13 @@ prepare_type_script(const std::shared_ptr<const formats::cob::CobProgram>& progr
 }
 
 void ScriptFaultLog::note(
-    const formats::cob::CobProgram& program, const sim::script_vm::PieceFault& fault
+    const formats::cob::CobProgram& program, const sim::script_vm::ScriptFault& fault
 ) {
     const auto script = script_at(program, fault.pc);
+    const bool ends = sim::script_vm::ends_script(fault);
     for (std::size_t index = 0; index < kept_; ++index)
-        if (notes_[index].program == &program && notes_[index].script == script)
+        if (notes_[index].program == &program && notes_[index].script == script &&
+            sim::script_vm::ends_script(notes_[index].fault) == ends)
             return;
     if (kept_ < notes_.size())
         notes_[kept_++] = {&program, script, fault};
@@ -85,10 +87,10 @@ ScriptInstance::ScriptInstance(
     sim::script_vm::Host& host,
     int32_t scale,
     MatchFault* fault,
-    ScriptFaultLog* piece_faults
+    ScriptFaultLog* script_faults
 )
     : program_(held_program(std::move(program))), vm_(shared.vm_program, host, scale),
-      fault_(fault), piece_faults_(piece_faults) {
+      fault_(fault), script_faults_(script_faults) {
     if (const auto& refused = vm_.program_error())
         note("script program refused", refused->message);
     function_index_ = shared.function_index;
@@ -99,11 +101,11 @@ void ScriptInstance::note(std::string_view what, std::string_view detail) noexce
         fault_->note(what, detail);
 }
 
-void ScriptInstance::log_piece_faults() {
-    if (piece_faults_)
-        for (const auto& fault : vm_.piece_faults())
-            piece_faults_->note(*program_, fault);
-    vm_.clear_piece_faults();
+void ScriptInstance::log_script_faults() {
+    if (script_faults_)
+        for (const auto& fault : vm_.script_faults())
+            script_faults_->note(*program_, fault);
+    vm_.clear_script_faults();
 }
 
 bool ScriptInstance::start_no_arguments(
@@ -186,7 +188,7 @@ bool ScriptInstance::run_query(int32_t index, std::array<int32_t, 4>& args) {
         return false;
     }
     const auto result = vm_.tick_context(started.context, 0);
-    pass_piece_faults();
+    pass_script_faults();
     if (!result.ok()) {
         note("script query", result.error->message);
         return false;
@@ -279,7 +281,7 @@ bool ScriptInstance::query(ScriptFunction function, std::array<int32_t, 4>& args
 
 bool ScriptInstance::tick(uint32_t elapsed) {
     const auto result = vm_.tick(elapsed);
-    pass_piece_faults();
+    pass_script_faults();
     if (!result.ok()) {
         note("script tick", result.error->message);
         return false;
