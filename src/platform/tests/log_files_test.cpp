@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The log folder's names, rolling and pruning, and the streams sent to it.
+// The log folder's names, rolling and pruning, where a start's log goes and
+// where the standard streams go, and the streams sent to the folder.
 
 #include "oa/platform/log_files.hpp"
 #include "oa/test/scratch_directory.hpp"
@@ -19,7 +20,9 @@
 
 #if defined(_WIN32)
 #include <io.h>
+#include <windows.h>
 #else
+#include <fcntl.h>
 #include <unistd.h>
 #endif
 
@@ -170,6 +173,112 @@ void test_prune() {
     fs::remove_all(folder);
 }
 
+// Where a start's log goes, for each kind of start and each place its
+// output goes.
+void test_log_place() {
+    using log_files::Output;
+    const log_files::Start played{};
+    check(log_files::log_in_folder(played, Output::open), "a played start from the desktop");
+    check(!log_files::log_in_folder(played, Output::file), "a played start sent to a file");
+    check(log_files::log_in_folder(played, Output::pipe), "a played start a launcher pipes");
+    log_files::Start scripted{};
+    scripted.scripted = true;
+    for (const Output output : {Output::open, Output::file, Output::pipe})
+        check(!log_files::log_in_folder(scripted, output), "a scripted run keeps its output");
+    log_files::Start test{};
+    test.own_preferences = true;
+    check(log_files::log_in_folder(test, Output::open), "a test's run from a terminal");
+    check(!log_files::log_in_folder(test, Output::pipe), "a test reads its run's pipe");
+    log_files::Start listing{};
+    listing.listing = true;
+    check(!log_files::log_in_folder(listing, Output::pipe), "a listing keeps its pipe");
+    log_files::Start stand_in{};
+    stand_in.stand_in_video = true;
+    check(!log_files::log_in_folder(stand_in, Output::pipe), "stand-in video keeps its pipe");
+}
+
+// Points this process's standard output and standard error at a device, a
+// pipe and a file in turn, and reads where standard_output says they go;
+// then puts both back.
+void test_standard_output() {
+    using log_files::Output;
+    const auto folder = fresh_folder("output");
+    const auto file_path = folder / "output.txt";
+    std::fflush(stdout);
+    std::fflush(stderr);
+    Output device = Output::pipe;
+    Output piped_error = Output::open;
+    Output filed_error = Output::open;
+    Output piped_over_file = Output::open;
+#if defined(_WIN32)
+    const HANDLE kept_output = GetStdHandle(STD_OUTPUT_HANDLE);
+    const HANDLE kept_error = GetStdHandle(STD_ERROR_HANDLE);
+    const HANDLE nothing = CreateFileW(
+        L"NUL",
+        GENERIC_WRITE,
+        FILE_SHARE_READ | FILE_SHARE_WRITE,
+        nullptr,
+        OPEN_EXISTING,
+        0,
+        nullptr
+    );
+    HANDLE pipe_read = nullptr;
+    HANDLE pipe_write = nullptr;
+    const bool piped = CreatePipe(&pipe_read, &pipe_write, nullptr, 0) != FALSE;
+    const HANDLE file = CreateFileW(
+        file_path.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, 0, nullptr
+    );
+    check(nothing != INVALID_HANDLE_VALUE && piped && file != INVALID_HANDLE_VALUE, "handles open");
+    SetStdHandle(STD_OUTPUT_HANDLE, nothing);
+    SetStdHandle(STD_ERROR_HANDLE, nothing);
+    device = log_files::standard_output();
+    SetStdHandle(STD_ERROR_HANDLE, pipe_write);
+    piped_error = log_files::standard_output();
+    SetStdHandle(STD_ERROR_HANDLE, file);
+    filed_error = log_files::standard_output();
+    SetStdHandle(STD_OUTPUT_HANDLE, pipe_write);
+    piped_over_file = log_files::standard_output();
+    SetStdHandle(STD_OUTPUT_HANDLE, kept_output);
+    SetStdHandle(STD_ERROR_HANDLE, kept_error);
+    for (const HANDLE handle : {nothing, pipe_read, pipe_write, file})
+        if (handle != nullptr && handle != INVALID_HANDLE_VALUE)
+            CloseHandle(handle);
+#else
+    const int kept_output = dup(STDOUT_FILENO);
+    const int kept_error = dup(STDERR_FILENO);
+    const int nothing = open("/dev/null", O_WRONLY);
+    int ends[2] = {-1, -1};
+    const bool piped = pipe(ends) == 0;
+    const int file = open(file_path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    check(
+        kept_output >= 0 && kept_error >= 0 && nothing >= 0 && piped && file >= 0,
+        "descriptors open"
+    );
+    if (kept_output >= 0 && kept_error >= 0 && nothing >= 0 && piped && file >= 0) {
+        dup2(nothing, STDOUT_FILENO);
+        dup2(nothing, STDERR_FILENO);
+        device = log_files::standard_output();
+        dup2(ends[1], STDERR_FILENO);
+        piped_error = log_files::standard_output();
+        dup2(file, STDERR_FILENO);
+        filed_error = log_files::standard_output();
+        dup2(ends[1], STDOUT_FILENO);
+        piped_over_file = log_files::standard_output();
+        dup2(kept_output, STDOUT_FILENO);
+        dup2(kept_error, STDERR_FILENO);
+    }
+    for (const int descriptor : {kept_output, kept_error, nothing, ends[0], ends[1], file})
+        if (descriptor >= 0)
+            close(descriptor);
+#endif
+    check(device == Output::open, "a device is neither a file nor a pipe");
+    check(piped_error == Output::pipe, "standard error to a pipe");
+    check(filed_error == Output::file, "standard error to a file");
+    check(piped_over_file == Output::pipe, "a pipe on one stream wins over a file on the other");
+    std::error_code error;
+    fs::remove_all(folder, error);
+}
+
 // Sends this process's streams to a folder, writes through every route, rolls
 // to a new file and checks both files. Runs last: the streams stay redirected.
 void test_streams(int report) {
@@ -222,6 +331,8 @@ int main() {
     test_rolling();
     test_choose_file();
     test_prune();
+    test_log_place();
+    test_standard_output();
     for (const auto& message : messages)
         std::fputs(message.c_str(), stderr);
     messages.clear();

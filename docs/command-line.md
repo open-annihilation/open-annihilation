@@ -70,6 +70,16 @@ On Linux, in a terminal in the game's folder:
 ./open-annihilation --version
 ```
 
+A launcher, such as TA Forever, that starts the game for play and hands it
+pipes for its output finds nothing on them: the game writes its log into
+its `logs` folder, as it does when started from the desktop. A pipe holds
+a few kilobytes, 4 on Windows, and one the launcher never reads would stop
+the game at its next line. Output sent to a file stays in the file, so a
+launcher that wants the game's log sends it to one, or names a folder with
+`--log-dir`. `--status-stdout` and `--mcp` keep standard output for their
+own lines, and `--list-content --json` for its listing. A check, and a run
+with its own `--preferences-file`, keep all their output where it goes.
+
 ### How options and switches are read
 
 - An option begins with `--`, such as `--skip-intro`. The options are this

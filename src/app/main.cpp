@@ -2335,6 +2335,23 @@ void start_log() {
     }
 }
 
+/// Tells whether this start keeps its log in the logs folder when no
+/// --log-dir names one (log_files::log_in_folder): a start someone plays
+/// does, from a launcher's pipe too, which the launcher may never read.
+///
+/// @param options the parsed command line
+/// @return true when the log goes to the logs folder
+bool keeps_log_in_folder(const Options& options) {
+    namespace log_files = oa::platform::log_files;
+    log_files::Start start;
+    start.scripted = options.headless_check || options.unattended;
+    start.own_preferences = options.preferences_file.has_value();
+    start.listing = netgame_context().options.list_content;
+    const auto driver = oa::platform::environment_value("SDL_VIDEO_DRIVER");
+    start.stand_in_video = driver && (*driver == "dummy" || *driver == "offscreen");
+    return log_files::log_in_folder(start, log_files::standard_output());
+}
+
 /// The longest a second start waits for the running copy to take the mod
 /// packages it handed over, in milliseconds.
 constexpr uint32_t kHandoffWaitMs = 3000;
@@ -2756,12 +2773,13 @@ int main(int argc, char** argv) {
         // only text on that output. --mcp keeps both standard streams the
         // same way, so the protocol is the only text on that output and the
         // game's log does not take the pipe a client is reading. --log-dir
-        // names the folder for any run. A game started for play, from a
-        // terminal or the desktop, logs to the logs folder. Checks,
-        // benchmarks and other scripted runs keep their output where it
-        // goes, and so does a run whose output another program captures,
-        // such as a test or a script. --list-content keeps that standard
-        // output too, for its listing, whatever takes the log.
+        // names the folder for any run. A game started for play logs to the
+        // logs folder: from a terminal or the desktop, and from a launcher
+        // that hands it pipes it may never read (keeps_log_in_folder).
+        // Checks, benchmarks and other scripted runs keep their output where
+        // it goes, and so does a run whose output goes to a file or to a
+        // test's pipe. --list-content keeps that standard output too, for
+        // its listing, whatever takes the log.
         const bool mcp_stdio = oa::app::mcp::stdio_wanted();
         if (automation::status_stdout_wanted() || mcp_stdio) {
             if (automation::status_stdout_wanted())
@@ -2774,11 +2792,7 @@ int main(int argc, char** argv) {
         }
         if (parsed.log_dir)
             start_log_in(*parsed.log_dir);
-        else if (
-            automation::status_stdout_wanted() || mcp_stdio ||
-            (!parsed.headless_check && !parsed.unattended &&
-             !oa::platform::log_files::output_captured())
-        )
+        else if (automation::status_stdout_wanted() || mcp_stdio || keeps_log_in_folder(parsed))
             start_log();
         oa::platform::log_files::note_timing_at("process start", process_started_ms);
         if (automation::status_following())

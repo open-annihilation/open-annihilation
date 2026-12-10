@@ -136,14 +136,42 @@ void note_timing_span(std::string_view phase, uint32_t began_ms);
 /// @param milliseconds the mark, monotonic from process start
 void note_timing_at(std::string_view phase, uint32_t milliseconds);
 
-/// Returns whether another program reads the game's output.
+/// Where the game's standard output and standard error go.
+enum class Output : uint8_t {
+    open, ///< both go to a terminal or nowhere, as for a start from a terminal or the desktop
+    file, ///< one goes to a file, as `program > file` sends it, and neither to a pipe
+    pipe, ///< one goes to a pipe, which the program at its other end may never read
+};
+
+/// Returns where standard output and standard error go.
 ///
-/// True when standard output or standard error is a pipe or a file, as when a
-/// test, a script or `program > file` captures it; false when both go to a
-/// terminal or nowhere, as for a game started from a terminal or the desktop.
+/// A pipe on either stream is a pipe; otherwise a file on either is a file.
 ///
-/// @return true when the output is captured
-bool output_captured();
+/// @return where the output goes
+[[nodiscard]] Output standard_output();
+
+/// What a start is, for where its log goes.
+struct Start {
+    bool scripted{};        ///< a check, a benchmark or another run nobody watches
+    bool own_preferences{}; ///< --preferences-file names the run's own, as a test's does
+    bool listing{};         ///< --list-content: it prints what is installed and opens no window
+    bool stand_in_video{};  ///< SDL draws to its dummy or offscreen driver, which nobody sees
+};
+
+/// Tells whether a start without --log-dir keeps its log in the logs folder.
+///
+/// A start someone plays does: from a terminal or the desktop, and from a
+/// launcher that hands it a pipe. A pipe holds a few kilobytes, 4 on
+/// Windows, and a launcher that never reads it would stop the game at its
+/// next line once it is full. A check, a benchmark and other scripted runs
+/// keep their output where it goes, and so does a run whose output goes to a
+/// file, and one whose pipe a test or a script reads: a run with its own
+/// preferences file, a listing, or one drawn to SDL's stand-in video.
+///
+/// @param start what the start is
+/// @param output where its output goes
+/// @return true when its log goes to the logs folder
+[[nodiscard]] bool log_in_folder(const Start& start, Output output) noexcept;
 
 /// Sends standard output and standard error to a log file in `folder`.
 ///

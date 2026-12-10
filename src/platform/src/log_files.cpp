@@ -404,26 +404,43 @@ void note_timing_span(std::string_view phase, uint32_t began_ms) {
     note_timing_at(text, now);
 }
 
-bool output_captured() {
+Output standard_output() {
+    bool file = false;
 #if defined(_WIN32)
     for (const DWORD stream : {STD_OUTPUT_HANDLE, STD_ERROR_HANDLE}) {
         const HANDLE handle = GetStdHandle(stream);
         if (handle == nullptr || handle == INVALID_HANDLE_VALUE)
             continue;
         const DWORD type = GetFileType(handle);
-        if (type == FILE_TYPE_PIPE || type == FILE_TYPE_DISK)
-            return true;
+        if (type == FILE_TYPE_PIPE)
+            return Output::pipe;
+        file = file || type == FILE_TYPE_DISK;
     }
-    return false;
 #else
     for (std::FILE* stream : {stdout, stderr}) {
         struct stat status{};
-        if (fstat(fileno(stream), &status) == 0 &&
-            (S_ISFIFO(status.st_mode) || S_ISREG(status.st_mode)))
-            return true;
+        if (fstat(fileno(stream), &status) != 0)
+            continue;
+        if (S_ISFIFO(status.st_mode))
+            return Output::pipe;
+        file = file || S_ISREG(status.st_mode);
+    }
+#endif
+    return file ? Output::file : Output::open;
+}
+
+bool log_in_folder(const Start& start, Output output) noexcept {
+    if (start.scripted)
+        return false;
+    switch (output) {
+    case Output::open:
+        return true;
+    case Output::file:
+        return false;
+    case Output::pipe:
+        return !start.own_preferences && !start.listing && !start.stand_in_video;
     }
     return false;
-#endif
 }
 
 bool write_to_terminal(std::string_view text) {
