@@ -7,6 +7,10 @@
 
 #include <SDL3/SDL.h>
 
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -53,6 +57,70 @@ void Runtime::check_single_player_offers() {
         handle_sdl_event(event, running);
     };
 
+    // Any Mission's picture, the bone, as the menu draws it: on no other
+    // shown record, and without the square of SINGLEBG it was cut with,
+    // which drawn as 3.1c draws it is a copy of the menu's background cut 3
+    // pixels left of and 2 under its place, and over anything else a box.
+    // At least half of the square shows the menu's own background, as the
+    // bone itself covers less than a fifth of it.
+    const auto any_mission_bone = [this]() -> std::string {
+        const auto& gadgets = resources_.layout.gadgets;
+        const auto* any = widget("AnyMsn");
+        expect(any != nullptr, "Any Mission is shown but the layout has no AnyMsn");
+        int32_t width = any->common.width;
+        int32_t height = any->common.height;
+        for (const auto& sequence : resources_.sprites.sequences) {
+            if (sequence.frames.empty() || !tdf_names_equal(sequence.name, "AnyMsn"))
+                continue;
+            width = std::max<int32_t>(width, sequence.frames.front().width);
+            height = std::max<int32_t>(height, sequence.frames.front().height);
+        }
+        const int32_t left = any->common.x;
+        const int32_t top = any->common.y;
+        for (std::size_t index = 1; index < gadgets.size(); ++index) {
+            const auto& other = gadgets[index].common;
+            if (&gadgets[index] == any || other.active == 0 || other.width <= 0 ||
+                other.height <= 0)
+                continue;
+            const bool meets = left < other.x + other.width && other.x < left + width &&
+                               top < other.y + other.height && other.y < top + height;
+            expect(!meets, "the bone is drawn over " + other.name);
+        }
+        rebuild_surface();
+        const auto& picture = surface_;
+        const auto& background = resources_.background;
+        expect(
+            picture.width == background.width && picture.height == background.height &&
+                background.rgb.size() >= std::size_t{picture.width} * picture.height * 3U &&
+                picture.rgb.size() >= std::size_t{picture.width} * picture.height * 3U,
+            "the menu and its background are not the same size"
+        );
+        std::size_t square = 0;
+        std::size_t own = 0;
+        for (int32_t row = std::max(top, 0);
+             row < std::min<int32_t>(top + height, static_cast<int32_t>(picture.height));
+             ++row) {
+            for (int32_t column = std::max(left, 0);
+                 column < std::min<int32_t>(left + width, static_cast<int32_t>(picture.width));
+                 ++column) {
+                const std::size_t at = (static_cast<std::size_t>(row) * picture.width +
+                                        static_cast<std::size_t>(column)) *
+                                       3U;
+                ++square;
+                if (std::memcmp(picture.rgb.data() + at, background.rgb.data() + at, 3U) == 0)
+                    ++own;
+            }
+        }
+        expect(
+            square > 0 && own * 2U >= square,
+            "the bone is drawn with its backdrop: " + std::to_string(own) + " of its " +
+                std::to_string(square) + " pixels show the menu's background"
+        );
+        return "at " + std::to_string(left) + ',' + std::to_string(top) + " meets no record, and " +
+               std::to_string(own) + " of its " + std::to_string(square) +
+               " pixels show the menu's background";
+    };
+
     exercise_click(menu::resource_name(menu::Button::single_player));
     expect(screen_ == Screen::single_player, "SINGLE did not open SINGLE.GUI");
 
@@ -79,6 +147,7 @@ void Runtime::check_single_player_offers() {
         expect(!any_shown, "Any Mission is shown when there is no campaign");
     else
         expect(!any_shown || offers_any_mission(), "Any Mission shows without its screen");
+    const std::string bone = any_shown ? any_mission_bone() : std::string("hidden");
 
     if (!campaigns) {
         press("NewCamp");
@@ -107,6 +176,7 @@ void Runtime::check_single_player_offers() {
         expect(screen_ == Screen::single_player, "Previous Menu did not return to SINGLE.GUI");
     }
 
+    std::cout << "single player offers check: the bone " << bone << '\n';
     std::cout << "single player offers check: campaigns " << (campaigns ? "yes" : "no")
               << ", new campaign " << (new_greyed ? "greyed" : "offered") << ", any mission "
               << (any_shown ? "shown" : "hidden") << '\n';

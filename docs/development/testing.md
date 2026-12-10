@@ -423,7 +423,14 @@ named preferences file otherwise reads those four effects as 0%, so the
 other navigation checks do not draw them. `native-single-player-offers`
 (`--check-single-player-offers`) opens Single Player over the installed
 game, where a side has a campaign, and checks New Campaign opens the
-campaign screen and Previous Menu returns.
+campaign screen and Previous Menu returns, and that Any Mission's bone
+meets no other shown record and draws without its backdrop: at least half
+of its 48 by 44 square shows the menu's own background, where the square
+drawn whole shows it in 657 of 2112 pixels. `app-single-player-bone` places
+the bone on the full game's places and on a layout whose Previous Menu
+stands over it, and holds it clear of every button through the menu's
+letterbox in windows of 640x480 to 3840x2160 at 100%, 150% and 200%
+display scaling.
 `native-single-player-offers-hidden` runs the same check over a mod folder
 that hides every campaign file with an empty file of the same name: New
 Campaign stays shown and greyed, a press and its key stay on Single Player
