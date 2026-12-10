@@ -166,6 +166,30 @@ OA_TEST(single_player_menu_moves_any_mission_off_previous_menu) {
     OA_CHECK(any->active == 0);
 }
 
+// A mod's layout with no New Campaign, its other buttons moved up and
+// Previous Menu over the bone's square, the record left hidden where the
+// full game has it: the bone moves up into the gap over Previous Menu.
+OA_TEST(single_player_menu_moves_any_mission_above_a_raised_previous_menu) {
+    const Record raised[] = {
+        {"LoadGame", 447, 224, 118, 18, 1},
+        {"Skirmish", 447, 140, 118, 18, 1},
+        {"PrevMenu", 447, 329, 118, 18, 1},
+        {"AnyMsn", 483, 292, 47, 42, 0},
+        {"Options", 447, 182, 118, 18, 1},
+    };
+    static Panel panel;
+    load_records(panel, raised);
+    OA_CHECK(any_mission_meets_a_record(panel));
+    SinglePlayerOffers full;
+    apply_single_player_offers(panel, full);
+    const Control* any = panel_control(panel, kAnyMissionControl);
+    OA_CHECK(any != nullptr);
+    if (any == nullptr)
+        return;
+    OA_CHECK(!any_mission_meets_a_record(panel));
+    OA_CHECK(any->x == 483 && any->y == 329 - kAnyMissionGap - 42);
+}
+
 // A hidden record is no obstacle: Any Mission stays over a button that does
 // not show.
 OA_TEST(single_player_menu_passes_over_hidden_records) {

@@ -430,7 +430,11 @@ drawn whole shows it in 657 of 2112 pixels. `app-single-player-bone` places
 the bone on the full game's places and on a layout whose Previous Menu
 stands over it, and holds it clear of every button through the menu's
 letterbox in windows of 640x480 to 3840x2160 at 100%, 150% and 200%
-display scaling.
+display scaling. `native-single-player-offers-raised` runs the check over
+a mod folder whose SINGLE.GUI moves the buttons under New Campaign up,
+Previous Menu over the bone's square, with Any Mission's record left
+hidden where the full game has it: the bone shows above Previous Menu,
+clear of it and without its backdrop.
 `native-single-player-offers-hidden` runs the same check over a mod folder
 that hides every campaign file with an empty file of the same name: New
 Campaign stays shown and greyed, a press and its key stay on Single Player

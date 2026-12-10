@@ -3,8 +3,8 @@
 
 // The Single Player menu's Any Mission button, the bone, against its other
 // buttons in the window. keep_any_mission_clear places the bone on the 640
-// by 480 menu, on the full game's places and on a layout whose Previous
-// Menu stands over the bone's own place; the menu is then drawn through
+// by 480 menu, on the full game's places and on layouts whose Previous Menu
+// stands over the bone's own place; the menu is then drawn through
 // its letterbox (frame_letterbox) in windows of 640x480 to 3840x2160, on
 // drawing surfaces of a window's pixels and of its points at 150% and 200%
 // display scaling, as a letterbox and in whole steps. The bone shares no
@@ -215,11 +215,29 @@ void test_previous_menu_over_the_bone() {
     check_every_window(panel, "Previous Menu over the bone");
 }
 
+/// A mod's layout with no New Campaign and its buttons moved up, Previous
+/// Menu over the bone's square: the bone moves off it at every size.
+void test_raised_previous_menu() {
+    constexpr std::array<Record, 5> raised{{
+        {"LoadGame", 447, 224, 118, 18},
+        {"Skirmish", 447, 140, 118, 18},
+        {"PrevMenu", 447, 329, 118, 18},
+        {"AnyMsn", 483, 292, 47, 42},
+        {"Options", 447, 182, 118, 18},
+    }};
+    static frontend::Panel panel;
+    CHECK(load_records(panel, raised));
+    frontend::SinglePlayerOffers full;
+    frontend::apply_single_player_offers(panel, full);
+    check_every_window(panel, "a raised Previous Menu");
+}
+
 } // namespace
 
 int main() {
     test_full_game();
     test_previous_menu_over_the_bone();
+    test_raised_previous_menu();
     if (failures != 0)
         return 1;
     std::puts(

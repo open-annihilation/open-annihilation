@@ -2684,6 +2684,57 @@ if(OA_BUILD_PLATFORM)
         WORKING_DIRECTORY "${oa_hidden_campaigns_dir}"
         ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software"
         PASS_REGULAR_EXPRESSION "campaigns no, new campaign greyed, any mission hidden")
+      # SINGLE.GUI of a mod folder that leaves New Campaign at the top and
+      # moves the buttons under it up, Previous Menu over the bone's square,
+      # with Any Mission's record hidden where the full game has it: the
+      # bone shows clear of every button and without its backdrop.
+      set(oa_raised_menu_mod
+        "${CMAKE_CURRENT_BINARY_DIR}/native-checks/single-player-offers/raised/mod")
+      file(MAKE_DIRECTORY "${oa_raised_menu_mod}/guis")
+      set(oa_raised_menu_gui "[GADGET0]\n{\n[COMMON]\n{\nid=0;\nassoc=205;\nname=HEADER;\n")
+      string(APPEND oa_raised_menu_gui "xpos=0;\nypos=0;\nwidth=640;\nheight=480;\n")
+      string(APPEND oa_raised_menu_gui "attribs=0;\ncolorf=0;\ncolorb=0;\ntexturenumber=0;\n")
+      string(APPEND oa_raised_menu_gui "fontnumber=0;\nactive=1;\ncommonattribs=0;\n}\n")
+      string(APPEND oa_raised_menu_gui "totalgadgets=6;\ndefaultfocus=NewCamp;\n}\n")
+      set(oa_raised_menu_index 1)
+      foreach(oa_raised_record
+          "NewCamp|98|New Campaign|78|2|118|18|447|1"
+          "Skirmish|140|Skirmish|83|2|118|18|447|1"
+          "Options|182|Options|79|2|118|18|447|1"
+          "LoadGame|224|Load Game|76|2|118|18|447|1"
+          "PrevMenu|329|Previous Menu|80|2|118|18|447|1"
+          "AnyMsn|292||0|1026|47|42|483|0")
+        string(REPLACE "|" ";" oa_raised_fields "${oa_raised_record}")
+        list(GET oa_raised_fields 0 oa_raised_name)
+        list(GET oa_raised_fields 1 oa_raised_y)
+        list(GET oa_raised_fields 2 oa_raised_text)
+        list(GET oa_raised_fields 3 oa_raised_key)
+        list(GET oa_raised_fields 4 oa_raised_attribs)
+        list(GET oa_raised_fields 5 oa_raised_width)
+        list(GET oa_raised_fields 6 oa_raised_height)
+        list(GET oa_raised_fields 7 oa_raised_x)
+        list(GET oa_raised_fields 8 oa_raised_active)
+        string(APPEND oa_raised_menu_gui
+          "[GADGET${oa_raised_menu_index}]\n{\nstatus=0;\ntext=${oa_raised_text};\n"
+          "quickkey=${oa_raised_key};\ngrayedout=0;\n[COMMON]\n{\nid=1;\nassoc=243;\n"
+          "name=${oa_raised_name};\nxpos=${oa_raised_x};\nypos=${oa_raised_y};\n"
+          "width=${oa_raised_width};\nheight=${oa_raised_height};\n"
+          "attribs=${oa_raised_attribs};\ncolorf=15;\ncolorb=0;\ntexturenumber=0;\n"
+          "fontnumber=0;\nactive=${oa_raised_active};\ncommonattribs=0;\n}\n}\n")
+        math(EXPR oa_raised_menu_index "${oa_raised_menu_index} + 1")
+      endforeach()
+      file(WRITE "${oa_raised_menu_mod}/guis/SINGLE.GUI" "${oa_raised_menu_gui}")
+      set(oa_raised_menu_dir
+        "${CMAKE_CURRENT_BINARY_DIR}/native-checks/single-player-offers/raised")
+      add_test(NAME native-single-player-offers-raised COMMAND oa-game --game-dir "${OA_GAME_DIR}"
+        --skip-intro --mute --check-single-player-offers
+        --mod-dir "${oa_raised_menu_mod}"
+        --preferences-file "${oa_raised_menu_dir}/offers.conf")
+      set_tests_properties(native-single-player-offers-raised PROPERTIES
+        TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
+        WORKING_DIRECTORY "${oa_raised_menu_dir}"
+        ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software"
+        PASS_REGULAR_EXPRESSION "the bone at 483,2[0-9][0-9] meets no record")
       # The progress dialog: a short job shows nothing, a long spinner and a
       # long bar animate and close with no input, the four languages have
       # the lines, and pictures of both states are written at three sizes.
