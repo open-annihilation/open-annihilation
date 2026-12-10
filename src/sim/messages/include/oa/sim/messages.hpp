@@ -226,6 +226,14 @@ void post_message(
 /// @param text notice text
 /// @param hooks sound and panel services
 void post_notice(World& world, const char* text, const Hooks& hooks);
+/// Posts text of any kind from no player, word-wrapped into 63-character
+/// lines as post_notice wraps a notice, where post_message would cut it at 63.
+///
+/// @param[in,out] world message log
+/// @param text line text
+/// @param kind line kind (kind_*) of every line
+/// @param hooks sound and panel services
+void post_wrapped(World& world, const char* text, uint8_t kind, const Hooks& hooks);
 
 /// Announces that a player was destroyed with one of three random taunts.
 ///

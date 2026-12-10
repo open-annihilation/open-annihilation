@@ -267,12 +267,16 @@ void post_message(
 }
 
 void post_notice(World& world, const char* text, const Hooks& hooks) {
+    post_wrapped(world, text, kind_notice, hooks);
+}
+
+void post_wrapped(World& world, const char* text, uint8_t kind, const Hooks& hooks) {
     while (*text == ' ')
         ++text;
     char chunk[text_bytes];
-    // A notice with a character of several bytes breaks where the line
-    // breaker lets it (oa::base::text::first_row), into lines of whole
-    // characters; the game's one-byte text breaks as below.
+    // Text with a character of several bytes breaks where the line breaker
+    // lets it (oa::base::text::first_row), into lines of whole characters;
+    // the game's one-byte text breaks as below.
     if (const std::string_view whole(text); oa::base::text::has_multibyte_character(whole)) {
         std::string_view rest = whole;
         const auto fits = [](std::string_view start) {
@@ -282,7 +286,7 @@ void post_notice(World& world, const char* text, const Hooks& hooks) {
             const auto row = oa::base::text::first_row(rest, fits);
             std::memcpy(chunk, rest.data(), row.bytes);
             chunk[row.bytes] = '\0';
-            post_message(world, chunk, kind_notice, 0, sender_none, hooks);
+            post_message(world, chunk, kind, 0, sender_none, hooks);
             rest.remove_prefix(row.next);
         }
         return;
@@ -291,7 +295,7 @@ void post_notice(World& world, const char* text, const Hooks& hooks) {
     for (;;) {
         if (remaining < static_cast<int32_t>(text_bytes)) {
             if (remaining > 0)
-                post_message(world, text, kind_notice, 0, sender_none, hooks);
+                post_message(world, text, kind, 0, sender_none, hooks);
             return;
         }
         int32_t length = wrap_width;
@@ -305,7 +309,7 @@ void post_notice(World& world, const char* text, const Hooks& hooks) {
         std::memcpy(chunk, text, static_cast<size_t>(length));
         chunk[length] = '\0';
         remaining -= length;
-        post_message(world, chunk, kind_notice, 0, sender_none, hooks);
+        post_message(world, chunk, kind, 0, sender_none, hooks);
         for (text += length; remaining > 0 && *text == ' '; ++text)
             --remaining;
     }

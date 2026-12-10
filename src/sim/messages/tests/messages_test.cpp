@@ -346,6 +346,34 @@ int main() {
     CHECK(std::strlen(message_line(v->game, 3)->text) == 49);
     post_notice(*v, "   ", h);
     CHECK(v->game.chat_head == 4);
+    // Text of another kind wraps as a notice does, every line of its kind:
+    // a simulation error longer than a line is shown whole.
+    World* status = world_create();
+    set_capacity(status->game, 30);
+    post_wrapped(
+        *status,
+        "Simulation error: match tick 103260: script tick: ARMUWMMKR SweetSpot at code word 21: "
+        "SLEEP requires a duration",
+        kind_status,
+        h
+    );
+    CHECK(status->game.chat_head == 2);
+    CHECK(
+        std::strcmp(
+            message_line(status->game, 0)->text,
+            "Simulation error: match tick 103260: script tick: ARMUWMMKR "
+        ) == 0 &&
+        (message_line(status->game, 0)->kind & 0xf) == kind_status
+    );
+    CHECK(
+        std::strcmp(
+            message_line(status->game, 1)->text,
+            "SweetSpot at code word 21: SLEEP requires a duration"
+        ) == 0 &&
+        (message_line(status->game, 1)->kind & 0xf) == kind_status &&
+        message_line(status->game, 1)->sender == sender_none
+    );
+    world_destroy(status);
     // A notice with characters of several bytes breaks where the line
     // breaker lets it: Korean at its spaces, each word whole, into lines of
     // at most 63 bytes.
