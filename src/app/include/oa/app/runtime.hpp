@@ -2779,6 +2779,15 @@ class Runtime final : public menu::Host,
     /// @return true when the editor shows; otherwise the clock says why
     bool open_brain_lab_editor(int32_t seat);
 
+    /// Tells whether a folder is Brain Lab's Workbench copy of Classic: it
+    /// lies in Brains/Workbench, and the installed brain of its name is
+    /// Classic by its files. Brain Lab gives such a seat Classic's calls
+    /// though its own files have changed.
+    ///
+    /// @param folder the brain's folder
+    /// @return true for a Workbench copy of Classic
+    [[nodiscard]] bool brain_lab_classic_copy(const std::filesystem::path& folder) const;
+
     /// Closes Brain Lab's editor. Its files stay open, with their changes,
     /// for when it opens on the same folder again.
     void close_brain_lab_editor();

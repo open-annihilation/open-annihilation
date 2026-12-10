@@ -223,6 +223,7 @@ bool Runtime::reload_brain_lab_seat(uint8_t seat) {
     made.reload = {seat, tick};
     made.seat = state.setup.seats[seat];
     made.stamp = brain_lab_folder_stamp(*folder);
+    made.classic_calls = brain_lab_classic_copy(*folder);
     const std::string id = oa::platform::path_to_utf8(folder->filename());
     std::string error;
     try {
@@ -279,8 +280,9 @@ bool Runtime::make_brain_lab_reload(const BrainLabMadeReload& made) {
             std::vector<oa::sim::brains::PackageFile> files;
             std::vector<oa::sim::brains::OptionValue> options;
             std::vector<oa::sim::brains::NetworkFile> networks;
-            const oa::sim::brains::SeatSpec spec =
+            oa::sim::brains::SeatSpec spec =
                 seat_spec(seat, installed, resolved, files, options, networks);
+            spec.classic_calls = made.classic_calls;
             outcome = oa::sim::brains::reload_brain(*match_, spec);
             if (outcome.seated.result != oa::sim::brains::SeatResult::seated)
                 failure = seat_failure(outcome.seated);

@@ -60,6 +60,7 @@
 
 #include "match_fixture.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <cstdio>
@@ -67,6 +68,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 using oa::test::classic_harness::Assign;
@@ -753,6 +755,45 @@ void test_fingerprint(const char* root) {
     oa::data::script_host::Sandbox* plain = oa::sim::brains::seat_sandbox(*again.match, computer);
     CHECK(plain != nullptr);
     CHECK(shared_random_kind(*plain) == LUA_TNIL);
+    CHECK(oa::sim::brains::package_is_classic(package.files));
+    CHECK(!oa::sim::brains::package_is_classic(changed.files));
+
+    // A changed copy given Classic's calls, as Brain Lab gives its Workbench
+    // copy, draws the shared stream, and says once that it is Classic's alone.
+    Fixture granted;
+    std::vector<std::string> printed;
+    oa::sim::brains::ReportHooks hooks;
+    hooks.context = &printed;
+    hooks.printed = [](void* context, uint8_t, uint32_t, std::string_view line) {
+        static_cast<std::vector<std::string>*>(context)->emplace_back(line);
+    };
+    oa::sim::brains::set_report_hooks(*granted.match, hooks);
+    oa::sim::brains::SeatSpec given = classic_spec(changed);
+    given.classic_calls = true;
+    CHECK(
+        oa::sim::brains::seat_brain(*granted.match, given).result ==
+        oa::sim::brains::SeatResult::seated
+    );
+    CHECK(oa::sim::brains::seat_is_classic(*granted.match, computer));
+    oa::data::script_host::Sandbox* copy = oa::sim::brains::seat_sandbox(*granted.match, computer);
+    CHECK(copy != nullptr);
+    CHECK(shared_random_kind(*copy) == LUA_TFUNCTION);
+    const auto draw = [](void*, lua_State* state) {
+        for (int index = 0; index < 2; ++index) {
+            lua_getglobal(state, "brain");
+            lua_getfield(state, -1, "shared_random");
+            lua_pushinteger(state, 10);
+            lua_call(state, 1, 1);
+            lua_pop(state, 2);
+        }
+    };
+    printed.clear();
+    oa::data::script_host::ScriptError error;
+    CHECK(copy->run_host("draw", nullptr, draw, error));
+    const auto noted = std::count_if(printed.begin(), printed.end(), [](const std::string& line) {
+        return line.find("brain.shared_random is Classic's alone") != std::string::npos;
+    });
+    CHECK(noted == 1);
 }
 
 int32_t site_max_x = 60;

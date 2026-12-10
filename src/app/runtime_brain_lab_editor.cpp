@@ -16,7 +16,10 @@
 #include "oa/app/brain_lab_editor.hpp"
 #include "oa/app/brain_seats.hpp"
 #include "oa/data/languages/interface_text.hpp"
+#include "oa/data/brain_library/library.hpp"
 #include "oa/platform/files.hpp"
+#include "oa/sim/brains/classic.hpp"
+#include "oa/sim/brains/seat.hpp"
 #include "oa/ui/kit/input.hpp"
 #include "oa/ui/kit/looks.hpp"
 #include "oa/ui/kit/text_area.hpp"
@@ -26,11 +29,13 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <filesystem>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <tuple>
+#include <vector>
 
 namespace oa::app {
 namespace {
@@ -190,6 +195,30 @@ void Runtime::close_brain_lab_editor() {
     editor.focused = false;
     editor.find_focused = false;
     ++editor.revision;
+}
+
+bool Runtime::brain_lab_classic_copy(const std::filesystem::path& folder) const {
+    const std::filesystem::path brains = user_folder() / std::string(brains_folder_name);
+    const std::filesystem::path workbench =
+        brains / std::string(oa::data::brain_library::workbench_folder_name);
+    if (folder.parent_path().lexically_normal() != workbench.lexically_normal())
+        return false;
+    // The installed brain the copy was made from is Classic by its files,
+    // which the copy's own files may no longer be.
+    try {
+        std::string error;
+        const std::optional<InstalledBrain> installed =
+            read_installed_brain(brains, oa::platform::path_to_utf8(folder.filename()), error);
+        if (!installed)
+            return false;
+        std::vector<oa::sim::brains::PackageFile> files;
+        files.reserve(installed->files.size());
+        for (const auto& [path, bytes] : installed->files)
+            files.push_back({path, bytes});
+        return oa::sim::brains::package_is_classic(files);
+    } catch (const std::exception&) {
+        return false;
+    }
 }
 
 bool Runtime::brain_lab_editor_shown() const noexcept {

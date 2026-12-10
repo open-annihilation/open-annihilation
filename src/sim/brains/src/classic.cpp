@@ -84,6 +84,7 @@ extern "C" int brain_shared_random(lua_State* state) {
         return luaL_error(state, "brain.shared_random: the stream is not ready");
     if (seat->calls.host.random == nullptr)
         return luaL_error(state, "brain.shared_random: the stream is not ready");
+    note_classic_call(*seat, ClassicCall::shared_random);
     const uint32_t drawn =
         seat->calls.host.random(seat->calls.host.context, static_cast<uint32_t>(bound));
     lua_pushinteger(state, static_cast<lua_Integer>(drawn));
@@ -152,6 +153,7 @@ extern "C" int brain_setup_random(lua_State* state) {
     }
     if (seat->shadow)
         shadow_note_setup_draw(*seat, bound_value, drawn);
+    note_classic_call(*seat, ClassicCall::setup_random);
     lua_pushinteger(state, static_cast<lua_Integer>(drawn));
     return 1;
 }
@@ -207,6 +209,36 @@ void note_classic(Seat& seat, const SeatSpec& spec) noexcept {
     if (!spec.classic_fingerprint_for_tests.empty())
         expected = spec.classic_fingerprint_for_tests;
     seat.classic = same_text(got, expected);
+    seat.classic_granted = !seat.classic && spec.classic_calls;
+    seat.classic = seat.classic || spec.classic_calls;
+    seat.classic_noted = 0;
+}
+
+void note_classic_call(Seat& seat, ClassicCall call) noexcept {
+    const auto bit = static_cast<uint8_t>(1U << static_cast<unsigned>(call));
+    if (!seat.classic_granted || (seat.classic_noted & bit) != 0)
+        return;
+    seat.classic_noted = static_cast<uint8_t>(seat.classic_noted | bit);
+    std::string_view line;
+    switch (call) {
+    case ClassicCall::shared_random:
+        line = "brain.shared_random is Classic's alone: outside Brain Lab this changed copy "
+               "must draw brain.random instead";
+        break;
+    case ClassicCall::setup_random:
+        line = "brain.setup_random is Classic's alone: outside Brain Lab this changed copy "
+               "must draw brain.random instead";
+        break;
+    case ClassicCall::direct_stance:
+        line = "unit:stance's direct write is Classic's alone: outside Brain Lab this changed "
+               "copy must leave direct out";
+        break;
+    }
+    note_line(seat, line);
+}
+
+bool package_is_classic(std::span<const PackageFile> files) noexcept {
+    return same_text(classic_fingerprint(files), classic_fingerprint_builtin);
 }
 
 bool seat_is_classic(const match_runtime::Match& match, uint8_t player) noexcept {

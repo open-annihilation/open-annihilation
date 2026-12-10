@@ -218,8 +218,15 @@ struct Seat {
     uint32_t delivered_contacts_tick{};
     /// False until the first picture has been compared, even when that tick is 0.
     bool contacts_compared{};
-    /// True when this seat's files match the Classic fingerprint.
+    /// True when this seat's files match the Classic fingerprint, or it was
+    /// given Classic's calls.
     bool classic{};
+    /// True when the seat has Classic's calls though its files are not
+    /// Classic's (SeatSpec::classic_calls).
+    bool classic_granted{};
+    /// The Classic calls whose first use a granted seat has noted, a bit
+    /// each (ClassicCall).
+    uint8_t classic_noted{};
     /// Orders given and refused since this turn started. `start` is one turn.
     OrderTally turn_orders{};
     /// Orders given and refused since the seat was made.
@@ -575,11 +582,34 @@ void run_due_timers(lua_State* state, Seat& seat);
 /// Sets the seat's Classic flag from its files and the baked-in fingerprint.
 ///
 /// A non-empty `classic_fingerprint_for_tests` replaces the baked-in value.
-/// An empty fingerprint matches nothing.
+/// An empty fingerprint matches nothing. A spec that asks for Classic's
+/// calls sets the flag too, and marks it granted.
 ///
 /// @param seat the seat being opened
 /// @param spec the package
 void note_classic(Seat& seat, const SeatSpec& spec) noexcept;
+
+/// The calls only Classic is given.
+enum class ClassicCall : uint8_t {
+    shared_random, ///< brain.shared_random
+    setup_random,  ///< brain.setup_random
+    direct_stance, ///< unit:stance with direct = true
+};
+
+/// Prints, the first time a seat given Classic's calls uses one, that the
+/// call is Classic's alone and what a brain uses outside Brain Lab. A seat
+/// whose files are Classic's prints nothing.
+///
+/// @param seat the seat
+/// @param call the call it used
+void note_classic_call(Seat& seat, ClassicCall call) noexcept;
+
+/// Hands one line to the match's report hooks as a line the brain printed,
+/// after the lines it has printed so far.
+///
+/// @param seat the seat
+/// @param text the line
+void note_line(Seat& seat, std::string_view text) noexcept;
 
 /// Installs `brain.shared_random` for a Classic seat, and for a shadow.
 ///

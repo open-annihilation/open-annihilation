@@ -235,6 +235,8 @@ std::string Runtime::build_brain_lab(const BrainLabSetup& setup, bool replay) {
         if (brain_lab_seat_folder(seat.brain)) {
             choice.folder = oa::platform::path_from_utf8(seat.brain);
             choice.id = folder_id(seat.brain);
+            // A Workbench copy of Classic keeps Classic's calls in Brain Lab.
+            choice.classic_calls = brain_lab_classic_copy(choice.folder);
         } else {
             choice.id = seat.brain;
         }

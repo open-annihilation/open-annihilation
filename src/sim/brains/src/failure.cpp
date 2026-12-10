@@ -56,6 +56,16 @@ void note_prints(Seat& seat) {
         seat.sandbox->drain_printed(&note, forward_print);
 }
 
+void note_line(Seat& seat, std::string_view text) noexcept {
+    note_prints(seat);
+    PrintNote note;
+    note.hooks = hooks_of(seat);
+    note.player = seat.player;
+    if (seat.match != nullptr)
+        note.tick = seat.match->state().game.tick;
+    forward_print(&note, text);
+}
+
 void hand_back(Seat& seat, const script_host::ScriptError& error) {
     match_runtime::Match* const match = seat.match;
     if (match == nullptr) {

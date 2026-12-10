@@ -24,10 +24,19 @@ namespace oa::sim::brains {
 /// @return 64 lower-case hex digits and a terminating NUL, or an empty string
 [[nodiscard]] std::array<char, 65> classic_fingerprint(std::span<const PackageFile> files) noexcept;
 
+/// Tells whether a package's files are the Classic brain this engine was
+/// built with: they match the fingerprint of `brains/classic/` baked into
+/// this build, and that fingerprint is not empty.
+///
+/// @param files the package's files
+/// @return true when they are Classic's
+[[nodiscard]] bool package_is_classic(std::span<const PackageFile> files) noexcept;
+
 /// Tells whether a seat is the Classic brain this engine was built with.
 ///
-/// True only when that seat's files match the fingerprint of `brains/classic/`
-/// baked into this build, and that fingerprint is not empty. The id, the
+/// True when that seat's files match the fingerprint of `brains/classic/`
+/// baked into this build, and that fingerprint is not empty, or when the
+/// seat was given Classic's calls (SeatSpec::classic_calls). The id, the
 /// name, the manifest and the install path prove nothing. The other Classic
 /// privileges must test this and nothing else.
 ///

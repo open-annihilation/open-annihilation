@@ -273,8 +273,9 @@ void Runtime::seat_chosen_brains() {
             std::vector<oa::sim::brains::PackageFile> files;
             std::vector<oa::sim::brains::OptionValue> options;
             std::vector<oa::sim::brains::NetworkFile> networks;
-            const oa::sim::brains::SeatSpec spec =
+            oa::sim::brains::SeatSpec spec =
                 seat_spec(player, *installed, resolved, files, options, networks);
+            spec.classic_calls = choice->classic_calls;
             prepare_brain_report(
                 player,
                 installed->manifest.name,

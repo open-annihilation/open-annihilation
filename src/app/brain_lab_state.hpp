@@ -41,6 +41,8 @@ struct BrainLabMadeReload {
     std::shared_ptr<const InstalledBrain> package{}; ///< the code seated
     BrainLabSeat seat{};                             ///< its level and options
     BrainLabFolderStamp stamp{};                     ///< the folder as it was read
+    /// The code is a Workbench copy of Classic, given Classic's calls.
+    bool classic_calls{};
 };
 
 /// What Brain Lab keeps between frames.

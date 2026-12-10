@@ -49,6 +49,10 @@ struct BrainSeatChoice {
     /// when set, the seat takes these bytes and does not read the folder.
     /// Brain Lab's replay sets it, so the replay plays the code the match did.
     std::shared_ptr<const InstalledBrain> package;
+    /// The seat gets Classic's calls whatever its files
+    /// (oa::sim::brains::SeatSpec::classic_calls). Only Brain Lab sets it,
+    /// for its Workbench copy of Classic.
+    bool classic_calls{};
 };
 
 /// One brain read from disk. `files` holds every package file except the

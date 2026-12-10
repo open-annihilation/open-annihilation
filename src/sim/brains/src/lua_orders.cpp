@@ -988,6 +988,8 @@ int method_stance(lua_State* state) {
         (seat->match != nullptr ? seat_is_classic(*seat->match, seat->player) : seat->classic);
     if (direct && !privileged)
         return luaL_error(state, "stance: direct writes are for the Classic brain only");
+    if (direct)
+        note_classic_call(*seat, ClassicCall::direct_stance);
     script_host::charge_work(state, order_charge);
     if (direct) {
         if (refuse_actor(*seat, actor))

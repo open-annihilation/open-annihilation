@@ -121,6 +121,12 @@ struct SeatSpec {
     /// Replaces the Classic fingerprint baked into this build, for this load.
     /// Tests set it. The app never sets it. Empty uses the baked-in value.
     std::string_view classic_fingerprint_for_tests{};
+    /// Gives a seat whose files are not Classic's Classic's calls all the
+    /// same: `brain.shared_random`, `brain.setup_random` and the direct
+    /// stance write. The first use of each prints a line saying it is
+    /// Classic's alone. Brain Lab sets it for its Workbench copy of Classic,
+    /// changed, in a match only this machine plays; nothing else sets it.
+    bool classic_calls{};
     /// Per-tick bank. The default is the brain profile's bank.
     oa::data::script_host::Bank bank{
         oa::data::script_host::default_tick_allowance,
