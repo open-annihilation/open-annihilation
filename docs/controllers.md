@@ -297,7 +297,7 @@ both act at once.
 | Action | Gamepad |
 |---|---|
 | Scroll | Left stick; left trackpad drag, with glide; the pointer at the screen's edge |
-| Jump to a point of the map | Left trackpad pressed and held; or L2 on the minimap with no order armed, and with the right-click interface R2 there too. L2 with the left-click interface, and R2 with the right-click interface, then move the view with the pointer until they are let go. With the left-click interface R2 and A on the minimap never move the view: they select, or give the order the cursor shows there, as a left click does |
+| Jump to a point of the map | Left trackpad pressed and held; or, with no order armed, the button on the minimap that gives no orders, as the mouse's Minimap scroll and Minimap jump say: R2 and A with the right-click interface, L2 with the left-click interface. That button then moves the view with the pointer until it is let go. The other button never moves the view from the minimap: with the right-click interface L2 there gives the selection its order at that point, and with the left-click interface R2 and A select, or give the order the cursor shows there, as a left click does |
 | Zoom | Right stick ↑ and ↓, about the pointer |
 | Centre, follow, next unit, next report | L3, R3, D-pad →, D-pad ↓ |
 | Mouse look | R5 and L2 held, sliding the right trackpad |

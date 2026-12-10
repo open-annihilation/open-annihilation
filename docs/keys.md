@@ -548,7 +548,7 @@ on.
 | Orbit camera | `Alt+MouseLeft, Alt+MouseMiddle` | `pointer.camera-orbit` |
 | Pan camera | `Alt+Shift+MouseLeft` | `pointer.camera-pan` |
 | Mouse look | `Ctrl+MouseRight` | `pointer.mouse-look` |
-| Minimap jump | `MouseRight` | `pointer.minimap-jump` |
+| Minimap jump | `MouseLeft` | `pointer.minimap-jump` |
 | Minimap scroll | `MouseLeft` | `pointer.minimap-scroll` |
 | Zoom in | `WheelUp` | `camera.zoom-in` |
 | Zoom out | `WheelDown` | `camera.zoom-out` |
@@ -573,6 +573,21 @@ battlefield shows, or every one on the map, as **Double-click selects**
 in [Settings › Controls](settings.md#controls) says. On screen is the
 default; On the map is 3.1c's double click. **Select same type**
 (Ctrl+Z) selects the selected types on the whole map either way.
+
+**Minimap scroll** and **Minimap jump** move the view from the minimap.
+Both start on the button that gives no orders: the left button, or the
+right one with the left-click scheme. A press of Minimap scroll moves the
+view to the point under it and scrolls the view with the pointer until
+the button comes up; Minimap jump only moves the view there. They share
+that button without a clash, and the scroll wins. Neither gives an order
+or changes the selection, and while an order is armed the minimap takes
+presses as orders, as in 3.1c. The other button keeps its battlefield
+role on the minimap: with the right-click scheme a right click there
+gives the selected units their order at that point, and the view stays
+where it is. Bound to another button, such as the middle one, either
+moves the view on that button instead; Minimap jump bound to the right
+button takes the right click on the minimap, which then gives no order.
+Unbound, neither moves the view.
 
 **Zoom in** and **Zoom out** zoom the way the wheel is bound, and
 **Invert mouse zoom** in [Settings › Controls](settings.md#controls)

@@ -443,6 +443,22 @@ release it pans while you hold it and stops when you let go.
 It does not start while the allied whiteboard is in use, in the menus, or
 on the panels. Settings > Controls, **Middle-click pans**, turns it off.
 
+## The minimap
+
+As in 3.1c, the button that gives orders gives them on the minimap too,
+at the point you click, and the view stays where it is: with the
+right-click interface a right click there sends the selected units to
+that point. The other button moves the view: a press there takes the view
+to that point, and held, it scrolls the view with the pointer until you
+let go. With an order armed, the minimap takes clicks as orders.
+
+**Minimap scroll** (`pointer.minimap-scroll`) and **Minimap jump**
+(`pointer.minimap-jump`) are those view buttons, the left one by default,
+or the right one with the left-click interface, and both move in the
+editor's Mouse tab: a jump only moves the view, without the scroll. Bound
+to another button, that button moves the view instead.
+[Keys](keys.md#pointer) has the details.
+
 ## The original menus
 
 These are the menus the game has always had: the main menu, Single player,
