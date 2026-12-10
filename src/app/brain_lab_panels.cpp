@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdlib>
 #include <cstdint>
 #include <deque>
 #include <optional>
@@ -1233,6 +1234,54 @@ editor_file_at(const Layout& layout, const BrainLabEditor& editor, kit::Point at
     if (index >= editor.files.size())
         return std::nullopt;
     return index;
+}
+
+const BrainLabLine* console_line_at(const Layout& layout, const View& view, kit::Point at) {
+    if (view.streams == nullptr || layout.line_rows == 0 || !kit::contains(layout.lines, at))
+        return nullptr;
+    const std::size_t row = static_cast<std::size_t>((at.y - layout.lines.y) / row_height);
+    const std::vector<const BrainLabLine*> shown = view.streams->lines(
+        view.console_seats, view.console_kinds, view.console_skip, layout.line_rows
+    );
+    return row < shown.size() ? shown[row] : nullptr;
+}
+
+std::optional<uint32_t>
+timeline_tick_at(const Layout& layout, const View& view, kit::Point at) noexcept {
+    if (view.streams == nullptr || !kit::contains(layout.timeline, at))
+        return std::nullopt;
+    const BrainLabStreams& streams = *view.streams;
+    const uint32_t first = streams.first_tick();
+    const uint32_t last = streams.last_tick();
+    if (last < first || streams.timeline(0).empty())
+        return std::nullopt;
+    // A mark in the marks' strip within three points takes its own tick.
+    constexpr int32_t reach = 3;
+    if (kit::contains(layout.marks, at)) {
+        std::optional<uint32_t> nearest;
+        int32_t best = reach + 1;
+        for (const BrainLabMark& mark : streams.marks()) {
+            if (mark.seat >= layout.seats || (view.console_seats & (1U << mark.seat)) == 0)
+                continue;
+            const int32_t away = std::abs(tick_column(layout.marks, first, last, mark.tick) - at.x);
+            if (away < best) {
+                best = away;
+                nearest = mark.tick;
+            }
+        }
+        if (nearest)
+            return nearest;
+    }
+    // Elsewhere the column's tick: tick_column turned round.
+    const kit::Rect& span = layout.marks;
+    if (span.width <= 1 || last == first)
+        return first;
+    const int64_t along = std::clamp<int64_t>(at.x - span.x, 0, span.width - 1);
+    const uint64_t ticks = static_cast<uint64_t>(last - first);
+    return first + static_cast<uint32_t>(
+                       (static_cast<uint64_t>(along) * ticks + (span.width - 1) / 2) /
+                       static_cast<uint64_t>(span.width - 1)
+                   );
 }
 
 std::vector<BrainLabRow> inspector_rows(const View& view, const Words& words) {

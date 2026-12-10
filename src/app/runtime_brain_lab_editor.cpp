@@ -220,6 +220,38 @@ bool Runtime::open_brain_lab_file(std::string_view path, int32_t line) {
     return true;
 }
 
+bool Runtime::open_brain_lab_source(uint8_t seat, std::string_view path, int32_t line) {
+    if (!brain_lab_running() || seat >= brain_lab_->setup.seats.size() ||
+        brain_lab_seat_builtin(brain_lab_->setup.seats[seat].brain))
+        return false;
+    if (!open_brain_lab_editor(seat))
+        return false;
+    BrainLabEditor& editor = brain_lab_->editor;
+    // The path as named, else the one file whose path ends with it: Lua
+    // shortens a long one from its start.
+    std::string found;
+    std::size_t endings = 0;
+    for (const std::string& file : editor.files) {
+        if (file == path) {
+            found = file;
+            endings = 1;
+            break;
+        }
+        if (file.size() > path.size() &&
+            file.compare(file.size() - path.size(), path.size(), path) == 0) {
+            found = file;
+            ++endings;
+        }
+    }
+    if (endings != 1) {
+        editor.status = std::string(path) + ":" + std::to_string(line);
+        editor.status_mistake = true;
+        ++editor.revision;
+        return false;
+    }
+    return open_brain_lab_file(found, line);
+}
+
 BrainLabSaved Runtime::save_brain_lab_editor() {
     BrainLabEditor& editor = brain_lab_state().editor;
     BrainLabBuffer* buffer = brain_lab_current(editor);

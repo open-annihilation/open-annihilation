@@ -1476,6 +1476,55 @@ void the_panels_fit_three_battlefields() {
     ));
     // Nothing is inspected, so there are no rows.
     OA_CHECK(panels::inspector_rows(panels::View{}, words).empty());
+
+    // A press on the timeline names a tick: a mark's within three points
+    // of it along the marks' strip, and the column's elsewhere. A press on
+    // the console names the line drawn there.
+    lab::BrainLabStreams streams;
+    streams.reset(2);
+    for (uint32_t tick = 1; tick <= 101; ++tick) {
+        lab::BrainLabSample sample;
+        sample.tick = tick;
+        streams.take_sample(0, sample);
+        streams.take_sample(1, sample);
+    }
+    streams.take_stop(0, 41, "steady: onTick: brain.lua:3: boom", "");
+    streams.take_print(1, 50, "a print");
+    const panels::Layout laid = panels::lay_out({1152, 656}, 2, words, nullptr);
+    panels::View view;
+    view.streams = &streams;
+    const auto column_of = [&](uint32_t tick) {
+        return laid.marks.x +
+               static_cast<int32_t>(static_cast<int64_t>(tick - 1) * (laid.marks.width - 1) / 100);
+    };
+    OA_CHECK(
+        panels::timeline_tick_at(laid, view, {column_of(41) + 2, laid.marks.y + 2}) ==
+        std::optional<uint32_t>{41}
+    );
+    OA_CHECK(
+        panels::timeline_tick_at(laid, view, {column_of(70), laid.graphs[1].y + 3}) ==
+        std::optional<uint32_t>{70}
+    );
+    OA_CHECK(
+        panels::timeline_tick_at(
+            laid, view, {laid.marks.x + laid.marks.width - 1, laid.marks.y + 2}
+        ) == std::optional<uint32_t>{101}
+    );
+    OA_CHECK(!panels::timeline_tick_at(laid, view, {laid.lines.x + 2, laid.lines.y + 2}));
+    OA_CHECK(
+        !panels::timeline_tick_at(laid, panels::View{}, {column_of(70), laid.graphs[1].y + 3})
+    );
+    const lab::BrainLabLine* pressed =
+        panels::console_line_at(laid, view, {laid.lines.x + 20, laid.lines.y + 2});
+    OA_CHECK(pressed != nullptr && pressed->text == "steady: onTick: brain.lua:3: boom");
+    pressed = panels::console_line_at(
+        laid, view, {laid.lines.x + 20, laid.lines.y + panels::row_height + 2}
+    );
+    OA_CHECK(pressed != nullptr && pressed->text == "a print");
+    OA_CHECK(!panels::console_line_at(
+        laid, view, {laid.lines.x + 20, laid.lines.y + panels::row_height * 2 + 2}
+    ));
+    OA_CHECK(!panels::console_line_at(laid, view, {laid.timeline.x + 2, laid.timeline.y + 2}));
 }
 
 } // namespace

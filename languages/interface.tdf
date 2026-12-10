@@ -31150,14 +31150,6 @@
 	it=Verso il tick {tick};
 	}
 
-[The match is already past tick {tick}.]
-	{
-	de=Das Spiel ist schon über Tick {tick} hinaus.;
-	fr=La partie a déjà dépassé le tick {tick}.;
-	es=La partida ya pasó el tick {tick}.;
-	it=La partita ha già superato il tick {tick}.;
-	}
-
 [Unit]
 	{
 	de=Einheit;
@@ -31436,4 +31428,12 @@
 	fr={file} a changé sur le disque. Tes modifications sont conservées.;
 	es={file} ha cambiado en el disco. Se conservan tus cambios.;
 	it={file} è cambiato sul disco. Le tue modifiche sono conservate.;
+	}
+
+[Replaying to tick {tick}]
+	{
+	de=Wiederholung bis Tick {tick};
+	fr=Rejeu jusqu'au tick {tick};
+	es=Repitiendo hasta el tick {tick};
+	it=Ripetizione fino al tick {tick};
 	}

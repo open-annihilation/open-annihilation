@@ -28,6 +28,8 @@ using oa::data::brain_library::brains_folder_name;
 /// The most bytes of files one installed brain may hold, taken together.
 inline constexpr uintmax_t installed_package_bytes = uintmax_t{128} << 20;
 
+struct InstalledBrain;
+
 /// The brain, level and options one seat was given.
 ///
 /// An empty `level` means the manifest's first level. An option that is
@@ -43,6 +45,10 @@ struct BrainSeatChoice {
     /// The package folder, when the seat was named by a path. Empty means
     /// `id` is a folder under the user folder's `brains_folder_name`.
     std::filesystem::path folder;
+    /// The package itself, already read, as a match it played kept it:
+    /// when set, the seat takes these bytes and does not read the folder.
+    /// Brain Lab's replay sets it, so the replay plays the code the match did.
+    std::shared_ptr<const InstalledBrain> package;
 };
 
 /// One brain read from disk. `files` holds every package file except the

@@ -1956,6 +1956,8 @@ bool Runtime::run_one_match_step() {
     // A step the extension fails to run is reported as a simulation
     // error, and the frame's remaining steps are dropped.
     const auto effect_capture = capture_match_effect_events();
+    // A replayed Brain Lab match makes its reloads again at their ticks.
+    replay_brain_lab_reloads();
     HookError step_error;
     const bool stepped = call_hook<&Extension::simulation_step>(extension_, step_error, *this);
     if (step_error.caught) {
@@ -1993,8 +1995,12 @@ bool Runtime::run_one_match_step() {
         );
         phase_times_.simulation += tick_ns;
         bench::note_simulation_step(match_timing_.tick, static_cast<uint64_t>(tick_ns));
-        // A windowed Brain Lab match samples each seat as the tick ends.
+        // A windowed Brain Lab match samples each seat as the tick ends. Its
+        // seats' chat is posted after each tick, not each frame, so a brain
+        // hears a line at the same tick at any pace and in a replay.
         sample_brain_lab_tick();
+        if (brain_lab_running())
+            flush_seat_chat();
     }
     // The step's records are applied: the playout of the units of
     // players this machine does not simulate reads where they are.

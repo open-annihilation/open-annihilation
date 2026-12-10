@@ -27,7 +27,10 @@
 // opens its Workbench copy, typing edits it, a save with a mistake marks the
 // line, and the installed brain stays as it was; the saved copy offers a
 // reload, a change from another editor reaches the editor, and R reloads
-// the seat mid-match, start receiving what the old code's save kept.
+// the seat mid-match, start receiving what the old code's save kept. The
+// match the reload changed, played again from tick 0 to a tick it passed,
+// reaches the digest it had there, and a press on the timeline replays too.
+// A click on the chatty brain's stop opens its source line in the editor.
 
 #include "oa/app/runtime.hpp"
 
@@ -205,6 +208,10 @@ constexpr std::string_view kKeeperEdit = "print(\"keeper edited\")";
 constexpr std::string_view kKeeperOutside = "changed outside";
 /// The ticks the keeper plays before it is edited and reloaded.
 constexpr uint32_t kKeeperTicks = 60;
+/// The tick the keeper's match is replayed to, after its reload.
+constexpr uint32_t kReplayTick = 120;
+/// The line of the chatty brain's error.
+constexpr std::size_t kChattyStopLine = 15;
 
 /// Throws when a step of the check failed.
 ///
@@ -416,15 +423,21 @@ void Runtime::check_brain_lab() {
     std::cout << "brain lab check: nothing selects a seat's unit\n";
 
     // Tab and Shift+Tab step the seats' views, and Q shows the whole map.
+    // A view is what the person is shown: the match keeps the watcher's
+    // viewpoint and radar whichever seat's view shows.
     tap(SDLK_TAB);
     snapshot("match-seat-1");
     require(
-        watched_player_ == 0 && match_->state().game.viewpoint_player == 0 &&
-            watched_sight_ == WatchedSight::player && !match_->slotless_full_radar(),
+        watched_player_ == 0 && match_view_player() == 0 && watched_sight_ == WatchedSight::player,
         "Tab did not show seat 1's view"
     );
     tap(SDLK_TAB);
-    require(watched_player_ == 1, "Tab did not show seat 2's view");
+    require(watched_player_ == 1 && match_view_player() == 1, "Tab did not show seat 2's view");
+    require(
+        match_->state().game.viewpoint_player == match_local_player_ &&
+            match_->slotless_full_radar(),
+        "a seat's view changed the match's viewpoint"
+    );
     tap(SDLK_TAB, SDL_KMOD_SHIFT);
     require(watched_player_ == 0, "Shift+Tab did not show seat 1's view");
     tap(SDLK_TAB);
@@ -518,7 +531,11 @@ void Runtime::check_brain_lab() {
         match_->state().game.tick == target && brain_lab_paused() && !brain_lab_state().run_to,
         "the run did not stop paused at tick " + std::to_string(target)
     );
-    require(!run_brain_lab_to(target).empty(), "a run back in time was not refused");
+    require(
+        run_brain_lab_to(target).empty() && !brain_lab_state().run_to &&
+            match_->state().game.tick == target,
+        "a run to the tick on screen did something"
+    );
     tap(SDLK_K);
     require(!brain_lab_paused(), "the pause key did not let the match run on");
     tap(SDLK_K);
@@ -844,6 +861,30 @@ void Runtime::check_brain_lab() {
     );
     snapshot("panels-brain");
     std::cout << "brain lab check: the console's filters show and hide kinds and seats\n";
+
+    // A click on the stop's line opens the editor on the brain's folder at
+    // the line the stop names.
+    brain_lab_state().console_kinds = kind(BrainLabLineKind::stop);
+    brain_lab_state().console_seats = 0b01;
+    brain_lab_state().console_anchor = 0;
+    frames(2);
+    {
+        const std::optional<AutomationControl> console = named(panels + "console");
+        require(console.has_value(), "the console is not shown");
+        click_at({console->window_x + console->window_width / 2, console->window_y + 3});
+        frame();
+    }
+    const BrainLabBuffer* stopped_at = brain_lab_current(brain_lab_state().editor);
+    require(
+        brain_lab_editor_shown() && brain_lab_state().editor.folder == chatty &&
+            stopped_at != nullptr && stopped_at->path == "brain.lua" &&
+            stopped_at->area.caret.line + 1 == kChattyStopLine,
+        "a click on the stop did not open brain.lua at line " + std::to_string(kChattyStopLine)
+    );
+    close_brain_lab_editor();
+    brain_lab_state().console_kinds = brain_lab_shown_kinds;
+    brain_lab_state().console_seats = brain_lab_every_seat;
+    std::cout << "brain lab check: a click on the stop opened its source line in the editor\n";
     leave_match();
 
     // A brain that draws: the battlefield shows its last turn's shapes.
@@ -1135,8 +1176,9 @@ void Runtime::check_brain_lab() {
     tap(SDLK_R);
     frame();
     require(
-        brain_lab_state().reloads.size() == 1 && brain_lab_state().reloads[0].seat == 0 &&
-            brain_lab_state().reloads[0].tick == reloaded_at &&
+        brain_lab_state().reloads_made == 1 && brain_lab_state().reloads.size() == 1 &&
+            brain_lab_state().reloads[0].reload.seat == 0 &&
+            brain_lab_state().reloads[0].reload.tick == reloaded_at &&
             brain_lab_state().reload_offered == 0,
         "R did not reload the keeper at tick " + std::to_string(reloaded_at)
     );
@@ -1170,6 +1212,83 @@ void Runtime::check_brain_lab() {
     std::cout << "brain lab check: a reload at tick " << reloaded_at
               << " seated the edited code and start received the count of " << resumed
               << " save kept\n";
+
+    // Replay to here: the match the reload changed plays on, with a seat's
+    // view shown on the way, and its digest at a tick is kept; played again
+    // from tick 0 to that tick it reaches the same digest, the reload made
+    // again at its tick with the code it seated.
+    const auto moving = [&] { return brain_lab_state().run_to || brain_lab_state().replay_due; };
+    const auto run_until = [&](uint32_t stop_at) {
+        require(
+            run_brain_lab_to(stop_at).empty(), "the run to " + std::to_string(stop_at) + " refused"
+        );
+        for (int index = 0; index < kRunFrames && moving(); ++index)
+            frame();
+        require(
+            match_->state().game.tick == stop_at && !brain_lab_state().run_to,
+            "the run did not reach tick " + std::to_string(stop_at)
+        );
+    };
+    // The digest leaves out the camera and the clock's pace, which follow
+    // the frames and the person.
+    show_brain_lab_view(1);
+    run_until(kReplayTick);
+    const uint64_t first_digest = brain_lab_match_digest();
+    run_until(kReplayTick + 60);
+    show_brain_lab_view(-1);
+    require(!brain_lab_state().replaying, "the run is marked a replay");
+    const uint32_t replays_before = brain_lab_state().replays;
+    run_until(kReplayTick);
+    require(
+        brain_lab_state().replays == replays_before + 1 && !brain_lab_state().replaying,
+        "the run back to tick " + std::to_string(kReplayTick) + " was not a replay"
+    );
+    require(
+        brain_lab_state().reloads_made == 1 && brain_lab_state().reloads.size() == 1,
+        "the replay did not make the reload again"
+    );
+    require(
+        brain_lab_match_digest() == first_digest,
+        "the replay reached another digest at tick " + std::to_string(kReplayTick)
+    );
+    require(
+        streams.count(0b01, kind(BrainLabLineKind::print)) > 0 &&
+            streams.lines(0b01, kind(BrainLabLineKind::print), 0, 10)
+                    .back()
+                    ->text.rfind("keeper resumes at ", 0) == 0,
+        "the replayed reload's start did not print"
+    );
+    window_of(1280, 720);
+    frames(2);
+    snapshot("panels-replayed");
+    window_of(kCanvasWidth, kCanvasHeight);
+    std::cout << "brain lab check: a replay to tick " << kReplayTick
+              << " reached the digest the match had there\n";
+
+    // A press on the timeline runs the match to the tick of the column
+    // pressed: one already passed is played again from tick 0.
+    {
+        const uint32_t pressed_at = match_->state().game.tick;
+        const uint32_t replays_then = brain_lab_state().replays;
+        const std::optional<AutomationControl> timeline = named(panels + "timeline");
+        require(timeline.has_value(), "the timeline is not shown");
+        click_at(
+            {timeline->window_x + timeline->window_width / 4,
+             timeline->window_y + timeline->window_height / 2}
+        );
+        require(
+            brain_lab_state().replay_due.has_value(), "a press on the timeline asked for no replay"
+        );
+        for (int index = 0; index < kRunFrames && moving(); ++index)
+            frame();
+        require(
+            brain_lab_state().replays == replays_then + 1 && match_->state().game.tick > 0 &&
+                match_->state().game.tick < pressed_at && !moving(),
+            "the press on the timeline did not replay to an earlier tick"
+        );
+    }
+    std::cout << "brain lab check: a press on the timeline replayed to tick "
+              << match_->state().game.tick << '\n';
     leave_match();
     fs::remove_all(user_folder() / "brain-lab-check", made);
     std::cout << "brain lab check: passed\n";

@@ -18,8 +18,10 @@ the console, the timeline and the unit inspector, which shows a clicked
 unit as the match holds it and leaves the match's digest as it was, and the
 battlefield draws a brain's brain.debug shapes, which leave the digest as
 it was too, and the editor edits an installed brain's Workbench copy and
-marks the line of a mistake a save finds, and a reload seats the edited code
-mid-match with what the old code's save kept.
+marks the line of a mistake a save finds, a reload seats the edited code
+mid-match with what the old code's save kept, the match played again to a
+tick it passed reaches the digest it had there, and a click on a stop opens
+its source line in the editor.
 """
 
 import argparse
@@ -382,6 +384,8 @@ def main():
             "brain lab check: the battlefield drew the brain's lines, circles, text and marks",
             "brain lab check: the editor edited the keeper's Workbench copy and marked a "
             "mistake's line",
+            "brain lab check: a click on the stop opened its source line in the editor",
+            "brain lab check: a replay to tick 120 reached the digest the match had there",
         ):
             require(line in menus_out, menus_out, f"the menus check did not say {line!r}")
         require(
@@ -424,6 +428,16 @@ def main():
             is not None,
             menus_out,
             "the reload was not reported",
+        )
+        require(
+            re.search(
+                r"^brain lab check: a press on the timeline replayed to tick \d+$",
+                menus_out,
+                re.MULTILINE,
+            )
+            is not None,
+            menus_out,
+            "the menus check did not replay from the timeline",
         )
         print("brain lab check: the menus started and watched a match, with its panels")
     print("brain lab check: done")

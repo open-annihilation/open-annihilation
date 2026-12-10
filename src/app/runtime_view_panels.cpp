@@ -631,10 +631,13 @@ uint8_t Runtime::match_view_player() const noexcept {
 void Runtime::switch_watched_view(oa::ui::hud::ViewSwitch change) {
     if (!match_)
         return;
-    // A replay keeps the recorded viewpoint for the simulation. The view on
-    // show is presentation: watched_player_ and watched_sight_. A player who
-    // has left is still seated, and the view is the sight the match still holds.
+    // A replay keeps the recorded viewpoint for the simulation, and Brain Lab
+    // keeps its watcher's, so what the person looks at never changes the
+    // match. The view on show is presentation: watched_player_ and
+    // watched_sight_. A player who has left is still seated, and the view is
+    // the sight the match still holds.
     const bool replay = (current_extension_state() & extension_state::replay) != 0;
+    const bool shown_only = replay || brain_lab_running();
     auto& world = match_->state();
     switch (change) {
     case hud::ViewSwitch::none:
@@ -645,7 +648,7 @@ void Runtime::switch_watched_view(oa::ui::hud::ViewSwitch change) {
         // The watcher's own view shows the whole map.
         watched_player_ = OA_PLAYER_COUNT;
         watched_sight_ = WatchedSight::whole_map;
-        if (!replay)
+        if (!shown_only)
             world.game.viewpoint_player = match_local_player_;
         break;
     case hud::ViewSwitch::view_player: {
@@ -660,17 +663,19 @@ void Runtime::switch_watched_view(oa::ui::hud::ViewSwitch change) {
         if (replay ? seated : active) {
             watched_player_ = slot;
             watched_sight_ = WatchedSight::player;
-            if (!replay)
+            if (!shown_only)
                 world.game.viewpoint_player = slot;
         }
         break;
     }
     }
     // A replay viewer without a slot watches with full radar in its own view
-    // only. Switching the view during a replay does not change that, and does
-    // not clear a selection the simulation hashed.
-    if (!replay) {
+    // only. Switching the view during a replay or in Brain Lab does not
+    // change that, and a replay's switch does not clear a selection the
+    // simulation hashed.
+    if (!shown_only)
         match_->set_slotless_view_switched(watched_player_ < OA_PLAYER_COUNT);
+    if (!replay) {
         clear_local_selection();
         apply_match_hud_for_selection();
     }

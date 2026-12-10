@@ -1590,16 +1590,17 @@ bool Runtime::frame_pixelart_works() {
 }
 
 void Runtime::render() {
-    // Drawing reads Game.viewpoint_player. A replay's watched player is
-    // presentation, so the recorded viewpoint is put back before this returns
-    // and before the next tick. Keyframes are taken with the step, earlier.
+    // Drawing reads Game.viewpoint_player. A replay's watched player, and a
+    // Brain Lab seat's view, are presentation, so the simulation's viewpoint
+    // is put back before this returns and before the next tick. Keyframes
+    // are taken with the step, earlier.
     struct ShownViewpoint {
         oa::Game* game = nullptr;
         uint8_t recorded = 0;
 
         explicit ShownViewpoint(Runtime& runtime) {
-            if ((runtime.current_extension_state() & extension_state::replay) == 0 ||
-                runtime.match_ == nullptr)
+            const bool replay = (runtime.current_extension_state() & extension_state::replay) != 0;
+            if ((!replay && !runtime.brain_lab_running()) || runtime.match_ == nullptr)
                 return;
             const uint8_t shown = runtime.match_view_player();
             oa::Game& live = runtime.match_->state().game;

@@ -34,6 +34,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 namespace oa::app {
@@ -132,6 +133,8 @@ void Runtime::forget_brain_lab_match() noexcept {
     brain_lab_->run_to.reset();
     brain_lab_->run_to_focused = false;
     brain_lab_->inspected = 0;
+    brain_lab_->replaying = false;
+    brain_lab_->replay_due.reset();
 }
 
 void Runtime::start_brain_lab_streams(std::size_t seats) {
@@ -180,7 +183,7 @@ std::string Runtime::start_brain_lab(const BrainLabSetup& setup) {
     return build_brain_lab(setup);
 }
 
-std::string Runtime::build_brain_lab(const BrainLabSetup& setup) {
+std::string Runtime::build_brain_lab(const BrainLabSetup& setup, bool replay) {
     const std::size_t seats = setup.seats.size();
     // The player's own seats come back once the match ends
     // (keep_player_skirmish_settings), and none of the setup's remembered
@@ -237,6 +240,9 @@ std::string Runtime::build_brain_lab(const BrainLabSetup& setup) {
         }
         choice.level = seat.level;
         choice.options = seat.options;
+        // A replay plays the code the seat started the match with.
+        if (replay && brain_lab_ != nullptr && player < brain_lab_->started_packages.size())
+            choice.package = brain_lab_->started_packages[player];
         set_brain_seat(player, std::move(choice));
     }
     next_match_seed_ = setup.seed;
@@ -305,9 +311,9 @@ std::string Runtime::build_brain_lab(const BrainLabSetup& setup) {
     }
 
     // A seat's folder as its code was read: a change offers a reload. A
-    // match built from its setup has had none.
-    state.reloads.clear();
-    stamp_brain_lab_seats();
+    // match built from its setup has made no reload.
+    stamp_brain_lab_seats(replay);
+    state.replaying = false;
     // The person watches as a ten-player replay's watcher does: every unit
     // is a radar contact in the whole view, and no seat is theirs.
     match_->set_slotless_viewer(oa::sim::match_runtime::SlotlessViewer::watcher);
@@ -413,6 +419,11 @@ void Runtime::tick_brain_lab() {
     }
     if (!brain_lab_running() || state.ended)
         return;
+    // A replay asked for plays the match again from its start.
+    if (const std::optional<uint32_t> due = std::exchange(state.replay_due, std::nullopt)) {
+        if (!replay_brain_lab_to(*due).empty() || !brain_lab_running())
+            return;
+    }
     // Nothing selects a seat's unit, a path no check reaches included.
     if (has_local_selection())
         clear_local_selection();
@@ -434,7 +445,7 @@ void Runtime::tick_brain_lab() {
         result.reason = BrainLabEnd::game_rules;
     }
     state.ended = true;
-    write_brain_lab_changed(std::cerr, state.reloads);
+    write_brain_lab_changed(std::cerr, brain_lab_reloads_made());
     std::cerr << "brain lab: end tick " << tick << " winner " << brain_lab_seat_list(result.winners)
               << " reason " << brain_lab_end_word(result.reason) << '\n';
     // A watcher sees no title; the end-of-game screen follows.

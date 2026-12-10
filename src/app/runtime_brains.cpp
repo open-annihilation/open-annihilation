@@ -22,11 +22,13 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <memory>
 #include <optional>
 #include <ostream>
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 namespace oa::app {
@@ -225,6 +227,7 @@ void Runtime::seat_chosen_brains() {
     for (uint8_t player = 0; player < OA_PLAYER_COUNT; ++player) {
         brain_unseated_id_[player].clear();
         brain_unseated_reason_[player].clear();
+        brain_seat_packages_[player].reset();
     }
     const std::filesystem::path installed_root = user_folder() / std::string(brains_folder_name);
     bool seated_one = false;
@@ -250,12 +253,18 @@ void Runtime::seat_chosen_brains() {
         };
         try {
             std::string error;
-            const std::optional<InstalledBrain> installed =
-                read_installed_brain(brains_folder, id, error);
+            // A package a match kept is played as it was; otherwise the
+            // folder is read now.
+            std::shared_ptr<const InstalledBrain> installed = choice->package;
             if (!installed) {
-                refuse(error.empty() ? "the brain could not be read" : error);
-                continue;
+                std::optional<InstalledBrain> read = read_installed_brain(brains_folder, id, error);
+                if (!read) {
+                    refuse(error.empty() ? "the brain could not be read" : error);
+                    continue;
+                }
+                installed = std::make_shared<const InstalledBrain>(std::move(*read));
             }
+            brain_seat_packages_[player] = installed;
             ResolvedSeat resolved;
             if (!resolve_seat(*installed, *choice, resolved, error)) {
                 refuse(error.empty() ? "the brain could not be seated" : error);

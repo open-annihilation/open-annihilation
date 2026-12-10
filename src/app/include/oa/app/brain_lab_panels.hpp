@@ -318,6 +318,27 @@ void draw(
 [[nodiscard]] std::optional<std::size_t>
 editor_file_at(const Layout& layout, const BrainLabEditor& editor, oa::ui::kit::Point at) noexcept;
 
+/// Returns the console line a point of the console's lines falls on.
+///
+/// @param layout where everything is
+/// @param view what is shown: the streams, the filters and the scroll
+/// @param at the point, in the battlefield's points
+/// @return the line, or null off the lines
+[[nodiscard]] const BrainLabLine*
+console_line_at(const Layout& layout, const View& view, oa::ui::kit::Point at);
+
+/// Returns the tick a point of the timeline stands for: the tick of the
+/// nearest mark within three points along the marks' strip, and elsewhere
+/// the tick of the column, from the first tick sampled at the left to the
+/// last at the right.
+///
+/// @param layout where everything is
+/// @param view what is shown: the streams and the seats the console shows
+/// @param at the point, in the battlefield's points
+/// @return the tick, or none off the timeline or before any sample
+[[nodiscard]] std::optional<uint32_t>
+timeline_tick_at(const Layout& layout, const View& view, oa::ui::kit::Point at) noexcept;
+
 /// Returns the rows the unit inspector shows for what is shown.
 ///
 /// @param view what is shown; its unit, its seats for the owner, and its

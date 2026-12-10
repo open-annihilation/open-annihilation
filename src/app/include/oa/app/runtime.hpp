@@ -277,6 +277,7 @@ struct RecordSample;
 namespace oa::app {
 
 enum class BrainLabSaved : uint8_t;
+struct BrainLabMadeReload;
 
 enum class AwayAction : uint8_t;
 
@@ -2577,7 +2578,7 @@ class Runtime final : public menu::Host,
     ///
     /// @param setup the setup, already checked
     /// @return empty when the match started; otherwise why it did not
-    std::string build_brain_lab(const BrainLabSetup& setup);
+    std::string build_brain_lab(const BrainLabSetup& setup, bool replay = false);
 
     /// Asks for a Brain Lab match that starts once the main menu shows and
     /// stays, with no dialog or modal screen over it.
@@ -2794,6 +2795,16 @@ class Runtime final : public menu::Host,
     /// @return true when the file shows; otherwise the status says why
     bool open_brain_lab_file(std::string_view path, int32_t line);
 
+    /// Opens Brain Lab's editor on a seat's brain at a source line a console
+    /// line names, as a click on a traceback line does: the file whose path
+    /// is the one named, or the one file whose path ends with it.
+    ///
+    /// @param seat the seat whose line it is, from 0
+    /// @param path the file's path as the line names it
+    /// @param line the line, from 1
+    /// @return true when the file shows; otherwise the clock or the status says why
+    bool open_brain_lab_source(uint8_t seat, std::string_view path, int32_t line);
+
     /// Saves the file the editor shows and checks its syntax, as Ctrl+S
     /// does; the status line tells how it went, and a mistake's line is
     /// marked and brought into view.
@@ -2826,8 +2837,13 @@ class Runtime final : public menu::Host,
 
     /// Notes each Brain Lab seat's folder as its code was read, at the
     /// match's start: a later change offers a reload. No reload is offered
-    /// or asked for then.
-    void stamp_brain_lab_seats();
+    /// or asked for then. A match built from its setup keeps the code each
+    /// seat started with and its seed, for a replay, and has made no
+    /// reload; a replay starts from what the match it replays kept, its
+    /// reloads still to be made.
+    ///
+    /// @param replay the match replays the one before it
+    void stamp_brain_lab_seats(bool replay);
 
     /// Looks at the folders the running Brain Lab match's seats play from,
     /// at most twice a second unless asked now: a seat whose files changed
@@ -2858,6 +2874,40 @@ class Runtime final : public menu::Host,
     /// @param seat the seat, from 0
     /// @return true when the new code was seated
     bool reload_brain_lab_seat(uint8_t seat);
+
+    /// Makes one reload in the running Brain Lab match now, from the code it
+    /// keeps: the person's, or one a replay makes again at its tick.
+    ///
+    /// @param made the reload: its seat and tick, its code, its level and
+    ///     options, and its folder as the code was read
+    /// @return true when the code was seated
+    bool make_brain_lab_reload(const BrainLabMadeReload& made);
+
+    /// Makes again the reloads of the match a Brain Lab replay plays, as it
+    /// reaches their ticks. A step of the match calls it before each tick.
+    void replay_brain_lab_reloads();
+
+    /// Returns the reloads the running Brain Lab match has made, in order.
+    ///
+    /// @return each reload's seat and tick
+    [[nodiscard]] std::vector<BrainLabReload> brain_lab_reloads_made() const;
+
+    /// Returns the digest Brain Lab compares two plays of a match by: the
+    /// world digest with the camera and the clock's rates and pause left
+    /// out, which follow the frames and what the person does, not the match.
+    ///
+    /// @return the digest
+    [[nodiscard]] uint64_t brain_lab_match_digest();
+
+    /// Plays the running Brain Lab match again from tick 0 to a tick, at
+    /// full speed, and pauses there: the seed it played, the code each seat
+    /// started with, and its reloads made again at their ticks, so the
+    /// match reaches the state it had. The setup stays as it is, for a
+    /// Restart.
+    ///
+    /// @param tick the tick to stop at
+    /// @return why it did not start; empty when it did
+    std::string replay_brain_lab_to(uint32_t tick);
 
     /// Draws the brain.debug shapes of the running Brain Lab match over the
     /// battlefield frame: what each seat the console shows drew on its last
@@ -25975,6 +26025,9 @@ class Runtime final : public menu::Host,
     std::array<std::string, OA_PLAYER_COUNT> brain_seat_id_{};
     std::array<std::string, OA_PLAYER_COUNT> brain_seat_version_{};
     std::array<std::string, OA_PLAYER_COUNT> brain_seat_level_{};
+    /// The package each seat's brain was seated from, as it was read. Brain
+    /// Lab keeps it, so a replay plays the code the match started with.
+    std::array<std::shared_ptr<const InstalledBrain>, OA_PLAYER_COUNT> brain_seat_packages_{};
     /// True after that seat's brain stopped. The match plays on.
     std::array<bool, OA_PLAYER_COUNT> brain_seat_stopped_{};
     /// The tick a brain stopped, and the sentence that names why.

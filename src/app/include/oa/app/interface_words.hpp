@@ -650,7 +650,6 @@ inline constexpr std::string_view interface_words[] = {
     "Paused",
     "Running to tick {tick}",
     "Built-in",
-    "The match is already past tick {tick}.",
     "Unit",
     "Close",
     "Owner",
@@ -693,6 +692,7 @@ inline constexpr std::string_view interface_words[] = {
     "Reloaded at tick {tick}.",
     "Not reloaded at tick {tick}: {reason}",
     "{file} changed on disk. Your changes are kept.",
+    "Replaying to tick {tick}",
 };
 
 } // namespace oa::app

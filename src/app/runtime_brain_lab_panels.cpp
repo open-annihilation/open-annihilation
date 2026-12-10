@@ -103,11 +103,11 @@ constexpr std::string_view kRun = "Run";
 constexpr std::string_view kTickLine = "Tick {tick}";
 constexpr std::string_view kPaused = "Paused";
 constexpr std::string_view kRunningTo = "Running to tick {tick}";
+constexpr std::string_view kReplayingTo = "Replaying to tick {tick}";
 constexpr std::string_view kBuiltIn = "Built-in";
 constexpr std::string_view kEasy = "Easy";
 constexpr std::string_view kMedium = "Medium";
 constexpr std::string_view kHard = "Hard";
-constexpr std::string_view kNotAfter = "The match is already past tick {tick}.";
 constexpr std::string_view kUnit = "Unit";
 constexpr std::string_view kClose = "Close";
 constexpr std::string_view kOwner = "Owner";
@@ -633,7 +633,8 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
             state.inspector_skip,
             state.editor.revision,
             state.reload_offered,
-            state.reloads.size()
+            state.reloads_made,
+            state.replaying
         };
         if (seen == seen_)
             return LayerAnswer::none;
@@ -715,12 +716,14 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
         const uint32_t tick = runtime_.match_ != nullptr ? runtime_.match_->state().game.tick : 0;
         std::string clock = with_tick(lab_word(kTickLine), tick);
         if (state.run_to)
-            clock += " · " + with_tick(lab_word(kRunningTo), *state.run_to);
+            clock +=
+                " · " +
+                with_tick(lab_word(state.replaying ? kReplayingTo : kRunningTo), *state.run_to);
         else if (shown_view.paused)
             clock += " · " + lab_word(kPaused);
         // From the first reload on, the match no longer repeats from its setup.
-        if (!state.reloads.empty() && state.reloads.front().tick <= tick)
-            clock += " · " + with_tick(lab_word(kChanged), state.reloads.front().tick);
+        if (state.reloads_made > 0 && !state.reloads.empty())
+            clock += " · " + with_tick(lab_word(kChanged), state.reloads.front().reload.tick);
         if (!state.run_refusal.empty())
             clock += " · " + state.run_refusal;
         shown_view.clock = std::move(clock);
@@ -773,6 +776,17 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
         } else if (control == panels::editor_files) {
             if (const std::optional<std::size_t> file = panels::editor_file_at(layout_, editor, at))
                 std::ignore = runtime_.open_brain_lab_file(editor.files[*file], 0);
+        } else if (control == panels::timeline_area) {
+            // A mark or a column of the timeline runs the match to its tick,
+            // playing it again from its start for a tick already passed.
+            if (const std::optional<uint32_t> tick = panels::timeline_tick_at(layout_, view(), at))
+                std::ignore = runtime_.run_brain_lab_to(*tick);
+        } else if (control == panels::console_area) {
+            // A line that names a brain's source opens the editor there.
+            if (const BrainLabLine* line = panels::console_line_at(layout_, view(), at))
+                if (const std::optional<BrainLabSource> source = brain_lab_source_of(line->text))
+                    std::ignore =
+                        runtime_.open_brain_lab_source(line->seat, source->path, source->line);
         } else if (control == panels::editor_text) {
             if (const std::optional<kit::AreaPlace> place =
                     panels::editor_place(layout_, editor, at, runtime_.oa_layer().screen_fonts()))
@@ -951,7 +965,8 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
         std::size_t inspector_skip{};   ///< the inspector's rows scrolled out
         uint64_t editor{};              ///< the editor's revision
         BrainLabSeats reload_offered{}; ///< the seats offered a reload
-        std::size_t reloads{};          ///< the reloads the match has had
+        std::size_t reloads{};          ///< the reloads the match has made
+        bool replaying{};               ///< the match replays the one before it
         /// Tells whether two are the same.
         ///
         /// @return true when every field is
@@ -1152,12 +1167,16 @@ std::string Runtime::run_brain_lab_to(uint32_t tick) {
         return "no Brain Lab match runs";
     BrainLabState& state = *brain_lab_;
     const uint32_t now = match_->state().game.tick;
-    if (tick <= now) {
-        // Going back is the replay A later stage gives; this run plays on only.
-        state.run_refusal = with_tick(lab_word(kNotAfter), tick);
-        return state.run_refusal;
-    }
     state.run_refusal.clear();
+    // A tick already passed is reached by playing the match again from its
+    // start, from the next frame: the press that asks for it is on panels
+    // that go with the match. The tick on screen is where the match is.
+    if (tick < now) {
+        state.replay_due = tick;
+        return {};
+    }
+    if (tick == now)
+        return {};
     set_brain_lab_paused(true);
     state.run_to = tick;
     return {};
@@ -1172,6 +1191,7 @@ void Runtime::advance_brain_lab_run() {
     if (!brain_lab_paused() || match_finished_ || match_tick_blocked_ ||
         match_->outcome() != oa::sim::scenario::Outcome::ongoing) {
         state.run_to.reset();
+        state.replaying = false;
         return;
     }
     // The game menu holds the run where it is.
@@ -1195,8 +1215,10 @@ void Runtime::advance_brain_lab_run() {
     match_timing_.pending_steps = static_cast<int32_t>(ran);
     finish_match_steps();
     snap_held_clock();
-    if (match_->state().game.tick >= target || ran == 0)
+    if (match_->state().game.tick >= target || ran == 0) {
         state.run_to.reset();
+        state.replaying = false;
+    }
 }
 
 void Runtime::show_brain_lab_view(int32_t seat) {

@@ -2000,6 +2000,18 @@ uint64_t Runtime::match_world_digest() const {
     );
 }
 
+uint64_t Runtime::brain_lab_match_digest() {
+    if (!match_)
+        return oa::sim::trace::digest_basis;
+    // Only the tick of the clock: its rates and its pause bit follow the
+    // frames and the person, as the camera does, and no tick reads them.
+    oa::base::game_loop::Timing clock;
+    clock.tick = match_timing_.tick;
+    return oa::sim::trace::match_state_hash(
+        *match_, clock, 0, 0, saveload_ ? &saveload_->meteor : nullptr
+    );
+}
+
 oa::sim::unit_spawn::Slot* Runtime::place_finished_structure(uint16_t type, uint16_t near) {
     const auto& slots = match_->world().slots;
     if (type == 0 || type >= spawn_types_.size() || near >= slots.size() ||

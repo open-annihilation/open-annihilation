@@ -9,6 +9,7 @@
 #include "oa/app/brain_lab_editor.hpp"
 #include "oa/app/brain_lab_inspector.hpp"
 #include "oa/app/brain_lab_streams.hpp"
+#include "oa/app/brain_seats.hpp"
 #include "oa/app/runtime.hpp"
 #include "oa/ui/brain_picker/model.hpp"
 
@@ -16,6 +17,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -30,6 +32,15 @@ struct BrainLabPicked {
     oa::ui::brain_picker::Choice choice{};
     /// The choice goes on every seat.
     bool every_seat{};
+};
+
+/// One reload a Brain Lab match made: when, the code it seated, the
+/// setup's seat that code was read for, and its folder as it was read.
+struct BrainLabMadeReload {
+    BrainLabReload reload{};                         ///< the seat and the tick
+    std::shared_ptr<const InstalledBrain> package{}; ///< the code seated
+    BrainLabSeat seat{};                             ///< its level and options
+    BrainLabFolderStamp stamp{};                     ///< the folder as it was read
 };
 
 /// What Brain Lab keeps between frames.
@@ -118,9 +129,32 @@ struct Runtime::BrainLabState {
     BrainLabSeats reload_asked{};
     /// When the folders were last looked at.
     std::chrono::steady_clock::time_point watched{};
-    /// The match's reloads, in the order they were made. From the first
-    /// on, the match no longer repeats from its setup.
-    std::vector<BrainLabReload> reloads{};
+    /// The match's reloads in the order of their ticks, each with the code
+    /// it seated. Those before `reloads_made` have been made in the match on
+    /// screen; a replay makes the others again as it reaches their ticks.
+    /// From the first one made on, the match no longer repeats from its
+    /// setup.
+    std::vector<BrainLabMadeReload> reloads{};
+    /// How many of `reloads` the match on screen has made.
+    std::size_t reloads_made{};
+
+    // Replay to here (runtime_brain_lab_reload.cpp).
+
+    /// The code each seat started the match with, as it was read: what a
+    /// replay plays. Null for the built-in player.
+    std::array<std::shared_ptr<const InstalledBrain>, brain_lab_stream_seats> started_packages{};
+    /// Each seat's folder as that code was read.
+    std::array<BrainLabFolderStamp, brain_lab_stream_seats> started_stamps{};
+    /// The seed the match played.
+    uint32_t started_seed{};
+    /// The match on screen replays the match before it, up to the tick a
+    /// run is heading for.
+    bool replaying{};
+    /// The tick a replay was asked to stop at, played from the next frame:
+    /// a press on the panels asks for it, and the panels go with the match.
+    std::optional<uint32_t> replay_due{};
+    /// How many replays the Brain Lab has played, for automation.
+    uint32_t replays{};
 };
 
 } // namespace oa::app
