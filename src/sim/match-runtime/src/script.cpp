@@ -4,9 +4,11 @@
 #include "oa/sim/match_runtime/script.hpp"
 #include "oa/sim/unit_script.hpp"
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 
 namespace oa::sim::match_runtime {
 uint32_t SharedRandom::bounded(uint32_t bound) noexcept {
@@ -87,18 +89,56 @@ ScriptInstance::ScriptInstance(
     sim::script_vm::Host& host,
     int32_t scale,
     MatchFault* fault,
-    ScriptFaultLog* script_faults
+    ScriptFaultLog* script_faults,
+    std::string_view unit_name
 )
     : program_(held_program(std::move(program))), vm_(shared.vm_program, host, scale),
-      fault_(fault), script_faults_(script_faults) {
+      fault_(fault), script_faults_(script_faults), unit_name_(unit_name) {
     if (const auto& refused = vm_.program_error())
-        note("script program refused", refused->message);
+        note("script program refused", *refused);
     function_index_ = shared.function_index;
 }
 
 void ScriptInstance::note(std::string_view what, std::string_view detail) noexcept {
     if (fault_)
         fault_->note(what, detail);
+}
+
+void ScriptInstance::note(std::string_view what, const sim::script_vm::Error& error) noexcept {
+    if (!fault_)
+        return;
+    const std::string_view unit = unit_name_.empty() ? std::string_view("a unit") : unit_name_;
+    const auto unit_length = static_cast<int>(unit.size());
+    std::array<char, 192> detail{};
+    if (error.context >= sim::script_vm::context_count) {
+        std::snprintf(
+            detail.data(),
+            detail.size(),
+            "%.*s: %s",
+            unit_length,
+            unit.data(),
+            error.message.c_str()
+        );
+    } else {
+        // The script whose code holds the word, as the log names it.
+        const auto script = static_cast<std::size_t>(script_at(*program_, error.pc));
+        const std::string_view name = script < program_->scripts.size()
+                                          ? std::string_view(program_->scripts[script].name)
+                                          : std::string_view("");
+        std::snprintf(
+            detail.data(),
+            detail.size(),
+            "%.*s%s%.*s at code word %u: %s",
+            unit_length,
+            unit.data(),
+            name.empty() ? "" : " ",
+            static_cast<int>(name.size()),
+            name.data(),
+            static_cast<unsigned>(error.pc),
+            error.message.c_str()
+        );
+    }
+    fault_->note(what, detail.data());
 }
 
 void ScriptInstance::log_script_faults() {
@@ -116,7 +156,7 @@ bool ScriptInstance::start_no_arguments(
     const auto result = vm_.start(static_cast<uint32_t>(index), {}, std::move(callback));
     if (!result.ok()) {
         if (result.error->code != sim::script_vm::ErrorCode::no_free_context)
-            note("script start", result.error->message);
+            note("script start", *result.error);
         return false;
     }
     if (immediate)
@@ -168,7 +208,7 @@ bool ScriptInstance::start_with_locals(
         vm_.start_parameterized(static_cast<uint32_t>(index), locals, count, std::move(callback));
     if (!result.ok()) {
         if (result.error->code != sim::script_vm::ErrorCode::no_free_context)
-            note("script start", result.error->message);
+            note("script start", *result.error);
         if (failed_callback)
             failed_callback(0);
         return false;
@@ -184,13 +224,13 @@ bool ScriptInstance::run_query(int32_t index, std::array<int32_t, 4>& args) {
     const auto started = vm_.start(static_cast<uint32_t>(index), args);
     if (!started.ok()) {
         if (started.error->code != sim::script_vm::ErrorCode::no_free_context)
-            note("script query start", started.error->message);
+            note("script query start", *started.error);
         return false;
     }
     const auto result = vm_.tick_context(started.context, 0);
     pass_script_faults();
     if (!result.ok()) {
-        note("script query", result.error->message);
+        note("script query", *result.error);
         return false;
     }
     const auto context = vm_.context(started.context);
@@ -283,7 +323,7 @@ bool ScriptInstance::tick(uint32_t elapsed) {
     const auto result = vm_.tick(elapsed);
     pass_script_faults();
     if (!result.ok()) {
-        note("script tick", result.error->message);
+        note("script tick", *result.error);
         return false;
     }
     return true;

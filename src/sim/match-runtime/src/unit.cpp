@@ -111,7 +111,7 @@ UnitInstance::UnitInstance(
             note("unit type has no prepared script program");
         else {
             script_ = std::make_unique<ScriptInstance>(
-                loaded.script, *type_script, host_, scale, fault, script_faults
+                loaded.script, *type_script, host_, scale, fault, script_faults, loaded.unit_name
             );
             // Engine callers reach this interpreter through the World's script table.
             oa::sim::unit_script::unit_script_attach(

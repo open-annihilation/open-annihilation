@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <memory>
 #include <span>
+#include <string>
 #include <string_view>
 
 namespace oa::sim::match_runtime {
@@ -164,17 +165,21 @@ class ScriptInstance {
     ///     application (delay = scale * ms / 1000); not derived from the
     ///     simulation frequency.
     /// @param fault Where interpreter errors are noted, or null to drop them;
-    ///     must outlive the instance.
+    ///     must outlive the instance. A note names the unit type, the script
+    ///     and the code word the error met.
     /// @param script_faults Where the faulty piece instructions the script
     ///     runs past, and the words where its scripts end, are kept for the
     ///     log, or null to drop them; must outlive the instance.
+    /// @param unit_name The unit type's name, for the notes; empty names it
+    ///     "a unit".
     ScriptInstance(
         std::shared_ptr<const formats::cob::CobProgram> program,
         const SharedScriptProgram& shared,
         sim::script_vm::Host& host,
         int32_t clock_scale,
         MatchFault* fault = nullptr,
-        ScriptFaultLog* script_faults = nullptr
+        ScriptFaultLog* script_faults = nullptr,
+        std::string_view unit_name = {}
     );
     /// Starts the first script with this exact name without writing any
     /// locals.
@@ -356,6 +361,14 @@ class ScriptInstance {
     /// @param detail The interpreter's message or the script's name.
     void note(std::string_view what, std::string_view detail) noexcept;
 
+    /// Notes an interpreter error in the fault record, when there is one,
+    /// as "what: <unit type> <script> at code word <pc>: <message>"; an
+    /// error that names no context leaves out the script and word.
+    ///
+    /// @param what What failed.
+    /// @param error The interpreter's error.
+    void note(std::string_view what, const sim::script_vm::Error& error) noexcept;
+
     /// Hands the script faults the interpreter noted to the match's log,
     /// when there is one, and clears them. Nothing is noted unless the
     /// script met one for the first time.
@@ -429,6 +442,8 @@ class ScriptInstance {
     sim::script_vm::Vm vm_;
     MatchFault* fault_{};
     ScriptFaultLog* script_faults_{};
+    /// The unit type's name, for the fault record; empty for "a unit".
+    std::string unit_name_;
     /// The COB index of each engine function's exact name, or -1 when the
     /// program has none. Copied from the program's shared indices.
     std::array<int32_t, sim::unit_script::script_function_count> function_index_{};

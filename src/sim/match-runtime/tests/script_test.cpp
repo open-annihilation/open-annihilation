@@ -8,6 +8,7 @@
 #include <iostream>
 #include <memory>
 #include <stdexcept>
+#include <string>
 #include <vector>
 using namespace oa::sim::match_runtime;
 #define CHECK(x)                                                                                   \
@@ -319,14 +320,20 @@ int main() {
         opcode::push_constant,
         0,
         opcode::return_,
+        opcode::push_constant, // 20: Boom
+        1,
+        opcode::push_constant,
+        0,
+        opcode::divide,
+        opcode::return_,
     };
-    maker->entry_points = {0, 8};
-    maker->scripts = {{"SweetSpot", 0}, {"Killed", 8}};
+    maker->entry_points = {0, 8, 20};
+    maker->scripts = {{"SweetSpot", 0}, {"Killed", 8}, {"Boom", 20}};
     maker->piece_names = {"base"};
     const auto maker_shared = prepare_type_script(maker);
     MatchFault maker_fault;
     ScriptFaultLog maker_log;
-    ScriptInstance metal_maker(maker, maker_shared, vmhost, 30, &maker_fault, &maker_log);
+    ScriptInstance metal_maker(maker, maker_shared, vmhost, 30, &maker_fault, &maker_log, "CKMMKR");
     std::array<int32_t, 4> spot_args{-1, 0, 0, 0};
     CHECK(metal_maker.query(ScriptFunction::sweet_spot, spot_args) && spot_args[0] == -1);
     CHECK(metal_maker.vm().active_count() == 1 && maker_log.pending().empty());
@@ -346,6 +353,14 @@ int main() {
     maker_notes = maker_log.pending();
     CHECK(maker_notes.size() == 1 && maker_notes[0].script == 1);
     CHECK(maker_notes[0].fault.pc == 14 && maker_notes[0].fault.opcode == 1);
+    // Any other interpreter error names the unit type, the script and the
+    // code word it met.
+    CHECK(metal_maker.call("Boom", {}, true));
+    CHECK(
+        maker_fault.text() != nullptr &&
+        std::string(maker_fault.text()) ==
+            "script tick: CKMMKR Boom at code word 24: signed DIV divisor is zero"
+    );
     oa::sim::unit_spawn::LegacyWorld world(2);
     world.types()[1].simulation.maximum_health = 100;
     world.load_types();
