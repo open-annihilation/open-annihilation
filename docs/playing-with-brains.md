@@ -206,21 +206,26 @@ was opened from in the first seat.
 **Start** closes the setup and the Library and starts the match. You
 watch it as a watcher of a ten-player replay does: the whole map is
 shown and every unit is a radar contact. A click on a seat's row in the
-seat bar shows that seat's view, with its sight, radar and resources,
-and **Whole map** at the top of the bar shows the whole map again.
+seat bar shows that seat's view, with its sight and resources, and
+**Whole map** at the top of the bar shows the whole map again. A view is
+only what you are shown: the match keeps the watcher's viewpoint and
+radar whichever view shows, so what you watch never changes how the
+match plays.
 **Tab** steps to the next seat's view, then back to the whole map;
 **Shift+Tab** steps back, and **Q** shows the whole map. A click on a
 unit shows it in the [unit inspector](#the-unit-inspector), and a
 double-click also keeps it in the middle. Nothing you click or press
 selects a seat's unit or gives it an order. The game speed works
 as in a skirmish, and **Restart** in the game menu plays the same setup
-again. A Brain Lab match is not saved.
+again from tick 0, with each brain's code as its folder holds it now. A
+Brain Lab match is not saved.
 
 ### The panels
 
-Three panels lie over the battlefield, and a fourth, the
-[unit inspector](#the-unit-inspector), while a unit is inspected.
-**F10** hides them and shows them again.
+Three panels lie over the battlefield, a fourth, the
+[unit inspector](#the-unit-inspector), while a unit is inspected, and a
+fifth, the [editor](#the-editor), while it is open. **F10** hides them
+and shows them again.
 
 The seat bar runs across the top, one row a seat in the seat's colour:
 the seat's number and player, then **Metal** and **Energy** stored,
@@ -238,10 +243,13 @@ The dock along the bottom holds the clock, the console and the timeline.
 The clock: **Pause** pauses the match and **Resume** lets it run on.
 **Step** pauses it and plays one tick. Type a tick into **Run to tick**
 and press **Run** or Enter: the match pauses and plays on to that tick
-as fast as it can, then stays paused there. A tick the match has
-already passed is refused; going back waits for a later Brain Lab. The
-line beside them reads the tick, and whether the match is paused or
-running to a tick.
+as fast as it can, then stays paused there. A tick the match has already
+passed is reached by [playing the match again](#replay-to-here) from
+its start. **Editor** opens and closes the [editor](#the-editor), and
+**Reload brain**, lit while a brain's files have changed, [reloads
+it](#reload). The line beside them reads the tick, whether the match is
+paused, running or replaying to a tick, and, once a reload has changed
+the match, "Changed by a reload at tick" and the tick of the first.
 
 The console shows every seat's lines, newest at the bottom, each with
 its tick and its seat: what a brain printed (**Prints**), the hooks it
@@ -257,16 +265,21 @@ hidden. The
 numbered buttons show and hide each seat, and **All seats** shows every
 seat. The wheel scrolls back; scrolled to the bottom, the console
 follows the newest line. Each seat keeps its newest 1,024 lines of each
-kind.
+kind. A click on a line that names a place in a brain's files, as a
+stop and its traceback lines do (`lua/build.lua:42:`), opens the editor
+on that seat's brain at that line. A reload is a line among the
+sections.
 
 The timeline graphs each seat's metal, energy, units and instructions
 a tick, from the match's start to now, in the seat's colour; the
 number at a graph's right is its top. The strip above the graphs marks
-a brain's stop in red, a tick with refused orders in amber, and a
+a brain's stop in red, a tick with refused orders in amber, a
 `brain.section` a seat entered that its turn before did not have in
-blue, for the seats the console shows. A stop's tick also runs down
-every graph. Running the match back to a mark waits for a later Brain
-Lab.
+blue, and a reload in green, for the seats the console shows. A stop's
+tick and a reload's also run down every graph. A press on the timeline
+runs the match to that tick: the tick of a mark within a few points of
+the press on the marks' strip, and elsewhere the tick under the press,
+played again from the start when the match has passed it.
 
 What the console and the timeline read leaves the match as it is: the
 lines are the brain log `--brain-trace` writes, which changes no result,
@@ -345,6 +358,94 @@ match as it is: a brain's calls cost the same and answer the same
 whether anything is drawn, and a match played with the drawing shown
 ends on the same digest as one played with it hidden.
 
+### The editor
+
+**Editor** on the clock strip, or **E**, opens the editor on a seat's
+brain: the seat whose view shows, or else the first seat a brain plays.
+It lies between the seat bar and the dock, left of the unit inspector.
+The brain's files are listed on its left; a click on one shows it. The
+lines show with their numbers and in Lua's colours: keywords, the names
+a brain is given (`brain`, `me`, `game` and the libraries), strings,
+numbers and comments. The empty strip left of the numbers is kept for
+the debugger's breakpoints.
+
+A click in the lines puts the caret there, and from then the editor
+takes the keys: typing, Enter (which keeps the line's indent), Tab,
+the arrows, Page Up and Page Down, Home and End, Ctrl+Home and Ctrl+End,
+Backspace and Delete, and Ctrl+V to paste (Cmd on a Mac). Brain Lab's
+own keys type while it does. Escape gives the keys back to the match,
+and a click on the battlefield does too. A changed file's name has a `*`
+after it. Ctrl+F puts the keys in **Find**: Enter or **Next** finds the
+words after the caret, Shift+Enter or **Previous** those before, and F3
+finds again; case is not minded. **Save**, or Ctrl+S, writes the file
+and checks a Lua file's syntax as a seat would load it: a mistake's line
+is marked red, and the line under the lines names the file, the line and
+what is wrong. A file opened with a mistake is marked as it opens.
+**Close** or **E** closes the editor; its files stay open, with their
+changes, for when it opens on the same brain again.
+
+A brain played from a folder is edited in that folder. An installed
+brain is never edited where it is installed: the editor copies it to
+`Brains/Workbench/<id>` in your own folder first, unless a copy is
+there already, and edits the copy. From then on the setup's seats of
+that brain play the copy, which keeps the brain's id; the installed
+brain, its Library entry and Classic's fingerprint stay as they were.
+In Brain Lab, a Workbench copy of Classic keeps Classic's own calls
+(`brain.shared_random`, `brain.setup_random` and `unit:stance`'s direct
+write) after you change it, so an edited Classic plays on. The first time
+a changed copy uses one, the console says it is Classic's alone: outside
+Brain Lab a brain draws `brain.random` instead, and leaves `direct` out
+of a stance. Delete the copy's folder to start again from the installed
+brain. The Library does not list the Workbench.
+
+The running match goes on with the code it started with until you
+reload.
+
+### Reload
+
+Brain Lab looks at the folder each seat's brain plays from twice a
+second. When its files differ from those the seat's code was read from,
+after a save in the editor or in another editor, **Reload brain** lights
+up. It, or **R**, reloads each such seat before the next tick: the
+running code's `save()` is called, the folder's code is loaded as a new
+seat, and its `start(game, me, saved)` receives what `save` returned.
+The match then plays on with the new code. What a reload keeps and starts
+again is the same as for a [saved game](#saves-and-recordings): the
+saved value, not the timers or the brain's own random stream; the seat's
+orders and refusals over the match count on. A brain that had stopped
+starts again with nil. New code that does not load, or whose `fits` or
+`start` fails, leaves the seat to the built-in player, and its mistake
+is a stop in the console, whose line opens the editor there. A file
+changed in another editor is read into the editor too, unless you have
+changed it there yourself, and then the editor says so and keeps your
+changes.
+
+A reload changes the match: from the first reload on, it no longer
+repeats from its setup. The clock strip says "Changed by a reload at
+tick" and the first reload's tick, the timeline marks each reload, and
+the report on standard error has a line for each
+(`brain lab: reload seat 1 at tick 900: …`) and, before the end line,
+`brain lab: changed by a reload at tick 900; reloads 1@900`.
+
+### Replay to here
+
+Brains repeat themselves on one machine, so Brain Lab can play a match
+again from tick 0 to any tick, as fast as the machine plays, and stop
+there, just before the moment you want to study. A run to a tick the
+match has passed, from **Run to tick** or a press on the timeline, does
+that; the clock reads "Replaying to tick" while it plays.
+
+A replay plays the match you watched, not the setup as it is now: the
+seed it played, the code each seat started with, as it was read when the
+match was built, and each reload made again at its tick with the code it
+loaded then. So a replay reaches the state the match had at that tick,
+reloads included, even after you have edited the files since. A reload
+you make in a replay, before the tick of a later one, replaces the
+reloads the replay had still to make: the match goes on from there
+another way. **Restart** is the other way back: it plays the setup from
+tick 0 with each brain's code as its folder holds it now, with no reload,
+a match that repeats from its setup again.
+
 ### Brain Lab's keys
 
 These answer only in a Brain Lab match.
@@ -359,6 +460,8 @@ These answer only in a Brain Lab match.
 | Previous seat's view | `Shift+Tab` | `watch.lab-previous-seat` |
 | The whole map | `Q` | `watch.lab-whole-map` |
 | Show or hide the drawing | `D` | `watch.lab-drawing` |
+| Open or close the editor | `E` | `watch.lab-editor` |
+| Reload the brains whose files changed | `R` | `watch.lab-reload` |
 
 The game's own **Pause** key pauses a Brain Lab match too. Holding `.`
 keeps stepping.

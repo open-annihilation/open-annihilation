@@ -540,7 +540,7 @@ Network play's own checks, the last rows, are in every build.
 | `--check-scroll-bars` | Drives the scroll bars of the lists and the options. |
 | `--check-engine-settings` | Drives Open Annihilation's own settings. |
 | `--check-registered-kit` | Drives a settings page, a screen, a notice and a prompt registered from inside the engine. |
-| `--check-brain-lab` | Starts a Brain Lab match from the Library's Brains tab and checks how it is watched, then its panels: the seat bar, the clock, the console and the timeline, with a brain that prints, is refused and stops, and the unit inspector, whose fields must be the match's own and which must leave the match's digest as it was; then a brain's `brain.debug` drawing, which must show in its colours, hide with D and with the console's seat filter, and leave the digest as it was too. With `--snapshot`, writes the setup, the match, the panels and the inspector at 640x480, 1280x720 and 1920x1080, and `panels-brain` and `panels-debug`. |
+| `--check-brain-lab` | Starts a Brain Lab match from the Library's Brains tab and checks how it is watched, then its panels: the seat bar, the clock, the console and the timeline, with a brain that prints, is refused and stops, and the unit inspector, whose fields must be the match's own and which must leave the match's digest as it was; then a brain's `brain.debug` drawing, which must show in its colours, hide with D and with the console's seat filter, and leave the digest as it was too; then a click on a stop's line, which must open the editor at its line; then an installed brain edited in its Workbench copy, a mistake's line marked on save, a reload mid-match whose `start` must receive what `save` kept, and the match played again to a tick it passed, which must reach the digest it had there. With `--snapshot`, writes the setup, the match, the panels, the inspector and the editor at 640x480, 1280x720 and 1920x1080, and `panels-brain`, `panels-debug`, `panels-editor` and `panels-replayed`. |
 | `--check-kit-gallery` | Opens the UI kit's gallery at three window sizes. |
 | `--check-user-folder` | Drives your Open Annihilation folder and its buttons in Settings. |
 | `--check-mod-switch` | Switches the mod thirteen times and checks the memory in use stays level. |
@@ -1103,7 +1103,15 @@ needs `--match-ticks`. It cannot be combined with `--brain-match`,
 
 In a window, `--brain-lab` starts the match once the main menu shows. A
 file that cannot be read, or a match that cannot start, is told in a
-message box over the main menu.
+message box over the main menu. A windowed match prints its lines on
+standard error: `brain lab: started` and the map, the seats and the
+seed; `brain lab: reload seat 1 at tick 900: lab-keeper 1.1, save stored
+24 bytes` for each [reload](playing-with-brains.md#reload), with `, not
+seated:` and the reason when the new code did not take the seat;
+`brain lab: replay to tick 600` for each
+[replay](playing-with-brains.md#replay-to-here); and at the end, after a
+reload, `brain lab: changed by a reload at tick 900; reloads 1@900`
+(each reload's seat and tick) before `brain lab: end tick`.
 
 #### `--brain-shadow`
 

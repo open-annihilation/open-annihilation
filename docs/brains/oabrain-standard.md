@@ -680,6 +680,19 @@ success the run prints
 `open-annihilation: brains: player `, the player index, and
 ` starts again with the reloaded profile`.
 
+Brain Lab's reload replaces the code. Between two ticks it calls the
+running brain's `save`, closes its sandbox, and seats the new code in a
+new one as any seat is seated: `load`, `fits`, then `start(game, me,
+saved)` with what `save` returned, or nil when the brain had stopped,
+has no `save`, or returned no plain data. A `save` that fails hands the
+old seat back first and `start` receives nil. As for a
+[saved game](#10-saved-games-and-recordings), timers, the brain's own
+stream and the events not yet delivered start again; the seat's order
+counts over the match (`brain.order_counts("match")`), its set-up record
+and `me.handed_over` carry on. A reload's `fits` and `start` are logged
+at the match's tick. New code that is not seated leaves the seat to the
+built-in player. A shadow seat is not reloaded.
+
 `fits` and `start` are not part of the turn. They are in
 [5.1 Phases](#51-phases).
 
@@ -1563,6 +1576,13 @@ That test is the only grant for two behaviours:
 seat's built-in set-up, and advances only the copy. The bound is checked
 the same way. Before the set-up record exists, the call raises
 `brain.setup_random: the seat is not set up yet`.
+
+One seat has these calls without Classic's files: Brain Lab's Workbench
+copy of Classic, changed in its editor, in a Brain Lab match, which only
+that machine plays. The first time such a seat uses each call, it prints
+that the call is Classic's alone and that outside Brain Lab a brain draws
+`brain.random` instead, or leaves `direct` out of a stance. Everywhere
+else the test above is the only grant.
 
 With a match, `brain.shared_random` is also installed for a shadow. With
 no match it is installed only for Classic, and only when the host provides

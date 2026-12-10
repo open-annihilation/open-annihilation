@@ -740,7 +740,9 @@ leaves it nil, and the run prints that the saved state was left out.
 
 A loaded game is a new sandbox. Arm timers again inside `start`. Do not
 keep unit handles in the saved table. Look the units up from `me` after
-the load.
+the load. A [reload in Brain Lab](#editing-and-reloading-in-brain-lab)
+hands `start` what `save` returned the same way, so a brain that keeps
+its state across a save keeps it across a reload.
 
 What the save file and the content note name, for a player, is
 [Playing with brains](../playing-with-brains.md#saves-and-recordings).
@@ -912,6 +914,61 @@ Places are whole world units, and a mark names its unit's slot and the
 slot's count of units made. A turn draws its first 256 shapes. The
 arguments, the limits and the refusals are
 [5.7 Debug drawing](oabrain-standard.md#57-debug-drawing).
+
+### Editing and reloading in Brain Lab
+
+Brain Lab's [editor](../playing-with-brains.md#the-editor) edits a
+seat's brain while its match plays: the folder you named in the setup,
+or, for an installed brain, a copy in `Brains/Workbench/<id>`, so the
+installed brain stays as it is. Saving checks a Lua file's syntax and
+marks the line of a mistake. **Reload brain** then swaps the new code in
+between two ticks: the running code's `save()` is called, the new code
+is loaded, `fits` runs, and `start(game, me, saved)` receives what `save`
+returned. A brain that counts its turns keeps counting:
+
+```lua
+local hooks = {}
+local count = 0
+function hooks.start(game, me, saved)
+  if saved ~= nil then
+    count = saved.count
+    print("resumes at " .. count)
+  end
+end
+function hooks.onTick(tick)
+  count = count + 1
+end
+function hooks.save()
+  return { count = count }
+end
+return hooks
+```
+
+Edit `onTick`, save and reload, and the console prints `resumes at` and
+the count the old code reached. As after a load, timers, the brain's own
+random stream and the events not yet delivered start again, so arm
+timers in `start`; the seat's orders and refusals over the match count
+on. A reload's `fits` and `start` are logged at the match's tick.
+
+A brain that stopped on an error can be mended the same way: click the
+stop's traceback line to open the file at that line, fix it, save, and
+reload; with no running code to save, `start` receives nil. Code that
+does not load leaves the seat to the built-in player and shows its
+mistake as a stop.
+
+From the first reload the match no longer repeats from its setup, and
+Brain Lab says so. [Replay to here](../playing-with-brains.md#replay-to-here)
+still plays it again exactly, its reloads made again at their ticks with
+the code they loaded, while **Restart** plays the setup with the code as
+it is now.
+
+In Brain Lab, a Workbench copy of Classic keeps the calls only Classic is
+given ([What only Classic is given](#what-only-classic-is-given)) after
+you change it, so you can edit Classic and watch it play. The first time
+a changed copy draws `brain.shared_random` or `brain.setup_random`, the
+console says the call is Classic's alone: a brain of your own, outside
+Brain Lab, draws `brain.random` instead; the same goes for a direct
+stance write, which it leaves out.
 
 ### The seat log
 

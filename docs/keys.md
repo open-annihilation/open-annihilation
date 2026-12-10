@@ -805,6 +805,8 @@ These answer only while a [Brain Lab](playing-with-brains.md#brain-lab) match pl
 | Previous seat's view | `Shift+Tab` | `watch.lab-previous-seat` |
 | Brain Lab whole map | `Q` | `watch.lab-whole-map` |
 | Brain Lab drawing | `D` | `watch.lab-drawing` |
+| Brain Lab editor | `E` | `watch.lab-editor` |
+| Reload brain | `R` | `watch.lab-reload` |
 
 ### Chat
 

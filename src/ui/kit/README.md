@@ -197,6 +197,17 @@ contract from version 15 (`src/app/include/oa/app/extension.hpp`).
   in the group, as in "2 of 9". The endpoint lists them after `oa.`
   (docs/automation.md). The screen object, not each control, says whether
   the ring is drawn (`focus_shown`).
+- `text_area.hpp`: many lines of the player's own text and a caret, for a
+  screen that edits a file (Brain Lab's editor). Each line is edited as a
+  text field is (`area_type` through `insert_text`, `area_edit` through
+  `edit_text` inside a line), Enter breaks a line and keeps its indent
+  (`area_break`), Backspace and Delete join lines, the arrows cross line
+  breaks and Up and Down keep the shown column, `area_paste` takes line
+  breaks and tabs, and `area_find` finds words ignoring ASCII case, round
+  the text's ends. `text_area` and `area_text` read and write a file's
+  text, keeping `\r\n` line breaks when it had them, and a tab shows as
+  the spaces to the next of every `tab_width` columns (`shown_line`,
+  `shown_column`, `column_at`). Nothing here draws.
 - `looks.hpp`: how a control looks. A look owns its texts. A text field's
   state, `TextField`, is its text and its caret. A picture item draws its
   `PictureLook`'s picture, such as a mod's badge, or else the canvas's icon.
