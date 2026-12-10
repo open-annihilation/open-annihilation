@@ -149,6 +149,22 @@ bool playing_role(
     return false;
 }
 
+/// True when the table has that role on that button on the minimap.
+///
+/// @param rows the table
+/// @param button the button's word
+/// @param role the action's name
+/// @return true when a row says so
+bool minimap_role(
+    const std::vector<editor::RoleLine>& rows, std::string_view button, std::string_view role
+) {
+    for (const editor::RoleLine& row : rows) {
+        if (row.place_id == "minimap" && row.button == button && row.role == role)
+            return true;
+    }
+    return false;
+}
+
 /// Every key of every shape is a code the bindings know.
 void every_code_is_known() {
     const kit::KeyboardShape shapes[] = {
@@ -418,6 +434,14 @@ void mouse_schemes() {
     OA_CHECK(playing_role(right, "Right", "Command"));
     OA_CHECK(playing_role(left, "Left", "Command"));
     OA_CHECK(playing_role(right, "Middle", "Pan"));
+    // On the minimap the jump and the scroll are on the button that gives no
+    // orders, which is free there for the order.
+    for (const std::string_view role : {"Minimap jump", "Minimap scroll"}) {
+        OA_CHECK(minimap_role(right, "Left", role));
+        OA_CHECK(!minimap_role(right, "Right", role));
+        OA_CHECK(minimap_role(left, "Right", role));
+        OA_CHECK(!minimap_role(left, "Left", role));
+    }
     bool photo_pan = false;
     bool playing_left_pan = false;
     for (const editor::RoleLine& row : right) {

@@ -653,6 +653,27 @@ void double_click(const Resolved& resolved, const KeyboardMap& map) {
     );
 }
 
+/// The left button on the minimap gives both Minimap jump and Minimap scroll,
+/// which share it in the right-click scheme; neither is dropped as a tie.
+void minimap_press(const Resolved& resolved, const KeyboardMap& map) {
+    Dispatcher pointer = open_dispatcher(resolved, map);
+    use_contexts(pointer, context_bit("play"), 0);
+    InputEvent down;
+    down.kind = InputKind::button;
+    down.down = true;
+    down.button = 1;
+    down.clicks = 1;
+    down.time_ms = 1;
+    const Fed fed = pointer.feed(down);
+    const bool both = has_phase(fed, "pointer.minimap-jump", Phase::pressed) &&
+                      has_phase(fed, "pointer.minimap-scroll", Phase::pressed);
+    if (!both) {
+        std::fprintf(stderr, "the left button gives both minimap roles\n");
+        show(fed);
+    }
+    OA_CHECK(both);
+}
+
 /// A `:hold` chord fires once after 500 ms of advance, not before.
 void hold_chord(const KeyboardMap& map) {
     keys::Layout layout;
@@ -1029,6 +1050,7 @@ int main() {
     repeats(resolved, map);
     status_strip(resolved, map);
     double_click(resolved, map);
+    minimap_press(resolved, map);
     hold_chord(map);
     unseen_up(resolved, map);
     many_then_nothing(resolved, map);

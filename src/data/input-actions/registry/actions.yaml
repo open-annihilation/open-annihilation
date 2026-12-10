@@ -511,8 +511,8 @@ actions:
     context: [play, watch]
     kind: pointer
     source: [3.1c]
-    default: ["MouseRight"]
-    left-click-default: "MouseLeft"
+    default: ["MouseLeft"]
+    left-click-default: "MouseRight"
     target: minimap
     words: {name: "Minimap jump", description: "Jumps the view to a minimap point"}
   pointer.minimap-scroll:

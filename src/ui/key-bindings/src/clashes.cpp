@@ -250,6 +250,21 @@ bool resource_row_pair(std::string_view first, std::string_view second) {
     return view_first || lock_first;
 }
 
+/// Minimap jump and Minimap scroll, which may share a button on the minimap.
+///
+/// A scroll's press jumps the view to the point first, so a button that holds
+/// both scrolls, and neither chord is removed. Each scheme's defaults put the
+/// two on the button that does not give orders.
+///
+/// @param first one action id
+/// @param second the other action id
+/// @return true for that pair, in either order
+bool minimap_jump_and_scroll(std::string_view first, std::string_view second) {
+    const bool jump_first = first == "pointer.minimap-jump" && second == "pointer.minimap-scroll";
+    const bool scroll_first = first == "pointer.minimap-scroll" && second == "pointer.minimap-jump";
+    return jump_first || scroll_first;
+}
+
 /// One of the four keys that change whose view is on show, or how the camera follows.
 ///
 /// @param id the action id
@@ -431,6 +446,8 @@ Relation relate(
         return relation;
     }
     if (resource_row_pair(first.id, second.id))
+        return relation;
+    if (minimap_jump_and_scroll(first.id, second.id))
         return relation;
     if (replay_beside_another(first, second))
         return relation;

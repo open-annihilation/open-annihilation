@@ -511,19 +511,27 @@ void hack_defaults() {
 /// The left-click scheme and the number-key swap.
 void scheme_and_swap() {
     const keys::KeyboardMap us = keys::KeyboardMap::us();
+    // The minimap's jump and scroll are on the button that gives no orders,
+    // together and without a clash: the command button there gives the order.
     keys::ResolveInput right = fresh(us);
     right.scheme = keys::PointerScheme::right_click;
     const Resolved right_resolved = keys::resolve(right);
-    OA_CHECK(chords_are(find_bound(right_resolved, "pointer.minimap-jump"), {"MouseRight"}));
+    OA_CHECK(chords_are(find_bound(right_resolved, "pointer.minimap-jump"), {"MouseLeft"}));
+    OA_CHECK(chords_are(find_bound(right_resolved, "pointer.minimap-scroll"), {"MouseLeft"}));
+    OA_CHECK(chords_are(find_bound(right_resolved, "pointer.command"), {"MouseRight"}));
+    const std::vector<Clash> right_clashes = keys::find_clashes(right_resolved, right);
+    OA_CHECK(!clash_of(right_clashes, "pointer.minimap-jump", "pointer.minimap-scroll"));
 
     keys::ResolveInput left = fresh(us);
     left.scheme = keys::PointerScheme::left_click;
     const Resolved left_resolved = keys::resolve(left);
-    OA_CHECK(chords_are(find_bound(left_resolved, "pointer.minimap-jump"), {"MouseLeft"}));
+    OA_CHECK(chords_are(find_bound(left_resolved, "pointer.minimap-jump"), {"MouseRight"}));
+    OA_CHECK(chords_are(find_bound(left_resolved, "pointer.minimap-scroll"), {"MouseRight"}));
     OA_CHECK(chords_are(find_bound(left_resolved, "pointer.select"), {"MouseLeft"}));
     OA_CHECK(chords_are(find_bound(left_resolved, "pointer.command"), {"MouseLeft"}));
     const std::vector<Clash> left_clashes = keys::find_clashes(left_resolved, left);
     OA_CHECK(!clash_of(left_clashes, "pointer.select", "pointer.command"));
+    OA_CHECK(!clash_of(left_clashes, "pointer.minimap-jump", "pointer.minimap-scroll"));
 
     keys::ResolveInput swapped = fresh(us);
     swapped.number_keys_select_groups = true;

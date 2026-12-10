@@ -73,9 +73,11 @@ dispatcher times a double press and a hold from that time.
 - `find_clashes` lists pairs that share a key on one layer. A hack's
   precedence, an overlay and a stricter set of conditions are not clashes;
   `shadows` lists those pairs for the editor. Two modifier roles on one
-  modifier, select and command on the left button, and the resource panel's
-  view and lock on one double-click are not clashes either: the screen
-  decides which, and both chords stay. Two `gui.` actions from different
+  modifier, select and command on the left button, the resource panel's
+  view and lock on one double-click, and the minimap's jump and scroll on
+  one button are not clashes either: the screen decides which, and both
+  chords stay. A scroll's press jumps first, so a button holding both
+  scrolls. Two `gui.` actions from different
   files clash only when one is the order panel (play, without the panel
   bit) and the other is the build menu on screen (the panel bit is set).
   Two buttons of one file still clash. `clashes_with` answers what one more
@@ -244,7 +246,8 @@ PC lay it out, German QWERTZ and US Dvorak. On the PC's AZERTY `-` and
 `@Slash` and `-` is `@Equal`. It checks a chosen
 layout, a mod letter, a player's own change, a hack's default and its
 replacement, the left-click scheme, the swap, fixed Escape, and the pairs
-that share a key without clashing: modifiers, the left button, a stricter
+that share a key without clashing: modifiers, the left button, the
+minimap's jump and scroll on the button that gives no orders, a stricter
 condition, chat's Enter, a hack's Tab, a pointer aimed at a different
 place, and the megamap's toggle, which holds no condition, moved to the
 wheel beside the battlefield's zoom. Two buttons of one GUI file that share a letter clash. The same

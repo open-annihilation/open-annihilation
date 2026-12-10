@@ -374,13 +374,16 @@ uint8_t context_in_group(const Bound& bound, const Group& group, const Names& na
 ///
 /// @param first one action id
 /// @param second the other action id
-/// @return true for select and command, or the resource row's view and lock
+/// @return true for select and command, the resource row's view and lock, or
+///     the minimap's jump and scroll
 bool screen_keeps_both(std::string_view first, std::string_view second) {
     const bool select_command = (first == "pointer.select" && second == "pointer.command") ||
                                 (first == "pointer.command" && second == "pointer.select");
     const bool resource_row = (first == "watch.player-view" && second == "watch.lock-view") ||
                               (first == "watch.lock-view" && second == "watch.player-view");
-    return select_command || resource_row;
+    const bool minimap = (first == "pointer.minimap-jump" && second == "pointer.minimap-scroll") ||
+                         (first == "pointer.minimap-scroll" && second == "pointer.minimap-jump");
+    return select_command || resource_row || minimap;
 }
 
 /// Appends one action event.
