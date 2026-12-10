@@ -213,11 +213,12 @@ void bind_screen_buttons(ScreenResources& resources, std::size_t first);
 
 /// Gives a screen's buttons the size of their GAF frames, keeping their colours.
 ///
-/// Each button from `first` on without the checkbox or text_list attribute
-/// takes the width and height of the frame its GAF sequence shows, so that it
-/// is hit where it is drawn. A sub-panel merged into a loaded one is fitted
-/// this way: its buttons keep the authored foreground colour they are drawn
-/// lit through.
+/// Each button from `first` on but a scroll bar's step arrow (an attribute of
+/// scroll_step_mask) takes the width and height of the frame its GAF sequence
+/// shows, so that it is hit, and its focus marker drawn, where it is drawn.
+/// A button with no frame to show keeps its own rectangle. A sub-panel merged
+/// into a loaded one is fitted this way: its buttons keep the authored
+/// foreground colour they are drawn lit through.
 ///
 /// @param[in,out] resources The screen's resources; its layout's buttons change.
 /// @param first First gadget fitted.

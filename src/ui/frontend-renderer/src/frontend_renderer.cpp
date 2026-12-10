@@ -1263,17 +1263,18 @@ void bind_screen_buttons(ScreenResources& resources, std::size_t first) {
 }
 
 void fit_buttons_to_frames(ScreenResources& resources, std::size_t first) {
-    // The first panel draw commits the selected GAF frame dimensions back into
-    // each type-1 gadget without the checkbox or text_list attribute (NEWCAMP
-    // Side/Easy keep authored 159x49 / 107x41). Preserve that mutation so
-    // drawing and hit testing share the same rectangles.
-    constexpr uint32_t skip_default_button_gaf =
-        ui::gui_layout::attribute::checkbox | ui::gui_layout::attribute::text_list;
+    // The first panel draw commits the selected GAF frame's size back into
+    // every type-1 gadget but a scroll bar's step arrow, so drawing and hit
+    // testing share one rectangle. A hold button is fitted too: NEWGAME's
+    // Side0 and Side1 (attribs 0x412, authored 132x106 and 129x104) take their
+    // emblems' 160x160 and are hit over the whole emblem, and its focus marker
+    // rings the emblem.
     for (auto index = first; index < resources.layout.gadgets.size(); ++index) {
         auto& gadget = resources.layout.gadgets[index];
         if (gadget.common.type != ui::gui_layout::GadgetType::button)
             continue;
-        if ((static_cast<uint32_t>(gadget.common.attributes) & skip_default_button_gaf) != 0)
+        if ((static_cast<uint32_t>(gadget.common.attributes) &
+             ui::gui_layout::attribute::scroll_step_mask) != 0)
             continue;
         const auto binding = resolve_button_sprite(resources, gadget);
         if (binding.sequence == nullptr || binding.base_frame >= binding.sequence->frames.size())
@@ -1820,9 +1821,9 @@ void render_screen_into(
                 }
             }
             // The frame keeps its own size at the gadget's corner, however
-            // the authored rectangle differs: NEWGAME's 160x160 side emblems
-            // fill their frames from 132x106 Side0 and 129x104 Side1. A button
-            // drawn without its frame keeps its own rectangle.
+            // the record's rectangle differs, as for a picture set at run
+            // time or a record the first draw left unfitted. A button drawn
+            // without its frame keeps its own rectangle.
             auto resolved_gadget = gadget;
             if (pixels) {
                 blit(result, *pixels, gadget.common.x, gadget.common.y, active_palette, light_row);

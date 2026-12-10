@@ -4,6 +4,7 @@
 #include "oa/ui/frontend_renderer.hpp"
 #include "oa/ui/frontend_renderer/game_text.hpp"
 #include "oa/ui/frontend_renderer/scroll_bars.hpp"
+#include "oa/ui/gui_input.hpp"
 #include "oa/data/languages/translation.hpp"
 
 #include <algorithm>
@@ -127,9 +128,8 @@ void test_grayed_art_frame() {
     CHECK(red_at(oa::ui::frontend_renderer::render_screen(resources, {&grayed, 1}), 1, 1) == 77);
 }
 
-// An art button whose authored rectangle is smaller than its frame, as
-// NEWGAME's captionless Side0 is, draws the whole frame at its own size from
-// the gadget's corner.
+// An art button whose rectangle is smaller than its frame draws the whole
+// frame at its own size from the gadget's corner.
 void test_art_keeps_frame_size() {
     oa::ui::frontend_renderer::ScreenResources resources;
     resources.background.width = 5;
@@ -158,6 +158,74 @@ void test_art_keeps_frame_size() {
     CHECK(red_at(drawn, 2, 2) == 14);
     CHECK(red_at(drawn, 3, 3) == 18);
     CHECK(red_at(drawn, 4, 4) == 99);
+}
+
+// The first draw fits every button to the frame it shows, a hold button
+// (text_list) and a button kept out of the keyboard's order too: NEWGAME's
+// Side0, authored smaller than its emblem, is then hit, and ringed when
+// focused, over the whole emblem. A hold button without art of its own takes
+// its BUTTONS0 size group's size; a scroll bar's step arrow and a button
+// whose sequence has no frame keep their own rectangles.
+void test_first_draw_fits_buttons_to_frames() {
+    namespace renderer = oa::ui::frontend_renderer;
+    namespace attribute = oa::ui::gui_layout::attribute;
+    renderer::ScreenResources resources;
+    oa::ui::gui_layout::Gadget root;
+    root.common.type = oa::ui::gui_layout::GadgetType::panel;
+    root.common.name = "ROOT";
+    root.common.width = 40;
+    root.common.height = 30;
+    root.common.active = 1;
+    resources.layout.gadgets.push_back(root);
+    const auto with = [](oa::ui::gui_layout::Gadget gadget, uint32_t attributes) {
+        gadget.common.attributes = static_cast<int32_t>(attributes);
+        return gadget;
+    };
+    resources.layout.gadgets.push_back(with(
+        button("Side0", 2, 3, 4, 2),
+        attribute::no_focus | attribute::text_list | attribute::centered
+    ));
+    resources.layout.gadgets.push_back(
+        with(button("Arm", 2, 20, 9, 4), attribute::text_list | attribute::centered)
+    );
+    resources.layout.gadgets.push_back(
+        with(button("UP", 20, 3, 3, 3), attribute::scroll_step_back | attribute::repeat)
+    );
+    resources.layout.gadgets.push_back(button("BLANK", 30, 3, 5, 5));
+    const auto frames_of = [](std::string name, int width, int height, int count) {
+        oa::formats::gaf::Sequence sequence;
+        sequence.name = std::move(name);
+        for (int index = 0; index < count; ++index) {
+            oa::formats::gaf::Frame frame;
+            frame.width = static_cast<uint16_t>(width);
+            frame.height = static_cast<uint16_t>(height);
+            frame.pixels.assign(static_cast<std::size_t>(width * height), 7);
+            frame.coverage.assign(frame.pixels.size(), 1);
+            sequence.frames.push_back(std::move(frame));
+        }
+        return sequence;
+    };
+    resources.sprites.sequences.push_back(frames_of("Side0", 8, 8, 4));
+    resources.sprites.sequences.push_back(frames_of("UP", 6, 6, 4));
+    resources.sprites.sequences.push_back(frames_of("BLANK", 6, 6, 0));
+    auto buttons = frames_of("BUTTONS0", 2, 2, 4);
+    for (auto& frame : frames_of("BUTTONS0", 10, 4, 4).frames)
+        buttons.frames.push_back(std::move(frame));
+    resources.shared_sprites.sequences.push_back(std::move(buttons));
+    renderer::fit_buttons_to_frames(resources, 1);
+    const auto size_of = [&](std::size_t index) {
+        const auto& common = resources.layout.gadgets[index].common;
+        return std::pair<int, int>{common.width, common.height};
+    };
+    CHECK((size_of(1) == std::pair<int, int>{8, 8}));
+    CHECK((size_of(2) == std::pair<int, int>{10, 4}));
+    CHECK((size_of(3) == std::pair<int, int>{3, 3}));
+    CHECK((size_of(4) == std::pair<int, int>{5, 5}));
+    // The emblem's far corner, outside the authored 4x2, is Side0's.
+    const oa::ui::gui_input::MenuObject menu{resources.layout.gadgets, -1};
+    const auto hit = oa::ui::gui_input::hit_test(menu, 2 + 7, 3 + 7);
+    CHECK(hit.has_value() && *hit == 1);
+    CHECK(!oa::ui::gui_input::hit_test(menu, 2 + 8, 3 + 8).has_value());
 }
 
 // An in-game panel holds commongui.gaf in its own archive and the side's
@@ -1445,6 +1513,7 @@ int main() {
 
     test_grayed_art_frame();
     test_art_keeps_frame_size();
+    test_first_draw_fits_buttons_to_frames();
     test_default_art_in_panel_archive();
     test_missing_frames_draw_nothing();
     test_hold_button_takes_default_art();
