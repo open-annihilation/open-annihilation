@@ -204,6 +204,19 @@ start-script its StartBuilding makes, so the stance it raises never comes,
 and 3.1c leaves the helper waiting for it; `match-missions-orders` and
 `native-guard-assist` check the helper goes on.
 
+A RepairUnit builder that already stands on its patient's border repairs
+from there, even beyond its build distance
+(`GroundMissions::stands_on_border`). The order walks a builder out of reach
+to the border and looks again, and a builder with no build distance, such
+as the Necro, whose type names none, is out of reach off a corner of the
+patient, diagonally beside it: there the walk ends where it starts. A
+resurrection hands the resurrecting unit a RepairUnit of the unit it
+raised, so a Necro that worked from off a corner of the wreck stood there,
+out of reach, saying it was repairing. 3.1c gives such a builder the walk
+again each time it arrives, and the repair never starts; this departs from
+3.1c on purpose. `match-missions-orders` and `native-resurrect-repair`
+check it.
+
 The unit rules (`unit_rules.cpp`) keep such a table for the slot reuse delay
 (units.id-reuse-delay), handing its ticks to unit creation. A building's
 facing (units.build-rotation) needs none: it lives in the unit's heading, as

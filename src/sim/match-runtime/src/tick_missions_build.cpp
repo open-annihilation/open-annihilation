@@ -407,7 +407,13 @@ uint32_t TickHost::GroundMissions::repair_unit() {
     case 1:
         if (events & ground::path_failed_event)
             return ground::mission_failed;
-        if (within_build_distance(patient->record)) {
+        // A builder already on the patient's border repairs from there,
+        // though it stands beyond its build distance: the walk would end
+        // where it starts, so it could come no nearer. A builder with no
+        // build distance, such as a resurrection kbot off a corner of the
+        // unit it raised, can stand so. 3.1c gives it the walk again each
+        // time it arrives, and the repair never starts.
+        if (within_build_distance(patient->record) || stands_on_border(patient->record)) {
             occupy_weapons_while_busy(build::BusyState::repair);
             start_building_toward(ground::position_of(patient->record));
             return ground::next_phase;

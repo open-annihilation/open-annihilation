@@ -5848,6 +5848,17 @@ endforeach()
           --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
           --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
         set_tests_properties(native-air-pad-choice PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
+        # Resurrection kbots raise the wrecks of air repair pads and of smaller
+        # units beside them, and repair each unit they raise to full health,
+        # those that stand off a corner of it, out of their reach, among them.
+        # Game data without the Necro skips the check.
+        add_test(NAME native-resurrect-repair COMMAND ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_resurrect_repair.py"
+          --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
+          --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
+        set_tests_properties(native-resurrect-repair PROPERTIES
+          TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
+          SKIP_RETURN_CODE 77)
         # An advanced construction kbot guarding an advanced kbot lab helps it
         # build each of three Mortys, though its StartBuilding for one of them
         # finds all its script threads busy, and goes back to guarding the lab.

@@ -1247,6 +1247,29 @@ class TickHost::GroundMissions {
                static_cast<int32_t>(static_cast<uint16_t>(def().build_distance));
     }
 
+    /// Tells whether this unit already stands on the border of a unit's
+    /// footprint, where the goal outline_goal gives it around that unit has
+    /// it arrive at once.
+    ///
+    /// @param target the unit
+    /// @return true when the unit's cell lies on the border; false for an
+    ///     aircraft or a unit without a movement object
+    bool stands_on_border(const oa::Unit& target) {
+        auto* g = host.match.ground_runtime(s.unit_index);
+        if (can_fly() || !g)
+            return false;
+        g->project_slot();
+        return sim::ground_orders::goal_contains_unit(
+            sim::ground_orders::make_outline_goal(
+                order,
+                g->geometry,
+                {target.cell_x, target.cell_z},
+                {target.footprint_x, target.footprint_z}
+            ),
+            g->geometry
+        );
+    }
+
     /// Tells whether this unit may reclaim a unit: it can reclaim, and the
     /// other is not airborne and cannot capture.
     ///

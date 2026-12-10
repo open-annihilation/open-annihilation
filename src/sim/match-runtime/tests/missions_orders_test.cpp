@@ -1719,6 +1719,42 @@ void repair_orders() {
     f.match->stop_orders(tank.unit_index);
 }
 
+// A builder without a build distance (a resurrection kbot has none) that
+// stands on a corner of its patient's border, diagonally beside it, is out of
+// build reach but no walk brings it nearer: it repairs from there.
+void repair_from_the_border() {
+    Fixture f;
+    f.match->state().unit_defs[builder_type].build_distance = 0;
+    // Cell (11, 11), diagonally beside the patient's cell (12, 12): 31 world
+    // units apart, 9 past the two footprints' reaches of 11.
+    auto& builder = f.spawn(0, builder_type, 178, 178);
+    const auto id = builder.unit_index;
+    auto& patient = f.spawn(0, tank_type, 200, 200);
+    patient.record.health = 40;
+    CHECK(builder.record.cell_x == 11 && builder.record.cell_z == 11);
+    CHECK(patient.record.cell_x == 12 && patient.record.cell_z == 12);
+
+    auto& repair = f.match->issue_repair(id, patient.unit_index, false);
+    CHECK(step(*f.match, builder, repair) == 1);
+    CHECK(
+        step(*f.match, builder, repair) == 1 && repair.phase == 2 &&
+        (repair.flags & sim::match_runtime::MatchTickAccess::building_flag)
+    );
+    CHECK(step(*f.match, builder, repair) == 1);
+    Fixture::fund(builder);
+    CHECK(step(*f.match, builder, repair) == 2 && patient.record.health == 41);
+    f.match->stop_orders(id);
+
+    // Off the border, out of reach, it still walks to the patient first.
+    auto& off = f.spawn(0, tank_type, 232, 200);
+    off.record.health = 40;
+    CHECK(off.record.cell_x == 14);
+    auto& walk = f.match->issue_repair(id, off.unit_index, false);
+    walk.phase = 1;
+    CHECK(step(*f.match, builder, walk) == 2 && (walk.wait_events & 0xe9) == 0xe9);
+    f.match->stop_orders(id);
+}
+
 void repairs_charge_the_repairer() {
     Fixture f;
     // Players 0 and 1 are allies.
@@ -2116,6 +2152,7 @@ int main() {
         new_units_name_their_builder();
         factory_move_hands_off();
         repair_orders();
+        repair_from_the_border();
         repairs_charge_the_repairer();
         reclaim_and_capture();
         capture_without_maximum_health_is_at_once();
