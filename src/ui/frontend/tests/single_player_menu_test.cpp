@@ -4,6 +4,14 @@
 #include "oa/ui/frontend/single_player_menu.hpp"
 #include "test_support.hpp"
 
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <iterator>
+#include <span>
+#include <string>
+#include <string_view>
+
 namespace oa::ui::frontend::test {
 namespace {
 
@@ -30,7 +38,182 @@ bool laid_out_active(const char* name) {
     return control != nullptr && control->active != 0;
 }
 
+/// One record of a made-up single-player layout.
+struct Record {
+    const char* name{};
+    int x{};
+    int y{};
+    int width{};
+    int height{};
+    int active{};
+};
+
+/// The full game's single-player buttons, as places only: New Campaign,
+/// Skirmish, Options and Load Game down one column with Previous Menu under
+/// them, and Any Mission's square in the gap above Previous Menu.
+constexpr Record kColumn[] = {
+    {"NewCamp", 447, 136, 118, 18, 1},
+    {"LoadGame", 447, 262, 118, 18, 1},
+    {"Skirmish", 447, 178, 118, 18, 1},
+    {"PrevMenu", 447, 346, 118, 18, 1},
+    {"AnyMsn", 483, 292, 47, 42, 0},
+    {"Options", 447, 220, 118, 18, 1},
+};
+
+/// Writes a made-up layout of the records under a 640 by 480 root.
+///
+/// @param records the records, in order
+/// @return the layout's text
+std::string layout_text(std::span<const Record> records) {
+    std::string text = "[GADGET0]{[COMMON]{id=0;assoc=0;name=Single;xpos=0;ypos=0;width=640;"
+                       "height=480;attribs=0;colorf=0;colorb=0;texturenumber=0;fontnumber=0;"
+                       "active=1;commonattribs=0;}totalgadgets=" +
+                       std::to_string(records.size()) + ";}";
+    int index = 1;
+    for (const Record& record : records) {
+        text += "[GADGET" + std::to_string(index) + "]{[COMMON]{id=1;assoc=0;name=" + record.name +
+                ";xpos=" + std::to_string(record.x) + ";ypos=" + std::to_string(record.y) +
+                ";width=" + std::to_string(record.width) +
+                ";height=" + std::to_string(record.height) +
+                ";attribs=2;colorf=0;colorb=0;texturenumber=0;fontnumber=0;active=" +
+                std::to_string(record.active) + ";commonattribs=0;}status=0;text=" + record.name +
+                ";quickkey=0;grayedout=0;}";
+        ++index;
+    }
+    return text;
+}
+
+/// Loads a made-up layout into a panel. A layout that does not parse
+/// counts as a failed check and leaves the panel empty.
+///
+/// @param[out] panel the panel
+/// @param records the records
+void load_records(Panel& panel, std::span<const Record> records) {
+    const std::string text = layout_text(records);
+    const auto parsed = ui::gui_layout::parse(
+        std::span(reinterpret_cast<const uint8_t*>(text.data()), text.size())
+    );
+    OA_CHECK(parsed.ok());
+    panel = Panel{};
+    if (parsed.ok())
+        panel_load_layout(panel, *parsed.layout);
+}
+
+/// Tells whether Any Mission's picture, a pixel or two larger than its
+/// record, shares a pixel with another shown record.
+///
+/// @param panel the panel
+/// @return true when it does
+bool any_mission_meets_a_record(const Panel& panel) {
+    const Control* any = panel_control(panel, kAnyMissionControl);
+    if (any == nullptr)
+        return false;
+    // The full game's picture is 48 by 44 over a 47 by 42 record.
+    const int left = any->x;
+    const int top = any->y;
+    const int right = left + any->width + 1;
+    const int bottom = top + any->height + 2;
+    for (int index = 1; index <= panel.count; ++index) {
+        const Control& other = panel.controls[static_cast<std::size_t>(index)];
+        if (&other == any || other.active == 0)
+            continue;
+        if (left < other.x + other.width && other.x < right && top < other.y + other.height &&
+            other.y < bottom)
+            return true;
+    }
+    return false;
+}
+
 } // namespace
+
+// Any Mission keeps the full game's place: between Load Game and Previous
+// Menu, clear of both.
+OA_TEST(single_player_menu_keeps_any_mission_in_the_gap) {
+    static Panel panel;
+    load_records(panel, kColumn);
+    SinglePlayerOffers full;
+    apply_single_player_offers(panel, full);
+    const Control* any = panel_control(panel, kAnyMissionControl);
+    OA_CHECK(any != nullptr);
+    if (any == nullptr)
+        return;
+    OA_CHECK(any->x == 483 && any->y == 292);
+    OA_CHECK(!any_mission_meets_a_record(panel));
+    OA_CHECK(keep_any_mission_clear(panel));
+    OA_CHECK(any->x == 483 && any->y == 292);
+}
+
+// A layout that moves Previous Menu up over Any Mission's square, as a mod's
+// menu with the bone left hidden may: the bone moves to the nearest place
+// clear of every shown button, under Previous Menu, and keeps its size.
+OA_TEST(single_player_menu_moves_any_mission_off_previous_menu) {
+    Record crowded[std::size(kColumn)];
+    std::copy(std::begin(kColumn), std::end(kColumn), crowded);
+    crowded[3].y = 304;
+    static Panel panel;
+    load_records(panel, crowded);
+    OA_CHECK(any_mission_meets_a_record(panel));
+    SinglePlayerOffers full;
+    apply_single_player_offers(panel, full);
+    const Control* any = panel_control(panel, kAnyMissionControl);
+    OA_CHECK(any != nullptr);
+    if (any == nullptr)
+        return;
+    OA_CHECK(!any_mission_meets_a_record(panel));
+    OA_CHECK(any->x == 483 && any->y == 304 + 18 + kAnyMissionGap);
+    OA_CHECK(any->width == 47 && any->height == 42);
+    // Its own active flag is left as the layout and the setup have it.
+    OA_CHECK(any->active == 0);
+}
+
+// A hidden record is no obstacle: Any Mission stays over a button that does
+// not show.
+OA_TEST(single_player_menu_passes_over_hidden_records) {
+    Record crowded[std::size(kColumn)];
+    std::copy(std::begin(kColumn), std::end(kColumn), crowded);
+    crowded[3].y = 304;
+    crowded[3].active = 0;
+    static Panel panel;
+    load_records(panel, crowded);
+    OA_CHECK(keep_any_mission_clear(panel));
+    const Control* any = panel_control(panel, kAnyMissionControl);
+    OA_CHECK(any != nullptr && any->x == 483 && any->y == 292);
+}
+
+// A panel with no room left for the square hides Any Mission.
+OA_TEST(single_player_menu_hides_any_mission_with_no_room) {
+    const Record full_panel[] = {
+        {"Wall", 0, 0, 640, 480, 1},
+        {"AnyMsn", 483, 292, 47, 42, 1},
+    };
+    static Panel panel;
+    load_records(panel, full_panel);
+    OA_CHECK(!keep_any_mission_clear(panel));
+    const Control* any = panel_control(panel, kAnyMissionControl);
+    OA_CHECK(any != nullptr && any->active == 0);
+}
+
+// The installed game's SINGLE.GUI keeps Any Mission where it is, clear of
+// every button.
+OA_GAME_DATA_TEST(single_player_menu_keeps_the_installed_any_mission) {
+    const auto layout = load_gui("single.gui");
+    if (!layout)
+        return;
+    static Panel panel;
+    panel_load_layout(panel, *layout);
+    const Control* before = panel_control(panel, kAnyMissionControl);
+    OA_CHECK(before != nullptr);
+    if (before == nullptr)
+        return;
+    const int x = before->x;
+    const int y = before->y;
+    // Shown, as Show Play Any Game shows it.
+    panel_set_active(panel, kAnyMissionControl, 1);
+    OA_CHECK(keep_any_mission_clear(panel));
+    const Control* any = panel_control(panel, kAnyMissionControl);
+    OA_CHECK(any->x == x && any->y == y);
+    OA_CHECK(!any_mission_meets_a_record(panel));
+}
 
 // The full game offers every entry of Single Player.
 OA_GAME_DATA_TEST(single_player_menu_offers_skirmish_for_the_full_game) {

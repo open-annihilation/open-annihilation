@@ -590,7 +590,7 @@ void Runtime::enter_single_player_panel() {
     campaign::single_player_enter(&setup, &host, game_language());
     typed_key_hook_ = TypedKeyHook::single_player_code;
     // Load Game, Any Mission, Skirmish and New Campaign follow what this
-    // base game or mod can open.
+    // base game or mod can open, and Any Mission stands clear of the others.
     oa::ui::frontend::Panel offers_panel;
     oa::ui::frontend::panel_load_layout(offers_panel, resources_.layout);
     oa::ui::frontend::SinglePlayerOffers offers;
@@ -606,6 +606,8 @@ void Runtime::enter_single_player_panel() {
         const auto& control = offers_panel.controls[static_cast<std::size_t>(found)];
         auto& gadget = resources_.layout.gadgets[static_cast<std::size_t>(found)];
         gadget.common.active = static_cast<int8_t>(control.active);
+        gadget.common.x = control.x;
+        gadget.common.y = control.y;
         if (auto* button = std::get_if<oa::ui::gui_layout::ButtonFields>(&gadget.fields))
             button->grayed_out = control.grayed != 0;
     }

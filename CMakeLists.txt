@@ -1488,6 +1488,17 @@ if(BUILD_TESTING)
     add_test(NAME app-full-screen COMMAND oa-app-full-screen-test)
     set_tests_properties(app-full-screen PROPERTIES TIMEOUT 60
       ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
+    # The Single Player menu's bone placed clear of its buttons on the 640 by
+    # 480 menu stays clear of them through the menu's letterbox, in windows
+    # of 640x480 to 3840x2160 at 100%, 150% and 200% display scaling.
+    add_executable(oa-app-single-player-bone-test src/app/single_player_bone_test.cpp
+      src/app/window_surface.cpp)
+    target_include_directories(oa-app-single-player-bone-test PRIVATE src/app/include)
+    target_link_libraries(oa-app-single-player-bone-test PRIVATE SDL3::SDL3 oa-ui-frontend
+      oa-ui-gui-layout oa-options)
+    add_test(NAME app-single-player-bone COMMAND oa-app-single-player-bone-test)
+    set_tests_properties(app-single-player-bone PROPERTIES TIMEOUT 60
+      ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
     # A 1000 by 628 point window at one pixel per point and at two: the main
     # menu's frame is the same letterbox, scaled; the setup's game step and
     # the Settings dialog keep one layout. OA_PIXEL_DENSITY grows the dummy

@@ -983,8 +983,12 @@ kept when you press OK.
   shows it." Play Any Game lists every campaign and its missions, and
   starts the one you choose. 3.1c shows it only once **DRDEATH** has been
   typed on the Single Player menu ([Other codes](cheats.md#other-codes));
-  with the setting Off, Open Annihilation does the same. The setting is
-  `open-annihilation.play-any-game`, `1` or `0`.
+  with the setting Off, Open Annihilation does the same. Its button, the
+  bone, keeps its place between Load Game and Previous Menu and is drawn
+  without the square of the menu's background it was cut with, so no box
+  shows round it, over a mod's own menu too; on a menu whose other buttons
+  stand on that place it moves to the nearest place clear of them. The
+  setting is `open-annihilation.play-any-game`, `1` or `0`.
 - **Cursor size**, 100%, 150%, 200%, 300% or 400%, 100% by default: how
   large the game's cursor is drawn, in a game and on every screen, with
   its point where the pointer is. 100% is the original game's size, and
