@@ -28,6 +28,7 @@ import re
 import shlex
 import subprocess
 import tempfile
+import native_offline
 
 # A command that starts the executable under test, such as the compatibility
 # layer a cross build runs its tests through (tools/build_windows.sh --run-tests
@@ -65,7 +66,7 @@ TRACE = re.compile(r"^tick=(\d+) slot=(\d+) type=\d+ owner=(\d+) .*? health=(-?\
 def run(arguments, workdir, name, stage, ticks, missing_kbot_skips=False):
     (workdir / f"{name}.stage").write_text(stage)
     preferences = workdir / f"{name}.conf"
-    preferences.write_text("open-annihilation-preferences 1\n\"open-annihilation.update-check\" \"never\"\n\"open-annihilation.content-updates\" \"never\"\n")
+    preferences.write_text(native_offline.preferences_text())
     command = [*RUNNER, str(arguments.native), "--game-dir", str(arguments.game_dir),
                "--skip-intro", "--mute", "--headless-check", "--seed", str(SEED),
                "--match-ticks", str(ticks), "--stage", str(workdir / f"{name}.stage"),
