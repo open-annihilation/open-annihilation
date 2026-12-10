@@ -3573,6 +3573,9 @@ prompts, Settings › Updates and the headers name one state with one size.
   pixels apart, refuses a block that is not all on the map before it
   places any, and prints one line, `stage: formation COUNT TYPE of player
   PLAYER from X,Z to X2,Z2: units FIRST to LAST`, X2, Z2 its far corner;
+  `feature NAME X Z` places a feature, such as a wreck, its first cell the
+  one that holds map pixel X, Z, as the console's Feature line places one at
+  the cursor's cell, printing `stage: feature NAME at cell CELL_X,CELL_Z`;
   `group NAME` gathers the units the stage places after it,
   by `unit`, `place` or `formation`, into a group, and `group` alone stops gathering.
   `group-add UNIT` adds an existing live unit's slot to the current named group,
@@ -3589,8 +3592,12 @@ prompts, Settings › Updates and the headers name one state with one size.
   unit placed, a factory, as a computer player's factory orders add them,
   printing `stage: unit N queues COUNT TYPE`; `attack GROUP TARGETS` sets
   each of them on the nearest live unit of another group, `attack-ground
-  GROUP X Z` commands them to attack the ground at map pixel X, Z, `guard
-  GROUP GUARDED` sets them guarding the first live unit of another group,
+  GROUP X Z` commands them to attack the ground at map pixel X, Z,
+  `resurrect GROUP X Z` gives those that can resurrect the Resurrect order
+  on the feature at map pixel X, Z, at its middle, as a player's press on
+  it gives it, printing `stage: resurrect GROUP: N units at X,Z` with the
+  middle, `guard GROUP GUARDED` sets them guarding the first live unit of
+  another group,
   and `activate GROUP` and `deactivate GROUP` switch them on and off with
   the order panel's ON/OFF button's orders (`give_state_order`, which the
   button gives each selected unit), as a player's orders do; a type that

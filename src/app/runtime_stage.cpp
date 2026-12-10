@@ -12,8 +12,11 @@
 
 #include "oa/app/frame_coordinates.hpp"
 
+#include "oa/core/map_plot.h"
 #include "oa/core/unit.h"
+#include "oa/core/unit_def.h"
 #include "oa/core/world.h"
+#include "oa/data/mission_types.hpp"
 #include "oa/sim/gameplay_input/order_cursor.hpp"
 #include "oa/sim/ground_orders/goals.hpp"
 #include "oa/sim/match_runtime.hpp"
@@ -24,12 +27,14 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <limits>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <vector>
 
 namespace oa::app {
@@ -441,6 +446,68 @@ bool Runtime::run_stage_direction(
             if (match_->issue_attack_ground(unit, point, false) != nullptr)
                 ++ordered;
         std::printf("stage: attack-ground %s: %zu units at %d,%d\n", group.c_str(), ordered, x, z);
+        return true;
+    }
+    if (action == "feature") {
+        std::string name;
+        int32_t x = 0;
+        int32_t z = 0;
+        if (!(line >> name >> x >> z))
+            throw std::runtime_error(where + ": feature takes NAME X Z");
+        if (!on_map(x, z))
+            throw std::runtime_error(
+                where + ": " + std::to_string(x) + "," + std::to_string(z) + " is off the map"
+            );
+        // The feature's first cell, its north-west corner, is the cell that
+        // holds the map pixel, as the console's Feature line places one at
+        // the cursor's cell.
+        const int32_t cell_x = x / OA_MAP_CELL_PIXELS;
+        const int32_t cell_z = z / OA_MAP_CELL_PIXELS;
+        if (!console_place_feature(name.c_str(), cell_x, cell_z))
+            throw std::runtime_error(
+                where + ": " + name + " could not be placed at " + std::to_string(x) + "," +
+                std::to_string(z)
+            );
+        std::printf("stage: feature %s at cell %d,%d\n", name.c_str(), cell_x, cell_z);
+        return true;
+    }
+    if (action == "resurrect") {
+        std::string group;
+        int32_t x = 0;
+        int32_t z = 0;
+        if (!(line >> group >> x >> z))
+            throw std::runtime_error(where + ": resurrect takes GROUP X Z");
+        // The point a player's press on the feature at the map pixel gives
+        // the order: the middle of the feature.
+        const auto at =
+            feature_reclaim_point(feature_point_under_pointer(ground_point(*match_, x, z)));
+        if (!at)
+            throw std::runtime_error(
+                where + ": no feature that can be reclaimed lies at " + std::to_string(x) + "," +
+                std::to_string(z)
+            );
+        namespace input = oa::sim::gameplay_input;
+        const auto kind = oa::data::mission_types::index_for_name(
+            input::unit_order_name(input::UnitOrder::resurrect)
+        );
+        // Each live unit that can resurrect takes the order, as from a
+        // selection of them.
+        std::size_t ordered = 0;
+        auto& world = match_->state();
+        for (const auto unit : live_members(group)) {
+            const auto* def = oa::world_unit_def_of(&world, &match_->world().slots[unit].record);
+            if (def == nullptr || (def->abilities & OA_UNIT_DEF_ABILITY_CAN_RESURRECT) == 0)
+                continue;
+            std::ignore = match_->issue_order(unit, kind, false, 0, &*at, 0, 0);
+            ++ordered;
+        }
+        std::printf(
+            "stage: resurrect %s: %zu units at %d,%d\n",
+            group.c_str(),
+            ordered,
+            static_cast<int32_t>(static_cast<uint32_t>((*at)[0]) >> kStageFixedShift),
+            static_cast<int32_t>(static_cast<uint32_t>((*at)[2]) >> kStageFixedShift)
+        );
         return true;
     }
     if (action == "queue") {
