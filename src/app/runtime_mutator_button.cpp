@@ -322,17 +322,46 @@ void add_frame(
         laid.bounds = unite(laid.bounds, *laid.arrow);
 }
 
-/// The width a button needs for the OA badge and its word, where it falls
-/// back to MORE MAPS…'s rule and is not sized by a gadget.
+/// A Mutators button's look, its words aside: its place, the room kept for
+/// the stamp, and words that may be drawn narrower.
+///
+/// @param frame the button, in frame pixels
+/// @return the look
+room::RoomButtonLook switch_look(const room::SourceRect& frame) {
+    room::RoomButtonLook look;
+    look.rect = frame;
+    const room::SourceRect stamp = room::room_stamp_rect(frame);
+    look.inset_left = stamp.x - frame.x + stamp.width + 2;
+    look.narrower_font = true;
+    return look;
+}
+
+/// The width a button needs for the OA stamp, its word and its lamps, where
+/// it falls back to MORE MAPS…'s rule and is not sized by a gadget: the
+/// width the room's on and off button needs for the word in the room's
+/// caption font (room_switch_width), and at least the width the OA badge
+/// and the word take in the layer's font.
 ///
 /// @param fonts the fonts
+/// @param art the art the button is drawn with
+/// @param placed_on what the screen is placed on
 /// @param height the button's height
 /// @param words the word it shows
 /// @return the width, in points
-int32_t natural_width(const kit::Fonts& fonts, int32_t height, std::string_view words) {
+int32_t natural_width(
+    const kit::Fonts& fonts,
+    const room::RoomArt& art,
+    const LayerView& placed_on,
+    int32_t height,
+    std::string_view words
+) {
     const int32_t pad = std::max(height / 5, int32_t{2});
     const int32_t side = height - 2 * pad;
-    return pad + side + pad + kit::text_width(fonts, kit::FontRole::small, words) + pad;
+    const int32_t layer_width =
+        pad + side + pad + kit::text_width(fonts, kit::FontRole::small, words) + pad;
+    const int32_t frame_width =
+        room::room_switch_width(art, room::room_text(words), switch_look({}).inset_left);
+    return std::max(layer_width, frame_to_points(placed_on, {0, 0, frame_width, 1}).width);
 }
 
 /// The name a player record shows, within its field.
@@ -422,9 +451,15 @@ std::optional<mp::PlayerLack> first_room_lack(Runtime& runtime) {
 ///
 /// @param runtime the runtime
 /// @param placed_on what the screen is placed on
+/// @param card the open card's look; null while it is closed
+/// @param art the battle room's art, which the button is drawn with
 /// @return the place; not ok when the room or MAP is absent
-Geometry
-battle_geometry(Runtime& runtime, const LayerView& placed_on, const kit::HoverCardLook* card) {
+Geometry battle_geometry(
+    Runtime& runtime,
+    const LayerView& placed_on,
+    const kit::HoverCardLook* card,
+    const room::RoomArt& art
+) {
     Geometry laid;
     laid.battle = true;
     const kit::Fonts* fonts = MutatorButtonAccess::screen_fonts(runtime);
@@ -483,7 +518,7 @@ battle_geometry(Runtime& runtime, const LayerView& placed_on, const kit::HoverCa
         laid.button_points = *over;
     } else {
         place::BlockSizes sizes{
-            natural_width(*fonts, metrics.button_height, caption()),
+            natural_width(*fonts, art, placed_on, metrics.button_height, caption()),
             metrics.button_height,
             metrics.small_line,
             0,
@@ -587,11 +622,22 @@ std::optional<place::PlaceRect> place_at_column_head(
     );
 }
 
+/// Places the button on the screen in front: the battle room host's block,
+/// or the button on the skirmish setup, NEWGAME or Any Mission.
+///
+/// @param runtime the runtime
+/// @param placed_on what the screen is placed on
+/// @param art the art the button is drawn with
+/// @param card the open card's look; null while it is closed
+/// @return the place; not ok when the button does not show
 Geometry geometry_of(
-    Runtime& runtime, const LayerView& placed_on, const kit::HoverCardLook* card = nullptr
+    Runtime& runtime,
+    const LayerView& placed_on,
+    const room::RoomArt& art,
+    const kit::HoverCardLook* card = nullptr
 ) {
     if (room_host_shows(runtime))
-        return battle_geometry(runtime, placed_on, card);
+        return battle_geometry(runtime, placed_on, card, art);
     Geometry laid;
     const kit::Fonts* fonts = MutatorButtonAccess::screen_fonts(runtime);
     if (fonts == nullptr || !button_shows(runtime))
@@ -673,7 +719,7 @@ Geometry geometry_of(
         chosen = place::place_in_column(anchor, others, as_place(room), least_gap);
     if (!chosen) {
         place::BlockSizes sizes{
-            natural_width(*fonts, metrics.button_height, caption()),
+            natural_width(*fonts, art, placed_on, metrics.button_height, caption()),
             metrics.button_height,
             metrics.small_line,
             0,
@@ -765,24 +811,6 @@ kit::HoverCardLook mutators_card(std::span<const MutatorsCardItem> items, bool h
     look.block.push_back(shown(host ? word_card_change : word_card_read));
     return look;
 }
-
-namespace {
-
-/// A Mutators button's look, its words aside: its place, the room kept for
-/// the stamp, and words that may be drawn narrower.
-///
-/// @param frame the button, in frame pixels
-/// @return the look
-room::RoomButtonLook switch_look(const room::SourceRect& frame) {
-    room::RoomButtonLook look;
-    look.rect = frame;
-    const room::SourceRect stamp = room::room_stamp_rect(frame);
-    look.inset_left = stamp.x - frame.x + stamp.width + 2;
-    look.narrower_font = true;
-    return look;
-}
-
-} // namespace
 
 const room::RgbaPicture& room_stamp_icon() {
     static const WindowIcon kept = [] {
@@ -1512,11 +1540,12 @@ struct Runtime::MutatorButtonScreen final : LayerScreen {
     /// @param placed_on what the screen is placed on
     /// @return the geometry
     [[nodiscard]] Geometry laid_out(const LayerView& placed_on) const {
+        const room::RoomArt art = room_art(room_host_shows(runtime_));
         if (card_.open_slot() != card_slot)
-            return geometry_of(runtime_, placed_on);
+            return geometry_of(runtime_, placed_on, art);
         const std::vector<MutatorsCardItem> items = card_items();
         const kit::HoverCardLook look = mutators_card(items, true);
-        return geometry_of(runtime_, placed_on, &look);
+        return geometry_of(runtime_, placed_on, art, &look);
     }
 
     /// The mutators the card names, in the order they apply: the room's list

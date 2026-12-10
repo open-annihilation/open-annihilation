@@ -294,11 +294,21 @@ void the_switch_finds_its_lamps_past_the_plate_a_mod_changed() {
             CHECK(parts.lamp.width == 16 && parts.lamp.height == 16);
             CHECK(box == 76);
         }
+        // A switch as wide as room_switch_width asks holds the word whole.
+        const auto whole_at_its_width = [&] {
+            const int32_t needed = renderer::room_switch_width(art, caption, look.inset_left);
+            const renderer::RoomButtonLook wide = stamped_switch({0, 0, needed, switch_height});
+            return renderer::room_caption_shown(
+                       art, caption, renderer::room_switch_caption_width(art, wide), true
+                   ) == caption;
+        };
         // Letters 8 pixels wide read whole; at 9 pixels the word no longer
         // fits and is cut with "...", never to its first letter.
         CHECK(renderer::room_caption_shown(art, caption, box, true) == caption);
+        CHECK(whole_at_its_width());
         resources.font = block_font(9);
         CHECK(renderer::room_caption_shown(art, caption, box, true) == "Muta...");
+        CHECK(whole_at_its_width());
     }
 
     // Art in which no frame glows a lamp's colour has its lamps wherever the
