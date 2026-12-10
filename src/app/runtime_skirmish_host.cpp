@@ -347,6 +347,8 @@ void Runtime::capture_input() {
 }
 
 void Runtime::play_ui_sound(std::string_view name, uint32_t) {
+    if (heard_ui_sounds_ != nullptr)
+        heard_ui_sounds_->emplace_back(name);
     if (options_.mute)
         return;
     const auto selection =

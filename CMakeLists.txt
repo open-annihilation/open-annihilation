@@ -2321,7 +2321,11 @@ if(OA_BUILD_PLATFORM)
       # Desktop, leaving the window as it is. In a match a Screen size
       # resizes the window, and in full screen the match is drawn at it and
       # letterboxed, the pointer in the bars resting on the frame's edge.
-      # NEWGAME.GUI's Campaign list selects the clicked campaign, steps with
+      # NEWGAME.GUI's side emblems take a click over their whole picture; a
+      # side picked by its emblem, or by its name button with the pointer,
+      # Space or Return, plays its sound and the Campaign list's and lights
+      # its emblem, which dims to none in 16 frontend ticks. NEWGAME.GUI's
+      # Campaign list selects the clicked campaign, steps with
       # Up and Down until a button takes the focus, scrolls with its arrow and
       # starts a double-clicked one.
       set(oa_frontend_controls_dir "${CMAKE_CURRENT_BINARY_DIR}/native-checks/frontend-controls")

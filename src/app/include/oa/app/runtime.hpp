@@ -22667,6 +22667,8 @@ class Runtime final : public menu::Host,
 
     /// Plays an interface sound by its ALLSOUND name unless muted.
     ///
+    /// A check that listens (heard_ui_sounds_) hears the name, muted or not.
+    ///
     /// @param name ALLSOUND name
     /// @param argument second argument, always 0
     void play_ui_sound(std::string_view name, uint32_t argument) override;
@@ -25960,6 +25962,8 @@ class Runtime final : public menu::Host,
     MatchCommand match_command_ = MatchCommand::none;
     // Names play_match_interface_sound was given while a check listens.
     std::vector<std::string>* heard_interface_sounds_ = nullptr;
+    // Names play_ui_sound was given while a check listens.
+    std::vector<std::string>* heard_ui_sounds_ = nullptr;
     // Shift and Space held by a check for control_key_down: SDL's dummy
     // devices hold no key.
     bool shift_held_by_check_ = false;

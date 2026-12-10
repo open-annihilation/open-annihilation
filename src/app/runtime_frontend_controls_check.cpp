@@ -16,6 +16,7 @@
 #include "oa/data/languages/translation.hpp"
 #include "oa/data/map_pack/map_name.hpp"
 #include "oa/data/persist/save_sections.hpp"
+#include "oa/ui/campaign/single_player.hpp"
 #include "oa/ui/console/game_fields.hpp"
 #include "oa/ui/frontend_dialogs.hpp"
 
@@ -994,6 +995,161 @@ void Runtime::check_frontend_controls() {
         );
         snapshot(side == 1U ? "newgame-core" : "newgame-arm");
         before = std::move(after);
+    }
+
+    // The emblems are hit, and ringed when they hold the focus, over the
+    // whole picture their GAF frame draws, which NEWGAME.GUI authors smaller.
+    // A pick by an emblem, inside the rectangle the file gives it or out at
+    // the picture's far corner, by a name button with Space, or with Return
+    // as a controller's A sends it, or with the pointer, chooses the side,
+    // plays the side's sound and then the Campaign list's, and lights the
+    // side's emblem at the light table's brightest; the light falls two levels
+    // a frontend tick to none. The frontend clock is held, and stepped, so the
+    // falls are counted. The side chosen last is the one the section began on.
+    {
+        namespace campaign = oa::ui::campaign;
+        std::vector<std::string> heard;
+        heard_ui_sounds_ = &heard;
+
+        struct StopListening {
+            Runtime& runtime;
+
+            ~StopListening() {
+                runtime.heard_ui_sounds_ = nullptr;
+                runtime.fake_frontend_tick_.reset();
+            }
+        } stop_listening{*this};
+
+        const auto light_of = [&](std::string_view emblem) {
+            return static_cast<int32_t>(gadget_named(emblem).common.foreground_color);
+        };
+        const auto focused = [&]() -> std::string {
+            const auto focus = frontend_focus();
+            return focus >= 0
+                       ? resources_.layout.gadgets[static_cast<std::size_t>(focus)].common.name
+                       : std::string();
+        };
+        // The picks above lit their emblems too; their light is gone 16
+        // ticks on.
+        fake_frontend_tick_ = frontend_tick();
+        for (int tick = 0; tick < 16; ++tick) {
+            ++*fake_frontend_tick_;
+            idle_tick();
+        }
+        expect(
+            light_of("Side0") == 0 && light_of("Side1") == 0,
+            "the emblems the name buttons lit were still lit 16 ticks on"
+        );
+        // The pick of `side` the last input made, as answered: the side, the
+        // sounds heard and the emblems' lights; then the light's fall, a tick
+        // at a time. `step` names the snapshots, lit and fallen.
+        const auto expect_pick = [&](uint32_t side, const std::string& how, std::string_view step) {
+            const auto& chosen = sides[side];
+            const auto& other = sides[1U - side];
+            const std::vector<std::string> sounds{
+                side == 0 ? "SideSelect" : "SideSelect2", "smlbutton"
+            };
+            std::string named;
+            for (const auto& sound : heard)
+                named += " " + sound;
+            std::cout << "frontend controls check: " << how << " chose side " << preferences_.side
+                      << ", heard" << named << ", " << chosen.emblem << " lit "
+                      << light_of(chosen.emblem) << ", focus on " << focused() << '\n';
+            expect(preferences_.side == side, how + " did not choose its side");
+            expect(shows_side(side), how + " does not show its side chosen");
+            expect(heard == sounds, how + " did not play its side's sound and the list's");
+            expect(
+                light_of(chosen.emblem) == campaign::kPickedSideLight &&
+                    light_of(other.emblem) == 0,
+                how + " did not light " + std::string(chosen.emblem) + " alone"
+            );
+            snapshot(std::string(step) + "-lit");
+            const auto lit = frame();
+            int32_t level = light_of(chosen.emblem);
+            int32_t ticks = 0;
+            for (; level != 0 && ticks < 64; ++ticks) {
+                ++*fake_frontend_tick_;
+                idle_tick();
+                const int32_t fallen = light_of(chosen.emblem);
+                expect(
+                    fallen == std::max(level - 2, 0),
+                    std::string(chosen.emblem) + "'s light fell from " + std::to_string(level) +
+                        " to " + std::to_string(fallen)
+                );
+                level = fallen;
+            }
+            expect(ticks == 16, std::string(chosen.emblem) + "'s light did not fall in 16 ticks");
+            const auto fallen = frame();
+            expect(
+                repainted(lit, fallen, chosen.emblem) != 0,
+                std::string(chosen.emblem) + " was not drawn lit"
+            );
+            snapshot(step);
+            heard.clear();
+        };
+        // Clicks a canvas point with the left button.
+        const auto click_at = [&](int32_t x, int32_t y) {
+            heard.clear();
+            send(SDL_EVENT_MOUSE_MOTION, x, y, 0);
+            send(SDL_EVENT_MOUSE_BUTTON_DOWN, x, y, kLeft);
+            send(SDL_EVENT_MOUSE_BUTTON_UP, x, y, kLeft);
+            idle_tick();
+        };
+        const auto original = preferences_.side & 1U;
+        // The middle of the other side's emblem, inside the file's rectangle.
+        {
+            const auto emblem = sides[1U - original].emblem;
+            const auto& common = gadget_named(emblem).common;
+            click_at(common.x + 60, common.y + 50);
+            expect(focused() == emblem, std::string(emblem) + " did not take the focus");
+            expect_pick(1U - original, std::string(emblem) + "'s middle", "newgame-emblem-middle");
+        }
+        // Each emblem's far corner, outside the file's rectangle.
+        for (const auto side : {original, 1U - original}) {
+            const auto emblem = sides[side].emblem;
+            const auto* art = gaf_sequence(resources_.sprites, emblem);
+            require(art != nullptr && !art->frames.empty(), std::string(emblem) + " has no frames");
+            const int32_t width = art->frames.front().width;
+            const int32_t height = art->frames.front().height;
+            const auto& common = gadget_named(emblem).common;
+            std::cout << "frontend controls check: " << emblem << " is " << common.width << "x"
+                      << common.height << " over its " << width << "x" << height << " emblem\n";
+            expect(
+                common.width == width && common.height == height,
+                std::string(emblem) + " is not the size of its emblem"
+            );
+            click_at(common.x + width - 3, common.y + height - 3);
+            expect(focused() == emblem, std::string(emblem) + "'s far corner did not focus it");
+            expect_pick(
+                side,
+                std::string(emblem) + "'s far corner",
+                side == 0 ? "newgame-side0-corner" : "newgame-side1-corner"
+            );
+        }
+        // The name buttons from the keyboard: Tab to the first side's, Space;
+        // Tab to the other's, Return. Then the first side's with the pointer.
+        const auto tab_to = [&](std::string_view name) {
+            for (int step = 0; step < 32 && focused() != name; ++step)
+                type_key(SDLK_TAB);
+            require(focused() == name, "Tab did not reach " + std::string(name));
+        };
+        tab_to(sides[original].button);
+        heard.clear();
+        type_key(SDLK_SPACE);
+        expect_pick(original, std::string(sides[original].button) + " with Space", "newgame-space");
+        tab_to(sides[1U - original].button);
+        heard.clear();
+        type_key(SDLK_RETURN);
+        expect_pick(
+            1U - original,
+            std::string(sides[1U - original].button) + " with Return",
+            "newgame-return"
+        );
+        heard.clear();
+        click(sides[original].button);
+        expect_pick(
+            original, std::string(sides[original].button) + " by the pointer", "newgame-name-button"
+        );
     }
 
     // The Campaign list of the chosen side's campaigns: a click on another
