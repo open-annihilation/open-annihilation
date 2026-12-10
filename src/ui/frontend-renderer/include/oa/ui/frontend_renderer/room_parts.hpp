@@ -244,9 +244,14 @@ struct RoomLampParts {
     int32_t inset_right{}; ///< pixels from the plate's right edge to the lamp's left
 };
 
-/// Returns where a room's on and off button has its lamps: the pixels of
-/// COMMONGUI.GAF's stagebuttn1 that its red and green frames do not share,
-/// at the plate's right end.
+/// Returns where a room's on and off button has its lamps, at the plate's
+/// right end: the lamps COMMONGUI.GAF's stagebuttn1 lights, the largest
+/// patches of pixels where its red frame glows red past its green frame or
+/// the green frame green past the red one, with the pixels round them that
+/// the two frames do not share. A pixel the frames do not share farther
+/// from the lit lamps, such as one a mod's art retouched or speckled in one
+/// frame, is the plate's. Art in which neither frame glows past the other
+/// has its lamps wherever the frames differ.
 ///
 /// @param art the art
 /// @param rect the button, in frame pixels
@@ -255,7 +260,8 @@ struct RoomLampParts {
 
 /// Draws a room's on and off button, with its lamps, as the room draws a
 /// rule that is on or off (stagebuttn1): the plate with the lamp asked for
-/// lit, and the caption centred between the insets and the lamps; grayed,
+/// lit, and the caption centred between the insets and the lamps, where
+/// room_lamp_parts finds them; grayed,
 /// the whole button is darkened as a grayed button is. A plate whose size
 /// is not the button's keeps its ends and repeats its middle. Without that
 /// art the button is drawn by draw_room_button, and the lamp beside its

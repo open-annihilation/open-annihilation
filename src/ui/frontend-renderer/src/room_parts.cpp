@@ -18,6 +18,7 @@
 #include <string>
 #include <string_view>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 namespace oa::ui::frontend_renderer {
@@ -475,9 +476,121 @@ struct SwitchArt {
 constexpr std::size_t switch_red_frame = 0;
 constexpr std::size_t switch_green_frame = 1;
 constexpr std::size_t switch_unlit_frame = 2;
+// A pixel of the on and off art is lit when the frame that lights a lamp
+// glows that lamp's colour past the other frame by at least this part of
+// the strongest such glow in the art: a quarter.
+constexpr int32_t lamp_glow_share = 4;
+// The lit lamps are the largest patch of lit pixels and every other patch
+// at least this part of its size: a quarter.
+constexpr std::size_t lamp_patch_share = 4;
+// The lamps' rims: the pixels the red and green frames do not share within
+// this many pixels of the lit lamps.
+constexpr int32_t lamp_rim = 2;
 
-/// Finds the on and off art's lamps: the pixels its red and green frames do
-/// not share.
+/// How far a colour's red stands above its green and its blue, as a lit red
+/// lamp shows it; 0 when it does not.
+[[nodiscard]] int32_t red_glow(Rgb colour) noexcept {
+    return std::max(0, int32_t{colour[0]} - std::max(int32_t{colour[1]}, int32_t{colour[2]}));
+}
+
+/// How far a colour's green stands above its red and its blue, as a lit
+/// green lamp shows it; 0 when it does not.
+[[nodiscard]] int32_t green_glow(Rgb colour) noexcept {
+    return std::max(0, int32_t{colour[1]} - std::max(int32_t{colour[0]}, int32_t{colour[2]}));
+}
+
+/// The index of a frame's pixel among its pixels, row after row.
+[[nodiscard]] std::size_t frame_index(int32_t width, int32_t column, int32_t row) noexcept {
+    return static_cast<std::size_t>(row) * static_cast<std::size_t>(width) +
+           static_cast<std::size_t>(column);
+}
+
+/// A box of a frame's pixels, its edges included; empty while right < left.
+struct PixelBox {
+    int32_t left{};     ///< the first column
+    int32_t right{-1};  ///< the last column
+    int32_t top{};      ///< the first row
+    int32_t bottom{-1}; ///< the last row
+
+    /// Grows the box to hold a pixel.
+    ///
+    /// @param column the pixel's column
+    /// @param row the pixel's row
+    void take(int32_t column, int32_t row) noexcept {
+        if (right < left) {
+            left = right = column;
+            top = bottom = row;
+            return;
+        }
+        left = std::min(left, column);
+        right = std::max(right, column);
+        top = std::min(top, row);
+        bottom = std::max(bottom, row);
+    }
+};
+
+/// Returns the box round the lit lamps: the largest patch of lit pixels and
+/// every other patch at least a lamp_patch_share part of its size. A patch
+/// is lit pixels that touch, by a side or a corner, so a few lit pixels a
+/// mod's art speckled over its plate are not lamps.
+///
+/// @param lit a byte a pixel, row after row: nonzero where the pixel is lit
+/// @param width the frame's width
+/// @param height the frame's height
+/// @return the box; empty when no pixel is lit
+[[nodiscard]] PixelBox lit_lamps(std::span<const uint8_t> lit, int32_t width, int32_t height) {
+    // Each pixel's patch, numbered from 1; 0 for a pixel that is not lit.
+    std::vector<std::size_t> patch_of(lit.size(), 0);
+    std::vector<std::size_t> patch_sizes;
+    std::vector<std::pair<int32_t, int32_t>> reached;
+    for (int32_t row = 0; row < height; ++row)
+        for (int32_t column = 0; column < width; ++column) {
+            const std::size_t first = frame_index(width, column, row);
+            if (lit[first] == 0 || patch_of[first] != 0)
+                continue;
+            patch_sizes.push_back(0);
+            const std::size_t patch = patch_sizes.size();
+            patch_of[first] = patch;
+            reached.emplace_back(column, row);
+            while (!reached.empty()) {
+                const auto [x, y] = reached.back();
+                reached.pop_back();
+                ++patch_sizes.back();
+                for (int32_t next_y = std::max(y - 1, 0); next_y <= std::min(y + 1, height - 1);
+                     ++next_y)
+                    for (int32_t next_x = std::max(x - 1, 0); next_x <= std::min(x + 1, width - 1);
+                         ++next_x) {
+                        const std::size_t next = frame_index(width, next_x, next_y);
+                        if (lit[next] == 0 || patch_of[next] != 0)
+                            continue;
+                        patch_of[next] = patch;
+                        reached.emplace_back(next_x, next_y);
+                    }
+            }
+        }
+    std::size_t largest = 0;
+    for (const std::size_t size : patch_sizes)
+        largest = std::max(largest, size);
+    PixelBox lamps;
+    for (int32_t row = 0; row < height; ++row)
+        for (int32_t column = 0; column < width; ++column) {
+            const std::size_t patch = patch_of[frame_index(width, column, row)];
+            if (patch != 0 && patch_sizes[patch - 1] * lamp_patch_share >= largest)
+                lamps.take(column, row);
+        }
+    return lamps;
+}
+
+/// Finds the on and off art's lamps, at the plate's right end. A pixel is
+/// lit where the red frame glows red past the green frame, or the green
+/// frame green past the red one, by at least a lamp_glow_share part of the
+/// strongest such glow in the art, and the lit lamps are the patches of lit
+/// pixels lit_lamps keeps. The lamps then take in every pixel the two
+/// frames do not share within lamp_rim pixels of the lit lamps. A pixel the
+/// frames do not share farther off is the plate's, such as a few pixels of
+/// the plate a mod's art retouched in one frame, or a plate it dithered
+/// afresh in each. Art in which neither frame glows past the other has its
+/// lamps wherever the two frames differ.
 [[nodiscard]] std::optional<SwitchArt> switch_art(const RoomArt& art) {
     const formats::gaf::Sequence* sequence = find_sequence(art, switch_sequence);
     if (sequence == nullptr || sequence->frames.size() <= switch_unlit_frame)
@@ -490,25 +603,48 @@ constexpr std::size_t switch_unlit_frame = 2;
         frame_pixels(sequence->frames[switch_green_frame], green_drawn);
     if (!red || !green || red->width != green->width || red->height != green->height)
         return std::nullopt;
-    SwitchArt found;
-    found.sequence = sequence;
-    found.lamp_left = red->width;
-    found.lamp_top = red->height;
-    found.lamp_right = -1;
-    found.lamp_bottom = -1;
-    for (int32_t row = 0; row < red->height; ++row)
-        for (int32_t column = 0; column < red->width; ++column) {
-            const std::size_t at = static_cast<std::size_t>(row) * red->width + column;
-            if (red->pixels[at] == green->pixels[at] && red->coverage[at] == green->coverage[at])
-                continue;
-            found.lamp_left = std::min(found.lamp_left, column);
-            found.lamp_right = std::max(found.lamp_right, column);
-            found.lamp_top = std::min(found.lamp_top, row);
-            found.lamp_bottom = std::max(found.lamp_bottom, row);
+    const int32_t width = red->width;
+    const int32_t height = red->height;
+    // How much more the frame that lights a lamp glows that lamp's colour
+    // at each pixel than the other frame does; a clear pixel glows none.
+    std::vector<int32_t> glow(static_cast<std::size_t>(width) * static_cast<std::size_t>(height));
+    int32_t strongest = 0;
+    for (std::size_t index = 0; index < glow.size(); ++index) {
+        const Rgb red_lit =
+            red->coverage[index] != 0 ? entry_rgb(art.palette, red->pixels[index]) : Rgb{};
+        const Rgb green_lit =
+            green->coverage[index] != 0 ? entry_rgb(art.palette, green->pixels[index]) : Rgb{};
+        glow[index] = std::max(
+            red_glow(red_lit) - red_glow(green_lit), green_glow(green_lit) - green_glow(red_lit)
+        );
+        strongest = std::max(strongest, glow[index]);
+    }
+    // The part of the art the lamps lie in: round the lit lamps, or the
+    // whole art where nothing glows.
+    PixelBox reach{0, width - 1, 0, height - 1};
+    if (strongest > 0) {
+        std::vector<uint8_t> lit(glow.size());
+        for (std::size_t index = 0; index < glow.size(); ++index)
+            lit[index] = glow[index] * lamp_glow_share >= strongest ? 1 : 0;
+        const PixelBox lamps = lit_lamps(lit, width, height);
+        reach = {
+            std::max(lamps.left - lamp_rim, 0),
+            std::min(lamps.right + lamp_rim, width - 1),
+            std::max(lamps.top - lamp_rim, 0),
+            std::min(lamps.bottom + lamp_rim, height - 1)
+        };
+    }
+    PixelBox lamps;
+    for (int32_t row = reach.top; row <= reach.bottom; ++row)
+        for (int32_t column = reach.left; column <= reach.right; ++column) {
+            const std::size_t index = frame_index(width, column, row);
+            if (red->pixels[index] != green->pixels[index] ||
+                red->coverage[index] != green->coverage[index])
+                lamps.take(column, row);
         }
-    if (found.lamp_right < found.lamp_left)
+    if (lamps.right < lamps.left)
         return std::nullopt;
-    return found;
+    return SwitchArt{sequence, lamps.left, lamps.right, lamps.top, lamps.bottom};
 }
 
 } // namespace

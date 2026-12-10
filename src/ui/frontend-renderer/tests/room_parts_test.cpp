@@ -3,13 +3,16 @@
 
 // A room's own parts (room_parts.hpp): the canvas over a room's frame and
 // the pixels it covers, the plain button face, a plate from BUTTONS0 drawn
-// wider than its art, the notch, the stamp, a lamp and a list box's rows.
+// wider than its art, the notch, an on and off button's lamps and caption
+// on a plate a mod's art changed between its frames, the stamp, a lamp and
+// a list box's rows.
 // With --data, each part in the installed game's art over the skirmish
 // setup's background; --frames DIR also writes that picture as
 // room-parts.png in DIR for review.
 
 #include "oa/ui/frontend_renderer/room_parts.hpp"
 
+#include "oa/formats/fnt.hpp"
 #include "oa/formats/png.hpp"
 #include "oa/test/game_assets.hpp"
 #include "oa/test/game_data.hpp"
@@ -158,6 +161,152 @@ void a_plate_keeps_its_ends_and_repeats_its_middle() {
     CHECK(at(canvas, 10, 1) == gray(36));
     CHECK(at(canvas, 24, 1) == gray(40));
     CHECK(at(canvas, 29, 2) == gray(45));
+}
+
+// The on and off art's frames, 120 by 20, laid out as the game's stagebuttn1:
+// the lamps take columns 100 to 115 and rows 2 to 17, the red lamp lit in
+// the first frame over columns 101 to 104, the green lamp lit in the second
+// over columns 109 to 113, both from row 4 to row 15, and the rest of the
+// lamps, their rims, a shade apart in the two frames.
+constexpr uint16_t switch_width = 120;
+constexpr uint16_t switch_height = 20;
+constexpr uint8_t plate_entry = 120;
+constexpr uint8_t rim_entry = 60;
+constexpr uint8_t lit_red_entry = 200;
+constexpr uint8_t lit_green_entry = 201;
+constexpr uint8_t dark_lamp_entry = 202;
+
+/// The gray palette with a lit red lamp's colour, a lit green lamp's and a
+/// dark lamp's.
+oa::PaletteBytes lamp_palette() {
+    oa::PaletteBytes palette = gray_palette();
+    const auto set = [&palette](uint8_t entry, renderer::Rgb colour) {
+        for (std::size_t channel = 0; channel < 3; ++channel)
+            palette[entry * oa::palette_entry_bytes + channel] = colour[channel];
+    };
+    set(lit_red_entry, {230, 60, 40});
+    set(lit_green_entry, {60, 220, 60});
+    set(dark_lamp_entry, {24, 24, 20});
+    return palette;
+}
+
+/// How a mod's art changes the plate between the on and off art's frames.
+enum class PlateChange : uint8_t {
+    none,      ///< the plate is the same in every frame
+    retouched, ///< two pixels of the plate, far from the lamps, differ in the second frame
+    dithered,  ///< every pixel of the plate is a shade apart in the first two frames
+    speckled,  ///< dithered, with a few lit pixels of each lamp's colour over the plate
+};
+
+/// The on and off art, its red, green and unlit frames.
+gaf::Sequence switch_frames(PlateChange change) {
+    gaf::Sequence sequence;
+    sequence.name = "stagebuttn1";
+    for (int32_t index = 0; index < 3; ++index) {
+        std::vector<uint8_t> pixels;
+        for (int32_t row = 0; row < switch_height; ++row)
+            for (int32_t column = 0; column < switch_width; ++column) {
+                const bool lamps = column >= 100 && column <= 115 && row >= 2 && row <= 17;
+                const bool lit_rows = row >= 4 && row <= 15;
+                if (lamps && lit_rows && column >= 101 && column <= 104)
+                    pixels.push_back(index == 0 ? lit_red_entry : dark_lamp_entry);
+                else if (lamps && lit_rows && column >= 109 && column <= 113)
+                    pixels.push_back(index == 1 ? lit_green_entry : dark_lamp_entry);
+                else if (lamps)
+                    pixels.push_back(static_cast<uint8_t>(rim_entry + (index == 1 ? 4 : 0)));
+                else if (
+                    change == PlateChange::speckled && index == 0 &&
+                    ((column == 20 && row == 18) || (column == 60 && row == 1))
+                )
+                    pixels.push_back(lit_red_entry);
+                else if (
+                    change == PlateChange::speckled && index == 1 &&
+                    ((column == 6 && row == 1) || (column == 7 && row == 1) ||
+                     (column == 50 && row == 18) || (column == 92 && row == 0))
+                )
+                    pixels.push_back(lit_green_entry);
+                else if (
+                    (change == PlateChange::dithered || change == PlateChange::speckled) &&
+                    index < 2
+                )
+                    pixels.push_back(
+                        static_cast<uint8_t>(plate_entry + ((column + row + index) % 2))
+                    );
+                else if (
+                    change == PlateChange::retouched && index == 1 &&
+                    ((column == 37 && row == 17) || (column == 85 && row == 14))
+                )
+                    pixels.push_back(static_cast<uint8_t>(plate_entry + 30));
+                else
+                    pixels.push_back(plate_entry);
+            }
+        sequence.frames.push_back(frame_of(switch_width, switch_height, pixels));
+    }
+    return sequence;
+}
+
+/// A caption font whose every printable character is a block as wide as asked.
+oa::formats::fnt::Font block_font(uint16_t glyph_width) {
+    oa::formats::fnt::Font font;
+    font.nominal_height = 10;
+    for (std::size_t code = 32; code < 127; ++code) {
+        oa::formats::fnt::Glyph glyph;
+        glyph.width = glyph_width;
+        glyph.height = 10;
+        glyph.pixels.assign(static_cast<std::size_t>(glyph_width) * 10U, 255);
+        glyph.coverage.assign(glyph.pixels.size(), 1);
+        font.glyphs[code] = glyph;
+    }
+    return font;
+}
+
+/// A switch's look as the OA stamp leaves it: its caption starts after the stamp.
+renderer::RoomButtonLook stamped_switch(renderer::SourceRect rect) {
+    renderer::RoomButtonLook look;
+    look.rect = rect;
+    const renderer::SourceRect stamp = renderer::room_stamp_rect(rect);
+    look.inset_left = stamp.x - rect.x + stamp.width + 2;
+    look.narrower_font = true;
+    return look;
+}
+
+void the_switch_finds_its_lamps_past_the_plate_a_mod_changed() {
+    const renderer::SourceRect rect{0, 0, switch_width, switch_height};
+    const std::string caption = renderer::room_text("Mutators");
+    for (const PlateChange change : {
+             PlateChange::none, PlateChange::retouched, PlateChange::dithered, PlateChange::speckled
+         }) {
+        renderer::ScreenResources resources;
+        resources.shared_sprites.sequences.push_back(switch_frames(change));
+        resources.font = block_font(8);
+        const renderer::RoomArt art{&resources, lamp_palette()};
+        const renderer::RoomLampParts parts = renderer::room_lamp_parts(art, rect);
+        const renderer::RoomButtonLook look = stamped_switch(rect);
+        const int32_t box = renderer::room_switch_caption_width(art, look);
+        if (change == PlateChange::dithered || change == PlateChange::speckled) {
+            // The plate's own differences reach the lamps only within their
+            // rims, and its lit specks are not lamps.
+            CHECK(parts.lamp.x == 99 && parts.lamp.y == 2);
+            CHECK(parts.lamp.width == 17 && parts.lamp.height == 16);
+            CHECK(box == 75);
+        } else {
+            CHECK(parts.lamp.x == 100 && parts.lamp.y == 2);
+            CHECK(parts.lamp.width == 16 && parts.lamp.height == 16);
+            CHECK(box == 76);
+        }
+        // Letters 8 pixels wide read whole; at 9 pixels the word no longer
+        // fits and is cut with "...", never to its first letter.
+        CHECK(renderer::room_caption_shown(art, caption, box, true) == caption);
+        resources.font = block_font(9);
+        CHECK(renderer::room_caption_shown(art, caption, box, true) == "Muta...");
+    }
+
+    // Art in which no frame glows a lamp's colour has its lamps wherever the
+    // frames differ.
+    renderer::ScreenResources gray;
+    gray.shared_sprites.sequences.push_back(switch_frames(PlateChange::retouched));
+    const renderer::RoomArt gray_art{&gray, gray_palette()};
+    CHECK(renderer::room_lamp_parts(gray_art, rect).lamp.x == 37);
 }
 
 void the_notch_sits_in_the_right_end() {
@@ -443,6 +592,9 @@ void the_parts_draw_in_the_game_art(const std::filesystem::path& frames) {
         renderer::room_lamp_parts(art, {20, 60, 160, plate.height});
     CHECK(parts.lamp.width > 0 && parts.lamp.height > 0);
     CHECK(parts.lamp.x > 20 + 80);
+    // The game's lamps are 16 pixels square, 20 pixels in from the plate's right end.
+    CHECK(parts.lamp.x == 20 + 160 - 20 && parts.inset_right == 20);
+    CHECK(parts.lamp.width == 16 && parts.lamp.height == 16);
     const std::array<renderer::RoomLamp, 3> lamps{
         renderer::RoomLamp::green, renderer::RoomLamp::red, renderer::RoomLamp::unlit
     };
@@ -536,6 +688,7 @@ int main(int argc, char** argv) {
     a_button_without_art_is_the_plain_face();
     a_plate_keeps_its_ends_and_repeats_its_middle();
     the_notch_sits_in_the_right_end();
+    the_switch_finds_its_lamps_past_the_plate_a_mod_changed();
     the_stamp_draws_the_mark_or_the_letters();
     the_stamp_cuts_the_mark_into_a_dark_plate();
     a_lamp_is_lit_from_its_top();
