@@ -273,7 +273,8 @@ oa::Image pattern_picture() {
 }
 
 /// Checks that a picture cut from a background with a button painted on it
-/// draws only the button, wherever its background was cut from.
+/// draws only the button, with no speck or strip of the square left,
+/// wherever its background was cut from.
 void test_cut_backdrop() {
     constexpr int16_t place_x = 483;
     constexpr int16_t place_y = 292;
@@ -284,8 +285,19 @@ void test_cut_backdrop() {
     constexpr std::size_t width = 48;
     constexpr std::size_t height = 44;
     // The bone's square: the base game's background cut 3 left of and 2
-    // under the record's place, with a diagonal of entry 250 painted on it.
+    // under the record's place, with a diagonal of entry 250 painted on it,
+    // a speck of entry 240 and, along its last row, a strip of entry 230
+    // that is neither the background nor the bone.
     const oa::Image base = pattern_picture();
+    const auto is_bone = [](std::size_t row, std::size_t column) {
+        return column == row || column == row + 1U;
+    };
+    const auto is_speck = [](std::size_t row, std::size_t column) {
+        return row == 5U && column == 40U;
+    };
+    const auto is_strip = [=](std::size_t row, std::size_t column) {
+        return row == height - 1U && column < 20U;
+    };
     oa::formats::gaf::Frame frame;
     frame.width = static_cast<uint16_t>(width);
     frame.height = static_cast<uint16_t>(height);
@@ -294,14 +306,33 @@ void test_cut_backdrop() {
     std::size_t painted = 0;
     for (std::size_t row = 0; row < height; ++row)
         for (std::size_t column = 0; column < width; ++column) {
-            const bool bone = column == row || column == row + 1U;
-            frame.pixels[row * width + column] =
-                bone ? uint8_t{250} : pattern_red(cut_x + column, cut_y + row);
-            painted += bone ? 1U : 0U;
+            uint8_t entry = pattern_red(cut_x + column, cut_y + row);
+            if (is_bone(row, column))
+                entry = 250;
+            else if (is_speck(row, column))
+                entry = 240;
+            else if (is_strip(row, column))
+                entry = 230;
+            frame.pixels[row * width + column] = entry;
+            painted += is_bone(row, column) ? 1U : 0U;
+        }
+    // Pressed, the bone is thicker, and a line of it along the next-to-last
+    // row reaches the strip, which every frame holds alike.
+    oa::formats::gaf::Frame pressed = frame;
+    std::size_t pressed_painted = painted;
+    for (std::size_t row = 0; row < height; ++row)
+        for (std::size_t column = 0; column < width; ++column) {
+            const bool thicker =
+                column == row + 2U || (row == height - 2U && column >= 20U && column < row);
+            if (thicker && !is_bone(row, column)) {
+                pressed.pixels[row * width + column] = 251;
+                ++pressed_painted;
+            }
         }
     oa::formats::gaf::Sequence sequence;
     sequence.name = "AnyMsn";
     sequence.frames.push_back(frame);
+    sequence.frames.push_back(pressed);
 
     // A mod's own background, one grey, which the square was not cut from.
     renderer::ScreenResources resources;
@@ -311,9 +342,9 @@ void test_cut_backdrop() {
     resources.layout.gadgets.push_back(button("AnyMsn", place_x, place_y, 47, 42, 0));
     std::get<layout::ButtonFields>(resources.layout.gadgets.back().fields).text.clear();
     resources.sprites.sequences.push_back(sequence);
-    const auto covered = [&resources] {
+    const auto covered = [&resources](std::size_t index = 0) {
         std::size_t count = 0;
-        for (const uint8_t cover : resources.sprites.sequences.front().frames.front().coverage)
+        for (const uint8_t cover : resources.sprites.sequences.front().frames[index].coverage)
             count += cover != 0 ? 1U : 0U;
         return count;
     };
@@ -323,6 +354,7 @@ void test_cut_backdrop() {
     const std::array<const oa::Image*, 1> mod_only{&resources.background};
     CHECK(renderer::leave_out_cut_backdrop(resources, "anymsn", mod_only, 8) == 0);
     CHECK(covered() == width * height);
+    CHECK(covered(1) == width * height);
     const auto boxed = renderer::render_screen(resources);
     CHECK(red_at(boxed, left + 20U, top + 2U) != 90);
 
@@ -332,21 +364,29 @@ void test_cut_backdrop() {
     CHECK(covered() == width * height);
 
     // With the base game's background among the pictures the square is
-    // found, and only the bone stays covered.
-    CHECK(renderer::leave_out_cut_backdrop(resources, "AnyMsn", both, 8) == 1);
+    // found, and only the bone stays covered: not the speck or the strip,
+    // which differ from the square but are not the bone, at rest or pressed.
+    CHECK(renderer::leave_out_cut_backdrop(resources, "AnyMsn", both, 8) == 2);
     CHECK(covered() == painted);
+    CHECK(covered(1) == pressed_painted);
+    const auto& pressed_cover = resources.sprites.sequences.front().frames[1].coverage;
+    CHECK(pressed_cover[5U * width + 40U] == 0);
+    CHECK(pressed_cover[(height - 1U) * width] == 0);
+    CHECK(pressed_cover[(height - 2U) * width + 20U] != 0);
     const auto drawn = renderer::render_screen(resources);
     for (uint32_t row = 0; row < height; ++row)
         for (uint32_t column = 0; column < width; ++column) {
             const uint8_t red = red_at(drawn, left + column, top + row);
-            CHECK(red == (column == row || column == row + 1U ? 250 : 90));
+            CHECK(red == (is_bone(row, column) ? 250 : 90));
         }
     // Leaving it out again leaves the same pixels out.
-    CHECK(renderer::leave_out_cut_backdrop(resources, "AnyMsn", both, 8) == 1);
+    CHECK(renderer::leave_out_cut_backdrop(resources, "AnyMsn", both, 8) == 2);
     CHECK(covered() == painted);
+    CHECK(covered(1) == pressed_painted);
 
     // A frame with more painted than cut matches less than half: kept whole.
     renderer::ScreenResources mostly_painted = resources;
+    mostly_painted.sprites.sequences.front().frames.resize(1);
     auto& kept = mostly_painted.sprites.sequences.front().frames.front();
     kept.coverage.assign(width * height, 1);
     for (std::size_t at = 0; at < width * height / 2U + 1U; ++at)

@@ -8,7 +8,8 @@
 // its letterbox (frame_letterbox) in windows of 640x480 to 3840x2160, on
 // drawing surfaces of a window's pixels and of its points at 150% and 200%
 // display scaling, as a letterbox and in whole steps. The bone shares no
-// window pixel with another button at any of them.
+// window pixel with another button, or with the frame painted round it, at
+// any of them.
 #include "oa/app/window_surface.hpp"
 #include "oa/ui/frontend/single_player_menu.hpp"
 #include "oa/ui/gui_layout.hpp"
@@ -134,7 +135,7 @@ bool share_a_pixel(const WindowBox& first, const WindowBox& second) {
            second.top < first.bottom;
 }
 
-/// Checks that the bone shares no window pixel with another shown record,
+/// Checks that the bone shares no window pixel with another shown record's frame,
 /// for every window, scale and way of drawing the menu.
 ///
 /// @param panel the placed panel
@@ -169,8 +170,17 @@ void check_every_window(const frontend::Panel& panel, const char* what) {
                         panel.controls[static_cast<std::size_t>(index)];
                     if (&other == bone || other.active == 0)
                         continue;
+                    // The button with the frame painted round it.
+                    const auto& reach = frontend::kButtonFrameReach;
                     const bool shared = share_a_pixel(
-                        bone_box, to_window(drawn, other.x, other.y, other.width, other.height)
+                        bone_box,
+                        to_window(
+                            drawn,
+                            other.x - reach.left,
+                            other.y - reach.top,
+                            other.width + reach.left + reach.right,
+                            other.height + reach.top + reach.bottom
+                        )
                     );
                     if (shared) {
                         const auto name = frontend::control_name(other);

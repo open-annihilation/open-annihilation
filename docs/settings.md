@@ -987,7 +987,9 @@ kept when you press OK.
   bone, keeps its place between Load Game and Previous Menu and is drawn
   without the square of the menu's background it was cut with, so no box
   shows round it, over a mod's own menu too; on a menu whose other buttons
-  stand on that place it moves to the nearest place clear of them. The
+  stand on that place it moves to the nearest place clear of them and of
+  the frames painted round them, centred between two frames where it lies
+  between them. The
   setting is `open-annihilation.play-any-game`, `1` or `0`.
 - **Cursor size**, 100%, 150%, 200%, 300% or 400%, 100% by default: how
   large the game's cursor is drawn, in a game and on every screen, with

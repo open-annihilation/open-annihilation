@@ -124,10 +124,37 @@ bool any_mission_meets_a_record(const Panel& panel) {
     return false;
 }
 
+/// Tells whether Any Mission's picture shares a pixel with the frame painted
+/// round another shown record: the record widened by kButtonFrameReach.
+///
+/// @param panel the panel
+/// @return true when it does
+bool any_mission_meets_a_frame(const Panel& panel) {
+    const Control* any = panel_control(panel, kAnyMissionControl);
+    if (any == nullptr)
+        return false;
+    const int left = any->x;
+    const int top = any->y;
+    const int right = left + any->width + 1;
+    const int bottom = top + any->height + 2;
+    for (int index = 1; index <= panel.count; ++index) {
+        const Control& other = panel.controls[static_cast<std::size_t>(index)];
+        if (&other == any || other.active == 0)
+            continue;
+        const int frame_left = other.x - kButtonFrameReach.left;
+        const int frame_top = other.y - kButtonFrameReach.top;
+        const int frame_right = other.x + other.width + kButtonFrameReach.right;
+        const int frame_bottom = other.y + other.height + kButtonFrameReach.bottom;
+        if (left < frame_right && frame_left < right && top < frame_bottom && frame_top < bottom)
+            return true;
+    }
+    return false;
+}
+
 } // namespace
 
 // Any Mission keeps the full game's place: between Load Game and Previous
-// Menu, clear of both.
+// Menu, clear of both and of their frames.
 OA_TEST(single_player_menu_keeps_any_mission_in_the_gap) {
     static Panel panel;
     load_records(panel, kColumn);
@@ -139,13 +166,15 @@ OA_TEST(single_player_menu_keeps_any_mission_in_the_gap) {
         return;
     OA_CHECK(any->x == 483 && any->y == 292);
     OA_CHECK(!any_mission_meets_a_record(panel));
+    OA_CHECK(!any_mission_meets_a_frame(panel));
     OA_CHECK(keep_any_mission_clear(panel));
     OA_CHECK(any->x == 483 && any->y == 292);
 }
 
 // A layout that moves Previous Menu up over Any Mission's square, as a mod's
-// menu with the bone left hidden may: the bone moves to the nearest place
-// clear of every shown button, under Previous Menu, and keeps its size.
+// menu with the bone left hidden may: the gap over Previous Menu is too
+// small, so the bone moves to the nearest place clear of every shown
+// button's frame, under Previous Menu's, and keeps its size.
 OA_TEST(single_player_menu_moves_any_mission_off_previous_menu) {
     Record crowded[std::size(kColumn)];
     std::copy(std::begin(kColumn), std::end(kColumn), crowded);
@@ -160,7 +189,8 @@ OA_TEST(single_player_menu_moves_any_mission_off_previous_menu) {
     if (any == nullptr)
         return;
     OA_CHECK(!any_mission_meets_a_record(panel));
-    OA_CHECK(any->x == 483 && any->y == 304 + 18 + kAnyMissionGap);
+    OA_CHECK(!any_mission_meets_a_frame(panel));
+    OA_CHECK(any->x == 483 && any->y == 304 + 18 + kButtonFrameReach.bottom + kAnyMissionGap);
     OA_CHECK(any->width == 47 && any->height == 42);
     // Its own active flag is left as the layout and the setup have it.
     OA_CHECK(any->active == 0);
@@ -168,7 +198,9 @@ OA_TEST(single_player_menu_moves_any_mission_off_previous_menu) {
 
 // A mod's layout with no New Campaign, its other buttons moved up and
 // Previous Menu over the bone's square, the record left hidden where the
-// full game has it: the bone moves up into the gap over Previous Menu.
+// full game has it: the bone moves up into the gap over Previous Menu,
+// clear of Previous Menu's frame, centred between Load Game's frame and
+// Previous Menu's.
 OA_TEST(single_player_menu_moves_any_mission_above_a_raised_previous_menu) {
     const Record raised[] = {
         {"LoadGame", 447, 224, 118, 18, 1},
@@ -187,7 +219,12 @@ OA_TEST(single_player_menu_moves_any_mission_above_a_raised_previous_menu) {
     if (any == nullptr)
         return;
     OA_CHECK(!any_mission_meets_a_record(panel));
-    OA_CHECK(any->x == 483 && any->y == 329 - kAnyMissionGap - 42);
+    OA_CHECK(!any_mission_meets_a_frame(panel));
+    // Load Game's frame ends at 224 + 18 + 9, Previous Menu's starts at 329 - 8.
+    const int above = 224 + 18 + kButtonFrameReach.bottom;
+    const int below = 329 - kButtonFrameReach.top;
+    OA_CHECK(any->x == 483 && any->y == above + (below - above - 42) / 2);
+    OA_CHECK(any->y - above >= kAnyMissionGap && below - (any->y + 42) >= kAnyMissionGap);
 }
 
 // A hidden record is no obstacle: Any Mission stays over a button that does
@@ -237,6 +274,65 @@ OA_GAME_DATA_TEST(single_player_menu_keeps_the_installed_any_mission) {
     const Control* any = panel_control(panel, kAnyMissionControl);
     OA_CHECK(any->x == x && any->y == y);
     OA_CHECK(!any_mission_meets_a_record(panel));
+    OA_CHECK(!any_mission_meets_a_frame(panel));
+}
+
+// The full game's SINGLEBG paints each Single Player button's frame no
+// farther above and under its record than kButtonFrameReach: the bright
+// metal of the frame, over the record's columns, past the dark rim round
+// the record.
+OA_GAME_DATA_TEST(single_player_menu_frame_reach_holds_the_painted_frames) {
+    const auto layout = load_gui("single.gui");
+    const oa::AssetStore* assets = game_assets();
+    if (!layout || assets == nullptr)
+        return;
+    const auto bytes = oa::test::read_game_file(*assets, "bitmaps/singlebg.pcx");
+    auto decoded = oa::decode_pcx(bytes);
+    OA_CHECK(decoded.ok() && decoded.value.has_value());
+    if (!decoded.ok() || !decoded.value.has_value())
+        return;
+    const oa::Image& art = *decoded.value;
+    // Whether any of a row's pixels over the record's columns is the
+    // frame's bright metal.
+    const auto metal_row = [&art](int row, int left, int right) {
+        if (row < 0 || row >= static_cast<int>(art.height))
+            return false;
+        for (int column = left; column < right; ++column) {
+            const uint8_t* pixel =
+                art.rgb.data() +
+                (static_cast<std::size_t>(row) * art.width + static_cast<std::size_t>(column)) * 3U;
+            if ((pixel[0] + pixel[1] + pixel[2]) / 3 >= 56)
+                return true;
+        }
+        return false;
+    };
+    int measured = 0;
+    for (const auto& gadget : layout->gadgets) {
+        const auto& common = gadget.common;
+        if (common.type != ui::gui_layout::GadgetType::button || common.active == 0 ||
+            common.name == kAnyMissionControl)
+            continue;
+        const int left = common.x + 5;
+        const int right = common.x + common.width - 5;
+        // Past the rim, up to 4 dark rows, then the frame while it is metal.
+        int above = 0;
+        int row = common.y - 1;
+        while (row > common.y - 5 && !metal_row(row, left, right))
+            --row;
+        for (; metal_row(row, left, right); --row)
+            above = common.y - row;
+        int under = 0;
+        const int last = common.y + common.height - 1;
+        row = last + 1;
+        while (row < last + 5 && !metal_row(row, left, right))
+            ++row;
+        for (; metal_row(row, left, right); ++row)
+            under = row - last;
+        OA_CHECK(above > 0 && above <= kButtonFrameReach.top);
+        OA_CHECK(under > 0 && under <= kButtonFrameReach.bottom);
+        ++measured;
+    }
+    OA_CHECK(measured == 5);
 }
 
 // The full game offers every entry of Single Player.

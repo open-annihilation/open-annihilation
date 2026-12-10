@@ -24,9 +24,25 @@ struct SinglePlayerOffers {
 /// SINGLE.GUI's record for Any Mission, whose picture is the bone.
 inline constexpr const char* kAnyMissionControl = "AnyMsn";
 
-/// The least gap, in pixels, Any Mission keeps from every other shown record
-/// when it has to move. Its picture is a pixel or two larger than its record
-/// (48 by 44 over the full game's 47 by 42), which the gap covers.
+/// How far a button's frame, painted in the menu's background round the
+/// button, reaches past its record, in pixels: the full game's SINGLEBG
+/// paints each Single Player button in a riveted frame from 8 pixels above
+/// its record to 9 below and from 10 left of it to 9 right of it, with a
+/// knob that reaches 26 right of it; a 120 by 20 record, as a button laid
+/// out over its picture has, is reached 7 below and 24 right. Mods that
+/// move the buttons paint the same frame round them.
+struct ButtonFrameReach {
+    int32_t left{};   ///< pixels left of the record's left edge
+    int32_t top{};    ///< pixels above the record's top edge
+    int32_t right{};  ///< pixels right of the record's right edge
+    int32_t bottom{}; ///< pixels under the record's bottom edge
+};
+
+/// The reach keep_any_mission_clear keeps Any Mission off.
+inline constexpr ButtonFrameReach kButtonFrameReach{10, 8, 26, 9};
+
+/// The least gap, in pixels, Any Mission keeps from every other shown
+/// button's frame when it has to move.
 inline constexpr int32_t kAnyMissionGap = 4;
 
 /// Greys or hides the SINGLE.GUI entries the game cannot open, and keeps
@@ -44,20 +60,25 @@ inline constexpr int32_t kAnyMissionGap = 4;
 /// @param offers What this game can open.
 void apply_single_player_offers(Panel& panel, SinglePlayerOffers offers) noexcept;
 
-/// Keeps Any Mission off every other shown record of SINGLE.GUI.
+/// Keeps Any Mission off every other shown record of SINGLE.GUI and the
+/// frame painted round it.
 ///
 /// Open Annihilation shows Any Mission from the start (Show Play Any Game),
 /// where 3.1c showed it only once DRDEATH was typed, so a layout that leaves
 /// the record hidden under its other buttons would have the bone drawn over
-/// one of them. Any Mission keeps the place the layout gives it when that
-/// place lies on the panel and at least kAnyMissionGap from every other
-/// shown record: the full game's, between Load Game and Previous Menu, does.
-/// Otherwise it moves to the nearest such place, by straight-line distance
-/// from its own; the topmost, then the leftmost, of places as near. With no
-/// such place it is hidden.
-/// It keeps its size. A hidden record, one with no area and the panel's
-/// root count for nothing. The places are the panel's 640 by 480 pixels,
-/// which the window scales whole, so they hold at every window size.
+/// one of them. Each other shown record counts with its frame: the record
+/// widened by kButtonFrameReach. Any Mission keeps the place the layout gives
+/// it when that place lies on the panel and meets no frame: the full game's,
+/// between Load Game and Previous Menu, does. Otherwise it moves to the
+/// nearest place, by straight-line distance from its own, that lies on the
+/// panel and at least kAnyMissionGap from every frame; the topmost, then the
+/// leftmost, of places as near. When it moved straight up or down, and a
+/// frame lies above and below it in its columns, it is then centred between
+/// those two frames; when it moved straight across between two frames in its
+/// rows, it is centred between them. With no place it is hidden. It keeps
+/// its size. A hidden record, one with no area and the panel's root count
+/// for nothing. The places are the panel's 640 by 480 pixels, which the
+/// window scales whole, so they hold at every window size.
 ///
 /// @param[in,out] panel The loaded SINGLE.GUI.
 /// @return true when Any Mission keeps its place or moved; false when the

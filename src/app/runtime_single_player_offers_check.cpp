@@ -3,6 +3,7 @@
 
 // SINGLE.GUI when a side has a campaign, and when neither side has one.
 #include "oa/app/runtime.hpp"
+#include "oa/ui/frontend/single_player_menu.hpp"
 #include "oa/ui/frontend_dialogs.hpp"
 
 #include <SDL3/SDL.h>
@@ -16,6 +17,7 @@
 #include <string>
 #include <string_view>
 #include <variant>
+#include <vector>
 
 namespace oa::app {
 
@@ -62,7 +64,11 @@ void Runtime::check_single_player_offers() {
     // which drawn as 3.1c draws it is a copy of the menu's background cut 3
     // pixels left of and 2 under its place, and over anything else a box.
     // At least half of the square shows the menu's own background, as the
-    // bone itself covers less than a fifth of it.
+    // bone itself covers less than a fifth of it; what it does not show is
+    // one run of pixels joined through their eight neighbours, the bone,
+    // with no strip or speck of the square apart from it. The square meets
+    // no other shown record, nor the frame painted round it
+    // (frontend::kButtonFrameReach).
     const auto any_mission_bone = [this]() -> std::string {
         const auto& gadgets = resources_.layout.gadgets;
         const auto* any = widget("AnyMsn");
@@ -85,6 +91,11 @@ void Runtime::check_single_player_offers() {
             const bool meets = left < other.x + other.width && other.x < left + width &&
                                top < other.y + other.height && other.y < top + height;
             expect(!meets, "the bone is drawn over " + other.name);
+            const auto& reach = oa::ui::frontend::kButtonFrameReach;
+            const bool on_frame =
+                left < other.x + other.width + reach.right && other.x - reach.left < left + width &&
+                top < other.y + other.height + reach.bottom && other.y - reach.top < top + height;
+            expect(!on_frame, "the bone is drawn over the frame round " + other.name);
         }
         rebuild_surface();
         const auto& picture = surface_;
@@ -97,6 +108,10 @@ void Runtime::check_single_player_offers() {
         );
         std::size_t square = 0;
         std::size_t own = 0;
+        // The square's pixels that do not show the background, row by row.
+        std::vector<uint8_t> drawn(
+            static_cast<std::size_t>(width) * static_cast<std::size_t>(height), 0
+        );
         for (int32_t row = std::max(top, 0);
              row < std::min<int32_t>(top + height, static_cast<int32_t>(picture.height));
              ++row) {
@@ -107,8 +122,13 @@ void Runtime::check_single_player_offers() {
                                         static_cast<std::size_t>(column)) *
                                        3U;
                 ++square;
-                if (std::memcmp(picture.rgb.data() + at, background.rgb.data() + at, 3U) == 0)
+                const uint8_t* under = background.rgb.data() + at;
+                if (std::memcmp(picture.rgb.data() + at, under, 3U) == 0)
                     ++own;
+                else
+                    drawn
+                        [static_cast<std::size_t>(row - top) * static_cast<std::size_t>(width) +
+                         static_cast<std::size_t>(column - left)] = 1;
             }
         }
         expect(
@@ -116,9 +136,45 @@ void Runtime::check_single_player_offers() {
             "the bone is drawn with its backdrop: " + std::to_string(own) + " of its " +
                 std::to_string(square) + " pixels show the menu's background"
         );
-        return "at " + std::to_string(left) + ',' + std::to_string(top) + " meets no record, and " +
-               std::to_string(own) + " of its " + std::to_string(square) +
-               " pixels show the menu's background";
+        // The runs of drawn pixels, joined through their eight neighbours.
+        std::size_t runs = 0;
+        std::vector<std::size_t> pending;
+        const auto columns = static_cast<std::size_t>(width);
+        const auto rows = static_cast<std::size_t>(height);
+        for (std::size_t start = 0; start < drawn.size(); ++start) {
+            if (drawn[start] != 1)
+                continue;
+            ++runs;
+            drawn[start] = 2;
+            pending.assign(1, start);
+            while (!pending.empty()) {
+                const std::size_t at = pending.back();
+                pending.pop_back();
+                const std::size_t row = at / columns;
+                const std::size_t column = at % columns;
+                for (std::size_t next_row = row == 0 ? 0 : row - 1;
+                     next_row <= row + 1 && next_row < rows;
+                     ++next_row) {
+                    for (std::size_t next_column = column == 0 ? 0 : column - 1;
+                         next_column <= column + 1 && next_column < columns;
+                         ++next_column) {
+                        const std::size_t next = next_row * columns + next_column;
+                        if (drawn[next] == 1) {
+                            drawn[next] = 2;
+                            pending.push_back(next);
+                        }
+                    }
+                }
+            }
+        }
+        expect(
+            runs == 1,
+            "the bone's square draws " + std::to_string(runs) +
+                " separate runs over the background, where the bone is one"
+        );
+        return "at " + std::to_string(left) + ',' + std::to_string(top) +
+               " meets no record or frame, draws one run, and " + std::to_string(own) + " of its " +
+               std::to_string(square) + " pixels show the menu's background";
     };
 
     exercise_click(menu::resource_name(menu::Button::single_player));

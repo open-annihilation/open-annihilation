@@ -1534,6 +1534,58 @@ CutMatch find_cut(
     return best;
 }
 
+/// Keeps, of the marked pixels of a frame, only its largest run: the most
+/// pixels joined through their eight neighbours. A tie keeps the run found
+/// first, row by row from the top.
+///
+/// @param[in,out] marked one byte a pixel, nonzero where marked; on return
+///     nonzero only on the largest run
+/// @param width the frame's width
+/// @param height the frame's height
+void keep_largest_run(std::vector<uint8_t>& marked, std::size_t width, std::size_t height) {
+    const std::size_t count = width * height;
+    // The run each pixel belongs to, from 1; 0 for a pixel not marked.
+    std::vector<uint32_t> run(count, 0);
+    std::vector<std::size_t> pending;
+    uint32_t runs = 0;
+    uint32_t largest = 0;
+    std::size_t largest_size = 0;
+    for (std::size_t start = 0; start < count; ++start) {
+        if (marked[start] == 0 || run[start] != 0)
+            continue;
+        ++runs;
+        std::size_t size = 0;
+        run[start] = runs;
+        pending.assign(1, start);
+        while (!pending.empty()) {
+            const std::size_t at = pending.back();
+            pending.pop_back();
+            ++size;
+            const std::size_t row = at / width;
+            const std::size_t column = at % width;
+            for (std::size_t next_row = row == 0 ? 0 : row - 1;
+                 next_row <= row + 1 && next_row < height;
+                 ++next_row) {
+                for (std::size_t next_column = column == 0 ? 0 : column - 1;
+                     next_column <= column + 1 && next_column < width;
+                     ++next_column) {
+                    const std::size_t next = next_row * width + next_column;
+                    if (marked[next] != 0 && run[next] == 0) {
+                        run[next] = runs;
+                        pending.push_back(next);
+                    }
+                }
+            }
+        }
+        if (size > largest_size) {
+            largest = runs;
+            largest_size = size;
+        }
+    }
+    for (std::size_t at = 0; at < count; ++at)
+        marked[at] = largest != 0 && run[at] == largest ? 1 : 0;
+}
+
 } // namespace
 
 std::size_t leave_out_cut_backdrop(
@@ -1572,7 +1624,15 @@ std::size_t leave_out_cut_backdrop(
     const PaletteBytes& palette = resources.background.palette.has_value()
                                       ? *resources.background.palette
                                       : resources.gui_palette;
-    std::size_t changed = 0;
+
+    // Each frame drawn as its own pixels, with the pixels that differ from
+    // the square it was cut from; none for a frame no square matches.
+    struct Painted {
+        formats::gaf::Frame* frame = nullptr;
+        std::vector<uint8_t> differing;
+    };
+
+    std::vector<Painted> painted;
     std::vector<uint8_t> colours;
     for (auto& frame : sequence->frames) {
         if (!drawn_as_held(frame))
@@ -1598,6 +1658,7 @@ std::size_t leave_out_cut_backdrop(
         );
         if (cut.picture == nullptr)
             continue;
+        Painted found{&frame, std::vector<uint8_t>(count, 0)};
         for (std::size_t row = 0; row < height; ++row) {
             const uint8_t* under = cut.picture->rgb.data() +
                                    ((static_cast<std::size_t>(cut.y) + row) * cut.picture->width +
@@ -1605,9 +1666,49 @@ std::size_t leave_out_cut_backdrop(
                                        3U;
             for (std::size_t column = 0; column < width; ++column) {
                 const std::size_t at = row * width + column;
-                if (std::memcmp(under + column * 3U, colours.data() + at * 3U, 3U) == 0)
-                    frame.coverage[at] = 0;
+                found.differing[at] =
+                    std::memcmp(under + column * 3U, colours.data() + at * 3U, 3U) != 0 ? 1 : 0;
             }
+        }
+        painted.push_back(std::move(found));
+    }
+    if (painted.empty())
+        return 0;
+    // The first frame, the button at rest, is its paint's largest run.
+    const formats::gaf::Frame& rest = *painted.front().frame;
+    std::vector<uint8_t> rest_paint = painted.front().differing;
+    keep_largest_run(rest_paint, rest.width, rest.height);
+    // A pixel every frame of the same size holds alike is the same in all of
+    // them: paint where the rest frame's paint has it, backdrop elsewhere.
+    const std::size_t rest_count = std::size_t{rest.width} * rest.height;
+    std::vector<uint8_t> alike(rest_count, 1);
+    for (const Painted& each : painted) {
+        if (each.frame->width != rest.width || each.frame->height != rest.height)
+            continue;
+        for (std::size_t at = 0; at < rest_count; ++at) {
+            if (each.frame->pixels[at] != rest.pixels[at])
+                alike[at] = 0;
+        }
+    }
+    std::size_t changed = 0;
+    for (Painted& each : painted) {
+        formats::gaf::Frame& frame = *each.frame;
+        const std::size_t count = std::size_t{frame.width} * frame.height;
+        std::vector<uint8_t>& paint = each.differing;
+        if (&frame == &rest) {
+            paint = rest_paint;
+        } else {
+            if (frame.width == rest.width && frame.height == rest.height) {
+                for (std::size_t at = 0; at < count; ++at) {
+                    if (alike[at] != 0 && rest_paint[at] == 0)
+                        paint[at] = 0;
+                }
+            }
+            keep_largest_run(paint, frame.width, frame.height);
+        }
+        for (std::size_t at = 0; at < count; ++at) {
+            if (paint[at] == 0)
+                frame.coverage[at] = 0;
         }
         ++changed;
     }

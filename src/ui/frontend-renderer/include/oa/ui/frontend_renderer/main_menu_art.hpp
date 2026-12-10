@@ -102,16 +102,22 @@ inline constexpr int32_t cut_backdrop_reach = 8;
 /// Some of 3.1c's pictures are a square of a screen's background with the
 /// button painted on it, every pixel opaque: SINGLE.GUI's Any Mission, the
 /// bone, is a 48 by 44 square of SINGLEBG cut 3 pixels left of and 2 under
-/// where the layout draws it. Anywhere but over that background the square
-/// shows as a box round the button: over another button, or over a mod's own
-/// background. For each frame of the button's own sequence among the
-/// screen's sprites (the sequence of the record's name, not shared art), the
-/// pictures are searched, each up to `reach` pixels each way from the
-/// record's place, for the square whose colours match the frame's, drawn
-/// through the screen's active palette, on the most pixels. When that is at
-/// least half the frame's pixels, the matching pixels are no longer covered:
-/// the frame then draws only what was painted on the square, over whatever
-/// lies under it. A frame with layers, or matching less, is left as it is.
+/// where the layout draws it, its last row darker texture of its own.
+/// Anywhere but over that background the square shows as a box round the
+/// button: over another button, or over a mod's own background. For each
+/// frame of the button's own sequence among the screen's sprites (the
+/// sequence of the record's name, not shared art), the pictures are
+/// searched, each up to `reach` pixels each way from the record's place,
+/// for the square whose colours match the frame's, drawn through the
+/// screen's active palette, on the most pixels, and at least half of them.
+/// The button's paint is the pixels that differ from that square: in the
+/// first such frame, the button at rest, their largest run joined through
+/// their eight neighbours; in a later frame of the same size, the largest
+/// run of them once a pixel that every frame holds alike counts as paint
+/// only where the rest frame's paint has it. Every other pixel of the frame
+/// is no longer covered: the frame then draws only the button's paint, over
+/// whatever lies under it, with no strip or speck of the square left. A
+/// frame with layers, or matching less, is left as it is.
 ///
 /// @param[in,out] resources the screen's resources; the frames' coverage changes
 /// @param name the button's record name, compared ignoring ASCII case
