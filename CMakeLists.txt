@@ -5166,6 +5166,22 @@ endforeach()
         TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
         WORKING_DIRECTORY "${oa_key_table_swapped_dir}"
         ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
+      # The minimap's buttons as the player binds them: Minimap jump on the
+      # middle and right buttons gives no order, and with Minimap scroll
+      # unbound the left button does not move the view.
+      set(oa_key_table_minimap_dir
+        "${CMAKE_CURRENT_BINARY_DIR}/native-checks/key-table-minimap-buttons")
+      file(MAKE_DIRECTORY "${oa_key_table_minimap_dir}")
+      add_test(NAME native-key-table-minimap-buttons COMMAND oa-game --game-dir "${OA_GAME_DIR}"
+        --skip-intro --mute
+        --check-key-table
+          "${CMAKE_CURRENT_SOURCE_DIR}/src/app/key-table/minimap-buttons/minimap-buttons.tsv"
+        --keys "${CMAKE_CURRENT_SOURCE_DIR}/src/app/key-table/minimap-buttons"
+        --preferences-file "${oa_key_table_minimap_dir}/key-table.conf")
+      set_tests_properties(native-key-table-minimap-buttons PROPERTIES
+        TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
+        WORKING_DIRECTORY "${oa_key_table_minimap_dir}"
+        ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
       # The same rows again, plus the ones that exist only with the twelve
       # catalogue hacks turned on.
       set(oa_key_table_hacks_dir "${CMAKE_CURRENT_BINARY_DIR}/native-checks/key-table-hacks")

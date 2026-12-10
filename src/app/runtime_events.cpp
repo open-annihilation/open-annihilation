@@ -437,27 +437,30 @@ void Runtime::handle_sdl_event(SDL_Event& event, bool& running) {
         if (screen_ == Screen::match && event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
             (!match_paused_ || beside_menu) && !match_finished_ && !hovered_ && match_ &&
             !placed_hud_covers(x, y)) {
+            // With no command armed, a press on the radar whose button is
+            // bound to Minimap scroll or Minimap jump there moves the view
+            // and gives no order: by default the left button in the
+            // right-click interface and the right one in the left-click
+            // interface, the button that does not give orders, as in 3.1c.
+            if (press_minimap_view(event.button.button, x, y)) {
+                // A select press the radar took leaves its release nothing to do.
+                if (event.button.button == select_button)
+                    radar_left_press_held_ = true;
+                return;
+            }
+            // The command button keeps its role over the radar too: in the
+            // right-click interface it gives the default order there.
             if (event.button.button == command_button) {
                 // ui.selection-shortcuts takes a right double-click too.
                 if (!selection_shortcut_double_click(x, y, event.button.clicks))
                     handle_match_right_press(x, y);
                 return;
             }
-            // In the right-click interface a left press over the radar
-            // moves the view to the point under it at once, then scrolls
-            // the view with the pointer until the button comes up, as the
-            // left-click interface's right press does.
-            namespace input = oa::sim::gameplay_input;
             if (event.button.button == select_button) {
                 // The pick is wanted for what it writes into the Game block
-                // (the pointer's unit, armed order and ground), which the
-                // radar scroll reads; the cursor it returns is not needed.
+                // (the pointer's unit, armed order and ground); the cursor
+                // it returns is not needed.
                 std::ignore = pick_match_cursor();
-                if (input::start_left_radar_scroll(match_->state().game)) {
-                    select_game_cursor(static_cast<uint8_t>(input::OrderCursor::normal));
-                    center_camera_on_radar_point(x, y);
-                    return;
-                }
                 // Any other left press on the radar acts as it goes down, as
                 // 3.1c's does; its release then does nothing.
                 if (radar_contains(x, y)) {

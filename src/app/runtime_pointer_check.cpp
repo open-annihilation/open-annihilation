@@ -682,15 +682,20 @@ void Runtime::check_pointer_interfaces() {
             queue_of(peewee).empty(),
         "the left release did not end the radar scroll alone"
     );
-    // A right click on the radar moves the view there and gives the selected
-    // Peewee no order.
+    // A right click on the radar gives the selected Peewee the default order
+    // at the radar's point, a move there, and leaves the view where it is.
     centre_on(peewee);
-    require(!viewing(radar_view(lx, ly)), "the view already showed the radar's middle");
+    const auto radar_point = radar_world_point(lx, ly);
+    require(radar_point.has_value(), "found no map point under the radar");
+    const auto view_before = std::pair{match_camera_x_, match_camera_z_};
     click(SDL_BUTTON_RIGHT, lx, ly);
     require(
-        viewing(radar_view(lx, ly)) && selected(peewee) && queue_of(peewee).empty(),
-        "right-click interface: a right click on the radar did not move the view there alone"
+        moves_to(peewee, {*radar_point}) && selected(peewee) &&
+            std::pair{match_camera_x_, match_camera_z_} == view_before,
+        "right-click interface: a right click on the radar did not move the Peewee there with "
+        "the view kept"
     );
+    match_->stop_orders(peewee);
 
     // Beside the open in-game menu the right button is the battlefield's. In
     // the right-click interface a right click on open ground gives the
@@ -2043,13 +2048,33 @@ void Runtime::check_pointer_picks() {
             radar_picture_.y +
             radar_picture_.height * (map_z(commander) < map_height / 2 ? 3 : 1) / 4
         );
+        // The button that gives no orders moves the view from the radar: the
+        // right one in the left-click interface, the left one in the
+        // right-click interface.
+        const auto view_button = interface == input::interface_left_click
+                                     ? static_cast<uint8_t>(SDL_BUTTON_RIGHT)
+                                     : static_cast<uint8_t>(SDL_BUTTON_LEFT);
         const auto view_before = std::pair{match_camera_x_, match_camera_z_};
-        click(SDL_BUTTON_RIGHT, radar_x, radar_y);
+        click(view_button, radar_x, radar_y);
         require_pick(
             info_open() && std::pair{match_camera_x_, match_camera_z_} != view_before &&
-                selected(commander),
-            in + "a right click on the radar did not move the view with the unit info panel open"
+                selected(commander) && queue_kinds(commander).empty(),
+            in + "a click on the radar did not move the view alone with the unit info panel open"
         );
+        if (interface == input::interface_right_click) {
+            // The right click there gives the commander the default order at
+            // the radar's point and leaves the view.
+            centre_on(commander);
+            const auto view_kept = std::pair{match_camera_x_, match_camera_z_};
+            click(SDL_BUTTON_RIGHT, radar_x, radar_y);
+            require_pick(
+                info_open() && std::pair{match_camera_x_, match_camera_z_} == view_kept &&
+                    selected(commander) && !queue_kinds(commander).empty(),
+                in + "a right click on the radar did not give the default order with the view "
+                     "kept and the unit info panel open"
+            );
+            match_->stop_orders(commander);
+        }
         centre_on(commander);
         send(SDL_EVENT_MOUSE_MOTION, 0, beside_info_x, beside_info_y - box_reach, SDL_KMOD_NONE);
         send(

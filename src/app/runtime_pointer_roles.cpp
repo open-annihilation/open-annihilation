@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Which button holds each pointer role for the bindings in use. The match asks
-// here instead of naming the left, right or middle button. The left-click
-// scheme's defaults stand in until a resolution has copied the chords, and
-// whenever a role kept no chord of its own.
+// here instead of naming the left, right or middle button. The scheme's
+// defaults stand in until a resolution has copied the chords, and whenever a
+// role kept no chord of its own, but for the zoom and the minimap's roles,
+// which answer nothing once unbound.
 #include "oa/app/runtime.hpp"
 
 #include "oa/app/camera_inversion.hpp"
@@ -109,9 +110,8 @@ void default_chords(int slot, bool left_click, std::array<DefaultChord, 4>& out,
         add(ctrl, kButtonRight, 0, press);
         break;
     case 5: // pointer.minimap-jump
-        add(0, left_click ? kButtonLeft : kButtonRight, 0, press);
-        break;
     case 6: // pointer.minimap-scroll
+        // The button that does not give orders.
         add(0, left_click ? kButtonRight : kButtonLeft, 0, press);
         break;
     case 7: // build.add
@@ -311,10 +311,38 @@ uint8_t Runtime::match_command_button() const {
     return select == kButtonLeft ? kButtonRight : kButtonLeft;
 }
 
-uint8_t Runtime::pointer_radar_scroll_button() const {
-    // The right-click interface starts the scroll on the select press. The
-    // left-click interface starts it on the command press.
-    return pointer_interface_is_left_click() ? match_command_button() : match_select_button();
+Runtime::MinimapRole Runtime::minimap_role(uint8_t button, uint8_t modifiers) const {
+    const uint8_t mouse = static_cast<uint8_t>(keys::TriggerKind::mouse);
+    const uint8_t press = static_cast<uint8_t>(keys::Gesture::press);
+    int best_rank = -1;
+    MinimapRole best = MinimapRole::none;
+    const auto consider = [&](std::string_view action, MinimapRole role) {
+        // copy_role_chords would give a role that kept no chord the stock
+        // ones; a minimap role the player unbound answers no press.
+        const auto slot = static_cast<std::size_t>(role_slot(action));
+        if (pointer_roles_.ready && pointer_roles_.counts[slot] == 0)
+            return;
+        std::array<PointerRoleChord, kPointerRoleChordLimit> chords{};
+        uint8_t count = 0;
+        copy_role_chords(action, chords, count);
+        for (uint8_t index = 0; index < count; ++index) {
+            const PointerRoleChord& chord = chords[index];
+            if (chord.kind != mouse || chord.gesture != press || chord.button != button)
+                continue;
+            if (!modifiers_match(chord.modifiers, modifiers))
+                continue;
+            const int rank = modifier_rank(chord.modifiers);
+            if (rank > best_rank) {
+                best_rank = rank;
+                best = role;
+            }
+        }
+    };
+    // The scroll first, so that it keeps a chord it shares with the jump:
+    // its press jumps as well.
+    consider("pointer.minimap-scroll", MinimapRole::scroll);
+    consider("pointer.minimap-jump", MinimapRole::jump);
+    return best;
 }
 
 float Runtime::pointer_zoom_amount(float turn) {

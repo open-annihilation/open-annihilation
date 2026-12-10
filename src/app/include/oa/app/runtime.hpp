@@ -4840,11 +4840,28 @@ class Runtime final : public menu::Host,
     /// `pointer.mouse-look`. [runtime_pointer_roles.cpp]
     [[nodiscard]] uint8_t match_command_button() const;
 
-    /// The button that starts and ends the minimap scroll in the current interface.
+    /// What a mouse press on the minimap does to the view, by the bindings in use.
+    enum class MinimapRole : uint8_t {
+        none,   ///< the press keeps its button's role there: an order, a selection, nothing
+        jump,   ///< `pointer.minimap-jump`: the view goes to the point
+        scroll, ///< `pointer.minimap-scroll`: the view goes there and follows the pointer
+    };
+
+    /// The minimap role a mouse press answers.
     ///
-    /// The right-click interface scrolls with the select button. The left-click interface scrolls
-    /// with the command button. [runtime_pointer_roles.cpp]
-    [[nodiscard]] uint8_t pointer_radar_scroll_button() const;
+    /// A press answers a role when one of the role's press chords names its button
+    /// and every modifier that chord names is held; others held as well do not stop
+    /// it. The chord with the most modifiers wins, and on a tie the scroll, whose
+    /// press jumps as well. The scheme's defaults put both on the button that does
+    /// not give orders: the left one in the right-click scheme, the right one in the
+    /// left-click scheme. Once the bindings are resolved a role that kept no mouse
+    /// chord is unbound and answers no press; until then the defaults stand in.
+    /// [runtime_pointer_roles.cpp]
+    ///
+    /// @param button the SDL button pressed
+    /// @param modifiers the binding modifier bits held
+    /// @return the role, or none
+    [[nodiscard]] MinimapRole minimap_role(uint8_t button, uint8_t modifiers) const;
 
     /// Whether the match's interface is the left-click one. [runtime_pointer_roles.cpp]
     [[nodiscard]] bool pointer_interface_is_left_click() const;
@@ -17050,16 +17067,34 @@ class Runtime final : public menu::Host,
     /// Handles the right button pressed on the game screen, off the panel's gadgets.
     ///
     /// The frame's pointer pass runs first; the press then cancels the armed
-    /// command, starts mouse look, drops the selection, moves the view to the
-    /// point under it on the radar (starting a radar scroll in the left-click
-    /// interface) or gives the default order to the unit and ground under the
-    /// pointer. Dropping the selection also closes the unit info panel and an
-    /// open in-game menu, which resumes a match it held, as F2 does. A press on
-    /// the unit info panel is the panel's (click_unit_info).
+    /// command, starts mouse look, drops the selection or gives the default
+    /// order to the unit and ground under the pointer, in the right-click
+    /// interface on the radar too, at its map point, with the view left where
+    /// it is. A press the minimap's bindings take never comes here
+    /// (press_minimap_view). Dropping the selection also closes the unit info
+    /// panel and an open in-game menu, which resumes a match it held, as F2
+    /// does. A press on the unit info panel is the panel's (click_unit_info).
     ///
     /// @param x canvas column
     /// @param y canvas row
     void handle_match_right_press(float x, float y);
+
+    /// Moves the view from a mouse press on the minimap that its bindings give a view role.
+    ///
+    /// With no command armed, a press that answers Minimap scroll
+    /// (minimap_role) moves the view to the map point under it and then
+    /// scrolls the view with the pointer until that button comes up; one that
+    /// answers Minimap jump only moves the view there. Either gives no order
+    /// and leaves the selection. Any other press, and every press while a
+    /// command is armed, keeps its button's own role on the radar: in the
+    /// right-click interface the command button gives the default order at
+    /// the point, as in 3.1c.
+    ///
+    /// @param button the SDL button pressed
+    /// @param x canvas column
+    /// @param y canvas row
+    /// @return true when the press moved the view
+    bool press_minimap_view(uint8_t button, float x, float y);
 
     /// Tells whether a right press beside the open in-game menu is the battlefield's.
     ///
@@ -17233,9 +17268,11 @@ class Runtime final : public menu::Host,
     /// interface: a left click on open ground deselects, the right press gives
     /// the default order (move, guard on an own unit) with the same shift cancel,
     /// a left press on the radar moves the view there and the left button
-    /// scrolls with it until its release. A group sent by the right press,
-    /// shift right presses, an armed MOVE or PATROL and a radar click keeps its
-    /// shape around the point, a unit far from it going to the point itself; an
+    /// scrolls with it until its release, and a right click on the radar moves
+    /// the selection to the radar's point and leaves the view. A group sent by
+    /// the right press, shift right presses, an armed MOVE or PATROL and a
+    /// radar click keeps its shape around the point, a unit far from it going
+    /// to the point itself; an
     /// armed PATROL clicked on one unit of a block gives that unit no order and
     /// measures the others' places from the centre of the rest. An armed
     /// PATROL gives a selected solar collector no order, and a Shift click no
@@ -21350,10 +21387,10 @@ class Runtime final : public menu::Host,
     /// ends, kept armed while Shift is held, whether or not a unit took an
     /// order. An armed build places the building at the radar's point
     /// (place_pending_build_on_radar). The view never moves, also with
-    /// nothing selected; on the radar a right press with no command armed
-    /// moves it (right_press), and in the right-click interface so does a
-    /// left press with none armed, which scrolls the view instead of coming
-    /// here (start_left_radar_scroll).
+    /// nothing selected; with no command armed a press the minimap's
+    /// bindings give a view role moves it instead of coming here
+    /// (press_minimap_view), by default the left press in the right-click
+    /// interface.
     ///
     /// @param x canvas column
     /// @param y canvas row
@@ -21364,7 +21401,7 @@ class Runtime final : public menu::Host,
 
     /// Gives the selection the default order at a radar point, as 3.1c's right
     /// press over the radar does in the right-click interface; a touch hold on
-    /// the minimap gives it there, where the right button moves the view.
+    /// the minimap gives it there, where a tap moves the view.
     ///
     /// @param x canvas column
     /// @param y canvas row
@@ -21415,8 +21452,8 @@ class Runtime final : public menu::Host,
     std::optional<oa::sim::ground_orders::Point> map_world_point(int32_t map_x, int32_t map_z);
 
     /// Centres the view on the map point under a radar point, as a press that
-    /// moves the view from the radar does: the right button with no command
-    /// armed, or in the right-click interface the left button too.
+    /// moves the view from the radar does: with no command armed, the button
+    /// bound to Minimap jump or Minimap scroll there (press_minimap_view).
     ///
     /// @param x canvas column
     /// @param y canvas row
@@ -25246,9 +25283,12 @@ class Runtime final : public menu::Host,
     // The reclaim click being given was snapped onto a feature: a queued
     // order cancels only within 8 pixels of it.
     bool reclaim_click_snapped_ = false;
-    // A left press on the radar gave its orders as it went down: the left
-    // release that ends it does nothing.
+    // A left press on the radar gave its orders, or moved the view, as it
+    // went down: the left release that ends it does nothing.
     bool radar_left_press_held_ = false;
+    // The SDL button whose press started the running radar scroll; its
+    // release ends the scroll.
+    uint8_t radar_scroll_button_ = 0;
     // The match tick the victory banner was last drawn at, which
     // announce_victory() gates on; kept from one match to the next.
     uint32_t victory_banner_tick_ = 0;

@@ -1015,8 +1015,9 @@ void Runtime::check_radar_orders() {
          .sounds = {"notoktobuild"},
          .listens = true}
     );
-    // The view moves the radar keeps: a left press with the default order
-    // in the right-click interface, and a right press in either.
+    // The view moves the radar keeps, with the default order: a press of
+    // the button that gives no orders, the left one in the right-click
+    // interface and the right one in the left-click interface.
     cases.push_back(
         {.name = "right-click interface, default order: a left press moves the view there and "
                  "gives no order",
@@ -1028,20 +1029,73 @@ void Runtime::check_radar_orders() {
          .command_after = none,
          .view_moves = true}
     );
-    for (const auto type : {lc, rc})
-        cases.push_back(
-            {.name = std::string(type == lc ? "left" : "right") +
-                     "-click interface, default order: a right press moves the view there and "
-                     "gives no order",
-             .interface_type = type,
-             .selection = {peewee},
-             .command = none,
-             .at = ground_point,
-             .button = SDL_BUTTON_RIGHT,
-             .selected_after = {peewee},
-             .command_after = none,
-             .view_moves = true}
-        );
+    cases.push_back(
+        {.name = "left-click interface, default order: a right press moves the view there and "
+                 "gives no order",
+         .interface_type = lc,
+         .selection = {peewee},
+         .command = none,
+         .at = ground_point,
+         .button = SDL_BUTTON_RIGHT,
+         .selected_after = {peewee},
+         .command_after = none,
+         .view_moves = true}
+    );
+    // The right press in the right-click interface gives the default order
+    // at the radar's point, as on the battlefield, and the view stays.
+    cases.push_back(
+        {.name = "right-click interface, default order: a right press on open ground moves the "
+                 "Peewees there in their shape, and the view stays",
+         .interface_type = rc,
+         .selection = {peewee, second_peewee},
+         .command = none,
+         .at = ground_point,
+         .button = SDL_BUTTON_RIGHT,
+         .orders =
+             {{peewee,
+               {{"Move_Ground",
+                 0,
+                 shaped(
+                     {peewee, second_peewee}, input::OrderCommand::default_order, peewee, 0, ground
+                 )}}},
+              {second_peewee,
+               {{"Move_Ground",
+                 0,
+                 shaped(
+                     {peewee, second_peewee},
+                     input::OrderCommand::default_order,
+                     second_peewee,
+                     0,
+                     ground
+                 )}}}},
+         .selected_after = {peewee, second_peewee},
+         .command_after = none}
+    );
+    cases.push_back(
+        {.name = "right-click interface, default order: a right press on an enemy's dot: the "
+                 "Peewee attacks it and the construction kbot reclaims it, and the view stays",
+         .interface_type = rc,
+         .selection = {peewee, kbot},
+         .command = none,
+         .at = dot_of(enemy),
+         .button = SDL_BUTTON_RIGHT,
+         .orders =
+             {{peewee, {{"Attack_Chase", enemy, std::nullopt}}},
+              {kbot, {{"ReclaimUnit", enemy, std::nullopt}}}},
+         .selected_after = {peewee, kbot},
+         .command_after = none}
+    );
+    cases.push_back(
+        {.name = "right-click interface, default order: a right press with nothing selected "
+                 "does nothing, and the view stays",
+         .interface_type = rc,
+         .selection = {},
+         .command = none,
+         .at = ground_point,
+         .button = SDL_BUTTON_RIGHT,
+         .selected_after = {},
+         .command_after = none}
+    );
 
     std::vector<std::string> failures;
     for (auto& one : cases) {

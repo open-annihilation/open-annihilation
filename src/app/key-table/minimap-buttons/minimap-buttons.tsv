@@ -1,0 +1,7 @@
+row	setup	input	effect
+pointer.minimap-jump:middle:right-click	interface=right-click;select=combat	button middle minimap	camera=centred
+pointer.minimap-jump:right:right-click	interface=right-click;select=combat	button right minimap	camera=centred
+pointer.minimap-scroll:unbound:right-click	interface=right-click	button left minimap	none
+pointer.minimap-jump:middle:left-click	interface=left-click;select=combat	button middle minimap	camera=centred
+pointer.minimap-jump:right:left-click	interface=left-click;select=combat	button right minimap	camera=centred
+pointer.command:minimap:left-click	interface=left-click;select=combat	button left minimap	order=move:combat

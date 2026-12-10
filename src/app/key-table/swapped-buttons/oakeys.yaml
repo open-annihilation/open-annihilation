@@ -16,7 +16,7 @@ bindings:
   pointer.command: ["MouseLeft"]
   pointer.select-type: ["MouseRight:double"]
   pointer.mouse-look: ["Ctrl+MouseLeft"]
-  pointer.minimap-jump: ["MouseLeft"]
+  pointer.minimap-jump: ["MouseRight"]
   pointer.minimap-scroll: ["MouseRight"]
   pointer.camera-orbit: ["Alt+MouseRight", "Alt+MouseMiddle"]
   pointer.camera-pan: ["Alt+Shift+MouseRight"]

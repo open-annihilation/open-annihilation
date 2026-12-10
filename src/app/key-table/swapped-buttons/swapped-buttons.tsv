@@ -45,7 +45,8 @@ pointer.command:battlefield:right-click	interface=right-click	button left battle
 pointer.select:unit:right-click	interface=right-click;select=combat	button right unit	none
 pointer.command:unit:right-click	interface=right-click;select=combat	button left unit	none
 pointer.minimap-scroll:minimap:right-click	interface=right-click	button right minimap	camera=centred
-pointer.minimap-jump:minimap:right-click	interface=right-click	button left minimap	camera=centred
+pointer.minimap-jump:minimap:right-click	interface=right-click	button right minimap	camera=centred
+pointer.command:minimap:right-click	interface=right-click;select=combat	button left minimap	order=move:combat
 build.add:right-click	interface=right-click;select=factory	button right build-button	build-queue=1;order=mobile-build:factory
 build.remove:right-click	interface=right-click;select=factory	button left build-button	none
 pointer.command:shift:right-click	interface=right-click;select=combat	button left battlefield shift	order=move:combat
@@ -63,8 +64,9 @@ pointer.command:battlefield:left-click	interface=left-click	button right battlef
 pointer.select:battlefield:left-click	interface=left-click	button left battlefield	none
 pointer.command:unit:left-click	interface=left-click;select=combat	button right unit	none
 pointer.select:unit:left-click	interface=left-click;select=combat	button left unit	primary=none;selected=0
-pointer.minimap-jump:minimap:left-click	interface=left-click	button right minimap	none
-pointer.minimap-scroll:minimap:left-click	interface=left-click	button left minimap	camera=centred
+pointer.minimap-jump:minimap:left-click	interface=left-click	button right minimap	camera=centred
+pointer.minimap-scroll:minimap:left-click	interface=left-click	button right minimap	camera=centred
+pointer.command:minimap:left-click	interface=left-click;select=combat	button left minimap	none
 build.add:left-click	interface=left-click;select=factory	button right build-button	build-queue=1;order=mobile-build:factory
 build.remove:left-click	interface=left-click;select=factory	button left build-button	none
 pointer.command:shift:left-click	interface=left-click;select=combat	button right battlefield shift	order=move:combat

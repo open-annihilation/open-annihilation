@@ -186,13 +186,39 @@ bool Runtime::follow_pointer_modes(const SDL_Event& event) {
     }
     if ((input::pointer_flags(game) & input::pointer_radar_scroll) == 0)
         return false;
-    // The scroll ends on the button that started it. The flag is the one this
-    // interface accepts: the left-click interface ends on its command button.
-    if (event.type == SDL_EVENT_MOUSE_BUTTON_UP &&
-        event.button.button == pointer_radar_scroll_button() &&
-        input::end_radar_scroll(game, pointer_interface_is_left_click()))
+    // The scroll ends on the release of the button that started it.
+    if (event.type == SDL_EVENT_MOUSE_BUTTON_UP && event.button.button == radar_scroll_button_ &&
+        input::end_radar_scroll(game))
         return true;
     center_camera_on_radar_point(pointer_x_, pointer_y_);
+    return true;
+}
+
+bool Runtime::press_minimap_view(uint8_t button, float x, float y) {
+    if (!match_ || !radar_contains(x, y))
+        return false;
+    // The modifiers as the bindings read this press: the keys held, and a
+    // sticky modifier as it was when the event began.
+    const auto held = static_cast<uint8_t>(pointer_modifier_bits() | sticky_modifier_bits());
+    const MinimapRole role = minimap_role(button, held);
+    if (role == MinimapRole::none)
+        return false;
+    // The frame's pointer pass: the pointer area and the armed command,
+    // which decide whether the view may move.
+    update_pointer(x, y);
+    std::ignore = pick_match_cursor();
+    auto& game = match_->state().game;
+    if (role == MinimapRole::scroll) {
+        if (!input::start_radar_scroll(game))
+            return false;
+        radar_scroll_button_ = button;
+        select_game_cursor(static_cast<uint8_t>(input::OrderCursor::normal));
+    } else if (!input::radar_moves_view(game)) {
+        return false;
+    }
+    // The view goes to the point at once; a scroll then follows the pointer
+    // until its button comes up (follow_pointer_modes).
+    center_camera_on_radar_point(x, y);
     return true;
 }
 
@@ -237,20 +263,12 @@ void Runtime::handle_match_right_press(float x, float y) {
         else
             apply_match_hud_for_selection();
         return;
-    case input::RightPress::radar_scroll:
-        // The view goes to the point at once, then follows the pointer until
-        // the button comes up.
-        select_game_cursor(static_cast<uint8_t>(input::OrderCursor::normal));
-        center_camera_on_radar_point(x, y);
-        return;
-    case input::RightPress::radar_jump:
-        center_camera_on_radar_point(x, y);
-        return;
     case input::RightPress::default_order:
         break;
     }
     // The selection's orders resolve from the default order, the unit under
-    // the pointer and the ground under it.
+    // the pointer (a dot over the radar) and the ground under it (the radar's
+    // map point over the radar).
     const auto target = hovered_match_unit_;
     const auto ground = match_world_point(x, y);
     if (target == 0 && !ground)

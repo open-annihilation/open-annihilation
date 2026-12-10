@@ -169,42 +169,36 @@ void set_pointer_area(Game& game, bool in_radar, bool in_view) noexcept {
     set_pointer_flags(game, flags);
 }
 
-RightPress right_press(Game& game) noexcept {
+RightPress right_press(const Game& game) noexcept {
     if (pointer_command(game) != OrderCommand::default_order)
         return RightPress::cancel_command;
     const uint8_t flags = pointer_flags(game);
-    if (interface_type(game) != interface_left_click) {
-        if ((flags & pointer_over_map) == 0)
-            return RightPress::none;
-        // Over the radar the view goes to the point instead of the default
-        // order 3.1c gives there.
-        return (flags & pointer_over_radar) != 0 ? RightPress::radar_jump
-                                                 : RightPress::default_order;
-    }
+    if (interface_type(game) != interface_left_click)
+        return (flags & pointer_over_map) != 0 ? RightPress::default_order : RightPress::none;
     if ((flags & pointer_over_view) != 0)
         return (game.pointer_state[2] & pointer_key_control) != 0 ? RightPress::mouse_look
                                                                   : RightPress::clear_selection;
-    if ((flags & pointer_over_radar) == 0)
-        return RightPress::none;
-    set_pointer_flags(game, flags | pointer_radar_scroll);
-    return RightPress::radar_scroll;
+    return RightPress::none;
 }
 
-bool start_left_radar_scroll(Game& game) noexcept {
+bool radar_moves_view(const Game& game) noexcept {
     const uint8_t flags = pointer_flags(game);
-    if ((flags & pointer_radar_scroll) != 0 || game.mouse_look_active != 0 ||
-        pointer_command(game) != OrderCommand::default_order ||
-        (flags & (pointer_box_drag | pointer_over_view)) != 0 ||
-        interface_type(game) != interface_right_click || (flags & pointer_over_radar) == 0)
+    return (flags & pointer_radar_scroll) == 0 && game.mouse_look_active == 0 &&
+           pointer_command(game) == OrderCommand::default_order &&
+           (flags & (pointer_box_drag | pointer_over_view)) == 0 &&
+           (flags & pointer_over_radar) != 0;
+}
+
+bool start_radar_scroll(Game& game) noexcept {
+    if (!radar_moves_view(game))
         return false;
-    set_pointer_flags(game, flags | pointer_radar_scroll);
+    set_pointer_flags(game, pointer_flags(game) | pointer_radar_scroll);
     return true;
 }
 
-bool end_radar_scroll(Game& game, bool right_button) noexcept {
+bool end_radar_scroll(Game& game) noexcept {
     const uint8_t flags = pointer_flags(game);
-    if ((flags & pointer_radar_scroll) == 0 ||
-        right_button != (interface_type(game) == interface_left_click))
+    if ((flags & pointer_radar_scroll) == 0)
         return false;
     set_pointer_flags(game, static_cast<uint8_t>(flags & ~pointer_radar_scroll));
     return true;

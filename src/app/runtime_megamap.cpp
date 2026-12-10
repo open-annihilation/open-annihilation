@@ -1028,8 +1028,6 @@ void Runtime::megamap_right_press(
     case input::RightPress::default_order:
         break;
     case input::RightPress::none:
-    case input::RightPress::radar_scroll:
-    case input::RightPress::radar_jump:
         return;
     }
     if (target == 0 && !ground)

@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+# SPDX-License-Identifier: GPL-3.0-only
+
+# The minimap's buttons as a player may move them: Minimap jump on the middle
+# and the right buttons, and Minimap scroll unbound. The layout replaces each
+# action's chords, so both interface modes use these buttons.
+oakeys: 1
+id: minimap-buttons
+name: "Minimap buttons"
+version: "1.0"
+author: {name: "Open Annihilation"}
+description: "Minimap jump on the middle and right buttons, and no minimap scroll."
+tags: [mouse, minimap]
+base: oa-default
+bindings:
+  pointer.minimap-jump: ["MouseMiddle", "MouseRight"]
+  pointer.minimap-scroll: []

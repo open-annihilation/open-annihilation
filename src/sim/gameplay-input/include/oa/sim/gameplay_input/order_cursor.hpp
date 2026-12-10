@@ -152,39 +152,49 @@ enum class RightPress : uint8_t {
     cancel_command,  // an armed command drops back to the default order
     mouse_look,      // control held over the view, left-click interface
     clear_selection, // over the view, left-click interface
-    radar_scroll,    // over the radar, left-click interface: the camera follows it
-    radar_jump,      // over the radar, right-click interface: the camera goes there
-    default_order,   // over the view, right-click interface: the default order there
+    default_order,   // right-click interface: the default order at the pointer
 };
 
 /// Decides what a right button press on the game screen does.
 ///
 /// Uses the armed command, the interface type, the pointer area and the event's key
-/// word; a radar scroll's flag is set here. With no command armed, a press over the
-/// radar moves the view in either interface and gives no order, whatever is selected.
+/// word. In the right-click interface a press over the radar gives the default order
+/// at the radar's map point, as one over the view does, and leaves the view where it
+/// is. A press that moves the view from the radar, the scroll that follows the
+/// pointer or a jump, is the button's own role there (radar_moves_view,
+/// start_radar_scroll) and is decided before this; in the left-click interface any
+/// other right press over the radar does nothing.
 ///
-/// @param[in,out] game pointer state; gains pointer_radar_scroll for a radar scroll
+/// @param game pointer state
 /// @return the action to take
-[[nodiscard]] RightPress right_press(Game& game) noexcept;
+[[nodiscard]] RightPress right_press(const Game& game) noexcept;
 
-/// Starts a radar scroll for a left press in the right-click interface.
+/// Tells whether a press over the radar may move the view.
 ///
 /// Only with no command armed, no scroll, mouse look or drag box active, and the
-/// pointer over the radar rather than the view.
+/// pointer over the radar rather than the view. With a command armed the radar takes
+/// presses as orders: the order there, or the cancel.
+///
+/// @param game pointer state
+/// @return true when a jump or a scroll from the radar may start
+[[nodiscard]] bool radar_moves_view(const Game& game) noexcept;
+
+/// Starts a radar scroll: the view follows the pointer over the radar until the
+/// button that started it comes up.
+///
+/// Only where radar_moves_view allows it, in either interface. In 3.1c the
+/// right-click interface scrolls with the left button and the left-click interface
+/// with the right one.
 ///
 /// @param[in,out] game pointer state; gains pointer_radar_scroll when it starts
 /// @return true when the scroll started
-bool start_left_radar_scroll(Game& game) noexcept;
+bool start_radar_scroll(Game& game) noexcept;
 
-/// Ends a radar scroll on the matching button release.
-///
-/// The right button ends it in the left-click interface, the left button in the
-/// right-click interface.
+/// Ends a radar scroll, on the release of the button that started it.
 ///
 /// @param[in,out] game pointer state; loses pointer_radar_scroll when it ends
-/// @param right_button true for a right button release, false for the left
 /// @return true when a scroll ended
-bool end_radar_scroll(Game& game, bool right_button) noexcept;
+bool end_radar_scroll(Game& game) noexcept;
 
 /// Returns the feature on the map cell a position falls in.
 ///

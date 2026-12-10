@@ -1359,16 +1359,15 @@ void test_right_press() {
             RightPress::mouse_look,
         "control over the view starts mouse look"
     );
-    check(
-        press(OrderCommand::default_order, radar, pointer_key_right) == RightPress::radar_scroll,
-        "a right press over the radar scrolls with it"
-    );
-    check(pointer_flags(game) == (radar | pointer_radar_scroll), "the scroll flag is set");
-    check(
-        press(OrderCommand::default_order, radar, pointer_key_right | pointer_key_control) ==
-            RightPress::radar_scroll,
-        "control does not change the radar scroll"
-    );
+    // The radar's scroll is the button's own role there, started before the
+    // press comes here (start_radar_scroll); a right press left to this
+    // does nothing over the radar.
+    for (const uint32_t keys : {pointer_key_right, pointer_key_right | pointer_key_control})
+        check(
+            press(OrderCommand::default_order, radar, keys) == RightPress::none,
+            "left-click interface: a right press over the radar gives nothing here"
+        );
+    check(pointer_flags(game) == radar, "the press sets no scroll flag");
     check(
         press(OrderCommand::default_order, 0, pointer_key_right) == RightPress::none,
         "over the panel a right press does nothing"
@@ -1385,10 +1384,10 @@ void test_right_press() {
     );
     for (const uint32_t keys : {pointer_key_right, pointer_key_right | pointer_key_shift})
         check(
-            press(OrderCommand::default_order, radar, keys) == RightPress::radar_jump,
-            "right-click interface: a right press over the radar moves the view, not an order"
+            press(OrderCommand::default_order, radar, keys) == RightPress::default_order,
+            "right-click interface: a right press over the radar gives the default order there"
         );
-    check(pointer_flags(game) == radar, "the jump sets no scroll flag");
+    check(pointer_flags(game) == radar, "the order sets no scroll flag");
     for (const uint8_t area : {pointer_over_view, pointer_over_radar})
         check(
             press(OrderCommand::default_order, area, pointer_key_right) == RightPress::none,
@@ -1401,43 +1400,38 @@ void test_right_press() {
     );
 }
 
-// The left button scrolls with the radar in the right-click
-// interface; each interface's scroll ends only on its own button's release.
+// A press over the radar moves the view, as a jump or a scroll, only with no
+// command armed and nothing else following the pointer, in either interface.
 void test_radar_scroll() {
     Fixture f;
     Game& game = f.world->game;
     const uint8_t radar = pointer_over_radar | pointer_over_map;
-    set_pointer_command(game, OrderCommand::default_order);
-    set_interface(game, interface_left_click);
-    set_pointer_flags(game, radar);
-    check(!start_left_radar_scroll(game), "no left scroll in the left-click interface");
-    set_interface(game, interface_right_click);
-    set_pointer_command(game, OrderCommand::attack);
-    check(!start_left_radar_scroll(game), "no left scroll with a command armed");
-    set_pointer_command(game, OrderCommand::default_order);
-    game.mouse_look_active = 1;
-    check(!start_left_radar_scroll(game), "no left scroll during mouse look");
-    game.mouse_look_active = 0;
-    set_pointer_flags(game, radar | pointer_box_drag);
-    check(!start_left_radar_scroll(game), "no left scroll with a drag box open");
-    set_pointer_flags(game, pointer_over_view | pointer_over_map);
-    check(!start_left_radar_scroll(game), "no left scroll over the view");
-    set_pointer_flags(game, radar);
-    check(
-        start_left_radar_scroll(game) && (pointer_flags(game) & pointer_radar_scroll) != 0,
-        "a left press over the radar scrolls in the right-click interface"
-    );
-    check(!end_radar_scroll(game, true), "the right release does not end the left scroll");
-    check(
-        end_radar_scroll(game, false) && pointer_flags(game) == radar, "the left release ends it"
-    );
-    check(!end_radar_scroll(game, false), "nothing to end twice");
-    set_interface(game, interface_left_click);
-    check(right_press(game) == RightPress::radar_scroll, "right press starts the scroll");
-    check(!end_radar_scroll(game, false), "the left release does not end the right scroll");
-    check(
-        end_radar_scroll(game, true) && pointer_flags(game) == radar, "the right release ends it"
-    );
+    for (const int32_t type : {interface_left_click, interface_right_click}) {
+        set_interface(game, type);
+        set_pointer_flags(game, radar);
+        set_pointer_command(game, OrderCommand::attack);
+        check(!radar_moves_view(game), "no view move with a command armed");
+        check(!start_radar_scroll(game), "no scroll with a command armed");
+        set_pointer_command(game, OrderCommand::default_order);
+        game.mouse_look_active = 1;
+        check(!start_radar_scroll(game), "no scroll during mouse look");
+        game.mouse_look_active = 0;
+        set_pointer_flags(game, radar | pointer_box_drag);
+        check(!start_radar_scroll(game), "no scroll with a drag box open");
+        set_pointer_flags(game, pointer_over_view | pointer_over_map);
+        check(!radar_moves_view(game), "no view move over the view");
+        check(!start_radar_scroll(game), "no scroll over the view");
+        set_pointer_flags(game, radar);
+        check(radar_moves_view(game), "a press over the radar may move the view");
+        check(
+            start_radar_scroll(game) && pointer_flags(game) == (radar | pointer_radar_scroll),
+            "a press over the radar scrolls in either interface"
+        );
+        check(!radar_moves_view(game), "no other view move while the scroll runs");
+        check(!start_radar_scroll(game), "no second scroll while one runs");
+        check(end_radar_scroll(game) && pointer_flags(game) == radar, "the release ends it");
+        check(!end_radar_scroll(game), "nothing to end twice");
+    }
 }
 
 // orders.reclaim-command-any-unit: the Reclaim command's cursor over a unit is
