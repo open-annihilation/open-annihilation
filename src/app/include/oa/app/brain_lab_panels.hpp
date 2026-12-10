@@ -5,10 +5,11 @@
 // seat bar across the top (one row per seat: metal and energy, units and
 // army, orders this turn, refused orders, instructions against the budget,
 // bank, Lua memory and a red mark on a stop), and a dock along the bottom
-// with the clock (pause, step one tick, run to a tick), the console (every
+// with the clock (pause, step one tick, run to a tick, the editor, reload
+// the brains whose files changed), the console (every
 // seat's lines, filtered by seat and kind) and the timeline (each seat's
-// metal, energy, units and instructions, with marks for stops, refusals
-// and brain.section labels), and, while a unit is inspected, the unit
+// metal, energy, units and instructions, with marks for stops, refusals,
+// brain.section labels and reloads), and, while a unit is inspected, the unit
 // inspector in a column at the right under the seat bar, and, while it is
 // open, the editor between the seat bar and the dock (a brain's files, the
 // lines of the one shown with their numbers and colours, find, and the
@@ -87,6 +88,7 @@ struct Words {
     std::string previous{};                                ///< find the words before the caret
     std::string next{};                                    ///< find the words after the caret
     std::string no_file{};                                 ///< the editor with no file shown
+    std::string reload{};                                  ///< the clock's reload button
 };
 
 /// One seat as the panels show it.
@@ -112,6 +114,7 @@ struct View {
     const BrainLabUnit* unit{};     ///< the inspected unit; null while none is
     std::size_t inspector_skip{};   ///< the inspector's rows scrolled out above its top
     const BrainLabEditor* editor{}; ///< the editor; null draws it empty
+    bool reload_offered{};          ///< a seat's brain changed on disk and can be reloaded
 };
 
 /// The controls' numbers. A seat's row is seat_row and its index; a kind's
@@ -135,6 +138,7 @@ enum Control : oa::ui::kit::ControlId {
     editor_next,
     editor_files,
     editor_text,
+    reload_button,
     seat_row = 32,
     kind_filter = 64,
     seat_filter = 96,
@@ -175,6 +179,7 @@ struct Layout {
     oa::ui::kit::Rect inspector_rows{};  ///< its rows
     std::size_t inspector_row_count{};   ///< the rows that fit
     oa::ui::kit::Rect editor_open{};     ///< the clock's button that opens and closes the editor
+    oa::ui::kit::Rect reload{}; ///< the clock's button that reloads the brains whose files changed
     /// The editor, between the seat bar and the dock and left of a unit
     /// inspector beside it; empty while it is closed or has no room.
     oa::ui::kit::Rect editor{};

@@ -3,7 +3,8 @@
 
 // Seats one brain: the package's bytes are copied, every network's digest is
 // checked, each network is built, then the entry, fits and start run. A
-// failure removes the seat and installs no hooks.
+// failure removes the seat and installs no hooks. A reload saves the running
+// brain's state, closes its seat and seats new code the same way.
 
 #include "internal.hpp"
 
@@ -36,6 +37,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 
 namespace oa::sim::brains {
@@ -516,7 +518,7 @@ bool open_and_fit(Seat& seat, const SeatSpec& spec, SeatOutcome& outcome) {
         }
 
         if (seat.has_fits && !seat.shadow) {
-            log_begin_turn(seat, 0, true);
+            log_begin_turn(seat, seat.opening_tick, true);
             log_call(seat, "fits", nullptr, 0);
 
             struct EndLog {
@@ -639,7 +641,90 @@ script_host::Sandbox* seat_sandbox(match_runtime::Match& match, uint8_t player) 
     return &seat->sandbox.value();
 }
 
+namespace {
+
+/// What a reloaded seat keeps of the seat it replaces.
+struct KeptSeat {
+    OrderTally orders{};                       ///< its orders and refusals over the match
+    match_runtime::SetUpRecord setup{};        ///< the built-in player's set-up draws
+    bool setup_ready{};                        ///< `setup` holds the seat's record
+    match_runtime::SharedRandom setup_copy{1}; ///< the stream at the set-up record
+    bool handed_over{};                        ///< made after the built-in set-up
+};
+
+/// Seats a brain, as seat_brain does, logging its load at a tick and
+/// keeping what a reload keeps of the seat before it.
+///
+/// @param match the match
+/// @param spec the package, the level and the options
+/// @param tick the tick its fits and start are logged at
+/// @param kept what the seat before it keeps; null for a new seat
+/// @return seated, refused, failed or does not fit
+SeatOutcome seat_brain_at(
+    match_runtime::Match& match, const SeatSpec& spec, uint32_t tick, const KeptSeat* kept
+);
+
+} // namespace
+
 SeatOutcome seat_brain(match_runtime::Match& match, const SeatSpec& spec) {
+    return seat_brain_at(match, spec, 0, nullptr);
+}
+
+ReloadOutcome reload_brain(match_runtime::Match& match, const SeatSpec& spec) {
+    ReloadOutcome outcome;
+    outcome.seated.result = SeatResult::failed;
+    if (spec.player >= OA_PLAYER_COUNT) {
+        refuse(outcome.seated, "the player is outside 0 to 9");
+        return outcome;
+    }
+    auto& state = match.seat_state();
+    Brains* brains = state ? static_cast<Brains*>(state.get()) : nullptr;
+    Seat* old = brains != nullptr ? brains->seats[spec.player].get() : nullptr;
+    if (spec.shadow || (old != nullptr && old->shadow)) {
+        refuse(outcome.seated, "a shadow seat is not reloaded");
+        return outcome;
+    }
+    // The running code's state, as a saved game would keep it.
+    script_host::PlainData saved;
+    if (old != nullptr && old->sandbox.has_value() && brain_seated(match, spec.player)) {
+        SaveHooks hooks;
+        hooks.context = &saved;
+        hooks.accept = [](void* context, std::span<const uint8_t> bytes) {
+            std::ignore = static_cast<script_host::PlainData*>(context)->assign(bytes);
+        };
+        outcome.saved = save_brain_state(match, spec.player, hooks);
+        if (outcome.saved != SaveOutcome::stored)
+            saved.clear();
+    }
+    KeptSeat kept;
+    const bool keeps = old != nullptr;
+    if (keeps) {
+        kept.orders = old->match_orders;
+        kept.setup = old->setup;
+        kept.setup_ready = old->setup_ready;
+        kept.setup_copy = old->setup_copy;
+        kept.handed_over = old->handed_over;
+        // The old seat goes: its hooks first, so the turn after this one is
+        // the new code's or the built-in player's.
+        match.set_seat_hooks(spec.player, {});
+        note_prints(*old);
+        close_seat(*brains, spec.player);
+    } else if (match.seat_hooks(spec.player).play != nullptr) {
+        refuse(outcome.seated, "the seat already has a brain");
+        return outcome;
+    }
+    SeatSpec fresh = spec;
+    fresh.saved = saved.bytes();
+    outcome.saved_bytes = fresh.saved.size();
+    outcome.seated = seat_brain_at(match, fresh, match.state().game.tick, keeps ? &kept : nullptr);
+    return outcome;
+}
+
+namespace {
+
+SeatOutcome seat_brain_at(
+    match_runtime::Match& match, const SeatSpec& spec, uint32_t tick, const KeptSeat* kept
+) {
     SeatOutcome outcome;
     outcome.result = SeatResult::failed;
     if (!player_ready(match, spec, outcome) || !package_acceptable(spec, outcome))
@@ -674,6 +759,14 @@ SeatOutcome seat_brain(match_runtime::Match& match, const SeatSpec& spec) {
             static_cast<const sim::ai::ComputerPlayers*>(computer_slot.get());
         seat.handed_over = computer_players->initialized != 0;
     }
+    seat.opening_tick = tick;
+    if (kept != nullptr) {
+        seat.match_orders = kept->orders;
+        seat.setup = kept->setup;
+        seat.setup_ready = kept->setup_ready;
+        seat.setup_copy = kept->setup_copy;
+        seat.handed_over = kept->handed_over;
+    }
     if (spec.shadow)
         shadow_attach(seat, shadow_section_mask(seat.shadow_sections));
     else
@@ -698,7 +791,7 @@ SeatOutcome seat_brain(match_runtime::Match& match, const SeatSpec& spec) {
     try {
         script_host::ScriptError error;
         if (seat.has_start && !seat.shadow) {
-            log_begin_turn(seat, 0, true);
+            log_begin_turn(seat, seat.opening_tick, true);
             log_call(seat, "start", nullptr, 0);
 
             struct EndLog {
@@ -761,6 +854,8 @@ SeatOutcome seat_brain(match_runtime::Match& match, const SeatSpec& spec) {
     outcome.result = SeatResult::seated;
     return outcome;
 }
+
+} // namespace
 
 void set_match_game_facts(match_runtime::Match& match, oa::data::brain_facts::GameFacts facts) {
     SeatOutcome outcome;

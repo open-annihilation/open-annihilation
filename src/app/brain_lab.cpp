@@ -556,4 +556,30 @@ void write_brain_lab_digest(std::ostream& out, uint64_t digest) {
     out << "brain lab: digest " << text.str() << '\n';
 }
 
+void write_brain_lab_reload(
+    std::ostream& out,
+    int seat,
+    uint32_t tick,
+    std::string_view id,
+    std::string_view version,
+    std::string_view saved,
+    std::size_t bytes,
+    std::string_view failure
+) {
+    out << "brain lab: reload seat " << seat << " at tick " << tick << ": " << id << ' ' << version
+        << ", save " << saved << ' ' << bytes << " bytes";
+    if (!failure.empty())
+        out << ", not seated: " << failure;
+    out << '\n';
+}
+
+void write_brain_lab_changed(std::ostream& out, std::span<const BrainLabReload> reloads) {
+    if (reloads.empty())
+        return;
+    out << "brain lab: changed by a reload at tick " << reloads.front().tick << "; reloads";
+    for (const BrainLabReload& reload : reloads)
+        out << ' ' << static_cast<int>(reload.seat) + 1 << '@' << reload.tick;
+    out << '\n';
+}
+
 } // namespace oa::app

@@ -13,10 +13,12 @@
 #include "oa/ui/brain_picker/model.hpp"
 
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace oa::app {
 
@@ -102,6 +104,23 @@ struct Runtime::BrainLabState {
     /// The brain's folder the editor shows, its files and the files
     /// opened. Kept across a Restart, as the panels' state is.
     BrainLabEditor editor{};
+
+    // Watching and reload (runtime_brain_lab_reload.cpp).
+
+    /// Each seat's brain folder as it was when the seat's code was read, at
+    /// the match's start or its last reload; empty for a seat that plays
+    /// the built-in player or an installed brain.
+    std::array<BrainLabFolderStamp, brain_lab_stream_seats> seated_stamps{};
+    /// The seats whose folder changed since their code was read: what
+    /// Reload brain reloads.
+    BrainLabSeats reload_offered{};
+    /// The seats Reload brain asked for, reloaded before the next tick.
+    BrainLabSeats reload_asked{};
+    /// When the folders were last looked at.
+    std::chrono::steady_clock::time_point watched{};
+    /// The match's reloads, in the order they were made. From the first
+    /// on, the match no longer repeats from its setup.
+    std::vector<BrainLabReload> reloads{};
 };
 
 } // namespace oa::app

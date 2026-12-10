@@ -456,6 +456,22 @@ void the_report_prints_fixed_lines() {
         "brain lab: cannot start: the map holds 4 start positions\n"
         "brain lab: digest 00abcdef01234567\n"
     );
+    // A reload, one that did not seat its code, and the match they changed.
+    std::ostringstream reloads;
+    lab::write_brain_lab_reload(reloads, 1, 900, "lab-keeper", "1.1", "stored", 24, "");
+    lab::write_brain_lab_reload(
+        reloads, 2, 1200, "lab-keeper", "1.2", "absent", 0, "brain.lua:3: '=' expected"
+    );
+    const std::vector<lab::BrainLabReload> made{{0, 900}, {1, 1200}};
+    lab::write_brain_lab_changed(reloads, made);
+    lab::write_brain_lab_changed(reloads, {});
+    OA_CHECK(
+        reloads.str() ==
+        "brain lab: reload seat 1 at tick 900: lab-keeper 1.1, save stored 24 bytes\n"
+        "brain lab: reload seat 2 at tick 1200: lab-keeper 1.2, save absent 0 bytes, not "
+        "seated: brain.lua:3: '=' expected\n"
+        "brain lab: changed by a reload at tick 900; reloads 1@900 2@1200\n"
+    );
     OA_CHECK(lab::brain_lab_seat_list(0) == "none");
     OA_CHECK(lab::brain_lab_seat_list(0b10'0000'0001) == "1,10");
     OA_CHECK(lab::brain_lab_end_word(lab::BrainLabEnd::game_rules) == "game-rules");
@@ -595,6 +611,25 @@ void the_console_keeps_each_seat_and_kind() {
     OA_CHECK(stop[1]->traceback && stop[2]->text == "brain.lua:3: in f");
     OA_CHECK(streams.totals(2).stopped && streams.totals(2).stop_tick == 9);
     OA_CHECK(streams.marks().back().kind == lab::BrainLabMarkKind::stop);
+
+    // A reload that did not seat its code leaves the stop marked; one that
+    // did plays again. Each is a line among the sections, and a mark.
+    streams.take_reload(2, 9, "Not reloaded at tick 9: broken", false);
+    OA_CHECK(streams.totals(2).stopped);
+    streams.take_reload(2, 12, "Reloaded at tick 12.", true);
+    OA_CHECK(!streams.totals(2).stopped);
+    const std::vector<std::string> reload_lines{
+        "Not reloaded at tick 9: broken", "Reloaded at tick 12."
+    };
+    OA_CHECK(
+        texts(
+            streams.lines(0b100, lab::brain_lab_kind_bit(lab::BrainLabLineKind::section), 0, 2)
+        ) == reload_lines
+    );
+    OA_CHECK(
+        streams.marks().back().kind == lab::BrainLabMarkKind::reload &&
+        streams.marks().back().tick == 12 && streams.marks().back().seat == 2
+    );
 
     // A long line is cut, and each kind keeps its newest lines only.
     streams.take_print(1, 10, std::string(2000, 'x'));
@@ -1282,6 +1317,7 @@ void the_panels_fit_three_battlefields() {
     words.previous = "Previous";
     words.next = "Next";
     words.no_file = "No file is open.";
+    words.reload = "Reload brain";
     // The battlefields of 640x480, 1280x720 and 1920x1080 windows at the chrome's scale.
     const std::array<std::pair<oa::ui::kit::Point, std::string_view>, 3> sizes{{
         {{512, 416}, "640x480"},
@@ -1360,6 +1396,10 @@ void the_panels_fit_three_battlefields() {
             // The editor takes what lies between the seat bar and the dock,
             // left of the inspector, with room for its lines.
             OA_CHECK(laid.editor.width == 0 && laid.editor_open.width > 0);
+            OA_CHECK(
+                oa::ui::kit::hit(laid.list, {laid.reload.x + 2, laid.reload.y + 2}) ==
+                panels::reload_button
+            );
             for (const bool beside : {false, true}) {
                 const panels::Layout editing =
                     panels::lay_out(size, seats, words, nullptr, beside, true);

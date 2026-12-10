@@ -451,6 +451,20 @@ void BrainLabStreams::take_stop(
     mark(std::move(stop));
 }
 
+void BrainLabStreams::take_reload(uint8_t seat, uint32_t tick, std::string_view line, bool seated) {
+    if (seat >= seats_)
+        return;
+    keep(seat, tick, BrainLabLineKind::section, line, false);
+    if (seated)
+        seat_[seat].totals.stopped = false;
+    BrainLabMark reload;
+    reload.tick = tick;
+    reload.seat = seat;
+    reload.kind = BrainLabMarkKind::reload;
+    reload.label = std::string(cut_line(line));
+    mark(std::move(reload));
+}
+
 void BrainLabStreams::fold_timelines() {
     for (Seat& seat : seat_) {
         std::vector<BrainLabPoint>& points = seat.timeline;

@@ -324,4 +324,48 @@ void write_brain_lab_refused(std::ostream& out, std::string_view reason);
 /// @param digest the world digest
 void write_brain_lab_digest(std::ostream& out, uint64_t digest);
 
+/// One reload of a seat's brain in a Brain Lab match: from it on, the match
+/// no longer repeats from its setup.
+struct BrainLabReload {
+    uint8_t seat{};  ///< the seat's engine player index, 0 to 9
+    uint32_t tick{}; ///< the match's tick when the new code was seated, before the next ran
+
+    /// Tells whether two are the same.
+    ///
+    /// @return true when both fields are
+    bool operator==(const BrainLabReload&) const = default;
+};
+
+/// Prints one reload: `brain lab: reload seat 1 at tick 900: lab-keeper
+/// 1.0, save stored 24 bytes`, and `, not seated: ` and the reason when the
+/// new code was not seated.
+///
+/// @param out the report
+/// @param seat the seat number, from 1
+/// @param tick the tick it was reloaded at
+/// @param id the brain's id
+/// @param version the new code's version
+/// @param saved what the running code's save gave: stored, omitted,
+///     absent or failed
+/// @param bytes the bytes start received
+/// @param failure why the new code was not seated; empty when it was
+void write_brain_lab_reload(
+    std::ostream& out,
+    int seat,
+    uint32_t tick,
+    std::string_view id,
+    std::string_view version,
+    std::string_view saved,
+    std::size_t bytes,
+    std::string_view failure
+);
+
+/// Prints that a match no longer repeats from its setup: `brain lab:
+/// changed by a reload at tick 900; reloads 1@900 2@1200`, each reload as
+/// its seat number and tick. Prints nothing for a match with no reload.
+///
+/// @param out the report
+/// @param reloads the match's reloads, in the order they were made
+void write_brain_lab_changed(std::ostream& out, std::span<const BrainLabReload> reloads);
+
 } // namespace oa::app

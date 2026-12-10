@@ -63,6 +63,7 @@ constexpr std::string_view kNothing = "-";
 constexpr kit::Colour kStopColour = colour::danger;
 constexpr kit::Colour kRefusalColour = colour::lock;
 constexpr kit::Colour kSectionColour = colour::information;
+constexpr kit::Colour kReloadColour = colour::accent;
 /// How opaque the band across the line of a mistake is, in 256ths.
 constexpr uint32_t kMistakeOpacity = 56;
 /// The digits the editor's line numbers make room for.
@@ -952,6 +953,7 @@ Layout lay_out(
     laid.run_to = clock_part(kFieldWidth);
     laid.run = clock_part(small_width(fonts, words.run) + 2 * kButtonPadding);
     laid.editor_open = clock_part(small_width(fonts, words.editor) + 2 * kButtonPadding);
+    laid.reload = clock_part(small_width(fonts, words.reload) + 2 * kButtonPadding);
     laid.clock_text = {
         clock_x, laid.dock.y, std::max(right_of(laid.clock) - clock_x, int32_t{0}), clock_height
     };
@@ -1038,6 +1040,9 @@ Layout lay_out(
         kit::ControlKind::button,
         screen + ".editor",
         words.editor
+    );
+    add_control(
+        list, reload_button, laid.reload, kit::ControlKind::button, screen + ".reload", words.reload
     );
     if (laid.inspector.width > 0)
         add_control(
@@ -1374,6 +1379,15 @@ void draw(const kit::Canvas& canvas, const Layout& layout, const View& view, con
         view.hovered == editor_button,
         layout.editor.width > 0
     );
+    // Reload is lit while a brain's files changed, and quiet otherwise.
+    if (view.reload_offered) {
+        draw_button_face(canvas, layout.reload, words.reload, view.hovered == reload_button, true);
+    } else {
+        kit::outline_rect(canvas, layout.reload, colour::control_border);
+        draw_cut_text(
+            canvas, layout.reload, words.reload, kit::Align::centre, colour::text_tertiary
+        );
+    }
     draw_cut_text(canvas, layout.clock_text, view.clock, kit::Align::right, colour::text_secondary);
 
     // The console's filters.
@@ -1481,6 +1495,9 @@ void draw(const kit::Canvas& canvas, const Layout& layout, const View& view, con
         if (mark.kind == BrainLabMarkKind::stop) {
             height = layout.marks.height;
             ink = kStopColour;
+        } else if (mark.kind == BrainLabMarkKind::reload) {
+            height = layout.marks.height;
+            ink = kReloadColour;
         } else if (mark.kind == BrainLabMarkKind::refusal) {
             height = layout.marks.height * 2 / 3;
             ink = kRefusalColour;
@@ -1512,13 +1529,14 @@ void draw(const kit::Canvas& canvas, const Layout& layout, const View& view, con
                 seat_colour(view, seat)
             );
         }
-        // A stop's tick runs down every graph.
+        // A stop's tick and a reload's run down every graph.
         for (const BrainLabMark& mark : streams->marks())
-            if (mark.kind == BrainLabMarkKind::stop && mark.seat < layout.seats)
+            if ((mark.kind == BrainLabMarkKind::stop || mark.kind == BrainLabMarkKind::reload) &&
+                mark.seat < layout.seats)
                 kit::blend_rect(
                     canvas,
                     {tick_column(plot, first, last, mark.tick), plot.y, 1, plot.height},
-                    kStopColour,
+                    mark.kind == BrainLabMarkKind::stop ? kStopColour : kReloadColour,
                     128
                 );
         draw_cut_text(

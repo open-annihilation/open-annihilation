@@ -151,10 +151,18 @@ bool Runtime::open_brain_lab_editor(int32_t seat) {
             return false;
         }
         folder = *copy;
+        // A copy made now holds the code those seats play: its changes
+        // offer a reload. A copy that was there may differ from it at once.
         const std::string copied = oa::platform::path_to_utf8(*copy);
-        for (BrainLabSeat& one : state.setup.seats)
-            if (one.brain == brain)
-                one.brain = copied;
+        const BrainLabFolderStamp stamp =
+            made ? brain_lab_folder_stamp(*copy) : BrainLabFolderStamp{};
+        for (std::size_t one = 0; one < state.setup.seats.size(); ++one) {
+            if (state.setup.seats[one].brain != brain)
+                continue;
+            state.setup.seats[one].brain = copied;
+            if (one < state.seated_stamps.size())
+                state.seated_stamps[one] = stamp;
+        }
         note = filled(lab_word(kEditingCopy), "{brain}", brain);
     }
     if (!brain_lab_open_folder(state.editor, folder, error)) {
@@ -219,8 +227,10 @@ BrainLabSaved Runtime::save_brain_lab_editor() {
         return BrainLabSaved::unwritten;
     std::string error;
     const BrainLabSaved saved = brain_lab_save_buffer(editor.folder, *buffer, error);
-    // The editor's own save is not a change made in another editor.
+    // The editor's own save is not a change made in another editor, and it
+    // offers its seats a reload at once.
     editor.stamp = brain_lab_folder_stamp(editor.folder);
+    watch_brain_lab_folders(true);
     switch (saved) {
     case BrainLabSaved::unwritten:
         editor.status = error;

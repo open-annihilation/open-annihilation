@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Seating the made-up brain steady-commander: fits and start, the libraries,
-// refusals, and a match that ends with two brains seated.
+// refusals, save, report and restart, a reload that seats new code with the
+// old code's saved state, and a match that ends with two brains seated.
 
 #include "match_fixture.hpp"
 
@@ -98,9 +99,15 @@ void add_scout(Package& package) {
     add_file(package, "nets/scout.oann", tiny_network());
 }
 
-brains::SeatOutcome
-seat_it(Fixture& fixture, Package& package, std::span<const uint8_t> saved = {}) {
-    std::vector<brains::PackageFile> files;
+/// Builds the spec of a package, its views into the vectors given.
+brains::SeatSpec spec_of(
+    Package& package,
+    std::vector<brains::PackageFile>& files,
+    std::vector<brains::OptionValue>& options,
+    std::vector<brains::NetworkFile>& networks,
+    std::span<const uint8_t> saved
+) {
+    files.clear();
     files.reserve(package.files.size());
     for (const auto& held : package.files)
         files.push_back(
@@ -110,12 +117,12 @@ seat_it(Fixture& fixture, Package& package, std::span<const uint8_t> saved = {})
              }}
         );
 
-    std::vector<brains::OptionValue> options;
+    options.clear();
     options.reserve(package.options.size());
     for (const StoredOption& option : package.options)
         options.push_back({option.id, option.kind, option.toggle, option.number, option.text});
 
-    std::vector<brains::NetworkFile> networks;
+    networks.clear();
     if (package.with_network) {
         std::span<const uint8_t> bytes;
         for (const brains::PackageFile& file : files) {
@@ -141,7 +148,22 @@ seat_it(Fixture& fixture, Package& package, std::span<const uint8_t> saved = {})
     spec.files = files;
     spec.networks = networks;
     spec.saved = saved;
-    return brains::seat_brain(*fixture.match, spec);
+    return spec;
+}
+
+brains::SeatOutcome
+seat_it(Fixture& fixture, Package& package, std::span<const uint8_t> saved = {}) {
+    std::vector<brains::PackageFile> files;
+    std::vector<brains::OptionValue> options;
+    std::vector<brains::NetworkFile> networks;
+    return brains::seat_brain(*fixture.match, spec_of(package, files, options, networks, saved));
+}
+
+brains::ReloadOutcome reload_it(Fixture& fixture, Package& package) {
+    std::vector<brains::PackageFile> files;
+    std::vector<brains::OptionValue> options;
+    std::vector<brains::NetworkFile> networks;
+    return brains::reload_brain(*fixture.match, spec_of(package, files, options, networks, {}));
 }
 
 std::string_view reason_of(const brains::SeatOutcome& outcome) {
@@ -968,6 +990,115 @@ void restart_sees_the_reloaded_profile() {
     CHECK(report_text(fixture) == reloaded);
 }
 
+/// The made-up brain a reload replaces: it counts its turns and saves the count.
+Package counting_package(std::string_view name) {
+    Package package = script_package(
+        "local count = 0\n"
+        "local resumed = \"fresh\"\n"
+        "local hooks = {}\n"
+        "function hooks.start(game, me, saved)\n"
+        "  if saved ~= nil then\n"
+        "    count = saved.count\n"
+        "    resumed = \"resumed \" .. count\n"
+        "  end\n"
+        "end\n"
+        "function hooks.onTick(tick)\n"
+        "  count = count + 1\n"
+        "end\n"
+        "function hooks.save()\n"
+        "  return { count = count }\n"
+        "end\n"
+        "function hooks.report()\n"
+        "  return \"" +
+        std::string(name) +
+        " \" .. resumed .. \" count \" .. count\n"
+        "end\n"
+        "return hooks\n"
+    );
+    return package;
+}
+
+void ticks(Fixture& fixture, uint32_t count) {
+    for (uint32_t index = 0; index < count; ++index) {
+        ++fixture.match->state().game.tick;
+        fixture.match->tick();
+    }
+}
+
+void reload_carries_the_saved_state() {
+    Fixture fixture;
+    arm(fixture);
+    Package first = counting_package("first");
+    CHECK(seat_it(fixture, first).result == brains::SeatResult::seated);
+    ticks(fixture, 5);
+    // The count of turns played, whatever the controller's pace.
+    const std::string played = report_text(fixture);
+    const std::string prefix = "first fresh count ";
+    CHECK(played.rfind(prefix, 0) == 0);
+    const std::string count = played.substr(prefix.size());
+    CHECK(count != "0");
+    const uint64_t spent = brains::seat_instructions(*fixture.match, computer);
+    Package second = counting_package("second");
+    const brains::ReloadOutcome reloaded = reload_it(fixture, second);
+    CHECK(reloaded.saved == brains::SaveOutcome::stored);
+    CHECK(reloaded.saved_bytes > 0);
+    CHECK(reloaded.seated.result == brains::SeatResult::seated);
+    CHECK(brains::brain_seated(*fixture.match, computer));
+    CHECK(report_text(fixture) == "second resumed " + count + " count " + count);
+    // The instructions go on counting from where the first code left them.
+    CHECK(brains::seat_instructions(*fixture.match, computer) > spent);
+    ticks(fixture, 5);
+    CHECK(report_text(fixture) != "second resumed " + count + " count " + count);
+    CHECK(report_text(fixture).rfind("second resumed " + count + " count ", 0) == 0);
+}
+
+void reload_after_a_stop_starts_with_nil() {
+    Fixture fixture;
+    arm(fixture);
+    Package breaker = script_package(
+        "local hooks = {}\n"
+        "function hooks.onTick()\n"
+        "  error(\"broken\")\n"
+        "end\n"
+        "function hooks.save()\n"
+        "  return { count = 99 }\n"
+        "end\n"
+        "return hooks\n"
+    );
+    CHECK(seat_it(fixture, breaker).result == brains::SeatResult::seated);
+    ticks(fixture, 5);
+    CHECK(!brains::brain_seated(*fixture.match, computer));
+    Package mended = counting_package("mended");
+    const brains::ReloadOutcome reloaded = reload_it(fixture, mended);
+    CHECK(reloaded.saved == brains::SaveOutcome::absent && reloaded.saved_bytes == 0);
+    CHECK(reloaded.seated.result == brains::SeatResult::seated);
+    CHECK(brains::brain_seated(*fixture.match, computer));
+    CHECK(report_text(fixture) == "mended fresh count 0");
+    ticks(fixture, 5);
+    CHECK(report_text(fixture) != "mended fresh count 0");
+}
+
+void reload_whose_code_fails_leaves_the_built_in_player() {
+    Fixture fixture;
+    arm(fixture);
+    Package first = counting_package("first");
+    CHECK(seat_it(fixture, first).result == brains::SeatResult::seated);
+    ticks(fixture, 2);
+    Package broken = script_package("local = 1\n");
+    const brains::ReloadOutcome reloaded = reload_it(fixture, broken);
+    CHECK(reloaded.saved == brains::SaveOutcome::stored);
+    CHECK(reloaded.seated.result == brains::SeatResult::failed);
+    CHECK(!brains::brain_seated(*fixture.match, computer));
+    // The built-in player takes the turns; another reload seats code again.
+    ticks(fixture, 1);
+    Package again = counting_package("again");
+    CHECK(reload_it(fixture, again).seated.result == brains::SeatResult::seated);
+    CHECK(report_text(fixture) == "again fresh count 0");
+    Package outside = counting_package("outside");
+    outside.player = 99;
+    CHECK(reload_it(fixture, outside).seated.result == brains::SeatResult::refused);
+}
+
 void two_brains_end_with_the_match() {
     Fixture fixture;
     fixture.match->simulation().players[2].present = true;
@@ -1018,6 +1149,9 @@ int main() {
         restart_without_start_stays_seated();
         restart_whose_start_raises_hands_the_seat_back();
         restart_sees_the_reloaded_profile();
+        reload_carries_the_saved_state();
+        reload_after_a_stop_starts_with_nil();
+        reload_whose_code_fails_leaves_the_built_in_player();
         two_brains_end_with_the_match();
     } catch (const std::exception& ex) {
         std::fprintf(stderr, "sim-brains-seat: %s\n", ex.what());

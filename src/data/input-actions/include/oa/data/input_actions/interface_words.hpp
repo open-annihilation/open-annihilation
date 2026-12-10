@@ -412,6 +412,8 @@ inline constexpr std::string_view interface_words[] = {
     "Refresh",
     "Refreshes the screen",
     "Release pointer",
+    "Reload brain",
+    "Reloads the brains whose files changed, before the next tick",
     "Repair",
     "Repeat command",
     "Reset zoom",

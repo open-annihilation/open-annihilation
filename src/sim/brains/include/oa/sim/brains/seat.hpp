@@ -290,6 +290,40 @@ enum class RestartOutcome : uint8_t {
 /// @return restarted, absent or failed
 [[nodiscard]] RestartOutcome restart_brain(match_runtime::Match& match, uint8_t player);
 
+/// What reloading a seat's brain came to.
+struct ReloadOutcome {
+    /// What the running code's `save` gave: stored, omitted, absent (no
+    /// running brain, or no `save` function), or failed, which handed the
+    /// old seat back before it was closed.
+    SaveOutcome saved{SaveOutcome::absent};
+    /// The bytes `start` received as `saved`; 0 when it received nil.
+    std::size_t saved_bytes{};
+    /// How seating the new code went.
+    SeatOutcome seated{};
+};
+
+/// Seats new code in a computer seat of a running match, between two
+/// ticks, as Brain Lab's reload does.
+///
+/// A running brain's `save` is called first, under a fresh phase
+/// allowance. Its seat is then closed, and the new code is seated as
+/// seat_brain seats it, with what `save` returned as `start`'s `saved`:
+/// nil when the brain had stopped, has no `save`, or returned no plain
+/// data. The new seat keeps the old one's orders and refusals over the
+/// match, its set-up record and whether it was made after the built-in
+/// player's set-up. Its timers, its own random stream and the events not
+/// yet delivered start again, as a saved game's do. The load's `fits` and
+/// `start` are logged at the match's tick. A seat with no brain is seated
+/// the same way, with nil. When the new code is not seated, the built-in
+/// player plays the seat, as for any seat that could not be seated. A
+/// shadow seat is refused.
+///
+/// @param match the match
+/// @param spec the new code, its level and its options; `player` names
+///     the seat, and `saved` is not read
+/// @return what save and the seating came to
+[[nodiscard]] ReloadOutcome reload_brain(match_runtime::Match& match, const SeatSpec& spec);
+
 /// Returns how many instructions one player's brain calls have used.
 ///
 /// The total covers the load, fits, start and every tick that ran, including

@@ -31006,6 +31006,22 @@
 	it=Apre o chiude l'editor sul cervello di un posto;
 	}
 
+[Reload brain]
+	{
+	de=Gehirn neu laden;
+	fr=Recharger le cerveau;
+	es=Recargar el cerebro;
+	it=Ricarica il cervello;
+	}
+
+[Reloads the brains whose files changed, before the next tick]
+	{
+	de=Lädt die Gehirne, deren Dateien sich geändert haben, vor dem nächsten Tick neu;
+	fr=Recharge les cerveaux dont les fichiers ont changé, avant le prochain tick;
+	es=Recarga los cerebros cuyos archivos han cambiado, antes del siguiente tick;
+	it=Ricarica i cervelli i cui file sono cambiati, prima del prossimo tick;
+	}
+
 [Army]
 	{
 	de=Armee;
@@ -31388,4 +31404,36 @@
 	fr=Aucune place n'est jouée par un cerveau.;
 	es=Ningún puesto lo juega un cerebro.;
 	it=Nessun posto è giocato da un cervello.;
+	}
+
+[Changed by a reload at tick {tick}]
+	{
+	de=Durch ein Neuladen bei Tick {tick} geändert;
+	fr=Modifié par un rechargement au tick {tick};
+	es=Cambiado por una recarga en el tick {tick};
+	it=Cambiato da una ricarica al tick {tick};
+	}
+
+[Reloaded at tick {tick}.]
+	{
+	de=Bei Tick {tick} neu geladen.;
+	fr=Rechargé au tick {tick}.;
+	es=Recargado en el tick {tick}.;
+	it=Ricaricato al tick {tick}.;
+	}
+
+[Not reloaded at tick {tick}: {reason}]
+	{
+	de=Bei Tick {tick} nicht neu geladen: {reason};
+	fr=Non rechargé au tick {tick} : {reason};
+	es=No recargado en el tick {tick}: {reason};
+	it=Non ricaricato al tick {tick}: {reason};
+	}
+
+[{file} changed on disk. Your changes are kept.]
+	{
+	de={file} wurde auf dem Datenträger geändert. Deine Änderungen bleiben erhalten.;
+	fr={file} a changé sur le disque. Tes modifications sont conservées.;
+	es={file} ha cambiado en el disco. Se conservan tus cambios.;
+	it={file} è cambiato sul disco. Le tue modifiche sono conservate.;
 	}

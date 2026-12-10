@@ -10,7 +10,9 @@
 // to a tick through the match's own steps. A click on a unit shows it in
 // the unit inspector, which each tick's end reads again
 // (runtime_brain_lab_inspector.cpp). The editor shows a brain's files and
-// takes the keys while its lines do (runtime_brain_lab_editor.cpp). Nothing
+// takes the keys while its lines do (runtime_brain_lab_editor.cpp), and
+// Reload brain reloads a brain whose files changed between two ticks
+// (runtime_brain_lab_reload.cpp). Nothing
 // here writes the match but its pause and those steps.
 
 #include "oa/app/runtime.hpp"
@@ -141,6 +143,8 @@ constexpr std::string_view kFind = "Find";
 constexpr std::string_view kPrevious = "Previous";
 constexpr std::string_view kNext = "Next";
 constexpr std::string_view kNoFile = "No file is open.";
+constexpr std::string_view kReloadBrain = "Reload brain";
+constexpr std::string_view kChanged = "Changed by a reload at tick {tick}";
 
 /// Returns one of the interface's words in the language shown.
 ///
@@ -235,6 +239,7 @@ panels::Words panel_words() {
     words.previous = lab_word(kPrevious);
     words.next = lab_word(kNext);
     words.no_file = lab_word(kNoFile);
+    words.reload = lab_word(kReloadBrain);
     return words;
 }
 
@@ -584,6 +589,8 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
                                                        std::to_string(buffer->area.caret.line + 1);
             } else if (control.id == panels::editor_button)
                 control.checked = state.editor.shown;
+            else if (control.id == panels::reload_button)
+                control.enabled = state.reload_offered != 0;
         }
         return list;
     }
@@ -624,7 +631,9 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
             runtime_.brain_lab_viewed(),
             state.inspection_revision,
             state.inspector_skip,
-            state.editor.revision
+            state.editor.revision,
+            state.reload_offered,
+            state.reloads.size()
         };
         if (seen == seen_)
             return LayerAnswer::none;
@@ -709,6 +718,9 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
             clock += " · " + with_tick(lab_word(kRunningTo), *state.run_to);
         else if (shown_view.paused)
             clock += " · " + lab_word(kPaused);
+        // From the first reload on, the match no longer repeats from its setup.
+        if (!state.reloads.empty() && state.reloads.front().tick <= tick)
+            clock += " · " + with_tick(lab_word(kChanged), state.reloads.front().tick);
         if (!state.run_refusal.empty())
             clock += " · " + state.run_refusal;
         shown_view.clock = std::move(clock);
@@ -719,6 +731,7 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
             shown_view.unit = &state.inspection;
         shown_view.inspector_skip = state.inspector_skip;
         shown_view.editor = &state.editor;
+        shown_view.reload_offered = state.reload_offered != 0;
         return shown_view;
     }
 
@@ -747,6 +760,8 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
                 runtime_.close_brain_lab_editor();
             else
                 std::ignore = runtime_.open_brain_lab_editor(-1);
+        } else if (control == panels::reload_button) {
+            std::ignore = runtime_.ask_brain_lab_reload();
         } else if (control == panels::editor_close) {
             runtime_.close_brain_lab_editor();
         } else if (control == panels::editor_save) {
@@ -927,14 +942,16 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
 
     /// What the panels draw from, as the last tick saw it.
     struct Seen {
-        uint64_t streams{};           ///< the streams' revision
-        bool shown{};                 ///< the panels show
-        bool paused{};                ///< the match is paused
-        bool running_to{};            ///< a run to a tick is on
-        int32_t viewed{-1};           ///< the seat whose view shows
-        uint64_t inspection{};        ///< the inspector's revision
-        std::size_t inspector_skip{}; ///< the inspector's rows scrolled out
-        uint64_t editor{};            ///< the editor's revision
+        uint64_t streams{};             ///< the streams' revision
+        bool shown{};                   ///< the panels show
+        bool paused{};                  ///< the match is paused
+        bool running_to{};              ///< a run to a tick is on
+        int32_t viewed{-1};             ///< the seat whose view shows
+        uint64_t inspection{};          ///< the inspector's revision
+        std::size_t inspector_skip{};   ///< the inspector's rows scrolled out
+        uint64_t editor{};              ///< the editor's revision
+        BrainLabSeats reload_offered{}; ///< the seats offered a reload
+        std::size_t reloads{};          ///< the reloads the match has had
         /// Tells whether two are the same.
         ///
         /// @return true when every field is
@@ -1224,6 +1241,10 @@ bool Runtime::brain_lab_action(std::string_view id) {
     }
     if (id == "watch.lab-drawing") {
         show_brain_lab_drawing(!state.drawing_shown);
+        return true;
+    }
+    if (id == "watch.lab-reload") {
+        std::ignore = ask_brain_lab_reload();
         return true;
     }
     if (id == "watch.lab-editor") {

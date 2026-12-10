@@ -688,6 +688,11 @@ inline constexpr std::string_view interface_words[] = {
     "Saved {file}.",
     "Editing the Workbench copy of {brain}.",
     "No seat plays a brain.",
+    "Reload brain",
+    "Changed by a reload at tick {tick}",
+    "Reloaded at tick {tick}.",
+    "Not reloaded at tick {tick}: {reason}",
+    "{file} changed on disk. Your changes are kept.",
 };
 
 } // namespace oa::app

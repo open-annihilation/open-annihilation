@@ -117,6 +117,7 @@ enum class BrainLabMarkKind : uint8_t {
     stop,    ///< the brain stopped
     refusal, ///< the engine refused one or more of the seat's orders
     section, ///< the seat entered a `brain.section` it was not in the turn before
+    reload,  ///< the seat's brain was reloaded: the match no longer repeats from its setup
 };
 
 /// A mark on the timeline.
@@ -247,6 +248,16 @@ class BrainLabStreams {
     /// @param error the error, as one line
     /// @param traceback the traceback, its lines ended by newlines; may be empty
     void take_stop(uint8_t seat, uint32_t tick, std::string_view error, std::string_view traceback);
+
+    /// Takes a reload of a seat's brain: one console line among the
+    /// sections, and a mark. A brain seated anew plays again: the seat bar
+    /// no longer marks its stop.
+    ///
+    /// @param seat the engine player index
+    /// @param tick the match tick
+    /// @param line the line, such as `Reloaded at tick 900.`
+    /// @param seated the new code was seated
+    void take_reload(uint8_t seat, uint32_t tick, std::string_view line, bool seated);
 
     /// Takes orders the engine refused a seat's brain: one console line,
     /// `refused` and the reasons, counted toward the seat's refusals until

@@ -180,6 +180,9 @@ struct Seat {
     std::optional<script_host::Sandbox> sandbox{};
     /// True when the seat was made after the built-in player's set-up had run.
     bool handed_over{};
+    /// The tick the load's `fits` and `start` are logged at: 0 for a seat
+    /// made before the first tick, the match's tick for a reload.
+    uint32_t opening_tick{};
     /// Assignments `me:assign` refused because the unit was not the seat's.
     uint32_t refused_assignments{};
     /// Events recorded since the last turn. Hooks that fire during the turn

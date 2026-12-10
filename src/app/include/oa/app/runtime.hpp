@@ -2818,6 +2818,47 @@ class Runtime final : public menu::Host,
     /// @return true when the editor took it
     bool brain_lab_editor_text(std::string_view utf8);
 
+    /// Returns the folder a Brain Lab seat's brain plays from.
+    ///
+    /// @param seat the seat, from 0
+    /// @return the folder, or none for the built-in player or an installed brain
+    [[nodiscard]] std::optional<std::filesystem::path> brain_lab_folder_of(std::size_t seat) const;
+
+    /// Notes each Brain Lab seat's folder as its code was read, at the
+    /// match's start: a later change offers a reload. No reload is offered
+    /// or asked for then.
+    void stamp_brain_lab_seats();
+
+    /// Looks at the folders the running Brain Lab match's seats play from,
+    /// at most twice a second unless asked now: a seat whose files changed
+    /// since its code was read is offered a reload. The editor's files
+    /// changed in another editor are read again, unless they have changes
+    /// of their own.
+    ///
+    /// @param now true to look whenever it was last looked
+    void watch_brain_lab_folders(bool now);
+
+    /// Asks for every seat offered a reload to be reloaded before the next
+    /// tick, as Reload brain and its key do.
+    ///
+    /// @return true when a seat was offered one
+    bool ask_brain_lab_reload();
+
+    /// Reloads the seats a reload was asked for. The match calls it between
+    /// two ticks.
+    void apply_brain_lab_reloads();
+
+    /// Reloads one Brain Lab seat's brain from its folder now, between two
+    /// ticks: the running code's save, the folder's code seated, and
+    /// start(saved). The console, the timeline and the report note it, and
+    /// from then on the match no longer repeats from its setup. New code
+    /// that is not seated leaves the seat to the built-in player, its
+    /// mistake shown as a stop.
+    ///
+    /// @param seat the seat, from 0
+    /// @return true when the new code was seated
+    bool reload_brain_lab_seat(uint8_t seat);
+
     /// Draws the brain.debug shapes of the running Brain Lab match over the
     /// battlefield frame: what each seat the console shows drew on its last
     /// brain turn, terrain-following, after the fog and under the panels. A

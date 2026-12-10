@@ -25,7 +25,9 @@
 // console, and the setup played to the same tick with the drawing shown and
 // hidden digests alike. A fourth match seats an installed brain: the editor
 // opens its Workbench copy, typing edits it, a save with a mistake marks the
-// line, and the installed brain stays as it was.
+// line, and the installed brain stays as it was; the saved copy offers a
+// reload, a change from another editor reaches the editor, and R reloads
+// the seat mid-match, start receiving what the old code's save kept.
 
 #include "oa/app/runtime.hpp"
 
@@ -40,6 +42,7 @@
 #include "oa/core/world.h"
 #include "oa/formats/cob.hpp"
 #include "oa/platform/files.hpp"
+#include "oa/sim/brains/seat.hpp"
 #include "oa/sim/ground_orders/ground_runtime.hpp"
 #include "oa/sim/match_runtime.hpp"
 #include "oa/sim/script_vm.hpp"
@@ -198,6 +201,10 @@ return hooks
 /// with a mistake and then without.
 constexpr std::string_view kKeeperMistake = "local mistake = = 1";
 constexpr std::string_view kKeeperEdit = "print(\"keeper edited\")";
+/// The comment another editor adds to the keeper's copy.
+constexpr std::string_view kKeeperOutside = "changed outside";
+/// The ticks the keeper plays before it is edited and reloaded.
+constexpr uint32_t kKeeperTicks = 60;
 
 /// Throws when a step of the check failed.
 ///
@@ -1000,6 +1007,10 @@ void Runtime::check_brain_lab() {
     for (int index = 0; index < kStartFrames && !brain_lab_running(); ++index)
         frame();
     require(brain_lab_running(), "the keeper match did not start: " + status_);
+    frames(2);
+    while (match_->state().game.tick < kKeeperTicks && run_granted_ticks(10, false).ran > 0) {
+    }
+    require(match_->state().game.tick >= kKeeperTicks, "the keeper match did not play");
     set_brain_lab_paused(true);
     frames(2);
     const auto type = [this](std::string_view text) {
@@ -1099,6 +1110,66 @@ void Runtime::check_brain_lab() {
     require(!brain_lab_editor_shown(), "E did not close the editor");
     std::cout << "brain lab check: the editor edited the keeper's Workbench copy and marked a "
                  "mistake's line\n";
+
+    // The saved copy differs from the code the seat plays: a reload is
+    // offered. A change from another editor comes into the editor's file.
+    watch_brain_lab_folders(true);
+    require(brain_lab_state().reload_offered == 0b01, "the save did not offer a reload");
+    {
+        std::ofstream outside(workbench / "brain.lua", std::ios::binary | std::ios::app);
+        outside << "-- " << kKeeperOutside << '\n';
+        require(outside.good(), "the check cannot change the Workbench copy");
+    }
+    watch_brain_lab_folders(true);
+    require(
+        std::any_of(
+            shown_file->area.lines.begin(),
+            shown_file->area.lines.end(),
+            [](const std::string& line) { return line.find(kKeeperOutside) != std::string::npos; }
+        ),
+        "the editor did not read the change made in another editor"
+    );
+    // R reloads it between this tick and the next: save, the new code,
+    // start(saved). The count of turns comes through.
+    const uint32_t reloaded_at = match_->state().game.tick;
+    tap(SDLK_R);
+    frame();
+    require(
+        brain_lab_state().reloads.size() == 1 && brain_lab_state().reloads[0].seat == 0 &&
+            brain_lab_state().reloads[0].tick == reloaded_at &&
+            brain_lab_state().reload_offered == 0,
+        "R did not reload the keeper at tick " + std::to_string(reloaded_at)
+    );
+    require(
+        oa::sim::brains::brain_seated(*match_, 0) && !streams.totals(0).stopped,
+        "the reloaded keeper is not seated"
+    );
+    const std::vector<const BrainLabLine*> keeper_prints =
+        streams.lines(0b01, kind(BrainLabLineKind::print), 0, 10);
+    bool edited_loaded = false;
+    uint32_t resumed = 0;
+    for (const BrainLabLine* line : keeper_prints) {
+        edited_loaded = edited_loaded || line->text == "keeper edited";
+        constexpr std::string_view resumes = "keeper resumes at ";
+        if (line->text.rfind(resumes, 0) == 0)
+            resumed = static_cast<uint32_t>(std::stoul(line->text.substr(resumes.size())));
+    }
+    require(edited_loaded, "the reload did not load the edited code");
+    require(
+        resumed > 0 && resumed <= reloaded_at + 1,
+        "start did not receive the count save kept: " + std::to_string(resumed)
+    );
+    require(
+        streams.marks().back().kind == BrainLabMarkKind::reload &&
+            streams.marks().back().tick == reloaded_at,
+        "the timeline has no reload mark"
+    );
+    for (int index = 0; index < 3; ++index)
+        require(step_brain_lab(), "the reloaded match did not step");
+    require(oa::sim::brains::brain_seated(*match_, 0), "the reloaded keeper stopped");
+    std::cout << "brain lab check: a reload at tick " << reloaded_at
+              << " seated the edited code and start received the count of " << resumed
+              << " save kept\n";
     leave_match();
     fs::remove_all(user_folder() / "brain-lab-check", made);
     std::cout << "brain lab check: passed\n";

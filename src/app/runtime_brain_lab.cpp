@@ -304,6 +304,10 @@ std::string Runtime::build_brain_lab(const BrainLabSetup& setup) {
         );
     }
 
+    // A seat's folder as its code was read: a change offers a reload. A
+    // match built from its setup has had none.
+    state.reloads.clear();
+    stamp_brain_lab_seats();
     // The person watches as a ten-player replay's watcher does: every unit
     // is a radar contact in the whole view, and no seat is theirs.
     match_->set_slotless_viewer(oa::sim::match_runtime::SlotlessViewer::watcher);
@@ -412,9 +416,12 @@ void Runtime::tick_brain_lab() {
     // Nothing selects a seat's unit, a path no check reaches included.
     if (has_local_selection())
         clear_local_selection();
-    // The panels come back if something closed them, and a run to a tick
-    // plays this frame's batch.
+    // The panels come back if something closed them, the folders are
+    // looked at, a reload asked for is made before the next tick, and a
+    // run to a tick plays this frame's batch.
     open_brain_lab_panels();
+    watch_brain_lab_folders(false);
+    apply_brain_lab_reloads();
     advance_brain_lab_run();
     const std::array<uint32_t, OA_PLAYER_COUNT> live = brain_lab_live_units();
     const uint32_t tick = match_->state().game.tick;
@@ -427,6 +434,7 @@ void Runtime::tick_brain_lab() {
         result.reason = BrainLabEnd::game_rules;
     }
     state.ended = true;
+    write_brain_lab_changed(std::cerr, state.reloads);
     std::cerr << "brain lab: end tick " << tick << " winner " << brain_lab_seat_list(result.winners)
               << " reason " << brain_lab_end_word(result.reason) << '\n';
     // A watcher sees no title; the end-of-game screen follows.

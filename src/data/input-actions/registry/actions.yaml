@@ -2485,6 +2485,16 @@ actions:
     source: [OA]
     default: ["E"]
     words: {name: "Brain Lab editor", description: "Opens or closes the editor on a seat's brain"}
+  watch.lab-reload:
+    area: watching
+    order: 27
+    context: [watch]
+    when: [brain-lab]
+    kind: press
+    by: letter
+    source: [OA]
+    default: ["R"]
+    words: {name: "Reload brain", description: "Reloads the brains whose files changed, before the next tick"}
   ui.settings:
     area: window
     order: 1

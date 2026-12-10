@@ -18,7 +18,8 @@ the console, the timeline and the unit inspector, which shows a clicked
 unit as the match holds it and leaves the match's digest as it was, and the
 battlefield draws a brain's brain.debug shapes, which leave the digest as
 it was too, and the editor edits an installed brain's Workbench copy and
-marks the line of a mistake a save finds.
+marks the line of a mistake a save finds, and a reload seats the edited code
+mid-match with what the old code's save kept.
 """
 
 import argparse
@@ -402,6 +403,27 @@ def main():
             is not None,
             menus_out,
             "the menus check did not compare the drawn match's digest",
+        )
+        require(
+            re.search(
+                r"^brain lab check: a reload at tick \d+ seated the edited code and start "
+                r"received the count of \d+ save kept$",
+                menus_out,
+                re.MULTILINE,
+            )
+            is not None,
+            menus_out,
+            "the menus check did not reload the keeper",
+        )
+        require(
+            re.search(
+                r"^brain lab: reload seat 1 at tick \d+: lab-keeper 1\.0, save stored \d+ bytes$",
+                menus_out,
+                re.MULTILINE,
+            )
+            is not None,
+            menus_out,
+            "the reload was not reported",
         )
         print("brain lab check: the menus started and watched a match, with its panels")
     print("brain lab check: done")
