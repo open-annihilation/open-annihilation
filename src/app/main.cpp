@@ -1249,7 +1249,19 @@ struct CatalogueMap {
 struct CatalogueNamed {
     std::string id{};
     std::string name{};
+    /// A mod's folder, absolute, in UTF-8; empty for an expansion.
+    std::string folder{};
 };
+
+/// Returns a folder as the content list names it: absolute, in UTF-8.
+///
+/// @param folder the folder
+/// @return its path; as given when it cannot be made absolute
+std::string listed_folder(const fs::path& folder) {
+    std::error_code error;
+    const fs::path absolute = fs::absolute(folder, error);
+    return path_to_utf8((error ? folder : absolute).lexically_normal());
+}
 
 /// Returns the player's own folder, or nothing when it cannot be chosen.
 ///
@@ -1482,6 +1494,7 @@ void read_installed_content(
                 CatalogueNamed row;
                 row.id = summary.id.empty() ? path_to_utf8(folder.filename()) : summary.id;
                 row.name = summary.title.empty() ? row.id : summary.title;
+                row.folder = listed_folder(folder);
                 mods.push_back(std::move(row));
             }
         } catch (const std::exception&) {
@@ -1494,6 +1507,7 @@ void read_installed_content(
             CatalogueNamed row;
             row.id = summary.id.empty() ? path_to_utf8(folder.filename()) : summary.id;
             row.name = summary.title.empty() ? row.id : summary.title;
+            row.folder = listed_folder(folder);
             const bool seen =
                 std::any_of(mods.begin(), mods.end(), [&row](const CatalogueNamed& have) {
                     return have.id == row.id;
@@ -1614,6 +1628,8 @@ publish_launch_catalogue(const Options& options, const GameDirectory& directory)
             writer.string(mod.id);
             writer.key("name");
             writer.string(mod.name);
+            writer.key("folder");
+            writer.string(mod.folder);
             writer.end_object();
         }
         writer.end_array();
@@ -1628,6 +1644,15 @@ publish_launch_catalogue(const Options& options, const GameDirectory& directory)
             writer.end_object();
         }
         writer.end_array();
+        // The player's own folder, as this game found it, so that a
+        // launcher reads its Mods where they are rather than where a
+        // Documents folder usually is: Windows and OneDrive may move that
+        // folder, and the player may have moved this one.
+        writer.key("user-folder");
+        if (const std::optional<fs::path> user = launch_user_folder(options))
+            writer.string(listed_folder(*user));
+        else
+            writer.null();
         writer.end_object();
         // The standard output the process was started with, even where the
         // log took the streams.

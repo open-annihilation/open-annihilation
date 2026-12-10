@@ -26,7 +26,8 @@ Each game runs as a program of its own on the dummy SDL drivers, over
 - -r ends with status 0 and says why, without opening a window;
 - --list-content --json prints one JSON object and ends with status 0,
   without opening a window, and does so at once with an idle pipe as its
-  standard input; with --log-dir the object is still printed on standard
+  standard input; it names the player's folder and the folder of a mod
+  there; with --log-dir the object is still printed on standard
   output, as its only line, and the log does not hold it;
 - a launch whose map or mod is not installed, with the status lines on
   standard output, ends with status 2 before a window opens, and its status
@@ -412,10 +413,14 @@ def check_list(native, game_dir, workdir):
     """--list-content --json prints the installed maps, mods and expansions.
 
     Its standard input is a pipe nothing is written to, which the game
-    leaves after a short wait rather than holding the start up.
+    leaves after a short wait rather than holding the start up. A mod in the
+    player's folder is listed with that folder, and the player's folder is
+    named, so a launcher need not guess where they are.
     """
     user = workdir / "list-user"
-    user.mkdir()
+    (user / "Mods" / "listed-folder").mkdir(parents=True)
+    (user / "Mods" / "listed-folder" / "oamod.yaml").write_text(
+        'oamod: 1\nid: listed-mod\nname: Listed Mod\nversion: "1"\n', encoding="utf-8")
     started = time.monotonic()
     game = Game(native, game_dir, workdir, "list-content", [
         "--skip-intro", "--list-content", "--json", "--user-folder", str(user),
@@ -450,6 +455,17 @@ def check_list(native, game_dir, workdir):
             raise LaunchFileFailure(
                 f"Acid Foursome is {item.get('players')} players, size {item.get('size')!r}"
             )
+    def tail(path, parts):
+        """The last parts of a path, whichever separator the game wrote."""
+        return path.replace("\\", "/").rstrip("/").split("/")[-parts:]
+
+    own = [item for item in listed["mods"] if item.get("id") == "listed-mod"]
+    if len(own) != 1 or own[0].get("name") != "Listed Mod":
+        raise LaunchFileFailure(f"list-content did not list the player's mod: {listed['mods']}")
+    if tail(own[0].get("folder") or "", 3) != ["list-user", "Mods", "listed-folder"]:
+        raise LaunchFileFailure(f"the player's mod is listed in {own[0].get('folder')!r}")
+    if tail(listed.get("user-folder") or "", 1) != ["list-user"]:
+        raise LaunchFileFailure(f"list-content names the player's folder {listed.get('user-folder')!r}")
     shown = foursome[0] if foursome else {"players": None, "size": None}
     print(
         f"list-content: {len(listed['maps'])} maps, {len(listed['mods'])} mods, "

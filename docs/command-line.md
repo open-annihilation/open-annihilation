@@ -1821,12 +1821,23 @@ nothing: when no game folder is known it ends with status 1 and says to
 name one with `--game-dir`.
 
 ```json
-{"maps":[{"shown-name":"Acid Foursome","key":"Acid Foursome","players":4,"size":"13 x 13"}],"mods":[{"id":"ridge","name":"Ridge"}],"expansions":[{"id":"core-contingency","name":"Core Contingency"}]}
+{"maps":[{"shown-name":"Acid Foursome","key":"Acid Foursome","players":4,"size":"13 x 13"}],"mods":[{"id":"ridge","name":"Ridge","folder":"C:\\Users\\Ann\\OneDrive\\Documents\\Open Annihilation\\Mods\\ridge"}],"expansions":[{"id":"core-contingency","name":"Core Contingency"}],"user-folder":"C:\\Users\\Ann\\OneDrive\\Documents\\Open Annihilation"}
 ```
 
 A map's `shown-name` is the name players see, `key` the name a launch file
 uses, `players` how many it is for and `size` its width and height. A mod
-or expansion has its `id` and the `name` players see.
+or expansion has its `id` and the `name` players see, and a mod its
+`folder`, the whole path of the folder that holds its `oamod.yaml`.
+`user-folder` is your Open Annihilation folder, which holds `Mods`, or
+null when no folder can be worked out.
+
+A launcher that reads a mod's files reads them from its `folder`, or
+from `Mods` in `user-folder`, rather than looking in a Documents folder
+itself. Your folder is in the Documents folder the system names, which
+Windows and OneDrive may move to another place, such as
+`OneDrive\Documents`, and you may have moved it
+([Windows](installation/windows.md#where-it-keeps-its-files)). Settings ›
+System › **Your files** shows where it is.
 
 `--list-content` without `--json`, or `--json` without `--list-content`,
 is refused.
