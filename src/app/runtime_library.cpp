@@ -1227,23 +1227,31 @@ void search_updates(
         std::cerr << "open-annihilation: library: the search for updates failed: " << error.what()
                   << '\n';
     }
-    base::threads::LockGuard guard(work.mutex);
-    // The log says what a search found when it differs from the last one.
-    if (work.searches == 0 || installed.size() != work.installed.size() ||
-        updates.size() != work.updates.size())
-        std::cerr << "open-annihilation: library: " << installed.size() << " installed, "
-                  << updates.size() << (updates.size() == 1 ? " update\n" : " updates\n");
-    work.installed = std::move(installed);
-    work.matches = std::move(matches);
-    work.updates = std::move(updates);
-    work.installed_badges = std::move(pictures);
-    work.installed_mutators = std::move(mutator_facts);
-    work.mutator_listing = std::move(mutators);
-    work.installed_brains = std::move(brain_facts);
-    work.brain_listing = std::move(brains);
-    work.installed_keys = std::move(key_facts);
-    work.default_layout_own_changes = default_own;
-    ++work.searches;
+    // The log says what a search found when it differs from the last one. The
+    // line is written once the lock is let go: the main thread takes the lock
+    // every frame, and a write can wait as long as the output's reader does.
+    std::string found_line;
+    {
+        base::threads::LockGuard guard(work.mutex);
+        if (work.searches == 0 || installed.size() != work.installed.size() ||
+            updates.size() != work.updates.size())
+            found_line = "open-annihilation: library: " + std::to_string(installed.size()) +
+                         " installed, " + std::to_string(updates.size()) +
+                         (updates.size() == 1 ? " update\n" : " updates\n");
+        work.installed = std::move(installed);
+        work.matches = std::move(matches);
+        work.updates = std::move(updates);
+        work.installed_badges = std::move(pictures);
+        work.installed_mutators = std::move(mutator_facts);
+        work.mutator_listing = std::move(mutators);
+        work.installed_brains = std::move(brain_facts);
+        work.brain_listing = std::move(brains);
+        work.installed_keys = std::move(key_facts);
+        work.default_layout_own_changes = default_own;
+        ++work.searches;
+    }
+    if (!found_line.empty())
+        std::cerr << found_line;
 }
 
 /// The Library's worker: waits for a search or for pictures, and does each,
