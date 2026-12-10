@@ -28,8 +28,10 @@
 #include "oa/present/world_renderer/world_camera.hpp"
 #include "oa/ui/campaign/campaign.hpp"
 #include "oa/ui/campaign/single_player.hpp"
+#include "oa/ui/frontend/resource_palette.hpp"
 #include "oa/ui/frontend/single_player_menu.hpp"
 #include "oa/ui/frontend_renderer/game_text.hpp"
+#include "oa/ui/frontend_renderer/main_menu_art.hpp"
 #include "oa/ui/gui_input/gadget_panel.hpp"
 #include "oa/ui/gui_layout/gui_gadget.hpp"
 #include "oa/ui/hud/player_records.hpp"
@@ -539,6 +541,47 @@ void Runtime::store_all_missions(bool unlocked) {
 }
 
 void Runtime::enter_single_player_panel() {
+    // Any Mission's picture, the bone, is a square of the base game's
+    // SINGLEBG with the bone painted on it. Only the bone is drawn, so no
+    // box shows round it wherever it stands, over a mod's own background
+    // too. It is found at the layout's place, before the place may move.
+    if (const auto* desc = screen_find(&screens_, screen_id(Screen::single_player));
+        desc != nullptr && desc->assets.background != nullptr) {
+        const auto files = missions::campaign_asset_files(assets_);
+        std::array<char, 260> shown{};
+        missions::build_variant_path(
+            &files,
+            shown.data(),
+            shown.size(),
+            oa::ui::frontend::kResourceBitmapDirectory,
+            desc->assets.background,
+            oa::ui::frontend::kResourceBitmapExtension
+        );
+        std::array<char, 260> plain{};
+        missions::build_variant_path(
+            nullptr,
+            plain.data(),
+            plain.size(),
+            oa::ui::frontend::kResourceBitmapDirectory,
+            desc->assets.background,
+            oa::ui::frontend::kResourceBitmapExtension
+        );
+        std::vector<oa::Image> copies =
+            oa::ui::frontend_renderer::archived_pictures(assets_, shown.data());
+        if (std::string_view(plain.data()) != std::string_view(shown.data())) {
+            for (auto& copy : oa::ui::frontend_renderer::archived_pictures(assets_, plain.data()))
+                copies.push_back(std::move(copy));
+        }
+        std::vector<const oa::Image*> pictures{&resources_.background};
+        for (const auto& copy : copies)
+            pictures.push_back(&copy);
+        static_cast<void>(oa::ui::frontend_renderer::leave_out_cut_backdrop(
+            resources_,
+            oa::ui::frontend::kAnyMissionControl,
+            pictures,
+            oa::ui::frontend_renderer::cut_backdrop_reach
+        ));
+    }
     auto& setup = single_player_setup();
     setup.side = static_cast<int32_t>(preferences_.side);
     setup.unlock_flags = preferences_.campaign_unlock_flags;

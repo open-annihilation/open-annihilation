@@ -19,6 +19,7 @@
 #include <optional>
 #include <span>
 #include <string_view>
+#include <vector>
 
 namespace oa::ui::frontend_renderer {
 
@@ -90,6 +91,52 @@ compare_menu_art(const Image& shown, const Image& base, int32_t top, int32_t row
 /// @return the pixels compared and those that differ
 [[nodiscard]] MenuArtDifference
 compare_button_art(const ScreenResources& resources, std::string_view name, const Image& picture);
+
+/// How far, in pixels each way, leave_out_cut_backdrop looks from a button's
+/// place for the place its picture was cut from. SINGLE.GUI's bone was cut
+/// 3 columns left of and 2 rows under the place the layout draws it.
+inline constexpr int32_t cut_backdrop_reach = 8;
+
+/// Leaves out of a button's own pictures the backdrop they were cut with.
+///
+/// Some of 3.1c's pictures are a square of a screen's background with the
+/// button painted on it, every pixel opaque: SINGLE.GUI's Any Mission, the
+/// bone, is a 48 by 44 square of SINGLEBG cut 3 pixels left of and 2 under
+/// where the layout draws it. Anywhere but over that background the square
+/// shows as a box round the button: over another button, or over a mod's own
+/// background. For each frame of the button's own sequence among the
+/// screen's sprites (the sequence of the record's name, not shared art), the
+/// pictures are searched, each up to `reach` pixels each way from the
+/// record's place, for the square whose colours match the frame's, drawn
+/// through the screen's active palette, on the most pixels. When that is at
+/// least half the frame's pixels, the matching pixels are no longer covered:
+/// the frame then draws only what was painted on the square, over whatever
+/// lies under it. A frame with layers, or matching less, is left as it is.
+///
+/// @param[in,out] resources the screen's resources; the frames' coverage changes
+/// @param name the button's record name, compared ignoring ASCII case
+/// @param pictures pictures the art may have been cut from, such as the
+///     screen's background and the base game's copy of it; one of another
+///     size than the screen's background, or without its RGB pixels, is
+///     passed over
+/// @param reach how far each way from the record's place a square is sought
+/// @return how many frames were changed
+std::size_t leave_out_cut_backdrop(
+    ScreenResources& resources,
+    std::string_view name,
+    std::span<const Image* const> pictures,
+    int32_t reach
+);
+
+/// Decodes each copy of a picture the mounted archives hold, in lookup order.
+///
+/// Loose files are not read. A copy that cannot be read or decoded is passed
+/// over.
+///
+/// @param assets the asset store
+/// @param path the picture's path, such as "bitmaps/singlebg.pcx"
+/// @return the decoded copies, the one the store shows first
+[[nodiscard]] std::vector<Image> archived_pictures(const AssetStore& assets, std::string_view path);
 
 /// Tells whether a gadget lies wholly inside the band at the bottom of the
 /// main menu (main_menu_band_top, main_menu_band_rows, main_menu_band_width).

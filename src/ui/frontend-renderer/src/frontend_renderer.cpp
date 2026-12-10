@@ -1464,6 +1464,175 @@ compare_button_art(const ScreenResources& resources, std::string_view name, cons
     return difference;
 }
 
+namespace {
+
+/// The best square of the pictures a frame was cut from.
+struct CutMatch {
+    const Image* picture = nullptr; ///< the picture; null when none matched
+    int64_t x = 0;                  ///< the square's left column in it
+    int64_t y = 0;                  ///< the square's top row in it
+    std::size_t matching = 0;       ///< the frame's pixels whose colours match the square's
+};
+
+/// Finds the square of the pictures, near a place, that matches a frame best.
+///
+/// @param colours the frame's colour at each of its pixels, three bytes a pixel
+/// @param width the frame's width
+/// @param height the frame's height
+/// @param pictures the pictures searched
+/// @param x the place's column
+/// @param y the place's row
+/// @param reach how far each way from the place a square is sought
+/// @param least the fewest matching pixels a square must have
+/// @return the best square, or no picture when none has `least`
+CutMatch find_cut(
+    std::span<const uint8_t> colours,
+    std::size_t width,
+    std::size_t height,
+    std::span<const Image* const> pictures,
+    int64_t x,
+    int64_t y,
+    int32_t reach,
+    std::size_t least
+) {
+    CutMatch best;
+    const std::size_t count = width * height;
+    for (const Image* picture : pictures) {
+        if (picture == nullptr ||
+            picture->rgb.size() < static_cast<std::size_t>(picture->width) * picture->height * 3U)
+            continue;
+        for (int64_t top = y - reach; top <= y + reach; ++top) {
+            for (int64_t left = x - reach; left <= x + reach; ++left) {
+                if (left < 0 || top < 0 ||
+                    left + static_cast<int64_t>(width) > int64_t{picture->width} ||
+                    top + static_cast<int64_t>(height) > int64_t{picture->height})
+                    continue;
+                // A square that can no longer beat the best, or reach the
+                // least, is left as soon as that is known.
+                const std::size_t needed = std::max(least, best.matching + 1U);
+                std::size_t matching = 0;
+                std::size_t missed = 0;
+                for (std::size_t row = 0; row < height && count - missed >= needed; ++row) {
+                    const uint8_t* under = picture->rgb.data() +
+                                           ((static_cast<std::size_t>(top) + row) * picture->width +
+                                            static_cast<std::size_t>(left)) *
+                                               3U;
+                    const uint8_t* drawn = colours.data() + row * width * 3U;
+                    for (std::size_t column = 0; column < width; ++column) {
+                        if (std::memcmp(under + column * 3U, drawn + column * 3U, 3U) == 0)
+                            ++matching;
+                        else
+                            ++missed;
+                    }
+                }
+                if (matching >= needed) {
+                    best = {picture, left, top, matching};
+                }
+            }
+        }
+    }
+    return best;
+}
+
+} // namespace
+
+std::size_t leave_out_cut_backdrop(
+    ScreenResources& resources,
+    std::string_view name,
+    std::span<const Image* const> pictures,
+    int32_t reach
+) {
+    const auto named = std::find_if(
+        resources.layout.gadgets.begin(),
+        resources.layout.gadgets.end(),
+        [name](const ui::gui_layout::Gadget& gadget) {
+            return ascii_equal(gadget.common.name, name);
+        }
+    );
+    if (named == resources.layout.gadgets.end() || reach < 0)
+        return 0;
+    const auto sequence = std::find_if(
+        resources.sprites.sequences.begin(),
+        resources.sprites.sequences.end(),
+        [name](const formats::gaf::Sequence& candidate) {
+            return ascii_equal(name, candidate.name);
+        }
+    );
+    if (sequence == resources.sprites.sequences.end())
+        return 0;
+    // The pictures the screen's background could be: the same size as it.
+    std::vector<const Image*> sized;
+    for (const Image* picture : pictures) {
+        if (picture != nullptr && picture->width == resources.background.width &&
+            picture->height == resources.background.height)
+            sized.push_back(picture);
+    }
+    if (sized.empty())
+        return 0;
+    const PaletteBytes& palette = resources.background.palette.has_value()
+                                      ? *resources.background.palette
+                                      : resources.gui_palette;
+    std::size_t changed = 0;
+    std::vector<uint8_t> colours;
+    for (auto& frame : sequence->frames) {
+        if (!drawn_as_held(frame))
+            continue;
+        const std::size_t width = frame.width;
+        const std::size_t height = frame.height;
+        const std::size_t count = width * height;
+        colours.resize(count * 3U);
+        for (std::size_t at = 0; at < count; ++at) {
+            const uint8_t* entry =
+                palette.data() + static_cast<std::size_t>(frame.pixels[at]) * palette_entry_bytes;
+            std::memcpy(colours.data() + at * 3U, entry, 3U);
+        }
+        const CutMatch cut = find_cut(
+            colours,
+            width,
+            height,
+            sized,
+            named->common.x,
+            named->common.y,
+            reach,
+            (count + 1U) / 2U
+        );
+        if (cut.picture == nullptr)
+            continue;
+        for (std::size_t row = 0; row < height; ++row) {
+            const uint8_t* under = cut.picture->rgb.data() +
+                                   ((static_cast<std::size_t>(cut.y) + row) * cut.picture->width +
+                                    static_cast<std::size_t>(cut.x)) *
+                                       3U;
+            for (std::size_t column = 0; column < width; ++column) {
+                const std::size_t at = row * width + column;
+                if (std::memcmp(under + column * 3U, colours.data() + at * 3U, 3U) == 0)
+                    frame.coverage[at] = 0;
+            }
+        }
+        ++changed;
+    }
+    return changed;
+}
+
+std::vector<Image> archived_pictures(const AssetStore& assets, std::string_view path) {
+    std::vector<Image> copies;
+    const auto mounts = assets.mount_paths();
+    for (std::size_t index = 0; index < mounts.size(); ++index) {
+        const auto& mounted = assets.mounted(index);
+        if (!holds_file(mounted, path))
+            continue;
+        try {
+            auto bytes = ui::decoded::require(mounted.read_node(*mounted.lookup(path)), path);
+            auto decoded = decode_pcx(bytes);
+            if (decoded.ok() && decoded.value)
+                copies.push_back(std::move(*decoded.value));
+        } catch (const std::exception&) {
+            continue;
+        }
+    }
+    return copies;
+}
+
 bool in_main_menu_band(const ui::gui_layout::Gadget& gadget) noexcept {
     const auto& common = gadget.common;
     if (common.width <= 0 || common.height <= 0)

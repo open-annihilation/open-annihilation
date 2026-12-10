@@ -4,13 +4,15 @@
 // The main menu's picture set against the base game's, with made-up
 // pictures and layouts: the share of a band two pictures share, the records
 // an overlay's band covers and what they keep, a button that keeps its
-// place but draws nothing, and the corners Open Annihilation's buttons sit
-// in with the place of a wider button beside them.
+// place but draws nothing, a picture that draws without the backdrop it was
+// cut with, and the corners Open Annihilation's buttons sit in with the
+// place of a wider button beside them.
 #include "oa/ui/frontend_renderer.hpp"
 #include "oa/ui/frontend_renderer/main_menu_art.hpp"
 #include "oa/ui/frontend_renderer/menu_buttons.hpp"
 #include "oa/ui/gui_layout/gui_gadget.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -242,6 +244,122 @@ void test_button_art() {
     CHECK(renderer::compare_button_art(resources, "Credits", small).compared == 0);
 }
 
+/// The red of a made-up background's pixel: no two places near each other
+/// share their run of reds, so a square of it is found at one place only.
+///
+/// @param x the column
+/// @param y the row
+/// @return the red, 20 to 219
+uint8_t pattern_red(std::size_t x, std::size_t y) {
+    return static_cast<uint8_t>((x * x * 7U + y * y * 3U + x * y) % 200U + 20U);
+}
+
+/// A 640x480 background of pattern_red, its palette entry n the red n.
+///
+/// @return the picture
+oa::Image pattern_picture() {
+    oa::Image picture;
+    picture.width = 640;
+    picture.height = 480;
+    picture.rgb.assign(640U * 480U * 3U, 0);
+    for (std::size_t y = 0; y < 480U; ++y)
+        for (std::size_t x = 0; x < 640U; ++x)
+            picture.rgb[(y * 640U + x) * 3U] = pattern_red(x, y);
+    oa::PaletteBytes palette{};
+    for (std::size_t index = 0; index < 256U; ++index)
+        palette[index * oa::palette_entry_bytes] = static_cast<uint8_t>(index);
+    picture.palette = palette;
+    return picture;
+}
+
+/// Checks that a picture cut from a background with a button painted on it
+/// draws only the button, wherever its background was cut from.
+void test_cut_backdrop() {
+    constexpr int16_t place_x = 483;
+    constexpr int16_t place_y = 292;
+    constexpr uint32_t left = 483;
+    constexpr uint32_t top = 292;
+    constexpr std::size_t cut_x = left - 3U;
+    constexpr std::size_t cut_y = top + 2U;
+    constexpr std::size_t width = 48;
+    constexpr std::size_t height = 44;
+    // The bone's square: the base game's background cut 3 left of and 2
+    // under the record's place, with a diagonal of entry 250 painted on it.
+    const oa::Image base = pattern_picture();
+    oa::formats::gaf::Frame frame;
+    frame.width = static_cast<uint16_t>(width);
+    frame.height = static_cast<uint16_t>(height);
+    frame.pixels.resize(width * height);
+    frame.coverage.assign(width * height, 1);
+    std::size_t painted = 0;
+    for (std::size_t row = 0; row < height; ++row)
+        for (std::size_t column = 0; column < width; ++column) {
+            const bool bone = column == row || column == row + 1U;
+            frame.pixels[row * width + column] =
+                bone ? uint8_t{250} : pattern_red(cut_x + column, cut_y + row);
+            painted += bone ? 1U : 0U;
+        }
+    oa::formats::gaf::Sequence sequence;
+    sequence.name = "AnyMsn";
+    sequence.frames.push_back(frame);
+
+    // A mod's own background, one grey, which the square was not cut from.
+    renderer::ScreenResources resources;
+    resources.background = plain_picture(90);
+    resources.background.palette = base.palette;
+    resources.gui_palette = *base.palette;
+    resources.layout.gadgets.push_back(button("AnyMsn", place_x, place_y, 47, 42, 0));
+    std::get<layout::ButtonFields>(resources.layout.gadgets.back().fields).text.clear();
+    resources.sprites.sequences.push_back(sequence);
+    const auto covered = [&resources] {
+        std::size_t count = 0;
+        for (const uint8_t cover : resources.sprites.sequences.front().frames.front().coverage)
+            count += cover != 0 ? 1U : 0U;
+        return count;
+    };
+
+    // Searched over the mod's background alone, nothing matches: the square
+    // stays as it is, and draws as a box over the grey.
+    const std::array<const oa::Image*, 1> mod_only{&resources.background};
+    CHECK(renderer::leave_out_cut_backdrop(resources, "anymsn", mod_only, 8) == 0);
+    CHECK(covered() == width * height);
+    const auto boxed = renderer::render_screen(resources);
+    CHECK(red_at(boxed, left + 20U, top + 2U) != 90);
+
+    // A cut farther than the reach is not found.
+    const std::array<const oa::Image*, 2> both{&resources.background, &base};
+    CHECK(renderer::leave_out_cut_backdrop(resources, "AnyMsn", both, 2) == 0);
+    CHECK(covered() == width * height);
+
+    // With the base game's background among the pictures the square is
+    // found, and only the bone stays covered.
+    CHECK(renderer::leave_out_cut_backdrop(resources, "AnyMsn", both, 8) == 1);
+    CHECK(covered() == painted);
+    const auto drawn = renderer::render_screen(resources);
+    for (uint32_t row = 0; row < height; ++row)
+        for (uint32_t column = 0; column < width; ++column) {
+            const uint8_t red = red_at(drawn, left + column, top + row);
+            CHECK(red == (column == row || column == row + 1U ? 250 : 90));
+        }
+    // Leaving it out again leaves the same pixels out.
+    CHECK(renderer::leave_out_cut_backdrop(resources, "AnyMsn", both, 8) == 1);
+    CHECK(covered() == painted);
+
+    // A frame with more painted than cut matches less than half: kept whole.
+    renderer::ScreenResources mostly_painted = resources;
+    auto& kept = mostly_painted.sprites.sequences.front().frames.front();
+    kept.coverage.assign(width * height, 1);
+    for (std::size_t at = 0; at < width * height / 2U + 1U; ++at)
+        kept.pixels[at] = 250;
+    CHECK(renderer::leave_out_cut_backdrop(mostly_painted, "AnyMsn", both, 8) == 0);
+    CHECK(
+        static_cast<std::size_t>(std::count(kept.coverage.begin(), kept.coverage.end(), 1)) ==
+        width * height
+    );
+    // No record of the name, or no sequence of it, changes nothing.
+    CHECK(renderer::leave_out_cut_backdrop(resources, "Missing", both, 8) == 0);
+}
+
 /// Checks the pair's corners and the place of a wider button beside it.
 void test_menu_buttons() {
     using renderer::MenuCorner;
@@ -277,12 +395,13 @@ int main() {
     test_cover_band();
     test_undrawn_button();
     test_button_art();
+    test_cut_backdrop();
     test_menu_buttons();
     if (failures != 0)
         return 1;
     std::puts(
-        "main menu art: the band compared, covered records, undrawn buttons, a button's art and "
-        "the corners"
+        "main menu art: the band compared, covered records, undrawn buttons, a button's art, a "
+        "picture's cut backdrop and the corners"
     );
     return 0;
 }

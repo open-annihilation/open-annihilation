@@ -112,13 +112,25 @@ over the menu, the application names the credits gadget there when, on a
 FrontendX of a mod's own, its resting picture is the base game's art at its
 place and not the mod's: a square of the base game's menu on the mod's art.
 
+`leave_out_cut_backdrop` takes out of a button's own pictures the square of
+background they were cut with: for each frame of the sequence of the
+record's name, the square of the pictures it is given (the screen's
+background and `archived_pictures`, every archived copy of a picture),
+within `cut_backdrop_reach` pixels of the record's place, that matches the
+frame's colours on the most pixels, and at least half of them, is found,
+and those pixels are no longer covered. SINGLE.GUI's Any Mission, the
+bone, is such a picture: a square of SINGLEBG cut 3 pixels left of and 2
+under its place, every pixel opaque, so that anywhere but over that
+background it draws as a box.
+
 `oa/ui/frontend_renderer/menu_buttons.hpp` places Open Annihilation's
 buttons on the main menu: the Library and Settings pair, 48-pixel squares a
 quarter of a side apart, 12 pixels in from a corner's edges
 (`menu_pair_places`); and the corner a profile names, kept to the top of
 its side while an overlay covers the bottom rows (`menu_group_corner`).
-`main_menu_art_test.cpp` (`frontend-main-menu-art`) checks all of them
-with made-up pictures, sprites and layouts.
+`main_menu_art_test.cpp` (`frontend-main-menu-art`) checks all of them,
+and a picture's cut backdrop left out, with made-up pictures, sprites and
+layouts.
 
 ## Scroll bars
 
