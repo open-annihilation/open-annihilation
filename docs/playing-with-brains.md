@@ -188,8 +188,32 @@ that player in the first seat. The skirmish menus stay as Total
 Annihilation has them.
 
 The setup's header reads **Brain Lab** and "Every seat is a computer
-player". **<** and **>** step through the skirmish maps; the map's line
-says how many players it has room for. **-** and **+** set from 2 to 10
+player". The map is at the right: its preview, its name, the most
+players it takes and its size. **Choose map…**, a press on the preview,
+Cmd+F on macOS and Ctrl+F elsewhere, or the controller's Y opens the
+[map browser](maps/README.md#the-map-browser) over the setup, on the
+setup's map, its header reading "Brain Lab · No Mod" or "Brain Lab ·
+playing" and the mod: choose a map by its picture, with the browser's
+filters and search, and **Select** brings it back to the setup. A map a
+registry offers and you do not have is **Download and select**: its pack
+downloads as the Library's **Get** does, and the map comes back to the
+setup once it is installed. **Cancel** leaves the map as it was.
+
+The preview marks every start position of the map faintly. With fixed
+start positions (the skirmish's **Location** set to fixed), seat 1
+starts at the map's first start position, seat 2 at its second and so
+on, and each position a seat plays is marked in that seat's colour.
+Pointing at a seat's row, or moving the keyboard or controller focus to
+it, marks its own start position larger in its colour, with a light ring,
+and the line under the map's name says "Seat 2 starts at position 2."
+With random start positions the line says so ("Random start positions:
+each seat starts at one of these 10."), and a pointed seat rings every
+position in its colour, since the match deals them out as it starts. A
+seat the map cannot take, past the most players the map is for or with
+no start position on it, has its number in amber; pointing at it says
+why, and **Start** stays off.
+
+**-** and **+** set from 2 to 10
 seats. Each seat's row has its player, its side and its team. The
 player opens the [brain picker](#a-computer-seats-brain), where the
 built-in player takes Easy, Medium or Hard and a brain its own levels

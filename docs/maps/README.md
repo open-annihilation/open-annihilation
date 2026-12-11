@@ -230,8 +230,9 @@ Settings does, and opens where you left it:
 
 - **The header** reads "OPEN ANNIHILATION MAPS", as Settings' and the
   Library's headers read theirs, then where you came from and what you
-  play: "Skirmish · No Mod", "Battle room · playing Ridge". The **X** at
-  the top right closes the browser, as in the Library and Settings.
+  play: "Skirmish · No Mod", "Battle room · playing Ridge", "Brain Lab ·
+  No Mod". The **X** at the top right closes the browser, as in the
+  Library and Settings.
 - **Filters**, as counted pills: All, Game (the base game and every
   expansion that is on), Mod (maps from the mod's own layers) and Downloads
   (packs you have installed and packs a catalogue offers, together), each
@@ -259,7 +260,10 @@ Settings does, and opens where you left it:
   them is only the pack, or that source name, and the player count, with
   the fit chips on that line.
 - **Select**, for a map you have, chooses it in the list you came from,
-  where you then press LOAD or start as ever. **Download and select**, for a
+  where you then press LOAD or start as ever. Opened from the
+  [Brain Lab setup](../playing-with-brains.md#brain-lab), it opens on the
+  setup's map, scrolled to its card, and **Select** makes the chosen map
+  the setup's. **Download and select**, for a
   map online, downloads its pack as the Library's GET does, shows how far it
   has come, and chooses the map once the pack is installed. **Cancel**, and
   the **X**, close the browser; a download already started goes on.
