@@ -6,7 +6,13 @@
 #include "oa/core/player.h"
 #include "oa/core/unit.h"
 #include "oa/core/unit_def.h"
+#include "oa/core/weapon_def.h"
 #include "oa/core/world.h"
+#include "oa/formats/oademo/oademo.hpp"
+#include "oa/formats/tad.hpp"
+#include "oa/netgame/player_slots.hpp"
+#include "oa/netgame/records.hpp"
+#include "oa/netgame/wire_rules.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -26,12 +32,12 @@ constexpr std::size_t kFlushBytes = 64 * 1024;
 
 /// Appends a JSON string.
 ///
-/// Quotes and slashes are escaped. Every byte outside ASCII is written as
-/// \u00XX, so a recorder's single high byte stays valid UTF-8 and two runs
-/// write the same bytes.
+/// Quotes and slashes are escaped. A byte below 0x20 is written as \u00XX.
+/// Every other byte is written as itself, so UTF-8 from the game's code page
+/// stays UTF-8 and two runs write the same bytes.
 ///
 /// @param out the line being built
-/// @param value the text
+/// @param value the text, as UTF-8
 void append_string(std::string& out, std::string_view value) {
     static constexpr char hex[] = "0123456789abcdef";
     out.push_back('"');
@@ -39,7 +45,7 @@ void append_string(std::string& out, std::string_view value) {
         if (byte == '\\' || byte == '"') {
             out.push_back('\\');
             out.push_back(static_cast<char>(byte));
-        } else if (byte >= 0x20 && byte < 0x80) {
+        } else if (byte >= 0x20) {
             out.push_back(static_cast<char>(byte));
         } else {
             out.append("\\u00");
@@ -66,9 +72,15 @@ void append_number(std::string& out, int64_t value) {
 
 /// Appends a float in the general format, which does not depend on the locale.
 ///
+/// A NaN or an infinity is JSON null: the amount is not a quantity.
+///
 /// @param out the line being built
 /// @param value the number
 void append_amount(std::string& out, float value) {
+    if (!std::isfinite(value)) {
+        out.append("null");
+        return;
+    }
     char buffer[64];
     const auto written =
         std::to_chars(buffer, buffer + sizeof buffer, value, std::chars_format::general);
@@ -136,6 +148,74 @@ int32_t build_parts(float remaining) {
     return static_cast<int32_t>(scaled);
 }
 
+/// arm, core, watcher, or the side number for any other recorded side.
+///
+/// @param side the lobby block's side
+/// @param watcher whether that block marks a watcher
+/// @return the name the header writes
+std::string side_word(uint8_t side, bool watcher) {
+    if (watcher)
+        return "watcher";
+    if (side == static_cast<uint8_t>(oa::formats::tad::RecordedSide::arm))
+        return "arm";
+    if (side == static_cast<uint8_t>(oa::formats::tad::RecordedSide::core))
+        return "core";
+    return std::to_string(side);
+}
+
+/// The recorded player a record came from.
+///
+/// @param world the replay's world
+/// @param sender_id the record's sender
+/// @return that mirrored player, or null
+const Player* mirrored_sender(const World& world, uint32_t sender_id) {
+    for (const auto& player : world.game.players) {
+        if (player.in_use != 0 && player.status == OA_PLAYER_STATUS_MIRRORED &&
+            player.player_id == sender_id && player.index < OA_PLAYER_COUNT)
+            return &player;
+    }
+    return nullptr;
+}
+
+/// The weapon's section name, else its display name, else the id in decimal.
+///
+/// @param world the replay's world
+/// @param weapon the weapon id
+/// @return the name the export writes
+std::string weapon_name(const World& world, uint16_t weapon) {
+    const WeaponDef* found = nullptr;
+    const auto consider = [&](const WeaponDef& defined) {
+        if (found != nullptr || oa_weapon_def_id(&defined) != weapon)
+            return;
+        if (defined.key[0] == '\0' && defined.name[0] == '\0')
+            return;
+        found = &defined;
+    };
+    for (uint32_t index = 0; index < OA_WEAPON_DEF_COUNT; ++index)
+        consider(world.game.weapon_defs[index]);
+    if (world.extra_weapon_defs != nullptr) {
+        for (uint32_t index = 0; index < world.extra_weapon_def_count; ++index)
+            consider(world.extra_weapon_defs[index]);
+    }
+    if (found == nullptr)
+        return std::to_string(weapon);
+    const char* bytes = found->key[0] != '\0' ? found->key : found->name;
+    const std::size_t room = found->key[0] != '\0' ? sizeof found->key : sizeof found->name;
+    std::string label;
+    for (std::size_t index = 0; index < room && bytes[index] != '\0'; ++index)
+        label.push_back(bytes[index]);
+    return label;
+}
+
+/// Whether `ids` already names `id`.
+///
+/// @param ids the units a line was written for
+/// @param id the unit
+/// @return true when `id` is in `ids`
+bool listed(const std::vector<uint32_t>& ids, uint32_t id) {
+    return std::find(ids.begin(), ids.end(), id) != ids.end();
+}
+
 /// The type name a tracks or event line uses.
 ///
 /// @param world the match
@@ -151,6 +231,16 @@ std::string type_name(const World& world, uint16_t type_index) {
 }
 
 } // namespace
+
+DemoExportPlayer
+header_player(uint8_t slot, uint8_t side, uint8_t colour, bool watcher, std::string_view name) {
+    DemoExportPlayer player;
+    player.slot = slot;
+    player.side = side_word(side, watcher);
+    player.colour = colour;
+    player.name = std::string(name);
+    return player;
+}
 
 DemoExport::DemoExport(const std::filesystem::path& path) {
     out_.open(path, std::ios::binary | std::ios::trunc);
@@ -169,9 +259,9 @@ DemoExport::~DemoExport() {
 
 void DemoExport::write_header(const DemoExportHeader& described) {
     std::string line = "{\"kind\":\"header\",\"format\":1,\"map\":";
-    append_string(line, described.map);
+    append_string(line, oa::formats::oademo::utf8_of(described.map));
     line.append(",\"recorder\":");
-    append_string(line, described.recorder);
+    append_string(line, oa::formats::oademo::utf8_of(described.recorder));
     line.append(",\"unit_table_sha256\":");
     append_string(line, described.unit_table_sha256);
     line.append(",\"mod\":");
@@ -196,7 +286,7 @@ void DemoExport::write_header(const DemoExportHeader& described) {
         line.append(",\"colour\":");
         append_number(line, player.colour);
         line.append(",\"name\":");
-        append_string(line, player.name);
+        append_string(line, oa::formats::oademo::utf8_of(player.name));
         line.push_back('}');
     }
     line.push_back(']');
@@ -293,6 +383,7 @@ void DemoExport::write_created(
     append_number(line, z);
     line.push_back('}');
     emit(std::move(line));
+    remember_line(true, id);
 }
 
 void DemoExport::write_builder(uint32_t tick, uint32_t id, uint32_t builder) {
@@ -326,6 +417,7 @@ void DemoExport::write_killed(uint32_t tick, uint32_t id, uint8_t slot, std::str
     append_string(line, type);
     line.push_back('}');
     emit(std::move(line));
+    remember_line(false, id);
 }
 
 void DemoExport::write_shot(
@@ -388,7 +480,13 @@ void DemoExport::write_end(
         append_number(line, seat.units);
         line.append(",\"commander\":");
         line.append(seat.commander ? "true" : "false");
-        line.push_back('}');
+        line.append(",\"allies\":[");
+        for (std::size_t ally = 0; ally < seat.allies.size(); ++ally) {
+            if (ally != 0)
+                line.push_back(',');
+            append_number(line, seat.allies[ally]);
+        }
+        line.append("]}");
     }
     line.append("],\"summary\":");
     append_string(line, summary);
@@ -399,18 +497,224 @@ void DemoExport::write_end(
 DemoExportSeat DemoExport::seat_of(const World& world, uint8_t slot) {
     DemoExportSeat seat;
     seat.slot = slot;
-    if (world.units == nullptr)
-        return seat;
-    for (uint32_t index = 1; index < world.unit_slot_count; ++index) {
-        const auto& unit = world.units[index];
-        if (unit.type_index == 0 || unit.owner_index != slot)
-            continue;
-        ++seat.units;
-        if (world.unit_defs != nullptr && unit.type_index < world.unit_def_count &&
-            (world.unit_defs[unit.type_index].abilities & OA_UNIT_DEF_ABILITY_COMMANDER) != 0)
-            seat.commander = true;
+    if (world.units != nullptr) {
+        for (uint32_t index = 1; index < world.unit_slot_count; ++index) {
+            const auto& unit = world.units[index];
+            if (unit.type_index == 0 || unit.owner_index != slot)
+                continue;
+            ++seat.units;
+            if (world.unit_defs != nullptr && unit.type_index < world.unit_def_count &&
+                (world.unit_defs[unit.type_index].abilities & OA_UNIT_DEF_ABILITY_COMMANDER) != 0)
+                seat.commander = true;
+        }
+    }
+    if (slot < OA_PLAYER_COUNT) {
+        const auto& player = world.game.players[slot];
+        for (uint8_t other = 0; other < OA_PLAYER_COUNT; ++other) {
+            if (other != slot && player.alliance[other] != 0)
+                seat.allies.push_back(other);
+        }
     }
     return seat;
+}
+
+void DemoExport::admit_record(
+    const World& world,
+    uint32_t sender_id,
+    uint8_t recorder_protocol,
+    const uint8_t* record,
+    std::size_t size
+) {
+    if (record == nullptr || size == 0)
+        return;
+    const Player* sender = mirrored_sender(world, sender_id);
+    if (sender == nullptr)
+        return;
+    namespace records = oa::netgame;
+    const auto type = record[0];
+    if (type == static_cast<uint8_t>(records::RecordType::unit_created)) {
+        records::UnitCreatedRecord created{};
+        if (records::decode_record(record, size, &created) != records::WireError::ok)
+            return;
+        if (created.unit_index == 0 || created.unit_index >= world.unit_slot_count)
+            return;
+        if (sender->first_unit == 0)
+            return;
+        if (created.unit_def_index == 0 || created.unit_def_index >= world.unit_def_count)
+            return;
+        const auto& present = world.units[created.unit_index];
+        const bool repeats =
+            recorder_protocol != records::recorder_protocol_plain && present.type_index != 0 &&
+            present.type_index == created.unit_def_index && present.owner_index == sender->index &&
+            present.position.x == created.position[0] && present.position.z == created.position[2];
+        if (repeats)
+            return;
+        write_created(
+            world.game.tick,
+            created.unit_index,
+            sender->index,
+            type_name(world, created.unit_def_index),
+            whole_units(created.position[0]),
+            whole_units(created.position[2])
+        );
+        return;
+    }
+    if (type == static_cast<uint8_t>(records::RecordType::builder_link)) {
+        records::BuilderLinkRecord link{};
+        if (records::decode_record(record, size, &link) != records::WireError::ok)
+            return;
+        if (link.subject_unit_index == 0)
+            return;
+        write_builder(world.game.tick, link.subject_unit_index, link.source_unit_index);
+        return;
+    }
+    if (type == static_cast<uint8_t>(records::RecordType::unit_killed)) {
+        records::UnitKilledRecord killed{};
+        if (records::decode_record(record, size, &killed) != records::WireError::ok)
+            return;
+        if (killed.unit_index == 0 || killed.unit_index >= world.unit_slot_count)
+            return;
+        const auto& present = world.units[killed.unit_index];
+        if (present.type_index == 0)
+            return;
+        write_killed(
+            world.game.tick,
+            killed.unit_index,
+            present.owner_index,
+            type_name(world, present.type_index)
+        );
+        return;
+    }
+    if (type == static_cast<uint8_t>(records::RecordType::weapon_fire) ||
+        type == static_cast<uint8_t>(records::WideRecordType::weapon_fire)) {
+        records::WideWeaponFireRecord fire{};
+        if (type == static_cast<uint8_t>(records::WideRecordType::weapon_fire)) {
+            if (records::decode_record(record, size, &fire) != records::WireError::ok)
+                return;
+        } else {
+            records::WeaponFireRecord narrow{};
+            if (records::decode_record(record, size, &narrow) != records::WireError::ok)
+                return;
+            fire = records::widen(narrow);
+        }
+        std::optional<uint32_t> target;
+        if (fire.target_unit_index != 0)
+            target = fire.target_unit_index;
+        write_shot(
+            world.game.tick,
+            fire.source_unit_index,
+            weapon_name(world, fire.weapon_id),
+            target,
+            whole_units(fire.target[0]),
+            whole_units(fire.target[2])
+        );
+        return;
+    }
+    if (type == static_cast<uint8_t>(records::RecordType::resource_give)) {
+        records::ResourceGiveRecord give{};
+        if (records::decode_record(record, size, &give) != records::WireError::ok)
+            return;
+        const auto word = resource_gift(give.subtype);
+        if (word.empty())
+            return;
+        const auto from = records::player_slot_of(world.game, give.from_id);
+        const auto to = records::player_slot_of(world.game, give.to_id);
+        if (from == records::no_player_slot || to == records::no_player_slot)
+            return;
+        write_give(world.game.tick, from, to, word, give.amount);
+        return;
+    }
+    if (type == static_cast<uint8_t>(records::RecordType::unit_transfer)) {
+        records::UnitTransferRecord transfer{};
+        if (records::decode_record(record, size, &transfer) != records::WireError::ok)
+            return;
+        const auto to = records::player_slot_of(world.game, transfer.new_owner_id);
+        if (to == records::no_player_slot)
+            return;
+        write_give(world.game.tick, sender->index, to, "unit", 1.f);
+    }
+}
+
+void DemoExport::remember_units(const World& world, std::vector<DemoExportWatch>& seen) const {
+    seen.assign(world.unit_slot_count, {});
+    if (world.units == nullptr)
+        return;
+    for (uint32_t slot = 1; slot < world.unit_slot_count; ++slot) {
+        const auto& unit = world.units[slot];
+        if (unit.type_index == 0)
+            continue;
+        auto& prior = seen[slot];
+        prior.occupied = true;
+        prior.id = unit.id;
+        prior.type = unit.type_index;
+        prior.owner = unit.owner_index;
+        prior.unfinished = unit.build_remaining > 0.f;
+    }
+}
+
+void DemoExport::note_frame(const World& world, std::vector<DemoExportWatch>& seen) {
+    if (seen.size() < world.unit_slot_count)
+        seen.resize(world.unit_slot_count);
+    if (world.units == nullptr) {
+        clear_frame();
+        return;
+    }
+    for (uint32_t slot = 1; slot < world.unit_slot_count; ++slot) {
+        const auto& unit = world.units[slot];
+        auto& prior = seen[slot];
+        const bool live = unit.type_index != 0;
+        const bool same = prior.occupied && live && prior.type == unit.type_index &&
+                          prior.owner == unit.owner_index && prior.id == unit.id;
+        // A create record on a slot that still holds the same type is the new
+        // unit replacing the old one. The record already wrote created.
+        const bool replaced =
+            prior.occupied &&
+            (!same || (live && wrote_created(unit.id) && !wrote_killed(prior.id)));
+        if (replaced && !wrote_killed(prior.id))
+            write_killed(world.game.tick, prior.id, prior.owner, type_name(world, prior.type));
+        if (live && !same && !wrote_created(unit.id)) {
+            write_created(
+                world.game.tick,
+                unit.id,
+                unit.owner_index,
+                type_name(world, unit.type_index),
+                whole_units(unit.position.x),
+                whole_units(unit.position.z)
+            );
+        }
+        const bool full = live && !(unit.build_remaining > 0.f);
+        if (same && !replaced && prior.unfinished && full)
+            write_finished(world.game.tick, unit.id);
+        if (!live) {
+            prior = {};
+            continue;
+        }
+        prior.occupied = true;
+        prior.id = unit.id;
+        prior.type = unit.type_index;
+        prior.owner = unit.owner_index;
+        prior.unfinished = !full;
+    }
+    clear_frame();
+}
+
+bool DemoExport::wrote_created(uint32_t id) const {
+    return listed(created_ids_, id);
+}
+
+bool DemoExport::wrote_killed(uint32_t id) const {
+    return listed(killed_ids_, id);
+}
+
+void DemoExport::remember_line(bool created, uint32_t id) {
+    auto& ids = created ? created_ids_ : killed_ids_;
+    if (!listed(ids, id))
+        ids.push_back(id);
+}
+
+void DemoExport::clear_frame() {
+    created_ids_.clear();
+    killed_ids_.clear();
 }
 
 void DemoExport::close() {

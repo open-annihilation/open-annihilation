@@ -33,7 +33,7 @@ target_link_libraries(oa-app-netgame-options PUBLIC oa::app::headers oa-app-netg
 add_library(oa-app-netgame-demo-export STATIC demo_export.cpp)
 add_library(oa::app::netgame_demo_export ALIAS oa-app-netgame-demo-export)
 target_include_directories(oa-app-netgame-demo-export PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(oa-app-netgame-demo-export PUBLIC oa-core-types)
+target_link_libraries(oa-app-netgame-demo-export PUBLIC oa-core-types oa-netgame oa-formats-oademo)
 
 # The network rules a mod profile gives network play, which their test
 # reads without a running app.
@@ -142,7 +142,8 @@ if(BUILD_TESTING)
   add_test(NAME netgame-game-options COMMAND oa-netgame-options-test)
   # The export's line formats, on a small world and without a running app.
   add_executable(oa-netgame-demo-export-test tests/demo_export_test.cpp)
-  target_link_libraries(oa-netgame-demo-export-test PRIVATE oa-app-netgame-demo-export oa-test-support)
+  target_link_libraries(oa-netgame-demo-export-test PRIVATE oa-app-netgame-demo-export
+    oa-session-demo oa-test-support)
   add_test(NAME netgame-demo-export COMMAND oa-netgame-demo-export-test)
   add_executable(oa-netgame-launch-file-test tests/launch_file_test.cpp)
   target_link_libraries(oa-netgame-launch-file-test PRIVATE oa-app-netgame-options oa-app-game-options
@@ -376,22 +377,13 @@ if(BUILD_TESTING AND TARGET oa-game AND IS_DIRECTORY "${OA_GAME_DIR}")
       SKIP_RETURN_CODE 77)
     # A recording's units and events: two headless plays write the same file,
     # and the digest and summary match a play that writes none.
-    # OA_REPLAY_FIXTURES is often empty on the build host. The recordings
-    # sit in a sibling checkout's fixtures folder; take the one that holds
-    # the single Show Down recording this check plays.
+    # OA_REPLAY_FIXTURES is the recordings folder. Set it with
+    # -DOA_REPLAY_FIXTURES=PATH, or with the environment variable of that
+    # name when the cache value is still empty. When that path is empty and
+    # OA_SUITE is set, the check uses OA_SUITE/fixtures/recordings.
     set(oa_demo_export_fixtures "${OA_REPLAY_FIXTURES}")
-    if(oa_demo_export_fixtures STREQUAL "")
-      file(GLOB oa_demo_export_recording_dirs
-        "$ENV{HOME}/go/src/github.com/open-annihilation/*/fixtures/recordings")
-      foreach(oa_demo_export_recording_dir IN LISTS oa_demo_export_recording_dirs)
-        file(GLOB oa_demo_export_show_down
-          "${oa_demo_export_recording_dir}/720 - Show Down*.tad")
-        list(LENGTH oa_demo_export_show_down oa_demo_export_show_down_count)
-        if(oa_demo_export_show_down_count EQUAL 1)
-          set(oa_demo_export_fixtures "${oa_demo_export_recording_dir}")
-          break()
-        endif()
-      endforeach()
+    if(oa_demo_export_fixtures STREQUAL "" AND NOT "$ENV{OA_SUITE}" STREQUAL "")
+      set(oa_demo_export_fixtures "$ENV{OA_SUITE}/fixtures/recordings")
     endif()
     add_test(NAME native-demo-export COMMAND ${Python3_EXECUTABLE}
       "${PROJECT_SOURCE_DIR}/tools/check_native_demo_export.py"

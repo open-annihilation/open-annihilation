@@ -17,10 +17,9 @@
 #include "wire_rules_binding.hpp"
 
 #include "oa/netgame/match/net_match.hpp"
-#include "oa/netgame/player_slots.hpp"
 #include "oa/session/demo.hpp"
+#include "oa/core/player_setup.h"
 #include "oa/core/unit_def.h"
-#include "oa/core/weapon_def.h"
 #include "oa/data/mod_profile.hpp"
 #include "oa/formats/oademo/oademo.hpp"
 #include "oa/data/brain_library/seats.hpp"
@@ -651,92 +650,11 @@ bool NetworkPlay::run_keyframe_check(uint32_t at, bool* finished) {
 namespace {
 
 // The export the headless loop is writing, and the record hook it replaced.
-// Set only while that loop's hook is installed.
+// Set only while that loop's hook is installed. A failed write stops further
+// lines and is reported once the playback returns.
 DemoExport* playback_export = nullptr;
 void (*playback_previous)(void*, uint32_t, const uint8_t*, std::size_t) = nullptr;
-
-/// How far a unit's build had got the last time the export looked.
-struct BuildWatch {
-    uint16_t type{};
-    uint8_t owner{};
-    bool occupied = false;
-    bool unfinished = false;
-};
-
-/// The recorded player a record came from.
-///
-/// @param world the replay's world
-/// @param sender_id the record's sender
-/// @return that mirrored player, or null
-const Player* mirrored_sender(const World& world, uint32_t sender_id) {
-    for (const auto& player : world.game.players) {
-        if (player.in_use != 0 && player.status == OA_PLAYER_STATUS_MIRRORED &&
-            player.player_id == sender_id && player.index < OA_PLAYER_COUNT)
-            return &player;
-    }
-    return nullptr;
-}
-
-/// UnitDef.unit_name, or the index when the type has no name.
-///
-/// @param world the replay's world
-/// @param type_index the unit's type
-/// @return the name the export writes
-std::string type_label(const World& world, uint16_t type_index) {
-    if (world.unit_defs == nullptr || type_index == 0 || type_index >= world.unit_def_count)
-        return std::to_string(type_index);
-    const auto& defined = world.unit_defs[type_index];
-    std::string label;
-    for (std::size_t index = 0;
-         index < sizeof defined.unit_name && defined.unit_name[index] != '\0';
-         ++index)
-        label.push_back(defined.unit_name[index]);
-    if (label.empty())
-        return std::to_string(type_index);
-    return label;
-}
-
-/// The weapon's section name, else its display name, else the id in decimal.
-///
-/// @param world the replay's world
-/// @param weapon the weapon id
-/// @return the name the export writes
-std::string weapon_label(const World& world, uint16_t weapon) {
-    const WeaponDef* found = nullptr;
-    const auto consider = [&](const WeaponDef& defined) {
-        if (found != nullptr || oa_weapon_def_id(&defined) != weapon)
-            return;
-        if (defined.key[0] == '\0' && defined.name[0] == '\0')
-            return;
-        found = &defined;
-    };
-    for (uint32_t index = 0; index < OA_WEAPON_DEF_COUNT; ++index)
-        consider(world.game.weapon_defs[index]);
-    if (world.extra_weapon_defs != nullptr) {
-        for (uint32_t index = 0; index < world.extra_weapon_def_count; ++index)
-            consider(world.extra_weapon_defs[index]);
-    }
-    if (found == nullptr)
-        return std::to_string(weapon);
-    const char* bytes = found->key[0] != '\0' ? found->key : found->name;
-    const std::size_t room = found->key[0] != '\0' ? sizeof found->key : sizeof found->name;
-    std::string label;
-    for (std::size_t index = 0; index < room && bytes[index] != '\0'; ++index)
-        label.push_back(bytes[index]);
-    return label;
-}
-
-/// arm, core, or the side number for any other recorded side.
-///
-/// @param side the recorded side byte
-/// @return the name the header writes
-std::string side_label(uint8_t side) {
-    if (side == static_cast<uint8_t>(oa::formats::tad::RecordedSide::arm))
-        return "arm";
-    if (side == static_cast<uint8_t>(oa::formats::tad::RecordedSide::core))
-        return "core";
-    return std::to_string(side);
-}
+bool playback_write_failed = false;
 
 /// The header for the recording now playing.
 ///
@@ -762,197 +680,21 @@ header_for(const demo::DemoSession& session, const oa::data::mod_profile::ModPro
     described.players.reserve(recording.players.size());
     for (std::size_t index = 0; index < recording.players.size(); ++index) {
         const auto& recorded = recording.players[index];
-        DemoExportPlayer player;
-        player.slot = static_cast<uint8_t>(index);
-        player.side = side_label(recorded.side);
-        player.colour = recorded.color;
-        player.name = recorded.name;
-        described.players.push_back(std::move(player));
+        const auto bound = demo::demo_recorded_player(recording, recorded);
+        const bool watcher = (bound.info.options & OA_SETUP_OPTION_WATCHER) != 0;
+        described.players.push_back(header_player(
+            static_cast<uint8_t>(index), bound.info.side, bound.info.color, watcher, recorded.name
+        ));
     }
     return described;
 }
 
-/// Remembers which units are already finished, so a commander that spawned
-/// finished does not become a finished line.
-///
-/// @param world the replay's world
-/// @param seen one entry per unit slot
-void remember_builds(const World& world, std::vector<BuildWatch>& seen) {
-    seen.assign(world.unit_slot_count, {});
-    if (world.units == nullptr)
+/// Prints the export's one failure line.
+void report_export_failure() {
+    if (!playback_write_failed)
         return;
-    for (uint32_t slot = 1; slot < world.unit_slot_count; ++slot) {
-        const auto& unit = world.units[slot];
-        if (unit.type_index == 0)
-            continue;
-        auto& prior = seen[slot];
-        prior.occupied = true;
-        prior.type = unit.type_index;
-        prior.owner = unit.owner_index;
-        prior.unfinished = unit.build_remaining > 0.f;
-    }
-}
-
-/// Writes a finished line for each unit whose build reached full this frame.
-///
-/// A unit that appears already finished, or that replaced another in its
-/// slot, is remembered and not reported.
-///
-/// @param out the export
-/// @param world the replay's world after the frame
-/// @param seen the previous frame's build state
-void note_finished(DemoExport& out, const World& world, std::vector<BuildWatch>& seen) {
-    if (seen.size() < world.unit_slot_count)
-        seen.resize(world.unit_slot_count);
-    if (world.units == nullptr)
-        return;
-    for (uint32_t slot = 1; slot < world.unit_slot_count; ++slot) {
-        const auto& unit = world.units[slot];
-        auto& prior = seen[slot];
-        if (unit.type_index == 0) {
-            prior = {};
-            continue;
-        }
-        const bool full = !(unit.build_remaining > 0.f);
-        const bool same =
-            prior.occupied && prior.type == unit.type_index && prior.owner == unit.owner_index;
-        if (same && prior.unfinished && full)
-            out.write_finished(world.game.tick, unit.id);
-        prior.occupied = true;
-        prior.type = unit.type_index;
-        prior.owner = unit.owner_index;
-        prior.unfinished = !full;
-    }
-}
-
-/// Writes the export line for one admitted record, before it is applied.
-///
-/// A create that repeats the unit already in its slot is the recorder's
-/// duplicate and is not written. A kill of an empty slot is not written.
-/// Sight shared by a resource gift is not a gift of metal, energy or a unit.
-///
-/// @param out the export
-/// @param session the playback
-/// @param sender_id the record's sender
-/// @param record the record, type byte first
-/// @param size its length
-void note_admitted(
-    DemoExport& out,
-    const demo::DemoSession& session,
-    uint32_t sender_id,
-    const uint8_t* record,
-    std::size_t size
-) {
-    if (session.match == nullptr || record == nullptr || size == 0)
-        return;
-    const World& world = session.match->state();
-    const Player* sender = mirrored_sender(world, sender_id);
-    if (sender == nullptr)
-        return;
-    namespace records = oa::netgame;
-    const auto type = record[0];
-    if (type == static_cast<uint8_t>(records::RecordType::unit_created)) {
-        records::UnitCreatedRecord created{};
-        if (records::decode_record(record, size, &created) != records::WireError::ok)
-            return;
-        if (created.unit_index == 0 || created.unit_index >= world.unit_slot_count)
-            return;
-        if (sender->first_unit == 0)
-            return;
-        if (created.unit_def_index == 0 || created.unit_def_index >= world.unit_def_count)
-            return;
-        const auto& present = world.units[created.unit_index];
-        const bool repeats =
-            session.net.rules.recorder_protocol != records::recorder_protocol_plain &&
-            present.type_index != 0 && present.type_index == created.unit_def_index &&
-            present.owner_index == sender->index && present.position.x == created.position[0] &&
-            present.position.z == created.position[2];
-        if (repeats)
-            return;
-        out.write_created(
-            world.game.tick,
-            created.unit_index,
-            sender->index,
-            type_label(world, created.unit_def_index),
-            whole(created.position[0]),
-            whole(created.position[2])
-        );
-        return;
-    }
-    if (type == static_cast<uint8_t>(records::RecordType::builder_link)) {
-        records::BuilderLinkRecord link{};
-        if (records::decode_record(record, size, &link) != records::WireError::ok)
-            return;
-        if (link.subject_unit_index == 0)
-            return;
-        out.write_builder(world.game.tick, link.subject_unit_index, link.source_unit_index);
-        return;
-    }
-    if (type == static_cast<uint8_t>(records::RecordType::unit_killed)) {
-        records::UnitKilledRecord killed{};
-        if (records::decode_record(record, size, &killed) != records::WireError::ok)
-            return;
-        if (killed.unit_index == 0 || killed.unit_index >= world.unit_slot_count)
-            return;
-        const auto& present = world.units[killed.unit_index];
-        if (present.type_index == 0)
-            return;
-        out.write_killed(
-            world.game.tick,
-            killed.unit_index,
-            present.owner_index,
-            type_label(world, present.type_index)
-        );
-        return;
-    }
-    if (type == static_cast<uint8_t>(records::RecordType::weapon_fire) ||
-        type == static_cast<uint8_t>(records::WideRecordType::weapon_fire)) {
-        records::WideWeaponFireRecord fire{};
-        if (type == static_cast<uint8_t>(records::WideRecordType::weapon_fire)) {
-            if (records::decode_record(record, size, &fire) != records::WireError::ok)
-                return;
-        } else {
-            records::WeaponFireRecord narrow{};
-            if (records::decode_record(record, size, &narrow) != records::WireError::ok)
-                return;
-            fire = records::widen(narrow);
-        }
-        std::optional<uint32_t> target;
-        if (fire.target_unit_index != 0)
-            target = fire.target_unit_index;
-        out.write_shot(
-            world.game.tick,
-            fire.source_unit_index,
-            weapon_label(world, fire.weapon_id),
-            target,
-            whole(fire.target[0]),
-            whole(fire.target[2])
-        );
-        return;
-    }
-    if (type == static_cast<uint8_t>(records::RecordType::resource_give)) {
-        records::ResourceGiveRecord give{};
-        if (records::decode_record(record, size, &give) != records::WireError::ok)
-            return;
-        const auto word = resource_gift(give.subtype);
-        if (word.empty())
-            return;
-        const auto from = records::player_slot_of(world.game, give.from_id);
-        const auto to = records::player_slot_of(world.game, give.to_id);
-        if (from == records::no_player_slot || to == records::no_player_slot)
-            return;
-        out.write_give(world.game.tick, from, to, word, give.amount);
-        return;
-    }
-    if (type == static_cast<uint8_t>(records::RecordType::unit_transfer)) {
-        records::UnitTransferRecord transfer{};
-        if (records::decode_record(record, size, &transfer) != records::WireError::ok)
-            return;
-        const auto to = records::player_slot_of(world.game, transfer.new_owner_id);
-        if (to == records::no_player_slot)
-            return;
-        out.write_give(world.game.tick, sender->index, to, "unit", 1.f);
-    }
+    std::printf("demo export: could not write the file\n");
+    std::fflush(stdout);
 }
 
 /// The record hook while an export is open: notes the line, then the hook it replaced.
@@ -962,14 +704,21 @@ void note_admitted(
 /// @param record the record, type byte first
 /// @param size its length
 void export_on_record(void* context, uint32_t sender_id, const uint8_t* record, std::size_t size) {
-    if (playback_export != nullptr && context != nullptr)
-        note_admitted(
-            *playback_export,
-            *static_cast<const demo::DemoSession*>(context),
-            sender_id,
-            record,
-            size
-        );
+    if (playback_export != nullptr && !playback_write_failed && context != nullptr) {
+        try {
+            const auto& session = *static_cast<const demo::DemoSession*>(context);
+            if (session.match != nullptr)
+                playback_export->admit_record(
+                    session.match->state(),
+                    sender_id,
+                    session.net.rules.recorder_protocol,
+                    record,
+                    size
+                );
+        } catch (const std::exception&) {
+            playback_write_failed = true;
+        }
+    }
     if (playback_previous != nullptr)
         playback_previous(context, sender_id, record, size);
 }
@@ -1013,6 +762,7 @@ struct ExportHook {
         previous = playing.net.hooks.record_seen;
         playback_export = &file;
         playback_previous = previous;
+        playback_write_failed = false;
         playing.net.hooks.record_seen = export_on_record;
         armed = true;
     }
@@ -1100,17 +850,32 @@ int NetworkPlay::run_headless_demo(std::size_t ticks) {
     // not the check's own frames: those are restored and would not rewind the file.
     std::optional<DemoExport> playback_file;
     ExportHook playback_hook;
-    std::vector<BuildWatch> build_seen;
+    std::vector<DemoExportWatch> build_seen;
+    const auto export_write = [&](const auto& write) {
+        if (!playback_file || playback_write_failed)
+            return;
+        try {
+            write();
+        } catch (const std::exception&) {
+            playback_write_failed = true;
+        }
+    };
     if (!net_options().demo_export.empty()) {
-        playback_file.emplace(net_options().demo_export);
-        playback_file->write_header(header_for(*demo_, runtime_.mod_profile()));
-        remember_builds(world, build_seen);
-        playback_hook.arm(*demo_, *playback_file);
+        try {
+            playback_file.emplace(net_options().demo_export);
+            playback_file->write_header(header_for(*demo_, runtime_.mod_profile()));
+            playback_file->remember_units(world, build_seen);
+            playback_hook.arm(*demo_, *playback_file);
+        } catch (const std::exception&) {
+            playback_write_failed = true;
+            playback_file.reset();
+        }
     }
     follow_play_head(world.game.tick);
     perform_due_seeks(false, &finished, {}, false, nullptr);
     if (!demo_) {
         playback_hook.drop();
+        report_export_failure();
         return 1;
     }
     while (demo_ && !finished && world.game.tick < ticks) {
@@ -1119,11 +884,11 @@ int NetworkPlay::run_headless_demo(std::size_t ticks) {
             playback_hook.drop();
             break;
         }
-        if (playback_file) {
-            note_finished(*playback_file, world, build_seen);
+        export_write([&] {
+            playback_file->note_frame(world, build_seen);
             if (world.game.tick % 30u == 0)
                 playback_file->write_tracks(world.game.tick, world, velocity_along, demo_->match);
-        }
+        });
         if (drawing) {
             place_demo_camera();
             host.compose(host.context);
@@ -1138,6 +903,7 @@ int NetworkPlay::run_headless_demo(std::size_t ticks) {
     }
     if (!demo_) {
         playback_hook.drop();
+        report_export_failure();
         return 1;
     }
     std::printf(
@@ -1205,14 +971,18 @@ int NetworkPlay::run_headless_demo(std::size_t ticks) {
     const auto& stats = playback.stats;
     const std::string summary = demo::demo_summary_line(demo::demo_summary_of(*demo_));
     if (playback_file) {
-        std::vector<DemoExportSeat> seats;
-        const auto recorded = demo_->playback.demo.players.size();
-        seats.reserve(recorded);
-        for (std::size_t index = 0; index < recorded; ++index)
-            seats.push_back(DemoExport::seat_of(world, static_cast<uint8_t>(index)));
-        playback_file->write_end(world.game.tick, seats, summary);
-        playback_hook.disarm();
-        playback_file->close();
+        export_write([&] {
+            std::vector<DemoExportSeat> seats;
+            const auto recorded_count = demo_->playback.demo.players.size();
+            seats.reserve(recorded_count);
+            for (std::size_t index = 0; index < recorded_count; ++index)
+                seats.push_back(DemoExport::seat_of(world, static_cast<uint8_t>(index)));
+            playback_file->write_end(world.game.tick, seats, summary);
+            playback_hook.disarm();
+            playback_file->close();
+        });
+        if (playback_write_failed)
+            playback_hook.disarm();
     }
     std::printf("%s\n", summary.c_str());
     if (stats.unknown_senders != 0)
@@ -1239,6 +1009,10 @@ int NetworkPlay::run_headless_demo(std::size_t ticks) {
             demo_->tracked_unit,
             static_cast<long long>(period)
         );
+    if (playback_write_failed) {
+        report_export_failure();
+        return 1;
+    }
     return clean && paced && keyframes_same ? 0 : 1;
 }
 

@@ -9,14 +9,16 @@ export files are the same bytes. The digest, the summary line, the player
 lines and the exit status match the play that writes no file.
 
 The file has one header, one tracks line every 30 ticks, at least one
-created, builder, finished and shot line, and one end line. Every created
-id appears in a later tracks line before that unit is killed. A tracks line
-does not list an id after its killed line unless a created line in between
-has given that id to a new unit: the game reuses an id after a unit dies.
+created, builder, finished and shot line, and one end line. The header's
+sides are core and arm. Every id that leaves a tracks line has a killed
+line, and every id that appears has a created line. A unit that dies
+within 30 ticks of being created may never appear in a tracks line. A
+tracks line does not list an id after its killed line unless a created
+line in between has given that id to a new unit.
 
-This recording's first weapon-fire record is in a frame due at tick 6511,
-so a 3,000-tick prefix has no shot. The play runs to 6,600, the next round
-thirty past that frame: 220 tracks lines, and the first shots.
+The play runs to the end of the recording. The first weapon-fire record is
+due at tick 6511, and the first unit that leaves without a death record is
+past tick 11364, so a short prefix would miss both.
 
 Every file is under a scratch folder named for this check. The folder is
 removed at the start and after a pass, so a second run starts clean. A
@@ -37,9 +39,12 @@ import native_offline
 
 # A command that starts the executable under test. Empty runs it directly.
 RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
-# Seconds one playback may take. Three of them stay inside the ctest budget.
-RUN_TIMEOUT = 500
-TICKS = 6600
+# Seconds one playback may take. Three plays of a whole recording stay
+# inside the ctest budget.
+RUN_TIMEOUT = 900
+# Past the recording's last tick, so playback finishes rather than stopping
+# on the cap. The recording itself is 42,965 ticks.
+TICKS = 50000
 TICK_LINE = re.compile(
     r"^demo tick (\d+): digest ([0-9a-f]{16}), (\d+) live units, frames (\d+)/(\d+)(, finished)?$",
     re.MULTILINE,
@@ -169,42 +174,80 @@ def check_shape(rows):
         raise ExportFailure("the header format is not 1")
     if rows[0].get("mod") is not None:
         raise ExportFailure("the base game was written as a mod")
+    players = rows[0].get("players")
+    if not isinstance(players, list):
+        raise ExportFailure("the header has no players")
+    sides = [player.get("side") for player in players]
+    if sides != ["core", "arm"]:
+        raise ExportFailure(f"header sides are {sides}, not core and arm")
+    end = rows[-1].get("tick")
+    if not isinstance(end, int) or end < 11370:
+        raise ExportFailure(f"the end line is tick {end}, before the first missing death")
     ticks = [row.get("tick") for row in rows if row["kind"] == "tracks"]
-    expected = list(range(30, TICKS + 1, 30))
+    expected = list(range(30, end + 1, 30))
     if ticks != expected:
         raise ExportFailure(
-            f"expected {len(expected)} tracks lines at ticks 30..{TICKS}, found {len(ticks)}"
+            f"expected {len(expected)} tracks lines at ticks 30..{end}, found {len(ticks)}"
         )
-    if rows[-1].get("tick") != TICKS:
-        raise ExportFailure(f"the end line is tick {rows[-1].get('tick')}, not {TICKS}")
-    counts = {kind: kinds.count(kind) for kind in ("created", "builder", "finished", "shot")}
+    end_players = rows[-1].get("players")
+    if not isinstance(end_players, list) or not end_players:
+        raise ExportFailure("the end line has no players")
+    for player in end_players:
+        allies = player.get("allies") if isinstance(player, dict) else None
+        if not isinstance(allies, list):
+            raise ExportFailure("an end player has no allies list")
+    counts = {kind: kinds.count(kind) for kind in ("created", "builder", "finished", "shot", "killed")}
     missing = [kind for kind, count in counts.items() if count < 1]
     if missing:
         raise ExportFailure(f"missing event lines: {', '.join(missing)}")
 
-    pending = set()
-    blocked = set()
+    # A unit id is the slot, so a new unit can reuse an id a killed line
+    # just named. Created and killed in the same gap are a replacement:
+    # either line may be first. An id that leaves a tracks line needs a
+    # killed line in the gap, and an id that appears needs a created line.
+    # A created unit that is still alive at the next sample has to be in
+    # it. One that is killed before that sample may never appear.
+    pending = {}
+    gap_killed = set()
+    gap_created = set()
+    on_field = set()
+    last_tracks = ticks[-1] if ticks else 0
     for row in rows:
         kind = row["kind"]
         if kind == "created":
             unit = row["id"]
-            blocked.discard(unit)
-            pending.add(unit)
+            gap_created.add(unit)
+            if isinstance(row.get("tick"), int) and row["tick"] <= last_tracks:
+                pending[unit] = row["tick"]
         elif kind == "killed":
-            unit = row["id"]
-            if unit in pending:
-                raise ExportFailure(f"created id {unit} died before a tracks line")
-            blocked.add(unit)
+            gap_killed.add(row["id"])
         elif kind == "tracks":
             listed = set()
             for unit_row in row["units"]:
                 if not isinstance(unit_row, list) or len(unit_row) != 9:
                     raise ExportFailure("a tracks unit is not nine fields")
-                unit = unit_row[0]
-                if unit in blocked:
+                listed.add(unit_row[0])
+            for unit in listed:
+                if unit not in on_field and unit not in gap_created:
+                    raise ExportFailure(f"id {unit} appears with no created line")
+                if unit in gap_killed and unit not in gap_created:
                     raise ExportFailure(f"a tracks line lists id {unit} after it was killed")
-                listed.add(unit)
-            pending.difference_update(listed)
+            for unit in on_field - listed:
+                if unit not in gap_killed:
+                    raise ExportFailure(f"id {unit} left a tracks line with no killed line")
+            sample = row["tick"]
+            for unit, born in list(pending.items()):
+                if born > sample:
+                    continue
+                if unit in listed or unit in gap_killed:
+                    pending.pop(unit, None)
+                    continue
+                raise ExportFailure(
+                    f"id {unit} created at tick {born} is not in the tracks line at {sample}"
+                )
+            on_field = listed
+            gap_killed = set()
+            gap_created = set()
     if pending:
         raise ExportFailure(f"{len(pending)} created ids never appear in a later tracks line")
 

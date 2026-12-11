@@ -48,6 +48,17 @@ struct DemoExportSeat {
     uint8_t slot{};
     uint32_t units{};
     bool commander = false;
+    /// Other players this one is allied with, in slot order, not including itself.
+    std::vector<uint8_t> allies;
+};
+
+/// One unit slot as the export last saw it.
+struct DemoExportWatch {
+    uint16_t id{};
+    uint16_t type{};
+    uint8_t owner{};
+    bool occupied = false;
+    bool unfinished = false;
 };
 
 /// Reads one unit's velocity in world units per tick, times 65536.
@@ -70,6 +81,21 @@ using DemoExportVelocity = void (*)(void* context, uint16_t id, int32_t& along_x
         return "metal";
     return {};
 }
+
+/// One header player from the lobby block playback bound.
+///
+/// A watcher is named "watcher". Arm and core keep those names. Any other
+/// side is its number. `name` is the player chunk's name, still in the
+/// game's code page; the header line maps it as the .oademo manifest does.
+///
+/// @param slot the player's place in the recording
+/// @param side the lobby block's side
+/// @param colour the lobby block's colour
+/// @param watcher whether the lobby block marks a watcher
+/// @param name the player chunk's name
+/// @return the player the header writes
+[[nodiscard]] DemoExportPlayer
+header_player(uint8_t slot, uint8_t side, uint8_t colour, bool watcher, std::string_view name);
 
 /// Writes the export file, one compact JSON object a line.
 ///
@@ -174,6 +200,45 @@ class DemoExport {
     /// @param summary the playback's `demo summary:` line, including that prefix
     void write_end(uint32_t tick, std::span<const DemoExportSeat> seats, std::string_view summary);
 
+    /// Writes the line for one record the playback admitted, before it is applied.
+    ///
+    /// A create that repeats the unit already in its slot is not written. A
+    /// kill of an empty slot is not written. A gift of sight is not written.
+    /// A create or a kill this writes is remembered until `note_frame`, so
+    /// that check does not write it again.
+    ///
+    /// @param world the match before the record is applied
+    /// @param sender_id the record's sender
+    /// @param recorder_protocol the playback's recorder protocol
+    /// @param record the record, type byte first
+    /// @param size its length
+    void admit_record(
+        const World& world,
+        uint32_t sender_id,
+        uint8_t recorder_protocol,
+        const uint8_t* record,
+        std::size_t size
+    );
+
+    /// Remembers the units already on the field.
+    ///
+    /// A later `note_frame` tells which of them finished, left or were replaced.
+    /// A unit that is already finished here does not become a finished line.
+    ///
+    /// @param world the match
+    /// @param seen one entry per unit slot; replaced
+    void remember_units(const World& world, std::vector<DemoExportWatch>& seen) const;
+
+    /// After a frame, writes the lines the records did not already write.
+    ///
+    /// A unit whose build reached full gets a finished line. A unit that left
+    /// or was replaced gets a killed line, and a unit that arrived gets a
+    /// created line, unless a record this frame already wrote that line.
+    ///
+    /// @param world the match after the frame
+    /// @param seen the previous frame's units; updated
+    void note_frame(const World& world, std::vector<DemoExportWatch>& seen);
+
     /// Counts a player's live units and whether that player's commander still stands.
     ///
     /// @param world the match
@@ -196,9 +261,32 @@ class DemoExport {
     /// Writes the buffer to the file.
     void flush();
 
+    /// Whether this frame's records already wrote a created line for `id`.
+    ///
+    /// @param id the unit
+    /// @return true when a created line was written
+    [[nodiscard]] bool wrote_created(uint32_t id) const;
+
+    /// Whether this frame's records already wrote a killed line for `id`.
+    ///
+    /// @param id the unit
+    /// @return true when a killed line was written
+    [[nodiscard]] bool wrote_killed(uint32_t id) const;
+
+    /// Remembers that a created or killed line was written for `id`.
+    ///
+    /// @param created true for a created line, false for a killed line
+    /// @param id the unit
+    void remember_line(bool created, uint32_t id);
+
+    /// Forgets the created and killed lines of the frame just written.
+    void clear_frame();
+
     std::ofstream out_;
     std::string pending_;
     bool closed_ = false;
+    std::vector<uint32_t> created_ids_;
+    std::vector<uint32_t> killed_ids_;
 };
 
 } // namespace app

@@ -736,6 +736,10 @@ void check_options(void* context) {
             throw std::runtime_error("--replay-seek needs --play-demo");
         if (!options.demo_export.empty() && options.play_demo.empty())
             throw std::runtime_error("--demo-export needs --play-demo");
+        if (!options.demo_export.empty() && options.replay_keyframe_check)
+            throw std::runtime_error("--demo-export cannot be used with --replay-keyframe-check");
+        if (!options.demo_export.empty() && !options.replay_seeks.empty())
+            throw std::runtime_error("--demo-export cannot be used with --replay-seek");
         if (std::optional<LaunchPlan> plan = read_named_launch(netgame))
             (void)apply_launch_plan(netgame, std::move(*plan));
         check_route_burst(netgame);

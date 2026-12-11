@@ -237,22 +237,28 @@ opener of `.oademo`.
 
 `--demo-export FILE`, with `--play-demo`, writes what happens in the recording
 while it plays. The playback runs headless. The file is replaced when it is
-already there. Chat is not written. Playing the same recording twice writes
-the same file, and the digest and the `demo summary:` line are the ones a
-playback without the option prints.
+already there. Chat is not written. It cannot be combined with
+`--replay-keyframe-check` or `--replay-seek`. `--match-ticks` bounds how far
+the export runs, and it is 600 ticks when that option is left out. Playing
+the same recording twice writes the same file, and the digest and the
+`demo summary:` line are the ones a playback without the option prints.
 [The command line](command-line.md) lists the option.
 
 Each line is one JSON object, with the keys in the order shown. The first
 line names the map, the recorder, the unit table and the players as the
-recording lists them:
+recording lists them. A player's side, colour and watcher mark come from
+the lobby block playback binds, which is the status datagram when the
+recording has one. The header lists a watcher. A side is `arm`, `core` or
+`watcher`, or the side's number when it is none of those.
 
 ```json
 {"kind":"header","format":1,"map":NAME,"recorder":TEXT,"unit_table_sha256":HEX,"mod":{"id":ID,"version":V},"players":[{"slot":S,"side":NAME,"colour":C,"name":NAME}]}
 ```
 
 `mod` is `null` for the base game. A mod names itself, for example
-`{"id":"ridge","version":"ridge@28"}`. A byte above 127 in a name or in
-the recorder text is written as a `\u00` escape, so the file is UTF-8.
+`{"id":"ridge","version":"ridge@28"}`. A name, the map and the recorder
+line are bytes of the game's code page, written as UTF-8 the same way the
+`.oademo` manifest writes them. A control byte is a `\u00` escape.
 
 Every 30 ticks, one line lists every unit still on the field, lowest id
 first:
@@ -262,8 +268,10 @@ first:
 ```
 
 `type` is the unit's name. `x` and `z` are whole world units. `health` and
-`build` count 65536 as the full amount. `vx` and `vz` are the velocity, in
-world units a tick, times 65536 and rounded.
+`build` count 65536 as the full amount, and both read 0 for a new unit
+until its first full record. `vx` and `vz` are the velocity, in world units
+a tick, times 65536 and rounded. A unit that dies within 30 ticks of being
+created may never appear in a tracks line.
 
 Events are written as they happen:
 
@@ -277,18 +285,29 @@ Events are written as they happen:
 ```
 
 A shot at the ground has `"target":null`. A gift's `what` is `"metal"`,
-`"energy"` or `"unit"`. Sharing sight is not written as a gift. `finished`
-is the tick a unit's build reaches full. A unit that appears already
-finished, such as a commander at the start, is not a `finished` line. After
-a unit dies the game may give that id to a new unit, and the later lines
-then belong to the new one.
+`"energy"` or `"unit"`. Sharing sight is not written as a gift. An amount
+that is not a finite number is `null`. `finished` is the tick a unit's
+build reaches full. A starting commander gets that line when its first full
+unit record arrives, and so does any other unit that has no builder-link
+record: the line is the tick that record arrives. A unit that is already
+finished the first time it is seen does not get one.
+
+After a unit dies the game may give that id to a new unit, and the later
+lines then belong to the new one. A unit that leaves the field, or is
+replaced by another, gets a `killed` line even when no death record names
+it, which is how an unfinished build site can go. A unit that arrives with
+no create record gets a `created` line. A record and this check never write
+the same line twice. A death record for a slot that is already empty writes
+nothing.
 
 The last line is the stretch that was played. `summary` is the whole
 `demo summary:` line. `commander` says whether that player's commander is
-still standing:
+still standing. `allies` lists the other slots that player is allied with
+at the end of playback. Alliances may change during a game, and this is
+the state at the end:
 
 ```json
-{"kind":"end","tick":T,"players":[{"slot":S,"units":N,"commander":true}],"summary":TEXT}
+{"kind":"end","tick":T,"players":[{"slot":S,"units":N,"commander":true,"allies":[S]}],"summary":TEXT}
 ```
 
 ## Playing one

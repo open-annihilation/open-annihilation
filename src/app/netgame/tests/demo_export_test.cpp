@@ -6,9 +6,18 @@
 // the header, event and end lines in their key order.
 #include "demo_export.hpp"
 
+#include "oa/core/player.h"
+#include "oa/core/player_setup.h"
 #include "oa/core/unit.h"
 #include "oa/core/unit_def.h"
+#include "oa/core/weapon_def.h"
 #include "oa/core/world.h"
+#include "oa/formats/tad.hpp"
+#include "oa/netgame/frame.hpp"
+#include "oa/netgame/network.hpp"
+#include "oa/netgame/records.hpp"
+#include "oa/netgame/wire_rules.hpp"
+#include "oa/session/demo.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/scratch_directory.hpp"
 
@@ -16,11 +25,13 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace {
 
@@ -143,6 +154,9 @@ void check_lines() {
         world.units[1].type_index = 1;
         world.units[2].type_index = 2;
         world.units[5].type_index = 3;
+        world.game.players[0].alliance[0] = 1;
+        world.game.players[0].alliance[1] = 1;
+        world.game.players[1].alliance[1] = 1;
         const oa::app::DemoExportSeat seats[] = {
             oa::app::DemoExport::seat_of(world, 0),
             oa::app::DemoExport::seat_of(world, 1),
@@ -178,7 +192,7 @@ void check_lines() {
         "\n"
         R"({"kind":"tracks","tick":60,"units":[]})"
         "\n"
-        R"({"kind":"end","tick":90,"players":[{"slot":0,"units":2,"commander":true},{"slot":1,"units":1,"commander":false}],"summary":"demo summary: say \"done\""})"
+        R"({"kind":"end","tick":90,"players":[{"slot":0,"units":2,"commander":true,"allies":[1]},{"slot":1,"units":1,"commander":false,"allies":[]}],"summary":"demo summary: say \"done\""})"
         "\n";
     const std::string written = read_text(path);
     expect_same(written, expected);
@@ -214,8 +228,8 @@ void check_lines() {
     }
     expect_same(
         read_text(latin_path),
-        "{\"kind\":\"header\",\"format\":1,\"map\":\"Dry River\",\"recorder\":\"0.93\\u00df2\","
-        "\"unit_table_sha256\":\"\",\"mod\":null,\"players\":[]}\n"
+        "{\"kind\":\"header\",\"format\":1,\"map\":\"Dry River\",\"recorder\":\"0.93\xC3\x9F"
+        "2\",\"unit_table_sha256\":\"\",\"mod\":null,\"players\":[]}\n"
     );
 
     bool refused = false;
@@ -235,10 +249,254 @@ void check_gifts() {
     OA_CHECK(oa::app::resource_gift(0).empty());
 }
 
+void check_amounts(const std::filesystem::path& directory) {
+    const auto path = directory / "amounts.jsonl";
+    {
+        oa::app::DemoExport out(path);
+        out.write_give(1, 0, 1, "metal", std::numeric_limits<float>::quiet_NaN());
+        out.write_give(2, 0, 1, "energy", std::numeric_limits<float>::infinity());
+        out.close();
+    }
+    expect_same(
+        read_text(path),
+        "{\"kind\":\"give\",\"tick\":1,\"from\":0,\"to\":1,\"what\":\"metal\",\"amount\":null}\n"
+        "{\"kind\":\"give\",\"tick\":2,\"from\":0,\"to\":1,\"what\":\"energy\",\"amount\":null}\n"
+    );
+}
+
+/// A status datagram as playback reads it: a frame header, then the lobby block.
+std::vector<uint8_t> status_datagram(const oa::PlayerSetupInfo& info) {
+    std::vector<uint8_t> frame(oa::netgame::frame_header_bytes, 0xff);
+    frame.push_back(static_cast<uint8_t>(oa::netgame::RecordType::player_info));
+    const auto* block = reinterpret_cast<const uint8_t*>(&info);
+    frame.insert(frame.end(), block, block + sizeof info);
+    return oa::netgame::network::encode_frame(frame, false);
+}
+
+void check_header(const std::filesystem::path& directory) {
+    oa::formats::tad::Demo demo;
+    oa::formats::tad::Player core_chunk;
+    core_chunk.number = 1;
+    core_chunk.side = 7;
+    core_chunk.color = 1;
+    core_chunk.name.push_back(static_cast<char>(0x80));
+    demo.players.push_back(core_chunk);
+    oa::formats::tad::Player watcher_chunk;
+    watcher_chunk.number = 2;
+    watcher_chunk.side = 2;
+    watcher_chunk.color = 9;
+    watcher_chunk.name = "Eye";
+    demo.players.push_back(watcher_chunk);
+    oa::formats::tad::Player numbered;
+    numbered.number = 3;
+    numbered.side = 4;
+    numbered.color = 2;
+    numbered.name = "Dee";
+    demo.players.push_back(numbered);
+
+    oa::PlayerSetupInfo core_info{};
+    core_info.side = static_cast<uint8_t>(oa::formats::tad::RecordedSide::core);
+    core_info.color = 6;
+    oa::PlayerSetupInfo watcher_info{};
+    watcher_info.side = 2;
+    watcher_info.color = 3;
+    watcher_info.options = OA_SETUP_OPTION_WATCHER;
+    const auto core_bytes = status_datagram(core_info);
+    const auto watcher_bytes = status_datagram(watcher_info);
+    oa::formats::tad::PlayerStatus core_status;
+    core_status.number = 1;
+    core_status.datagram = core_bytes;
+    oa::formats::tad::PlayerStatus watcher_status;
+    watcher_status.number = 2;
+    watcher_status.datagram = watcher_bytes;
+    demo.statuses.push_back(core_status);
+    demo.statuses.push_back(watcher_status);
+
+    const auto core = oa::session::demo::demo_recorded_player(demo, demo.players[0]);
+    const auto watcher = oa::session::demo::demo_recorded_player(demo, demo.players[1]);
+    const auto other = oa::session::demo::demo_recorded_player(demo, demo.players[2]);
+    OA_CHECK(core.from_status && core.info.side == core_info.side && core.info.color == 6);
+    OA_CHECK(
+        watcher.from_status && (watcher.info.options & OA_SETUP_OPTION_WATCHER) != 0 &&
+        watcher.info.color == 3
+    );
+    OA_CHECK(!other.from_status && other.info.side == 4 && other.info.color == 2);
+
+    oa::app::DemoExportHeader described;
+    described.map = "Dry River";
+    described.players.push_back(
+        oa::app::header_player(0, core.info.side, core.info.color, false, demo.players[0].name)
+    );
+    described.players.push_back(
+        oa::app::header_player(
+            1,
+            watcher.info.side,
+            watcher.info.color,
+            (watcher.info.options & OA_SETUP_OPTION_WATCHER) != 0,
+            demo.players[1].name
+        )
+    );
+    described.players.push_back(
+        oa::app::header_player(2, other.info.side, other.info.color, false, demo.players[2].name)
+    );
+    OA_CHECK(described.players[0].side == "core" && described.players[0].colour == 6);
+    OA_CHECK(described.players[1].side == "watcher" && described.players[1].colour == 3);
+    OA_CHECK(described.players[2].side == "4" && described.players[2].colour == 2);
+
+    const auto path = directory / "header.jsonl";
+    {
+        oa::app::DemoExport out(path);
+        out.write_header(described);
+        out.close();
+    }
+    expect_same(
+        read_text(path),
+        "{\"kind\":\"header\",\"format\":1,\"map\":\"Dry River\",\"recorder\":\"\","
+        "\"unit_table_sha256\":\"\",\"mod\":null,\"players\":["
+        "{\"slot\":0,\"side\":\"core\",\"colour\":6,\"name\":\"\xE2\x82\xAC\"},"
+        "{\"slot\":1,\"side\":\"watcher\",\"colour\":3,\"name\":\"Eye\"},"
+        "{\"slot\":2,\"side\":\"4\",\"colour\":2,\"name\":\"Dee\"}]}\n"
+    );
+}
+
+template <class Record>
+std::vector<uint8_t> encoded(const Record& record) {
+    std::vector<uint8_t> bytes(64);
+    std::size_t written = 0;
+    OA_CHECK(
+        oa::netgame::encode_record(record, bytes.data(), bytes.size(), &written) ==
+        oa::netgame::WireError::ok
+    );
+    bytes.resize(written);
+    return bytes;
+}
+
+void seat_sender(oa::World& world, uint8_t slot, uint32_t id) {
+    auto& player = world.game.players[slot];
+    player.in_use = 1;
+    player.status = OA_PLAYER_STATUS_MIRRORED;
+    player.player_id = id;
+    player.index = slot;
+    player.first_unit = 1;
+}
+
+void check_records(const std::filesystem::path& directory) {
+    auto owned =
+        std::unique_ptr<oa::World, void (*)(oa::World*)>(oa::world_create(), oa::world_destroy);
+    OA_CHECK(owned != nullptr);
+    if (owned == nullptr)
+        return;
+    const oa::WorldCapacity capacity{8, 4, 0};
+    OA_CHECK(oa::world_alloc_tables(owned.get(), &capacity) != 0);
+    oa::World& world = *owned;
+    set_name(world.unit_defs[1].unit_name, sizeof world.unit_defs[1].unit_name, "Scout");
+    set_name(world.unit_defs[2].unit_name, sizeof world.unit_defs[2].unit_name, "Yard");
+    set_name(world.game.weapon_defs[0].key, sizeof world.game.weapon_defs[0].key, "Bolt");
+    oa_weapon_def_set_id(&world.game.weapon_defs[0], 4);
+    seat_sender(world, 0, 10);
+    seat_sender(world, 1, 11);
+    world.game.tick = 15;
+
+    auto& living = world.units[2];
+    living.type_index = 1;
+    living.id = 2;
+    living.owner_index = 0;
+    auto& staying = world.units[1];
+    staying.type_index = 1;
+    staying.id = 1;
+    staying.owner_index = 0;
+    staying.build_remaining = 1.f;
+    auto& leaving = world.units[4];
+    leaving.type_index = 1;
+    leaving.id = 4;
+    leaving.owner_index = 0;
+
+    oa::netgame::ResourceGiveRecord give{};
+    give.subtype = 2;
+    give.from_id = 10;
+    give.to_id = 11;
+    give.amount = 2.5f;
+    oa::netgame::UnitTransferRecord transfer{};
+    transfer.unit_index = 2;
+    transfer.new_owner_id = 11;
+    oa::netgame::WeaponFireRecord narrow{};
+    narrow.weapon_id = 4;
+    narrow.source_unit_index = 5;
+    narrow.target[0] = 8 << 16;
+    narrow.target[2] = 2 << 16;
+    oa::netgame::WideWeaponFireRecord wide{};
+    wide.weapon_id = 9;
+    wide.source_unit_index = 5;
+    wide.target_unit_index = 6;
+    wide.target[0] = 1 << 16;
+    wide.target[2] = (2 << 16) + 5;
+    oa::netgame::UnitKilledRecord empty_kill{};
+    empty_kill.unit_index = 3;
+    oa::netgame::UnitKilledRecord live_kill{};
+    live_kill.unit_index = 2;
+
+    const auto path = directory / "records.jsonl";
+    std::vector<oa::app::DemoExportWatch> seen;
+    {
+        oa::app::DemoExport out(path);
+        const auto protocol = oa::netgame::recorder_protocol_plain;
+        const auto admit = [&](const std::vector<uint8_t>& bytes) {
+            out.admit_record(world, 10, protocol, bytes.data(), bytes.size());
+        };
+        admit(encoded(give));
+        admit(encoded(transfer));
+        admit(encoded(narrow));
+        admit(encoded(wide));
+        admit(encoded(empty_kill));
+        out.remember_units(world, seen);
+        leaving.type_index = 0;
+        world.game.tick = 30;
+        out.note_frame(world, seen);
+        world.game.tick = 40;
+        admit(encoded(live_kill));
+        living.type_index = 0;
+        out.note_frame(world, seen);
+        auto& arrived = world.units[6];
+        arrived.type_index = 2;
+        arrived.id = 6;
+        arrived.owner_index = 1;
+        arrived.position.x = 9 << 16;
+        world.game.tick = 50;
+        out.note_frame(world, seen);
+        oa::netgame::UnitCreatedRecord created{};
+        created.unit_def_index = 1;
+        created.unit_index = 1;
+        created.position[0] = 3 << 16;
+        created.position[2] = 4 << 16;
+        world.game.tick = 70;
+        admit(encoded(created));
+        out.note_frame(world, seen);
+        out.close();
+    }
+    expect_same(
+        read_text(path),
+        "{\"kind\":\"give\",\"tick\":15,\"from\":0,\"to\":1,\"what\":\"metal\",\"amount\":2.5}\n"
+        "{\"kind\":\"give\",\"tick\":15,\"from\":0,\"to\":1,\"what\":\"unit\",\"amount\":1}\n"
+        "{\"kind\":\"shot\",\"tick\":15,\"id\":5,\"weapon\":\"Bolt\",\"target\":null,\"x\":8,\"z\":"
+        "2}\n"
+        "{\"kind\":\"shot\",\"tick\":15,\"id\":5,\"weapon\":\"9\",\"target\":6,\"x\":1,\"z\":2}\n"
+        "{\"kind\":\"killed\",\"tick\":30,\"id\":4,\"slot\":0,\"type\":\"Scout\"}\n"
+        "{\"kind\":\"killed\",\"tick\":40,\"id\":2,\"slot\":0,\"type\":\"Scout\"}\n"
+        "{\"kind\":\"created\",\"tick\":50,\"id\":6,\"slot\":1,\"type\":\"Yard\",\"x\":9,\"z\":0}\n"
+        "{\"kind\":\"created\",\"tick\":70,\"id\":1,\"slot\":0,\"type\":\"Scout\",\"x\":3,\"z\":4}"
+        "\n"
+        "{\"kind\":\"killed\",\"tick\":70,\"id\":1,\"slot\":0,\"type\":\"Scout\"}\n"
+    );
+}
+
 } // namespace
 
 int main() {
+    const auto directory = oa::test::make_scratch_directory("F02-demo-export");
     check_lines();
     check_gifts();
+    check_amounts(directory);
+    check_header(directory);
+    check_records(directory);
     return oa::test::check_exit_status();
 }

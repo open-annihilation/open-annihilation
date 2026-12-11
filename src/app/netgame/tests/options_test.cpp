@@ -491,8 +491,24 @@ int main() {
     expect(
         rejection({"--demo-export"}) == "--demo-export requires a value" &&
             rejection({"--demo-export", ""}) == "--demo-export requires a value" &&
-            rejection({"--demo-export", "events.jsonl"}) == "--demo-export needs --play-demo",
-        "--demo-export needs a file and a recording"
+            rejection({"--demo-export", "events.jsonl"}) == "--demo-export needs --play-demo" &&
+            rejection({
+                "--play-demo",
+                "game.tad",
+                "--demo-export",
+                "events.jsonl",
+                "--replay-keyframe-check",
+                "100",
+            }) == "--demo-export cannot be used with --replay-keyframe-check" &&
+            rejection({
+                "--play-demo",
+                "game.tad",
+                "--demo-export",
+                "events.jsonl",
+                "--replay-seek",
+                "10:20",
+            }) == "--demo-export cannot be used with --replay-seek",
+        "--demo-export needs a file and a recording, and not a seek or a keyframe check"
     );
 
     // Without the extension the demo and loopback flags do not exist.
