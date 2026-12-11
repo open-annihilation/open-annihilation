@@ -446,6 +446,45 @@ void test_hold_button_takes_default_art() {
     CHECK(red_at(drawn, 6, 3) != 30 && red_at(drawn, 6, 3) != 31);
 }
 
+// A staged button without art of its own takes commongui's stagebuttn art for
+// its number of stages, and one of more than four stages, as the music page's
+// five-stage TRACKTYPE, the four-stage art: it shows its stage's frame, never
+// the bevel of a button without art.
+void test_many_stages_take_four_stage_art() {
+    namespace renderer = oa::ui::frontend_renderer;
+    renderer::ScreenResources resources;
+    resources.background.width = 16;
+    resources.background.height = 8;
+    resources.background.rgb.assign(16U * 8U * 3U, 99);
+    for (std::size_t index = 0; index < 256; ++index)
+        resources.gui_palette[index * 4] = static_cast<uint8_t>(index);
+    auto condition = button("TRACKTYPE", 1, 1, 10, 4);
+    condition.common.attributes = static_cast<int32_t>(oa::ui::gui_layout::attribute::horizontal);
+    condition.fields = oa::ui::gui_layout::ButtonFields{};
+    auto& fields = std::get<oa::ui::gui_layout::ButtonFields>(condition.fields);
+    fields.stages = 5;
+    fields.text = "Building|Battle|Victory|Defeat|Unused";
+    resources.layout.gadgets.push_back(condition);
+    oa::formats::gaf::Sequence four_stages;
+    four_stages.name = "stagebuttn4";
+    for (uint8_t value = 60; value < 67; ++value) {
+        oa::formats::gaf::Frame frame;
+        frame.width = 10;
+        frame.height = 4;
+        frame.pixels.assign(40U, value);
+        frame.coverage.assign(40U, 1);
+        four_stages.frames.push_back(std::move(frame));
+    }
+    resources.shared_sprites.sequences.push_back(four_stages);
+    for (const std::size_t stage : {std::size_t{0}, std::size_t{1}, std::size_t{4}}) {
+        const renderer::ButtonPresentation state{
+            "TRACKTYPE", renderer::ButtonCondition::normal, stage, stage, std::nullopt
+        };
+        const auto drawn = renderer::render_screen(resources, {&state, 1});
+        CHECK(static_cast<std::size_t>(red_at(drawn, 2, 2)) == 60U + stage);
+    }
+}
+
 // A centred caption underlines its quick key's glyph on the row below the
 // text, in GUI palette entry 2, or 0 while pressed, and not while grayed;
 // the focused record gets the focus marker's six rings, lit through the
@@ -1518,6 +1557,7 @@ int main() {
     test_default_art_in_panel_archive();
     test_missing_frames_draw_nothing();
     test_hold_button_takes_default_art();
+    test_many_stages_take_four_stage_art();
     test_grayed_art_cost();
     test_quick_key_and_focus();
     test_caption_only_skips_art();

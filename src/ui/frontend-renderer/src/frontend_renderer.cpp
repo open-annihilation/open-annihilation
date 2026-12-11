@@ -246,7 +246,13 @@ archive_of(const ScreenResources& resources, SpriteArchive archive) {
             (attributes & stage_button_attribute) != 0) {
             fallback_name = "stagebuttn1";
         } else {
-            fallback_name = "stagebuttn" + std::to_string(fields->stages);
+            // commongui.gaf draws two to four stages; a button of more, such
+            // as the music page's five-stage TRACKTYPE, takes the four-stage
+            // art.
+            constexpr uint8_t most_staged_art = 4;
+            fallback_name =
+                "stagebuttn" +
+                std::to_string(std::min(static_cast<uint8_t>(fields->stages), most_staged_art));
         }
     }
     // The default art is commongui.gaf's: the shared archive of a frontend
