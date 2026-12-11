@@ -1005,6 +1005,8 @@ void Runtime::run_stage_lines(std::span<const StageLine> lines) {
             const auto* placed = match_->create(request);
             if (placed == nullptr || placed->unit == nullptr)
                 throw std::runtime_error(where + ": " + name + " could not be placed");
+            // Finished, as a place line's unit is (runtime_stage.cpp).
+            match_->report_placed_finished(placed->unit_index);
             join_stage_group(placed->unit_index);
             std::printf(
                 "stage: unit %u %s of player %d at %d,%d\n",

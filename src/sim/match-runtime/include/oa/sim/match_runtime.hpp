@@ -715,6 +715,15 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     ///     hand-over's copy, or a copy of another machine's unit.
     /// @return The new unit's slot, or null for an ordinary refusal.
     sim::unit_spawn::Slot* create(const sim::unit_spawn::Request& request, uint16_t builder = 0);
+    /// Reports a unit placed finished as finished by itself, to
+    /// event_hooks.unit_finished, whatever its kind. create reports only a
+    /// building so; a stage reports each unit it places in a running match,
+    /// so that a seat's brain hears it finish (onUnitFinished) as it hears a
+    /// unit built there. A unit already reported finished is not reported
+    /// again. It changes nothing the match plays.
+    ///
+    /// @param unit The unit's slot; a slot that holds no unit reports nothing.
+    void report_placed_finished(uint16_t unit);
     /// Places a player's commander at a start position, centring the
     /// viewpoint player's view on it (SpawnBridge::start_player).
     ///

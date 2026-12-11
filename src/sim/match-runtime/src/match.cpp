@@ -984,6 +984,12 @@ void Match::report_created(const sim::unit_spawn::Slot* slot, bool finished, uin
         report_finished(unit, unit);
 }
 
+void Match::report_placed_finished(uint16_t unit) {
+    if (unit == 0 || unit >= slots_.size() || slots_[unit].unit == nullptr)
+        return;
+    report_finished(unit, unit);
+}
+
 void Match::report_finished(uint16_t unit, uint16_t builder) {
     auto& reported = bridge_->runtime(slots_.at(unit)).finished_reported;
     if (reported)

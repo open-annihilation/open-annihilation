@@ -1043,6 +1043,24 @@ are [Launch settings](../command-line.md#launch-settings). This guide
 does not quote a launch: the runs above seat the folder through
 `--brain-match`.
 
+### A staged trial
+
+`--stage` sets up a headless skirmish from a file of lines
+([Tools](../command-line.md#tools), and
+[the stage's lines](../../src/app/README.md)), and a brain can play its
+computer seat. The stage runs after every seat's `start`, so `start`
+sees none of the units it places. Each unit a `unit`, `place` or
+`formation` line places reaches its owner's brain at the next turn as a
+unit built there does: `onUnitCreated`, then `onUnitFinished` with a nil
+builder, and `onUnitIdle` once it has nothing to do. A line timed with
+`at` places its units at that tick, and they reach the brain the same
+way. A brain that counts its army in `onUnitFinished` counts staged
+units too.
+
+`tools/check_native_stage.py` stages light infantry and a solar
+collector for a brain that prints each unit it hears finish, and checks
+that its seat log names every one of them once.
+
 ### CHECK WITH THIS MOD
 
 **CHECK WITH THIS MOD** is a button on an installed brain in the

@@ -17,6 +17,11 @@ order and the lab's build among the saved orders, count the staged types
 and the lab's first peewee among the live units, and end on the same world
 digest when staged twice. A stage line naming a type the game lacks must
 stop the run with the file and line.
+
+A brain in the computer's seat is then staged light infantry and a solar
+collector, by unit and place lines and by a place line timed for a later
+tick. Its start comes before the stage, so it sees none of them, and each
+staged unit reaches it once as onUnitFinished, which its seat log shows.
 """
 import argparse
 import os
@@ -51,6 +56,44 @@ unit 0 ARMLAB 200 -200
 queue ARMPW 2
 patrol-all 1 1000 1000 raid
 """
+# The brain's stage: units for the computer's seat, one of them placed later.
+BRAIN_STAGE = """unit 1 CORAK 0 250 0
+unit 1 CORSOLAR 120 250 0
+place 1 CORAK 300 300
+at 45 place 1 CORAK 340 300
+"""
+# A brain that prints how many units its start sees and each unit it hears
+# finish.
+BRAIN_MANIFEST = """oabrain: 1
+id: stage-ears
+name: "Stage Ears"
+version: "1.0"
+author:
+  name: "Stage Check"
+description: "Prints what it hears of staged units."
+tags: ["teaching"]
+works-with: ["*"]
+levels:
+  - id: medium
+    name: "Medium"
+    difficulty: medium
+entry: brain.lua
+"""
+BRAIN_SCRIPT = """local hooks = {}
+function hooks.fits() return true end
+function hooks.start(_, me)
+    local count = 0
+    me:each_unit(function() count = count + 1 end)
+    print("start units " .. count)
+end
+function hooks.onUnitFinished(unit)
+    print("finished " .. unit.slot .. " " .. unit.type_name)
+end
+return hooks
+"""
+# What the brain printed, in its seat log.
+START_SEEN = re.compile(r"^tick \d+: start units (\d+)$", re.M)
+FINISHED_HEARD = re.compile(r"^tick \d+: finished (\d+) (\S+)$", re.M)
 # One line a placement prints.
 PLACED = re.compile(r"^stage: unit (\d+) (\S+) of player (\d+) at (-?\d+),(-?\d+)$", re.M)
 TYPES = re.compile(r"^saveload: unit types \d+((?: \S+=\d+)*)$", re.M)
@@ -70,6 +113,49 @@ def run(native, game_dir, workdir, name, stage_text):
          "--preferences-file", str(preferences)],
         cwd=workdir, env=dict(os.environ, SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy"),
         timeout=600, check=False, capture_output=True, text=True, errors="replace")
+
+
+def run_brain(native, game_dir, workdir):
+    """Stages BRAIN_STAGE with the stage-ears brain in the computer's seat."""
+    brain = workdir / "user" / "Brains" / "stage-ears"
+    brain.mkdir(parents=True)
+    (brain / "oabrain.yaml").write_text(BRAIN_MANIFEST)
+    (brain / "brain.lua").write_text(BRAIN_SCRIPT)
+    stage = workdir / "brain.stage"
+    stage.write_text(BRAIN_STAGE)
+    preferences = workdir / "brain.conf"
+    preferences.write_text(
+        "open-annihilation-preferences 1\n\"open-annihilation.update-check\" \"never\"\n"
+        "\"open-annihilation.content-updates\" \"never\"\n"
+        "\"open-annihilation.brain.default\" \"stage-ears\"\n")
+    result = subprocess.run(
+        [*RUNNER, str(native), "--game-dir", str(game_dir), "--skip-intro", "--mute",
+         "--headless-check", "--seed", str(SEED), "--match-ticks", str(TICKS),
+         "--stage", str(stage), "--preferences-file", str(preferences),
+         "--user-folder", str(workdir / "user"), "--data-dir", str(workdir / "data")],
+        cwd=workdir, env=dict(os.environ, SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy"),
+        timeout=600, check=False, capture_output=True, text=True, errors="replace")
+    if result.returncode != 0:
+        print(result.stdout + result.stderr, end="")
+        raise SystemExit(f"the brain's staged run exited with {result.returncode}")
+    staged_units = [(int(slot), name.upper()) for slot, name, player, _, _ in
+                    PLACED.findall(result.stdout) if player == "1"]
+    if [name for _, name in staged_units] != ["CORAK", "CORSOLAR", "CORAK", "CORAK"]:
+        print(result.stdout + result.stderr, end="")
+        raise SystemExit(f"the brain's stage placed {staged_units}")
+    log_path = workdir / "data" / "logs" / "brains" / "seat-2.log"
+    if not log_path.is_file():
+        print(result.stdout + result.stderr, end="")
+        raise SystemExit("the brain's seat wrote no log: was it seated?")
+    log = log_path.read_text(errors="replace")
+    started = START_SEEN.findall(log)
+    if len(started) != 1 or int(started[0]) > 1:
+        print(log, end="")
+        raise SystemExit(f"the brain's start saw {started} units, more than its commander")
+    heard = sorted((int(slot), name.upper()) for slot, name in FINISHED_HEARD.findall(log))
+    if heard != sorted(staged_units):
+        print(log, end="")
+        raise SystemExit(f"the brain heard {heard} finish, not the staged {staged_units}")
 
 
 def counts(line):
@@ -137,8 +223,9 @@ def main():
                 missing.stdout + missing.stderr):
             print(missing.stdout + missing.stderr, end="")
             raise SystemExit("a stage naming a missing type did not stop at its line")
+        run_brain(arguments.native, arguments.game_dir, workdir)
     print(f"stage check: the staged skirmish places, stockpiles, queues, patrols and plays to digest "
-          f"{first} twice")
+          f"{first} twice; a brain hears each staged unit finish")
 
 
 if __name__ == "__main__":

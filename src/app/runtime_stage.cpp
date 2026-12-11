@@ -269,7 +269,8 @@ bool Runtime::run_stage_direction(
         return x >= 0 && z >= 0 && x < game.map_pixel_width && z < game.map_pixel_height;
     };
     // A finished unit placed at a map pixel on the map, which joins the
-    // group; the place and formation lines place theirs so.
+    // group and is reported finished, so that a brain hears it finish; the
+    // place and formation lines place theirs so.
     const auto place_unit = [&](int32_t player,
                                 uint16_t type,
                                 const std::string& name,
@@ -294,6 +295,7 @@ bool Runtime::run_stage_direction(
                 where + ": " + name + " could not be placed at " + std::to_string(x) + "," +
                 std::to_string(z)
             );
+        match_->report_placed_finished(placed->unit_index);
         join_stage_group(placed->unit_index);
         return placed->unit_index;
     };
