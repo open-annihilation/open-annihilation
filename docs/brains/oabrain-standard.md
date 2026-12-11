@@ -1482,6 +1482,79 @@ underscores. `decision` is an integer or a tensor. One call holds at most
 
 The file stops at 1 GiB. The last line is `{"kind":"full"}`.
 
+### 9.6 Unit sets
+
+`brain.unit_set{ who = W, fields = {...}, limit = N [, near = position] }`
+returns two values. The first is a tensor of shape `{#fields, limit, 1}`.
+The second is a sequence of the units' handles in row order, one handle
+for each unit the set keeps. Unused rows of the tensor are 0 and have no
+handle. Row `i` of the tensor is handle `i`. A contact has no unit
+handle, so for `contacts` each entry of the sequence is `false`.
+
+`who` is `own`, `allies`, `enemies` or `contacts`. `own` is the seat's
+live units. `allies` is other allied players' live units the seat may see
+now. `enemies` is every other live unit the seat may see now. An enemy
+the seat cannot see is not in `enemies`. `contacts` is radar and sonar
+contacts that are not in sight, leaving out the seat's own units and its
+allies. A unit that is in sight is not a contact. Full awareness adds
+units the seat could not otherwise see to `allies` and `enemies`. It does
+not invent contacts.
+
+`fields` is 1 to 16 distinct names, stored in the order they are named.
+`limit` is an integer from 1 to 1,024. `near`, when given, is a position
+as an order takes one. Without it, units are ordered by id. With it, they
+are ordered by distance from that position, and units at the same distance
+by id. Only the first `limit` are kept.
+
+| Field | Value |
+| --- | --- |
+| `x` | East-west position as a share of the map's width, from 0 to 1. |
+| `z` | North-south position as a share of the map's height, from 0 to 1. |
+| `health` | Health as a share of the type's full health. 0 when that type hides its damage, unless the seat owns the unit or the brain has full awareness. |
+| `build` | How finished the unit is, from 0 to 1. A finished unit is 1. |
+| `vx`, `vz` | Velocity in world units a tick. 0 when the unit has no movement. |
+| `heading_x`, `heading_z` | The facing as a unit vector. `x` is the negated sine of the heading and `z` the negated cosine, so a heading of 0 is `x = 0` and `z = -1`. |
+| `type` | The type index, for an embedding. |
+| `cost` | The type's metal cost plus its energy cost divided by 60, in thousands. |
+| `builder` | 1 when the type is a builder, otherwise 0. |
+| `idle` | 1 when the unit has no order, or its order is marked idle, otherwise 0. Another player's unit reads 0, as handles read no other player's orders; full awareness shows it. |
+| `moving` | 1 when `vx` or `vz` is not 0, otherwise 0. |
+| `armed` | 1 when the unit carries weapons or its type has them, otherwise 0. |
+| `air` | 1 when the type can fly, otherwise 0. |
+
+For a contact, every field but `x`, `z` and `air` is 0. `air` is still 1
+when that contact's type can fly.
+
+A value is stored as `brain.tensor` stores a number. A share, a speed or
+a count of thousands is that quantity times 65536, truncated toward zero.
+A 0 or 1 is 0 or 65536. The type index is stored the same way, so an
+embedding input of exponent 0 reads the index. The tensor is a network
+input.
+
+Outside a match the call returns nil and does not read its argument. A
+match that cannot be read raises
+`brain.unit_set: the match could not be read`.
+
+| Refusal | Message |
+| --- | --- |
+| Not one table | `brain.unit_set: expects one table` |
+| Unknown `who` | `brain.unit_set: unknown who '%s'` |
+| The wrong field list | `brain.unit_set: expects 1 to 16 field names` |
+| An unknown field | `brain.unit_set: unknown field '%s'` |
+| A repeated field | `brain.unit_set: field '%s' is repeated` |
+| A bad `limit` | `brain.unit_set: limit must be from 1 to 1024` |
+| A position that is not a table | `brain.unit_set expects a position: a table with x and z` |
+| A bad coordinate | `brain.unit_set: x must be a fixed value or a whole number`, and the same for `y` and `z` |
+
+Those refusals cost nothing.
+
+The charge is one unit for the call, plus one unit for every live unit
+the call looks at, plus one unit for every element it writes. It looks at
+every live unit, whether or not that unit belongs in the set. It writes
+one element for each named field of each unit the set keeps. Unused rows
+stay 0 and add nothing to the charge. When the allowance cannot hold the
+charge, the call stops before it returns a tensor.
+
 ## 10. Saved games and recordings
 
 `save()` returns plain data: nil, booleans, integers, floats, strings,
