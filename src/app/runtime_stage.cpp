@@ -607,6 +607,31 @@ bool Runtime::run_stage_direction(
         std::printf("stage: health %s: %zu units at %d%%\n", group.c_str(), changed, percent);
         return true;
     }
+    if (action == "statics") {
+        std::string group;
+        if (!(line >> group))
+            throw std::runtime_error(where + ": statics takes GROUP");
+        // Each live unit's script static variables, in the order its script
+        // declares them; a unit without a script lists none.
+        for (const auto unit : live_members(group)) {
+            std::string values;
+            auto* instance = match_->instance(unit);
+            if (instance != nullptr && instance->script() != nullptr) {
+                auto& script = *instance->script();
+                const uint32_t count = script.program().header.static_variable_count;
+                for (uint32_t index = 0; index < count; ++index)
+                    if (const auto value = script.vm().static_value(index))
+                        values += " " + std::to_string(*value);
+            }
+            std::printf(
+                "stage: statics %s: unit %u%s\n",
+                group.c_str(),
+                static_cast<unsigned>(unit),
+                values.c_str()
+            );
+        }
+        return true;
+    }
     if (action == "select") {
         std::string group;
         if (!(line >> group))

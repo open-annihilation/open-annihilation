@@ -96,6 +96,12 @@ the type still loads, with no script, and its `script_error` says why. The
 game writes that once to its log as it loads the unit types, and the other
 types load as before.
 
+A script file that a compatibility shim names
+([src/data/content-shims](../../data/content-shims/README.md)) is corrected
+before it is parsed, and `script_shims` lists the shims applied, which the
+game logs as it loads the unit types. The script's file hash, which a save
+carries as the script's identity, is taken of the file as read.
+
 The caller supplies availability, per-player limit, resolved default-mission
 index and movement-class footprint, which it takes from the movement classes
 the game data loaded (the unit's runtime metadata); a named class that is

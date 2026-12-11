@@ -12,6 +12,7 @@
 #include "oa/app/asset_files.hpp"
 #include "oa/app/game_directory.hpp"
 #include "oa/base/text.hpp"
+#include "oa/data/content_shims.hpp"
 #include "oa/formats/cob.hpp"
 #include "oa/formats/fnt.hpp"
 
@@ -582,7 +583,11 @@ void Runtime::console_reload_unit_type(uint16_t type) {
             auto& runtime = *runtime_of(context);
             auto& loaded = runtime.loaded_commander_types_.at(reloaded);
             loaded.script.reset();
-            if (const auto bytes = runtime.read(path)) {
+            if (auto bytes = runtime.read(path)) {
+                // Corrected as a type's script is when the match loads it.
+                (void)oa::data::content_shims::apply_shims(
+                    oa::data::content_shims::FileKind::unit_script, *bytes
+                );
                 auto parsed = oa::formats::cob::parse_cob(*bytes);
                 if (parsed.ok())
                     loaded.script = std::make_shared<const oa::formats::cob::CobProgram>(

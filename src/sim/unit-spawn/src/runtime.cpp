@@ -128,6 +128,12 @@ LoadedType load_runtime_type(
     t.gui_page_count = static_cast<uint8_t>(page > 1 ? page : (page_zero ? 1 : 0));
     result.script_path = "scripts/" + unit + ".COB";
     if (auto bytes = assets.read(result.script_path)) {
+        // The file's hash is its identity in saves, so it is taken before a
+        // compatibility shim corrects the file.
+        const uint32_t file_hash =
+            formats::tdf::buffer_hash(bytes->data(), static_cast<int32_t>(bytes->size()));
+        result.script_shims =
+            data::content_shims::apply_shims(data::content_shims::FileKind::unit_script, *bytes);
         auto parsed = formats::cob::parse_cob(*bytes);
         // A script file the parser cannot read leaves the type as an absent
         // one does: it is built and drawn from its plain model and runs no
@@ -137,8 +143,7 @@ LoadedType load_runtime_type(
             return result;
         }
         // The loaded file's hash is recorded for the script checks.
-        parsed.value->file_hash =
-            formats::tdf::buffer_hash(bytes->data(), static_cast<int32_t>(bytes->size()));
+        parsed.value->file_hash = file_hash;
         result.script = std::make_shared<const formats::cob::CobProgram>(std::move(*parsed.value));
         t.cob = reinterpret_cast<AssetHandle>(result.script.get());
     }

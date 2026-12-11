@@ -25,7 +25,7 @@ add_library(oa-sim-unit-spawn-runtime src/runtime.cpp)
 add_library(oa::sim::unit_spawn_runtime ALIAS oa-sim-unit-spawn-runtime)
 target_include_directories(oa-sim-unit-spawn-runtime PUBLIC include)
 target_link_libraries(oa-sim-unit-spawn-runtime PUBLIC oa-sim-unit-spawn oa-data-unit-definitions oa-formats-objects3d oa-formats-cob
-  PRIVATE oa-data-defs)
+  oa-data-content-shims PRIVATE oa-data-defs)
 target_compile_features(oa-sim-unit-spawn-runtime PUBLIC cxx_std_20)
 if(TARGET oa-options)
   target_link_libraries(oa-sim-unit-spawn-runtime PUBLIC oa-options)

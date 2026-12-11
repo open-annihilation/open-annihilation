@@ -6,7 +6,10 @@ archives and directories, its engine limits, the extra values its unit
 scripts read, the extra keys in its data files, and the **standard hacks**
 it turns on. The engine reads that profile and plays the mod by those
 rules. It holds no code for any particular mod, and it never guesses which
-mod is installed: a folder without a profile plays exactly as 3.1c.
+mod is installed: a folder without a profile plays exactly as 3.1c. The
+one exception is the [compatibility shims](compatibility-shims.md): small
+corrections to exact files of published mods whose data cannot work as
+written, in 3.1c either, each matched by the file's SHA-256.
 
 - [The OAMOD standard](oamod-standard.md) is the full description of the
   profile format and its rules.
@@ -18,6 +21,8 @@ mod is installed: a folder without a profile plays exactly as 3.1c.
   shows how a script reads it.
 - [Developer Mode](#developer-mode) changes a profile's hacks from the
   settings' Developer section, without editing the profile.
+- [Compatibility shims](compatibility-shims.md) lists the corrections the
+  engine makes to exact files of published mods, and how one is added.
 
 ## Installing a mod
 
@@ -386,7 +391,10 @@ the standard defines them.
 
 Network play reads its rules from the profile. Every machine in a game must
 play the same sim hash, the same game data and the same unit set; view
-hacks may differ from player to player. A profile's network version is the
+hacks may differ from player to player. A unit whose script a
+[compatibility shim](compatibility-shims.md#network-play-recordings-and-saves)
+corrects on one machine and not on another counts as a unit whose files
+differ, and cannot be built in that game. A profile's network version is the
 version a machine announces, and with any version other than 3.1 a machine
 joins only a game of the same major version.
 

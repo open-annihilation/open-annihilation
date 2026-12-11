@@ -9,11 +9,13 @@
 #include "oa/test/game_assets.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cstring>
 #include <filesystem>
 #include <iostream>
 #include <map>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -40,6 +42,42 @@ void unit_checksum_tests() {
     expect(unit_file_checksum("AB") == 0x02840383u, "two bytes mix the lanes");
     expect(unit_file_checksum(std::string("\0\xff", 2)) == 0x00feffffu, "zero and high bytes");
     expect(unit_file_checksum("") == 0u, "an empty file hashes to 0");
+
+    // A script a compatibility shim corrects hashes as the engine runs it, so
+    // a machine that corrects it and one that does not report other checksums.
+    {
+        const std::string script("SCRIPT\x72\xb3\x39\x00TAIL", 14);
+        std::string corrected = script;
+        corrected.replace(6, 4, std::string("\x1b\xc7\x1b\x00", 4));
+        const std::span<const uint8_t> script_bytes(
+            reinterpret_cast<const uint8_t*>(script.data()), script.size()
+        );
+        const std::array<oa::data::content_shims::Shim, 1> table{{{
+            "sample-height",
+            "scripts/SAMPLE.cob",
+            "the sample finds its upgrade",
+            oa::data::content_shims::FileKind::unit_script,
+            static_cast<uint32_t>(script.size()),
+            oa::base::sha256::digest_of(script_bytes),
+            {6, 3781490, 1820443},
+        }}};
+        expect(
+            unit_script_checksum(script, table) == unit_file_checksum(corrected),
+            "a corrected script hashes as corrected"
+        );
+        expect(
+            unit_script_checksum(script, table) != unit_file_checksum(script),
+            "a corrected script's checksum differs from the file's"
+        );
+        expect(
+            unit_script_checksum(script, {}) == unit_file_checksum(script),
+            "a script no shim names hashes as written"
+        );
+        expect(
+            unit_script_checksum("ARMCOM") == unit_file_checksum("ARMCOM"),
+            "the engine's shims leave other scripts alone"
+        );
+    }
 
     class SyncAssets final : public CatalogAssetReader {
       public:

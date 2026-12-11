@@ -7,9 +7,11 @@
 #include "oa/data/unit_definitions.hpp"
 #include "oa/formats/objects3d.hpp"
 #include "oa/formats/cob.hpp"
+#include "oa/data/content_shims.hpp"
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -50,13 +52,19 @@ struct LoadedType {
     /// Why the parser rejected the file at script_path; code none when the
     /// script loaded or its file is absent.
     base::bytes::DecodeError script_error{};
+    /// The compatibility shims that corrected the script file before it was
+    /// parsed (data::content_shims); empty when none did.
+    std::span<const data::content_shims::Shim> script_shims{};
 };
 
 /// Loads a unit type's runtime fields, model and script from the game data.
 ///
 /// Uses the base asset paths objects3d/<object>.3DO and scripts/<unit>.COB; mod-prefixed
 /// roots are the reader's business. GUI pages are counted from the nonempty
-/// guis/<unit>N.GUI files, page 0 first.
+/// guis/<unit>N.GUI files, page 0 first. A script file that a compatibility
+/// shim names (data::content_shims) is corrected before it is parsed; the
+/// script's file hash, which saves carry as its identity, is the hash of the
+/// file as read.
 ///
 /// @param definition the unit type's fields, from its loaded UnitDef
 /// @param bindings availability, limit, default mission and resolved footprint

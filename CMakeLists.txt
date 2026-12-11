@@ -184,6 +184,9 @@ add_subdirectory(src/sim/unit-activation)
 add_subdirectory(src/base/game-math)
 add_subdirectory(src/base/geometry)
 add_subdirectory(src/base/sha256)
+# Corrections to exact files of published mods whose data cannot work as
+# written (docs/mods/compatibility-shims.md).
+add_subdirectory(src/data/content-shims)
 add_subdirectory(src/base/zstd)
 add_subdirectory(src/base/signing)
 add_subdirectory(src/base/text)
@@ -5984,6 +5987,26 @@ endforeach()
           "--mod-dir=${OA_PLANT_UPGRADE_MOD_DIR}"
           --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
         set_tests_properties(native-plant-upgrade PROPERTIES
+          TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
+          SKIP_RETURN_CODE 77)
+        # A mod whose Big Bertha and air repair pad take in the upgrades they
+        # build through the compatibility shims that correct their scripts
+        # (docs/mods/compatibility-shims.md): each upgrade is carried by its
+        # unit to the end and the Bertha becomes the Vulcan.
+        # OA_CONTENT_SHIMS_MOD_DIR names the mod's folder, from the
+        # environment variable of that name or -DOA_CONTENT_SHIMS_MOD_DIR=PATH;
+        # without it the check is skipped.
+        set(OA_CONTENT_SHIMS_MOD_DIR "$ENV{OA_CONTENT_SHIMS_MOD_DIR}" CACHE PATH
+          "Folder of the mod whose Arm upgrades the compatibility shims correct (native-content-shims)")
+        if(OA_CONTENT_SHIMS_MOD_DIR STREQUAL "" AND NOT "$ENV{OA_CONTENT_SHIMS_MOD_DIR}" STREQUAL "")
+          set_property(CACHE OA_CONTENT_SHIMS_MOD_DIR PROPERTY VALUE "$ENV{OA_CONTENT_SHIMS_MOD_DIR}")
+        endif()
+        add_test(NAME native-content-shims COMMAND ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_content_shims.py"
+          --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
+          "--mod-dir=${OA_CONTENT_SHIMS_MOD_DIR}"
+          --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
+        set_tests_properties(native-content-shims PROPERTIES
           TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
           SKIP_RETURN_CODE 77)
         # An advanced construction kbot guarding an advanced kbot lab helps it

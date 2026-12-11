@@ -909,6 +909,11 @@ void Runtime::bootstrap_match(const MatchBootstrap& bootstrap) {
             std::cerr << "open-annihilation: invalid unit script " << loaded.script_path << ": "
                       << loaded.script_error.message << "; " << loaded.unit_name
                       << " plays without a script\n";
+        // A compatibility shim that corrected the type's script, once a match
+        // (docs/mods/compatibility-shims.md).
+        for (const auto& shim : loaded.script_shims)
+            std::cerr << "open-annihilation: compatibility shim " << shim.id << " applied to "
+                      << loaded.script_path << ": " << shim.summary << '\n';
         // A type with no MaxDamage reads 0% health and dies on its first hit.
         if (record.max_damage == 0) {
             const auto& name = loaded.unit_name;

@@ -6,6 +6,7 @@
 // The lobby's unit sync check: a content checksum of each unit's script, GUI
 // pages and download menu that the players compare before a game starts.
 
+#include "oa/data/content_shims.hpp"
 #include "oa/data/unit_definitions.hpp"
 
 #include <cstdint>
@@ -59,10 +60,27 @@ class StoreUnitFiles final : public data::unit_definitions::CatalogAssetReader {
 /// @quirk The length test is signed, as in 3.1c, so lengths that do not fit a positive int32 hash to 0.
 [[nodiscard]] uint32_t unit_file_checksum(std::string_view bytes) noexcept;
 
+/// Hashes a unit's script as the engine runs it.
+///
+/// The file is first corrected by the compatibility shims for exactly its
+/// bytes (data::content_shims), as a unit type's script is when a match
+/// loads it, then hashed with unit_file_checksum. A machine whose engine
+/// corrects a script thus reports another checksum for that unit than one
+/// that runs the file as written, and the battle room's unit sync keeps the
+/// unit out of a game they play together.
+///
+/// @param bytes the script file, as read
+/// @param table the shims to apply
+/// @return the checksum
+[[nodiscard]] uint32_t unit_script_checksum(
+    std::string bytes,
+    std::span<const data::content_shims::Shim> table = data::content_shims::shims()
+) noexcept;
+
 /// Computes a unit's content checksum.
 ///
 /// A nonzero content_checksum is returned unchanged. Otherwise the result is the
-/// xor of unit_file_checksum over scripts/<unit_name>.cob when that read
+/// xor of unit_script_checksum over scripts/<unit_name>.cob when that read
 /// succeeds, every list_effective("guis", ".gui") entry whose filename
 /// matches "<unit_name>*.gui" under the game's wildcard rules (ASCII
 /// case-folded, host order), and download/<unit_name>.tdf when its size is

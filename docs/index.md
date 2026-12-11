@@ -179,6 +179,11 @@ Every document in the repository, by what you want to do.
   [mods/standard-hacks/](mods/standard-hacks), and of every script
   extension, each with its own page under
   [mods/script-extensions/](mods/script-extensions).
+- [mods/compatibility-shims.md](mods/compatibility-shims.md): the
+  compatibility shims, corrections the engine makes as it loads them to
+  exact files of published mods whose data cannot work as written: the
+  rules, how one is keyed and applied, network play, recordings and saves,
+  adding one, and each shim with its evidence.
 - [mods/oamod-standard.md](mods/oamod-standard.md): the OAMOD standard, the
   format of a mod profile (`oamod.yaml`) and its rules: parameters,
   presets, settings, limits, script extensions, data keys, hashes and

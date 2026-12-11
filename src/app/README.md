@@ -3627,7 +3627,10 @@ prompts, Settings › Updates and the headers name one state with one size.
   Will) with the panel's standing-order buttons' orders; a type without
   that button stays as it is. `health GROUP PERCENT` leaves each live unit
   of a group with that share of its type's health, rounded down and at
-  least 1. The pointer's lines act as a player's pointer does:
+  least 1. `statics GROUP` prints each live unit's script static variables,
+  in the order its script declares them, one line a unit:
+  `stage: statics GROUP: unit N V0 V1 ...` (none for a unit without a
+  script); `native-content-shims` reads the Vulcan's state from it. The pointer's lines act as a player's pointer does:
   `select GROUP` makes the group's live units of the local player the
   selection, `interface left` or `interface right` sets the interface type,
   `arm COMMAND` arms an order button's command (`none`, `move`, `attack`,

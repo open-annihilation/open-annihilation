@@ -12,6 +12,7 @@
 #include <limits>
 #include <span>
 #include <string>
+#include <utility>
 
 namespace oa::netgame::sync {
 
@@ -35,6 +36,16 @@ Result<std::string> StoreUnitFiles::read(std::string_view logical_path) const {
     } catch (const std::exception& error) {
         return {{}, {ErrorCode::io, 0, error.what()}};
     }
+}
+
+uint32_t
+unit_script_checksum(std::string bytes, std::span<const data::content_shims::Shim> table) noexcept {
+    (void)data::content_shims::apply_shims(
+        data::content_shims::FileKind::unit_script,
+        std::span<uint8_t>(reinterpret_cast<uint8_t*>(bytes.data()), bytes.size()),
+        table
+    );
+    return unit_file_checksum(bytes);
 }
 
 uint32_t unit_file_checksum(std::string_view bytes) noexcept {
@@ -175,10 +186,11 @@ uint32_t mix_unit_files(
 ///
 /// @param assets catalog the script is read from
 /// @param unit_name unit name, holding no path separator
-/// @return the hash of scripts/<unit_name>.cob, 0 when it cannot be read
+/// @return the hash of scripts/<unit_name>.cob as the engine runs it
+///         (unit_script_checksum), 0 when it cannot be read
 uint32_t script_checksum(const CatalogAssetReader& assets, std::string_view unit_name) {
     if (auto cob = assets.read(std::string("scripts/") + std::string(unit_name) + ".cob"))
-        return unit_file_checksum(cob.value);
+        return unit_script_checksum(std::move(cob.value));
     return 0;
 }
 
