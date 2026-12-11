@@ -189,9 +189,11 @@ constexpr std::string_view kLongText =
     "OA looks for new content and updates in the registries' lists. It never installs anything "
     "until you say so.";
 
+#if !defined(NDEBUG)
 /// A caption no notice's button holds, which the check must find on a
-/// drawing the layer keeps.
+/// drawing the layer keeps. Only a build that records text needs it.
 constexpr std::string_view kWideCaption = "A CAPTION FAR WIDER THAN ITS BUTTON";
+#endif
 
 /// A mutator's name at the manifest's most, 64 bytes. A question's title is
 /// one line, so this is the longest name "Start without {name}?" can hold.
