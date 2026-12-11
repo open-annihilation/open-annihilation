@@ -111,6 +111,11 @@ struct Fixture {
     /// @param per_player_limit the unit slots each player has
     /// @param unit_player_mask the players an Enhanced Mode pool lays out
     ///     slots for, one bit each; 0 when the rules leave Enhanced Mode Off
+    /// @param second_movement_class a movement class for the missile, or 0
+    ///     for none. Non-zero, and different from `movement_class`, gives
+    ///     that type its own class. Its maximum slope is 10 and its bad
+    ///     slope is 0, so a slope the vehicle can still enter slowly is
+    ///     blocked for this class.
     explicit Fixture(
         uint32_t downloadable_type = 0,
         bool builder_income = true,
@@ -121,7 +126,8 @@ struct Fixture {
         uint16_t visibility = 2,
         bool armed_vehicle = false,
         uint16_t per_player_limit = 40,
-        uint16_t unit_player_mask = 0
+        uint16_t unit_player_mask = 0,
+        uint32_t second_movement_class = 0
     ) {
         map.attribute_width = map.attribute_height = map_cells;
         map.attributes.resize(map_cells * map_cells);
@@ -205,6 +211,13 @@ struct Fixture {
             fields[collector].yard_mask = blocking_yard;
             fields[relay].yard_mask = blocking_yard;
             fields[silo].yard_mask = blocking_yard;
+        }
+        if (second_movement_class != 0 && second_movement_class != movement_class) {
+            fields[missile].movement_class = second_movement_class;
+            metadata[missile].max_slope = 10;
+            metadata[missile].bad_slope = 0;
+            metadata[missile].max_water_depth = 10;
+            metadata[missile].min_water_depth = -100;
         }
         if (armed_vehicle) {
             types[vehicle].simulation.flags |= OA_UNIT_DEF_FLAG_HAS_WEAPONS;
