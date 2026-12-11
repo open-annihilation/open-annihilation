@@ -1061,10 +1061,12 @@ int NetworkPlay::run_headless_demo(std::size_t ticks) {
     if (drawing)
         write_ppm(options.snapshot, *host.surface(host.context));
     // The followed unit's full records ride on every units_per_player-th
-    // tick of its sender, counted on the sender's clock, so a recording of a
-    // machine that ran behind or ahead of the others is judged as the
-    // records were sent. Over a different unit table, record errors and
-    // creates past the table are only reported (demo_session_verdict).
+    // tick of its sender while that unit holds the slot, counted on the
+    // sender's clock, so a recording of a machine that ran behind or ahead
+    // of the others is judged as the records were sent. An empty slot, or
+    // another unit in it, starts the count again. Over a different unit
+    // table, record errors and creates past the table are only reported
+    // (demo_session_verdict).
     const auto period = static_cast<int64_t>(runtime_.match_->state().game.units_per_player);
     const auto verdict = demo::demo_session_verdict(*demo_, demo_unit_table_differs_);
     const bool clean = verdict.clean;

@@ -1096,7 +1096,8 @@ traffic counters. `NetConnection::economy_periods` and `MatchBinding`
 **The playback** (`oa/session/demo.hpp`). `DemoPlayback`'s cursor, tick and
 statistics; `DemoSession`'s tick errors, last error, the full records' statistics,
 the type and place each slot's last full record gave, the tracked unit's
-samples and the economy samples. The recording's frames, its players and the
+samples (each marked with the stay in the slot it belongs to) and the
+economy samples. The recording's frames, its players and the
 battle room are fixed when it is loaded. The lines waiting for the console are
 dropped.
 
@@ -1367,6 +1368,15 @@ is quiet. Music plays on.
 A frame that cannot run every tick it was asked keeps the speed it did reach,
 so a slow machine does not fall behind without that being known. The ticks
 that frame did not run are not added to the next one.
+
+A headless playback checks the recording's pace. It follows the first
+player's first unit, and that unit's full records are one round of its
+sender's ticks apart, counted on the sender's clock. The round is the
+recording's unit limit. The check follows one stay in the slot. When the
+slot is empty, or another unit takes it, the next full record starts the
+count again, and the ticks while the slot was empty are not a missing
+record. A full record missing while that same unit still holds the slot
+fails the check.
 
 The first keyframe is taken while the replay loads, before the first drawn
 frame, in the window and in a headless run that was asked to jump. A
