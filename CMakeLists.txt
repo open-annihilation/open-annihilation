@@ -6034,6 +6034,15 @@ endforeach()
           --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
           --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
         set_tests_properties(native-focus-ring PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
+        # The Options pages from the menus and in a skirmish: the open tab
+        # shows pressed, and a merged page's buttons are drawn plain, never
+        # lit by the colour its file gives them. Each page is shot.
+        add_test(NAME native-options-pages COMMAND ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_options_pages.py"
+          --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
+          --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks"
+          --pictures "${CMAKE_CURRENT_BINARY_DIR}/native-checks/options-pages")
+        set_tests_properties(native-options-pages PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
         # A host and a joiner, each a program of its own on the dummy drivers,
         # reach one TCP/IP room. By the keyboard alone the joiner gets ready,
         # picks a side and a colour, and the host starts. Each run writes its
