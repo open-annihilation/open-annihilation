@@ -12,6 +12,8 @@
 #include <cstdint>
 #include <iomanip>
 #include <ios>
+#include <optional>
+#include <span>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -532,6 +534,46 @@ std::string brain_record_result_line(const BrainRecordSeat& seat, uint32_t tick)
     line += "\",\"reason\":\"";
     line.append(seat.reason);
     line += "\"}\n";
+    return line;
+}
+
+std::string replay_result_line(
+    int seat,
+    std::string_view outcome,
+    uint32_t tick,
+    uint32_t units,
+    std::optional<uint32_t> decided,
+    std::optional<uint32_t> removed,
+    std::span<const uint8_t> alliance
+) {
+    std::string line = "{\"kind\":\"result\",\"seat\":";
+    line += std::to_string(seat);
+    line += outcome == "won" ? ",\"winner\":true" : ",\"winner\":false";
+    line += ",\"tick\":";
+    line += std::to_string(tick);
+    line += ",\"units\":";
+    line += std::to_string(units);
+    line += ",\"outcome\":\"";
+    line.append(outcome);
+    line += removed ? "\",\"reason\":\"removed\"" : "\",\"reason\":\"replay\"";
+    if (decided) {
+        line += ",\"decided\":";
+        line += std::to_string(*decided);
+    }
+    if (removed) {
+        line += ",\"removed\":";
+        line += std::to_string(*removed);
+    }
+    if (decided) {
+        line += ",\"alliance\":[";
+        for (std::size_t index = 0; index < alliance.size(); ++index) {
+            if (index != 0)
+                line += ',';
+            line += std::to_string(static_cast<unsigned>(alliance[index]));
+        }
+        line += ']';
+    }
+    line += "}\n";
     return line;
 }
 

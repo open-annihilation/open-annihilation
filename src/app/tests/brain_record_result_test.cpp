@@ -113,6 +113,37 @@ void an_order_line_names_its_fields() {
     );
 }
 
+void a_replay_result_names_the_deciding_alliance() {
+    const uint8_t pair[] = {1, 2};
+    OA_CHECK(
+        oa::app::replay_result_line(1, "won", 53979, 0, 53976, std::nullopt, pair) ==
+        "{\"kind\":\"result\",\"seat\":1,\"winner\":true,\"tick\":53979,\"units\":0,"
+        "\"outcome\":\"won\",\"reason\":\"replay\",\"decided\":53976,\"alliance\":[1,2]}\n"
+    );
+    OA_CHECK(
+        oa::app::replay_result_line(4, "lost", 53979, 0, 53976, std::nullopt, pair) ==
+        "{\"kind\":\"result\",\"seat\":4,\"winner\":false,\"tick\":53979,\"units\":0,"
+        "\"outcome\":\"lost\",\"reason\":\"replay\",\"decided\":53976,\"alliance\":[1,2]}\n"
+    );
+    const uint8_t other[] = {1, 3};
+    OA_CHECK(
+        oa::app::replay_result_line(2, "won", 43465, 0, 43234, 600, other) ==
+        "{\"kind\":\"result\",\"seat\":2,\"winner\":true,\"tick\":43465,\"units\":0,"
+        "\"outcome\":\"won\",\"reason\":\"removed\",\"decided\":43234,\"removed\":600,"
+        "\"alliance\":[1,3]}\n"
+    );
+    OA_CHECK(
+        oa::app::replay_result_line(2, "unknown", 3000, 11, std::nullopt, 600, {}) ==
+        "{\"kind\":\"result\",\"seat\":2,\"winner\":false,\"tick\":3000,\"units\":11,"
+        "\"outcome\":\"unknown\",\"reason\":\"removed\",\"removed\":600}\n"
+    );
+    OA_CHECK(
+        oa::app::replay_result_line(2, "lost", 3000, 0, std::nullopt, std::nullopt, pair) ==
+        "{\"kind\":\"result\",\"seat\":2,\"winner\":false,\"tick\":3000,\"units\":0,"
+        "\"outcome\":\"lost\",\"reason\":\"replay\"}\n"
+    );
+}
+
 void a_lab_window_keeps_no_log_file() {
     const oa::app::BrainLogHold lab = oa::app::brain_log_hold(true, false, false, false);
     OA_CHECK(!lab.files && lab.lines && !lab.samples && !lab.orders && lab.log_hooks);
@@ -140,5 +171,6 @@ void brain_record_result_lines_are_checked() {
     a_builtin_seat_at_hard_keeps_its_own_level();
     a_turn_line_names_the_tick_the_seat_and_the_cost();
     an_order_line_names_its_fields();
+    a_replay_result_names_the_deciding_alliance();
     a_lab_window_keeps_no_log_file();
 }

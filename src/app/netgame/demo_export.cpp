@@ -216,6 +216,26 @@ bool listed(const std::vector<uint32_t>& ids, uint32_t id) {
     return std::find(ids.begin(), ids.end(), id) != ids.end();
 }
 
+/// The other slots this player counts as allies, in slot order.
+///
+/// The player is not included. A slot past the table, or a row of zeros,
+/// is allied with nobody.
+///
+/// @param world the match
+/// @param slot the player
+/// @return those slots
+std::vector<uint8_t> allies_of(const World& world, uint8_t slot) {
+    std::vector<uint8_t> allies;
+    if (slot >= OA_PLAYER_COUNT)
+        return allies;
+    const auto& player = world.game.players[slot];
+    for (uint8_t other = 0; other < OA_PLAYER_COUNT; ++other) {
+        if (other != slot && player.alliance[other] != 0)
+            allies.push_back(other);
+    }
+    return allies;
+}
+
 /// The type name a tracks or event line uses.
 ///
 /// @param world the match
@@ -468,6 +488,36 @@ void DemoExport::write_give(
     emit(std::move(line));
 }
 
+void DemoExport::write_alliance(uint32_t tick, uint8_t slot, std::span<const uint8_t> allies) {
+    std::string line = "{\"kind\":\"alliance\",\"tick\":";
+    append_number(line, tick);
+    line.append(",\"slot\":");
+    append_number(line, slot);
+    line.append(",\"allies\":[");
+    for (std::size_t index = 0; index < allies.size(); ++index) {
+        if (index != 0)
+            line.push_back(',');
+        append_number(line, allies[index]);
+    }
+    line.append("]}");
+    emit(std::move(line));
+}
+
+void DemoExport::note_alliances(uint32_t tick, const World& world, uint8_t players) {
+    const uint8_t count =
+        players < OA_PLAYER_COUNT ? players : static_cast<uint8_t>(OA_PLAYER_COUNT);
+    for (uint8_t slot = 0; slot < count; ++slot) {
+        std::vector<uint8_t> allies = allies_of(world, slot);
+        if (slot < alliance_rows_.size() && alliance_rows_[slot].has_value() &&
+            *alliance_rows_[slot] == allies)
+            continue;
+        write_alliance(tick, slot, allies);
+        if (alliance_rows_.size() <= slot)
+            alliance_rows_.resize(static_cast<std::size_t>(slot) + 1);
+        alliance_rows_[slot] = std::move(allies);
+    }
+}
+
 void DemoExport::write_end(
     uint32_t tick, std::span<const DemoExportSeat> seats, std::string_view summary
 ) {
@@ -512,13 +562,7 @@ DemoExportSeat DemoExport::seat_of(const World& world, uint8_t slot) {
                 seat.commander = true;
         }
     }
-    if (slot < OA_PLAYER_COUNT) {
-        const auto& player = world.game.players[slot];
-        for (uint8_t other = 0; other < OA_PLAYER_COUNT; ++other) {
-            if (other != slot && player.alliance[other] != 0)
-                seat.allies.push_back(other);
-        }
-    }
+    seat.allies = allies_of(world, slot);
     return seat;
 }
 

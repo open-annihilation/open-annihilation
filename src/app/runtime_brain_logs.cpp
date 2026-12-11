@@ -282,51 +282,6 @@ std::string sample_line(const oa::sim::brains::RecordSample& sample) {
     return sample_line(copy_sample(sample));
 }
 
-/// One replay seat's result: the recorded player's live units and outcome.
-///
-/// Keys stay in the order a match's result line keeps them: `kind`, `seat`,
-/// `winner`, `tick`, `units`, `outcome`, `reason`, then `decided` when the
-/// game was decided and `removed` when the seat was. A recording holds no
-/// fixed alliance number, so there is no `team`. `reason` is `replay`, or
-/// `removed` for a seat removed before the end.
-///
-/// @param seat the recorded slot, from 1
-/// @param outcome `won`, `lost` or `unknown`
-/// @param tick the tick the playback ended at
-/// @param units the player's live units then
-/// @param decided the tick that decided the game, or empty
-/// @param removed the tick the seat was removed at, or empty
-/// @return the line, with its newline
-std::string replay_result_line(
-    int seat,
-    std::string_view outcome,
-    uint32_t tick,
-    uint32_t units,
-    std::optional<uint32_t> decided,
-    std::optional<uint32_t> removed
-) {
-    std::string line = "{\"kind\":\"result\",\"seat\":";
-    append_number(line, seat);
-    line.append(outcome == "won" ? ",\"winner\":true" : ",\"winner\":false");
-    line.append(",\"tick\":");
-    append_u32(line, tick);
-    line.append(",\"units\":");
-    append_u32(line, units);
-    line.append(",\"outcome\":");
-    append_json_string(line, outcome);
-    line.append(removed ? ",\"reason\":\"removed\"" : ",\"reason\":\"replay\"");
-    if (decided) {
-        line.append(",\"decided\":");
-        append_u32(line, *decided);
-    }
-    if (removed) {
-        line.append(",\"removed\":");
-        append_u32(line, *removed);
-    }
-    line.append("}\n");
-    return line;
-}
-
 /// Counts each player's live units, as the `demo player:` lines count them:
 /// every unit slot that holds a unit type.
 ///
@@ -1099,8 +1054,15 @@ void Runtime::follow_replay_outcome() {
             return;
     replay_outcome_.decided = true;
     replay_outcome_.decided_tick = world.game.tick;
-    for (uint8_t player = 0; player < OA_PLAYER_COUNT; ++player)
-        replay_outcome_.won[player] = recorded_player(world, player) && same_alliance(player);
+    replay_outcome_.alliance_count = 0;
+    for (uint8_t player = 0; player < OA_PLAYER_COUNT; ++player) {
+        const bool won = recorded_player(world, player) && same_alliance(player);
+        replay_outcome_.won[player] = won;
+        if (!won || replay_outcome_.alliance_count >= OA_PLAYER_COUNT)
+            continue;
+        replay_outcome_.alliance[replay_outcome_.alliance_count] = static_cast<uint8_t>(player + 1);
+        ++replay_outcome_.alliance_count;
+    }
 }
 
 void Runtime::write_replay_brain_results() {
@@ -1124,7 +1086,15 @@ void Runtime::write_replay_brain_results() {
         if (watched.removed)
             removed = watched.removed_tick;
         brain_trace_files_->write_record(replay_result_line(
-            static_cast<int>(player) + 1, outcome, tick, live[player], decided, removed
+            static_cast<int>(player) + 1,
+            outcome,
+            tick,
+            live[player],
+            decided,
+            removed,
+            std::span<const uint8_t>(
+                replay_outcome_.alliance.data(), replay_outcome_.alliance_count
+            )
         ));
     }
 }

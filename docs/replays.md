@@ -282,6 +282,7 @@ Events are written as they happen:
 {"kind":"killed","tick":T,"id":U,"slot":S,"type":NAME}
 {"kind":"shot","tick":T,"id":U,"weapon":W,"target":ID,"x":X,"z":Z}
 {"kind":"give","tick":T,"from":S,"to":S,"what":"metal","amount":A}
+{"kind":"alliance","tick":T,"slot":S,"allies":[S]}
 ```
 
 A shot at the ground has `"target":null`. A gift's `what` is `"metal"`,
@@ -310,11 +311,21 @@ that pair is not a loss. A death record for a slot that is already empty
 writes nothing. A `builder` line can name an id with no live unit, because
 it is the recording's own builder-link record.
 
+An alliance line is written for each recorded player at the start of the
+export, and again whenever that player's allies change. `allies` lists
+the other slots that player counts as allies, in slot order, not
+including itself. A player allied with nobody has an empty list.
+
 The last line is the stretch that was played. `summary` is the whole
 `demo summary:` line. `commander` says whether that player's commander is
 still standing. `allies` lists the other slots that player is allied with
 at the end of playback. Alliances may change during a game, and this is
-the state at the end:
+the state at the end, which can be empty after the players leave. The
+alliance lines are the ones from before that. A playback that also writes
+a training record names the alliance that decided the game on each result
+line, as those seats stood at the decided tick. Seat 1 in that line is
+recorded slot 0.
+[The command line](command-line.md#--replay-brain) gives the line.
 
 ```json
 {"kind":"end","tick":T,"players":[{"slot":S,"units":N,"commander":true,"allies":[S]}],"summary":TEXT}

@@ -8408,9 +8408,10 @@ class Runtime final : public menu::Host,
 
     /// Writes one result line to the record file for each replay seat the
     /// playback seated, as the playback ends: the recorded player's outcome,
-    /// the tick that decided it, its live units, and the tick a removed seat
-    /// was removed at. Nothing is written without a record file or replay
-    /// seats.
+    /// the tick that decided it, its live units, the tick a removed seat
+    /// was removed at, and, when the game was decided, the seats of that
+    /// alliance as they stood at the decided tick. Nothing is written
+    /// without a record file or replay seats.
     void write_replay_brain_results();
 
     /// The seats the last successful load of a saved game handed to the match.
@@ -26237,6 +26238,9 @@ class Runtime final : public menu::Host,
         bool decided{};                                ///< one alliance was left
         uint32_t decided_tick{};                       ///< the tick that decided it
         std::array<bool, OA_PLAYER_COUNT> won{};       ///< in the alliance left
+        /// Seats of the alliance that was left, from 1, in slot order.
+        std::array<uint8_t, OA_PLAYER_COUNT> alliance{};
+        uint8_t alliance_count{}; ///< how many entries of `alliance` are set
     };
 
     /// The outcome follow_replay_outcome has followed this playback.
