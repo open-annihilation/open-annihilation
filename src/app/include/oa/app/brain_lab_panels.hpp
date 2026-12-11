@@ -227,6 +227,8 @@ struct Words {
     /// The last pause row's words when more calls stopped the match than
     /// the rows show: `{count}` takes how many more.
     std::string more_pauses{};
+    /// A shortened row's label and value whole in its tip: `{label}` and `{value}`.
+    std::string label_value{"{label}: {value}"};
 };
 
 /// One seat as the panels show it.

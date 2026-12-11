@@ -17,6 +17,7 @@
 #include "oa/core/unit_def.h"
 #include "oa/core/weapon_def.h"
 #include "oa/core/world.h"
+#include "oa/data/languages/interface_text.hpp"
 #include "oa/formats/cob.hpp"
 #include "oa/sim/ground_orders/ground_runtime.hpp"
 #include "oa/sim/match_runtime.hpp"
@@ -42,21 +43,21 @@ namespace {
 /// A state flag the inspector names, with its bit.
 struct NamedFlag {
     uint32_t bit{};          ///< its bit in the field it is read from
-    std::string_view word{}; ///< its word
+    std::string_view word{}; ///< its word, in English; it passes through interface_text
 };
 
 /// The bits of Unit.flags the inspector names, in the order it shows them.
 constexpr std::array<NamedFlag, 10> kUnitFlags{{
     {OA_UNIT_FLAG_LIVE, "live"},
-    {OA_UNIT_FLAG_DEATH_PENDING, "death-pending"},
+    {OA_UNIT_FLAG_DEATH_PENDING, "dying"},
     {OA_UNIT_FLAG_BUILDING, "structure"},
-    {OA_UNIT_FLAG_HAS_WEAPONS, "has-weapons"},
-    {OA_UNIT_FLAG_AIR_BASE, "air-base"},
-    {OA_UNIT_FLAG_NOT_SELECTABLE, "not-selectable"},
-    {OA_UNIT_FLAG_RADAR_CONTACT, "contact"},
+    {OA_UNIT_FLAG_HAS_WEAPONS, "armed"},
+    {OA_UNIT_FLAG_AIR_BASE, "air base"},
+    {OA_UNIT_FLAG_NOT_SELECTABLE, "not selectable"},
+    {OA_UNIT_FLAG_RADAR_CONTACT, "radar contact"},
     {OA_UNIT_FLAG_JAMMED, "jammed"},
-    {OA_UNIT_FLAG_CLOAK_RUNNING, "cloak-running"},
-    {OA_UNIT_FLAG_CLOAK_LOCKED, "cloak-locked"},
+    {OA_UNIT_FLAG_CLOAK_RUNNING, "cloak on"},
+    {OA_UNIT_FLAG_CLOAK_LOCKED, "cloak locked"},
 }};
 
 /// The bits of Unit.state_flags the inspector names.
@@ -68,11 +69,14 @@ constexpr std::array<NamedFlag, 2> kStateFlags{{
 /// The bits of Unit.build_flags the inspector names: the ones unit scripts
 /// read and write.
 constexpr std::array<NamedFlag, 4> kBuildFlags{{
-    {OA_UNIT_BUILD_IN_BUILD_STANCE, "build-stance"},
+    {OA_UNIT_BUILD_IN_BUILD_STANCE, "build stance"},
     {OA_UNIT_BUILD_BUSY, "busy"},
-    {OA_UNIT_BUILD_YARD_OPEN, "yard-open"},
-    {OA_UNIT_BUILD_BUGGER_OFF, "bugger-off"},
+    {OA_UNIT_BUILD_YARD_OPEN, "yard open"},
+    {OA_UNIT_BUILD_BUGGER_OFF, "clearing its yard"},
 }};
+
+/// A unit carried by another, such as a transport's passenger.
+constexpr std::string_view kCarried = "carried";
 
 /// Copies a fixed character field, stopping at the first NUL.
 ///
@@ -108,7 +112,7 @@ void add_flags(
 ) {
     for (const NamedFlag& flag : named)
         if ((field & flag.bit) != 0)
-            words.emplace_back(flag.word);
+            words.emplace_back(oa::data::languages::interface_text(flag.word));
 }
 
 /// Returns the script whose code holds a place: the one whose first word
@@ -235,7 +239,7 @@ void Runtime::read_brain_lab_unit() {
         add_flags(unit.state_flags, kStateFlags, read.flags);
         add_flags(unit.build_flags, kBuildFlags, read.flags);
         if (unit.attach_parent != 0)
-            read.flags.emplace_back("carried");
+            read.flags.emplace_back(oa::data::languages::interface_text(kCarried));
         read.move_stance = static_cast<uint8_t>(
             (unit.flags & OA_UNIT_FLAG_MOVE_ORDER_MASK) >> OA_UNIT_FLAG_MOVE_ORDER_SHIFT
         );

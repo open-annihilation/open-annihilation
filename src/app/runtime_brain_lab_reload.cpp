@@ -55,6 +55,8 @@ constexpr std::chrono::milliseconds kWatchEvery{500};
 constexpr std::string_view kReloadedAt = "Reloaded at tick {tick}.";
 constexpr std::string_view kNotReloaded = "Not reloaded at tick {tick}: {reason}";
 constexpr std::string_view kKeptChanges = "{file} changed on disk. Your changes are kept.";
+/// Why a reload did not read the brain, when nothing more is known.
+constexpr std::string_view kNotRead = "the brain could not be read";
 
 /// Returns one of the interface's words in the language shown.
 ///
@@ -105,7 +107,7 @@ std::string seat_failure(const oa::sim::brains::SeatOutcome& outcome) {
     std::string described = oa::data::script_host::describe(outcome.error);
     if (!described.empty())
         return described;
-    return "the brain could not be seated";
+    return lab_word(brain_lab_not_seated);
 }
 
 } // namespace
@@ -181,7 +183,7 @@ void Runtime::watch_brain_lab_folders(bool now) {
         return;
     editor.stamp = stamp;
     std::string error;
-    std::vector<std::string> files = brain_lab_folder_files(editor.folder, error);
+    std::vector<std::string> files = brain_lab_folder_files(editor.folder, error, editor.words);
     if (error.empty())
         editor.files = std::move(files);
     const std::vector<std::string> kept = brain_lab_read_changed(editor);
@@ -237,7 +239,7 @@ bool Runtime::reload_brain_lab_seat(uint8_t seat) {
         if (installed)
             made.package = std::make_shared<const InstalledBrain>(std::move(*installed));
         else if (error.empty())
-            error = "the brain could not be read";
+            error = lab_word(kNotRead);
     } catch (const std::exception& failure) {
         error = failure.what();
     }
@@ -281,7 +283,7 @@ bool Runtime::make_brain_lab_reload(const BrainLabMadeReload& made) {
     oa::sim::brains::ReloadOutcome outcome;
     try {
         if (!resolve_seat(installed, choice, resolved, error)) {
-            failure = error.empty() ? "the brain could not be seated" : error;
+            failure = error.empty() ? lab_word(brain_lab_not_seated) : error;
         } else {
             std::vector<oa::sim::brains::PackageFile> files;
             std::vector<oa::sim::brains::OptionValue> options;

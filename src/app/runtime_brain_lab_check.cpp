@@ -125,7 +125,7 @@ constexpr uint32_t kDrawnTicks = 120;
 /// gives one order its commander cannot carry out, and stops at tick 95.
 constexpr std::string_view kChattyManifest = R"(oabrain: 1
 id: chatty
-name: "Chatty"
+name: "Print and stop example"
 version: "1.0"
 author:
   name: "Brain Lab check"
@@ -162,7 +162,7 @@ return hooks
 /// and a mark on it, and on tick 20 more circles than a turn keeps.
 constexpr std::string_view kPainterManifest = R"(oabrain: 1
 id: painter
-name: "Painter"
+name: "Drawing example"
 version: "1.0"
 author:
   name: "Brain Lab check"
@@ -197,7 +197,7 @@ return hooks
 /// keeps the count through save and start.
 constexpr std::string_view kKeeperManifest = R"(oabrain: 1
 id: lab-keeper
-name: "Lab Keeper"
+name: "Save and reload example"
 version: "1.0"
 author:
   name: "Brain Lab check"
@@ -242,7 +242,7 @@ constexpr std::size_t kChattyStopLine = 15;
 /// tick 30, on lines 4 and 5, and once on tick 50, on line 8.
 constexpr std::string_view kPauserManifest = R"(oabrain: 1
 id: pauser
-name: "Pauser"
+name: "Pause example"
 version: "1.0"
 author:
   name: "Brain Lab check"
@@ -1519,7 +1519,7 @@ void Runtime::check_brain_lab() {
         );
     };
     require(marked(BrainLabMarkKind::stop, "chatty stops here"), "the timeline has no stop mark");
-    require(marked(BrainLabMarkKind::refusal, "not-buildable"), "the timeline has no refusal mark");
+    require(marked(BrainLabMarkKind::refusal, "not_buildable"), "the timeline has no refusal mark");
     require(marked(BrainLabMarkKind::section, "refuse"), "the timeline has no section mark");
     std::cout
         << "brain lab check: the console, the seat bar and the timeline kept the brain's streams\n";

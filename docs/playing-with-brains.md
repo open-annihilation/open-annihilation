@@ -308,13 +308,14 @@ The dock along the bottom holds the clock, the console and the timeline.
 
 The clock: **Pause** pauses the match and **Resume** lets it run on.
 **Step** pauses it and plays one tick. Type a tick into **Run to tick**
-and press **Run** or Enter: the match pauses and plays on to that tick
+and press **Go** or Enter: the match pauses and plays on to that tick
 as fast as it can, then stays paused there. A tick the match has already
 passed is reached by [playing the match again](#replay-to-here) from
-its start. **Ignore pauses**, beside Pause and Step, runs the match past
-every [pause a brain asks for](#pauses). **Editor** opens and closes the
-[editor](#the-editor), and **Reload brain**, lit while a brain's files
-have changed, [reloads it](#reload). The line beside them reads the tick,
+its start. **Ignore pauses**, the switch beside Pause and Step, runs the
+match past every [pause a brain asks for](#pauses). **Editor** opens and
+closes the [editor](#the-editor), and **Reload brain**, lit in the
+accent while a brain's files have changed, [reloads it](#reload); while
+the match is paused, **Resume** is lit the same way. The line beside them reads the tick,
 whether the match is paused, running or replaying to a tick, the game's
 speed ("Normal speed", or its step from normal such as "Speed +2", and
 the step asked for in brackets while the game has not reached it), and,
@@ -326,7 +327,7 @@ The console shows every seat's lines, newest at the bottom, each with
 its tick and its seat: what a brain printed (**Prints**), the hooks it
 was called on (**Calls**), the orders each seat gave (**Orders**), the
 orders the engine refused and why (**Refused**), `brain.section` labels
-(**Sections**), the random draws (**Draws**), a brain's stop with its
+(**Sections**), the random draws (**Random draws**), a brain's stop with its
 traceback under it (**Stops**), and the shapes a brain drew and the
 pauses it asked for (**Debug**, [below](#drawing)). The lines other than prints and stops
 are the [brain log](command-line.md#--brain-trace-and---brain-record); a
@@ -334,16 +335,19 @@ built-in seat writes its orders, sections and draws there too. An order
 line reads as words: each unit by its number and its type's unit name,
 each type by its unit name and each place as x, z in map pixels, such
 as `build #1 ARMCOM: ARMSOLAR @ 2080, 2144` for the log's
-`build 1 68 136314880 0 140509184`, `move #12 ARMPW -> 1024, 768 queue`
-or `attack #7 ARMFLASH -> #251 CORAK`. A hook called again tick after
-tick, as `onTick` is, folds into one line that counts its calls and
-moves down with the newest: `call onTick x38 (4613-4650)`. A line too
+`build 1 68 136314880 0 140509184`, `move #12 ARMPW -> 1024, 768 queued`
+or `attack #7 ARMFLASH -> #251 CORAK`: the orders' and their arguments'
+own names, as a brain writes them (`attack_point`, `queued`, `true`), and
+a refusal's reasons as `me:orders()` names them (`not_seen 2`). A hook
+called again tick after tick, as `onTick` is, folds into one line that
+counts its calls and moves down with the newest: `call onTick x38
+(4613-4650)`. A line too
 long for the console wraps onto the rows under it, a stop's message
 whole. A traceback line names the function it was in where Lua knows
 the name it was called by (`in field 'think'`, `in local 'raid'`), and
 otherwise the line its definition starts on (`in function
 <brain.lua:250>`), as a hook the engine called shows. The
-kind buttons show and hide each kind; Calls, Draws and Debug start
+kind buttons show and hide each kind; Calls, Random draws and Debug start
 hidden. The
 numbered buttons show and hide each seat, and **All seats** shows every
 seat. The wheel scrolls back; scrolled to the bottom, the console
@@ -392,11 +396,11 @@ to the header alone, and another shows it again.
 - **Owner**, **Health** (its hit points and the most its type has),
   **Built** while it is a nanoframe, **Position** (x, height and z in
   map pixels, and its heading in degrees), **Stance** (its standing move
-  and fire orders, in `unit:stance`'s words) and **Flags**: `live`,
-  `death-pending`, `structure`, `has-weapons`, `air-base`,
-  `not-selectable`, `contact` (on radar or in sight), `jammed`,
-  `cloak-running`, `cloak-locked`, `active`, `cloaked`, its script's
-  `build-stance`, `busy`, `yard-open` and `bugger-off`, and `carried`.
+  and fire orders, in `unit:stance`'s words) and **Flags**: live, dying,
+  structure, armed, air base, not selectable, radar contact (on radar or
+  in sight), jammed, cloak on, cloak locked, active, cloaked, its
+  script's build stance, busy, yard open and clearing its yard, and
+  carried.
 - **Order queue**: the orders it carries out, the one it is on first:
   the mission, what it builds and how many, its target unit (such as
   `#251`) and its point. **Secondary queue** when it has orders there.

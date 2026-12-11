@@ -2046,7 +2046,17 @@ std::string tip_text(
             return {};
         if (row.value.empty())
             return row.label;
-        return row.label.empty() ? row.value : row.label + ": " + row.value;
+        if (row.label.empty())
+            return row.value;
+        std::string tip = words.label_value;
+        for (const auto& [mark, text] :
+             {std::pair<std::string_view, std::string_view>{"{label}", row.label},
+              std::pair<std::string_view, std::string_view>{"{value}", row.value}}) {
+            const std::size_t found = tip.find(mark);
+            if (found != std::string::npos)
+                tip.replace(found, mark.size(), text);
+        }
+        return tip;
     }
     return {};
 }

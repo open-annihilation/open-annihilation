@@ -562,30 +562,60 @@ std::vector<LuaFold> lua_folds(std::span<const std::string> lines) {
 
 namespace {
 
+/// Returns one of the file work's sentences with a field filled, and a
+/// second where it has one.
+///
+/// @param sentence the sentence
+/// @param name the field's name, such as "{file}"
+/// @param value what takes its place
+/// @param second_name a second field's name, or empty
+/// @param second_value what takes its place
+/// @return the sentence
+std::string worded(
+    std::string_view sentence,
+    std::string_view name,
+    std::string_view value,
+    std::string_view second_name = {},
+    std::string_view second_value = {}
+) {
+    std::string text(sentence);
+    const auto fill = [&text](std::string_view mark, std::string_view with) {
+        const std::size_t at = mark.empty() ? std::string::npos : text.find(mark);
+        if (at != std::string::npos)
+            text.replace(at, mark.size(), with);
+    };
+    fill(name, value);
+    fill(second_name, second_value);
+    return text;
+}
+
 /// Lists a folder's files as brain_lab_folder_files does, up to a count.
 ///
 /// @param folder the folder
 /// @param most the most files listed
 /// @param[out] error a sentence when the folder cannot be listed
+/// @param words the sentences
 /// @return the files
-std::vector<std::string>
-listed_files(const fs::path& folder, std::size_t most, std::string& error) {
+std::vector<std::string> listed_files(
+    const fs::path& folder, std::size_t most, std::string& error, const BrainLabFileWords& words
+) {
     error.clear();
     std::vector<std::string> files;
     std::error_code status;
+    const std::string shown = oa::platform::path_to_utf8(folder);
     if (!fs::is_directory(folder, status) || status) {
-        error = oa::platform::path_to_utf8(folder) + " is not a folder";
+        error = worded(words.not_folder, "{folder}", shown);
         return files;
     }
     try {
         fs::recursive_directory_iterator walk(folder, fs::directory_options::none, status);
         if (status) {
-            error = oa::platform::path_to_utf8(folder) + " cannot be listed";
+            error = worded(words.not_listed, "{folder}", shown);
             return files;
         }
         for (; walk != fs::recursive_directory_iterator(); walk.increment(status)) {
             if (status) {
-                error = oa::platform::path_to_utf8(folder) + " cannot be listed";
+                error = worded(words.not_listed, "{folder}", shown);
                 break;
             }
             const fs::directory_entry& entry = *walk;
@@ -610,7 +640,7 @@ listed_files(const fs::path& folder, std::size_t most, std::string& error) {
                 break;
         }
     } catch (const std::exception&) {
-        error = oa::platform::path_to_utf8(folder) + " cannot be listed";
+        error = worded(words.not_listed, "{folder}", shown);
     }
     std::sort(files.begin(), files.end());
     return files;
@@ -618,8 +648,9 @@ listed_files(const fs::path& folder, std::size_t most, std::string& error) {
 
 } // namespace
 
-std::vector<std::string> brain_lab_folder_files(const fs::path& folder, std::string& error) {
-    return listed_files(folder, brain_lab_editor_most_files, error);
+std::vector<std::string>
+brain_lab_folder_files(const fs::path& folder, std::string& error, const BrainLabFileWords& words) {
+    return listed_files(folder, brain_lab_editor_most_files, error, words);
 }
 
 bool brain_lab_text_file(std::string_view path) noexcept {
@@ -647,37 +678,47 @@ bool brain_lab_changed(const BrainLabBuffer& buffer) {
     return kit::area_text(buffer.area) != buffer.saved;
 }
 
-std::optional<BrainLabBuffer>
-brain_lab_read_buffer(const fs::path& folder, std::string_view path, std::string& error) {
+std::optional<BrainLabBuffer> brain_lab_read_buffer(
+    const fs::path& folder,
+    std::string_view path,
+    std::string& error,
+    const BrainLabFileWords& words
+) {
     error.clear();
     if (!brain_lab_text_file(path)) {
-        error = std::string(path) + " is not a text file";
+        error = worded(words.not_text, "{file}", path);
         return std::nullopt;
     }
     const fs::path file = file_in(folder, path);
     std::error_code status;
     const fs::file_status kind = fs::symlink_status(file, status);
     if (status || !fs::is_regular_file(kind)) {
-        error = std::string(path) + " cannot be read";
+        error = worded(words.not_read, "{file}", path);
         return std::nullopt;
     }
     const uintmax_t size = fs::file_size(file, status);
     if (status) {
-        error = std::string(path) + " cannot be read";
+        error = worded(words.not_read, "{file}", path);
         return std::nullopt;
     }
     if (size > brain_lab_editor_file_bytes) {
-        error = std::string(path) + " is longer than 1 MiB";
+        error = worded(
+            words.too_long,
+            "{file}",
+            path,
+            "{size}",
+            std::to_string(brain_lab_editor_file_bytes >> 20)
+        );
         return std::nullopt;
     }
     std::ifstream in(file, std::ios::binary);
     std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     if (!in.good() && !in.eof()) {
-        error = std::string(path) + " cannot be read";
+        error = worded(words.not_read, "{file}", path);
         return std::nullopt;
     }
     if (!utf8_text(text) || text.find('\0') != std::string::npos) {
-        error = std::string(path) + " is not UTF-8 text";
+        error = worded(words.not_utf8, "{file}", path);
         return std::nullopt;
     }
     BrainLabBuffer buffer;
@@ -688,8 +729,12 @@ brain_lab_read_buffer(const fs::path& folder, std::string_view path, std::string
     return buffer;
 }
 
-BrainLabSaved
-brain_lab_save_buffer(const fs::path& folder, BrainLabBuffer& buffer, std::string& error) {
+BrainLabSaved brain_lab_save_buffer(
+    const fs::path& folder,
+    BrainLabBuffer& buffer,
+    std::string& error,
+    const BrainLabFileWords& words
+) {
     error.clear();
     const std::string text = kit::area_text(buffer.area);
     const std::span<const uint8_t> bytes(
@@ -697,7 +742,8 @@ brain_lab_save_buffer(const fs::path& folder, BrainLabBuffer& buffer, std::strin
     );
     std::string why;
     if (!oa::platform::replace_file(file_in(folder, buffer.path), bytes, &why)) {
-        error = buffer.path + " cannot be written" + (why.empty() ? std::string() : ": " + why);
+        error = why.empty() ? worded(words.not_written, "{file}", buffer.path)
+                            : worded(words.not_written_why, "{file}", buffer.path, "{reason}", why);
         return BrainLabSaved::unwritten;
     }
     buffer.saved = text;
@@ -705,13 +751,17 @@ brain_lab_save_buffer(const fs::path& folder, BrainLabBuffer& buffer, std::strin
     buffer.mistake.clear();
     const std::size_t dot = buffer.path.rfind('.');
     const bool lua = dot != std::string::npos && buffer.path.substr(dot) == ".lua";
-    if (lua && !brain_lab_check_lua(buffer.path, text, buffer.mistake_line, buffer.mistake))
+    if (lua && !brain_lab_check_lua(buffer.path, text, buffer.mistake_line, buffer.mistake, words))
         return BrainLabSaved::mistake;
     return BrainLabSaved::saved;
 }
 
 bool brain_lab_check_lua(
-    std::string_view path, std::string_view text, int32_t& line, std::string& mistake
+    std::string_view path,
+    std::string_view text,
+    int32_t& line,
+    std::string& mistake,
+    const BrainLabFileWords& words
 ) {
     line = 0;
     mistake.clear();
@@ -722,7 +772,7 @@ bool brain_lab_check_lua(
     if (oa::data::script_host::compile_check(bytes, path, error))
         return true;
     line = error.line;
-    mistake = error.message.empty() ? std::string("the file does not compile") : error.message;
+    mistake = error.message.empty() ? words.no_compile : error.message;
     return false;
 }
 
@@ -779,7 +829,11 @@ BrainLabFolderStamp brain_lab_folder_stamp(const fs::path& folder) {
 }
 
 std::optional<fs::path> brain_lab_workbench_copy(
-    const fs::path& brains_folder, std::string_view id, bool& made, std::string& error
+    const fs::path& brains_folder,
+    std::string_view id,
+    bool& made,
+    std::string& error,
+    const BrainLabFileWords& words
 ) {
     made = false;
     error.clear();
@@ -791,14 +845,14 @@ std::optional<fs::path> brain_lab_workbench_copy(
         return copy;
     const fs::path source = brains_folder / oa::platform::path_from_utf8(std::string(id));
     const std::vector<std::string> files =
-        listed_files(source, std::numeric_limits<std::size_t>::max(), error);
+        listed_files(source, std::numeric_limits<std::size_t>::max(), error, words);
     if (!error.empty())
         return std::nullopt;
     const fs::path staging = workbench / ("." + std::string(id) + ".copying");
     fs::remove_all(staging, status);
     fs::create_directories(staging, status);
     if (status) {
-        error = "the Workbench copy of " + std::string(id) + " cannot be made";
+        error = worded(words.no_copy, "{brain}", id);
         return std::nullopt;
     }
     for (const std::string& path : files) {
@@ -809,7 +863,7 @@ std::optional<fs::path> brain_lab_workbench_copy(
         if (status) {
             std::error_code ignored;
             fs::remove_all(staging, ignored);
-            error = std::string(id) + "/" + path + " cannot be copied to the Workbench";
+            error = worded(words.not_copied, "{file}", std::string(id) + "/" + path);
             return std::nullopt;
         }
     }
@@ -817,7 +871,7 @@ std::optional<fs::path> brain_lab_workbench_copy(
     if (status) {
         std::error_code ignored;
         fs::remove_all(staging, ignored);
-        error = "the Workbench copy of " + std::string(id) + " cannot be made";
+        error = worded(words.no_copy, "{brain}", id);
         return std::nullopt;
     }
     made = true;
@@ -833,7 +887,7 @@ const BrainLabBuffer* brain_lab_current(const BrainLabEditor& editor) noexcept {
 }
 
 bool brain_lab_open_folder(BrainLabEditor& editor, const fs::path& folder, std::string& error) {
-    std::vector<std::string> files = brain_lab_folder_files(folder, error);
+    std::vector<std::string> files = brain_lab_folder_files(folder, error, editor.words);
     if (!error.empty())
         return false;
     if (editor.folder != folder) {
@@ -872,13 +926,15 @@ bool brain_lab_open_file(BrainLabEditor& editor, std::string_view path, std::str
             return true;
         }
     }
-    std::optional<BrainLabBuffer> buffer = brain_lab_read_buffer(editor.folder, path, error);
+    std::optional<BrainLabBuffer> buffer =
+        brain_lab_read_buffer(editor.folder, path, error, editor.words);
     if (!buffer)
         return false;
     // A Lua file's mistake shows as soon as it opens.
     if (buffer->path.size() > 4 && buffer->path.substr(buffer->path.size() - 4) == ".lua")
-        std::ignore =
-            brain_lab_check_lua(buffer->path, buffer->saved, buffer->mistake_line, buffer->mistake);
+        std::ignore = brain_lab_check_lua(
+            buffer->path, buffer->saved, buffer->mistake_line, buffer->mistake, editor.words
+        );
     editor.buffers.push_back(std::move(*buffer));
     editor.current = editor.buffers.size() - 1;
     ++editor.revision;
@@ -890,7 +946,7 @@ std::vector<std::string> brain_lab_read_changed(BrainLabEditor& editor) {
     for (BrainLabBuffer& buffer : editor.buffers) {
         std::string error;
         std::optional<BrainLabBuffer> fresh =
-            brain_lab_read_buffer(editor.folder, buffer.path, error);
+            brain_lab_read_buffer(editor.folder, buffer.path, error, editor.words);
         if (!fresh || fresh->saved == buffer.saved)
             continue;
         if (brain_lab_changed(buffer)) {
@@ -910,8 +966,9 @@ std::vector<std::string> brain_lab_read_changed(BrainLabEditor& editor) {
         std::ignore = brain_lab_reveal(buffer, buffer.area.caret.line);
         buffer.area.top = brain_lab_shown_line(buffer, std::min(top, buffer.area.lines.size() - 1));
         if (buffer.path.size() > 4 && buffer.path.substr(buffer.path.size() - 4) == ".lua")
-            std::ignore =
-                brain_lab_check_lua(buffer.path, buffer.saved, buffer.mistake_line, buffer.mistake);
+            std::ignore = brain_lab_check_lua(
+                buffer.path, buffer.saved, buffer.mistake_line, buffer.mistake, editor.words
+            );
         ++editor.revision;
     }
     return kept;

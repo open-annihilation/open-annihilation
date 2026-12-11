@@ -603,11 +603,11 @@ void the_console_keeps_each_seat_and_kind() {
     OA_CHECK(streams.marks()[2].kind == lab::BrainLabMarkKind::refusal);
     OA_CHECK(streams.marks()[2].label == "build" && streams.marks()[2].tick == 3);
     // Refusals the seat's counts give have a line of their own.
-    streams.take_refusals(1, 3, 2, "not-seen 2");
+    streams.take_refusals(1, 3, 2, "not_seen 2");
     streams.take_sample(1, sampled);
-    OA_CHECK(streams.marks().size() == 4 && streams.marks()[3].label == "not-seen");
+    OA_CHECK(streams.marks().size() == 4 && streams.marks()[3].label == "not_seen");
     OA_CHECK(streams.marks()[3].count == 2 && streams.totals(1).refused == 2);
-    const std::vector<std::string> refusal_line{"refused not-seen 2"};
+    const std::vector<std::string> refusal_line{"refused not_seen 2"};
     OA_CHECK(
         texts(
             streams.lines(0b010, lab::brain_lab_kind_bit(lab::BrainLabLineKind::refused), 0, 1)
@@ -846,21 +846,21 @@ void order_lines_read_as_words() {
     };
     // Places in whole map units, units by number and type, types by name.
     OA_CHECK(words("build 1 68 136314880 0 140509184") == "build #1 ARMCOM: ARMSOLAR @ 2080, 2144");
-    OA_CHECK(words("move 1 67108864 0 50331648 1") == "move #1 ARMCOM -> 1024, 768 queue");
+    OA_CHECK(words("move 1 67108864 0 50331648 1") == "move #1 ARMCOM -> 1024, 768 queued");
     OA_CHECK(words("patrol 7 -65536 0 131072 0") == "patrol #7 -> -1, 2");
     OA_CHECK(words("attack 1 251") == "attack #1 ARMCOM -> #251 CORAK");
-    OA_CHECK(words("attack_point 1 65536 0 131072") == "attack #1 ARMCOM @ 1, 2");
+    OA_CHECK(words("attack_point 1 65536 0 131072") == "attack_point #1 ARMCOM @ 1, 2");
     OA_CHECK(words("queue 30 68 5") == "queue #30: ARMSOLAR x5");
     OA_CHECK(words("queue 30 69 5") == "queue #30: 69 x5");
-    OA_CHECK(words("on 30 0") == "on #30: off");
+    OA_CHECK(words("on 30 0") == "on #30: false");
     OA_CHECK(words("stance 251 0 2") == "stance #251 CORAK: move hold · fire at_will");
     OA_CHECK(words("assign 1 4") == "assign #1 ARMCOM: squad 4");
     OA_CHECK(words("refused build 1") == "refused build #1 ARMCOM");
     OA_CHECK(words("order reclaim 1 65536 0 65536 0") == "reclaim #1 ARMCOM @ 1, 1");
-    OA_CHECK(words("order guard 1 251 1") == "guard #1 ARMCOM -> #251 CORAK queue");
+    OA_CHECK(words("order guard 1 251 1") == "guard #1 ARMCOM -> #251 CORAK queued");
     OA_CHECK(words("order requeue 30 68 2") == "requeue #30: ARMSOLAR x2");
     OA_CHECK(words("order state 30 3 1") == "state #30: 3 1");
-    OA_CHECK(words("order cloak 1 1") == "cloak #1 ARMCOM: on");
+    OA_CHECK(words("order cloak 1 1") == "cloak #1 ARMCOM: true");
     OA_CHECK(words("order stop 1") == "stop #1 ARMCOM");
     // A line that is not an order, or whose numbers cannot be read, has none.
     OA_CHECK(words("move 1 x 0 0 0").empty());
@@ -1077,7 +1077,7 @@ lab::BrainLabInspectorWords inspector_words() {
     words.moving = "Waiting for {piece} to move";
     words.calling = "Waiting for a script it called";
     words.hidden = "hidden";
-    words.more = "More not shown";
+    words.more = "More orders not shown";
     return words;
 }
 
@@ -1118,7 +1118,7 @@ void the_inspector_lists_a_unit() {
     unit.built = 100;
     unit.position = {1024, 40, 768};
     unit.heading = 16384;
-    unit.flags = {"live", "has-weapons", "active", "build-stance"};
+    unit.flags = {"live", "armed", "active", "build stance"};
     unit.move_stance = 1;
     unit.fire_stance = 2;
     lab::OrderRecord move;
@@ -1180,8 +1180,8 @@ void the_inspector_lists_a_unit() {
     OA_CHECK(value(at("Position")) == "1024, 40, 768 · 90°");
     OA_CHECK(value(at("Stance")) == "move manoeuvre · fire at_will");
     const std::size_t flags = at("Flags");
-    OA_CHECK(value(flags) == "live has-weapons active");
-    OA_CHECK(rows[flags + 1].label.empty() && value(flags + 1) == "build-stance");
+    OA_CHECK(value(flags) == "live, armed, active");
+    OA_CHECK(rows[flags + 1].label.empty() && value(flags + 1) == "build stance");
     const std::size_t orders = heading("Order queue", "1");
     OA_CHECK(rows[orders].tone == lab::BrainLabRowTone::heading);
     OA_CHECK(rows[orders + 1].label == "1" && value(orders + 1) == "Move 1100, 800");
@@ -1872,13 +1872,15 @@ void the_panels_fit_three_battlefields() {
         "Bank",
         "Lua memory"
     };
-    words.kinds = {"Prints", "Calls", "Orders", "Refused", "Sections", "Draws", "Stops", "Debug"};
+    words.kinds = {
+        "Prints", "Calls", "Orders", "Refused", "Sections", "Random draws", "Stops", "Debug"
+    };
     words.all_seats = "All seats";
     words.pause = "Pause";
     words.resume = "Resume";
     words.step = "Step";
     words.run_to = "Run to tick";
-    words.run = "Run";
+    words.run = "Go";
     words.inspector = inspector_words();
     words.editor = "Editor";
     words.save = "Save";
@@ -2617,13 +2619,15 @@ oa::app::brain_lab_panels::Words english_panel_words() {
     };
     words.console = "Console";
     words.timeline = "Timeline";
-    words.kinds = {"Prints", "Calls", "Orders", "Refused", "Sections", "Draws", "Stops", "Debug"};
+    words.kinds = {
+        "Prints", "Calls", "Orders", "Refused", "Sections", "Random draws", "Stops", "Debug"
+    };
     words.all_seats = "All seats";
     words.pause = "Pause";
     words.resume = "Resume";
     words.step = "Step";
     words.run_to = "Run to tick";
-    words.run = "Run";
+    words.run = "Go";
     words.inspector = inspector_words();
     words.editor = "Editor";
     words.save = "Save";
@@ -2634,7 +2638,7 @@ oa::app::brain_lab_panels::Words english_panel_words() {
     words.reload = "Reload brain";
     words.seats = "Seats";
     words.collapse = "Collapse";
-    words.expand = "Show";
+    words.expand = "Expand";
     words.move = "Drag to move";
     words.resize = "Drag to resize";
     words.instructions_tip = "The most in {ticks} ticks";

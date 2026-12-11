@@ -31160,9 +31160,9 @@
 
 [Bank]
 	{
-	de=Vorrat;
+	de=Guthaben;
 	fr=Réserve;
-	es=Reserva;
+	es=Saldo;
 	it=Riserva;
 	}
 
@@ -31206,12 +31206,12 @@
 	it=Sezioni;
 	}
 
-[Draws]
+[Random draws]
 	{
-	de=Ziehungen;
-	fr=Tirages;
-	es=Sorteos;
-	it=Estrazioni;
+	de=Zufallsziehungen;
+	fr=Tirages aléatoires;
+	es=Sorteos aleatorios;
+	it=Estrazioni casuali;
 	}
 
 [Stops]
@@ -31427,7 +31427,7 @@
 	de=Schläft bis Tick {tick};
 	fr=En sommeil jusqu'au tick {tick};
 	es=Duerme hasta el tick {tick};
-	it=In pausa fino al tick {tick};
+	it=In attesa fino al tick {tick};
 	}
 
 [Waiting for {piece} to turn]
@@ -31462,12 +31462,12 @@
 	it=nascosto;
 	}
 
-[More not shown]
+[More orders not shown]
 	{
-	de=Weitere nicht gezeigt;
-	fr=D'autres ne sont pas affichés;
-	es=Hay más sin mostrar;
-	it=Altri non mostrati;
+	de=Weitere Befehle nicht gezeigt;
+	fr=D'autres ordres ne sont pas affichés;
+	es=Hay más órdenes sin mostrar;
+	it=Altri ordini non mostrati;
 	}
 
 [Editor]
@@ -31506,7 +31506,7 @@
 	{
 	de=Kein Platz wird von einem Gehirn gespielt.;
 	fr=Aucune place n'est jouée par un cerveau.;
-	es=Ningún puesto lo juega un cerebro.;
+	es=Ningún puesto tiene un cerebro.;
 	it=Nessun posto è giocato da un cervello.;
 	}
 
@@ -31574,7 +31574,7 @@
 	it=Trascina per ridimensionare;
 	}
 
-[The most instructions one tick used in the last {ticks} ticks, of a tick's budget]
+[The most instructions one tick used in the last {ticks} ticks, out of a tick's budget]
 	{
 	de=Die meisten Anweisungen, die ein Tick in den letzten {ticks} Ticks verbraucht hat, vom Budget eines Ticks;
 	fr=Le plus d'instructions utilisées par un tick sur les {ticks} derniers ticks, sur le budget d'un tick;
@@ -31636,4 +31636,348 @@
 	fr=En pause au tick {tick} par brain.debug.pause;
 	es=En pausa en el tick {tick} por brain.debug.pause;
 	it=In pausa al tick {tick} per brain.debug.pause;
+	}
+
+[Expand]
+	{
+	de=Aufklappen;
+	fr=Déplier;
+	es=Desplegar;
+	it=Espandi;
+	}
+
+[Go]
+	{
+	de=Los;
+	fr=Aller;
+	es=Ir;
+	it=Vai;
+	}
+
+[Paused at tick {tick} by brain.debug.pause: {message}]
+	{
+	de=Bei Tick {tick} durch brain.debug.pause angehalten: {message};
+	fr=En pause au tick {tick} par brain.debug.pause : {message};
+	es=En pausa en el tick {tick} por brain.debug.pause: {message};
+	it=In pausa al tick {tick} per brain.debug.pause: {message};
+	}
+
+[{file} at line {line} is not one of this brain's files]
+	{
+	de={file} in Zeile {line} ist keine Datei dieses Gehirns;
+	fr={file} à la ligne {line} n'est pas un des fichiers de ce cerveau;
+	es={file} en la línea {line} no es uno de los archivos de este cerebro;
+	it={file} alla riga {line} non è uno dei file di questo cervello;
+	}
+
+[Brain Lab could not start: {reason}]
+	{
+	de=Brain Lab konnte nicht starten: {reason};
+	fr=Brain Lab n'a pas pu démarrer : {reason};
+	es=Brain Lab no pudo empezar: {reason};
+	it=Brain Lab non è potuto partire: {reason};
+	}
+
+[{file} cannot be read]
+	{
+	de={file} kann nicht gelesen werden;
+	fr={file} ne peut pas être lu;
+	es={file} no se puede leer;
+	it={file} non può essere letto;
+	}
+
+[{file} is longer than {size} KiB]
+	{
+	de={file} ist länger als {size} KiB;
+	fr={file} dépasse {size} Kio;
+	es={file} ocupa más de {size} KiB;
+	it={file} supera {size} KiB;
+	}
+
+[{file}: {reason}]
+	{
+	de={file}: {reason};
+	fr={file} : {reason};
+	es={file}: {reason};
+	it={file}: {reason};
+	}
+
+[seat {number}: side {side} is not one of this game's {count} sides]
+	{
+	de=Platz {number}: Seite {side} gehört nicht zu den {count} Seiten dieses Spiels;
+	fr=place {number} : le camp {side} n'est pas un des {count} camps de ce jeu;
+	es=puesto {number}: el bando {side} no es uno de los {count} bandos de este juego;
+	it=posto {number}: la fazione {side} non è una delle {count} fazioni di questo gioco;
+	}
+
+[the map {map} is not installed]
+	{
+	de=die Karte {map} ist nicht installiert;
+	fr=la carte {map} n'est pas installée;
+	es=el mapa {map} no está instalado;
+	it=la mappa {map} non è installata;
+	}
+
+[the map {map} holds {count} start positions, fewer than {seats} seats]
+	{
+	de=die Karte {map} hat {count} Startpositionen, weniger als {seats} Plätze;
+	fr=la carte {map} a {count} positions de départ, moins que {seats} places;
+	es=el mapa {map} tiene {count} posiciones de inicio, menos que {seats} puestos;
+	it=la mappa {map} ha {count} posizioni di partenza, meno di {seats} posti;
+	}
+
+[the match could not be built]
+	{
+	de=die Partie konnte nicht aufgebaut werden;
+	fr=la partie n'a pas pu être construite;
+	es=no se pudo montar la partida;
+	it=non è stato possibile allestire la partita;
+	}
+
+[seat {number}: {brain} was not seated: {reason}]
+	{
+	de=Platz {number}: {brain} wurde nicht eingesetzt: {reason};
+	fr=place {number} : {brain} n'a pas pris place : {reason};
+	es=puesto {number}: {brain} no ocupó su puesto: {reason};
+	it=posto {number}: {brain} non ha preso posto: {reason};
+	}
+
+[the match view could not open]
+	{
+	de=die Ansicht der Partie konnte nicht geöffnet werden;
+	fr=la vue de la partie n'a pas pu s'ouvrir;
+	es=no se pudo abrir la vista de la partida;
+	it=non è stato possibile aprire la vista della partita;
+	}
+
+[the brain could not be seated]
+	{
+	de=das Gehirn konnte nicht eingesetzt werden;
+	fr=le cerveau n'a pas pu prendre place;
+	es=el cerebro no pudo ocupar su puesto;
+	it=il cervello non ha potuto prendere posto;
+	}
+
+[the brain could not be read]
+	{
+	de=das Gehirn konnte nicht gelesen werden;
+	fr=le cerveau n'a pas pu être lu;
+	es=no se pudo leer el cerebro;
+	it=non è stato possibile leggere il cervello;
+	}
+
+[{folder} is not a folder]
+	{
+	de={folder} ist kein Ordner;
+	fr={folder} n'est pas un dossier;
+	es={folder} no es una carpeta;
+	it={folder} non è una cartella;
+	}
+
+[{folder} cannot be listed]
+	{
+	de={folder} kann nicht aufgelistet werden;
+	fr=le contenu de {folder} ne peut pas être listé;
+	es=no se puede listar {folder};
+	it=non è possibile elencare {folder};
+	}
+
+[{file} is not a text file]
+	{
+	de={file} ist keine Textdatei;
+	fr={file} n'est pas un fichier texte;
+	es={file} no es un archivo de texto;
+	it={file} non è un file di testo;
+	}
+
+[{file} is longer than {size} MiB]
+	{
+	de={file} ist länger als {size} MiB;
+	fr={file} dépasse {size} Mio;
+	es={file} ocupa más de {size} MiB;
+	it={file} supera {size} MiB;
+	}
+
+[{file} is not UTF-8 text]
+	{
+	de={file} ist kein UTF-8-Text;
+	fr={file} n'est pas du texte UTF-8;
+	es={file} no es texto UTF-8;
+	it={file} non è testo UTF-8;
+	}
+
+[{file} cannot be written]
+	{
+	de={file} kann nicht geschrieben werden;
+	fr={file} ne peut pas être écrit;
+	es={file} no se puede escribir;
+	it={file} non può essere scritto;
+	}
+
+[{file} cannot be written: {reason}]
+	{
+	de={file} kann nicht geschrieben werden: {reason};
+	fr={file} ne peut pas être écrit : {reason};
+	es={file} no se puede escribir: {reason};
+	it={file} non può essere scritto: {reason};
+	}
+
+[the file does not compile]
+	{
+	de=die Datei lässt sich nicht kompilieren;
+	fr=le fichier ne se compile pas;
+	es=el archivo no compila;
+	it=il file non si compila;
+	}
+
+[the Workbench copy of {brain} cannot be made]
+	{
+	de=die Workbench-Kopie von {brain} kann nicht angelegt werden;
+	fr=la copie Workbench de {brain} ne peut pas être faite;
+	es=no se puede hacer la copia de Workbench de {brain};
+	it=non è possibile fare la copia Workbench di {brain};
+	}
+
+[{file} cannot be copied to the Workbench]
+	{
+	de={file} kann nicht in die Workbench kopiert werden;
+	fr={file} ne peut pas être copié dans le Workbench;
+	es={file} no se puede copiar al Workbench;
+	it={file} non può essere copiato nel Workbench;
+	}
+
+[live]
+	{
+	de=lebt;
+	fr=en vie;
+	es=viva;
+	it=in vita;
+	}
+
+[dying]
+	{
+	de=stirbt;
+	fr=mourante;
+	es=muriendo;
+	it=morente;
+	}
+
+[structure]
+	{
+	de=Gebäude;
+	fr=bâtiment;
+	es=estructura;
+	it=struttura;
+	}
+
+[armed]
+	{
+	de=bewaffnet;
+	fr=armée;
+	es=armada;
+	it=armata;
+	}
+
+[air base]
+	{
+	de=Luftbasis;
+	fr=base aérienne;
+	es=base aérea;
+	it=base aerea;
+	}
+
+[not selectable]
+	{
+	de=nicht wählbar;
+	fr=non sélectionnable;
+	es=no seleccionable;
+	it=non selezionabile;
+	}
+
+[radar contact]
+	{
+	de=Radarkontakt;
+	fr=contact radar;
+	es=contacto de radar;
+	it=contatto radar;
+	}
+
+[jammed]
+	{
+	de=gestört;
+	fr=brouillée;
+	es=interferida;
+	it=disturbata;
+	}
+
+[cloak on]
+	{
+	de=Tarnung an;
+	fr=camouflage activé;
+	es=camuflaje activo;
+	it=occultamento attivo;
+	}
+
+[cloak locked]
+	{
+	de=Tarnung gesperrt;
+	fr=camouflage bloqué;
+	es=camuflaje bloqueado;
+	it=occultamento bloccato;
+	}
+
+[active]
+	{
+	de=aktiv;
+	fr=active;
+	es=activa;
+	it=attiva;
+	}
+
+[cloaked]
+	{
+	de=getarnt;
+	fr=camouflée;
+	es=camuflada;
+	it=occultata;
+	}
+
+[build stance]
+	{
+	de=Baustellung;
+	fr=posture de construction;
+	es=postura de construcción;
+	it=postura di costruzione;
+	}
+
+[busy]
+	{
+	de=beschäftigt;
+	fr=occupée;
+	es=ocupada;
+	it=occupata;
+	}
+
+[yard open]
+	{
+	de=Werft offen;
+	fr=chantier ouvert;
+	es=astillero abierto;
+	it=cantiere aperto;
+	}
+
+[clearing its yard]
+	{
+	de=räumt die Werft;
+	fr=dégage son chantier;
+	es=despeja su astillero;
+	it=libera il cantiere;
+	}
+
+[carried]
+	{
+	de=getragen;
+	fr=transportée;
+	es=transportada;
+	it=trasportata;
 	}

@@ -16,7 +16,6 @@
 
 #include "oa/app/brain_lab_editor.hpp"
 #include "oa/app/brain_lab_streams.hpp"
-#include "oa/data/languages/interface_text.hpp"
 #include "brain_lab_state.hpp"
 
 #include <cstdint>
@@ -34,14 +33,9 @@ namespace {
 constexpr std::string_view kIgnorePreference = "open-annihilation.brain-lab.ignore-pauses";
 
 constexpr std::string_view kPausedAt = "Paused at tick {tick} by brain.debug.pause";
-
-/// Returns one of the interface's words in the language shown.
-///
-/// @param english the word, in English
-/// @return its translation, or the English
-std::string lab_word(std::string_view english) {
-    return std::string(oa::data::languages::interface_text(english));
-}
+/// The same, with the call's message.
+constexpr std::string_view kPausedAtSaying =
+    "Paused at tick {tick} by brain.debug.pause: {message}";
 
 /// Writes a call's place and message for the report on the standard error.
 ///
@@ -121,13 +115,10 @@ void Runtime::show_brain_lab_pauses() {
     // The keys stay with the match: its own keys step and resume it.
     editor.focused = false;
     editor.find_focused = false;
-    std::string status = lab_word(kPausedAt);
-    const std::size_t mark = status.find("{tick}");
-    if (mark != std::string::npos)
-        status.replace(mark, 6, std::to_string(first.tick));
-    if (!first.message.empty())
-        status += ": " + first.message;
-    editor.status = std::move(status);
+    editor.status = brain_lab_word(
+        first.message.empty() ? kPausedAt : kPausedAtSaying,
+        {{"tick", std::to_string(first.tick)}, {"message", first.message}}
+    );
     editor.status_mistake = false;
     // The listed calls take rows over the text: the line goes to the
     // middle of the rows left.

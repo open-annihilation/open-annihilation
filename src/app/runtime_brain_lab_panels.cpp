@@ -103,7 +103,7 @@ constexpr std::string_view kTimeline = "Timeline";
 constexpr std::string_view kPrints = "Prints";
 constexpr std::string_view kCalls = "Calls";
 constexpr std::string_view kSections = "Sections";
-constexpr std::string_view kDraws = "Draws";
+constexpr std::string_view kDraws = "Random draws";
 constexpr std::string_view kStops = "Stops";
 constexpr std::string_view kDebug = "Debug";
 constexpr std::string_view kAllSeats = "All seats";
@@ -111,7 +111,8 @@ constexpr std::string_view kPause = "Pause";
 constexpr std::string_view kResume = "Resume";
 constexpr std::string_view kStep = "Step";
 constexpr std::string_view kRunToTick = "Run to tick";
-constexpr std::string_view kRun = "Run";
+/// The run-to field's button: Brain Lab's own word, as "Run" is the photo panel's Resume.
+constexpr std::string_view kRun = "Go";
 constexpr std::string_view kTickLine = "Tick {tick}";
 constexpr std::string_view kPaused = "Paused";
 constexpr std::string_view kRunningTo = "Running to tick {tick}";
@@ -148,7 +149,7 @@ constexpr std::string_view kTurning = "Waiting for {piece} to turn";
 constexpr std::string_view kMoving = "Waiting for {piece} to move";
 constexpr std::string_view kCalling = "Waiting for a script it called";
 constexpr std::string_view kHidden = "hidden";
-constexpr std::string_view kMore = "More not shown";
+constexpr std::string_view kMore = "More orders not shown";
 constexpr std::string_view kEditor = "Editor";
 constexpr std::string_view kSave = "Save";
 constexpr std::string_view kFind = "Find";
@@ -159,17 +160,18 @@ constexpr std::string_view kReloadBrain = "Reload brain";
 constexpr std::string_view kChanged = "Changed by a reload at tick {tick}";
 constexpr std::string_view kSeats = "Seats";
 constexpr std::string_view kCollapse = "Collapse";
-constexpr std::string_view kShow = "Show";
+constexpr std::string_view kShow = "Expand";
 constexpr std::string_view kDragToMove = "Drag to move";
 constexpr std::string_view kDragToResize = "Drag to resize";
 constexpr std::string_view kInstructionsTip =
-    "The most instructions one tick used in the last {ticks} ticks, of a tick's budget";
+    "The most instructions one tick used in the last {ticks} ticks, out of a tick's budget";
 constexpr std::string_view kNormalSpeed = "Normal speed";
 constexpr std::string_view kSpeed = "Speed {speed}";
 constexpr std::string_view kIgnorePauses = "Ignore pauses";
 constexpr std::string_view kEditorTyping = "Typing: Esc gives the keys back";
 constexpr std::string_view kEditorClick = "Click in the text to type";
 constexpr std::string_view kMorePauses = "{count} more pauses: see the console's Debug lines";
+constexpr std::string_view kLabelValue = "{label}: {value}";
 
 /// Returns one of the interface's words in the language shown.
 ///
@@ -275,6 +277,7 @@ panels::Words panel_words() {
     words.editor_typing = lab_word(kEditorTyping);
     words.editor_click = lab_word(kEditorClick);
     words.more_pauses = lab_word(kMorePauses);
+    words.label_value = lab_word(kLabelValue);
     return words;
 }
 
@@ -1496,8 +1499,9 @@ void Runtime::note_brain_lab_refusals(uint8_t player, uint32_t tick) {
         orders.over_limit,
         orders.by_engine
     };
+    // The tally's own names, as me:orders() gives them (code, not words).
     static constexpr std::array<std::string_view, 6> words{
-        "not-own", "dead", "not-seen", "not-buildable", "over-limit", "by-engine"
+        "not_own", "dead", "not_seen", "not_buildable", "over_limit", "by_engine"
     };
     std::array<uint64_t, 6>& seen = state.refusals_seen[player];
     std::string reasons;

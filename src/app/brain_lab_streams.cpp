@@ -202,12 +202,21 @@ std::string place_words(int32_t x, int32_t z) {
            std::to_string(static_cast<int64_t>(z) >> kFixedShift);
 }
 
-/// Returns ` queue` for a queued order, nothing otherwise.
+/// Returns ` queued` for a queued order, nothing otherwise: the order's
+/// own argument, as a brain writes it.
 ///
 /// @param flag the line's queue flag
 /// @return the words
 std::string_view queue_words(int32_t flag) {
-    return flag != 0 ? std::string_view(" queue") : std::string_view();
+    return flag != 0 ? std::string_view(" queued") : std::string_view();
+}
+
+/// Returns an on and off value as a brain writes it: `true` or `false`.
+///
+/// @param value the line's value
+/// @return the words
+std::string_view truth_words(int32_t value) {
+    return value != 0 ? std::string_view(": true") : std::string_view(": false");
 }
 
 /// Tells whether a `call` line can fold into the one before it: the hook's
@@ -871,7 +880,7 @@ std::string brain_lab_order_words(std::string_view line, const BrainLabNames& na
             return words + " -> " + unit_words(numbers[1], names) +
                    std::string(queue_words(numbers[2]));
         if (numbers.size() == 2)
-            return words + (numbers[1] != 0 ? ": on" : ": off");
+            return words + std::string(truth_words(numbers[1]));
         if (numbers.size() == 1)
             return words;
         return {};
@@ -885,7 +894,7 @@ std::string brain_lab_order_words(std::string_view line, const BrainLabNames& na
     if (word == "attack" && numbers.size() == 2)
         return "attack " + unit + " -> " + unit_words(numbers[1], names);
     if (word == "attack_point" && numbers.size() == 4)
-        return "attack " + unit + " @ " + place_words(numbers[1], numbers[3]);
+        return "attack_point " + unit + " @ " + place_words(numbers[1], numbers[3]);
     if (word == "build" && numbers.size() == 5)
         return "build " + unit + ": " + type_words(numbers[1], names) + " @ " +
                place_words(numbers[2], numbers[4]);
@@ -893,7 +902,7 @@ std::string brain_lab_order_words(std::string_view line, const BrainLabNames& na
         return "queue " + unit + ": " + type_words(numbers[1], names) + " x" +
                std::to_string(numbers[2]);
     if (word == "on" && numbers.size() == 2)
-        return "on " + unit + (numbers[1] != 0 ? ": on" : ": off");
+        return "on " + unit + std::string(truth_words(numbers[1]));
     if (word == "stance" && numbers.size() == 3 && numbers[1] >= 0 && numbers[1] <= UINT8_MAX &&
         numbers[2] >= 0 && numbers[2] <= UINT8_MAX)
         return "stance " + unit + ": " +

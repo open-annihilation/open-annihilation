@@ -304,7 +304,7 @@ std::vector<BrainLabRow> brain_lab_inspector_rows(
         for (std::size_t index = first; index < std::min(first + kFlagsARow, unit.flags.size());
              ++index) {
             if (!value.empty())
-                value += ' ';
+                value += ", ";
             value += unit.flags[index];
         }
         add_row(

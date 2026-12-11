@@ -48,6 +48,8 @@ namespace kit = oa::ui::kit;
 constexpr std::string_view kNoBrainSeat = "No seat plays a brain.";
 constexpr std::string_view kEditingCopy = "Editing the Workbench copy of {brain}.";
 constexpr std::string_view kSaved = "Saved {file}.";
+/// A traceback's place that names no one file of the brain's folder.
+constexpr std::string_view kNoSuchSource = "{file} at line {line} is not one of this brain's files";
 
 /// Returns one of the interface's words in the language shown.
 ///
@@ -55,6 +57,29 @@ constexpr std::string_view kSaved = "Saved {file}.";
 /// @return its translation, or the English
 std::string lab_word(std::string_view english) {
     return std::string(oa::data::languages::interface_text(english));
+}
+
+/// Returns the sentences the editor's file work says what went wrong in,
+/// in the language shown: each of BrainLabFileWords' English sentences
+/// looked up.
+///
+/// @return the sentences
+BrainLabFileWords file_words() {
+    BrainLabFileWords words;
+    for (std::string* sentence :
+         {&words.not_folder,
+          &words.not_listed,
+          &words.not_text,
+          &words.not_read,
+          &words.too_long,
+          &words.not_utf8,
+          &words.not_written,
+          &words.not_written_why,
+          &words.no_compile,
+          &words.no_copy,
+          &words.not_copied})
+        *sentence = lab_word(*sentence);
+    return words;
 }
 
 /// Returns a text with a mark such as `{file}` replaced by a value.
@@ -173,7 +198,7 @@ bool Runtime::open_brain_lab_editor(int32_t seat) {
         // setup's seats of that brain play from from now on.
         bool made = false;
         const std::optional<std::filesystem::path> copy = brain_lab_workbench_copy(
-            user_folder() / std::string(brains_folder_name), brain, made, error
+            user_folder() / std::string(brains_folder_name), brain, made, error, file_words()
         );
         if (!copy) {
             state.run_refusal = error;
@@ -194,6 +219,7 @@ bool Runtime::open_brain_lab_editor(int32_t seat) {
         }
         note = filled(lab_word(kEditingCopy), "{brain}", brain);
     }
+    state.editor.words = file_words();
     if (!brain_lab_open_folder(state.editor, folder, error)) {
         state.run_refusal = error;
         return false;
@@ -296,7 +322,8 @@ bool Runtime::open_brain_lab_source(uint8_t seat, std::string_view path, int32_t
         }
     }
     if (endings != 1) {
-        editor.status = std::string(path) + ":" + std::to_string(line);
+        editor.status =
+            filled(filled(lab_word(kNoSuchSource), "{file}", path), "{line}", std::to_string(line));
         editor.status_mistake = true;
         ++editor.revision;
         return false;
@@ -310,7 +337,7 @@ BrainLabSaved Runtime::save_brain_lab_editor() {
     if (buffer == nullptr)
         return BrainLabSaved::unwritten;
     std::string error;
-    const BrainLabSaved saved = brain_lab_save_buffer(editor.folder, *buffer, error);
+    const BrainLabSaved saved = brain_lab_save_buffer(editor.folder, *buffer, error, editor.words);
     // The editor's own save is not a change made in another editor, and it
     // offers its seats a reload at once.
     editor.stamp = brain_lab_folder_stamp(editor.folder);

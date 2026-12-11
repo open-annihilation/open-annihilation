@@ -121,6 +121,26 @@ inline constexpr uintmax_t brain_lab_editor_file_bytes = uintmax_t{1} << 20;
 /// The most files of a folder the editor lists.
 inline constexpr std::size_t brain_lab_editor_most_files = 512;
 
+/// The sentences the editor's file work says what went wrong in, each
+/// with its fields: {folder}, {file} (a path in the brain's folder, or a
+/// brain's id and a path), {brain} (a brain's id) and {reason}. English
+/// here; Brain Lab hands them over in the language shown.
+struct BrainLabFileWords {
+    std::string not_folder{"{folder} is not a folder"};       ///< a folder that is not one
+    std::string not_listed{"{folder} cannot be listed"};      ///< a folder that cannot be listed
+    std::string not_text{"{file} is not a text file"};        ///< a file the editor does not open
+    std::string not_read{"{file} cannot be read"};            ///< a file that cannot be read
+    std::string too_long{"{file} is longer than {size} MiB"}; ///< a file too long to edit
+    std::string not_utf8{"{file} is not UTF-8 text"};         ///< a file that is not UTF-8
+    std::string not_written{"{file} cannot be written"};      ///< a file that cannot be written
+    std::string not_written_why{"{file} cannot be written: {reason}"}; ///< and why
+    std::string no_compile{
+        "the file does not compile"
+    }; ///< Lua that does not compile, no more known
+    std::string no_copy{"the Workbench copy of {brain} cannot be made"}; ///< a copy not made
+    std::string not_copied{"{file} cannot be copied to the Workbench"};  ///< a file not copied
+};
+
 /// Lists the files of a brain's folder the editor shows.
 ///
 /// Regular files at any depth, by their paths in the folder with `/`
@@ -130,9 +150,13 @@ inline constexpr std::size_t brain_lab_editor_most_files = 512;
 ///
 /// @param folder the brain's folder
 /// @param[out] error a sentence when the folder cannot be listed; empty otherwise
+/// @param words the sentences, in the language shown
 /// @return the files
-[[nodiscard]] std::vector<std::string>
-brain_lab_folder_files(const std::filesystem::path& folder, std::string& error);
+[[nodiscard]] std::vector<std::string> brain_lab_folder_files(
+    const std::filesystem::path& folder,
+    std::string& error,
+    const BrainLabFileWords& words = BrainLabFileWords{}
+);
 
 /// Tells whether the editor opens a file of a brain's folder as text: Lua,
 /// YAML, Markdown, plain text and JSON files, and files with no extension
@@ -305,9 +329,13 @@ void brain_lab_scroll_lines(BrainLabBuffer& buffer, int64_t up, std::size_t rows
 /// @param path the file's path in it, with `/` separators
 /// @param[out] error a sentence when it cannot be read: missing, not text,
 ///     longer than brain_lab_editor_file_bytes, or not UTF-8
+/// @param words the sentences, in the language shown
 /// @return the buffer, with the caret at its start, or none
 [[nodiscard]] std::optional<BrainLabBuffer> brain_lab_read_buffer(
-    const std::filesystem::path& folder, std::string_view path, std::string& error
+    const std::filesystem::path& folder,
+    std::string_view path,
+    std::string& error,
+    const BrainLabFileWords& words = BrainLabFileWords{}
 );
 
 /// Writes a buffer's text to its file in a folder, whole, as
@@ -319,9 +347,13 @@ void brain_lab_scroll_lines(BrainLabBuffer& buffer, int64_t up, std::size_t rows
 /// @param folder the brain's folder
 /// @param[in,out] buffer the buffer; its saved text and its mistake change
 /// @param[out] error a sentence when the file cannot be written
+/// @param words the sentences, in the language shown
 /// @return saved, mistake or unwritten
 BrainLabSaved brain_lab_save_buffer(
-    const std::filesystem::path& folder, BrainLabBuffer& buffer, std::string& error
+    const std::filesystem::path& folder,
+    BrainLabBuffer& buffer,
+    std::string& error,
+    const BrainLabFileWords& words = BrainLabFileWords{}
 );
 
 /// Checks a Lua file's syntax as a seat would load it, running nothing.
@@ -330,9 +362,14 @@ BrainLabSaved brain_lab_save_buffer(
 /// @param text its text
 /// @param[out] line the line of the first mistake, from 1, or 0
 /// @param[out] mistake what is wrong, without the file and the line
+/// @param words the sentences, in the language shown
 /// @return true when it compiles
 bool brain_lab_check_lua(
-    std::string_view path, std::string_view text, int32_t& line, std::string& mistake
+    std::string_view path,
+    std::string_view text,
+    int32_t& line,
+    std::string& mistake,
+    const BrainLabFileWords& words = BrainLabFileWords{}
 );
 
 /// A place in a brain's files that a traceback line names: a file and a
@@ -387,13 +424,20 @@ using BrainLabFolderStamp = std::vector<BrainLabStampedFile>;
 /// @param id the brain's id, its folder's name
 /// @param[out] made true when the copy was made now
 /// @param[out] error a sentence when there is no copy
+/// @param words the sentences, in the language shown
 /// @return the copy's folder, or none
 [[nodiscard]] std::optional<std::filesystem::path> brain_lab_workbench_copy(
-    const std::filesystem::path& brains_folder, std::string_view id, bool& made, std::string& error
+    const std::filesystem::path& brains_folder,
+    std::string_view id,
+    bool& made,
+    std::string& error,
+    const BrainLabFileWords& words = BrainLabFileWords{}
 );
 
 /// Brain Lab's editor: one brain's folder and the files opened in it.
 struct BrainLabEditor {
+    /// The sentences its file work says what went wrong in, in the language shown.
+    BrainLabFileWords words{};
     bool shown{};                          ///< the editor shows
     std::filesystem::path folder{};        ///< the brain's folder
     std::string id{};                      ///< the brain's id: the folder's name

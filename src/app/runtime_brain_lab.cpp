@@ -14,6 +14,7 @@
 #include "oa/app/brain_match.hpp"
 #include "oa/core/game_state.h"
 #include "oa/core/unit_def.h"
+#include "oa/data/languages/interface_text.hpp"
 #include "oa/platform/files.hpp"
 #include "oa/sim/ai.hpp"
 #include "oa/sim/brains/seat.hpp"
@@ -48,6 +49,33 @@ constexpr uint32_t kBrainLabMenuFrames = 2;
 
 /// The width of the message box that tells why a Brain Lab match did not start.
 constexpr int32_t kBrainLabMessageWidth = 360;
+
+// The words a match that cannot start says, in English; each passes
+// through brain_lab_word. A setup file's own mistakes are its format's
+// sentences (brain_lab.cpp), as every file format's are.
+
+/// The message box's words, and the status line's.
+constexpr std::string_view kCannotStart = "Brain Lab could not start: {reason}";
+/// A setup file that cannot be read.
+constexpr std::string_view kCannotRead = "{file} cannot be read";
+/// A setup file longer than a setup may be.
+constexpr std::string_view kSetupTooLong = "{file} is longer than {size} KiB";
+/// A setup file's mistake, with the file named.
+constexpr std::string_view kSetupMistake = "{file}: {reason}";
+/// A seat whose side this game does not have.
+constexpr std::string_view kSeatSide =
+    "seat {number}: side {side} is not one of this game's {count} sides";
+/// A map that is not installed.
+constexpr std::string_view kMapNotInstalled = "the map {map} is not installed";
+/// A map with fewer start positions than seats.
+constexpr std::string_view kMapTooSmall =
+    "the map {map} holds {count} start positions, fewer than {seats} seats";
+/// A match that could not be built, when nothing more is known.
+constexpr std::string_view kMatchNotBuilt = "the match could not be built";
+/// A seat whose brain did not take its seat.
+constexpr std::string_view kSeatNotSeated = "seat {number}: {brain} was not seated: {reason}";
+/// A match whose view could not open.
+constexpr std::string_view kViewNotOpen = "the match view could not open";
 
 /// The last path piece of a brain folder. A separator is `/` or `\`.
 std::string folder_id(std::string_view folder) {
@@ -99,17 +127,19 @@ std::optional<BrainLabSetup> read_brain_lab_file(const std::string& name, std::s
     std::error_code size_error;
     const auto size = std::filesystem::file_size(file, size_error);
     if (size_error) {
-        error = "cannot read " + name;
+        error = brain_lab_word(kCannotRead, {{"file", name}});
         return std::nullopt;
     }
     if (size > brain_lab_setup_most_bytes) {
-        error = name + ": the setup is longer than " +
-                std::to_string(brain_lab_setup_most_bytes >> 10) + " KiB";
+        error = brain_lab_word(
+            kSetupTooLong,
+            {{"file", name}, {"size", std::to_string(brain_lab_setup_most_bytes >> 10)}}
+        );
         return std::nullopt;
     }
     std::ifstream in(file, std::ios::binary);
     if (!in) {
-        error = "cannot read " + name;
+        error = brain_lab_word(kCannotRead, {{"file", name}});
         return std::nullopt;
     }
     const std::vector<uint8_t> bytes(
@@ -118,11 +148,22 @@ std::optional<BrainLabSetup> read_brain_lab_file(const std::string& name, std::s
     std::optional<BrainLabSetup> setup =
         read_brain_lab_setup(bytes, oa::platform::path_to_utf8(file.parent_path()), error);
     if (!setup)
-        error = name + ": " + error;
+        error = brain_lab_word(kSetupMistake, {{"file", name}, {"reason", error}});
     return setup;
 }
 
 } // namespace
+
+std::string brain_lab_word(std::string_view english, std::initializer_list<BrainLabField> fields) {
+    std::string text(oa::data::languages::interface_text(english));
+    for (const BrainLabField& field : fields) {
+        const std::string mark = "{" + std::string(field.name) + "}";
+        const std::size_t at = text.find(mark);
+        if (at != std::string::npos)
+            text.replace(at, mark.size(), field.value);
+    }
+    return text;
+}
 
 void Runtime::destroy_brain_lab_state(BrainLabState* state) noexcept {
     delete state;
@@ -213,8 +254,12 @@ std::string Runtime::start_brain_lab(const BrainLabSetup& setup) {
     for (std::size_t index = 0; index < seats; ++index) {
         const int32_t side = setup.seats[index].side;
         if (side_table_.count != 0 && static_cast<uint32_t>(side) >= side_table_.count)
-            return "seat " + std::to_string(index + 1) + ": side " + std::to_string(side) +
-                   " is not one of this game's " + std::to_string(side_table_.count) + " sides";
+            return brain_lab_word(
+                kSeatSide,
+                {{"number", std::to_string(index + 1)},
+                 {"side", std::to_string(side)},
+                 {"count", std::to_string(side_table_.count)}}
+            );
     }
 
     // Another setup's match starts with the editor closed; a Restart keeps it.
@@ -259,13 +304,17 @@ std::string Runtime::build_brain_lab(const BrainLabSetup& setup, bool replay) {
     state_.player_count = static_cast<uint16_t>(seats);
     if (select_map(setup.map) == 0) {
         put_back();
-        return "the map " + setup.map + " is not installed";
+        return brain_lab_word(kMapNotInstalled, {{"map", setup.map}});
     }
     const int32_t capacity = map_player_capacity();
     if (capacity < static_cast<int32_t>(seats)) {
         put_back();
-        return "the map " + setup.map + " holds " + std::to_string(capacity) +
-               " start positions, fewer than " + std::to_string(seats) + " seats";
+        return brain_lab_word(
+            kMapTooSmall,
+            {{"map", setup.map},
+             {"count", std::to_string(capacity)},
+             {"seats", std::to_string(seats)}}
+        );
     }
 
     for (uint8_t player = 0; player < OA_PLAYER_COUNT; ++player) {
@@ -321,8 +370,7 @@ std::string Runtime::build_brain_lab(const BrainLabSetup& setup, bool replay) {
     state_.pending_signal = frontend::signal_id::proceed;
     if (!match_ || altitude_sight_blocked_) {
         state.collecting = false;
-        const std::string why =
-            status_.empty() ? std::string("the match could not be built") : status_;
+        const std::string why = status_.empty() ? brain_lab_word(kMatchNotBuilt) : status_;
         if (match_)
             leave_match();
         return why;
@@ -340,11 +388,14 @@ std::string Runtime::build_brain_lab(const BrainLabSetup& setup, bool replay) {
                 ? (brain_lab_seat_folder(seat.brain) ? folder_id(seat.brain) : seat.brain)
                 : brain_unseated_id_[player];
         const std::string reason = brain_unseated_reason_[player].empty()
-                                       ? std::string("the brain could not be seated")
+                                       ? brain_lab_word(brain_lab_not_seated)
                                        : brain_unseated_reason_[player];
         state.collecting = false;
         leave_match();
-        return "seat " + std::to_string(player + 1) + ": " + id + " was not seated: " + reason;
+        return brain_lab_word(
+            kSeatNotSeated,
+            {{"number", std::to_string(player + 1)}, {"brain", id}, {"reason", reason}}
+        );
     }
     for (uint8_t player = 0; player < seats; ++player) {
         const BrainLabSeat& seat = setup.seats[player];
@@ -368,7 +419,7 @@ std::string Runtime::build_brain_lab(const BrainLabSetup& setup, bool replay) {
     if (screen_ != Screen::match) {
         state.collecting = false;
         leave_match();
-        return "the match view could not open";
+        return brain_lab_word(kViewNotOpen);
     }
     switch_watched_view(oa::ui::hud::ViewSwitch::own_view);
     open_brain_lab_panels();
@@ -391,7 +442,8 @@ void Runtime::restart_brain_lab() {
 
 void Runtime::refuse_brain_lab(std::string_view reason) {
     std::cerr << "brain lab: cannot start: " << reason << '\n';
-    status_ = "Brain Lab: " + std::string(reason);
+    const std::string shown = brain_lab_word(kCannotStart, {{"reason", reason}});
+    status_ = shown;
     if (options_.headless_check)
         return;
     // The match is not built; the person is put back on the main menu with
@@ -403,10 +455,7 @@ void Runtime::refuse_brain_lab(std::string_view reason) {
         frontend::dispatch(state_, *this, frontend_states_);
     }
     show_frontend_message(
-        "Brain Lab: " + std::string(reason),
-        kBrainLabMessageWidth,
-        entry::message_show_ok,
-        entry::message_fit_width
+        shown, kBrainLabMessageWidth, entry::message_show_ok, entry::message_fit_width
     );
 }
 

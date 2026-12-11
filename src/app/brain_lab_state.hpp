@@ -18,9 +18,11 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace oa::app {
@@ -198,5 +200,24 @@ struct Runtime::BrainLabState {
     /// How many times a call has stopped the match, for automation.
     uint32_t pause_stops{};
 };
+
+/// One field of a word: its name between braces and its value.
+struct BrainLabField {
+    std::string_view name{};  ///< such as "tick", for `{tick}`
+    std::string_view value{}; ///< what takes its place
+};
+
+/// Returns one of the interface's words in the language shown, each of its
+/// fields replaced by its value (the first place each is named).
+///
+/// @param english the word, in English
+/// @param fields its fields
+/// @return the word
+[[nodiscard]] std::string
+brain_lab_word(std::string_view english, std::initializer_list<BrainLabField> fields = {});
+
+/// Why a seat's brain did not take its seat when nothing more is known, in
+/// English: a reason in a refusal, and in "Not reloaded at tick {tick}: {reason}".
+inline constexpr std::string_view brain_lab_not_seated = "the brain could not be seated";
 
 } // namespace oa::app
