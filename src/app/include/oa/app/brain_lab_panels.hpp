@@ -21,10 +21,11 @@
 // and the streams and the inspected unit hold what is drawn. Nothing here
 // reads the match or the window.
 //
-// Each panel is a mini window of the kit (oa/ui/kit/mini_window.hpp): a
-// title bar with a collapse button, and for the inspector a grip to move it,
-// a close button and a corner to resize it. A collapsed panel is its title
-// bar alone. The clock strip's grip resizes the dock, and the gap between
+// Each panel is a mini window of the kit (oa/ui/kit/mini_window.hpp), in
+// the kit's colours and fonts as OA's dialogs are: a title band with its
+// title in tracked capitals and a collapse button, and for the inspector a
+// drag handle to move it, a close mark and a corner to resize it. A
+// collapsed panel is its title band alone. The clock strip's handle resizes the dock, and the gap between
 // the console and the timeline moves the split between them. How a person
 // left them (Memory) is kept in the preferences, as memory_text writes it.
 #pragma once
@@ -393,14 +394,19 @@ struct Layout {
 
 /// Points between the panels and the battlefield's edges, and between panels.
 inline constexpr int32_t margin = 4;
-/// Points a seat bar row, a console line and a filter are high.
-inline constexpr int32_t row_height = 12;
-/// The clock strip's height, in points.
-inline constexpr int32_t clock_height = 14;
+/// Points a seat bar row, a console line, an inspector row and an editor
+/// line are high: a line of the kit's small text.
+inline constexpr int32_t row_height = oa::ui::kit::compact_metrics.small_line;
+/// The clock strip's height, in points: a mini window's title band, which
+/// holds the kit's controls.
+inline constexpr int32_t clock_height = oa::ui::kit::mini_title_height;
 /// The marks' strip's height, in points.
 inline constexpr int32_t marks_height = 10;
 /// The dock's least height, in points.
 inline constexpr int32_t least_dock = 96;
+/// The console's lines the dock keeps room for at least, under the
+/// console's filters, while the console shows.
+inline constexpr int32_t least_console_lines = 3;
 /// The dock's greatest height, in points.
 inline constexpr int32_t most_dock = 260;
 /// The unit inspector's share of the battlefield's width, in percent.
@@ -448,13 +454,18 @@ inline constexpr int32_t editor_scroll_width = 6;
 
 /// Lays the panels out over a battlefield.
 ///
-/// The seat bar takes the top, a heading row and one row per seat. The
-/// dock takes the bottom, half of what the seat bar leaves, from least_dock
-/// to most_dock points: the clock strip, then the console on the left and
-/// the timeline on the right. The columns take their headings' width, at
-/// least their own least widths, and the names' column what is left, the
-/// columns giving way to it down to their least widths. A filter row that
-/// is full goes on in a second row. The unit inspector, when asked for,
+/// The seat bar takes the top, a heading row (a title band) and one row
+/// per seat. The dock takes the bottom, half of what the seat bar leaves,
+/// from least_dock to most_dock points, and at least what the console's
+/// filters and least_console_lines lines need under the clock strip: the
+/// clock strip, then the console on the left and the timeline on the
+/// right. The columns take their headings' width, at least their own least
+/// widths, and the names' column what is left, the columns giving way to it
+/// down to their least widths. The clock strip's controls and the console's
+/// filters flow on to a band under the first where they reach its collapse
+/// button, and the clock's line takes a band of its own where it would keep
+/// less than its least room. Titles stand at the kit's dialog title inset
+/// (kit::mini_title_inset). The unit inspector, when asked for,
 /// takes inspector_share of the width, from least_inspector to
 /// most_inspector points and at most half, in a column at the right under
 /// the seat bar. Where the dock keeps least_dock_width beside it, the
@@ -467,7 +478,7 @@ inline constexpr int32_t editor_scroll_width = 6;
 /// most_editor_files points, then the breakpoint gutter, the line numbers
 /// and the lines.
 ///
-/// The memory changes that: a collapsed panel is its title bar alone (the
+/// The memory changes that: a collapsed panel is its title band alone (the
 /// seat bar its heading row, the dock its clock strip, the console and the
 /// timeline a short strip each at the dock's top, the other taking the
 /// width), the dock takes the height a person dragged it to, the console

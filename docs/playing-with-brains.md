@@ -254,28 +254,33 @@ Three panels lie over the battlefield, a fourth, the
 fifth, the [editor](#the-editor), while it is open. **F10** hides them
 and shows them again.
 
-Each panel is a small window: a dark face the battlefield shows a
-little through, a title bar of quiet capitals, and a **−** button at the
-title bar's right that collapses it to a thin strip, the title bar
-alone; the strip's **+** shows it again. The seat bar's heading row is
-its title bar, the clock is the dock's strip (its **−** leaves the clock
-alone at the bottom), and the console and the timeline collapse to
-short strips at the dock's top, the other taking the width. Pause a
-pointer on a handle or a shortened text for a tip: what the handle does,
-or the whole text.
+Each panel is a small window drawn as Open Annihilation's own windows are,
+in the same fonts and colours as Settings and the Library: the window's
+face with the battlefield showing a little through, a title band with its
+title in capitals, and a **−** button at the band's right that collapses
+the panel to the band alone; the band's **+** shows it again. In the
+classic look (Settings › User Interface › Look) the panels draw their
+text in the game's own fonts, as Open Annihilation's screens do. The seat
+bar's heading row is its title band, the clock is the dock's strip (its
+**−** leaves the clock alone at the bottom), and the console and the
+timeline collapse to short strips at the dock's top, the other taking the
+width. Where the dock is narrow, the clock's buttons and the console's
+filters go on in a band under the first, and the dock grows to keep three
+console lines under them. Pause a pointer on a handle or a shortened text
+for a tip: what the handle does, or the whole text.
 
 The panels can be resized and moved:
 
-- The dots at the clock's left are the dock's grip: drag them up or down
+- The dots at the clock's left are the dock's handle: drag them up or down
   to make the dock taller or shorter, up to three quarters of what the
   seat bar leaves.
 - The gap between the console and the timeline is their split: drag it
   to give one more of the dock's width.
-- Drag the inspector's title bar to move it anywhere over the
-  battlefield, and its bottom right corner to resize it. A moved
-  inspector floats over the battlefield and the dock keeps its whole
-  width. Drop it back by the right edge under the seat bar, or
-  double-click its title bar, to put it back in its column.
+- Drag the inspector's title band, or the dots before its title, to move
+  it anywhere over the battlefield, and its bottom right corner to resize
+  it. A moved inspector floats over the battlefield and the dock keeps its
+  whole width. Drop it back by the right edge under the seat bar, or
+  double-click its title band, to put it back in its column.
 
 How you left the panels (what is collapsed, the dock's height and split,
 where the inspector floats and its size, and which of its parts are
@@ -461,11 +466,11 @@ the console, such as `debug pause brain.lua:12 low metal`, and a line on
 standard error, `brain lab: pause of seat 1 at tick 120: brain.lua:12 low
 metal`.
 
-**Ignore pauses**, the box on the clock strip beside Pause and Step, runs
-the match past every call; each still writes its console line, and
+**Ignore pauses**, the switch on the clock strip beside Pause and Step,
+runs the match past every call; each still writes its console line, and
 standard error says `brain lab: ran past a pause of seat 1 …`. Brain Lab
-keeps the box in your preferences. When the debugger arrives the same box
-will run past its breakpoints too. A [replay](#replay-to-here) runs past
+keeps the switch in your preferences. When the debugger arrives the same
+switch will run past its breakpoints too. A [replay](#replay-to-here) runs past
 the calls it meets again on its way to its tick.
 
 A pause is the clock's own pause, so the match plays the same whether
@@ -478,10 +483,14 @@ way. Outside Brain Lab the call does nothing.
 brain: the seat whose view shows, or else the first seat a brain plays.
 It lies between the seat bar and the dock, left of the unit inspector.
 The brain's files are listed on its left, each folder's part of a path
-quieter than the name; a click on one shows it, and the file shown has a
-bar at its left. The lines show with their numbers and in Lua's colours:
+quieter than the name; a click on one shows it, and the file shown is
+marked as Settings marks its open section, with the accent's bar at its
+left. The lines show with their numbers and in Lua's colours:
 keywords, the names a brain is given (`brain`, `me`, `game` and the
-libraries), strings, numbers and comments. The caret's line is banded,
+libraries), strings, numbers and comments, in the colours the key editor
+gives its categories. The kit has no monospaced font, so each space of a
+line's indentation is as wide as a figure and the indentation lines up.
+The caret's line is banded,
 the words Find found are marked, and a scroll bar at the right shows
 where the lines shown lie in the file. The gutter left of the numbers
 holds a strip kept for the debugger's breakpoints, where the lines of the
@@ -506,7 +515,7 @@ is marked red, and the line under the lines names the file, the line and
 what is wrong. A file opened with a mistake is marked as it opens.
 Its **×**, or **E**, closes the editor; its files stay open, with their
 changes, for when it opens on the same brain again. Its **−** collapses
-it to its title bar, so the battlefield shows under it while it stays
+it to its title band, so the battlefield shows under it while it stays
 open, and **+** shows its lines again.
 
 Lua's blocks fold: a function, an `if` (and each `elseif` or `else` on

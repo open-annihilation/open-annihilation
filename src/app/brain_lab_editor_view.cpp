@@ -6,7 +6,13 @@
 // the lines with their colours and folds, the scroll bar, the
 // brain.debug.pause calls that stopped the match, and the status line; and
 // what a point of them falls on. Everything is drawn with blends, in the
-// mini windows' colours (oa/ui/kit/mini_window.hpp) but for Lua's own.
+// kit's colours as OA's dialogs are (the files a nav list, the lines a text
+// field's well), Lua's own colours taken from the kit's category tints. The
+// kit has no monospaced face and OA ships none, so code is drawn in the
+// kit's small text, each space of a line's indentation as wide as a figure
+// and each space after it half that, at least the font's own, so that
+// indentation and the gaps between words read as they would in a
+// monospaced face.
 
 #include "oa/app/brain_lab_panels.hpp"
 
@@ -21,6 +27,7 @@
 #include <string>
 #include <string_view>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 namespace oa::app::brain_lab_panels {
@@ -28,7 +35,6 @@ namespace {
 
 namespace kit = oa::ui::kit;
 namespace colour = oa::ui::kit::colour;
-namespace mini = oa::ui::kit::mini_colour;
 
 /// Points either side of a cell's text.
 constexpr int32_t kPadding = 2;
@@ -36,23 +42,18 @@ constexpr int32_t kPadding = 2;
 constexpr int32_t kCharacterGuess = 6;
 /// How opaque a blend that paints its colour whole is, in 256ths.
 constexpr uint32_t kOpaque = 255;
-/// How opaque the editor's ground is, in 256ths.
-constexpr uint32_t kGroundOpacity = 212;
+/// A rounded blend that lays its colour on whole, in 256ths.
+constexpr uint32_t kSolid = 256;
 /// How opaque the band across the caret's line is, in 256ths.
 constexpr uint32_t kCaretLineOpacity = 128;
 /// How opaque the band across a mistake's line is, in 256ths.
 constexpr uint32_t kMistakeOpacity = 56;
 /// How opaque the mark behind the words found is, in 256ths.
 constexpr uint32_t kFoundOpacity = 120;
-/// How opaque the file shown's row is, in 256ths.
-constexpr uint32_t kSelectedOpacity = 200;
 /// How opaque a listed pause's row is, in 256ths.
 constexpr uint32_t kPauseOpacity = 72;
-/// The scroll bar's track's opacity, in 256ths.
-constexpr uint32_t kTrackOpacity = 160;
-/// The least height of the scroll bar's thumb, in points.
-constexpr int32_t kLeastThumb = 8;
-/// The width of the bar at the left of the file shown's row, in points.
+/// The width of the accent's marker at the left of the file shown's row,
+/// in points, as a nav list marks its open section.
 constexpr int32_t kShownBar = 2;
 /// The width of a listed pause's seat swatch, in points.
 constexpr int32_t kSwatchWidth = 3;
@@ -93,6 +94,120 @@ int32_t small_width(const kit::Fonts* fonts, std::string_view text) {
     if (fonts == nullptr)
         return static_cast<int32_t>(text.size()) * kCharacterGuess;
     return kit::text_width(*fonts, kit::FontRole::small, text);
+}
+
+/// The text a space of indentation is as wide as: a figure.
+constexpr std::string_view kIndentSpace = "0";
+
+/// A run of a line of code's words between spaces, and where it starts.
+struct CodeRun {
+    std::size_t from{}; ///< its first byte
+    std::size_t to{};   ///< the byte after its last
+    int32_t x{};        ///< its left, in points from the line's
+};
+
+/// Returns how wide a line of code's spaces are: one of its indentation, a
+/// figure; one after it, half a figure, at least the font's own space.
+///
+/// @param measure a text's width in the small font
+/// @return the indentation's space and the inner space, in points
+std::pair<int32_t, int32_t> code_spaces(const kit::Measure& measure) {
+    const int32_t figure = std::max(measure(kIndentSpace), int32_t{1});
+    return {figure, std::max(figure / 2, measure(" "))};
+}
+
+/// Returns a line of code's runs of words, each where it starts: each space
+/// of its indentation as wide as a figure, each space after it half that.
+///
+/// @param measure a text's width in the small font
+/// @param line the line, its tabs already shown as spaces
+/// @param bytes how many of its bytes to lay out
+/// @param[out] end where the laid-out bytes end, in points
+/// @return the runs, the last cut at bytes
+std::vector<CodeRun>
+code_runs(const kit::Measure& measure, std::string_view line, std::size_t bytes, int32_t& end) {
+    bytes = std::min(bytes, line.size());
+    const auto [indent_space, inner_space] = code_spaces(measure);
+    std::vector<CodeRun> runs;
+    int32_t x = 0;
+    bool indenting = true;
+    std::size_t at = 0;
+    while (at < bytes) {
+        if (line[at] == ' ') {
+            x += indenting ? indent_space : inner_space;
+            ++at;
+            continue;
+        }
+        indenting = false;
+        const std::size_t stop = std::min(std::min(line.find(' ', at), line.size()), bytes);
+        runs.push_back({at, stop, x});
+        x += measure(line.substr(at, stop - at));
+        at = stop;
+    }
+    end = x;
+    return runs;
+}
+
+/// Returns the width of the start of a line of code, laid out as code_runs
+/// lays it out.
+///
+/// @param measure a text's width in the small font
+/// @param line the whole line, its tabs already shown as spaces
+/// @param bytes how many of its bytes to measure
+/// @return the width, in points
+int32_t code_width(const kit::Measure& measure, std::string_view line, std::size_t bytes) {
+    int32_t end = 0;
+    std::ignore = code_runs(measure, line, bytes, end);
+    return end;
+}
+
+/// Returns a measure in the small font as a canvas draws it.
+///
+/// @param canvas the canvas
+/// @return the measure
+kit::Measure canvas_measure(const kit::Canvas& canvas) {
+    return [&canvas](std::string_view text) {
+        return kit::measure_text(canvas, kit::FontRole::small, text);
+    };
+}
+
+/// Draws a piece of a line of code where code_runs puts its words.
+///
+/// @param canvas where it is drawn, clipped to the lines
+/// @param line the whole line, its tabs already shown as spaces
+/// @param runs the line's runs (code_runs)
+/// @param from the piece's first byte
+/// @param to the byte after its last
+/// @param at the line's left and its row's top
+/// @param ink its colour
+void draw_code(
+    const kit::Canvas& canvas,
+    std::string_view line,
+    const std::vector<CodeRun>& runs,
+    std::size_t from,
+    std::size_t to,
+    kit::Point at,
+    kit::Colour ink
+) {
+    const kit::Measure measure = canvas_measure(canvas);
+    for (const CodeRun& run : runs) {
+        const std::size_t first = std::max(from, run.from);
+        const std::size_t last = std::min(to, run.to);
+        if (first >= last)
+            continue;
+        const std::string_view words = line.substr(first, last - first);
+        const int32_t width = measure(words);
+        const int32_t x = at.x + run.x +
+                          (first > run.from ? measure(line.substr(run.from, first - run.from)) : 0);
+        kit::box_text(
+            canvas,
+            kit::FontRole::small,
+            words,
+            {x, at.y, std::max(width + 1, int32_t{1}), row_height},
+            kit::Align::left,
+            ink
+        );
+    }
 }
 
 /// Draws one line of text in a box, cut at the box's edges; a text wider
@@ -164,6 +279,9 @@ void fold_mark(const kit::Canvas& canvas, kit::Point at, bool folded, kit::Colou
 /// @param ink the piece's colour
 /// @return the colour
 kit::Colour lua_colour(LuaInk ink) {
+    // The kit's category tints, which the key editor shows on the same
+    // surfaces: violet keywords, blue globals, green strings, orange numbers
+    // and quiet comments. The brand gold stays the OA mark's alone.
     switch (ink) {
     case LuaInk::plain:
         return colour::text;
@@ -172,9 +290,9 @@ kit::Colour lua_colour(LuaInk ink) {
     case LuaInk::global:
         return colour::information;
     case LuaInk::string:
-        return colour::brand_light;
-    case LuaInk::number:
         return colour::category_camera;
+    case LuaInk::number:
+        return colour::category_hacks;
     case LuaInk::comment:
         return colour::text_tertiary;
     }
@@ -243,8 +361,8 @@ std::size_t text_rows(const Layout& layout, const BrainLabEditor& editor) noexce
 /// @param editor the editor
 void draw_files(const kit::Canvas& canvas, const Layout& layout, const BrainLabEditor& editor) {
     const kit::Rect& list = layout.editor_files;
-    kit::blend_rect(canvas, list, mini::well, kGroundOpacity);
-    paint(canvas, {right_of(list) - 1, list.y, 1, list.height}, mini::edge);
+    paint(canvas, list, colour::list);
+    paint(canvas, {right_of(list) - 1, list.y, 1, list.height}, colour::rule);
     const BrainLabBuffer* buffer = brain_lab_current(editor);
     const std::size_t skip = std::min(editor.files_skip, editor.files.size());
     int32_t row_y = list.y;
@@ -255,8 +373,8 @@ void draw_files(const kit::Canvas& canvas, const Layout& layout, const BrainLabE
         const kit::Rect row{list.x, row_y, list.width - 1, row_height};
         const bool shown = buffer != nullptr && buffer->path == path;
         if (shown) {
-            kit::blend_rect(canvas, row, mini::accent_tint, kSelectedOpacity);
-            paint(canvas, {row.x, row.y + 1, kShownBar, row_height - 2}, mini::accent_light);
+            paint(canvas, row, colour::list_selected);
+            paint(canvas, {row.x, row.y + 2, kShownBar, row_height - 4}, colour::accent);
         }
         bool changed = false;
         for (const BrainLabBuffer& opened : editor.buffers)
@@ -267,9 +385,9 @@ void draw_files(const kit::Canvas& canvas, const Layout& layout, const BrainLabE
                                             ? std::string_view()
                                             : std::string_view(path).substr(0, slash + 1);
         const std::string_view name = std::string_view(path).substr(folder.size());
-        kit::Colour ink = shown ? mini::text : colour::text_secondary;
+        kit::Colour ink = shown ? colour::text : colour::text_secondary;
         if (!brain_lab_text_file(path))
-            ink = mini::muted;
+            ink = colour::hint;
         const kit::Canvas cell = kit::clipped(canvas, row);
         int32_t x = row.x + kShownBar + kPadding;
         const int32_t folder_width = kit::measure_text(canvas, kit::FontRole::small, folder);
@@ -280,7 +398,7 @@ void draw_files(const kit::Canvas& canvas, const Layout& layout, const BrainLabE
                 folder,
                 {x, row_y, folder_width + 1, row_height},
                 kit::Align::left,
-                mini::muted
+                colour::hint
             );
         x += folder_width;
         const int32_t name_width = kit::measure_text(canvas, kit::FontRole::small, name);
@@ -302,7 +420,7 @@ void draw_files(const kit::Canvas& canvas, const Layout& layout, const BrainLabE
                  kit::measure_text(canvas, kit::FontRole::small, kChangedMark) + 2,
                  row_height},
                 kit::Align::left,
-                mini::accent_light
+                colour::accent
             );
         row_y += row_height;
     }
@@ -330,7 +448,7 @@ void draw_pauses(
     for (std::size_t row = 0; row < rows; ++row) {
         const int32_t row_y = layout.editor_text.y + static_cast<int32_t>(row) * row_height;
         const kit::Rect band{left, row_y, right - left, row_height};
-        kit::blend_rect(canvas, band, mini::face, kGroundOpacity);
+        paint(canvas, band, colour::panel);
         kit::blend_rect(canvas, band, kPauseColour, kPauseOpacity);
         if (more && row + 1 == rows) {
             std::string text = words.more_pauses;
@@ -342,13 +460,13 @@ void draw_pauses(
                 {left + kPadding * 2, row_y, band.width - kPadding * 2, row_height},
                 text,
                 kit::Align::left,
-                mini::muted
+                colour::hint
             );
             break;
         }
         const BrainLabPause& pause = editor.pauses[row];
         const kit::Colour seat =
-            pause.seat < view.seats.size() ? view.seats[pause.seat].colour : mini::muted;
+            pause.seat < view.seats.size() ? view.seats[pause.seat].colour : colour::hint;
         paint(canvas, {left + kPadding, row_y + 2, kSwatchWidth, row_height - 4}, seat);
         std::string place = std::to_string(pause.seat + 1) + "  " + pause.path;
         if (pause.line > 0)
@@ -360,7 +478,7 @@ void draw_pauses(
             {text_x, row_y, std::max(right - text_x, int32_t{0}), row_height},
             place,
             kit::Align::left,
-            mini::text
+            colour::text
         );
         const int32_t message_x = text_x + place_width + kMarkerGap * 2;
         if (!pause.message.empty() && message_x < right)
@@ -393,24 +511,17 @@ void draw_scroll(
     const kit::Rect& track = layout.editor_scroll;
     if (track.width <= 0 || track.height <= 0)
         return;
-    kit::blend_rect(canvas, track, mini::well, kTrackOpacity);
     const std::size_t total = brain_lab_shown_count(buffer);
     if (total <= rows || rows == 0)
         return;
-    const auto height = static_cast<int64_t>(track.height);
-    const int64_t thumb = std::max<int64_t>(
-        height * static_cast<int64_t>(rows) / static_cast<int64_t>(total), kLeastThumb
-    );
-    const auto top = static_cast<int64_t>(brain_lab_shown_index(buffer, buffer.area.top));
-    const auto most = static_cast<int64_t>(total - rows);
-    const int64_t offset = (height - thumb) * std::min(top, most) / most;
-    paint(
+    // The kit's scroll bar, centred in the bar's column.
+    const int32_t bar = std::min(kit::mini_scroll_width, track.width);
+    kit::draw_mini_scroll(
         canvas,
-        {track.x + 1,
-         track.y + static_cast<int32_t>(offset),
-         track.width - 2,
-         static_cast<int32_t>(thumb)},
-        mini::edge
+        {track.x, track.y, track.width - (track.width - bar) / 2, track.height},
+        brain_lab_shown_index(buffer, buffer.area.top),
+        rows,
+        total
     );
 }
 
@@ -431,12 +542,9 @@ void draw_line(
 ) {
     const std::string& raw = buffer.area.lines[line];
     const std::string shown = kit::shown_line(raw);
+    const kit::Measure measure = canvas_measure(canvas);
     const auto x_of = [&](std::size_t byte) {
-        return at.x + kit::measure_text(
-                          canvas,
-                          kit::FontRole::small,
-                          std::string_view(shown).substr(0, shown_byte(raw, byte))
-                      );
+        return at.x + code_width(measure, shown, shown_byte(raw, byte));
     };
     // The words the last find found, marked behind the text.
     if (buffer.found && buffer.found->line == line) {
@@ -445,40 +553,25 @@ void draw_line(
         kit::blend_rect(
             canvas,
             {from, at.y + 1, std::max(to - from, int32_t{2}), row_height - 2},
-            mini::accent,
+            colour::accent,
             kFoundOpacity
         );
     }
-    int32_t x = at.x;
-    if (spans.empty()) {
-        const int32_t width = kit::measure_text(canvas, kit::FontRole::small, shown);
-        if (!shown.empty())
-            kit::box_text(
-                canvas,
-                kit::FontRole::small,
-                shown,
-                {x, at.y, std::max(width + 1, int32_t{1}), row_height},
-                kit::Align::left,
-                colour::text
-            );
-        x += width;
-    }
-    for (const LuaSpan& span : spans) {
-        const std::size_t from = shown_byte(raw, span.start);
-        const std::size_t to = shown_byte(raw, span.start + span.length);
-        const std::string_view piece = std::string_view(shown).substr(from, to - from);
-        const int32_t width = kit::measure_text(canvas, kit::FontRole::small, piece);
-        if (piece.find_first_not_of(' ') != std::string_view::npos)
-            kit::box_text(
-                canvas,
-                kit::FontRole::small,
-                piece,
-                {x, at.y, std::max(width + 1, int32_t{1}), row_height},
-                kit::Align::left,
-                lua_colour(span.ink)
-            );
-        x += width;
-    }
+    int32_t line_end = 0;
+    const std::vector<CodeRun> runs = code_runs(measure, shown, shown.size(), line_end);
+    if (spans.empty())
+        draw_code(canvas, shown, runs, 0, shown.size(), at, colour::text);
+    for (const LuaSpan& span : spans)
+        draw_code(
+            canvas,
+            shown,
+            runs,
+            shown_byte(raw, span.start),
+            shown_byte(raw, span.start + span.length),
+            at,
+            lua_colour(span.ink)
+        );
+    const int32_t x = at.x + line_end;
     // A folded block: a marker, then the words it closes with.
     if (!brain_lab_folded(buffer, line))
         return;
@@ -488,10 +581,19 @@ void draw_line(
     const int32_t marker_width =
         kit::measure_text(canvas, kit::FontRole::small, kFoldedMark) + kMarkerGap * 2;
     const kit::Rect marker{x + kMarkerGap, at.y + 1, marker_width, row_height - 2};
-    kit::blend_rect(canvas, marker, mini::raised, kOpaque);
-    edge(canvas, marker, mini::edge);
+    // The marker as the kit's label chip: its flat tint inside its border.
+    kit::blend_corner_rect(
+        canvas, marker, kit::control_radius_for(marker.height), colour::chip_border, kSolid
+    );
+    kit::blend_corner_rect(
+        canvas,
+        {marker.x + 1, marker.y + 1, marker.width - 2, marker.height - 2},
+        kit::control_radius_for(marker.height) - 1,
+        colour::chip_face,
+        kSolid
+    );
     kit::box_text(
-        canvas, kit::FontRole::small, kFoldedMark, marker, kit::Align::centre, mini::muted
+        canvas, kit::FontRole::small, kFoldedMark, marker, kit::Align::centre, colour::hint
     );
     if (fold->kind == LuaFoldKind::arm)
         return;
@@ -505,7 +607,7 @@ void draw_line(
         closer,
         {closer_x, at.y, kit::measure_text(canvas, kit::FontRole::small, closer) + 1, row_height},
         kit::Align::left,
-        mini::muted
+        colour::hint
     );
 }
 
@@ -539,20 +641,20 @@ void draw_editor_body(
         right_of(layout.editor_numbers) - layout.editor_gutter.x,
         layout.editor_text.height
     };
-    kit::blend_rect(canvas, gutter, mini::face, kGroundOpacity);
-    kit::blend_rect(
+    // The gutter on the list's surface, the lines in a text field's well.
+    paint(canvas, gutter, colour::list);
+    paint(
         canvas,
         {layout.editor_text.x,
          layout.editor_text.y,
          right_of(layout.editor_scroll) - layout.editor_text.x,
          layout.editor_text.height},
-        mini::well,
-        kGroundOpacity
+        colour::well
     );
     paint(
         canvas,
         {right_of(layout.editor_numbers) - 1, layout.editor_text.y, 1, layout.editor_text.height},
-        mini::edge
+        colour::rule
     );
     const kit::Rect lines_box =
         editor != nullptr ? editor_lines(layout, *editor) : layout.editor_text;
@@ -563,7 +665,7 @@ void draw_editor_body(
             {text_x, lines_box.y, layout.editor_text.width - kPadding, row_height},
             words.no_file,
             kit::Align::left,
-            mini::muted
+            colour::hint
         );
     } else {
         const std::size_t rows = text_rows(layout, *editor);
@@ -594,7 +696,7 @@ void draw_editor_body(
                 row_height
             };
             if (caret_line)
-                kit::blend_rect(canvas, band, mini::hover, kCaretLineOpacity);
+                kit::blend_rect(canvas, band, colour::hover, kCaretLineOpacity);
             if (mistaken)
                 kit::blend_rect(canvas, band, kStopColour, kMistakeOpacity);
             // A pause's line is marked where the debugger's breakpoints will be.
@@ -612,7 +714,7 @@ void draw_editor_body(
                      row_height - 4},
                     kPauseColour
                 );
-            kit::Colour number_ink = caret_line ? mini::text : mini::muted;
+            kit::Colour number_ink = caret_line ? colour::text : colour::hint;
             if (mistaken)
                 number_ink = kStopColour;
             cut_text(
@@ -632,25 +734,22 @@ void draw_editor_body(
                     {layout.editor_folds.x + (layout.editor_folds.width - kArrowSide) / 2,
                      row_y + (row_height - kArrowSide) / 2},
                     folded,
-                    folded ? mini::accent_light : mini::muted
+                    folded ? colour::accent : colour::hint
                 );
             }
             draw_line(text_canvas, *buffer, line, spans, {text_x, row_y});
             if (caret_line) {
                 const std::string text = kit::shown_line(area.lines[line]);
-                const int32_t caret_x =
-                    text_x + kit::measure_text(
-                                 canvas,
-                                 kit::FontRole::small,
-                                 std::string_view(text).substr(
-                                     0, shown_byte(area.lines[line], area.caret.column)
-                                 )
-                             );
+                const int32_t caret_x = text_x + code_width(
+                                                     canvas_measure(canvas),
+                                                     text,
+                                                     shown_byte(area.lines[line], area.caret.column)
+                                                 );
                 // A clear caret while the lines take the keys; a quiet one otherwise.
                 kit::blend_rect(
                     text_canvas,
                     {caret_x, row_y + 1, editor->focused ? 2 : 1, row_height - 2},
-                    editor->focused ? mini::text : mini::muted,
+                    editor->focused ? colour::text : colour::hint,
                     kOpaque
                 );
             }
@@ -669,7 +768,7 @@ void draw_editor_body(
              lines_box.y,
              right_of(layout.editor_scroll) - layout.editor_gutter.x,
              lines_box.height},
-            mini::accent_light
+            colour::focus
         );
 
     // The status line: the last save, a mistake, a change on disk or a
@@ -692,7 +791,7 @@ void draw_editor_body(
         {right_of(status) - hint_width, status.y, hint_width - kPadding, row_height},
         hint,
         kit::Align::right,
-        editor->focused || editor->find_focused ? mini::accent_light : mini::muted
+        editor->focused || editor->find_focused ? colour::focus : colour::hint
     );
 }
 
@@ -712,15 +811,16 @@ std::optional<kit::AreaPlace> editor_place(
     // The character whose middle lies past the point, measured as drawn.
     const int32_t along = at.x - (layout.editor_text.x + kPadding);
     const std::string text = kit::shown_line(raw);
+    const kit::Measure measure = [fonts](std::string_view words) {
+        return small_width(fonts, words);
+    };
     std::size_t column = 0;
     while (column < raw.size()) {
         std::size_t next = column + 1;
         while (next < raw.size() && (static_cast<unsigned char>(raw[next]) & 0xC0U) == 0x80U)
             ++next;
-        const int32_t left =
-            small_width(fonts, std::string_view(text).substr(0, shown_byte(raw, column)));
-        const int32_t right =
-            small_width(fonts, std::string_view(text).substr(0, shown_byte(raw, next)));
+        const int32_t left = code_width(measure, text, shown_byte(raw, column));
+        const int32_t right = code_width(measure, text, shown_byte(raw, next));
         if (along < (left + right) / 2)
             break;
         column = next;

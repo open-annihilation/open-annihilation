@@ -320,31 +320,43 @@ contract from version 15 (`src/app/include/oa/app/extension.hpp`).
   middle; 0 is Compact's `header_height` (26), drawn exactly as before.
 - `mini_window.hpp`: mini windows, the small tool panels a screen lays
   over a picture (Brain Lab's seat bar, clock, console, timeline, unit
-  inspector and editor frame), in the look of a developer's tool rather
-  than the game's dialogs: a translucent cool grey-blue face
-  (`mini_colour::face` at `face_opacity`, 92 percent), a one-point edge with
-  corners cut by `mini_radius`, a title bar `mini_title_height` points high
-  with a grip of six dots to move a floating window, its title in tracked
-  capitals in the quiet colour, a collapse button (a minus, a plus while
-  collapsed) and a close button (a cross), and, on a resizable window, a
-  foot with a resize grip. A collapsed window is its title bar alone.
-  `mini_window_parts` lays the parts out in a frame and `draw_mini_window`
-  draws them; a floating window casts a two-band shadow. In a body:
-  collapsible sections (`draw_mini_section`, a tinted strip with an accent
-  caret pointing down while open and right while collapsed, its title and
-  a count, over `draw_mini_section_body`'s well), small buttons and filters
-  (`draw_mini_button`: the violet accent's tint and edge while on, quiet
-  while disabled, an optional underline such as a seat's colour), a field
-  whose text can be selected so typing replaces it (`draw_mini_field`), a
-  thin scroll thumb (`draw_mini_scroll`) and a hover tip that shows a text
-  the body had to shorten (`mini_tip_lines`, `mini_tip_size`,
+  inspector and editor frame), drawn as OA's own windows are, at a tool's
+  size, in the kit's tokens and fonts: the dialog's face (`colour::panel`)
+  over the picture at `mini_face_opacity`, the strong edge with corners
+  rounded as a control of the title band's height is (`mini_radius`), a
+  title band in the bars' colour (`colour::band`) with the hairline rule
+  under it, `mini_title_height` points high (a text field and a hairline
+  above and below, so the band holds the kit's controls), its title in
+  the regular font's tracked capitals as a dialog's header title is
+  (Barlow Condensed Bold in the modern look, the game's regular font in the
+  classic one) at the dialogs' title inset (`mini_title_inset`, the
+  header's `padding`), a drag handle (the kit's grip) where a header has
+  its mark on a window that moves, a collapse button (a minus, a plus
+  while collapsed) on the close mark's ground and the kit's close mark,
+  and, on a resizable window, a foot with a resize grip. A collapsed
+  window is its title band alone. `mini_window_parts` lays the parts out
+  in a frame and `draw_mini_window` draws them; a floating window casts a
+  two-band shadow, and a window being moved takes the accent's edge. In a
+  body: collapsible sections (`draw_mini_section`, the section heading's
+  tracked small capitals in the quiet colour after an accent caret
+  pointing down while open and right while collapsed, a count in the hint
+  colour, a hairline rule above, over `draw_mini_section_body`'s list
+  surface), the kit's buttons at a tool's size (`draw_mini_button`: the
+  secondary raised look, the accent's face for the action offered,
+  pressed in while on, the disabled look), filter chips
+  (`draw_mini_filter`, the kit's filter chip, with a seat's swatch before
+  its words where it has one), a text field (`draw_mini_field`, the kit's
+  field, the accent's tint over a selected text so typing replaces it), a
+  switch with its words (`draw_mini_switch`, the kit's switch at
+  `mini_switch_height`), a scroll bar (`draw_mini_scroll`) and a hover tip
+  in the hover card's colours (`mini_tip_lines`, `mini_tip_size`,
   `mini_tip_rect`, `draw_mini_tip`). `mini_fit` shortens a line with an
-  ellipsis as the canvas draws it, tracked or not, and `mini_capitals`
-  makes a title's ASCII letters capitals. Every part is drawn with blends,
-  which leave a build with checks' text-fit records alone. The colours
-  (`mini_colour`) are their own: the well, raised, strip, hover and edge
-  surfaces, text and quiet text, the violet accent and its light tone,
-  danger and good, the accent's tint and edge, and the shadow.
+  ellipsis as the canvas draws it in either font, tracked or not,
+  `mini_title_width` measures a title, and `mini_capitals` makes a
+  title's ASCII letters capitals. The window's face, band, edges and tip
+  are drawn with blends, a rounded corner from the kit's rounded rectangle
+  clipped to its quarter, so a large window costs no more than its
+  rectangles and leaves a build with checks' text-fit records alone.
 - `controls.hpp`: the controls of the Library, the map browser and the
   battle room's card:
   - a list row, in its full form (`list_row_height`, a 28-point badge) and

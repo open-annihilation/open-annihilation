@@ -14,8 +14,9 @@
 //
 // The panels over the match: a seat bar row shows that seat's view, the
 // clock pauses, steps one tick and runs to a tick by its buttons and its
-// keys, the panels fit and nothing of theirs meets at 640x480, 1280x720 and
-// 1920x1080, F10 hides them, and they step aside for the game menu. A click
+// keys, the panels fit and nothing of theirs meets at 640x480, 1280x720,
+// 1920x1080, 2560x1440 and 3840x2160, F10 hides them, and they step aside
+// for the game menu. A click
 // on a unit shows it in the unit inspector, whose fields are the match's own
 // and fit beside the panels at each size, and the setup played to the same
 // tick with a unit inspected and without digests alike. A second match seats
@@ -750,13 +751,17 @@ void Runtime::check_brain_lab() {
         !named("oa.brain-lab.seats.more").has_value() || !named("oa.brain-lab.seats.more")->enabled,
         "MORE stays on at ten seats"
     );
+    window_of(3840, 2160);
+    laid_out_whole("3840x2160");
+    window_of(2560, 1440);
+    laid_out_whole("2560x1440");
     window_of(1920, 1080);
     laid_out_whole("1920x1080");
     window_of(1280, 720);
     laid_out_whole("1280x720");
     window_of(kCanvasWidth, kCanvasHeight);
     laid_out_whole("640x480");
-    std::cout << "brain lab check: ten seats fit the setup at three window sizes\n";
+    std::cout << "brain lab check: ten seats fit the setup at five window sizes\n";
     // A map for eight players at most, with ten seats: START is off, seats
     // 9 and 10 are marked, and pointing at one says it cannot play there.
     // Every start position of the map still shows.
@@ -1095,6 +1100,10 @@ void Runtime::check_brain_lab() {
         }
         snapshot(std::string(word) + "-" + std::string(size));
     };
+    window_of(3840, 2160);
+    panels_fit("3840x2160", "panels");
+    window_of(2560, 1440);
+    panels_fit("2560x1440", "panels");
     window_of(1920, 1080);
     panels_fit("1920x1080", "panels");
     window_of(1280, 720);
@@ -1121,7 +1130,8 @@ void Runtime::check_brain_lab() {
     require(
         named(panels + "seat.1").has_value(), "the panels did not come back after the game menu"
     );
-    std::cout << "brain lab check: the panels fit 640x480, 1280x720 and 1920x1080\n";
+    std::cout << "brain lab check: the panels fit 640x480, 1280x720, 1920x1080, 2560x1440 and "
+                 "3840x2160\n";
 
     // Each panel collapses to its title bar and shows again, and the
     // preferences keep it; the dock's grip and split resize it.
@@ -1289,6 +1299,10 @@ void Runtime::check_brain_lab() {
     // A second click on the inspected unit keeps it.
     click_unit(commander);
     require(brain_lab_inspected() == commander, "a second click lost the inspected unit");
+    window_of(3840, 2160);
+    panels_fit("3840x2160", "inspector");
+    window_of(2560, 1440);
+    panels_fit("2560x1440", "inspector");
     window_of(1920, 1080);
     panels_fit("1920x1080", "inspector");
     window_of(1280, 720);
@@ -1812,7 +1826,9 @@ void Runtime::check_brain_lab() {
         "the save did not mark the mistake's line: " + editor.status
     );
     for (const auto& [width, height, size] :
-         {std::tuple{1920, 1080, "1920x1080"},
+         {std::tuple{3840, 2160, "3840x2160"},
+          std::tuple{2560, 1440, "2560x1440"},
+          std::tuple{1920, 1080, "1920x1080"},
           std::tuple{1280, 720, "1280x720"},
           std::tuple{kCanvasWidth, kCanvasHeight, "640x480"}}) {
         window_of(width, height);

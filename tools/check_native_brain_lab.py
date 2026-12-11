@@ -445,7 +445,7 @@ def main():
             "brain lab check: a seat past the players a map takes says so",
             "brain lab check: a pack map shows its preview and start positions",
             "brain lab check: the seat bar's rows show each seat's view",
-            "brain lab check: the panels fit 640x480, 1280x720 and 1920x1080",
+            "brain lab check: the panels fit 640x480, 1280x720, 1920x1080, 2560x1440 and 3840x2160",
             "brain lab check: each panel collapsed and showed again, and the dock resized",
             "brain lab check: the inspector showed seat 1's commander as the match holds it",
             "brain lab check: the inspector's parts collapsed, it moved, resized and docked, "

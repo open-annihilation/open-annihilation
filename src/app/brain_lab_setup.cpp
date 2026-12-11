@@ -6,6 +6,7 @@
 #include "oa/ui/kit/chrome.hpp"
 #include "oa/ui/kit/components.hpp"
 #include "oa/ui/kit/looks.hpp"
+#include "oa/ui/kit/mini_window.hpp"
 #include "oa/ui/map_previews/map_previews.hpp"
 
 #include <algorithm>
@@ -319,7 +320,8 @@ kit::DisplayList lay_out(
     header.tracking = compact.heading_tracking;
     header.right_inset = right_inset;
     header.mark = true;
-    header.title = words.title;
+    // A window's title in tracked capitals, as Settings' and the Library's are.
+    header.title = kit::mini_capitals(words.title);
     header.title_width =
         kit::tracked_width(fonts, kit::FontRole::regular, header.title, header.tracking);
     header.version = words.context;

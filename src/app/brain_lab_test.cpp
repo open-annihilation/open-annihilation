@@ -2674,16 +2674,17 @@ void collapsed_and_moved_panels_lay_out() {
             ) == panels::inspector_resize
         );
 
-        // Collapsed, the seat bar is its heading row, the dock its clock
-        // strip, the inspector and the editor their title bars, and the
-        // battlefield shows between.
+        // Collapsed, the seat bar is its heading row (a title band), the dock
+        // its clock strip, the inspector and the editor their title bands,
+        // and the battlefield shows between.
         panels::Memory memory;
         for (bool& collapsed : memory.collapsed)
             collapsed = true;
         const panels::Layout shut = panels::lay_out(size, 3, words, nullptr, true, true, memory);
         controls_fit(shut, "collapsed");
-        OA_CHECK(shut.seat_bar.height == panels::row_height && shut.rows.empty());
-        OA_CHECK(shut.dock.height == panels::clock_height && shut.line_rows == 0);
+        OA_CHECK(shut.seat_bar.height == kit::mini_title_height && shut.rows.empty());
+        OA_CHECK(shut.dock.height == shut.clock.height && shut.line_rows == 0);
+        OA_CHECK(shut.clock.height % panels::clock_height == 0);
         OA_CHECK(shut.inspector.height == kit::mini_title_height && shut.inspector_row_count == 0);
         OA_CHECK(shut.editor.height == kit::mini_title_height && shut.editor_rows == 0);
         OA_CHECK(!panels::covers(shut, {size.x / 3, size.y / 2}));
@@ -2744,7 +2745,11 @@ void the_console_wraps_and_the_inspector_collapses_its_parts() {
     namespace panels = oa::app::brain_lab_panels;
     namespace kit = oa::ui::kit;
     const panels::Words words = english_panel_words();
-    const panels::Layout laid = panels::lay_out({512, 416}, 2, words, nullptr, true);
+    // A dock dragged tall at 640x480, so the console has rows for a long stop.
+    panels::Memory dragged;
+    dragged.dock_height = 280;
+    const panels::Layout laid =
+        panels::lay_out({512, 416}, 2, words, nullptr, true, false, dragged);
     lab::BrainLabStreams streams;
     streams.reset(2);
     streams.take_print(0, 1, "short");
