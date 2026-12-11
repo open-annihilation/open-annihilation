@@ -10,6 +10,7 @@
 #include "internal.hpp"
 #include "lua_networks.hpp"
 
+#include "oa/core/feature_def.h"
 #include "oa/core/game_state.h"
 #include "oa/core/map_plot.h"
 #include "oa/core/player.h"
@@ -19,11 +20,14 @@
 #include "oa/data/script_host/script_host.hpp"
 #include "oa/sim/brains/handles.hpp"
 #include "oa/sim/detection.hpp"
+#include "oa/sim/ground_orders/movement_map.hpp"
 #include "oa/sim/match_runtime.hpp"
+#include "oa/sim/spatial_state/spatial.hpp"
 #include "oa/sim/visibility_state.hpp"
 
 #include "lua.hpp"
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -49,8 +53,18 @@ enum class Layer : uint8_t {
     allies,
     enemies,
     threat,
-    radar
+    radar,
+    reclaim_metal,
+    reclaim_energy,
+    geo,
+    passable
 };
+
+// Named layers, in enum order, up to but not including passable. A passable
+// layer is `passable:` and a class, so it is not one of these names.
+constexpr int named_layers = static_cast<int>(Layer::passable);
+constexpr std::size_t most_classes = 32;
+constexpr uint64_t hundred = 100;
 
 struct GridScratch {
     uint64_t sum[cell_cap]{};
@@ -85,6 +99,18 @@ struct GridSource {
     std::size_t explored_n{};
     const uint8_t* contacts{};
     std::size_t contact_n{};
+    const sim::spatial_state::World* spatial{};
+};
+
+// One requested layer. `passable` is the movement map for a passable layer.
+struct Asked {
+    Layer kind{};
+    const sim::ground_orders::MovementMap* passable{};
+};
+
+struct KnownClass {
+    uint32_t handle{};
+    uint16_t type{};
 };
 
 const char* layer_names[] = {
@@ -98,7 +124,15 @@ const char* layer_names[] = {
     "enemies",
     "threat",
     "radar",
+    "reclaim_metal",
+    "reclaim_energy",
+    "geo",
 };
+
+static_assert(
+    sizeof layer_names / sizeof layer_names[0] == static_cast<std::size_t>(named_layers),
+    "layer names match the named layers"
+);
 
 bool same_name(const char* held, const char* want) {
     return held != nullptr && want != nullptr && std::strcmp(held, want) == 0;
@@ -115,6 +149,146 @@ bool sight_layer(Layer layer) {
 
 bool plot_layer(Layer layer) {
     return layer == Layer::height || layer == Layer::metal;
+}
+
+bool feature_layer(Layer layer) {
+    return layer == Layer::reclaim_metal || layer == Layer::reclaim_energy || layer == Layer::geo;
+}
+
+bool names_equal(
+    const char* left, std::size_t left_length, const char* right, std::size_t right_length
+) noexcept {
+    if (left == nullptr || right == nullptr || left_length != right_length)
+        return false;
+    for (std::size_t i = 0; i < left_length; ++i) {
+        auto a = static_cast<unsigned char>(left[i]);
+        auto b = static_cast<unsigned char>(right[i]);
+        if (a >= 'A' && a <= 'Z')
+            a = static_cast<unsigned char>(a - 'A' + 'a');
+        if (b >= 'A' && b <= 'Z')
+            b = static_cast<unsigned char>(b - 'A' + 'a');
+        if (a != b)
+            return false;
+    }
+    return true;
+}
+
+// Classes map:classes() would list: each movement handle the unit types use,
+// in handle order, the first type of that handle standing for its name.
+uint32_t
+collect_classes(const match_runtime::Match& match, KnownClass* out, uint32_t room) noexcept {
+    const oa::World& world = match.state();
+    uint32_t count = 0;
+    if (world.unit_defs == nullptr || out == nullptr)
+        return 0;
+    for (uint32_t type = 1; type < world.unit_def_count; ++type) {
+        const uint32_t handle = world.unit_defs[type].move_class;
+        if (handle == 0)
+            continue;
+        bool seen = false;
+        for (uint32_t held = 0; held < count; ++held) {
+            if (out[held].handle == handle)
+                seen = true;
+        }
+        if (seen || count >= room)
+            continue;
+        out[count].handle = handle;
+        out[count].type = static_cast<uint16_t>(type);
+        ++count;
+    }
+    for (uint32_t i = 1; i < count; ++i) {
+        const KnownClass item = out[i];
+        uint32_t slot = i;
+        while (slot > 0 && out[slot - 1].handle > item.handle) {
+            out[slot] = out[slot - 1];
+            --slot;
+        }
+        out[slot] = item;
+    }
+    return count;
+}
+
+// The class whose name matches `text`, as map:passable matches a class name.
+// A class map:classes() would skip, because it has no movement map, does not match.
+bool find_class(
+    const match_runtime::Match& match,
+    const char* text,
+    std::size_t length,
+    uint32_t* handle,
+    const sim::ground_orders::MovementMap** grid
+) noexcept {
+    if (handle == nullptr || grid == nullptr)
+        return false;
+    KnownClass known[most_classes]{};
+    const uint32_t count = collect_classes(match, known, static_cast<uint32_t>(most_classes));
+    for (uint32_t i = 0; i < count; ++i) {
+        const auto* definition = match.unit_definition(known[i].type);
+        if (definition == nullptr)
+            continue;
+        if (!names_equal(
+                definition->movement_class.data(), definition->movement_class.size(), text, length
+            ))
+            continue;
+        const auto* found =
+            match.movement_map(static_cast<sim::unit_spawn::AssetHandle>(known[i].handle));
+        if (found == nullptr)
+            return false;
+        *handle = known[i].handle;
+        *grid = found;
+        return true;
+    }
+    return false;
+}
+
+// A feature record's metal or energy as a whole number. The fractional part
+// is dropped. A value that is not a finite number in the signed 64-bit range,
+// or that is not positive, counts as zero.
+uint64_t whole_resource(float value) noexcept {
+    if (!std::isfinite(value) || value <= 0.0F)
+        return 0;
+    const double number = static_cast<double>(value);
+    constexpr double limit = 0x1p63;
+    if (!(number > 0.0 && number < limit))
+        return 0;
+    return static_cast<uint64_t>(number);
+}
+
+int32_t hundreds_stored(uint64_t sum) {
+    const uint64_t limit = (static_cast<uint64_t>(stored_max) * hundred) / share_full;
+    if (sum > limit)
+        return stored_max;
+    return static_cast<int32_t>((sum * static_cast<uint64_t>(share_full)) / hundred);
+}
+
+uint32_t features_on_map(const oa::World& world) noexcept {
+    if (world.plots == nullptr || world.feature_defs == nullptr || world.feature_def_count == 0)
+        return 0;
+    if (world.game.map_width <= 0 || world.game.map_height <= 0)
+        return 0;
+    uint32_t count = 0;
+    for (int32_t row = 0; row < world.game.map_height; ++row) {
+        for (int32_t column = 0; column < world.game.map_width; ++column) {
+            const oa::MapPlot* plot = oa::world_plot(&world, column, row);
+            if (plot != nullptr && plot->feature < OA_PLOT_FEATURE_RESERVED &&
+                plot->feature < world.feature_def_count)
+                ++count;
+        }
+    }
+    return count;
+}
+
+bool geothermal_spot(const sim::spatial_state::Plot& plot) noexcept {
+    return plot.geo_feature && plot.feature_word < sim::spatial_state::first_reserved_feature;
+}
+
+bool passable_prefix(const char* name, const char** class_name) noexcept {
+    constexpr char prefix[] = "passable:";
+    constexpr std::size_t length = sizeof prefix - 1;
+    if (name == nullptr || std::strncmp(name, prefix, length) != 0)
+        return false;
+    if (class_name != nullptr)
+        *class_name = name + length;
+    return true;
 }
 
 uint32_t cell_start(uint32_t index, uint32_t span, uint32_t size) {
@@ -360,6 +534,130 @@ void walk_units(const GridSource& source, GridScratch* scratch) {
     }
 }
 
+// The features whose records sit on a plot. A footprint's other plots are not
+// a second feature. Metal and energy accumulate as whole numbers; the caller
+// stores the sum in hundreds.
+void walk_features(const GridSource& source, GridScratch* scratch, bool energy) {
+    const oa::World* world = source.world;
+    if (world == nullptr || world->feature_defs == nullptr || world->feature_def_count == 0)
+        return;
+    if (source.plot_w <= 0 || source.plot_h <= 0 || source.span_x == 0 || source.span_z == 0)
+        return;
+    for (int32_t plot_z = 0; plot_z < source.plot_h; ++plot_z) {
+        for (int32_t plot_x = 0; plot_x < source.plot_w; ++plot_x) {
+            const oa::MapPlot* plot = oa::world_plot(world, plot_x, plot_z);
+            if (plot == nullptr || plot->feature >= OA_PLOT_FEATURE_RESERVED ||
+                plot->feature >= world->feature_def_count)
+                continue;
+            const uint32_t centre_x = static_cast<uint32_t>(plot_x) * plot_step + plot_step / 2;
+            const uint32_t centre_z = static_cast<uint32_t>(plot_z) * plot_step + plot_step / 2;
+            if (centre_x >= source.span_x || centre_z >= source.span_z)
+                continue;
+            const oa::FeatureDef& def = world->feature_defs[plot->feature];
+            const uint64_t whole = whole_resource(energy ? def.energy : def.metal);
+            if (whole == 0)
+                continue;
+            const uint32_t column = cell_of(centre_x, source.span_x, source.size);
+            const uint32_t row = cell_of(centre_z, source.span_z, source.size);
+            scratch->sum[row * source.size + column] += whole;
+        }
+    }
+}
+
+void write_hundreds(const uint64_t* sums, uint32_t size, int32_t* dest) {
+    const uint32_t cells = size * size;
+    for (uint32_t index = 0; index < cells; ++index)
+        dest[index] = hundreds_stored(sums[index]);
+}
+
+void walk_vents(const GridSource& source, GridScratch* scratch) {
+    if (source.spatial == nullptr || source.plot_w <= 0 || source.plot_h <= 0 ||
+        source.span_x == 0 || source.span_z == 0)
+        return;
+    const sim::spatial_state::World& spatial = *source.spatial;
+    const auto stride = static_cast<std::size_t>(source.plot_w);
+    for (int32_t plot_z = 0; plot_z < source.plot_h; ++plot_z) {
+        for (int32_t plot_x = 0; plot_x < source.plot_w; ++plot_x) {
+            const auto index =
+                static_cast<std::size_t>(plot_z) * stride + static_cast<std::size_t>(plot_x);
+            if (index >= spatial.plots.size() || !geothermal_spot(spatial.plots[index]))
+                continue;
+            const uint32_t centre_x = static_cast<uint32_t>(plot_x) * plot_step + plot_step / 2;
+            const uint32_t centre_z = static_cast<uint32_t>(plot_z) * plot_step + plot_step / 2;
+            if (centre_x >= source.span_x || centre_z >= source.span_z)
+                continue;
+            const uint32_t column = cell_of(centre_x, source.span_x, source.size);
+            const uint32_t row = cell_of(centre_z, source.span_z, source.size);
+            scratch->tally[row * source.size + column] += 1;
+        }
+    }
+}
+
+bool plot_enterable(const sim::ground_orders::MovementMap* grid, uint32_t plot_x, uint32_t plot_z) {
+    if (grid == nullptr)
+        return false;
+    const uint8_t value = grid->cell(plot_x, plot_z);
+    return value == 1 || value == 3;
+}
+
+void walk_passable(
+    const GridSource& source, GridScratch* scratch, const sim::ground_orders::MovementMap* grid
+) {
+    if (grid == nullptr || source.plot_w <= 0 || source.plot_h <= 0 || source.span_x == 0 ||
+        source.span_z == 0)
+        return;
+    for (int32_t plot_z = 0; plot_z < source.plot_h; ++plot_z) {
+        for (int32_t plot_x = 0; plot_x < source.plot_w; ++plot_x) {
+            const uint32_t centre_x = static_cast<uint32_t>(plot_x) * plot_step + plot_step / 2;
+            const uint32_t centre_z = static_cast<uint32_t>(plot_z) * plot_step + plot_step / 2;
+            if (centre_x >= source.span_x || centre_z >= source.span_z)
+                continue;
+            const uint32_t column = cell_of(centre_x, source.span_x, source.size);
+            const uint32_t row = cell_of(centre_z, source.span_z, source.size);
+            const uint32_t at = row * source.size + column;
+            scratch->tally[at] += 1;
+            if (plot_enterable(grid, static_cast<uint32_t>(plot_x), static_cast<uint32_t>(plot_z)))
+                scratch->sum[at] += 1;
+        }
+    }
+}
+
+int32_t passable_fallback(
+    const GridSource& source,
+    const sim::ground_orders::MovementMap* grid,
+    uint32_t column,
+    uint32_t row
+) {
+    if (source.span_x == 0 || source.span_z == 0 || source.size == 0 || source.plot_w <= 0 ||
+        source.plot_h <= 0)
+        return 0;
+    const uint32_t mid_x = cell_middle(column, source.span_x, source.size);
+    const uint32_t mid_z = cell_middle(row, source.span_z, source.size);
+    const uint32_t plot_x = mid_x / plot_step;
+    const uint32_t plot_z = mid_z / plot_step;
+    if (plot_x >= static_cast<uint32_t>(source.plot_w) ||
+        plot_z >= static_cast<uint32_t>(source.plot_h))
+        return 0;
+    return plot_enterable(grid, plot_x, plot_z) ? share_full : 0;
+}
+
+void paint_passable(
+    const GridSource& source,
+    const GridScratch* scratch,
+    const sim::ground_orders::MovementMap* grid,
+    int32_t* dest
+) {
+    const uint32_t size = source.size;
+    for (uint32_t row = 0; row < size; ++row) {
+        for (uint32_t column = 0; column < size; ++column) {
+            const uint32_t at = row * size + column;
+            const int32_t fallback =
+                scratch->tally[at] == 0 ? passable_fallback(source, grid, column, row) : 0;
+            dest[at] = mean_stored(scratch->sum[at], scratch->tally[at], fallback);
+        }
+    }
+}
+
 void write_counts(const uint32_t* counts, uint32_t size, int32_t* dest) {
     const uint32_t cells = size * size;
     for (uint32_t index = 0; index < cells; ++index)
@@ -382,13 +680,13 @@ void fill_grid(
     GridSource* source,
     GridScratch* scratch,
     int32_t* elements,
-    const Layer* layers,
+    const Asked* layers,
     uint8_t layer_count
 ) {
     bind_readings(source);
     bool units_walked = false;
     for (uint8_t layer_index = 0; layer_index < layer_count; ++layer_index) {
-        if (!unit_layer(layers[layer_index]))
+        if (!unit_layer(layers[layer_index].kind))
             continue;
         if (!units_walked) {
             std::memset(scratch->own, 0, sizeof scratch->own);
@@ -402,10 +700,31 @@ void fill_grid(
     }
     const uint32_t cells = source->size * source->size;
     for (uint8_t layer_index = 0; layer_index < layer_count; ++layer_index) {
-        const Layer layer = layers[layer_index];
+        const Asked& asked = layers[layer_index];
+        const Layer layer = asked.kind;
         int32_t* dest = elements + static_cast<std::size_t>(layer_index) * cells;
         if (unit_layer(layer)) {
             write_counts(counts_for(scratch, layer), source->size, dest);
+            continue;
+        }
+        if (layer == Layer::reclaim_metal || layer == Layer::reclaim_energy) {
+            std::memset(scratch->sum, 0, sizeof scratch->sum);
+            walk_features(*source, scratch, layer == Layer::reclaim_energy);
+            write_hundreds(scratch->sum, source->size, dest);
+            continue;
+        }
+        if (layer == Layer::geo) {
+            std::memset(scratch->tally, 0, sizeof scratch->tally);
+            walk_vents(*source, scratch);
+            for (uint32_t index = 0; index < cells; ++index)
+                dest[index] = count_stored(scratch->tally[index]);
+            continue;
+        }
+        if (layer == Layer::passable) {
+            std::memset(scratch->sum, 0, sizeof scratch->sum);
+            std::memset(scratch->tally, 0, sizeof scratch->tally);
+            walk_passable(*source, scratch, asked.passable);
+            paint_passable(*source, scratch, asked.passable, dest);
             continue;
         }
         if ((layer == Layer::sight || layer == Layer::explored) &&
@@ -440,11 +759,14 @@ static int brain_grid(lua_State* state) {
         return 0;
     }
     const auto layer_count = static_cast<uint8_t>(raw_count);
-    Layer layers[10];
-    bool seen[10] = {};
+    Asked layers[10];
+    bool seen[named_layers] = {};
+    uint32_t pass_handles[10]{};
+    uint8_t pass_count = 0;
     bool want_units = false;
     bool want_sight = false;
     bool want_plots = false;
+    bool want_features = false;
     for (uint8_t index = 0; index < layer_count; ++index) {
         lua_rawgeti(state, 1, static_cast<lua_Integer>(index) + 1);
         if (lua_type(state, -1) != LUA_TSTRING) {
@@ -452,8 +774,38 @@ static int brain_grid(lua_State* state) {
             return 0;
         }
         const char* name = lua_tostring(state, -1);
+        const char* class_name = nullptr;
+        if (passable_prefix(name, &class_name)) {
+            std::size_t class_length = 0;
+            if (class_name != nullptr)
+                class_length = std::strlen(class_name);
+            uint32_t handle = 0;
+            const sim::ground_orders::MovementMap* grid = nullptr;
+            if (!find_class(*seat->match, class_name, class_length, &handle, &grid)) {
+                luaL_error(
+                    state,
+                    "brain.grid: unknown movement class '%s'",
+                    class_name != nullptr ? class_name : ""
+                );
+                return 0;
+            }
+            for (uint8_t earlier = 0; earlier < pass_count; ++earlier) {
+                if (pass_handles[earlier] != handle)
+                    continue;
+                luaL_error(
+                    state, "brain.grid: layer '%s' is repeated", name != nullptr ? name : ""
+                );
+                return 0;
+            }
+            pass_handles[pass_count] = handle;
+            ++pass_count;
+            layers[index].kind = Layer::passable;
+            layers[index].passable = grid;
+            lua_pop(state, 1);
+            continue;
+        }
         int found = -1;
-        for (int kind = 0; kind < 10; ++kind) {
+        for (int kind = 0; kind < named_layers; ++kind) {
             if (same_name(name, layer_names[kind]))
                 found = kind;
         }
@@ -466,14 +818,16 @@ static int brain_grid(lua_State* state) {
             return 0;
         }
         seen[found] = true;
-        layers[index] = static_cast<Layer>(found);
+        layers[index].kind = static_cast<Layer>(found);
         lua_pop(state, 1);
-        if (unit_layer(layers[index]))
+        if (unit_layer(layers[index].kind))
             want_units = true;
-        if (sight_layer(layers[index]))
+        if (sight_layer(layers[index].kind))
             want_sight = true;
-        if (plot_layer(layers[index]))
+        if (plot_layer(layers[index].kind))
             want_plots = true;
+        if (feature_layer(layers[index].kind))
+            want_features = true;
     }
 
     uint32_t size = 64;
@@ -504,6 +858,10 @@ static int brain_grid(lua_State* state) {
         units += (plots + 63u) / 64u;
     if (want_sight)
         units += (sight_cells + 63u) / 64u;
+    if (want_features)
+        units += features_on_map(world);
+    if (pass_count > 0)
+        units += static_cast<uint64_t>(pass_count) * ((plots + 63u) / 64u);
     script_host::charge_work(state, units);
 
     auto* scratch = new (lua_newuserdatauv(state, sizeof(GridScratch), 0)) GridScratch{};
@@ -527,6 +885,7 @@ static int brain_grid(lua_State* state) {
     source.sea = world.game.sea_level;
     source.player = seat->player;
     source.size = size;
+    source.spatial = &match->spatial();
 
     bool failed = false;
     try {
