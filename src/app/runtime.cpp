@@ -912,6 +912,11 @@ int Runtime::run() {
             flush_preferences();
             return 0;
         }
+        if (options_.check_guest_mutators) {
+            check_guest_mutators();
+            flush_preferences();
+            return 0;
+        }
         if (options_.check_enhanced_skirmish) {
             check_enhanced_skirmish();
             flush_preferences();

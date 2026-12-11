@@ -10383,6 +10383,17 @@ class Runtime final : public menu::Host,
     /// Throws std::runtime_error naming the first step that failed.
     void check_enhanced_room();
 
+    /// Runs --check-guest-mutators in a game that joined a battle room
+    /// another game hosts: the guest's Mutators over Select Map with its
+    /// edges, and, with the room's own controls moved where Total Mayhem's
+    /// and TA Zero's GUIs put them, meeting no control of the room nor the
+    /// Enhanced Mode switch, inside the room, at 640x480 and 1280x720, and
+    /// back over Select Map once the controls return. Writes
+    /// guest-mutators-<state>-<w>x<h>.png in the working folder.
+    ///
+    /// Throws std::runtime_error naming the first step that failed.
+    void check_guest_mutators();
+
     /// Runs --check-mutator-button: the button on SKIRMISH and NEWGAME at
     /// 640x480 and 1280x720, the focus hand-over, the remembered set, and
     /// the set a start hands on. Writes mutator-button-skirmish-<w>x<h>.png
@@ -16593,6 +16604,13 @@ class Runtime final : public menu::Host,
     ///
     /// @return the button; nothing while it does not show in the battle room
     [[nodiscard]] std::optional<oa::ui::display_layout::Rect> room_mutator_button_frame() const;
+
+    /// Where the battle room's Enhanced Mode switch and its label stand, in
+    /// the room's frame pixels. A guest's Mutators keeps clear of them; the
+    /// switch's own place never depends on a guest's Mutators.
+    ///
+    /// @return the label and the switch; empty while the switch does not show
+    [[nodiscard]] std::vector<oa::ui::display_layout::Rect> room_enhanced_switch_frames() const;
 
     /// Clears the Mutators button's focus without moving the screen's focus.
     void release_mutator_button_focus();

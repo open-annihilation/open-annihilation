@@ -834,6 +834,10 @@ const room::RgbaPicture& room_stamp_icon() {
     return picture;
 }
 
+int32_t mutators_switch_width(const room::RoomArt& art) {
+    return room::room_switch_width(art, room::room_text(caption()), switch_look({}).inset_left);
+}
+
 void draw_mutators_switch(
     room::RoomCanvas& parts,
     const room::RoomArt& art,

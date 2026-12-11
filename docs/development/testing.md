@@ -2291,6 +2291,14 @@ recordings carry Revision 1's sector; a guest started with
 it, its leaving brings Revision 1 back with one line, and a match it sits
 in plays Off. `ui-multiplayer-room-enhanced` tests the room's resolution
 and its lines without a game.
+`native-net-guest-mutators` (`tools/check_native_guest_mutators.py`) runs
+a host and a guest as two programs; the guest runs
+`--check-guest-mutators`, which checks its Mutators button over Select Map
+with Select Map's edges, and, with the room's own controls moved where
+Total Mayhem's and TA Zero's GUIs put them, meeting no control of the room
+nor the Enhanced Mode switch, inside the room, at 640x480 and 1280x720, and
+back over Select Map once the controls return. It keeps the guest's
+`guest-mutators-<state>-<w>x<h>.png` in `native-checks/guest-mutators`.
 `frontend-room-parts` draws the rooms' parts (a plate wider than its art,
 the notch, the OA stamp, a lamp, the bar and a list's rows) against a gray
 palette, steps a blinking lamp through its turns and reads lamps back from

@@ -1836,6 +1836,7 @@ set(oa_game_self_check_sources src/app/runtime_checks.cpp src/app/runtime_order_
   src/app/runtime_mutator_button_check.cpp
   src/app/runtime_mutator_room_check.cpp
   src/app/runtime_enhanced_room_check.cpp
+  src/app/runtime_guest_mutators_check.cpp
   src/app/runtime_enhanced_skirmish_check.cpp
   src/app/runtime_brain_room_check.cpp
   src/app/runtime_mod_warning_check.cpp src/app/runtime_mod_install_check.cpp

@@ -327,6 +327,14 @@ void draw_mutators_switch(
     bool focused
 );
 
+/// Returns the width a room's Mutators button needs to draw its word whole
+/// in the room's caption font, the OA stamp at its left and the lamp's end at
+/// its right, as draw_mutators_switch lays them out.
+///
+/// @param art the room's art
+/// @return the width, in frame pixels
+[[nodiscard]] int32_t mutators_switch_width(const oa::ui::frontend_renderer::RoomArt& art);
+
 /// Returns the lamp a Mutators button shows in a picture of the window, for
 /// the checks: its lamps found in the room's art, where the button stands.
 ///

@@ -912,6 +912,16 @@ struct Runtime::EnhancedRoomScreen final : LayerScreen {
     /// Has nothing of its own to close.
     void close(bool /*by_key*/) override {}
 
+    /// Where the switch and its label stand, in the room's frame pixels.
+    ///
+    /// @return the label and the switch; empty while the switch does not show
+    [[nodiscard]] std::vector<room::SourceRect> placed_parts() const {
+        const Geometry laid = laid_out(view_);
+        if (!laid.ok)
+            return {};
+        return {laid.place.label, laid.place.frame};
+    }
+
   private:
 
     /// The switch's look, its words aside: its place and the room kept for the stamp.
@@ -1359,6 +1369,16 @@ struct Runtime::EnhancedRoomScreen final : LayerScreen {
     mutable oa::ui::display_layout::Point placed_picture_{};
     mutable std::optional<SwitchPlace> placed_{}; ///< that place; none before the first
 };
+
+std::vector<oa::ui::display_layout::Rect> Runtime::room_enhanced_switch_frames() const {
+    std::vector<oa::ui::display_layout::Rect> parts;
+    const EnhancedRoomScreen* screen = enhanced_room_screen_;
+    if (screen == nullptr)
+        return parts;
+    for (const room::SourceRect& part : screen->placed_parts())
+        parts.push_back({part.x, part.y, part.width, part.height});
+    return parts;
+}
 
 void Runtime::keep_enhanced_room_screen() {
     if (!mp::multiplayer_battle_room_open() || oa_layer().screen_fonts() == nullptr)

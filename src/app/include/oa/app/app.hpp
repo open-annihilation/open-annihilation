@@ -1008,6 +1008,11 @@ struct Options {
     // a revision each turning the room Off with its line, and the lines in
     // each language 3.1c ships with.
     bool check_enhanced_room = false;
+    // Joins a battle room another game hosts (--join) and requires the
+    // guest's Mutators button over Select Map, and, with the room's controls
+    // moved where mods' GUIs put them, meeting no control of the room nor the
+    // Enhanced Mode switch, at 640x480 and 1280x720.
+    bool check_guest_mutators = false;
     // On the skirmish setup at 640x480, 1280x720 and 2560x1440, requires the
     // Enhanced Mode switch right of SKIRMISH SETUP at the head of the rules
     // column: its place, words, lamp, card, focus and finger; a press and

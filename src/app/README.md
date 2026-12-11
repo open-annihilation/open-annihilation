@@ -6832,7 +6832,15 @@ room. The host's own room leaves it with nothing to draw.
 The button is the room's on and off button with the OA stamp, where the
 host's stands: as large as Select Map and over it, its edges Select Map's,
 with no widening, missing every control of the room and GET MAP's
-rectangle while that shows. It reads "Mutators". Its text for automation
+rectangle while that shows. Where no place over Select Map misses them,
+or that place meets the Enhanced Mode switch or its label
+(`room_enhanced_switch_frames`) or leaves the room, as in Total Mayhem's
+room, whose Random Map stands over Select Map, and in TA Zero's, whose
+Select Map stands at the top of the room, the button takes at least the
+width its word needs (`mutators_switch_width`), its right edge kept, as the
+host's does away from Select Map, and stands at the free place nearest it
+(`place_nearest_free`); a place that meets nothing is kept. The switch's own place never depends on the guest's button. It
+reads "Mutators". Its text for automation
 is "Mutators · off" while the host plays none, else "Mutators · N on".
 Its lamp is unlit with no set, green while
 this machine has built the host's list, and red while READY waits on a
@@ -6840,7 +6848,8 @@ mutator it lacks. A press, Return or Y opens the picker read-only on the
 host's set: CLOSE leaves the set as it is, and nothing readies the player.
 Resting the pointer on it, or the information key, shows the Mutators card
 ([Mutators](#mutators)), a missing one reading "{name}: not installed".
-To its left, cut short to miss every control of the room, stands one
+To its left, cut short to miss every control of the room and the Enhanced
+Mode switch, stands one
 part, by the state of the first mutator of the host's list that this
 machine lacks:
 

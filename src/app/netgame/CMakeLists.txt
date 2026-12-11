@@ -458,6 +458,18 @@ if(BUILD_TESTING AND TARGET oa-game AND IS_DIRECTORY "${OA_GAME_DIR}")
       --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
       --scratch-root "${oa_netgame_checks}")
     set_tests_properties(native-net-room-enhanced PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
+    # A guest's Mutators on two programs: a host's room and a guest that
+    # joins it and runs --check-guest-mutators. The guest's button stands
+    # over Select Map in the 3.1c room, and with the room's controls moved
+    # where Total Mayhem's and TA Zero's GUIs put them, meets no control nor
+    # the Enhanced Mode switch and stays in the room. The guest's pictures
+    # stay in native-checks/guest-mutators for review.
+    add_test(NAME native-net-guest-mutators COMMAND ${Python3_EXECUTABLE}
+      "${PROJECT_SOURCE_DIR}/tools/check_native_guest_mutators.py"
+      --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
+      --scratch-root "${oa_netgame_checks}"
+      --pictures "${CMAKE_BINARY_DIR}/native-checks/guest-mutators")
+    set_tests_properties(native-net-guest-mutators PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
     # A route burst in a real network game, on two programs with Enhanced
     # Mode: each machine gives its own player 1,000 movers and sends them
     # south at tick 300. Every 300 ticks each player's live units, and once

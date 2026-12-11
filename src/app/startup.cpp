@@ -324,6 +324,7 @@ void check_game_files_options(Options& options) {
         {options.check_mutator_room, "--check-mutator-room"},
         {options.check_brain_room, "--check-brain-room"},
         {options.check_enhanced_room, "--check-enhanced-room"},
+        {options.check_guest_mutators, "--check-guest-mutators"},
         {options.check_enhanced_skirmish, "--check-enhanced-skirmish"},
         {options.check_map_pack_lists, "--check-map-pack-lists"},
         {options.check_mod_map_settings, "--check-mod-map-settings"},
@@ -834,6 +835,7 @@ void check_director_options(Options& options) {
         {options.check_mutator_room, "--check-mutator-room"},
         {options.check_brain_room, "--check-brain-room"},
         {options.check_enhanced_room, "--check-enhanced-room"},
+        {options.check_guest_mutators, "--check-guest-mutators"},
         {options.check_enhanced_skirmish, "--check-enhanced-skirmish"},
         {options.check_map_pack_lists, "--check-map-pack-lists"},
         {options.check_mod_map_settings, "--check-mod-map-settings"},
@@ -987,6 +989,7 @@ void refuse_left_out_self_checks([[maybe_unused]] const Options& options) {
             {options.check_mutator_room, "--check-mutator-room"},
             {options.check_brain_room, "--check-brain-room"},
             {options.check_enhanced_room, "--check-enhanced-room"},
+            {options.check_guest_mutators, "--check-guest-mutators"},
             {options.check_enhanced_skirmish, "--check-enhanced-skirmish"},
             {options.check_map_pack_lists, "--check-map-pack-lists"},
             {options.check_mod_map_settings, "--check-mod-map-settings"},
@@ -1169,6 +1172,7 @@ constexpr FlagOption kFlagOptions[] = {
     {"--check-mutator-room", &Options::check_mutator_room},
     {"--check-brain-room", &Options::check_brain_room},
     {"--check-enhanced-room", &Options::check_enhanced_room},
+    {"--check-guest-mutators", &Options::check_guest_mutators},
     {"--check-enhanced-skirmish", &Options::check_enhanced_skirmish},
     {"--presence-without-enhanced-mode", &Options::presence_without_enhanced_mode},
     {"--check-mutator-picker", &Options::check_mutator_picker},
@@ -2271,6 +2275,7 @@ void write_startup_line(std::string_view text) {
                      "[--check-brain-campaign] "
                      "[--check-mutator-prompts] [--check-mutator-dry-run] "
                      "[--check-mutator-room] [--check-brain-room] [--check-enhanced-room] "
+                     "[--check-guest-mutators] "
                      "[--check-enhanced-skirmish] "
                      "[--presence-without-enhanced-mode] [--check-mod-warning] "
                      "[--check-mod-install] [--check-language-install] [--check-challenge] "
@@ -2815,8 +2820,9 @@ void write_startup_line(std::string_view text) {
         result.check_map_browser || result.check_key_editor || result.check_replay_viewer ||
         result.check_key_capture || result.check_key_share || result.check_key_views ||
         result.check_keys_overlay || result.check_mutator_button || result.check_mutator_room ||
-        result.check_brain_room || result.check_enhanced_room || result.check_enhanced_skirmish ||
-        result.check_mutator_picker || result.check_brain_picker || result.check_picture_frames ||
+        result.check_brain_room || result.check_enhanced_room || result.check_guest_mutators ||
+        result.check_enhanced_skirmish || result.check_mutator_picker ||
+        result.check_brain_picker || result.check_picture_frames ||
         result.check_brain_seat_buttons || result.check_brain_campaign ||
         result.check_mutator_prompts || result.check_map_pack_lists ||
         result.check_mod_map_settings || result.check_side_orders || result.check_skirmish_sides ||

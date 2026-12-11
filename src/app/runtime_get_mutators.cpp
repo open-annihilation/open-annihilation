@@ -3,16 +3,19 @@
 
 // A guest's Mutators in the battle room, on the OA layer: one screen,
 // get-mutators, that is not modal, has no backdrop and is not opaque, drawn
-// from the room's own art (brain_seats_room.hpp). It shows while the guest
-// is in the battle room. The host's set is the room's own on and off button
-// with the OA stamp and the word "Mutators", where the host's button stands,
-// as large as Select Map and over it: the red lamp while the host plays none,
-// the green lamp while this machine has every one and the red lamp blinking
-// while it lacks one. A press opens the picker read-only on that set, and resting the
-// pointer on it shows its card, which names them. To its left, GET MUTATORS, a button in the room's art,
-// queues the releases the host named, through the fetch the room already
-// owns; a bar takes its place while one downloads, and a line in the room's
-// label font says why one cannot be fetched. Nothing readies the player.
+// from the room's own art (brain_seats_room.hpp). It shows while the guest is
+// in the battle room. The host's set is the room's own on and off button with
+// the OA stamp and the word "Mutators", where the host's button stands, as
+// large as Select Map and over it, or, where that meets a control of a room a
+// mod lays out afresh or the Enhanced Mode switch, at the free place nearest
+// it and at least as wide as its word needs: the red lamp while the host
+// plays none, the green lamp while this machine has every one and the red
+// lamp blinking while it lacks one. A press opens the picker read-only on
+// that set, and resting the pointer on it shows its card, which names them.
+// To its left, GET MUTATORS, a button in the room's art, queues the releases
+// the host named, through the fetch the room already owns; a bar takes its
+// place while one downloads, and a line in the room's label font says why one
+// cannot be fetched. Nothing readies the player.
 
 #include "brain_seats_room.hpp"
 #include "mod_install_state.hpp"
@@ -955,6 +958,38 @@ struct Runtime::GetMutatorsScreen final : LayerScreen {
                        anchor.x, anchor.y - anchor.height - part_gap, anchor.width, anchor.height
                    };
         const room::RoomArt art = room_art();
+        // Where that place meets a control, Select Map among them, or the
+        // Enhanced Mode switch, or leaves the room, as in a room a mod lays
+        // out afresh, the button takes at least the width its word needs,
+        // its right edge kept, as the host's does away from Select Map, and
+        // stands at the free place nearest it; a place that meets nothing is
+        // kept. The part to its left misses the switch too.
+        for (const oa::ui::display_layout::Rect& part : runtime_.room_enhanced_switch_frames())
+            frames.push_back({part.x, part.y, part.width, part.height});
+        std::vector<place::PlaceRect> kept_clear;
+        kept_clear.reserve(frames.size() + 1);
+        for (const room::SourceRect& rect : frames)
+            kept_clear.push_back({rect.x, rect.y, rect.width, rect.height});
+        kept_clear.push_back({anchor.x, anchor.y, anchor.width, anchor.height});
+        const place::PlaceRect room_place{
+            room_frame.x, room_frame.y, room_frame.width, room_frame.height
+        };
+        const place::PlaceRect wanted_view{
+            laid.view.x, laid.view.y, laid.view.width, laid.view.height
+        };
+        const std::optional<place::PlaceRect> held =
+            place::place_nearest_free(wanted_view, kept_clear, room_place, 0);
+        if (!held || held->x != wanted_view.x || held->y != wanted_view.y) {
+            place::PlaceRect wider = wanted_view;
+            const int32_t word_width = mutators_switch_width(art);
+            if (word_width > wider.width) {
+                wider.x -= word_width - wider.width;
+                wider.width = word_width;
+            }
+            if (const std::optional<place::PlaceRect> nearest =
+                    place::place_nearest_free(wider, kept_clear, room_place, 0))
+                laid.view = {nearest->x, nearest->y, nearest->width, nearest->height};
+        }
 
         // GET MUTATORS, the bar or the line to its left, shortened to miss
         // every control of the room.
