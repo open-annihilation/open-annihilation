@@ -49,7 +49,10 @@ local function land_combat(record)
         and record.canfly ~= true and land(record)
 end
 
+-- A structure that makes energy, metal, wind or tide. A mobile unit's own
+-- trickle (a kbot's energymake is 0.3) does not make it one.
 local function energy_record(record)
+    if record.bmcode ~= 0 then return false end
     return positive(record, "energymake") or positive(record, "makesmetal")
         or positive(record, "windgenerator") or positive(record, "tidalgenerator")
 end

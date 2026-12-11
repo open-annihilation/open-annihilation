@@ -78,7 +78,10 @@ installs ([5.1 Phases](oabrain-standard.md#51-phases)).
 
 The script reads the commander's build list and classifies records. A
 metal extractor is a land record with `extractsmetal` above zero. An
-energy building is a land record that makes energy, metal, wind or tide.
+energy building is a land structure (`bmcode` 0) that makes energy,
+metal, wind or tide. A mobile unit's own trickle does not count: a
+kbot's `energymake` is 0.3, and a combat kbot that counted as an energy
+building would never join the squad.
 Land means `minwaterdepth` at most 0. A record that only stands in water
 has no site beside a land commander, because `brain.place` returns nil
 for it, so those records stay off the lists. A land factory is a
@@ -162,7 +165,10 @@ local function land_combat(record)
         and record.canfly ~= true and land(record)
 end
 
+-- A structure that makes energy, metal, wind or tide. A mobile unit's own
+-- trickle (a kbot's energymake is 0.3) does not make it one.
 local function energy_record(record)
+    if record.bmcode ~= 0 then return false end
     return positive(record, "energymake") or positive(record, "makesmetal")
         or positive(record, "windgenerator") or positive(record, "tidalgenerator")
 end
@@ -365,7 +371,7 @@ build/oa-tool brain pack brains/examples/steady-commander --out /tmp/brain-scrat
 ```
 
 ```text
-packed /tmp/brain-scratch/steady-commander.oabrain: 2 files, 2822 bytes, sha256 e691879fd12193d72b01d2465948da5698980fca37804dcb1bf5272570856969
+packed /tmp/brain-scratch/steady-commander.oabrain: 2 files, 2899 bytes, sha256 0bf382a790bfb09bdea266822c2e591d338dd902275e9cdd77792f51c6da9b74
 ```
 
 Check the package against the base game:
@@ -381,7 +387,7 @@ mod: none
 load: ok, 0 instructions
 fits: ok, 0 instructions
 start: ok, 15 instructions
-lua: 1231655 bytes
+lua: 1235166 bytes
 networks: 0 bytes
 result: ok
 ```
@@ -410,16 +416,16 @@ brain match: map Painted Desert seed 4242 ticks 1800
 brain match: seat 1 steady-commander 1.0 level medium side 0
 brain match: seat 2 classic 1.0 level medium side 1
 brain match: end tick 1800 winner none reason time
-brain match: seat 1 units 5 built 5 lost 0 kills 0 metal 474 energy 0 metal-produced 44 energy-produced 1388 instructions 742590 status playing
-brain match: seat 2 units 4 built 4 lost 0 kills 0 metal 831 energy 162 metal-produced 90 energy-produced 1446 instructions 11190718 status playing
+brain match: seat 1 units 5 built 5 lost 0 kills 0 metal 474 energy 0 metal-produced 44 energy-produced 1388 instructions 742628 status playing
+brain match: seat 2 units 4 built 4 lost 0 kills 0 metal 831 energy 162 metal-produced 90 energy-produced 1446 instructions 11193718 status playing
 brain match: digest 10720ca66e625d92
 ```
 
 `status playing` means the script stayed inside its budget for the whole
 match ([5.2 Budgets](oabrain-standard.md#52-budgets)). Seat 1 has built 5
-units. Medium asks for two metal extractors and one energy building, then
-one land factory, and that factory queues a combat unit. Steady Commander
-never reads `me.knowledge`. The record of this match is quoted in
+units, its commander among them. Medium asks for two metal extractors and
+one energy building, then one land factory, which is still being built at
+tick 1800. Steady Commander never reads `me.knowledge`. The record of this match is quoted in
 [11. Testing](#11-testing).
 
 The same folder against the built-in player is the run whose trace shows
@@ -432,7 +438,7 @@ open-annihilation --skip-intro --mute --headless-check --game-dir "$OA_GAME_DIR"
   --user-folder /tmp/brain-user --data-dir /tmp/brain-scratch/data \
   --brain-match brains/examples/steady-commander,builtin \
   --brain-levels medium,hard \
-  --brain-map "Painted Desert" --seed 4242 --match-ticks 2400 \
+  --brain-map "Painted Desert" --seed 4242 --match-ticks 3000 \
   --brain-trace /tmp/brain-scratch/trace-play.txt \
   --brain-record /tmp/brain-scratch/record-play.txt
 ```
@@ -440,13 +446,13 @@ open-annihilation --skip-intro --mute --headless-check --game-dir "$OA_GAME_DIR"
 It exits 0:
 
 ```text
-brain match: map Painted Desert seed 4242 ticks 2400
+brain match: map Painted Desert seed 4242 ticks 3000
 brain match: seat 1 steady-commander 1.0 level medium side 0
 brain match: seat 2 built-in level hard side 1
-brain match: end tick 2400 winner none reason time
-brain match: seat 1 units 5 built 5 lost 0 kills 0 metal 269 energy 9 metal-produced 58 energy-produced 1798 instructions 956550 status playing
-brain match: seat 2 units 6 built 6 lost 0 kills 0 metal 726 energy 607 metal-produced 187 energy-produced 3415 instructions - status built-in
-brain match: digest 7ddfb2fc6344624d
+brain match: end tick 3000 winner none reason time
+brain match: seat 1 units 6 built 6 lost 0 kills 0 metal 189 energy 14 metal-produced 73 energy-produced 2332 instructions 1174807 status playing
+brain match: seat 2 units 7 built 7 lost 0 kills 0 metal 646 energy 1000 metal-produced 248 energy-produced 5419 instructions - status built-in
+brain match: digest 4f5196cd4737d261
 ```
 
 Tick 1 calls `onUnitIdle`, draws while it classifies, and places the
@@ -473,20 +479,24 @@ Two more economy placements follow as each one finishes. The fourth
 building are done:
 
 ```text
-tick 568 seat 0 brain
+tick 928 seat 0 brain
 call onUnitFinished 4 1
 call onUnitIdle 1
 own-draw 1 4 3
 build 1 68 116391936 0 69206016
 ```
 
-The factory then queues the combat unit. One timer after it finishes:
+The factory finishes at tick 2527, and one timer after it queues the
+combat unit:
 
 ```text
-tick 1440 seat 0 brain
+tick 2550 seat 0 brain
 call timer
 queue 5 95 1
 ```
+
+Each combat unit that finishes joins the squad. Eight make a squad on
+`steady`, the default, which this match does not reach by tick 3000.
 
 `queue` is `unit:queue`. How to read a report is
 [11. Testing](#11-testing). The words on each line are
@@ -823,7 +833,7 @@ Every line starts with `brain match: `. `winner none` and `reason time`
 mean both seats still had units when the tick count was spent. `units`
 counts the living units. `built` counts units the seat has built. In the
 Classic match Steady Commander's `built` count is 5, and in the built-in
-match it is 5. `instructions` is what the brain's calls have used, or
+match it is 6, the combat unit the factory has begun among them. `instructions` is what the brain's calls have used, or
 `-` for a built-in seat. `status playing` means the brain was still
 being called. `digest` is the world digest. Status 0 means the match
 played to the end. The rest of the words are
@@ -862,8 +872,8 @@ The built-in match's record is the same shape:
 
 ```text
 {"kind":"header","format":1,"map":"Painted Desert","seed":4242,"seats":[{"seat":1,"brain":"steady-commander","version":"1.0","level":"medium"},{"seat":2,"brain":"builtin","level":"hard"}]}
-{"kind":"result","seat":1,"winner":false,"tick":2400,"units":5}
-{"kind":"result","seat":2,"winner":false,"tick":2400,"units":6}
+{"kind":"result","seat":1,"winner":false,"tick":3000,"units":6}
+{"kind":"result","seat":2,"winner":false,"tick":3000,"units":7}
 ```
 
 Steady Commander never calls `brain.record`, so there is no `sample`
