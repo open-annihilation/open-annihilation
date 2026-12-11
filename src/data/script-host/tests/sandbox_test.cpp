@@ -917,6 +917,41 @@ void errors_name_the_chunk_and_the_line() {
     OA_CHECK(syntax.line == 2);
 }
 
+void tracebacks_name_their_functions() {
+    // A function the calling code knew by a name shows that name; a
+    // function with none shows where its definition starts.
+    Package package;
+    host::ScriptError error;
+    auto sandbox = open_sample(package, error);
+    if (!sandbox)
+        return;
+    OA_CHECK(!run_source(
+        *sandbox,
+        package,
+        "mutator.lua",
+        "local function place()\n"
+        "  error(\"boom\")\n"
+        "end\n"
+        "local hooks = {}\n"
+        "function hooks.think()\n"
+        "  place()\n"
+        "end\n"
+        "local run = function() hooks.think() end\n"
+        "run()\n",
+        "plan",
+        error
+    ));
+    OA_CHECK(
+        error.traceback.find("mutator.lua:2: in upvalue 'place'") != std::string::npos ||
+        error.traceback.find("mutator.lua:2: in local 'place'") != std::string::npos
+    );
+    OA_CHECK(error.traceback.find("mutator.lua:6: in field 'think'") != std::string::npos);
+    OA_CHECK(error.traceback.find("mutator.lua:8: in local 'run'") != std::string::npos);
+    OA_CHECK(error.traceback.find("mutator.lua:9: in main chunk") != std::string::npos);
+    if (error.traceback.find("in field 'think'") == std::string::npos)
+        std::fprintf(stderr, "traceback: %s\n", error.traceback.c_str());
+}
+
 int push_counted(void* context, lua_State* /*state*/) {
     auto* pushes = static_cast<int*>(context);
     *pushes += 1;
@@ -1182,6 +1217,7 @@ int main() {
     require_reports_missing_loop_and_bytecode();
     require_clears_a_caught_failure();
     errors_name_the_chunk_and_the_line();
+    tracebacks_name_their_functions();
     a_failed_sandbox_runs_nothing_later();
     compile_check_does_not_run();
     run_host_registers_and_can_fail();

@@ -214,16 +214,38 @@ const char* source_name(const char* source) {
     return source;
 }
 
-const char* frame_kind(const char* what) {
-    if (what != nullptr && what[0] == 'm')
-        return "main chunk";
-    if (what != nullptr && what[0] == 't')
-        return "tail call";
-    return "function";
+/// Writes what a frame of a traceback runs, as Lua's own traceback words
+/// it: the name the calling code knew the function by (`function
+/// 'onTick'`, `field 'think'`, `local 'raid'`, `method 'build'`,
+/// `upvalue 'place'`), else `main chunk`, `tail call`, or `function
+/// <chunk:line>` with the line its definition starts on.
+///
+/// @param activation the frame, read with "Sln"
+/// @param chunk the frame's chunk name
+/// @param[out] kind the words
+/// @param capacity the bytes kind holds
+void frame_kind(const lua_Debug& activation, const char* chunk, char* kind, std::size_t capacity) {
+    const char* what = activation.what;
+    if (activation.namewhat != nullptr && activation.namewhat[0] != '\0' &&
+        activation.name != nullptr) {
+        // A global's name is the function's own.
+        const bool global = std::strcmp(activation.namewhat, "global") == 0;
+        std::snprintf(
+            kind, capacity, "%s '%s'", global ? "function" : activation.namewhat, activation.name
+        );
+    } else if (what != nullptr && what[0] == 'm') {
+        std::snprintf(kind, capacity, "main chunk");
+    } else if (what != nullptr && what[0] == 't') {
+        std::snprintf(kind, capacity, "tail call");
+    } else if (activation.linedefined > 0) {
+        std::snprintf(kind, capacity, "function <%s:%d>", chunk, activation.linedefined);
+    } else {
+        std::snprintf(kind, capacity, "function");
+    }
 }
 
 void append_traceback_row(Control* control, const char* chunk, int line, const char* kind) {
-    char row[192];
+    char row[256];
     if (line > 0)
         std::snprintf(row, sizeof row, "\n\t%s:%d: in %s", chunk, line, kind);
     else
@@ -246,12 +268,14 @@ void record_frames(Control* control, lua_State* state) {
     char fallback[chunk_buffer_bytes]{};
     int32_t fallback_line = 0;
     for (int level = 0; lua_getstack(state, level, &activation) != 0; ++level) {
-        lua_getinfo(state, "Sl", &activation);
+        lua_getinfo(state, "Sln", &activation);
         if (activation.what != nullptr && activation.what[0] == 'C')
             continue;
         const char* chunk = source_name(activation.source);
         const int line = activation.currentline > 0 ? activation.currentline : 0;
-        append_traceback_row(control, chunk, line, frame_kind(activation.what));
+        char kind[160];
+        frame_kind(activation, chunk, kind, sizeof kind);
+        append_traceback_row(control, chunk, line, kind);
         if (!found_frame) {
             copy_bounded(fallback, sizeof fallback, chunk, std::strlen(chunk));
             fallback_line = static_cast<int32_t>(line);
