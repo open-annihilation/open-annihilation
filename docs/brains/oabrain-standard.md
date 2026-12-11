@@ -1428,13 +1428,45 @@ up, plus one unit per unit slot when any of `own`, `allies`, `enemies`,
 `height` or `metal` is asked, plus one unit per 64 sight cells when
 `sight`, `explored` or `water` is asked.
 
-### 9.5 Unit sets
+### 9.5 Records
+
+`brain.record` is installed for every brain. It writes a training sample
+when the match is recording, and it checks and charges the same when no
+file is open. The command that opens the file is
+[the command line](../command-line.md).
+
+```lua
+brain.record{
+  features = { sectors = brain.grid({"own", "explored"}, 8) },
+  decision = 0
+}
+```
+
+`features` is 1 to 16 tensors. A name is 1 to 31 letters, digits or
+underscores. `decision` is an integer or a tensor. One call holds at most
+4,194,304 elements. The call costs 64 instructions plus one more for every
+64 elements, and it returns nothing.
+
+| Refusal | Message |
+| --- | --- |
+| Not one table | `brain.record: expects one table` |
+| The wrong feature table | `brain.record: features must be a table of 1 to 16 tensors` |
+| A bad name | `brain.record: a feature name is 1 to 31 letters, digits or underscores` |
+| A repeated name | `brain.record: feature '%s' is repeated` |
+| Not a tensor | `brain.record: feature '%s' is not a tensor` |
+| A bad decision | `brain.record: decision must be an integer or a tensor` |
+| Too many elements | `brain.record: at most 4194304 elements` |
+
+The file stops at 1 GiB. The last line is `{"kind":"full"}`.
+
+### 9.6 Unit sets
 
 `brain.unit_set{ who = W, fields = {...}, limit = N [, near = position] }`
 returns two values. The first is a tensor of shape `{#fields, limit, 1}`.
 The second is a sequence of the units' handles in row order, one handle
 for each unit the set keeps. Unused rows of the tensor are 0 and have no
-handle. Row `i` of the tensor is handle `i`.
+handle. Row `i` of the tensor is handle `i`. A contact has no unit
+handle, so for `contacts` each entry of the sequence is `false`.
 
 `who` is `own`, `allies`, `enemies` or `contacts`. `own` is the seat's
 live units. `allies` is other allied players' live units the seat may see
@@ -1462,7 +1494,7 @@ by id. Only the first `limit` are kept.
 | `type` | The type index, for an embedding. |
 | `cost` | The type's metal cost plus its energy cost divided by 60, in thousands. |
 | `builder` | 1 when the type is a builder, otherwise 0. |
-| `idle` | 1 when the unit has no order, or its order is marked idle, otherwise 0. |
+| `idle` | 1 when the unit has no order, or its order is marked idle, otherwise 0. Another player's unit reads 0, as handles read no other player's orders; full awareness shows it. |
 | `moving` | 1 when `vx` or `vz` is not 0, otherwise 0. |
 | `armed` | 1 when the unit carries weapons or its type has them, otherwise 0. |
 | `air` | 1 when the type can fly, otherwise 0. |
@@ -1499,37 +1531,6 @@ every live unit, whether or not that unit belongs in the set. It writes
 one element for each named field of each unit the set keeps. Unused rows
 stay 0 and add nothing to the charge. When the allowance cannot hold the
 charge, the call stops before it returns a tensor.
-
-### 9.6 Records
-
-`brain.record` is installed for every brain. It writes a training sample
-when the match is recording, and it checks and charges the same when no
-file is open. The command that opens the file is
-[the command line](../command-line.md).
-
-```lua
-brain.record{
-  features = { sectors = brain.grid({"own", "explored"}, 8) },
-  decision = 0
-}
-```
-
-`features` is 1 to 16 tensors. A name is 1 to 31 letters, digits or
-underscores. `decision` is an integer or a tensor. One call holds at most
-4,194,304 elements. The call costs 64 instructions plus one more for every
-64 elements, and it returns nothing.
-
-| Refusal | Message |
-| --- | --- |
-| Not one table | `brain.record: expects one table` |
-| The wrong feature table | `brain.record: features must be a table of 1 to 16 tensors` |
-| A bad name | `brain.record: a feature name is 1 to 31 letters, digits or underscores` |
-| A repeated name | `brain.record: feature '%s' is repeated` |
-| Not a tensor | `brain.record: feature '%s' is not a tensor` |
-| A bad decision | `brain.record: decision must be an integer or a tensor` |
-| Too many elements | `brain.record: at most 4194304 elements` |
-
-The file stops at 1 GiB. The last line is `{"kind":"full"}`.
 
 ## 10. Saved games and recordings
 

@@ -622,7 +622,8 @@ void test_who() {
         "local function ids(who, fields)\n"
         "  local tensor, handles = brain.unit_set{who = who, fields = fields, limit = 32}\n"
         "  local text = ''\n"
-        "  for i = 1, #handles do text = text .. handles[i].slot .. ' ' end\n"
+        "  for i = 1, #handles do text = text .. (handles[i] and handles[i].slot or '-') .. ' ' "
+        "end\n"
         "  return text, tensor\n"
         "end\n"
         "own_ids = ids('own', {'x'})\n"
@@ -638,6 +639,7 @@ void test_who() {
         "    limit = 4\n"
         "  }\n"
         "  contact_n = #handles\n"
+        "  contact_false = handles[1] == false and 1 or 0\n"
         "  contact_x = tensor:get(1):raw()\n"
         "  contact_z = tensor:get(1 + 4):raw()\n"
         "  contact_health = tensor:get(1 + 8):raw()\n"
@@ -649,6 +651,7 @@ void test_who() {
         "end\n"
         "enemy_health = brain.unit_set{who = 'enemies', fields = {'health'}, limit = "
         "8}:get(1):raw()\n"
+        "enemy_idle = brain.unit_set{who = 'enemies', fields = {'idle'}, limit = 8}:get(1):raw()\n"
     );
     const std::string own_ids = global_text(sandbox, "own_ids");
     const std::string ally_ids = global_text(sandbox, "ally_ids");
@@ -666,8 +669,10 @@ void test_who() {
     CHECK(!listed(enemy_ids, far.unit_index));
     CHECK(!listed(enemy_ids, blip.unit_index));
     CHECK(!listed(enemy_ids, own.unit_index));
-    CHECK(contact_ids == std::to_string(blip.unit_index) + " ");
+    CHECK(contact_ids == "- ");
     expect_int(sandbox, "contact_n", 1);
+    expect_int(sandbox, "contact_false", 1);
+    expect_int(sandbox, "enemy_idle", 0);
     expect_int(sandbox, "contact_x", share_at(fixture, 32, true));
     expect_int(sandbox, "contact_z", share_at(fixture, 8, false));
     expect_int(sandbox, "contact_health", 0);
@@ -703,7 +708,8 @@ void test_awareness() {
         "local function ids(who)\n"
         "  local tensor, handles = brain.unit_set{who = who, fields = {'health'}, limit = 32}\n"
         "  local text = ''\n"
-        "  for i = 1, #handles do text = text .. handles[i].slot .. ' ' end\n"
+        "  for i = 1, #handles do text = text .. (handles[i] and handles[i].slot or '-') .. ' ' "
+        "end\n"
         "  return text\n"
         "end\n"
         "enemy_ids = ids('enemies')\n"
@@ -715,7 +721,7 @@ void test_awareness() {
     const std::string contact_ids = global_text(sandbox, "contact_ids");
     CHECK(listed(enemy_ids, far.unit_index));
     CHECK(listed(enemy_ids, blip.unit_index));
-    CHECK(contact_ids == std::to_string(blip.unit_index) + " ");
+    CHECK(contact_ids == "- ");
     expect_int(sandbox, "contact_health", 0);
 }
 

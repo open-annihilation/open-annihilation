@@ -235,6 +235,9 @@ int32_t field_value(
     case Field::builder:
         return flag_of(def != nullptr && (def->flags & OA_UNIT_DEF_FLAG_BUILDER) != 0);
     case Field::idle:
+        // Order state is the owner's, as handles allow: another player's unit reads 0.
+        if (!seat.full_awareness && unit.owner_index != seat.player)
+            return 0;
         return flag_of(unit_idle(match, unit.id));
     case Field::moving: {
         int32_t vx = 0;
@@ -545,9 +548,13 @@ static int brain_unit_set(lua_State* state) {
         return 0;
     }
 
+    // A contact has no unit handle (7.5): its row's entry is false.
     lua_createtable(state, static_cast<int>(rows), 0);
     for (uint32_t row = 0; row < rows; ++row) {
-        push_unit(state, *seat, unit_ref(*seat->match, picks[row].slot));
+        if (who == Who::contacts)
+            lua_pushboolean(state, 0);
+        else
+            push_unit(state, *seat, unit_ref(*seat->match, picks[row].slot));
         lua_rawseti(state, -2, static_cast<lua_Integer>(row) + 1);
     }
     if (picks != nullptr)
