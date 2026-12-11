@@ -29,6 +29,7 @@
 #include "oa/ui/frontend_multiplayer/screens.hpp"
 #include "oa/data/unit_definitions.hpp"
 #include "oa/test/game_assets.hpp"
+#include "oa/test/scratch_directory.hpp"
 #include "oa/platform/system.hpp"
 #include "oa/platform/files.hpp"
 
@@ -187,7 +188,11 @@ struct Driver {
     oa::app::ScreenContext ctx{};
     ScreenId current = 0;
 
-    explicit Driver(const std::filesystem::path& data) : assets(oa::test::open_game_assets(data)) {
+    explicit Driver(const std::filesystem::path& data) : Driver(oa::test::open_game_assets(data)) {}
+
+    /// Opens the screens over a store already mounted, such as one a mod's
+    /// loose files lie over.
+    explicit Driver(oa::AssetStore store) : assets(std::move(store)) {
         oa::app::register_multiplayer_screens(&registry);
         ctx = {&host, &kServices, &assets, &surface, nullptr, nullptr, 0};
     }
@@ -3758,12 +3763,144 @@ void check_rebound_keys(Driver& d) {
     d.host.focus_overrides.clear();
 }
 
+/// One button a mod's SELPROV.GUI adds, with no art of its own.
+struct ModButton {
+    const char* name{};
+    uint32_t attributes{};
+    int32_t stages{};
+    int32_t y{};
+};
+
+// A five-stage button, one that flips its status on release and a hold
+// button, each 120x20 at the left of SELPROV, under the providers' list.
+constexpr ModButton kModButtons[] = {
+    {"MODSTAGES", 0x1, 5, 260},
+    {"MODFLIPS", 0x8, 0, 300},
+    {"MODHOLDS", 0x12, 0, 340},
+};
+constexpr int32_t kModButtonX = 81;
+
+/// Returns a GUI file's record of a button with no caption, as a mod writes it.
+///
+/// @param index the record's GADGET number
+/// @param button the button
+/// @return the record's text, its lines ended as the game's GUI files end them
+std::string mod_button_record(int index, const ModButton& button) {
+    const std::string end = "\r\n";
+    return "[GADGET" + std::to_string(index) + "]" + end + "\t{" + end + "\t[COMMON]" + end +
+           "\t\t{" + end + "\t\tid=1;" + end + "\t\tassoc=0;" + end + "\t\tname=" + button.name +
+           ";" + end + "\t\txpos=" + std::to_string(kModButtonX) + ";" + end +
+           "\t\typos=" + std::to_string(button.y) + ";" + end + "\t\twidth=120;" + end +
+           "\t\theight=20;" + end + "\t\tattribs=" + std::to_string(button.attributes) + ";" + end +
+           "\t\tcolorf=0;" + end + "\t\tcolorb=0;" + end + "\t\ttexturenumber=0;" + end +
+           "\t\tfontnumber=0;" + end + "\t\tactive=1;" + end + "\t\tcommonattribs=0;" + end +
+           "\t\thelp=;" + end + "\t\t}" + end + "\tstatus=0;" + end + "\ttext=;" + end +
+           "\tquickkey=0;" + end + "\tgrayedout=0;" + end +
+           "\tstages=" + std::to_string(button.stages) + ";" + end + "\t}" + end;
+}
+
+/// A mod's multiplayer panel draws a button without art of its own as the
+/// panel's first draw binds it, as every other screen does: a button of more
+/// stages than commongui.gaf draws takes the four-stage art and shows the
+/// frame of its stage, and a button that flips its status on release or
+/// holds takes BUTTONS0's frames of its size, the next frame while held.
+///
+/// @param data the installed game
+void check_mod_panel_button_art(const std::filesystem::path& data) {
+    const auto mod = oa::test::make_scratch_directory("oa-mod-selprov");
+
+    struct Cleanup {
+        std::filesystem::path folder;
+
+        ~Cleanup() {
+            std::error_code error;
+            std::filesystem::remove_all(folder, error);
+        }
+    } cleanup{mod};
+
+    {
+        const auto stock = oa::test::open_game_assets(data);
+        const auto bytes = oa::test::read_game_file(stock, "guis/selprov.gui");
+        std::string text(bytes.begin(), bytes.end());
+        constexpr std::string_view total = "totalgadgets=6;";
+        const auto at = text.find(total);
+        expect(at != std::string::npos, "SELPROV.GUI declares its six gadgets");
+        if (at == std::string::npos)
+            return;
+        text.replace(at, total.size(), "totalgadgets=9;");
+        int index = 7;
+        for (const auto& button : kModButtons)
+            text += mod_button_record(index++, button);
+        std::filesystem::create_directories(mod / "guis");
+        std::ofstream(mod / "guis" / "selprov.gui", std::ios::binary) << text;
+    }
+    oa::AssetStore layered(std::vector<std::filesystem::path>{mod, data});
+    const std::filesystem::path disc_roots[]{data};
+    (void)layered.discover(oa::test::kGameRevision, disc_roots);
+    mp::multiplayer_reset();
+    Driver d(std::move(layered));
+    d.go(mp::kScreenProviders);
+    d.frame();
+    const Art art =
+        load_art(d.assets, "guis/selprov.gui", "bitmaps/selconnect2.pcx", "anims/selprov.gaf");
+    const auto* four_stages = sequence(art.screen.shared_sprites, "stagebuttn4");
+    const auto* buttons = sequence(art.screen.shared_sprites, "BUTTONS0");
+    const auto* staged = control("MODSTAGES");
+    const auto* flips = control("MODFLIPS");
+    const auto* holds = control("MODHOLDS");
+    expect(
+        four_stages != nullptr && buttons != nullptr && staged != nullptr && flips != nullptr &&
+            holds != nullptr,
+        "the mod's buttons and commongui's art"
+    );
+    if (four_stages == nullptr || buttons == nullptr || staged == nullptr || flips == nullptr ||
+        holds == nullptr)
+        return;
+    // BUTTONS0's group of four frames for a 120x20 button.
+    std::size_t plain = buttons->frames.size();
+    for (std::size_t index = 0; index < buttons->frames.size() && plain == buttons->frames.size();
+         index += 4)
+        if (buttons->frames[index].width == 120 && buttons->frames[index].height == 20)
+            plain = index;
+    expect(plain + 1 < buttons->frames.size(), "BUTTONS0 has frames for a 120x20 button");
+    expect(
+        shows_frame(d, art, four_stages, 0, staged), "a five-stage button shows its first stage"
+    );
+    expect(shows_frame(d, art, buttons, plain, flips), "a button that flips shows BUTTONS0");
+    expect(shows_frame(d, art, buttons, plain, holds), "a hold button shows BUTTONS0");
+    d.snapshot("selprov-mod-buttons");
+    for (std::size_t stage = 1; stage < 4; ++stage) {
+        expect(d.click("MODSTAGES"), "the five-stage button clicked");
+        d.frame();
+        expect(
+            static_cast<std::size_t>(staged->stage) == stage,
+            "a click takes the five-stage button to its next stage"
+        );
+        expect(
+            shows_frame(d, art, four_stages, stage, staged),
+            "the five-stage button shows the four-stage art's frame of its stage"
+        );
+    }
+    d.snapshot("selprov-mod-buttons-stage-3");
+    const int32_t held_x = holds->x + holds->width / 2;
+    const int32_t held_y = holds->y + holds->height / 2;
+    d.pointer(oa::app::ScreenInputKind::pointer_move, held_x, held_y);
+    d.pointer(oa::app::ScreenInputKind::pointer_down, held_x, held_y);
+    d.frame();
+    expect(
+        shows_frame(d, art, buttons, plain + 1, holds), "a held hold button shows the next frame"
+    );
+    d.pointer(oa::app::ScreenInputKind::pointer_up, held_x, held_y);
+    d.frame();
+}
+
 } // namespace
 
 int main() {
     check_map_list_words();
     check_map_list_order();
     const std::filesystem::path data = oa::test::require_game_directory("the multiplayer screens");
+    check_mod_panel_button_art(data);
     mp::multiplayer_reset();
     Driver d(data);
     for (ScreenId id = mp::kScreenProviders; id <= mp::kScreenBattleroom; ++id)
@@ -4979,13 +5116,10 @@ int main() {
     d.pointer_click(start_x, start_y);
     expect(starts == 0 && !d.played("BigButton"), "a click on SYNCHING does nothing");
 
-    room.sync.finished = true; // the unit handshake with the remote player is over
-    room.game->gui_flags |= 1U;
-    d.frame();
-    expect(start->active != 0 && !start->grayed, "START shows once the units are synced");
-    // The doors open a frame at a time on the lobby's clock, which the test
-    // steps here from the tick the real clock reached, so they open however
-    // slowly the test runs.
+    // Everyone is ready, so the doors open while the units sync. They open a
+    // frame at a time on the lobby's clock, which the test steps here from
+    // the tick the real clock reached, so they open however slowly the test
+    // runs.
     const auto door_clock = room.services.tick;
     stepped_tick = door_clock(room.services.context);
     room.services.tick = stepped_clock;
@@ -4996,9 +5130,10 @@ int main() {
     room.services.tick = door_clock;
     expect(door->stage == 8, "the doors open");
     expect(shows_frame(d, art, doors, 8, door), "the open doors are drawn");
-    d.snapshot("battleroom-start");
-    // START's art is lit at its light level; its top and bottom rows lie
-    // clear of the caption, and the open doors' pillars are left out.
+    expect(synching->active != 0, "SYNCHING stays while the units sync");
+    // SYNCHING, a hold button, is drawn as a grayed START is: BUTTONS0's
+    // grayed frame of its size, grayed and shaded, under the doors' pillars.
+    // Its top and bottom rows lie clear of its caption.
     const auto* buttons = sequence(art.screen.shared_sprites, "BUTTONS0");
     const gaf::Frame* start_art = nullptr;
     const gaf::Frame* start_grayed_art = nullptr;
@@ -5011,6 +5146,34 @@ int main() {
             break;
         }
     expect(start_art != nullptr, "START's art is BUTTONS0's frame of its size");
+    expect(
+        synching->width == start->width && synching->height == start->height &&
+            synching->x == start->x && synching->y == start->y,
+        "SYNCHING stands in START's rectangle"
+    );
+    if (start_grayed_art != nullptr) {
+        const auto pillars = frame_mask(doors->frames[8], door->x, door->y);
+        Compare edge;
+        edge.skip = &pillars;
+        for (const auto& rows :
+             {std::pair{0, 5}, std::pair{synching->height - 5, synching->height + 0}}) {
+            edge.first_row = rows.first;
+            edge.end_row = rows.second;
+            expect(
+                shows_grayed(d, art, *start_grayed_art, synching->x, synching->y, edge),
+                "SYNCHING shows BUTTONS0's grayed frame, grayed and shaded"
+            );
+        }
+    }
+    d.snapshot("battleroom-synching");
+
+    room.sync.finished = true; // the unit handshake with the remote player is over
+    room.game->gui_flags |= 1U;
+    d.frame();
+    expect(start->active != 0 && !start->grayed, "START shows once the units are synced");
+    d.snapshot("battleroom-start");
+    // START's art is lit at its light level; its top and bottom rows lie
+    // clear of the caption, and the open doors' pillars are left out.
     if (start_art != nullptr) {
         const auto pillars = frame_mask(doors->frames[8], door->x, door->y);
         Compare edge;
