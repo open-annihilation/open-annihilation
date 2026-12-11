@@ -890,6 +890,15 @@ void verdict_judges_errors_and_spacing() {
     // The next record on its sender's tick, applied at any replay tick.
     session.tracked.push_back({session.tracked.back().tick + 1, last + period, {}, {}});
     CHECK(demo_session_verdict(session, false).paced);
+    // Another stay in the slot starts the count again. The gap between stays is not the period,
+    // and the check still passes. A record missing inside the new stay does not.
+    session.tracked.push_back({session.tracked.back().tick + period, last + 3 * period, {}, {}, 2});
+    CHECK(demo_session_verdict(session, false).paced);
+    session.tracked.push_back({session.tracked.back().tick + 1, last + 4 * period, {}, {}, 2});
+    CHECK(demo_session_verdict(session, false).paced);
+    session.tracked.push_back({session.tracked.back().tick + 1, last + 6 * period, {}, {}, 2});
+    CHECK(!demo_session_verdict(session, false).paced);
+    session.tracked.pop_back();
 }
 
 // The recording of a short game in which one unit walks, as a recorder stores it, with the
@@ -1596,6 +1605,110 @@ void a_drifting_games_recording_keeps_its_pace() {
     CHECK(missed.finished && missed.record_errors == 0 && missed.tick_errors == 0);
     CHECK(missed.tracked.size() + 1 == drifted.tracked.size());
     CHECK(missed.verdict.clean && !missed.verdict.paced);
+}
+
+// One unit dies and a later unit takes its slot. The empty slot sends no full record, so the
+// sender ticks jump by more than a round, and the check still passes: that jump is a new stay.
+// A full record left out while the first unit still holds the slot fails it.
+void a_refilled_slot_keeps_its_pace() {
+    RecordedGame game;
+    game.recorder = std::make_unique<Recorder>();
+    auto& recorder = *game.recorder;
+    recorder.start();
+    auto* unit =
+        recorder.machine.match->create({0, 1, {48u * kFixedOne, 0, 48u * kFixedOne}, true, 1, 0});
+    CHECK(unit != nullptr);
+    if (unit == nullptr)
+        return;
+    const auto index = unit->unit_index;
+    constexpr uint32_t live_ticks = 40;
+    constexpr uint32_t empty_ticks = 16;
+    for (uint32_t t = 0; t < live_ticks; ++t)
+        recorder.step();
+    recorder.machine.match->kill_unit(
+        index, static_cast<uint8_t>(sim::match_runtime::DeathKind::dismissed)
+    );
+    CHECK(recorder.machine.match->state().units[index].type_index == 0);
+    for (uint32_t t = 0; t < empty_ticks; ++t)
+        recorder.step();
+    auto* again =
+        recorder.machine.match->create({0, 1, {80u * kFixedOne, 0, 80u * kFixedOne}, true, 1, 0});
+    CHECK(again != nullptr && again->unit_index == index);
+    if (again == nullptr || again->unit_index != index)
+        return;
+    for (uint32_t t = 0; t < live_ticks; ++t)
+        recorder.step();
+    game.ticks = live_ticks + empty_ticks + live_ticks;
+    game.index = index;
+
+    constexpr uint32_t period = kUnitsPerPlayer;
+    const auto refilled = replay_packed(recorder, {});
+    CHECK(refilled.finished && refilled.record_errors == 0 && refilled.tick_errors == 0);
+    CHECK(refilled.verdict.clean && refilled.verdict.paced);
+    uint32_t stays = 0;
+    uint32_t in_stay = 0;
+    bool crossed = false;
+    bool stay_paced = true;
+    for (std::size_t i = 0; i < refilled.tracked.size(); ++i) {
+        if (i == 0 || refilled.tracked[i].run != refilled.tracked[i - 1].run) {
+            if (in_stay >= 2)
+                ++stays;
+            in_stay = 1;
+            if (i != 0) {
+                const auto gap =
+                    refilled.tracked[i].sender_tick - refilled.tracked[i - 1].sender_tick;
+                crossed = crossed || gap != period;
+            }
+            continue;
+        }
+        ++in_stay;
+        stay_paced =
+            stay_paced &&
+            refilled.tracked[i].sender_tick - refilled.tracked[i - 1].sender_tick == period;
+    }
+    if (in_stay >= 2)
+        ++stays;
+    CHECK(stays >= 2 && crossed && stay_paced);
+    if (stays < 2 || !crossed || !stay_paced || !refilled.verdict.paced) {
+        std::fprintf(
+            stderr,
+            "refilled slot: stays %u crossed %d stay_paced %d paced %d samples %zu\n",
+            stays,
+            crossed ? 1 : 0,
+            stay_paced ? 1 : 0,
+            refilled.verdict.paced ? 1 : 0,
+            refilled.tracked.size()
+        );
+        for (std::size_t i = 0; i < refilled.tracked.size(); ++i) {
+            const auto& sample = refilled.tracked[i];
+            std::fprintf(
+                stderr,
+                "  run %u sender %u tick %u generation %u\n",
+                sample.run,
+                sample.sender_tick,
+                sample.tick,
+                sample.generation
+            );
+        }
+    }
+
+    uint32_t missing = 0;
+    for (std::size_t i = 1; i + 1 < refilled.tracked.size(); ++i) {
+        const auto& before = refilled.tracked[i - 1];
+        const auto& sample = refilled.tracked[i];
+        const auto& after = refilled.tracked[i + 1];
+        if (before.run == sample.run && sample.run == after.run &&
+            sample.sender_tick - before.sender_tick == period &&
+            after.sender_tick - sample.sender_tick == period) {
+            missing = sample.sender_tick;
+            break;
+        }
+    }
+    CHECK(missing != 0 && missing % period == 0);
+    const auto dropped = replay_packed(recorder, {0, missing});
+    CHECK(dropped.finished && dropped.record_errors == 0 && dropped.tick_errors == 0);
+    CHECK(dropped.tracked.size() + 1 == refilled.tracked.size());
+    CHECK(dropped.verdict.clean && !dropped.verdict.paced);
 }
 
 // Records that reach the match's own hooks (an economy record asking for an
@@ -3730,6 +3843,7 @@ int main() {
     a_field_left_out_is_a_keyframe_fault();
     a_session_with_a_unit_of_its_own_is_refused();
     a_drifting_games_recording_keeps_its_pace();
+    a_refilled_slot_keeps_its_pace();
     a_jump_gives_the_viewer_its_picture_back();
     recorded_records_reach_the_binding();
     live_recording_round_trips(false);

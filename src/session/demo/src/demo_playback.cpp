@@ -392,7 +392,8 @@ void note_full_record(
     if (slot >= session->placed_type.size())
         return;
     ++session->full_records.placements;
-    if (session->placed_type[slot] == unit.type_index) {
+    const uint16_t previous_type = session->placed_type[slot];
+    if (previous_type == unit.type_index) {
         const auto* def = world_unit_def_of(world, &unit);
         const bool flier = def != nullptr && (def->flags & OA_UNIT_DEF_FLAG_CAN_FLY) != 0;
         auto& stats = flier ? session->full_records.air : session->full_records.ground;
@@ -403,10 +404,33 @@ void note_full_record(
         stats.drift_sum += drift;
         stats.drift_max = std::max(stats.drift_max, drift);
     }
+    // The pace check follows one stay. An empty slot sends no full record, and the next unit in
+    // it, even of the same type, is a new stay: the gap while the slot was empty is not a missing
+    // record. A different spawn count is that next unit when the slot was filled again before the
+    // empty place was noticed.
+    if (slot == session->tracked_unit) {
+        uint32_t generation = 0;
+        if (session->match != nullptr)
+            generation =
+                session->match->runtime_state(static_cast<uint16_t>(slot)).instance_generation;
+        uint32_t run = 1;
+        if (!session->tracked.empty()) {
+            const FullRecordSample& earlier = session->tracked.back();
+            const bool same_stay =
+                previous_type == unit.type_index && earlier.generation == generation;
+            run = same_stay ? earlier.run : earlier.run + 1;
+        }
+        session->tracked.push_back(
+            {world->game.tick,
+             sender_tick_of(*world, static_cast<uint32_t>(slot)),
+             before,
+             to,
+             run,
+             generation}
+        );
+    }
     session->placed_type[slot] = unit.type_index;
     session->placed_at[slot] = to;
-    if (slot == session->tracked_unit)
-        session->tracked.push_back({world->game.tick, sender_tick_of(*world, slot), before, to});
 }
 
 // A slot emptied since its last full record starts a new unit.
@@ -1486,6 +1510,8 @@ DemoVerdict demo_session_verdict(const DemoSession& session, bool unit_table_dif
     );
     verdict.paced = true;
     for (std::size_t i = 1; i < session.tracked.size(); ++i) {
+        if (session.tracked[i].run != session.tracked[i - 1].run)
+            continue;
         const auto spacing = static_cast<int64_t>(session.tracked[i].sender_tick) -
                              session.tracked[i - 1].sender_tick;
         verdict.paced = verdict.paced && spacing == period;

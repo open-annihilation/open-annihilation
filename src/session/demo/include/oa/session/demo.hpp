@@ -439,6 +439,12 @@ struct FullRecordSample {
     uint32_t sender_tick{}; ///< the tick its sender's record carried, on the sender's clock
     FixedVec3 before{};
     FixedVec3 recorded{};
+    /// The stay in the tracked slot this record belongs to. The next stay starts when the slot
+    /// has been empty, or holds another unit, since the previous record.
+    uint32_t run{};
+    /// How many units the slot has held, counting the one this record placed. Another count is
+    /// another unit, even of the same type.
+    uint32_t generation{};
 };
 
 /// State the program that runs a playback keeps outside the playback and the match, which the
@@ -641,8 +647,10 @@ struct DemoVerdict {
     // created past the unit table (likewise forgiven), no tick failed and no
     // create was refused.
     bool clean{};
-    // Every gap between the tracked unit's consecutive full records is
-    // units_per_player of its sender's ticks.
+    // Every gap between consecutive full records of one stay in the tracked
+    // slot is units_per_player of its sender's ticks. A stay ends when the
+    // slot is empty or holds another unit, and the next stay is judged on
+    // its own.
     bool paced{};
 };
 
@@ -658,6 +666,10 @@ struct DemoVerdict {
 /// record a sender sends for its tick T carries the full record of the unit
 /// at place T mod units_per_player of its range, so one unit's full records
 /// are exactly units_per_player sender ticks apart unless one is missing.
+/// The count follows one stay in the slot. It starts again when that slot
+/// has been empty since the previous full record, or the record places a
+/// different unit there. A full record missing while the same unit still
+/// holds the slot still fails the check.
 /// The replay's own tick is not used: a replay delivers the recorded packets
 /// in the order the recording machine kept them, each once the replay
 /// reaches the highest sender tick it or a packet before it carries, so the
