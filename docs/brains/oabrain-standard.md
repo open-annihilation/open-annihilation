@@ -601,6 +601,44 @@ reads them.
 | Not a unit handle | `brain.debug.mark expects a unit` |
 | A bad colour | `brain.debug.line: the colour must be nil or an integer from 0 to 16777215`, with the call's name |
 
+### 5.8 Pausing in Brain Lab
+
+`brain.debug.pause` stops a
+[Brain Lab](../playing-with-brains.md#pauses) match where the brain is,
+for its author to look. It is installed for every brain with the
+[5.7](#57-debug-drawing) calls and follows their rules: anywhere else,
+in a game, a replay, a headless run or a check, it does nothing, and it
+is checked, charged and answered the same everywhere. It costs 16
+instructions, returns nothing, and raises the same refusal, so a brain
+that pauses plays the same in Brain Lab as anywhere else.
+
+```lua
+brain.debug.pause(message)
+```
+
+- `message` is nil, or 1 to 120 bytes of UTF-8 with no control
+  characters.
+
+In Brain Lab the match pauses at the end of the tick the call was made
+in, after every seat's turn, and the editor opens at the line that made
+the call, with the message. Several calls in one tick, from one seat or
+several, stop the match once, and each is listed. The person may tell
+Brain Lab to run past every call. Either way the call reaches the match
+the same: pausing is the clock's own pause, and a match plays the same
+whether its pauses stop it or not.
+
+The call is kept in the seat's brain log, the one
+[`--brain-trace`](../command-line.md#--brain-trace-and---brain-record)
+writes, as `debug pause`, the file and the line of the Lua code that
+made it (the first caller that is not a library function, so a call
+through `pcall` names the line of the `pcall`), and the message. A turn
+keeps its first 16 calls and counts the rest. Nothing in the match reads
+them.
+
+| Refusal | Message |
+| --- | --- |
+| A message that is not nil or a short text | `brain.debug.pause: the message must be nil, or 1 to 120 bytes of UTF-8 with no control characters` |
+
 ## 6. Hooks
 
 The entry returns one table. The engine calls the functions it finds
@@ -1601,8 +1639,9 @@ Any other brain has neither function. A shadow is a tooling run, named on
 letters, digits or hyphens. Anything else raises
 `brain.section: a section name is up to 15 letters, digits or hyphens`.
 In a game the mark does nothing.
-`brain.debug` is installed for every brain too, and draws only in Brain
-Lab: [5.7 Debug drawing](#57-debug-drawing).
+`brain.debug` is installed for every brain too, and draws and pauses
+only in Brain Lab: [5.7 Debug drawing](#57-debug-drawing) and
+[5.8 Pausing in Brain Lab](#58-pausing-in-brain-lab).
 
 Full awareness is not in this list. It is the manifest flag.
 

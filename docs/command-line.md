@@ -540,7 +540,7 @@ Network play's own checks, the last rows, are in every build.
 | `--check-scroll-bars` | Drives the scroll bars of the lists and the options. |
 | `--check-engine-settings` | Drives Open Annihilation's own settings. |
 | `--check-registered-kit` | Drives a settings page, a screen, a notice and a prompt registered from inside the engine. |
-| `--check-brain-lab` | Starts a Brain Lab match from the Library's Brains tab and checks how it is watched, then its panels: the seat bar, the clock, the console and the timeline, with a brain that prints, is refused and stops, and the unit inspector, whose fields must be the match's own and which must leave the match's digest as it was; then a brain's `brain.debug` drawing, which must show in its colours, hide with D and with the console's seat filter, and leave the digest as it was too; then a click on a stop's line, which must open the editor at its line; then an installed brain edited in its Workbench copy, a mistake's line marked on save, a reload mid-match whose `start` must receive what `save` kept, and the match played again to a tick it passed, which must reach the digest it had there. With `--snapshot`, writes the setup, the match, the panels, the inspector and the editor at 640x480, 1280x720 and 1920x1080, and `panels-brain`, `panels-debug`, `panels-editor` and `panels-replayed`. |
+| `--check-brain-lab` | Starts a Brain Lab match from the Library's Brains tab and checks how it is watched, then its panels: the seat bar, the clock, the console and the timeline, with a brain that prints, is refused and stops, and the unit inspector, whose fields must be the match's own and which must leave the match's digest as it was; then a brain's `brain.debug` drawing, which must show in its colours, hide with D and with the console's seat filter, and leave the digest as it was too; then a click on a stop's line, which must open the editor at its line; then an installed brain edited in its Workbench copy: the editor must leave E and R to the match until a click gives its lines the keys, mark a mistake's line on save, fold and unfold the brain's blocks with the fold keys and marks, keep a fold through a save and a change from another editor, and show what Find finds; a reload mid-match whose `start` must receive what `save` kept, and the match played again to a tick it passed, which must reach the digest it had there and keep the camera, the seat's view and the console's filters; then a brain that calls `brain.debug.pause`, which must stop the match at each call with the editor at its line, be run past with Ignore pauses, and leave the digests as they were whether its pauses stop it or not, played or replayed. With `--snapshot`, writes the setup, the match, the panels, the inspector and the editor at 640x480, 1280x720 and 1920x1080, and `panels-brain`, `panels-debug`, `panels-editor`, `panels-folded`, `panels-find`, `panels-replayed` and `panels-paused`. |
 | `--check-kit-gallery` | Opens the UI kit's gallery at three window sizes. |
 | `--check-user-folder` | Drives your Open Annihilation folder and its buttons in Settings. |
 | `--check-mod-switch` | Switches the mod thirteen times and checks the memory in use stays level. |
@@ -1200,6 +1200,8 @@ debug circle <colour> <x> <z> <radius>
 debug text <colour> <x> <z> <text>
 debug mark <colour> <slot> <generation> [<text>]
 debug dropped <count>
+debug pause <file>:<line> [<message>]
+debug pauses dropped <count>
 ```
 
 Numbers are decimal. Coordinates are signed 16.16 integers. `call` is
@@ -1218,7 +1220,12 @@ A `debug` line is a shape a brain drew with
 and radius are whole world units, its colour `seat` or `#` and six
 lower-case hex digits, and a mark's unit is its slot and the slot's
 count of units made. A turn writes its first 256 shapes, then
-`debug dropped` and how many it left out.
+`debug dropped` and how many it left out. A `debug pause` line is a
+[`brain.debug.pause`](brains/oabrain-standard.md#58-pausing-in-brain-lab):
+the file and the line of the Lua code that called it, as the package
+names the file, and its message; `?:0` when Lua cannot tell. A turn
+writes its first 16, then `debug pauses dropped` and how many it left
+out.
 
 `--brain-record FILE` writes JSON lines, UTF-8, one record a line. Keys
 stay in the order shown. Numbers are whole. The same match writes the

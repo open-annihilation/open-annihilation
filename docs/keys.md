@@ -807,6 +807,9 @@ These answer only while a [Brain Lab](playing-with-brains.md#brain-lab) match pl
 | Brain Lab drawing | `D` | `watch.lab-drawing` |
 | Brain Lab editor | `E` | `watch.lab-editor` |
 | Reload brain | `R` | `watch.lab-reload` |
+| Fold block | `Primary+Shift+@BracketLeft` | `watch.lab-fold` |
+| Unfold block | `Primary+Shift+@BracketRight` | `watch.lab-unfold` |
+| Unfold all | `Primary+Shift+@Backslash` | `watch.lab-unfold-all` |
 
 ### Chat
 

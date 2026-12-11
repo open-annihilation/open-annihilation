@@ -306,23 +306,24 @@ The clock: **Pause** pauses the match and **Resume** lets it run on.
 and press **Run** or Enter: the match pauses and plays on to that tick
 as fast as it can, then stays paused there. A tick the match has already
 passed is reached by [playing the match again](#replay-to-here) from
-its start. **Editor** opens and closes the [editor](#the-editor), and
-**Reload brain**, lit while a brain's files have changed, [reloads
-it](#reload). The line beside them reads the tick, whether the match is
-paused, running or replaying to a tick, the game's speed ("Normal speed",
-or its step from normal such as "Speed +2", and the step asked for in
-brackets while the game has not reached it), and, once a reload has
-changed the match, "Changed by a reload at tick" and the tick of the
-first. A click in **Run to tick** selects the tick it holds, so the
-first digit you type replaces it, as **G** does.
+its start. **Ignore pauses**, beside Pause and Step, runs the match past
+every [pause a brain asks for](#pauses). **Editor** opens and closes the
+[editor](#the-editor), and **Reload brain**, lit while a brain's files
+have changed, [reloads it](#reload). The line beside them reads the tick,
+whether the match is paused, running or replaying to a tick, the game's
+speed ("Normal speed", or its step from normal such as "Speed +2", and
+the step asked for in brackets while the game has not reached it), and,
+once a reload has changed the match, "Changed by a reload at tick" and
+the tick of the first. A click in **Run to tick** selects the tick it
+holds, so the first digit you type replaces it, as **G** does.
 
 The console shows every seat's lines, newest at the bottom, each with
 its tick and its seat: what a brain printed (**Prints**), the hooks it
 was called on (**Calls**), the orders each seat gave (**Orders**), the
 orders the engine refused and why (**Refused**), `brain.section` labels
 (**Sections**), the random draws (**Draws**), a brain's stop with its
-traceback under it (**Stops**), and the shapes a brain drew
-(**Debug**, [below](#drawing)). The lines other than prints and stops
+traceback under it (**Stops**), and the shapes a brain drew and the
+pauses it asked for (**Debug**, [below](#drawing)). The lines other than prints and stops
 are the [brain log](command-line.md#--brain-trace-and---brain-record); a
 built-in seat writes its orders, sections and draws there too. An order
 line reads as words: each unit by its number and its type's unit name,
@@ -443,26 +444,63 @@ match as it is: a brain's calls cost the same and answer the same
 whether anything is drawn, and a match played with the drawing shown
 ends on the same digest as one played with it hidden.
 
+### Pauses
+
+A brain can stop the match where it is with
+[`brain.debug.pause(message)`](brains/oabrain-standard.md#58-pausing-in-brain-lab).
+At the end of that tick the match pauses, a run to a tick stops there,
+and the [editor](#the-editor) opens at the line that called it, with the
+message on the line under the lines: "Paused at tick 120 by
+brain.debug.pause: low metal". Every call of that tick, from every seat,
+is listed over the editor's lines, each with its seat, its file and line
+and its message; a click on one opens its line, and the gutter marks the
+lines of the calls in the file shown. The keys stay with the match:
+**Resume** or **K** plays on, **Step** or `.` plays one tick, and the
+list goes once the match moves on. Each call also writes a Debug line in
+the console, such as `debug pause brain.lua:12 low metal`, and a line on
+standard error, `brain lab: pause of seat 1 at tick 120: brain.lua:12 low
+metal`.
+
+**Ignore pauses**, the box on the clock strip beside Pause and Step, runs
+the match past every call; each still writes its console line, and
+standard error says `brain lab: ran past a pause of seat 1 …`. Brain Lab
+keeps the box in your preferences. When the debugger arrives the same box
+will run past its breakpoints too. A [replay](#replay-to-here) runs past
+the calls it meets again on its way to its tick.
+
+A pause is the clock's own pause, so the match plays the same whether
+its pauses stop it or not, and a replay reaches the same state either
+way. Outside Brain Lab the call does nothing.
+
 ### The editor
 
 **Editor** on the clock strip, or **E**, opens the editor on a seat's
 brain: the seat whose view shows, or else the first seat a brain plays.
 It lies between the seat bar and the dock, left of the unit inspector.
-The brain's files are listed on its left; a click on one shows it. The
-lines show with their numbers and in Lua's colours: keywords, the names
-a brain is given (`brain`, `me`, `game` and the libraries), strings,
-numbers and comments. The empty strip left of the numbers is kept for
-the debugger's breakpoints.
+The brain's files are listed on its left, each folder's part of a path
+quieter than the name; a click on one shows it, and the file shown has a
+bar at its left. The lines show with their numbers and in Lua's colours:
+keywords, the names a brain is given (`brain`, `me`, `game` and the
+libraries), strings, numbers and comments. The caret's line is banded,
+the words Find found are marked, and a scroll bar at the right shows
+where the lines shown lie in the file. The gutter left of the numbers
+holds a strip kept for the debugger's breakpoints, where the lines of the
+[pauses](#pauses) that stopped the match are marked, and the fold marks.
 
-A click in the lines puts the caret there, and from then the editor
-takes the keys: typing, Enter (which keeps the line's indent), Tab,
-the arrows, Page Up and Page Down, Home and End, Ctrl+Home and Ctrl+End,
-Backspace and Delete, and Ctrl+V to paste (Cmd on a Mac). Brain Lab's
-own keys type while it does. Escape gives the keys back to the match,
-and a click on the battlefield does too. A changed file's name has a `*`
-after it. Ctrl+F puts the keys in **Find**: Enter or **Next** finds the
-words after the caret, Shift+Enter or **Previous** those before, and F3
-finds again; case is not minded. **Save**, or Ctrl+S, writes the file
+The editor opens with the keys left to the match, so **E** closes it
+again and **R** [reloads](#reload). A click in the lines puts the caret
+there and gives them the keys: typing, Enter (which keeps the line's
+indent), Tab, the arrows, Page Up and Page Down, Home and End, Ctrl+Home
+and Ctrl+End, Backspace and Delete, and Ctrl+V to paste (Cmd on a Mac).
+Brain Lab's own keys type while they have them. A frame round the lines
+and a clear caret show it, and the line under the lines says Escape
+gives the keys back; Escape does, and so does a click on the battlefield
+or elsewhere on the panels. A changed file's name has a `*` after it.
+Ctrl+F, or a click in **Find**, puts the keys there: Enter or **Next**
+finds the words after the caret, Shift+Enter or **Previous** those
+before, and F3 finds again; case is not minded. The words found are
+marked, scrolled into view and taken out of a folded block, while the
+keys stay in Find. **Save**, or Ctrl+S, writes the file
 and checks a Lua file's syntax as a seat would load it: a mistake's line
 is marked red, and the line under the lines names the file, the line and
 what is wrong. A file opened with a mistake is marked as it opens.
@@ -470,6 +508,22 @@ Its **×**, or **E**, closes the editor; its files stay open, with their
 changes, for when it opens on the same brain again. Its **−** collapses
 it to its title bar, so the battlefield shows under it while it stays
 open, and **+** shows its lines again.
+
+Lua's blocks fold: a function, an `if` (and each `elseif` or `else` on
+its own), a `for` or `while` loop, a `do` block, a `repeat`, a table of
+more than one line, and a long comment or string. A fold mark in the
+gutter, pointing down, stands by each block's first line; a press on it
+folds the block, and the block shows as its first line with a `…` marker
+and the words it ends with, such as `function hooks.start(game, me,
+saved) … end`, its mark pointing right. A press on that mark unfolds it.
+Ctrl+Shift+[ (Cmd+Shift+[ on a Mac) folds the innermost block the caret
+is in, and again the block round it; Ctrl+Shift+] unfolds the folded
+block on the caret's line; Ctrl+Shift+\ unfolds every block. The arrows,
+the page keys and the wheel pass over a folded block as one line, and an
+edit that would reach into one, or Find landing in one, unfolds it. A
+fold stays with its block through saves, lines added or taken away above
+it, and changes made in another editor, for as long as the block is
+there.
 
 A brain played from a folder is edited in that folder. An installed
 brain is never edited where it is installed: the editor copies it to
@@ -491,9 +545,11 @@ reload.
 ### Reload
 
 Brain Lab looks at the folder each seat's brain plays from twice a
-second. When its files differ from those the seat's code was read from,
-after a save in the editor or in another editor, **Reload brain** lights
-up. It, or **R**, reloads each such seat before the next tick: the
+second. When its files differ from those the seat's code was last loaded
+from, at the match's start or its last reload, after a save in the
+editor or in another editor, **Reload brain** lights up. A replay seats
+older code but compares the files with the same, so it lights nothing
+unless they changed. It, or **R**, reloads each such seat before the next tick: the
 running code's `save()` is called, the folder's code is loaded as a new
 seat, and its `start(game, me, saved)` receives what `save` returned.
 The match then plays on with the new code. What a reload keeps and starts
@@ -520,7 +576,8 @@ Brains repeat themselves on one machine, so Brain Lab can play a match
 again from tick 0 to any tick, as fast as the machine plays, and stop
 there, just before the moment you want to study. A run to a tick the
 match has passed, from **Run to tick** or a press on the timeline, does
-that; the clock reads "Replaying to tick" while it plays.
+that; the clock reads "Replaying to tick" while it plays. The camera, the
+seat whose view shows and the console's filters stay as you left them.
 
 A replay plays the match you watched, not the setup as it is now: the
 seed it played, the code each seat started with, as it was read when the
@@ -549,6 +606,9 @@ These answer only in a Brain Lab match.
 | Show or hide the drawing | `D` | `watch.lab-drawing` |
 | Open or close the editor | `E` | `watch.lab-editor` |
 | Reload the brains whose files changed | `R` | `watch.lab-reload` |
+| Fold the block at the editor's caret | `Ctrl+Shift+[` (`Cmd+Shift+[` on a Mac) | `watch.lab-fold` |
+| Unfold the folded block on the caret's line | `Ctrl+Shift+]` (`Cmd+Shift+]` on a Mac) | `watch.lab-unfold` |
+| Unfold every block | `Ctrl+Shift+\` (`Cmd+Shift+\` on a Mac) | `watch.lab-unfold-all` |
 
 The game's own **Pause** key pauses a Brain Lab match too. Holding `.`
 keeps stepping.

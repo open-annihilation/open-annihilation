@@ -954,12 +954,53 @@ slot's count of units made. A turn draws its first 256 shapes. The
 arguments, the limits and the refusals are
 [5.7 Debug drawing](oabrain-standard.md#57-debug-drawing).
 
+### Pausing in Brain Lab
+
+`brain.debug.pause` stops a [Brain Lab](../playing-with-brains.md#pauses)
+match where your brain is, so you can look at the battlefield, the
+panels and your code at that moment. This brain stops the match every
+300 ticks and says how many units it has:
+
+```lua
+local hooks = {}
+function hooks.onTick(tick)
+  if tick % 300 == 0 then
+    brain.debug.pause("tick " .. tick .. ": " .. #me:units() .. " units")
+  end
+end
+return hooks
+```
+
+At the end of tick 300 the match pauses, and the editor opens at line 4,
+with "Paused at tick 300 by brain.debug.pause: tick 300: 1 units" under
+the lines. **Resume** or **K** plays on to the next. Calls made in one
+tick stop the match once and are listed together. Tick **Ignore pauses**
+on the clock strip to let the match run past them; the console's Debug
+lines still show each one.
+
+In a game, a replay or a headless match the call does nothing, and it
+costs a brain 16 instructions everywhere, as a drawing call does, so
+pausing never changes how a brain plays. A match of it against the
+built-in player, seed 4242 on Ashap Plateau, with `--brain-trace`, logs
+each call with the line that made it:
+
+```text
+tick 300 seat 0 brain
+call onTick 300
+debug pause brain.lua:4 tick 300: 1 units
+```
+
+The message is optional, and is 1 to 120 bytes of UTF-8 with no control
+characters: [5.8 Pausing in Brain Lab](oabrain-standard.md#58-pausing-in-brain-lab).
+
 ### Editing and reloading in Brain Lab
 
 Brain Lab's [editor](../playing-with-brains.md#the-editor) edits a
 seat's brain while its match plays: the folder you named in the setup,
 or, for an installed brain, a copy in `Brains/Workbench/<id>`, so the
-installed brain stays as it is. Saving checks a Lua file's syntax and
+installed brain stays as it is. The editor folds your functions, ifs,
+loops and tables to their first lines, so a long brain reads as an
+outline. Saving checks a Lua file's syntax and
 marks the line of a mistake. **Reload brain** then swaps the new code in
 between two ticks: the running code's `save()` is called, the new code
 is loaded, `fits` runs, and `start(game, me, saved)` receives what `save`
