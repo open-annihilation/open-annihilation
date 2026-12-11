@@ -274,6 +274,12 @@ own reads use; for a player that is not watched the `seat_` reads are the
 match's. Nothing in the simulation reads the watch, and it is not saved,
 hashed or shared.
 
+`Match::seat_turn_watch` (`SeatTurnWatch`, `seat_turn_watch.hpp`) is called
+just before that computer seat's turn and again just after it, before the
+weapon sweep. A seat that is not a computer is not watched. A null watch
+changes nothing: its bound is not called, and the turn writes the same
+match state. The listener writes no match state.
+
 ## Event hooks
 
 `Match::event_hooks` (`EventHooks`, `event_hooks.hpp`) reports what happens

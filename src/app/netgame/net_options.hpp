@@ -108,6 +108,9 @@ struct NetOptions {
     std::optional<std::array<uint8_t, 16>> dplay_guid;
     // .tad recording to replay; match_ticks bounds a headless replay.
     fs::path play_demo;
+    // --demo-export FILE: while a headless --play-demo runs, write the
+    // recording's units and events here, replacing the file. Empty writes none.
+    fs::path demo_export;
     // Replay even when the recording's unit table differs from the installed
     // one (diagnostic: definition indices then name the wrong units).
     bool demo_ignore_unit_table = false;

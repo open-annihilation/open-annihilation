@@ -5866,6 +5866,14 @@ endforeach()
           --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
           --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
         set_tests_properties(native-brain-lab PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
+        # --brain-record names a built-in Brain Lab seat's own level, and
+        # --brain-turn-times adds one turn line per seat per turn without
+        # moving the digest or the rest of the record.
+        add_test(NAME native-brain-turn-times COMMAND ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_brain_turn_times.py"
+          --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
+          --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
+        set_tests_properties(native-brain-turn-times PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
         # A skirmish a Lua brain played, recorded as a .oademo and a .tad, is
         # watched through the Library with that brain the same, changed, gone or
         # still remembered on its seat. A ten-player one is refused, saying why.

@@ -498,6 +498,25 @@ brain_record_outcome(bool winner, uint32_t units, std::string_view reason) noexc
     return "lost";
 }
 
+std::string brain_record_builtin_level(std::string_view level) {
+    if (level.empty())
+        return std::string(brain_lab_builtin_default_level);
+    return std::string(level);
+}
+
+std::string brain_record_turn_line(uint32_t tick, int seat, uint64_t micros, uint64_t charge) {
+    std::string line = "{\"kind\":\"turn\",\"tick\":";
+    line += std::to_string(tick);
+    line += ",\"seat\":";
+    line += std::to_string(seat);
+    line += ",\"micros\":";
+    line += std::to_string(micros);
+    line += ",\"charge\":";
+    line += std::to_string(charge);
+    line += "}\n";
+    return line;
+}
+
 std::string brain_record_result_line(const BrainRecordSeat& seat, uint32_t tick) {
     std::string line = "{\"kind\":\"result\",\"seat\":";
     line += std::to_string(seat.seat);

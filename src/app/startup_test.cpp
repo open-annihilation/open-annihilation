@@ -390,6 +390,9 @@ const std::vector<FlagCase>& flag_cases() {
         {"--benchmark-check",
          &Options::benchmark_check,
          {"--benchmark-suite", "quick", "--benchmark-out", "quick.json"}},
+        {"--brain-turn-times",
+         &Options::brain_turn_times,
+         {"--headless-check", "--match-ticks", "60", "--brain-record", "records.txt"}},
         {"--mute", &Options::mute, {}},
         {"--check-match-dialogs", &Options::check_match_dialogs, {}},
         {"--check-load-save", &Options::check_load_save, {}},
@@ -2643,6 +2646,10 @@ int main() {
         "an empty record path is refused"
     );
     expect(
+        rejection({"--brain-turn-times"}) == "--brain-turn-times needs --brain-record",
+        "--brain-turn-times needs --brain-record"
+    );
+    expect(
         rejection({"--order-log", "orders.jsonl"}) == "--order-log needs --headless-check",
         "--order-log needs --headless-check"
     );
@@ -2679,12 +2686,13 @@ int main() {
              "log.txt",
              "--brain-record",
              "records.txt",
+             "--brain-turn-times",
              "--order-log",
              "orders.jsonl"}
         );
         expect(
             logged.brain_trace == "log.txt" && logged.brain_record == "records.txt" &&
-                logged.order_log == "orders.jsonl",
+                logged.brain_turn_times && logged.order_log == "orders.jsonl",
             "the brain log, the record file and the order log are stored"
         );
     }

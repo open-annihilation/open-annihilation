@@ -11,6 +11,7 @@
 #include "oa/app/check_host.hpp"
 #include "oa/app/minimap_movie.hpp"
 #include "oa/app/replay_watch.hpp"
+#include "demo_export.hpp"
 #include "demo_state.hpp"
 #include "net_options.hpp"
 #include "wire_rules_binding.hpp"
@@ -21,6 +22,8 @@
 #include "oa/core/player.h"
 #include "oa/core/player_setup.h"
 #include "oa/core/unit_def.h"
+#include "oa/data/mod_profile.hpp"
+#include "oa/formats/oademo/oademo.hpp"
 #include "oa/data/brain_library/seats.hpp"
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/data/mutators/choice.hpp"
@@ -710,6 +713,150 @@ bool NetworkPlay::run_keyframe_check(uint32_t at, bool* finished) {
     return same && !faulted;
 }
 
+namespace {
+
+// The export the headless loop is writing, and the record hook it replaced.
+// Set only while that loop's hook is installed. A failed write stops further
+// lines and is reported once the playback returns.
+DemoExport* playback_export = nullptr;
+void (*playback_previous)(void*, uint32_t, const uint8_t*, std::size_t) = nullptr;
+bool playback_write_failed = false;
+
+/// The header for the recording now playing.
+///
+/// The base game, and a profile that only names that game, are not a mod.
+///
+/// @param session the playback
+/// @param profile the mod the game loaded, or null
+/// @return the header
+DemoExportHeader
+header_for(const demo::DemoSession& session, const oa::data::mod_profile::ModProfile* profile) {
+    DemoExportHeader described;
+    const auto& recording = session.playback.demo;
+    described.map = recording.map_name;
+    if (const auto* sector = oa::formats::tad::find_sector(
+            recording, oa::formats::tad::SectorType::recorder_version
+        ))
+        described.recorder = std::string(oa::formats::tad::sector_text(*sector));
+    described.unit_table_sha256 =
+        oa::formats::oademo::unit_table_digest(recording.unit_checks).sha256;
+    if (profile != nullptr && !profile->id.empty() && profile->id != "base-game" &&
+        profile->id != "ta-3.1c")
+        described.mod = DemoExportMod{profile->id, profile->version};
+    described.players.reserve(recording.players.size());
+    for (std::size_t index = 0; index < recording.players.size(); ++index) {
+        const auto& recorded = recording.players[index];
+        const auto bound = demo::demo_recorded_player(recording, recorded);
+        const bool watcher = (bound.info.options & OA_SETUP_OPTION_WATCHER) != 0;
+        described.players.push_back(header_player(
+            static_cast<uint8_t>(index), bound.info.side, bound.info.color, watcher, recorded.name
+        ));
+    }
+    return described;
+}
+
+/// Prints the export's one failure line.
+void report_export_failure() {
+    if (!playback_write_failed)
+        return;
+    std::printf("demo export: could not write the file\n");
+    std::fflush(stdout);
+}
+
+/// The record hook while an export is open: notes the line, then the hook it replaced.
+///
+/// @param context the playback session
+/// @param sender_id the record's sender
+/// @param record the record, type byte first
+/// @param size its length
+void export_on_record(void* context, uint32_t sender_id, const uint8_t* record, std::size_t size) {
+    if (playback_export != nullptr && !playback_write_failed && context != nullptr) {
+        try {
+            const auto& session = *static_cast<const demo::DemoSession*>(context);
+            if (session.match != nullptr)
+                playback_export->admit_record(
+                    session.match->state(),
+                    sender_id,
+                    session.net.rules.recorder_protocol,
+                    record,
+                    size
+                );
+        } catch (const std::exception&) {
+            playback_write_failed = true;
+        }
+    }
+    if (playback_previous != nullptr)
+        playback_previous(context, sender_id, record, size);
+}
+
+/// The unit's velocity from its movement object, or zero when it has none.
+///
+/// @param context the match
+/// @param id the unit
+/// @param along_x receives the east-west velocity
+/// @param along_z receives the north-south velocity
+void velocity_along(void* context, uint16_t id, int32_t& along_x, int32_t& along_z) {
+    along_x = 0;
+    along_z = 0;
+    auto* match = static_cast<sim::match_runtime::Match*>(context);
+    if (match == nullptr)
+        return;
+    try {
+        const auto* mover = match->ground_runtime(id);
+        if (mover == nullptr)
+            return;
+        along_x = mover->movement.velocity[0];
+        along_z = mover->movement.velocity[2];
+    } catch (const std::exception&) {
+        along_x = 0;
+        along_z = 0;
+    }
+}
+
+/// Installs the export's record hook for the headless loop and puts the old one back.
+struct ExportHook {
+    DemoState* session = nullptr;
+    void (*previous)(void*, uint32_t, const uint8_t*, std::size_t) = nullptr;
+    bool armed = false;
+
+    /// Replaces the session's record hook.
+    ///
+    /// @param playing the playback
+    /// @param file the export the hook writes
+    void arm(DemoState& playing, DemoExport& file) {
+        session = &playing;
+        previous = playing.net.hooks.record_seen;
+        playback_export = &file;
+        playback_previous = previous;
+        playback_write_failed = false;
+        playing.net.hooks.record_seen = export_on_record;
+        armed = true;
+    }
+
+    /// Puts the previous record hook back.
+    void disarm() noexcept {
+        if (armed && session != nullptr)
+            session->net.hooks.record_seen = previous;
+        armed = false;
+        session = nullptr;
+        playback_export = nullptr;
+        playback_previous = nullptr;
+    }
+
+    /// Forgets the hook after the session has already been destroyed.
+    void drop() noexcept {
+        armed = false;
+        session = nullptr;
+        playback_export = nullptr;
+        playback_previous = nullptr;
+    }
+
+    /// Puts the previous hook back when the loop leaves early.
+    ~ExportHook() { disarm(); }
+};
+
+} // namespace
+
 // Replays up to ticks networked ticks and reports the full unit records the
 // recording carried for the first recorded player's first unit, and how far
 // every unit had drifted from each of its full records.
@@ -765,12 +912,49 @@ int NetworkPlay::run_headless_demo(std::size_t ticks) {
         demo_->clock.reel().set_working_bytes(
             demo_->keyframe_scratch_bytes + demo_->keyframe_image_bytes
         );
+    // The export covers the replay after a keyframe check, seeks included, and
+    // not the check's own frames: those are restored and would not rewind the file.
+    std::optional<DemoExport> playback_file;
+    ExportHook playback_hook;
+    std::vector<DemoExportWatch> build_seen;
+    const auto export_write = [&](const auto& write) {
+        if (!playback_file || playback_write_failed)
+            return;
+        try {
+            write();
+        } catch (const std::exception&) {
+            playback_write_failed = true;
+        }
+    };
+    if (!net_options().demo_export.empty()) {
+        try {
+            playback_file.emplace(net_options().demo_export);
+            playback_file->write_header(header_for(*demo_, runtime_.mod_profile()));
+            playback_file->remember_units(world, build_seen);
+            playback_hook.arm(*demo_, *playback_file);
+        } catch (const std::exception&) {
+            playback_write_failed = true;
+            playback_file.reset();
+        }
+    }
     follow_play_head(world.game.tick);
     perform_due_seeks(false, &finished, {}, false, nullptr);
+    if (!demo_) {
+        playback_hook.drop();
+        report_export_failure();
+        return 1;
+    }
     while (demo_ && !finished && world.game.tick < ticks) {
         step_demo_frame();
-        if (!demo_)
+        if (!demo_) {
+            playback_hook.drop();
             break;
+        }
+        export_write([&] {
+            playback_file->note_frame(world, build_seen);
+            if (world.game.tick % 30u == 0)
+                playback_file->write_tracks(world.game.tick, world, velocity_along, demo_->match);
+        });
         // A replay seat's result is decided when the recorded game is.
         runtime_.follow_replay_outcome();
         if (drawing) {
@@ -780,9 +964,16 @@ int NetworkPlay::run_headless_demo(std::size_t ticks) {
         follow_play_head(world.game.tick);
         finished = demo::demo_session_finished(*demo_);
         perform_due_seeks(false, &finished, {}, false, nullptr);
+        if (!demo_) {
+            playback_hook.drop();
+            break;
+        }
     }
-    if (!demo_)
+    if (!demo_) {
+        playback_hook.drop();
+        report_export_failure();
         return 1;
+    }
     // Each replay seat's recorded player, as the playback ends.
     runtime_.write_replay_brain_results();
     std::printf(
@@ -848,7 +1039,22 @@ int NetworkPlay::run_headless_demo(std::size_t ticks) {
             drift->drift_max
         );
     const auto& stats = playback.stats;
-    std::printf("%s\n", demo::demo_summary_line(demo::demo_summary_of(*demo_)).c_str());
+    const std::string summary = demo::demo_summary_line(demo::demo_summary_of(*demo_));
+    if (playback_file) {
+        export_write([&] {
+            std::vector<DemoExportSeat> seats;
+            const auto recorded_count = demo_->playback.demo.players.size();
+            seats.reserve(recorded_count);
+            for (std::size_t index = 0; index < recorded_count; ++index)
+                seats.push_back(DemoExport::seat_of(world, static_cast<uint8_t>(index)));
+            playback_file->write_end(world.game.tick, seats, summary);
+            playback_hook.disarm();
+            playback_file->close();
+        });
+        if (playback_write_failed)
+            playback_hook.disarm();
+    }
+    std::printf("%s\n", summary.c_str());
     if (stats.unknown_senders != 0)
         std::printf("demo packets from unknown senders dropped: %u\n", stats.unknown_senders);
     std::fflush(stdout);
@@ -873,6 +1079,10 @@ int NetworkPlay::run_headless_demo(std::size_t ticks) {
             demo_->tracked_unit,
             static_cast<long long>(period)
         );
+    if (playback_write_failed) {
+        report_export_failure();
+        return 1;
+    }
     return clean && paced && keyframes_same ? 0 : 1;
 }
 

@@ -295,6 +295,7 @@ measured match.
 | `--net-route-burst MOVERS` | With `--host` or `--join`, a route burst for testing network play: once the match starts, this machine's player is given `MOVERS` Arm kbots (1 to 9999), 100 a tick, in a block of the map clear of every start position and of the other players' blocks, which every machine lays out alike from each player's place in the match. They stand loose, in staggered rows, and only where each can walk its march, so that every one can reach its goal and stand still. At `--net-route-burst-tick` they all set off one row south at once, and the game prints `route burst: player P movers M tick T`, `P` counting the places from 1. A host in Enhanced Mode opens its battle room with a unit limit that holds them beside the commander, unless a launch names the limit; a match whose limit cannot hold them gives none and says why. As it leaves an Enhanced Mode match, each machine prints its `route batches:` line. It cannot be used with `--net-loopback-check`. |
 | `--net-route-burst-tick TICK` | With `--net-route-burst`, the tick of the group move: 300 unless given, and no earlier than the ticks the movers take to make plus 30, so that every machine holds them first. |
 | `--play-demo FILE` | Plays back a recording, a network game, a skirmish or a campaign mission, a `.tad` or a `.oademo` ([recordings](../README.md#demo-recorder), [replays](replays.md)). |
+| `--demo-export FILE` | With `--play-demo`, writes the recording's units and events to `FILE` while it plays, replacing that file, and runs the playback headless. Chat is left out. It cannot be combined with `--replay-keyframe-check` or `--replay-seek`. `--match-ticks` bounds the stretch, and is 600 ticks when left out. Two plays of the same recording write the same file, and the digest and the summary line stay as they are without this option. [Exporting a recording's events](replays.md#exporting-a-recordings-events). |
 | `--demo-unit-table strict\|ignore` | `ignore` plays a recording back even when its units differ from the game's, for diagnosis only; `strict`, the default, refuses it. |
 | `--replay-keyframe-check TICK` | With `--play-demo`, a headless check of keyframes: it takes a keyframe at the start and another at `TICK`, plays 3,000 ticks and notes the digest, restores the second keyframe and plays the same 3,000 ticks again, and prints `keyframe check at TICK: digest A, restored B, same` (or `differs`) with what the keyframe took; the replay then goes on to `--match-ticks`. [Keyframes](replays.md#keyframes-of-a-playback-session). |
 | `--replay-speed SPEED` | With `--play-demo`, watches at `SPEED` times the pace the recording sets. `SPEED` is `1/2` (also `0.5` or `.5`), `1`, `2`, `4`, `8` or `16`. **+** and **-** step the same speeds. It does not by itself run headless. In a `--headless-check` run it does not change how the ticks are run: that loop still steps one tick at a time. [Playback](replays.md#playback). |
@@ -656,6 +657,7 @@ one, for the engine's developers.
 | `--brain-shadow-log DIR` | Writes the shadow's call logs into DIR. It needs `--brain-shadow`. |
 | `--brain-trace FILE` | Writes a brain log of every computer seat's calls, orders and draws. It needs `--headless-check` and `--match-ticks`. [Below](#--brain-trace-and---brain-record). |
 | `--brain-record FILE` | Writes the features and decisions a brain records, and after a brain match or a Brain Lab match each seat's result. It needs `--headless-check` and `--match-ticks`; a recording played back with `--play-demo` stops at 600 ticks, or `--match-ticks`. [Below](#--brain-trace-and---brain-record). |
+| `--brain-turn-times` | With `--brain-record`, writes one line for each computer seat's turn: the game thread's processor time and the instructions charged. [Below](#--brain-trace-and---brain-record). |
 | `--order-log FILE` | Writes one JSON line for every order a seat gives a unit. It needs `--headless-check` and `--match-ticks`, and cannot be used with `--load`. [Below](#--order-log). |
 | `--minimap-movie FILE` | Writes a movie of the match's minimap, an animated PNG: a dot for every unit in its player's colour, a flash where a unit dies, the match's clock. It needs `--headless-check`, and works in any headless match and in a replay played with `--play-demo`. [Below](#--minimap-movie-and---minimap-track). |
 | `--minimap-track FILE` | Writes the movie's frames and the deaths it shows as JSON lines, for tools that draw their own. It needs `--headless-check`. [Below](#--minimap-movie-and---minimap-track). |
@@ -1280,7 +1282,8 @@ out.
 `--brain-record FILE` writes JSON lines, UTF-8, one record a line. Keys
 stay in the order shown. Numbers are whole. The same match writes the
 same bytes on every machine: the file holds no time, path, user or
-engine version. A record's seat number is the engine index plus one.
+engine version, unless `--brain-turn-times` is set. A record's seat
+number is the engine index plus one.
 
 ```text
 {"kind":"header","format":1,"map":"Ashap Plateau","seed":4242,"seats":[{"seat":1,"brain":"learned-scout","version":"1.0","level":"rule"},{"seat":2,"brain":"builtin","level":"easy"}]}
@@ -1290,7 +1293,9 @@ engine version. A record's seat number is the engine index plus one.
 
 The header lists each computer seat this machine plays, in index order.
 A brain's seat names its id, version and level. A built-in seat names
-`builtin` and `easy`, `medium` or `hard`, and has no version. In a
+`builtin` and that seat's own level, `easy`, `medium` or `hard`, and has
+no version. In a Brain Lab match that level is the seat's, the same word
+the `brain lab:` report line prints, not the match's difficulty. In a
 playback the header states the recorded game's visibility rules after the
 seed, `"visibility":{"mapping":false,"line_of_sight":true,"altitude_sight":true}`:
 whether the terrain had to be explored, whether line of sight was on, and
@@ -1335,6 +1340,31 @@ the winner too, when its units go before the recording ends. `winner` is
 true only for `won`. `reason` is `replay`, or `removed` for a seat whose
 turn failed or ran past its allowance, with `removed` giving the tick it
 was removed at: its samples stop there.
+
+`--brain-turn-times` needs `--brain-record`. It writes one line each time
+a computer seat takes a turn, after that turn returns:
+
+```text
+{"kind":"turn","tick":30,"seat":1,"micros":15,"charge":1000}
+```
+
+`tick` is the game tick. `seat` is the engine index plus one. `micros` is
+the game thread's processor time for that turn, in whole microseconds,
+not wall time. `charge` is the instructions that turn was charged. A
+built-in seat is charged none, so its `charge` is 0. A seat handed back
+to the built-in player keeps writing a line each turn, with `charge` 0.
+The time is read around the turn, from `CLOCK_THREAD_CPUTIME_ID` on macOS
+and Linux and from `GetThreadTimes` on Windows. `GetThreadTimes` moves in
+clock-tick steps (about 15.6 ms), so on Windows a single turn often reads
+0 and the value is for totals over many turns. A build with no thread
+processor clock refuses the flag with `--brain-turn-times needs a thread
+processor clock, which this build does not have`. If a read fails partway
+through a run, turn lines stop and one line says `--brain-turn-times: the
+thread processor clock stopped answering`. A failed read is never written
+as 0. A brain is not given a clock, and the match plays out as it does
+without the flag. These lines are the only part of the record that can
+differ between machines. The same run without the flag writes the same
+record with the turn lines left out, and the same digest.
 
 The record file stops growing at 1 GiB. Its last line is
 `{"kind":"full"}`, standard error says `brain record is full`, and the
