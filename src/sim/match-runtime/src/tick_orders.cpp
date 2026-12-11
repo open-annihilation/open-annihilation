@@ -397,7 +397,8 @@ sim::simulation_state::Order& Match::issue_order(
     const sim::ground_orders::Point* point,
     int32_t parameter_1,
     int32_t parameter_2,
-    const char* log_name
+    const char* log_name,
+    bool from_seat
 ) {
     auto& unit = units_.at(index);
     if (!unit.record.type_index)
@@ -469,7 +470,8 @@ sim::simulation_state::Order& Match::issue_order(
     } else {
         insert_after_queue_tail(unit, record->order, extra);
     }
-    report_given_order(record->order, queue, log_name);
+    if (from_seat)
+        report_given_order(record->order, queue, log_name);
     return record->order;
 }
 
@@ -525,11 +527,14 @@ void Match::issue_or_cancel_order(
     uint16_t target,
     const sim::ground_orders::Point* point,
     int32_t parameter_1,
-    int32_t parameter_2
+    int32_t parameter_2,
+    bool from_seat
 ) {
     if (queue && cancel_queued_order(index, kind, target, point))
         return;
-    (void)issue_order(index, kind, queue, target, point, parameter_1, parameter_2);
+    (void)issue_order(
+        index, kind, queue, target, point, parameter_1, parameter_2, nullptr, from_seat
+    );
 }
 
 std::size_t Match::queue_records(

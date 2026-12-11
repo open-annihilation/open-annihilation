@@ -2672,6 +2672,8 @@ void write_startup_line(std::string_view text) {
             throw std::runtime_error("--order-log needs --headless-check");
         if (!result.match_ticks)
             throw std::runtime_error("--order-log needs --match-ticks");
+        if (!result.load_file.empty())
+            throw std::runtime_error("--order-log cannot be used with --load");
     }
     if (!result.minimap_movie.empty() && !result.headless_check)
         throw std::runtime_error("--minimap-movie needs --headless-check");

@@ -11,7 +11,6 @@
 #include <cstring>
 #include <exception>
 #include <span>
-#include <string>
 #include <string_view>
 
 namespace oa::sim::match_runtime {
@@ -108,56 +107,7 @@ bool construction_build(uint8_t kind) noexcept {
            kind == building_build_kind;
 }
 
-void append_json_string(std::string& out, std::string_view text) {
-    static constexpr char hex[] = "0123456789abcdef";
-    out.push_back('"');
-    for (unsigned char byte : text) {
-        if (byte == '\\' || byte == '"') {
-            out.push_back('\\');
-            out.push_back(static_cast<char>(byte));
-        } else if (byte < 0x20) {
-            out.append("\\u00");
-            out.push_back(hex[byte >> 4]);
-            out.push_back(hex[byte & 0x0f]);
-        } else {
-            out.push_back(static_cast<char>(byte));
-        }
-    }
-    out.push_back('"');
-}
-
 } // namespace
-
-std::string order_log_line(const IssuedOrder& order) {
-    std::string line = "{\"kind\":\"order\",\"tick\":";
-    line.append(std::to_string(order.tick));
-    line.append(",\"seat\":");
-    line.append(std::to_string(order.seat));
-    line.append(",\"unit\":");
-    line.append(std::to_string(order.unit));
-    line.append(",\"type\":");
-    append_json_string(line, order.type);
-    line.append(",\"order\":");
-    append_json_string(line, order.order);
-    line.append(",\"x\":");
-    line.append(std::to_string(order.x));
-    line.append(",\"z\":");
-    line.append(std::to_string(order.z));
-    line.append(",\"target\":");
-    if (order.has_target)
-        line.append(std::to_string(order.target));
-    else
-        line.append("null");
-    line.append(",\"build\":");
-    if (order.has_build)
-        append_json_string(line, order.build);
-    else
-        line.append("null");
-    line.append(",\"queued\":");
-    line.append(order.queued ? "true" : "false");
-    line.append("}\n");
-    return line;
-}
 
 bool Match::fill_issued_order(
     const sim::simulation_state::Order& order,
@@ -214,6 +164,27 @@ void Match::report_given_order(
     IssuedOrder notice;
     if (!fill_issued_order(order, queued, known_name, notice))
         return;
+    try {
+        order_hooks.order_given(order_hooks.context, notice);
+    } catch (const std::exception&) {
+    } catch (...) {
+    }
+}
+
+void Match::report_activation(uint16_t index, bool turned_on) noexcept {
+    if (order_hooks.order_given == nullptr || index >= slots_.size())
+        return;
+    const sim::unit_spawn::Slot& slot = slots_[index];
+    if (slot.unit == nullptr)
+        return;
+    const oa::Unit& actor = slot.unit->record;
+    IssuedOrder notice{};
+    notice.tick = state().game.tick;
+    notice.seat = static_cast<int>(actor.owner_index) + 1;
+    notice.unit = actor.id;
+    copy_text(notice.order, sizeof notice.order, turned_on ? "on" : "off");
+    if (const oa::UnitDef* def = oa::world_unit_def_of(&state(), &actor))
+        copy_text(notice.type, sizeof notice.type, def->unit_name);
     try {
         order_hooks.order_given(order_hooks.context, notice);
     } catch (const std::exception&) {

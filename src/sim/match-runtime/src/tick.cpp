@@ -771,8 +771,9 @@ void Match::advance_path_search() {
 
 void Match::toggle_activation(uint16_t index, uint8_t mask) {
     auto& slot = slots_.at(index);
-    const bool on = (slot.record.state_flags & mask) == 0;
-    set_activation(slot, mask, on);
+    const bool turned_on = (slot.record.state_flags & mask) == 0;
+    set_activation(slot, mask, turned_on);
+    report_activation(index, turned_on);
 }
 
 uint16_t Match::self_destruct_remaining(uint16_t index) const {

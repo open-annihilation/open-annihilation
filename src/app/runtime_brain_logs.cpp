@@ -8,6 +8,7 @@
 
 #include "oa/app/brain_lab.hpp"
 #include "oa/app/brain_match.hpp"
+#include "oa/app/order_log_line.hpp"
 #include "oa/core/game_state.h"
 #include "oa/platform/files.hpp"
 #include "oa/sim/brains/logs.hpp"
@@ -363,7 +364,7 @@ void Runtime::order_log_notice(
     if (runtime == nullptr || runtime->order_log_ == nullptr)
         return;
     try {
-        const std::string line = oa::sim::match_runtime::order_log_line(order);
+        const std::string line = order_log_line(order);
         OrderLogState& files = *runtime->order_log_;
         if (files.ready)
             files.write_line(line);
@@ -406,27 +407,33 @@ void Runtime::brain_log_sample(
 void Runtime::install_brain_log_hooks() {
     if (match_ == nullptr)
         return;
-    // A windowed Brain Lab match reads the log as its console; the log
-    // leaves the match's results as they are.
+    // A windowed Brain Lab match reads the log as its console and keeps no
+    // file unless a flag names one. The file holder is created only then,
+    // so a Lab window does not keep every line in memory.
     const bool lab = brain_lab_collecting();
-    const bool trace = lab || !options_.brain_trace.empty();
-    const bool record = !options_.brain_record.empty();
-    const bool orders = !options_.order_log.empty();
-    if (!trace && !record && !orders)
+    const BrainLogHold held = brain_log_hold(
+        lab,
+        !options_.brain_trace.empty(),
+        !options_.brain_record.empty(),
+        !options_.order_log.empty()
+    );
+    if (!lab && !held.files)
         return;
-    if (trace || record) {
+    if (held.files) {
         if (brain_trace_files_ == nullptr)
             brain_trace_files_.reset(new BrainTraceFiles());
         brain_trace_files_->begin();
+    }
+    if (held.log_hooks) {
         oa::sim::brains::LogHooks hooks;
         hooks.context = this;
-        if (trace)
+        if (held.lines)
             hooks.lines = &Runtime::brain_log_lines;
-        if (record)
+        if (held.samples)
             hooks.sample = &Runtime::brain_log_sample;
         oa::sim::brains::set_log_hooks(*match_, hooks);
     }
-    if (orders) {
+    if (held.orders) {
         if (order_log_ == nullptr)
             order_log_.reset(new OrderLogState());
         order_log_->begin();

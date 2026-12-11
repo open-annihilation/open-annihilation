@@ -79,7 +79,9 @@ builder's "Starting construction", reaches the application through
 category through `command_sound` and the category's own caption.
 
 `OrderHooks` (`Match::order_hooks`) reports each order a seat gives a unit,
-after that order is on the unit's queue. A null hook reports nothing. The
+after that order is on the unit's queue, and on and off when a seat flips
+activation. Orders the engine gives, such as a build-site kickout or a
+mission's order, are not reported. A null hook reports nothing. The
 listener only reads the notice: it does not change the match, and a match
 with the hook plays out as one without it.
 

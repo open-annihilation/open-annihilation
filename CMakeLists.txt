@@ -1218,8 +1218,8 @@ if(BUILD_TESTING)
   # windowed match's streams, its panels' layout and the unit inspector's rows.
   add_executable(oa-app-brain-lab-test src/app/brain_lab_test.cpp
     src/app/tests/brain_record_result_test.cpp)
-  target_link_libraries(oa-app-brain-lab-test PRIVATE oa-app-brain-lab oa-test-support
-    oa-options)
+  target_link_libraries(oa-app-brain-lab-test PRIVATE oa-app-brain-lab oa-sim-match-runtime
+    oa-test-support oa-options)
   add_test(NAME app-brain-lab COMMAND oa-app-brain-lab-test)
   set_tests_properties(app-brain-lab PROPERTIES TIMEOUT 30)
 

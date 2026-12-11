@@ -652,7 +652,7 @@ one, for the engine's developers.
 | `--brain-shadow-log DIR` | Writes the shadow's call logs into DIR. It needs `--brain-shadow`. |
 | `--brain-trace FILE` | Writes a brain log of every computer seat's calls, orders and draws. It needs `--headless-check` and `--match-ticks`. [Below](#--brain-trace-and---brain-record). |
 | `--brain-record FILE` | Writes the features and decisions a brain records, and after a brain match or a Brain Lab match each seat's result. It needs `--headless-check` and `--match-ticks`. [Below](#--brain-trace-and---brain-record). |
-| `--order-log FILE` | Writes one JSON line for every order any seat gives a unit. It needs `--headless-check` and `--match-ticks`. [Below](#--order-log). |
+| `--order-log FILE` | Writes one JSON line for every order a seat gives a unit. It needs `--headless-check` and `--match-ticks`, and cannot be used with `--load`. [Below](#--order-log). |
 | `--minimap-movie FILE` | Writes a movie of the match's minimap, an animated PNG: a dot for every unit in its player's colour, a flash where a unit dies, the match's clock. It needs `--headless-check`, and works in any headless match and in a replay played with `--play-demo`. [Below](#--minimap-movie-and---minimap-track). |
 | `--minimap-track FILE` | Writes the movie's frames and the deaths it shows as JSON lines, for tools that draw their own. It needs `--headless-check`. [Below](#--minimap-movie-and---minimap-track). |
 | `--minimap-movie-speed TIMES` | How many times real time the movie plays at, from 0.1 through 1000, with up to two decimals; 5 when left out. It needs `--minimap-movie` or `--minimap-track`. |
@@ -1270,14 +1270,21 @@ match goes on.
 open-annihilation --skip-intro --mute --headless-check --seed 4242 --match-ticks 1800 --brain-match builtin,builtin --brain-map "Ashap Plateau" --order-log orders.jsonl
 ```
 
-`--order-log FILE` writes every order any seat gives a unit, from the
-built-in computer player and from brains alike. It needs
-`--headless-check` and `--match-ticks`. It works in a brain match, a
-Brain Lab match, and any headless skirmish of `--match-ticks` ticks.
-The file is created when the match starts. A file that cannot be
-created stops the run with status 1. The same match with and without
-the file has the same digest. Pair it with `--record-game` or
-`--net-record`: the recording and this log are the same match.
+`--order-log FILE` writes the orders seats give, from the built-in
+computer player and from brains alike. The engine's own orders are not
+in the log: a unit sent off a build site, and an order a mission gives
+a unit. It needs `--headless-check` and `--match-ticks`, and it cannot
+be used with `--load`. It works in a brain match, a Brain Lab match,
+and any headless skirmish of `--match-ticks` ticks. The file is created
+when the match starts. A file that cannot be created stops the run
+with status 1. The same match with and without the file has the same
+digest. Pair it with `--record-game` or `--net-record`: the recording
+and this log are the same match.
+
+An order that puts nothing new on a unit's queue is left out: a factory
+count merged into its last order, and a rally or an attack the unit
+keeps instead of taking a new order. The built-in player's stance is
+left out too. It writes that stance straight into the unit's flags.
 
 The file is JSON lines, UTF-8, one order a line. Keys stay in the order
 shown. Numbers are whole. The same match writes the same bytes on every

@@ -2,14 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // A read-only notice of each order a seat gives a unit. The match reports
-// the order after it is on the unit's queue, to Match::order_hooks. The
+// the order after it is on the unit's queue, to Match::order_hooks, and
+// reports on and off from the activation flip, which queues nothing. The
 // listener reads the copy it is given and nothing else: it never writes
 // match state, draws from the match's random streams or calls back into
 // the match. A match with no listener plays out exactly as one with one.
 #pragma once
 
 #include <cstdint>
-#include <string>
 
 namespace oa::sim::match_runtime {
 
@@ -41,14 +41,5 @@ struct OrderHooks {
     /// @param order the order; valid for the call, and safe to copy
     void (*order_given)(void* context, const IssuedOrder& order){};
 };
-
-/// Writes one order as a single JSON line, including the trailing newline.
-///
-/// Keys stay in the order kind, tick, seat, unit, type, order, x, z, target,
-/// build, queued. A missing target or build is null. queued is true or false.
-///
-/// @param order The order to write.
-/// @return The line.
-[[nodiscard]] std::string order_log_line(const IssuedOrder& order);
 
 } // namespace oa::sim::match_runtime

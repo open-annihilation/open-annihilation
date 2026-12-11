@@ -921,6 +921,8 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     ///     kind).
     /// @param log_name Short name an order log uses, or null to take the name
     ///     from the mission kind. The log only observes.
+    /// @param from_seat False when the engine gives the order, which is not
+    ///     logged. A seat's order is logged.
     /// @return The new order.
     sim::simulation_state::Order& issue_order(
         uint16_t unit,
@@ -930,7 +932,8 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
         const sim::ground_orders::Point* point,
         int32_t parameter_1,
         int32_t parameter_2,
-        const char* log_name = nullptr
+        const char* log_name = nullptr,
+        bool from_seat = true
     );
 
     /// Removes the first order of the unit's primary queue of a kind whose
@@ -963,6 +966,8 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     /// @param point Signed 16.16 map point, or null for none.
     /// @param parameter_1 The order's first parameter.
     /// @param parameter_2 The order's second parameter.
+    /// @param from_seat False when the engine gives the order, which is not
+    ///     logged. A seat's order is logged.
     void issue_or_cancel_order(
         uint16_t unit,
         uint8_t kind,
@@ -970,7 +975,8 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
         uint16_t target,
         const sim::ground_orders::Point* point,
         int32_t parameter_1,
-        int32_t parameter_2
+        int32_t parameter_2,
+        bool from_seat = true
     );
 
     // An order record, field by field.
@@ -2239,6 +2245,13 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     void report_given_order(
         sim::simulation_state::Order& order, bool queued, const char* known_name
     ) noexcept;
+
+    /// Reports on or off after a seat flips a unit's activation. The flip
+    /// queues no order. A null hook returns without reading the unit.
+    ///
+    /// @param unit Unit slot.
+    /// @param turned_on True when the flip turned the masked state on.
+    void report_activation(uint16_t unit, bool turned_on) noexcept;
 
     /// One listener and the id it was given. Entries at and after
     /// event_listener_count_ are empty.

@@ -133,7 +133,9 @@ mission_units::Hooks mission_unit_hooks(MissionUnitBinding& binding) {
             target != nullptr ? target->id : uint16_t{0},
             position != nullptr ? &point : nullptr,
             param_a,
-            param_b
+            param_b,
+            nullptr,
+            false
         );
     };
     hooks.carry = [](void* context, Unit& child, Unit& parent, uint8_t piece, uint8_t mode) {

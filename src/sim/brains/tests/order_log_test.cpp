@@ -56,15 +56,6 @@ int32_t whole_fixed(int32_t world_units) {
     return static_cast<int32_t>(static_cast<int64_t>(world_units) * int64_t{65536});
 }
 
-void copy_name(char* out, const char* text) {
-    std::size_t written = 0;
-    while (text[written] != '\0' && written + 1 < 32) {
-        out[written] = text[written];
-        ++written;
-    }
-    out[written] = '\0';
-}
-
 void arm_type(Fixture& fixture, Type type) {
     fixture.defs[type].can_attack = true;
     fixture.defs[type].weapon1 = "NUKE";
@@ -209,47 +200,6 @@ void give_orders(Fixture& fixture, const Cast& cast, uint16_t builtin_unit) {
     );
 }
 
-void expect_line(const runtime::IssuedOrder& order, const char* text) {
-    const std::string line = runtime::order_log_line(order);
-    if (line != text)
-        throw std::runtime_error(std::string("line was ") + line + " wanted " + text);
-}
-
-void pinned_shape() {
-    runtime::IssuedOrder made{};
-    made.tick = 3;
-    made.seat = 1;
-    made.unit = 4;
-    copy_name(made.type, "ARMCOM");
-    copy_name(made.order, "attack");
-    made.x = -1;
-    made.z = 2;
-    made.has_target = true;
-    made.target = 8;
-    made.queued = true;
-    expect_line(
-        made,
-        "{\"kind\":\"order\",\"tick\":3,\"seat\":1,\"unit\":4,\"type\":\"ARMCOM\",\"order\":"
-        "\"attack\",\"x\":-1,\"z\":2,\"target\":8,\"build\":null,\"queued\":true}\n"
-    );
-    runtime::IssuedOrder built{};
-    built.tick = 9;
-    built.seat = 2;
-    built.unit = 5;
-    copy_name(built.type, "ARMCV");
-    copy_name(built.order, "build");
-    built.x = whole_fixed(480);
-    built.z = whole_fixed(480);
-    built.has_build = true;
-    copy_name(built.build, "ARMSOLAR");
-    expect_line(
-        built,
-        "{\"kind\":\"order\",\"tick\":9,\"seat\":2,\"unit\":5,\"type\":\"ARMCV\",\"order\":"
-        "\"build\",\"x\":31457280,\"z\":31457280,\"target\":null,\"build\":\"ARMSOLAR\","
-        "\"queued\":false}\n"
-    );
-}
-
 void the_log_names_both_seats() {
     Fixture logged(0, true, {}, 1);
     Fixture plain(0, true, {}, 1);
@@ -279,7 +229,9 @@ void the_log_names_both_seats() {
     const Cast other_cast{other_mover.unit_index, other_foe.unit_index};
     give_orders(logged, cast, builtin.unit_index);
     give_orders(plain, other_cast, other_builtin.unit_index);
-    CHECK(caught.orders.size() == 4);
+    logged.match->toggle_activation(mover.unit_index, OA_UNIT_STATE_ACTIVE);
+    plain.match->toggle_activation(other_mover.unit_index, OA_UNIT_STATE_ACTIVE);
+    CHECK(caught.orders.size() == 5);
     logged.match->order_hooks = {};
     CHECK(hash_of(logged) == hash_of(plain));
     ++logged.match->state().game.tick;
@@ -293,6 +245,7 @@ void the_log_names_both_seats() {
     const runtime::IssuedOrder& attack = caught.orders[1];
     const runtime::IssuedOrder& built = caught.orders[2];
     const runtime::IssuedOrder& builtin_move = caught.orders[3];
+    const runtime::IssuedOrder& powered = caught.orders[4];
     CHECK(moved.tick == tick && moved.seat == 2 && moved.unit == mover.record.id);
     CHECK(std::strcmp(moved.type, "ARMCV") == 0 && std::strcmp(moved.order, "move") == 0);
     CHECK(moved.x == whole_fixed(400) && moved.z == whole_fixed(360));
@@ -311,22 +264,15 @@ void the_log_names_both_seats() {
     );
     CHECK(builtin_move.x == whole_fixed(100) && builtin_move.z == whole_fixed(120));
     CHECK(!builtin_move.has_target && !builtin_move.has_build && !builtin_move.queued);
-
-    const std::string move_line = runtime::order_log_line(moved);
-    const std::string wanted =
-        std::string("{\"kind\":\"order\",\"tick\":") + std::to_string(tick) +
-        ",\"seat\":2,\"unit\":" + std::to_string(mover.record.id) +
-        ",\"type\":\"ARMCV\",\"order\":\"move\",\"x\":26214400,\"z\":23592960,\"target\":null,"
-        "\"build\":null,\"queued\":false}\n";
-    if (move_line != wanted)
-        throw std::runtime_error(std::string("move line was ") + move_line);
+    CHECK(std::strcmp(powered.order, "on") == 0 && std::strcmp(powered.type, "ARMCV") == 0);
+    CHECK(powered.seat == 2 && powered.unit == mover.record.id && powered.tick == tick);
+    CHECK(!powered.has_target && !powered.has_build && !powered.queued);
 }
 
 } // namespace
 
 int main() {
     try {
-        pinned_shape();
         the_log_names_both_seats();
     } catch (const std::exception& ex) {
         std::fprintf(stderr, "sim-brains-order-log: %s\n", ex.what());

@@ -2658,6 +2658,18 @@ int main() {
         rejection({"--order-log", ""}) == "--order-log requires a value",
         "an empty order log path is refused"
     );
+    expect(
+        rejection(
+            {"--headless-check",
+             "--match-ticks",
+             "60",
+             "--order-log",
+             "orders.jsonl",
+             "--load",
+             "a.sav"}
+        ) == "--order-log cannot be used with --load",
+        "--order-log and --load"
+    );
     {
         const auto logged = parse(
             {"--headless-check",

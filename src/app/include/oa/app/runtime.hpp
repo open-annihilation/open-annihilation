@@ -12080,12 +12080,13 @@ class Runtime final : public menu::Host,
     /// Copies the playing campaign schema's start-position rules, in rule order.
     void note_campaign_map_starts();
 
-    /// Installs the brain log, record and order-log hooks when the command
-    /// asked for a file.
+    /// Installs the brain log, record and order-log hooks.
     ///
-    /// Lines, samples and orders that arrive before the files exist are kept
-    /// until `open_brain_log_files`. No hook is installed when no file was
-    /// asked for, so a match with no file plays as before.
+    /// A windowed Brain Lab match shows lines in its console and creates no
+    /// file holder unless `--brain-trace`, `--brain-record` or `--order-log`
+    /// names a file. Lines, samples and orders that arrive before the files
+    /// exist are kept until `open_brain_log_files`. A match with no file and
+    /// no Brain Lab window installs no hook.
     void install_brain_log_hooks();
 
     /// Creates the brain log, the record file and the order log, when the
