@@ -797,6 +797,88 @@ the file. `--no-oa-sectors` leaves out the mutators, brains and limits
 sectors and applies only to a `.tad`. Two exports of the same replay are
 the same bytes.
 
+`replay builds` reads a `.tad` or a `.ted` and prints each build, without
+loading the map or starting a match. A build is a unit a start-build record
+opened: a non-repeating 0x09. A unit that appears only because a full record
+named it, such as units 5, 6 and 7 of recording 14444, is not a build line.
+A line is one build:
+
+```text
+start 1200 finish 1455 player 0 unit 42 builder 1 type ARMMEX x 120 z 80
+```
+
+`start` and `finish` are the ticks playback applies the start-build record
+and first sees the unit finished, the same ticks `--demo-export` writes for
+that build. `finish` is `-` when that export has no finished line: the
+records never finish the unit, or the unit is removed the tick it is finished.
+A unit is removed that tick when its definition sets `isfeature`. The rule
+is that flag, not the unit's name. `builder` is `-` when no builder was linked.
+`unit` is the built unit's id. `player` is the owner's place in the recording.
+`x` and `z` are the build position in whole world units. Before the builds,
+the command prints the map, the length in milliseconds (the last whole
+packet's recorder clock) and one line per player:
+`player SLOT SIDE COLOUR NAME`. Map and player names are the bytes the
+recording stored, read as the game's code page (Windows-1252) and written
+as UTF-8.
+
+`--game-dir DIR` is the installed game the unit names are read from. When it
+is omitted, `OA_GAME_DIR` is used. `--mod-dir` names a mod (the made-up mod
+Ridge, for example) layered over that game. The table is checked against the
+recording's unit-check records by the same rule and the same sentence as
+`--demo-unit-table strict`. A table that differs is refused, with the counts
+and the first extra names, and no builds are printed. The plain table, the
+installed game with no mod, refuses a recording whose unit checks are not
+that table's: a recording that carries mutators, brains or a limits sector,
+and a campaign recording.
+
+A file that is not a TA recording is refused: `not a TA recording: FILE`,
+exit 1. A missing file is refused with the file's name and the reason it
+could not be opened. A recording cut off before the unit-check chunk ends
+is refused: `the recording's header is cut off at offset N`, exit 1. A
+recording cut off after that head, mid-record, prints every build up to the
+last whole record, then a last line `truncated at offset N`, and exits 0.
+Playback of the same file is unchanged: it still refuses the file.
+
+`--json` prints JSON Lines, one object a line, and nothing that is not JSON.
+A finish that never comes, and a builder that was never linked, are `null`.
+Ticks are simulation ticks. `length_ms` is milliseconds on the recorder's
+clock. `feature` is not a field of this output: it is the definition flag
+above, and it leaves `finish` null.
+
+`{"kind":"header",...}` is the first line:
+
+| Field | Meaning |
+|---|---|
+| `kind` | `header` |
+| `map` | the map name, as UTF-8 |
+| `length_ms` | the last whole packet's recorder clock, in milliseconds |
+| `players` | the players, in the recording's order |
+
+Each player:
+
+| Field | Meaning |
+|---|---|
+| `slot` | the player's place in that order, from 0 |
+| `side` | `arm`, `core`, `watcher`, or the side number |
+| `colour` | the lobby colour, or the player chunk's colour |
+| `name` | the player name, as UTF-8 |
+
+`{"kind":"build",...}` is one line per build:
+
+| Field | Meaning |
+|---|---|
+| `kind` | `build` |
+| `start` | the tick playback applies the start-build record |
+| `finish` | the tick the unit first stands finished, or `null` |
+| `player` | `slot` of the owner |
+| `unit` | the built unit's id |
+| `builder` | the builder's id, or `null` when none was linked |
+| `type` | the unit type's name, or its index in decimal |
+| `x`, `z` | the build position, in whole world units |
+
+A cut after the head adds a last line
+`{"kind":"truncated","offset":N}`. `offset` is the file offset of the cut.
+
 ## Developer notes
 
 ### What the index pass costs

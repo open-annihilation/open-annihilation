@@ -331,4 +331,18 @@ std::string PlaybackSource::open_bytes(std::unique_ptr<RecordingBytes>& bytes) c
     return "the recording has no origin";
 }
 
+std::unique_ptr<RecordingBytes> recording_bytes_from_memory(std::span<const uint8_t> bytes) {
+    return std::make_unique<HeldBytes>(bytes);
+}
+
+std::string recording_bytes_from_file(
+    const std::filesystem::path& path, std::unique_ptr<RecordingBytes>& bytes
+) {
+    auto file = std::make_unique<FileBytes>();
+    if (std::string why_not = file->open(path); !why_not.empty())
+        return why_not;
+    bytes = std::move(file);
+    return {};
+}
+
 } // namespace oa::session::demo

@@ -512,7 +512,23 @@ class Failure : public std::runtime_error {
 /// @return exit_done, or exit_usage when the arguments are not `--json`
 [[nodiscard]] int run_interface_words(std::span<const std::string> arguments, Output& output);
 
-// The replay commands, defined in replay.cpp.
+// The replay commands, defined in replay.cpp and replay_builds.cpp.
+
+/// Prints every build in a `.tad` or a `.ted`.
+///
+/// One positional argument is the recording. `--mod-dir` names a mod folder
+/// whose unit table is used instead of the installed game's. `--json` prints
+/// one JSON object. The recording's map is not loaded and no match is
+/// started. A unit table that is not the recording's is refused. A recording
+/// cut off mid-record prints the builds it holds and a last line
+/// `truncated at offset N`, and exits 0.
+///
+/// @param arguments the recording and any options
+/// @param[in,out] output receives the builds, or a usage line
+/// @return exit_done, exit_failed when the unit table does not match, or
+///     exit_usage when the arguments are not the command's
+/// @throws Failure when the recording or the game data cannot be read
+[[nodiscard]] int run_replay_builds(std::span<const std::string> arguments, Output& output);
 
 /// Writes a replay as a `.oademo` or a `.tad`.
 ///

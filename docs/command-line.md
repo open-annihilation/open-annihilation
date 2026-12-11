@@ -148,6 +148,15 @@ the console it was started from.
 
 `oa-tool --version` prints the same line.
 
+`oa-tool replay builds FILE` reads the builds in a `.tad` or a `.ted` without
+playing the recording or loading its map ([replays](replays.md#oa-tool)).
+`--game-dir` names the installed game; when it is omitted, `OA_GAME_DIR` is
+used. The unit names are that game's, or a mod's with `--mod-dir` (the made-up
+mod Ridge, for example). `--json` prints JSON Lines. A file that is not a TA
+recording is refused, and so is a recording whose header is cut off before
+the unit checks end. A recording cut off after that, mid-record, prints the
+builds it holds and a last line `truncated at offset N`, and exits 0.
+
 ### Game data, folders and files
 
 | Option | What it does |

@@ -374,6 +374,29 @@ struct UnitTableCheck {
     std::vector<std::size_t>* extra_indices
 );
 
+/// How many extra definition names a unit-table line names before `...`.
+inline constexpr std::size_t unit_table_extra_names = 8;
+
+/// The unit-table line playback prints, and the refusal it throws.
+///
+/// `line` is `demo unit table: N recorded, M matched, X missing, Y extra here`,
+/// with up to `unit_table_extra_names` names in parentheses. `refusal` is
+/// `demo playback needs the recording's unit definitions: ` plus that line
+/// when the tables differ, and empty when they match. `--demo-unit-table strict`
+/// and `replay builds` both use this text.
+struct UnitTableText {
+    std::string line{};
+    std::string refusal{};
+};
+
+/// Writes the unit-table line and its refusal.
+///
+/// @param check The counts from `demo_check_unit_table`.
+/// @param extra_names Names of the extra definitions, in `extra_indices` order. An empty name is printed empty.
+/// @return The line, and the refusal when `check` is not identical.
+[[nodiscard]] UnitTableText
+demo_unit_table_text(const UnitTableCheck& check, std::span<const std::string> extra_names);
+
 /// Builds the player table for playback.
 ///
 /// Recorded players become remote slots in recorded order with their
@@ -841,5 +864,7 @@ void take_viewer_picture(const World& world, ViewerPicture* picture);
 /// @param[in,out] world the world a restore just wrote
 /// @param picture the picture taken before that restore
 void give_viewer_picture(World* world, const ViewerPicture& picture);
+
+// A recording's builds, read without a match, are oa/session/demo/builds.hpp.
 
 } // namespace oa::session::demo
