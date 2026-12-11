@@ -6,10 +6,14 @@
 // from those its code was read from, the clock's Reload brain lights up. A
 // reload is made between two ticks: the running code's save() is called,
 // the folder's code is seated, and start(saved) is called
-// (oa::sim::brains::reload_brain). From the first reload on, the match no
-// longer repeats from its setup: the clock strip says so, and the report on
-// the standard error names each reload. The editor's files are read again
-// when another editor changes them, unless they have changes of their own.
+// (oa::sim::brains::reload_brain). Code that cannot be read, or whose
+// manifest no longer offers the seat's level or options, is not reloaded:
+// the old code plays on, and the match is as it was. New code that does not
+// load, or whose fits or start fails, leaves the seat to the built-in player.
+// From the first reload on, the match no longer repeats from its setup: the
+// clock strip says so, and the report on the standard error names each
+// reload. The editor's files are read again when another editor changes
+// them, unless they have changes of their own.
 //
 // Replay to here plays the match again from tick 0 to a tick: the seed it
 // played, the code each seat started with, kept as it was read, and each
@@ -108,6 +112,20 @@ std::string seat_failure(const oa::sim::brains::SeatOutcome& outcome) {
     if (!described.empty())
         return described;
     return lab_word(brain_lab_not_seated);
+}
+
+/// Returns the seat a reload asks a brain's code for: the setup's level and
+/// options for the seat.
+///
+/// @param installed the code read
+/// @param seat the setup's seat
+/// @return the choice
+BrainSeatChoice seat_choice(const InstalledBrain& installed, const BrainLabSeat& seat) {
+    BrainSeatChoice choice;
+    choice.id = installed.manifest.id;
+    choice.level = seat.level;
+    choice.options = seat.options;
+    return choice;
 }
 
 } // namespace
@@ -236,13 +254,23 @@ bool Runtime::reload_brain_lab_seat(uint8_t seat) {
     try {
         std::optional<InstalledBrain> installed =
             read_installed_brain(folder->parent_path(), id, error);
-        if (installed)
+        // A manifest that no longer offers the seat's level or options is
+        // no more use to the seat than one that cannot be read.
+        ResolvedSeat resolved;
+        if (!installed) {
+            if (error.empty())
+                error = lab_word(kNotRead);
+        } else if (!resolve_seat(*installed, seat_choice(*installed, made.seat), resolved, error)) {
+            if (error.empty())
+                error = lab_word(brain_lab_not_seated);
+        } else {
             made.package = std::make_shared<const InstalledBrain>(std::move(*installed));
-        else if (error.empty())
-            error = lab_word(kNotRead);
+        }
     } catch (const std::exception& failure) {
         error = failure.what();
     }
+    // Code that cannot be read is not reloaded: the old code plays on, and
+    // the match is not changed by it.
     if (!made.package) {
         write_brain_lab_reload(std::cerr, seat + 1, tick, id, {}, "absent", 0, error);
         state.streams.take_reload(
@@ -274,15 +302,14 @@ bool Runtime::make_brain_lab_reload(const BrainLabMadeReload& made) {
     const uint32_t tick = made.reload.tick;
     const InstalledBrain& installed = *made.package;
     std::string error;
-    BrainSeatChoice choice;
-    choice.id = installed.manifest.id;
-    choice.level = made.seat.level;
-    choice.options = made.seat.options;
     ResolvedSeat resolved;
     std::string failure;
     oa::sim::brains::ReloadOutcome outcome;
+    bool asked = false; // the match was asked to seat the code
     try {
-        if (!resolve_seat(installed, choice, resolved, error)) {
+        // reload_brain_lab_seat resolved the seat before it kept the reload,
+        // and a replay makes it again with the same code and seat.
+        if (!resolve_seat(installed, seat_choice(installed, made.seat), resolved, error)) {
             failure = error.empty() ? lab_word(brain_lab_not_seated) : error;
         } else {
             std::vector<oa::sim::brains::PackageFile> files;
@@ -291,6 +318,7 @@ bool Runtime::make_brain_lab_reload(const BrainLabMadeReload& made) {
             oa::sim::brains::SeatSpec spec =
                 seat_spec(seat, installed, resolved, files, options, networks);
             spec.classic_calls = made.classic_calls;
+            asked = true;
             outcome = oa::sim::brains::reload_brain(*match_, spec);
             if (outcome.seated.result != oa::sim::brains::SeatResult::seated)
                 failure = seat_failure(outcome.seated);
@@ -308,6 +336,14 @@ bool Runtime::make_brain_lab_reload(const BrainLabMadeReload& made) {
         outcome.saved_bytes,
         failure
     );
+    const std::string not_reloaded =
+        filled(filled(lab_word(kNotReloaded), "{tick}", std::to_string(tick)), "{reason}", failure);
+    // Code refused before the old seat was closed leaves the seat as it was:
+    // the old code, or the built-in player after a stop, plays on.
+    if (!failure.empty() && (!asked || oa::sim::brains::brain_seated(*match_, seat))) {
+        state.streams.take_reload(seat, tick, not_reloaded, false);
+        return false;
+    }
     brain_seat_id_[seat] = installed.manifest.id;
     brain_seat_version_[seat] = resolved.version;
     brain_seat_level_[seat] = resolved.level;
@@ -329,12 +365,7 @@ bool Runtime::make_brain_lab_reload(const BrainLabMadeReload& made) {
     }
     // The new code did not take the seat: the built-in player plays it, and
     // its mistake shows as a stop, whose source a click opens.
-    state.streams.take_reload(
-        seat,
-        tick,
-        filled(filled(lab_word(kNotReloaded), "{tick}", std::to_string(tick)), "{reason}", failure),
-        false
-    );
+    state.streams.take_reload(seat, tick, not_reloaded, false);
     if (outcome.seated.error.kind != oa::data::script_host::ErrorKind::none)
         brain_lab_take_stop(seat, tick, outcome.seated.error);
     report_unseated_brain(seat, installed.manifest.name, outcome.seated);

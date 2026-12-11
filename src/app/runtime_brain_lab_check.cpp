@@ -2167,6 +2167,93 @@ void Runtime::check_brain_lab() {
     }
     std::cout << "brain lab check: a press on the timeline replayed to tick "
               << match_->state().game.tick << '\n';
+
+    // Code that cannot be read, or whose manifest no longer offers the
+    // seat's level, is not reloaded: the old code plays on, the match is
+    // not changed by it, and the console says why. New code that does not
+    // load leaves the seat to the built-in player, a stop; mended and
+    // reloaded again, the brain plays.
+    {
+        const auto write_copy = [&](std::string_view file, std::string_view text) {
+            std::ofstream out(workbench / file, std::ios::binary | std::ios::trunc);
+            out << text;
+            require(out.good(), "the check cannot write the keeper's " + std::string(file));
+        };
+        const auto reload_copy = [&] {
+            watch_brain_lab_folders(true);
+            require(ask_brain_lab_reload(), "a change to the keeper's copy offered no reload");
+            frame();
+            require(brain_lab_state().reload_offered == 0, "Reload brain is still lit");
+        };
+        const auto newest_section = [&] {
+            const std::vector<const BrainLabLine*> sections =
+                streams.lines(0b01, kind(BrainLabLineKind::section), 0, 1);
+            return sections.empty() ? std::string() : sections.back()->text;
+        };
+        const std::size_t reloads_then = brain_lab_state().reloads.size();
+        const std::size_t made_then = brain_lab_state().reloads_made;
+        const auto played_on = [&](std::string_view why, std::string_view what) {
+            const std::string at_tick =
+                "Not reloaded at tick " + std::to_string(match_->state().game.tick) + ": ";
+            require(
+                newest_section().rfind(at_tick, 0) == 0 &&
+                    newest_section().find(why) != std::string::npos,
+                std::string(what) + " did not say why it was not reloaded: " + newest_section()
+            );
+            require(
+                brain_lab_state().reloads.size() == reloads_then &&
+                    brain_lab_state().reloads_made == made_then,
+                std::string(what) + " was kept as a reload"
+            );
+            require(
+                oa::sim::brains::brain_seated(*match_, 0) && !brain_seat_stopped_[0] &&
+                    !streams.totals(0).stopped,
+                std::string(what) + " did not leave the old code playing"
+            );
+        };
+        std::string dropped_level(kKeeperManifest);
+        const std::size_t calm = dropped_level.find("id: calm");
+        require(calm != std::string::npos, "the keeper's manifest has no level calm");
+        dropped_level.replace(calm, std::string_view("id: calm").size(), "id: steady");
+        write_copy("oabrain.yaml", dropped_level);
+        reload_copy();
+        played_on("unknown level calm", "a manifest without the seat's level");
+        write_copy("oabrain.yaml", "oabrain: 1\nid: lab-keeper\n");
+        reload_copy();
+        played_on("", "a manifest that cannot be read");
+        for (int index = 0; index < 3; ++index)
+            require(step_brain_lab(), "the match did not step after the refused reloads");
+        require(
+            oa::sim::brains::brain_seated(*match_, 0) && !brain_seat_stopped_[0],
+            "the old code stopped after the refused reloads"
+        );
+        // The manifest mended and the script broken: the seat stops.
+        write_copy("oabrain.yaml", kKeeperManifest);
+        write_copy("brain.lua", "local hooks = = {}\nreturn hooks\n");
+        reload_copy();
+        require(
+            newest_section().rfind("Not reloaded at tick ", 0) == 0 &&
+                brain_lab_state().reloads.size() == made_then + 1 &&
+                brain_lab_state().reloads_made == made_then + 1,
+            "the broken script's reload was not kept: " + newest_section()
+        );
+        require(
+            !oa::sim::brains::brain_seated(*match_, 0) && brain_seat_stopped_[0] &&
+                streams.totals(0).stopped,
+            "the broken script did not leave the seat to the built-in player"
+        );
+        // Mended, it plays again.
+        write_copy("brain.lua", kKeeperScript);
+        reload_copy();
+        require(
+            oa::sim::brains::brain_seated(*match_, 0) && !brain_seat_stopped_[0] &&
+                !streams.totals(0).stopped && newest_section().rfind("Reloaded at tick ", 0) == 0,
+            "the mended keeper did not play again"
+        );
+    }
+    std::cout << "brain lab check: a reload of a manifest that cannot be read or lacks the "
+                 "seat's level left the old code playing; a script that did not load stopped "
+                 "the seat\n";
     leave_match();
 
     check_brain_lab_pauses(brainy, panels);

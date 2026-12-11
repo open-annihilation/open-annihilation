@@ -26,7 +26,9 @@ battlefield draws a brain's brain.debug shapes, which leave the digest as
 it was too, and the editor edits an installed brain's Workbench copy and
 marks the line of a mistake a save finds, a reload seats the edited code
 mid-match with what the old code's save kept, the match played again to a
-tick it passed reaches the digest it had there, and a click on a stop opens
+tick it passed reaches the digest it had there, a reload of a manifest that
+cannot be read or lacks the seat's level leaves the old code playing while
+a script that does not load stops the seat, and a click on a stop opens
 its source line in the editor. A brain that calls brain.debug.pause plays
 alike headless with its pauses logged and without, and in the window the
 editor leaves Brain Lab's keys to the match until its lines are clicked,
@@ -457,6 +459,8 @@ def main():
             "mistake's line",
             "brain lab check: a click on the stop opened its source line in the editor",
             "brain lab check: a replay to tick 120 reached the digest the match had there",
+            "brain lab check: a reload of a manifest that cannot be read or lacks the seat's "
+            "level left the old code playing; a script that did not load stopped the seat",
             "brain lab check: E and R are Brain Lab's keys until a click gives the lines the keys",
             "brain lab check: the fold keys and the fold marks fold and unfold the keeper's blocks",
             "brain lab check: the replay kept the camera, the seat's view and the console's "
