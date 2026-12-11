@@ -241,6 +241,12 @@ networks with `oann::write`, runs them from Lua, refuses a bad file, a run
 that is too large and a set that would pass 64 MiB, and checks tensors,
 charges and `brain.grid`.
 
+`sim-brains-unit-sets` (`tests/unit_sets_test.cpp`) seats `steady-commander`
+on that fixture, with the made-up mod `ridge`. It reads a unit set's fields,
+order and `who`, including a seen enemy's health and a radar contact, checks
+that the charge follows the match's unit slots, and runs the tensor through
+a network.
+
 `sim-brains-failure` (`tests/failure_test.cpp`) seats `steady-commander` on
 the same fixture. A turn that raises, spends the bank, hits the real-time
 limit, fills memory, or builds a string past the limit closes the sandbox
@@ -1161,3 +1167,14 @@ raises `brain.grid: size must be 8, 16, 32, 64 or 128`. A sequence that is
 empty or longer than 10 raises `brain.grid: expects 1 to 10 layer names`.
 Those refusals cost nothing. Outside a match the call returns nil and
 costs nothing.
+
+`brain.unit_set{ who, fields, limit [, near] }` returns a tensor
+`{#fields, limit, 1}` and the handles of the units it keeps. `who` is
+`own`, `allies`, `enemies` or `contacts`. The charge is one unit for the
+call, plus one unit for every unit slot the match holds, plus one unit
+for each named field of each unit the set keeps. The slot count is read
+before the walk, as `brain.grid` charges a unit layer, so a unit the set
+does not keep does not change the charge. Unused rows stay 0 and add
+nothing. A bad `who`, field list, `limit` or `near` raises and costs
+nothing. Outside a match the call returns nil and costs nothing. The
+words are in the standard.

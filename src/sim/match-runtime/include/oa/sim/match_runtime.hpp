@@ -6,6 +6,7 @@
 #include "oa/sim/match_runtime/attack_orders.hpp"
 #include "oa/sim/match_runtime/construction_orders.hpp"
 #include "oa/sim/match_runtime/event_hooks.hpp"
+#include "oa/sim/match_runtime/order_hooks.hpp"
 #include "oa/sim/match_runtime/seat_hooks.hpp"
 #include "oa/sim/match_runtime/fault.hpp"
 #include "oa/sim/match_runtime/match_trace.hpp"
@@ -918,6 +919,10 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     ///     by kind).
     /// @param parameter_2 The order's second parameter (count or radius by
     ///     kind).
+    /// @param log_name Short name an order log uses, or null to take the name
+    ///     from the mission kind. The log only observes.
+    /// @param from_seat False when the engine gives the order, which is not
+    ///     logged. A seat's order is logged.
     /// @return The new order.
     sim::simulation_state::Order& issue_order(
         uint16_t unit,
@@ -926,7 +931,9 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
         uint16_t target,
         const sim::ground_orders::Point* point,
         int32_t parameter_1,
-        int32_t parameter_2
+        int32_t parameter_2,
+        const char* log_name = nullptr,
+        bool from_seat = true
     );
 
     /// Removes the first order of the unit's primary queue of a kind whose
@@ -959,6 +966,8 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     /// @param point Signed 16.16 map point, or null for none.
     /// @param parameter_1 The order's first parameter.
     /// @param parameter_2 The order's second parameter.
+    /// @param from_seat False when the engine gives the order, which is not
+    ///     logged. A seat's order is logged.
     void issue_or_cancel_order(
         uint16_t unit,
         uint8_t kind,
@@ -966,7 +975,8 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
         uint16_t target,
         const sim::ground_orders::Point* point,
         int32_t parameter_1,
-        int32_t parameter_2
+        int32_t parameter_2,
+        bool from_seat = true
     );
 
     // An order record, field by field.
@@ -2263,6 +2273,11 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     /// Listeners are kept apart (add_event_listener) and are not affected.
     EventHooks event_hooks{};
 
+    /// Read-only notice of each order a seat gives a unit. A null order_given
+    /// reports nothing, and setting the hook changes nothing the match
+    /// computes. The listener must not give orders.
+    OrderHooks order_hooks{};
+
     /// Appends a listener, heard after the primary table and after every
     /// listener added before it.
     ///
@@ -2285,6 +2300,40 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     [[nodiscard]] std::size_t event_listener_count() const noexcept;
 
   private:
+
+    /// Fills a notice for an order a seat gave. A missing record fills nothing.
+    ///
+    /// @param order The order.
+    /// @param queued Whether the command was queued (shift held).
+    /// @param known_name Short log name, or null to take it from the kind.
+    /// @param[out] notice The notice, replaced when the order can be described.
+    /// @return False when the match does not own the order.
+    [[nodiscard]] bool fill_issued_order(
+        const sim::simulation_state::Order& order,
+        bool queued,
+        const char* known_name,
+        IssuedOrder& notice
+    ) const noexcept;
+
+    /// Reports an order a seat gave, when order_hooks.order_given is set.
+    ///
+    /// A null hook returns without reading the order. A refused order is not
+    /// reported. The hook is read-only: this call does not change the match,
+    /// and a hook that throws is ignored.
+    ///
+    /// @param order The order just placed on the unit's queue.
+    /// @param queued Whether the command was queued (shift held).
+    /// @param known_name Short log name, or null to take it from the kind.
+    void report_given_order(
+        sim::simulation_state::Order& order, bool queued, const char* known_name
+    ) noexcept;
+
+    /// Reports on or off after a seat flips a unit's activation. The flip
+    /// queues no order. A null hook returns without reading the unit.
+    ///
+    /// @param unit Unit slot.
+    /// @param turned_on True when the flip turned the masked state on.
+    void report_activation(uint16_t unit, bool turned_on) noexcept;
 
     /// One listener and the id it was given. Entries at and after
     /// event_listener_count_ are empty.

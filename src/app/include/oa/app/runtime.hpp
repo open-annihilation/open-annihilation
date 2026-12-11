@@ -42,6 +42,7 @@
 #include "oa/data/brain_library/seats.hpp"
 #include "oa/data/enhanced_mode.hpp"
 #include "oa/data/limits.hpp"
+#include "oa/sim/match_runtime/order_hooks.hpp"
 #include "oa/sim/gameplay_input/input.hpp"
 #include "oa/sim/gameplay_input/order_cursor.hpp"
 #include "oa/ui/gui_input/gadget_panel.hpp"
@@ -8979,6 +8980,9 @@ class Runtime final : public menu::Host,
     /// The open brain log and record file (runtime_brain_logs.cpp).
     struct BrainTraceFiles;
 
+    /// The open order log (runtime_brain_logs.cpp).
+    struct OrderLogState;
+
     /// The minimap movie, its track and the match they follow
     /// (runtime_minimap_movie.cpp).
     struct MinimapMovieRun;
@@ -9026,6 +9030,11 @@ class Runtime final : public menu::Host,
     ///
     /// @param state state to free; null is allowed
     static void destroy_brain_trace_files(BrainTraceFiles* state) noexcept;
+
+    /// Frees the order log.
+    ///
+    /// @param state state to free; null is allowed
+    static void destroy_order_log(OrderLogState* state) noexcept;
 
     /// Frees the pack maps' state.
     ///
@@ -12115,18 +12124,21 @@ class Runtime final : public menu::Host,
     /// Copies the playing campaign schema's start-position rules, in rule order.
     void note_campaign_map_starts();
 
-    /// Installs the brain log and record hooks when the command asked for a file.
+    /// Installs the brain log, record and order-log hooks.
     ///
-    /// Lines and samples that arrive before the files exist are kept until
-    /// `open_brain_log_files`. Neither hook is installed when no file was
-    /// asked for, so a match with no file plays as before.
+    /// A windowed Brain Lab match shows lines in its console and creates no
+    /// file holder unless `--brain-trace`, `--brain-record` or `--order-log`
+    /// names a file. Lines, samples and orders that arrive before the files
+    /// exist are kept until `open_brain_log_files`. A match with no file and
+    /// no Brain Lab window installs no hook.
     void install_brain_log_hooks();
 
-    /// Creates the brain log and the record file, when the command named them.
+    /// Creates the brain log, the record file and the order log, when the
+    /// command named them.
     ///
-    /// The record file's first line is its header. Samples kept before the
-    /// file existed follow that line. Throws std::runtime_error when a named
-    /// file cannot be created.
+    /// The record file's first line is its header, and so is the order log's.
+    /// Samples and orders kept before the files existed follow that line.
+    /// Throws std::runtime_error when a named file cannot be created.
     void open_brain_log_files();
 
     /// Writes one result line for each seat of a brain match or Brain Lab
@@ -12142,6 +12154,13 @@ class Runtime final : public menu::Host,
     /// Keeps one training sample. A null runtime does nothing.
     static void
     brain_log_sample(void* context, const oa::sim::brains::RecordSample& sample) noexcept;
+
+    /// Keeps one order a seat gave. A null runtime does nothing.
+    ///
+    /// @param context the runtime
+    /// @param order the order
+    static void
+    order_log_notice(void* context, const oa::sim::match_runtime::IssuedOrder& order) noexcept;
 
     /// Remembers the computer seats a setup starts with and holds the brains
     /// the next match seats.
@@ -26302,6 +26321,10 @@ class Runtime final : public menu::Host,
     /// asks for either.
     std::unique_ptr<BrainTraceFiles, void (*)(BrainTraceFiles*) noexcept> brain_trace_files_{
         nullptr, destroy_brain_trace_files
+    };
+    /// The order log for this run. Null until a match asks for one.
+    std::unique_ptr<OrderLogState, void (*)(OrderLogState*) noexcept> order_log_{
+        nullptr, destroy_order_log
     };
     // The registries and their catalogues; null until start_content.
     std::unique_ptr<ContentState, void (*)(ContentState*) noexcept> content_{

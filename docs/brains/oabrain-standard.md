@@ -1509,8 +1509,9 @@ not invent contacts.
 `fields` is 1 to 16 distinct names, stored in the order they are named.
 `limit` is an integer from 1 to 1,024. `near`, when given, is a position
 as an order takes one. Without it, units are ordered by id. With it, they
-are ordered by distance from that position, and units at the same distance
-by id. Only the first `limit` are kept.
+are ordered by distance from that position on the ground, measured on x
+and z, and units at the same distance by id. Only the first `limit` are
+kept.
 
 | Field | Value |
 | --- | --- |
@@ -1554,12 +1555,15 @@ match that cannot be read raises
 
 Those refusals cost nothing.
 
-The charge is one unit for the call, plus one unit for every live unit
-the call looks at, plus one unit for every element it writes. It looks at
-every live unit, whether or not that unit belongs in the set. It writes
-one element for each named field of each unit the set keeps. Unused rows
-stay 0 and add nothing to the charge. When the allowance cannot hold the
-charge, the call stops before it returns a tensor.
+The charge is one unit for the call, plus one unit for every unit slot
+the match holds, plus one unit for every element it writes. The slot
+count is the match's unit capacity, the same count a unit layer of
+`brain.grid` charges, and it is taken before the call walks the units.
+A live unit the set does not keep, including one the seat cannot see,
+does not change the charge. It writes one element for each named field
+of each unit the set keeps. Unused rows stay 0 and add nothing to the
+charge. When the allowance cannot hold the charge, the call stops before
+it returns a tensor.
 
 ## 10. Saved games and recordings
 

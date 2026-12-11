@@ -1218,8 +1218,8 @@ if(BUILD_TESTING)
   # windowed match's streams, its panels' layout and the unit inspector's rows.
   add_executable(oa-app-brain-lab-test src/app/brain_lab_test.cpp
     src/app/tests/brain_record_result_test.cpp)
-  target_link_libraries(oa-app-brain-lab-test PRIVATE oa-app-brain-lab oa-test-support
-    oa-options)
+  target_link_libraries(oa-app-brain-lab-test PRIVATE oa-app-brain-lab oa-sim-match-runtime
+    oa-test-support oa-options)
   add_test(NAME app-brain-lab COMMAND oa-app-brain-lab-test)
   set_tests_properties(app-brain-lab PROPERTIES TIMEOUT 30)
 
@@ -5897,6 +5897,13 @@ endforeach()
           --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
         set_tests_properties(native-replay-brain-playback PROPERTIES
           TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT} SKIP_RETURN_CODE 77)
+        # --order-log of two built-in seats writes the same file twice, with
+        # orders from both seats, and the same digest as a run without it.
+        add_test(NAME native-order-log COMMAND ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_order_log.py"
+          --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
+          --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
+        set_tests_properties(native-order-log PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
         # --minimap-movie and --minimap-track leave a brain match, its replay
         # and a loaded game as they play without them, and the movie shows a
         # commander's walk and its death where the track places them.

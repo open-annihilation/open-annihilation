@@ -6,6 +6,7 @@
 
 #include "lua_grids.hpp"
 
+#include "class_match.hpp"
 #include "handles_internal.hpp"
 #include "internal.hpp"
 #include "lua_networks.hpp"
@@ -31,6 +32,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <new>
 
 namespace oa::sim::brains {
@@ -63,7 +65,6 @@ enum class Layer : uint8_t {
 // Named layers, in enum order, up to but not including passable. A passable
 // layer is `passable:` and a class, so it is not one of these names.
 constexpr int named_layers = static_cast<int>(Layer::passable);
-constexpr std::size_t most_classes = 32;
 constexpr uint64_t hundred = 100;
 
 struct GridScratch {
@@ -108,11 +109,6 @@ struct Asked {
     const sim::ground_orders::MovementMap* passable{};
 };
 
-struct KnownClass {
-    uint32_t handle{};
-    uint16_t type{};
-};
-
 const char* layer_names[] = {
     "sight",
     "explored",
@@ -153,59 +149,6 @@ bool plot_layer(Layer layer) {
 
 bool feature_layer(Layer layer) {
     return layer == Layer::reclaim_metal || layer == Layer::reclaim_energy || layer == Layer::geo;
-}
-
-bool names_equal(
-    const char* left, std::size_t left_length, const char* right, std::size_t right_length
-) noexcept {
-    if (left == nullptr || right == nullptr || left_length != right_length)
-        return false;
-    for (std::size_t i = 0; i < left_length; ++i) {
-        auto a = static_cast<unsigned char>(left[i]);
-        auto b = static_cast<unsigned char>(right[i]);
-        if (a >= 'A' && a <= 'Z')
-            a = static_cast<unsigned char>(a - 'A' + 'a');
-        if (b >= 'A' && b <= 'Z')
-            b = static_cast<unsigned char>(b - 'A' + 'a');
-        if (a != b)
-            return false;
-    }
-    return true;
-}
-
-// Classes map:classes() would list: each movement handle the unit types use,
-// in handle order, the first type of that handle standing for its name.
-uint32_t
-collect_classes(const match_runtime::Match& match, KnownClass* out, uint32_t room) noexcept {
-    const oa::World& world = match.state();
-    uint32_t count = 0;
-    if (world.unit_defs == nullptr || out == nullptr)
-        return 0;
-    for (uint32_t type = 1; type < world.unit_def_count; ++type) {
-        const uint32_t handle = world.unit_defs[type].move_class;
-        if (handle == 0)
-            continue;
-        bool seen = false;
-        for (uint32_t held = 0; held < count; ++held) {
-            if (out[held].handle == handle)
-                seen = true;
-        }
-        if (seen || count >= room)
-            continue;
-        out[count].handle = handle;
-        out[count].type = static_cast<uint16_t>(type);
-        ++count;
-    }
-    for (uint32_t i = 1; i < count; ++i) {
-        const KnownClass item = out[i];
-        uint32_t slot = i;
-        while (slot > 0 && out[slot - 1].handle > item.handle) {
-            out[slot] = out[slot - 1];
-            --slot;
-        }
-        out[slot] = item;
-    }
-    return count;
 }
 
 // The class whose name matches `text`, as map:passable matches a class name.
@@ -560,7 +503,9 @@ void walk_features(const GridSource& source, GridScratch* scratch, bool energy) 
                 continue;
             const uint32_t column = cell_of(centre_x, source.span_x, source.size);
             const uint32_t row = cell_of(centre_z, source.span_z, source.size);
-            scratch->sum[row * source.size + column] += whole;
+            uint64_t& held = scratch->sum[row * source.size + column];
+            const uint64_t room = std::numeric_limits<uint64_t>::max() - held;
+            held += whole > room ? room : whole;
         }
     }
 }

@@ -302,9 +302,7 @@ bool belongs(
 }
 
 struct Census {
-    uint32_t examined{};
     uint32_t matched{};
-    bool failed{};
 };
 
 Census census_of(const Seat& seat, Who who, const uint8_t* picture, std::size_t picture_n) {
@@ -318,7 +316,6 @@ Census census_of(const Seat& seat, Who who, const uint8_t* picture, std::size_t 
         const oa::Unit& unit = world.units[slot];
         if (unit.type_index == 0 || !oa::unit_is_live_target(unit.flags))
             continue;
-        census.examined += 1;
         if (slot > 65535u)
             continue;
         if (belongs(who, seat, match, unit, static_cast<uint16_t>(slot), picture, picture_n))
@@ -493,6 +490,9 @@ static int brain_unit_set(lua_State* state) {
         picture_n = bits.size();
     }
 
+    const oa::World& world = seat->match->state();
+    const uint32_t slots = world.units == nullptr ? 0u : world.unit_slot_count;
+
     Census census;
     bool failed = false;
     try {
@@ -506,7 +506,7 @@ static int brain_unit_set(lua_State* state) {
     }
 
     const uint32_t kept = census.matched < limit ? census.matched : limit;
-    const uint64_t charge = uint64_t{1} + static_cast<uint64_t>(census.examined) +
+    const uint64_t charge = uint64_t{1} + static_cast<uint64_t>(slots) +
                             static_cast<uint64_t>(asked) * static_cast<uint64_t>(kept);
     script_host::charge_work(state, charge);
 

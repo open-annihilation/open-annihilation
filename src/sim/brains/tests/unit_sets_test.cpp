@@ -777,6 +777,29 @@ void test_refusals() {
     expect_int(sandbox, "top", 1);
 }
 
+void test_open_health() {
+    Fixture fixture = mapped_fixture();
+    auto& watcher = fixture.spawn(computer, vehicle, 4, 4);
+    auto& seen = fixture.spawn(0, vehicle, 4, 5);
+    lift(fixture, watcher, 4, 4);
+    lift(fixture, seen, 4, 5);
+    seen.record.health = 40;
+    oa::UnitDef* seen_def = oa::world_unit_def_of(&fixture.match->state(), &seen.record);
+    CHECK(seen_def != nullptr);
+    seen_def->max_damage = 80;
+    seen_def->flags &= ~static_cast<uint32_t>(OA_UNIT_DEF_FLAG_HIDE_DAMAGE);
+    Packed packed;
+    require_seat(fixture, packed, false);
+    advance(fixture);
+    CHECK(fixture.match->unit_visible(computer, seen.unit_index));
+    host::Sandbox& sandbox = sandbox_of(fixture);
+    probe(
+        sandbox,
+        "health = brain.unit_set{who = 'enemies', fields = {'health'}, limit = 4}:get(1):raw()\n"
+    );
+    expect_int(sandbox, "health", 40 * share_one / 80);
+}
+
 void test_charge() {
     Fixture fixture;
     Packed packed;
@@ -784,21 +807,28 @@ void test_charge() {
     fixture.spawn(computer, vehicle, 4, 4);
     fixture.spawn(computer, vehicle, 6, 4);
     host::Sandbox& sandbox = sandbox_of(fixture);
+    const uint32_t slots = fixture.match->state().unit_slot_count;
     const uint32_t live = live_units(fixture);
     const uint32_t own = owned_units(fixture, computer);
     CHECK(live == 2 && own == 2);
+    CHECK(slots > live);
     const uint64_t one_field = charged(sandbox, "own", 4, 1, false);
-    CHECK(one_field == 1 + live + own);
+    CHECK(one_field == uint64_t{1} + slots + own);
     const uint64_t two_fields = charged(sandbox, "own", 4, 2, false);
-    CHECK(two_fields == 1 + live + static_cast<uint64_t>(own) * 2);
+    CHECK(two_fields == uint64_t{1} + slots + static_cast<uint64_t>(own) * 2);
     const uint64_t short_limit = charged(sandbox, "own", 1, 1, false);
-    CHECK(short_limit == 1 + live + 1);
-    fixture.spawn(0, vehicle, 40, 8);
+    CHECK(short_limit == uint64_t{1} + slots + 1);
+    auto& stranger = fixture.spawn(0, vehicle, 40, 8);
     const uint32_t with_stranger = live_units(fixture);
     CHECK(with_stranger == live + 1);
     CHECK(owned_units(fixture, computer) == own);
+    CHECK(!fixture.match->unit_visible(computer, stranger.unit_index));
     const uint64_t after_stranger = charged(sandbox, "own", 4, 1, false);
-    CHECK(after_stranger == one_field + 1);
+    CHECK(after_stranger == one_field);
+    const uint64_t enemies = charged(sandbox, "enemies", 4, 1, false);
+    CHECK(enemies == uint64_t{1} + slots);
+    const uint64_t enemies_wide = charged(sandbox, "enemies", 4, 2, false);
+    CHECK(enemies_wide == uint64_t{1} + slots);
     const uint64_t refused = charged(sandbox, "own", 1, 1, true);
     CHECK(refused == 0);
 }
@@ -867,6 +897,7 @@ int main() {
         test_fields();
         test_order();
         test_who();
+        test_open_health();
         test_awareness();
         test_refusals();
         test_charge();

@@ -238,11 +238,7 @@ int Runtime::run_headless_brain_match(std::size_t ticks) {
     }
     write_brain_match_digest(std::cout, match_world_digest());
     std::cout.flush();
-    const char* reason_word = "time";
-    if (reason == BrainMatchEnd::last_standing)
-        reason_word = "last-standing";
-    else if (reason == BrainMatchEnd::draw)
-        reason_word = "draw";
+    const char* reason_word = end_word(reason);
     const uint32_t stopped = match_->state().game.tick;
     std::array<BrainRecordSeat, 2> recorded{};
     for (uint8_t player = 0; player < 2; ++player) {
