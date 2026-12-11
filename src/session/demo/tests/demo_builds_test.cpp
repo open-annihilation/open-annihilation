@@ -7,11 +7,13 @@
 #include "oa/formats/tad.hpp"
 #include "oa/netgame/records.hpp"
 #include "oa/session/demo.hpp"
+#include "oa/session/demo/builds.hpp"
 #include "oa/test/check.hpp"
 
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <span>
 #include <string>
 #include <string_view>
@@ -44,10 +46,11 @@ Bytes encoded_record(const Record& record) {
 
 struct Made {
     Bytes bytes{};
+    std::size_t first_packet{};
     std::size_t second_packet{};
 };
 
-Made recording() {
+Made recording(std::string name = "alpha", Bytes leading = {}) {
     Bytes checks;
     checks.push_back(tad::unit_check_type);
     checks.push_back(0x02);
@@ -72,20 +75,22 @@ Made recording() {
     demo_file.version = tad::supported_version;
     demo_file.max_units = 10;
     demo_file.map_name = "Ridge";
-    demo_file.players = {{0, static_cast<uint8_t>(tad::RecordedSide::arm), 1, "alpha"}};
+    demo_file.players = {{0, static_cast<uint8_t>(tad::RecordedSide::arm), 1, std::move(name)}};
     demo_file.statuses = {{1, status}};
     demo_file.unit_checks = checks;
-    demo_file.packets = {
-        {0, 100, 0, 1, payload},
-        {0, 50, 0, 1, marker},
-    };
+    if (!leading.empty())
+        demo_file.packets.push_back({0, 100, 0, 1, std::move(leading)});
+    demo_file.packets.push_back({0, 100, 0, 1, payload});
+    demo_file.packets.push_back({0, 50, 0, 1, marker});
     const tad::WriteResult written = tad::write(demo_file);
     OA_CHECK(written.ok());
     const auto parsed = tad::parse(written.bytes);
-    OA_CHECK(parsed.ok() && parsed.demo->packets.size() == 2);
+    OA_CHECK(parsed.ok() && parsed.demo->packets.size() == demo_file.packets.size());
     Made made;
-    if (parsed.ok() && parsed.demo->packets.size() == 2)
+    if (parsed.ok() && parsed.demo->packets.size() >= 2) {
+        made.first_packet = parsed.demo->packets.front().offset;
         made.second_packet = parsed.demo->packets[1].offset;
+    }
     made.bytes = written.bytes;
     return made;
 }
@@ -184,6 +189,115 @@ void cut_mid_record() {
     }
     OA_CHECK(text.find(cut) != std::string::npos);
     OA_CHECK(text.find("start 1 finish 2") != std::string::npos);
+    const std::string json = demo::demo_builds_text(report, true);
+    const std::string json_cut =
+        "{\"kind\":\"truncated\",\"offset\":" + std::to_string(made.second_packet) + "}";
+    OA_CHECK(json.find(json_cut) != std::string::npos);
+    OA_CHECK(json.find("truncated at offset") == std::string::npos);
+    OA_CHECK(json.find("{\"kind\":\"header\"") == 0);
+    OA_CHECK(json.find("{\"kind\":\"build\"") != std::string::npos);
+}
+
+void loading_record_before_create() {
+    Bytes leading{tad::payload_marker};
+    leading.push_back(static_cast<uint8_t>(oa::netgame::RecordType::game_start));
+    leading.push_back(static_cast<uint8_t>(oa::netgame::RecordType::probe));
+    const Made made = recording("alpha", std::move(leading));
+    const auto table = table_of(0x1000U, "MEX");
+    const demo::BuildReport report = demo::demo_list_builds(made.bytes, table);
+    const std::string text = demo::demo_builds_text(report, false);
+    constexpr std::string_view line =
+        "start 2 finish 3 player 0 unit 1 builder 1 type MEX x 3 z 4\n";
+    if (text.find(line) == std::string::npos || report.builds.size() != 1)
+        show("loading", report, text);
+    OA_CHECK(report.refusal.empty());
+    OA_CHECK(report.builds.size() == 1);
+    if (report.builds.size() == 1) {
+        OA_CHECK(report.builds[0].start_tick == 2);
+        OA_CHECK(report.builds[0].finish_tick == 3U);
+    }
+    OA_CHECK(text.find(line) != std::string::npos);
+}
+
+void not_a_recording() {
+    const auto table = table_of(0x1000U, "MEX");
+    const demo::BuildReport empty = demo::demo_list_builds(std::span<const uint8_t>{}, table);
+    OA_CHECK(empty.refusal == "not a TA recording");
+    OA_CHECK(!empty.truncated);
+    OA_CHECK(empty.builds.empty());
+    const Bytes random(5000, static_cast<uint8_t>(0x11));
+    const demo::BuildReport noise = demo::demo_list_builds(random, table);
+    OA_CHECK(noise.refusal == "not a TA recording");
+    OA_CHECK(!noise.truncated);
+
+    Made made = recording();
+    OA_CHECK(made.first_packet > 16);
+    made.bytes.resize(made.first_packet / 2);
+    const demo::BuildReport head = demo::demo_list_builds(made.bytes, table);
+    if (head.refusal.find("the recording's header is cut off at offset ") != 0)
+        show("head", head, {});
+    OA_CHECK(head.refusal.find("the recording's header is cut off at offset ") == 0);
+    OA_CHECK(!head.truncated);
+    OA_CHECK(head.builds.empty());
+
+    const std::filesystem::path dir =
+        std::filesystem::temp_directory_path() / "oa-d06-replay-builds";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directory(dir);
+    const demo::BuildReport missing = demo::demo_list_builds(dir / "missing.tad", table);
+    OA_CHECK(missing.refusal.find("cannot open ") == 0);
+    OA_CHECK(missing.refusal.find("missing.tad") != std::string::npos);
+    OA_CHECK(!missing.truncated);
+    const demo::BuildReport folder = demo::demo_list_builds(dir, table);
+    OA_CHECK(folder.refusal.find("not a TA recording: ") == 0);
+    OA_CHECK(!folder.truncated);
+    std::filesystem::remove_all(dir);
+}
+
+void windows_1252_name() {
+    const Made made = recording(std::string("caf\xE9"));
+    const auto table = table_of(0x1000U, "MEX");
+    const demo::BuildReport report = demo::demo_list_builds(made.bytes, table);
+    const std::string text = demo::demo_builds_text(report, false);
+    const std::string json = demo::demo_builds_text(report, true);
+    const std::string cafe = "caf\xC3\xA9";
+    if (text.find(cafe) == std::string::npos || json.find(cafe) == std::string::npos)
+        show("name", report, text + json);
+    OA_CHECK(report.refusal.empty());
+    OA_CHECK(report.players.size() == 1);
+    if (report.players.size() == 1)
+        OA_CHECK(report.players[0].name == cafe);
+    OA_CHECK(text.find("player 0 arm 0 " + cafe + "\n") != std::string::npos);
+    OA_CHECK(json.find("\"name\":\"" + cafe + "\"") != std::string::npos);
+    OA_CHECK(json.find('\xE9') == std::string::npos);
+}
+
+void same_unit_table_verdict() {
+    const Made made = recording();
+    std::string error;
+    demo::DemoPlayback playback;
+    const bool loaded = demo::demo_load(&playback, made.bytes, &error);
+    if (!loaded)
+        std::fprintf(stderr, "demo_load: %s\n", error.c_str());
+    OA_CHECK(loaded);
+    const auto table = table_of(0x1U, "MEX");
+    const std::vector<uint32_t> keys{table[1].fbi_hash};
+    std::vector<std::size_t> extra;
+    const demo::UnitTableCheck check = demo::demo_check_unit_table(playback, keys, &extra);
+    std::vector<std::string> names;
+    for (const std::size_t index : extra) {
+        const demo::BuildUnitType& type = table[index + 1];
+        names.push_back(type.name.empty() ? std::to_string(index + 1) : type.name);
+    }
+    const demo::UnitTableText sentence = demo::demo_unit_table_text(check, names);
+    const demo::BuildReport report = demo::demo_list_builds(made.bytes, table);
+    if (report.refusal != sentence.refusal || report.table_mismatch == check.identical)
+        std::fprintf(
+            stderr, "list: %s\ncheck: %s\n", report.refusal.c_str(), sentence.refusal.c_str()
+        );
+    OA_CHECK(report.table_mismatch == !check.identical);
+    OA_CHECK(report.refusal == sentence.refusal);
+    OA_CHECK(sentence.refusal.find("(MEX)") != std::string::npos);
 }
 
 } // namespace
@@ -193,6 +307,10 @@ int main() {
     refused_unit_table();
     feature_removed_on_finish();
     cut_mid_record();
+    loading_record_before_create();
+    not_a_recording();
+    windows_1252_name();
+    same_unit_table_verdict();
     if (oa::test::failed_checks() == 0)
         std::printf("demo-builds: ok\n");
     return oa::test::check_exit_status();

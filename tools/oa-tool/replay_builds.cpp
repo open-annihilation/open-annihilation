@@ -22,6 +22,7 @@
 #include "oa/platform/files.hpp"
 #include "oa/platform/system.hpp"
 #include "oa/session/demo.hpp"
+#include "oa/session/demo/builds.hpp"
 
 #include <cstdint>
 #include <filesystem>
@@ -170,7 +171,9 @@ std::vector<oa::session::demo::BuildUnitType> load_unit_table(
 } // namespace
 
 int run_replay_builds(std::span<const std::string> arguments, Output& output) {
-    static constexpr OptionSpec options[] = {{"mod-dir", true, false}, {"json", false, false}};
+    static constexpr OptionSpec options[] = {
+        {"game-dir", true, false}, {"mod-dir", true, false}, {"json", false, false}
+    };
     std::string problem;
     const std::optional<Arguments> parsed = parse_arguments(arguments, options, problem);
     if (!parsed)
@@ -182,20 +185,19 @@ int run_replay_builds(std::span<const std::string> arguments, Output& output) {
         oa::session::demo::demo_recorded_unit_keys(path);
     if (!recorded.refusal.empty())
         throw Failure(recorded.refusal);
-    oa::session::demo::BuildReport report;
-    if (recorded.truncated && recorded.hashes.empty()) {
-        report = oa::session::demo::demo_list_builds(path, {});
-    } else {
-        const auto game_dir = oa::platform::environment_value("OA_GAME_DIR");
-        if (!game_dir || game_dir->empty())
-            throw Failure("OA_GAME_DIR is not set");
-        fs::path mod;
-        if (const std::string* named = parsed->value("mod-dir"))
-            mod = oa::platform::path_from_utf8(*named);
-        const std::vector<oa::session::demo::BuildUnitType> table =
-            load_unit_table(oa::platform::path_from_utf8(*game_dir), mod, recorded);
-        report = oa::session::demo::demo_list_builds(path, table);
-    }
+    std::string game_dir;
+    if (const std::string* named = parsed->value("game-dir"))
+        game_dir = *named;
+    else if (const auto from_env = oa::platform::environment_value("OA_GAME_DIR"))
+        game_dir = *from_env;
+    if (game_dir.empty())
+        throw Failure("OA_GAME_DIR is not set and --game-dir was not given");
+    fs::path mod;
+    if (const std::string* named = parsed->value("mod-dir"))
+        mod = oa::platform::path_from_utf8(*named);
+    const std::vector<oa::session::demo::BuildUnitType> table =
+        load_unit_table(oa::platform::path_from_utf8(game_dir), mod, recorded);
+    const oa::session::demo::BuildReport report = oa::session::demo::demo_list_builds(path, table);
     if (report.table_mismatch) {
         output.err << report.refusal << '\n';
         return exit_failed;

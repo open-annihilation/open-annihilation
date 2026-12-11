@@ -105,7 +105,7 @@ def play(native, game_dir, work, name, recording, ticks):
 
 
 def read_builds(tool, recording, work, name, home):
-    """The JSON object `replay builds --json` prints."""
+    """The JSON Lines `replay builds --json` prints, as one report."""
     env = os.environ.copy()
     env["HOME"] = str(home)
     try:
@@ -124,13 +124,25 @@ def read_builds(tool, recording, work, name, home):
     (work / f"{name}-builds.txt").write_text(result.stdout + result.stderr, encoding="utf-8")
     if result.returncode != 0:
         raise BuildFailure(f"{name} builds exited {result.returncode}; see {name}-builds.txt")
-    line = result.stdout.splitlines()[0] if result.stdout else ""
-    try:
-        report = json.loads(line)
-    except json.JSONDecodeError as error:
-        raise BuildFailure(f"{name} builds are not JSON ({error})") from error
-    if not isinstance(report, dict) or not isinstance(report.get("builds"), list):
-        raise BuildFailure(f"{name} builds have no builds list")
+    objects = []
+    for number, line in enumerate(result.stdout.splitlines(), start=1):
+        if line.strip() == "":
+            continue
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError as error:
+            raise BuildFailure(f"{name} builds line {number} is not JSON ({error})") from error
+        if not isinstance(row, dict) or "kind" not in row:
+            raise BuildFailure(f"{name} builds line {number} has no kind")
+        objects.append(row)
+    headers = [row for row in objects if row.get("kind") == "header"]
+    builds = [row for row in objects if row.get("kind") == "build"]
+    if len(headers) != 1:
+        raise BuildFailure(f"{name} builds have {len(headers)} header lines")
+    if any(row.get("kind") == "truncated" for row in objects):
+        raise BuildFailure(f"{name} builds are truncated")
+    report = dict(headers[0])
+    report["builds"] = builds
     return result.stdout, report
 
 
@@ -205,6 +217,21 @@ def compare(name, report, rows):
                 found = index
                 break
         if found is None:
+            for index, instance in enumerate(instances):
+                if index in used:
+                    continue
+                same_unit = (
+                    instance["id"] == build["unit"]
+                    and instance["slot"] == build["player"]
+                    and instance["type"] == build["type"]
+                    and instance["x"] == build["x"]
+                    and instance["z"] == build["z"]
+                )
+                if same_unit and instance["tick"] != build["start"]:
+                    raise BuildFailure(
+                        f"{name} unit {build['unit']} starts at {build['start']}, "
+                        f"export {instance['tick']}"
+                    )
             raise BuildFailure(
                 f"{name} build unit {build.get('unit')} at {build.get('start')} "
                 f"({build.get('type')}) has no created line"

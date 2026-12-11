@@ -8,27 +8,26 @@
 #include "demo_source.hpp"
 
 #include "oa/session/demo.hpp"
+#include "oa/session/demo/builds.hpp"
 
 #include "oa/core/player_setup.h"
 #include "oa/core/world.h"
 #include "oa/data/enhanced_mode.hpp"
 #include "oa/formats/json.hpp"
 #include "oa/formats/tad.hpp"
-#include "oa/netgame/dplay.hpp"
 #include "oa/netgame/frame.hpp"
 #include "oa/netgame/match/launch.hpp"
+#include "oa/netgame/match/net_match.hpp"
 #include "oa/netgame/match/packet_layer.hpp"
-#include "oa/netgame/network.hpp"
 #include "oa/netgame/records.hpp"
 #include "oa/netgame/replication/deltas.hpp"
 #include "oa/netgame/unit_state.hpp"
-#include "oa/ui/frontend_multiplayer/lobby.hpp"
+#include "oa/platform/files.hpp"
+#include "oa/present/game_text.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cstdint>
-#include <cstring>
-#include <exception>
 #include <filesystem>
 #include <limits>
 #include <memory>
@@ -46,23 +45,9 @@ namespace {
 namespace tad = formats::tad;
 namespace mode = data::enhanced_mode;
 
-constexpr std::size_t reported_extra_names = 8;
-constexpr std::size_t most_head_bytes =
-    (2 + tad::limit::sectors + 2 * tad::limit::players + 1) * tad::limit::chunk_bytes;
 constexpr uint32_t wire_unit_slots = 1u << 15;
 constexpr uint32_t plain_unit_slots = 65535u;
 constexpr std::size_t no_line = std::numeric_limits<std::size_t>::max();
-
-uint16_t load_u16(const uint8_t* at) noexcept {
-    return static_cast<uint16_t>(at[0] | (at[1] << 8));
-}
-
-void put_u32(uint8_t* out, uint32_t value) {
-    out[0] = static_cast<uint8_t>(value);
-    out[1] = static_cast<uint8_t>(value >> 8);
-    out[2] = static_cast<uint8_t>(value >> 16);
-    out[3] = static_cast<uint8_t>(value >> 24);
-}
 
 int32_t whole_units(int32_t fixed) noexcept {
     return fixed / 65536;
@@ -95,81 +80,45 @@ uint64_t offset_in(std::string_view message) {
     return value;
 }
 
-std::size_t packets_start(std::span<const uint8_t> bytes) {
-    namespace layout = tad::layout;
-    std::size_t at = 0;
-    const auto chunk_at = [&bytes](std::size_t position) -> std::size_t {
-        if (bytes.size() - position < layout::chunk_length_bytes)
-            return 0;
-        const std::size_t length = load_u16(bytes.data() + position);
-        if (length < layout::chunk_length_bytes || length > bytes.size() - position)
-            return 0;
-        return length;
-    };
-    const std::size_t header = chunk_at(at);
-    if (header < layout::chunk_length_bytes + layout::header_fixed_bytes)
-        return 0;
-    const std::size_t player_count =
-        bytes[at + layout::chunk_length_bytes + layout::magic_bytes + 2];
-    if (player_count > tad::limit::players)
-        return 0;
-    at += header;
-    const std::size_t counted = chunk_at(at);
-    if (counted != layout::chunk_length_bytes + layout::sector_count_bytes)
-        return 0;
-    const std::size_t sectors = static_cast<std::size_t>(load_u16(bytes.data() + at + 2)) |
-                                (static_cast<std::size_t>(load_u16(bytes.data() + at + 4)) << 16);
-    if (sectors > tad::limit::sectors)
-        return 0;
-    at += counted;
-    for (std::size_t index = 0; index < sectors + player_count * 2 + 1; ++index) {
-        const std::size_t length = chunk_at(at);
-        if (length == 0)
-            return 0;
-        at += length;
-    }
-    return at;
-}
-
 struct Opened {
     std::vector<uint8_t> head{};
-    std::vector<uint8_t> prefix{};
-    std::unique_ptr<RecordingBytes> bytes{};
     tad::Demo demo{};
     uint64_t packets_at{};
+    std::filesystem::path path{};
+    std::shared_ptr<const std::vector<uint8_t>> held{};
     bool ready{};
-    bool truncated{};
-    uint64_t truncated_at{};
     std::string refusal{};
+    std::string name{};
 };
 
-Opened open_recording(std::unique_ptr<RecordingBytes> source) {
+std::string not_a_recording(const std::string& name) {
+    if (name.empty())
+        return "not a TA recording";
+    return "not a TA recording: " + name;
+}
+
+Opened open_head(std::unique_ptr<RecordingBytes> source, std::string name) {
     Opened opened;
+    opened.name = std::move(name);
     if (source == nullptr) {
-        opened.refusal = "the recording cannot be opened";
+        opened.refusal = "cannot open " + opened.name + ": the recording cannot be opened";
         return opened;
     }
-    opened.bytes = std::move(source);
-    std::vector<uint8_t> prefix(most_head_bytes);
-    std::size_t filled = 0;
-    while (filled < most_head_bytes) {
-        std::size_t got = 0;
-        if (std::string why_not = opened.bytes->read(std::span(prefix).subspan(filled), got);
-            !why_not.empty()) {
-            opened.refusal = std::move(why_not);
-            return opened;
-        }
-        if (got == 0)
-            break;
-        filled += got;
+    std::vector<uint8_t> first;
+    std::size_t at = 0;
+    if (std::string why_not = read_bytes_before_packets(*source, first, at); !why_not.empty()) {
+        opened.refusal = std::move(why_not);
+        return opened;
     }
-    prefix.resize(filled);
-    const std::size_t at = packets_start(prefix);
+    if (!demo_recognised(first)) {
+        opened.refusal = not_a_recording(opened.name);
+        return opened;
+    }
     if (at == 0) {
-        const auto parsed = tad::parse(prefix);
+        const auto parsed = tad::parse(first);
         if (!parsed.ok() && parsed.error->code == tad::ErrorCode::truncated) {
-            opened.truncated = true;
-            opened.truncated_at = parsed.error->offset;
+            opened.refusal = "the recording's header is cut off at offset " +
+                             std::to_string(parsed.error->offset);
             return opened;
         }
         if (!parsed.ok())
@@ -180,12 +129,12 @@ Opened open_recording(std::unique_ptr<RecordingBytes> source) {
                 "demo parse failed at offset 0: the part before the packets does not read";
         return opened;
     }
-    opened.head.assign(prefix.begin(), prefix.begin() + static_cast<std::ptrdiff_t>(at));
+    opened.head.assign(first.begin(), first.begin() + static_cast<std::ptrdiff_t>(at));
     auto parsed = tad::parse(opened.head);
     if (!parsed.ok()) {
         if (parsed.error->code == tad::ErrorCode::truncated) {
-            opened.truncated = true;
-            opened.truncated_at = parsed.error->offset;
+            opened.refusal = "the recording's header is cut off at offset " +
+                             std::to_string(parsed.error->offset);
             return opened;
         }
         opened.refusal = "demo parse failed at offset " + std::to_string(parsed.error->offset) +
@@ -194,7 +143,6 @@ Opened open_recording(std::unique_ptr<RecordingBytes> source) {
     }
     opened.demo = std::move(*parsed.demo);
     opened.packets_at = at;
-    opened.prefix = std::move(prefix);
     opened.ready = true;
     return opened;
 }
@@ -221,33 +169,21 @@ std::string bind_seats(const tad::Demo& demo, Slots& slots) {
         return "demo has no players";
     if (demo.max_units == 0)
         return "demo has no unit limit";
-    std::array<bool, sender_count> seen{};
-    uint32_t highest = 0;
+    const SenderBinding bound = recorded_sender_ids(demo);
+    if (!bound.refusal.empty())
+        return bound.refusal;
     slots.seats.clear();
-    slots.sender_ids.fill(0);
+    slots.sender_ids = bound.ids;
     for (std::size_t index = 0; index < demo.players.size(); ++index) {
         const auto& player = demo.players[index];
-        if (player.number == 0 || seen[player.number])
-            return "demo player number " + std::to_string(player.number) +
-                   " cannot address a transport";
-        seen[player.number] = true;
         const RecordedPlayer recorded = demo_recorded_player(demo, player);
-        const uint32_t id = recorded.from_status ? recorded.info.player_id : player.number;
-        if (id == 0 || id >= netgame::match::no_player_id - 1)
-            return "demo player " + std::to_string(player.number) + " has no usable id";
-        for (const Seat& other : slots.seats)
-            if (other.id == id)
-                return "demo players share id " + std::to_string(id);
         Seat seat;
         seat.number = player.number;
         seat.slot = static_cast<uint8_t>(index);
-        seat.id = id;
+        seat.id = bound.ids[player.number];
         seat.watcher = (recorded.info.options & OA_SETUP_OPTION_WATCHER) != 0;
         slots.seats.push_back(seat);
-        slots.sender_ids[player.number] = id;
-        highest = std::max(highest, id);
     }
-    (void)highest;
     bool capacity = false;
     if (const tad::Sector* sector = tad::find_sector(demo, tad::SectorType::enhanced_mode)) {
         const std::optional<tad::RecordedEnhancedMode> saved =
@@ -297,87 +233,43 @@ const Seat* seat_by_id(const Slots& slots, uint32_t id) {
     return nullptr;
 }
 
-struct Keys {
-    std::unordered_set<uint32_t> hashes{};
-    bool verdicts{};
+struct TableJudgement {
+    bool mismatch{};
     std::string refusal{};
+    bool verdicts{};
+    std::vector<uint32_t> hashes{};
 };
 
-Keys unit_keys(const tad::Demo& demo) {
-    Keys keys;
-    auto room = std::make_unique<ui::frontend_multiplayer::Lobby>();
-    ui::frontend_multiplayer::unit_sync_create(*room, false);
-    int verdicts = 0;
-    for (const auto bytes : tad::unit_check_records(demo)) {
-        netgame::UnitDefHandshakeRecord record{};
-        if (netgame::decode_record(bytes.data(), bytes.size(), &record) != netgame::WireError::ok)
-            continue;
-        if (record.subtype == static_cast<uint8_t>(netgame::HandshakeSubtype::verdict))
-            ++verdicts;
-        ui::frontend_multiplayer::unit_sync_receive(*room, bytes, 0);
+TableJudgement judge_table(DemoPlayback& playback, std::span<const BuildUnitType> unit_table) {
+    receive_recorded_unit_checks(&playback);
+    const std::unordered_set<uint32_t> recorded = recorded_unit_hashes(playback);
+    TableJudgement judged;
+    judged.verdicts = playback.recorded_verdicts != 0;
+    judged.hashes.assign(recorded.begin(), recorded.end());
+    std::sort(judged.hashes.begin(), judged.hashes.end());
+    if (recorded.empty()) {
+        judged.refusal = "demo announces no unit definitions";
+        return judged;
     }
-    if (verdicts != 0) {
-        keys.verdicts = true;
-        const auto& sync = room->sync;
-        for (int32_t index = 0; index < sync.record_count; ++index) {
-            const auto& record = sync.records[index];
-            if (record.local != 0 && record.remote != 0)
-                keys.hashes.insert(record.key);
-        }
-    } else {
-        std::unordered_set<uint32_t> any_key;
-        for (const auto bytes : tad::unit_check_records(demo)) {
-            netgame::UnitDefHandshakeRecord record{};
-            if (netgame::decode_record(bytes.data(), bytes.size(), &record) !=
-                netgame::WireError::ok)
-                continue;
-            any_key.insert(record.key);
-            if (record.subtype == static_cast<uint8_t>(netgame::HandshakeSubtype::def_checksum))
-                keys.hashes.insert(record.key);
-        }
-        if (keys.hashes.empty())
-            keys.hashes = std::move(any_key);
+    std::vector<uint32_t> local;
+    if (unit_table.size() > 1) {
+        local.reserve(unit_table.size() - 1);
+        for (std::size_t index = 1; index < unit_table.size(); ++index)
+            local.push_back(unit_table[index].fbi_hash);
     }
-    if (keys.hashes.empty())
-        keys.refusal = "demo announces no unit definitions";
-    return keys;
-}
-
-std::string
-table_sentence(const Keys& recorded, std::span<const BuildUnitType> unit_table, bool& mismatch) {
-    mismatch = false;
-    const std::span<const BuildUnitType> local =
-        unit_table.size() > 1 ? unit_table.subspan(1) : std::span<const BuildUnitType>{};
-    std::unordered_set<uint32_t> have;
-    have.reserve(local.size());
-    for (const BuildUnitType& type : local)
-        have.insert(type.fbi_hash);
-    uint32_t matched = 0;
-    for (const uint32_t key : recorded.hashes)
-        if (have.contains(key))
-            ++matched;
-    const auto recorded_count = static_cast<uint32_t>(recorded.hashes.size());
-    const auto missing = recorded_count - matched;
     std::vector<std::size_t> extra;
-    for (std::size_t index = 0; index < local.size(); ++index)
-        if (!recorded.hashes.contains(local[index].fbi_hash))
-            extra.push_back(index);
-    const bool identical = missing == 0 && extra.empty() && local.size() == recorded.hashes.size();
-    if (identical)
-        return {};
-    mismatch = true;
-    std::string line = "demo playback needs the recording's unit definitions: demo unit table: " +
-                       std::to_string(recorded_count) + " recorded, " + std::to_string(matched) +
-                       " matched, " + std::to_string(missing) + " missing, " +
-                       std::to_string(extra.size()) + " extra here";
-    for (std::size_t index = 0; index < extra.size() && index < reported_extra_names; ++index) {
-        const BuildUnitType& type = local[extra[index]];
-        const std::string name = type.name.empty() ? std::to_string(extra[index] + 1) : type.name;
-        line += (index == 0 ? " (" : ", ") + name;
+    const UnitTableCheck check = compare_unit_keys(recorded, local, &extra);
+    std::vector<std::string> names;
+    names.reserve(extra.size());
+    for (const std::size_t index : extra) {
+        const BuildUnitType& type = unit_table[index + 1];
+        names.push_back(type.name.empty() ? std::to_string(index + 1) : type.name);
     }
-    if (!extra.empty())
-        line += extra.size() > reported_extra_names ? ", ...)" : ")";
-    return line;
+    if (!check.identical) {
+        judged.mismatch = true;
+        judged.refusal = demo_unit_table_text(check, names).refusal;
+    }
+    return judged;
 }
 
 struct Slot {
@@ -682,112 +574,8 @@ void apply_record(
         (void)apply_unit_state(board, *seat, bytes, size);
 }
 
-struct Stream {
-    PacketReader* reader{};
-    FrameMaking making{};
-    unsigned def_bits{};
-    tad::RecordForms forms{tad::RecordForms::narrow};
-    PlaybackStats stats{};
-    std::array<uint32_t, sender_count> sender_ids{};
-    std::vector<uint8_t> scratch{};
-    std::optional<std::vector<uint8_t>> pending{};
-    uint32_t pending_from{};
-    uint32_t pending_due{};
-    bool ended{};
-    bool truncated{};
-    uint64_t truncated_at{};
-    std::string refusal{};
-    int32_t tick{};
-    uint32_t last_due{};
-    uint64_t length_ms{};
-};
-
-bool take_packet(Stream& stream) {
-    if (stream.ended || stream.reader == nullptr)
-        return false;
-    for (;;) {
-        tad::Packet packet{};
-        bool ended = false;
-        const std::string why_not = stream.reader->next(packet, ended);
-        if (!why_not.empty()) {
-            if (cut_message(why_not)) {
-                stream.truncated = true;
-                stream.truncated_at = offset_in(why_not);
-                stream.ended = true;
-                return false;
-            }
-            stream.refusal = why_not;
-            stream.ended = true;
-            return false;
-        }
-        if (ended) {
-            stream.ended = true;
-            return false;
-        }
-        stream.length_ms = packet.time_ms;
-        if (stream.sender_ids[packet.sender] == 0) {
-            ++stream.stats.unknown_senders;
-            continue;
-        }
-        uint32_t last_tick = 0;
-        const auto route_before = stream.stats.route_batch_records;
-        const bool built = rebuild_frame(
-            packet, stream.def_bits, stream.forms, &stream.scratch, &last_tick, &stream.stats
-        );
-        if (last_tick != 0)
-            stream.making.due_tick = stream.stats.route_batch_records != route_before
-                                         ? std::max(stream.making.due_tick, last_tick)
-                                         : last_tick;
-        if (!built) {
-            ++stream.stats.empty_packets;
-            continue;
-        }
-        auto& next = stream.making.sequence[packet.sender];
-        put_u32(stream.scratch.data(), static_cast<uint32_t>(next));
-        try {
-            stream.pending = netgame::network::encode_frame(stream.scratch, false);
-        } catch (const std::exception&) {
-            ++stream.stats.bad_packets;
-            continue;
-        }
-        stream.pending_from = stream.sender_ids[packet.sender];
-        stream.pending_due = stream.making.due_tick;
-        stream.last_due = std::max(stream.last_due, stream.making.due_tick);
-        next = netgame::next_frame_sequence(next);
-        return true;
-    }
-}
-
-uint32_t
-stream_receive(void* context, uint32_t* from, uint32_t* to, uint8_t* buffer, uint32_t* size) {
-    auto& stream = *static_cast<Stream*>(context);
-    for (;;) {
-        if (!stream.pending && !take_packet(stream))
-            return netgame::transport_result::no_messages;
-        if (stream.pending_due > static_cast<uint32_t>(stream.tick))
-            return netgame::transport_result::no_messages;
-        const auto& datagram = *stream.pending;
-        if (datagram.size() > *size) {
-            ++stream.stats.frames_oversized;
-            stream.pending.reset();
-            continue;
-        }
-        std::memcpy(buffer, datagram.data(), datagram.size());
-        *size = static_cast<uint32_t>(datagram.size());
-        *from = stream.pending_from;
-        *to = netgame::broadcast_destination_id;
-        stream.pending.reset();
-        ++stream.stats.frames_delivered;
-        return netgame::transport_result::ok;
-    }
-}
-
-uint32_t stream_send(void*, uint32_t, uint32_t, uint32_t, const uint8_t*, uint32_t) {
-    return netgame::transport_result::ok;
-}
-
 void fill_header(const tad::Demo& demo, BuildReport& report) {
-    report.map = demo.map_name;
+    report.map = present::decode_game_text(demo.map_name, false);
     report.players.reserve(demo.players.size());
     for (std::size_t index = 0; index < demo.players.size(); ++index) {
         const auto& player = demo.players[index];
@@ -797,38 +585,50 @@ void fill_header(const tad::Demo& demo, BuildReport& report) {
         line.slot = static_cast<uint8_t>(index);
         line.side = side_word(recorded.info.side, watcher);
         line.colour = recorded.info.color;
-        line.name = player.name;
+        line.name = present::decode_game_text(player.name, false);
         report.players.push_back(std::move(line));
     }
 }
 
-tad::RecordForms forms_of(const tad::Demo& demo) {
-    if (const tad::Sector* sector = tad::find_sector(demo, tad::SectorType::limits)) {
-        if (const std::optional<tad::RecordedLimits> limits = tad::decode_limits_sector(*sector))
-            if (limits->weapon_types > tad::recorded_base_weapon_types)
-                return tad::RecordForms::wide;
+bool adopt_playback(Opened& opened, DemoPlayback& playback, std::string& refusal) {
+    playback.file = std::move(opened.head);
+    const auto parsed = tad::parse(playback.file);
+    if (!parsed.ok()) {
+        refusal = "demo parse failed at offset " + std::to_string(parsed.error->offset) + ": " +
+                  parsed.error->message;
+        return false;
     }
-    return tad::RecordForms::narrow;
+    playback.demo = std::move(*parsed.demo);
+    playback.frame_count = std::numeric_limits<std::size_t>::max();
+    playback.source = std::make_shared<PlaybackSource>();
+    playback.source->uncounted = true;
+    playback.source->packets_at = opened.packets_at;
+    playback.source->held = std::move(opened.held);
+    playback.source->path = std::move(opened.path);
+    playback.source->origin = playback.source->held != nullptr ? PlaybackSource::Origin::held_tad
+                                                               : PlaybackSource::Origin::file_tad;
+    if (const tad::Sector* sector = tad::find_sector(playback.demo, tad::SectorType::limits))
+        if (const std::optional<tad::RecordedLimits> limits = tad::decode_limits_sector(*sector))
+            playback.limits = *limits;
+    return true;
 }
 
 BuildReport walk_packets(Opened& opened, std::span<const BuildUnitType> unit_table) {
     BuildReport report;
-    fill_header(opened.demo, report);
+    DemoPlayback playback;
+    if (!adopt_playback(opened, playback, report.refusal))
+        return report;
+    fill_header(playback.demo, report);
     Board board;
-    if (std::string why_not = bind_seats(opened.demo, board.slots); !why_not.empty()) {
+    if (std::string why_not = bind_seats(playback.demo, board.slots); !why_not.empty()) {
         report.refusal = std::move(why_not);
         return report;
     }
-    const Keys keys = unit_keys(opened.demo);
-    if (!keys.refusal.empty()) {
-        report.refusal = keys.refusal;
-        return report;
-    }
-    bool mismatch = false;
-    std::string sentence = table_sentence(keys, unit_table, mismatch);
-    if (mismatch) {
-        report.refusal = std::move(sentence);
-        report.table_mismatch = true;
+    playback.sender_ids = board.slots.sender_ids;
+    const TableJudgement judged = judge_table(playback, unit_table);
+    if (!judged.refusal.empty()) {
+        report.refusal = judged.refusal;
+        report.table_mismatch = judged.mismatch;
         return report;
     }
     const auto bits =
@@ -839,70 +639,112 @@ BuildReport walk_packets(Opened& opened, std::span<const BuildUnitType> unit_tab
     }
     board.table = unit_table;
     board.def_bits = static_cast<unsigned>(bits);
+    playback.unit_def_bits = board.def_bits;
     board.units.assign(board.slots.pool_count, {});
 
-    PacketReader reader(std::move(opened.bytes));
-    reader.start_with(
-        opened.packets_at,
-        0,
-        std::span(opened.prefix).subspan(static_cast<std::size_t>(opened.packets_at))
-    );
-    Stream stream;
-    stream.reader = &reader;
-    stream.making.sequence.fill(netgame::first_broadcast_frame_sequence);
-    stream.def_bits = board.def_bits;
-    stream.forms = forms_of(opened.demo);
-    stream.sender_ids = board.slots.sender_ids;
     auto layer = std::make_unique<netgame::match::PacketLayer>();
     netgame::match::packet_layer_create(layer.get());
-    const netgame::NetTransport transport{&stream, stream_send, stream_receive};
-    netgame::match::packet_layer_start(layer.get(), transport);
-    layer->receiver.wide_records = stream.forms == tad::RecordForms::wide;
+    netgame::match::packet_layer_start(layer.get(), demo_transport(&playback));
+    layer->receiver.wide_records = forms_for(playback.limits) == tad::RecordForms::wide;
     layer->receiver.route_batches = true;
 
+    const auto phase = static_cast<uint8_t>(netgame::match::NetPhase::in_game);
+    uint32_t last_due = 0;
     while (true) {
-        ++stream.tick;
+        ++playback.tick;
+        bool ended_pump = false;
         netgame::match::Packet packet{};
-        while (netgame::match::packet_layer_receive(layer.get(), stream.tick, &packet)) {
+        while (netgame::match::packet_layer_receive(
+            layer.get(), static_cast<int32_t>(playback.tick), &packet
+        )) {
             if (packet.kind != netgame::match::PacketKind::record || packet.data == nullptr ||
                 packet.size == 0)
                 continue;
-            std::vector<uint8_t> copy(packet.data, packet.data + packet.size);
-            apply_record(
-                board, packet.from_id, static_cast<uint32_t>(stream.tick), copy.data(), copy.size()
+            const bool admitted = netgame::match::pump_admits_record(
+                packet.data[0], phase, layer->receiver.route_batches
             );
+            // A 0x08 start ends the pump: later records of this frame keep their stamps.
+            if (admitted && netgame::match::record_ends_pump(packet.data[0])) {
+                ended_pump = true;
+                break;
+            }
+            if (!admitted)
+                continue;
+            std::vector<uint8_t> copy(packet.data, packet.data + packet.size);
+            apply_record(board, packet.from_id, playback.tick, copy.data(), copy.size());
+            last_due = std::max(last_due, playback.tick);
         }
-        note_tick(board, static_cast<uint32_t>(stream.tick));
-        if (!stream.refusal.empty()) {
-            report.refusal = stream.refusal;
+        note_tick(board, playback.tick);
+        const std::string& failure = playback.source->failure;
+        if (!failure.empty() && !cut_message(failure)) {
+            report.refusal = failure;
             report.builds.clear();
             return report;
         }
-        const bool waiting = stream.pending.has_value() || !stream.ended ||
-                             !netgame::match::packet_layer_idle(layer.get());
-        if (!waiting && stream.tick > static_cast<int32_t>(stream.last_due) +
-                                          static_cast<int32_t>(netgame::record_hold_window_ticks))
+        if (ended_pump)
+            continue;
+        const bool waiting =
+            playback.source->pending.has_value() || !netgame::match::packet_layer_idle(layer.get());
+        if (!waiting && static_cast<int32_t>(playback.tick) >
+                            static_cast<int32_t>(last_due) + netgame::record_hold_window_ticks)
             break;
     }
     report.builds = std::move(board.builds);
-    report.length_ms = stream.length_ms;
-    report.truncated = stream.truncated;
-    report.truncated_at = stream.truncated_at;
+    if (playback.source->reader != nullptr)
+        report.length_ms = playback.source->reader->time_ms();
+    if (cut_message(playback.source->failure)) {
+        report.truncated = true;
+        report.truncated_at = offset_in(playback.source->failure);
+    }
     return report;
 }
 
 BuildReport from_opened(Opened opened, std::span<const BuildUnitType> unit_table) {
     BuildReport report;
-    if (!opened.refusal.empty()) {
-        report.refusal = std::move(opened.refusal);
-        return report;
-    }
     if (!opened.ready) {
-        report.truncated = opened.truncated;
-        report.truncated_at = opened.truncated_at;
+        report.refusal =
+            opened.refusal.empty() ? not_a_recording(opened.name) : std::move(opened.refusal);
         return report;
     }
     return walk_packets(opened, unit_table);
+}
+
+Opened open_memory(std::span<const uint8_t> recording) {
+    const auto held =
+        std::make_shared<const std::vector<uint8_t>>(recording.begin(), recording.end());
+    Opened opened = open_head(recording_bytes_from_memory(*held), {});
+    opened.held = held;
+    return opened;
+}
+
+Opened open_path(const std::filesystem::path& path) {
+    const std::string name = oa::platform::path_to_utf8(path);
+    std::error_code error;
+    const std::filesystem::file_status status = std::filesystem::status(path, error);
+    if (error || status.type() == std::filesystem::file_type::not_found ||
+        status.type() == std::filesystem::file_type::none) {
+        Opened opened;
+        opened.name = name;
+        const std::string reason = error ? error.message() : "No such file or directory";
+        opened.refusal = "cannot open " + name + ": " + reason;
+        return opened;
+    }
+    if (!std::filesystem::is_regular_file(status)) {
+        Opened opened;
+        opened.name = name;
+        opened.refusal = not_a_recording(name);
+        return opened;
+    }
+    std::unique_ptr<RecordingBytes> bytes;
+    if (std::string why_not = recording_bytes_from_file(path, bytes); !why_not.empty()) {
+        Opened opened;
+        opened.name = name;
+        opened.refusal = "cannot open " + name + ": " + why_not;
+        return opened;
+    }
+    Opened opened = open_head(std::move(bytes), name);
+    opened.path = path;
+    return opened;
 }
 
 void append_number(std::string& out, uint64_t value) {
@@ -913,131 +755,97 @@ void append_signed(std::string& out, int32_t value) {
     out += std::to_string(value);
 }
 
-} // namespace
-
-RecordedUnitKeys demo_recorded_unit_keys(std::span<const uint8_t> recording) {
-    Opened opened = open_recording(recording_bytes_from_memory(recording));
-    RecordedUnitKeys keys;
-    if (!opened.refusal.empty()) {
-        keys.refusal = std::move(opened.refusal);
-        return keys;
-    }
-    if (!opened.ready) {
-        keys.truncated = opened.truncated;
-        keys.truncated_at = opened.truncated_at;
-        return keys;
-    }
-    const Keys read = unit_keys(opened.demo);
-    keys.hashes.assign(read.hashes.begin(), read.hashes.end());
-    std::sort(keys.hashes.begin(), keys.hashes.end());
-    keys.verdicts = read.verdicts;
-    keys.refusal = read.refusal;
-    return keys;
+void append_build_fields(std::string& line, const BuildLine& build) {
+    line += ",\"start\":";
+    append_number(line, build.start_tick);
+    line += ",\"finish\":";
+    if (build.finish_tick)
+        append_number(line, *build.finish_tick);
+    else
+        line += "null";
+    line += ",\"player\":";
+    append_number(line, build.player);
+    line += ",\"unit\":";
+    append_number(line, build.unit);
+    line += ",\"builder\":";
+    if (build.builder != 0)
+        append_number(line, build.builder);
+    else
+        line += "null";
+    line += ",\"type\":";
+    formats::json::append_json_string(line, build.type);
+    line += ",\"x\":";
+    append_signed(line, build.x);
+    line += ",\"z\":";
+    append_signed(line, build.z);
 }
 
+} // namespace
+
 RecordedUnitKeys demo_recorded_unit_keys(const std::filesystem::path& path) {
-    std::unique_ptr<RecordingBytes> bytes;
     RecordedUnitKeys keys;
-    if (std::string why_not = recording_bytes_from_file(path, bytes); !why_not.empty()) {
-        keys.refusal = std::move(why_not);
-        return keys;
-    }
-    Opened opened = open_recording(std::move(bytes));
-    if (!opened.refusal.empty()) {
-        keys.refusal = std::move(opened.refusal);
-        return keys;
-    }
+    Opened opened = open_path(path);
     if (!opened.ready) {
-        keys.truncated = opened.truncated;
-        keys.truncated_at = opened.truncated_at;
+        keys.refusal =
+            opened.refusal.empty() ? not_a_recording(opened.name) : std::move(opened.refusal);
         return keys;
     }
-    const Keys read = unit_keys(opened.demo);
-    keys.hashes.assign(read.hashes.begin(), read.hashes.end());
-    std::sort(keys.hashes.begin(), keys.hashes.end());
-    keys.verdicts = read.verdicts;
-    keys.refusal = read.refusal;
+    DemoPlayback playback;
+    if (!adopt_playback(opened, playback, keys.refusal))
+        return keys;
+    const TableJudgement judged = judge_table(playback, {});
+    keys.hashes = std::move(judged.hashes);
+    keys.verdicts = judged.verdicts;
+    if (!judged.mismatch)
+        keys.refusal = judged.refusal;
     return keys;
 }
 
 BuildReport
 demo_list_builds(std::span<const uint8_t> recording, std::span<const BuildUnitType> unit_table) {
-    return from_opened(open_recording(recording_bytes_from_memory(recording)), unit_table);
+    return from_opened(open_memory(recording), unit_table);
 }
 
 BuildReport
 demo_list_builds(const std::filesystem::path& path, std::span<const BuildUnitType> unit_table) {
-    std::unique_ptr<RecordingBytes> bytes;
-    BuildReport report;
-    if (std::string why_not = recording_bytes_from_file(path, bytes); !why_not.empty()) {
-        report.refusal = std::move(why_not);
-        return report;
-    }
-    return from_opened(open_recording(std::move(bytes)), unit_table);
+    return from_opened(open_path(path), unit_table);
 }
 
 std::string demo_builds_text(const BuildReport& report, bool as_json) {
     if (!report.refusal.empty())
         return {};
     if (as_json) {
-        std::string line = "{\"map\":";
-        formats::json::append_json_string(line, report.map);
-        line += ",\"length_ms\":";
-        append_number(line, report.length_ms);
-        line += ",\"players\":[";
+        std::string text = "{\"kind\":\"header\",\"map\":";
+        formats::json::append_json_string(text, report.map);
+        text += ",\"length_ms\":";
+        append_number(text, report.length_ms);
+        text += ",\"players\":[";
         for (std::size_t index = 0; index < report.players.size(); ++index) {
             const BuildPlayer& player = report.players[index];
             if (index != 0)
-                line += ',';
-            line += "{\"slot\":";
-            append_number(line, player.slot);
-            line += ",\"side\":";
-            formats::json::append_json_string(line, player.side);
-            line += ",\"colour\":";
-            append_number(line, player.colour);
-            line += ",\"name\":";
-            formats::json::append_json_string(line, player.name);
-            line += '}';
+                text += ',';
+            text += "{\"slot\":";
+            append_number(text, player.slot);
+            text += ",\"side\":";
+            formats::json::append_json_string(text, player.side);
+            text += ",\"colour\":";
+            append_number(text, player.colour);
+            text += ",\"name\":";
+            formats::json::append_json_string(text, player.name);
+            text += '}';
         }
-        line += "],\"builds\":[";
-        for (std::size_t index = 0; index < report.builds.size(); ++index) {
-            const BuildLine& build = report.builds[index];
-            if (index != 0)
-                line += ',';
-            line += "{\"start\":";
-            append_number(line, build.start_tick);
-            line += ",\"finish\":";
-            if (build.finish_tick)
-                append_number(line, *build.finish_tick);
-            else
-                line += "null";
-            line += ",\"player\":";
-            append_number(line, build.player);
-            line += ",\"builder\":";
-            if (build.builder != 0)
-                append_number(line, build.builder);
-            else
-                line += "null";
-            line += ",\"unit\":";
-            append_number(line, build.unit);
-            line += ",\"type\":";
-            formats::json::append_json_string(line, build.type);
-            line += ",\"x\":";
-            append_signed(line, build.x);
-            line += ",\"z\":";
-            append_signed(line, build.z);
-            line += '}';
+        text += "]}\n";
+        for (const BuildLine& build : report.builds) {
+            text += "{\"kind\":\"build\"";
+            append_build_fields(text, build);
+            text += "}\n";
         }
-        line += "],\"truncated\":";
-        if (report.truncated)
-            append_number(line, report.truncated_at);
-        else
-            line += "null";
-        line += '}';
-        if (report.truncated)
-            line += "\ntruncated at offset " + std::to_string(report.truncated_at);
-        line += '\n';
-        return line;
+        if (report.truncated) {
+            text += "{\"kind\":\"truncated\",\"offset\":";
+            append_number(text, report.truncated_at);
+            text += "}\n";
+        }
+        return text;
     }
     const bool header = !report.map.empty() || !report.players.empty() || report.length_ms != 0 ||
                         !report.builds.empty();

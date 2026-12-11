@@ -58,7 +58,6 @@ namespace {
 
 namespace demo = oa::session::demo;
 
-constexpr std::size_t kReportedExtraDefinitions = 8;
 constexpr int32_t kFixedOne = 1 << 16;
 constexpr uint64_t kMillisecondsPerSecond = 1000;
 constexpr std::string_view kNeedsMod =
@@ -417,22 +416,17 @@ void NetworkPlay::start_demo_playback() {
     const auto keys = unit_table_keys(runtime_.unit_table_.tables);
     std::vector<std::size_t> extra;
     const auto check = demo::demo_check_unit_table(session->playback, keys, &extra);
-    std::string table_line = "demo unit table: " + std::to_string(check.recorded) + " recorded, " +
-                             std::to_string(check.matched) + " matched, " +
-                             std::to_string(check.missing) + " missing, " +
-                             std::to_string(check.extra) + " extra here";
-    for (std::size_t i = 0; i < extra.size() && i < kReportedExtraDefinitions; ++i)
-        table_line += (i == 0 ? " (" : ", ") + runtime_.spawn_type_names_[extra[i] + 1];
-    if (!extra.empty())
-        table_line += extra.size() > kReportedExtraDefinitions ? ", ...)" : ")";
-    std::cerr << table_line << '\n';
+    std::vector<std::string> extra_names;
+    extra_names.reserve(extra.size());
+    for (const std::size_t index : extra)
+        extra_names.push_back(runtime_.spawn_type_names_[index + 1]);
+    const demo::UnitTableText table = demo::demo_unit_table_text(check, extra_names);
+    std::cerr << table.line << '\n';
     const oa::data::mutators::Loadout* applied = runtime_.match_loadout();
     const std::size_t applied_count = applied == nullptr ? 0 : applied->entries.size();
     std::cerr << "demo mutators: " << applied_count << " applied\n";
     if (!check.identical && !ignore_unit_table)
-        throw std::runtime_error(
-            "demo playback needs the recording's unit definitions: " + table_line
-        );
+        throw std::runtime_error(table.refusal);
     demo_unit_table_differs_ = !check.identical;
     session->unicode_chat = unicode_chat();
     // The recorded game's notices read in the language shown.

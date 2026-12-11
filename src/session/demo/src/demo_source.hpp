@@ -25,6 +25,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 namespace oa::session::demo {
@@ -178,6 +179,8 @@ struct PlaybackSource {
     std::optional<DemoFrame> pending{};
     /// Why the delivery stopped reading the recording; empty while it reads.
     std::string failure{};
+    /// True when the frames were not counted. A normal end is then not a short read.
+    bool uncounted{};
     /// True once the session was told of `failure`.
     bool failure_told{};
 
@@ -225,5 +228,86 @@ bool rebuild_frame(
     uint32_t* last_tick,
     PlaybackStats* stats
 );
+
+/// The most bytes before a recording's first packet.
+inline constexpr std::size_t most_head_bytes =
+    (2 + formats::tad::limit::sectors + 2 * formats::tad::limit::players + 1) *
+    formats::tad::limit::chunk_bytes;
+
+/// Reads a little-endian u16.
+///
+/// @param at two bytes
+/// @return the value
+[[nodiscard]] uint16_t load_u16(const uint8_t* at) noexcept;
+
+/// Finds where a recording's packets start.
+///
+/// Walks the chunks as a whole parse reads them: the header, the sector
+/// count, the sectors, the players, their statuses and the unit checks.
+///
+/// @param bytes the recording's first bytes, its part before the packets whole
+/// @return the offset of the first packet's chunk; 0 when the chunks before
+///         it are not whole or do not read
+[[nodiscard]] std::size_t packets_start(std::span<const uint8_t> bytes);
+
+/// Reads the bytes before the first packet, growing from 64 KiB.
+///
+/// @param bytes the recording, from its start
+/// @param[out] first the bytes read
+/// @param[out] packets_at where the packets start; 0 when the head is not whole
+/// @return empty, or why the bytes cannot be read
+[[nodiscard]] std::string read_bytes_before_packets(
+    RecordingBytes& bytes, std::vector<uint8_t>& first, std::size_t& packets_at
+);
+
+/// The net ids `bind_recorded_players` gives the recording's players.
+struct SenderBinding {
+    std::array<uint32_t, sender_count> ids{};
+    uint32_t highest{}; ///< the greatest id, or 0 when there is no player
+    std::string refusal{};
+};
+
+/// The id rule of `bind_recorded_players`.
+///
+/// A player's id is the lobby block's when the recording has one, else the
+/// player number. Zero, a duplicate, or an id that cannot address a transport
+/// refuses.
+///
+/// @param demo the recording
+/// @return the ids, or a refusal
+[[nodiscard]] SenderBinding recorded_sender_ids(const formats::tad::Demo& demo);
+
+/// Gives the recorded 0x1a records to a joined client's unit table.
+///
+/// @param[in,out] playback the playback; its battleroom is replaced
+void receive_recorded_unit_checks(DemoPlayback* playback);
+
+/// The FBI hashes `recorded_unit_table` keeps for a playback.
+///
+/// @param playback the playback, its unit checks received
+/// @return the hashes
+[[nodiscard]] std::unordered_set<uint32_t> recorded_unit_hashes(const DemoPlayback& playback);
+
+/// Compares recorded FBI hashes with a local table.
+///
+/// `local_keys[i]` belongs to definition index i + 1. The counts are the ones
+/// `demo_check_unit_table` returns.
+///
+/// @param recorded the recording's hashes
+/// @param local_keys the local table, index 0 excluded
+/// @param[out] extra_indices indices into `local_keys` the recording lacks, appended when not null
+/// @return the counts
+[[nodiscard]] UnitTableCheck compare_unit_keys(
+    const std::unordered_set<uint32_t>& recorded,
+    std::span<const uint32_t> local_keys,
+    std::vector<std::size_t>* extra_indices
+);
+
+/// Which record lengths a limits sector asks for.
+///
+/// @param limits the recording's limits, when it has a sector that reads
+/// @return wide when the sector names more than 256 weapon types
+[[nodiscard]] formats::tad::RecordForms
+forms_for(const std::optional<formats::tad::RecordedLimits>& limits) noexcept;
 
 } // namespace oa::session::demo
