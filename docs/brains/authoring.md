@@ -870,6 +870,35 @@ Steady Commander never calls `brain.record`, so there is no `sample`
 line. The two `result` lines are written because the match played to its
 report.
 
+### A movie of the match
+
+`--minimap-movie` rides on a headless match too, and writes a movie of
+the match's minimap: a dot for every unit in its seat's colour, a flash
+where a unit dies, and the match's clock. It plays at five times real time,
+so a ten-minute match is a two-minute movie, and it opens in a browser or
+an image viewer:
+
+```sh
+open-annihilation --skip-intro --mute --headless-check --seed 4242 --match-ticks 18000 --brain-match ./work/steady-commander,builtin --brain-map "Ashap Plateau" --minimap-movie match.png
+```
+
+After the report the run prints the movie's line, such as
+`minimap movie: frames 1201 stored 1201 size 504x522 bytes 674725 ticks 0 to 18000`.
+A commander is the larger square edged in white, a building a square edged
+in black, and any other unit a small square. The strip under the map gives
+the match's time, its tick after `T`, and each seat's live units, which is
+where to look when a seat stops growing. A Brain Lab match takes the same
+option with `--brain-lab`, and so does a replay played with `--play-demo`,
+so a match recorded with `--record-game` can be watched again as a movie.
+
+`--minimap-movie-speed`, `--minimap-movie-fps` and `--minimap-movie-scale`
+set the speed, the frame rate and the size. `--minimap-track` writes the
+same frames as JSON lines: each frame's units with their places, and each
+death with its unit's type, for a tool that draws its own or counts what
+happened where. The movie only reads the match: the report and the digest
+are the same with it as without. The options and both formats are
+[the command line](../command-line.md#--minimap-movie-and---minimap-track).
+
 ### Drawing in Brain Lab
 
 `brain.debug` draws over the battlefield of a

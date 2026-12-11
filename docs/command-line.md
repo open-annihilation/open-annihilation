@@ -652,6 +652,11 @@ one, for the engine's developers.
 | `--brain-shadow-log DIR` | Writes the shadow's call logs into DIR. It needs `--brain-shadow`. |
 | `--brain-trace FILE` | Writes a brain log of every computer seat's calls, orders and draws. It needs `--headless-check` and `--match-ticks`. [Below](#--brain-trace-and---brain-record). |
 | `--brain-record FILE` | Writes the features and decisions a brain records, and after a brain match each seat's result. It needs `--headless-check` and `--match-ticks`. [Below](#--brain-trace-and---brain-record). |
+| `--minimap-movie FILE` | Writes a movie of the match's minimap, an animated PNG: a dot for every unit in its player's colour, a flash where a unit dies, the match's clock. It needs `--headless-check`, and works in any headless match and in a replay played with `--play-demo`. [Below](#--minimap-movie-and---minimap-track). |
+| `--minimap-track FILE` | Writes the movie's frames and the deaths it shows as JSON lines, for tools that draw their own. It needs `--headless-check`. [Below](#--minimap-movie-and---minimap-track). |
+| `--minimap-movie-speed TIMES` | How many times real time the movie plays at, from 0.1 through 1000, with up to two decimals; 5 when left out. It needs `--minimap-movie` or `--minimap-track`. |
+| `--minimap-movie-fps N` | Frames in one second of the movie, 1 through 60; 10 when left out. It needs `--minimap-movie` or `--minimap-track`. |
+| `--minimap-movie-scale N` | Movie pixels across one pixel of the map's minimap picture, 1 through 8; 2 when left out. It needs `--minimap-movie` or `--minimap-track`. |
 | `--trace-digest FILE` | Writes a digest of the match at each tick. |
 | `--trace-units FILE` | Adds a line for each unit to it. It needs `--trace-digest`. |
 | `--trace-lookups FILE` | Writes every game file and listing the run looks up, and, for a path a mutator serves or hides, which mutator. |
@@ -1240,6 +1245,99 @@ the seat that won. A match that does not play writes no result lines.
 The record file stops growing at 1 GiB. Its last line is
 `{"kind":"full"}`, standard error says `brain record is full`, and the
 match goes on.
+
+#### `--minimap-movie` and `--minimap-track`
+
+```sh
+open-annihilation --skip-intro --mute --headless-check --seed 4242 --match-ticks 18000 --brain-match ./work/steady-commander,builtin --brain-map "Ashap Plateau" --minimap-movie match.png --minimap-track match.jsonl
+```
+
+`--minimap-movie FILE` writes a movie of the match's minimap, to watch at
+a glance what a headless match did. It is an animated PNG (APNG), which
+browsers and common image viewers play; a viewer that knows no animation
+shows its first frame. Each frame holds:
+
+- the map's minimap picture, the one the game's minimap shows, each of its
+  pixels a square of `--minimap-movie-scale` pixels (2 when left out). A map
+  with no minimap picture is drawn from its tiles;
+- a dot for every unit, in its player's minimap colour: a small square for
+  a unit that moves, a square edged in black for a building, and a larger
+  square edged in white (in black for a light colour) for a commander. A
+  unit's place is its place on the game's own minimap;
+- where a unit died, a flash: a white disc, then a ring that widens and
+  turns yellow, orange and red, over 0.4 seconds of the movie at 10 frames
+  a second (and over at least 3 frames). A building's
+  and a commander's flash is larger, and where a building was lost a dark
+  red cross stays for 3 seconds of the movie;
+- under the map, a strip with the match's time (minutes and seconds), its
+  tick after `T`, and each player's colour with its live units, as many
+  players as the width holds.
+
+A frame is taken every `--minimap-movie-speed` × 30 ÷ `--minimap-movie-fps`
+ticks, from the tick the match was first stepped: at the default 5 times
+real time and 10 frames a second, every 15 ticks, so a 10-minute match
+plays in 2 minutes. When the match ends a last frame shows its last tick,
+the flashes in it play out, and the last frame holds for 3 seconds before
+the movie loops. A 10-minute match of three seats at the defaults is about
+600 KB at 504 pixels across. Each frame after the first stores only the
+rectangle that changed, and in it only the pixels that changed, so a
+frame costs well under a kilobyte whatever the map. A movie stops taking
+frames at 512 MiB of them; standard error then says `minimap movie is
+full`, and the file holds the frames before.
+
+Once the run ends, the movie is written and one line printed:
+
+```text
+minimap movie: frames 1201 stored 1201 size 504x522 bytes 674725 ticks 0 to 18000
+```
+
+`frames` counts the frames taken and `stored` those the file holds; a frame
+equal to the one before lengthens it instead of being stored. `size` is the
+movie's width and height in pixels, and `ticks` the first and last frame's
+ticks.
+
+`--minimap-track FILE` writes the same frames as JSON lines, UTF-8, one
+record a line, with or without a movie; the speed and frame rate options
+set its frames too. Keys stay in the order shown. Numbers are whole, but
+for a `speed` with a fraction. A seat is the player's index plus one.
+
+```text
+{"kind":"header","format":1,"map":"Ashap Plateau","map-width":4096,"map-height":4096,"movie-width":504,"movie-height":522,"scale":2,"speed":5,"frames-per-second":10,"start-tick":0,"seats":[{"seat":1,"colour":"#1747e7"},{"seat":2,"colour":"#d32b00"}]}
+{"kind":"frame","frame":0,"tick":0,"units":[[1,1,3504,182,"c"],[251,2,848,3574,"c"]]}
+{"kind":"death","frame":71,"tick":1051,"unit":1,"seat":1,"x":3105,"y":923,"mark":"c","type":"ARMCOM"}
+{"kind":"end","tick":1051,"frames":75}
+```
+
+| Record | What it holds |
+|---|---|
+| `header` | The map and its size in world pixels, the movie's size in pixels, the scale, the speed, the frame rate, the tick of the first frame, and each player the strip lists with its colour as `#rrggbb`. |
+| `frame` | One frame: its number from 0 (frame `n` shows at `n` ÷ `frames-per-second` seconds into the movie), the match's tick it shows, and every unit as `[slot, seat, x, y, mark]`. |
+| `death` | A unit's death, written with the first frame that shows it: that frame, the tick the unit died, its slot, its seat, its place, its mark and its type's name (FBI `UnitName`). |
+| `end` | The last frame's tick and the frames taken. |
+| `full` | The track stopped at 1 GiB; standard error says `minimap track is full`. |
+
+`x` and `y` are the unit's place on the minimap in world pixels: `x`
+across, and `y` down, which is its ground position less half its height,
+as the game's minimap draws it. A movie pixel is at `x` × `movie-width` ÷
+`map-width` across and `y` × (`movie-height` − 9 × `scale`) ÷
+`map-height` down, rounded down. `mark` is `m` for a unit that moves on
+the ground or the water, `a` for one that flies, `b` for a building and
+`c` for a commander.
+
+Both options need `--headless-check`. They work in a brain match, a Brain
+Lab match, a headless skirmish, a campaign mission, a loaded game, and a
+recording played with `--play-demo`, so any replay can be turned into a
+movie. The files are created when the run starts: a file that cannot be
+created stops the run with status 1. A run that plays no match writes no
+movie, says `minimap movie: no match was played; nothing was written` on
+standard error and ends with status 1. A run that plays more than one
+match keeps the last one's movie, and its track holds each match from its
+own header. A replay's jump back, or forward by more than two seconds of
+movie, is a cut: the next frame shows the new tick at once.
+
+The movie and the track only read the match. A run prints the same report,
+digest and `--trace-digest` stream with them as without, a loaded game
+reaches the same digest, and a replay plays to the same digest.
 
 ## Ways to launch a game
 
