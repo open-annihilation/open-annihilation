@@ -39,6 +39,7 @@
 #include "oa/ui/frontend_multiplayer/screens.hpp"
 #include "oa/ui/gui_input/gadget_panel.hpp"
 #include "oa/ui/gui_input/tab_order.hpp"
+#include "oa/ui/kit/text.hpp"
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include <chrono>
@@ -2554,6 +2555,10 @@ void Runtime::load(Screen screen) {
 }
 
 void Runtime::rebuild_surface() {
+    // The frame is a paint of its own for the text-fit check: its text is
+    // compared with the rest of the frame, not with the same text of the
+    // frames before it.
+    oa::ui::kit::text_fit_begin_paint();
     // The battle room's own draw replaces the surface, so its colour cells
     // are stamped after that draw. A dialog covering the room is left alone.
     const auto stamp_battle_room = [this] {

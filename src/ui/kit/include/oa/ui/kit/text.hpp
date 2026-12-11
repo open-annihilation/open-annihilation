@@ -498,7 +498,8 @@ measured_width(const TextMeasureHooks& hooks, std::string_view text, int32_t pix
 [[nodiscard]] int32_t measured_line(const TextMeasureHooks& hooks, int32_t pixel_size, bool bold);
 
 /// One text drawn wider than its box, or across another text. A release build
-/// keeps none: recording is off there.
+/// keeps none: recording is off there. A text drawn again, at the same width
+/// in the same box and found the same way, is recorded once a frame.
 struct TextFitRecord {
     std::string screen;   ///< the screen named for this frame
     std::string text;     ///< the text drawn
@@ -528,11 +529,14 @@ void end_text_fit_space();
 
 /// Starts one paint: the ink used to notice text crossing other text is
 /// cleared, and the records stay, so a check can read every text of a screen
-/// after several paints.
+/// after several paints. Whatever draws a picture starts one for it, or each
+/// frame's text crosses the same text of the frames before it.
 void text_fit_begin_paint();
 
 /// Notes a text drawn in a box. A text wider than the box, or whose ink
-/// crosses another text of this paint, is recorded. Empty text is not.
+/// crosses another text of this paint, is recorded, unless this frame has
+/// recorded it already with the same width, box and finding. Empty text is
+/// not.
 /// Ink outside a clip is not drawn, so it crosses nothing; a clip with a
 /// negative width hides every ink. Release builds record nothing.
 ///
@@ -570,7 +574,8 @@ void note_text_fit(
 /// @param height the fill's height
 void cover_text_fit(int32_t x, int32_t y, int32_t width, int32_t height);
 
-/// The records since begin_text_fit_frame. Empty in a release build.
+/// The records since begin_text_fit_frame, each once. Empty in a release
+/// build.
 ///
 /// @return the records
 [[nodiscard]] const std::vector<TextFitRecord>& text_fit_records();

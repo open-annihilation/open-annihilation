@@ -1910,6 +1910,11 @@ renderer::Surface layer_drawing(
     drawn.rgb.assign(static_cast<std::size_t>(drawn.width) * drawn.height * 3U, ground);
     if (drawn.rgb.empty())
         return drawn;
+    // A picture is a paint of its own for the text-fit check: its text is
+    // compared with the rest of it, not with another screen's picture nor
+    // with this screen drawn before, which a clear drawing does twice and a
+    // match does every frame.
+    kit::text_fit_begin_paint();
     kit::Canvas canvas{};
     canvas.fonts = fonts;
     canvas.icon = icon;

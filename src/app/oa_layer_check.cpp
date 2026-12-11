@@ -831,6 +831,46 @@ void OaLayer::check_clear_screens() {
         "F1 does not go on to the game in a match"
     );
     check_clear_stamp();
+#if !defined(NDEBUG)
+    // A picture is a paint of its own for the text-fit check: a screen that
+    // is not opaque is drawn over black and over white, and drawn again as a
+    // match draws it every frame, and its text crosses none of those draws.
+    // It is recorded once, as wider than its box.
+    {
+        constexpr std::string_view wide = "A TEXT WIDER THAN ITS BOX";
+        kit::set_text_fit_screen("oa-layer/drawn-again");
+        kit::begin_text_fit_frame();
+        const auto draw_words = [wide](const kit::Canvas& canvas) {
+            kit::blend_rect(canvas, {0, 0, 160, 24}, kit::colour::band, 128);
+            kit::box_text(
+                canvas,
+                kit::FontRole::regular,
+                wide,
+                {4, 4, 40, 16},
+                kit::Align::left,
+                kit::colour::text
+            );
+        };
+        for (int32_t drawn = 0; drawn < 2; ++drawn)
+            static_cast<void>(clear_drawing(
+                160,
+                24,
+                100,
+                runtime_.engine_settings_fonts(),
+                nullptr,
+                runtime_.engine_settings_icon(),
+                draw_words
+            ));
+        const std::vector<kit::TextFitRecord> noted = kit::text_fit_records();
+        kit::begin_text_fit_frame();
+        for (const kit::TextFitRecord& record : noted)
+            require(!record.across, "a picture drawn again crosses its own text");
+        require(
+            noted.size() == 1 && noted.front().wider && noted.front().text == wide,
+            "a picture drawn again does not record its wide text once"
+        );
+    }
+#endif
 
     const auto previous_tick = runtime_.fake_frontend_tick_;
     runtime_.fake_frontend_tick_ = 1000U;

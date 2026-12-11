@@ -17,6 +17,7 @@
 #include <cstddef>
 #include <stdexcept>
 #include <string>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -645,6 +646,9 @@ struct FitInk {
 struct FitState {
     std::string screen{};
     std::vector<TextFitRecord> records{};
+    /// What each record holds (record_key), so that a text redrawn every
+    /// frame of a long match is recorded once, not once a frame.
+    std::unordered_set<std::string> recorded{};
     std::vector<FitInk> ink{};
     /// Notes drawn into a buffer that is copied onto the screen, shifted so
     /// they are not compared with the screen's own text.
@@ -662,6 +666,22 @@ bool ink_crosses(const FitInk& left, const FitInk& right) noexcept {
            left.y < right.y + right.height && right.y < left.y + left.height;
 }
 
+/// The fields of a record, as one key.
+///
+/// @param record the record
+/// @return the key
+std::string record_key(const TextFitRecord& record) {
+    std::string key = record.screen;
+    key += '\0';
+    key += record.text;
+    key += '\0';
+    key += std::to_string(record.text_width) + ',' + std::to_string(record.box_x) + ',' +
+           std::to_string(record.box_y) + ',' + std::to_string(record.box_width) + ',';
+    key += record.wider ? 'w' : '-';
+    key += record.across ? 'a' : '-';
+    return key;
+}
+
 /// Keeps a piece of ink that still has area.
 void keep_ink(std::vector<FitInk>& kept, int32_t x, int32_t y, int32_t width, int32_t height) {
     if (width > 0 && height > 0)
@@ -677,6 +697,7 @@ void set_text_fit_screen(std::string_view screen) {
 void begin_text_fit_frame() {
     FitState& state = fit_state();
     state.records.clear();
+    state.recorded.clear();
     state.ink.clear();
     state.space = 0;
 }
@@ -750,6 +771,8 @@ void note_text_fit(
     record.box_width = box_width;
     record.wider = wider;
     record.across = across;
+    if (!state.recorded.insert(record_key(record)).second)
+        return;
     state.records.push_back(std::move(record));
 }
 

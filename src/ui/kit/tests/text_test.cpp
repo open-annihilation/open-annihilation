@@ -1001,9 +1001,9 @@ int short_line(void* context, int pixel_size, bool bold) {
 }
 
 /// Checks the fit record: a text wider than its box, and a text whose ink
-/// crosses another, are named; a text that fits and stays clear is not, and
-/// a new frame drops what the last one kept. A release build records
-/// nothing.
+/// crosses another, are named; a text that fits and stays clear is not; the
+/// same text drawn again in the same box is named once a frame; and a new
+/// frame drops what the last one kept. A release build records nothing.
 void a_text_wider_than_its_box_or_across_another_is_recorded() {
     kit::set_text_fit_screen("language");
     kit::begin_text_fit_frame();
@@ -1034,6 +1034,20 @@ void a_text_wider_than_its_box_or_across_another_is_recorded() {
     kit::text_fit_begin_paint();
     kit::note_text_fit("again", 40, 100, 20, 80, 12, 100);
     OA_CHECK(kit::text_fit_records().size() == 2);
+    // The wide text drawn again in a later paint, as every frame of a match
+    // draws it, is the record already kept; in another box it is a new one.
+    for (int32_t paint = 0; paint < 3; ++paint) {
+        kit::text_fit_begin_paint();
+        kit::note_text_fit("Benutzeroberfläche", 126, 0, 20, 116, 12, 0);
+    }
+    OA_CHECK(kit::text_fit_records().size() == 2);
+    kit::text_fit_begin_paint();
+    kit::note_text_fit("Benutzeroberfläche", 126, 0, 40, 116, 12, 0);
+    OA_CHECK(kit::text_fit_records().size() == 3);
+    // A new frame records it again.
+    kit::begin_text_fit_frame();
+    kit::note_text_fit("Benutzeroberfläche", 126, 0, 20, 116, 12, 0);
+    OA_CHECK(kit::text_fit_records().size() == 1);
     kit::begin_text_fit_frame();
     OA_CHECK(kit::text_fit_records().empty());
     kit::note_text_fit("", 20, 0, 0, 4, 12, 0);
