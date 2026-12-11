@@ -16,7 +16,6 @@
 #include <cstdint>
 #include <memory>
 #include <span>
-#include <string>
 #include <string_view>
 
 namespace oa::sim::match_runtime {
@@ -442,8 +441,11 @@ class ScriptInstance {
     sim::script_vm::Vm vm_;
     MatchFault* fault_{};
     ScriptFaultLog* script_faults_{};
-    /// The unit type's name, for the fault record; empty for "a unit".
-    std::string unit_name_;
+    /// The unit type's name, for the fault record, cut to a unit name's
+    /// 32 bytes; empty for "a unit".
+    std::array<char, 32> unit_name_{};
+    /// How many bytes of unit_name_ hold the name.
+    std::size_t unit_name_length_{};
     /// The COB index of each engine function's exact name, or -1 when the
     /// program has none. Copied from the program's shared indices.
     std::array<int32_t, sim::unit_script::script_function_count> function_index_{};

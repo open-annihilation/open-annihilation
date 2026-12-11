@@ -93,7 +93,9 @@ ScriptInstance::ScriptInstance(
     std::string_view unit_name
 )
     : program_(held_program(std::move(program))), vm_(shared.vm_program, host, scale),
-      fault_(fault), script_faults_(script_faults), unit_name_(unit_name) {
+      fault_(fault), script_faults_(script_faults) {
+    unit_name_length_ = std::min(unit_name.size(), unit_name_.size());
+    std::copy_n(unit_name.data(), unit_name_length_, unit_name_.data());
     if (const auto& refused = vm_.program_error())
         note("script program refused", *refused);
     function_index_ = shared.function_index;
@@ -107,7 +109,9 @@ void ScriptInstance::note(std::string_view what, std::string_view detail) noexce
 void ScriptInstance::note(std::string_view what, const sim::script_vm::Error& error) noexcept {
     if (!fault_)
         return;
-    const std::string_view unit = unit_name_.empty() ? std::string_view("a unit") : unit_name_;
+    const std::string_view unit = unit_name_length_ == 0
+                                      ? std::string_view("a unit")
+                                      : std::string_view(unit_name_.data(), unit_name_length_);
     const auto unit_length = static_cast<int>(unit.size());
     std::array<char, 192> detail{};
     if (error.context >= sim::script_vm::context_count) {
