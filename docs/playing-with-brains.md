@@ -480,4 +480,7 @@ Brain Lab match from a setup file, and writing a trace or a record are
 [the command line](command-line.md).
 `--computer-player` takes an installed brain's id.
 `--brain-match` also accepts a folder.
-`--open` accepts a `.oabrain` file, beside the other packages.
+`--open` accepts a `.oabrain` file, beside the other packages. It asks
+before it installs ([Getting one](#getting-one)), so a run nobody
+watches, such as one on SDL's `dummy` video driver, refuses the file
+with status 1 and names it.

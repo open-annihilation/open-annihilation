@@ -2830,6 +2830,19 @@ int main(int argc, char** argv) {
             automation::finish_status_lines(code);
             return code;
         }
+        // A file this copy opens itself waits for its question, which a run
+        // nobody watches never shows: it is refused, not left in the inbox.
+        {
+            const char* ci = SDL_getenv("CI");
+            const char* video = SDL_GetHint(SDL_HINT_VIDEO_DRIVER);
+            refuse_files_nobody_answers(
+                parsed,
+                unattended_environment(
+                    ci == nullptr ? std::string_view{} : std::string_view{ci},
+                    video == nullptr ? std::string_view{} : std::string_view{video}
+                )
+            );
+        }
         for (const auto& file : parsed.open_files)
             package_install::post_opened_file(file);
         register_file_types_for_player(parsed);

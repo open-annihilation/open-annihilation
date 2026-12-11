@@ -1393,6 +1393,20 @@ names_same_file(const std::filesystem::path& named, const std::filesystem::path&
 /// @param[in,out] options the parsed command line
 void forget_own_preferences_file(Options& options);
 
+/// Refuses the files a start opens itself (--open, or named on their own)
+/// in a run nobody watches: on SDL's dummy or offscreen video driver, or
+/// under CI (unattended_environment). Each is asked about before it
+/// installs, and that question never shows there, so the files would wait
+/// in the inbox for good. A replay (.oademo or .tad) asks nothing and is
+/// let through. --check-mod-install answers the questions itself, and a
+/// start that hands its files to the copy already running does not open
+/// them. Headless and unattended runs are refused by parse_options.
+///
+/// @param options the parsed command line
+/// @param nobody_watches the run is on such a driver or under CI
+/// @throws std::runtime_error naming the file and why it was refused
+void refuse_files_nobody_answers(const Options& options, bool nobody_watches);
+
 /// Parses a frame or tick count option's value.
 ///
 /// Throws std::runtime_error unless the whole text is a decimal integer from 0

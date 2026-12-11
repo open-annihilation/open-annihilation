@@ -2995,6 +2995,26 @@ bool names_same_file(const fs::path& named, const fs::path& own) noexcept {
     return named_absolute.lexically_normal() == own_absolute.lexically_normal();
 }
 
+void refuse_files_nobody_answers(const Options& options, bool nobody_watches) {
+    if (options.check_mod_install || !nobody_watches)
+        return;
+    // A replay is copied into the Library with no question, watched or not.
+    const auto asked = std::find_if_not(
+        options.open_files.begin(), options.open_files.end(), oa::app::package_install::opens_replay
+    );
+    if (asked == options.open_files.end())
+        return;
+    std::string named;
+    for (const char8_t unit : asked->filename().u8string())
+        named += static_cast<char>(unit);
+    throw std::runtime_error(
+        named +
+        ": a file to open (.oamod, .oalang, .oamap, .oamut, .oabrain, .oakeys or .oareg), after "
+        "--open or on its own, is asked about before it installs, which a run on SDL's dummy or "
+        "offscreen video driver, or under CI, never shows; open it in a game someone watches"
+    );
+}
+
 void forget_own_preferences_file(Options& options) {
     if (!options.preferences_file || options.unattended || options.headless_check)
         return;

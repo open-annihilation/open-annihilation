@@ -1673,6 +1673,39 @@ void mod_install_options() {
         rejection({"--open", "a.oalang", "--check-game-files"}).find("--open") != std::string::npos,
         "the options that refuse each other name --open"
     );
+    {
+        // A windowed run nobody watches (SDL's dummy driver, CI) refuses a
+        // file it would ask about, naming it, instead of leaving it waiting.
+        const auto unanswered = [](const oa::app::Options& options, bool nobody_watches) {
+            try {
+                oa::app::refuse_files_nobody_answers(options, nobody_watches);
+            } catch (const std::runtime_error& error) {
+                return std::string(error.what());
+            }
+            return std::string();
+        };
+        const auto brain = parse({"--open", "lab.oabrain"});
+        expect(
+            unanswered(brain, true).starts_with("lab.oabrain: a file to open") &&
+                unanswered(brain, true).find("never shows") != std::string::npos,
+            "an .oabrain opened where nobody watches is refused by name"
+        );
+        expect(unanswered(brain, false).empty(), "an .oabrain opened in a watched window waits");
+        expect(
+            unanswered(parse({"x.oamod"}), true).starts_with("x.oamod: "),
+            "an .oamod named on its own is refused the same way"
+        );
+        expect(
+            unanswered(parse({"--open", "game.oademo", "--open", "k.oakeys"}), true)
+                .starts_with("k.oakeys: "),
+            "a replay asks nothing and is let through; the file after it is named"
+        );
+        expect(
+            unanswered(parse({"--open", "game.oademo"}), true).empty(),
+            "a replay alone opens where nobody watches"
+        );
+        expect(unanswered(parse({}), true).empty(), "a run that opens nothing is not refused");
+    }
     const auto check = parse({"--check-mod-install", "--install-mod", "missing.oamod"});
     expect(
         check.check_mod_install && check.fixed_clock && check.unattended &&
