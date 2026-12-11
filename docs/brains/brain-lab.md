@@ -724,8 +724,8 @@ New code whose `fits` or `start` fails, or that does not load, leaves the
 seat to the built-in player, and the console says "Not reloaded at tick
 3397:" and the reason; a script error is also a stop, whose line opens
 the editor there. A folder that cannot be read at all, such as one with a
-broken manifest, is not reloaded: the old code plays on, and the console
-says why. Fix it, save, and reload again.
+broken manifest or one whose manifest no longer has the seat's level or
+options, is not reloaded: the old code plays on, and the console says why. Fix it, save, and reload again.
 
 A reload changes the match: from the first reload on, it no longer
 repeats from its setup. The clock strip says "Changed by a reload at
