@@ -8,10 +8,12 @@
 #include "oa/sim/ground_orders/goals.hpp"
 #include "oa/sim/match_runtime/command.hpp"
 #include "oa/sim/match_runtime/construction_orders.hpp"
+#include "oa/data/persist/save_orders.hpp"
 #include <array>
 #include <cstdint>
 #include <cstring>
 #include <iostream>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -113,9 +115,9 @@ struct Fixture {
     data::unit_definitions::UnitTargetCategoryMasks target_masks;
     data::unit_definitions::RuntimeDefinitionMetadata metadata;
     std::array<sim::match_runtime::RuntimeTypeFields, type_count> fields{};
-    std::array<uint8_t, 4> yard{4, 4, 4, 4};
+    std::array<uint8_t, 16> yard{};
     // Open-yard cells, free for a product once the yard opens.
-    std::array<uint8_t, 4> factory_yard{0x35, 0x35, 0x35, 0x35};
+    std::array<uint8_t, 16> factory_yard{};
     std::vector<sim::spatial_state::Plot> plots =
         std::vector<sim::spatial_state::Plot>(map_cells * map_cells);
     sim::combat_state::WeaponRegistry weapons;
@@ -129,7 +131,10 @@ struct Fixture {
     ///        makes a type with none
     /// @param sight_cells edge of the square sight mask in 32-unit sight
     ///        cells, centred on the unit; 1 covers only the unit's own cell
-    explicit Fixture(uint32_t tank_maximum_health = 100, uint16_t sight_cells = 1) {
+    /// @param repair_pad use a 4x4 pad and an 8x2 factory beside it
+    explicit Fixture(
+        uint32_t tank_maximum_health = 100, uint16_t sight_cells = 1, bool repair_pad = false
+    ) {
         map.attribute_width = map.attribute_height = map_cells;
         map.attributes.resize(map_cells * map_cells);
         masks[0].width = masks[0].height = sight_cells;
@@ -184,7 +189,6 @@ struct Fixture {
             defs[i].energy_storage = 1000.0F;
             defs[i].metal_storage = 1000.0F;
             fields[i].definition = &defs[i];
-            fields[i].yard_mask = yard;
             fields[i].runtime_metadata = &metadata;
             fields[i].target_masks = &target_masks;
         }
@@ -202,7 +206,6 @@ struct Fixture {
         types[factory_type].footprint_x = types[factory_type].footprint_z = 2;
         loaded[factory_type].script = factory_script;
         types[factory_type].cob = reinterpret_cast<uintptr_t>(factory_script.get());
-        fields[factory_type].yard_mask = factory_yard;
         types[tank_type].simulation.flags |= OA_UNIT_DEF_FLAG_HAS_WEAPONS;
         types[tank_type].simulation.maximum_health = tank_maximum_health;
         types[tank_type].simulation.abilities = OA_UNIT_DEF_ABILITY_CAN_MOVE |
@@ -219,14 +222,25 @@ struct Fixture {
         types[nano_type].simulation.maximum_health = 1000;
         defs[nano_type].acceleration_fixed = 0;
         defs[nano_type].build_distance = 448;
+        if (repair_pad) {
+            types[tower_type].simulation.flags |= OA_UNIT_DEF_FLAG_IS_AIRBASE;
+            types[tower_type].footprint_x = types[tower_type].footprint_z = 4;
+            types[factory_type].footprint_x = 8;
+            types[nano_type].simulation.default_mission_type =
+                sim::match_runtime::repair_patrol_kind;
+        }
         defs[builder_type].weapon1 = "TESTGUN";
         defs[tank_type].weapon1 = "TESTGUN";
         defs[tower_type].weapon1 = "TESTGUN";
         defs[tower_type].can_attack = true;
         for (const auto mobile : {builder_type, tank_type})
             defs[mobile].can_move = defs[mobile].can_attack = defs[mobile].can_patrol = true;
+        yard.fill(4);
+        factory_yard.fill(0x35);
         for (size_t i = 1; i < type_count; ++i) {
             loaded[i].type = types[i];
+            const auto cells = static_cast<size_t>(types[i].footprint_x * types[i].footprint_z);
+            fields[i].yard_mask = std::span(i == factory_type ? factory_yard : yard).first(cells);
             if (i != factory_type && i != tower_type)
                 fields[i].movement_class = 0;
         }
@@ -1368,6 +1382,146 @@ void nano_tower_repairs_on_its_default_patrol() {
     std::cout << "nano tower repairs on its default patrol passed\n";
 }
 
+/// Checks that an attached tower finishes new frames and repairs after idle stretches.
+void nano_tower_assists_successive_builds() {
+    Fixture f(100, 16, true);
+    std::array<uint8_t, 10> allies{};
+    allies[0] = 1;
+    f.match->configure_outcomes(0, allies, true);
+    // The mobile builder places each frame. Only the tower can finish it.
+    f.match->state().unit_defs[builder_type].worker_time = 0;
+    auto& pad = f.spawn(0, tower_type, 256, 256);
+    auto& nano = f.spawn(0, nano_type, 256, 320);
+    f.match->set_carry_link(nano.unit_index, pad.unit_index, 0, 1);
+    // The builder stands in the one free row between the two sites.
+    auto& builder = f.spawn(0, builder_type, 248, 184);
+    const auto run = [&] {
+        ++f.match->simulation().tick;
+        f.match->tick();
+    };
+    run();
+    const auto stand = nano.record.position;
+    const auto parent = nano.record.attach_parent;
+    CHECK(parent != 0);
+    CHECK(f.match->fault() == nullptr);
+    uint16_t finisher = 0;
+    sim::match_runtime::EventHooks hooks;
+    hooks.context = &finisher;
+    hooks.unit_finished = [](void* context, const oa::World&, uint16_t, uint16_t worker) {
+        *static_cast<uint16_t*>(context) = worker;
+    };
+    CHECK(f.match->add_event_listener(hooks) != 0);
+
+    const auto build = [&](const sim::ground_orders::Point& site) {
+        finisher = 0;
+        (void)f.match->issue_mobile_build(builder.unit_index, factory_type, site, false);
+        for (uint32_t passed = 0; passed < 600 && !finisher; ++passed)
+            run();
+        CHECK(f.match->fault() == nullptr);
+        return finisher;
+    };
+    const auto idle = [&] {
+        for (uint32_t passed = 0; passed < 120; ++passed)
+            run();
+        CHECK(!f.head(builder.unit_index));
+        CHECK(f.head(nano.unit_index));
+        CHECK(f.head(nano.unit_index)->kind == sim::match_runtime::repair_patrol_kind);
+        CHECK(
+            nano.record.position.x == stand.x && nano.record.position.y == stand.y &&
+            nano.record.position.z == stand.z
+        );
+        CHECK(nano.record.attach_parent == parent);
+        CHECK(f.match->fault() == nullptr);
+    };
+    CHECK(build(point(256, 160)) == nano.unit_index);
+    idle();
+    // The second frame fits beside the pad, inside the approach ring's inner edge.
+    CHECK(build(point(256, 208)) == nano.unit_index);
+    idle();
+
+    auto& patient = f.spawn(0, tank_type, 176, 256);
+    for (int repeat = 0; repeat < 2; ++repeat) {
+        patient.record.health = 40;
+        for (uint32_t passed = 0; passed < 600 && patient.record.health < 100; ++passed)
+            run();
+        CHECK(patient.record.health == 100);
+        idle();
+    }
+    std::cout << "nano tower assists successive builds passed\n";
+}
+
+/// Checks a direct order across a 48x48 map, beyond the tower's sight and build range.
+void nano_tower_refuses_a_distant_frame() {
+    Fixture f;
+    auto& nano = f.spawn(0, nano_type, 160, 160);
+    auto& frame = f.spawn(0, factory_type, 240, 240, false);
+    // Only the range check runs. Give it the far coordinates without allocating the map.
+    constexpr int32_t offset = 24000 << 16;
+    frame.record.position.x = nano.record.position.x + offset;
+    frame.record.position.z = nano.record.position.z + offset;
+    auto& help = f.match->issue_help_build(nano.unit_index, frame.unit_index, false);
+    CHECK(step(*f.match, nano, help) == 8);
+    CHECK(f.match->fault() == nullptr);
+}
+
+/// Checks that a saved helper inside the approach ring resumes work on its first tick.
+void nano_tower_resumes_saved_help_build() {
+    Fixture f(100, 16, true);
+    std::array<uint8_t, 10> allies{};
+    allies[0] = 1;
+    f.match->configure_outcomes(0, allies, true);
+    auto& nano = f.spawn(0, nano_type, 256, 256);
+    auto& frame = f.spawn(0, factory_type, 256, 208, false);
+    (void)f.order(frame.unit_index, get_built_kind);
+
+    data::persist::SavedOrder saved{};
+    saved.kind = sim::match_runtime::help_build_kind;
+    saved.phase = 1;
+    saved.wait_events = 0xe8; // arrival, path failure, goal replacement or target loss
+    saved.wake_tick = UINT32_MAX;
+    saved.target_id = frame.record.id;
+    saved.goal_kind = static_cast<int32_t>(data::persist::SavedGoalKind::ring);
+    data::persist::SavedGoal goal{};
+    goal.kind = saved.goal_kind;
+    // An 8x2 frame has a 65-unit inner radius. The tower stands three cells away.
+    goal.ring = {{16, 13}, 65, 513, 4 * 4, 32 * 32};
+    const auto restore = [&](uint16_t unit) -> const sim::simulation_state::Order& {
+        auto tails = f.match->saved_order_tails(unit);
+        const auto& order = f.match->restore_saved_order(unit, saved, goal, tails);
+        f.match->install_head_goal(unit);
+        sim::match_runtime::Match::OrderRecordView view{};
+        CHECK(f.match->queue_records(unit, false, &view, 1) == 1);
+        CHECK(view.target == frame.unit_index);
+        return order;
+    };
+    // A mobile helper still needs its saved route. Leave the frame to the tower alone.
+    auto& mobile = f.spawn(0, builder_type, 400, 208);
+    const auto& walking = restore(mobile.unit_index);
+    CHECK(walking.phase == saved.phase && walking.wait_events == saved.wait_events);
+    CHECK(f.match->ground_runtime(mobile.unit_index)->navigation.goal != nullptr);
+    f.match->stop_orders(mobile.unit_index);
+
+    const auto& standing = restore(nano.unit_index);
+    CHECK(standing.phase == 0 && standing.wait_events == 0);
+    CHECK(f.match->ground_runtime(nano.unit_index)->navigation.goal == nullptr);
+
+    const auto run = [&] {
+        ++f.match->simulation().tick;
+        f.match->tick();
+    };
+    const auto remaining = frame.record.build_remaining;
+    run();
+    CHECK(frame.record.build_remaining < remaining);
+    for (uint32_t passed = 0; passed < 120; ++passed)
+        run();
+    CHECK(frame.record.build_remaining == 0.0F);
+    CHECK(
+        f.head(nano.unit_index) &&
+        f.head(nano.unit_index)->kind == sim::match_runtime::repair_patrol_kind
+    );
+    CHECK(f.match->fault() == nullptr);
+}
+
 // A default mission that ends at once, as Attack_NoMove does with no
 // target, is queued again on every pass of the queue, as in 3.1c, but the
 // unit is reported idle once, until another order reaches it.
@@ -2148,6 +2302,9 @@ int main() {
         finished_defence_guards();
         defence_drops_a_target_that_left();
         nano_tower_repairs_on_its_default_patrol();
+        nano_tower_assists_successive_builds();
+        nano_tower_refuses_a_distant_frame();
+        nano_tower_resumes_saved_help_build();
         idle_once_while_a_default_mission_ends_at_once();
         new_units_name_their_builder();
         factory_move_hands_off();

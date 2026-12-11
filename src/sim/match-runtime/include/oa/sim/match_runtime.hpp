@@ -1036,7 +1036,8 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     ///
     /// Every order family's copy of a word takes the saved value, the issue
     /// tick takes the current tick and the target is linked whatever the
-    /// command flags say. The goal is rebuilt but not installed.
+    /// command flags say. The goal is rebuilt but not installed. A stationary
+    /// helper saved waiting for movement resumes by checking its build range.
     ///
     /// @param unit Unit slot.
     /// @param saved The saved order words.

@@ -162,6 +162,11 @@ uint32_t TickHost::GroundMissions::help_build() {
     case 0: {
         if (!s.record.movement || !(def().flags & OA_UNIT_DEF_FLAG_BUILDER))
             return ground::mission_invalid;
+        // A stationary helper can build from where it stands, even inside
+        // the inner edge of the ring a mobile helper walks to.
+        if (!(def().abilities & OA_UNIT_DEF_ABILITY_CAN_MOVE))
+            return within_build_distance(frame->record) ? ground::next_phase
+                                                        : ground::mission_failed;
         const auto& frame_def = def_of(frame->record);
         const double x = frame_def.footprint_x, z = frame_def.footprint_z;
         const auto spread =

@@ -1233,7 +1233,8 @@ class TickHost::GroundMissions {
             ground::sub_fixed(s.record.position.x, at[0]),
             ground::sub_fixed(s.record.position.z, at[2])
         );
-        const auto whole = static_cast<int16_t>(centre >> 16);
+        // A diagonal can exceed 32767 world units even when each axis fits.
+        const auto whole = static_cast<int32_t>(centre >> 16);
         return whole - footprint_reach(s.record.footprint_x, s.record.footprint_z, 8.0) +
                footprint_reach(footprint_x, footprint_z, -8.0);
     }

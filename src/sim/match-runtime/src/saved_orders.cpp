@@ -26,6 +26,7 @@ constexpr uint8_t vtol_reclaim_kind = 58;
 
 // Order flags bit: the order lives on the secondary queue.
 constexpr uint8_t secondary_queue_flag = 0x04;
+constexpr uint8_t help_build_approach_phase = 1;
 
 // The runtime order keeps the order record's point, anchor and three
 // parameter words once per handler family. A save takes each word from the
@@ -325,7 +326,17 @@ sim::simulation_state::Order& Match::restore_saved_order(
         entry->construction.target = target;
         link_target_observer(*entry, target);
     }
-    switch (static_cast<data::persist::SavedGoalKind>(goal.kind)) {
+    auto goal_kind = static_cast<data::persist::SavedGoalKind>(goal.kind);
+    if (goal_kind == data::persist::SavedGoalKind::ring && order.kind == help_build_kind &&
+        order.phase == help_build_approach_phase &&
+        !(match_unit_def(*this, unit.record).abilities & OA_UNIT_DEF_ABILITY_CAN_MOVE)) {
+        // Recheck the build range when a stationary helper was saved waiting for its route.
+        order.phase = 0;
+        order.wait_events = 0;
+        order.raised_events &= ~sim::ground_orders::goal_event_mask;
+        goal_kind = data::persist::SavedGoalKind::none;
+    }
+    switch (goal_kind) {
     case data::persist::SavedGoalKind::circle:
     case data::persist::SavedGoalKind::ring:
     case data::persist::SavedGoalKind::outline: {
