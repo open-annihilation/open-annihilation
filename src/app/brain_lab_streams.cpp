@@ -308,6 +308,44 @@ bool brain_lab_debug_dropped(std::string_view line, uint32_t& dropped) noexcept 
     return true;
 }
 
+bool brain_lab_debug_pause(std::string_view line, BrainLabPause& pause) {
+    std::string_view rest = line;
+    if (take_word(rest) != "debug" || take_word(rest) != "pause" || rest.empty())
+        return false;
+    // The place is the file, a colon and the line: the first colon whose
+    // digits end the line or meet a space, so a message may hold colons.
+    for (std::size_t colon = rest.find(':'); colon != std::string_view::npos;
+         colon = rest.find(':', colon + 1)) {
+        std::size_t end = colon + 1;
+        while (end < rest.size() && rest[end] >= '0' && rest[end] <= '9')
+            ++end;
+        if (end == colon + 1 || colon == 0 || (end < rest.size() && rest[end] != ' '))
+            continue;
+        uint64_t number = 0;
+        if (!read_whole(rest.substr(colon + 1, end - colon - 1), INT32_MAX, number))
+            return false;
+        BrainLabPause read;
+        read.path = std::string(rest.substr(0, colon));
+        read.line = static_cast<int32_t>(number);
+        if (end < rest.size())
+            read.message = std::string(cut_line(rest.substr(end + 1)));
+        pause = std::move(read);
+        return true;
+    }
+    return false;
+}
+
+bool brain_lab_debug_pauses_dropped(std::string_view line, uint32_t& dropped) noexcept {
+    std::string_view rest = line;
+    if (take_word(rest) != "debug" || take_word(rest) != "pauses" || take_word(rest) != "dropped")
+        return false;
+    uint64_t count = 0;
+    if (!read_whole(rest, UINT32_MAX, count))
+        return false;
+    dropped = static_cast<uint32_t>(count);
+    return true;
+}
+
 bool brain_lab_order_unit(std::string_view line, uint16_t& unit) noexcept {
     const std::string_view word = first_word(line);
     // `order <name> <unit> …` and `refused <name> <unit>` name the unit
@@ -380,6 +418,8 @@ void BrainLabStreams::reset(std::size_t seats) {
     first_tick_ = 0;
     last_tick_ = 0;
     sampled_ = false;
+    pauses_.clear();
+    pauses_dropped_ = 0;
     ++revision_;
 }
 
@@ -506,6 +546,7 @@ void BrainLabStreams::take_log(std::string_view text) {
             turn_.sections.emplace_back(cut_line(rest.empty() ? rest : rest.substr(1)));
         } else if (kind == BrainLabLineKind::debug) {
             BrainLabShape shape;
+            BrainLabPause pause;
             uint32_t dropped = 0;
             if (brain_lab_debug_shape(line, shape)) {
                 if (turn_.shapes.size() < shapes_a_turn)
@@ -514,6 +555,16 @@ void BrainLabStreams::take_log(std::string_view text) {
                     ++turn_.dropped;
             } else if (brain_lab_debug_dropped(line, dropped)) {
                 turn_.dropped += dropped;
+            } else if (brain_lab_debug_pause(line, pause)) {
+                // A pause waits until the app takes it, at the tick's end.
+                pause.seat = turn_.seat;
+                pause.tick = turn_.tick;
+                if (pauses_.size() < pauses_kept)
+                    pauses_.push_back(std::move(pause));
+                else
+                    ++pauses_dropped_;
+            } else if (brain_lab_debug_pauses_dropped(line, dropped)) {
+                pauses_dropped_ += dropped;
             }
         }
         keep(turn_.seat, turn_.tick, kind, line, false);
@@ -865,6 +916,11 @@ std::string brain_lab_shown_text(const BrainLabLine& line) {
     const std::string_view hook = take_word(rest);
     return "call " + std::string(hook) + " x" + std::to_string(line.repeats + 1) + " (" +
            std::to_string(line.first_tick) + "-" + std::to_string(line.tick) + ")";
+}
+
+std::vector<BrainLabPause> BrainLabStreams::take_pauses(uint32_t& dropped) {
+    dropped = std::exchange(pauses_dropped_, 0);
+    return std::exchange(pauses_, {});
 }
 
 const std::vector<BrainLabPoint>& BrainLabStreams::timeline(uint8_t seat) const noexcept {

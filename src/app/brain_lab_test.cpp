@@ -8,8 +8,9 @@
 // each unit's orders and each seat's brain.debug drawing), its panels'
 // layout, the unit inspector's texts and rows, and the editor: the colours
 // of Lua and its blocks that fold, a folder's files, saving with the syntax
-// check, the places tracebacks name, Workbench copies, finding words, and
-// the keys and who has them.
+// check, the places tracebacks name, Workbench copies, finding words, the
+// keys and who has them, and the brain.debug.pause calls read from the
+// brain log.
 
 #include "oa/app/brain_lab.hpp"
 #include "oa/app/brain_lab_editor.hpp"
@@ -1752,6 +1753,74 @@ void find_scrolls_to_and_marks_what_it_finds() {
     OA_CHECK(!editor.centre_due && buffer.area.top == 17);
 }
 
+void pause_lines_are_read() {
+    lab::BrainLabPause pause;
+    OA_CHECK(lab::brain_lab_debug_pause("debug pause brain.lua:12", pause));
+    OA_CHECK(pause.path == "brain.lua" && pause.line == 12 && pause.message.empty());
+    OA_CHECK(lab::brain_lab_debug_pause("debug pause lua/my raid.lua:3 seen: 2 at 4:5", pause));
+    OA_CHECK(
+        pause.path == "lua/my raid.lua" && pause.line == 3 && pause.message == "seen: 2 at 4:5"
+    );
+    OA_CHECK(lab::brain_lab_debug_pause("debug pause ?:0", pause));
+    OA_CHECK(pause.path == "?" && pause.line == 0);
+    for (const std::string_view refused :
+         {"debug pause",
+          "debug pause brain.lua",
+          "debug pause :3",
+          "debug pause a.lua:x",
+          "debug circle seat 1 2 3",
+          "pause brain.lua:3"})
+        OA_CHECK(!lab::brain_lab_debug_pause(refused, pause));
+    uint32_t dropped = 0;
+    OA_CHECK(
+        lab::brain_lab_debug_pauses_dropped("debug pauses dropped 7", dropped) && dropped == 7
+    );
+    OA_CHECK(!lab::brain_lab_debug_pauses_dropped("debug dropped 7", dropped));
+    lab::BrainLabShape shape;
+    OA_CHECK(!lab::brain_lab_debug_shape("debug pause brain.lua:12", shape));
+
+    // The streams keep each call with its seat and tick until they are
+    // taken, and the console has its line among the debug lines.
+    lab::BrainLabStreams streams;
+    streams.reset(2);
+    streams.take_log(
+        "tick 40 seat 1 brain\ndebug pause brain.lua:12 first\ndebug pause lua/b.lua:3\n"
+        "debug pauses dropped 2\n"
+    );
+    uint32_t left_out = 0;
+    std::vector<lab::BrainLabPause> taken = streams.take_pauses(left_out);
+    OA_CHECK(taken.size() == 2 && left_out == 2);
+    OA_CHECK(taken[0].seat == 1 && taken[0].tick == 40 && taken[0].message == "first");
+    OA_CHECK(taken[1].path == "lua/b.lua" && taken[1].line == 3);
+    OA_CHECK(streams.take_pauses(left_out).empty() && left_out == 0);
+    const std::vector<const lab::BrainLabLine*> lines =
+        streams.lines(0b10, lab::brain_lab_kind_bit(lab::BrainLabLineKind::debug), 0, 10);
+    OA_CHECK(lines.size() == 3 && lines[0]->text == "debug pause brain.lua:12 first");
+    OA_CHECK(!streams.drawing(1).drawn || streams.drawing(1).shapes.empty());
+    // A turn's calls past what the streams keep are counted.
+    std::string many = "tick 41 seat 0 brain\n";
+    for (std::size_t index = 0; index < lab::BrainLabStreams::pauses_kept + 3; ++index)
+        many += "debug pause brain.lua:1\n";
+    streams.take_log(many);
+    taken = streams.take_pauses(left_out);
+    OA_CHECK(taken.size() == lab::BrainLabStreams::pauses_kept && left_out == 3);
+
+    // The pauses take rows over the editor's text: four at most, half the rows at most.
+    lab::BrainLabEditor editor;
+    editor.rows = 10;
+    OA_CHECK(
+        lab::brain_lab_pause_rows_shown(editor) == 0 && lab::brain_lab_text_rows(editor) == 10
+    );
+    editor.pauses.resize(2);
+    OA_CHECK(lab::brain_lab_pause_rows_shown(editor) == 2 && lab::brain_lab_text_rows(editor) == 8);
+    editor.pauses_dropped = 9;
+    OA_CHECK(lab::brain_lab_pause_rows_shown(editor) == 3);
+    editor.pauses.resize(6);
+    OA_CHECK(lab::brain_lab_pause_rows_shown(editor) == 4);
+    editor.rows = 5;
+    OA_CHECK(lab::brain_lab_pause_rows_shown(editor) == 2 && lab::brain_lab_text_rows(editor) == 3);
+}
+
 /// Checks that no control of a layout lies outside the battlefield or meets another.
 void controls_fit(const oa::app::brain_lab_panels::Layout& laid, std::string_view size) {
     for (const oa::ui::kit::Control& control : laid.list.controls) {
@@ -1818,8 +1887,10 @@ void the_panels_fit_three_battlefields() {
     words.next = "Next";
     words.no_file = "No file is open.";
     words.reload = "Reload brain";
+    words.ignore_pauses = "Ignore pauses";
     words.editor_typing = "Typing: Esc gives the keys back";
     words.editor_click = "Click in the text to type";
+    words.more_pauses = "{count} more pauses";
     // The battlefields of 640x480, 1280x720 and 1920x1080 windows at the chrome's scale.
     const std::array<std::pair<oa::ui::kit::Point, std::string_view>, 3> sizes{{
         {{512, 416}, "640x480"},
@@ -2032,6 +2103,20 @@ void the_panels_fit_three_battlefields() {
     );
     OA_CHECK(!panels::editor_fold_at(editing, folding, {editing.editor_folds.x + 2, row_y(0)}));
     OA_CHECK(!panels::editor_fold_at(editing, folding, {text_x + 1, row_y(6)}));
+    // The pauses take the first rows: a row is a pause, the lines start below.
+    folding.pauses.resize(2);
+    folding.pauses[1].path = "brain.lua";
+    folding.pauses[1].line = 3;
+    OA_CHECK(
+        panels::editor_pause_at(editing, folding, {text_x + 1, row_y(1)}) ==
+        std::optional<std::size_t>{1}
+    );
+    OA_CHECK(!panels::editor_pause_at(editing, folding, {text_x + 1, row_y(2)}));
+    place = panels::editor_place(editing, folding, {text_x + 1, row_y(2)}, nullptr);
+    OA_CHECK(place && place->line == 0);
+    OA_CHECK(
+        panels::editor_lines(editing, folding).y == editing.editor_text.y + 2 * panels::row_height
+    );
     // With every line shown nothing scrolls; with more lines than rows, the
     // bar's bottom puts the last lines in view.
     OA_CHECK(!panels::editor_scroll_at(
@@ -2792,6 +2877,7 @@ int main() {
         the_editor_takes_keys_only_while_it_has_them();
         the_caret_steps_over_folds_and_edits_open_them();
         find_scrolls_to_and_marks_what_it_finds();
+        pause_lines_are_read();
         the_panels_fit_three_battlefields();
         a_seat_is_pointed_at_by_its_controls();
         a_fixed_seat_starts_at_its_own_position();

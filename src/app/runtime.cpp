@@ -2001,10 +2001,13 @@ bool Runtime::run_one_match_step() {
         bench::note_simulation_step(match_timing_.tick, static_cast<uint64_t>(tick_ns));
         // A windowed Brain Lab match samples each seat as the tick ends. Its
         // seats' chat is posted after each tick, not each frame, so a brain
-        // hears a line at the same tick at any pace and in a replay.
+        // hears a line at the same tick at any pace and in a replay. A
+        // brain.debug.pause the tick made pauses the match here.
         sample_brain_lab_tick();
-        if (brain_lab_running())
+        if (brain_lab_running()) {
             flush_seat_chat();
+            note_brain_lab_pauses();
+        }
     }
     // The step's records are applied: the playout of the units of
     // players this machine does not simulate reads where they are.
@@ -2061,7 +2064,8 @@ void Runtime::advance_match_clock(uint32_t now_ms) {
     }
     try {
         for (int32_t step = 0; step < match_timing_.pending_steps; ++step) {
-            if (!run_one_match_step())
+            // A brain.debug.pause stops the frame's steps where it paused.
+            if (!run_one_match_step() || take_brain_lab_stop())
                 break;
         }
     } catch (const std::exception& error) {
@@ -2193,6 +2197,9 @@ Runtime::GrantedTicks Runtime::run_granted_ticks(uint32_t count, bool photo_gran
             if (!run_one_match_step())
                 break;
             grant.ran += 1;
+            // A brain.debug.pause stops the grant where it paused.
+            if (take_brain_lab_stop())
+                break;
         }
     } catch (const std::exception& error) {
         report_match_tick_error(error.what());

@@ -2888,6 +2888,39 @@ class Runtime final : public menu::Host,
     /// @return true when the editor took it
     bool brain_lab_editor_text(std::string_view utf8);
 
+    /// Acts on the brain.debug.pause calls a Brain Lab match's brains made
+    /// since the last look, at a tick's end: unless the person ignores
+    /// pauses or the match replays to a tick, the match pauses there, a run
+    /// to a tick stops, the steps left this frame are not played, and the
+    /// editor opens at the first call's line with every call listed (from
+    /// the next frame, outside the step). Ignored calls only keep their
+    /// console lines. Nothing here changes the match but its pause.
+    void note_brain_lab_pauses();
+
+    /// Tells whether a brain.debug.pause stopped the running Brain Lab
+    /// match since the last ask, so that the frame's remaining steps are
+    /// not played, and forgets it.
+    ///
+    /// @return true once after such a stop
+    [[nodiscard]] bool take_brain_lab_stop() noexcept;
+
+    /// Opens the editor at the brain.debug.pause that stopped the match, as
+    /// note_brain_lab_pauses asked for, with every call of that tick listed.
+    void show_brain_lab_pauses();
+
+    /// Tells whether the running Brain Lab match runs past every
+    /// brain.debug.pause: the clock strip's Ignore pauses, kept in the
+    /// preferences (open-annihilation.brain-lab.ignore-pauses).
+    ///
+    /// @return true while pauses are ignored
+    [[nodiscard]] bool brain_lab_ignores_pauses();
+
+    /// Sets whether Brain Lab runs past every brain.debug.pause, and keeps
+    /// it in the preferences. It never changes the match.
+    ///
+    /// @param ignored true to run past them
+    void ignore_brain_lab_pauses(bool ignored);
+
     /// Returns the folder a Brain Lab seat's brain plays from.
     ///
     /// @param seat the seat, from 0
@@ -10837,6 +10870,14 @@ class Runtime final : public menu::Host,
     /// Runs --check-brain-lab: a Brain Lab match started from the Library's
     /// Brains tab, watched, and restarted (runtime_brain_lab_check.cpp).
     void check_brain_lab();
+
+    /// Runs --check-brain-lab's part for brain.debug.pause: a brain that
+    /// pauses stops the match at its calls, opens the editor at each, and
+    /// plays the same with Ignore pauses as without (runtime_brain_lab_check.cpp).
+    ///
+    /// @param base the setup the part changes seat 1 of
+    /// @param panels the panels' automation names' start, with its dot
+    void check_brain_lab_pauses(const BrainLabSetup& base, const std::string& panels);
 
     /// Runs --check-kit-gallery: the UI kit gallery opened from Settings ›
     /// Developer on 640x480, 1280x720 and 1920x1080 windows, its size class,

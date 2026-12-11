@@ -35,6 +35,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -189,6 +190,13 @@ void Runtime::start_brain_lab_streams(std::size_t seats) {
     state.inspection = BrainLabUnit{};
     state.inspector_skip = 0;
     ++state.inspection_revision;
+    // The pauses of the match before are gone with it.
+    state.pause_stopped = false;
+    state.pauses_due.clear();
+    state.pauses_due_dropped = 0;
+    state.editor.pauses.clear();
+    state.editor.pauses_dropped = 0;
+    ++state.editor.revision;
 }
 
 void Runtime::start_brain_lab_when_free(BrainLabSetup setup) {
@@ -471,6 +479,11 @@ void Runtime::tick_brain_lab() {
     watch_brain_lab_folders(false);
     apply_brain_lab_reloads();
     advance_brain_lab_run();
+    // A brain.debug.pause made as the match was built, or in the ticks this
+    // frame played, opens the editor at its line.
+    note_brain_lab_pauses();
+    std::ignore = take_brain_lab_stop();
+    show_brain_lab_pauses();
     const std::array<uint32_t, OA_PLAYER_COUNT> live = brain_lab_live_units();
     const uint32_t tick = match_->state().game.tick;
     BrainLabResult result =

@@ -31598,6 +31598,14 @@
 	it=Velocità {speed};
 	}
 
+[Ignore pauses]
+	{
+	de=Pausen ignorieren;
+	fr=Ignorer les pauses;
+	es=Ignorar pausas;
+	it=Ignora le pause;
+	}
+
 [Typing: Esc gives the keys back]
 	{
 	de=Eingabe: Esc gibt die Tasten zurück;
@@ -31612,4 +31620,20 @@
 	fr=Clique dans le texte pour écrire;
 	es=Haz clic en el texto para escribir;
 	it=Fai clic nel testo per scrivere;
+	}
+
+[{count} more pauses: see the console's Debug lines]
+	{
+	de={count} weitere Pausen: siehe die Debug-Zeilen der Konsole;
+	fr={count} pauses de plus : voir les lignes Débogage de la console;
+	es={count} pausas más: mira las líneas de Depuración de la consola;
+	it=Altre {count} pause: vedi le righe Debug della console;
+	}
+
+[Paused at tick {tick} by brain.debug.pause]
+	{
+	de=Bei Tick {tick} durch brain.debug.pause angehalten;
+	fr=En pause au tick {tick} par brain.debug.pause;
+	es=En pausa en el tick {tick} por brain.debug.pause;
+	it=In pausa al tick {tick} per brain.debug.pause;
 	}

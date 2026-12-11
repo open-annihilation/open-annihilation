@@ -177,6 +177,26 @@ struct Runtime::BrainLabState {
     std::optional<uint32_t> replay_due{};
     /// How many replays the Brain Lab has played, for automation.
     uint32_t replays{};
+
+    // brain.debug.pause (runtime_brain_lab_pause.cpp).
+
+    /// Brain Lab runs past every brain.debug.pause: the clock strip's
+    /// Ignore pauses, which the debugger's breakpoints will share. Read from
+    /// the preferences once (`ignore_pauses_read`), and kept there as it
+    /// changes.
+    bool ignore_pauses{};
+    bool ignore_pauses_read{}; ///< `ignore_pauses` has been read from the preferences
+    /// A brain.debug.pause stopped the match during a step: the steps left
+    /// in the frame or the run are not played.
+    bool pause_stopped{};
+    /// The calls that stopped the match, until the next frame opens the
+    /// editor on them, and how many more those turns left out.
+    std::vector<BrainLabPause> pauses_due{};
+    uint32_t pauses_due_dropped{};
+    /// The calls the match has run past, ignored or replayed, for automation.
+    uint64_t pauses_passed{};
+    /// How many times a call has stopped the match, for automation.
+    uint32_t pause_stops{};
 };
 
 } // namespace oa::app

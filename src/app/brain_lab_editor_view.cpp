@@ -3,8 +3,9 @@
 
 // The editor's contents as the Brain Lab panels draw them, under its title
 // row (brain_lab_panels.hpp): the folder's files, the gutter, the numbers,
-// the lines with their colours and folds, the scroll bar and the status
-// line; and what a point of them falls on. Everything is drawn with blends.
+// the lines with their colours and folds, the scroll bar, the
+// brain.debug.pause calls that stopped the match, and the status line; and
+// what a point of them falls on. Everything is drawn with blends.
 
 #include "oa/app/brain_lab_panels.hpp"
 
@@ -42,12 +43,16 @@ constexpr uint32_t kMistakeOpacity = 56;
 constexpr uint32_t kFoundOpacity = 120;
 /// How opaque the file shown's row is, in 256ths.
 constexpr uint32_t kSelectedOpacity = 200;
+/// How opaque a listed pause's row is, in 256ths.
+constexpr uint32_t kPauseOpacity = 72;
 /// The scroll bar's track's opacity, in 256ths.
 constexpr uint32_t kTrackOpacity = 160;
 /// The least height of the scroll bar's thumb, in points.
 constexpr int32_t kLeastThumb = 8;
 /// The width of the bar at the left of the file shown's row, in points.
 constexpr int32_t kShownBar = 2;
+/// The width of a listed pause's seat swatch, in points.
+constexpr int32_t kSwatchWidth = 3;
 /// A fold mark's side, in points: a triangle of five rows.
 constexpr int32_t kArrowSide = 5;
 /// Points between a folded line's text and its marker, and around the marker's dots.
@@ -56,8 +61,9 @@ constexpr int32_t kMarkerGap = 4;
 constexpr std::string_view kChangedMark = " *";
 /// What a folded block shows after its first line.
 constexpr std::string_view kFoldedMark = "\xE2\x80\xA6";
-/// The colour of a mistake's line.
+/// The colour of a mistake's line, and of a brain.debug.pause's.
 constexpr kit::Colour kStopColour = colour::danger;
+constexpr kit::Colour kPauseColour = colour::lock;
 
 /// Returns the right edge of a rectangle.
 ///
@@ -216,6 +222,16 @@ std::string_view trimmed(std::string_view line) noexcept {
     return line.substr(first, last - first + 1);
 }
 
+/// Returns the text rows of the editor's lines that show, from the top.
+///
+/// @param layout where everything is
+/// @param editor the editor
+/// @return how many rows the text has under the pauses
+std::size_t text_rows(const Layout& layout, const BrainLabEditor& editor) noexcept {
+    const std::size_t listed = std::min(brain_lab_pause_rows_shown(editor), layout.editor_rows);
+    return layout.editor_rows - listed;
+}
+
 /// Draws the folder's files, the one shown on the chosen row's face with a
 /// bar at its left, each folder's part of a path quieter than the name.
 ///
@@ -287,6 +303,78 @@ void draw_files(const kit::Canvas& canvas, const Layout& layout, const BrainLabE
             );
         row_y += row_height;
     }
+}
+
+/// Draws the brain.debug.pause calls that stopped the match over the
+/// lines: each call's seat, place and message, and how many more when they
+/// do not all fit.
+///
+/// @param canvas where it is drawn
+/// @param layout where everything is
+/// @param view what is shown
+/// @param words the words
+void draw_pauses(
+    const kit::Canvas& canvas, const Layout& layout, const View& view, const Words& words
+) {
+    const BrainLabEditor& editor = *view.editor;
+    const std::size_t rows = std::min(brain_lab_pause_rows_shown(editor), layout.editor_rows);
+    if (rows == 0)
+        return;
+    const std::size_t total = editor.pauses.size() + editor.pauses_dropped;
+    const bool more = total > rows;
+    const int32_t left = layout.editor_gutter.x;
+    const int32_t right = right_of(layout.editor_scroll);
+    for (std::size_t row = 0; row < rows; ++row) {
+        const int32_t row_y = layout.editor_text.y + static_cast<int32_t>(row) * row_height;
+        const kit::Rect band{left, row_y, right - left, row_height};
+        kit::blend_rect(canvas, band, colour::band, kGroundOpacity);
+        kit::blend_rect(canvas, band, kPauseColour, kPauseOpacity);
+        if (more && row + 1 == rows) {
+            std::string text = words.more_pauses;
+            const std::size_t mark = text.find("{count}");
+            if (mark != std::string::npos)
+                text.replace(mark, 7, std::to_string(total - row));
+            cut_text(
+                canvas,
+                {left + kPadding * 2, row_y, band.width - kPadding * 2, row_height},
+                text,
+                kit::Align::left,
+                colour::text_tertiary
+            );
+            break;
+        }
+        const BrainLabPause& pause = editor.pauses[row];
+        const kit::Colour seat =
+            pause.seat < view.seats.size() ? view.seats[pause.seat].colour : colour::text_tertiary;
+        paint(canvas, {left + kPadding, row_y + 2, kSwatchWidth, row_height - 4}, seat);
+        std::string place = std::to_string(pause.seat + 1) + "  " + pause.path;
+        if (pause.line > 0)
+            place += ":" + std::to_string(pause.line);
+        const int32_t text_x = left + kPadding * 2 + kSwatchWidth;
+        const int32_t place_width = kit::measure_text(canvas, kit::FontRole::small, place);
+        cut_text(
+            canvas,
+            {text_x, row_y, std::max(right - text_x, int32_t{0}), row_height},
+            place,
+            kit::Align::left,
+            colour::text
+        );
+        const int32_t message_x = text_x + place_width + kMarkerGap * 2;
+        if (!pause.message.empty() && message_x < right)
+            cut_text(
+                canvas,
+                {message_x, row_y, right - message_x, row_height},
+                pause.message,
+                kit::Align::left,
+                kPauseColour
+            );
+    }
+    // A rule in the pauses' colour under the list parts it from the lines.
+    paint(
+        canvas,
+        {left, layout.editor_text.y + static_cast<int32_t>(rows) * row_height - 1, right - left, 1},
+        kPauseColour
+    );
 }
 
 /// Draws the scroll bar: its track, and a thumb as long as the share of the
@@ -425,12 +513,14 @@ void draw_line(
 
 } // namespace
 
-kit::Rect editor_lines(const Layout& layout, const BrainLabEditor& /*editor*/) noexcept {
+kit::Rect editor_lines(const Layout& layout, const BrainLabEditor& editor) noexcept {
+    const std::size_t listed = layout.editor_rows - text_rows(layout, editor);
+    const int32_t top = layout.editor_text.y + static_cast<int32_t>(listed) * row_height;
     return {
         layout.editor_numbers.x,
-        layout.editor_text.y,
+        top,
         std::max(right_of(layout.editor_text) - layout.editor_numbers.x, int32_t{0}),
-        layout.editor_text.height
+        std::max(bottom_of(layout.editor_text) - top, int32_t{0})
     };
 }
 
@@ -478,7 +568,7 @@ void draw_editor_body(
             colour::text_tertiary
         );
     } else {
-        const std::size_t rows = layout.editor_rows;
+        const std::size_t rows = text_rows(layout, *editor);
         const kit::TextArea& area = buffer->area;
         const bool lua = lua_file(buffer->path);
         const std::vector<std::size_t> shown = brain_lab_shown_lines(*buffer, rows);
@@ -509,6 +599,21 @@ void draw_editor_body(
                 kit::blend_rect(canvas, band, colour::raised, kCaretLineOpacity);
             if (mistaken)
                 kit::blend_rect(canvas, band, kStopColour, kMistakeOpacity);
+            // A pause's line is marked where the debugger's breakpoints will be.
+            bool paused = false;
+            for (const BrainLabPause& pause : editor->pauses)
+                paused = paused || ((view.editor_seats & (1U << pause.seat)) != 0 &&
+                                    pause.path == buffer->path && pause.line > 0 &&
+                                    static_cast<std::size_t>(pause.line) == line + 1);
+            if (paused)
+                paint(
+                    canvas,
+                    {layout.editor_gutter.x + 2,
+                     row_y + 2,
+                     layout.editor_gutter.width - 4,
+                     row_height - 4},
+                    kPauseColour
+                );
             kit::Colour number_ink = caret_line ? colour::text : colour::text_tertiary;
             if (mistaken)
                 number_ink = kStopColour;
@@ -557,6 +662,7 @@ void draw_editor_body(
     }
     if (editor == nullptr)
         return;
+    draw_pauses(canvas, layout, view, words);
     // A frame round the lines while they take the keys.
     if (editor->focused)
         edge(
@@ -568,8 +674,8 @@ void draw_editor_body(
             colour::accent
         );
 
-    // The status line: the last save, a mistake or a change on disk; at its
-    // right, who has the keys.
+    // The status line: the last save, a mistake, a change on disk or a
+    // pause; at its right, who has the keys.
     const kit::Rect& status = layout.editor_status;
     const std::string_view hint =
         editor->focused || editor->find_focused ? words.editor_typing : words.editor_click;
@@ -638,12 +744,30 @@ editor_fold_at(const Layout& layout, const BrainLabEditor& editor, kit::Point at
 }
 
 std::optional<std::size_t>
+editor_pause_at(const Layout& layout, const BrainLabEditor& editor, kit::Point at) noexcept {
+    const std::size_t rows = layout.editor_rows - text_rows(layout, editor);
+    const kit::Rect listed{
+        layout.editor_gutter.x,
+        layout.editor_text.y,
+        right_of(layout.editor_scroll) - layout.editor_gutter.x,
+        static_cast<int32_t>(rows) * row_height
+    };
+    if (rows == 0 || !kit::contains(listed, at))
+        return std::nullopt;
+    const std::size_t row = static_cast<std::size_t>((at.y - listed.y) / row_height);
+    const bool more = editor.pauses.size() + editor.pauses_dropped > rows;
+    if (row >= editor.pauses.size() || (more && row + 1 == rows))
+        return std::nullopt;
+    return row;
+}
+
+std::optional<std::size_t>
 editor_scroll_at(const Layout& layout, const BrainLabEditor& editor, kit::Point at) {
     const BrainLabBuffer* buffer = brain_lab_current(editor);
     const kit::Rect& track = layout.editor_scroll;
     if (buffer == nullptr || !kit::contains(track, at) || track.height <= 0)
         return std::nullopt;
-    const std::size_t rows = layout.editor_rows;
+    const std::size_t rows = text_rows(layout, editor);
     const std::size_t total = brain_lab_shown_count(*buffer);
     if (total <= rows)
         return std::nullopt;

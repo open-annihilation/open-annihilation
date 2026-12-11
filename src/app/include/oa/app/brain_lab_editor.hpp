@@ -14,6 +14,7 @@
 // here too. Nothing here reads the match or draws.
 #pragma once
 
+#include "oa/app/brain_lab_streams.hpp"
 #include "oa/ui/kit/text_area.hpp"
 
 #include <cstddef>
@@ -409,16 +410,32 @@ struct BrainLabEditor {
     std::string status{};        ///< the status line: the last save, a mistake or a change
     bool status_mistake{};       ///< the status tells of a mistake
     BrainLabFolderStamp stamp{}; ///< the folder as the editor last looked at it
-    /// The lines the panel shows: what the page keys move and the scroll
-    /// keeps the caret among.
+    /// The rows the panel has for the text: the pauses listed over it take
+    /// some (brain_lab_text_rows), and the page keys move and the scroll
+    /// keeps the caret among the rest.
     std::size_t rows{};
+    /// The brain.debug.pause calls that stopped the match last, listed over
+    /// the text until the match moves on.
+    std::vector<BrainLabPause> pauses{};
+    uint32_t pauses_dropped{}; ///< the calls of those turns left out of `pauses`
     /// The caret's line goes to the middle of the lines once the panel has
     /// laid them out (brain_lab_centre_caret).
     bool centre_due{};
     uint64_t revision{}; ///< changes whenever what the editor shows does
 };
 
-/// Returns the rows the editor's text shows.
+/// The most rows the pauses take over the editor's text; with more pauses,
+/// the last says how many more there are.
+inline constexpr std::size_t brain_lab_pause_rows = 4;
+
+/// Returns the rows the pauses take over the editor's text: one a pause, up
+/// to brain_lab_pause_rows, and never more than half the rows.
+///
+/// @param editor the editor
+/// @return the rows
+[[nodiscard]] std::size_t brain_lab_pause_rows_shown(const BrainLabEditor& editor) noexcept;
+
+/// Returns the rows the editor's text shows: its rows less the pauses'.
 ///
 /// @param editor the editor
 /// @return the rows

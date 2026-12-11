@@ -1189,8 +1189,16 @@ void brain_lab_centre_caret(BrainLabEditor& editor) {
     ++editor.revision;
 }
 
+std::size_t brain_lab_pause_rows_shown(const BrainLabEditor& editor) noexcept {
+    if (editor.pauses.empty())
+        return 0;
+    const std::size_t wanted =
+        std::min(editor.pauses.size() + (editor.pauses_dropped > 0 ? 1 : 0), brain_lab_pause_rows);
+    return std::min(wanted, editor.rows / 2);
+}
+
 std::size_t brain_lab_text_rows(const BrainLabEditor& editor) noexcept {
-    return editor.rows;
+    return editor.rows - brain_lab_pause_rows_shown(editor);
 }
 
 namespace {

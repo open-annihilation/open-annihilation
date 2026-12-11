@@ -13,8 +13,10 @@
 // inspector in a column at the right under the seat bar, and, while it is
 // open, the editor between the seat bar and the dock (a brain's files, the
 // lines of the one shown with their numbers and colours, the gutter with
-// its fold marks, the caret's line, the words found, a scroll bar, find,
-// and the status of the last save). The layout is in the
+// its fold marks, the caret's line, the words found, a scroll bar, the
+// brain.debug.pause calls that stopped the match, find, and the status of
+// the last save). The clock strip has Ignore pauses beside Pause and Step.
+// The layout is in the
 // battlefield's points; the words come in already in the language shown,
 // and the streams and the inspected unit hold what is drawn. Nothing here
 // reads the match or the window.
@@ -218,8 +220,12 @@ struct Words {
     std::string resize{};                                  ///< a resize grip's or a split's tip
     /// The instructions column's tip: `{ticks}` takes the ticks it looks back over.
     std::string instructions_tip{};
+    std::string ignore_pauses{}; ///< the clock's box that runs past brain.debug.pause
     std::string editor_typing{}; ///< the editor's hint while its text or find field has the keys
     std::string editor_click{};  ///< the editor's hint while the match has the keys
+    /// The last pause row's words when more calls stopped the match than
+    /// the rows show: `{count}` takes how many more.
+    std::string more_pauses{};
 };
 
 /// One seat as the panels show it.
@@ -258,12 +264,17 @@ struct View {
     /// The control a person is dragging (a grip, a split or a resize
     /// grip), or -1.
     int32_t dragged{-1};
+    bool ignore_pauses{}; ///< the match runs past every brain.debug.pause
+    /// The seats whose brain plays from the editor's folder: the gutter
+    /// marks the lines their listed pauses were called on.
+    BrainLabSeats editor_seats{};
 };
 
 /// The controls' numbers. A seat's row is seat_row and its index; a kind's
 /// filter kind_filter and the kind; a seat's filter seat_filter and the seat;
-/// an inspector part's header section_header and the part. The inspector's
-/// title bar is inspector_area: a press there moves it.
+/// an inspector part's header section_header and the part; a pause listed
+/// over the editor's lines editor_pause and its index. The inspector's title
+/// bar is inspector_area: a press there moves it.
 enum Control : oa::ui::kit::ControlId {
     whole_map = 1,
     pause_button,
@@ -300,6 +311,8 @@ enum Control : oa::ui::kit::ControlId {
     section_header = 128,
     editor_folds = 192,
     editor_scroll,
+    ignore_pauses_box,
+    editor_pause = 224,
 };
 
 /// Where everything is, in the battlefield's points.
@@ -374,6 +387,7 @@ struct Layout {
     /// The fold marks, in the gutter between the breakpoints and the numbers.
     oa::ui::kit::Rect editor_folds{};
     oa::ui::kit::Rect editor_scroll{}; ///< the lines' scroll bar, at their right
+    oa::ui::kit::Rect ignore_pauses{}; ///< the clock's Ignore pauses box and its words
     oa::ui::kit::DisplayList list{};   ///< the controls, for a press and for automation
 };
 
@@ -539,12 +553,13 @@ void draw(
 );
 
 /// Draws the editor's contents under its title row: the folder's files,
-/// the gutter (a strip kept for the debugger's breakpoints, and the fold
-/// marks), the line numbers, the lines of the file shown with their
-/// colours, the caret's line, the words the last find found and the caret,
-/// each folded block as its first line and a `…` marker, the scroll bar, a
-/// frame round the lines while they take the keys, and the status line
-/// with a hint of who has the keys.
+/// the gutter (the brain.debug.pause marks where the debugger's
+/// breakpoints will go, and the fold marks), the line numbers, the lines of
+/// the file shown with their colours, the caret's line, the words the last
+/// find found and the caret, each folded block as its first line and a `…`
+/// marker, the scroll bar, the calls that stopped the match listed over
+/// the lines, a frame round the lines while they take the keys, and the
+/// status line with a hint of who has the keys.
 ///
 /// @param canvas the battlefield's picture, at its points
 /// @param layout where everything is
@@ -554,10 +569,10 @@ void draw_editor_body(
     const oa::ui::kit::Canvas& canvas, const Layout& layout, const View& view, const Words& words
 );
 
-/// Returns the rows of the editor's text.
+/// Returns the rows of the editor's text: under the pauses listed over it.
 ///
 /// @param layout where everything is
-/// @param editor the editor
+/// @param editor the editor, whose pauses are read
 /// @return the rows' rectangle, from the line numbers to the scroll bar
 [[nodiscard]] oa::ui::kit::Rect
 editor_lines(const Layout& layout, const BrainLabEditor& editor) noexcept;
@@ -570,6 +585,15 @@ editor_lines(const Layout& layout, const BrainLabEditor& editor) noexcept;
 /// @return the first line of the block that folds there, from 0; none off a mark
 [[nodiscard]] std::optional<std::size_t>
 editor_fold_at(const Layout& layout, const BrainLabEditor& editor, oa::ui::kit::Point at);
+
+/// Returns the listed brain.debug.pause call a point falls on.
+///
+/// @param layout where everything is
+/// @param editor the editor, whose pauses are read
+/// @param at the point, in the battlefield's points
+/// @return the call's index in `editor.pauses`; none off the calls
+[[nodiscard]] std::optional<std::size_t>
+editor_pause_at(const Layout& layout, const BrainLabEditor& editor, oa::ui::kit::Point at) noexcept;
 
 /// Returns the line a press on the editor's scroll bar puts at the top: the
 /// shown lines spread down the bar.

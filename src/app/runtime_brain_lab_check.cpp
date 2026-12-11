@@ -41,6 +41,11 @@
 // another editor; Find opens the fold holding its words and scrolls them
 // into view; a replay keeps the camera, the seat's view and the console's
 // filters, and lights no Reload brain for files unchanged since the reload.
+// A fifth match seats a brain that calls brain.debug.pause: the match
+// stops at the end of that tick with the editor at the calling line and
+// every call listed; Ignore pauses runs past them, each still in the
+// console; and the match played and replayed with its pauses ignored or
+// stopping reaches the same digests.
 
 #include "oa/app/runtime.hpp"
 
@@ -231,6 +236,38 @@ constexpr uint32_t kKeeperTicks = 60;
 constexpr uint32_t kReplayTick = 120;
 /// The line of the chatty brain's error.
 constexpr std::size_t kChattyStopLine = 15;
+
+/// The brain the pauses' part seats: it calls brain.debug.pause twice on
+/// tick 30, on lines 4 and 5, and once on tick 50, on line 8.
+constexpr std::string_view kPauserManifest = R"(oabrain: 1
+id: pauser
+name: "Pauser"
+version: "1.0"
+author:
+  name: "Brain Lab check"
+description: "Pauses Brain Lab twice on tick 30 and once on tick 50."
+tags: ["teaching"]
+works-with: ["*"]
+levels:
+  - id: calm
+    name: "Calm"
+    difficulty: easy
+)";
+constexpr std::string_view kPauserScript = R"(local hooks = {}
+function hooks.onTick(tick)
+  if tick == 30 then
+    brain.debug.pause("first stop")
+    brain.debug.pause()
+  end
+  if tick == 50 then
+    brain.debug.pause("second stop " .. tick)
+  end
+end
+return hooks
+)";
+/// The ticks the pauser pauses on.
+constexpr uint32_t kPauserFirstTick = 30;
+constexpr uint32_t kPauserSecondTick = 50;
 
 /// Primary on this platform: Command on a Mac, Ctrl elsewhere.
 #ifdef SDL_PLATFORM_MACOS
@@ -2105,8 +2142,240 @@ void Runtime::check_brain_lab() {
     std::cout << "brain lab check: a press on the timeline replayed to tick "
               << match_->state().game.tick << '\n';
     leave_match();
+
+    check_brain_lab_pauses(brainy, panels);
     fs::remove_all(user_folder() / "brain-lab-check", made);
     std::cout << "brain lab check: passed\n";
+}
+
+void Runtime::check_brain_lab_pauses(const BrainLabSetup& base, const std::string& panels) {
+    bool running = true;
+    const auto frame = [&] {
+        run_frame(running);
+        require(running, "a frame ended the run");
+    };
+    const auto named = [this](std::string_view name) -> std::optional<AutomationControl> {
+        std::vector<AutomationControl> controls;
+        oa_layer().automation_controls(controls);
+        for (const AutomationControl& control : controls)
+            if (control.name == name && control.visible && control.window_width > 0 &&
+                control.window_height > 0)
+                return control;
+        return std::nullopt;
+    };
+    const auto click_named = [&](std::string_view name) {
+        const std::optional<AutomationControl> control = named(name);
+        require(control.has_value(), std::string(name) + " is not shown");
+        for (const SDL_EventType type :
+             {SDL_EVENT_MOUSE_MOTION, SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_EVENT_MOUSE_BUTTON_UP}) {
+            SDL_Event event = window_pointer_event(
+                sdl_.window,
+                sdl_.renderer,
+                type,
+                {control->window_x + control->window_width / 2,
+                 control->window_y + control->window_height / 2},
+                type == SDL_EVENT_MOUSE_MOTION ? 0 : SDL_BUTTON_LEFT
+            );
+            bool going = true;
+            dispatch_event(event, going);
+            require(going, "a click ended the run");
+        }
+        frame();
+    };
+    const auto snapshot = [&](std::string_view word) {
+        if (options_.snapshot.empty())
+            return;
+        renderer::Surface presented;
+        capture_frame_ = &presented;
+        render();
+        capture_frame_ = nullptr;
+        const fs::path stem = options_.snapshot.parent_path() / options_.snapshot.stem();
+        write_ppm(fs::path(stem) += "-" + std::string(word) + ".ppm", presented);
+    };
+    const auto moving = [&] { return brain_lab_state().run_to || brain_lab_state().replay_due; };
+    // Runs toward a tick, a frame at a time, until the run stops: there, or
+    // at a pause.
+    const auto run_toward = [&](uint32_t stop_at) {
+        require(
+            run_brain_lab_to(stop_at).empty(), "the run to " + std::to_string(stop_at) + " refused"
+        );
+        for (int index = 0; index < kRunFrames && moving(); ++index)
+            frame();
+        require(!moving(), "the run to " + std::to_string(stop_at) + " did not stop");
+        frame();
+        return match_->state().game.tick;
+    };
+    const auto debug_pause_lines = [&] {
+        const std::vector<const BrainLabLine*> lines = brain_lab_state().streams.lines(
+            0b01, brain_lab_kind_bit(BrainLabLineKind::debug), 0, 64
+        );
+        std::vector<std::string> texts;
+        for (const BrainLabLine* line : lines)
+            if (line->text.rfind("debug pause ", 0) == 0)
+                texts.push_back(std::to_string(line->tick) + " " + line->text);
+        return texts;
+    };
+
+    // A brain that pauses twice on tick 30 and once on tick 50.
+    const fs::path pauser = user_folder() / "brain-lab-check" / "pauser";
+    std::error_code made;
+    fs::create_directories(pauser, made);
+    require(!made, "the check cannot make " + oa::platform::path_to_utf8(pauser));
+    {
+        std::ofstream manifest(pauser / "oabrain.yaml", std::ios::binary | std::ios::trunc);
+        manifest << kPauserManifest;
+        std::ofstream script(pauser / "brain.lua", std::ios::binary | std::ios::trunc);
+        script << kPauserScript;
+        require(manifest.good() && script.good(), "the check cannot write the pauser brain");
+    }
+    BrainLabSetup paused_setup = base;
+    paused_setup.seats[0].brain = oa::platform::path_to_utf8(pauser);
+    ignore_brain_lab_pauses(false);
+    load(Screen::main_menu);
+    for (int index = 0; index < 2; ++index)
+        frame();
+    start_brain_lab_when_free(paused_setup);
+    for (int index = 0; index < kStartFrames && !brain_lab_running(); ++index)
+        frame();
+    require(brain_lab_running(), "the pausing match did not start: " + status_);
+    require(
+        SDL_SetWindowSize(sdl_.window, 1280, 720) && SDL_SyncWindow(sdl_.window),
+        "the window did not take 1280x720"
+    );
+    apply_output_mode();
+    frame();
+    frame();
+    const BrainLabEditor& editor = brain_lab_state().editor;
+
+    // A run to tick 100 stops at tick 30, where the brain paused: the
+    // editor opens at the first call's line, every call of the tick listed,
+    // the keys left to the match, and each call has its console line.
+    uint32_t stopped = run_toward(100);
+    const BrainLabBuffer* paused_file = brain_lab_current(editor);
+    require(
+        stopped == kPauserFirstTick && brain_lab_paused() && brain_lab_state().pause_stops == 1,
+        "the run did not stop at tick " + std::to_string(kPauserFirstTick) + " but at " +
+            std::to_string(stopped)
+    );
+    require(
+        brain_lab_editor_shown() && editor.folder == pauser && paused_file != nullptr &&
+            paused_file->path == "brain.lua" && paused_file->area.caret.line + 1 == 4 &&
+            !editor.focused,
+        "the pause did not open the editor at brain.lua line 4"
+    );
+    require(
+        !editor.centre_due && paused_file->area.top == 0 && brain_lab_text_rows(editor) > 4,
+        "the pause's line is not among the lines shown under the listed calls"
+    );
+    require(
+        editor.pauses.size() == 2 && editor.pauses[0].line == 4 &&
+            editor.pauses[0].message == "first stop" && editor.pauses[1].line == 5 &&
+            editor.pauses[1].message.empty() &&
+            editor.status.find("first stop") != std::string::npos,
+        "the editor does not list both calls of tick 30: " + editor.status
+    );
+    require(
+        named(panels + "editor.pause.1").has_value() &&
+            named(panels + "editor.pause.1")->text == "brain.lua:4" &&
+            named(panels + "editor.pause.2").has_value() &&
+            named(panels + "editor.pause.2")->text == "brain.lua:5",
+        "the listed calls are not shown"
+    );
+    require(
+        debug_pause_lines() ==
+            std::vector<std::string>{
+                "30 debug pause brain.lua:4 first stop", "30 debug pause brain.lua:5"
+            },
+        "the console does not hold the two calls"
+    );
+    snapshot("panels-paused");
+    // A press on the second call puts the caret on its line.
+    click_named(panels + "editor.pause.2");
+    require(
+        brain_lab_current(editor)->area.caret.line + 1 == 5 && !editor.focused,
+        "a press on the listed call did not open its line"
+    );
+    // On, it stops at tick 50; the list is that tick's.
+    stopped = run_toward(100);
+    require(
+        stopped == kPauserSecondTick && brain_lab_state().pause_stops == 2 &&
+            editor.pauses.size() == 1 && editor.pauses[0].line == 8 &&
+            editor.pauses[0].message == "second stop 50" &&
+            brain_lab_current(editor)->area.caret.line + 1 == 8,
+        "the run did not stop at tick " + std::to_string(kPauserSecondTick)
+    );
+    std::cout << "brain lab check: brain.debug.pause stopped the match at ticks "
+              << kPauserFirstTick << " and " << kPauserSecondTick
+              << " and opened the editor at each call\n";
+
+    // Ignore pauses, on the clock strip: kept in the preferences; the match
+    // runs past every call, and each still has its console line.
+    click_named(panels + "ignore-pauses");
+    const auto kept = preference_values_.find("open-annihilation.brain-lab.ignore-pauses");
+    require(
+        brain_lab_ignores_pauses() && named(panels + "ignore-pauses")->checked &&
+            kept != preference_values_.end() && kept->second == "1",
+        "Ignore pauses did not tick and keep itself"
+    );
+    stopped = run_toward(100);
+    require(
+        stopped == 100 && brain_lab_state().pause_stops == 2,
+        "the match stopped at tick " + std::to_string(stopped) + " with pauses ignored"
+    );
+
+    // The match plays the same whether its pauses stop it or not: the setup
+    // played to tick 120 with them ignored, and stopping at each, reaches
+    // one digest at tick 60 and at tick 120; replays to tick 60 with them
+    // ignored and not reach the same.
+    const auto play_to = [&](bool ignoring) {
+        ignore_brain_lab_pauses(ignoring);
+        restart_match();
+        require(brain_lab_running(), "Restart did not play the pausing setup again");
+        frame();
+        const uint32_t stops_before = brain_lab_state().pause_stops;
+        const uint64_t passed_before = brain_lab_state().pauses_passed;
+        std::array<uint64_t, 2> digests{};
+        for (std::size_t which = 0; which < 2; ++which) {
+            const uint32_t target = which == 0 ? 60 : 120;
+            while (run_toward(target) < target) {
+            }
+            digests[which] = brain_lab_match_digest();
+        }
+        const uint32_t stops = brain_lab_state().pause_stops - stops_before;
+        const uint64_t passed = brain_lab_state().pauses_passed - passed_before;
+        require(
+            ignoring ? stops == 0 && passed == 3 : stops == 2 && passed == 0,
+            "the setup stopped " + std::to_string(stops) + " times and ran past " +
+                std::to_string(passed) + " calls"
+        );
+        require(debug_pause_lines().size() == 3, "a call has no console line");
+        return digests;
+    };
+    const std::array<uint64_t, 2> ignored = play_to(true);
+    const std::array<uint64_t, 2> stopping = play_to(false);
+    require(
+        ignored == stopping, "the match stopped at its pauses digests otherwise than run past them"
+    );
+    for (const bool ignore : {false, true}) {
+        ignore_brain_lab_pauses(ignore);
+        const uint32_t stops_before = brain_lab_state().pause_stops;
+        require(run_toward(60) == 60, "the replay to tick 60 stopped");
+        require(
+            brain_lab_match_digest() == ignored[0] && brain_lab_state().pause_stops == stops_before,
+            std::string("the replay to tick 60 with pauses ") + (ignore ? "ignored" : "stopping") +
+                " stopped or reached another digest"
+        );
+        run_toward(120);
+    }
+    std::cout << "brain lab check: pauses ignored or stopping, played and replayed, left the "
+                 "digest at ticks 60 and 120 as it was\n";
+    ignore_brain_lab_pauses(false);
+    require(
+        preference_values_.find("open-annihilation.brain-lab.ignore-pauses") ==
+            preference_values_.end(),
+        "Ignore pauses off is still kept"
+    );
+    leave_match();
 }
 
 } // namespace oa::app

@@ -42,6 +42,8 @@ constexpr int32_t kButtonPadding = 5;
 constexpr int32_t kGap = 3;
 /// The run-to field's width, in points.
 constexpr int32_t kFieldWidth = 52;
+/// The side of the clock's Ignore pauses box, in points.
+constexpr int32_t kCheckSide = 8;
 /// Points between a graph and the next.
 constexpr int32_t kGraphGap = 2;
 /// The console's columns: the tick's width, the seat's swatch and number,
@@ -1271,6 +1273,8 @@ Layout lay_out(
         2 * kButtonPadding
     );
     laid.step = clock_part(small_width(fonts, words.step) + 2 * kButtonPadding);
+    laid.ignore_pauses =
+        clock_part(kCheckSide + kCellPadding * 2 + small_width(fonts, words.ignore_pauses));
     laid.run_to_label = clock_part(small_width(fonts, words.run_to) + kCellPadding);
     laid.run_to = clock_part(kFieldWidth);
     laid.run = clock_part(small_width(fonts, words.run) + 2 * kButtonPadding);
@@ -1416,6 +1420,14 @@ Layout lay_out(
     );
     button(pause_button, laid.pause, "pause", words.pause);
     button(step_button, laid.step, "step", words.step);
+    add_control(
+        list,
+        ignore_pauses_box,
+        laid.ignore_pauses,
+        kit::ControlKind::toggle,
+        screen + ".ignore-pauses",
+        words.ignore_pauses
+    );
     add_control(
         list,
         run_to_field,
@@ -1929,6 +1941,35 @@ void draw(const kit::Canvas& canvas, const Layout& layout, const View& view, con
             view.paused
         );
         draw_button_face(canvas, layout.step, words.step, view.hovered == step_button, false);
+        // Ignore pauses: a box, ticked while the match runs past each pause, and its words.
+        {
+            const kit::Rect& box = layout.ignore_pauses;
+            const kit::Rect check{
+                box.x + kCellPadding, box.y + (box.height - kCheckSide) / 2, kCheckSide, kCheckSide
+            };
+            const bool lit = view.ignore_pauses || view.hovered == ignore_pauses_box;
+            kit::blend_rect(canvas, check, lit ? mini::accent_light : mini::edge, 255);
+            kit::blend_rect(
+                canvas, {check.x + 1, check.y + 1, kCheckSide - 2, kCheckSide - 2}, mini::well, 255
+            );
+            if (view.ignore_pauses)
+                kit::blend_rect(
+                    canvas,
+                    {check.x + 2, check.y + 2, kCheckSide - 4, kCheckSide - 4},
+                    mini::accent_light,
+                    255
+                );
+            draw_cut_text(
+                canvas,
+                {right_of(check) + kCellPadding,
+                 box.y,
+                 right_of(box) - right_of(check) - kCellPadding,
+                 box.height},
+                words.ignore_pauses,
+                kit::Align::left,
+                view.ignore_pauses ? mini::text : mini::muted
+            );
+        }
         draw_cut_text(canvas, layout.run_to_label, words.run_to, kit::Align::right, mini::muted);
         kit::draw_mini_field(
             canvas,

@@ -6,11 +6,12 @@
 // with its tick, and one sample of the seat a tick (its resources, units,
 // army, orders, refusals, instructions, bank and Lua memory), folded into a
 // timeline of bounded length, with marks for stops, refused orders and
-// brain.section labels, the newest order lines each unit was given, and the
-// shapes each seat's last brain turn drew with brain.debug. An order line is
-// also kept in words a person reads (units and types by name, places in map
-// units), and a hook the seat is called on again and again, such as onTick
-// each tick, is kept as one line that counts its calls. The console, the
+// brain.section labels, the newest order lines each unit was given, the
+// shapes each seat's last brain turn drew with brain.debug, and the
+// brain.debug.pause calls not yet acted on. An order line is also kept in
+// words a person reads (units and types by name, places in map units), and a
+// hook the seat is called on again and again, such as onTick each tick, is
+// kept as one line that counts its calls. The console, the
 // seat bar, the timeline, the unit inspector and the battlefield's drawing
 // read it. Nothing here reads the match: the app hands each line and sample
 // over, and names units and types through BrainLabNames.
@@ -201,6 +202,23 @@ struct BrainLabDrawing {
     bool drawn{};                        ///< a brain turn of the seat has been read
 };
 
+/// A `brain.debug.pause` a seat's brain called, as its brain log line,
+/// `debug pause <path>:<line> [<message>]`, gives it.
+struct BrainLabPause {
+    uint8_t seat{};  ///< the engine player index
+    uint32_t tick{}; ///< the tick of the turn that called it
+    /// The file that called it, as the package names it, such as
+    /// `lua/attack.lua`; `?` when Lua could not tell.
+    std::string path{};
+    int32_t line{};        ///< the line that called it, from 1; 0 when Lua could not tell
+    std::string message{}; ///< the message; empty for none
+
+    /// Tells whether two are the same.
+    ///
+    /// @return true when every field is
+    bool operator==(const BrainLabPause&) const = default;
+};
+
 /// What one seat's row of the seat bar reads.
 struct BrainLabSeatTotals {
     BrainLabSample latest{}; ///< the last sample taken; tick 0 before any
@@ -248,6 +266,9 @@ class BrainLabStreams {
     ///
     /// @param names the hooks; empty ones leave the numbers
     void set_names(BrainLabNames names) noexcept { names_ = names; }
+
+    /// brain.debug.pause calls kept until they are taken.
+    static constexpr std::size_t pauses_kept = 64;
 
     /// Empties every stream for a match of `seats` seats.
     ///
@@ -405,6 +426,15 @@ class BrainLabStreams {
     ///     brain plays
     [[nodiscard]] const BrainLabDrawing& drawing(uint8_t seat) const noexcept;
 
+    /// Takes the brain.debug.pause calls the brain log gave since the last
+    /// take, oldest first; pauses_kept at most, the rest counted.
+    ///
+    /// @param[out] dropped the calls left out since the last take: past
+    ///     pauses_kept here, and those the brain log counted in a
+    ///     `debug pauses dropped` line
+    /// @return the calls
+    [[nodiscard]] std::vector<BrainLabPause> take_pauses(uint32_t& dropped);
+
     /// Returns a number that changes whenever the streams take something.
     ///
     /// @return the revision
@@ -478,6 +508,8 @@ class BrainLabStreams {
     bool sampled_{};                                  ///< a sample has been taken
     uint64_t revision_{};                             ///< changes with every take
     BrainLabNames names_{};                           ///< how order lines name units and types
+    std::vector<BrainLabPause> pauses_{};             ///< pauses not taken yet
+    uint32_t pauses_dropped_{};                       ///< pauses left out since the last take
 };
 
 /// Tells a brain log line's kind by its first word.
@@ -506,6 +538,23 @@ brain_lab_log_heading(std::string_view line, uint32_t& tick, uint8_t& seat) noex
 /// @param[out] shape the shape
 /// @return false for any other line, `debug dropped` among them
 [[nodiscard]] bool brain_lab_debug_shape(std::string_view line, BrainLabShape& shape);
+
+/// Reads a brain log `debug pause <path>:<line> [<message>]` line: the file
+/// and the line that called brain.debug.pause, and its message. The seat
+/// and the tick are not on the line.
+///
+/// @param line the line, without its newline
+/// @param[out] pause the call
+/// @return false for any other line
+[[nodiscard]] bool brain_lab_debug_pause(std::string_view line, BrainLabPause& pause);
+
+/// Reads the calls a `debug pauses dropped <n>` line says a turn left out.
+///
+/// @param line the line, without its newline
+/// @param[out] dropped the count
+/// @return false for any other line
+[[nodiscard]] bool
+brain_lab_debug_pauses_dropped(std::string_view line, uint32_t& dropped) noexcept;
 
 /// Reads the shapes a `debug dropped <n>` line says a turn left out.
 ///

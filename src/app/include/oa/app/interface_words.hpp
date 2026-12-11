@@ -707,8 +707,11 @@ inline constexpr std::string_view interface_words[] = {
     "The most instructions one tick used in the last {ticks} ticks, of a tick's budget",
     "Normal speed",
     "Speed {speed}",
+    "Ignore pauses",
     "Typing: Esc gives the keys back",
     "Click in the text to type",
+    "{count} more pauses: see the console's Debug lines",
+    "Paused at tick {tick} by brain.debug.pause",
 };
 
 } // namespace oa::app

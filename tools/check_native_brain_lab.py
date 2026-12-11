@@ -27,10 +27,12 @@ it was too, and the editor edits an installed brain's Workbench copy and
 marks the line of a mistake a save finds, a reload seats the edited code
 mid-match with what the old code's save kept, the match played again to a
 tick it passed reaches the digest it had there, and a click on a stop opens
-its source line in the editor. The editor leaves Brain Lab's keys to the
-match until its lines are clicked, folds and unfolds Lua blocks, and Find
-shows what it finds, and a replay keeps the camera and the console's
-filters.
+its source line in the editor. A brain that calls brain.debug.pause plays
+alike headless with its pauses logged and without, and in the window the
+editor leaves Brain Lab's keys to the match until its lines are clicked,
+folds and unfolds Lua blocks, Find shows what it finds, a replay keeps the
+camera and the console's filters, and brain.debug.pause stops the match at
+its calls unless Ignore pauses is ticked, with the same digests either way.
 """
 
 import argparse
@@ -107,6 +109,20 @@ function hooks.onTick(tick)
     for index = 1, 300 do
       brain.debug.circle({x = 64 + index, z = 64}, 4)
     end
+  end
+end
+return hooks
+"""
+
+# Pauses Brain Lab twice on tick 30 and once on tick 50; headless, nothing stops.
+PAUSER_SCRIPT = """local hooks = {}
+function hooks.onTick(tick)
+  if tick == 30 then
+    brain.debug.pause("first stop")
+    brain.debug.pause()
+  end
+  if tick == 50 then
+    brain.debug.pause("second stop " .. tick)
   end
 end
 return hooks
@@ -305,6 +321,42 @@ def main():
             require(shape.search(log) is not None, log[-4000:], f"the brain log has no {shape.pattern!r}")
         print("brain lab check: a drawing brain reports alike with its shapes logged")
 
+        # A brain that pauses plays alike headless with its pauses logged and
+        # without: nothing stops, and the log names each call's line.
+        pauser = work / "packages" / "pauser"
+        pauser.mkdir(parents=True)
+        (pauser / "oabrain.yaml").write_text(
+            STEADY_MANIFEST.replace("id: steady-commander", "id: pauser"), encoding="utf-8"
+        )
+        (pauser / "brain.lua").write_text(PAUSER_SCRIPT, encoding="utf-8")
+        paused = work / "paused.yaml"
+        paused.write_text(TWO_SEATS.replace("steady-commander", "pauser"), encoding="utf-8")
+        status, plain_out = launch(native, game_dir, work, "paused", headless(paused))
+        paused_lines = report_lines(plain_out)
+        require(status == 0, plain_out, f"the pausing match exited with {status}")
+        require("brain lab: end tick 600 winner none reason time" in paused_lines, plain_out,
+                "the pausing match did not play to its end")
+        require(totals(paused_lines).get(1, ("-", ""))[1] == "playing", plain_out,
+                "the pausing brain did not play to the end")
+        paused_trace = work / "paused-trace.txt"
+        status, traced_out = launch(
+            native, game_dir, work, "paused-traced",
+            headless(paused) + ["--brain-trace", str(paused_trace)],
+        )
+        require(status == 0, traced_out, f"the traced pausing match exited with {status}")
+        require(report_lines(traced_out) == paused_lines, traced_out,
+                "logging the pauses changed the report or the digest")
+        log = paused_trace.read_text(encoding="utf-8")
+        for call in (
+            re.compile(r"^tick 30 seat 0 brain\n(?:(?!tick ).*\n)*debug pause brain\.lua:4 first stop\n"
+                       r"debug pause brain\.lua:5$", re.MULTILINE),
+            re.compile(r"^tick 50 seat 0 brain\n(?:(?!tick ).*\n)*debug pause brain\.lua:8 second stop 50$",
+                       re.MULTILINE),
+        ):
+            require(call.search(log) is not None, log[-4000:], f"the brain log has no {call.pattern!r}")
+        require(log.count("debug pause ") == 3, log[-4000:], "the brain log has other pauses")
+        print("brain lab check: a pausing brain reports alike with its pauses logged")
+
         # Ten seats on two teams.
         status, ten_out = launch(native, game_dir, work, "ten", headless(ten))
         tens = report_lines(ten_out)
@@ -409,6 +461,10 @@ def main():
             "brain lab check: the fold keys and the fold marks fold and unfold the keeper's blocks",
             "brain lab check: the replay kept the camera, the seat's view and the console's "
             "filters, and Reload brain stayed dark",
+            "brain lab check: brain.debug.pause stopped the match at ticks 30 and 50 and opened "
+            "the editor at each call",
+            "brain lab check: pauses ignored or stopping, played and replayed, left the digest at "
+            "ticks 60 and 120 as it was",
         ):
             require(line in menus_out, menus_out, f"the menus check did not say {line!r}")
         require(
@@ -452,6 +508,13 @@ def main():
             menus_out,
             "the reload was not reported",
         )
+        for line in (
+            "brain lab: pause of seat 1 at tick 30: brain.lua:4 first stop",
+            "brain lab: pause of seat 1 at tick 30: brain.lua:5",
+            "brain lab: pause of seat 1 at tick 50: brain.lua:8 second stop 50",
+            "brain lab: ran past a pause of seat 1 at tick 30: brain.lua:4 first stop",
+        ):
+            require(line in menus_out, menus_out, f"the pauses were not reported: {line!r}")
         require(
             re.search(
                 r"^brain lab check: a press on the timeline replayed to tick \d+$",
