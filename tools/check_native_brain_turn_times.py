@@ -259,6 +259,7 @@ def main():
         staged_header = json.loads(staged.splitlines()[0])
         header_seats = {seat["seat"] for seat in staged_header["seats"]}
         require(1 not in header_seats, staged, "the local seat is in the header")
+        staged_turns = 0
         for line in staged.splitlines():
             matched = TURN.match(line)
             if not matched:
@@ -270,6 +271,12 @@ def main():
                 f"a turn line names seat {seat}, which the header omits",
             )
             require(seat != 1, staged, "a turn line names seat 1")
+            staged_turns += 1
+        require(
+            staged_turns == int(TICKS) + 1,
+            staged,
+            f"the computer seat has {staged_turns} turn lines, not one a tick for ticks 0 to {TICKS}",
+        )
 
 
 if __name__ == "__main__":
