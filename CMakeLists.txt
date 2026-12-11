@@ -5941,6 +5941,25 @@ endforeach()
         set_tests_properties(native-resurrect-repair PROPERTIES
           TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
           SKIP_RETURN_CODE 77)
+        # A mod whose geothermal plants build an upgrade on their pad, carry
+        # it there and set it down: each upgrade takes its default mission,
+        # SelfDestructFG, once set down and is gone, and each plant stands on
+        # armoured and switched on. OA_PLANT_UPGRADE_MOD_DIR names the mod's
+        # folder, from the environment variable of that name or
+        # -DOA_PLANT_UPGRADE_MOD_DIR=PATH; without it the check is skipped.
+        set(OA_PLANT_UPGRADE_MOD_DIR "$ENV{OA_PLANT_UPGRADE_MOD_DIR}" CACHE PATH
+          "Folder of a mod whose geothermal plants take in an upgrade they build (native-plant-upgrade)")
+        if(OA_PLANT_UPGRADE_MOD_DIR STREQUAL "" AND NOT "$ENV{OA_PLANT_UPGRADE_MOD_DIR}" STREQUAL "")
+          set_property(CACHE OA_PLANT_UPGRADE_MOD_DIR PROPERTY VALUE "$ENV{OA_PLANT_UPGRADE_MOD_DIR}")
+        endif()
+        add_test(NAME native-plant-upgrade COMMAND ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_plant_upgrade.py"
+          --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
+          "--mod-dir=${OA_PLANT_UPGRADE_MOD_DIR}"
+          --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
+        set_tests_properties(native-plant-upgrade PROPERTIES
+          TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
+          SKIP_RETURN_CODE 77)
         # An advanced construction kbot guarding an advanced kbot lab helps it
         # build each of three Mortys, though its StartBuilding for one of them
         # finds all its script threads busy, and goes back to guarding the lab.

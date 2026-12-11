@@ -625,6 +625,18 @@ reference profile the same way, and skip without both variables:
 `defs-rule-keys` and `unit-script-extensions` cover the same readers with
 made-up files and scripts and always run.
 
+`OA_PLANT_UPGRADE_MOD_DIR` names the folder of a mod whose geothermal
+plants (`ARMGEO`, `CORGEO`) build an upgrade (`ARMGEOUP`, `CORGEOUP`) on
+their pad, carry it there and set it down, the upgrade's default mission
+being SelfDestructFG. Set it in the environment or pass
+`-DOA_PLANT_UPGRADE_MOD_DIR=PATH` to CMake. With it, `native-plant-upgrade`
+(`tools/check_native_plant_upgrade.py`) stages a headless skirmish with
+both plants building their upgrades: each upgrade must be finished,
+carried on its plant with BeCarried, set down, take SelfDestructFG and be
+gone within five seconds, and each plant must stand on armoured and
+switched on. Without the folder, or without those types, it reports
+skipped.
+
 `limits-fixture` (`tools/make_limits_fixture.py`) makes two mod folders from
 the installed game when `OA_GAME_DIR` is set, and writes them under
 `${CMAKE_BINARY_DIR}/limits-fixture`. Nothing of them is committed. They
