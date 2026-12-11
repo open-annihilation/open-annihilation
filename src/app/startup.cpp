@@ -15,7 +15,6 @@
 #include "oa/app/netgame/launch_file.hpp"
 #include "oa/data/content_bundles/content_choice.hpp"
 #include "oa/app/hook_call.hpp"
-#include "benchmark_thread_cpu.hpp"
 #include "oa/app/package_install.hpp"
 #include "oa/app/package_install/inbox.hpp"
 #include "oa/platform/display_modes.hpp"
@@ -2673,10 +2672,6 @@ void write_startup_line(std::string_view text) {
     }
     if (result.brain_turn_times && result.brain_record.empty())
         throw std::runtime_error("--brain-turn-times needs --brain-record");
-    if (result.brain_turn_times && !benchmark_timing::thread_cpu_nanoseconds().has_value())
-        throw std::runtime_error(
-            "--brain-turn-times needs a thread processor clock, which this build does not have"
-        );
     if (!result.order_log.empty()) {
         if (!result.headless_check)
             throw std::runtime_error("--order-log needs --headless-check");
