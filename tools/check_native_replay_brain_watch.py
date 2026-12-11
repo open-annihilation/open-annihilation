@@ -18,8 +18,11 @@ no error. Playback mirrors every recorded player and seats no brain, so the
 brain on this computer never decides whether a replay plays.
 
 A skirmish of ten players, the brain on every computer seat, is recorded too.
-As in 3.1c it cannot be watched, since the watcher needs a slot of its own:
-Watch is refused, and the card and the log say why.
+3.1c refused such a recording, since its watcher needs a slot of its own;
+here the viewer takes none, and Watch plays it to its end. A Brain Lab match
+of ten seats, the brain on every other one, is recorded and played back
+without the brain, and each player's units, kills, losses, metal and energy
+at its last tick are the ones the match itself ended with.
 
 Every run passes --skip-intro and --mute, with its own preferences file and
 content updates off, so no run reaches a server. The script exits 77 when no
@@ -46,8 +49,22 @@ BRAIN_ID = "replay-scout"
 REPLAY_FOLDER = "default"
 
 RECORDED = "skirmish: recorded the game to"
-TEN_PLAYERS = "This replay holds all ten players, so no slot is left to watch it from."
 TEN_PLAYER_MAP = "Ashap Plateau"
+LAB_SEAT = re.compile(
+    r"^brain lab: seat (\d+) units (\d+) built \d+ lost (\d+) kills (\d+) "
+    r"metal (\d+) energy (\d+) ",
+    re.MULTILINE,
+)
+DEMO_PLAYER = re.compile(
+    r"^demo player: slot (\d+) units (\d+) kills (\d+) losses (\d+) "
+    r"metal ([\d.]+) energy ([\d.]+)$",
+    re.MULTILINE,
+)
+CLEAN_SUMMARY = re.compile(
+    r"^demo summary: records applied \d+ refused 0, created \d+ refused 0 .*record errors 0, "
+    r"tick errors 0,",
+    re.MULTILINE,
+)
 WATCHED = re.compile(r"^library replay: Watch played ticks 0 to \d+$", re.MULTILINE)
 PLAYED = re.compile(
     r"^library replay: played to tick (\d+), finished yes, errors 0, clean yes$", re.MULTILINE
@@ -264,22 +281,95 @@ def watch(native, game_dir, work, recording, brain):
     print(f"replay brain watch: watched {what} to tick {played.group(1)}")
 
 
-def refused(native, game_dir, work, recording):
-    """Walks a ten-player recording: Watch is refused, and the card and the log say why."""
-    status, output, what = walk_library(native, game_dir, work, recording, "same")
-    require(status != 0, output, f"the Library walk of {what} did not stop at the refusal")
-    logged = f"library: cannot watch {REPLAY_FOLDER}/{recording.name}: "
-    require(
-        any(logged in line and TEN_PLAYERS in line for line in output.splitlines()),
-        output,
-        f"the log does not say why {what} cannot be watched",
+def lab_setup(path):
+    """A Brain Lab setup of ten seats on TEN_PLAYER_MAP: the brain on every other seat."""
+    lines = ["brain-lab: 1", f"map: {TEN_PLAYER_MAP}", "seats:"]
+    for seat in range(10):
+        brain = BRAIN_ID if seat % 2 == 0 else "builtin"
+        lines += [
+            f"  - brain: {brain}",
+            f"    level: {'firm' if brain == BRAIN_ID else 'hard'}",
+            f"    side: {seat % 2}",
+        ]
+    lines.append("seed: 4242")
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def lab_plays_as_recorded(native, game_dir, work, player):
+    """Records a ten-seat Brain Lab match and plays it back without the brain.
+
+    Each player's units, kills, losses, metal and energy at the last tick of
+    the playback must be the ones the match ended with (Brain Lab cuts an
+    amount toward zero). Returns the recording.
+    """
+    setup = work / "lab.yaml"
+    lab_setup(setup)
+    preferences = work / "record-lab.conf"
+    write_preferences(preferences, ())
+    recording = work / "lab.oademo"
+    status, output = launch(
+        native,
+        game_dir,
+        work,
+        player,
+        preferences,
+        [
+            "--headless-check",
+            "--match-ticks",
+            TICKS,
+            "--record-game",
+            str(recording),
+            "--brain-lab",
+            str(setup),
+        ],
     )
+    require(status == 0, output, f"the Brain Lab match exited with {status}")
     require(
-        f"library replay: Watch refused it, the card says: {TEN_PLAYERS}" in output,
-        output,
-        f"the card does not say why {what} cannot be watched",
+        RECORDED in output and recording.is_file(), output, "the Brain Lab match was not recorded"
     )
-    print(f"replay brain watch: {what} was refused, and the card says why")
+    seats = {int(found[0]): found[1:] for found in LAB_SEAT.findall(output)}
+    require(
+        sorted(seats) == list(range(1, 11)), output, "the Brain Lab match did not report ten seats"
+    )
+    print(f"replay brain watch: recorded a Brain Lab match of ten seats with {BRAIN_ID} on five")
+
+    viewer = work / "lab-viewer"
+    viewer.mkdir()
+    viewer_preferences = work / "watch-lab.conf"
+    write_preferences(viewer_preferences, ())
+    status, output = launch(
+        native,
+        game_dir,
+        work,
+        viewer,
+        viewer_preferences,
+        ["--headless-check", "--play-demo", str(recording), "--match-ticks", TICKS],
+    )
+    require(status == 0, output, f"playing the Brain Lab match back exited with {status}")
+    require(
+        CLEAN_SUMMARY.search(output) is not None, output, "the Brain Lab match played back unclean"
+    )
+    played = {int(found[0]): found[1:] for found in DEMO_PLAYER.findall(output)}
+    for seat, (units, lost, kills, metal, energy) in seats.items():
+        shown = played.get(seat - 1)
+        require(shown is not None, output, f"playback did not report seat {seat}")
+        units_now, kills_now, losses_now, metal_now, energy_now = shown
+        same = (
+            units_now == units
+            and kills_now == kills
+            and losses_now == lost
+            and int(float(metal_now)) == int(metal)
+            and int(float(energy_now)) == int(energy)
+        )
+        require(
+            same,
+            output,
+            f"seat {seat} ended the match with units {units} kills {kills} losses {lost} "
+            f"metal {metal} energy {energy}, and the playback with units {units_now} "
+            f"kills {kills_now} losses {losses_now} metal {metal_now} energy {energy_now}",
+        )
+    print("replay brain watch: the Brain Lab match played back to the totals it ended with")
+    return recording
 
 
 def main():
@@ -305,9 +395,11 @@ def main():
             watch(native, game_dir, work, replay, brain)
         watch(native, game_dir, work, tad, "gone")
         ten = record(native, game_dir, work, player, "ten.oademo", range(1, 10), 10)
-        refused(native, game_dir, work, ten)
+        watch(native, game_dir, work, ten, "gone")
+        lab = lab_plays_as_recorded(native, game_dir, work, player)
+        watch(native, game_dir, work, lab, "gone")
     print("replay brain watch: every replay played whatever the brain on this computer")
-    print("replay brain watch: the ten-player replay was refused with its reason")
+    print("replay brain watch: the ten-player replays played without a slot for the viewer")
     return 0
 
 
