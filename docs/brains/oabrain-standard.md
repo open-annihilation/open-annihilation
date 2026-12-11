@@ -1270,7 +1270,10 @@ On a seat with full awareness, `"site"` is the clear-for-site test and
 building (`site tests buildings; %s is not one`). `"site"` is the map-edge
 test and then
 the building site with the seat as the placing player, and `"yard"` is the
-building site alone. The mapped ground is the seat's own. Full awareness
+building site alone. The mapped ground is the seat's own, and so is the
+sight: a unit or a claimed plot the seat cannot see does not refuse the
+site. A replay seat's are its recorded player's
+([10.3 Replay seats](#103-replay-seats)). Full awareness
 is the only choice. Being Classic does not decide it.
 
 `brain.place(type, near, radius [, facing])` starts at the footprint cell
@@ -1653,17 +1656,37 @@ that slot, on the same allowance and bank, and with its own random stream
 seeded the same way. Every read answers as it would for a computer seat in
 that slot of a match played under the recorded game's own visibility rules:
 `me` is that player; sight, explored ground, radar contacts, the seen list,
-grids, unit sets, handles and events are that player's; and full awareness
-is what the manifest says. Playback shows its viewer the whole map, but a
-replay seat's sight is stamped from its player's units under the recorded
-rules, mapping, line of sight and true sight, by the same sight code a match
-runs, kept apart from what the game reads. A game played without line of
+grids, unit sets, handles, events and `brain.site` and `brain.place` are
+that player's; and full awareness is what the manifest says. Playback shows
+its viewer the whole map, but a replay seat's sight is stamped from its
+player's units under the recorded rules, mapping, line of sight and true
+sight, by the same sight code a match runs, kept apart from what the game
+reads. A game played without line of
 sight, or with the terrain mapped from the start, shows that much to the
 replay seat too: `me.sight` everywhere, or `me.explored` everywhere. The
-record's header states the rules. With line of sight off, a point the
-replay seat reads is in sight where its own player has mapped it.
-`game.mode` is `replay` and `me.replay` is true. `game.starts` is nil: a
-recording does not say how its players were placed.
+record's header states the rules. `game.mode` is `replay` and
+`me.replay` is true. `game.starts` is nil: a recording does not say how its
+players were placed.
+
+A replay seat's view differs from a computer seat's in these ways, on
+purpose:
+
+- `brain.strengths` is nil. A match refreshes a computer seat's strategic
+  bytes with draws from the shared random numbers, which a replay seat does
+  not touch.
+- Map sharing between recorded allies (`.sharelos`) is not followed: the
+  explored ground is what the player's own units mapped, which can be less
+  than the player was shown in a team game played with mapping.
+- Under allied vision the sight counts the allies' units as well as the
+  player's, and the radar contacts are what they all see together, as a
+  computer seat's are; the explored ground stays the player's own.
+- With line of sight off, a point is in sight where the player itself has
+  mapped it. A computer seat reads the mapped ground of the machine's
+  viewpoint player there, as 3.1c does.
+- The sight is brought up to date once a tick, just before the seat's
+  turn, from where the units stand then. A match restamps a unit as it
+  moves, which is also about once a tick, so the two differ only in rare
+  cases, such as a unit restamped twice in one tick.
 
 A replay seat changes nothing in the match:
 

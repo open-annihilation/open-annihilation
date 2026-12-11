@@ -1188,9 +1188,13 @@ whole terrain only when the game was played with it mapped. Its orders are
 refused, its chat is not sent and it cannot draw the game's shared random
 numbers, so the playback prints the same `demo tick`, `demo player:` and
 `demo summary:` lines, and exits with the same status, as it does without
-replay seats.
+replay seats. A `--demo-export` file is the same byte for byte too.
 [The brain standard](brains/oabrain-standard.md#103-replay-seats) says what
-a replay seat reads.
+a replay seat reads, and where it differs from a computer seat on purpose:
+`brain.strengths` is nil, since a match refreshes those bytes with draws
+from the shared random numbers; map sharing between recorded allies is not
+followed; with line of sight off a point reads the player's own mapped
+ground; and its sight is brought up to date once a tick, before its turn.
 
 ```text
 replay brain: slot 1 watches steady-commander 1.2 at calm
@@ -1336,7 +1340,11 @@ the others `lost`, and `decided` gives that tick. A game that is not decided
 by the last tick played has no `decided`: a player with no live unit then
 is `lost`, and any other `unknown`, a word a match's result never uses.
 `units` is the recorded player's live units at the end, which can be 0 for
-the winner too, when its units go before the recording ends. `winner` is
+the winner too, when its units go before the recording ends. In a team
+game every player of the deciding alliance is `won`, even one with no unit
+left at that tick. That differs from a match's result, where such a seat is
+`lost` and its team's result is read from `team`: a replay result line has
+no `team`, so each player's outcome says its alliance's result. `winner` is
 true only for `won`. `reason` is `replay`, or `removed` for a seat whose
 turn failed or ran past its allowance, with `removed` giving the tick it
 was removed at: its samples stop there.
@@ -1353,6 +1361,7 @@ the game thread's processor time for that turn, in whole microseconds,
 not wall time. `charge` is the instructions that turn was charged. A
 built-in seat is charged none, so its `charge` is 0. A seat handed back
 to the built-in player keeps writing a line each turn, with `charge` 0.
+A replay seat is not a computer seat, and its turns write no line.
 The time is read around the turn, from `CLOCK_THREAD_CPUTIME_ID` on macOS
 and Linux and from `GetThreadTimes` on Windows. `GetThreadTimes` moves in
 clock-tick steps (about 15.6 ms), so on Windows a single turn often reads
