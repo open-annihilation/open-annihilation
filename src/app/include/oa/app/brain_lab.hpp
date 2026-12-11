@@ -286,6 +286,36 @@ brain_record_turn_line(uint32_t tick, int seat, uint64_t micros, uint64_t charge
 /// @return the line
 [[nodiscard]] std::string brain_record_result_line(const BrainRecordSeat& seat, uint32_t tick);
 
+/// One replay seat's result line, with a trailing newline.
+///
+/// Keys stay in the order a match's result line keeps them: `kind`, `seat`,
+/// `winner`, `tick`, `units`, `outcome`, `reason`, then `decided` when the
+/// game was decided and `removed` when the seat was. A recording holds no
+/// fixed alliance number, so there is no `team`. When `decided` is set,
+/// `alliance` follows those keys and lists that alliance's seats, from 1,
+/// in slot order, as they stood at the decided tick. Seat 1 is recorded
+/// slot 0. A game that was not decided has no `alliance`. `reason` is
+/// `replay`, or `removed` for a seat removed before the end.
+///
+/// @param seat the recorded slot, from 1
+/// @param outcome `won`, `lost` or `unknown`
+/// @param tick the tick the playback ended at
+/// @param units the player's live units then
+/// @param decided the tick that decided the game, or empty
+/// @param removed the tick the seat was removed at, or empty
+/// @param alliance the deciding alliance's seats, from 1, in slot order;
+///     written only when `decided` is set
+/// @return the line, with its newline
+[[nodiscard]] std::string brain_record_replay_result_line(
+    int seat,
+    std::string_view outcome,
+    uint32_t tick,
+    uint32_t units,
+    std::optional<uint32_t> decided,
+    std::optional<uint32_t> removed,
+    std::span<const uint8_t> alliance
+);
+
 /// Which brain-log files a match keeps. A windowed Brain Lab match shows
 /// lines in its console and creates no file unless a flag names one.
 struct BrainLogHold {

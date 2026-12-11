@@ -926,11 +926,15 @@ int NetworkPlay::run_headless_demo(std::size_t ticks) {
             playback_write_failed = true;
         }
     };
+    const auto recorded_players = static_cast<uint8_t>(
+        std::min(playback.demo.players.size(), static_cast<std::size_t>(OA_PLAYER_COUNT))
+    );
     if (!net_options().demo_export.empty()) {
         try {
             playback_file.emplace(net_options().demo_export);
             playback_file->write_header(header_for(*demo_, runtime_.mod_profile()));
             playback_file->remember_units(world, build_seen);
+            playback_file->note_alliances(world.game.tick, world, recorded_players);
             playback_hook.arm(*demo_, *playback_file);
         } catch (const std::exception&) {
             playback_write_failed = true;
@@ -952,6 +956,7 @@ int NetworkPlay::run_headless_demo(std::size_t ticks) {
         }
         export_write([&] {
             playback_file->note_frame(world, build_seen);
+            playback_file->note_alliances(world.game.tick, world, recorded_players);
             if (world.game.tick % 30u == 0)
                 playback_file->write_tracks(world.game.tick, world, velocity_along, demo_->match);
         });

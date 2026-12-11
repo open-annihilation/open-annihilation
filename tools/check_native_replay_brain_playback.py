@@ -39,8 +39,8 @@ tick 300, and every one in sight is refused.
 The whole recording is then played twice more, plain and with replay-grid
 from its folder: the same lines again, enemies seen in sight, a seat's sight
 gone once its units are, and results decided when the recorded game was,
-slot 1 won and slot 2 lost, with the tick that decided it. Without the
-recording the check is skipped.
+slot 1 won and slot 2 lost, with the tick that decided it and the deciding
+alliance named. Without the recording the check is skipped.
 """
 
 import argparse
@@ -485,10 +485,11 @@ def check_whole_record(path, stdout, output):
         decided = result.get("decided")
         require(
             list(result)
-            == ["kind", "seat", "winner", "tick", "units", "outcome", "reason", "decided"]
+            == ["kind", "seat", "winner", "tick", "units", "outcome", "reason", "decided", "alliance"]
             and result.get("outcome") == outcome
             and result.get("winner") is (outcome == "won")
             and result.get("reason") == "replay"
+            and result.get("alliance") == [1]
             and isinstance(decided, int)
             and 0 < decided <= result.get("tick")
             and result.get("tick") >= end

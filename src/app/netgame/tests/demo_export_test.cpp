@@ -524,6 +524,47 @@ void check_records(const std::filesystem::path& directory) {
     );
 }
 
+void check_alliances() {
+    const auto directory = oa::test::make_scratch_directory("F15-demo-export");
+    auto owned =
+        std::unique_ptr<oa::World, void (*)(oa::World*)>(oa::world_create(), oa::world_destroy);
+    OA_CHECK(owned != nullptr);
+    if (owned == nullptr)
+        return;
+    const oa::WorldCapacity capacity{4, 2, 0};
+    OA_CHECK(oa::world_alloc_tables(owned.get(), &capacity) != 0);
+    oa::World& world = *owned;
+    for (uint8_t slot = 0; slot < 4; ++slot)
+        world.game.players[slot].alliance[slot] = 1;
+
+    const auto path = directory / "alliances.jsonl";
+    {
+        oa::app::DemoExport out(path);
+        out.note_alliances(0, world, 4);
+        world.game.players[0].alliance[2] = 1;
+        world.game.players[2].alliance[0] = 1;
+        world.game.players[1].alliance[3] = 1;
+        world.game.players[3].alliance[1] = 1;
+        out.note_alliances(40, world, 4);
+        out.note_alliances(41, world, 4);
+        world.game.players[0].alliance[2] = 0;
+        out.note_alliances(80, world, 4);
+        out.close();
+    }
+    expect_same(
+        read_text(path),
+        "{\"kind\":\"alliance\",\"tick\":0,\"slot\":0,\"allies\":[]}\n"
+        "{\"kind\":\"alliance\",\"tick\":0,\"slot\":1,\"allies\":[]}\n"
+        "{\"kind\":\"alliance\",\"tick\":0,\"slot\":2,\"allies\":[]}\n"
+        "{\"kind\":\"alliance\",\"tick\":0,\"slot\":3,\"allies\":[]}\n"
+        "{\"kind\":\"alliance\",\"tick\":40,\"slot\":0,\"allies\":[2]}\n"
+        "{\"kind\":\"alliance\",\"tick\":40,\"slot\":1,\"allies\":[3]}\n"
+        "{\"kind\":\"alliance\",\"tick\":40,\"slot\":2,\"allies\":[0]}\n"
+        "{\"kind\":\"alliance\",\"tick\":40,\"slot\":3,\"allies\":[1]}\n"
+        "{\"kind\":\"alliance\",\"tick\":80,\"slot\":0,\"allies\":[]}\n"
+    );
+}
+
 } // namespace
 
 int main() {
@@ -533,5 +574,6 @@ int main() {
     check_amounts(directory);
     check_header(directory);
     check_records(directory);
+    check_alliances();
     return oa::test::check_exit_status();
 }

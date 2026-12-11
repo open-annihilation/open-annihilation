@@ -197,6 +197,35 @@ def check_shape(rows):
         allies = player.get("allies") if isinstance(player, dict) else None
         if not isinstance(allies, list):
             raise ExportFailure("an end player has no allies list")
+    slots = []
+    for player in players:
+        slot = player.get("slot") if isinstance(player, dict) else None
+        if not isinstance(slot, int):
+            raise ExportFailure("a header player has no slot")
+        slots.append(slot)
+    header_slots = set(slots)
+    alliances = [row for row in rows if row["kind"] == "alliance"]
+    if len(alliances) != len(slots):
+        raise ExportFailure(f"expected one alliance line per header slot, found {len(alliances)}")
+    alliance_ticks = {row.get("tick") for row in alliances}
+    if len(alliance_ticks) != 1:
+        raise ExportFailure(f"alliance lines are not all at one tick: {sorted(alliance_ticks)}")
+    seen_slots = []
+    for row in alliances:
+        slot = row.get("slot")
+        allies = row.get("allies")
+        if slot not in header_slots:
+            raise ExportFailure(f"an alliance line names slot {slot}, not a header slot")
+        if not isinstance(allies, list):
+            raise ExportFailure(f"slot {slot} has no allies list")
+        if slot in allies:
+            raise ExportFailure(f"slot {slot} lists itself as an ally")
+        for ally in allies:
+            if ally not in header_slots:
+                raise ExportFailure(f"slot {slot} lists ally {ally}, not a header slot")
+        seen_slots.append(slot)
+    if sorted(seen_slots) != sorted(slots):
+        raise ExportFailure(f"alliance slots {seen_slots} are not the header slots {slots}")
     counts = {kind: kinds.count(kind) for kind in ("created", "builder", "finished", "shot", "killed")}
     missing = [kind for kind, count in counts.items() if count < 1]
     if missing:

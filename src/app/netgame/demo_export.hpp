@@ -199,6 +199,30 @@ class DemoExport {
     /// @param amount how much was given; one for a unit
     void write_give(uint32_t tick, uint8_t from, uint8_t to, std::string_view what, float amount);
 
+    /// Writes one alliance line: the other slots this player counts as allies.
+    ///
+    /// The list is in slot order and does not include the player. An empty
+    /// list is a player allied with nobody. The line does not change the
+    /// row `note_alliances` remembers.
+    ///
+    /// @param tick the tick the allies stand as named
+    /// @param slot the player
+    /// @param allies the other slots, in slot order
+    void write_alliance(uint32_t tick, uint8_t slot, std::span<const uint8_t> allies);
+
+    /// Writes an alliance line for each recorded player the first time, and
+    /// again whenever that player's allies differ from the last line written.
+    ///
+    /// The first call is the alliances at the start of the export, including
+    /// a player allied with nobody. A later call writes only the slots whose
+    /// list changed. Allies are the other slots that player's row names, in
+    /// slot order, not including the player.
+    ///
+    /// @param tick the tick the rows are read at
+    /// @param world the match the rows are read from
+    /// @param players how many recorded players to write, from slot 0
+    void note_alliances(uint32_t tick, const World& world, uint8_t players);
+
     /// Writes the end line.
     ///
     /// @param tick the tick playback reached
@@ -305,6 +329,8 @@ class DemoExport {
     std::vector<uint32_t> killed_ids_;
     /// Ids whose current instance already has a killed line.
     std::vector<uint32_t> dead_ids_;
+    /// Allies last written for each slot. Empty until that slot's first line.
+    std::vector<std::optional<std::vector<uint8_t>>> alliance_rows_;
 };
 
 } // namespace app

@@ -12,6 +12,8 @@
 #include <cstdint>
 #include <iomanip>
 #include <ios>
+#include <optional>
+#include <span>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -182,6 +184,24 @@ struct Standing {
     if (seat.team >= 1 && seat.team <= brain_lab_team_count)
         return uint32_t{1} << seat.team;
     return uint32_t{1} << (brain_lab_team_count + 1 + index);
+}
+
+void append_json_string(std::string& out, std::string_view text) {
+    static constexpr char hex[] = "0123456789abcdef";
+    out.push_back('"');
+    for (unsigned char byte : text) {
+        if (byte == '\\' || byte == '"') {
+            out.push_back('\\');
+            out.push_back(static_cast<char>(byte));
+        } else if (byte < 0x20) {
+            out.append("\\u00");
+            out.push_back(hex[byte >> 4]);
+            out.push_back(hex[byte & 0x0f]);
+        } else {
+            out.push_back(static_cast<char>(byte));
+        }
+    }
+    out.push_back('"');
 }
 
 } // namespace
@@ -532,6 +552,46 @@ std::string brain_record_result_line(const BrainRecordSeat& seat, uint32_t tick)
     line += "\",\"reason\":\"";
     line.append(seat.reason);
     line += "\"}\n";
+    return line;
+}
+
+std::string brain_record_replay_result_line(
+    int seat,
+    std::string_view outcome,
+    uint32_t tick,
+    uint32_t units,
+    std::optional<uint32_t> decided,
+    std::optional<uint32_t> removed,
+    std::span<const uint8_t> alliance
+) {
+    std::string line = "{\"kind\":\"result\",\"seat\":";
+    line += std::to_string(seat);
+    line += outcome == "won" ? ",\"winner\":true" : ",\"winner\":false";
+    line += ",\"tick\":";
+    line += std::to_string(tick);
+    line += ",\"units\":";
+    line += std::to_string(units);
+    line += ",\"outcome\":";
+    append_json_string(line, outcome);
+    line += removed ? ",\"reason\":\"removed\"" : ",\"reason\":\"replay\"";
+    if (decided) {
+        line += ",\"decided\":";
+        line += std::to_string(*decided);
+    }
+    if (removed) {
+        line += ",\"removed\":";
+        line += std::to_string(*removed);
+    }
+    if (decided) {
+        line += ",\"alliance\":[";
+        for (std::size_t index = 0; index < alliance.size(); ++index) {
+            if (index != 0)
+                line += ',';
+            line += std::to_string(static_cast<unsigned>(alliance[index]));
+        }
+        line += ']';
+    }
+    line += "}\n";
     return line;
 }
 
