@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Map packs installed under Maps: each manifest read once per key, and one
-// map checked against the base game.
+// Map packs installed under Maps: each manifest read once per key, each
+// recorded name matched to an OTA mission name, and one map checked against
+// the base game.
 
 #include "map_packs.hpp"
 
@@ -15,6 +16,7 @@
 #include "oa/data/defs/layout.hpp"
 #include "oa/data/map_pack/map_name.hpp"
 #include "oa/formats/hpi.hpp"
+#include "oa/formats/ota.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -26,6 +28,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <tuple>
 #include <utility>
@@ -38,6 +41,32 @@ namespace pack = oa::data::map_pack;
 namespace fit = oa::data::map_fit;
 
 namespace {
+
+/// Folds A-Z to a-z. Every other byte stays as it is.
+///
+/// @param character the byte
+/// @return the folded byte
+unsigned char ascii_lower(unsigned char character) {
+    if (character >= 'A' && character <= 'Z')
+        return static_cast<unsigned char>(character - 'A' + 'a');
+    return character;
+}
+
+/// Tells whether two names are equal, with A-Z read as a-z.
+///
+/// @param first one name
+/// @param second the other
+/// @return true when every byte matches after folding
+bool same_ascii_case(std::string_view first, std::string_view second) {
+    if (first.size() != second.size())
+        return false;
+    for (std::size_t index = 0; index < first.size(); ++index) {
+        if (ascii_lower(static_cast<unsigned char>(first[index])) !=
+            ascii_lower(static_cast<unsigned char>(second[index])))
+            return false;
+    }
+    return true;
+}
 
 /// Returns a digest as 64 lower-case hex digits.
 ///
@@ -204,6 +233,8 @@ void MapPacks::set_replay_folder(fs::path folder) {
 void MapPacks::refresh() {
     maps_.clear();
     problems_.clear();
+    mission_names_.clear();
+    mission_names_ready_ = false;
     ready_ = true;
     std::vector<std::string> seen;
     // One pack folder. `cache_name` is the Maps folder's name, or a name that
@@ -321,6 +352,63 @@ void MapPacks::refresh() {
     std::sort(maps_.begin(), maps_.end(), [](const PackMap& left, const PackMap& right) {
         return left.name < right.name;
     });
+}
+
+void MapPacks::read_mission_names() const {
+    ensure();
+    if (mission_names_ready_)
+        return;
+    mission_names_.clear();
+    for (const PackMap& map : maps_) {
+        std::string mission;
+        const std::string relative = "maps/" + map.stem + ".ota";
+        std::vector<uint8_t> bytes;
+        if (const auto file = find_entry(map.folder, relative)) {
+            if (read_bytes(*file, bytes)) {
+                const std::string_view text(
+                    reinterpret_cast<const char*>(bytes.data()), bytes.size()
+                );
+                const oa::formats::ota::ParseResult parsed = oa::formats::ota::parse(text);
+                if (parsed.ok())
+                    mission = parsed.metadata->mission_name;
+            }
+        }
+        mission_names_.emplace_back(map.name, std::move(mission));
+    }
+    mission_names_ready_ = true;
+}
+
+std::optional<RecordedPackMap>
+MapPacks::find_recorded_map(std::string_view recorded, bool game_answered) const {
+    if (recorded.empty() || game_answered)
+        return std::nullopt;
+    read_mission_names();
+    std::optional<RecordedPackMap> chosen;
+    std::string chosen_stem;
+    std::vector<std::string> packs_matched;
+    for (const PackMap& map : maps_) {
+        std::string mission;
+        for (const auto& item : mission_names_) {
+            if (item.first == map.name) {
+                mission = item.second;
+                break;
+            }
+        }
+        const bool stem_matches = same_ascii_case(map.stem, recorded);
+        const bool mission_matches = !mission.empty() && same_ascii_case(mission, recorded);
+        if (!stem_matches && !mission_matches)
+            continue;
+        if (std::find(packs_matched.begin(), packs_matched.end(), map.id) == packs_matched.end())
+            packs_matched.push_back(map.id);
+        if (!chosen || map.id < chosen->pack_id ||
+            (map.id == chosen->pack_id && map.stem < chosen_stem)) {
+            chosen = RecordedPackMap{map.name, map.id, 0};
+            chosen_stem = map.stem;
+        }
+    }
+    if (chosen)
+        chosen->matched = static_cast<int>(packs_matched.size());
+    return chosen;
 }
 
 namespace {

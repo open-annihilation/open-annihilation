@@ -44,6 +44,7 @@ same. `--` ends options. A command takes its options through
 |---|---|
 | `list ARCHIVE` | Prints each file in an HPI archive as `path`, a tab and its size in bytes. |
 | `extract ARCHIVE ENTRY OUTPUT` | Writes one archive entry to OUTPUT and prints nothing. |
+| `hpi-omit ARCHIVE OUTPUT PATH...` | Writes OUTPUT with those paths left out. A path matches an entry with A-Z read as a-z and `\` read as `/`. Every named path must be in the archive. An entry that stays keeps the path the archive stored. Prints `omitted N`. |
 | `asset-extract ROOT ENTRY OUTPUT [ARCHIVE...]` | Writes ENTRY from loose files under ROOT, or from the named archives, and prints where it was read. A loose file wins. |
 | `preview ARCHIVE PCX_ENTRY OUTPUT.ppm\|OUTPUT.png` | Decodes a PCX image from an archive as a PPM file, or a PNG file when the path ends in `.png`, and prints its size. |
 | `decode-pcx INPUT.pcx OUTPUT.ppm\|OUTPUT.png` | Decodes a PCX file the same way. |

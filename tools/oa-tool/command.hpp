@@ -82,6 +82,15 @@ class Failure : public std::runtime_error {
 /// @throws Failure when the archive or the entry cannot be read, or the file cannot be written
 [[nodiscard]] int run_extract(std::span<const std::string> arguments, Output& output);
 
+/// Writes an archive with the named paths left out.
+///
+/// @param arguments the archive path, the output path and each path to leave out
+/// @param[in,out] output receives `omitted N`
+/// @return exit_done
+/// @throws Failure when the archive cannot be read, a named path is not in it,
+///         or the file cannot be written
+[[nodiscard]] int run_hpi_omit(std::span<const std::string> arguments, Output& output);
+
 /// Copies one file from a game directory's loose files or its archives.
 ///
 /// @param arguments the game directory, the entry, the output path and any archive paths

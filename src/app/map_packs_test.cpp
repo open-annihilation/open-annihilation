@@ -10,7 +10,9 @@
 // DragonsTeeth does not; a map placing a feature an expansion's archive
 // defines fits only with that expansion laid over, one placing a feature
 // nothing defines is refused naming it, and Core Contingency's
-// ArchiAquaOre1 is found in its own archive beside the base game's.
+// ArchiAquaOre1 is found in its own archive beside the base game's. A
+// recorded name matches an OTA mission name, not the manifest title, and
+// the lowest pack id then the lowest stem wins.
 
 #include "map_packs.hpp"
 
@@ -39,6 +41,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -876,6 +879,133 @@ void test_catalogue_verdict() {
     OA_CHECK(unkeyed.block == oa::app::MapListBlock::ask_files);
 }
 
+/// An OTA whose mission name is the text given.
+///
+/// @param mission the mission name
+/// @return the OTA text
+std::string mission_ota(std::string_view mission) {
+    return "[GlobalHeader]{missionname=" + std::string(mission) + ";}";
+}
+
+/// Writes one pack whose key is the digest of its manifest, with one OTA each.
+///
+/// @param folder the pack's folder
+/// @param id the pack's id
+/// @param maps the stem, the manifest title and the OTA mission name
+void write_recorded_pack(
+    const fs::path& folder,
+    std::string_view id,
+    const std::vector<std::tuple<std::string, std::string, std::string>>& maps
+) {
+    pack::Manifest manifest;
+    manifest.format = pack::format_version;
+    manifest.id = std::string(id);
+    manifest.name = std::string(id);
+    manifest.version = "1";
+    manifest.author = {"Ridge", {}};
+    manifest.packaging = {1, "2026-12-12", "Open Annihilation"};
+    manifest.requires_base = "ta-3.1c";
+    for (const auto& listed : maps) {
+        const std::string& stem = std::get<0>(listed);
+        pack::MapEntry entry;
+        entry.stem = stem;
+        entry.title = std::get<1>(listed);
+        entry.players = 2;
+        entry.size = "4x4";
+        entry.files = {"maps/" + stem + ".ota", "maps/" + stem + ".tnt"};
+        manifest.maps.push_back(std::move(entry));
+        write_bytes(folder / "maps" / (stem + ".ota"), mission_ota(std::get<2>(listed)));
+        write_bytes(folder / "maps" / (stem + ".tnt"), "tnt\n");
+    }
+    write_bytes(folder / "oamap.yaml", pack::write_manifest(manifest));
+}
+
+/// A recorded name selects the pack map whose mission name or stem matches.
+///
+/// The manifest title is not the key. Ties take the lowest pack id in byte
+/// order, then the lowest stem. A call that is told the game already
+/// answered reads no OTA. A refresh drops a cached mission name.
+void test_recorded_map(const Scratch& scratch) {
+    const fs::path maps = scratch.path() / "Recorded";
+    write_recorded_pack(maps / "a-pack", "a-pack", {{"renamed", "Not The Title", "Metal Clutch"}});
+    write_recorded_pack(maps / "b-pack", "b-pack", {{"Other", "Metal Clutch", "Elsewhere"}});
+
+    {
+        MapPacks early(maps);
+        OA_CHECK(!early.find_recorded_map("Metal Clutch", true));
+        write_bytes(maps / "a-pack" / "maps" / "renamed.ota", mission_ota("After"));
+        const std::optional<oa::app::RecordedPackMap> after =
+            early.find_recorded_map("After", false);
+        OA_CHECK(after.has_value());
+        if (after)
+            OA_CHECK(after->name == "renamed@a-pack" && after->matched == 1);
+        write_bytes(maps / "a-pack" / "maps" / "renamed.ota", mission_ota("Metal Clutch"));
+    }
+
+    MapPacks packs(maps);
+    const std::optional<oa::app::RecordedPackMap> clutch =
+        packs.find_recorded_map("metal clutch", false);
+    OA_CHECK(clutch.has_value());
+    if (clutch) {
+        OA_CHECK(clutch->name == "renamed@a-pack");
+        OA_CHECK(clutch->pack_id == "a-pack");
+        OA_CHECK(clutch->matched == 1);
+    }
+    OA_CHECK(!packs.find_recorded_map("metal clutch", true));
+    const std::optional<oa::app::RecordedPackMap> again =
+        packs.find_recorded_map("METAL CLUTCH", false);
+    OA_CHECK(again.has_value() && again->name == "renamed@a-pack" && again->matched == 1);
+    const std::optional<oa::app::RecordedPackMap> by_stem = packs.find_recorded_map("other", false);
+    OA_CHECK(by_stem.has_value());
+    if (by_stem)
+        OA_CHECK(by_stem->name == "Other@b-pack" && by_stem->matched == 1);
+    OA_CHECK(!packs.find_recorded_map("", false));
+    OA_CHECK(!packs.find_recorded_map("missing", false));
+
+    write_recorded_pack(maps / "c-pack", "c-pack", {{"later", "Later Title", "Metal Clutch"}});
+    packs.refresh();
+    const std::optional<oa::app::RecordedPackMap> tied =
+        packs.find_recorded_map("Metal Clutch", false);
+    OA_CHECK(tied.has_value());
+    if (tied) {
+        OA_CHECK(tied->name == "renamed@a-pack");
+        OA_CHECK(tied->pack_id == "a-pack");
+        OA_CHECK(tied->matched == 2);
+    }
+
+    write_recorded_pack(
+        maps / "a-pack",
+        "a-pack",
+        {{"aaa", "Also Not", "Metal Clutch"}, {"renamed", "Not The Title", "Metal Clutch"}}
+    );
+    packs.refresh();
+    const std::optional<oa::app::RecordedPackMap> lowest_stem =
+        packs.find_recorded_map("Metal Clutch", false);
+    OA_CHECK(lowest_stem.has_value());
+    if (lowest_stem) {
+        OA_CHECK(lowest_stem->name == "aaa@a-pack");
+        OA_CHECK(lowest_stem->matched == 2);
+    }
+
+    write_bytes(maps / "a-pack" / "maps" / "renamed.ota", mission_ota("Gone"));
+    write_bytes(maps / "a-pack" / "maps" / "aaa.ota", mission_ota("Gone"));
+    write_bytes(maps / "c-pack" / "maps" / "later.ota", mission_ota("Gone"));
+    const std::optional<oa::app::RecordedPackMap> cached =
+        packs.find_recorded_map("Metal Clutch", false);
+    OA_CHECK(cached.has_value() && cached->name == "aaa@a-pack");
+    packs.refresh();
+    OA_CHECK(!packs.find_recorded_map("Metal Clutch", false));
+    const std::optional<oa::app::RecordedPackMap> gone = packs.find_recorded_map("Gone", false);
+    OA_CHECK(gone.has_value() && gone->name == "aaa@a-pack" && gone->matched == 2);
+
+    write_bytes(maps / "b-pack" / "maps" / "Other.ota", "not an ota\n");
+    packs.refresh();
+    const std::optional<oa::app::RecordedPackMap> stem_only =
+        packs.find_recorded_map("other", false);
+    OA_CHECK(stem_only.has_value() && stem_only->name == "Other@b-pack");
+    OA_CHECK(!packs.find_recorded_map("Elsewhere", false));
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -887,6 +1017,7 @@ int main(int argc, char** argv) {
         const Scratch scratch;
         test_index(scratch);
         test_fit_folders(scratch);
+        test_recorded_map(scratch);
     }
     return oa::test::check_exit_status();
 }

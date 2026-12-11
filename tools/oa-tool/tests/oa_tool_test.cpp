@@ -154,6 +154,19 @@ void test_commands(const Scratch& scratch) {
     OA_CHECK(extracted.out.empty());
     OA_CHECK(read_bytes(extracted_path) == tdf);
 
+    const auto omitted_path = scratch.path / "omitted.hpi";
+    const auto omitted =
+        run({"hpi-omit", archive_path.string(), omitted_path.string(), "Anims\\B.pcx"});
+    OA_CHECK(omitted.status == oa::tool::exit_done);
+    OA_CHECK(omitted.out == "omitted 1\n");
+    OA_CHECK(omitted.err.empty());
+    const auto omitted_list = run({"list", omitted_path.string()});
+    OA_CHECK(omitted_list.status == oa::tool::exit_done);
+    OA_CHECK(omitted_list.out == "gamedata/a.tdf\t" + std::to_string(tdf.size()) + "\n");
+    const auto missing =
+        run({"hpi-omit", archive_path.string(), (scratch.path / "no.hpi").string(), "no/such"});
+    OA_CHECK(missing.status == oa::tool::exit_failed);
+
     const std::string loose_text = "loose copy\n";
     const std::vector<uint8_t> loose(loose_text.begin(), loose_text.end());
     const auto loose_path = scratch.path / "root" / "gamedata" / "a.tdf";
@@ -216,48 +229,49 @@ void test_commands(const Scratch& scratch) {
 
 void test_help() {
     const auto table = oa::tool::commands();
-    OA_CHECK(table.size() == 16);
+    OA_CHECK(table.size() == 17);
     OA_CHECK(table[0].name == "list");
     OA_CHECK(table[1].name == "extract");
-    OA_CHECK(table[2].name == "asset-extract");
-    OA_CHECK(table[3].name == "preview");
-    OA_CHECK(table[4].name == "decode-pcx");
-    OA_CHECK(table[5].name == "pack");
-    OA_CHECK(table[6].name == "check");
-    OA_CHECK(table[7].name == "mutator");
-    OA_CHECK(table[8].name == "brain");
-    OA_CHECK(table[9].name == "keys");
-    OA_CHECK(table[10].name == "catalogue");
-    OA_CHECK(table[11].name == "engine-feed");
-    OA_CHECK(table[12].name == "registry");
-    OA_CHECK(table[13].name == "expansions");
-    OA_CHECK(table[14].name == "interface-words");
-    OA_CHECK(table[15].name == "replay");
+    OA_CHECK(table[2].name == "hpi-omit");
+    OA_CHECK(table[3].name == "asset-extract");
+    OA_CHECK(table[4].name == "preview");
+    OA_CHECK(table[5].name == "decode-pcx");
+    OA_CHECK(table[6].name == "pack");
+    OA_CHECK(table[7].name == "check");
+    OA_CHECK(table[8].name == "mutator");
+    OA_CHECK(table[9].name == "brain");
+    OA_CHECK(table[10].name == "keys");
+    OA_CHECK(table[11].name == "catalogue");
+    OA_CHECK(table[12].name == "engine-feed");
+    OA_CHECK(table[13].name == "registry");
+    OA_CHECK(table[14].name == "expansions");
+    OA_CHECK(table[15].name == "interface-words");
+    OA_CHECK(table[16].name == "replay");
     // mutator diff is the fourth subcommand. tools-oa-tool checks this list.
-    OA_CHECK(table[7].subcommands.size() == 4);
-    OA_CHECK(table[7].subcommands[0].name == "pack");
-    OA_CHECK(table[7].subcommands[1].name == "check");
-    OA_CHECK(table[7].subcommands[2].name == "import");
-    OA_CHECK(table[7].subcommands[3].name == "diff");
-    OA_CHECK(table[8].subcommands.size() == 3);
+    OA_CHECK(table[8].subcommands.size() == 4);
     OA_CHECK(table[8].subcommands[0].name == "pack");
     OA_CHECK(table[8].subcommands[1].name == "check");
-    OA_CHECK(table[8].subcommands[2].name == "net");
-    OA_CHECK(table[9].subcommands.size() == 4);
+    OA_CHECK(table[8].subcommands[2].name == "import");
+    OA_CHECK(table[8].subcommands[3].name == "diff");
+    OA_CHECK(table[9].subcommands.size() == 3);
     OA_CHECK(table[9].subcommands[0].name == "pack");
     OA_CHECK(table[9].subcommands[1].name == "check");
-    OA_CHECK(table[9].subcommands[2].name == "picture");
-    OA_CHECK(table[9].subcommands[3].name == "show");
-    OA_CHECK(table[11].subcommands.size() == 3);
-    OA_CHECK(table[11].subcommands[0].name == "write");
-    OA_CHECK(table[11].subcommands[1].name == "sign");
-    OA_CHECK(table[11].subcommands[2].name == "check");
-    OA_CHECK(table[12].subcommands.size() == 2);
+    OA_CHECK(table[9].subcommands[2].name == "net");
     OA_CHECK(table[10].subcommands.size() == 4);
-    OA_CHECK(table[10].subcommands[0].name == "keygen");
-    OA_CHECK(table[10].subcommands[1].name == "public");
-    OA_CHECK(table[10].subcommands[2].name == "sign");
-    OA_CHECK(table[10].subcommands[3].name == "verify");
+    OA_CHECK(table[10].subcommands[0].name == "pack");
+    OA_CHECK(table[10].subcommands[1].name == "check");
+    OA_CHECK(table[10].subcommands[2].name == "picture");
+    OA_CHECK(table[10].subcommands[3].name == "show");
+    OA_CHECK(table[12].subcommands.size() == 3);
+    OA_CHECK(table[12].subcommands[0].name == "write");
+    OA_CHECK(table[12].subcommands[1].name == "sign");
+    OA_CHECK(table[12].subcommands[2].name == "check");
+    OA_CHECK(table[13].subcommands.size() == 2);
+    OA_CHECK(table[11].subcommands.size() == 4);
+    OA_CHECK(table[11].subcommands[0].name == "keygen");
+    OA_CHECK(table[11].subcommands[1].name == "public");
+    OA_CHECK(table[11].subcommands[2].name == "sign");
+    OA_CHECK(table[11].subcommands[3].name == "verify");
 
     const auto bare = run({});
     OA_CHECK(bare.status == oa::tool::exit_usage);
@@ -269,6 +283,7 @@ void test_help() {
     for (const char* line :
          {"oa-tool list ARCHIVE\n",
           "oa-tool extract ARCHIVE ENTRY OUTPUT\n",
+          "oa-tool hpi-omit ARCHIVE OUTPUT PATH...\n",
           "oa-tool asset-extract ROOT ENTRY OUTPUT [ARCHIVE...]\n",
           "oa-tool preview ARCHIVE PCX_ENTRY OUTPUT.ppm|OUTPUT.png\n",
           "oa-tool decode-pcx INPUT.pcx OUTPUT.ppm|OUTPUT.png\n",

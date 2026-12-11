@@ -335,6 +335,23 @@ it. Here the viewer takes no slot, sees the whole map and every unit on
 radar, and the recorded players play as they did
 ([Ten-Player Replay](mods/standard-hacks/recorder.ten-player-replay.md)).
 
+A recording names its map by the mission name stored in the map's OTA.
+Playback looks for that name among the game's own maps first, with A-Z
+read as a-z, and plays the map it finds today. When none of those maps
+has the name, playback looks through the map packs installed in Maps. A
+pack map whose mission name is the recorded name, or whose file name is,
+is played as `stem@id`. The pack's title is not the name that matches.
+When more than one pack has such a map, the pack with the lowest id in
+byte order is used, and within that pack the lowest file name. The log
+names that pack and how many packs matched, and only then:
+
+```
+demo map: archipelago, 2 matched
+```
+
+The skirmish list and the battle room still choose a pack map by its
+joined name, `stem@id`.
+
 A replay opens with the host's commander in the middle of the picture,
 where it is drawn, on high ground or low, as near as keeps the whole
 view on the map: a commander near an edge is shown with the map flush to
