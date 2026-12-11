@@ -1858,14 +1858,46 @@ void Runtime::check_brain_lab() {
     run_until(kReplayTick);
     const uint64_t first_digest = brain_lab_match_digest();
     run_until(kReplayTick + 60);
-    show_brain_lab_view(-1);
     require(!brain_lab_state().replaying, "the run is marked a replay");
+    // The person's view of seat 2, a camera moved off the start and the
+    // console's filters stay across the replay; no file changed since the
+    // reload, so Reload brain stays dark.
+    const uint16_t seat_two = first_unit_of(1);
+    require(seat_two != 0, "seat 2 has no unit");
+    center_camera_on_unit(seat_two);
+    const BrainLabKinds kept_kinds =
+        static_cast<BrainLabKinds>(kind(BrainLabLineKind::print) | kind(BrainLabLineKind::debug));
+    brain_lab_state().console_kinds = kept_kinds;
+    brain_lab_state().console_seats = 0b10;
+    frames(2);
+    const std::array<double, 2> kept_camera = match_view_place();
+    const float kept_zoom = match_zoom_;
+    require(brain_lab_state().reload_offered == 0, "Reload brain is lit before the replay");
     const uint32_t replays_before = brain_lab_state().replays;
     run_until(kReplayTick);
     require(
         brain_lab_state().replays == replays_before + 1 && !brain_lab_state().replaying,
         "the run back to tick " + std::to_string(kReplayTick) + " was not a replay"
     );
+    frames(2);
+    watch_brain_lab_folders(true);
+    require(
+        brain_lab_viewed() == 1 && match_view_place() == kept_camera && match_zoom_ == kept_zoom,
+        "the replay did not keep the seat's view and the camera"
+    );
+    require(
+        brain_lab_state().console_kinds == kept_kinds && brain_lab_state().console_seats == 0b10,
+        "the replay did not keep the console's filters"
+    );
+    require(
+        brain_lab_state().reload_offered == 0,
+        "Reload brain lit up after the replay though no file changed since the reload"
+    );
+    std::cout << "brain lab check: the replay kept the camera, the seat's view and the console's "
+                 "filters, and Reload brain stayed dark\n";
+    brain_lab_state().console_kinds = brain_lab_shown_kinds;
+    brain_lab_state().console_seats = brain_lab_every_seat;
+    show_brain_lab_view(-1);
     require(
         brain_lab_state().reloads_made == 1 && brain_lab_state().reloads.size() == 1,
         "the replay did not make the reload again"

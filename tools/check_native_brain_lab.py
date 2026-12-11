@@ -402,6 +402,8 @@ def main():
             "mistake's line",
             "brain lab check: a click on the stop opened its source line in the editor",
             "brain lab check: a replay to tick 120 reached the digest the match had there",
+            "brain lab check: the replay kept the camera, the seat's view and the console's "
+            "filters, and Reload brain stayed dark",
         ):
             require(line in menus_out, menus_out, f"the menus check did not say {line!r}")
         require(

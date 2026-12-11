@@ -14,7 +14,11 @@
 // Replay to here plays the match again from tick 0 to a tick: the seed it
 // played, the code each seat started with, kept as it was read, and each
 // reload made again at its tick with the code it seated. Brains repeat
-// themselves on one machine, so the replay reaches the same state.
+// themselves on one machine, so the replay reaches the same state. The
+// person's camera, seat view and console filters stay as they were, and
+// Reload brain lights up only for files changed since the last reload: a
+// replay seats older code, but the folders are compared with the code the
+// person last loaded.
 
 #include "oa/app/runtime.hpp"
 
@@ -27,6 +31,7 @@
 #include "oa/sim/brains/seat.hpp"
 #include "brain_lab_state.hpp"
 
+#include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -120,12 +125,12 @@ void Runtime::stamp_brain_lab_seats(bool replay) {
     state.reload_asked = 0;
     state.reloads_made = 0;
     state.watched = std::chrono::steady_clock::now();
-    // A replay plays the code the match started with, read from the
-    // folders as they were then; its reloads are made again at their ticks.
-    if (replay) {
-        state.seated_stamps = state.started_stamps;
+    // A replay plays the code the match started with and makes its reloads
+    // again at their ticks. The folders are still compared with the code
+    // the person last loaded, at the start or the last reload made, so a
+    // replay offers no reload for files that have not changed since.
+    if (replay)
         return;
-    }
     state.seated_stamps = {};
     state.started_packages = {};
     for (std::size_t seat = 0; seat < state.setup.seats.size() && seat < brain_lab_stream_seats;
@@ -251,10 +256,13 @@ bool Runtime::reload_brain_lab_seat(uint8_t seat) {
         return false;
     }
     // A reload made now replaces the reloads a replay had still to make:
-    // the match goes on from here another way.
+    // the match goes on from here another way. Its folder is the one later
+    // changes are compared with.
     state.reloads.resize(state.reloads_made);
     state.reloads.push_back(made);
     state.reloads_made = state.reloads.size();
+    state.seated_stamps[seat] = made.stamp;
+    state.reload_offered = static_cast<BrainLabSeats>(state.reload_offered & ~(1U << seat));
     return make_brain_lab_reload(state.reloads.back());
 }
 
@@ -263,8 +271,6 @@ bool Runtime::make_brain_lab_reload(const BrainLabMadeReload& made) {
     const uint8_t seat = made.reload.seat;
     const uint32_t tick = made.reload.tick;
     const InstalledBrain& installed = *made.package;
-    state.seated_stamps[seat] = made.stamp;
-    state.reload_offered = static_cast<BrainLabSeats>(state.reload_offered & ~(1U << seat));
     std::string error;
     BrainSeatChoice choice;
     choice.id = installed.manifest.id;
@@ -366,10 +372,17 @@ std::string Runtime::replay_brain_lab_to(uint32_t tick) {
     BrainLabState& state = *brain_lab_;
     // The match is played again as it was: its seed, the code each seat
     // started with, and its reloads at their ticks. The setup stays as the
-    // person has it, for a Restart.
+    // person has it, for a Restart, and so do the camera, the seat's view
+    // and the console's filters.
     const BrainLabSetup kept = state.setup;
     BrainLabSetup played = state.setup;
     played.seed = state.started_seed;
+    const std::array<double, 2> place = match_view_place();
+    const float zoom = match_zoom_;
+    const float zoom_target = match_zoom_target_;
+    const int32_t viewed = brain_lab_viewed();
+    const BrainLabSeats console_seats = state.console_seats;
+    const BrainLabKinds console_kinds = state.console_kinds;
     std::cerr << "brain lab: replay to tick " << tick << '\n';
     leave_match();
     const std::string refused = build_brain_lab(played, true);
@@ -379,6 +392,12 @@ std::string Runtime::replay_brain_lab_to(uint32_t tick) {
         refuse_brain_lab(refused);
         return refused;
     }
+    state.console_seats = console_seats;
+    state.console_kinds = console_kinds;
+    show_brain_lab_view(viewed);
+    match_zoom_ = zoom;
+    match_zoom_target_ = zoom_target;
+    place_match_view(place[0], place[1]);
     set_brain_lab_paused(true);
     if (tick > match_->state().game.tick) {
         state.run_to = tick;
