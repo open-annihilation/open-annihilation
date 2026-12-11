@@ -17,6 +17,8 @@
 
 #include "oa/netgame/match/net_match.hpp"
 #include "oa/session/demo.hpp"
+#include "oa/core/player.h"
+#include "oa/core/player_setup.h"
 #include "oa/core/unit_def.h"
 #include "oa/data/brain_library/seats.hpp"
 #include "oa/data/languages/interface_text.hpp"
@@ -138,6 +140,45 @@ void mark_mission_units(void* context, oa::UnitDef* headers, uint32_t count) {
         if (kept != nullptr && kept->contains(unit.fbi_hash))
             unit.flags |= OA_UNIT_DEF_FLAG_AVAILABLE;
     }
+}
+
+/// The recorded players --replay-brain-seats names, as engine player indices.
+///
+/// Without a --replay-brain there are none. `all`, or no --replay-brain-seats, is
+/// every recorded player that is not a watcher. A slot that is not a
+/// recorded player, or a watcher's, throws std::runtime_error.
+///
+/// @param playback the recording
+/// @return the players, in the order named
+std::vector<uint8_t> replay_brain_players(const demo::DemoPlayback& playback) {
+    const NetOptions& options = net_options();
+    std::vector<uint8_t> players;
+    if (options.replay_brain.empty())
+        return players;
+    const std::size_t recorded = playback.players.size();
+    const auto watches = [&playback](std::size_t slot) {
+        return (playback.players[slot].info.options & OA_SETUP_OPTION_WATCHER) != 0;
+    };
+    if (!options.replay_brain_seats || options.replay_brain_seats->empty()) {
+        for (std::size_t slot = 0; slot < recorded && slot < OA_PLAYER_COUNT; ++slot)
+            if (!watches(slot))
+                players.push_back(static_cast<uint8_t>(slot));
+        return players;
+    }
+    for (const uint8_t named : *options.replay_brain_seats) {
+        const std::size_t slot = static_cast<std::size_t>(named) - 1;
+        if (named == 0 || slot >= recorded)
+            throw std::runtime_error(
+                "--replay-brain-seats: slot " + std::to_string(named) +
+                " is not a recorded player; the recording holds " + std::to_string(recorded)
+            );
+        if (watches(slot))
+            throw std::runtime_error(
+                "--replay-brain-seats: slot " + std::to_string(named) + " watched the recorded game"
+            );
+        players.push_back(static_cast<uint8_t>(slot));
+    }
+    return players;
 }
 
 } // namespace
@@ -275,6 +316,10 @@ void NetworkPlay::start_demo_playback() {
             }
         }
     }
+    // Replay seats watch the --play-demo recording only. The slots are checked
+    // before the match is built.
+    const std::vector<uint8_t> watched =
+        staged ? std::vector<uint8_t>{} : replay_brain_players(session->playback);
     const bool ignore_unit_table = staged ? !staged->strict : net_options().demo_ignore_unit_table;
     const auto& recording = session->playback.demo;
     const auto& players = recording.players;
@@ -402,6 +447,15 @@ void NetworkPlay::start_demo_playback() {
     };
     // Mission start rebuilds the sight grids once the players are seated.
     runtime_.reset_match_sight(true);
+    // Replay seats sit beside the recorded players before the first tick, and
+    // the record file opens with them. The players stay mirrored.
+    const NetOptions& replay_options = net_options();
+    runtime_.seat_replay_brains(
+        staged ? std::string_view{} : std::string_view{replay_options.replay_brain},
+        replay_options.replay_brain_level,
+        replay_options.replay_brain_options,
+        watched
+    );
     // The recorded game is loaded, as a network game is; its players' pass
     // waits for the first tick.
     session->match->finish_load();
@@ -714,6 +768,8 @@ int NetworkPlay::run_headless_demo(std::size_t ticks) {
     }
     if (!demo_)
         return 1;
+    // Each replay seat's recorded player, as the playback ends.
+    runtime_.write_replay_brain_results();
     std::printf(
         "demo tick %u: digest %016llx, %u live units, frames %u/%zu%s\n",
         world.game.tick,

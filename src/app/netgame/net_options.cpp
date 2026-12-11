@@ -9,6 +9,7 @@
 #include "oa/app/game_directory.hpp"
 #include "oa/base/text.hpp"
 #include "oa/core/game_state.h"
+#include "oa/core/player.h"
 #include "oa/data/content_bundles/content_choice.hpp"
 #include "oa/data/mutators/choice.hpp"
 #include "oa/netgame/dplay.hpp"
@@ -207,6 +208,42 @@ oa::session::demo::ReplayJump parse_replay_seek(std::string_view text) {
     return jump;
 }
 
+/// The recorded players --replay-brain-seats names: `all`, or slot numbers from 1
+/// to 10 separated by commas, each once.
+///
+/// Anything else throws std::runtime_error.
+///
+/// @param text the option's value
+/// @return the slots in the order given; empty for `all`
+std::vector<uint8_t> parse_replay_brain_seats(std::string_view text) {
+    constexpr std::string_view usage =
+        "--replay-brain-seats expects all or slot numbers from 1 to 10, separated by commas";
+    std::vector<uint8_t> slots;
+    if (text == "all")
+        return slots;
+    std::size_t start = 0;
+    while (true) {
+        const std::size_t comma = text.find(',', start);
+        const std::string_view part = text.substr(
+            start, comma == std::string_view::npos ? std::string_view::npos : comma - start
+        );
+        uint32_t slot = 0;
+        const auto parsed = std::from_chars(part.data(), part.data() + part.size(), slot);
+        if (part.empty() || parsed.ec != std::errc{} || parsed.ptr != part.data() + part.size() ||
+            slot < 1 || slot > OA_PLAYER_COUNT)
+            throw std::runtime_error(std::string(usage));
+        if (std::find(slots.begin(), slots.end(), static_cast<uint8_t>(slot)) != slots.end())
+            throw std::runtime_error(
+                "--replay-brain-seats names slot " + std::to_string(slot) + " twice"
+            );
+        slots.push_back(static_cast<uint8_t>(slot));
+        if (comma == std::string_view::npos)
+            break;
+        start = comma + 1;
+    }
+    return slots;
+}
+
 /// Takes one of network play's long options (Extension::take_option).
 ///
 /// --net-loopback-check makes the run an unattended headless one (the check
@@ -217,7 +254,8 @@ oa::session::demo::ReplayJump parse_replay_seek(std::string_view text) {
 /// the intro, and --list-content the same for a content list.
 /// --check-opened-launch takes when (start or menu) and the file, and skips
 /// the intro too. --json is
-/// taken only beside --list-content. A launch setting's option is kept with
+/// taken only beside --list-content. --replay-brain makes the run an
+/// unattended headless check that skips the intro. A launch setting's option is kept with
 /// its value and checked with the launch. A missing or malformed value
 /// throws std::runtime_error.
 ///
@@ -315,6 +353,28 @@ bool take_option(void* context, const char* name, const OptionValues& values, ui
         result.replay_speed = speed;
     } else if (argument == "--replay-seek") {
         result.replay_seeks.push_back(parse_replay_seek(value()));
+    } else if (argument == "--replay-brain") {
+        const auto brain = value();
+        if (brain.empty())
+            throw std::runtime_error("--replay-brain needs a brain");
+        result.replay_brain = std::string(brain);
+        effects |=
+            option_effect::headless_check | option_effect::unattended | option_effect::skip_intro;
+    } else if (argument == "--replay-brain-seats") {
+        result.replay_brain_seats = parse_replay_brain_seats(value());
+    } else if (argument == "--replay-brain-level") {
+        const auto level = value();
+        if (level.empty())
+            throw std::runtime_error("--replay-brain-level needs a level");
+        result.replay_brain_level = std::string(level);
+    } else if (argument == "--replay-brain-option") {
+        const auto pair = value();
+        const std::size_t equals = pair.find('=');
+        if (equals == std::string_view::npos || equals == 0)
+            throw std::runtime_error("--replay-brain-option expects KEY=VALUE");
+        result.replay_brain_options.emplace_back(
+            std::string(pair.substr(0, equals)), std::string(pair.substr(equals + 1))
+        );
     } else if (argument == "--check-recording-hook") {
         result.check_recording_hook = true;
         effects |=
@@ -692,6 +752,33 @@ void check_route_burst(const NetgameContext& netgame) {
         );
 }
 
+/// Checks the replay brain options: --replay-brain needs --play-demo, and the
+/// options that shape the replay seats need --replay-brain. A replay seat watches each
+/// tick once, so a playback that jumps or plays a span twice, or the
+/// recording hook's check, cannot have one. A refused combination throws
+/// std::runtime_error.
+///
+/// @param options the parsed options
+void check_replay_brain_options(const NetOptions& options) {
+    if (options.replay_brain.empty()) {
+        if (options.replay_brain_seats)
+            throw std::runtime_error("--replay-brain-seats needs --replay-brain");
+        if (!options.replay_brain_level.empty())
+            throw std::runtime_error("--replay-brain-level needs --replay-brain");
+        if (!options.replay_brain_options.empty())
+            throw std::runtime_error("--replay-brain-option needs --replay-brain");
+        return;
+    }
+    if (options.play_demo.empty())
+        throw std::runtime_error("--replay-brain needs --play-demo");
+    if (options.replay_keyframe_check)
+        throw std::runtime_error("--replay-brain cannot be used with --replay-keyframe-check");
+    if (!options.replay_seeks.empty())
+        throw std::runtime_error("--replay-brain cannot be used with --replay-seek");
+    if (options.check_recording_hook)
+        throw std::runtime_error("--replay-brain cannot be used with --check-recording-hook");
+}
+
 /// Checks the network game options as a whole (Extension::check_options).
 ///
 /// A launch is read here, after the long options and the game switches, and
@@ -700,7 +787,8 @@ void check_route_burst(const NetgameContext& netgame) {
 /// are refused when longer than the game keeps. A
 /// game to host or join has the frontend open multiplayer over TCP/IP at
 /// once, whatever connection "-n" named. --list-content needs --json, and
-/// --json needs --list-content. A network game's route burst is checked
+/// --json needs --list-content. The replay brain options are checked as
+/// check_replay_brain_options says. A network game's route burst is checked
 /// as check_route_burst says. A refused combination throws
 /// std::runtime_error. A launch that cannot be used is kept, and
 /// raise_launch_refusal raises it after the hook returns. The notes of the
@@ -726,6 +814,7 @@ void check_options(void* context) {
             throw std::runtime_error("--replay-speed needs --play-demo");
         if (!options.replay_seeks.empty() && options.play_demo.empty())
             throw std::runtime_error("--replay-seek needs --play-demo");
+        check_replay_brain_options(options);
         if (std::optional<LaunchPlan> plan = read_named_launch(netgame))
             (void)apply_launch_plan(netgame, std::move(*plan));
         check_route_burst(netgame);
@@ -788,7 +877,9 @@ const std::string& usage_runs() {
                   "[--check-host-not-found] "
                   "[--check-opened-launch start|menu FILE] "
                   "[--play-demo FILE.tad [--replay-keyframe-check TICK] "
-                  "[--replay-speed SPEED] [--replay-seek FROM:TO]] "
+                  "[--replay-speed SPEED] [--replay-seek FROM:TO] "
+                  "[--replay-brain BRAIN [--replay-brain-seats all|LIST] [--replay-brain-level ID] "
+                  "[--replay-brain-option KEY=VALUE]]] "
                   "[--demo-unit-table strict|ignore] [--net-record FILE] [--record-game FILE] "
                   "[--replay-viewer] ";
         return listed;

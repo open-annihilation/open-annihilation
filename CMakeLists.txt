@@ -5881,6 +5881,21 @@ endforeach()
           --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
           --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
         set_tests_properties(native-brain-logs PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
+        # Replay brains watch both players of fixture recording 720 for 3,000
+        # ticks, from a folder and from a .oabrain, and the playback prints
+        # what it prints without them; the record holds both replay seats' grids
+        # and results. Without the recording in OA_REPLAY_FIXTURES it skips.
+        set(oa_replay_brain_playback_recording "")
+        if(IS_ABSOLUTE "${OA_REPLAY_FIXTURES}" AND EXISTS "${oa_photo_replay_fixture}")
+          set(oa_replay_brain_playback_recording --recording "${oa_photo_replay_fixture}")
+        endif()
+        add_test(NAME native-replay-brain-playback COMMAND ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_replay_brain_playback.py"
+          --native $<TARGET_FILE:oa-game> --oa-tool $<TARGET_FILE:oa-tool>
+          --game-dir "${OA_GAME_DIR}" ${oa_replay_brain_playback_recording}
+          --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
+        set_tests_properties(native-replay-brain-playback PROPERTIES
+          TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT} SKIP_RETURN_CODE 77)
         # --minimap-movie and --minimap-track leave a brain match, its replay
         # and a loaded game as they play without them, and the movie shows a
         # commander's walk and its death where the track places them.

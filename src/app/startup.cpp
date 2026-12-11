@@ -2659,7 +2659,9 @@ void write_startup_line(std::string_view text) {
     if (!result.brain_record.empty()) {
         if (!result.headless_check)
             throw std::runtime_error("--brain-record needs --headless-check");
-        if (!result.match_ticks)
+        // A recording played back ends at its own tick count when no
+        // --match-ticks bounds it.
+        if (!result.match_ticks && net_options().play_demo.empty())
             throw std::runtime_error("--brain-record needs --match-ticks");
     }
     if (!result.minimap_movie.empty() && !result.headless_check)

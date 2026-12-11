@@ -8356,6 +8356,35 @@ class Runtime final : public menu::Host,
     /// @return the brains, in the order they were seated
     [[nodiscard]] const std::vector<BrainSeat>& seated_brains() const noexcept;
 
+    /// Seats a replay brain beside each recorded player a playback names,
+    /// before its first tick, then creates the brain log and the record file
+    /// the command named.
+    ///
+    /// `brain` is a brain folder (a path that holds `/` or `\`, or starts
+    /// with `.`), a `.oabrain` package, or an installed brain's id, read as
+    /// a brain seat reads it. A brain that cannot be read, or a level or an
+    /// option it does not have, throws std::runtime_error. Each replay seat
+    /// seated prints `replay brain: slot N watches ID VERSION at LEVEL`; one
+    /// that does not fit or fails its load, `fits` or `start` prints
+    /// `replay brain: slot N removed: REASON` and the playback goes on. `N`
+    /// is the recorded player's slot from 1.
+    ///
+    /// @param brain the brain; empty seats no replay seat
+    /// @param level the level's id; empty is the brain's first level
+    /// @param options option ids and their text, in the order given
+    /// @param players the recorded players to watch, as engine player indices
+    void seat_replay_brains(
+        std::string_view brain,
+        std::string_view level,
+        const std::vector<std::pair<std::string, std::string>>& options,
+        std::span<const uint8_t> players
+    );
+
+    /// Writes one result line to the record file for each replay seat the
+    /// playback seated, as the playback ends: the recorded player's outcome
+    /// and live units. Nothing is written without a record file or replay seats.
+    void write_replay_brain_results();
+
     /// The seats the last successful load of a saved game handed to the match.
     ///
     /// Empty when that load seated no brain, and after a load that stopped
@@ -26126,6 +26155,17 @@ class Runtime final : public menu::Host,
     std::optional<std::vector<BrainSeat>> pending_brain_seats_;
     /// The brains the running match seated. Empty when no match is running.
     std::vector<BrainSeat> seated_brains_;
+
+    /// A replay seat a playback seated, as the record file names it.
+    struct ReplayBrainSeat {
+        uint8_t player{};      ///< the recorded player, 0 to 9
+        std::string id{};      ///< the brain's id
+        std::string version{}; ///< the brain's version
+        std::string level{};   ///< the level it plays
+    };
+
+    /// The replay seats the last playback seated, in player order.
+    std::vector<ReplayBrainSeat> replay_brains_;
 
     /// A brain another machine's computer plays, as the room showed it.
     struct RemotePlayedBrain {
