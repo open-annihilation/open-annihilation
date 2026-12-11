@@ -77,12 +77,6 @@ int32_t fitted_across(int32_t along, int32_t across, int32_t side) {
     return static_cast<int32_t>(std::max<int64_t>(1, static_cast<int64_t>(side) * across / along));
 }
 
-/// World pixels of margin a minimap leaves out: the right edge, then the bottom.
-constexpr int32_t kMinimapRightMargin = 32;
-constexpr int32_t kMinimapBottomMargin = 128;
-/// World pixels in one map square.
-constexpr int32_t kWorldPixelsPerSquare = 16;
-
 /// The minimap's meaningful part: its top-left, the share that is the map.
 ///
 /// A minimap is stored in a buffer larger than the map's picture. The rest
@@ -99,11 +93,11 @@ constexpr int32_t kWorldPixelsPerSquare = 16;
 std::pair<int32_t, int32_t> meaningful_span(
     int32_t squares_wide, int32_t squares_high, int32_t buffer_wide, int32_t buffer_high
 ) {
-    const int32_t limit = std::numeric_limits<int32_t>::max() / kWorldPixelsPerSquare;
+    const int32_t limit = std::numeric_limits<int32_t>::max() / world_pixels_per_square;
     if (squares_wide <= 0 || squares_high <= 0 || squares_wide > limit || squares_high > limit)
         return {buffer_wide, buffer_high};
-    const int32_t playable_wide = squares_wide * kWorldPixelsPerSquare - kMinimapRightMargin;
-    const int32_t playable_high = squares_high * kWorldPixelsPerSquare - kMinimapBottomMargin;
+    const int32_t playable_wide = squares_wide * world_pixels_per_square - minimap_right_margin;
+    const int32_t playable_high = squares_high * world_pixels_per_square - minimap_bottom_margin;
     int32_t used_wide = buffer_wide;
     int32_t used_high = buffer_high;
     if (playable_wide > 0 && playable_high > 0) {

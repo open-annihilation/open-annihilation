@@ -19,6 +19,10 @@ is not decoded. Library `oa-ui-map-previews`, header
 - `PreviewSource::base` reads the map's terrain file through `PreviewHost`,
   and only its header and minimap. The playable share of that minimap is
   fitted into the square and coloured with the game palette.
+  `world_pixels_per_square`, `minimap_right_margin` and
+  `minimap_bottom_margin` say which part of the map that is, so a caller
+  can place a world position on the thumbnail, as the Brain Lab setup
+  places the start positions.
 - `PreviewSource::pack` reads the preview picture's file. The pack is not
   mounted. `PreviewSource::online` takes picture bytes from the caller.
   Both are scaled to fit the square by nearest neighbour, and keep their

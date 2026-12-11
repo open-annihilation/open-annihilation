@@ -18,6 +18,16 @@
 
 namespace oa::ui::map_previews {
 
+/// World pixels in one map square: a terrain file gives a map's width and
+/// height in squares.
+inline constexpr int32_t world_pixels_per_square = 16;
+/// World pixels at a map's right edge that its minimap leaves out. A base
+/// map's thumbnail shows the map's width in world pixels less this.
+inline constexpr int32_t minimap_right_margin = 32;
+/// World pixels at a map's bottom edge that its minimap leaves out. A base
+/// map's thumbnail shows the map's height in world pixels less this.
+inline constexpr int32_t minimap_bottom_margin = 128;
+
 /// Where a thumbnail's pixels come from.
 enum class PreviewSource : uint8_t {
     base,   ///< the map's terrain file, from its header and minimap
