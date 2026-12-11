@@ -233,6 +233,93 @@ the default. **Open replay files with Open Annihilation**, in
 Windows and Linux, and on macOS chooses whether this copy is the default
 opener of `.oademo`.
 
+## Exporting a recording's events
+
+`--demo-export FILE`, with `--play-demo`, writes what happens in the recording
+while it plays. The playback runs headless. The file is replaced when it is
+already there. Chat is not written. It cannot be combined with
+`--replay-keyframe-check` or `--replay-seek`. `--match-ticks` bounds how far
+the export runs, and it is 600 ticks when that option is left out. Playing
+the same recording twice writes the same file, and the digest and the
+`demo summary:` line are the ones a playback without the option prints.
+[The command line](command-line.md) lists the option.
+
+Each line is one JSON object, with the keys in the order shown. The first
+line names the map, the recorder, the unit table and the players as the
+recording lists them. A player's side, colour and watcher mark come from
+the lobby block playback binds, which is the status datagram when the
+recording has one. The header lists a watcher. A side is `arm`, `core` or
+`watcher`, or the side's number when it is none of those.
+
+```json
+{"kind":"header","format":1,"map":NAME,"recorder":TEXT,"unit_table_sha256":HEX,"mod":{"id":ID,"version":V},"players":[{"slot":S,"side":NAME,"colour":C,"name":NAME}]}
+```
+
+`mod` is `null` for the base game. A mod names itself, for example
+`{"id":"ridge","version":"ridge@28"}`. A name, the map and the recorder
+line are bytes of the game's code page, written as UTF-8 the same way the
+`.oademo` manifest writes them. A control byte is a `\u00` escape.
+
+Every 30 ticks, one line lists every unit still on the field, lowest id
+first:
+
+```json
+{"kind":"tracks","tick":T,"units":[[id,slot,type,x,z,health,build,vx,vz]]}
+```
+
+`type` is the unit's name. `x` and `z` are whole world units. `health` and
+`build` count 65536 as the full amount, and both read 0 for a new unit
+until its first full record. `vx` and `vz` are the velocity, in world units
+a tick, times 65536 and rounded. A unit that dies within 30 ticks of being
+created may never appear in a tracks line.
+
+Events are written as they happen:
+
+```json
+{"kind":"created","tick":T,"id":U,"slot":S,"type":NAME,"x":X,"z":Z}
+{"kind":"builder","tick":T,"id":U,"builder":B}
+{"kind":"finished","tick":T,"id":U}
+{"kind":"killed","tick":T,"id":U,"slot":S,"type":NAME}
+{"kind":"shot","tick":T,"id":U,"weapon":W,"target":ID,"x":X,"z":Z}
+{"kind":"give","tick":T,"from":S,"to":S,"what":"metal","amount":A}
+```
+
+A shot at the ground has `"target":null`. A gift's `what` is `"metal"`,
+`"energy"` or `"unit"`. Sharing sight is not written as a gift. An amount
+that is not a finite number is `null`. `finished` is the tick a unit's
+build reaches full, and an instance gets that line once. An assist or a
+repair does not write it again. A starting commander gets that line when its
+first full unit record arrives, and so does any other unit that has no
+builder-link record: the line is the tick that record arrives. A unit that
+is already finished the first time it is seen does not get one.
+
+After a unit dies the game may give that id to a new unit. The `killed`
+line for the unit that left always comes before the `created` line of the
+unit that takes its id, and the later lines belong to the new one. A killed
+unit may stay on the field for its death, or to the end of the recording,
+so it can still appear in a tracks line after its `killed` line. It does
+not get a second `killed` line when it then leaves. A unit that leaves the
+field, or is replaced by another, gets a `killed` line even when no death
+record names it, which is how an unfinished build site can go. A unit that
+arrives with no create record gets a `created` line. A create record that
+repeats the unit already in the slot, with the same type, owner and
+position, writes nothing. Some recorders send a unit's create record twice
+when the game itself replaces the unit with a copy: each time the export
+writes `killed` then `created` for that id at one tick and one place, and
+that pair is not a loss. A death record for a slot that is already empty
+writes nothing. A `builder` line can name an id with no live unit, because
+it is the recording's own builder-link record.
+
+The last line is the stretch that was played. `summary` is the whole
+`demo summary:` line. `commander` says whether that player's commander is
+still standing. `allies` lists the other slots that player is allied with
+at the end of playback. Alliances may change during a game, and this is
+the state at the end:
+
+```json
+{"kind":"end","tick":T,"players":[{"slot":S,"units":N,"commander":true,"allies":[S]}],"summary":TEXT}
+```
+
 ## Playing one
 
 `--play-demo` takes a `.tad` or a `.oademo`. See

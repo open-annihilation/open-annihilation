@@ -519,6 +519,15 @@ struct RecordingExport {
 [[nodiscard]] WriteResult
 export_tad(std::span<const uint8_t> bytes, const RecordingExport& options = {});
 
+/// The recording's text as UTF-8.
+///
+/// Names, the map, the recorder line and the date are bytes of the game's
+/// code page. Bytes 0x80 through 0x9F are the marks that page gives them.
+///
+/// @param bytes the code-page text
+/// @return the same text as UTF-8
+[[nodiscard]] std::string utf8_of(std::string_view bytes);
+
 /// Computes `units.table_sha256` from a recording's unit-check chunk.
 ///
 /// When the chunk holds a verdict, each definition both sides accepted is

@@ -214,7 +214,8 @@ oa::session::demo::ReplayJump parse_replay_seek(std::string_view text) {
 /// --check-host-not-found an unattended run that skips the intro,
 /// --check-recording-hook an unattended headless run that skips the intro,
 /// --host, --join, --launch and the launch settings' options a run that skips
-/// the intro, and --list-content the same for a content list.
+/// the intro, --demo-export an unattended headless run that skips the intro,
+/// and --list-content the same for a content list.
 /// --check-opened-launch takes when (start or menu) and the file, and skips
 /// the intro too. --json is
 /// taken only beside --list-content. A launch setting's option is kept with
@@ -301,7 +302,14 @@ bool take_option(void* context, const char* name, const OptionValues& values, ui
         result.json_requested = true;
     else if (argument == "--play-demo")
         result.play_demo = path_from_utf8(value());
-    else if (argument == "--replay-keyframe-check") {
+    else if (argument == "--demo-export") {
+        const auto file = value();
+        if (file.empty())
+            throw std::runtime_error("--demo-export needs a file");
+        result.demo_export = path_from_utf8(file);
+        effects |=
+            option_effect::headless_check | option_effect::unattended | option_effect::skip_intro;
+    } else if (argument == "--replay-keyframe-check") {
         const std::size_t tick = parse_count(value());
         if (tick > UINT32_MAX)
             throw std::runtime_error("--replay-keyframe-check takes a tick that fits 32 bits");
@@ -726,6 +734,12 @@ void check_options(void* context) {
             throw std::runtime_error("--replay-speed needs --play-demo");
         if (!options.replay_seeks.empty() && options.play_demo.empty())
             throw std::runtime_error("--replay-seek needs --play-demo");
+        if (!options.demo_export.empty() && options.play_demo.empty())
+            throw std::runtime_error("--demo-export needs --play-demo");
+        if (!options.demo_export.empty() && options.replay_keyframe_check)
+            throw std::runtime_error("--demo-export cannot be used with --replay-keyframe-check");
+        if (!options.demo_export.empty() && !options.replay_seeks.empty())
+            throw std::runtime_error("--demo-export cannot be used with --replay-seek");
         if (std::optional<LaunchPlan> plan = read_named_launch(netgame))
             (void)apply_launch_plan(netgame, std::move(*plan));
         check_route_burst(netgame);
@@ -787,7 +801,7 @@ const std::string& usage_runs() {
                   "[--net-route-burst MOVERS [--net-route-burst-tick TICK]] "
                   "[--check-host-not-found] "
                   "[--check-opened-launch start|menu FILE] "
-                  "[--play-demo FILE.tad [--replay-keyframe-check TICK] "
+                  "[--play-demo FILE.tad [--demo-export FILE] [--replay-keyframe-check TICK] "
                   "[--replay-speed SPEED] [--replay-seek FROM:TO]] "
                   "[--demo-unit-table strict|ignore] [--net-record FILE] [--record-game FILE] "
                   "[--replay-viewer] ";
