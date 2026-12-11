@@ -1249,12 +1249,14 @@ Lab match that played to its report, one result line follows for each
 seat, from 2 to 10. `units` is how many units that seat still has.
 `winner` is true only for a seat that won. `team` is the seat's alliance
 number: 0 to 4 for teams 1 to 5, and 5 when the seat is in no alliance,
-which is both seats of a brain match. `outcome` is `won`, `lost` or
+which is both seats of a brain match. Each seat with 5 is its own side. `outcome` is `won`, `lost` or
 `draw`. `reason` is the word the report prints: `last-standing`,
 `first-defeat`, `draw`, `time` or `game-rules`. When the match reaches
 `--match-ticks` with more than one team still in play, every seat that
 still has units has outcome `draw` and reason `time`. A seat with no
-units left then has outcome `lost`. A match that does not play writes no
+units left then has outcome `lost`. A seat with no units is `lost` even
+when a teammate won or the team is still in play; a team won when any
+seat on it has outcome `won`. A match that does not play writes no
 result lines.
 
 The record file stops growing at 1 GiB. Its last line is
