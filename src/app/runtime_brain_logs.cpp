@@ -471,6 +471,10 @@ void Runtime::brain_turn_bound(void* context, uint8_t player, bool after) noexce
 }
 
 void Runtime::install_brain_log_hooks() {
+    if (options_.brain_turn_times && !benchmark_timing::thread_cpu_nanoseconds().has_value())
+        throw std::runtime_error(
+            "--brain-turn-times needs a thread processor clock, which this build does not have"
+        );
     if (match_ == nullptr)
         return;
     // A windowed Brain Lab match reads the log as its console and keeps no
