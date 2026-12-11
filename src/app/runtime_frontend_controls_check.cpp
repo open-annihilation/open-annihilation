@@ -1289,9 +1289,8 @@ void Runtime::check_frontend_controls() {
     require(screen_ == Screen::single_player, "Previous Menu did not leave NEWGAME.GUI");
 
     // The options tabs and the sub-panels' staged buttons; CANCEL puts the
-    // options back. The sound and music panels keep their buttons' authored
-    // foreground colour and draw them lit through the light table, so they are
-    // exercised here too.
+    // options back. The merge binds the sound and music panels' buttons as a
+    // first draw does, so they draw plain, and they are exercised here too.
     click(entry::resource_name(entry::Button::options));
     require(screen_ == Screen::options, "Options did not open STARTOPT.GUI");
     constexpr std::array<std::string_view, 4> tabs{"SOUND", "SPEEDS", "VISUALS", "MUSIC"};
@@ -1337,6 +1336,17 @@ void Runtime::check_frontend_controls() {
     };
     for (const auto& [tab, buttons] : panels) {
         click(tab);
+        // The merge binds the panel's records as a first draw does: none keeps
+        // its authored colour (15 for SOUNDS.GUI's and MUSIC.GUI's buttons and
+        // every panel's labels), so none is drawn lit.
+        for (const auto& record : resources_.layout.gadgets)
+            expect(
+                (record.common.type != oa::ui::gui_layout::GadgetType::button &&
+                 record.common.type != oa::ui::gui_layout::GadgetType::label) ||
+                    record.common.foreground_color == 0,
+                std::string(tab) + "'s " + record.common.name + " keeps colour " +
+                    std::to_string(record.common.foreground_color) + " and draws lit"
+            );
         // The music panel brings its own GAF, so its transport buttons draw
         // MUSIC.GAF's frames rather than the shared fallback frame.
         if (tab == "MUSIC") {

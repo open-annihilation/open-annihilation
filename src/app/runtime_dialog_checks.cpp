@@ -76,6 +76,9 @@ constexpr int kHeldPressFrames = 3;
 // turned-over menu and the map under it are darker, so a blank page has none.
 constexpr uint8_t kControlChannel = 140;
 constexpr std::size_t kOptionsControlPixels = 200;
+// Rows of a 20-high button at its top and at its bottom that its caption,
+// centred down it, and the caption's quick-key underline leave clear.
+constexpr int32_t kFrameRows = 3;
 
 /// The BackTile frame and the pixel of it a panel's face shows.
 struct FacePixel {
@@ -1411,6 +1414,27 @@ void Runtime::check_match_dialogs() {
     activate_pause_gadget("PREFS");
     click_control("SPEEDS", 50);
     require(hud_gadget("GAME") != nullptr, "INTERFACE did not merge SPEEDSRT.GUI");
+    // The canvas rectangle a record of the page shown covers.
+    const auto record_rect = [&](std::string_view name) {
+        const auto* gadget = hud_gadget(name);
+        require(gadget != nullptr, std::string(name) + " does not show on " + match_hud_panel_);
+        return canvas_rect(
+            gadget->common.x, gadget->common.y, gadget->common.width, gadget->common.height
+        );
+    };
+    // The page's merged records have lost their authored colour, as a first
+    // draw takes it: none is drawn lit. SOUNDSRT, MUSICRT and VISUALRT author
+    // 15, SPEEDSRT 0.
+    const auto require_plain_records = [&](std::string_view page) {
+        for (const auto& gadget : match_hud_->layout.gadgets)
+            require(
+                (gadget.common.type != oa::ui::gui_layout::GadgetType::button &&
+                 gadget.common.type != oa::ui::gui_layout::GadgetType::label) ||
+                    gadget.common.foreground_color == 0,
+                std::string(page) + "'s " + gadget.common.name + " keeps colour " +
+                    std::to_string(gadget.common.foreground_color) + " and draws lit"
+            );
+    };
     // The open tab shows pressed, its group value set, and the others not.
     const auto require_open_tab = [&](std::string_view open) {
         const auto& records = match_hud_->layout.gadgets;
@@ -1427,15 +1451,42 @@ void Runtime::check_match_dialogs() {
             );
         }
     };
+    require_plain_records("INTERFACE");
     require_open_tab("SPEEDS");
+    // Restore Defaults shows the same BUTTONS0 frame on every page, where each
+    // page puts it; INTERFACE's, never lit, is the one the others match in
+    // the rows above and below the caption, whose quick key each page
+    // underlines where it gives it.
+    const auto plain_restore = record_rect("RESTORE");
+    const auto interface_page = composed();
     {
-        const auto interface_page = composed();
         write_ppm(report_directory / "native-match-preferences-interface.ppm", interface_page);
         require(
             bright_control_pixels(interface_page, beside) >= kOptionsControlPixels,
             "INTERFACE's page is blank beside the tabs"
         );
     }
+    const auto require_plain_restore = [&](std::string_view page, renderer::Surface& shown) {
+        const auto* button = hud_gadget("RESTORE");
+        const auto restore = record_rect("RESTORE");
+        require(
+            restore.x == plain_restore.x && restore.y == plain_restore.y &&
+                restore.width == plain_restore.width && restore.height == plain_restore.height,
+            std::string(page) + "'s Restore Defaults is not where INTERFACE's is"
+        );
+        const auto& common = button->common;
+        const auto above = canvas_rect(common.x, common.y, common.width, kFrameRows);
+        const auto below =
+            canvas_rect(common.x, common.y + common.height - kFrameRows, common.width, kFrameRows);
+        auto reference = interface_page;
+        const auto lit =
+            differing_pixels(reference, shown, above) + differing_pixels(reference, shown, below);
+        require(
+            lit == 0,
+            std::string(page) + "'s Restore Defaults differs from INTERFACE's at " +
+                std::to_string(lit) + " pixels: it is drawn lit"
+        );
+    };
     // Position 85 of GAME's 88 stands for speed 20: 85 / 87 * 21, truncated.
     drag_check_knob("GAME", 85 - check_scroll_bar("GAME").bar.knob);
     require(
@@ -1468,13 +1519,15 @@ void Runtime::check_match_dialogs() {
         "VISUALS did not merge VISUALRT.GUI with the screen-size slider"
     );
     {
-        const auto visuals = composed();
+        auto visuals = composed();
         write_ppm(report_directory / "native-match-preferences-visuals.ppm", visuals);
         require(
             bright_control_pixels(visuals, beside) >= kOptionsControlPixels,
             "VISUALS's page is blank beside the tabs"
         );
+        require_plain_records("VISUALS");
         require_open_tab("VISUALS");
+        require_plain_restore("VISUALS", visuals);
     }
     click_control("MUSIC", 50);
     require(
@@ -1483,13 +1536,15 @@ void Runtime::check_match_dialogs() {
         "MUSIC did not merge MUSICRT.GUI"
     );
     {
-        const auto music = composed();
+        auto music = composed();
         write_ppm(report_directory / "native-match-preferences-music.ppm", music);
         require(
             bright_control_pixels(music, beside) >= kOptionsControlPixels,
             "MUSIC's page is blank beside the tabs"
         );
+        require_plain_records("MUSIC");
         require_open_tab("MUSIC");
+        require_plain_restore("MUSIC", music);
     }
     // The panel brings its own GAF, so its transport buttons draw
     // MUSICRT.GAF's frames rather than the shared fallback frame.

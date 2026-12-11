@@ -205,7 +205,9 @@ read_screen_layout(AssetStore& assets, const std::string& layout);
 /// Each button from `first` on loses its authored foreground and background
 /// colours and each label its foreground colour; then the buttons are fitted
 /// to their GAF frames (fit_buttons_to_frames()). load_screen() binds a loaded
-/// panel this way.
+/// panel this way, and a sub-panel merged into a loaded one (the Options
+/// pages') is bound this way from its first record, as the merge draws the
+/// panel as a first draw does.
 ///
 /// @param[in,out] resources The screen's resources; its layout's buttons and labels change.
 /// @param first First gadget bound.
@@ -216,9 +218,7 @@ void bind_screen_buttons(ScreenResources& resources, std::size_t first);
 /// Each button from `first` on but a scroll bar's step arrow (an attribute of
 /// scroll_step_mask) takes the width and height of the frame its GAF sequence
 /// shows, so that it is hit, and its focus marker drawn, where it is drawn.
-/// A button with no frame to show keeps its own rectangle. A sub-panel merged
-/// into a loaded one is fitted this way: its buttons keep the authored
-/// foreground colour they are drawn lit through.
+/// A button with no frame to show keeps its own rectangle.
 ///
 /// @param[in,out] resources The screen's resources; its layout's buttons change.
 /// @param first First gadget fitted.

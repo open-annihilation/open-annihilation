@@ -309,11 +309,13 @@ void note_fault(
     faults->push_back(std::move(fault));
 }
 
-// The light-table row a gadget's authored colour names, or null when the
-// colour is zero (the frame is drawn as authored). A type-1 button's colour
-// lights its GAF frame and a label's lights its glyphs through the game's
-// 32x256 PALETTE.LHT; the first draw zeroes a loaded panel's authored colours,
-// so only one a merged sub-panel or an extension leaves behind is applied.
+// The light-table row a gadget's colour names, or null when the colour is
+// zero (the frame is drawn as authored). A type-1 button's colour lights its
+// GAF frame and a label's lights its glyphs through the game's 32x256
+// PALETTE.LHT. A panel's first draw, which a sub-panel merged into it gets
+// too, zeroes its records' authored colours, so only a colour set after it
+// is applied: a lit campaign emblem, a dialog's label or the rows of the Game
+// Settings sheet.
 [[nodiscard]] const uint8_t*
 light_row_for(std::span<const uint8_t> light_table, uint16_t foreground_color) {
     constexpr std::size_t shade_levels = 32;
@@ -2005,8 +2007,8 @@ void render_screen_into(
             (static_cast<uint32_t>(gadget.common.attributes) & invisible_hit_attribute) != 0 &&
             (button_fields == nullptr || button_fields->text.empty());
         if (sequence != nullptr && !sequence->frames.empty()) {
-            // A button left with its authored colour (a merged sub-panel's) is
-            // drawn lit through the light table, as 3.1c draws it.
+            // A button given a colour after its panel's first draw is drawn
+            // lit through the light table, as 3.1c draws it.
             const auto* light_row =
                 light_row_for(resources.light_table, gadget.common.foreground_color);
             std::size_t relative_frame = 0;

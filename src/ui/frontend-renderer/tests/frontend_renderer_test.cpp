@@ -1345,9 +1345,10 @@ int main() {
     CHECK(red_at(short_rendered, 10, 4) == 42);
     CHECK(red_at(short_rendered, 10, 9) == 99);
 
-    // A button or label left with an authored foreground colour (a merged
-    // sub-panel's records keep theirs) draws lit through that light-table row,
-    // as 3.1c draws it with a colour table; colour 0 draws it plain.
+    // A button or label given a foreground colour after its panel's first
+    // draw (a lit campaign emblem, a dialog's label) draws lit through that
+    // light-table row, as 3.1c draws it with a colour table; colour 0 draws
+    // it plain.
     oa::formats::gaf::Sequence transport;
     transport.name = "CDPLAY";
     oa::formats::gaf::Frame transport_frame;

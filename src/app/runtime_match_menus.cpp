@@ -3173,9 +3173,12 @@ void Runtime::open_match_options_page(ui::OptionsPanel which) {
     // The sub-panel's own art, as PREFS.GAF is the panel's:
     // MUSICRT.GAF gives CDPREV/CDSTOP/CDPLAY/CDNEXT their frames.
     append_gaf_file(match_hud_->sprites, "anims/" + oa::data::defs::file_stem(file) + ".GAF");
-    // Its buttons take the size of the frames they draw, keeping their
-    // colours, so each is hit where it is drawn.
-    renderer::fit_buttons_to_frames(*match_hud_, first);
+    // The merge's first draw binds the sub-panel's records as a loaded
+    // panel's: its buttons and labels lose their authored colour (15 in
+    // SOUNDSRT, MUSICRT and VISUALRT) and draw plain, not lit, and its
+    // buttons take the size of the frames they draw, so each is hit where
+    // it is drawn.
+    renderer::bind_screen_buttons(*match_hud_, first);
     // The sub-panel's picture is its image record, looked up in
     // PREFS.GAF (the merged panel's own) and then the shared GAF.
     oa::formats::gaf::Archive panel_art;
@@ -4874,18 +4877,19 @@ void Runtime::activate_options_gadget() {
             // ship one (MUSIC.GAF), and a missing file is remembered and
             // skipped.
             append_gaf_file(resources_.sprites, "anims/" + oa::data::defs::file_stem(sub) + ".GAF");
-            // Its buttons take the size of the frames they draw, so each is
-            // hit where it is drawn (MUSIC.GUI authors the transport buttons
+            // The merge's first draw binds the sub-panel's records as a loaded
+            // panel's: its buttons and labels lose their authored colour (15
+            // in SOUNDS.GUI and MUSIC.GUI) and draw plain, not lit, and its
+            // buttons take the size of the frames they draw, so each is hit
+            // where it is drawn (MUSIC.GUI authors the transport buttons
             // 16x16; MUSIC.GAF draws them 30x15).
-            renderer::fit_buttons_to_frames(resources_, merged_first);
+            renderer::bind_screen_buttons(resources_, merged_first);
         } catch (const std::exception& error) {
             status_ = "options panel unavailable: " + std::string(error.what());
             return;
         }
         // The sub-panel is merged and drawn. Its sliders bind as the first
-        // draw would; its buttons are fitted to their frames but keep the
-        // authored foreground colour the renderer draws the frame through.
-        // Only a loaded panel's first draw clears it.
+        // draw would.
         bind_frontend_scrolls(oa::data::defs::gui_path("startopt.gui"), "anims/commongui.gaf");
         set_menu_gui(oa::data::defs::gui_path("startopt.gui"));
         add_menu_gui(oa::data::defs::gui_path(sub));
