@@ -152,14 +152,20 @@ const PackageFile* find_file(const SeatSpec& spec, std::string_view path) {
     return nullptr;
 }
 
-bool player_ready(match_runtime::Match& match, const SeatSpec& spec, SeatOutcome& outcome) {
+/// Tells whether a player may take a seat: a computer player for a seat that
+/// plays, a mirrored player for a replay seat during playback.
+bool player_ready(
+    match_runtime::Match& match, const SeatSpec& spec, SeatOutcome& outcome, bool replay
+) {
     if (spec.player >= OA_PLAYER_COUNT)
         return refuse(outcome, "the player is outside 0 to 9");
     const oa::Player& record = match.state().game.players[spec.player];
     if (record.in_use == 0)
         return refuse(outcome, "the player is not in the game");
-    if (record.status != OA_PLAYER_STATUS_COMPUTER)
+    if (!replay && record.status != OA_PLAYER_STATUS_COMPUTER)
         return refuse(outcome, "the player is not a computer");
+    if (replay && record.status != OA_PLAYER_STATUS_MIRRORED)
+        return refuse(outcome, "the player is not a recorded player");
     if (match.seat_hooks(spec.player).play != nullptr)
         return refuse(outcome, "the seat already has a brain");
     return true;
@@ -401,6 +407,12 @@ bool play_turn(void* context, match_runtime::Match& match, uint8_t player) {
     return deliver_turn(context, match, player);
 }
 
+/// A replay seat's turn: the same delivery as a computer seat's. The match does
+/// not read what it returns.
+bool watch_turn(void* context, match_runtime::Match& match, uint8_t player) {
+    return deliver_turn(context, match, player);
+}
+
 } // namespace
 
 bool build_networks(Seat& seat, const SeatSpec& spec, SeatOutcome& outcome) {
@@ -581,6 +593,12 @@ bool brain_seated(const match_runtime::Match& match, uint8_t player) noexcept {
     return match.seat_hooks(player).play == play_turn;
 }
 
+bool replay_brain_seated(const match_runtime::Match& match, uint8_t player) noexcept {
+    if (player >= OA_PLAYER_COUNT)
+        return false;
+    return match.seat_hooks(player).play == watch_turn;
+}
+
 uint64_t seat_instructions(const match_runtime::Match& match, uint8_t player) noexcept {
     if (player >= OA_PLAYER_COUNT)
         return 0;
@@ -610,6 +628,7 @@ SeatOrders seat_orders(const match_runtime::Match& match, uint8_t player) noexce
     orders.not_buildable = tally.not_buildable;
     orders.over_limit = tally.over_limit;
     orders.by_engine = tally.by_engine;
+    orders.replay = tally.replay;
     return orders;
 }
 
@@ -659,15 +678,32 @@ struct KeptSeat {
 /// @param spec the package, the level and the options
 /// @param tick the tick its fits and start are logged at
 /// @param kept what the seat before it keeps; null for a new seat
+/// @param replay true for a replay seat beside a recorded player, which needs a
+///     mirrored player, keeps nothing and is never a comparison shadow
 /// @return seated, refused, failed or does not fit
 SeatOutcome seat_brain_at(
-    match_runtime::Match& match, const SeatSpec& spec, uint32_t tick, const KeptSeat* kept
+    match_runtime::Match& match,
+    const SeatSpec& spec,
+    uint32_t tick,
+    const KeptSeat* kept,
+    bool replay
 );
 
 } // namespace
 
 SeatOutcome seat_brain(match_runtime::Match& match, const SeatSpec& spec) {
-    return seat_brain_at(match, spec, 0, nullptr);
+    return seat_brain_at(match, spec, 0, nullptr, false);
+}
+
+SeatOutcome seat_replay_brain(match_runtime::Match& match, const SeatSpec& spec) {
+    // Opening the sandbox keeps the player's radar picture. A replay seat that is
+    // not seated leaves the picture as it found it.
+    const bool kept_before =
+        spec.player < OA_PLAYER_COUNT && match.player_contacts_kept(spec.player);
+    SeatOutcome outcome = seat_brain_at(match, spec, 0, nullptr, true);
+    if (outcome.result != SeatResult::seated && spec.player < OA_PLAYER_COUNT && !kept_before)
+        match.keep_player_contacts(spec.player, false);
+    return outcome;
 }
 
 ReloadOutcome reload_brain(match_runtime::Match& match, const SeatSpec& spec) {
@@ -682,6 +718,10 @@ ReloadOutcome reload_brain(match_runtime::Match& match, const SeatSpec& spec) {
     Seat* old = brains != nullptr ? brains->seats[spec.player].get() : nullptr;
     if (spec.shadow || (old != nullptr && old->shadow)) {
         refuse(outcome.seated, "a shadow seat is not reloaded");
+        return outcome;
+    }
+    if (old != nullptr && old->replay_seat) {
+        refuse(outcome.seated, "a replay seat is not reloaded");
         return outcome;
     }
     // The running code's state, as a saved game would keep it.
@@ -716,19 +756,27 @@ ReloadOutcome reload_brain(match_runtime::Match& match, const SeatSpec& spec) {
     SeatSpec fresh = spec;
     fresh.saved = saved.bytes();
     outcome.saved_bytes = fresh.saved.size();
-    outcome.seated = seat_brain_at(match, fresh, match.state().game.tick, keeps ? &kept : nullptr);
+    outcome.seated =
+        seat_brain_at(match, fresh, match.state().game.tick, keeps ? &kept : nullptr, false);
     return outcome;
 }
 
 namespace {
 
 SeatOutcome seat_brain_at(
-    match_runtime::Match& match, const SeatSpec& spec, uint32_t tick, const KeptSeat* kept
+    match_runtime::Match& match,
+    const SeatSpec& spec,
+    uint32_t tick,
+    const KeptSeat* kept,
+    bool replay
 ) {
     SeatOutcome outcome;
     outcome.result = SeatResult::failed;
-    if (!player_ready(match, spec, outcome) || !package_acceptable(spec, outcome))
+    if (!player_ready(match, spec, outcome, replay) || !package_acceptable(spec, outcome))
         return outcome;
+    // A replay seat is never a comparison shadow and
+    // starts with no saved state.
+    const bool compare = spec.shadow && !replay;
 
     Brains* brains = brains_from(match, outcome);
     if (brains == nullptr)
@@ -748,13 +796,15 @@ SeatOutcome seat_brain_at(
     const uint8_t player = spec.player;
     created->match = &match;
     created->facts = &brains->facts;
-    created->shadow = spec.shadow;
-    copy_sections(created->shadow_sections, spec.shadow_sections);
+    created->shadow = compare;
+    created->replay_seat = replay;
+    if (compare)
+        copy_sections(created->shadow_sections, spec.shadow_sections);
     brains->seats[player] = std::move(created);
     Seat& seat = *brains->seats[player];
     seat.match = &match;
     const auto& computer_slot = match.computer_player_state();
-    if (computer_slot) {
+    if (computer_slot && !replay) {
         const auto* computer_players =
             static_cast<const sim::ai::ComputerPlayers*>(computer_slot.get());
         seat.handed_over = computer_players->initialized != 0;
@@ -767,11 +817,11 @@ SeatOutcome seat_brain_at(
         seat.setup_copy = kept->setup_copy;
         seat.handed_over = kept->handed_over;
     }
-    if (spec.shadow)
+    if (compare)
         shadow_attach(seat, shadow_section_mask(seat.shadow_sections));
     else
         seat.calls = seat_calls_for_match(match);
-    if (spec.shadow && seat.shadow_body == nullptr) {
+    if (compare && seat.shadow_body == nullptr) {
         write_reason(outcome.reason, "the seat could not be stored");
         close_seat(*brains, player);
         return outcome;
@@ -805,8 +855,10 @@ SeatOutcome seat_brain_at(
 
             StartBox starting;
             starting.seat = &seat;
-            starting.saved = spec.saved.data();
-            starting.saved_count = spec.saved.size();
+            if (!replay) {
+                starting.saved = spec.saved.data();
+                starting.saved_count = spec.saved.size();
+            }
             script_host::CallHooks start_hooks;
             start_hooks.context = &starting;
             start_hooks.push = push_start;
@@ -827,11 +879,15 @@ SeatOutcome seat_brain_at(
             note_prints(seat);
         }
 
-        if (!seat.shadow) {
+        if (!seat.shadow && !seat.replay_seat) {
             sim::ai::computer_players_set_difficulty(
                 sim::ai::match_computer_players(match), player, spec.difficulty
             );
         }
+        // The match plays a replay seat's turn at the recorded player's
+        // controller point and keeps that player's sightings for it.
+        if (replay)
+            match.watch_player(player, true);
     } catch (const std::exception&) {
         write_reason(outcome.reason, "the seat could not be stored");
         outcome.result = SeatResult::failed;
@@ -842,7 +898,9 @@ SeatOutcome seat_brain_at(
 
     match_runtime::SeatHooks hooks;
     hooks.context = brains->seats[player].get();
-    if (seat.shadow) {
+    if (seat.replay_seat) {
+        hooks.play = watch_turn;
+    } else if (seat.shadow) {
         hooks.play = shadow_play;
         hooks.set_up = shadow_set_up;
     } else {

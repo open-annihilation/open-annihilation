@@ -242,9 +242,20 @@ turn when something other than the built-in computer player plays it.
 `play` is called at that seat's controller point and returns true when it
 played the tick. A null `play`, or one that returns false, leaves the
 built-in order tick to run. The weapon sweep runs either way. Hooks set on
-a seat that is not a computer are never called. The hooks and the brains'
+a seat that is not a computer are never called, unless the match watches
+that player. The hooks and the brains'
 state (`Match::seat_state`) are not saved, hashed or shared, and the state
 ends with the match.
+
+`Match::watch_player` watches a player with no controller, as a replay
+brain beside a recorded, mirrored player does during playback. At that
+player's controller point the hooks' `play` is called, and what it returns
+is not read; no order tick and no weapon sweep run. The knowledge refresh
+files that player's sightings with the same code a controller's refresh
+runs, into lists of the watch's own, reports their changes as
+`seen_changed`, and draws nothing from the shared stream.
+`Match::sightings` returns those lists for the watched player. Nothing in
+the simulation reads them, and they are not saved, hashed or shared.
 
 ## Event hooks
 
@@ -329,7 +340,8 @@ through:
   now. The lists are valid only for the call. The player's own units and its
   allies are not on the seen list, so they are not reported, and nothing is
   reported when the list is unchanged. A player with no controller, a
-  mirrored player among them, is not refreshed. After a load the previous
+  mirrored player among them, is not refreshed, unless the match watches
+  it (`watch_player`): then its watch's own lists are. After a load the previous
   lists are empty, so the first refresh reports every seen enemy as gained:
   a brain that starts again from a save hears the enemies its seat can see.
   The previous lists are kept up even when no one is listening, so a

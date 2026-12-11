@@ -71,6 +71,8 @@ struct OrderTally {
     uint32_t not_buildable{};
     uint32_t over_limit{};
     uint32_t by_engine{};
+    /// Refused because the seat is a replay seat during playback.
+    uint32_t replay{};
 };
 
 /// Registry reference that means a timer holds no function. Equal to LUA_NOREF.
@@ -247,6 +249,10 @@ struct Seat {
     UnitTally tally{};
     /// True when this brain runs beside the built-in player.
     bool shadow{};
+    /// True when this brain watches a recorded player during playback
+    /// (seat_replay_brain): it reads that player's view and every order,
+    /// line of chat and squad change it asks for is refused.
+    bool replay_seat{};
     /// The calls Lua reaches the match through. Empty until the seat is filled.
     SeatCalls calls{};
     /// The built-in player's set-up draws. Meaningful when `setup_ready`.
@@ -426,7 +432,9 @@ void note_prints(Seat& seat);
 ///
 /// The first call drains printed lines, calls `stopped` once, clears the
 /// seat's hooks and closes the sandbox. A later call only clears the hooks
-/// and closes the sandbox. The failing turn's play still returns true.
+/// and closes the sandbox. The failing turn's play still returns true. A
+/// replay seat also ends the match's watch of its player and
+/// drops that player's radar picture; the recording plays on.
 ///
 /// @param seat the seat
 /// @param error the script error; it must stay alive for this call
@@ -631,6 +639,7 @@ void note_line(Seat& seat, std::string_view text) noexcept;
 ///
 /// A Classic seat draws the match stream. A shadow draws its turn's copy,
 /// and only while that copy is armed. Neither is installed without a match.
+/// A replay seat never has it, whatever its files.
 ///
 /// @param state the sandbox state
 /// @param seat the seat being opened
@@ -645,7 +654,7 @@ void install_section(lua_State* state, Seat& seat);
 /// Installs `brain.setup_random` for a Classic seat and for a shadow.
 ///
 /// Installed with no match as well: the call then raises that the seat is
-/// not set up yet.
+/// not set up yet. A replay seat never has it.
 ///
 /// @param state the sandbox state
 /// @param seat the seat being opened
@@ -656,7 +665,8 @@ void install_setup_random(lua_State* state, Seat& seat);
 /// Classic keeps `attacking` on its own task tables. The match's computer
 /// player still owns the tasks a check reads, and the built-in player would
 /// have written the flag there. A shadow does not write: its built-in player
-/// already did, and a later tick of that player must see its own flag.
+/// already did, and a later tick of that player must see its own flag. A
+/// replay seat writes nothing either.
 ///
 /// @param state the sandbox state, during the seat's turn
 /// @param seat the seat whose turn just ran `onTick`

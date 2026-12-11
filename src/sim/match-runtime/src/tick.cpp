@@ -15,6 +15,7 @@
 #include <cstdlib>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 
 namespace oa::sim::match_runtime {
 using data::enhanced_mode::Feature;
@@ -117,13 +118,16 @@ void Match::update_player_slots() {
         if (!sim::simulation_state::player_slot_active(index, record))
             continue;
         // The player's controller (Player.controller) runs when it has
-        // one, then its knowledge refresh and its units' sight stamps; the
+        // one, and its watch when it has none, then its knowledge refresh
+        // and its units' sight stamps; the
         // economy settles and, in the viewpoint slot (Game.viewpoint_player),
         // contacts are scanned only when the slot's deadline
         // (Player.next_economy_tick) comes due; the deadline advances by the
         // period, not from the current tick.
         if (sim::ai::player_has_controller(record))
             run_player_controller(index);
+        else
+            run_player_watch(index);
         refresh_player_knowledge(index);
         update_player_sight(record);
         if (record.next_economy_tick > simulation_.tick)
@@ -210,6 +214,47 @@ void Match::run_player_controller(uint8_t player) {
         }
     }
     sweep_weapon_targets(player, computer);
+}
+
+void Match::run_player_watch(uint8_t player) {
+    if (player >= watches_.size() || !watches_[player].on)
+        return;
+    // The watch reads the match and writes nothing the simulation reads, so
+    // whether it played is not asked.
+    const SeatHooks hooks = seat_hooks_[player];
+    if (hooks.play != nullptr)
+        (void)hooks.play(hooks.context, *this, player);
+}
+
+void Match::watch_player(uint8_t player, bool keep) {
+    if (player >= watches_.size()) {
+        fault_.note("watched player is outside the ten players");
+        return;
+    }
+    PlayerWatch& held = watches_[player];
+    held = PlayerWatch{};
+    if (!keep)
+        return;
+    // Each list has room for every unit slot, as the players' own lists do.
+    constexpr std::size_t lists = 3;
+    const auto capacity = static_cast<uint32_t>(slots_.size());
+    held.slots = std::make_unique<uint16_t[]>(lists * static_cast<std::size_t>(capacity));
+    held.sightings.seen = held.slots.get();
+    held.sightings.radar = held.sightings.seen + capacity;
+    held.sightings.pads = held.sightings.radar + capacity;
+    held.sightings.capacity = capacity;
+    held.on = true;
+}
+
+bool Match::player_watched(uint8_t player) const noexcept {
+    return player < watches_.size() && watches_[player].on;
+}
+
+const sim::detection::Sightings& Match::sightings(uint8_t player) const {
+    const PlayerWatch& kept = watches_.at(player);
+    if (kept.on && !sim::ai::player_has_controller(state().game.players[player]))
+        return kept.sightings;
+    return sightings_.at(player);
 }
 
 bool Match::prepare_search_job(

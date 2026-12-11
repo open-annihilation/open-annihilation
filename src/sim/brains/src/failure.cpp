@@ -86,6 +86,11 @@ void hand_back(Seat& seat, const script_host::ScriptError& error) {
         }
     }
     match->set_seat_hooks(seat.player, {});
+    // A replay seat's watch and radar picture last only while it is seated.
+    if (seat.replay_seat) {
+        match->watch_player(seat.player, false);
+        match->keep_player_contacts(seat.player, false);
+    }
     seat.sandbox.reset();
 }
 

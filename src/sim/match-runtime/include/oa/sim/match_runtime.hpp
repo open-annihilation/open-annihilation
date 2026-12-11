@@ -1391,11 +1391,34 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
 
     /// Returns a player's sightings (seen, radar and pad lists).
     ///
+    /// For a watched player with no controller (watch_player) these are the
+    /// watch's own lists, which the simulation never reads.
+    ///
     /// @param player Player index 0..9; another throws.
     /// @return The player's sightings.
-    const sim::detection::Sightings& sightings(uint8_t player) const {
-        return sightings_.at(player);
-    }
+    const sim::detection::Sightings& sightings(uint8_t player) const;
+
+    /// Starts or stops a watch of one player, as a replay brain beside a
+    /// recorded player keeps.
+    ///
+    /// While a player with no controller is watched, its seat hooks' `play`
+    /// runs at its controller point each tick and its return is not read,
+    /// and its knowledge refresh files the same sightings a controller's
+    /// refresh files into lists of the watch's own. Those lists are not
+    /// saved, hashed or shared, nothing in the simulation reads them, and the
+    /// refresh draws nothing from the shared stream. Starting allocates the
+    /// lists, one entry per unit slot each, and empties them; stopping frees
+    /// them. A player outside 0..9 is noted as a fault and changes nothing.
+    ///
+    /// @param player Player index 0..9.
+    /// @param keep True to start the watch, false to stop it.
+    void watch_player(uint8_t player, bool keep);
+
+    /// Tells whether a player is watched.
+    ///
+    /// @param player Player index 0..9; another is not watched.
+    /// @return True while watch_player keeps a watch of that player.
+    [[nodiscard]] bool player_watched(uint8_t player) const noexcept;
 
     /// Builds an order from its kind's descriptor and puts it at the head of
     /// the unit's primary queue, or of its secondary queue for a descriptor
@@ -3986,7 +4009,8 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     // checks no longer run, so the defeat stands.
     bool local_game_ended_{};
     std::vector<sim::scenario::UnitStatus> outcome_unit_status_{};
-    /// Runs each active slot's controller, knowledge refresh and sight
+    /// Runs each active slot's controller, or its watch when it has no
+    /// controller, knowledge refresh and sight
     /// stamps and, when its 30-tick deadline (Player.next_economy_tick)
     /// comes due, the local slot's outcome checks, the slot's economy and the
     /// viewpoint's contact scan; then the multiplayer game's abandonment test.
@@ -3994,6 +4018,12 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     /// @quirk The deadline advances by the period, not from the current
     ///     tick.
     void update_player_slots();
+    /// Runs a watched player's turn at its controller point: its seat hooks'
+    /// `play`, whose return is not read. A player that is not watched, or
+    /// whose hooks have no `play`, runs nothing.
+    ///
+    /// @param player Player index 0..9.
+    void run_player_watch(uint8_t player);
     /// Runs the local slot's victory and defeat checks when its deadline
     /// comes due, then respawns the commander, makes the player a watcher or
     /// records the outcome as they ask. Nothing runs once end_local_game
@@ -4083,6 +4113,21 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     // plays it. Not saved, hashed or shared. Declared before the brains'
     // state so that state is destroyed first.
     std::array<SeatHooks, OA_PLAYER_COUNT> seat_hooks_{};
+
+    // One player's watch (watch_player): the sightings its knowledge refresh
+    // files, over storage of one entry per unit slot for the seen, radar and
+    // pad lists, and its seen list at the previous refresh. Not saved,
+    // hashed or shared, and never read by the simulation.
+    struct PlayerWatch {
+        bool on{};
+        sim::detection::Sightings sightings{};
+        std::unique_ptr<uint16_t[]> slots{};
+        std::unique_ptr<sim::detection::SightedUnit[]> seen_before{};
+        uint32_t seen_before_count{};
+        uint32_t seen_before_room{};
+    };
+
+    std::array<PlayerWatch, OA_PLAYER_COUNT> watches_{};
     // What each player's last settlement paid out (settled_spending). Written
     // by update_player_economy and never read by the simulation; not saved,
     // hashed or shared.

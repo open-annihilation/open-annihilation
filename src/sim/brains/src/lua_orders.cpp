@@ -187,10 +187,15 @@ bool type_on_host_list(const Seat& seat, uint16_t slot, uint16_t want) noexcept 
     return false;
 }
 
-/// Gives one order. The first failing check wins: dead, not owned, the turn's
-/// limit, the target, the type, then the match. A match refusal, a null, a
-/// false or an exception is `by_engine`. This does not charge.
+/// Gives one order. A replay seat is refused before any check,
+/// as `replay`. Otherwise the first failing check wins: dead, not owned, the
+/// turn's limit, the target, the type, then the match. A match refusal, a
+/// null, a false or an exception is `by_engine`. This does not charge.
 bool give_order(Seat& seat, const Give& give) {
+    if (seat.replay_seat) {
+        count(seat, &OrderTally::replay);
+        return false;
+    }
     if (refuse_actor(seat, give.actor))
         return false;
     if (give.skip != nullptr && give.skip(seat, give.actor.slot, give.context))
@@ -988,6 +993,12 @@ int method_stance(lua_State* state) {
         (seat->match != nullptr ? seat_is_classic(*seat->match, seat->player) : seat->classic);
     if (direct && !privileged)
         return luaL_error(state, "stance: direct writes are for the Classic brain only");
+    // A replay seat writes nothing, Classic's files or not.
+    if (seat->replay_seat) {
+        script_host::charge_work(state, order_charge);
+        count(*seat, &OrderTally::replay);
+        return finish(state, false);
+    }
     if (direct)
         note_classic_call(*seat, ClassicCall::direct_stance);
     script_host::charge_work(state, order_charge);
@@ -1049,7 +1060,7 @@ int method_stance(lua_State* state) {
 }
 
 void push_tally(lua_State* state, const OrderTally& tally) {
-    lua_createtable(state, 0, 7);
+    lua_createtable(state, 0, 8);
     const auto put = [state](const char* key, uint32_t value) {
         lua_pushinteger(state, static_cast<lua_Integer>(value));
         lua_setfield(state, -2, key);
@@ -1061,6 +1072,7 @@ void push_tally(lua_State* state, const OrderTally& tally) {
     put("not_buildable", tally.not_buildable);
     put("over_limit", tally.over_limit);
     put("by_engine", tally.by_engine);
+    put("replay", tally.replay);
 }
 
 int brain_order_counts(lua_State* state) {

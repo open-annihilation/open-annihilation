@@ -1,0 +1,523 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Replay seats during playback: a read-only brain beside a recorded, mirrored
+// player. Its orders are refused and counted, it changes nothing in the
+// match, and it reads the match as a computer seat in that slot would. The
+// made-up brain is steady-commander. The fixture map is the computer-build
+// map.
+
+#include "match_fixture.hpp"
+
+#include "oa/base/game_loop.hpp"
+#include "oa/core/player.h"
+#include "oa/core/unit.h"
+#include "oa/core/unit_def.h"
+#include "oa/core/world.h"
+#include "oa/data/script_host/script_host.hpp"
+#include "oa/sim/brains/seat.hpp"
+#include "oa/sim/state_hash.hpp"
+#include "oa/sim/visibility_state.hpp"
+
+#include "lua.hpp"
+
+#include <array>
+#include <cstdint>
+#include <cstdio>
+#include <exception>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace {
+
+namespace brains = oa::sim::brains;
+namespace host = oa::data::script_host;
+
+constexpr uint8_t ally_player = 2;
+constexpr int32_t radar_reach = 400;
+constexpr int32_t one_unit = static_cast<int32_t>(1u << 16);
+constexpr uint16_t mapping_and_line_of_sight = static_cast<uint16_t>(
+    sim::visibility_state::terrain_mapping | sim::visibility_state::update_sight_grid
+);
+// Every order method a unit handle offers, each given once a turn.
+constexpr uint32_t order_methods = 21;
+constexpr const char* idle_script = "return { fits = function() return true end }\n";
+
+// Each turn the brain gives every order to its first unit, assigns it a
+// squad, says a line and draws its own stream, and keeps what came back.
+constexpr const char* ordering_script = R"(local hooks = {}
+function hooks.onTick(tick)
+  local units = me:units()
+  local a, b = units[1], units[2]
+  if a == nil or b == nil then return end
+  local p = {x = 200, z = 200}
+  local results = {
+    a:move(p), a:patrol(p), a:attack(b), a:attack_ground(p), a:attack_point(p), a:dgun(p),
+    a:guard(b), a:repair(b), a:help(b), a:reclaim(b), a:capture(b),
+    a:build("ARMSOLAR", p), a:queue("ARMSOLAR"), a:requeue("ARMSOLAR", 1), a:load(b),
+    a:unload(p), a:stop(), a:on(false), a:cloak(true), a:self_destruct(),
+    a:stance({move = "hold", fire = "hold"}),
+  }
+  asked = #results
+  given = 0
+  for i = 1, #results do
+    if results[i] then given = given + 1 end
+  end
+  assigned = me:assign(a, 3) and 1 or 0
+  local said, why = brain.say("hello")
+  said_text = (said and "sent" or "refused") .. " " .. tostring(why)
+  drawn = brain.random(100)
+  local counts = brain.order_counts()
+  local totals = brain.order_counts("match")
+  turn_replay = counts.replay
+  turn_given = counts.given
+  turn_other = counts.not_own + counts.dead + counts.not_seen + counts.not_buildable +
+    counts.over_limit + counts.by_engine
+  match_replay = totals.replay
+end
+return hooks
+)";
+
+// Reads every layer of a 16-by-16 grid into one line of text.
+constexpr const char* grid_probe = R"(local g = brain.grid({'sight', 'explored', 'water', 'height',
+  'metal', 'own', 'allies', 'enemies', 'threat', 'radar'}, 16)
+local parts = {}
+for i = 1, 10 * 16 * 16 do
+  parts[#parts + 1] = tostring(g:get(i):raw())
+end
+grid_text = table.concat(parts, ",")
+radar_count = #me.radar
+)";
+
+// The seen list as slots, and when it was filed.
+constexpr const char* seen_probe = R"(local parts = {}
+for _, unit in ipairs(me.seen) do
+  parts[#parts + 1] = tostring(unit.slot)
+end
+seen_text = table.concat(parts, ",")
+seen_count = #me.seen
+seen_tick = me.seen_tick
+)";
+
+struct Chunk {
+    const char* source{};
+};
+
+struct IntGlobal {
+    const char* name{};
+    lua_Integer value{};
+    bool found{};
+};
+
+struct TextGlobal {
+    const char* name{};
+    std::string value;
+    bool found{};
+};
+
+struct Report {
+    int stops{};
+    uint8_t player{};
+    std::string message;
+};
+
+void stopped(void* context, uint8_t player, uint32_t, const host::ScriptError& error) {
+    auto* report = static_cast<Report*>(context);
+    report->stops += 1;
+    report->player = player;
+    report->message = error.message;
+}
+
+void listen(Fixture& fixture, Report& report) {
+    brains::ReportHooks hooks;
+    hooks.context = &report;
+    hooks.stopped = &stopped;
+    brains::set_report_hooks(*fixture.match, hooks);
+}
+
+/// Makes player 1 of the computer-build match a recorded player, mirrored
+/// as playback mirrors every recorded player.
+///
+/// @param fixture the match
+void record(Fixture& fixture) {
+    fixture.match->simulation().players[computer].status = OA_PLAYER_STATUS_MIRRORED;
+}
+
+/// Seats one script for player 1, as a replay seat or as a computer seat.
+brains::SeatOutcome seat_script(
+    Fixture& fixture, const std::string& script, bool replay, const host::Bank* bank = nullptr
+) {
+    std::vector<brains::PackageFile> files;
+    files.push_back(
+        brains::PackageFile{
+            "brain.lua",
+            std::span<const uint8_t>{reinterpret_cast<const uint8_t*>(script.data()), script.size()}
+        }
+    );
+    brains::SeatSpec spec;
+    spec.player = computer;
+    spec.id = "steady-commander";
+    spec.name = "Steady Commander";
+    spec.version = "1.0";
+    spec.entry = "brain.lua";
+    spec.level = "steady";
+    spec.difficulty = OA_DIFFICULTY_MEDIUM;
+    spec.files = files;
+    if (bank != nullptr)
+        spec.bank = *bank;
+    return replay ? brains::seat_replay_brain(*fixture.match, spec)
+                  : brains::seat_brain(*fixture.match, spec);
+}
+
+void require_seated(const brains::SeatOutcome& outcome) {
+    if (outcome.result == brains::SeatResult::seated)
+        return;
+    throw std::runtime_error(
+        std::string("seat failed: ") + outcome.reason.data() + " " + outcome.error.message
+    );
+}
+
+void expect_refused(const brains::SeatOutcome& outcome, const char* text) {
+    if (outcome.result != brains::SeatResult::refused || std::string(outcome.reason.data()) != text)
+        throw std::runtime_error(std::string("reason: ") + outcome.reason.data());
+}
+
+int push_chunk(void* context, lua_State* lua) {
+    const auto* chunk = static_cast<const Chunk*>(context);
+    if (luaL_loadstring(lua, chunk->source) != 0) {
+        const char* message = lua_tostring(lua, -1);
+        return luaL_error(lua, "%s", message != nullptr ? message : "probe failed to load");
+    }
+    return 0;
+}
+
+void probe(host::Sandbox& sandbox, const char* source) {
+    Chunk chunk{source};
+    host::CallHooks hooks;
+    hooks.context = &chunk;
+    hooks.push = push_chunk;
+    host::ScriptError error;
+    if (!sandbox.call("probe", hooks, error))
+        throw std::runtime_error(error.message.empty() ? "probe failed" : error.message);
+}
+
+void read_int(void* context, lua_State* lua) {
+    auto* box = static_cast<IntGlobal*>(context);
+    lua_getglobal(lua, box->name);
+    box->found = lua_isinteger(lua, -1) != 0;
+    if (box->found)
+        box->value = lua_tointeger(lua, -1);
+    lua_pop(lua, 1);
+}
+
+void read_text(void* context, lua_State* lua) {
+    auto* box = static_cast<TextGlobal*>(context);
+    lua_getglobal(lua, box->name);
+    box->found = lua_type(lua, -1) == LUA_TSTRING;
+    if (box->found) {
+        std::size_t length = 0;
+        const char* text = lua_tolstring(lua, -1, &length);
+        box->value.assign(text, length);
+    }
+    lua_pop(lua, 1);
+}
+
+lua_Integer global_int(host::Sandbox& sandbox, const char* name) {
+    IntGlobal box{name, 0, false};
+    host::ScriptError error;
+    if (!sandbox.run_host("read-int", &box, read_int, error))
+        throw std::runtime_error(error.message.empty() ? "read failed" : error.message);
+    if (!box.found)
+        throw std::runtime_error(std::string(name) + " is not an integer");
+    return box.value;
+}
+
+std::string global_text(host::Sandbox& sandbox, const char* name) {
+    TextGlobal box{name, {}, false};
+    host::ScriptError error;
+    if (!sandbox.run_host("read-text", &box, read_text, error))
+        throw std::runtime_error(error.message.empty() ? "read failed" : error.message);
+    if (!box.found)
+        throw std::runtime_error(std::string(name) + " is not text");
+    return box.value;
+}
+
+void expect_int(host::Sandbox& sandbox, const char* name, lua_Integer want) {
+    const lua_Integer got = global_int(sandbox, name);
+    if (got != want)
+        throw std::runtime_error(std::string(name) + " got " + std::to_string(got));
+}
+
+void expect_text(host::Sandbox& sandbox, const char* name, const char* want) {
+    const std::string got = global_text(sandbox, name);
+    if (got != want)
+        throw std::runtime_error(std::string(name) + " got " + got);
+}
+
+host::Sandbox& sandbox_of(Fixture& fixture) {
+    host::Sandbox* sandbox = brains::seat_sandbox(*fixture.match, computer);
+    CHECK(sandbox != nullptr);
+    return *sandbox;
+}
+
+void advance(Fixture& fixture) {
+    ++fixture.match->state().game.tick;
+    fixture.match->tick();
+}
+
+uint64_t state_hash(Fixture& fixture) {
+    const oa::base::game_loop::Timing timing{};
+    return oa::sim::trace::match_state_hash(*fixture.match, timing, 0, 0, nullptr);
+}
+
+void lift(Fixture& fixture, sim::unit_spawn::Slot& slot, int32_t cell_x, int32_t cell_z) {
+    const auto centre = [](int32_t cell) {
+        return static_cast<int32_t>(static_cast<uint32_t>(cell * 16 + 8) << 16);
+    };
+    fixture.match->place_unit_at(slot.unit_index, centre(cell_x), one_unit, centre(cell_z), 1);
+}
+
+/// Player 1's units near the local player's, a far enemy, an ally of player 1
+/// and a radar tower, so every grid layer holds something.
+void place_battle(Fixture& fixture) {
+    fixture.match->simulation().players[ally_player].present = true;
+    fixture.match->simulation().players[ally_player].status = OA_PLAYER_STATUS_LOCAL;
+    std::array<uint8_t, 10> allies{};
+    allies[computer] = 1;
+    allies[ally_player] = 1;
+    fixture.match->configure_player_alliances(computer, allies);
+    auto& own = fixture.spawn(computer, vehicle, 4, 4);
+    auto& ally = fixture.spawn(ally_player, vehicle, 5, 4);
+    auto& enemy = fixture.spawn(0, vehicle, 4, 5);
+    auto& armed = fixture.spawn(0, silo, 6, 4);
+    auto& far = fixture.spawn(0, vehicle, 40, 8);
+    auto& tower = fixture.spawn(computer, vehicle, 8, 8);
+    auto& blip = fixture.spawn(0, vehicle, 32, 8);
+    lift(fixture, own, 4, 4);
+    lift(fixture, ally, 5, 4);
+    lift(fixture, enemy, 4, 5);
+    lift(fixture, armed, 6, 4);
+    lift(fixture, far, 40, 8);
+    lift(fixture, tower, 8, 8);
+    lift(fixture, blip, 32, 8);
+    auto& table = fixture.match->state().unit_defs[vehicle];
+    table.radar_distance = static_cast<int16_t>(radar_reach);
+    table.sonar_distance = 0;
+    tower.state_flags = static_cast<uint8_t>(tower.state_flags | OA_UNIT_STATE_ACTIVE);
+}
+
+void test_seat_rules() {
+    {
+        Fixture fixture;
+        expect_refused(
+            seat_script(fixture, idle_script, true), "the player is not a recorded player"
+        );
+        CHECK(!fixture.match->player_watched(computer));
+        CHECK(!fixture.match->player_contacts_kept(computer));
+    }
+    Fixture fixture;
+    record(fixture);
+    expect_refused(seat_script(fixture, idle_script, false), "the player is not a computer");
+    require_seated(seat_script(fixture, idle_script, true));
+    CHECK(brains::replay_brain_seated(*fixture.match, computer));
+    CHECK(!brains::brain_seated(*fixture.match, computer));
+    CHECK(fixture.match->player_watched(computer));
+    CHECK(fixture.match->player_contacts_kept(computer));
+    CHECK(fixture.match->simulation().players[computer].status == OA_PLAYER_STATUS_MIRRORED);
+    expect_refused(seat_script(fixture, idle_script, true), "the seat already has a brain");
+
+    // A replay seat that declines leaves no watch and no radar picture behind.
+    Fixture declined;
+    record(declined);
+    const brains::SeatOutcome outcome =
+        seat_script(declined, "return { fits = function() return 'not this one' end }\n", true);
+    CHECK(outcome.result == brains::SeatResult::does_not_fit);
+    CHECK(!brains::replay_brain_seated(*declined.match, computer));
+    CHECK(!declined.match->player_watched(computer));
+    CHECK(!declined.match->player_contacts_kept(computer));
+}
+
+void test_reads_as_the_player() {
+    const char* reads = "player = me.player\n"
+                        "replay = me.replay and 1 or 0\n"
+                        "mode = game.mode\n"
+                        "no_shared = brain.shared_random == nil and 1 or 0\n"
+                        "no_setup = brain.setup_random == nil and 1 or 0\n";
+    {
+        Fixture fixture;
+        record(fixture);
+        require_seated(seat_script(fixture, idle_script, true));
+        host::Sandbox& sandbox = sandbox_of(fixture);
+        probe(sandbox, reads);
+        expect_int(sandbox, "player", computer);
+        expect_int(sandbox, "replay", 1);
+        expect_text(sandbox, "mode", "replay");
+        expect_int(sandbox, "no_shared", 1);
+        expect_int(sandbox, "no_setup", 1);
+    }
+    Fixture fixture;
+    require_seated(seat_script(fixture, idle_script, false));
+    host::Sandbox& sandbox = sandbox_of(fixture);
+    probe(sandbox, reads);
+    expect_int(sandbox, "player", computer);
+    expect_int(sandbox, "replay", 0);
+    expect_text(sandbox, "mode", "skirmish");
+}
+
+void test_orders_are_refused() {
+    Fixture fixture;
+    record(fixture);
+    const auto slot = static_cast<uint16_t>(fixture.spawn(computer, vehicle, 10, 10).unit_index);
+    fixture.spawn(computer, vehicle, 12, 10);
+    fixture.spawn(0, vehicle, 30, 30);
+    const int32_t squad_before = fixture.match->state().units[slot].squad;
+    require_seated(seat_script(fixture, ordering_script, true));
+    advance(fixture);
+    host::Sandbox& sandbox = sandbox_of(fixture);
+    expect_int(sandbox, "asked", order_methods);
+    expect_int(sandbox, "given", 0);
+    expect_int(sandbox, "turn_replay", order_methods);
+    expect_int(sandbox, "turn_given", 0);
+    expect_int(sandbox, "turn_other", 0);
+    expect_int(sandbox, "match_replay", order_methods);
+    expect_int(sandbox, "assigned", 0);
+    expect_text(sandbox, "said_text", "refused replay");
+    advance(fixture);
+    expect_int(sandbox, "turn_replay", order_methods);
+    expect_int(sandbox, "match_replay", 2 * order_methods);
+    const brains::SeatOrders orders = brains::seat_orders(*fixture.match, computer);
+    CHECK(orders.replay == 2 * order_methods);
+    CHECK(orders.given == 0 && orders.by_engine == 0 && orders.not_own == 0);
+    CHECK(fixture.match->orders(slot).primary == nullptr);
+    CHECK(fixture.match->state().units[slot].squad == squad_before);
+}
+
+void test_match_unchanged() {
+    Fixture watched;
+    Fixture plain;
+    for (Fixture* fixture : {&watched, &plain}) {
+        record(*fixture);
+        fixture->spawn(computer, vehicle, 10, 10);
+        fixture->spawn(computer, vehicle, 12, 10);
+        fixture->spawn(0, vehicle, 14, 10);
+        fixture->spawn(0, silo, 30, 30);
+    }
+    require_seated(seat_script(watched, ordering_script, true));
+    CHECK(state_hash(watched) == state_hash(plain));
+    for (uint32_t tick = 0; tick < 90; ++tick) {
+        advance(watched);
+        advance(plain);
+        CHECK(watched.match->random_state() == plain.match->random_state());
+        CHECK(state_hash(watched) == state_hash(plain));
+    }
+    CHECK(brains::replay_brain_seated(*watched.match, computer));
+    expect_int(sandbox_of(watched), "match_replay", 90 * order_methods);
+}
+
+void test_reads_equal_a_computer_seat() {
+    Fixture computer_seat(0, true, {}, 0, 1, {}, mapping_and_line_of_sight);
+    Fixture replay_seat(0, true, {}, 0, 1, {}, mapping_and_line_of_sight);
+    record(replay_seat);
+    place_battle(computer_seat);
+    place_battle(replay_seat);
+    require_seated(seat_script(computer_seat, idle_script, false));
+    require_seated(seat_script(replay_seat, idle_script, true));
+    advance(computer_seat);
+    advance(replay_seat);
+    host::Sandbox& seated = sandbox_of(computer_seat);
+    host::Sandbox& watching = sandbox_of(replay_seat);
+    probe(seated, grid_probe);
+    probe(watching, grid_probe);
+    const std::string seated_grid = global_text(seated, "grid_text");
+    CHECK(!seated_grid.empty());
+    CHECK(seated_grid.find("65536") != std::string::npos);
+    CHECK(global_text(watching, "grid_text") == seated_grid);
+    CHECK(global_int(watching, "radar_count") == global_int(seated, "radar_count"));
+
+    // The knowledge refresh at tick 30 files the same seen list.
+    while (replay_seat.match->state().game.tick < 30) {
+        advance(computer_seat);
+        advance(replay_seat);
+    }
+    probe(seated, seen_probe);
+    probe(watching, seen_probe);
+    CHECK(global_int(watching, "seen_count") > 0);
+    CHECK(global_text(watching, "seen_text") == global_text(seated, "seen_text"));
+    expect_int(watching, "seen_tick", 30);
+    expect_int(seated, "seen_tick", 30);
+    probe(seated, grid_probe);
+    probe(watching, grid_probe);
+    CHECK(global_text(watching, "grid_text") == global_text(seated, "grid_text"));
+}
+
+void test_failed_turns_remove_the_replay_seat() {
+    {
+        Fixture fixture;
+        record(fixture);
+        Report report;
+        listen(fixture, report);
+        require_seated(seat_script(
+            fixture,
+            "local hooks = {}\n"
+            "function hooks.onTick(tick)\n"
+            "  if tick >= 2 then error('stop here') end\n"
+            "end\n"
+            "return hooks\n",
+            true
+        ));
+        advance(fixture);
+        CHECK(brains::replay_brain_seated(*fixture.match, computer));
+        advance(fixture);
+        CHECK(report.stops == 1);
+        CHECK(report.player == computer);
+        CHECK(report.message.find("stop here") != std::string::npos);
+        CHECK(!brains::replay_brain_seated(*fixture.match, computer));
+        CHECK(!fixture.match->player_watched(computer));
+        CHECK(!fixture.match->player_contacts_kept(computer));
+        CHECK(fixture.match->simulation().players[computer].status == OA_PLAYER_STATUS_MIRRORED);
+        advance(fixture);
+        advance(fixture);
+        CHECK(report.stops == 1);
+    }
+    Fixture fixture;
+    record(fixture);
+    Report report;
+    listen(fixture, report);
+    const host::Bank small{1000, 1, host::default_call_time_limit};
+    require_seated(seat_script(
+        fixture,
+        "local hooks = {}\n"
+        "function hooks.onTick()\n"
+        "  local n = 0\n"
+        "  while true do n = n + 1 end\n"
+        "end\n"
+        "return hooks\n",
+        true,
+        &small
+    ));
+    advance(fixture);
+    CHECK(report.stops == 1);
+    CHECK(report.message.find("allowance") != std::string::npos);
+    CHECK(!brains::replay_brain_seated(*fixture.match, computer));
+    CHECK(!fixture.match->player_watched(computer));
+}
+
+} // namespace
+
+int main() {
+    try {
+        test_seat_rules();
+        test_reads_as_the_player();
+        test_orders_are_refused();
+        test_match_unchanged();
+        test_reads_equal_a_computer_seat();
+        test_failed_turns_remove_the_replay_seat();
+    } catch (const std::exception& error) {
+        std::fprintf(stderr, "replay seat test failed: %s\n", error.what());
+        return 1;
+    }
+    std::puts("replay seat test passed");
+    return 0;
+}

@@ -267,7 +267,9 @@ void install_named(lua_State* state, Seat& seat, const char* name, lua_CFunction
 }
 
 void install_shared_random(lua_State* state, Seat& seat) {
-    if (state == nullptr)
+    // A replay seat never reaches the shared stream, Classic's
+    // files or not.
+    if (state == nullptr || seat.replay_seat)
         return;
     if (seat.match == nullptr) {
         if (seat.classic && seat.calls.host.random != nullptr)
@@ -284,7 +286,7 @@ void install_section(lua_State* state, Seat& seat) {
 }
 
 void install_setup_random(lua_State* state, Seat& seat) {
-    if (state == nullptr)
+    if (state == nullptr || seat.replay_seat)
         return;
     if (!seat.classic && !seat.shadow)
         return;
@@ -315,7 +317,8 @@ void publish_one_strike(
 } // namespace
 
 void publish_classic_strike(lua_State* state, Seat& seat, int hooks) {
-    if (state == nullptr || seat.match == nullptr || seat.shadow || !seat.classic)
+    if (state == nullptr || seat.match == nullptr || seat.shadow || seat.replay_seat ||
+        !seat.classic)
         return;
     if (seat.player >= OA_PLAYER_COUNT)
         return;

@@ -459,9 +459,9 @@ void fill_hidden(
     *units += script_host::units_for_bytes(std::strlen("expansions"));
 
     set_owned_text(state, hidden, "engine", facts.engine, units);
-    set_text(
-        state, hidden, "mode", mode_text(facts.mode), std::strlen(mode_text(facts.mode)), units
-    );
+    // A replay seat watches a recording played back, whatever kind of game it was.
+    const char* mode = seat.replay_seat ? "replay" : mode_text(facts.mode);
+    set_text(state, hidden, "mode", mode, std::strlen(mode), units);
     const char* difficulty = difficulty_name(facts.difficulty);
     set_text(state, hidden, "difficulty", difficulty, std::strlen(difficulty), units);
     set_bool(state, hidden, "in_match", seat.match != nullptr, units);
