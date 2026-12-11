@@ -845,6 +845,49 @@ void carried_units_leave_a_dead_carrier(const AssetStore* installed) {
     CHECK(!second.record.attach_parent && !atlas.record.attach_first_child);
 }
 
+// A unit a script carries on a piece and sets down again takes its type's
+// default mission once it stands free, as any unit whose orders run out does
+// in 3.1c. A mod's geothermal plant does this with the upgrade it has built:
+// it carries the upgrade on its pad, turns into its upgraded form and sets
+// the upgrade down, and the upgrade's default mission, SelfDestructFG with a
+// countdown of one, takes it away. While it hangs on the piece it keeps
+// BeCarried and cannot be selected.
+void unit_set_down_by_a_script_takes_its_default_mission() {
+    constexpr uint8_t self_destruct_fg = 39;
+    Fixture f;
+    // Lift carries the unit its argument names on the link piece, 40 units
+    // ahead of the carrier, for a second, then sets it down there.
+    f.use_script(
+        hover_transport_type,
+        assemble({
+            {"Create", finish},
+            {"Lift",
+             join({attach_argument, sleep_ms(1000), {op::push_local, 0, op::drop_unit}, finish})},
+        })
+    );
+    auto& upgrade_def = f.match->state().unit_defs[cargo_type];
+    upgrade_def.default_mission_type = self_destruct_fg;
+    upgrade_def.abilities = (upgrade_def.abilities & ~OA_UNIT_DEF_ABILITY_SELF_DESTRUCT_MASK) |
+                            (1U << OA_UNIT_DEF_ABILITY_SELF_DESTRUCT_SHIFT);
+    auto& plant = f.spawn(hover_transport_type, 200, 200);
+    auto& upgrade = f.spawn(cargo_type, 200, 260);
+    CHECK(f.match->selectable(upgrade.unit_index));
+    const std::array<int32_t, 1> lifted{upgrade.record.id};
+    CHECK(f.match->instance(plant.unit_index)->script()->call("Lift", lifted, true));
+    CHECK(oa::oa_unit_slot_from_ref(upgrade.record.attach_parent) == plant.unit_index);
+    f.run(20);
+    CHECK(!dead(upgrade) && upgrade.record.attach_parent != 0);
+    CHECK(kind_of(upgrade) == be_carried);
+    CHECK(!f.match->selectable(upgrade.unit_index));
+    CHECK(f.run_until(30, [&] { return upgrade.record.attach_parent == 0; }));
+    CHECK(!dead(upgrade) && f.match->selectable(upgrade.unit_index));
+    // BeCarried ends at its next wake, and the empty queue takes the default
+    // mission; the countdown runs one step, then at most half a second more.
+    CHECK(f.run_until(30, [&] { return kind_of(upgrade) == self_destruct_fg; }));
+    CHECK(f.run_until(60, [&] { return dead(upgrade); }));
+    CHECK(!dead(plant) && !plant.record.attach_first_child);
+}
+
 // Ticks a transport's `kind` order spent with its script BUSY, and ticks it
 // outlived BUSY by, running until the order ends.
 struct BusyWait {
@@ -1463,6 +1506,7 @@ int main(int argc, char** argv) {
             loaded_air_transport_hands_its_cargo_to_the_pad();
             air_transport_follows_a_moving_pad();
             landing_says_why_it_failed();
+            unit_set_down_by_a_script_takes_its_default_mission();
         }
         air_transport_capacity_is_enforced(installed);
         loaded_air_transport_levels_out_while_hovering(installed);
