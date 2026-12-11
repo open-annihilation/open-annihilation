@@ -6,6 +6,7 @@
 
 #include "oa/app/runtime.hpp"
 
+#include "oa/app/brain_lab.hpp"
 #include "oa/app/brain_match.hpp"
 #include "oa/core/game_state.h"
 #include "oa/platform/files.hpp"
@@ -17,6 +18,7 @@
 #include <fstream>
 #include <iostream>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -249,19 +251,6 @@ order_header_line(std::string_view map, uint32_t seed, const std::vector<HeaderS
         line.push_back('}');
     }
     line.append("]}\n");
-    return line;
-}
-
-std::string result_line(int seat, bool winner, uint32_t tick, uint32_t units) {
-    std::string line = "{\"kind\":\"result\",\"seat\":";
-    append_number(line, seat);
-    line.append(",\"winner\":");
-    line.append(winner ? "true" : "false");
-    line.append(",\"tick\":");
-    append_u32(line, tick);
-    line.append(",\"units\":");
-    append_u32(line, units);
-    line.append("}\n");
     return line;
 }
 
@@ -585,18 +574,11 @@ void Runtime::open_brain_log_files() {
     }
 }
 
-void Runtime::write_brain_record_results(uint8_t winner, const uint32_t* live) {
-    if (brain_trace_files_ == nullptr || match_ == nullptr || live == nullptr)
+void Runtime::write_brain_record_results(std::span<const BrainRecordSeat> seats, uint32_t tick) {
+    if (brain_trace_files_ == nullptr || !brain_trace_files_->record_ready)
         return;
-    if (!brain_trace_files_->record_ready)
-        return;
-    const uint32_t tick = match_->state().game.tick;
-    for (uint8_t player = 0; player < 2; ++player) {
-        const bool won = winner == player;
-        brain_trace_files_->write_record(
-            result_line(static_cast<int>(player) + 1, won, tick, live[player])
-        );
-    }
+    for (const BrainRecordSeat& seat : seats)
+        brain_trace_files_->write_record(brain_record_result_line(seat, tick));
 }
 
 } // namespace oa::app

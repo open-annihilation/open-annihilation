@@ -1216,7 +1216,8 @@ if(BUILD_TESTING)
   # A Brain Lab setup's seats and file, the setup's window and its map's
   # start positions, the tick its match ends on, the report's lines, a
   # windowed match's streams, its panels' layout and the unit inspector's rows.
-  add_executable(oa-app-brain-lab-test src/app/brain_lab_test.cpp)
+  add_executable(oa-app-brain-lab-test src/app/brain_lab_test.cpp
+    src/app/tests/brain_record_result_test.cpp)
   target_link_libraries(oa-app-brain-lab-test PRIVATE oa-app-brain-lab oa-test-support
     oa-options)
   add_test(NAME app-brain-lab COMMAND oa-app-brain-lab-test)

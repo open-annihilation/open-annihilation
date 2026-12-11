@@ -12096,11 +12096,12 @@ class Runtime final : public menu::Host,
     /// Throws std::runtime_error when a named file cannot be created.
     void open_brain_log_files();
 
-    /// Writes one result line for each seat of a brain match that played.
+    /// Writes one result line for each seat of a brain match or Brain Lab
+    /// match that played.
     ///
-    /// @param winner the winning player, or 255 when there is none
-    /// @param live live units of player 0 and player 1
-    void write_brain_record_results(uint8_t winner, const uint32_t* live);
+    /// @param seats the seats, in report order
+    /// @param tick the tick the match stopped on
+    void write_brain_record_results(std::span<const BrainRecordSeat> seats, uint32_t tick);
 
     /// Keeps one tick of the brain log. A null runtime does nothing.
     static void brain_log_lines(void* context, std::string_view text) noexcept;

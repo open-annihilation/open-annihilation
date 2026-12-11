@@ -488,6 +488,34 @@ std::string_view brain_lab_end_word(BrainLabEnd reason) noexcept {
     return "time";
 }
 
+std::string_view
+brain_record_outcome(bool winner, uint32_t units, std::string_view reason) noexcept {
+    if (winner)
+        return "won";
+    // Nobody left, or this seat is still in a match that named no winner.
+    if (reason == "draw" || (units > 0 && reason != "last-standing"))
+        return "draw";
+    return "lost";
+}
+
+std::string brain_record_result_line(const BrainRecordSeat& seat, uint32_t tick) {
+    std::string line = "{\"kind\":\"result\",\"seat\":";
+    line += std::to_string(seat.seat);
+    line += seat.winner ? ",\"winner\":true" : ",\"winner\":false";
+    line += ",\"tick\":";
+    line += std::to_string(tick);
+    line += ",\"units\":";
+    line += std::to_string(seat.units);
+    line += ",\"team\":";
+    line += std::to_string(seat.team);
+    line += ",\"outcome\":\"";
+    line.append(seat.outcome);
+    line += "\",\"reason\":\"";
+    line.append(seat.reason);
+    line += "\"}\n";
+    return line;
+}
+
 void write_brain_lab_heading(
     std::ostream& out, std::string_view map, std::size_t seats, uint32_t seed, uint64_t ticks
 ) {

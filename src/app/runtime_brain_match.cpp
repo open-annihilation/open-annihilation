@@ -238,7 +238,25 @@ int Runtime::run_headless_brain_match(std::size_t ticks) {
     }
     write_brain_match_digest(std::cout, match_world_digest());
     std::cout.flush();
-    write_brain_record_results(winner, live.data());
+    const char* reason_word = "time";
+    if (reason == BrainMatchEnd::last_standing)
+        reason_word = "last-standing";
+    else if (reason == BrainMatchEnd::draw)
+        reason_word = "draw";
+    const uint32_t stopped = match_->state().game.tick;
+    std::array<BrainRecordSeat, 2> recorded{};
+    for (uint8_t player = 0; player < 2; ++player) {
+        BrainRecordSeat& row = recorded[player];
+        row.seat = static_cast<int>(player) + 1;
+        // A brain match leaves both seats out of an alliance, so each is its
+        // own side. The record names that alliance number.
+        row.team = entry::unassigned_alliance;
+        row.units = live[player];
+        row.winner = winner == player;
+        row.reason = reason_word;
+        row.outcome = brain_record_outcome(row.winner, row.units, row.reason);
+    }
+    write_brain_record_results(recorded, stopped);
     return 0;
 }
 

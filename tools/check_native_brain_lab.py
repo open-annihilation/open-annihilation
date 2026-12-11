@@ -36,6 +36,7 @@ its calls unless Ignore pauses is ticked, with the same digests either way.
 """
 
 import argparse
+import json
 import os
 from pathlib import Path
 import re
@@ -377,6 +378,68 @@ def main():
         require(totals(tens).keys() == set(range(1, 11)), ten_out, "a totals line is missing")
         require(digest_of(tens) is not None, ten_out, "the digest is missing")
         print("brain lab check: ten seats on two teams played 600 ticks")
+
+        # Four seats, two teams, with a record file: one result line each.
+        four = work / "four.yaml"
+        four.write_text(
+            "\n".join(
+                [
+                    "brain-lab: 1",
+                    "map: Ashap Plateau",
+                    "seats:",
+                    "  - brain: builtin",
+                    "    side: 0",
+                    "    team: 1",
+                    "  - brain: builtin",
+                    "    side: 1",
+                    "    team: 2",
+                    "  - brain: builtin",
+                    "    side: 0",
+                    "    team: 1",
+                    "  - brain: builtin",
+                    "    side: 1",
+                    "    team: 2",
+                    "seed: 4242",
+                    "",
+                ]
+            ),
+            encoding="utf-8",
+        )
+        record = work / "four.rec"
+        status, four_out = launch(
+            native, game_dir, work, "four", headless(four) + ["--brain-record", str(record)]
+        )
+        require(status == 0, four_out, f"the four-seat match exited with {status}")
+        four_lines = report_lines(four_out)
+        require(
+            "brain lab: end tick 600 winner none reason time" in four_lines,
+            four_out,
+            "the four-seat match did not draw on time",
+        )
+        results = []
+        for line in record.read_text(encoding="utf-8").splitlines():
+            item = json.loads(line)
+            if item.get("kind") == "result":
+                results.append(item)
+        require(len(results) == 4, four_out, f"the record has {len(results)} result lines")
+        for index, item in enumerate(results, start=1):
+            require(item["seat"] == index, four_out, f"result seat was {item['seat']!r}")
+            require(item["team"] == (index - 1) % 2, four_out, f"seat {index} team was {item['team']!r}")
+            require(item["reason"] == "time", four_out, f"seat {index} reason was {item['reason']!r}")
+            require(item["tick"] == 600, four_out, f"seat {index} tick was {item['tick']!r}")
+            require(isinstance(item["winner"], bool) and isinstance(item["units"], int), four_out,
+                    f"seat {index} winner or units is the wrong type")
+            if item["units"] > 0:
+                require(item["outcome"] == "draw" and item["winner"] is False, four_out,
+                        f"a live seat {index} was {item['outcome']!r}")
+            else:
+                require(item["outcome"] == "lost" and item["winner"] is False, four_out,
+                        f"an empty seat {index} was {item['outcome']!r}")
+        teams = {}
+        for item in results:
+            teams.setdefault(item["team"], set()).add(item["outcome"])
+        require(set(teams) == {0, 1}, four_out, f"teams were {sorted(teams)}")
+        print("brain lab check: four seats on two teams recorded a result each")
 
         # A time limit ends the match on its tick.
         limited = work / "limited.yaml"
