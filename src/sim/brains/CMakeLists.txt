@@ -205,6 +205,16 @@ if(BUILD_TESTING)
   add_test(NAME sim-brains-orders COMMAND oa-sim-brains-orders-test)
   set_tests_properties(sim-brains-orders PROPERTIES TIMEOUT 180)
 
+  # An order log of one move, one attack and one build from a seated brain,
+  # and one move from a built-in seat. The made-up brain is order-log.
+  add_executable(oa-sim-brains-order-log-test tests/order_log_test.cpp)
+  target_include_directories(oa-sim-brains-order-log-test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+  target_link_libraries(oa-sim-brains-order-log-test PRIVATE oa-sim-brains oa-sim-unit-movement
+    oa-base-sha256 oa-test-match oa-options oa-sim-state-hash oa-sim-gameplay-input
+    oa-data-mission-types)
+  add_test(NAME sim-brains-order-log COMMAND oa-sim-brains-order-log-test)
+  set_tests_properties(sim-brains-order-log PROPERTIES TIMEOUT 180)
+
   # Building sites a seated brain judges, beside the match's own checks.
   add_executable(oa-sim-brains-sites-test tests/sites_test.cpp)
   target_link_libraries(oa-sim-brains-sites-test PRIVATE oa-sim-brains oa-sim-unit-movement

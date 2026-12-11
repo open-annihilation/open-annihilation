@@ -771,8 +771,9 @@ void Match::advance_path_search() {
 
 void Match::toggle_activation(uint16_t index, uint8_t mask) {
     auto& slot = slots_.at(index);
-    const bool on = (slot.record.state_flags & mask) == 0;
-    set_activation(slot, mask, on);
+    const bool turned_on = (slot.record.state_flags & mask) == 0;
+    set_activation(slot, mask, turned_on);
+    report_activation(index, turned_on);
 }
 
 uint16_t Match::self_destruct_remaining(uint16_t index) const {
@@ -810,8 +811,10 @@ void Match::toggle_self_destruct(std::span<const uint16_t> units) {
     if (cancelled)
         return;
     for (const auto index : units)
-        if (units_.at(index).record.type_index)
-            (void)insert_ground_order(index, self_destruct_kind);
+        if (units_.at(index).record.type_index) {
+            auto& armed = insert_ground_order(index, self_destruct_kind);
+            report_given_order(armed, false, nullptr);
+        }
 }
 
 bool Match::selectable(uint16_t index) const {

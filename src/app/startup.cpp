@@ -1735,6 +1735,10 @@ take_match_option(std::string_view argument, ArgumentCursor& cursor, Options& op
         options.brain_record = option_value(cursor);
         return true;
     }
+    if (argument == "--order-log") {
+        options.order_log = option_value(cursor);
+        return true;
+    }
     if (argument == "--minimap-movie") {
         options.minimap_movie = option_value(cursor);
         return true;
@@ -2329,7 +2333,7 @@ void write_startup_line(std::string_view text) {
                      "SETUP] "
                      "[--brain-shadow BRAIN [--brain-shadow-sections LIST] "
                      "[--brain-shadow-log DIR]] "
-                     "[--brain-trace FILE] [--brain-record FILE] "
+                     "[--brain-trace FILE] [--brain-record FILE] [--order-log FILE] "
                      "[--minimap-movie FILE.png] [--minimap-track FILE.jsonl] "
                      "[--minimap-movie-speed TIMES] [--minimap-movie-fps N] "
                      "[--minimap-movie-scale N] "
@@ -2557,6 +2561,7 @@ void write_startup_line(std::string_view text) {
             {!result.brain_shadow.empty(), "--brain-shadow"},
             {!result.brain_trace.empty(), "--brain-trace"},
             {!result.brain_record.empty(), "--brain-record"},
+            {!result.order_log.empty(), "--order-log"},
         };
         for (const auto& [given, name] : refused)
             if (given)
@@ -2661,6 +2666,14 @@ void write_startup_line(std::string_view text) {
             throw std::runtime_error("--brain-record needs --headless-check");
         if (!result.match_ticks)
             throw std::runtime_error("--brain-record needs --match-ticks");
+    }
+    if (!result.order_log.empty()) {
+        if (!result.headless_check)
+            throw std::runtime_error("--order-log needs --headless-check");
+        if (!result.match_ticks)
+            throw std::runtime_error("--order-log needs --match-ticks");
+        if (!result.load_file.empty())
+            throw std::runtime_error("--order-log cannot be used with --load");
     }
     if (!result.minimap_movie.empty() && !result.headless_check)
         throw std::runtime_error("--minimap-movie needs --headless-check");

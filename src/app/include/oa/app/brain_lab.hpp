@@ -263,6 +263,40 @@ brain_record_outcome(bool winner, uint32_t units, std::string_view reason) noexc
 /// @return the line
 [[nodiscard]] std::string brain_record_result_line(const BrainRecordSeat& seat, uint32_t tick);
 
+/// Which brain-log files a match keeps. A windowed Brain Lab match shows
+/// lines in its console and creates no file unless a flag names one.
+struct BrainLogHold {
+    bool files{};     ///< Create the trace-file holder
+    bool lines{};     ///< Set the line hook
+    bool samples{};   ///< Set the record hook
+    bool orders{};    ///< Set the order-log hook
+    bool log_hooks{}; ///< Call the brain log's set_log_hooks
+};
+
+/// Decides the brain log a match installs.
+///
+/// The file holder is created only when a trace, a record or an order log
+/// names a file. The line hook is set for a Brain Lab window or a trace
+/// file. set_log_hooks runs when a line or a sample hook is set.
+///
+/// @param lab true when a Brain Lab window is collecting lines
+/// @param trace_file true when `--brain-trace` names a file
+/// @param record_file true when `--brain-record` names a file
+/// @param order_file true when `--order-log` names a file
+/// @return what to create and which hooks to set
+[[nodiscard]] inline BrainLogHold
+brain_log_hold(bool lab, bool trace_file, bool record_file, bool order_file) noexcept {
+    BrainLogHold held;
+    if (!lab && !trace_file && !record_file && !order_file)
+        return held;
+    held.files = trace_file || record_file || order_file;
+    held.lines = lab || trace_file;
+    held.samples = record_file;
+    held.orders = order_file;
+    held.log_hooks = held.lines || held.samples;
+    return held;
+}
+
 /// Prints the report's first line: the map, the seat count, the seed and
 /// the ticks asked for.
 ///
