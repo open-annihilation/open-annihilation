@@ -655,7 +655,7 @@ one, for the engine's developers.
 | `--brain-shadow-sections LIST` | Sections to compare, separated by commas: `start`, `schedule`, `sort`, `task1` to `task9`. Left out, every section is compared. It needs `--brain-shadow`. |
 | `--brain-shadow-log DIR` | Writes the shadow's call logs into DIR. It needs `--brain-shadow`. |
 | `--brain-trace FILE` | Writes a brain log of every computer seat's calls, orders and draws. It needs `--headless-check` and `--match-ticks`. [Below](#--brain-trace-and---brain-record). |
-| `--brain-record FILE` | Writes the features and decisions a brain records, and after a brain match each seat's result. It needs `--headless-check` and `--match-ticks`; a recording played back with `--play-demo` ends at its own tick count without `--match-ticks`. [Below](#--brain-trace-and---brain-record). |
+| `--brain-record FILE` | Writes the features and decisions a brain records, and after a brain match or a Brain Lab match each seat's result. It needs `--headless-check` and `--match-ticks`; a recording played back with `--play-demo` ends at its own tick count without `--match-ticks`. [Below](#--brain-trace-and---brain-record). |
 | `--minimap-movie FILE` | Writes a movie of the match's minimap, an animated PNG: a dot for every unit in its player's colour, a flash where a unit dies, the match's clock. It needs `--headless-check`, and works in any headless match and in a replay played with `--play-demo`. [Below](#--minimap-movie-and---minimap-track). |
 | `--minimap-track FILE` | Writes the movie's frames and the deaths it shows as JSON lines, for tools that draw their own. It needs `--headless-check`. [Below](#--minimap-movie-and---minimap-track). |
 | `--minimap-movie-speed TIMES` | How many times real time the movie plays at, from 0.1 through 1000, with up to two decimals; 5 when left out. It needs `--minimap-movie` or `--minimap-track`. |
@@ -1279,7 +1279,7 @@ engine version. A record's seat number is the engine index plus one.
 ```text
 {"kind":"header","format":1,"map":"Ashap Plateau","seed":4242,"seats":[{"seat":1,"brain":"learned-scout","version":"1.0","level":"rule"},{"seat":2,"brain":"builtin","level":"easy"}]}
 {"kind":"sample","tick":300,"seat":1,"features":{"sectors":{"shape":[2,8,8],"values":[0,65536]}},"decision":17}
-{"kind":"result","seat":1,"winner":false,"tick":1800,"units":4}
+{"kind":"result","seat":1,"winner":false,"tick":1800,"units":4,"team":5,"outcome":"draw","reason":"time"}
 ```
 
 The header lists each computer seat this machine plays, in index order.
@@ -1291,10 +1291,20 @@ recorded player's side. It never names the player. A sample is
 one `brain.record` call: features in byte order of their names, each
 value a tensor of counts of 65536ths (`65536` is 1), and a decision that
 is either an integer or a tensor of the same shape. An integer decision
-is that integer, not a count of 65536ths. After a brain match that
-played to its report, one result line follows for each of the two seats.
-`units` is how many units that seat still has. `winner` is true only for
-the seat that won. A match that does not play writes no result lines.
+is that integer, not a count of 65536ths. After a brain match or a Brain
+Lab match that played to its report, one result line follows for each
+seat, from 2 to 10. `units` is how many units that seat still has.
+`winner` is true only for a seat that won. `team` is the seat's alliance
+number: 0 to 4 for teams 1 to 5, and 5 when the seat is in no alliance,
+which is both seats of a brain match. Each seat with 5 is its own side. `outcome` is `won`, `lost` or
+`draw`. `reason` is the word the report prints: `last-standing`,
+`first-defeat`, `draw`, `time` or `game-rules`. When the match reaches
+`--match-ticks` with more than one team still in play, every seat that
+still has units has outcome `draw` and reason `time`. A seat with no
+units left then has outcome `lost`. A seat with no units is `lost` even
+when a teammate won or the team is still in play; a team won when any
+seat on it has outcome `won`. A match that does not play writes no
+result lines.
 When a playback ends, one result line follows for each replay seat seated,
 removed or not, in the same key order with no `team`, since a recording
 holds no fixed alliance number:
