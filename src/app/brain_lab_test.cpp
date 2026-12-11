@@ -7,8 +7,9 @@
 // windowed match's streams (its console lines, samples, timeline, marks,
 // each unit's orders and each seat's brain.debug drawing), its panels'
 // layout, the unit inspector's texts and rows, and the editor: the colours
-// of Lua, a folder's files, saving with the syntax check, the places
-// tracebacks name, Workbench copies, and finding words.
+// of Lua and its blocks that fold, a folder's files, saving with the syntax
+// check, the places tracebacks name, Workbench copies, finding words, and
+// the keys and who has them.
 
 #include "oa/app/brain_lab.hpp"
 #include "oa/app/brain_lab_editor.hpp"
@@ -44,6 +45,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <tuple>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -1445,6 +1447,311 @@ void the_editor_opens_finds_and_reads_changes() {
     fs::remove_all(scratch, ignored);
 }
 
+/// A Lua text whose every kind of block folds, as lines.
+std::vector<std::string> folding_lines() {
+    return {
+        "local hooks = {}",                    // 0
+        "--[[ a long",                         // 1
+        "comment ]]",                          // 2
+        "local text = [==[",                   // 3
+        "two ]] lines ]==]",                   // 4
+        "function hooks.onTick(tick)",         // 5
+        "  if tick > 1 then",                  // 6
+        "    print(\"end\") -- end in a note", // 7
+        "  elseif tick == 0 then",             // 8
+        "    for i = 1, 2 do",                 // 9
+        "      local t = { a = 1,",            // 10
+        "        b = { 2 } }",                 // 11
+        "    end",                             // 12
+        "  else",                              // 13
+        "    while true do break end",         // 14
+        "    repeat",                          // 15
+        "      local end_turn = t.end_ok",     // 16
+        "    until end_turn",                  // 17
+        "  end",                               // 18
+        "  do",                                // 19
+        "    local x = 'do end'",              // 20
+        "  end",                               // 21
+        "end",                                 // 22
+        "return hooks",                        // 23
+    };
+}
+
+void lua_blocks_fold() {
+    using Kind = lab::LuaFoldKind;
+    const std::vector<std::string> lines = folding_lines();
+    const std::vector<lab::LuaFold> folds = lab::lua_folds(lines);
+    const std::vector<lab::LuaFold> wanted{
+        {1, 2, Kind::comment},
+        {3, 4, Kind::string},
+        {5, 22, Kind::function},
+        {6, 18, Kind::branch},
+        {8, 12, Kind::arm},
+        {9, 12, Kind::loop},
+        {10, 11, Kind::table},
+        {13, 17, Kind::arm},
+        {15, 17, Kind::repeat},
+        {19, 21, Kind::block},
+    };
+    OA_CHECK(folds == wanted);
+    if (folds != wanted)
+        for (const lab::LuaFold& fold : folds)
+            std::fprintf(
+                stderr, "fold %zu-%zu kind %d\n", fold.first, fold.last, static_cast<int>(fold.kind)
+            );
+
+    // A block may close on the line another opens; on one line the one
+    // that closes last folds.
+    const std::vector<std::string> calls{
+        "call(function()", "  return {", "  }", "end, {", "  x = 1 })"
+    };
+    const std::vector<lab::LuaFold> nested{
+        {0, 3, Kind::function}, {1, 2, Kind::table}, {3, 4, Kind::table}
+    };
+    OA_CHECK(lab::lua_folds(calls) == nested);
+    const std::vector<std::string> same_line{"local t = { f = function()", "  return 1", "end }"};
+    OA_CHECK(lab::lua_folds(same_line) == (std::vector<lab::LuaFold>{{0, 2, Kind::function}}));
+
+    // A block left open, or closed by the wrong word, does not fold; the
+    // blocks inside it do. One line folds nothing.
+    const std::vector<std::string> open{"function a()", "  if x then", "    y()", "  end"};
+    OA_CHECK(lab::lua_folds(open) == (std::vector<lab::LuaFold>{{1, 3, Kind::branch}}));
+    const std::vector<std::string> wrong{"local t = {", "  1,", "end", "x = 2"};
+    OA_CHECK(lab::lua_folds(wrong).empty());
+    const std::vector<std::string> one{"if a then b() end", "for i = 1, 2 do f(i) end"};
+    OA_CHECK(lab::lua_folds(one).empty());
+    // Strings and comments hide their words; a field named like a keyword is a field.
+    const std::vector<std::string> hidden{
+        "local s = \"function (\" .. 'if'", "x.repeat_count = 1 -- do", "local y = {", "}"
+    };
+    OA_CHECK(lab::lua_folds(hidden) == (std::vector<lab::LuaFold>{{2, 3, Kind::table}}));
+}
+
+/// A buffer of folding_lines, as brain.lua.
+lab::BrainLabBuffer folding_buffer() {
+    lab::BrainLabBuffer buffer;
+    buffer.path = "brain.lua";
+    std::string text;
+    for (const std::string& line : folding_lines())
+        text += line + "\n";
+    buffer.area = oa::ui::kit::text_area(text);
+    buffer.saved = text;
+    lab::brain_lab_refold(buffer, buffer.area.lines);
+    return buffer;
+}
+
+void folded_blocks_show_as_one_line() {
+    lab::BrainLabBuffer buffer = folding_buffer();
+    OA_CHECK(buffer.folds.size() == 10);
+    // The innermost block holding a line folds; folding again folds the
+    // block round it.
+    OA_CHECK(lab::brain_lab_fold(buffer, 7));
+    OA_CHECK(buffer.folded == (std::vector<std::size_t>{6}));
+    OA_CHECK(lab::brain_lab_folded(buffer, 6) && !lab::brain_lab_hidden(buffer, 6));
+    OA_CHECK(lab::brain_lab_hidden(buffer, 7) && lab::brain_lab_hidden(buffer, 18));
+    OA_CHECK(!lab::brain_lab_hidden(buffer, 19));
+    OA_CHECK(lab::brain_lab_shown_line(buffer, 10) == 6);
+    OA_CHECK(lab::brain_lab_step_shown(buffer, 6, 1, true) == 19);
+    OA_CHECK(lab::brain_lab_step_shown(buffer, 19, 1, false) == 6);
+    OA_CHECK(lab::brain_lab_step_shown(buffer, 22, 5, true) == 24);
+    OA_CHECK(lab::brain_lab_shown_count(buffer) == 25 - 12);
+    OA_CHECK(lab::brain_lab_shown_index(buffer, 19) == 7);
+    OA_CHECK(lab::brain_lab_shown_index(buffer, 12) == 6);
+    const std::vector<std::size_t> shown = lab::brain_lab_shown_lines(buffer, 9);
+    OA_CHECK(shown == (std::vector<std::size_t>{0, 1, 2, 3, 4, 5, 6, 19, 20}));
+    OA_CHECK(lab::brain_lab_fold(buffer, 6));
+    OA_CHECK(buffer.folded == (std::vector<std::size_t>{5, 6}));
+    OA_CHECK(lab::brain_lab_shown_line(buffer, 10) == 5);
+    // Unfolding opens the block on the line; unfold all opens every one.
+    OA_CHECK(lab::brain_lab_unfold(buffer, 5) && !lab::brain_lab_unfold(buffer, 5));
+    OA_CHECK(buffer.folded == (std::vector<std::size_t>{6}));
+    OA_CHECK(lab::brain_lab_unfold_all(buffer) && buffer.folded.empty());
+    OA_CHECK(!lab::brain_lab_fold(buffer, 0) && !lab::brain_lab_fold(buffer, 23));
+    // A caret the fold hides goes to its first line; showing a line opens
+    // the blocks that hide it.
+    oa::ui::kit::area_place(buffer.area, {11, 4});
+    OA_CHECK(lab::brain_lab_fold(buffer, 11) && buffer.folded == (std::vector<std::size_t>{10}));
+    OA_CHECK(buffer.area.caret.line == 10);
+    OA_CHECK(lab::brain_lab_fold(buffer, 10) && buffer.area.caret.line == 9);
+    OA_CHECK(lab::brain_lab_fold(buffer, 9) && lab::brain_lab_fold(buffer, 8));
+    OA_CHECK(buffer.folded == (std::vector<std::size_t>{6, 8, 9, 10}));
+    OA_CHECK(lab::brain_lab_reveal(buffer, 11) && buffer.folded.empty());
+    // The scroll counts a folded block as one line.
+    OA_CHECK(lab::brain_lab_fold(buffer, 7));
+    buffer.area.top = 0;
+    lab::brain_lab_scroll_lines(buffer, -100, 5);
+    OA_CHECK(buffer.area.top == 20);
+    lab::brain_lab_scroll_lines(buffer, 2, 5);
+    OA_CHECK(buffer.area.top == 6);
+    oa::ui::kit::area_place(buffer.area, {22, 0});
+    buffer.area.top = 0;
+    lab::brain_lab_show_caret(buffer, 4);
+    OA_CHECK(buffer.area.top == 19);
+    lab::brain_lab_centre_line(buffer, 12, 4);
+    OA_CHECK(buffer.folded.empty() && buffer.area.top == 10);
+}
+
+void folds_follow_their_lines() {
+    lab::BrainLabBuffer buffer = folding_buffer();
+    OA_CHECK(lab::brain_lab_fold(buffer, 7) && lab::brain_lab_fold(buffer, 20));
+    OA_CHECK(buffer.folded == (std::vector<std::size_t>{6, 19}));
+    // Lines added above move the folds; the blocks stay folded.
+    std::vector<std::string> before = buffer.area.lines;
+    buffer.area.lines.insert(buffer.area.lines.begin() + 1, {"-- one", "-- two"});
+    lab::brain_lab_refold(buffer, before);
+    OA_CHECK(buffer.folded == (std::vector<std::size_t>{8, 21}));
+    // A first line edited where it was keeps its fold.
+    before = buffer.area.lines;
+    buffer.area.lines[8] = "  if tick > 2 then";
+    lab::brain_lab_refold(buffer, before);
+    OA_CHECK(buffer.folded == (std::vector<std::size_t>{8, 21}));
+    // Lines changed round a folded block's line find it by its words.
+    before = buffer.area.lines;
+    buffer.area.lines.erase(buffer.area.lines.begin() + 1, buffer.area.lines.begin() + 3);
+    buffer.area.lines[22] = "  end -- the do";
+    lab::brain_lab_refold(buffer, before);
+    OA_CHECK(buffer.folded == (std::vector<std::size_t>{6, 19}));
+    // A block whose opening word is gone unfolds.
+    before = buffer.area.lines;
+    buffer.area.lines[19] = "  local z = 1";
+    lab::brain_lab_refold(buffer, before);
+    OA_CHECK(buffer.folded == (std::vector<std::size_t>{6}));
+    // A file that is not Lua has no blocks.
+    lab::BrainLabBuffer notes;
+    notes.path = "notes.md";
+    notes.area = oa::ui::kit::text_area("function x()\nend\n");
+    lab::brain_lab_refold(notes, notes.area.lines);
+    OA_CHECK(notes.folds.empty());
+}
+
+/// An editor showing folding_buffer, with ten rows.
+lab::BrainLabEditor folding_editor() {
+    lab::BrainLabEditor editor;
+    editor.shown = true;
+    editor.rows = 10;
+    editor.files = {"brain.lua"};
+    editor.buffers.push_back(folding_buffer());
+    return editor;
+}
+
+void the_editor_takes_keys_only_while_it_has_them() {
+    using Key = lab::BrainLabKey;
+    using Answer = lab::BrainLabKeyAnswer;
+    lab::BrainLabEditor editor = folding_editor();
+    lab::BrainLabBuffer& buffer = editor.buffers[0];
+    // Opened, the editor leaves the keys to the match: E and R, Escape and
+    // the arrows pass, and typed text is not taken.
+    OA_CHECK(lab::brain_lab_take_key(editor, Key::typed, false) == Answer::passed);
+    OA_CHECK(lab::brain_lab_take_key(editor, Key::escape, false) == Answer::passed);
+    OA_CHECK(lab::brain_lab_take_key(editor, Key::down, false) == Answer::passed);
+    OA_CHECK(!lab::brain_lab_type(editor, "r"));
+    OA_CHECK(buffer.area.lines[0] == "local hooks = {}" && !lab::brain_lab_changed(buffer));
+    // The fold keys act on the file shown whoever has the keys.
+    oa::ui::kit::area_place(buffer.area, {7, 0});
+    OA_CHECK(lab::brain_lab_take_key(editor, Key::fold, false) == Answer::taken);
+    OA_CHECK(buffer.folded == (std::vector<std::size_t>{6}) && buffer.area.caret.line == 6);
+    OA_CHECK(lab::brain_lab_take_key(editor, Key::unfold, false) == Answer::taken);
+    OA_CHECK(buffer.folded.empty());
+    // Given the keys, the text takes typing; Escape gives them back.
+    editor.focused = true;
+    OA_CHECK(lab::brain_lab_take_key(editor, Key::typed, false) == Answer::taken);
+    OA_CHECK(lab::brain_lab_type(editor, "r"));
+    OA_CHECK(buffer.area.lines[6] == "r  if tick > 1 then" && lab::brain_lab_changed(buffer));
+    OA_CHECK(lab::brain_lab_take_key(editor, Key::backspace, false) == Answer::taken);
+    OA_CHECK(!lab::brain_lab_changed(buffer));
+    OA_CHECK(lab::brain_lab_take_key(editor, Key::save, false) == Answer::save);
+    OA_CHECK(lab::brain_lab_take_key(editor, Key::paste, false) == Answer::paste);
+    OA_CHECK(lab::brain_lab_take_key(editor, Key::passed, false) == Answer::passed);
+    OA_CHECK(lab::brain_lab_take_key(editor, Key::escape, false) == Answer::taken);
+    OA_CHECK(!editor.focused && !editor.find_focused);
+    OA_CHECK(lab::brain_lab_take_key(editor, Key::typed, false) == Answer::passed);
+    // A closed editor takes nothing.
+    editor.shown = false;
+    OA_CHECK(lab::brain_lab_take_key(editor, Key::fold, false) == Answer::passed);
+}
+
+void the_caret_steps_over_folds_and_edits_open_them() {
+    using Key = lab::BrainLabKey;
+    lab::BrainLabEditor editor = folding_editor();
+    lab::BrainLabBuffer& buffer = editor.buffers[0];
+    editor.focused = true;
+    OA_CHECK(lab::brain_lab_fold(buffer, 7));
+    // Down and Up step over the folded block as over one line.
+    oa::ui::kit::area_place(buffer.area, {6, 4});
+    std::ignore = lab::brain_lab_take_key(editor, Key::down, false);
+    OA_CHECK(buffer.area.caret.line == 19 && buffer.area.caret.column == 4);
+    std::ignore = lab::brain_lab_take_key(editor, Key::up, false);
+    OA_CHECK(buffer.area.caret.line == 6 && buffer.area.caret.column == 4);
+    // Right at a folded line's end goes on past the block, Left comes back.
+    std::ignore = lab::brain_lab_take_key(editor, Key::end, false);
+    std::ignore = lab::brain_lab_take_key(editor, Key::right, false);
+    OA_CHECK(buffer.area.caret == (oa::ui::kit::AreaPlace{19, 0}));
+    std::ignore = lab::brain_lab_take_key(editor, Key::left, false);
+    OA_CHECK(buffer.area.caret == (oa::ui::kit::AreaPlace{6, buffer.area.lines[6].size()}));
+    OA_CHECK(buffer.folded == (std::vector<std::size_t>{6}));
+    // The page keys count shown lines: nine rows less one.
+    oa::ui::kit::area_place(buffer.area, {0, 0});
+    std::ignore = lab::brain_lab_take_key(editor, Key::page_down, false);
+    OA_CHECK(buffer.area.caret.line == 21);
+    // Enter at a folded line's end opens it, keeping the folds after.
+    oa::ui::kit::area_place(buffer.area, {6, buffer.area.lines[6].size()});
+    std::ignore = lab::brain_lab_take_key(editor, Key::enter, false);
+    OA_CHECK(buffer.area.caret.line == 7 && buffer.folded.empty());
+    OA_CHECK(lab::brain_lab_fold(buffer, 20) && buffer.folded == (std::vector<std::size_t>{20}));
+    // Backspace at the start of the line after a fold opens it before joining.
+    oa::ui::kit::area_place(buffer.area, {23, 0});
+    std::ignore = lab::brain_lab_take_key(editor, Key::backspace, false);
+    OA_CHECK(buffer.folded.empty() && buffer.area.lines[22] == "  endend");
+    // Typing on a folded block's first line keeps it folded.
+    OA_CHECK(lab::brain_lab_fold(buffer, 10));
+    const std::size_t folded = buffer.folded.front();
+    oa::ui::kit::area_place(buffer.area, {folded, 0});
+    OA_CHECK(lab::brain_lab_type(editor, "x"));
+    OA_CHECK(buffer.folded == (std::vector<std::size_t>{folded}));
+}
+
+void find_scrolls_to_and_marks_what_it_finds() {
+    using Key = lab::BrainLabKey;
+    lab::BrainLabEditor editor = folding_editor();
+    editor.rows = 5;
+    lab::BrainLabBuffer& buffer = editor.buffers[0];
+    OA_CHECK(lab::brain_lab_fold(buffer, 16));
+    OA_CHECK(buffer.folded == (std::vector<std::size_t>{15}));
+    // Ctrl+F gives the find field the keys; typing fills it.
+    editor.focused = true;
+    OA_CHECK(lab::brain_lab_take_key(editor, Key::find, false) == lab::BrainLabKeyAnswer::taken);
+    OA_CHECK(editor.find_focused && !editor.focused);
+    OA_CHECK(lab::brain_lab_type(editor, "end_ok"));
+    OA_CHECK(editor.find == "end_ok" && buffer.area.lines[0] == "local hooks = {}");
+    // Enter in the field finds, opens the fold that holds the words,
+    // marks them and scrolls them into view.
+    OA_CHECK(lab::brain_lab_take_key(editor, Key::enter, false) == lab::BrainLabKeyAnswer::taken);
+    OA_CHECK(buffer.area.caret.line == 16 && buffer.folded.empty());
+    OA_CHECK(buffer.found && buffer.found->line == 16 && buffer.found_bytes == 6);
+    OA_CHECK(buffer.area.top <= 16 && buffer.area.top + 5 > 16);
+    // Shift+F3 finds backward; a change of the words drops the mark.
+    OA_CHECK(
+        lab::brain_lab_take_key(editor, Key::backspace, false) == lab::BrainLabKeyAnswer::taken
+    );
+    OA_CHECK(editor.find == "end_o" && !buffer.found);
+    std::ignore = lab::brain_lab_take_key(editor, Key::find_again, true);
+    OA_CHECK(buffer.found && buffer.found->line == 16);
+    // Escape gives the keys back to the match.
+    OA_CHECK(lab::brain_lab_take_key(editor, Key::escape, false) == lab::BrainLabKeyAnswer::taken);
+    OA_CHECK(!editor.find_focused && !editor.focused);
+    OA_CHECK(lab::brain_lab_take_key(editor, Key::save, false) == lab::BrainLabKeyAnswer::passed);
+    // A line opened before the panel lays the lines out goes to the middle
+    // once it has.
+    editor.rows = 0;
+    oa::ui::kit::area_place(buffer.area, {20, 0});
+    buffer.area.top = 0;
+    lab::brain_lab_centre_caret(editor);
+    OA_CHECK(editor.centre_due && buffer.area.top == 0);
+    editor.rows = 6;
+    lab::brain_lab_centre_caret(editor);
+    OA_CHECK(!editor.centre_due && buffer.area.top == 17);
+}
+
 /// Checks that no control of a layout lies outside the battlefield or meets another.
 void controls_fit(const oa::app::brain_lab_panels::Layout& laid, std::string_view size) {
     for (const oa::ui::kit::Control& control : laid.list.controls) {
@@ -1511,6 +1818,8 @@ void the_panels_fit_three_battlefields() {
     words.next = "Next";
     words.no_file = "No file is open.";
     words.reload = "Reload brain";
+    words.editor_typing = "Typing: Esc gives the keys back";
+    words.editor_click = "Click in the text to type";
     // The battlefields of 640x480, 1280x720 and 1920x1080 windows at the chrome's scale.
     const std::array<std::pair<oa::ui::kit::Point, std::string_view>, 3> sizes{{
         {{512, 416}, "640x480"},
@@ -1621,6 +1930,29 @@ void the_panels_fit_three_battlefields() {
                     editing.editor_gutter.x < editing.editor_numbers.x &&
                     editing.editor_numbers.x < editing.editor_text.x
                 );
+                // The fold marks lie between the breakpoints and the numbers,
+                // the scroll bar at the lines' right.
+                OA_CHECK(
+                    editing.editor_folds.x ==
+                        editing.editor_gutter.x + editing.editor_gutter.width &&
+                    editing.editor_folds.width == panels::editor_fold_width &&
+                    editing.editor_numbers.x == editing.editor_folds.x + panels::editor_fold_width
+                );
+                OA_CHECK(
+                    editing.editor_scroll.x == editing.editor_text.x + editing.editor_text.width &&
+                    editing.editor_scroll.width == panels::editor_scroll_width &&
+                    editing.editor_scroll.x + editing.editor_scroll.width <= panel.x + panel.width
+                );
+                OA_CHECK(
+                    oa::ui::kit::hit(
+                        editing.list, {editing.editor_folds.x + 2, editing.editor_folds.y + 2}
+                    ) == panels::editor_folds
+                );
+                OA_CHECK(
+                    oa::ui::kit::hit(
+                        editing.list, {editing.editor_scroll.x + 2, editing.editor_scroll.y + 2}
+                    ) == panels::editor_scroll
+                );
                 OA_CHECK(panels::covers(editing, {panel.x + 2, panel.y + 2}));
                 OA_CHECK(
                     oa::ui::kit::hit(
@@ -1678,6 +2010,55 @@ void the_panels_fit_three_battlefields() {
         editor,
         {editing.editor_files.x + 2, editing.editor_files.y + panels::row_height * 2 + 2}
     ));
+
+    // With a block folded, a row is the shown line; a fold mark's row names
+    // the block's first line.
+    lab::BrainLabEditor folding = folding_editor();
+    folding.rows = editing.editor_rows;
+    lab::BrainLabBuffer& folded = folding.buffers[0];
+    OA_CHECK(lab::brain_lab_fold(folded, 7));
+    const auto row_y = [&](std::size_t row) {
+        return editing.editor_text.y + static_cast<int32_t>(row) * panels::row_height + 2;
+    };
+    place = panels::editor_place(editing, folding, {text_x + 1, row_y(7)}, nullptr);
+    OA_CHECK(place && place->line == 19);
+    OA_CHECK(
+        panels::editor_fold_at(editing, folding, {editing.editor_folds.x + 2, row_y(6)}) ==
+        std::optional<std::size_t>{6}
+    );
+    OA_CHECK(
+        panels::editor_fold_at(editing, folding, {editing.editor_folds.x + 2, row_y(5)}) ==
+        std::optional<std::size_t>{5}
+    );
+    OA_CHECK(!panels::editor_fold_at(editing, folding, {editing.editor_folds.x + 2, row_y(0)}));
+    OA_CHECK(!panels::editor_fold_at(editing, folding, {text_x + 1, row_y(6)}));
+    // With every line shown nothing scrolls; with more lines than rows, the
+    // bar's bottom puts the last lines in view.
+    OA_CHECK(!panels::editor_scroll_at(
+        editing, folding, {editing.editor_scroll.x + 2, editing.editor_scroll.y + 2}
+    ));
+    lab::BrainLabEditor tall;
+    tall.rows = editing.editor_rows;
+    lab::BrainLabBuffer lines;
+    lines.path = "notes.txt";
+    std::string text;
+    for (int index = 0; index < 200; ++index)
+        text += "line\n";
+    lines.area = oa::ui::kit::text_area(text);
+    tall.buffers.push_back(lines);
+    const std::optional<std::size_t> bottom = panels::editor_scroll_at(
+        editing,
+        tall,
+        {editing.editor_scroll.x + 2, editing.editor_scroll.y + editing.editor_scroll.height - 1}
+    );
+    OA_CHECK(
+        bottom && *bottom + editing.editor_rows >= 200 && *bottom + editing.editor_rows <= 201
+    );
+    OA_CHECK(
+        panels::editor_scroll_at(
+            editing, tall, {editing.editor_scroll.x + 2, editing.editor_scroll.y}
+        ) == std::optional<std::size_t>{0}
+    );
     // Nothing is inspected, so there are no rows.
     OA_CHECK(panels::inspector_rows(panels::View{}, words).empty());
 
@@ -2405,6 +2786,12 @@ int main() {
         a_traceback_names_its_source();
         an_installed_brain_is_copied_to_the_workbench();
         the_editor_opens_finds_and_reads_changes();
+        lua_blocks_fold();
+        folded_blocks_show_as_one_line();
+        folds_follow_their_lines();
+        the_editor_takes_keys_only_while_it_has_them();
+        the_caret_steps_over_folds_and_edits_open_them();
+        find_scrolls_to_and_marks_what_it_finds();
         the_panels_fit_three_battlefields();
         a_seat_is_pointed_at_by_its_controls();
         a_fixed_seat_starts_at_its_own_position();

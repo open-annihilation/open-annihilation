@@ -165,6 +165,8 @@ constexpr std::string_view kInstructionsTip =
     "The most instructions one tick used in the last {ticks} ticks, of a tick's budget";
 constexpr std::string_view kNormalSpeed = "Normal speed";
 constexpr std::string_view kSpeed = "Speed {speed}";
+constexpr std::string_view kEditorTyping = "Typing: Esc gives the keys back";
+constexpr std::string_view kEditorClick = "Click in the text to type";
 
 /// Returns one of the interface's words in the language shown.
 ///
@@ -266,6 +268,8 @@ panels::Words panel_words() {
     words.move = lab_word(kDragToMove);
     words.resize = lab_word(kDragToResize);
     words.instructions_tip = lab_word(kInstructionsTip);
+    words.editor_typing = lab_word(kEditorTyping);
+    words.editor_click = lab_word(kEditorClick);
     return words;
 }
 
@@ -637,6 +641,7 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
     LayerAnswer wheel(kit::Point at, float notches) override {
         if (shown() &&
             (kit::contains(layout_.editor_text, at) || kit::contains(layout_.editor_numbers, at) ||
+             kit::contains(layout_.editor_folds, at) || kit::contains(layout_.editor_scroll, at) ||
              kit::contains(layout_.editor_files, at))) {
             const int32_t rows = static_cast<int32_t>(std::lround(notches * kWheelLines));
             if (rows == 0)
@@ -704,11 +709,24 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
             else if (control.id == panels::editor_find)
                 control.text = state.editor.find;
             else if (control.id == panels::editor_text) {
-                // The file shown and the caret's line, as path:line.
+                // The file shown and the caret's line, as path:line, and
+                // checked while the lines take the keys.
                 const BrainLabBuffer* buffer = brain_lab_current(state.editor);
                 control.text = buffer == nullptr ? std::string()
                                                  : buffer->path + ":" +
                                                        std::to_string(buffer->area.caret.line + 1);
+                control.checked = state.editor.focused;
+                const kit::Rect lines = panels::editor_lines(layout_, state.editor);
+                control.rect.y = lines.y;
+                control.rect.height = lines.height;
+            } else if (control.id == panels::editor_folds) {
+                // The folded blocks' first lines, from 1, separated by commas.
+                const BrainLabBuffer* buffer = brain_lab_current(state.editor);
+                std::string folded;
+                if (buffer != nullptr)
+                    for (const std::size_t line : buffer->folded)
+                        folded += (folded.empty() ? "" : ",") + std::to_string(line + 1);
+                control.text = std::move(folded);
             } else if (control.id == panels::editor_button)
                 control.checked = state.editor.shown;
             else if (control.id == panels::reload_button)
@@ -963,8 +981,10 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
         state.panel_bottom_points = points.y - layout_.dock.y + panels::margin;
         // The page keys and the scroll keep to the lines that show.
         state.editor.rows = layout_.editor_rows;
-        if (BrainLabBuffer* buffer = brain_lab_current(state.editor))
-            kit::area_show(buffer->area, state.editor.rows);
+        if (state.editor.centre_due)
+            brain_lab_centre_caret(state.editor);
+        else if (BrainLabBuffer* buffer = brain_lab_current(state.editor))
+            brain_lab_show_caret(*buffer, brain_lab_text_rows(state.editor));
         ++revision_;
     }
 
@@ -1039,10 +1059,12 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
         if (control != panels::run_to_field)
             state.run_to_focused = false;
         // A press in the editor's lines or its find field gives it the keys;
-        // its buttons leave them where they were; a press elsewhere takes them.
-        const bool editor_button = control == panels::editor_save ||
-                                   control == panels::editor_previous ||
-                                   control == panels::editor_next;
+        // its buttons, its fold marks and its scroll bar leave them where
+        // they were; a press elsewhere gives them back to the match.
+        const bool editor_button =
+            control == panels::editor_save || control == panels::editor_previous ||
+            control == panels::editor_next || control == panels::editor_folds ||
+            control == panels::editor_scroll;
         if (!editor_button) {
             editor.focused = control == panels::editor_text;
             editor.find_focused = control == panels::editor_find;
@@ -1079,8 +1101,23 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
             std::ignore = runtime_.save_brain_lab_editor();
         } else if (control == panels::editor_previous || control == panels::editor_next) {
             std::ignore = brain_lab_find(editor, control == panels::editor_next);
-            if (BrainLabBuffer* buffer = brain_lab_current(editor))
-                kit::area_show(buffer->area, editor.rows);
+        } else if (control == panels::editor_folds) {
+            // A fold mark folds its block, or unfolds it.
+            if (const std::optional<std::size_t> line = panels::editor_fold_at(layout_, editor, at))
+                if (BrainLabBuffer* buffer = brain_lab_current(editor)) {
+                    if (!brain_lab_unfold(*buffer, *line))
+                        std::ignore = brain_lab_fold(*buffer, *line);
+                    brain_lab_show_caret(*buffer, brain_lab_text_rows(editor));
+                    ++editor.revision;
+                }
+        } else if (control == panels::editor_scroll) {
+            if (const std::optional<std::size_t> top =
+                    panels::editor_scroll_at(layout_, editor, at))
+                if (BrainLabBuffer* buffer = brain_lab_current(editor)) {
+                    buffer->area.top = *top;
+                    brain_lab_scroll_lines(*buffer, 0, brain_lab_text_rows(editor));
+                    ++editor.revision;
+                }
         } else if (control == panels::editor_files) {
             if (const std::optional<std::size_t> file = panels::editor_file_at(layout_, editor, at))
                 std::ignore = runtime_.open_brain_lab_file(editor.files[*file], 0);
@@ -1100,8 +1137,10 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
         } else if (control == panels::editor_text) {
             if (const std::optional<kit::AreaPlace> place =
                     panels::editor_place(layout_, editor, at, runtime_.oa_layer().screen_fonts()))
-                if (BrainLabBuffer* buffer = brain_lab_current(editor))
+                if (BrainLabBuffer* buffer = brain_lab_current(editor)) {
                     kit::area_place(buffer->area, *place);
+                    ++editor.revision;
+                }
         } else if (control == panels::whole_map) {
             runtime_.show_brain_lab_view(-1);
         } else if (control == panels::inspector_close) {
@@ -1215,12 +1254,8 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
                 std::clamp<int64_t>(static_cast<int64_t>(editor.files_skip) - rows, 0, most)
             );
         } else if (BrainLabBuffer* buffer = brain_lab_current(editor)) {
-            const std::size_t total = buffer->area.lines.size();
-            const auto most =
-                static_cast<int64_t>(total > layout_.editor_rows ? total - layout_.editor_rows : 0);
-            buffer->area.top = static_cast<std::size_t>(
-                std::clamp<int64_t>(static_cast<int64_t>(buffer->area.top) - rows, 0, most)
-            );
+            // By shown lines: a folded block scrolls as one.
+            brain_lab_scroll_lines(*buffer, rows, brain_lab_text_rows(editor));
         }
         ++editor.revision;
     }
@@ -1724,6 +1759,15 @@ bool Runtime::brain_lab_action(std::string_view id) {
             close_brain_lab_editor();
         else
             std::ignore = open_brain_lab_editor(-1);
+        return true;
+    }
+    if (id == "watch.lab-fold" || id == "watch.lab-unfold" || id == "watch.lab-unfold-all") {
+        BrainLabKey key = BrainLabKey::unfold_all;
+        if (id == "watch.lab-fold")
+            key = BrainLabKey::fold;
+        else if (id == "watch.lab-unfold")
+            key = BrainLabKey::unfold;
+        std::ignore = brain_lab_take_key(state.editor, key, false);
         return true;
     }
     if (id != "watch.lab-next-seat" && id != "watch.lab-previous-seat")

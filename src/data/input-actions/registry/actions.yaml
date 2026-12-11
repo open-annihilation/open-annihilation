@@ -2495,6 +2495,36 @@ actions:
     source: [OA]
     default: ["R"]
     words: {name: "Reload brain", description: "Reloads the brains whose files changed, before the next tick"}
+  watch.lab-fold:
+    area: watching
+    order: 28
+    context: [watch]
+    when: [brain-lab]
+    kind: press
+    by: place
+    source: [OA]
+    default: ["Primary+Shift+@BracketLeft"]
+    words: {name: "Fold block", description: "Folds the block of Lua the editor's caret is in"}
+  watch.lab-unfold:
+    area: watching
+    order: 29
+    context: [watch]
+    when: [brain-lab]
+    kind: press
+    by: place
+    source: [OA]
+    default: ["Primary+Shift+@BracketRight"]
+    words: {name: "Unfold block", description: "Unfolds the folded block on the editor's caret line"}
+  watch.lab-unfold-all:
+    area: watching
+    order: 30
+    context: [watch]
+    when: [brain-lab]
+    kind: press
+    by: place
+    source: [OA]
+    default: ["Primary+Shift+@Backslash"]
+    words: {name: "Unfold all", description: "Unfolds every block of the file the editor shows"}
   ui.settings:
     area: window
     order: 1

@@ -5,10 +5,13 @@
 // on a seat's brain: the folder a folder seat plays from, or, for an
 // installed brain, its copy in Brains/Workbench/<id>, which this setup's
 // seats of that brain play from from then on, so the installed brain stays
-// as it is. While its lines take the keys, typing and the editing keys go
-// to them, Ctrl+S (Cmd+S) saves and checks the file's syntax, Ctrl+F finds,
-// F3 finds again and Escape gives the keys back to the match. The running
-// match goes on with the code it was started with.
+// as it is. The editor opens with the keys left to the match, so Brain
+// Lab's own keys (E, R and the rest) still act; a press in its lines gives
+// them the keys. While they have them, typing and the editing keys go to
+// them, Ctrl+S (Cmd+S) saves and checks the file's syntax, Ctrl+F finds,
+// F3 finds again, the fold keys fold and unfold, and Escape gives the keys
+// back to the match. The running match goes on with the code it was
+// started with.
 
 #include "oa/app/runtime.hpp"
 
@@ -76,44 +79,65 @@ bool command_held(uint16_t modifiers) noexcept {
     return (modifiers & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0;
 }
 
-/// Returns the kit's editing key an SDL key is, for a text area.
+/// Returns the editor's key an SDL key is.
 ///
 /// @param sdl_key the key
-/// @return the key, or none for a key that does not edit
-std::optional<kit::Key> editing_key(uint32_t sdl_key) noexcept {
-    switch (sdl_key) {
-    case SDLK_BACKSPACE:
-        return kit::Key::backspace;
-    case SDLK_DELETE:
-        return kit::Key::delete_forward;
-    case SDLK_LEFT:
-        return kit::Key::left;
-    case SDLK_RIGHT:
-        return kit::Key::right;
-    case SDLK_UP:
-        return kit::Key::up;
-    case SDLK_DOWN:
-        return kit::Key::down;
-    case SDLK_HOME:
-        return kit::Key::home;
-    case SDLK_END:
-        return kit::Key::end;
-    case SDLK_PAGEUP:
-        return kit::Key::page_up;
-    case SDLK_PAGEDOWN:
-        return kit::Key::page_down;
-    default:
-        return std::nullopt;
+/// @param modifiers the modifiers held
+/// @return the key: passed for a function key, an Alt chord or a command
+///     key the editor has no use for, and typed for any other plain key
+BrainLabKey editor_key(uint32_t sdl_key, uint16_t modifiers) noexcept {
+    if (command_held(modifiers)) {
+        switch (sdl_key) {
+        case SDLK_S:
+            return BrainLabKey::save;
+        case SDLK_F:
+            return BrainLabKey::find;
+        case SDLK_V:
+            return BrainLabKey::paste;
+        case SDLK_HOME:
+            return BrainLabKey::text_start;
+        case SDLK_END:
+            return BrainLabKey::text_end;
+        default:
+            return BrainLabKey::passed;
+        }
     }
-}
-
-/// Tells whether an SDL key is one of the function keys, which stay the
-/// match's while the editor takes the keys.
-///
-/// @param sdl_key the key
-/// @return true for F1 to F12
-bool function_key(uint32_t sdl_key) noexcept {
-    return sdl_key >= SDLK_F1 && sdl_key <= SDLK_F12;
+    if (sdl_key == SDLK_ESCAPE)
+        return BrainLabKey::escape;
+    if (sdl_key == SDLK_F3)
+        return BrainLabKey::find_again;
+    // The other function keys and Alt chords stay the match's.
+    if ((sdl_key >= SDLK_F1 && sdl_key <= SDLK_F12) || (modifiers & SDL_KMOD_ALT) != 0)
+        return BrainLabKey::passed;
+    switch (sdl_key) {
+    case SDLK_RETURN:
+    case SDLK_KP_ENTER:
+        return BrainLabKey::enter;
+    case SDLK_TAB:
+        return BrainLabKey::tab;
+    case SDLK_BACKSPACE:
+        return BrainLabKey::backspace;
+    case SDLK_DELETE:
+        return BrainLabKey::delete_forward;
+    case SDLK_LEFT:
+        return BrainLabKey::left;
+    case SDLK_RIGHT:
+        return BrainLabKey::right;
+    case SDLK_UP:
+        return BrainLabKey::up;
+    case SDLK_DOWN:
+        return BrainLabKey::down;
+    case SDLK_HOME:
+        return BrainLabKey::home;
+    case SDLK_END:
+        return BrainLabKey::end;
+    case SDLK_PAGEUP:
+        return BrainLabKey::page_up;
+    case SDLK_PAGEDOWN:
+        return BrainLabKey::page_down;
+    default:
+        return BrainLabKey::typed;
+    }
 }
 
 } // namespace
@@ -176,7 +200,8 @@ bool Runtime::open_brain_lab_editor(int32_t seat) {
     }
     BrainLabEditor& editor = state.editor;
     editor.shown = true;
-    editor.focused = true;
+    // The keys stay with the match until a press in the lines takes them.
+    editor.focused = false;
     editor.find_focused = false;
     if (!note.empty())
         editor.status = note;
@@ -238,12 +263,10 @@ bool Runtime::open_brain_lab_file(std::string_view path, int32_t line) {
     }
     BrainLabBuffer* buffer = brain_lab_current(editor);
     if (buffer != nullptr && line > 0) {
+        // The line goes near the middle of the lines shown, out of any
+        // folded block.
         kit::area_place(buffer->area, {static_cast<std::size_t>(line - 1), 0});
-        // The line goes near the middle of the lines shown.
-        const std::size_t rows = editor.rows;
-        buffer->area.top =
-            buffer->area.caret.line > rows / 2 ? buffer->area.caret.line - rows / 2 : 0;
-        kit::area_show(buffer->area, rows);
+        brain_lab_centre_caret(editor);
     }
     ++editor.revision;
     return true;
@@ -301,12 +324,15 @@ BrainLabSaved Runtime::save_brain_lab_editor() {
         editor.status =
             buffer->path + ":" + std::to_string(buffer->mistake_line) + ": " + buffer->mistake;
         editor.status_mistake = true;
-        // The marked line comes into view; the caret stays where it was.
+        // The marked line comes into view, out of any folded block; the
+        // caret stays where it was.
         const std::size_t marked =
             buffer->mistake_line > 0 ? static_cast<std::size_t>(buffer->mistake_line - 1) : 0;
-        if (editor.rows > 0 &&
-            (marked < buffer->area.top || marked >= buffer->area.top + editor.rows))
-            buffer->area.top = marked > editor.rows / 2 ? marked - editor.rows / 2 : 0;
+        const std::size_t rows = brain_lab_text_rows(editor);
+        const std::size_t top = brain_lab_shown_index(*buffer, buffer->area.top);
+        const std::size_t at = brain_lab_shown_index(*buffer, marked);
+        if (brain_lab_hidden(*buffer, marked) || at < top || at >= top + rows)
+            brain_lab_centre_line(*buffer, marked, rows);
         break;
     }
     case BrainLabSaved::saved:
@@ -322,59 +348,36 @@ bool Runtime::brain_lab_editor_key(uint32_t sdl_key, uint16_t modifiers) {
     if (!brain_lab_editor_shown())
         return false;
     BrainLabEditor& editor = brain_lab_->editor;
+    // The fold keys are the key registry's, as the player bound them.
+    BrainLabKey key = editor_key(sdl_key, modifiers);
+    if (key_means_action("watch.lab-fold", sdl_key, modifiers))
+        key = BrainLabKey::fold;
+    else if (key_means_action("watch.lab-unfold", sdl_key, modifiers))
+        key = BrainLabKey::unfold;
+    else if (key_means_action("watch.lab-unfold-all", sdl_key, modifiers))
+        key = BrainLabKey::unfold_all;
+    // A fold key while the match has the keys reaches it as its action.
+    if ((key == BrainLabKey::fold || key == BrainLabKey::unfold ||
+         key == BrainLabKey::unfold_all) &&
+        !editor.focused && !editor.find_focused)
+        return false;
     const bool shift = (modifiers & SDL_KMOD_SHIFT) != 0;
-    if (editor.find_focused) {
-        if (sdl_key == SDLK_ESCAPE) {
-            editor.find_focused = false;
-        } else if (sdl_key == SDLK_RETURN || sdl_key == SDLK_KP_ENTER || sdl_key == SDLK_F3) {
-            std::ignore = brain_lab_find(editor, !shift);
-        } else if (sdl_key == SDLK_BACKSPACE) {
-            kit::TextField field{editor.find, editor.find.size()};
-            std::ignore = kit::edit_text(field, kit::Key::backspace);
-            editor.find = std::move(field.text);
-        } else if (command_held(modifiers) || function_key(sdl_key)) {
-            return false;
-        }
-        ++editor.revision;
-        return true;
-    }
-    if (!editor.focused)
+    switch (brain_lab_take_key(editor, key, shift)) {
+    case BrainLabKeyAnswer::passed:
         return false;
-    BrainLabBuffer* buffer = brain_lab_current(editor);
-    const std::size_t page = editor.rows > 1 ? editor.rows - 1 : 1;
-    if (command_held(modifiers)) {
-        if (sdl_key == SDLK_S) {
-            std::ignore = save_brain_lab_editor();
-        } else if (sdl_key == SDLK_F) {
-            editor.focused = false;
-            editor.find_focused = true;
-        } else if (sdl_key == SDLK_V && buffer != nullptr) {
-            char* clipboard = SDL_GetClipboardText();
-            const std::string pasted = clipboard != nullptr ? clipboard : "";
-            SDL_free(clipboard);
-            std::ignore = kit::area_paste(buffer->area, pasted);
-        } else if ((sdl_key == SDLK_HOME || sdl_key == SDLK_END) && buffer != nullptr) {
-            kit::area_end(buffer->area, sdl_key == SDLK_END);
-        } else {
-            return false;
-        }
-    } else if (sdl_key == SDLK_ESCAPE) {
-        editor.focused = false;
-    } else if (sdl_key == SDLK_F3) {
-        std::ignore = brain_lab_find(editor, !shift);
-    } else if (function_key(sdl_key) || (modifiers & SDL_KMOD_ALT) != 0) {
-        return false;
-    } else if (buffer != nullptr) {
-        if (sdl_key == SDLK_RETURN || sdl_key == SDLK_KP_ENTER)
-            kit::area_break(buffer->area);
-        else if (sdl_key == SDLK_TAB)
-            kit::area_tab(buffer->area);
-        else if (const std::optional<kit::Key> pressed = editing_key(sdl_key))
-            std::ignore = kit::area_edit(buffer->area, *pressed, page);
+    case BrainLabKeyAnswer::taken:
+        break;
+    case BrainLabKeyAnswer::save:
+        std::ignore = save_brain_lab_editor();
+        break;
+    case BrainLabKeyAnswer::paste: {
+        char* clipboard = SDL_GetClipboardText();
+        const std::string pasted = clipboard != nullptr ? clipboard : "";
+        SDL_free(clipboard);
+        std::ignore = brain_lab_paste(editor, pasted);
+        break;
     }
-    // Every other key types text, which comes as text.
-    if (buffer != nullptr)
-        kit::area_show(buffer->area, editor.rows);
+    }
     ++editor.revision;
     return true;
 }
@@ -382,22 +385,7 @@ bool Runtime::brain_lab_editor_key(uint32_t sdl_key, uint16_t modifiers) {
 bool Runtime::brain_lab_editor_text(std::string_view utf8) {
     if (!brain_lab_editor_shown())
         return false;
-    BrainLabEditor& editor = brain_lab_->editor;
-    if (editor.find_focused) {
-        kit::TextField field{editor.find, editor.find.size()};
-        if (kit::insert_text(field, utf8))
-            editor.find = std::move(field.text);
-        ++editor.revision;
-        return true;
-    }
-    if (!editor.focused)
-        return false;
-    if (BrainLabBuffer* buffer = brain_lab_current(editor)) {
-        std::ignore = kit::area_type(buffer->area, utf8);
-        kit::area_show(buffer->area, editor.rows);
-    }
-    ++editor.revision;
-    return true;
+    return brain_lab_type(brain_lab_->editor, utf8);
 }
 
 } // namespace oa::app

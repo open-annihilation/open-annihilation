@@ -2996,6 +2996,38 @@ std::string Runtime::screen_action_for_key(uint32_t key, uint16_t sdl_mods) cons
     return best;
 }
 
+bool Runtime::key_means_action(std::string_view id, uint32_t key, uint16_t sdl_mods) const {
+    if (key_bindings_state_ == nullptr)
+        return false;
+    for (const keys::ActionEvent& fed : key_bindings_state_->events)
+        if (fed.action == id &&
+            (fed.phase == keys::Phase::pressed || fed.phase == keys::Phase::repeated))
+            return true;
+    if (!key_bindings_state_->ready)
+        return false;
+    // A chord by place reads the key's position: the one the layout gives
+    // the key now.
+    keys::InputEvent input;
+    input.kind = keys::InputKind::key;
+    input.down = true;
+    input.key_code = key;
+    const auto scan =
+        static_cast<uint32_t>(SDL_GetScancodeFromKey(static_cast<SDL_Keycode>(key), nullptr));
+    input.scancode = scan < keys::scancode_limit ? static_cast<uint16_t>(scan) : uint16_t{0};
+    input.modifiers = binding_modifiers(static_cast<SDL_Keymod>(sdl_mods));
+    const keys::Resolved& resolved = key_bindings_state_->dispatcher.bindings();
+    const keys::KeyboardMap& keyboard = key_bindings_state_->dispatcher.keyboard();
+    const keys::Platform where = key_bindings_state_->platform;
+    for (const keys::Bound& bound : resolved.actions) {
+        if (bound.id != id)
+            continue;
+        for (const keys::BoundChord& binding : bound.chords)
+            if (keys::match(binding.chord, input, keyboard, where) == keys::Match::exact)
+                return true;
+    }
+    return false;
+}
+
 void Runtime::set_menu_gui(std::string_view path) {
     menu_gui_stems_.clear();
     add_menu_gui(path);

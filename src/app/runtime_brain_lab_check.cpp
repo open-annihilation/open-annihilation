@@ -35,6 +35,12 @@
 // match the reload changed, played again from tick 0 to a tick it passed,
 // reaches the digest it had there, and a press on the timeline replays too.
 // A click on the chatty brain's stop opens its source line in the editor.
+// The editor leaves the keys to the match until a click gives its lines the
+// keys, so E and R stay Brain Lab's; its fold keys and fold marks fold and
+// unfold the keeper's blocks, a fold surviving a save and a change from
+// another editor; Find opens the fold holding its words and scrolls them
+// into view; a replay keeps the camera, the seat's view and the console's
+// filters, and lights no Reload brain for files unchanged since the reload.
 
 #include "oa/app/runtime.hpp"
 
@@ -225,6 +231,13 @@ constexpr uint32_t kKeeperTicks = 60;
 constexpr uint32_t kReplayTick = 120;
 /// The line of the chatty brain's error.
 constexpr std::size_t kChattyStopLine = 15;
+
+/// Primary on this platform: Command on a Mac, Ctrl elsewhere.
+#ifdef SDL_PLATFORM_MACOS
+constexpr SDL_Keymod kPrimaryModifier = SDL_KMOD_LGUI;
+#else
+constexpr SDL_Keymod kPrimaryModifier = SDL_KMOD_LCTRL;
+#endif
 
 /// Throws when a step of the check failed.
 ///
@@ -1690,7 +1703,11 @@ void Runtime::check_brain_lab() {
     frame();
     const BrainLabEditor& editor = brain_lab_state().editor;
     const fs::path workbench = brains_root / "Workbench" / "lab-keeper";
-    require(brain_lab_editor_shown() && editor.focused, "E did not open the editor");
+    // The editor opens with the keys left to the match.
+    require(
+        brain_lab_editor_shown() && !editor.focused && !editor.find_focused,
+        "E did not open the editor with the keys left to the match"
+    );
     require(
         editor.folder == workbench && fs::is_regular_file(workbench / "brain.lua"),
         "the installed brain did not open in its Workbench copy"
@@ -1706,6 +1723,30 @@ void Runtime::check_brain_lab() {
         "the editor does not show the keeper's brain.lua"
     );
     require(named(panels + "editor.text").has_value(), "the editor's lines are not shown");
+    // While the match has the keys, R and E are Brain Lab's: R reloads (no
+    // file changed, so nothing) and types nothing, E closes the editor and
+    // opens it again. A click in the lines gives them the keys, and the
+    // automation says so.
+    tap(SDLK_R);
+    type("r");
+    frame();
+    require(
+        !brain_lab_changed(*shown_file) && brain_lab_state().reloads.empty(),
+        "R typed into the file while the match had the keys"
+    );
+    tap(SDLK_E);
+    frame();
+    require(!brain_lab_editor_shown(), "E did not close the editor while the match had the keys");
+    tap(SDLK_E);
+    frame();
+    require(brain_lab_editor_shown() && !editor.focused, "E did not open the editor again");
+    click_named(panels + "editor.text");
+    require(
+        editor.focused && named(panels + "editor.text")->checked,
+        "a click in the lines did not give them the keys"
+    );
+    std::cout << "brain lab check: E and R are Brain Lab's keys until a click gives the lines "
+                 "the keys\n";
     // While the lines take the keys, Brain Lab's keys type: a step key or
     // E neither steps nor closes the editor.
     const uint32_t typed_at = match_->state().game.tick;
@@ -1766,14 +1807,82 @@ void Runtime::check_brain_lab() {
         const std::string kept_text{std::istreambuf_iterator<char>(original), {}};
         require(kept_text == kKeeperScript, "the installed brain changed");
     }
+    std::cout << "brain lab check: the editor edited the keeper's Workbench copy and marked a "
+                 "mistake's line\n";
+
+    // Folding. The keeper's start is lines 4 to 9 and its if 5 to 8: the
+    // fold key folds the innermost block at the caret, then the one round
+    // it; Down steps over the folded block; a fold mark unfolds its block;
+    // Unfold all opens every one. A fold survives a save.
+    const auto fold_key = [&](SDL_Keycode code) {
+        tap(code, static_cast<SDL_Keymod>(kPrimaryModifier | SDL_KMOD_LSHIFT));
+        frame();
+    };
+    const auto folded_lines = [&] {
+        const std::optional<AutomationControl> folds = named(panels + "editor.folds");
+        return folds ? folds->text : std::string("-");
+    };
+    tap(SDLK_HOME, SDL_KMOD_CTRL);
+    for (int down = 0; down < 5; ++down)
+        tap(SDLK_DOWN);
+    require(shown_file->area.caret.line == 5, "the caret is not in the keeper's if");
+    fold_key(SDLK_LEFTBRACKET);
+    require(
+        shown_file->folded == std::vector<std::size_t>{4} && shown_file->area.caret.line == 4 &&
+            folded_lines() == "5",
+        "the fold key did not fold the if: " + folded_lines()
+    );
+    fold_key(SDLK_LEFTBRACKET);
+    require(
+        shown_file->folded == (std::vector<std::size_t>{3, 4}) && shown_file->area.caret.line == 3,
+        "the fold key again did not fold the function round the if: " + folded_lines()
+    );
+    tap(SDLK_DOWN);
+    require(shown_file->area.caret.line == 9, "Down did not step over the folded function");
+    window_of(1280, 720);
+    frames(2);
+    panels_fit("1280x720", "folded");
+    snapshot("panels-folded");
+    // A press on the function's fold mark unfolds it, leaving the if folded.
+    {
+        const std::optional<AutomationControl> folds = named(panels + "editor.folds");
+        require(folds.has_value() && folds->window_width > 0, "the fold marks are not shown");
+        const double point = static_cast<double>(folds->window_width) /
+                             static_cast<double>(brain_lab_panels::editor_fold_width);
+        const auto row_middle = [&](int32_t row) {
+            return folds->window_y +
+                   static_cast<int32_t>(
+                       (row * brain_lab_panels::row_height + brain_lab_panels::row_height / 2) *
+                       point
+                   );
+        };
+        click_at({folds->window_x + folds->window_width / 2, row_middle(3)});
+        frame();
+        require(
+            shown_file->folded == std::vector<std::size_t>{4} && editor.focused,
+            "a press on the fold mark did not unfold the function: " + folded_lines()
+        );
+    }
+    fold_key(SDLK_BACKSLASH);
+    require(shown_file->folded.empty(), "Unfold all left a block folded");
+    // A fold survives a save.
+    fold_key(SDLK_LEFTBRACKET);
+    require(shown_file->folded == std::vector<std::size_t>{9}, "the fold key did not fold onTick");
+    tap(SDLK_S, SDL_KMOD_CTRL);
+    frame();
+    require(
+        shown_file->folded == std::vector<std::size_t>{9} && !brain_lab_changed(*shown_file),
+        "the save lost the fold"
+    );
+    std::cout << "brain lab check: the fold keys and the fold marks fold and unfold the keeper's "
+                 "blocks\n";
+
     // Escape gives the keys back to the match; E closes the editor.
     tap(SDLK_ESCAPE);
     require(!editor.focused && brain_lab_editor_shown(), "Escape did not leave the editor's lines");
     tap(SDLK_E);
     frame();
     require(!brain_lab_editor_shown(), "E did not close the editor");
-    std::cout << "brain lab check: the editor edited the keeper's Workbench copy and marked a "
-                 "mistake's line\n";
 
     // The saved copy differs from the code the seat plays: a reload is
     // offered. A change from another editor comes into the editor's file.
@@ -1793,11 +1902,62 @@ void Runtime::check_brain_lab() {
         ),
         "the editor did not read the change made in another editor"
     );
+    require(
+        shown_file->folded == std::vector<std::size_t>{9},
+        "the change from another editor lost the fold"
+    );
+    // Find shows what it finds while the find field keeps the keys: the
+    // line comes into view, unfolded, the words marked. The lines are few
+    // at 640x480.
+    tap(SDLK_E);
+    frame();
+    require(brain_lab_editor_shown() && !editor.focused, "E did not open the editor again");
+    window_of(kCanvasWidth, kCanvasHeight);
+    frames(2);
+    click_named(panels + "editor.find");
+    require(editor.find_focused && !editor.focused, "a click in the find field gave it no keys");
+    // Words inside the folded onTick open it.
+    type("count + 1");
+    tap(SDLK_RETURN);
+    frame();
+    require(
+        shown_file->found && shown_file->found->line == 10 && shown_file->folded.empty(),
+        "Find did not open the folded block that holds the words"
+    );
+    for (std::size_t letter = 0; letter < std::string_view("count + 1").size(); ++letter)
+        tap(SDLK_BACKSPACE);
+    // Words past the last line shown scroll into view.
+    type(kKeeperOutside);
+    tap(SDLK_RETURN);
+    frame();
+    {
+        const std::size_t found_line = shown_file->area.lines.size() - 2;
+        const std::size_t rows = brain_lab_text_rows(editor);
+        require(
+            editor.find_focused && shown_file->found && shown_file->found->line == found_line &&
+                shown_file->area.caret.line == found_line,
+            "Find did not mark the words on line " + std::to_string(found_line + 1)
+        );
+        require(
+            rows < shown_file->area.lines.size() && shown_file->area.top > 0 &&
+                brain_lab_shown_index(*shown_file, shown_file->area.top) + rows >
+                    brain_lab_shown_index(*shown_file, found_line),
+            "Find did not scroll to the words: top " + std::to_string(shown_file->area.top) +
+                ", rows " + std::to_string(rows)
+        );
+    }
+    snapshot("panels-find");
+    // The match has the keys back after Escape: R reloads with the editor
+    // open, typing nothing.
+    tap(SDLK_ESCAPE);
+    require(!editor.find_focused && !editor.focused, "Escape did not leave the find field");
     // R reloads it between this tick and the next: save, the new code,
     // start(saved). The count of turns comes through.
     const uint32_t reloaded_at = match_->state().game.tick;
     tap(SDLK_R);
+    type("r");
     frame();
+    require(!brain_lab_changed(*shown_file), "R typed into the file");
     require(
         brain_lab_state().reloads_made == 1 && brain_lab_state().reloads.size() == 1 &&
             brain_lab_state().reloads[0].reload.seat == 0 &&

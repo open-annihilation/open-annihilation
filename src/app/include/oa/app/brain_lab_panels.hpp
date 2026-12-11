@@ -12,8 +12,9 @@
 // brain.section labels and reloads), and, while a unit is inspected, the unit
 // inspector in a column at the right under the seat bar, and, while it is
 // open, the editor between the seat bar and the dock (a brain's files, the
-// lines of the one shown with their numbers and colours, find, and the
-// status of the last save). The layout is in the
+// lines of the one shown with their numbers and colours, the gutter with
+// its fold marks, the caret's line, the words found, a scroll bar, find,
+// and the status of the last save). The layout is in the
 // battlefield's points; the words come in already in the language shown,
 // and the streams and the inspected unit hold what is drawn. Nothing here
 // reads the match or the window.
@@ -217,6 +218,8 @@ struct Words {
     std::string resize{};                                  ///< a resize grip's or a split's tip
     /// The instructions column's tip: `{ticks}` takes the ticks it looks back over.
     std::string instructions_tip{};
+    std::string editor_typing{}; ///< the editor's hint while its text or find field has the keys
+    std::string editor_click{};  ///< the editor's hint while the match has the keys
 };
 
 /// One seat as the panels show it.
@@ -295,6 +298,8 @@ enum Control : oa::ui::kit::ControlId {
     kind_filter = 64,
     seat_filter = 96,
     section_header = 128,
+    editor_folds = 192,
+    editor_scroll,
 };
 
 /// Where everything is, in the battlefield's points.
@@ -366,7 +371,10 @@ struct Layout {
     oa::ui::kit::Rect editor_text{};    ///< the lines of the file shown
     std::size_t editor_rows{};          ///< the lines that fit
     oa::ui::kit::Rect editor_status{};  ///< the status line: the last save, a mistake or a change
-    oa::ui::kit::DisplayList list{};    ///< the controls, for a press and for automation
+    /// The fold marks, in the gutter between the breakpoints and the numbers.
+    oa::ui::kit::Rect editor_folds{};
+    oa::ui::kit::Rect editor_scroll{}; ///< the lines' scroll bar, at their right
+    oa::ui::kit::DisplayList list{};   ///< the controls, for a press and for automation
 };
 
 /// Points between the panels and the battlefield's edges, and between panels.
@@ -419,6 +427,10 @@ inline constexpr int32_t least_floating_height = 60;
 /// How near a dropped inspector's right edge and top must lie to its
 /// docked column's to dock there again, in points.
 inline constexpr int32_t dock_snap = 12;
+/// The fold marks' width in the gutter, in points.
+inline constexpr int32_t editor_fold_width = 10;
+/// The editor's scroll bar's width, in points.
+inline constexpr int32_t editor_scroll_width = 6;
 
 /// Lays the panels out over a battlefield.
 ///
@@ -510,7 +522,8 @@ void draw(
 /// @return true on the seat bar, the dock, the unit inspector or the editor
 [[nodiscard]] bool covers(const Layout& layout, oa::ui::kit::Point at) noexcept;
 
-/// Returns the line and the column a point of the editor's lines falls on.
+/// Returns the line and the column a point of the editor's lines falls on,
+/// a folded block counting as its first line.
 ///
 /// @param layout where everything is
 /// @param editor the editor, whose shown buffer's lines and scroll are read
@@ -524,6 +537,49 @@ void draw(
     oa::ui::kit::Point at,
     const oa::ui::kit::Fonts* fonts
 );
+
+/// Draws the editor's contents under its title row: the folder's files,
+/// the gutter (a strip kept for the debugger's breakpoints, and the fold
+/// marks), the line numbers, the lines of the file shown with their
+/// colours, the caret's line, the words the last find found and the caret,
+/// each folded block as its first line and a `…` marker, the scroll bar, a
+/// frame round the lines while they take the keys, and the status line
+/// with a hint of who has the keys.
+///
+/// @param canvas the battlefield's picture, at its points
+/// @param layout where everything is
+/// @param view what is shown
+/// @param words the words
+void draw_editor_body(
+    const oa::ui::kit::Canvas& canvas, const Layout& layout, const View& view, const Words& words
+);
+
+/// Returns the rows of the editor's text.
+///
+/// @param layout where everything is
+/// @param editor the editor
+/// @return the rows' rectangle, from the line numbers to the scroll bar
+[[nodiscard]] oa::ui::kit::Rect
+editor_lines(const Layout& layout, const BrainLabEditor& editor) noexcept;
+
+/// Returns the line whose fold mark a point falls on.
+///
+/// @param layout where everything is
+/// @param editor the editor, whose shown buffer's folds and scroll are read
+/// @param at the point, in the battlefield's points
+/// @return the first line of the block that folds there, from 0; none off a mark
+[[nodiscard]] std::optional<std::size_t>
+editor_fold_at(const Layout& layout, const BrainLabEditor& editor, oa::ui::kit::Point at);
+
+/// Returns the line a press on the editor's scroll bar puts at the top: the
+/// shown lines spread down the bar.
+///
+/// @param layout where everything is
+/// @param editor the editor, whose shown buffer is read
+/// @param at the point, in the battlefield's points
+/// @return the line, from 0; none off the bar or with every line shown
+[[nodiscard]] std::optional<std::size_t>
+editor_scroll_at(const Layout& layout, const BrainLabEditor& editor, oa::ui::kit::Point at);
 
 /// Returns the file of the editor's list a point falls on.
 ///

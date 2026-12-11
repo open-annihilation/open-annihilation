@@ -31086,6 +31086,54 @@
 	it=Ricarica i cervelli i cui file sono cambiati, prima del prossimo tick;
 	}
 
+[Fold block]
+	{
+	de=Block einklappen;
+	fr=Replier le bloc;
+	es=Plegar el bloque;
+	it=Comprimi il blocco;
+	}
+
+[Folds the block of Lua the editor's caret is in]
+	{
+	de=Klappt den Lua-Block ein, in dem die Einfügemarke des Editors steht;
+	fr=Replie le bloc Lua où se trouve le curseur de l'éditeur;
+	es=Pliega el bloque de Lua donde está el cursor del editor;
+	it=Comprime il blocco Lua in cui si trova il cursore dell'editor;
+	}
+
+[Unfold block]
+	{
+	de=Block ausklappen;
+	fr=Déplier le bloc;
+	es=Desplegar el bloque;
+	it=Espandi il blocco;
+	}
+
+[Unfolds the folded block on the editor's caret line]
+	{
+	de=Klappt den eingeklappten Block in der Zeile der Einfügemarke aus;
+	fr=Déplie le bloc replié sur la ligne du curseur de l'éditeur;
+	es=Despliega el bloque plegado en la línea del cursor del editor;
+	it=Espande il blocco compresso sulla riga del cursore dell'editor;
+	}
+
+[Unfold all]
+	{
+	de=Alle ausklappen;
+	fr=Tout déplier;
+	es=Desplegar todo;
+	it=Espandi tutto;
+	}
+
+[Unfolds every block of the file the editor shows]
+	{
+	de=Klappt jeden Block der Datei im Editor aus;
+	fr=Déplie chaque bloc du fichier affiché dans l'éditeur;
+	es=Despliega cada bloque del archivo que muestra el editor;
+	it=Espande ogni blocco del file mostrato nell'editor;
+	}
+
 [Army]
 	{
 	de=Armee;
@@ -31548,4 +31596,20 @@
 	fr=Vitesse {speed};
 	es=Velocidad {speed};
 	it=Velocità {speed};
+	}
+
+[Typing: Esc gives the keys back]
+	{
+	de=Eingabe: Esc gibt die Tasten zurück;
+	fr=Saisie : Échap rend les touches;
+	es=Escribiendo: Esc devuelve las teclas;
+	it=Digitazione: Esc restituisce i tasti;
+	}
+
+[Click in the text to type]
+	{
+	de=Zum Tippen in den Text klicken;
+	fr=Clique dans le texte pour écrire;
+	es=Haz clic en el texto para escribir;
+	it=Fai clic nel testo per scrivere;
 	}

@@ -2813,7 +2813,8 @@ class Runtime final : public menu::Host,
     /// @param shown true to show it
     void show_brain_lab_drawing(bool shown);
 
-    /// Opens Brain Lab's editor on a seat's brain, its lines taking the keys.
+    /// Opens Brain Lab's editor on a seat's brain, the keys left to the
+    /// match until a press in its lines takes them.
     ///
     /// The seat asked for when a brain plays it, else the seat whose view
     /// shows, else the first seat a brain plays. A seat that plays from a
@@ -2869,9 +2870,11 @@ class Runtime final : public menu::Host,
     BrainLabSaved save_brain_lab_editor();
 
     /// Takes a key while Brain Lab's editor's lines or its find field take
-    /// the keys: editing, Ctrl+S, Ctrl+F, Ctrl+V, F3, Escape. A key that
-    /// types text is taken here and its text comes to
-    /// brain_lab_editor_text. Function keys and other command keys pass.
+    /// the keys: editing, Ctrl+S, Ctrl+F, Ctrl+V, F3, Escape, and the fold
+    /// keys of the key registry (watch.lab-fold, watch.lab-unfold and
+    /// watch.lab-unfold-all) as the player bound them. A key that types
+    /// text is taken here and its text comes to brain_lab_editor_text.
+    /// Function keys and other command keys pass (brain_lab_take_key).
     ///
     /// @param sdl_key the key
     /// @param modifiers the modifiers held
@@ -4661,6 +4664,16 @@ class Runtime final : public menu::Host,
     /// @param sdl_mods the SDL modifier bits
     /// @return the action id, or empty
     [[nodiscard]] std::string screen_action_for_key(uint32_t key, uint16_t sdl_mods) const;
+
+    /// Tells whether a key is one of an action's chords as the player bound
+    /// them: the action this event started, or a chord of the action that
+    /// matches the key and its modifiers.
+    ///
+    /// @param id the action id
+    /// @param key the SDL keycode
+    /// @param sdl_mods the SDL modifier bits
+    /// @return true when the key means the action; false while the bindings are not ready
+    [[nodiscard]] bool key_means_action(std::string_view id, uint32_t key, uint16_t sdl_mods) const;
 
     /// Whether a key of the action's chords is down.
     ///

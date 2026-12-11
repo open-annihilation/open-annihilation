@@ -440,10 +440,11 @@ target_link_libraries(oa-app-game-options PRIVATE oa-app-brain-match)
 # preview (brain_lab_setup.hpp); a windowed one's streams
 # (brain_lab_streams.hpp), the unit inspector's rows (brain_lab_inspector.hpp),
 # the editor's files and buffers (brain_lab_editor.hpp) and the panels that
-# show them (brain_lab_panels.hpp).
+# show them (brain_lab_panels.hpp), the editor's contents among them
+# (brain_lab_editor_view.cpp).
 add_library(oa-app-brain-lab src/app/brain_lab.cpp src/app/brain_lab_setup.cpp
   src/app/brain_lab_streams.cpp src/app/brain_lab_inspector.cpp src/app/brain_lab_panels.cpp
-  src/app/brain_lab_editor.cpp)
+  src/app/brain_lab_editor.cpp src/app/brain_lab_editor_view.cpp)
 add_library(oa::app::brain_lab ALIAS oa-app-brain-lab)
 target_link_libraries(oa-app-brain-lab PUBLIC oa-app-headers oa-ui-kit
   PRIVATE oa-ui-map-previews oa-formats-oabrain oa-formats-oascript oa-data-brain-library
