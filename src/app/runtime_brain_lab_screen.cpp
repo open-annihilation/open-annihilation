@@ -3,22 +3,33 @@
 
 // The Brain Lab setup on the OA layer: the map, 2 to 10 seats, and each
 // seat's player, side and team. Library › Brains › Open in Brain Lab opens it
-// over the Library. A seat's player is chosen in the brain picker. START
-// closes the setup and the Library and starts the match once the main menu is
-// free (start_brain_lab_when_free).
+// over the Library. The map is chosen in the map browser, which Choose map,
+// a press on the preview, the find key or the controller's Y opens over the
+// setup; the setup shows the chosen map's preview with its start positions,
+// and the pointed seat's own. A seat's player is chosen in the brain picker.
+// START closes the setup and the Library and starts the match once the main
+// menu is free (start_brain_lab_when_free).
 
 #include "oa/app/runtime.hpp"
 
+#include "map_packs.hpp"
 #include "oa/app/brain_lab.hpp"
+#include "oa/app/brain_lab_setup.hpp"
 #include "oa/data/languages/interface_text.hpp"
+#include "oa/data/map_fit/map_fit.hpp"
+#include "oa/data/map_pack/manifest.hpp"
+#include "oa/formats/ota.hpp"
+#include "oa/formats/tnt.hpp"
 #include "oa/ui/brain_picker/model.hpp"
 #include "oa/ui/frontend_dialogs.hpp"
+#include "oa/ui/hud/shared_views.hpp"
 #include "oa/ui/kit/chrome.hpp"
 #include "oa/ui/kit/components.hpp"
 #include "oa/ui/kit/input.hpp"
 #include "oa/ui/kit/layout.hpp"
 #include "oa/ui/kit/theme.hpp"
 #include "oa/ui/library/text.hpp"
+#include "oa/ui/map_previews/map_previews.hpp"
 #include "oa/ui/pad_controls.hpp"
 #include "brain_lab_state.hpp"
 #include "oa_layer.hpp"
@@ -26,8 +37,12 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
+#include <exception>
+#include <iostream>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -40,9 +55,17 @@ namespace {
 namespace kit = oa::ui::kit;
 namespace library = oa::ui::library;
 namespace brains = oa::ui::brain_picker;
+namespace setup_window = oa::app::brain_lab_setup;
+namespace previews = oa::ui::map_previews;
 
 /// The screen's name on the OA layer, and the first word of its controls' names.
-constexpr std::string_view kScreenName = "brain-lab";
+constexpr std::string_view kScreenName = setup_window::screen_name;
+
+/// The preview's side in pixels: a terrain file's minimap is at most 252 on
+/// a side, so this keeps every pixel of it.
+constexpr int32_t kPreviewPixels = 256;
+/// The bytes a palette entry takes: red, green, blue and one unused.
+constexpr std::size_t kPaletteStride = 4;
 
 // The words the setup shows, in English; each passes through shown_word.
 
@@ -50,10 +73,6 @@ constexpr std::string_view kScreenName = "brain-lab";
 constexpr std::string_view kTitle = "Brain Lab";
 /// The header's line beside the title.
 constexpr std::string_view kContext = "Every seat is a computer player";
-/// The map row's label.
-constexpr std::string_view kMapLabel = "Map";
-/// The map row's text: the map and how many players it has room for.
-constexpr std::string_view kMapPlayers = "{map} · up to {players} players";
 /// The seat count row's label.
 constexpr std::string_view kSeatsLabel = "Seats";
 /// A seat row's label. `{number}` counts from 1.
@@ -67,13 +86,35 @@ constexpr std::string_view kEasy = "Easy";
 constexpr std::string_view kMedium = "Medium";
 constexpr std::string_view kHard = "Hard";
 /// The buttons' words, read by automation for the marks.
-constexpr std::string_view kPreviousMap = "Previous map";
-constexpr std::string_view kNextMap = "Next map";
 constexpr std::string_view kFewerSeats = "Fewer seats";
 constexpr std::string_view kMoreSeats = "More seats";
+constexpr std::string_view kChooseMap = "Choose map…";
 constexpr std::string_view kCancel = "Cancel";
 constexpr std::string_view kStart = "Start";
 constexpr std::string_view kClose = "Close";
+/// The most players the map takes and its size, under its name.
+constexpr std::string_view kPlayersAndSize = "{players} players · {size}";
+/// The most players the map takes, when its size is not known.
+constexpr std::string_view kPlayersOnly = "{count} players";
+/// The start positions' line while no seat is pointed at: fixed starts.
+constexpr std::string_view kFixedStarts =
+    "{count} start positions. Point at a seat to see where it starts.";
+/// The start positions' line while no seat is pointed at: random starts.
+constexpr std::string_view kRandomStarts =
+    "Random start positions: each seat starts at one of these {count}.";
+/// A pointed seat's start position, with fixed starts.
+constexpr std::string_view kSeatStarts = "Seat {number} starts at position {position}.";
+/// A pointed seat the map has no start position for.
+constexpr std::string_view kSeatUnplaced = "Seat {number} has no start position on this map.";
+/// A pointed seat past the most players the map takes.
+constexpr std::string_view kSeatPast =
+    "This map takes {players} players at most, so seat {number} cannot play.";
+/// A pointed seat, with random starts.
+constexpr std::string_view kSeatRandom = "Seat {number} starts at one of these {count}, at random.";
+/// The start positions' line when the map's settings could not be read.
+constexpr std::string_view kStartsUnread = "This map's start positions could not be read.";
+/// The preview's words when the map has no picture.
+constexpr std::string_view kNoPreview = "No preview";
 /// Why START is off: more seats than the map has start positions.
 constexpr std::string_view kTooManySeats = "This map has start positions for {players} players.";
 /// Why START is off: nobody plays against anybody.
@@ -98,384 +139,6 @@ std::string_view shown_word(void* /*context*/, std::string_view english) {
 /// @return the hooks
 library::TextHooks text_hooks() {
     return library::TextHooks{nullptr, shown_word};
-}
-
-/// The setup's controls. A seat's three come at seat_controls, three a seat.
-enum Control : kit::ControlId {
-    close_mark = 1,
-    map_previous,
-    map_next,
-    seats_fewer,
-    seats_more,
-    cancel_button,
-    start_button,
-    map_text,
-    seats_text,
-    problem_text,
-    seat_controls = 32,
-};
-
-/// The first seat control's number for a seat: its player, then its side,
-/// then its team.
-///
-/// @param seat the seat, from 0
-/// @return the player button's number
-constexpr kit::ControlId seat_control(std::size_t seat) noexcept {
-    return static_cast<kit::ControlId>(seat_controls + static_cast<int32_t>(seat) * 3);
-}
-
-/// What the layout shows, already in words.
-struct SetupView {
-    std::string map_line{};             ///< the map and its players
-    std::string seat_count{};           ///< how many seats, as digits
-    std::vector<std::string> players{}; ///< each seat's player and level
-    std::vector<std::string> sides{};   ///< each seat's side
-    std::vector<std::string> teams{};   ///< each seat's team
-    std::string problem{};              ///< why START is off; empty when it is on
-    bool maps{};                        ///< more than one map to step through
-    bool fewer{};                       ///< a seat can be taken away
-    bool more{};                        ///< a seat can be added
-};
-
-/// Returns the size the setup takes in a frame: the class's dialog width,
-/// and as tall as its rows, both held to the frame.
-///
-/// @param frame the frame
-/// @param seats the seats shown
-/// @return the size, in points
-kit::Point window_size(const kit::Frame& frame, std::size_t seats) noexcept {
-    const kit::Metrics& compact = kit::compact_metrics;
-    const kit::Metrics& metrics = kit::metrics_of(frame.size_class);
-    const int32_t row = metrics.button_height + metrics.button_gap;
-    const int32_t rows = 2 + static_cast<int32_t>(seats);
-    const int32_t height = compact.edge + compact.header_height + 1 + metrics.padding + rows * row +
-                           metrics.padding + 2 * metrics.regular_line + compact.footer_height +
-                           compact.edge;
-    kit::Point size{metrics.dialog_width, height};
-    if (frame.area.width > 0)
-        size.x = std::min(size.x, frame.area.width);
-    if (frame.area.height > 0)
-        size.y = std::min(size.y, frame.area.height);
-    return size;
-}
-
-/// Lays the setup out.
-///
-/// From the top: the header with its close mark; the map row, its previous
-/// and next arrows round the map; the seat count, fewer and more round it;
-/// one row a seat, its number, its player, its side and its team; the line
-/// that says why START is off, or the watcher's keys; and the footer with
-/// CANCEL and START.
-///
-/// @param view what is shown
-/// @param interaction the pointer and the focus, for each button's look
-/// @param frame the frame
-/// @param fonts the fonts the texts are measured in
-/// @return the display list
-kit::DisplayList lay_out_setup(
-    const SetupView& view,
-    const kit::Interaction& interaction,
-    const kit::Frame& frame,
-    const kit::Fonts& fonts
-) {
-    const kit::Metrics& compact = kit::compact_metrics;
-    const kit::Metrics& metrics = kit::metrics_of(frame.size_class);
-    const library::TextHooks hooks = text_hooks();
-    const kit::Point size = window_size(frame, view.players.size());
-    kit::DisplayList list;
-    std::vector<kit::ControlId> order;
-
-    const auto text = [&](kit::FontRole role,
-                          std::string_view words,
-                          const kit::Rect& box,
-                          kit::Align align,
-                          kit::Colour ink) {
-        if (words.empty() || box.width <= 0 || box.height <= 0)
-            return;
-        const auto measure = [&](std::string_view part) {
-            return kit::text_width(fonts, role, part);
-        };
-        kit::Item& item = list.items.emplace_back();
-        item.role = kit::Role::text;
-        item.rect = box;
-        item.text = kit::fit(words, box.width, measure);
-        item.font = role;
-        item.align = align;
-        item.colour = ink;
-    };
-    const auto label =
-        [&](kit::ControlId id, const kit::Rect& rect, std::string name, std::string read) {
-            kit::Control control;
-            control.id = id;
-            control.rect = rect;
-            control.enabled = false;
-            control.focusable = false;
-            control.name = std::move(name);
-            control.kind = kit::ControlKind::area;
-            control.text = std::move(read);
-            list.controls.push_back(std::move(control));
-        };
-    const auto button = [&](kit::ControlId id,
-                            const kit::Rect& rect,
-                            std::string caption,
-                            kit::ButtonStyle style,
-                            kit::ButtonMark mark,
-                            bool enabled,
-                            std::string name,
-                            std::string read) {
-        kit::ButtonLook look;
-        look.caption = std::move(caption);
-        look.style = style;
-        look.mark = mark;
-        look.enabled = enabled;
-        look.hovered = enabled && interaction.hovered == id;
-        look.held = look.hovered && interaction.pressed == id;
-        kit::add_button(list, rect, look, id, std::move(name));
-        list.controls.back().enabled = enabled;
-        if (!read.empty())
-            list.controls.back().text = std::move(read);
-        if (enabled)
-            order.push_back(id);
-    };
-    const auto caption_width = [&](std::string_view caption) {
-        return std::max(
-            kit::text_width(fonts, kit::FontRole::small, caption) + 2 * metrics.padding,
-            metrics.button_width
-        );
-    };
-    const std::string name_prefix(kScreenName);
-
-    // The header and its close mark.
-    const int32_t right_inset = compact.button_height + compact.header_gap;
-    kit::HeaderLook header;
-    header.width = size.x;
-    header.tracking = compact.heading_tracking;
-    header.right_inset = right_inset;
-    header.mark = true;
-    header.title = std::string(library::shown(hooks, kTitle));
-    header.title_width =
-        kit::tracked_width(fonts, kit::FontRole::regular, header.title, header.tracking);
-    header.version = std::string(library::shown(hooks, kContext));
-    header.version_width = kit::text_width(fonts, kit::FontRole::small, header.version);
-    const int32_t header_rule = compact.edge + compact.header_height;
-    kit::Item& band = list.items.emplace_back();
-    band.role = kit::Role::header;
-    band.rect = {0, 0, size.x, header_rule + 1};
-    band.look = std::move(header);
-
-    const int32_t left = metrics.padding;
-    const int32_t right = size.x - metrics.padding;
-    const int32_t row_height = metrics.button_height;
-    const int32_t row_step = row_height + metrics.button_gap;
-    int32_t label_width = 0;
-    for (std::string_view word : {kMapLabel, kSeatsLabel}) {
-        label_width = std::max(
-            label_width, kit::text_width(fonts, kit::FontRole::regular, library::shown(hooks, word))
-        );
-    }
-    label_width = std::max(
-        label_width,
-        kit::text_width(
-            fonts, kit::FontRole::regular, library::filled(hooks, kSeatNumber, {{"number", "10"}})
-        )
-    );
-    const int32_t field = left + label_width + metrics.padding;
-    int32_t top = header_rule + 1 + metrics.padding;
-
-    // The map: previous, the map, next.
-    text(
-        kit::FontRole::regular,
-        library::shown(hooks, kMapLabel),
-        {left, top, label_width, row_height},
-        kit::Align::left,
-        kit::colour::text_secondary
-    );
-    button(
-        map_previous,
-        {field, top, row_height, row_height},
-        "<",
-        kit::ButtonStyle::plain,
-        kit::ButtonMark::none,
-        view.maps,
-        name_prefix + ".map.previous",
-        std::string(library::shown(hooks, kPreviousMap))
-    );
-    const kit::Rect map_box{
-        field + row_height + metrics.button_gap,
-        top,
-        std::max(
-            right - row_height - metrics.button_gap - (field + row_height + metrics.button_gap), 1
-        ),
-        row_height
-    };
-    text(kit::FontRole::regular, view.map_line, map_box, kit::Align::centre, kit::colour::text);
-    label(map_text, map_box, name_prefix + ".map", view.map_line);
-    button(
-        map_next,
-        {right - row_height, top, row_height, row_height},
-        ">",
-        kit::ButtonStyle::plain,
-        kit::ButtonMark::none,
-        view.maps,
-        name_prefix + ".map.next",
-        std::string(library::shown(hooks, kNextMap))
-    );
-    top += row_step;
-
-    // The seat count: fewer, the count, more.
-    text(
-        kit::FontRole::regular,
-        library::shown(hooks, kSeatsLabel),
-        {left, top, label_width, row_height},
-        kit::Align::left,
-        kit::colour::text_secondary
-    );
-    button(
-        seats_fewer,
-        {field, top, row_height, row_height},
-        "-",
-        kit::ButtonStyle::plain,
-        kit::ButtonMark::none,
-        view.fewer,
-        name_prefix + ".seats.fewer",
-        std::string(library::shown(hooks, kFewerSeats))
-    );
-    const int32_t count_width = 2 * row_height;
-    const kit::Rect count_box{
-        field + row_height + metrics.button_gap, top, count_width, row_height
-    };
-    text(kit::FontRole::regular, view.seat_count, count_box, kit::Align::centre, kit::colour::text);
-    label(seats_text, count_box, name_prefix + ".seats", view.seat_count);
-    button(
-        seats_more,
-        {count_box.x + count_width + metrics.button_gap, top, row_height, row_height},
-        "+",
-        kit::ButtonStyle::plain,
-        kit::ButtonMark::none,
-        view.more,
-        name_prefix + ".seats.more",
-        std::string(library::shown(hooks, kMoreSeats))
-    );
-    top += row_step;
-
-    // One row a seat: its number, its player, its side and its team.
-    int32_t side_width = caption_width(library::shown(hooks, kNoTeam));
-    int32_t team_width = side_width;
-    for (const std::string& side : view.sides)
-        side_width = std::max(side_width, caption_width(side));
-    for (const std::string& team : view.teams)
-        team_width = std::max(team_width, caption_width(team));
-    const int32_t player_width =
-        std::max(right - field - side_width - team_width - 2 * metrics.button_gap, 1);
-    for (std::size_t seat = 0; seat < view.players.size(); ++seat) {
-        const std::string number = std::to_string(seat + 1);
-        const std::string seat_name = name_prefix + ".seat." + number;
-        text(
-            kit::FontRole::regular,
-            library::filled(hooks, kSeatNumber, {{"number", number}}),
-            {left, top, label_width, row_height},
-            kit::Align::left,
-            kit::colour::text_secondary
-        );
-        const kit::ControlId first = seat_control(seat);
-        button(
-            first,
-            {field, top, player_width, row_height},
-            view.players[seat],
-            kit::ButtonStyle::plain,
-            kit::ButtonMark::none,
-            true,
-            seat_name + ".player",
-            {}
-        );
-        button(
-            first + 1,
-            {field + player_width + metrics.button_gap, top, side_width, row_height},
-            seat < view.sides.size() ? view.sides[seat] : std::string(),
-            kit::ButtonStyle::plain,
-            kit::ButtonMark::none,
-            true,
-            seat_name + ".side",
-            {}
-        );
-        button(
-            first + 2,
-            {right - team_width, top, team_width, row_height},
-            seat < view.teams.size() ? view.teams[seat] : std::string(),
-            kit::ButtonStyle::plain,
-            kit::ButtonMark::none,
-            true,
-            seat_name + ".team",
-            {}
-        );
-        top += row_step;
-    }
-
-    // Why START is off, or what the watcher's keys are.
-    top += metrics.button_gap;
-    const kit::Rect line_box{left, top, right - left, 2 * metrics.regular_line};
-    const std::string line =
-        view.problem.empty() ? std::string(library::shown(hooks, kViewKeys)) : view.problem;
-    text(
-        kit::FontRole::small,
-        line,
-        line_box,
-        kit::Align::left,
-        view.problem.empty() ? kit::colour::hint : kit::colour::lock
-    );
-    if (!view.problem.empty())
-        label(problem_text, line_box, name_prefix + ".problem", view.problem);
-
-    // The footer: a rule, then CANCEL and START at the right.
-    const int32_t footer_top = size.y - compact.edge - compact.footer_height;
-    kit::Item& rule = list.items.emplace_back();
-    rule.role = kit::Role::rule;
-    rule.rect = {0, footer_top, size.x, 1};
-    rule.colour = kit::colour::rule;
-    const int32_t button_top = footer_top + (compact.footer_height - row_height) / 2;
-    const std::string start_caption(library::shown(hooks, kStart));
-    const std::string cancel_caption(library::shown(hooks, kCancel));
-    const int32_t start_width = caption_width(start_caption);
-    const int32_t cancel_width = caption_width(cancel_caption);
-    button(
-        cancel_button,
-        {right - start_width - metrics.button_gap - cancel_width,
-         button_top,
-         cancel_width,
-         row_height},
-        cancel_caption,
-        kit::ButtonStyle::plain,
-        kit::ButtonMark::none,
-        true,
-        name_prefix + ".cancel",
-        {}
-    );
-    button(
-        start_button,
-        {right - start_width, button_top, start_width, row_height},
-        start_caption,
-        kit::ButtonStyle::accent,
-        kit::ButtonMark::none,
-        view.problem.empty(),
-        name_prefix + ".start",
-        {}
-    );
-    const int32_t side = compact.button_height;
-    button(
-        close_mark,
-        {size.x - compact.edge - compact.padding - side,
-         compact.edge + (compact.header_height - side) / 2,
-         side,
-         side},
-        {},
-        kit::ButtonStyle::quiet,
-        kit::ButtonMark::close,
-        true,
-        name_prefix + ".close",
-        std::string(library::shown(hooks, kClose))
-    );
-    list.tab_order = std::move(order);
-    return list;
 }
 
 /// The key a gamepad's menu action hands the setup. Empty when the action
@@ -505,6 +168,22 @@ std::optional<kit::Key> key_of(oa::ui::pad_controls::Action action) {
     }
 }
 
+/// What the setup read of its map: its name, players and size, its
+/// settings' schemas, its size in squares and its preview.
+struct MapRead {
+    std::string name{};  ///< the map it was read for
+    bool done{};         ///< it was read for that map
+    std::string title{}; ///< the name players see
+    std::string size{};  ///< its width and height, as its settings or its pack write them
+    int32_t players{};   ///< the most players it takes; 0 when not known
+    /// Its settings, for their schemas' start positions; none when they
+    /// could not be read.
+    std::optional<oa::formats::ota::MapMetadata> settings{};
+    int32_t squares_wide{};         ///< its width in map squares; 0 when not known
+    int32_t squares_high{};         ///< its height in map squares; 0 when not known
+    std::vector<uint8_t> picture{}; ///< the preview, kPreviewPixels square, four bytes a pixel
+};
+
 } // namespace
 
 /// The setup screen. It keeps the setup in Brain Lab's state as it changes,
@@ -527,7 +206,7 @@ struct Runtime::BrainLabScreen final : LayerScreen {
     [[nodiscard]] LayerPlacement placement(const LayerView& placed_on) const override {
         if (placed_on.match || runtime_.match_ != nullptr || runtime_.screen_ != Screen::main_menu)
             return {};
-        const kit::Point size = window_size(placed_on.frame, setup().seats.size());
+        const kit::Point size = setup_window::window_size(placed_on.frame, setup().seats.size());
         return centred_placement(placed_on, size.x, size.y);
     }
 
@@ -547,7 +226,7 @@ struct Runtime::BrainLabScreen final : LayerScreen {
     }
 
     void draw(const kit::Canvas& canvas) const override {
-        const kit::Point size = window_size(frame_, setup().seats.size());
+        const kit::Point size = setup_window::window_size(frame_, setup().seats.size());
         const kit::Rect whole{0, 0, size.x, size.y};
         kit::DisplayList shown = list_;
         kit::mark_states(shown, interaction_);
@@ -602,7 +281,7 @@ struct Runtime::BrainLabScreen final : LayerScreen {
         case kit::KeyResult::cancel:
             return LayerAnswer::close;
         case kit::KeyResult::accept:
-            return press(start_button);
+            return press(setup_window::start_button);
         default:
             break;
         }
@@ -611,9 +290,21 @@ struct Runtime::BrainLabScreen final : LayerScreen {
         return LayerAnswer::none;
     }
 
+    /// Takes the find key, as on the skirmish's map list, as Choose map.
+    ///
+    /// @return none for the find key; pass otherwise
+    LayerAnswer shortcut(uint32_t /*sdl_key*/, uint16_t /*modifiers*/) override {
+        if (runtime_.fired_action("ui.screen-find") == nullptr)
+            return LayerAnswer::pass;
+        return press(setup_window::choose_map);
+    }
+
     LayerAnswer pad_action(oa::ui::pad_controls::Action action) override {
         if (action == oa::ui::pad_controls::Action::back)
             return LayerAnswer::close;
+        // Y opens the map browser, as on the skirmish's map list.
+        if (action == oa::ui::pad_controls::Action::library_search)
+            return press(setup_window::choose_map);
         if (const std::optional<kit::Key> pressed = key_of(action))
             return key(*pressed, 0);
         return LayerAnswer::pass;
@@ -629,11 +320,17 @@ struct Runtime::BrainLabScreen final : LayerScreen {
         if (runtime_.screen_ != Screen::main_menu || runtime_.match_ != nullptr)
             return LayerAnswer::close;
         BrainLabState& state = runtime_.brain_lab_state();
-        if (!state.picked)
+        if (!state.picked && !state.picked_map)
             return LayerAnswer::none;
-        const BrainLabPicked picked = std::move(*state.picked);
-        state.picked.reset();
-        take_pick(picked);
+        if (state.picked) {
+            const BrainLabPicked picked = std::move(*state.picked);
+            state.picked.reset();
+            take_pick(picked);
+        }
+        if (state.picked_map) {
+            setup().map = std::move(*state.picked_map);
+            state.picked_map.reset();
+        }
         relayout();
         return LayerAnswer::redraw;
     }
@@ -678,14 +375,46 @@ struct Runtime::BrainLabScreen final : LayerScreen {
     /// @return the words
     [[nodiscard]] std::string player_words(const BrainLabSeat& seat) const;
 
-    /// Returns how many players the map has room for, or 0 when it is not
-    /// among the maps the skirmish lists.
+    /// Reads the setup's map, unless it was read last: its name, players and
+    /// size, its settings, its size in squares and its preview. A base map's
+    /// files are read from the game's files; an installed pack map's from
+    /// its folder, without mounting it, its settings the played mod's own
+    /// when the mod has them, as a match would show them.
+    void read_map();
+
+    /// Returns the start positions of the map's schema for the setup's seat
+    /// count, as the match chooses that schema.
     ///
-    /// @return the players
-    [[nodiscard]] int32_t map_players() const;
+    /// @return the positions; empty when the map's settings were not read
+    [[nodiscard]] std::vector<setup_window::Start> starts() const;
+
+    /// Returns how many seats the map takes: the fewer of its players and
+    /// its start positions for the seat count, of those that are known.
+    ///
+    /// @return the seats; 0 when neither is known
+    [[nodiscard]] int32_t map_room() const;
+
+    /// Returns a seat's colour in the match, from the game palette.
+    ///
+    /// @param seat the seat, from 0
+    /// @return the colour; the secondary text colour without a palette
+    [[nodiscard]] kit::Colour seat_colour(std::size_t seat) const;
 
     /// Builds the view and lays the setup out, counting the change.
     void relayout();
+
+    /// The preview host's terrain reader: a range of the map's terrain
+    /// file, from the pack map's bytes when they were read, else from the
+    /// game's files.
+    ///
+    /// @param context the screen
+    /// @param path the file
+    /// @param offset where the range starts, in bytes
+    /// @param out where it is copied
+    /// @param size its bytes
+    /// @return false when fewer are there
+    static bool
+    read_terrain(void* context, const char* path, uint32_t offset, void* out, uint32_t size);
 
     Runtime& runtime_;
     kit::DisplayList list_{};
@@ -693,6 +422,9 @@ struct Runtime::BrainLabScreen final : LayerScreen {
     kit::Frame frame_{};
     bool laid_out_{false};
     uint64_t revision_{};
+    MapRead read_{};                            ///< what was read of the map
+    std::vector<uint8_t> terrain_{};            ///< a pack map's terrain file, read whole
+    std::optional<oa::PaletteBytes> palette_{}; ///< the game palette: previews and seat colours
 };
 
 bool Runtime::BrainLabScreen::start(std::string_view first_brain) {
@@ -712,6 +444,12 @@ bool Runtime::BrainLabScreen::start(std::string_view first_brain) {
     first.level.clear();
     first.options.clear();
     state.picked.reset();
+    state.picked_map.reset();
+    try {
+        palette_ = load_active_palette(runtime_.assets_);
+    } catch (const std::exception& error) {
+        std::cerr << "open-annihilation: brain lab: map previews: " << error.what() << '\n';
+    }
     frame_ = runtime_.oa_layer().view().frame;
     laid_out_ = true;
     relayout();
@@ -719,11 +457,175 @@ bool Runtime::BrainLabScreen::start(std::string_view first_brain) {
     return runtime_.oa_layer().screen_fonts() != nullptr;
 }
 
-int32_t Runtime::BrainLabScreen::map_players() const {
-    for (const BaseMapSummary& summary : runtime_.base_map_summaries_)
-        if (summary.name == setup().map)
-            return summary.players;
-    return 0;
+bool Runtime::BrainLabScreen::read_terrain(
+    void* context, const char* path, uint32_t offset, void* out, uint32_t size
+) {
+    const auto& self = *static_cast<const BrainLabScreen*>(context);
+    if (out == nullptr)
+        return false;
+    if (!self.terrain_.empty()) {
+        if (offset > self.terrain_.size() || size > self.terrain_.size() - offset)
+            return false;
+        std::memcpy(out, self.terrain_.data() + offset, size);
+        return true;
+    }
+    if (path == nullptr)
+        return false;
+    try {
+        return self.runtime_.assets_.read_chunk(
+            path, offset, std::span<uint8_t>(static_cast<uint8_t*>(out), size)
+        );
+    } catch (const std::exception&) {
+        return false;
+    }
+}
+
+void Runtime::BrainLabScreen::read_map() {
+    const std::string& map_name = setup().map;
+    if (read_.done && read_.name == map_name)
+        return;
+    read_ = MapRead{};
+    read_.done = true;
+    read_.name = map_name;
+    terrain_.clear();
+    if (map_name.empty())
+        return;
+    namespace fit = oa::data::map_fit;
+    std::unique_ptr<fit::MapFiles> files;
+    std::shared_ptr<const std::vector<uint8_t>> mod_settings;
+    oa::data::map_pack::MapEntry entry;
+    const PackMap* pack = runtime_.pack_map(map_name);
+    if (pack != nullptr) {
+        const std::string_view title = runtime_.pack_map_title(*pack);
+        read_.title = title.empty() ? pack->name : std::string(title);
+        if (const BaseMapSummary* kept = runtime_.pack_map_mod_summary(*pack)) {
+            read_.size = kept->size;
+            read_.players = kept->players;
+        } else {
+            read_.size = pack->size;
+            read_.players = pack->players;
+        }
+        entry.stem = pack->stem;
+        entry.title = pack->title;
+        entry.description = pack->description;
+        entry.size = pack->size;
+        entry.players = pack->players;
+        entry.files = pack->files;
+        mod_settings = runtime_.mod_map_settings(pack->stem);
+    } else {
+        for (const BaseMapSummary& summary : runtime_.base_map_summaries_) {
+            if (summary.name != map_name)
+                continue;
+            read_.title = summary.title;
+            read_.size = summary.size;
+            read_.players = summary.players;
+        }
+    }
+    if (read_.title.empty())
+        read_.title = map_name;
+    const std::string base = "maps/" + map_name;
+    try {
+        if (pack != nullptr)
+            files = fit::folder_map_files(pack->folder, entry, pack->id);
+        std::optional<std::vector<uint8_t>> settings;
+        if (mod_settings)
+            settings = *mod_settings;
+        else if (files)
+            settings = files->read(base + ".ota");
+        else if (
+            std::optional<oa::AssetData> found = runtime_.assets_.read_if_present(base + ".ota")
+        )
+            settings = std::move(found->bytes);
+        if (settings) {
+            oa::formats::ota::ParseResult parsed = oa::formats::ota::parse(
+                std::string_view(reinterpret_cast<const char*>(settings->data()), settings->size())
+            );
+            if (parsed.ok())
+                read_.settings = std::move(parsed.metadata);
+        }
+        if (files)
+            if (std::optional<std::vector<uint8_t>> terrain = files->read(base + ".tnt"))
+                terrain_ = std::move(*terrain);
+    } catch (const std::exception& error) {
+        std::cerr << "open-annihilation: brain lab: map " << map_name << ": " << error.what()
+                  << '\n';
+    }
+
+    // The size in squares, from the terrain file's header, and the preview,
+    // drawn as the map browser draws a base map's card.
+    const std::string terrain_path = base + ".tnt";
+
+    struct Reader {
+        BrainLabScreen* screen{}; ///< the screen whose terrain is read
+        const char* path{};       ///< the terrain file's path
+    } reader{this, terrain_path.c_str()};
+
+    const oa::formats::tnt::MapFileReader file{
+        &reader, [](void* context, uint32_t offset, void* out, uint32_t size) {
+            const auto& open = *static_cast<const Reader*>(context);
+            return read_terrain(open.screen, open.path, offset, out, size);
+        }
+    };
+    oa::formats::tnt::RadarPicture radar;
+    const bool sized =
+        oa::formats::tnt::load_radar_picture(file, radar, &read_.squares_wide, &read_.squares_high);
+    if (!sized || read_.squares_wide <= 0 || read_.squares_high <= 0) {
+        read_.squares_wide = 0;
+        read_.squares_high = 0;
+    } else if (palette_) {
+        previews::PreviewHost host;
+        host.context = this;
+        host.read_map = read_terrain;
+        host.palette = &*palette_;
+        previews::PreviewCache cache(1, kPreviewPixels);
+        previews::PreviewRequest request;
+        request.key = map_name;
+        request.source = previews::PreviewSource::base;
+        request.map = map_name;
+        std::ignore = cache.ask(request);
+        cache.pump(host, 1);
+        if (const previews::Thumbnail* thumbnail = cache.ask(request);
+            thumbnail != nullptr && thumbnail->width == kPreviewPixels &&
+            thumbnail->height == kPreviewPixels)
+            read_.picture = thumbnail->rgba;
+    }
+    // The pack map's terrain is needed no longer.
+    terrain_ = {};
+}
+
+std::vector<setup_window::Start> Runtime::BrainLabScreen::starts() const {
+    std::vector<setup_window::Start> found;
+    if (!read_.settings)
+        return found;
+    const oa::formats::ota::Schema* schema = oa::formats::ota::select_multiplayer_schema(
+        *read_.settings, static_cast<int32_t>(setup().seats.size())
+    );
+    if (schema == nullptr)
+        return found;
+    for (const oa::formats::ota::StartPosition& position : schema->start_positions)
+        found.push_back({position.index, position.x, position.z});
+    return found;
+}
+
+int32_t Runtime::BrainLabScreen::map_room() const {
+    int32_t room = read_.players;
+    if (read_.settings) {
+        const auto positions = static_cast<int32_t>(starts().size());
+        room = room > 0 ? std::min(room, positions) : positions;
+    }
+    return room;
+}
+
+kit::Colour Runtime::BrainLabScreen::seat_colour(std::size_t seat) const {
+    if (!palette_ || seat >= OA_PLAYER_COUNT)
+        return kit::colour::text_secondary;
+    // A seat plays the colour of its number (build_brain_lab).
+    const std::size_t entry =
+        std::size_t{oa::ui::hud::colour_dot_index(static_cast<uint8_t>(seat))} * kPaletteStride;
+    const oa::PaletteBytes& palette = *palette_;
+    if (entry + 2 >= palette.size())
+        return kit::colour::text_secondary;
+    return {palette[entry], palette[entry + 1], palette[entry + 2]};
 }
 
 std::string Runtime::BrainLabScreen::player_words(const BrainLabSeat& seat) const {
@@ -774,73 +676,137 @@ void Runtime::BrainLabScreen::relayout() {
         list_ = {};
         return;
     }
+    read_map();
     const library::TextHooks hooks = text_hooks();
     const BrainLabSetup& shown = setup();
-    SetupView view;
-    const int32_t players = map_players();
-    view.map_line =
-        players > 0
-            ? library::filled(
-                  hooks, kMapPlayers, {{"map", shown.map}, {"players", std::to_string(players)}}
-              )
-            : shown.map;
+    setup_window::Words words;
+    words.title = std::string(library::shown(hooks, kTitle));
+    words.context = std::string(library::shown(hooks, kContext));
+    words.seats = std::string(library::shown(hooks, kSeatsLabel));
+    words.fewer = std::string(library::shown(hooks, kFewerSeats));
+    words.more = std::string(library::shown(hooks, kMoreSeats));
+    words.choose_map = std::string(library::shown(hooks, kChooseMap));
+    words.cancel = std::string(library::shown(hooks, kCancel));
+    words.start = std::string(library::shown(hooks, kStart));
+    words.close = std::string(library::shown(hooks, kClose));
+    words.view_keys = std::string(library::shown(hooks, kViewKeys));
+    words.least_team = std::string(library::shown(hooks, kNoTeam));
+
+    setup_window::View view;
+    setup_window::MapView& map = view.map;
+    map.title = read_.title;
+    if (read_.players > 0)
+        map.facts =
+            read_.size.empty()
+                ? library::filled(hooks, kPlayersOnly, {{"count", std::to_string(read_.players)}})
+                : library::filled(
+                      hooks,
+                      kPlayersAndSize,
+                      {{"players", std::to_string(read_.players)}, {"size", read_.size}}
+                  );
+    else
+        map.facts = read_.size;
+    if (read_.picture.size() == std::size_t{kPreviewPixels} * kPreviewPixels * kPaletteStride)
+        map.picture = {
+            static_cast<uint32_t>(kPreviewPixels),
+            static_cast<uint32_t>(kPreviewPixels),
+            std::span<const uint8_t>(read_.picture)
+        };
+    map.placeholder = std::string(library::shown(hooks, kNoPreview));
+    map.squares_wide = read_.squares_wide;
+    map.squares_high = read_.squares_high;
+    map.starts = starts();
+    // The skirmish's Location setting: fixed starts each seat at the start
+    // position of its number, random deals them out at the match's start.
+    map.random = runtime_.preferences_.skirmish_location == 0;
+    const std::string count = std::to_string(map.starts.size());
+    if (!read_.settings)
+        map.start_line = std::string(library::shown(hooks, kStartsUnread));
+    else
+        map.start_line =
+            library::filled(hooks, map.random ? kRandomStarts : kFixedStarts, {{"count", count}});
+
     view.seat_count = std::to_string(shown.seats.size());
-    view.maps = runtime_.eligible_map_names_.size() > 1;
     view.fewer = shown.seats.size() > brain_lab_least_seats;
     view.more = shown.seats.size() < brain_lab_most_seats;
     const uint32_t side_count = runtime_.side_table_.count;
-    for (const BrainLabSeat& seat : shown.seats) {
-        view.players.push_back(player_words(seat));
+    const int32_t room = map_room();
+    for (std::size_t index = 0; index < shown.seats.size(); ++index) {
+        const BrainLabSeat& seat = shown.seats[index];
+        const std::string number = std::to_string(index + 1);
+        setup_window::SeatView& row = view.seats.emplace_back();
+        row.label = library::filled(hooks, kSeatNumber, {{"number", number}});
+        row.player = player_words(seat);
         std::string side_name;
         if (seat.side >= 0 && static_cast<uint32_t>(seat.side) < side_count)
             side_name = runtime_.side_table_.sides[seat.side].name;
-        view.sides.push_back(side_name.empty() ? std::to_string(seat.side) : side_name);
-        view.teams.push_back(
+        row.side = side_name.empty() ? std::to_string(seat.side) : side_name;
+        row.team =
             seat.team == brain_lab_no_team
                 ? std::string(library::shown(hooks, kNoTeam))
-                : library::filled(hooks, kTeamNumber, {{"number", std::to_string(seat.team)}})
-        );
+                : library::filled(hooks, kTeamNumber, {{"number", std::to_string(seat.team)}});
+        row.colour = seat_colour(index);
+        if (!read_.settings) {
+            row.start_line = map.start_line;
+            continue;
+        }
+        // A seat with no start position, or past the players the map takes,
+        // cannot play there; the setup's START stays off.
+        const std::optional<std::size_t> own =
+            map.random
+                ? (index < map.starts.size() ? std::optional<std::size_t>(index) : std::nullopt)
+                : setup_window::seat_start(map.starts, index);
+        const bool past = room > 0 && index >= static_cast<std::size_t>(room);
+        row.placed = own.has_value() && !past;
+        if (!own)
+            row.start_line = library::filled(hooks, kSeatUnplaced, {{"number", number}});
+        else if (past)
+            row.start_line = library::filled(
+                hooks, kSeatPast, {{"players", std::to_string(room)}, {"number", number}}
+            );
+        else if (map.random)
+            row.start_line =
+                library::filled(hooks, kSeatRandom, {{"number", number}, {"count", count}});
+        else
+            row.start_line = library::filled(
+                hooks,
+                kSeatStarts,
+                {{"number", number}, {"position", std::to_string(map.starts[*own].index + 1)}}
+            );
     }
     std::string error;
     if (shown.map.empty())
         view.problem = std::string(library::shown(hooks, kNoMaps));
-    else if (players > 0 && static_cast<std::size_t>(players) < shown.seats.size())
-        view.problem =
-            library::filled(hooks, kTooManySeats, {{"players", std::to_string(players)}});
+    else if (room > 0 && static_cast<std::size_t>(room) < shown.seats.size())
+        view.problem = library::filled(hooks, kTooManySeats, {{"players", std::to_string(room)}});
     else if (!check_brain_lab_setup(shown, error))
         view.problem = std::string(library::shown(hooks, kOneTeam));
-    list_ = lay_out_setup(view, interaction_, frame_, *fonts);
+    list_ = setup_window::lay_out(view, words, interaction_, frame_, *fonts);
 }
 
 LayerAnswer Runtime::BrainLabScreen::press(kit::ControlId control) {
     BrainLabSetup& changed = setup();
     switch (control) {
-    case close_mark:
-    case cancel_button:
+    case setup_window::close_mark:
+    case setup_window::cancel_button:
         return LayerAnswer::close;
-    case map_previous:
-    case map_next: {
-        const auto& maps = runtime_.eligible_map_names_;
-        if (maps.empty())
-            break;
-        auto at = std::find(maps.begin(), maps.end(), changed.map);
-        std::size_t index = at == maps.end() ? 0 : static_cast<std::size_t>(at - maps.begin());
-        index = control == map_next ? (index + 1) % maps.size()
-                                    : (index + maps.size() - 1) % maps.size();
-        changed.map = maps[index];
-        break;
-    }
-    case seats_fewer:
+    case setup_window::choose_map:
+    case setup_window::map_preview:
+        // The browser opens over the setup and hands its choice back
+        // through choose_brain_lab_map.
+        std::ignore = runtime_.open_brain_lab_map_browser(changed.map);
+        return LayerAnswer::none;
+    case setup_window::seats_fewer:
         brain_lab_set_seat_count(changed, changed.seats.size() - 1);
         break;
-    case seats_more:
+    case setup_window::seats_more:
         brain_lab_set_seat_count(changed, changed.seats.size() + 1);
         break;
-    case start_button: {
+    case setup_window::start_button: {
         std::string error;
-        const int32_t players = map_players();
+        const int32_t room = map_room();
         if (!check_brain_lab_setup(changed, error) ||
-            (players > 0 && static_cast<std::size_t>(players) < changed.seats.size()))
+            (room > 0 && static_cast<std::size_t>(room) < changed.seats.size()))
             return LayerAnswer::none;
         // The setup and the Library close; the match starts once the main
         // menu is free of them.
@@ -850,22 +816,24 @@ LayerAnswer Runtime::BrainLabScreen::press(kit::ControlId control) {
         return LayerAnswer::close;
     }
     default: {
-        if (control < seat_controls)
+        const std::optional<setup_window::SeatControl> pressed = setup_window::seat_of(control);
+        if (!pressed || pressed->seat >= changed.seats.size())
             return LayerAnswer::none;
-        const auto offset = static_cast<std::size_t>(control - seat_controls);
-        const std::size_t seat = offset / 3;
-        if (seat >= changed.seats.size())
+        BrainLabSeat& one = changed.seats[pressed->seat];
+        switch (pressed->part) {
+        case setup_window::SeatPart::label:
             return LayerAnswer::none;
-        BrainLabSeat& one = changed.seats[seat];
-        if (offset % 3 == 0) {
-            pick_player(seat);
+        case setup_window::SeatPart::player:
+            pick_player(pressed->seat);
             return LayerAnswer::none;
-        }
-        if (offset % 3 == 1) {
+        case setup_window::SeatPart::side: {
             const uint32_t sides = std::max(runtime_.side_table_.count, uint32_t{2});
             one.side = static_cast<int32_t>((static_cast<uint32_t>(one.side) + 1) % sides);
-        } else {
+            break;
+        }
+        case setup_window::SeatPart::team:
             one.team = static_cast<uint8_t>((one.team + 1) % (brain_lab_team_count + 1));
+            break;
         }
         break;
     }
@@ -925,6 +893,10 @@ bool Runtime::open_brain_lab_setup(std::string_view first_brain) {
         return false;
     oa_layer().push(std::move(screen));
     return true;
+}
+
+void Runtime::choose_brain_lab_map(std::string map) {
+    brain_lab_state().picked_map = std::move(map);
 }
 
 } // namespace oa::app

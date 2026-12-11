@@ -13,12 +13,14 @@
 // select first queues its pack for download as the Library's GET does, shows
 // the download's progress, and selects the map once it is installed; Cancel
 // changes nothing. The player still chooses the map with the picker's own
-// LOAD.
+// LOAD. The Brain Lab setup opens the browser too, from Choose map: Select,
+// or a download once its pack is installed, hands the map to the setup.
 
 #include "library_host.hpp"
 #include "map_packs.hpp"
 #include "oa_layer.hpp"
 
+#include "oa/app/brain_lab_setup.hpp"
 #include "oa/app/content/downloads.hpp"
 #include "oa/app/content/pictures.hpp"
 #include "oa/app/content/service.hpp"
@@ -615,8 +617,8 @@ struct Runtime::MapBrowserScreen final : LayerScreen {
         layer.push(std::make_unique<MapBrowserScreen>(runtime, opener));
     }
 
-    /// Tells whether a picker shows: SELMAP, or the host's map dialog in the
-    /// battle room.
+    /// Tells whether a picker shows: SELMAP, the host's map dialog in the
+    /// battle room, or the Brain Lab setup over the main menu.
     ///
     /// @param runtime the runtime
     /// @param opener the picker
@@ -624,7 +626,24 @@ struct Runtime::MapBrowserScreen final : LayerScreen {
     static bool picker_shows(const Runtime& runtime, mb::Browser::Opener opener) {
         if (opener == mb::Browser::Opener::skirmish)
             return runtime.screen_ == Screen::map_selection && runtime.map_modal_.active;
+        if (opener == mb::Browser::Opener::brain_lab)
+            return runtime.screen_ == Screen::main_menu && runtime.match_ == nullptr &&
+                   runtime.oa_layer_ != nullptr &&
+                   runtime.oa_layer_->find(oa::app::brain_lab_setup::screen_name) != nullptr;
         return mp::multiplayer_map_list_rect(nullptr, nullptr, nullptr, nullptr);
+    }
+
+    /// Selects a map's card, when it shows under the filters, as a press on
+    /// it does, and scrolls the grid to it at the next layout: the browser
+    /// opens on the map its picker has.
+    ///
+    /// @param map_name the map's game name
+    void select_card(std::string_view map_name) {
+        for (const std::size_t index : model_.shown)
+            if (index < model_.cards.size() && model_.cards[index].name == map_name) {
+                model_.selected = index;
+                reveal_selection_ = true;
+            }
     }
 
   private:
@@ -911,6 +930,12 @@ struct Runtime::MapBrowserScreen final : LayerScreen {
         if (state_.interaction.focused != was_focused ||
             state_.interaction.focus_shown != was_shown)
             list_ = mb::browser_layout(model_, state_, frame_, *fonts, hooks);
+        // Opened on its picker's map: the grid scrolls to that card once.
+        if (reveal_selection_ && laid_out_) {
+            reveal_selection_ = false;
+            if (mb::reveal_selected(model_, state_, list_).redraw)
+                list_ = mb::browser_layout(model_, state_, frame_, *fonts, hooks);
+        }
     }
 
     /// Counts the cards whose pictures show, to tell a frame that decoded one.
@@ -1065,13 +1090,17 @@ struct Runtime::MapBrowserScreen final : LayerScreen {
     /// Moves the picker's selection to a map, as a click on its row does,
     /// and previews it: SELMAP's list is built again first when the map is
     /// a pack installed since it opened. The player still chooses it with
-    /// the picker's LOAD.
+    /// the picker's LOAD. The Brain Lab setup takes the map as its own.
     ///
     /// @param map_name the map's game name
     /// @return true when the picker selected it
     bool select_in_picker(const std::string& map_name) {
         if (model_.opener == mb::Browser::Opener::battle_room)
             return mp::multiplayer_offer_map(map_name.c_str());
+        if (model_.opener == mb::Browser::Opener::brain_lab) {
+            runtime_.choose_brain_lab_map(map_name);
+            return true;
+        }
         Runtime& game = runtime_;
         if (std::find(game.bound_map_names_.begin(), game.bound_map_names_.end(), map_name) ==
             game.bound_map_names_.end()) {
@@ -1218,6 +1247,7 @@ struct Runtime::MapBrowserScreen final : LayerScreen {
     std::map<std::string, fs::path> preview_files_{}; ///< each installed map's picture, by name
     std::set<std::string> fit_checked_{};             ///< the installed maps whose fit was checked
     std::optional<uint64_t> download_item_{};         ///< the queue item of the download under way
+    bool reveal_selection_{}; ///< the grid scrolls to the selected card at the next layout
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -1624,6 +1654,19 @@ struct Runtime::MoreMapsScreen final : LayerScreen {
     bool pressed_{};      ///< a press on the button is held
     uint64_t revision_{}; ///< counts the changes to how it looks
 };
+
+bool Runtime::open_brain_lab_map_browser(std::string_view map) {
+    if (!MapBrowserScreen::picker_shows(*this, mb::Browser::Opener::brain_lab))
+        return false;
+    OaLayer& layer = oa_layer();
+    if (layer.find(mb::screen_name) != nullptr || layer.screen_fonts() == nullptr)
+        return false;
+    play_ui_sound(open_sound, 0);
+    auto browser = std::make_unique<MapBrowserScreen>(*this, mb::Browser::Opener::brain_lab);
+    browser->select_card(map);
+    layer.push(std::move(browser));
+    return true;
+}
 
 void Runtime::keep_more_maps_screen() {
     OaLayer& layer = oa_layer();

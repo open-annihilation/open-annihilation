@@ -67,6 +67,8 @@ struct Runtime::BrainLabState {
     std::string refusal{};
     /// What the brain picker handed back, until the setup screen takes it.
     std::optional<BrainLabPicked> picked{};
+    /// The map the map browser handed back, until the setup screen takes it.
+    std::optional<std::string> picked_map{};
 
     // A windowed match's streams and panels (runtime_brain_lab_panels.cpp).
 

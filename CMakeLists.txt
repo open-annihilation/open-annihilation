@@ -436,16 +436,18 @@ target_link_libraries(oa-app-brain-match PUBLIC oa-app-headers
   PRIVATE oa-formats-oabrain oa-options)
 target_link_libraries(oa-app-game-options PRIVATE oa-app-brain-match)
 # A Brain Lab match: its setup and setup file, when it ends, and the lines a
-# headless one prints (brain_lab.hpp); a windowed one's streams
+# headless one prints (brain_lab.hpp); the setup's window and its map's
+# preview (brain_lab_setup.hpp); a windowed one's streams
 # (brain_lab_streams.hpp), the unit inspector's rows (brain_lab_inspector.hpp),
 # the editor's files and buffers (brain_lab_editor.hpp) and the panels that
 # show them (brain_lab_panels.hpp).
-add_library(oa-app-brain-lab src/app/brain_lab.cpp src/app/brain_lab_streams.cpp
-  src/app/brain_lab_inspector.cpp src/app/brain_lab_panels.cpp src/app/brain_lab_editor.cpp)
+add_library(oa-app-brain-lab src/app/brain_lab.cpp src/app/brain_lab_setup.cpp
+  src/app/brain_lab_streams.cpp src/app/brain_lab_inspector.cpp src/app/brain_lab_panels.cpp
+  src/app/brain_lab_editor.cpp)
 add_library(oa::app::brain_lab ALIAS oa-app-brain-lab)
 target_link_libraries(oa-app-brain-lab PUBLIC oa-app-headers oa-ui-kit
-  PRIVATE oa-formats-oabrain oa-formats-oascript oa-data-brain-library oa-data-script-host
-  oa-platform-shims oa-options)
+  PRIVATE oa-ui-map-previews oa-formats-oabrain oa-formats-oascript oa-data-brain-library
+  oa-data-script-host oa-platform-shims oa-options)
 # Brains seated on this machine's computer players (brain_seats.hpp).
 add_library(oa-app-brain-seats src/app/brain_seats.cpp)
 add_library(oa::app::brain_seats ALIAS oa-app-brain-seats)
@@ -1210,9 +1212,9 @@ if(BUILD_TESTING)
     oa-options)
   add_test(NAME app-brain-match COMMAND oa-app-brain-match-test)
   set_tests_properties(app-brain-match PROPERTIES TIMEOUT 30)
-  # A Brain Lab setup's seats and file, the tick its match ends on, the
-  # report's lines, a windowed match's streams, its panels' layout and the
-  # unit inspector's rows.
+  # A Brain Lab setup's seats and file, the setup's window and its map's
+  # start positions, the tick its match ends on, the report's lines, a
+  # windowed match's streams, its panels' layout and the unit inspector's rows.
   add_executable(oa-app-brain-lab-test src/app/brain_lab_test.cpp)
   target_link_libraries(oa-app-brain-lab-test PRIVATE oa-app-brain-lab oa-test-support
     oa-options)

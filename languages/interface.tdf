@@ -30742,14 +30742,6 @@
 	it=Ogni posto è un giocatore computer;
 	}
 
-[{map} · up to {players} players]
-	{
-	de={map} · bis zu {players} Spieler;
-	fr={map} · jusqu'à {players} joueurs;
-	es={map} · hasta {players} jugadores;
-	it={map} · fino a {players} giocatori;
-	}
-
 [Seats]
 	{
 	de=Plätze;
@@ -30780,22 +30772,6 @@
 	fr=Équipe {number};
 	es=Equipo {number};
 	it=Squadra {number};
-	}
-
-[Previous map]
-	{
-	de=Vorherige Karte;
-	fr=Carte précédente;
-	es=Mapa anterior;
-	it=Mappa precedente;
-	}
-
-[Next map]
-	{
-	de=Nächste Karte;
-	fr=Carte suivante;
-	es=Mapa siguiente;
-	it=Mappa successiva;
 	}
 
 [Fewer seats]
@@ -30852,6 +30828,78 @@
 	fr=Pendant la partie, Tab et Maj+Tab montrent la vue de chaque place, et Q toute la carte.;
 	es=En la partida, Tab y Mayús+Tab muestran la vista de cada puesto, y Q todo el mapa.;
 	it=Nella partita, Tab e Maiusc+Tab mostrano la vista di ogni posto, e Q tutta la mappa.;
+	}
+
+[Choose map…]
+	{
+	de=Karte wählen…;
+	fr=Choisir la carte…;
+	es=Elegir mapa…;
+	it=Scegli mappa…;
+	}
+
+[{players} players · {size}]
+	{
+	de={players} Spieler · {size};
+	fr={players} joueurs · {size};
+	es={players} jugadores · {size};
+	it={players} giocatori · {size};
+	}
+
+[{count} start positions. Point at a seat to see where it starts.]
+	{
+	de={count} Startpositionen. Zeige auf einen Platz, um zu sehen, wo er beginnt.;
+	fr={count} positions de départ. Pointez une place pour voir où elle commence.;
+	es={count} posiciones de salida. Señala un puesto para ver dónde empieza.;
+	it={count} posizioni di partenza. Punta un posto per vedere dove inizia.;
+	}
+
+[Random start positions: each seat starts at one of these {count}.]
+	{
+	de=Zufällige Startpositionen: Jeder Platz beginnt auf einer dieser {count}.;
+	fr=Positions de départ aléatoires : chaque place commence sur l'une de ces {count}.;
+	es=Posiciones de salida aleatorias: cada puesto empieza en una de estas {count}.;
+	it=Posizioni di partenza casuali: ogni posto inizia in una di queste {count}.;
+	}
+
+[Seat {number} starts at position {position}.]
+	{
+	de=Platz {number} beginnt auf Position {position}.;
+	fr=La place {number} commence à la position {position}.;
+	es=El puesto {number} empieza en la posición {position}.;
+	it=Il posto {number} inizia nella posizione {position}.;
+	}
+
+[Seat {number} has no start position on this map.]
+	{
+	de=Platz {number} hat auf dieser Karte keine Startposition.;
+	fr=La place {number} n'a pas de position de départ sur cette carte.;
+	es=El puesto {number} no tiene posición de salida en este mapa.;
+	it=Il posto {number} non ha una posizione di partenza su questa mappa.;
+	}
+
+[This map takes {players} players at most, so seat {number} cannot play.]
+	{
+	de=Diese Karte nimmt höchstens {players} Spieler auf, Platz {number} kann also nicht spielen.;
+	fr=Cette carte accepte au plus {players} joueurs : la place {number} ne peut donc pas jouer.;
+	es=Este mapa admite como máximo {players} jugadores, así que el puesto {number} no puede jugar.;
+	it=Questa mappa accetta al massimo {players} giocatori, quindi il posto {number} non può giocare.;
+	}
+
+[Seat {number} starts at one of these {count}, at random.]
+	{
+	de=Platz {number} beginnt zufällig auf einer dieser {count}.;
+	fr=La place {number} commence au hasard sur l'une de ces {count}.;
+	es=El puesto {number} empieza al azar en una de estas {count}.;
+	it=Il posto {number} inizia a caso in una di queste {count}.;
+	}
+
+[This map's start positions could not be read.]
+	{
+	de=Die Startpositionen dieser Karte konnten nicht gelesen werden.;
+	fr=Les positions de départ de cette carte n'ont pas pu être lues.;
+	es=No se pudieron leer las posiciones de salida de este mapa.;
+	it=Non è stato possibile leggere le posizioni di partenza di questa mappa.;
 	}
 
 [Brain Lab · No Mod]

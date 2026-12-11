@@ -2612,6 +2612,21 @@ class Runtime final : public menu::Host,
     /// @return false when the setup cannot open
     bool open_brain_lab_setup(std::string_view first_brain);
 
+    /// Opens the map browser over the Brain Lab setup, the setup's map
+    /// selected (runtime_map_browser.cpp). Select, or a download once its
+    /// pack is installed, hands the map to choose_brain_lab_map. Refused
+    /// while the setup is not open or the browser already shows.
+    ///
+    /// @param map the setup's map, as the skirmish map list names it
+    /// @return false when the browser does not open
+    bool open_brain_lab_map_browser(std::string_view map);
+
+    /// Hands the Brain Lab setup the map the browser chose; the setup takes
+    /// it on its next tick (runtime_brain_lab_screen.cpp).
+    ///
+    /// @param map the map, as the skirmish map list names it
+    void choose_brain_lab_map(std::string map);
+
     /// Tells why a Brain Lab match did not start: on standard error, and in
     /// a window in a message box over the main menu.
     ///

@@ -1,21 +1,31 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// A Brain Lab setup: its seats, its file, when its match ends, and the lines
-// a headless one prints; a windowed match's streams (its console lines,
-// samples, timeline, marks, each unit's orders and each seat's brain.debug
-// drawing), its panels' layout, the unit inspector's texts and rows, and
-// the editor: the colours of Lua, a folder's files, saving with the syntax
-// check, the places tracebacks name, Workbench copies, and finding words.
+// A Brain Lab setup: its seats, its file, its window (the seats, the map's
+// preview with its start positions and the pointed seat's own, laid out at
+// three sizes), when its match ends, and the lines a headless one prints; a
+// windowed match's streams (its console lines, samples, timeline, marks,
+// each unit's orders and each seat's brain.debug drawing), its panels'
+// layout, the unit inspector's texts and rows, and the editor: the colours
+// of Lua, a folder's files, saving with the syntax check, the places
+// tracebacks name, Workbench copies, and finding words.
 
 #include "oa/app/brain_lab.hpp"
 #include "oa/app/brain_lab_editor.hpp"
 #include "oa/app/brain_lab_inspector.hpp"
 #include "oa/app/brain_lab_panels.hpp"
+#include "oa/app/brain_lab_setup.hpp"
 #include "oa/app/brain_lab_streams.hpp"
 
+#include "oa/formats/fnt.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/scratch_directory.hpp"
+#include "oa/ui/frontend_renderer.hpp"
+#include "oa/ui/frontend_renderer/artless.hpp"
+#include "oa/ui/kit/input.hpp"
+#include "oa/ui/kit/layout.hpp"
+#include "oa/ui/kit/looks.hpp"
+#include "oa/ui/kit/text.hpp"
 #include "oa/ui/kit/text_area.hpp"
 
 #include <algorithm>
@@ -35,6 +45,7 @@
 #include <string_view>
 #include <system_error>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace {
@@ -1527,6 +1538,407 @@ void the_panels_fit_three_battlefields() {
     OA_CHECK(!panels::console_line_at(laid, view, {laid.timeline.x + 2, laid.timeline.y + 2}));
 }
 
+/// A font whose every byte is a block 2 to 5 points wide and 8 high, for
+/// both roles, so a layout measures without the game's fonts.
+///
+/// @return the fonts
+oa::ui::kit::Fonts block_fonts() {
+    oa::ui::frontend_renderer::TextFont font;
+    font.font.nominal_height = 8;
+    constexpr uint8_t ink_index = 1;
+    for (int byte = 0; byte < 256; ++byte) {
+        const auto width = static_cast<uint16_t>(2 + byte % 4);
+        constexpr uint16_t height = 8;
+        const auto count = static_cast<std::size_t>(width) * height;
+        std::vector<uint8_t> pixels(count, ink_index);
+        std::vector<uint8_t> coverage(count, 1);
+        font.font.glyphs[static_cast<std::size_t>(byte)] =
+            oa::formats::fnt::Glyph{width, height, 0, 0, std::move(pixels), std::move(coverage)};
+    }
+    font.ink[ink_index] = static_cast<uint16_t>(oa::ui::frontend_renderer::blend_opaque);
+    return {font, font, {}, {}};
+}
+
+/// The colour of a seat in the setup's tests: a different red for each.
+///
+/// @param seat the seat, from 0
+/// @return its colour
+oa::ui::kit::Colour test_seat_colour(std::size_t seat) {
+    return {static_cast<uint8_t>(40 + seat * 20), 10, 200};
+}
+
+/// A setup's view: a 16 by 16 map with four start positions, StartPos1,
+/// 2, 3 and 5 (no StartPos4), and seats that read where they start.
+///
+/// @param seats the seats
+/// @return the view
+oa::app::brain_lab_setup::View setup_view(std::size_t seats) {
+    namespace setup = oa::app::brain_lab_setup;
+    setup::View view;
+    view.map.title = "Ashap Plateau";
+    view.map.facts = "4 players · 16 x 16";
+    view.map.start_line = "4 start positions. Point at a seat to see where it starts.";
+    view.map.placeholder = "No preview";
+    view.map.squares_wide = 16;
+    view.map.squares_high = 16;
+    view.map.starts = {{0, 16, 16}, {1, 200, 16}, {2, 16, 120}, {4, 200, 120}};
+    for (std::size_t seat = 0; seat < seats; ++seat) {
+        setup::SeatView& row = view.seats.emplace_back();
+        row.label = "Seat " + std::to_string(seat + 1);
+        row.player = "Built-in · Hard";
+        row.side = seat % 2 == 0 ? "ARM" : "CORE";
+        row.team = "No team";
+        row.colour = test_seat_colour(seat);
+        const std::optional<std::size_t> own = setup::seat_start(view.map.starts, seat);
+        row.placed = own.has_value();
+        row.start_line =
+            own ? "Seat " + std::to_string(seat + 1) + " starts at position " +
+                      std::to_string(view.map.starts[*own].index + 1) + "."
+                : "Seat " + std::to_string(seat + 1) + " has no start position on this map.";
+    }
+    view.seat_count = std::to_string(seats);
+    view.fewer = seats > 2;
+    view.more = seats < 10;
+    if (seats > 4)
+        view.problem = "This map has start positions for 4 players.";
+    return view;
+}
+
+/// The setup's words in English.
+///
+/// @return the words
+oa::app::brain_lab_setup::Words setup_words() {
+    oa::app::brain_lab_setup::Words words;
+    words.title = "Brain Lab";
+    words.context = "Every seat is a computer player";
+    words.seats = "Seats";
+    words.fewer = "Fewer seats";
+    words.more = "More seats";
+    words.choose_map = "Choose map…";
+    words.cancel = "Cancel";
+    words.start = "Start";
+    words.close = "Close";
+    words.view_keys = "In the match, Tab and Shift+Tab show each seat's view, and Q the whole map.";
+    words.least_team = "No team";
+    return words;
+}
+
+void a_seat_is_pointed_at_by_its_controls() {
+    namespace setup = oa::app::brain_lab_setup;
+    namespace kit = oa::ui::kit;
+    for (std::size_t seat = 0; seat < 10; ++seat)
+        for (const setup::SeatPart part :
+             {setup::SeatPart::label,
+              setup::SeatPart::player,
+              setup::SeatPart::side,
+              setup::SeatPart::team}) {
+            const std::optional<setup::SeatControl> found =
+                setup::seat_of(setup::seat_control(seat, part));
+            OA_CHECK(found && found->seat == seat && found->part == part);
+        }
+    OA_CHECK(!setup::seat_of(setup::choose_map));
+    OA_CHECK(!setup::seat_of(setup::start_button));
+    kit::Interaction interaction;
+    OA_CHECK(!setup::pointed_seat(interaction, 3));
+    interaction.hovered = setup::seat_control(1, setup::SeatPart::player);
+    OA_CHECK(setup::pointed_seat(interaction, 3) == std::optional<std::size_t>{1});
+    interaction.hovered = setup::seat_control(2, setup::SeatPart::label);
+    OA_CHECK(setup::pointed_seat(interaction, 3) == std::optional<std::size_t>{2});
+    // A seat the setup no longer has is pointed at by nothing.
+    OA_CHECK(!setup::pointed_seat(interaction, 2));
+    // The focus points at a seat only while its ring shows: keys and a pad.
+    interaction.hovered = kit::no_control;
+    interaction.focused = setup::seat_control(0, setup::SeatPart::team);
+    OA_CHECK(!setup::pointed_seat(interaction, 3));
+    interaction.focus_shown = true;
+    OA_CHECK(setup::pointed_seat(interaction, 3) == std::optional<std::size_t>{0});
+    interaction.pointer_hid_ring = true;
+    OA_CHECK(!setup::pointed_seat(interaction, 3));
+    // The pointer wins over the focus.
+    interaction.pointer_hid_ring = false;
+    interaction.hovered = setup::seat_control(2, setup::SeatPart::side);
+    OA_CHECK(setup::pointed_seat(interaction, 3) == std::optional<std::size_t>{2});
+}
+
+void a_fixed_seat_starts_at_its_own_position() {
+    namespace setup = oa::app::brain_lab_setup;
+    const std::vector<setup::Start> starts{{0, 16, 16}, {1, 200, 16}, {2, 16, 120}, {4, 200, 120}};
+    OA_CHECK(setup::seat_start(starts, 0) == std::optional<std::size_t>{0});
+    OA_CHECK(setup::seat_start(starts, 2) == std::optional<std::size_t>{2});
+    // StartPos5 is the fourth listed; the map has no StartPos4.
+    OA_CHECK(setup::seat_start(starts, 4) == std::optional<std::size_t>{3});
+    OA_CHECK(!setup::seat_start(starts, 3));
+    OA_CHECK(!setup::seat_start(starts, 9));
+    OA_CHECK(!setup::seat_start({}, 0));
+}
+
+void the_preview_places_start_positions() {
+    namespace setup = oa::app::brain_lab_setup;
+    namespace kit = oa::ui::kit;
+    const kit::Rect square{10, 20, 144, 144};
+    // A square map fills the square; a wide one is centred down it and a
+    // tall one across it, at its shape in squares.
+    const kit::Rect whole = setup::map_area(square, 16, 16);
+    OA_CHECK(whole.x == 10 && whole.y == 20 && whole.width == 144 && whole.height == 144);
+    const kit::Rect wide = setup::map_area(square, 32, 16);
+    OA_CHECK(wide.x == 10 && wide.width == 144 && wide.height == 72 && wide.y == 20 + 36);
+    const kit::Rect tall = setup::map_area(square, 8, 16);
+    OA_CHECK(tall.y == 20 && tall.height == 144 && tall.width == 72 && tall.x == 10 + 36);
+    const kit::Rect sizeless = setup::map_area(square, 0, 16);
+    OA_CHECK(sizeless.x == square.x && sizeless.width == square.width);
+    // A 16 by 16 map's minimap shows 224 by 128 world pixels.
+    const kit::Point corner = setup::start_point(whole, 16, 16, 0, 0);
+    OA_CHECK(corner.x == 10 && corner.y == 20);
+    const kit::Point middle = setup::start_point(whole, 16, 16, 112, 64);
+    OA_CHECK(middle.x == 10 + 72 && middle.y == 20 + 72);
+    const kit::Point quarter = setup::start_point(wide, 32, 16, 120, 32);
+    // 32 squares wide show 480 world pixels: 120 is a quarter of 144.
+    OA_CHECK(quarter.x == 10 + 36 && quarter.y == wide.y + 18);
+    // A place off the shown part is held to its edge.
+    const kit::Point past = setup::start_point(whole, 16, 16, 4000, -40);
+    OA_CHECK(past.x == 10 + 223 * 144 / 224 && past.y == 20);
+    OA_CHECK(past.x < whole.x + whole.width);
+    // A map too small for the minimap's margins shows all of itself.
+    const kit::Point small = setup::start_point(whole, 2, 2, 16, 16);
+    OA_CHECK(small.x == 10 + 72 && small.y == 20 + 72);
+}
+
+void the_preview_marks_every_start_and_the_pointed_seat() {
+    namespace setup = oa::app::brain_lab_setup;
+    namespace kit = oa::ui::kit;
+    const kit::Rect square{100, 40, 144, 144};
+    const setup::View view = setup_view(5);
+    const auto inside = [&](const kit::Rect& rect) {
+        return rect.x >= square.x && rect.y >= square.y &&
+               rect.x + rect.width <= square.x + square.width &&
+               rect.y + rect.height <= square.y + square.height;
+    };
+    // Fixed starts: every position is marked faintly, those a seat plays in
+    // its colour; StartPos5 is seat 5's.
+    const std::vector<setup::StartMark> quiet =
+        setup::start_marks(view.map, view.seats, {}, square);
+    OA_CHECK(quiet.size() == 4);
+    for (std::size_t place = 0; place < quiet.size(); ++place) {
+        OA_CHECK(quiet[place].kind == setup::MarkKind::faint && quiet[place].start == place);
+        OA_CHECK(quiet[place].seat_colour);
+        OA_CHECK(inside(quiet[place].rect));
+    }
+    OA_CHECK(quiet[3].colour == test_seat_colour(4));
+    // Seat 2 pointed at: its own position, larger, in its colour, over StartPos2.
+    const std::vector<setup::StartMark> second =
+        setup::start_marks(view.map, view.seats, std::size_t{1}, square);
+    OA_CHECK(second.size() == 5);
+    const setup::StartMark& own = second.back();
+    OA_CHECK(own.kind == setup::MarkKind::seat && own.start == 1);
+    OA_CHECK(own.colour == test_seat_colour(1));
+    OA_CHECK(own.rect.width > quiet[1].rect.width && inside(own.rect));
+    const kit::Point centre = setup::start_point(square, 16, 16, 200, 16);
+    OA_CHECK(
+        own.rect.x <= centre.x && centre.x < own.rect.x + own.rect.width &&
+        own.rect.y <= centre.y && centre.y < own.rect.y + own.rect.height
+    );
+    // Seat 4 has no position on this map: no mark of its own.
+    OA_CHECK(setup::start_marks(view.map, view.seats, std::size_t{3}, square).size() == 4);
+    // A seat with no start position is told apart.
+    OA_CHECK(!view.seats[3].placed && view.seats[4].placed);
+    // Random starts: every faint mark is plain, and the pointed seat rings
+    // every position.
+    setup::View random = view;
+    random.map.random = true;
+    const std::vector<setup::StartMark> rings =
+        setup::start_marks(random.map, random.seats, std::size_t{0}, square);
+    OA_CHECK(rings.size() == 8);
+    for (std::size_t place = 0; place < 4; ++place) {
+        OA_CHECK(!rings[place].seat_colour && rings[place].colour == kit::colour::text);
+        OA_CHECK(rings[4 + place].kind == setup::MarkKind::ring);
+        OA_CHECK(rings[4 + place].colour == test_seat_colour(0) && inside(rings[4 + place].rect));
+    }
+    // A seat past the players the map takes colours no position and has no
+    // mark of its own, though the map has a position for it.
+    setup::View crowded = view;
+    crowded.seats[4].placed = false;
+    const std::vector<setup::StartMark> past =
+        setup::start_marks(crowded.map, crowded.seats, std::size_t{4}, square);
+    OA_CHECK(past.size() == 4 && !past[3].seat_colour && past[3].colour == kit::colour::text);
+    // A map whose size is not known places none.
+    setup::View sizeless = view;
+    sizeless.map.squares_wide = 0;
+    OA_CHECK(setup::start_marks(sizeless.map, sizeless.seats, std::size_t{0}, square).empty());
+    // A position in a corner keeps its mark inside the square.
+    setup::View cornered = view;
+    cornered.map.starts = {{0, 0, 0}, {1, 100000, 100000}};
+    for (const setup::StartMark& mark :
+         setup::start_marks(cornered.map, cornered.seats, std::size_t{1}, square))
+        OA_CHECK(inside(mark.rect));
+}
+
+void the_setup_fits_three_windows() {
+    namespace setup = oa::app::brain_lab_setup;
+    namespace kit = oa::ui::kit;
+    const kit::Fonts fonts = block_fonts();
+    const setup::Words words = setup_words();
+    // The frames the OA layer gives a 640x480, a 960x540 and a 1280x720 window.
+    const std::array<std::pair<kit::Frame, std::string_view>, 3> frames{{
+        {{{0, 0, 640, 480}, kit::SizeClass::compact, 100}, "compact"},
+        {{{0, 0, 960, 540}, kit::SizeClass::regular, 200}, "regular"},
+        {{{0, 0, 1280, 720}, kit::SizeClass::large, 200}, "large"},
+    }};
+    std::vector<uint8_t> pixels(std::size_t{256} * 256 * 4, 90);
+    for (const auto& [frame, name] : frames) {
+        for (const std::size_t seats : {std::size_t{2}, std::size_t{10}}) {
+            setup::View view = setup_view(seats);
+            view.map.picture = {256, 256, std::span<const uint8_t>(pixels)};
+            const kit::Point size = setup::window_size(frame, seats);
+            OA_CHECK(size.x <= frame.area.width && size.y <= frame.area.height);
+            const kit::DisplayList list =
+                setup::lay_out(view, words, kit::Interaction{}, frame, fonts);
+            const std::string problem = kit::name_problem(list);
+            OA_CHECK(problem.empty());
+            if (!problem.empty())
+                std::fprintf(stderr, "%s\n", problem.c_str());
+            for (const kit::Control& control : list.controls) {
+                const kit::Rect& rect = control.rect;
+                const bool inside = rect.x >= 0 && rect.y >= 0 && rect.width > 0 &&
+                                    rect.height > 0 && rect.x + rect.width <= size.x &&
+                                    rect.y + rect.height <= size.y;
+                OA_CHECK(inside);
+                for (const kit::Control& other : list.controls) {
+                    if (&other == &control)
+                        continue;
+                    const kit::Rect& with = other.rect;
+                    const bool meet =
+                        rect.x < with.x + with.width && with.x < rect.x + rect.width &&
+                        rect.y < with.y + with.height && with.y < rect.y + rect.height;
+                    OA_CHECK(!meet);
+                    if (meet)
+                        std::fprintf(
+                            stderr,
+                            "%s meets %s at %.*s\n",
+                            control.name.c_str(),
+                            other.name.c_str(),
+                            int(name.size()),
+                            name.data()
+                        );
+                }
+            }
+            // The map's column is at the right, the preview square at the top,
+            // the seats at the left of it.
+            const kit::Control* preview = kit::control_of(list, setup::map_preview);
+            const kit::Control* choose = kit::control_of(list, setup::choose_map);
+            const kit::Control* player =
+                kit::control_of(list, setup::seat_control(seats - 1, setup::SeatPart::team));
+            OA_CHECK(preview != nullptr && choose != nullptr && player != nullptr);
+            OA_CHECK(preview->rect.width == setup::preview_side(size.x));
+            OA_CHECK(preview->rect.width == preview->rect.height);
+            OA_CHECK(player->rect.x + player->rect.width < preview->rect.x);
+            OA_CHECK(choose->rect.y > preview->rect.y + preview->rect.height);
+            OA_CHECK(preview->name == "brain-lab.map" && preview->text == "Ashap Plateau");
+            OA_CHECK(choose->name == "brain-lab.map.choose" && choose->focusable);
+            OA_CHECK(!preview->focusable && preview->enabled);
+            // Choose map comes first in Tab's order, then the seat count.
+            OA_CHECK(!list.tab_order.empty() && list.tab_order.front() == setup::choose_map);
+            bool picture = false;
+            for (const kit::Item& item : list.items)
+                if (item.role == kit::Role::picture && item.rect.x == preview->rect.x &&
+                    item.rect.width == preview->rect.width &&
+                    std::holds_alternative<kit::PictureLook>(item.look))
+                    picture = true;
+            OA_CHECK(picture);
+        }
+    }
+}
+
+void the_setup_shows_the_pointed_seats_start() {
+    namespace setup = oa::app::brain_lab_setup;
+    namespace kit = oa::ui::kit;
+    const kit::Fonts fonts = block_fonts();
+    const kit::Frame frame{{0, 0, 640, 480}, kit::SizeClass::compact, 100};
+    const setup::View view = setup_view(5);
+    const auto starts_line = [&](const kit::DisplayList& list) {
+        const kit::Control* line = kit::control_of(list, setup::start_text);
+        return line != nullptr ? line->text : std::string();
+    };
+    const auto seat_dots = [&](const kit::DisplayList& list, kit::Colour colour, int32_t least) {
+        const kit::Control* preview = kit::control_of(list, setup::map_preview);
+        std::vector<kit::Rect> dots;
+        for (const kit::Item& item : list.items)
+            if (preview != nullptr && item.role == kit::Role::fill && item.colour == colour &&
+                item.rect.width >= least && item.rect.x >= preview->rect.x &&
+                item.rect.x + item.rect.width <= preview->rect.x + preview->rect.width)
+                dots.push_back(item.rect);
+        return dots;
+    };
+    // Nothing pointed at: the map's own line, every start faint.
+    const kit::DisplayList idle = setup::lay_out(view, setup_words(), {}, frame, fonts);
+    OA_CHECK(starts_line(idle) == view.map.start_line);
+    OA_CHECK(seat_dots(idle, test_seat_colour(1), 1).empty());
+    std::size_t faint = 0;
+    for (const kit::Item& item : idle.items)
+        if (item.role == kit::Role::blend && item.colour != kit::colour::edge_dark)
+            ++faint;
+    OA_CHECK(faint == view.map.starts.size());
+    // The pointer on seat 2's player: its line and a dot in its colour at
+    // StartPos2, in the preview's top right.
+    kit::Interaction hover;
+    hover.hovered = setup::seat_control(1, setup::SeatPart::player);
+    const kit::DisplayList second = setup::lay_out(view, setup_words(), hover, frame, fonts);
+    OA_CHECK(starts_line(second) == "Seat 2 starts at position 2.");
+    const std::vector<kit::Rect> dots = seat_dots(second, test_seat_colour(1), 6);
+    OA_CHECK(dots.size() == 1);
+    const kit::Control* preview = kit::control_of(second, setup::map_preview);
+    if (dots.size() == 1 && preview != nullptr) {
+        OA_CHECK(dots[0].x > preview->rect.x + preview->rect.width / 2);
+        OA_CHECK(dots[0].y < preview->rect.y + preview->rect.height / 2);
+    }
+    // The focus on seat 1's team, with its ring shown, points at seat 1.
+    kit::Interaction keys;
+    keys.focused = setup::seat_control(0, setup::SeatPart::team);
+    keys.focus_shown = true;
+    const kit::DisplayList first = setup::lay_out(view, setup_words(), keys, frame, fonts);
+    OA_CHECK(starts_line(first) == "Seat 1 starts at position 1.");
+    OA_CHECK(seat_dots(first, test_seat_colour(0), 6).size() == 1);
+    // Seat 4 has no start position: its line says so, in the lock colour,
+    // no dot shows, and its label is in the lock colour too.
+    kit::Interaction unplaced;
+    unplaced.hovered = setup::seat_control(3, setup::SeatPart::label);
+    const kit::DisplayList fourth = setup::lay_out(view, setup_words(), unplaced, frame, fonts);
+    OA_CHECK(starts_line(fourth) == "Seat 4 has no start position on this map.");
+    OA_CHECK(seat_dots(fourth, test_seat_colour(3), 6).empty());
+    bool locked_line = false;
+    bool locked_label = false;
+    for (const kit::Item& item : fourth.items) {
+        if (item.role != kit::Role::text || item.colour != kit::colour::lock)
+            continue;
+        locked_line = locked_line || item.text.starts_with("Seat 4 has no");
+        locked_label = locked_label || item.text == "Seat 4";
+    }
+    OA_CHECK(locked_line && locked_label);
+    // START is off, and the line under the seats says why.
+    const kit::Control* start = kit::control_of(fourth, setup::start_button);
+    OA_CHECK(start != nullptr && !start->enabled);
+    const kit::Control* problem = kit::control_of(fourth, setup::problem_text);
+    OA_CHECK(problem != nullptr && problem->text == view.problem);
+    // Random starts: the line is the seat's, and the seat rings each position.
+    setup::View random = view;
+    random.map.random = true;
+    random.seats[1].start_line = "Seat 2 starts at one of these 4, at random.";
+    const kit::DisplayList dealt = setup::lay_out(random, setup_words(), hover, frame, fonts);
+    OA_CHECK(starts_line(dealt) == "Seat 2 starts at one of these 4, at random.");
+    std::size_t rings = 0;
+    for (const kit::Item& item : dealt.items)
+        if (item.role == kit::Role::outline && item.colour == test_seat_colour(1))
+            ++rings;
+    OA_CHECK(rings == random.map.starts.size());
+    // With no picture, the preview's place says so and the marks still show.
+    setup::View bare = view;
+    bare.map.picture = {};
+    const kit::DisplayList placeholder = setup::lay_out(bare, setup_words(), hover, frame, fonts);
+    bool said = false;
+    for (const kit::Item& item : placeholder.items)
+        said = said || (item.role == kit::Role::text && item.text == "No preview");
+    OA_CHECK(said);
+    OA_CHECK(seat_dots(placeholder, test_seat_colour(1), 6).size() == 1);
+}
 } // namespace
 
 int main() {
@@ -1557,6 +1969,12 @@ int main() {
         an_installed_brain_is_copied_to_the_workbench();
         the_editor_opens_finds_and_reads_changes();
         the_panels_fit_three_battlefields();
+        a_seat_is_pointed_at_by_its_controls();
+        a_fixed_seat_starts_at_its_own_position();
+        the_preview_places_start_positions();
+        the_preview_marks_every_start_and_the_pointed_seat();
+        the_setup_fits_three_windows();
+        the_setup_shows_the_pointed_seats_start();
     } catch (const std::exception& failure) {
         std::fprintf(stderr, "app-brain-lab: %s\n", failure.what());
         return 1;
