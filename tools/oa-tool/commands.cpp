@@ -12,6 +12,24 @@ namespace {
 
 const Command replay_commands[] = {
     {
+        "builds",
+        "FILE.tad|FILE.ted [--mod-dir DIR] [--json]",
+        "Print every build in a recording.",
+        "Reads a .tad or a .ted and prints each build: the tick it starts and the tick it "
+        "finishes, the player, the built unit's id, the builder's unit id, the unit type's "
+        "name and the build position, then the recording's map, players and length. The map "
+        "is not loaded and no match is started. Unit names come from the installed game, or "
+        "from the mod --mod-dir names. The unit table has to be the recording's, as "
+        "--demo-unit-table strict requires, and one that differs is refused with the counts "
+        "and the first extra names. A recording cut off mid-record prints the builds it "
+        "holds and a last line 'truncated at offset N', and exits 0. --json prints one "
+        "object, and that last line when the recording is cut.",
+        1,
+        any_count,
+        run_replay_builds,
+        {},
+    },
+    {
         "export",
         "FILE --format oademo|tad --out PATH [--no-oa-sectors] [--force]",
         "Export a replay as a .oademo or a .tad.",
@@ -726,9 +744,9 @@ const Command command_table[] = {
         "replay",
         "COMMAND",
         "Read a replay, or wrap and unwrap a recording.",
-        "Prints what a .oademo or a .tad holds, wraps a .tad as a .oademo, and writes a "
-        "replay's recording back as a .tad. Pack stores every packet plain and leaves an "
-        "address sector out.",
+        "Prints what a .oademo or a .tad holds, lists the builds in a recording, wraps a "
+        ".tad as a .oademo, and writes a replay's recording back as a .tad. Pack stores "
+        "every packet plain and leaves an address sector out.",
         0,
         0,
         nullptr,

@@ -842,4 +842,123 @@ void take_viewer_picture(const World& world, ViewerPicture* picture);
 /// @param picture the picture taken before that restore
 void give_viewer_picture(World* world, const ViewerPicture& picture);
 
+/// One unit type of the table a build list is read against.
+///
+/// Index 0 is the empty type. Index n is the type a create record names,
+/// after the catalog has dropped the types the recording did not keep and
+/// sorted the rest by name, as playback numbers them.
+struct BuildUnitType {
+    uint32_t fbi_hash{}; ///< UnitDef.fbi_hash
+    std::string name{};  ///< UnitDef.unit_name; empty prints the index
+    /// How a 0x2c delta for this type is laid out: 0 none, 1 ground, 2 air.
+    uint8_t movement{};
+    /// True when the unit is removed the tick a builder link finishes it
+    /// (UnitDef isfeature). The export then has no finished line.
+    bool feature{};
+};
+
+/// One player of a build list, in the recording's player order.
+struct BuildPlayer {
+    uint8_t slot{};     ///< index in that order
+    std::string side{}; ///< arm, core, watcher, or the side number
+    uint8_t colour{};   ///< the lobby colour, or the player chunk's colour
+    std::string name{}; ///< the name the player chunk stores
+};
+
+/// One build a start-build record opened.
+///
+/// The start tick is the tick playback applies the create record. The finish
+/// tick is the later tick the unit first stands finished, as a playback
+/// export's finished line, and is absent when the records never finish it.
+/// The builder is the first builder-link record of that unit, or 0 when
+/// there is none.
+struct BuildLine {
+    uint32_t start_tick{};
+    std::optional<uint32_t> finish_tick{};
+    uint8_t player{};   ///< BuildPlayer.slot of the owner
+    uint16_t unit{};    ///< the built unit's id
+    uint16_t builder{}; ///< the builder's id; 0 when none was linked
+    std::string type{}; ///< the type's name, or its index in decimal
+    int32_t x{};        ///< build position, whole world units
+    int32_t z{};
+};
+
+/// The builds read from a recording, or why they were not.
+///
+/// A unit table that is not the recording's sets `refusal` and
+/// `table_mismatch`, and leaves `builds` empty. A recording cut off
+/// mid-record sets `truncated` and still keeps every build before the cut.
+/// Any other refusal leaves `builds` empty and `truncated` clear.
+struct BuildReport {
+    std::string map{};
+    uint64_t length_ms{}; ///< the last whole packet's recorder clock
+    std::vector<BuildPlayer> players{};
+    std::vector<BuildLine> builds{};
+    bool truncated{};
+    uint64_t truncated_at{}; ///< file offset of the cut, when truncated
+    std::string refusal{};
+    bool table_mismatch{};
+};
+
+/// Reads the unit-check keys a recording's table is judged by.
+///
+/// Verdicts keep the types both sides agreed. Without verdicts the keys are
+/// the recorder's subtype-2 list, or every key when that list is empty.
+/// A head cut off mid-record sets `truncated` and does not set `refusal`.
+struct RecordedUnitKeys {
+    std::vector<uint32_t> hashes{};
+    bool verdicts{}; ///< true when the hashes are the agreed verdicts
+    bool truncated{};
+    uint64_t truncated_at{};
+    std::string refusal{};
+};
+
+/// Reads a recording's unit-check keys without playing it.
+///
+/// @param recording the file bytes
+/// @return the keys, a truncation, or a refusal
+[[nodiscard]] RecordedUnitKeys demo_recorded_unit_keys(std::span<const uint8_t> recording);
+
+/// Reads a recording file's unit-check keys without playing it.
+///
+/// @param path the `.tad` or `.ted`
+/// @return the keys, a truncation, or a refusal
+[[nodiscard]] RecordedUnitKeys demo_recorded_unit_keys(const std::filesystem::path& path);
+
+/// Reads every build in a recording without loading its map or starting a match.
+///
+/// Create records open a build and builder-link records name the builder and
+/// can finish the unit, as playback's replication does. A unit-state record
+/// can finish a build sooner. The unit table is compared with the recording's
+/// unit-check keys by the same rule as `--demo-unit-table strict`. A table
+/// that differs refuses, naming the counts and the first extra names, and
+/// lists no builds. A file cut off mid-record keeps the builds before the
+/// cut and reports the offset.
+///
+/// @param recording the file bytes
+/// @param unit_table the game's unit table, index 0 the empty type
+/// @return the builds, a truncation, or a refusal
+[[nodiscard]] BuildReport
+demo_list_builds(std::span<const uint8_t> recording, std::span<const BuildUnitType> unit_table);
+
+/// Reads every build in a recording file without loading its map.
+///
+/// @param path the `.tad` or `.ted`
+/// @param unit_table the game's unit table, index 0 the empty type
+/// @return the builds, a truncation, or a refusal
+[[nodiscard]] BuildReport
+demo_list_builds(const std::filesystem::path& path, std::span<const BuildUnitType> unit_table);
+
+/// Writes a build report as text, or as one JSON object.
+///
+/// Text is one `map` line, one `length` line, one `player` line each, then
+/// one `start` line per build. A cut recording adds a last line
+/// `truncated at offset N`. JSON is one object and, when the recording is
+/// cut, that same last line. A refusal writes nothing: the caller prints it.
+///
+/// @param report the report
+/// @param as_json true for JSON
+/// @return the text, ending in a newline when it is not empty
+[[nodiscard]] std::string demo_builds_text(const BuildReport& report, bool as_json);
+
 } // namespace oa::session::demo

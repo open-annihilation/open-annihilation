@@ -102,6 +102,8 @@ bool append_route_batch_records(
     return count != 0;
 }
 
+} // namespace
+
 // A recorded packet as the frame the packet layer would have received:
 // sequence dword, then the game records with unit states restored. Reports
 // the last sender tick among its unit states, restored or stored whole, or
@@ -175,6 +177,8 @@ bool rebuild_frame(
     }
     return game_records != 0;
 }
+
+namespace {
 
 // The lobby block of the 0x20 record in a player's status datagram.
 bool status_player_info(const formats::tad::PlayerStatus& status, PlayerSetupInfo* info) {

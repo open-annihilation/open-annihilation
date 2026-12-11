@@ -797,6 +797,35 @@ the file. `--no-oa-sectors` leaves out the mutators, brains and limits
 sectors and applies only to a `.tad`. Two exports of the same replay are
 the same bytes.
 
+`replay builds` reads a `.tad` or a `.ted` and prints each build, without
+loading the map or starting a match. A line is one build:
+
+```text
+start 1200 finish 1455 player 0 unit 42 builder 1 type ARMMEX x 120 z 80
+```
+
+`start` and `finish` are the ticks playback applies the start-build record
+and first sees the unit finished, the same ticks `--demo-export` writes for
+that build. `finish` is `-` when that export has no finished line: the
+records never finish the unit, or the unit is removed the tick it is finished.
+`builder` is `-` when no builder was linked. `unit` is the built unit's id. `player`
+is the owner's place in the recording. `x` and `z` are the build position in
+whole world units. Before the builds, the command prints the map, the length
+in milliseconds (the last whole packet's recorder clock) and one line per
+player: `player SLOT SIDE COLOUR NAME`.
+
+Unit names come from the installed game, or from the mod `--mod-dir` names
+(the made-up mod Ridge, for example), layered over that game. The table is
+checked against the recording's unit-check records by the same rule as
+`--demo-unit-table strict`. A table that differs is refused, with the counts
+and the first extra names, and no builds are printed.
+
+A recording cut off mid-record prints every build up to the last whole
+record, then a last line `truncated at offset N`, and exits 0. Playback of
+the same file is unchanged: it still refuses the file. `--json` prints one
+object with `map`, `length_ms`, `players`, `builds` and `truncated`, and,
+when the recording is cut, that same last line.
+
 ## Developer notes
 
 ### What the index pass costs

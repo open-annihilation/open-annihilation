@@ -188,4 +188,42 @@ struct PlaybackSource {
     [[nodiscard]] std::string open_bytes(std::unique_ptr<RecordingBytes>& bytes) const;
 };
 
+/// Bytes of a recording already in memory. The span outlives the reader.
+///
+/// @param bytes the recording
+/// @return the reader
+[[nodiscard]] std::unique_ptr<RecordingBytes>
+recording_bytes_from_memory(std::span<const uint8_t> bytes);
+
+/// Bytes of a recording on disk.
+///
+/// @param path the file
+/// @param[out] bytes the reader, when the file opens
+/// @return empty, or why the file cannot be opened
+[[nodiscard]] std::string recording_bytes_from_file(
+    const std::filesystem::path& path, std::unique_ptr<RecordingBytes>& bytes
+);
+
+/// Rebuilds one recorded packet as the frame the packet layer would receive.
+///
+/// The frame starts with room for a sequence dword. Unit states stored
+/// without their body are restored. The last sender tick is 0 when the
+/// packet names none.
+///
+/// @param packet the packet
+/// @param def_bits width of a unit-type index in an empty unit state
+/// @param forms which record lengths the payload uses
+/// @param[out] frame the frame bytes, sequence dword left zero
+/// @param[out] last_tick the latest sender tick the packet names
+/// @param[in,out] stats counts of what the packet held
+/// @return true when the frame holds a game record
+bool rebuild_frame(
+    const formats::tad::Packet& packet,
+    unsigned def_bits,
+    formats::tad::RecordForms forms,
+    std::vector<uint8_t>* frame,
+    uint32_t* last_tick,
+    PlaybackStats* stats
+);
+
 } // namespace oa::session::demo
