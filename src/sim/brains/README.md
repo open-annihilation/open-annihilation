@@ -78,6 +78,13 @@ recorded player during playback. No brain seated changes
 nothing about the built-in computer player. A replay seat changes nothing in
 the match.
 
+A function that can raise a Lua error holds nothing the raise would have to
+unwind, and neither does any function the compiler takes into it: no object
+with a destructor, and no `noexcept` function that calls one that is not.
+In a Visual Studio build a raise unwinds the C++ frames it leaves; it runs
+their destructors, and a `noexcept` boundary there ends the program with no
+message.
+
 Name the hooks table something other than `brain`. A file that starts
 `local brain = {}` shadows the global `brain` table, so a hook in that
 file that calls `brain.random` finds the hooks table instead. Use
@@ -239,7 +246,9 @@ search.
 `steady-commander` on that fixture, with the made-up mod `ridge`. It builds
 networks with `oann::write`, runs them from Lua, refuses a bad file, a run
 that is too large and a set that would pass 64 MiB, and checks tensors,
-charges and `brain.grid`.
+charges and `brain.grid`. It prints each case's name as the case starts, so
+a run that ends without a word of its own still names the case it was in,
+and it runs the later cases after one fails.
 
 `sim-brains-unit-sets` (`tests/unit_sets_test.cpp`) seats `steady-commander`
 on that fixture, with the made-up mod `ridge`. It reads a unit set's fields,

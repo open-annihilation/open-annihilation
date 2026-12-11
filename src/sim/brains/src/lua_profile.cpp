@@ -300,9 +300,13 @@ uint32_t collect_run_ids(
     return 0;
 }
 
-uint32_t collect_build_ids(
-    match_runtime::Match& match, uint16_t unit_type, uint16_t* out, uint32_t cap
-) noexcept {
+// Not noexcept: game_build_list, which takes this function in, can raise Lua
+// errors after it (the allowance or the memory cap spent while it reads
+// `units`, or a `units` the brain replaced). In a Visual Studio build a raise
+// unwinds the C++ frames it leaves, and a noexcept boundary taken into
+// game_build_list ends the program there.
+uint32_t
+collect_build_ids(match_runtime::Match& match, uint16_t unit_type, uint16_t* out, uint32_t cap) {
     sim::ai::ComputerPlayers* players = sim::ai::match_computer_players(match);
     if (players == nullptr || players->types == nullptr || players->build_list_runs == nullptr)
         return 0;
