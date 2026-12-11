@@ -1015,6 +1015,44 @@ void header_and_footer_words() {
     }
     OA_CHECK(header);
     OA_CHECK(details);
+    // Opened on a map far down the grid, the grid scrolls to show its card whole.
+    {
+        mb::Browser far = many_maps();
+        far.selected = far.shown.back();
+        mb::ScreenState scrolled;
+        const kit::DisplayList top = laid_out(far, scrolled, frame);
+        OA_CHECK(mb::reveal_selected(far, scrolled, top).redraw);
+        OA_CHECK(scrolled.scroll > 0);
+        const kit::DisplayList shown = laid_out(far, scrolled, frame);
+        const kit::Control* card = nullptr;
+        for (const kit::Control& control : shown.controls)
+            if (control.name.starts_with(mb::name_card_prefix) &&
+                control.text == far.cards[*far.selected].name)
+                card = &control;
+        OA_CHECK(card != nullptr);
+        if (card != nullptr)
+            OA_CHECK(
+                card->rect.y >= card->clip.y &&
+                card->rect.y + card->rect.height <= card->clip.y + card->clip.height
+            );
+        // Shown whole already, or none selected: nothing moves.
+        OA_CHECK(!mb::reveal_selected(far, scrolled, shown).redraw);
+        far.selected.reset();
+        OA_CHECK(!mb::reveal_selected(far, scrolled, shown).redraw);
+    }
+    // Opened from the Brain Lab setup, the header says so, with the mod or without.
+    for (const bool modded : {true, false}) {
+        mb::Browser lab = browser;
+        lab.opener = mb::Browser::Opener::brain_lab;
+        if (!modded)
+            lab.mod_name.clear();
+        bool named = false;
+        for (const kit::Item& item : laid_out(lab, {}, frame).items)
+            if (const auto* look = std::get_if<kit::HeaderLook>(&item.look))
+                named =
+                    look->version == (modded ? "Brain Lab · playing Ridge" : "Brain Lab · No Mod");
+        OA_CHECK(named);
+    }
     OA_CHECK(
         std::find(chips.begin(), chips.end(), "Fits No Mod ✓") != chips.end() &&
         std::find(chips.begin(), chips.end(), "Fit with Ridge is checked when it's installed") !=

@@ -63,8 +63,10 @@ layout names, and acts on what the screen returns.
   (Compact's band at Compact), window padding and window footer. The kit's
   header reads "OPEN ANNIHILATION" then "MAPS" in its second colour, as
   Settings' and the Library's do, with a close mark at the right and
-  beside it "Skirmish · playing <mod>", "Battle room · playing <mod>", or
-  "Skirmish · No Mod" with no mod. The filter bar is a row of Kit 2's
+  beside it "Skirmish · playing <mod>", "Battle room · playing <mod>",
+  "Brain Lab · playing <mod>" (opened from the Brain Lab setup), or with
+  no mod "Skirmish · No Mod", "Battle room · No Mod" or "Brain Lab · No
+  Mod". The filter bar is a row of Kit 2's
   control height (one line at Regular and Large when the search keeps 120
   points; else two: the source pills and the search, then PLAYERS and
   SIZE): the source pills are Kit 2's filter chips, PLAYERS and SIZE
@@ -93,6 +95,10 @@ layout names, and acts on what the screen returns.
   (`PreviewHooks::ask`).
 - `draw_browser(canvas, list, size)`: the kit's window face, the display
   list and the kit's window edge.
+- `reveal_selected(browser, state, list)`: scrolls the grid so that the
+  selected card shows whole, as near its scroll as that allows. A host that
+  opens the browser on its picker's map calls it once the browser is laid
+  out.
 - `browser_pointer`, `browser_key`, `browser_text`, `browser_wheel`,
   `browser_find` (the controller's Y: the search takes the focus) and
   `focused_field`: the input. They return a `ScreenResult`: nothing, Cancel,
@@ -175,7 +181,10 @@ grid at the selected card; Right along the source pills stopping at
 Downloads, and the strips stepping;
 what presses, taps, the keys, typing and the wheel and a drag do; the
 scroll bar's thumb dragged down and above the well, a press at the well's
-foot reaching the end as End does, and a finger dragging the thumb.
+foot reaching the end as End does, and a finger dragging the thumb; the
+header opened from the Brain Lab setup, with a mod and without; the grid
+scrolled to a selected card far down, and left where it is when that card
+shows or none is selected.
 
 ## Limitations
 

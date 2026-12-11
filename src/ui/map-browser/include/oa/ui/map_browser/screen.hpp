@@ -276,6 +276,18 @@ browser_wheel(Browser& browser, ScreenState& state, const kit::DisplayList& list
 /// @return what the host is to do: a redraw; nothing without a search field
 ScreenResult browser_find(ScreenState& state, const kit::DisplayList& list);
 
+/// Scrolls the grid so that the selected card shows whole, as near the
+/// scroll it has as that allows, as a host does when the browser opens on
+/// its picker's map.
+///
+/// @param browser the browser
+/// @param[in,out] state the screen's state
+/// @param list the display list it was laid out to
+/// @return what the host is to do: a redraw when the grid scrolled; nothing
+///     when no card is selected, it does not show, or it shows whole already
+ScreenResult
+reveal_selected(const Browser& browser, ScreenState& state, const kit::DisplayList& list);
+
 /// Returns the search field while it has the focus.
 ///
 /// @param state the screen's state

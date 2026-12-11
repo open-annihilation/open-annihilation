@@ -24,6 +24,8 @@ inline constexpr std::string_view interface_words[] = {
     "Available",
     "Battle room · No Mod",
     "Battle room · playing {mod}",
+    "Brain Lab · No Mod",
+    "Brain Lab · playing {mod}",
     "Cancel",
     "Choose a map",
     "Close",

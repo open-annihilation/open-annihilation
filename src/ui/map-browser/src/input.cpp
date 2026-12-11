@@ -328,6 +328,20 @@ ScreenResult browser_find(ScreenState& state, const kit::DisplayList& list) {
     return redrawn();
 }
 
+ScreenResult
+reveal_selected(const Browser& browser, ScreenState& state, const kit::DisplayList& list) {
+    if (!browser.selected)
+        return {};
+    const auto shown = std::find(browser.shown.begin(), browser.shown.end(), *browser.selected);
+    if (shown == browser.shown.end())
+        return {};
+    const int32_t before = state.scroll;
+    reveal(state, list, ids::card_control(static_cast<std::size_t>(shown - browser.shown.begin())));
+    if (state.scroll == before)
+        return {};
+    return redrawn();
+}
+
 std::optional<kit::Rect>
 focused_field(const ScreenState& state, const kit::DisplayList& list) noexcept {
     if (!state.interaction.focus_shown || state.interaction.focused != ids::search)

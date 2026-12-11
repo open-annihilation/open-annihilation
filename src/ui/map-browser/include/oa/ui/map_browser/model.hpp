@@ -103,6 +103,7 @@ struct Browser {
     enum class Opener : uint8_t {
         skirmish,    ///< the skirmish setup's map list
         battle_room, ///< the host's map list in the battle room
+        brain_lab,   ///< the Brain Lab setup's map
     } opener{};
     std::string mod_name{}; ///< the name of the mod being played; empty for TA 3.1c alone
     /// The name of the card whose pack downloads now; none while none does.

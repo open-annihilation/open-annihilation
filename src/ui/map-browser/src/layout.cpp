@@ -98,6 +98,8 @@ constexpr std::string_view word_skirmish_mod = "Skirmish · playing {mod}";
 constexpr std::string_view word_skirmish_game = "Skirmish · No Mod";
 constexpr std::string_view word_battle_room_mod = "Battle room · playing {mod}";
 constexpr std::string_view word_battle_room_game = "Battle room · No Mod";
+constexpr std::string_view word_brain_lab_mod = "Brain Lab · playing {mod}";
+constexpr std::string_view word_brain_lab_game = "Brain Lab · No Mod";
 constexpr std::array<std::string_view, 4> word_sources{"All", "Game", "Mod", "Downloads"};
 constexpr std::string_view word_filter_count = "{filter} ({count})";
 constexpr std::string_view word_players_heading = "PLAYERS";
@@ -680,14 +682,18 @@ kit::Rect header_close_rect(const Window& window) {
 void add_header(Building& building, const Window& window) {
     const Browser& browser = *building.browser;
     const kit::Metrics& compact = kit::compact_metrics;
-    const bool skirmish = browser.opener == Browser::Opener::skirmish;
-    std::string right;
-    if (browser.mod_name.empty())
-        right = ids::word(skirmish ? word_skirmish_game : word_battle_room_game);
-    else
-        right = ids::filled(
-            skirmish ? word_skirmish_mod : word_battle_room_mod, {{"mod", browser.mod_name}}
-        );
+    std::string_view alone = word_skirmish_game;
+    std::string_view playing = word_skirmish_mod;
+    if (browser.opener == Browser::Opener::battle_room) {
+        alone = word_battle_room_game;
+        playing = word_battle_room_mod;
+    } else if (browser.opener == Browser::Opener::brain_lab) {
+        alone = word_brain_lab_game;
+        playing = word_brain_lab_mod;
+    }
+    const std::string right = browser.mod_name.empty()
+                                  ? ids::word(alone)
+                                  : ids::filled(playing, {{"mod", browser.mod_name}});
     const int32_t tracking = window.metrics->heading_tracking;
     // The kit's header keeps Compact's places from the window's edges. The
     // close mark keeps a square at the right, and the subtitle stops a gap

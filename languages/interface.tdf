@@ -30854,6 +30854,22 @@
 	it=Nella partita, Tab e Maiusc+Tab mostrano la vista di ogni posto, e Q tutta la mappa.;
 	}
 
+[Brain Lab · No Mod]
+	{
+	de=Brain Lab · Kein Mod;
+	fr=Brain Lab · Aucun mod;
+	es=Brain Lab · Ningún mod;
+	it=Brain Lab · Nessun mod;
+	}
+
+[Brain Lab · playing {mod}]
+	{
+	de=Brain Lab · spielt {mod};
+	fr=Brain Lab · joue {mod};
+	es=Brain Lab · jugando {mod};
+	it=Brain Lab · in gioco {mod};
+	}
+
 [Open in Brain Lab]
 	{
 	de=Im Brain Lab öffnen;
