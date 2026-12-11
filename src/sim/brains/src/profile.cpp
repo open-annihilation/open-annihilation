@@ -13,6 +13,7 @@
 #include "lua_game.hpp"
 #include "lua_grids.hpp"
 #include "lua_networks.hpp"
+#include "lua_unit_sets.hpp"
 #include "orders.hpp"
 #include "sight.hpp"
 
@@ -231,6 +232,7 @@ void install_libraries(lua_State* state, Seat& seat) {
     install_orders(state, seat);
     install_networks(state, seat);
     install_grids(state, seat);
+    install_unit_sets(state, seat);
     install_record(state, seat);
     install_unit_counts(state, seat);
     lua_getglobal(state, "brain");

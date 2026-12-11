@@ -227,6 +227,42 @@ struct BrainLabResult {
 /// @return the word
 [[nodiscard]] std::string_view brain_lab_end_word(BrainLabEnd reason) noexcept;
 
+/// One seat of a `--brain-record` result. `outcome` is `won`, `lost` or
+/// `draw`. `reason` is the word the brain lab or brain match report prints.
+/// `team` is the seat's alliance number.
+struct BrainRecordSeat {
+    int seat{};
+    int team{};
+    bool winner{};
+    uint32_t units{};
+    std::string_view outcome{};
+    std::string_view reason{};
+};
+
+/// The result a seat records: `won` when it won, `draw` when the match drew
+/// or this seat still has units and nobody won, otherwise `lost`.
+///
+/// A match that reaches its tick limit with more than one team still in play
+/// has reason `time`. Every seat that still has units then draws.
+///
+/// @param winner true when this seat won
+/// @param units the units this seat still has
+/// @param reason the report's reason word
+/// @return `won`, `lost` or `draw`
+[[nodiscard]] std::string_view
+brain_record_outcome(bool winner, uint32_t units, std::string_view reason) noexcept;
+
+/// One `--brain-record` result line, with a trailing newline.
+///
+/// Keys stay in this order: `kind`, `seat`, `winner`, `tick`, `units`,
+/// `team`, `outcome`, `reason`. The first five are the line readers already
+/// know.
+///
+/// @param seat the result
+/// @param tick the tick the match stopped on
+/// @return the line
+[[nodiscard]] std::string brain_record_result_line(const BrainRecordSeat& seat, uint32_t tick);
+
 /// Prints the report's first line: the map, the seat count, the seed and
 /// the ticks asked for.
 ///
