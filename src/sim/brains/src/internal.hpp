@@ -59,6 +59,8 @@ inline constexpr uint16_t max_timers = 1024;
 inline constexpr uint32_t max_orders_per_turn = 4096;
 /// Most `brain.debug` shapes one turn writes to an open brain log.
 inline constexpr uint32_t debug_shapes_per_turn = 256;
+/// Most `brain.debug.pause` calls one turn writes to an open brain log.
+inline constexpr uint32_t debug_pauses_per_turn = 16;
 
 /// Orders given and the refusals, for one turn or for the match.
 struct OrderTally {
@@ -275,6 +277,10 @@ struct Seat {
     uint32_t debug_shapes{};
     /// `brain.debug` shapes this tick's log left out past `debug_shapes_per_turn`.
     uint32_t debug_dropped{};
+    /// `brain.debug.pause` calls this tick's log has taken.
+    uint32_t debug_pauses{};
+    /// `brain.debug.pause` calls this tick's log left out past `debug_pauses_per_turn`.
+    uint32_t debug_pauses_dropped{};
 
     /// Defined with the load so `NetworkSet` can stay incomplete here.
     Seat();
@@ -473,7 +479,8 @@ void log_begin_turn(Seat& seat, uint32_t tick, bool brain) noexcept;
 /// Hands the tick's text to the log and clears the buffer.
 ///
 /// A turn that drew past `debug_shapes_per_turn` ends with
-/// `debug dropped <n>`.
+/// `debug dropped <n>`, and one that paused past `debug_pauses_per_turn`
+/// with `debug pauses dropped <n>`.
 ///
 /// @param seat the seat
 void log_end_turn(Seat& seat) noexcept;
@@ -486,6 +493,15 @@ void log_end_turn(Seat& seat) noexcept;
 /// @param line the line, without its newline
 /// @param length its bytes
 void log_debug(Seat& seat, const char* line, uint32_t length) noexcept;
+
+/// Writes one `brain.debug.pause` line, when a tick is open.
+///
+/// Past `debug_pauses_per_turn` lines in a tick the line is only counted.
+///
+/// @param seat the seat
+/// @param line the line, without its newline
+/// @param length its bytes
+void log_pause(Seat& seat, const char* line, uint32_t length) noexcept;
 
 /// Writes `call <name>` and the numeric arguments, when a tick is open.
 ///
@@ -553,7 +569,7 @@ void install_random(lua_State* state, Seat& seat);
 /// @param seat the seat being opened
 void install_record(lua_State* state, Seat& seat);
 
-/// Installs `brain.debug`: `line`, `circle`, `text` and `mark`.
+/// Installs `brain.debug`: `line`, `circle`, `text`, `mark` and `pause`.
 ///
 /// Works when the seat has no match. A call is checked and charged the
 /// same whether or not a brain log is open, and only an open log keeps it.

@@ -2,10 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // brain.debug: lines, circles, text and unit marks that a Brain Lab match
-// draws over its battlefield. A call is checked and charged the same in
-// every match, replay, headless run and tool seat, and returns nothing.
-// Its shape goes to the seat's brain log only while one is open; Brain Lab
-// draws what each turn's log holds, and nothing in the match reads it.
+// draws over its battlefield, and a pause that stops a Brain Lab match at
+// the end of the turn. A call is checked and charged the same in every
+// match, replay, headless run and tool seat, and returns nothing. Its shape
+// or its pause goes to the seat's brain log only while one is open, a
+// pause with the file and the line that called it; Brain Lab draws what
+// each turn's log holds and pauses for it, and nothing in the match reads
+// it.
 
 #include "internal.hpp"
 
@@ -35,11 +38,19 @@ constexpr lua_Integer colour_most = 0xffffff;
 constexpr std::size_t colour_room = 16;
 /// Bytes of the longest line a call writes, with room to spare.
 constexpr std::size_t line_room = 160;
+/// Most bytes of a pause's message.
+constexpr std::size_t message_most = 120;
+/// Most bytes of the calling file's name a pause line writes.
+constexpr int path_most = 200;
+/// Bytes of the longest pause line: its words, the file, the line and the message.
+constexpr std::size_t pause_room = 400;
 
 constexpr char mark_text_message[] =
     "brain.debug.mark: the text must be nil, or 1 to 64 bytes of UTF-8 with no control characters";
 constexpr char radius_message[] =
     "brain.debug.circle: the radius must be a fixed value or a whole number from 1 to 32767";
+constexpr char pause_message[] = "brain.debug.pause: the message must be nil, or 1 to 120 "
+                                 "bytes of UTF-8 with no control characters";
 
 /// The colour a shape is written with: the seat's own, or 0xRRGGBB.
 struct Colour {
@@ -47,10 +58,10 @@ struct Colour {
     uint32_t rgb{};
 };
 
-/// Tells whether a text may be drawn: 1 to text_most bytes of whole UTF-8
-/// characters, none of them a control character.
-bool drawable_text(const char* text, std::size_t length) noexcept {
-    if (text == nullptr || length < 1 || length > text_most)
+/// Tells whether a text may be drawn or shown: 1 to `most` bytes of whole
+/// UTF-8 characters, none of them a control character.
+bool drawable_text(const char* text, std::size_t length, std::size_t most = text_most) noexcept {
+    if (text == nullptr || length < 1 || length > most)
         return false;
     std::size_t index = 0;
     while (index < length) {
@@ -144,6 +155,29 @@ void keep_line(Seat& seat, const char* line, int wrote) noexcept {
 
 Seat* debug_seat(lua_State* state) noexcept {
     return static_cast<Seat*>(lua_touserdata(state, lua_upvalueindex(1)));
+}
+
+/// Finds the file and the line of the Lua code that called a C function:
+/// the first frame above it that is not C. Lua's own record of the frames
+/// is read; nothing is allocated and nothing runs.
+///
+/// @param state the Lua state, inside the C function
+/// @param[out] source the file, as its chunk is named, `@` taken off; `?` when unknown
+/// @param[out] line the line, from 1; 0 when unknown
+void calling_place(lua_State* state, const char** source, int* line) noexcept {
+    *source = "?";
+    *line = 0;
+    lua_Debug frame;
+    for (int level = 1; lua_getstack(state, level, &frame) != 0; ++level) {
+        if (lua_getinfo(state, "Sl", &frame) == 0)
+            continue;
+        if (frame.what != nullptr && frame.what[0] == 'C')
+            continue;
+        if (frame.source != nullptr && (frame.source[0] == '@' || frame.source[0] == '='))
+            *source = frame.source + 1;
+        *line = frame.currentline > 0 ? frame.currentline : 0;
+        return;
+    }
 }
 
 extern "C" {
@@ -292,6 +326,53 @@ static int brain_debug_mark(lua_State* state) {
     return 0;
 }
 
+static int brain_debug_pause(lua_State* state) {
+    const char* message = nullptr;
+    std::size_t length = 0;
+    const int kind = lua_type(state, 1);
+    if (kind != LUA_TNONE && kind != LUA_TNIL) {
+        if (kind == LUA_TSTRING)
+            message = lua_tolstring(state, 1, &length);
+        if (kind != LUA_TSTRING || !drawable_text(message, length, message_most))
+            return luaL_error(state, "%s", pause_message);
+    }
+    script_host::charge_work(state, debug_charge);
+    Seat* seat = debug_seat(state);
+    if (seat == nullptr || !seat->log_open)
+        return 0;
+    const char* source = "?";
+    int line_number = 0;
+    calling_place(state, &source, &line_number);
+    // The file's name stops at its first space or control character, so
+    // that the line reads back as `<path>:<line>`.
+    int path_bytes = 0;
+    while (path_bytes < path_most && static_cast<unsigned char>(source[path_bytes]) > 0x20U)
+        ++path_bytes;
+    if (path_bytes == 0) {
+        source = "?";
+        path_bytes = 1;
+    }
+    char line[pause_room];
+    const int wrote =
+        message == nullptr
+            ? std::snprintf(
+                  line, sizeof line, "debug pause %.*s:%d", path_bytes, source, line_number
+              )
+            : std::snprintf(
+                  line,
+                  sizeof line,
+                  "debug pause %.*s:%d %.*s",
+                  path_bytes,
+                  source,
+                  line_number,
+                  static_cast<int>(length),
+                  message
+              );
+    if (wrote > 0 && static_cast<std::size_t>(wrote) < sizeof line)
+        log_pause(*seat, line, static_cast<uint32_t>(wrote));
+    return 0;
+}
+
 } // extern "C"
 
 } // namespace
@@ -304,7 +385,7 @@ void install_debug(lua_State* state, Seat& seat) {
         lua_pop(state, 1);
         return;
     }
-    lua_createtable(state, 0, 4);
+    lua_createtable(state, 0, 5);
 
     const struct {
         const char* name;
@@ -314,6 +395,7 @@ void install_debug(lua_State* state, Seat& seat) {
         {"circle", brain_debug_circle},
         {"text", brain_debug_text},
         {"mark", brain_debug_mark},
+        {"pause", brain_debug_pause},
     };
 
     for (const auto& call : calls) {

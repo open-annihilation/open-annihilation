@@ -4,7 +4,9 @@
 // A brain log and brain.record. Two runs of one match write the same lines.
 // A built-in seat's lines are the shadow call log's lines. A record is
 // checked and charged whether or not a log is open. So is a brain.debug
-// shape, which only an open log keeps, 256 a turn.
+// shape, which only an open log keeps, 256 a turn, and a brain.debug.pause,
+// which an open log keeps with the file and the line that called it, 16 a
+// turn.
 
 #include "match_fixture.hpp"
 
@@ -73,6 +75,25 @@ function hooks.onTick(tick)
   if tick == 2 then
     for index = 1, 300 do
       brain.debug.line({x = index, z = 0}, {x = index, z = 16})
+    end
+  end
+end
+return hooks
+)";
+
+// Pauses each turn, and on tick 2 from a function, through pcall and more
+// times than a turn keeps. The lines matter: the log names them.
+constexpr char pause_script[] = R"(local hooks = {}
+local function stop_here(tick)
+  brain.debug.pause("deep " .. tick)
+end
+function hooks.onTick(tick)
+  brain.debug.pause()
+  if tick == 2 then
+    stop_here(tick)
+    pcall(brain.debug.pause, "through pcall")
+    for index = 1, 20 do
+      brain.debug.pause("many " .. index)
     end
   end
 end
@@ -449,6 +470,120 @@ void debug_shapes_are_logged() {
     CHECK(!contains(left.substr(three), "debug dropped"));
 }
 
+std::string pause_match(Tape* tape, uint32_t ticks) {
+    Fixture fixture;
+    ready_lists(fixture);
+    fixture.spawn(computer, vehicle, 10, 10);
+    if (tape != nullptr)
+        arm_log(fixture, *tape, false);
+    seat_script(fixture, pause_script, false);
+    play(fixture, ticks);
+    return tape != nullptr ? tape->text : std::string();
+}
+
+void debug_pauses_are_logged_with_their_line() {
+    Tape first;
+    Tape second;
+    const std::string left = pause_match(&first, 3);
+    const std::string right = pause_match(&second, 3);
+    CHECK(left == right);
+    const std::size_t one = left.find("tick 1 seat 1 brain\n");
+    const std::size_t two = left.find("tick 2 seat 1 brain\n");
+    const std::size_t three = left.find("tick 3 seat 1 brain\n");
+    CHECK(one != std::string::npos && two != std::string::npos && three != std::string::npos);
+    const std::string first_turn = left.substr(one, two - one);
+    CHECK(contains(first_turn, "\ndebug pause brain.lua:6\n"));
+    CHECK(count_of(first_turn, "\ndebug pause ") == 1);
+    // Tick 2: the hook's line, the function's, the caller of pcall's, and
+    // the first 13 of the loop's 20; the turn ends with the 7 left out.
+    const std::string turn = left.substr(two, three - two);
+    CHECK(contains(turn, "\ndebug pause brain.lua:6\n"));
+    CHECK(contains(turn, "\ndebug pause brain.lua:3 deep 2\n"));
+    CHECK(contains(turn, "\ndebug pause brain.lua:9 through pcall\n"));
+    CHECK(contains(turn, "\ndebug pause brain.lua:11 many 13\n"));
+    CHECK(!contains(turn, "many 14"));
+    CHECK(count_of(turn, "\ndebug pause ") == 16);
+    CHECK(contains(turn, "\ndebug pauses dropped 7\n"));
+    CHECK(!contains(left.substr(three), "pauses dropped"));
+}
+
+void debug_pauses_do_not_change_the_match() {
+    Fixture logged;
+    Fixture plain;
+    ready_lists(logged);
+    ready_lists(plain);
+    logged.spawn(computer, vehicle, 10, 10);
+    plain.spawn(computer, vehicle, 10, 10);
+    Tape tape;
+    arm_log(logged, tape, false);
+    seat_script(logged, pause_script, false);
+    seat_script(plain, pause_script, false);
+    for (uint32_t index = 0; index < 60; ++index) {
+        ++logged.match->state().game.tick;
+        ++plain.match->state().game.tick;
+        logged.match->tick();
+        plain.match->tick();
+        CHECK(state_hash(logged) == state_hash(plain));
+        CHECK(
+            brains::seat_instructions(*logged.match, computer) ==
+            brains::seat_instructions(*plain.match, computer)
+        );
+    }
+    CHECK(contains(tape.text, "debug pause brain.lua:"));
+    const host::Sandbox* logged_box = brains::seat_sandbox(*logged.match, computer);
+    const host::Sandbox* plain_box = brains::seat_sandbox(*plain.match, computer);
+    CHECK(logged_box != nullptr && plain_box != nullptr);
+    CHECK(logged_box->memory_in_use() == plain_box->memory_in_use());
+}
+
+void debug_pause_refusals_and_the_same_charge() {
+    Fixture logged;
+    Fixture plain;
+    ready_lists(logged);
+    ready_lists(plain);
+    logged.spawn(computer, vehicle, 10, 10);
+    plain.spawn(computer, vehicle, 10, 10);
+    Tape tape;
+    arm_log(logged, tape, false);
+    seat_script(logged, quiet_script, false);
+    seat_script(plain, quiet_script, false);
+    constexpr char refusal[] = "brain.debug.pause: the message must be nil, or 1 to 120 bytes of "
+                               "UTF-8 with no control characters";
+    for (Fixture* fixture : {&logged, &plain}) {
+        host::Sandbox* sandbox = brains::seat_sandbox(*fixture->match, computer);
+        CHECK(sandbox != nullptr);
+        CHECK(probe_fails(*sandbox, "brain.debug.pause(5)\n", refusal));
+        CHECK(probe_fails(*sandbox, "brain.debug.pause('')\n", refusal));
+        CHECK(probe_fails(*sandbox, "brain.debug.pause(string.rep('x', 121))\n", refusal));
+        CHECK(probe_fails(*sandbox, "brain.debug.pause('two\\nlines')\n", refusal));
+        CHECK(probe_fails(*sandbox, "brain.debug.pause('\\xff')\n", refusal));
+        CHECK(probe_fails(
+            *sandbox,
+            "brain.debug.pause(string.rep('x', 120))\nbrain.debug.pause(nil)\nerror('paused')\n",
+            "paused"
+        ));
+    }
+    // A pause returns nothing and costs the same with the log open as with none.
+    const char* good = "assert(select('#', brain.debug.pause()) == 0)\n"
+                       "brain.debug.pause('here')\n";
+    host::Sandbox* sandbox = brains::seat_sandbox(*logged.match, computer);
+    host::Sandbox* plain_box = brains::seat_sandbox(*plain.match, computer);
+    Chunk logged_chunk{good};
+    Chunk plain_chunk{good};
+    host::CallHooks logged_hooks;
+    logged_hooks.context = &logged_chunk;
+    logged_hooks.push = push_chunk;
+    host::CallHooks plain_hooks;
+    plain_hooks.context = &plain_chunk;
+    plain_hooks.push = push_chunk;
+    host::ScriptError logged_error;
+    host::ScriptError plain_error;
+    CHECK(sandbox->call("probe", logged_hooks, logged_error));
+    CHECK(plain_box->call("probe", plain_hooks, plain_error));
+    CHECK(sandbox->instructions_used() == plain_box->instructions_used());
+    CHECK(sandbox->instructions_used() >= 32);
+}
+
 void debug_shapes_do_not_change_the_match() {
     Fixture logged;
     Fixture plain;
@@ -647,6 +782,30 @@ void debug_outside_a_match_is_checked() {
     );
 }
 
+void debug_pause_outside_a_match_is_checked() {
+    const brains::SeatOutcome plain =
+        check_script("local hooks = {}\nfunction hooks.fits() return true end\nreturn hooks\n");
+    const brains::SeatOutcome paused = check_script(
+        "local hooks = {}\n"
+        "function hooks.fits()\n"
+        "  brain.debug.pause('fits')\n"
+        "  return true\n"
+        "end\n"
+        "return hooks\n"
+    );
+    CHECK(plain.result == brains::SeatResult::seated);
+    CHECK(paused.result == brains::SeatResult::seated);
+    CHECK(paused.fits_instructions >= plain.fits_instructions + 16);
+    const brains::SeatOutcome refused = check_script(
+        "local hooks = {}\nfunction hooks.fits()\n  brain.debug.pause(1)\n"
+        "  return true\nend\nreturn hooks\n"
+    );
+    CHECK(refused.result == brains::SeatResult::failed);
+    CHECK(
+        refused.error.message.find("brain.debug.pause: the message must be") != std::string::npos
+    );
+}
+
 } // namespace
 
 int main() {
@@ -660,6 +819,10 @@ int main() {
         debug_shapes_do_not_change_the_match();
         debug_refusals_and_the_same_charge();
         debug_outside_a_match_is_checked();
+        debug_pauses_are_logged_with_their_line();
+        debug_pauses_do_not_change_the_match();
+        debug_pause_refusals_and_the_same_charge();
+        debug_pause_outside_a_match_is_checked();
     } catch (const std::exception& error) {
         std::fprintf(stderr, "sim-brains-logs: %s\n", error.what());
         return 1;
