@@ -1280,23 +1280,44 @@ void test_check() {
     require_seated(brains::check_brain(spec, facts));
 }
 
+struct Case {
+    const char* name{};
+    void (*run)(){};
+};
+
+constexpr std::array<Case, 11> cases{{
+    {"direct", test_direct},
+    {"refusals", test_refusals},
+    {"lua_networks", test_lua_networks},
+    {"tensors", test_tensors},
+    {"run_errors", test_run_errors},
+    {"charges", test_charges},
+    {"grids", test_grids},
+    {"terrain", test_terrain},
+    {"map_layers", test_map_layers},
+    {"two_classes", test_two_classes},
+    {"check", test_check},
+}};
+
 } // namespace
 
+// Each case's name is printed, and flushed, before the case runs: a case that
+// ends the program without a message, as an abort or a crash does on one
+// platform only, is still named by the last line.
 int main() {
-    try {
-        test_direct();
-        test_refusals();
-        test_lua_networks();
-        test_tensors();
-        test_run_errors();
-        test_charges();
-        test_grids();
-        test_terrain();
-        test_map_layers();
-        test_two_classes();
-        test_check();
-    } catch (const std::exception& error) {
-        std::fprintf(stderr, "%s\n", error.what());
+    int failed = 0;
+    for (const Case& each : cases) {
+        std::fprintf(stderr, "case %s\n", each.name);
+        std::fflush(stderr);
+        try {
+            each.run();
+        } catch (const std::exception& error) {
+            std::fprintf(stderr, "case %s failed: %s\n", each.name, error.what());
+            ++failed;
+        }
+    }
+    if (failed != 0) {
+        std::fprintf(stderr, "%d case(s) failed\n", failed);
         return 1;
     }
     return 0;

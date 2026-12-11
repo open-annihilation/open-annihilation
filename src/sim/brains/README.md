@@ -246,7 +246,9 @@ search.
 `steady-commander` on that fixture, with the made-up mod `ridge`. It builds
 networks with `oann::write`, runs them from Lua, refuses a bad file, a run
 that is too large and a set that would pass 64 MiB, and checks tensors,
-charges and `brain.grid`.
+charges and `brain.grid`. It prints each case's name as the case starts, so
+a run that ends without a word of its own still names the case it was in,
+and it runs the later cases after one fails.
 
 `sim-brains-unit-sets` (`tests/unit_sets_test.cpp`) seats `steady-commander`
 on that fixture, with the made-up mod `ridge`. It reads a unit set's fields,
