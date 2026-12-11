@@ -27,7 +27,7 @@ namespace colour = oa::ui::kit::colour;
 namespace mini = oa::ui::kit::mini_colour;
 
 /// The least width of each column, in points, in Column's order.
-constexpr std::array<int32_t, column_count> kLeastColumn{34, 34, 26, 34, 26, 28, 52, 28, 42};
+constexpr std::array<int32_t, column_count> kLeastColumn{34, 34, 26, 34, 26, 28, 52, 36, 42};
 /// The least width of the names' column, in points; the columns give way
 /// to it down to their least widths.
 constexpr int32_t kLeastName = 64;
