@@ -6,12 +6,15 @@
 
 #include "oa/app/runtime.hpp"
 
+#include "benchmark_thread_cpu.hpp"
+#include "brain_lab_state.hpp"
 #include "oa/app/brain_lab.hpp"
 #include "oa/app/brain_match.hpp"
 #include "oa/app/order_log_line.hpp"
 #include "oa/core/game_state.h"
 #include "oa/platform/files.hpp"
 #include "oa/sim/brains/logs.hpp"
+#include "oa/sim/brains/seat.hpp"
 
 #include <array>
 #include <cstdint>
@@ -267,6 +270,11 @@ struct Runtime::BrainTraceFiles {
     uint64_t record_bytes{};
     std::string pending_lines;
     std::vector<CopiedSample> pending_samples;
+    std::vector<std::string> pending_turns;
+    std::array<bool, OA_PLAYER_COUNT> turn_open{};
+    std::array<bool, OA_PLAYER_COUNT> turn_cpu_known{};
+    std::array<uint64_t, OA_PLAYER_COUNT> turn_cpu{};
+    std::array<uint64_t, OA_PLAYER_COUNT> turn_instructions{};
 
     void begin() {
         log.close();
@@ -280,6 +288,11 @@ struct Runtime::BrainTraceFiles {
         record_bytes = 0;
         pending_lines.clear();
         pending_samples.clear();
+        pending_turns.clear();
+        turn_open.fill(false);
+        turn_cpu_known.fill(false);
+        turn_cpu.fill(0);
+        turn_instructions.fill(0);
     }
 
     void note_record_full() {
@@ -404,6 +417,45 @@ void Runtime::brain_log_sample(
     }
 }
 
+void Runtime::brain_turn_bound(void* context, uint8_t player, bool after) noexcept {
+    auto* runtime = static_cast<Runtime*>(context);
+    if (runtime == nullptr || runtime->match_ == nullptr || player >= OA_PLAYER_COUNT)
+        return;
+    if (!runtime->options_.brain_turn_times || runtime->brain_trace_files_ == nullptr)
+        return;
+    try {
+        BrainTraceFiles& files = *runtime->brain_trace_files_;
+        if (!after) {
+            const std::optional<uint64_t> cpu = benchmark_timing::thread_cpu_nanoseconds();
+            files.turn_open[player] = true;
+            files.turn_cpu_known[player] = cpu.has_value();
+            files.turn_cpu[player] = cpu.value_or(0);
+            files.turn_instructions[player] =
+                oa::sim::brains::seat_instructions(*runtime->match_, player);
+            return;
+        }
+        if (!files.turn_open[player])
+            return;
+        files.turn_open[player] = false;
+        uint64_t micros = 0;
+        const std::optional<uint64_t> cpu_after = benchmark_timing::thread_cpu_nanoseconds();
+        if (files.turn_cpu_known[player] && cpu_after.has_value() &&
+            *cpu_after >= files.turn_cpu[player])
+            micros = (*cpu_after - files.turn_cpu[player]) / 1000;
+        const uint64_t used = oa::sim::brains::seat_instructions(*runtime->match_, player);
+        const uint64_t before = files.turn_instructions[player];
+        const uint64_t charge = used >= before ? used - before : 0;
+        const std::string line = brain_record_turn_line(
+            runtime->match_->state().game.tick, static_cast<int>(player) + 1, micros, charge
+        );
+        if (files.record_ready)
+            files.write_record(line);
+        else
+            files.pending_turns.push_back(line);
+    } catch (const std::exception&) {
+    }
+}
+
 void Runtime::install_brain_log_hooks() {
     if (match_ == nullptr)
         return;
@@ -439,6 +491,11 @@ void Runtime::install_brain_log_hooks() {
         order_log_->begin();
         match_->order_hooks.context = this;
         match_->order_hooks.order_given = &Runtime::order_log_notice;
+    }
+    match_->seat_turn_watch = {};
+    if (options_.brain_turn_times && held.samples) {
+        match_->seat_turn_watch.context = this;
+        match_->seat_turn_watch.bound = &Runtime::brain_turn_bound;
     }
 }
 
@@ -529,6 +586,13 @@ void Runtime::open_brain_log_files() {
         HeaderSeat seat;
         seat.seat = static_cast<int>(player) + 1;
         seat.level = level_word();
+        if (brain_lab_ != nullptr && brain_lab_->has_setup &&
+            static_cast<std::size_t>(player) < brain_lab_->setup.seats.size() &&
+            brain_lab_seat_builtin(brain_lab_->setup.seats[player].brain)) {
+            seat.level = brain_record_builtin_level(brain_lab_->setup.seats[player].level);
+            seats.push_back(std::move(seat));
+            continue;
+        }
         if (parsed && player < 2 && brain_match_builtin((*parsed)[player].spec)) {
             const std::string& asked = (*parsed)[player].level;
             seat.level = asked.empty() ? std::string("hard") : asked;
@@ -565,6 +629,9 @@ void Runtime::open_brain_log_files() {
         for (const CopiedSample& sample : files->pending_samples)
             files->write_record(sample_line(sample));
         files->pending_samples.clear();
+        for (const std::string& line : files->pending_turns)
+            files->write_record(line);
+        files->pending_turns.clear();
     }
     if (want_orders) {
         OrderLogState& orders = *order_log_;

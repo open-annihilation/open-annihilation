@@ -8,6 +8,7 @@
 #include "oa/sim/match_runtime/event_hooks.hpp"
 #include "oa/sim/match_runtime/order_hooks.hpp"
 #include "oa/sim/match_runtime/seat_hooks.hpp"
+#include "oa/sim/match_runtime/seat_turn_watch.hpp"
 #include "oa/sim/match_runtime/fault.hpp"
 #include "oa/sim/match_runtime/match_trace.hpp"
 #include "oa/sim/match_runtime/spawn_bridge.hpp"
@@ -2195,6 +2196,11 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     /// reports nothing, and setting the hook changes nothing the match
     /// computes. The listener must not give orders.
     OrderHooks order_hooks{};
+
+    /// Called around each computer seat's turn when `bound` is set. A null
+    /// `bound` changes nothing the match computes. The listener must not
+    /// give orders.
+    SeatTurnWatch seat_turn_watch{};
 
     /// Appends a listener, heard after the primary table and after every
     /// listener added before it.

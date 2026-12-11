@@ -161,6 +161,23 @@ void Match::update_player_slots() {
 }
 
 void Match::run_player_controller(uint8_t player) {
+    // The watch reads a clock around this turn. A null bound is not called,
+    // and the turn writes the same match state either way.
+    const SeatTurnWatch turn_watch = seat_turn_watch;
+
+    struct CloseTurnWatch {
+        SeatTurnWatch held;
+        uint8_t seat;
+
+        ~CloseTurnWatch() {
+            if (held.bound != nullptr)
+                held.bound(held.context, seat, true);
+        }
+    } close_turn{turn_watch, player};
+
+    if (turn_watch.bound != nullptr)
+        turn_watch.bound(turn_watch.context, player, false);
+
     const auto& record = match_player(*this, player);
     const bool computer = record.in_use != 0 && record.status == OA_PLAYER_STATUS_COMPUTER;
     if (computer) {
