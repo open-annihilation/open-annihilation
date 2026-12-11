@@ -31501,3 +31501,51 @@
 	es=Repitiendo hasta el tick {tick};
 	it=Ripetizione fino al tick {tick};
 	}
+
+[Collapse]
+	{
+	de=Einklappen;
+	fr=Réduire;
+	es=Contraer;
+	it=Comprimi;
+	}
+
+[Drag to move]
+	{
+	de=Ziehen zum Verschieben;
+	fr=Faire glisser pour déplacer;
+	es=Arrastra para mover;
+	it=Trascina per spostare;
+	}
+
+[Drag to resize]
+	{
+	de=Ziehen, um die Größe zu ändern;
+	fr=Faire glisser pour redimensionner;
+	es=Arrastra para cambiar el tamaño;
+	it=Trascina per ridimensionare;
+	}
+
+[The most instructions one tick used in the last {ticks} ticks, of a tick's budget]
+	{
+	de=Die meisten Anweisungen, die ein Tick in den letzten {ticks} Ticks verbraucht hat, vom Budget eines Ticks;
+	fr=Le plus d'instructions utilisées par un tick sur les {ticks} derniers ticks, sur le budget d'un tick;
+	es=Lo máximo de instrucciones que usó un tick en los últimos {ticks} ticks, del presupuesto de un tick;
+	it=Il massimo di istruzioni usate da un tick negli ultimi {ticks} tick, sul budget di un tick;
+	}
+
+[Normal speed]
+	{
+	de=Normale Geschwindigkeit;
+	fr=Vitesse normale;
+	es=Velocidad normal;
+	it=Velocità normale;
+	}
+
+[Speed {speed}]
+	{
+	de=Geschwindigkeit {speed};
+	fr=Vitesse {speed};
+	es=Velocidad {speed};
+	it=Velocità {speed};
+	}

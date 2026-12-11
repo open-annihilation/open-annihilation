@@ -16,10 +16,12 @@ the match once the main menu shows. Last, --check-brain-lab starts one from
 the Library's Brains tab, its map chosen in the map browser by the keys and
 by the pointer, the setup's preview marking each start position and the
 pointed seat's own, random starts, a seat past a map's players and an
-installed pack's map, and
-checks the panels: the seat bar, the clock,
-the console, the timeline and the unit inspector, which shows a clicked
-unit as the match holds it and leaves the match's digest as it was, and the
+installed pack's map, and checks the panels: the seat bar, whose rows
+move the camera onto a seat, the clock, the console, the timeline and the
+unit inspector, which shows a clicked unit as the match holds it and leaves
+the match's digest as it was; each panel collapses to its title bar and
+shows again, the dock resizes, the inspector's parts collapse, it moves,
+resizes and docks again, and its orders read as words; and the
 battlefield draws a brain's brain.debug shapes, which leave the digest as
 it was too, and the editor edits an installed brain's Workbench copy and
 marks the line of a mistake a save finds, a reload seats the edited code
@@ -389,7 +391,10 @@ def main():
             "brain lab check: a pack map shows its preview and start positions",
             "brain lab check: the seat bar's rows show each seat's view",
             "brain lab check: the panels fit 640x480, 1280x720 and 1920x1080",
+            "brain lab check: each panel collapsed and showed again, and the dock resized",
             "brain lab check: the inspector showed seat 1's commander as the match holds it",
+            "brain lab check: the inspector's parts collapsed, it moved, resized and docked, "
+            "and its orders read as words",
             "brain lab check: the console, the seat bar and the timeline kept the brain's streams",
             "brain lab check: the console's filters show and hide kinds and seats",
             "brain lab check: the battlefield drew the brain's lines, circles, text and marks",

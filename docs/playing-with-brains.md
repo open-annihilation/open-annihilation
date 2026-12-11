@@ -231,7 +231,10 @@ was opened from in the first seat.
 watch it as a watcher of a ten-player replay does: the whole map is
 shown and every unit is a radar contact. A click on a seat's row in the
 seat bar shows that seat's view, with its sight and resources, and
-**Whole map** at the top of the bar shows the whole map again. A view is
+**Whole map** at the top of the bar shows the whole map again. When none
+of the seat's units is in the part of the picture the panels leave open,
+its view moves the camera onto its commander, in the middle of that
+part, or onto its start position when it has no commander. A view is
 only what you are shown: the match keeps the watcher's viewpoint and
 radar whichever view shows, so what you watch never changes how the
 match plays.
@@ -251,13 +254,47 @@ Three panels lie over the battlefield, a fourth, the
 fifth, the [editor](#the-editor), while it is open. **F10** hides them
 and shows them again.
 
+Each panel is a small window: a dark face the battlefield shows a
+little through, a title bar of quiet capitals, and a **−** button at the
+title bar's right that collapses it to a thin strip, the title bar
+alone; the strip's **+** shows it again. The seat bar's heading row is
+its title bar, the clock is the dock's strip (its **−** leaves the clock
+alone at the bottom), and the console and the timeline collapse to
+short strips at the dock's top, the other taking the width. Pause a
+pointer on a handle or a shortened text for a tip: what the handle does,
+or the whole text.
+
+The panels can be resized and moved:
+
+- The dots at the clock's left are the dock's grip: drag them up or down
+  to make the dock taller or shorter, up to three quarters of what the
+  seat bar leaves.
+- The gap between the console and the timeline is their split: drag it
+  to give one more of the dock's width.
+- Drag the inspector's title bar to move it anywhere over the
+  battlefield, and its bottom right corner to resize it. A moved
+  inspector floats over the battlefield and the dock keeps its whole
+  width. Drop it back by the right edge under the seat bar, or
+  double-click its title bar, to put it back in its column.
+
+How you left the panels (what is collapsed, the dock's height and split,
+where the inspector floats and its size, and which of its parts are
+collapsed) is kept in your preferences, as
+`open-annihilation.brain-lab.panels`, and the next Brain Lab match opens
+them so. The game's own messages, such as "Game Speed +1", start under
+the seat bar and stop above the dock.
+
 The seat bar runs across the top, one row a seat in the seat's colour:
 the seat's number and player, then **Metal** and **Energy** stored,
 **Units** (nanoframes included), **Army** (what the seat's finished units
 that move cost in metal), **Orders** given this tick, **Refused** orders
-since the start, **Instructions** the brain used this tick against the
-2,000,000 a tick allows, **Bank** (the instructions the brain's bank
+since the start, **Instructions** the brain used against the 2,000,000 a
+tick allows, **Bank** (the instructions the brain's bank
 holds, in percent of the most it may hold) and **Lua memory**. The
+instructions are the most that one tick of the last 30 used, so a brain
+that works in bursts shows its bursts, not the idle tick after one; the
+ticks of its opening (`fits` and `start`, at its start and after a
+reload) are left out. The
 built-in player has no instructions, bank or memory, and a brain that
 has stopped none either: those cells read `-`. A stopped brain's name
 turns red and a red mark ends its row.
@@ -272,8 +309,12 @@ passed is reached by [playing the match again](#replay-to-here) from
 its start. **Editor** opens and closes the [editor](#the-editor), and
 **Reload brain**, lit while a brain's files have changed, [reloads
 it](#reload). The line beside them reads the tick, whether the match is
-paused, running or replaying to a tick, and, once a reload has changed
-the match, "Changed by a reload at tick" and the tick of the first.
+paused, running or replaying to a tick, the game's speed ("Normal speed",
+or its step from normal such as "Speed +2", and the step asked for in
+brackets while the game has not reached it), and, once a reload has
+changed the match, "Changed by a reload at tick" and the tick of the
+first. A click in **Run to tick** selects the tick it holds, so the
+first digit you type replaces it, as **G** does.
 
 The console shows every seat's lines, newest at the bottom, each with
 its tick and its seat: what a brain printed (**Prints**), the hooks it
@@ -283,7 +324,19 @@ orders the engine refused and why (**Refused**), `brain.section` labels
 traceback under it (**Stops**), and the shapes a brain drew
 (**Debug**, [below](#drawing)). The lines other than prints and stops
 are the [brain log](command-line.md#--brain-trace-and---brain-record); a
-built-in seat writes its orders, sections and draws there too. The
+built-in seat writes its orders, sections and draws there too. An order
+line reads as words: each unit by its number and its type's unit name,
+each type by its unit name and each place as x, z in map pixels, such
+as `build #1 ARMCOM: ARMSOLAR @ 2080, 2144` for the log's
+`build 1 68 136314880 0 140509184`, `move #12 ARMPW -> 1024, 768 queue`
+or `attack #7 ARMFLASH -> #251 CORAK`. A hook called again tick after
+tick, as `onTick` is, folds into one line that counts its calls and
+moves down with the newest: `call onTick x38 (4613-4650)`. A line too
+long for the console wraps onto the rows under it, a stop's message
+whole. A traceback line names the function it was in where Lua knows
+the name it was called by (`in field 'think'`, `in local 'raid'`), and
+otherwise the line its definition starts on (`in function
+<brain.lua:250>`), as a hook the engine called shows. The
 kind buttons show and hide each kind; Calls, Draws and Debug start
 hidden. The
 numbered buttons show and hide each seat, and **All seats** shows every
@@ -296,8 +349,10 @@ sections.
 
 The timeline graphs each seat's metal, energy, units and instructions
 a tick, from the match's start to now, in the seat's colour; the
-number at a graph's right is its top. The strip above the graphs marks
-a brain's stop in red, a tick with refused orders in amber, a
+number at a graph's right is its top. The instructions graph's top
+leaves a brain's opening out, so the turns after it do not lie flat on
+the floor: the opening's spike is drawn up to the top. The strip above
+the graphs marks a brain's stop in red, a tick with refused orders in amber, a
 `brain.section` a seat entered that its turn before did not have in
 blue, and a reload in green, for the seats the console shows. A stop's
 tick and a reload's also run down every graph. A press on the timeline
@@ -313,15 +368,20 @@ aside while the game menu is open and in photo mode.
 ### The unit inspector
 
 Click any seat's unit to show it in the unit inspector; a click on
-another unit shows that one, and **Close** closes it. The inspected unit
+another unit shows that one, and its **×** closes it. The inspected unit
 has the box a selected unit has. The inspector is a column at the right
 under the seat bar: in a big enough window it runs down to the bottom
 and the dock narrows beside it, and in a small one it stops above the
-dock. The wheel scrolls it, and the number at its bottom right counts
-the rows below.
+dock; [moved](#the-panels), it floats where you put it. The wheel
+scrolls it, a thin bar at its right shows where, and the number at its
+bottom left counts the rows below. A value too long for its row ends
+with an ellipsis; pause the pointer on it for the whole value.
 
 Its title is the unit's number (its slot, the number the brain log and
-the brain API give it), its name and its type. Under the title:
+the brain API give it), its name and its type. Under the title its
+owner, health, place, stance and flags, then each of its other parts
+under a header with its count: a click on a header collapses the part
+to the header alone, and another shows it again.
 
 - **Owner**, **Health** (its hit points and the most its type has),
   **Built** while it is a nanoframe, **Position** (x, height and z in
@@ -342,7 +402,8 @@ the brain API give it), its name and its type. Under the title:
 - **Orders given**: the last 32 order lines its seat gave it, newest
   first, each with its tick. These are the console's order lines that
   name the unit, a built-in seat's included, and a shadow seat's refused
-  ones in amber.
+  ones in amber, in the console's words without the unit itself:
+  `build: ARMSOLAR @ 2080, 2144`.
 - **Script threads**: its unit script's running threads, each with the
   script it is in and what it does: running, sleeping until a tick, or
   waiting for a piece to turn or move or for a script it called.
@@ -405,8 +466,10 @@ finds again; case is not minded. **Save**, or Ctrl+S, writes the file
 and checks a Lua file's syntax as a seat would load it: a mistake's line
 is marked red, and the line under the lines names the file, the line and
 what is wrong. A file opened with a mistake is marked as it opens.
-**Close** or **E** closes the editor; its files stay open, with their
-changes, for when it opens on the same brain again.
+Its **×**, or **E**, closes the editor; its files stay open, with their
+changes, for when it opens on the same brain again. Its **−** collapses
+it to its title bar, so the battlefield shows under it while it stays
+open, and **+** shows its lines again.
 
 A brain played from a folder is edited in that folder. An installed
 brain is never edited where it is installed: the editor copies it to

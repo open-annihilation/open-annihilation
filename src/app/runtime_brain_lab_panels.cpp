@@ -12,7 +12,9 @@
 // (runtime_brain_lab_inspector.cpp). The editor shows a brain's files and
 // takes the keys while its lines do (runtime_brain_lab_editor.cpp), and
 // Reload brain reloads a brain whose files changed between two ticks
-// (runtime_brain_lab_reload.cpp). Nothing
+// (runtime_brain_lab_reload.cpp). Each panel collapses to its title bar;
+// the dock's grip and split, the inspector's title bar and its corner are
+// dragged, and how the panels were left is kept in the preferences. Nothing
 // here writes the match but its pause and those steps.
 
 #include "oa/app/runtime.hpp"
@@ -22,16 +24,22 @@
 #include "oa/app/brain_lab_panels.hpp"
 #include "oa/app/brain_lab_streams.hpp"
 #include "oa/app/brain_match.hpp"
+#include "oa/app/far_view.hpp"
 #include "oa/base/float_precision.hpp"
 #include "oa/core/game_state.h"
 #include "oa/core/unit.h"
 #include "oa/core/unit_def.h"
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/data/script_host/script_host.hpp"
+#include "oa/formats/ota.hpp"
 #include "oa/sim/brains/seat.hpp"
+#include "oa/sim/match_runtime.hpp"
 #include "oa/sim/scenario/outcome.hpp"
+#include "oa/sim/speed.hpp"
+#include "oa/sim/unit_spawn/spawn.hpp"
 #include "oa/ui/console/game_fields.hpp"
 #include "oa/ui/console/hotkeys.hpp"
+#include "oa/ui/engine_settings.hpp"
 #include "oa/ui/hud/shared_views.hpp"
 #include "oa/ui/kit/input.hpp"
 #include "oa/ui/kit/layout.hpp"
@@ -48,6 +56,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <exception>
+#include <iostream>
 #include <memory>
 #include <optional>
 #include <string>
@@ -73,6 +82,8 @@ constexpr int32_t kWheelLines = 3;
 constexpr std::size_t kRunDigits = 9;
 /// The bytes of a palette entry: red, green, blue and a spare byte.
 constexpr std::size_t kPaletteStride = 4;
+/// How far a press on a handle must move before it drags, in points.
+constexpr int32_t kDragSlop = 2;
 
 // The words the panels show, in English; each passes through lab_word.
 
@@ -145,6 +156,15 @@ constexpr std::string_view kNext = "Next";
 constexpr std::string_view kNoFile = "No file is open.";
 constexpr std::string_view kReloadBrain = "Reload brain";
 constexpr std::string_view kChanged = "Changed by a reload at tick {tick}";
+constexpr std::string_view kSeats = "Seats";
+constexpr std::string_view kCollapse = "Collapse";
+constexpr std::string_view kShow = "Show";
+constexpr std::string_view kDragToMove = "Drag to move";
+constexpr std::string_view kDragToResize = "Drag to resize";
+constexpr std::string_view kInstructionsTip =
+    "The most instructions one tick used in the last {ticks} ticks, of a tick's budget";
+constexpr std::string_view kNormalSpeed = "Normal speed";
+constexpr std::string_view kSpeed = "Speed {speed}";
 
 /// Returns one of the interface's words in the language shown.
 ///
@@ -240,6 +260,12 @@ panels::Words panel_words() {
     words.next = lab_word(kNext);
     words.no_file = lab_word(kNoFile);
     words.reload = lab_word(kReloadBrain);
+    words.seats = lab_word(kSeats);
+    words.collapse = lab_word(kCollapse);
+    words.expand = lab_word(kShow);
+    words.move = lab_word(kDragToMove);
+    words.resize = lab_word(kDragToResize);
+    words.instructions_tip = lab_word(kInstructionsTip);
     return words;
 }
 
@@ -253,6 +279,31 @@ std::string level_word(std::string_view level) {
     if (level == "medium")
         return lab_word(kMedium);
     return lab_word(kHard);
+}
+
+/// Returns the game's speed as the clock shows it: normal, or its step from
+/// normal, and the step asked for while the game has not reached it.
+///
+/// @param game the match's game
+/// @return such as `Normal speed` or `Speed +2`
+std::string speed_text(const oa::Game& game) {
+    const auto step = [](uint16_t speed) {
+        const int32_t from_normal = static_cast<int32_t>(speed) - oa::sim::speed::normal;
+        return (from_normal > 0 ? "+" : "") + std::to_string(from_normal);
+    };
+    std::string text;
+    if (game.current_speed == oa::sim::speed::normal) {
+        text = lab_word(kNormalSpeed);
+    } else {
+        text = lab_word(kSpeed);
+        constexpr std::string_view mark = "{speed}";
+        const std::size_t at = text.find(mark);
+        if (at != std::string::npos)
+            text.replace(at, mark.size(), step(game.current_speed));
+    }
+    if (game.requested_speed != game.current_speed)
+        text += " (" + step(game.requested_speed) + ")";
+    return text;
 }
 
 /// Reads the digits of the run-to field as a tick.
@@ -344,9 +395,13 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
         const kit::Point points = battlefield_points(seen);
         if (points.x <= 0 || points.y <= 0)
             return;
-        const std::size_t seats = runtime_.brain_lab_state().setup.seats.size();
+        BrainLabState& state = runtime_.brain_lab_state();
+        if (seen.match_layout != nullptr)
+            state.panel_scale_percent = scale_percent(*seen.match_layout);
+        const std::size_t seats = state.setup.seats.size();
         if (points.x == layout_.size.x && points.y == layout_.size.y && seats == layout_.seats &&
-            inspecting() == laid_inspecting_ && editing() == laid_editing_)
+            inspecting() == laid_inspecting_ && editing() == laid_editing_ &&
+            state.panel_memory_revision == laid_memory_)
             return;
         lay_out_at(points);
     }
@@ -366,12 +421,13 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
     /// @return false
     [[nodiscard]] bool opaque() const override { return false; }
 
-    /// Tells whether a point lies on a panel while they show.
+    /// Tells whether a point lies on a panel while they show, or anywhere
+    /// while a handle is dragged.
     ///
     /// @param at the point, in the screen's points
-    /// @return true on the seat bar or the dock
+    /// @return true on a panel
     [[nodiscard]] bool covers_point(kit::Point at) const override {
-        return shown() && panels::covers(layout_, at);
+        return shown() && (drag_.control != kit::no_control || panels::covers(layout_, at));
     }
 
     /// The panels change only when their revision does.
@@ -388,8 +444,34 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
         panels::draw(canvas, layout_, view(), words_);
     }
 
+    /// Takes the pointer the same way pointer does; a double click on the
+    /// inspector's title bar docks it at the right again.
+    ///
+    /// @param kind the pointer event
+    /// @param button the button, 1 for the left
+    /// @param at the pointer, in the screen's points
+    /// @param finger_reach unused; a finger uses the same rectangles
+    /// @param clicks how many presses landed as one
+    /// @return what the panels did
+    LayerAnswer pointer_with_clicks(
+        ScreenInputKind kind, uint8_t button, kit::Point at, int32_t finger_reach, uint8_t clicks
+    ) override {
+        if (shown() && kind == ScreenInputKind::pointer_down && button == SDL_BUTTON_LEFT &&
+            clicks >= 2 && kit::hit(layout_.list, at) == panels::inspector_area) {
+            BrainLabState& state = runtime_.brain_lab_state();
+            if (state.panel_memory.inspector_place) {
+                state.panel_memory.inspector_place.reset();
+                state.panel_memory.inspector_size = {};
+                remember_layout();
+            }
+            drag_ = {};
+            return LayerAnswer::redraw;
+        }
+        return pointer(kind, button, at, finger_reach);
+    }
+
     /// Takes the pointer on the panels; off them it goes on to the match.
-    /// A press acts at once.
+    /// A press acts at once; a press on a handle drags it until the release.
     ///
     /// @param kind the pointer event
     /// @param button the button, 1 for the left
@@ -401,10 +483,23 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
     ) override {
         if (!shown())
             return LayerAnswer::pass;
+        if (drag_.control != kit::no_control)
+            return drag(kind, at);
         const bool on_panel = panels::covers(layout_, at);
-        const kit::ControlId under = on_panel ? kit::hit(layout_.list, at) : kit::no_control;
+        const kit::ControlId under = on_panel ? control_at(at) : kit::no_control;
         if (kind == ScreenInputKind::pointer_move) {
-            if (under != hovered_) {
+            // The tip follows the text or the handle under the pointer.
+            std::string tip =
+                on_panel ? panels::tip_text(
+                               layout_, view(), words_, runtime_.oa_layer().screen_fonts(), at
+                           )
+                         : std::string();
+            const bool tip_changed = tip != tip_;
+            if (tip_changed) {
+                tip_ = std::move(tip);
+                tip_at_ = at;
+            }
+            if (under != hovered_ || tip_changed) {
                 hovered_ = under;
                 ++revision_;
                 return on_panel ? LayerAnswer::redraw : LayerAnswer::pass;
@@ -425,6 +520,14 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
         }
         if (kind != ScreenInputKind::pointer_down || button != SDL_BUTTON_LEFT)
             return LayerAnswer::none;
+        // A press puts the tip away: what it named may move or close.
+        tip_.clear();
+        if (under == panels::dock_grip || under == panels::dock_split ||
+            under == panels::inspector_area || under == panels::inspector_resize) {
+            start_drag(under, at);
+            ++revision_;
+            return LayerAnswer::redraw;
+        }
         press(under, at);
         ++revision_;
         return LayerAnswer::redraw;
@@ -445,8 +548,12 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
         } else if (pressed == kit::Key::enter) {
             run();
         } else if (pressed == kit::Key::backspace) {
-            if (!state.run_to_text.empty())
+            // Selected digits go at once; otherwise the last one.
+            if (state.run_to_selected)
+                state.run_to_text.clear();
+            else if (!state.run_to_text.empty())
                 state.run_to_text.pop_back();
+            state.run_to_selected = false;
         } else {
             return LayerAnswer::none;
         }
@@ -478,7 +585,8 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
     }
 
     /// Takes text typed into the editor's lines or its find field, and
-    /// digits typed into the focused run-to field.
+    /// digits typed into the focused run-to field: the first digit replaces
+    /// digits that are selected.
     ///
     /// @param utf8 the typed text
     /// @return what the panels did
@@ -488,9 +596,16 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
             return runtime_.brain_lab_editor_text(utf8) ? LayerAnswer::redraw : LayerAnswer::pass;
         if (!shown() || !state.run_to_focused)
             return LayerAnswer::pass;
-        for (const char typed : utf8)
-            if (typed >= '0' && typed <= '9' && state.run_to_text.size() < kRunDigits)
+        for (const char typed : utf8) {
+            if (typed < '0' || typed > '9')
+                continue;
+            if (state.run_to_selected) {
+                state.run_to_text.clear();
+                state.run_to_selected = false;
+            }
+            if (state.run_to_text.size() < kRunDigits)
                 state.run_to_text.push_back(typed);
+        }
         ++revision_;
         return LayerAnswer::redraw;
     }
@@ -548,7 +663,8 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
         return LayerAnswer::redraw;
     }
 
-    /// Returns the controls while the panels show, for automation.
+    /// Returns the controls while the panels show, for automation: the
+    /// layout's and the inspector's part headings.
     ///
     /// @return the display list
     [[nodiscard]] kit::DisplayList display_list() const override {
@@ -556,7 +672,11 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
             return {};
         kit::DisplayList list = layout_.list;
         const BrainLabState& state = runtime_.brain_lab_state();
-        // A filter's and a row's state, for automation.
+        const panels::Memory& memory = layout_.memory;
+        const auto collapsed = [&memory](panels::LabPanel panel) {
+            return memory.collapsed[static_cast<std::size_t>(panel)];
+        };
+        // A filter's and a row's state, and a panel's collapse, for automation.
         for (kit::Control& control : list.controls) {
             if (control.id >= panels::kind_filter &&
                 control.id < panels::kind_filter + static_cast<int32_t>(brain_lab_line_kinds))
@@ -579,6 +699,8 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
                 control.text = state.run_to_text;
             else if (control.id == panels::inspector_area)
                 control.text = std::to_string(state.inspected);
+            else if (control.id == panels::clock_state)
+                control.text = view().clock;
             else if (control.id == panels::editor_find)
                 control.text = state.editor.find;
             else if (control.id == panels::editor_text) {
@@ -591,7 +713,11 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
                 control.checked = state.editor.shown;
             else if (control.id == panels::reload_button)
                 control.enabled = state.reload_offered != 0;
+            else if (const std::optional<panels::LabPanel> panel = collapse_panel(control.id))
+                control.checked = collapsed(*panel);
         }
+        for (kit::Control& section : panels::section_controls(layout_, view(), words_))
+            list.controls.push_back(std::move(section));
         return list;
     }
 
@@ -618,11 +744,13 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
     LayerAnswer tick() override {
         if (!runtime_.brain_lab_running())
             return LayerAnswer::close;
-        // The inspector and the editor opening or closing take their room,
-        // or give it back.
-        if ((inspecting() != laid_inspecting_ || editing() != laid_editing_) && layout_.size.x > 0)
-            lay_out_at(layout_.size);
         const BrainLabState& state = runtime_.brain_lab_state();
+        // The inspector and the editor opening or closing take their room,
+        // or give it back; so does a panel collapsed or moved.
+        if ((inspecting() != laid_inspecting_ || editing() != laid_editing_ ||
+             state.panel_memory_revision != laid_memory_) &&
+            layout_.size.x > 0)
+            lay_out_at(layout_.size);
         const Seen seen{
             state.streams.revision(),
             shown(),
@@ -634,7 +762,9 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
             state.editor.revision,
             state.reload_offered,
             state.reloads_made,
-            state.replaying
+            state.replaying,
+            runtime_.match_ != nullptr ? runtime_.match_->state().game.current_speed : uint16_t{0},
+            state.panel_memory_revision
         };
         if (seen == seen_)
             return LayerAnswer::none;
@@ -653,6 +783,152 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
 
   private:
 
+    /// A handle being dragged: which, where the press was, and what it moved.
+    struct Drag {
+        kit::ControlId control{kit::no_control}; ///< the handle; no_control while none is
+        kit::Point from{};                       ///< where the press was, in points
+        int32_t dock_height{};                   ///< the dock's height at the press
+        kit::Rect inspector{};                   ///< the inspector at the press
+        bool moved{};                            ///< the pointer has gone past kDragSlop
+    };
+
+    /// Returns the panel a control collapses.
+    ///
+    /// @param control the control
+    /// @return the panel; none for any other control
+    [[nodiscard]] static std::optional<panels::LabPanel> collapse_panel(kit::ControlId control) {
+        switch (control) {
+        case panels::seats_collapse:
+            return panels::LabPanel::seats;
+        case panels::dock_collapse:
+            return panels::LabPanel::dock;
+        case panels::console_collapse:
+            return panels::LabPanel::console;
+        case panels::timeline_collapse:
+            return panels::LabPanel::timeline;
+        case panels::inspector_collapse:
+            return panels::LabPanel::inspector;
+        case panels::editor_collapse:
+            return panels::LabPanel::editor;
+        default:
+            return std::nullopt;
+        }
+    }
+
+    /// Returns the control under a point: the layout's, else an inspector
+    /// part's header.
+    ///
+    /// @param at the point, in the screen's points
+    /// @return the control; no_control for none
+    [[nodiscard]] kit::ControlId control_at(kit::Point at) const {
+        const kit::ControlId laid = kit::hit(layout_.list, at);
+        if (laid != kit::no_control || !kit::contains(layout_.inspector_rows, at))
+            return laid;
+        for (const kit::Control& section : panels::section_controls(layout_, view(), words_))
+            if (kit::contains(section.rect, at))
+                return section.id;
+        return kit::no_control;
+    }
+
+    /// Starts dragging a handle.
+    ///
+    /// @param control the handle: the dock's grip or split, the inspector's
+    ///     title bar or its resize grip
+    /// @param at where it was pressed, in the screen's points
+    void start_drag(kit::ControlId control, kit::Point at) {
+        BrainLabState& state = runtime_.brain_lab_state();
+        state.run_to_focused = false;
+        drag_ = {};
+        drag_.control = control;
+        drag_.from = at;
+        drag_.dock_height = layout_.dock.height;
+        drag_.inspector = layout_.inspector;
+    }
+
+    /// Moves what a handle drags, and ends the drag on the release, keeping
+    /// how the panels were left.
+    ///
+    /// @param kind the pointer event
+    /// @param at the pointer, in the screen's points
+    /// @return what the panels did
+    LayerAnswer drag(ScreenInputKind kind, kit::Point at) {
+        BrainLabState& state = runtime_.brain_lab_state();
+        panels::Memory& memory = state.panel_memory;
+        const int32_t across = at.x - drag_.from.x;
+        const int32_t down = at.y - drag_.from.y;
+        if (std::abs(across) > kDragSlop || std::abs(down) > kDragSlop)
+            drag_.moved = true;
+        if (drag_.moved &&
+            (kind == ScreenInputKind::pointer_move || kind == ScreenInputKind::pointer_up)) {
+            const kit::Point size = layout_.size;
+            if (drag_.control == panels::dock_grip &&
+                !memory.collapsed[static_cast<std::size_t>(panels::LabPanel::dock)]) {
+                memory.dock_height = std::max(drag_.dock_height - down, panels::least_dock);
+            } else if (drag_.control == panels::dock_split && layout_.dock.width > 0) {
+                memory.console_share = std::clamp(
+                    (at.x - layout_.dock.x) * 100 / layout_.dock.width,
+                    panels::least_console_share,
+                    panels::most_console_share
+                );
+            } else if (drag_.control == panels::inspector_area) {
+                const kit::Rect moved{
+                    drag_.inspector.x + across,
+                    drag_.inspector.y + down,
+                    drag_.inspector.width,
+                    drag_.inspector.height
+                };
+                memory.inspector_place = panels::place_at(size, moved);
+                if (memory.inspector_size.x <= 0 &&
+                    !memory.collapsed[static_cast<std::size_t>(panels::LabPanel::inspector)])
+                    memory.inspector_size = {drag_.inspector.width, drag_.inspector.height};
+            } else if (drag_.control == panels::inspector_resize) {
+                const kit::Rect resized{
+                    drag_.inspector.x,
+                    drag_.inspector.y,
+                    std::clamp(
+                        drag_.inspector.width + across, panels::least_floating_width, size.x
+                    ),
+                    std::clamp(drag_.inspector.height + down, panels::least_floating_height, size.y)
+                };
+                memory.inspector_place = panels::place_at(size, resized);
+                memory.inspector_size = {resized.width, resized.height};
+            }
+            ++state.panel_memory_revision;
+            lay_out_at(size);
+        }
+        if (kind != ScreenInputKind::pointer_up)
+            return LayerAnswer::redraw;
+        // A dropped inspector whose right edge and top lie by its docked
+        // column's docks there again.
+        if (drag_.control == panels::inspector_area && memory.inspector_place) {
+            const kit::Rect column = panels::docked_inspector(layout_);
+            const kit::Rect& shown_rect = layout_.inspector;
+            if (column.width > 0 &&
+                std::abs(shown_rect.x + shown_rect.width - (column.x + column.width)) <=
+                    panels::dock_snap &&
+                std::abs(shown_rect.y - column.y) <= panels::dock_snap) {
+                memory.inspector_place.reset();
+                memory.inspector_size = {};
+                ++state.panel_memory_revision;
+                lay_out_at(layout_.size);
+            }
+        }
+        if (drag_.moved)
+            runtime_.remember_brain_lab_panels();
+        drag_ = {};
+        ++revision_;
+        return LayerAnswer::redraw;
+    }
+
+    /// Keeps how the panels were left and lays them out again.
+    void remember_layout() {
+        BrainLabState& state = runtime_.brain_lab_state();
+        ++state.panel_memory_revision;
+        if (layout_.size.x > 0)
+            lay_out_at(layout_.size);
+        runtime_.remember_brain_lab_panels();
+    }
+
     /// Tells whether a unit is inspected, so the inspector takes its column.
     ///
     /// @return true while one is
@@ -664,21 +940,27 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
     [[nodiscard]] bool editing() const { return runtime_.brain_lab_editor_shown(); }
 
     /// Lays the panels out across a battlefield of a size, with the
-    /// inspector's column while a unit is inspected.
+    /// inspector's column while a unit is inspected, as the person left
+    /// them.
     ///
     /// @param points the battlefield, in the panels' points
     void lay_out_at(kit::Point points) {
         laid_inspecting_ = inspecting();
         laid_editing_ = editing();
         BrainLabState& state = runtime_.brain_lab_state();
+        laid_memory_ = state.panel_memory_revision;
         layout_ = panels::lay_out(
             points,
             state.setup.seats.size(),
             words_,
             runtime_.oa_layer().screen_fonts(),
             laid_inspecting_,
-            laid_editing_
+            laid_editing_,
+            state.panel_memory
         );
+        // The message log keeps clear of the seat bar and the dock.
+        state.panel_top_points = layout_.seat_bar.y + layout_.seat_bar.height + panels::margin;
+        state.panel_bottom_points = points.y - layout_.dock.y + panels::margin;
         // The page keys and the scroll keep to the lines that show.
         state.editor.rows = layout_.editor_rows;
         if (BrainLabBuffer* buffer = brain_lab_current(state.editor))
@@ -713,7 +995,9 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
                       state.console_seats, state.console_kinds, state.console_anchor
                   );
         shown_view.paused = runtime_.brain_lab_paused();
-        const uint32_t tick = runtime_.match_ != nullptr ? runtime_.match_->state().game.tick : 0;
+        const oa::Game* game =
+            runtime_.match_ != nullptr ? &runtime_.match_->state().game : nullptr;
+        const uint32_t tick = game != nullptr ? game->tick : 0;
         std::string clock = with_tick(lab_word(kTickLine), tick);
         if (state.run_to)
             clock +=
@@ -721,6 +1005,8 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
                 with_tick(lab_word(state.replaying ? kReplayingTo : kRunningTo), *state.run_to);
         else if (shown_view.paused)
             clock += " · " + lab_word(kPaused);
+        if (game != nullptr)
+            clock += " · " + speed_text(*game);
         // From the first reload on, the match no longer repeats from its setup.
         if (state.reloads_made > 0 && !state.reloads.empty())
             clock += " · " + with_tick(lab_word(kChanged), state.reloads.front().reload.tick);
@@ -729,12 +1015,17 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
         shown_view.clock = std::move(clock);
         shown_view.run_to = state.run_to_text;
         shown_view.run_to_focused = state.run_to_focused;
+        shown_view.run_to_selected = state.run_to_selected;
         shown_view.hovered = hovered_;
         if (state.inspected != 0)
             shown_view.unit = &state.inspection;
         shown_view.inspector_skip = state.inspector_skip;
         shown_view.editor = &state.editor;
         shown_view.reload_offered = state.reload_offered != 0;
+        shown_view.collapsed_sections = state.panel_memory.collapsed_sections;
+        shown_view.tip = tip_;
+        shown_view.tip_at = tip_at_;
+        shown_view.dragged = drag_.moved ? drag_.control : kit::no_control;
         return shown_view;
     }
 
@@ -758,7 +1049,24 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
             ++editor.revision;
         }
         const auto every = static_cast<BrainLabSeats>((1U << layout_.seats) - 1U);
-        if (control == panels::editor_button) {
+        if (const std::optional<panels::LabPanel> panel = collapse_panel(control)) {
+            bool& collapsed = state.panel_memory.collapsed[static_cast<std::size_t>(*panel)];
+            collapsed = !collapsed;
+            remember_layout();
+        } else if (
+            control >= panels::section_header &&
+            control < panels::section_header + static_cast<int32_t>(brain_lab_sections)
+        ) {
+            state.panel_memory.collapsed_sections ^=
+                static_cast<BrainLabSections>(1U << (control - panels::section_header));
+            // The rows hidden or shown move those under them.
+            const std::size_t total = panels::inspector_lines(view(), words_).size();
+            if (state.inspector_skip + layout_.inspector_row_count > total)
+                state.inspector_skip =
+                    total > layout_.inspector_row_count ? total - layout_.inspector_row_count : 0;
+            ++state.inspection_revision;
+            remember_layout();
+        } else if (control == panels::editor_button) {
             if (editor.shown)
                 runtime_.close_brain_lab_editor();
             else
@@ -783,7 +1091,9 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
                 std::ignore = runtime_.run_brain_lab_to(*tick);
         } else if (control == panels::console_area) {
             // A line that names a brain's source opens the editor there.
-            if (const BrainLabLine* line = panels::console_line_at(layout_, view(), at))
+            if (const BrainLabLine* line = panels::console_line_at(
+                    layout_, view(), at, runtime_.oa_layer().screen_fonts()
+                ))
                 if (const std::optional<BrainLabSource> source = brain_lab_source_of(line->text))
                     std::ignore =
                         runtime_.open_brain_lab_source(line->seat, source->path, source->line);
@@ -801,7 +1111,9 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
         } else if (control == panels::step_button) {
             std::ignore = runtime_.step_brain_lab();
         } else if (control == panels::run_to_field) {
+            // The field takes the keys with its digits selected: typing replaces them.
             state.run_to_focused = true;
+            state.run_to_selected = true;
         } else if (control == panels::run_button) {
             run();
         } else if (control == panels::all_seats_filter) {
@@ -878,7 +1190,7 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
     /// @param rows how many rows
     void scroll_inspector(int32_t rows) {
         BrainLabState& state = runtime_.brain_lab_state();
-        const std::size_t total = panels::inspector_rows(view(), words_).size();
+        const std::size_t total = panels::inspector_lines(view(), words_).size();
         const auto most = static_cast<int64_t>(
             total > layout_.inspector_row_count ? total - layout_.inspector_row_count : 0
         );
@@ -953,6 +1265,10 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
     uint64_t revision_{1};                    ///< changes with what is drawn
     bool laid_inspecting_{};                  ///< the layout has the inspector's column
     bool laid_editing_{};                     ///< the layout has the editor
+    uint64_t laid_memory_{};                  ///< the panel memory's revision the layout has
+    Drag drag_{};                             ///< the handle being dragged
+    std::string tip_{};                       ///< the tip under the pointer; empty for none
+    kit::Point tip_at_{};                     ///< where the pointer was as the tip was asked for
 
     /// What the panels draw from, as the last tick saw it.
     struct Seen {
@@ -967,6 +1283,8 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
         BrainLabSeats reload_offered{}; ///< the seats offered a reload
         std::size_t reloads{};          ///< the reloads the match has made
         bool replaying{};               ///< the match replays the one before it
+        uint16_t speed{};               ///< the game's speed
+        uint64_t memory{};              ///< the panel memory's revision
         /// Tells whether two are the same.
         ///
         /// @return true when every field is
@@ -1118,6 +1436,15 @@ void Runtime::note_brain_lab_refusals(uint8_t player, uint32_t tick) {
 void Runtime::open_brain_lab_panels() {
     if (options_.headless_check || !brain_lab_running())
         return;
+    // How the person left the panels, read once a run.
+    BrainLabState& state = *brain_lab_;
+    if (!state.panel_memory_read) {
+        state.panel_memory_read = true;
+        const auto kept = preference_values_.find(std::string(brain_lab_panels::memory_key));
+        if (kept != preference_values_.end())
+            state.panel_memory = brain_lab_panels::memory_of(kept->second);
+        ++state.panel_memory_revision;
+    }
     if (oa_layer().find(brain_lab_panels::screen_name) != nullptr)
         return;
     if (oa_layer().screen_fonts() == nullptr)
@@ -1231,6 +1558,128 @@ void Runtime::show_brain_lab_view(int32_t seat) {
     }
     resource_panel_.viewed_slot = static_cast<uint8_t>(seat);
     switch_watched_view(oa::ui::hud::ViewSwitch::view_player);
+    frame_brain_lab_seat(seat);
+}
+
+void Runtime::frame_brain_lab_seat(int32_t seat) {
+    if (!brain_lab_running() || photo_mode() || seat < 0 || seat >= OA_PLAYER_COUNT)
+        return;
+    const oa::World& world = match_->state();
+    const auto& slots = match_->world().slots;
+    // The part of the picture the panels leave open, in map pixels: the
+    // visible map less the rows the seat bar and the dock cover.
+    const int32_t width = visible_map_width();
+    const int32_t height = visible_map_height();
+    const int32_t battlefield_rows = std::max(match_layout_.battlefield_height(), 1);
+    const std::array<int32_t, 2> covered = brain_lab_panel_rows();
+    const auto map_rows = [&](int32_t pixels) {
+        return static_cast<int32_t>(static_cast<int64_t>(pixels) * height / battlefield_rows);
+    };
+    const int32_t top = match_camera_z_ + map_rows(covered[0]);
+    const int32_t bottom = match_camera_z_ + height - map_rows(covered[1]);
+    const int32_t left = match_camera_x_;
+    uint16_t commander = 0;
+    for (std::size_t index = 1; index < slots.size(); ++index) {
+        const auto* unit = slots[index].unit;
+        const oa::Unit& record = slots[index].record;
+        if (unit == nullptr || record.type_index == 0 ||
+            static_cast<int32_t>(record.owner_index) != seat ||
+            !match_unit_present(static_cast<uint16_t>(index)))
+            continue;
+        const int32_t x = static_cast<int32_t>(unit->position[0] >> 16);
+        const int32_t z = static_cast<int32_t>(unit->position[2] >> 16);
+        if (x == 0 && z == 0)
+            continue;
+        if (x >= left && x < left + width && z >= top && z < bottom)
+            return;
+        if (commander == 0 && oa::sim::match_runtime::side_commander(world, record))
+            commander = static_cast<uint16_t>(index);
+    }
+    std::optional<std::array<int32_t, 2>> place;
+    if (commander != 0) {
+        const auto* unit = slots[commander].unit;
+        place = std::array<int32_t, 2>{
+            static_cast<int32_t>(unit->position[0] >> 16),
+            static_cast<int32_t>(unit->position[2] >> 16)
+        };
+    } else if (selected_map_metadata_) {
+        // No commander on the map: the seat's start position.
+        int32_t seated = 0;
+        for (const oa::Player& player : world.game.players)
+            if (player.in_use != 0)
+                ++seated;
+        if (const oa::formats::ota::Schema* schema =
+                oa::formats::ota::select_multiplayer_schema(*selected_map_metadata_, seated)) {
+            std::vector<oa::sim::unit_spawn::StartMarker> markers;
+            markers.reserve(schema->start_positions.size());
+            for (const auto& position : schema->start_positions)
+                markers.push_back({1, position.index, position.x, position.z});
+            std::array<uint32_t, 3> start{};
+            if (oa::sim::unit_spawn::start_position(
+                    markers, world.game.players[seat].start_position, start
+                ))
+                place = std::array<int32_t, 2>{
+                    static_cast<int32_t>(start[0] >> 16), static_cast<int32_t>(start[2] >> 16)
+                };
+        }
+    }
+    if (!place)
+        return;
+    // The place in the middle of the open part (the seat bar's rows above
+    // it and the dock's below it shift the middle), the whole view held on
+    // the map, as the replay viewer frames a player.
+    const int32_t middle =
+        map_rows(covered[0]) + (height - map_rows(covered[0]) - map_rows(covered[1])) / 2;
+    int32_t x = (*place)[0] - width / 2;
+    int32_t z = (*place)[1] - middle;
+    const auto [map_width, map_height] = shown_map_size();
+    const double zoom = match_zoom() > 0.0F ? static_cast<double>(match_zoom()) : 1.0;
+    const double visible_x = static_cast<double>(match_layout_.battlefield_width()) / zoom;
+    const double visible_z = static_cast<double>(match_layout_.battlefield_height()) / zoom;
+    if (map_width > 0 && map_height > 0 && visible_x > 0.0 && visible_z > 0.0) {
+        const double on_map = oa::ui::engine_settings::past_map_edge_share(
+            oa::ui::engine_settings::ViewPastMapEdge::off
+        );
+        x = held_camera(x, visible_x, static_cast<double>(map_width), on_map, std::nullopt);
+        z = held_camera(z, visible_z, static_cast<double>(map_height), on_map, std::nullopt);
+    }
+    set_camera_position(x, z, 0);
+}
+
+std::array<int32_t, 2> Runtime::brain_lab_panel_rows() const noexcept {
+    if (options_.headless_check || !brain_lab_running() || !brain_lab_->panels_shown ||
+        match_paused_ || photo_mode())
+        return {0, 0};
+    const BrainLabState& state = *brain_lab_;
+    const int64_t percent = std::max(state.panel_scale_percent, int32_t{100});
+    const auto pixels = [percent](int32_t points) {
+        return static_cast<int32_t>(std::max<int64_t>(points, 0) * percent / 100);
+    };
+    return {pixels(state.panel_top_points), pixels(state.panel_bottom_points)};
+}
+
+void Runtime::remember_brain_lab_panels() {
+    if (brain_lab_ == nullptr)
+        return;
+    const std::string key(brain_lab_panels::memory_key);
+    const std::string text = brain_lab_panels::memory_text(brain_lab_->panel_memory);
+    try {
+        const auto kept = preference_values_.find(key);
+        if (text.empty()) {
+            if (kept == preference_values_.end())
+                return;
+            preference_values_.erase(kept);
+        } else {
+            if (kept != preference_values_.end() && kept->second == text)
+                return;
+            preference_values_[key] = text;
+        }
+        preferences_dirty_ = true;
+        save_preferences();
+    } catch (const std::exception& error) {
+        std::cerr << "open-annihilation: brain lab: the panels' layout could not be kept: "
+                  << error.what() << '\n';
+    }
 }
 
 bool Runtime::brain_lab_action(std::string_view id) {
@@ -1246,9 +1695,10 @@ bool Runtime::brain_lab_action(std::string_view id) {
         return true;
     }
     if (id == "watch.lab-run-to") {
-        // The field takes the digits; Enter runs.
+        // The field takes the digits, its old ones selected; Enter runs.
         state.panels_shown = true;
         state.run_to_focused = true;
+        state.run_to_selected = true;
         return true;
     }
     if (id == "watch.lab-panels") {

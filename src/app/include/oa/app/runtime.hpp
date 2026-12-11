@@ -2745,10 +2745,32 @@ class Runtime final : public menu::Host,
     void advance_brain_lab_run();
 
     /// Shows a seat's view in the running Brain Lab match, with its sight,
-    /// radar and resources, or the whole map.
+    /// radar and resources, or the whole map. A seat's view moves the camera
+    /// to the seat (frame_brain_lab_seat).
     ///
     /// @param seat the seat, from 0; -1 for the whole map
     void show_brain_lab_view(int32_t seat);
+
+    /// Moves the camera onto a seat as its view is chosen, when none of its
+    /// units stands in the part of the picture the panels leave open: its
+    /// commander in the middle of that part, or, with no commander on the
+    /// map, its start position. A unit of the seat in that part leaves the
+    /// camera where it is, and so does photo mode.
+    ///
+    /// @param seat the seat, from 0
+    void frame_brain_lab_seat(int32_t seat);
+
+    /// Returns the rows of the battlefield, in canvas pixels, the Brain Lab
+    /// panels cover along its top and its bottom while they show: the seat
+    /// bar's and the dock's.
+    ///
+    /// @return the rows covered at the top and at the bottom; 0 and 0 while
+    ///     no panels show
+    [[nodiscard]] std::array<int32_t, 2> brain_lab_panel_rows() const noexcept;
+
+    /// Keeps how the Brain Lab panels were left in the preferences
+    /// (brain_lab_panels::memory_key), and saves them.
+    void remember_brain_lab_panels();
 
     /// Returns the seat whose view the running Brain Lab match shows.
     ///
@@ -20435,6 +20457,13 @@ class Runtime final : public menu::Host,
     /// @param step the step from one row to the next, in source pixels
     /// @return the rows, 1 or more
     [[nodiscard]] int32_t message_log_most_rows(int32_t step);
+
+    /// Returns where the message log may draw: the overlays' area, less the
+    /// rows the Brain Lab panels cover at its top and bottom, so a game
+    /// message is not drawn under them.
+    ///
+    /// @return the area, in canvas pixels
+    [[nodiscard]] oa::ui::display_layout::Rect message_log_area() const;
 
     /// Returns the canvas rectangle some log lines cover in the composed frame.
     ///

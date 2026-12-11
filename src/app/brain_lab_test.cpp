@@ -932,16 +932,58 @@ void the_instructions_read_a_window_and_leave_the_opening_out() {
     // The opening's fits and start: a tick of 22M, left out of the cell.
     streams.take_log("tick 1 seat 0 brain\ncall fits\ncall start\n");
     sample_at(1, 22400000);
-    OA_CHECK(streams.totals(0).recent_instructions == 0);
+    namespace panels = oa::app::brain_lab_panels;
+    OA_CHECK(panels::cell_text(streams.totals(0), panels::Column::instructions) == "0/2M");
     OA_CHECK(streams.timeline(0).back().opening);
     // A burst every tenth tick reads as the burst for the window's ticks.
     for (uint32_t tick = 2; tick <= 20; ++tick)
         sample_at(tick, tick == 10 ? 8263 : 0);
     OA_CHECK(streams.totals(0).recent_instructions == 8263);
+    OA_CHECK(panels::cell_text(streams.totals(0), panels::Column::instructions) == "8263/2M");
     OA_CHECK(!streams.timeline(0).back().opening);
     for (uint32_t tick = 21; tick <= 40; ++tick)
         sample_at(tick, 150);
     OA_CHECK(streams.totals(0).recent_instructions == 150);
+}
+
+void the_panels_layout_is_remembered() {
+    namespace panels = oa::app::brain_lab_panels;
+    panels::Memory memory;
+    OA_CHECK(panels::memory_text(memory).empty());
+    OA_CHECK(panels::memory_of("") == memory);
+    memory.collapsed[static_cast<std::size_t>(panels::LabPanel::console)] = true;
+    memory.collapsed[static_cast<std::size_t>(panels::LabPanel::seats)] = true;
+    memory.collapsed_sections = lab::brain_lab_section_bit(lab::BrainLabSection::pieces) |
+                                lab::brain_lab_section_bit(lab::BrainLabSection::threads);
+    memory.dock_height = 180;
+    memory.console_share = 40;
+    memory.inspector_place = panels::Place{{true, 12}, {false, 64}};
+    memory.inspector_size = {220, 300};
+    const std::string text = panels::memory_text(memory);
+    OA_CHECK(
+        text == "collapsed=seats,console sections=threads,pieces dock=180 split=40 "
+                "inspector=r12,t64 size=220x300"
+    );
+    OA_CHECK(panels::memory_of(text) == memory);
+    // A word it does not know, or a value it cannot read, keeps the default.
+    const panels::Memory read = panels::memory_of(
+        "collapsed=dock,mirror dock=12 split=95 inspector=x1,t2 size=10x10 more=1"
+    );
+    OA_CHECK(read.collapsed[static_cast<std::size_t>(panels::LabPanel::dock)]);
+    OA_CHECK(read.dock_height == 0 && read.console_share == 0 && !read.inspector_place);
+    OA_CHECK(read.inspector_size.x == 0);
+
+    // A place is measured from the nearer edges, and kept inside.
+    const oa::ui::kit::Point size{1000, 600};
+    const panels::Place place = panels::place_at(size, {700, 100, 250, 300});
+    OA_CHECK(place.across.from_end && place.across.points == 50);
+    OA_CHECK(!place.down.from_end && place.down.points == 100);
+    const oa::ui::kit::Rect back = panels::rect_at(size, {250, 300}, place);
+    OA_CHECK(back.x == 700 && back.y == 100 && back.width == 250 && back.height == 300);
+    const oa::ui::kit::Rect smaller = panels::rect_at({600, 400}, {250, 300}, place);
+    OA_CHECK(smaller.x == 300 && smaller.y == 100);
+    const oa::ui::kit::Rect held = panels::rect_at({200, 200}, {250, 300}, place);
+    OA_CHECK(held.x == 0 && held.y == 0);
 }
 
 void order_lines_name_their_unit() {
@@ -1537,11 +1579,22 @@ void the_panels_fit_three_battlefields() {
                     {inspecting.inspector_close.x + 2, inspecting.inspector_close.y + 2}
                 ) == panels::inspector_close
             );
+            // Its title bar moves it; its rows are no control of their own.
+            OA_CHECK(
+                oa::ui::kit::hit(
+                    inspecting.list,
+                    {inspecting.inspector_title.x + 12, inspecting.inspector_title.y + 4}
+                ) == panels::inspector_area
+            );
             OA_CHECK(
                 oa::ui::kit::hit(
                     inspecting.list,
                     {inspecting.inspector_rows.x + 2, inspecting.inspector_rows.y + 2}
-                ) == panels::inspector_area
+                ) == oa::ui::kit::no_control
+            );
+            OA_CHECK(
+                panels::docked_inspector(inspecting).x == column.x &&
+                panels::docked_inspector(inspecting).width == column.width
             );
 
             // The editor takes what lies between the seat bar and the dock,
@@ -2079,6 +2132,246 @@ void the_setup_shows_the_pointed_seats_start() {
     OA_CHECK(said);
     OA_CHECK(seat_dots(placeholder, test_seat_colour(1), 6).size() == 1);
 }
+
+/// Returns the panels' words in English, as the fit check lays them out.
+oa::app::brain_lab_panels::Words english_panel_words() {
+    namespace panels = oa::app::brain_lab_panels;
+    panels::Words words;
+    words.whole_map = "Whole map";
+    words.columns = {
+        "Metal",
+        "Energy",
+        "Units",
+        "Army",
+        "Orders",
+        "Refused",
+        "Instructions",
+        "Bank",
+        "Lua memory"
+    };
+    words.console = "Console";
+    words.timeline = "Timeline";
+    words.kinds = {"Prints", "Calls", "Orders", "Refused", "Sections", "Draws", "Stops", "Debug"};
+    words.all_seats = "All seats";
+    words.pause = "Pause";
+    words.resume = "Resume";
+    words.step = "Step";
+    words.run_to = "Run to tick";
+    words.run = "Run";
+    words.inspector = inspector_words();
+    words.editor = "Editor";
+    words.save = "Save";
+    words.find = "Find";
+    words.previous = "Previous";
+    words.next = "Next";
+    words.no_file = "No file is open.";
+    words.reload = "Reload brain";
+    words.seats = "Seats";
+    words.collapse = "Collapse";
+    words.expand = "Show";
+    words.move = "Drag to move";
+    words.resize = "Drag to resize";
+    words.instructions_tip = "The most in {ticks} ticks";
+    return words;
+}
+
+void collapsed_and_moved_panels_lay_out() {
+    namespace panels = oa::app::brain_lab_panels;
+    namespace kit = oa::ui::kit;
+    const panels::Words words = english_panel_words();
+    for (const kit::Point size :
+         {kit::Point{512, 416}, kit::Point{1152, 656}, kit::Point{896, 508}}) {
+        const panels::Layout open = panels::lay_out(size, 3, words, nullptr, true, true);
+        controls_fit(open, "open");
+        // Each panel's collapse button lies on its title bar.
+        OA_CHECK(
+            kit::hit(
+                open.list, {open.seat_window.collapse.x + 4, open.seat_window.collapse.y + 4}
+            ) == panels::seats_collapse
+        );
+        OA_CHECK(
+            kit::hit(
+                open.list, {open.clock_window.collapse.x + 4, open.clock_window.collapse.y + 4}
+            ) == panels::dock_collapse
+        );
+        OA_CHECK(
+            kit::hit(open.list, {open.clock_window.grip.x + 2, open.clock_window.grip.y + 4}) ==
+            panels::dock_grip
+        );
+        OA_CHECK(
+            kit::hit(open.list, {open.dock_split.x + 1, open.dock_split.y + 20}) ==
+            panels::dock_split
+        );
+        OA_CHECK(
+            kit::hit(
+                open.list, {open.inspector_window.resize.x + 3, open.inspector_window.resize.y + 3}
+            ) == panels::inspector_resize
+        );
+
+        // Collapsed, the seat bar is its heading row, the dock its clock
+        // strip, the inspector and the editor their title bars, and the
+        // battlefield shows between.
+        panels::Memory memory;
+        for (bool& collapsed : memory.collapsed)
+            collapsed = true;
+        const panels::Layout shut = panels::lay_out(size, 3, words, nullptr, true, true, memory);
+        controls_fit(shut, "collapsed");
+        OA_CHECK(shut.seat_bar.height == panels::row_height && shut.rows.empty());
+        OA_CHECK(shut.dock.height == panels::clock_height && shut.line_rows == 0);
+        OA_CHECK(shut.inspector.height == kit::mini_title_height && shut.inspector_row_count == 0);
+        OA_CHECK(shut.editor.height == kit::mini_title_height && shut.editor_rows == 0);
+        OA_CHECK(!panels::covers(shut, {size.x / 3, size.y / 2}));
+        OA_CHECK(panels::covers(shut, {shut.clock.x + 2, shut.clock.y + 2}));
+        OA_CHECK(
+            kit::hit(
+                shut.list, {shut.seat_window.collapse.x + 4, shut.seat_window.collapse.y + 4}
+            ) == panels::seats_collapse
+        );
+
+        // The console collapsed: a strip at the dock's top; the timeline takes the width.
+        panels::Memory console_shut;
+        console_shut.collapsed[static_cast<std::size_t>(panels::LabPanel::console)] = true;
+        const panels::Layout wide =
+            panels::lay_out(size, 3, words, nullptr, false, false, console_shut);
+        controls_fit(wide, "console collapsed");
+        OA_CHECK(wide.console.height == kit::mini_title_height && wide.line_rows == 0);
+        OA_CHECK(wide.timeline.width > open.timeline.width && wide.graphs[3].height > 0);
+        OA_CHECK(wide.dock.height == panels::lay_out(size, 3, words, nullptr).dock.height);
+
+        // A dragged dock and split; a floating inspector leaves the dock whole.
+        panels::Memory moved;
+        moved.dock_height = 200;
+        moved.console_share = 40;
+        moved.inspector_place = panels::Place{{false, 40}, {false, 60}};
+        moved.inspector_size = {200, 150};
+        const panels::Layout dragged = panels::lay_out(size, 3, words, nullptr, true, false, moved);
+        const int32_t left_over =
+            size.y - (dragged.seat_bar.y + dragged.seat_bar.height) - 2 * panels::margin;
+        OA_CHECK(
+            dragged.dock.height ==
+            std::min(
+                std::clamp(
+                    200,
+                    panels::least_dock,
+                    std::max(left_over * panels::most_dock_share / 100, panels::least_dock)
+                ),
+                left_over
+            )
+        );
+        OA_CHECK(dragged.console.width == (dragged.dock.width - panels::margin) * 40 / 100);
+        OA_CHECK(
+            dragged.inspector_floats && dragged.inspector.x == 40 && dragged.inspector.y == 60 &&
+            dragged.inspector.width == 200 && dragged.inspector.height == 150
+        );
+        OA_CHECK(dragged.dock.width == size.x - 2 * panels::margin);
+        OA_CHECK(
+            dragged.inspector_row_count ==
+            static_cast<std::size_t>(
+                (150 - kit::mini_title_height - kit::mini_foot_height - 1) / panels::row_height
+            )
+        );
+        OA_CHECK(panels::docked_inspector(dragged).width > 0);
+    }
+}
+
+void the_console_wraps_and_the_inspector_collapses_its_parts() {
+    namespace panels = oa::app::brain_lab_panels;
+    namespace kit = oa::ui::kit;
+    const panels::Words words = english_panel_words();
+    const panels::Layout laid = panels::lay_out({512, 416}, 2, words, nullptr, true);
+    lab::BrainLabStreams streams;
+    streams.reset(2);
+    streams.take_print(0, 1, "short");
+    std::string message =
+        "steady-commander: tick: brain.lua:254: attempt to concatenate a nil value";
+    for (int more = 0; more < 2; ++more)
+        message += " (field 'squad' of local 'plan' in the onTick hook)";
+    streams.take_stop(0, 2, message, "stack traceback:\n\tbrain.lua:254: in field 'think'\n");
+    panels::View view;
+    view.streams = &streams;
+    const std::vector<panels::ConsoleRow> rows = panels::console_rows(laid, view, nullptr);
+    // The stop wraps over several rows, none wider than the lines; every word shows.
+    OA_CHECK(rows.size() >= 5);
+    std::string joined;
+    std::size_t stop_rows = 0;
+    for (const panels::ConsoleRow& row : rows) {
+        OA_CHECK(static_cast<int32_t>(row.text.size()) * 6 <= laid.lines.width - 57);
+        if (row.line->kind == lab::BrainLabLineKind::stop && !row.line->traceback) {
+            joined += (joined.empty() ? "" : " ") + row.text;
+            ++stop_rows;
+        }
+    }
+    OA_CHECK(stop_rows >= 2 && joined == message);
+    OA_CHECK(rows.front().first && rows.front().text == "short");
+    // A press on a stop's second row names the stop.
+    std::size_t second = 0;
+    for (std::size_t index = 0; index < rows.size(); ++index)
+        if (rows[index].line->kind == lab::BrainLabLineKind::stop && !rows[index].first) {
+            second = index;
+            break;
+        }
+    const lab::BrainLabLine* pressed = panels::console_line_at(
+        laid,
+        view,
+        {laid.lines.x + 80, laid.lines.y + static_cast<int32_t>(second) * panels::row_height + 2}
+    );
+    OA_CHECK(pressed != nullptr && pressed->text == message);
+
+    // The inspector lists each part's rows under a header that collapses them.
+    lab::BrainLabUnit unit;
+    unit.id = 7;
+    unit.type = "ARMPW";
+    unit.name = "Peewee";
+    unit.scripted = true;
+    unit.pieces = {{"torso", {}, {}, false}, {"head", {}, {}, false}};
+    view.unit = &unit;
+    std::vector<lab::BrainLabRow> lines = panels::inspector_lines(view, words);
+    const auto pieces = std::find_if(lines.begin(), lines.end(), [](const lab::BrainLabRow& row) {
+        return row.tone == lab::BrainLabRowTone::heading &&
+               row.section == lab::BrainLabSection::pieces;
+    });
+    OA_CHECK(pieces != lines.end() && pieces->count == "2");
+    OA_CHECK(lines.back().label == "head" && lines.back().section == lab::BrainLabSection::pieces);
+    const std::size_t all = lines.size();
+    view.collapsed_sections = lab::brain_lab_section_bit(lab::BrainLabSection::pieces);
+    lines = panels::inspector_lines(view, words);
+    OA_CHECK(lines.size() == all - 2 && lines.back().tone == lab::BrainLabRowTone::heading);
+    // Its headers are controls, expanded while their rows show.
+    const panels::Layout tall = panels::lay_out({1152, 656}, 2, words, nullptr, true);
+    const std::vector<kit::Control> headers = panels::section_controls(tall, view, words);
+    bool found = false;
+    for (const kit::Control& header : headers)
+        if (header.name == "brain-lab-panels.inspector.section.pieces") {
+            found = true;
+            OA_CHECK(!header.expanded && header.id == panels::section_header + 7);
+            OA_CHECK(
+                panels::inspector_line_at(
+                    tall, view, words, {header.rect.x + 2, header.rect.y + 2}
+                ) == std::optional<std::size_t>{lines.size() - 1}
+            );
+        }
+    OA_CHECK(found);
+    // A row too long for its room shows whole in the tip.
+    unit.pieces = {
+        {"a_piece_whose_name_is_far_too_long_to_fit_its_column_of_the_rows", {}, {}, false}
+    };
+    view.collapsed_sections = 0;
+    lines = panels::inspector_lines(view, words);
+    const std::size_t last = lines.size() - 1;
+    const int32_t last_y =
+        tall.inspector_rows.y + static_cast<int32_t>(last) * panels::row_height + 2;
+    OA_CHECK(last < tall.inspector_row_count);
+    const std::string tip =
+        panels::tip_text(tall, view, words, nullptr, {tall.inspector_rows.x + 20, last_y});
+    OA_CHECK(tip.find("a_piece_whose_name_is_far_too_long") == 0);
+    // A handle's tip says what it does.
+    OA_CHECK(
+        panels::tip_text(
+            laid, view, words, nullptr, {laid.clock_window.grip.x + 2, laid.clock.y + 4}
+        ) == "Drag to resize"
+    );
+}
+
 } // namespace
 
 int main() {
@@ -2102,6 +2395,7 @@ int main() {
         order_lines_read_as_words();
         a_hook_called_each_tick_folds_into_one_line();
         the_instructions_read_a_window_and_leave_the_opening_out();
+        the_panels_layout_is_remembered();
         each_unit_keeps_its_orders();
         the_inspector_words_numbers_and_orders();
         the_inspector_lists_a_unit();
@@ -2118,6 +2412,8 @@ int main() {
         the_preview_marks_every_start_and_the_pointed_seat();
         the_setup_fits_three_windows();
         the_setup_shows_the_pointed_seats_start();
+        collapsed_and_moved_panels_lay_out();
+        the_console_wraps_and_the_inspector_collapses_its_parts();
     } catch (const std::exception& failure) {
         std::fprintf(stderr, "app-brain-lab: %s\n", failure.what());
         return 1;

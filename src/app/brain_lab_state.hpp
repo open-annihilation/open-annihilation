@@ -8,6 +8,7 @@
 #include "oa/app/brain_lab.hpp"
 #include "oa/app/brain_lab_editor.hpp"
 #include "oa/app/brain_lab_inspector.hpp"
+#include "oa/app/brain_lab_panels.hpp"
 #include "oa/app/brain_lab_streams.hpp"
 #include "oa/app/brain_seats.hpp"
 #include "oa/app/runtime.hpp"
@@ -84,6 +85,20 @@ struct Runtime::BrainLabState {
     std::array<std::array<uint64_t, 6>, brain_lab_stream_seats> refusals_seen{};
     /// The panels show. Brain Lab's panels key hides and shows them.
     bool panels_shown{true};
+    /// How the person left the panels: which are collapsed, the dock's
+    /// height and split, the inspector's place and size, its collapsed
+    /// parts. Read from the preferences once, and kept there as it changes.
+    brain_lab_panels::Memory panel_memory{};
+    /// panel_memory has been read from the preferences.
+    bool panel_memory_read{};
+    /// Changes whenever panel_memory does.
+    uint64_t panel_memory_revision{};
+    /// The battlefield's rows the panels cover at its top and its bottom,
+    /// in the panels' points, and the panels' scale in percent: the message
+    /// log keeps clear of them.
+    int32_t panel_top_points{};
+    int32_t panel_bottom_points{};
+    int32_t panel_scale_percent{100};
     /// The battlefield shows what the brains draw with brain.debug, for the
     /// seats the console shows. Brain Lab's drawing key hides and shows it.
     bool drawing_shown{true};
@@ -98,6 +113,9 @@ struct Runtime::BrainLabState {
     std::string run_to_text{};
     /// The run-to field takes the keys.
     bool run_to_focused{};
+    /// The run-to field's digits are selected, as it took the keys: the
+    /// first digit typed replaces them, and Backspace clears them.
+    bool run_to_selected{};
     /// The tick a run is heading for; empty while none runs.
     std::optional<uint32_t> run_to{};
     /// Why the last run to a tick did not start, until another starts.

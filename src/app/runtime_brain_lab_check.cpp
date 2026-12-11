@@ -295,6 +295,66 @@ void Runtime::check_brain_lab() {
         );
         frame();
     };
+    // A press on a named control, a move by some window pixels and the
+    // release: a drag of one of the panels' handles.
+    const auto drag_named = [&](std::string_view name, int32_t across, int32_t down) {
+        const std::optional<AutomationControl> control = named(name);
+        require(control.has_value(), std::string(name) + " is not shown");
+        const layout::Point from{
+            control->window_x + control->window_width / 2,
+            control->window_y + control->window_height / 2
+        };
+        constexpr int kSteps = 4;
+        const auto send = [&](SDL_EventType type, layout::Point pixel) {
+            SDL_Event event = window_pointer_event(
+                sdl_.window,
+                sdl_.renderer,
+                type,
+                pixel,
+                type == SDL_EVENT_MOUSE_MOTION ? 0 : SDL_BUTTON_LEFT
+            );
+            bool going = true;
+            dispatch_event(event, going);
+            require(going, "a drag ended the run");
+        };
+        send(SDL_EVENT_MOUSE_MOTION, from);
+        send(SDL_EVENT_MOUSE_BUTTON_DOWN, from);
+        for (int step = 1; step <= kSteps; ++step)
+            send(
+                SDL_EVENT_MOUSE_MOTION,
+                {from.x + across * step / kSteps, from.y + down * step / kSteps}
+            );
+        send(SDL_EVENT_MOUSE_BUTTON_UP, {from.x + across, from.y + down});
+        frames(2);
+    };
+    // Two presses on a named control that land as one.
+    const auto double_click_named = [&](std::string_view name) {
+        const std::optional<AutomationControl> control = named(name);
+        require(control.has_value(), std::string(name) + " is not shown");
+        const layout::Point at{
+            control->window_x + control->window_width / 2,
+            control->window_y + control->window_height / 2
+        };
+        for (const uint8_t clicks : {uint8_t{1}, uint8_t{2}})
+            for (const SDL_EventType type :
+                 {SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_EVENT_MOUSE_BUTTON_UP}) {
+                SDL_Event event =
+                    window_pointer_event(sdl_.window, sdl_.renderer, type, at, SDL_BUTTON_LEFT);
+                event.button.clicks = clicks;
+                bool going = true;
+                dispatch_event(event, going);
+                require(going, "a double click ended the run");
+            }
+        frames(2);
+    };
+    // How the panels were left, as the check's preferences keep it.
+    const auto kept_layout = [this] {
+        const auto kept = preference_values_.find(std::string(brain_lab_panels::memory_key));
+        return kept == preference_values_.end() ? std::string() : kept->second;
+    };
+    const auto panel_collapsed = [this](brain_lab_panels::LabPanel panel) {
+        return brain_lab_state().panel_memory.collapsed[static_cast<std::size_t>(panel)];
+    };
     const auto top_is = [this](std::string_view name) {
         const LayerScreen* top = oa_layer().top();
         return top != nullptr && top->name() == name;
@@ -831,14 +891,56 @@ void Runtime::check_brain_lab() {
           "timeline"})
         require(named(panels + part).has_value(), panels + part + " is not shown");
     require(!named(panels + "seat.4").has_value(), "the seat bar has a fourth row");
+    // A seat's view moves the camera onto the seat when none of its units
+    // is in the picture, and leaves it where it is when one is.
+    const auto seat_in_picture = [this](uint8_t seat) {
+        for (std::size_t index = 1; index < match_->world().slots.size(); ++index) {
+            const auto& slot = match_->world().slots[index];
+            if (slot.unit == nullptr || slot.record.type_index == 0 ||
+                slot.record.owner_index != seat)
+                continue;
+            const int32_t x = static_cast<int32_t>(slot.unit->position[0] >> 16);
+            const int32_t z = static_cast<int32_t>(slot.unit->position[2] >> 16);
+            if (x >= match_camera_x_ && x < match_camera_x_ + visible_map_width() &&
+                z >= match_camera_z_ && z < match_camera_z_ + visible_map_height())
+                return true;
+        }
+        return false;
+    };
+    const bool seat_two_away = !seat_in_picture(1);
+    const std::array<int32_t, 2> seat_one_camera{match_camera_x_, match_camera_z_};
     click_named(panels + "seat.2");
     require(
         watched_player_ == 1 && watched_sight_ == WatchedSight::player,
         "seat 2's row did not show seat 2's view"
     );
+    require(seat_in_picture(1), "seat 2's view left the camera off seat 2's units");
+    if (seat_two_away)
+        require(
+            match_camera_x_ != seat_one_camera[0] || match_camera_z_ != seat_one_camera[1],
+            "seat 2's view left the camera where it was"
+        );
+    // A view of a seat whose units are in the picture keeps the camera.
+    const std::array<int32_t, 2> seat_two_camera{match_camera_x_, match_camera_z_};
+    click_named(panels + "whole-map");
+    click_named(panels + "seat.2");
+    require(
+        match_camera_x_ == seat_two_camera[0] && match_camera_z_ == seat_two_camera[1],
+        "seat 2's view moved a camera that showed seat 2"
+    );
     click_named(panels + "whole-map");
     require(watched_player_ == OA_PLAYER_COUNT, "the whole map's cell did not show the whole map");
-    std::cout << "brain lab check: the seat bar's rows show each seat's view\n";
+    // Back over seat 1's commander, where the match opened, for the pictures after.
+    for (std::size_t index = 1; index < match_->world().slots.size(); ++index) {
+        const auto& slot = match_->world().slots[index];
+        if (slot.unit != nullptr && slot.record.type_index != 0 && slot.record.owner_index == 0) {
+            center_camera_on_unit(static_cast<uint16_t>(index));
+            break;
+        }
+    }
+    frame();
+    std::cout << "brain lab check: the seat bar's rows show each seat's view"
+              << (seat_two_away ? ", the camera on the seat" : "") << '\n';
 
     // The clock: pause, step one tick, run to a tick, by button and by key.
     click_named(panels + "pause");
@@ -876,6 +978,39 @@ void Runtime::check_brain_lab() {
         run_brain_lab_to(target).empty() && !brain_lab_state().run_to &&
             match_->state().game.tick == target,
         "a run to the tick on screen did something"
+    );
+    // The field takes the keys again with its tick selected: a digit typed
+    // replaces it rather than following it.
+    tap(SDLK_G);
+    require(
+        brain_lab_state().run_to_focused && brain_lab_state().run_to_selected,
+        "the run-to field did not select its tick"
+    );
+    {
+        SDL_Event typed{};
+        typed.type = SDL_EVENT_TEXT_INPUT;
+        typed.text.text = "7";
+        bool going = true;
+        dispatch_event(typed, going);
+        require(going, "typing ended the run");
+    }
+    require(
+        brain_lab_state().run_to_text == "7",
+        "typing after the run-to field's tick made " + brain_lab_state().run_to_text
+    );
+    tap(SDLK_ESCAPE);
+    require(!brain_lab_state().run_to_focused, "Escape did not leave the run-to field");
+    // The clock says how fast the game runs; the game's messages start under the seat bar.
+    require(
+        named(panels + "clock").has_value() &&
+            named(panels + "clock")->text.find("Normal speed") != std::string::npos,
+        "the clock does not say the game's speed"
+    );
+    require(
+        message_log_area().y > overlay_area().y &&
+            message_log_area().y + message_log_area().height <
+                overlay_area().y + overlay_area().height,
+        "the message log lies under the seat bar or the dock"
     );
     tap(SDLK_K);
     require(!brain_lab_paused(), "the pause key did not let the match run on");
@@ -937,6 +1072,76 @@ void Runtime::check_brain_lab() {
         named(panels + "seat.1").has_value(), "the panels did not come back after the game menu"
     );
     std::cout << "brain lab check: the panels fit 640x480, 1280x720 and 1920x1080\n";
+
+    // Each panel collapses to its title bar and shows again, and the
+    // preferences keep it; the dock's grip and split resize it.
+    window_of(1280, 720);
+    click_named(panels + "seats.collapse");
+    require(
+        panel_collapsed(brain_lab_panels::LabPanel::seats) &&
+            !named(panels + "seat.1").has_value() && named(panels + "whole-map").has_value() &&
+            kept_layout().find("collapsed=seats") != std::string::npos,
+        "the seat bar did not collapse to its title bar"
+    );
+    click_named(panels + "dock.collapse");
+    require(
+        panel_collapsed(brain_lab_panels::LabPanel::dock) &&
+            !named(panels + "console").has_value() && !named(panels + "timeline").has_value() &&
+            named(panels + "pause").has_value(),
+        "the dock did not collapse to its clock strip"
+    );
+    snapshot("panels-collapsed");
+    click_named(panels + "dock.collapse");
+    click_named(panels + "seats.collapse");
+    require(
+        named(panels + "seat.1").has_value() && named(panels + "console").has_value() &&
+            kept_layout().empty(),
+        "the seat bar and the dock did not show again"
+    );
+    const int32_t console_width = named(panels + "console")->window_width;
+    const int32_t timeline_width = named(panels + "timeline")->window_width;
+    click_named(panels + "console.collapse");
+    require(
+        !named(panels + "console").has_value() &&
+            named(panels + "timeline")->window_width > timeline_width,
+        "the console did not collapse to a strip and give the timeline its width"
+    );
+    click_named(panels + "timeline.collapse");
+    require(!named(panels + "timeline").has_value(), "the timeline did not collapse to a strip");
+    click_named(panels + "console.collapse");
+    click_named(panels + "timeline.collapse");
+    require(
+        named(panels + "console").has_value() && named(panels + "timeline").has_value() &&
+            named(panels + "console")->window_width == console_width,
+        "the console and the timeline did not show again"
+    );
+    const int32_t console_height = named(panels + "console")->window_height;
+    drag_named(panels + "dock.grip", 0, -60);
+    require(
+        brain_lab_state().panel_memory.dock_height > 0 &&
+            named(panels + "console")->window_height > console_height &&
+            kept_layout().find("dock=") != std::string::npos,
+        "the dock's grip did not make the dock taller"
+    );
+    drag_named(panels + "dock.split", -120, 0);
+    require(
+        brain_lab_state().panel_memory.console_share > 0 &&
+            brain_lab_state().panel_memory.console_share < brain_lab_panels::console_share &&
+            named(panels + "console")->window_width < console_width,
+        "the dock's split did not narrow the console"
+    );
+    snapshot("panels-resized");
+    brain_lab_state().panel_memory = {};
+    ++brain_lab_state().panel_memory_revision;
+    remember_brain_lab_panels();
+    frames(2);
+    require(
+        kept_layout().empty() && named(panels + "console")->window_width == console_width,
+        "the panels did not lay out as before"
+    );
+    std::cout << "brain lab check: each panel collapsed and showed again, and the dock resized\n";
+    // Back to the smallest window, where the inspector's checks start.
+    window_of(kCanvasWidth, kCanvasHeight);
 
     // The unit inspector: a click on seat 1's first unit, its commander,
     // shows it as the match holds it, and each tick's end reads it again.
@@ -1039,6 +1244,79 @@ void Runtime::check_brain_lab() {
     window_of(1280, 720);
     panels_fit("1280x720", "inspector");
     snapshot("panels-inspector");
+    // Each part collapses and shows again; the inspector collapses, moves,
+    // resizes and docks again with a double click; the preferences keep it.
+    require(
+        named(panels + "inspector.section.weapons").has_value() &&
+            named(panels + "inspector.section.weapons")->expanded,
+        "the inspector's weapons have no header"
+    );
+    click_named(panels + "inspector.section.weapons");
+    require(
+        (brain_lab_state().panel_memory.collapsed_sections &
+         brain_lab_section_bit(BrainLabSection::weapons)) != 0 &&
+            !named(panels + "inspector.section.weapons")->expanded &&
+            kept_layout().find("sections=weapons") != std::string::npos,
+        "the inspector's weapons did not collapse"
+    );
+    snapshot("panels-inspector-sections");
+    click_named(panels + "inspector.section.weapons");
+    require(
+        named(panels + "inspector.section.weapons")->expanded, "the weapons did not show again"
+    );
+    click_named(panels + "inspector.collapse");
+    require(
+        panel_collapsed(brain_lab_panels::LabPanel::inspector) &&
+            named(panels + "inspector").has_value() &&
+            !named(panels + "inspector.section.weapons").has_value(),
+        "the inspector did not collapse to its title bar"
+    );
+    click_named(panels + "inspector.collapse");
+    drag_named(panels + "inspector", -400, 30);
+    require(
+        brain_lab_state().panel_memory.inspector_place.has_value() &&
+            kept_layout().find("inspector=") != std::string::npos,
+        "a drag of the inspector's title bar did not move it"
+    );
+    const int32_t inspector_height = named(panels + "inspector.resize")->window_y;
+    drag_named(panels + "inspector.resize", 60, -120);
+    require(
+        named(panels + "inspector.resize")->window_y < inspector_height &&
+            brain_lab_state().panel_memory.inspector_size.x > 0,
+        "a drag of the inspector's corner did not resize it"
+    );
+    snapshot("panels-floating");
+    double_click_named(panels + "inspector");
+    require(
+        !brain_lab_state().panel_memory.inspector_place && kept_layout().empty(),
+        "a double click did not dock the inspector again"
+    );
+    panels_fit("1280x720", "inspector");
+    // The orders it was given read as words: units by name and places in map units.
+    for (const BrainLabLine& given : brain_lab_state().streams.unit_orders(commander)) {
+        const std::string worded = brain_lab_shown_text(given);
+        require(
+            !given.words.empty() &&
+                worded.find("#" + std::to_string(commander)) != std::string::npos,
+            "the order line " + given.text + " has no words"
+        );
+    }
+    for (const BrainLabLine* order : brain_lab_state().streams.lines(
+             brain_lab_every_seat, brain_lab_kind_bit(BrainLabLineKind::order), 0, 4096
+         )) {
+        const std::string worded = brain_lab_shown_text(*order);
+        std::size_t figures = 0;
+        for (const char letter : worded + " ") {
+            if (letter >= '0' && letter <= '9') {
+                ++figures;
+                continue;
+            }
+            require(figures < 5, "the order line " + worded + " shows a raw 16.16 number");
+            figures = 0;
+        }
+    }
+    std::cout << "brain lab check: the inspector's parts collapsed, it moved, resized and docked, "
+                 "and its orders read as words\n";
     window_of(kCanvasWidth, kCanvasHeight);
     panels_fit("640x480", "inspector");
     click_named(panels + "inspector.close");
@@ -1137,6 +1415,10 @@ void Runtime::check_brain_lab() {
         stops.size() >= 2 && stops.front()->text.find("chatty stops here") != std::string::npos &&
             stops.front()->tick >= 95 && stops.front()->tick <= 96 && stops.back()->traceback,
         "the console did not keep the stop and its traceback"
+    );
+    require(
+        stops.back()->text.find("in function <brain.lua:2>") != std::string::npos,
+        "the traceback's line " + stops.back()->text + " does not name its function"
     );
     require(
         streams.count(0b01, kind(BrainLabLineKind::call)) > 0, "the brain log's calls are missing"

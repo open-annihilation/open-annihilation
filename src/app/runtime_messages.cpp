@@ -381,7 +381,7 @@ std::vector<std::string> Runtime::message_log_rows(std::string_view text, int32_
     // battlefield's without the touch controls) from where the line's text
     // starts.
     const int scale = hud_text_scale();
-    const auto area = overlay_area();
+    const auto area = message_log_area();
     const auto corner = message_log_corner(match_layout_, area);
     const int right = area.x + area.width;
     const int width = right - (corner.x + (x - oa::ui::hud::kMessageLogLeft) * scale);
@@ -391,8 +391,19 @@ std::vector<std::string> Runtime::message_log_rows(std::string_view text, int32_
     return rows;
 }
 
+oa::ui::display_layout::Rect Runtime::message_log_area() const {
+    oa::ui::display_layout::Rect area = overlay_area();
+    // Brain Lab's seat bar and dock lie over the battlefield's top and
+    // bottom: the log starts under the one and stops above the other.
+    const std::array<int32_t, 2> covered = brain_lab_panel_rows();
+    const int32_t top = std::min(covered[0], area.height);
+    area.y += top;
+    area.height = std::max(area.height - top - covered[1], 0);
+    return area;
+}
+
 int32_t Runtime::message_log_most_rows(int32_t step) {
-    const auto area = overlay_area();
+    const auto area = message_log_area();
     const auto corner = message_log_corner(match_layout_, area);
     int bottom = area.y + area.height;
     // The rows stop a row above the clock while it shows.
@@ -434,7 +445,7 @@ void Runtime::draw_match_message_log() {
     const bool gui = !gui_font_.sequences.empty();
     // The log is painted on the battlefield's layer, from its corner in the
     // overlays' area.
-    const auto log_corner = message_log_corner(match_layout_, overlay_area());
+    const auto log_corner = message_log_corner(match_layout_, message_log_area());
     Paint paint{
         this,
         &message_font(),
@@ -601,7 +612,7 @@ void Runtime::draw_match_message_log() {
 }
 
 CanvasRect Runtime::message_log_rect(std::size_t lines) {
-    const auto area = overlay_area();
+    const auto area = message_log_area();
     const auto corner = message_log_corner(match_layout_, area);
     const int right = area.x + area.width;
     const int bottom = area.y + area.height;
@@ -845,7 +856,7 @@ void Runtime::check_game_speed_messages() {
     // The canvas pixels of the log's screen pixel (x, y) are a scale x scale
     // block from the log's corner.
     const int scale = hud_text_scale();
-    const auto overlays = overlay_area();
+    const auto overlays = message_log_area();
     const auto log_corner = message_log_corner(match_layout_, overlays);
     const auto rgb_at = [](const renderer::Surface& frame, int x, int y) {
         std::array<uint8_t, 3> rgb{};

@@ -24,14 +24,16 @@ namespace {
 
 namespace kit = oa::ui::kit;
 namespace colour = oa::ui::kit::colour;
+namespace mini = oa::ui::kit::mini_colour;
 
 /// The least width of each column, in points, in Column's order.
 constexpr std::array<int32_t, column_count> kLeastColumn{34, 34, 26, 34, 26, 28, 52, 28, 42};
 /// The least width of the names' column, in points; the columns give way
 /// to it down to their least widths.
 constexpr int32_t kLeastName = 64;
-/// The width of the stop mark's column, in points.
-constexpr int32_t kMarkWidth = 10;
+/// The width of the stop mark's column, in points; on the heading row it
+/// holds the seat bar's collapse button.
+constexpr int32_t kMarkWidth = kit::mini_button_side + 2 * kit::mini_button_gap;
 /// Points either side of a cell's text.
 constexpr int32_t kCellPadding = 2;
 /// Points either side of a button's or a filter's words.
@@ -40,8 +42,6 @@ constexpr int32_t kButtonPadding = 5;
 constexpr int32_t kGap = 3;
 /// The run-to field's width, in points.
 constexpr int32_t kFieldWidth = 52;
-/// The console's share of the dock's width, in percent.
-constexpr int32_t kConsoleShare = 58;
 /// Points between a graph and the next.
 constexpr int32_t kGraphGap = 2;
 /// The console's columns: the tick's width, the seat's swatch and number,
@@ -52,25 +52,40 @@ constexpr int32_t kSeatNumberWidth = 14;
 constexpr int32_t kTracebackIndent = 8;
 /// Points between an inspector row's label and its value.
 constexpr int32_t kLabelGap = 6;
-/// How opaque the panels' ground is, in 256ths.
-constexpr uint32_t kGroundOpacity = 212;
+/// A blend that lays its colour on whole, in 256ths: a blend leaves the
+/// text-fit records of a build with checks alone, where a fill walks them.
+constexpr uint32_t kSolid = 256;
 /// How opaque the selected row's face is, in 256ths.
 constexpr uint32_t kSelectedOpacity = 200;
+/// Points a text may pass its measured width by as the canvas draws it,
+/// at a scale that rounds each glyph's pixels up, before it is shortened.
+constexpr int32_t kFitSlack = 2;
+/// How wide the smooth form draws capitals against the game font's measure
+/// of them, in percent, at most.
+constexpr int32_t kSmoothCapitals = 125;
 /// A character's width when no fonts measure it, in points.
 constexpr int32_t kCharacterGuess = 6;
 /// The text a cell shows when the seat has nothing there.
 constexpr std::string_view kNothing = "-";
 /// The stop mark's colour, and the colours of the marks and the lines.
-constexpr kit::Colour kStopColour = colour::danger;
+constexpr kit::Colour kStopColour = mini::danger;
 constexpr kit::Colour kRefusalColour = colour::lock;
 constexpr kit::Colour kSectionColour = colour::information;
 constexpr kit::Colour kReloadColour = colour::accent;
 /// How opaque the band across the line of a mistake is, in 256ths.
 constexpr uint32_t kMistakeOpacity = 56;
+/// How opaque a stop's or a reload's line down the graphs is, in 256ths.
+constexpr uint32_t kMarkLineOpacity = 128;
 /// The digits the editor's line numbers make room for.
 constexpr std::string_view kNumberRoom = "00000";
 /// The mark after a changed file's name.
 constexpr std::string_view kChangedMark = " *";
+/// A collapsed console's or timeline's strip: its title's room past the
+/// title's own width, in points.
+constexpr int32_t kStripRoom =
+    2 * kit::mini_inset + kit::mini_button_side + 3 * kit::mini_button_gap;
+/// The words between the parts of a field in the preference.
+constexpr char kFieldSeparator = ' ';
 
 /// Returns a text's width in the small font.
 ///
@@ -81,6 +96,27 @@ int32_t small_width(const kit::Fonts* fonts, std::string_view text) {
     if (fonts == nullptr)
         return static_cast<int32_t>(text.size()) * kCharacterGuess;
     return kit::text_width(*fonts, kit::FontRole::small, text);
+}
+
+/// Returns a text's width in the small font in capitals with a title's
+/// tracking, as a mini window's title is drawn.
+///
+/// @param fonts the fonts; null guesses
+/// @param text the text
+/// @return the width, in points
+int32_t title_width(const kit::Fonts* fonts, std::string_view text) {
+    const std::string capitals = kit::mini_capitals(text);
+    const auto characters = static_cast<int32_t>(kit::character_count(capitals));
+    const int32_t tracking = characters > 1 ? kit::mini_title_tracking * (characters - 1) : 0;
+    if (fonts == nullptr)
+        return small_width(fonts, capitals) + tracking;
+    // The smooth form draws capitals in the modern fonts, wider than the
+    // game font measures them.
+    return std::max(
+               kit::tracked_width(*fonts, kit::FontRole::small, capitals, kit::mini_title_tracking),
+               small_width(fonts, capitals) * kSmoothCapitals / 100 + tracking
+           ) +
+           kFitSlack;
 }
 
 /// Returns the right edge of a rectangle.
@@ -115,6 +151,8 @@ void add_control(
     std::string_view name,
     std::string_view text
 ) {
+    if (rect.width <= 0 || rect.height <= 0)
+        return;
     kit::Control control;
     control.id = id;
     control.rect = rect;
@@ -131,9 +169,9 @@ void add_control(
 ///
 /// @param view what is shown
 /// @param seat the engine player index
-/// @return its colour; the tertiary text colour for a seat it lacks
+/// @return its colour; the quiet text colour for a seat it lacks
 kit::Colour seat_colour(const View& view, std::size_t seat) {
-    return seat < view.seats.size() ? view.seats[seat].colour : colour::text_tertiary;
+    return seat < view.seats.size() ? view.seats[seat].colour : mini::muted;
 }
 
 /// Returns the colour a console line of a kind is drawn in.
@@ -143,7 +181,7 @@ kit::Colour seat_colour(const View& view, std::size_t seat) {
 kit::Colour line_colour(BrainLabLineKind kind) {
     switch (kind) {
     case BrainLabLineKind::print:
-        return colour::text;
+        return mini::text;
     case BrainLabLineKind::order:
         return colour::text_secondary;
     case BrainLabLineKind::refused:
@@ -155,39 +193,31 @@ kit::Colour line_colour(BrainLabLineKind kind) {
         return kStopColour;
     case BrainLabLineKind::call:
     case BrainLabLineKind::draw:
-        return colour::text_tertiary;
+        return mini::muted;
     }
-    return colour::text_tertiary;
+    return mini::muted;
 }
 
-/// Draws a button's face and its words.
+/// Draws a small button or a filter.
 ///
 /// @param canvas where it is drawn
 /// @param rect the button
 /// @param words its words
 /// @param hovered the pointer is over it
-/// @param on it is a filter that is on, or the chosen row
+/// @param on it is a filter that is on, or a panel's button while it is open
 void draw_button_face(
     const kit::Canvas& canvas, const kit::Rect& rect, std::string_view words, bool hovered, bool on
 ) {
-    if (on)
-        kit::fill_rect(canvas, rect, colour::filled);
-    else
-        kit::fill_rect(canvas, rect, hovered ? colour::raised_hover : colour::raised);
-    kit::outline_rect(canvas, rect, on ? colour::accent : colour::raised_border);
-    kit::box_text(
-        kit::clipped(canvas, rect),
-        kit::FontRole::small,
-        words,
-        rect,
-        kit::Align::centre,
-        on ? colour::text : colour::button_text
-    );
+    kit::MiniButtonLook look;
+    look.text = std::string(words);
+    look.hovered = hovered;
+    look.on = on;
+    kit::draw_mini_button(canvas, rect, look);
 }
 
 /// Draws one line of text in a box, cut at the box's edges. A text wider
 /// than the box starts at its left whatever the alignment, so its first
-/// words show.
+/// words show. The editor draws its lines this way.
 ///
 /// @param canvas where it is drawn
 /// @param box the box
@@ -207,6 +237,33 @@ void draw_cut_text(
         kit::measure_text(canvas, kit::FontRole::small, text) > box.width)
         align = kit::Align::left;
     kit::box_text(kit::clipped(canvas, box), kit::FontRole::small, text, box, align, ink);
+}
+
+/// Draws one line of text in a box, shortened with an ellipsis where it is
+/// wider: a tip shows it whole.
+///
+/// @param canvas where it is drawn
+/// @param box the box
+/// @param text the text
+/// @param align where it sits
+/// @param ink its colour
+void draw_fit_text(
+    const kit::Canvas& canvas,
+    const kit::Rect& box,
+    std::string_view text,
+    kit::Align align,
+    kit::Colour ink
+) {
+    if (box.width <= 0 || box.height <= 0 || text.empty())
+        return;
+    kit::box_text(
+        kit::clipped(canvas, box),
+        kit::FontRole::small,
+        kit::mini_fit(canvas, text, box.width),
+        box,
+        align,
+        ink
+    );
 }
 
 /// Returns the value a graph plots of a point.
@@ -244,7 +301,10 @@ int32_t tick_column(const kit::Rect& rect, uint32_t first, uint32_t last, uint32
 }
 
 /// Draws one seat's line across a graph: in each column the values that
-/// fall there, joined to the last value of the column before.
+/// fall there, joined to the last value of the column before. A value
+/// above the top is drawn at the top. The columns are laid on as blends:
+/// a graph draws thousands of them, and in a build with checks each fill
+/// walks the text-fit records of the text drawn before it.
 ///
 /// @param canvas where it is drawn
 /// @param plot the graph's plotting room
@@ -277,7 +337,7 @@ void draw_series(
     int32_t last_row = 0;
     const auto flush = [&] {
         if (column >= 0)
-            kit::fill_rect(canvas, {column, top, 1, bottom - top + 1}, ink);
+            kit::blend_rect(canvas, {column, top, 1, bottom - top + 1}, ink, kSolid);
     };
     for (const BrainLabPoint& point : points) {
         const int32_t at = tick_column(plot, first, last, point.last_tick);
@@ -285,7 +345,7 @@ void draw_series(
         if (at != column) {
             flush();
             if (column >= 0 && at > column + 1)
-                kit::fill_rect(canvas, {column + 1, last_row, at - column - 1, 1}, ink);
+                kit::blend_rect(canvas, {column + 1, last_row, at - column - 1, 1}, ink, kSolid);
             // The new column starts from where the line was, so a jump is drawn whole.
             top = column >= 0 ? std::min(last_row, row) : row;
             bottom = column >= 0 ? std::max(last_row, row) : row;
@@ -299,9 +359,88 @@ void draw_series(
     flush();
 }
 
-/// Draws the unit inspector: its title, its close button and its rows from
-/// the first one not scrolled out. Each part's labels take one column, as
-/// wide as the part's widest label and at most half the rows' width.
+/// Returns the top of a graph's scale: the largest value any shown seat's
+/// points hold, the instructions of a brain's opening points left out
+/// while any other point counts, so one opening does not flatten the rest.
+///
+/// @param streams the streams
+/// @param seats how many seats are laid out
+/// @param view what is shown
+/// @param graph the graph
+/// @return the value at the top
+int64_t
+graph_most(const BrainLabStreams& streams, std::size_t seats, const View& view, Graph graph) {
+    int64_t most = 0;
+    int64_t most_opening = 0;
+    for (std::size_t seat = 0; seat < seats; ++seat) {
+        if (graph == Graph::instructions && seat < view.seats.size() && !view.seats[seat].brain)
+            continue;
+        for (const BrainLabPoint& point : streams.timeline(static_cast<uint8_t>(seat))) {
+            if (graph == Graph::instructions && point.opening)
+                most_opening = std::max(most_opening, graph_value(point, graph));
+            else
+                most = std::max(most, graph_value(point, graph));
+        }
+    }
+    return most > 0 ? most : most_opening;
+}
+
+/// Returns the widths of the inspector's labels: each part's labels take one
+/// column, as wide as the part's widest label and at most half the rows'
+/// width; a heading takes none.
+///
+/// @param rows the rows
+/// @param measure a label's width
+/// @param room the rows' width, in points
+/// @return each row's label width
+std::vector<int32_t>
+label_widths(const std::vector<BrainLabRow>& rows, const kit::Measure& measure, int32_t room) {
+    std::vector<int32_t> widths(rows.size(), 0);
+    for (std::size_t first = 0; first < rows.size();) {
+        std::size_t end = first + 1;
+        while (end < rows.size() && rows[end].tone != BrainLabRowTone::heading)
+            ++end;
+        int32_t widest = 0;
+        for (std::size_t index = first; index < end; ++index)
+            if (rows[index].tone != BrainLabRowTone::heading)
+                widest = std::max(widest, measure(rows[index].label));
+        for (std::size_t index = first; index < end; ++index)
+            widths[index] =
+                rows[index].tone == BrainLabRowTone::heading ? 0 : std::min(widest, room / 2);
+        first = end;
+    }
+    return widths;
+}
+
+/// Returns the colour an inspector row's value is drawn in.
+///
+/// @param tone the row's tone
+/// @return the colour
+kit::Colour value_colour(BrainLabRowTone tone) {
+    if (tone == BrainLabRowTone::quiet)
+        return mini::muted;
+    if (tone == BrainLabRowTone::refused)
+        return kRefusalColour;
+    if (tone == BrainLabRowTone::gone)
+        return kStopColour;
+    return mini::text;
+}
+
+/// Returns the unit inspector's title: the unit's number, its name and its type.
+///
+/// @param unit the unit
+/// @return such as `#1 Commander · ARMCOM`
+std::string inspector_title(const BrainLabUnit& unit) {
+    std::string heading = "#" + std::to_string(unit.id) + " " + unit.name;
+    if (!unit.type.empty() && unit.type != unit.name)
+        heading += " · " + unit.type;
+    return heading;
+}
+
+/// Draws the unit inspector as a mini window: its title bar, and its rows
+/// from the first one not scrolled out, each part under a header that
+/// collapses it, a label and a value a row, each shortened with an ellipsis
+/// where it is wider than its room.
 ///
 /// @param canvas where it is drawn
 /// @param layout where everything is
@@ -313,100 +452,91 @@ void draw_inspector(
     if (layout.inspector.width <= 0 || view.unit == nullptr || view.unit->id == 0)
         return;
     const BrainLabUnit& unit = *view.unit;
-    kit::blend_rect(canvas, layout.inspector, colour::band, kGroundOpacity);
-
-    // The title: the owner's swatch, the unit's number, its name and its type.
-    const kit::Rect& title = layout.inspector_title;
-    kit::fill_rect(
-        canvas,
-        {title.x + kCellPadding, title.y + 3, 6, row_height - 6},
-        seat_colour(view, unit.owner)
-    );
-    std::string heading = "#" + std::to_string(unit.id) + " " + unit.name;
-    if (!unit.type.empty() && unit.type != unit.name)
-        heading += " · " + unit.type;
-    draw_cut_text(
-        canvas,
-        {title.x + kCellPadding + 9, title.y, title.width - kCellPadding - 9, row_height},
-        heading,
-        kit::Align::left,
-        unit.gone ? kStopColour : colour::text
-    );
-    draw_button_face(
-        canvas,
-        layout.inspector_close,
-        words.inspector.close,
-        view.hovered == inspector_close,
-        false
-    );
-
-    // The rows, each part's labels in a column of their own.
+    const kit::MiniWindowParts& parts = layout.inspector_window;
+    kit::MiniWindowLook look;
+    look.title = inspector_title(unit);
+    look.capitals = false;
+    look.swatch = seat_colour(view, unit.owner);
+    look.collapsed = layout.memory.collapsed[static_cast<std::size_t>(LabPanel::inspector)];
+    look.floating = layout.inspector_floats;
+    look.grip_hovered = view.hovered == inspector_area;
+    look.collapse_hovered = view.hovered == inspector_collapse;
+    look.close_hovered = view.hovered == inspector_close;
+    look.resize_hovered = view.hovered == inspector_resize;
+    look.dragged = view.dragged == inspector_area || view.dragged == inspector_resize;
+    if (unit.gone)
+        look.title_ink = kStopColour;
+    kit::draw_mini_window(canvas, parts, look);
     const kit::Rect& area = layout.inspector_rows;
-    kit::fill_rect(canvas, area, colour::well);
-    const std::vector<BrainLabRow> rows = inspector_rows(view, words);
-    std::vector<int32_t> label_widths(rows.size(), 0);
-    for (std::size_t first = 0; first < rows.size();) {
-        std::size_t end = first + 1;
-        while (end < rows.size() && rows[end].tone != BrainLabRowTone::heading)
-            ++end;
-        int32_t widest = 0;
-        for (std::size_t index = first; index < end; ++index)
-            if (rows[index].tone != BrainLabRowTone::heading)
-                widest = std::max(
-                    widest, kit::measure_text(canvas, kit::FontRole::small, rows[index].label)
-                );
-        for (std::size_t index = first; index < end; ++index)
-            label_widths[index] = std::min(widest, area.width / 2);
-        first = end;
-    }
+    if (area.width <= 0 || area.height <= 0)
+        return;
+
+    const std::vector<BrainLabRow> rows = inspector_lines(view, words);
+    const kit::Measure measure = [&canvas](std::string_view text) {
+        return kit::measure_text(canvas, kit::FontRole::small, text);
+    };
+    const std::vector<int32_t> widths = label_widths(rows, measure, area.width);
     const std::size_t skip = std::min(view.inspector_skip, rows.size());
     const std::size_t shown = std::min(rows.size() - skip, layout.inspector_row_count);
     const int32_t left = area.x + kCellPadding;
-    const int32_t right = right_of(area) - kCellPadding;
+    const int32_t right = right_of(area) - kCellPadding - kit::mini_scroll_width;
+    // Each part's rows lie in a well; the unit's own rows on the face.
     int32_t row_y = area.y;
     for (std::size_t index = skip; index < skip + shown; ++index) {
         const BrainLabRow& row = rows[index];
-        if (row.tone == BrainLabRowTone::heading || row.tone == BrainLabRowTone::gone) {
-            draw_cut_text(
-                canvas,
-                {left, row_y, right - left, row_height},
-                row.label,
-                kit::Align::left,
-                row.tone == BrainLabRowTone::gone ? kStopColour : colour::accent
-            );
+        const kit::Rect line{area.x, row_y, area.width - kit::mini_scroll_width, row_height};
+        if (row.tone == BrainLabRowTone::heading) {
+            kit::MiniSectionLook section;
+            section.title = row.label;
+            section.count = row.count;
+            section.collapsed = (view.collapsed_sections & brain_lab_section_bit(row.section)) != 0;
+            section.hovered = view.hovered == section_header + static_cast<int32_t>(row.section);
+            kit::draw_mini_section(canvas, line, section);
         } else {
-            const int32_t label_width = label_widths[index];
-            draw_cut_text(
-                canvas,
-                {left, row_y, label_width, row_height},
-                row.label,
-                kit::Align::left,
-                colour::text_tertiary
-            );
-            const int32_t value_x = left + label_width + (label_width > 0 ? kLabelGap : 0);
-            kit::Colour ink = colour::text;
-            if (row.tone == BrainLabRowTone::quiet)
-                ink = colour::text_tertiary;
-            else if (row.tone == BrainLabRowTone::refused)
-                ink = kRefusalColour;
-            draw_cut_text(
-                canvas,
-                {value_x, row_y, std::max(right - value_x, int32_t{0}), row_height},
-                row.value,
-                kit::Align::left,
-                ink
-            );
+            if (row.section != BrainLabSection::unit)
+                kit::blend_rect(canvas, line, mini::well, kSolid);
+            if (row.tone == BrainLabRowTone::gone) {
+                draw_fit_text(
+                    canvas,
+                    {left, row_y, right - left, row_height},
+                    row.label,
+                    kit::Align::left,
+                    kStopColour
+                );
+            } else {
+                const int32_t label_width = widths[index];
+                draw_fit_text(
+                    canvas,
+                    {left, row_y, label_width, row_height},
+                    row.label,
+                    kit::Align::left,
+                    mini::muted
+                );
+                const int32_t value_x = left + label_width + (label_width > 0 ? kLabelGap : 0);
+                draw_fit_text(
+                    canvas,
+                    {value_x, row_y, std::max(right - value_x, int32_t{0}), row_height},
+                    row.value,
+                    kit::Align::left,
+                    value_colour(row.tone)
+                );
+            }
         }
         row_y += row_height;
     }
-    // The rows below the bottom, counted at its right.
-    if (rows.size() > skip + shown)
-        draw_cut_text(
+    kit::draw_mini_scroll(canvas, area, skip, shown, rows.size());
+    // The rows below the bottom, counted in the foot.
+    const kit::Rect& foot = parts.foot;
+    if (rows.size() > skip + shown && foot.height > 0)
+        draw_fit_text(
             canvas,
-            {area.x, bottom_of(area) - row_height, area.width - kCellPadding, row_height},
+            {foot.x + kCellPadding,
+             foot.y - 2,
+             foot.width - parts.resize.width - kCellPadding,
+             foot.height + 3},
             "+" + std::to_string(rows.size() - skip - shown),
-            kit::Align::right,
-            colour::accent
+            kit::Align::left,
+            mini::accent_light
         );
 }
 
@@ -464,32 +594,8 @@ std::size_t shown_byte(std::string_view line, std::size_t byte) {
     return shown;
 }
 
-/// Draws a text field: its well, its outline, its words and, while it takes
-/// the keys, the caret after them.
-///
-/// @param canvas where it is drawn
-/// @param field the field
-/// @param text its words
-/// @param focused it takes the keys
-void draw_field(
-    const kit::Canvas& canvas, const kit::Rect& field, std::string_view text, bool focused
-) {
-    kit::fill_rect(canvas, field, colour::well);
-    kit::outline_rect(canvas, field, focused ? colour::accent : colour::control_border);
-    const kit::Rect inside{
-        field.x + kCellPadding, field.y, field.width - 2 * kCellPadding, field.height
-    };
-    draw_cut_text(canvas, inside, text, kit::Align::left, colour::text);
-    if (focused) {
-        const int32_t caret = std::min(
-            inside.x + kit::measure_text(canvas, kit::FontRole::small, text) + 1,
-            right_of(inside) - 1
-        );
-        kit::fill_rect(canvas, {caret, field.y + 2, 1, field.height - 4}, colour::text);
-    }
-}
-
-/// Draws the editor: its title and buttons, the folder's files, the lines
+/// Draws the editor: its frame and title bar (the brain and the file shown,
+/// find, its buttons, collapse and close), the folder's files, the lines
 /// of the file shown with their numbers, colours and caret, the band across
 /// a line with a mistake, and the status line.
 ///
@@ -502,44 +608,39 @@ void draw_editor(
 ) {
     if (layout.editor.width <= 0)
         return;
-    kit::blend_rect(canvas, layout.editor, colour::band, kGroundOpacity);
     const BrainLabEditor* editor = view.editor;
     const BrainLabBuffer* buffer = editor != nullptr ? brain_lab_current(*editor) : nullptr;
 
-    // The title: the brain, and the file shown with a mark while it has changes.
+    // The frame, and the title: the brain, and the file shown with a mark
+    // while it has changes.
     std::string title = editor != nullptr ? editor->id : std::string();
     if (buffer != nullptr) {
         title += " · " + buffer->path;
         if (brain_lab_changed(*buffer))
             title += kChangedMark;
     }
-    draw_cut_text(
-        canvas,
-        {layout.editor_title.x + kCellPadding,
-         layout.editor_title.y,
-         layout.editor_title.width - kCellPadding,
-         row_height},
-        title,
-        kit::Align::left,
-        colour::text
-    );
-    draw_cut_text(
-        canvas, layout.editor_find_label, words.find, kit::Align::right, colour::text_secondary
-    );
-    draw_field(
+    kit::MiniWindowLook look;
+    look.capitals = false;
+    look.collapsed = layout.memory.collapsed[static_cast<std::size_t>(LabPanel::editor)];
+    look.collapse_hovered = view.hovered == editor_collapse;
+    look.close_hovered = view.hovered == editor_close;
+    kit::draw_mini_window(canvas, layout.editor_window, look);
+    draw_fit_text(canvas, layout.editor_title, title, kit::Align::left, mini::text);
+    draw_cut_text(canvas, layout.editor_find_label, words.find, kit::Align::right, mini::muted);
+    kit::draw_mini_field(
         canvas,
         layout.editor_find,
         editor != nullptr ? std::string_view(editor->find) : std::string_view(),
-        editor != nullptr && editor->find_focused
+        editor != nullptr && editor->find_focused,
+        false
     );
     draw_button_face(
         canvas, layout.editor_previous, words.previous, view.hovered == editor_previous, false
     );
     draw_button_face(canvas, layout.editor_next, words.next, view.hovered == editor_next, false);
     draw_button_face(canvas, layout.editor_save, words.save, view.hovered == editor_save, false);
-    draw_button_face(
-        canvas, layout.editor_close, words.inspector.close, view.hovered == editor_close, false
-    );
+    if (layout.editor_files.width <= 0)
+        return;
 
     // The folder's files, the one shown on the chosen row's face.
     kit::fill_rect(canvas, layout.editor_files, colour::well);
@@ -616,7 +717,7 @@ void draw_editor(
                      row_y,
                      right_of(layout.editor_text) - layout.editor_numbers.x,
                      row_height},
-                    kStopColour,
+                    colour::danger,
                     kMistakeOpacity
                 );
             draw_cut_text(
@@ -627,7 +728,7 @@ void draw_editor(
                  row_height},
                 std::to_string(line + 1),
                 kit::Align::right,
-                mistaken ? kStopColour : colour::text_tertiary
+                mistaken ? colour::danger : colour::text_tertiary
             );
             const std::string shown = kit::shown_line(raw);
             if (lua) {
@@ -682,11 +783,339 @@ void draw_editor(
              row_height},
             editor->status,
             kit::Align::left,
-            editor->status_mistake ? kStopColour : colour::text_secondary
+            editor->status_mistake ? colour::danger : colour::text_secondary
         );
 }
 
+/// Lays a strip out: a mini window as high as the strip, collapsed to its
+/// title bar, its buttons centred on the strip's height.
+///
+/// @param strip the strip, in points
+/// @param spec what it has
+/// @return its parts
+kit::MiniWindowParts strip_parts(const kit::Rect& strip, const kit::MiniWindowSpec& spec) {
+    kit::MiniWindowParts parts = kit::mini_window_parts(strip, spec, true);
+    const int32_t shift = (strip.height - parts.title_bar.height) / 2;
+    parts.frame = strip;
+    parts.title_bar = strip;
+    for (kit::Rect* part : {&parts.grip, &parts.title})
+        if (part->height > 0)
+            *part = {part->x, strip.y, part->width, strip.height};
+    for (kit::Rect* button : {&parts.collapse, &parts.close})
+        if (button->height > 0)
+            button->y += shift;
+    return parts;
+}
+
+/// Reads a whole number of decimal digits.
+///
+/// @param text the digits
+/// @param least the least value allowed
+/// @param most the largest value allowed
+/// @return the number; none when the text is anything else or out of bounds
+std::optional<int32_t> whole_of(std::string_view text, int32_t least, int32_t most) {
+    if (text.empty() || text.size() > 9)
+        return std::nullopt;
+    int64_t value = 0;
+    for (const char digit : text) {
+        if (digit < '0' || digit > '9')
+            return std::nullopt;
+        value = value * 10 + (digit - '0');
+    }
+    if (value < least || value > most)
+        return std::nullopt;
+    return static_cast<int32_t>(value);
+}
+
+/// Reads one axis of a place: a letter for its edge and a distance.
+///
+/// @param text such as `r12`
+/// @param start the letter for the left or the top
+/// @param end the letter for the right or the bottom
+/// @return the place; none for anything else
+std::optional<AxisPlace> axis_of(std::string_view text, char start, char end) {
+    if (text.empty() || (text.front() != start && text.front() != end))
+        return std::nullopt;
+    const std::optional<int32_t> points = whole_of(text.substr(1), 0, 1000000);
+    if (!points)
+        return std::nullopt;
+    return AxisPlace{text.front() == end, *points};
+}
+
+/// Writes one axis of a place.
+///
+/// @param axis the place
+/// @param start the letter for the left or the top
+/// @param end the letter for the right or the bottom
+/// @return such as `r12`
+std::string axis_text(const AxisPlace& axis, char start, char end) {
+    return std::string(1, axis.from_end ? end : start) + std::to_string(axis.points);
+}
+
+/// Returns a place's axis for a span along an axis of a length: from the
+/// nearer edge.
+///
+/// @param length the battlefield along the axis
+/// @param start the span's start
+/// @param extent the span's length
+/// @return the place on that axis
+AxisPlace axis_at(int32_t length, int32_t start, int32_t extent) noexcept {
+    const int32_t before = start;
+    const int32_t after = length - start - extent;
+    if (after < before)
+        return {true, std::max(after, int32_t{0})};
+    return {false, std::max(before, int32_t{0})};
+}
+
+/// Returns where a span of a length lies along an axis at a place, kept in
+/// the axis.
+///
+/// @param length the battlefield along the axis
+/// @param extent the span's length
+/// @param axis the place
+/// @return the span's start
+int32_t start_at(int32_t length, int32_t extent, const AxisPlace& axis) noexcept {
+    const int32_t start = axis.from_end ? length - axis.points - extent : axis.points;
+    return std::clamp(start, int32_t{0}, std::max(length - extent, int32_t{0}));
+}
+
+/// Draws the timeline: its window, the marks' strip, and each graph with
+/// every seat's line, a stop's and a reload's tick down it, its title and
+/// its top.
+///
+/// @param canvas where it is drawn
+/// @param layout where everything is
+/// @param view what is shown
+/// @param words the words
+void draw_timeline(
+    const kit::Canvas& canvas, const Layout& layout, const View& view, const Words& words
+) {
+    if (layout.timeline_window.frame.width > 0) {
+        kit::MiniWindowLook timeline_look;
+        timeline_look.title = words.timeline;
+        timeline_look.collapsed =
+            layout.memory.collapsed[static_cast<std::size_t>(LabPanel::timeline)];
+        timeline_look.collapse_hovered = view.hovered == timeline_collapse;
+        kit::draw_mini_window(canvas, layout.timeline_window, timeline_look);
+    }
+    // The wells are opaque fills: in a build with checks they drop the text
+    // drawn under them from the text-fit records before the graphs' many
+    // column fills walk those records.
+    if (layout.timeline.width > 0) {
+        kit::fill_rect(canvas, layout.marks, mini::well);
+        for (const kit::Rect& graph : layout.graphs)
+            kit::fill_rect(canvas, graph, mini::well);
+    }
+    const BrainLabStreams* streams = view.streams;
+    if (streams != nullptr && layout.timeline.width > 0) {
+        const uint32_t first = streams->first_tick();
+        const uint32_t last = streams->last_tick();
+        for (const BrainLabMark& mark : streams->marks()) {
+            if (mark.seat >= layout.seats || (view.console_seats & (1U << mark.seat)) == 0)
+                continue;
+            const int32_t x = tick_column(layout.marks, first, last, mark.tick);
+            int32_t height = layout.marks.height / 3;
+            kit::Colour ink = kSectionColour;
+            if (mark.kind == BrainLabMarkKind::stop) {
+                height = layout.marks.height;
+                ink = kStopColour;
+            } else if (mark.kind == BrainLabMarkKind::reload) {
+                height = layout.marks.height;
+                ink = kReloadColour;
+            } else if (mark.kind == BrainLabMarkKind::refusal) {
+                height = layout.marks.height * 2 / 3;
+                ink = kRefusalColour;
+            }
+            kit::blend_rect(canvas, {x, bottom_of(layout.marks) - height, 1, height}, ink, kSolid);
+        }
+        for (std::size_t index = 0; index < graph_count; ++index) {
+            const kit::Rect& graph = layout.graphs[index];
+            if (graph.height <= 2)
+                continue;
+            const auto shown_graph = static_cast<Graph>(index);
+            const int64_t most = graph_most(*streams, layout.seats, view, shown_graph);
+            const kit::Rect plot{graph.x + 1, graph.y + 1, graph.width - 2, graph.height - 2};
+            for (std::size_t seat = 0; seat < layout.seats; ++seat) {
+                if (shown_graph == Graph::instructions && seat < view.seats.size() &&
+                    !view.seats[seat].brain)
+                    continue;
+                draw_series(
+                    canvas,
+                    plot,
+                    streams->timeline(static_cast<uint8_t>(seat)),
+                    shown_graph,
+                    first,
+                    last,
+                    most,
+                    seat_colour(view, seat)
+                );
+            }
+            // A stop's tick and a reload's run down every graph.
+            for (const BrainLabMark& mark : streams->marks())
+                if ((mark.kind == BrainLabMarkKind::stop ||
+                     mark.kind == BrainLabMarkKind::reload) &&
+                    mark.seat < layout.seats)
+                    kit::blend_rect(
+                        canvas,
+                        {tick_column(plot, first, last, mark.tick), plot.y, 1, plot.height},
+                        mark.kind == BrainLabMarkKind::stop ? kStopColour : kReloadColour,
+                        kMarkLineOpacity
+                    );
+            draw_fit_text(
+                canvas,
+                {graph.x + kCellPadding,
+                 graph.y,
+                 graph.width / 2,
+                 std::min(row_height, graph.height)},
+                words.graphs[index],
+                kit::Align::left,
+                mini::muted
+            );
+            draw_fit_text(
+                canvas,
+                {graph.x + graph.width / 2,
+                 graph.y,
+                 graph.width / 2 - kCellPadding,
+                 std::min(row_height, graph.height)},
+                short_number(most),
+                kit::Align::right,
+                mini::muted
+            );
+        }
+    }
+}
+
 } // namespace
+
+std::string_view panel_word(LabPanel panel) noexcept {
+    switch (panel) {
+    case LabPanel::seats:
+        return "seats";
+    case LabPanel::dock:
+        return "dock";
+    case LabPanel::console:
+        return "console";
+    case LabPanel::timeline:
+        return "timeline";
+    case LabPanel::inspector:
+        return "inspector";
+    case LabPanel::editor:
+        return "editor";
+    }
+    return "seats";
+}
+
+std::string memory_text(const Memory& memory) {
+    std::vector<std::string> fields;
+    std::string collapsed;
+    for (std::size_t panel = 0; panel < panel_count; ++panel)
+        if (memory.collapsed[panel]) {
+            if (!collapsed.empty())
+                collapsed += ',';
+            collapsed += panel_word(static_cast<LabPanel>(panel));
+        }
+    if (!collapsed.empty())
+        fields.push_back("collapsed=" + collapsed);
+    std::string sections;
+    for (std::size_t section = 0; section < brain_lab_sections; ++section)
+        if ((memory.collapsed_sections & (1U << section)) != 0) {
+            if (!sections.empty())
+                sections += ',';
+            sections += brain_lab_section_word(static_cast<BrainLabSection>(section));
+        }
+    if (!sections.empty())
+        fields.push_back("sections=" + sections);
+    if (memory.dock_height > 0)
+        fields.push_back("dock=" + std::to_string(memory.dock_height));
+    if (memory.console_share > 0)
+        fields.push_back("split=" + std::to_string(memory.console_share));
+    if (memory.inspector_place)
+        fields.push_back(
+            "inspector=" + axis_text(memory.inspector_place->across, 'l', 'r') + "," +
+            axis_text(memory.inspector_place->down, 't', 'b')
+        );
+    if (memory.inspector_size.x > 0 && memory.inspector_size.y > 0)
+        fields.push_back(
+            "size=" + std::to_string(memory.inspector_size.x) + "x" +
+            std::to_string(memory.inspector_size.y)
+        );
+    std::string text;
+    for (const std::string& field : fields) {
+        if (!text.empty())
+            text += kFieldSeparator;
+        text += field;
+    }
+    return text;
+}
+
+Memory memory_of(std::string_view text) {
+    Memory memory;
+    while (!text.empty()) {
+        const std::size_t space = text.find(kFieldSeparator);
+        const std::string_view field = text.substr(0, space);
+        text = space == std::string_view::npos ? std::string_view() : text.substr(space + 1);
+        const std::size_t equals = field.find('=');
+        if (equals == std::string_view::npos)
+            continue;
+        const std::string_view key = field.substr(0, equals);
+        std::string_view value = field.substr(equals + 1);
+        if (key == "collapsed" || key == "sections") {
+            while (!value.empty()) {
+                const std::size_t comma = value.find(',');
+                const std::string_view word = value.substr(0, comma);
+                value =
+                    comma == std::string_view::npos ? std::string_view() : value.substr(comma + 1);
+                if (key == "collapsed") {
+                    for (std::size_t panel = 0; panel < panel_count; ++panel)
+                        if (panel_word(static_cast<LabPanel>(panel)) == word)
+                            memory.collapsed[panel] = true;
+                } else {
+                    for (std::size_t section = 0; section < brain_lab_sections; ++section)
+                        if (brain_lab_section_word(static_cast<BrainLabSection>(section)) == word)
+                            memory.collapsed_sections |=
+                                static_cast<BrainLabSections>(1U << section);
+                }
+            }
+        } else if (key == "dock") {
+            memory.dock_height = whole_of(value, least_dock, 100000).value_or(0);
+        } else if (key == "split") {
+            memory.console_share =
+                whole_of(value, least_console_share, most_console_share).value_or(0);
+        } else if (key == "inspector") {
+            const std::size_t comma = value.find(',');
+            if (comma == std::string_view::npos)
+                continue;
+            const std::optional<AxisPlace> across = axis_of(value.substr(0, comma), 'l', 'r');
+            const std::optional<AxisPlace> down = axis_of(value.substr(comma + 1), 't', 'b');
+            if (across && down)
+                memory.inspector_place = Place{*across, *down};
+        } else if (key == "size") {
+            const std::size_t times = value.find('x');
+            if (times == std::string_view::npos)
+                continue;
+            const std::optional<int32_t> width =
+                whole_of(value.substr(0, times), least_floating_width, 100000);
+            const std::optional<int32_t> height =
+                whole_of(value.substr(times + 1), least_floating_height, 100000);
+            if (width && height)
+                memory.inspector_size = {*width, *height};
+        }
+    }
+    return memory;
+}
+
+Place place_at(kit::Point size, const kit::Rect& shown) noexcept {
+    return {axis_at(size.x, shown.x, shown.width), axis_at(size.y, shown.y, shown.height)};
+}
+
+kit::Rect rect_at(kit::Point size, kit::Point extent, const Place& place) noexcept {
+    return {
+        start_at(size.x, extent.x, place.across),
+        start_at(size.y, extent.y, place.down),
+        extent.x,
+        extent.y
+    };
+}
 
 std::string short_number(int64_t number) {
     if (number < 0)
@@ -741,10 +1170,12 @@ std::string cell_text(const BrainLabSeatTotals& totals, Column column) {
     case Column::refused:
         return short_number(static_cast<int64_t>(std::min<uint64_t>(totals.refused, INT64_MAX)));
     case Column::instructions:
+        // The most one tick of the last window used: a brain that works in
+        // bursts reads its bursts, not the idle tick between them.
         if (!latest.brain || !latest.sandbox)
             return std::string(kNothing);
         return short_number(
-                   static_cast<int64_t>(std::min<uint64_t>(latest.instructions, INT64_MAX))
+                   static_cast<int64_t>(std::min<uint64_t>(totals.recent_instructions, INT64_MAX))
                ) +
                "/" +
                short_number(static_cast<int64_t>(std::min<uint64_t>(latest.budget, INT64_MAX)));
@@ -791,17 +1222,26 @@ Layout lay_out(
     const Words& words,
     const kit::Fonts* fonts,
     bool inspector,
-    bool editor
+    bool editor,
+    const Memory& memory
 ) {
     Layout laid;
     laid.size = size;
     laid.seats = std::min(seats, brain_lab_stream_seats);
+    laid.memory = memory;
+    const auto collapsed = [&memory](LabPanel panel) {
+        return memory.collapsed[static_cast<std::size_t>(panel)];
+    };
     const int32_t inner = std::max(size.x - 2 * margin, int32_t{0});
     const std::string screen(screen_name);
 
-    // The seat bar: a heading row, then one row a seat.
+    // The seat bar: a heading row that is its title bar (its title, the
+    // whole map's button, each column's heading and the collapse button),
+    // then one row a seat.
     const auto seat_rows = static_cast<int32_t>(laid.seats);
-    laid.seat_bar = {margin, margin, inner, row_height * (seat_rows + 1)};
+    const bool seats_open = !collapsed(LabPanel::seats);
+    laid.seat_bar = {margin, margin, inner, row_height * ((seats_open ? seat_rows : 0) + 1)};
+    laid.seat_window = kit::mini_window_parts(laid.seat_bar, {}, !seats_open);
     laid.heading = {margin, margin, inner, row_height};
     std::array<int32_t, column_count> widths{};
     int32_t columns_total = 0;
@@ -826,61 +1266,109 @@ Layout lay_out(
         laid.columns[index] = {column_x, margin, widths[index], row_height};
         column_x += widths[index];
     }
-    for (int32_t seat = 0; seat < seat_rows; ++seat)
-        laid.rows.push_back({margin, margin + row_height * (seat + 1), inner, row_height});
+    // The title, where the name column has room for it beside the button.
+    const int32_t whole_width = small_width(fonts, words.whole_map) + 2 * kButtonPadding;
+    const int32_t seats_title = title_width(fonts, words.seats) + kit::mini_inset;
+    int32_t whole_x = margin + kit::mini_inset;
+    if (!words.seats.empty() &&
+        kit::mini_inset + seats_title + kGap + whole_width + kGap <= name_width) {
+        laid.seats_title = {margin + kit::mini_inset, margin, seats_title, row_height};
+        whole_x = right_of(laid.seats_title) + kGap;
+    }
+    laid.whole_map = {
+        whole_x,
+        margin + 1,
+        std::min(whole_width, margin + name_width - kGap - whole_x),
+        row_height - 2
+    };
+    if (seats_open)
+        for (int32_t seat = 0; seat < seat_rows; ++seat)
+            laid.rows.push_back({margin, margin + row_height * (seat + 1), inner, row_height});
 
-    // The dock: half of what the seat bar leaves, from least_dock to most_dock.
+    // The dock: half of what the seat bar leaves, from least_dock to
+    // most_dock, or the height a person dragged it to; the clock strip alone
+    // while it is collapsed, and the strip and the two title bars while both
+    // its panels are.
     const int32_t left_over = size.y - bottom_of(laid.seat_bar) - 2 * margin;
     int32_t dock_height = std::clamp(left_over / 2, least_dock, most_dock);
+    if (memory.dock_height > 0)
+        dock_height = std::clamp(
+            memory.dock_height, least_dock, std::max(left_over * most_dock_share / 100, least_dock)
+        );
+    const bool dock_open = !collapsed(LabPanel::dock);
+    const bool console_open = dock_open && !collapsed(LabPanel::console);
+    const bool timeline_open = dock_open && !collapsed(LabPanel::timeline);
+    if (!dock_open)
+        dock_height = clock_height;
+    else if (!console_open && !timeline_open)
+        dock_height = clock_height + kGap + kit::mini_title_height;
     dock_height = std::max(std::min(dock_height, left_over), int32_t{0});
     laid.dock = {margin, size.y - margin - dock_height, inner, dock_height};
 
-    // The unit inspector: a column at the right, from under the seat bar.
-    // Where the dock keeps least_dock_width beside it, it runs down to the
-    // bottom and the dock narrows; elsewhere it stops above the dock.
+    // The unit inspector: a column at the right, from under the seat bar,
+    // or a window at its place. Where the dock keeps least_dock_width
+    // beside the column, it runs down to the bottom and the dock narrows;
+    // elsewhere it stops above the dock.
+    const bool inspector_open = !collapsed(LabPanel::inspector);
     if (inspector) {
         const int32_t width = std::min(
             std::clamp(inner * inspector_share / 100, least_inspector, most_inspector), inner / 2
         );
         const int32_t top = bottom_of(laid.seat_bar) + margin;
-        const int32_t least_height = row_height * (least_inspector_rows + 1) + kGap;
+        const int32_t least_height =
+            kit::mini_title_height + row_height * least_inspector_rows + kit::mini_foot_height + 1;
+        kit::Rect column{};
+        bool beside = false;
         if (inner - width - margin >= least_dock_width) {
-            laid.dock.width = inner - width - margin;
-            laid.inspector = {
-                right_of(laid.seat_bar) - width, top, width, bottom_of(laid.dock) - top
-            };
+            column = {right_of(laid.seat_bar) - width, top, width, bottom_of(laid.dock) - top};
+            beside = true;
         } else if (laid.dock.y - margin - top >= least_height) {
-            laid.inspector = {
-                right_of(laid.seat_bar) - width, top, width, laid.dock.y - margin - top
-            };
+            column = {right_of(laid.seat_bar) - width, top, width, laid.dock.y - margin - top};
+        }
+        if (memory.inspector_place) {
+            kit::Point extent = memory.inspector_size;
+            if (extent.x <= 0 || extent.y <= 0)
+                extent = {
+                    column.width > 0 ? column.width : least_inspector,
+                    column.height > 0 ? column.height : std::max(size.y / 2, least_height)
+                };
+            extent = {std::min(extent.x, size.x), std::min(extent.y, size.y)};
+            laid.inspector = rect_at(size, extent, *memory.inspector_place);
+            laid.inspector_floats = true;
+        } else if (column.width > 0) {
+            laid.inspector = column;
+            // A collapsed column leaves the dock its width.
+            if (beside && inspector_open)
+                laid.dock.width = inner - width - margin;
         }
     }
     if (laid.inspector.width > 0) {
-        const kit::Rect& column = laid.inspector;
-        const int32_t close_width = small_width(fonts, words.inspector.close) + 2 * kButtonPadding;
-        laid.inspector_close = {
-            right_of(column) - close_width - 1, column.y + 1, close_width, row_height - 1
-        };
+        laid.inspector_window =
+            kit::mini_window_parts(laid.inspector, {true, true, true, true}, !inspector_open);
+        const kit::MiniWindowParts& parts = laid.inspector_window;
+        laid.inspector = parts.frame;
+        laid.inspector_close = parts.close;
         laid.inspector_title = {
-            column.x,
-            column.y,
-            std::max(laid.inspector_close.x - kGap - column.x, int32_t{0}),
-            row_height
+            parts.frame.x,
+            parts.frame.y,
+            std::max(parts.collapse.x - kit::mini_button_gap - parts.frame.x, int32_t{0}),
+            parts.title_bar.height
         };
-        const int32_t rows_top = column.y + row_height + kGap;
-        laid.inspector_rows = {column.x, rows_top, column.width, bottom_of(column) - rows_top};
+        laid.inspector_rows = parts.body;
         laid.inspector_row_count =
-            static_cast<std::size_t>(laid.inspector_rows.height / row_height);
+            static_cast<std::size_t>(std::max(parts.body.height, int32_t{0}) / row_height);
     }
 
     // The editor: between the seat bar and the dock, left of the inspector.
     if (editor) {
         const int32_t top = bottom_of(laid.seat_bar) + margin;
         const int32_t bottom = laid.dock.y - margin;
-        const int32_t right =
-            laid.inspector.width > 0 ? laid.inspector.x - margin : right_of(laid.seat_bar);
+        const bool docked_beside = laid.inspector.width > 0 && !laid.inspector_floats;
+        const int32_t right = docked_beside ? laid.inspector.x - margin : right_of(laid.seat_bar);
         const int32_t width = right - margin;
-        const int32_t least_height = row_height * (least_editor_rows + 2) + 2 * kGap;
+        // The title bar, the lines, the status line and the gaps between.
+        const int32_t least_height =
+            kit::mini_title_height + 1 + row_height * (least_editor_rows + 1) + 2 * kGap;
         const int32_t files_width =
             std::clamp(width * editor_files_share / 100, least_editor_files, most_editor_files);
         const int32_t numbers_width = small_width(fonts, kNumberRoom) + 2 * kCellPadding;
@@ -889,59 +1377,71 @@ Layout lay_out(
             laid.editor = {margin, top, width, bottom - top};
     }
     if (laid.editor.width > 0) {
+        const bool editor_open = !collapsed(LabPanel::editor);
+        laid.editor_window =
+            kit::mini_window_parts(laid.editor, {true, true, false, false}, !editor_open);
+        laid.editor = laid.editor_window.frame;
         const kit::Rect& panel = laid.editor;
-        // The title row, its buttons from the right: close, save, next,
-        // previous, the find field and its label.
-        int32_t button_x = right_of(panel);
+        laid.editor_close = laid.editor_window.close;
+        // The title row, its buttons from the right: the window's own, save,
+        // next, previous, the find field and its label.
+        int32_t button_x = laid.editor_window.collapse.x - kGap;
         const auto title_part = [&](int32_t width) {
             button_x -= width;
-            const kit::Rect part{button_x, panel.y + 1, width, row_height - 1};
+            const kit::Rect part{button_x, panel.y + 1, width, row_height - 2};
             button_x -= kGap;
             return part;
         };
-        laid.editor_close =
-            title_part(small_width(fonts, words.inspector.close) + 2 * kButtonPadding);
         laid.editor_save = title_part(small_width(fonts, words.save) + 2 * kButtonPadding);
         laid.editor_next = title_part(small_width(fonts, words.next) + 2 * kButtonPadding);
         laid.editor_previous = title_part(small_width(fonts, words.previous) + 2 * kButtonPadding);
         laid.editor_find = title_part(editor_find_width);
         laid.editor_find_label = title_part(small_width(fonts, words.find) + kCellPadding);
         laid.editor_title = {
-            panel.x, panel.y, std::max(button_x - panel.x, int32_t{0}), row_height
+            panel.x + kit::mini_inset,
+            panel.y,
+            std::max(button_x - panel.x - kit::mini_inset, int32_t{0}),
+            row_height
         };
-        // The status line along the bottom; the files, the gutter, the
-        // numbers and the lines between.
-        laid.editor_status = {panel.x, bottom_of(panel) - row_height, panel.width, row_height};
-        const int32_t body_y = panel.y + row_height + kGap;
-        const int32_t body_height = std::max(laid.editor_status.y - kGap - body_y, int32_t{0});
-        const int32_t files_width = std::clamp(
-            panel.width * editor_files_share / 100, least_editor_files, most_editor_files
-        );
-        laid.editor_files = {panel.x, body_y, files_width, body_height};
-        laid.editor_file_rows = static_cast<std::size_t>(body_height / row_height);
-        laid.editor_gutter = {
-            right_of(laid.editor_files) + margin, body_y, editor_gutter_width, body_height
-        };
-        laid.editor_numbers = {
-            right_of(laid.editor_gutter),
-            body_y,
-            small_width(fonts, kNumberRoom) + 2 * kCellPadding,
-            body_height
-        };
-        laid.editor_text = {
-            right_of(laid.editor_numbers),
-            body_y,
-            std::max(right_of(panel) - right_of(laid.editor_numbers), int32_t{0}),
-            body_height
-        };
-        laid.editor_rows = static_cast<std::size_t>(body_height / row_height);
+        if (editor_open) {
+            // The status line along the bottom; the files, the gutter, the
+            // numbers and the lines between.
+            const kit::Rect& body = laid.editor_window.body;
+            laid.editor_status = {body.x, bottom_of(body) - row_height, body.width, row_height};
+            const int32_t body_y = body.y + kGap;
+            const int32_t body_height = std::max(laid.editor_status.y - kGap - body_y, int32_t{0});
+            const int32_t files_width = std::clamp(
+                body.width * editor_files_share / 100, least_editor_files, most_editor_files
+            );
+            laid.editor_files = {body.x, body_y, files_width, body_height};
+            laid.editor_file_rows = static_cast<std::size_t>(body_height / row_height);
+            laid.editor_gutter = {
+                right_of(laid.editor_files) + margin, body_y, editor_gutter_width, body_height
+            };
+            laid.editor_numbers = {
+                right_of(laid.editor_gutter),
+                body_y,
+                small_width(fonts, kNumberRoom) + 2 * kCellPadding,
+                body_height
+            };
+            laid.editor_text = {
+                right_of(laid.editor_numbers),
+                body_y,
+                std::max(right_of(body) - right_of(laid.editor_numbers), int32_t{0}),
+                body_height
+            };
+            laid.editor_rows = static_cast<std::size_t>(body_height / row_height);
+        }
     }
 
-    // The clock: pause, step, the run-to field and its button, then the tick.
+    // The clock strip: the grip that resizes the dock, pause, step, the
+    // run-to field and its button, the editor and reload, the tick, and the
+    // button that collapses the dock under it.
     laid.clock = {laid.dock.x, laid.dock.y, laid.dock.width, clock_height};
-    int32_t clock_x = laid.dock.x;
+    laid.clock_window = strip_parts(laid.clock, {true, false, true, false});
+    int32_t clock_x = right_of(laid.clock_window.grip) + kGap;
     const auto clock_part = [&](int32_t width) {
-        const kit::Rect part{clock_x, laid.dock.y + 1, width, clock_height - 2};
+        const kit::Rect part{clock_x, laid.dock.y + 2, width, clock_height - 4};
         clock_x += width + kGap;
         return part;
     };
@@ -956,75 +1456,145 @@ Layout lay_out(
     laid.editor_open = clock_part(small_width(fonts, words.editor) + 2 * kButtonPadding);
     laid.reload = clock_part(small_width(fonts, words.reload) + 2 * kButtonPadding);
     laid.clock_text = {
-        clock_x, laid.dock.y, std::max(right_of(laid.clock) - clock_x, int32_t{0}), clock_height
+        clock_x,
+        laid.dock.y,
+        std::max(laid.clock_window.collapse.x - kGap - clock_x, int32_t{0}),
+        clock_height
     };
 
-    // The console on the left, the timeline on the right.
+    // The console on the left and the timeline on the right, each a window
+    // whose title bar is a strip at the dock's top while it is collapsed.
     const int32_t body_top = laid.dock.y + clock_height + kGap;
     const int32_t body_height = std::max(bottom_of(laid.dock) - body_top, int32_t{0});
-    const int32_t console_width = (laid.dock.width - margin) * kConsoleShare / 100;
-    laid.console = {laid.dock.x, body_top, console_width, body_height};
-    laid.timeline = {
-        right_of(laid.console) + margin,
-        body_top,
-        std::max(right_of(laid.dock) - right_of(laid.console) - margin, int32_t{0}),
-        body_height
-    };
-
-    // The console's filters flow along rows: each kind, every seat, each seat.
-    int32_t filter_x = laid.console.x;
-    int32_t filter_y = laid.console.y;
-    const auto filter_part = [&](int32_t width) {
-        if (filter_x > laid.console.x && filter_x + width > right_of(laid.console)) {
-            filter_x = laid.console.x;
-            filter_y += row_height;
+    if (dock_open) {
+        const int32_t share = memory.console_share > 0 ? memory.console_share : console_share;
+        const int32_t console_width = (laid.dock.width - margin) * share / 100;
+        const int32_t console_strip = title_width(fonts, words.console) + kStripRoom;
+        const int32_t timeline_strip = title_width(fonts, words.timeline) + kStripRoom;
+        if (console_open && timeline_open) {
+            laid.console = {laid.dock.x, body_top, console_width, body_height};
+            laid.dock_split = {right_of(laid.console), body_top, margin, body_height};
+        } else if (console_open) {
+            laid.console = {
+                laid.dock.x, body_top, laid.dock.width - timeline_strip - margin, body_height
+            };
+        } else {
+            laid.console = {laid.dock.x, body_top, console_strip, kit::mini_title_height};
         }
-        const kit::Rect part{filter_x, filter_y, width, row_height - 1};
-        filter_x += width + kGap;
-        return part;
-    };
-    for (std::size_t kind = 0; kind < brain_lab_line_kinds; ++kind)
-        laid.kind_filters[kind] =
-            filter_part(small_width(fonts, words.kinds[kind]) + 2 * kButtonPadding);
-    laid.all_seats = filter_part(small_width(fonts, words.all_seats) + 2 * kButtonPadding);
-    for (std::size_t seat = 0; seat < laid.seats; ++seat)
-        laid.seat_filters.push_back(
-            filter_part(small_width(fonts, std::to_string(seat + 1)) + 2 * kButtonPadding)
+        const int32_t timeline_x = right_of(laid.console) + margin;
+        laid.timeline_window = kit::mini_window_parts(
+            timeline_open
+                ? kit::
+                      Rect{timeline_x, body_top, std::max(right_of(laid.dock) - timeline_x, int32_t{0}), body_height}
+                : kit::
+                      Rect{right_of(laid.dock) - timeline_strip, body_top, timeline_strip, kit::mini_title_height},
+            {},
+            !timeline_open
         );
-    const int32_t lines_top = filter_y + row_height + 1;
-    laid.lines = {
-        laid.console.x,
-        lines_top,
-        laid.console.width,
-        std::max(bottom_of(laid.console) - lines_top, int32_t{0})
-    };
-    laid.line_rows = static_cast<std::size_t>(laid.lines.height / row_height);
+        laid.console_window = kit::mini_window_parts(laid.console, {}, !console_open);
+    }
+
+    // The console's filters flow along rows after its title: each kind,
+    // every seat, each seat, the first row on its title bar.
+    if (console_open) {
+        const kit::MiniWindowParts& parts = laid.console_window;
+        laid.console_title = {
+            parts.title.x,
+            parts.title.y,
+            title_width(fonts, words.console) + kit::mini_inset,
+            row_height
+        };
+        int32_t filter_x = right_of(laid.console_title) + kGap;
+        int32_t filter_y = parts.title_bar.y + 1;
+        int32_t row_right = parts.collapse.x - kGap;
+        const int32_t body_left = parts.body.x + 1;
+        const auto filter_part = [&](int32_t width) {
+            if (filter_x + width > row_right) {
+                filter_x = body_left;
+                filter_y += row_height;
+                row_right = right_of(parts.body) - 1;
+            }
+            const kit::Rect part{filter_x, filter_y, width, row_height - 2};
+            filter_x += width + kGap;
+            return part;
+        };
+        for (std::size_t kind = 0; kind < brain_lab_line_kinds; ++kind)
+            laid.kind_filters[kind] =
+                filter_part(small_width(fonts, words.kinds[kind]) + 2 * kButtonPadding);
+        laid.all_seats = filter_part(small_width(fonts, words.all_seats) + 2 * kButtonPadding);
+        for (std::size_t seat = 0; seat < laid.seats; ++seat)
+            laid.seat_filters.push_back(
+                filter_part(small_width(fonts, std::to_string(seat + 1)) + 2 * kButtonPadding)
+            );
+        const int32_t lines_top = filter_y + row_height;
+        laid.lines = {
+            parts.body.x,
+            lines_top,
+            parts.body.width,
+            std::max(bottom_of(parts.body) - lines_top, int32_t{0})
+        };
+        laid.line_rows = static_cast<std::size_t>(laid.lines.height / row_height);
+    } else {
+        laid.seat_filters.assign(laid.seats, kit::Rect{});
+    }
 
     // The timeline: the marks' strip, then the graphs one under another.
-    laid.marks = {laid.timeline.x, laid.timeline.y, laid.timeline.width, marks_height};
-    const int32_t graphs_top = bottom_of(laid.marks) + kGraphGap;
-    const int32_t graphs_room = std::max(bottom_of(laid.timeline) - graphs_top, int32_t{0});
-    const int32_t graph_height = std::max(
-        (graphs_room - kGraphGap * static_cast<int32_t>(graph_count - 1)) /
-            static_cast<int32_t>(graph_count),
-        int32_t{0}
-    );
-    for (std::size_t graph = 0; graph < graph_count; ++graph)
-        laid.graphs[graph] = {
-            laid.timeline.x,
-            graphs_top + static_cast<int32_t>(graph) * (graph_height + kGraphGap),
-            laid.timeline.width,
-            graph_height
+    if (timeline_open) {
+        const kit::Rect& body = laid.timeline_window.body;
+        laid.timeline = {
+            body.x + 1,
+            body.y + 1,
+            std::max(body.width - 2, int32_t{0}),
+            std::max(body.height - 1, int32_t{0})
         };
+        laid.marks = {laid.timeline.x, laid.timeline.y, laid.timeline.width, marks_height};
+        const int32_t graphs_top = bottom_of(laid.marks) + kGraphGap;
+        const int32_t graphs_room = std::max(bottom_of(laid.timeline) - graphs_top, int32_t{0});
+        const int32_t graph_height = std::max(
+            (graphs_room - kGraphGap * static_cast<int32_t>(graph_count - 1)) /
+                static_cast<int32_t>(graph_count),
+            int32_t{0}
+        );
+        for (std::size_t graph = 0; graph < graph_count; ++graph)
+            laid.graphs[graph] = {
+                laid.timeline.x,
+                graphs_top + static_cast<int32_t>(graph) * (graph_height + kGraphGap),
+                laid.timeline.width,
+                graph_height
+            };
+    }
 
     // The controls, the small ones first so a press finds them before the areas.
     kit::DisplayList& list = laid.list;
-    add_control(
-        list, pause_button, laid.pause, kit::ControlKind::button, screen + ".pause", words.pause
+    const auto button = [&](kit::ControlId id,
+                            const kit::Rect& rect,
+                            std::string_view name,
+                            std::string_view text) {
+        add_control(
+            list, id, rect, kit::ControlKind::button, screen + "." + std::string(name), text
+        );
+    };
+    const auto handle = [&](kit::ControlId id,
+                            const kit::Rect& rect,
+                            std::string_view name,
+                            std::string_view text) {
+        add_control(list, id, rect, kit::ControlKind::area, screen + "." + std::string(name), text);
+    };
+    button(
+        seats_collapse,
+        laid.seat_window.collapse,
+        "seats.collapse",
+        seats_open ? words.collapse : words.expand
     );
-    add_control(
-        list, step_button, laid.step, kit::ControlKind::button, screen + ".step", words.step
+    handle(dock_grip, laid.clock_window.grip, "dock.grip", words.resize);
+    button(
+        dock_collapse,
+        laid.clock_window.collapse,
+        "dock.collapse",
+        dock_open ? words.collapse : words.expand
     );
+    button(pause_button, laid.pause, "pause", words.pause);
+    button(step_button, laid.step, "step", words.step);
     add_control(
         list,
         run_to_field,
@@ -1033,28 +1603,39 @@ Layout lay_out(
         screen + ".run-to",
         words.run_to
     );
-    add_control(list, run_button, laid.run, kit::ControlKind::button, screen + ".run", words.run);
-    add_control(
-        list,
-        editor_button,
-        laid.editor_open,
-        kit::ControlKind::button,
-        screen + ".editor",
-        words.editor
-    );
-    add_control(
-        list, reload_button, laid.reload, kit::ControlKind::button, screen + ".reload", words.reload
-    );
-    if (laid.inspector.width > 0)
-        add_control(
-            list,
-            inspector_close,
-            laid.inspector_close,
-            kit::ControlKind::button,
-            screen + ".inspector.close",
-            words.inspector.close
+    button(run_button, laid.run, "run", words.run);
+    button(editor_button, laid.editor_open, "editor", words.editor);
+    button(reload_button, laid.reload, "reload", words.reload);
+    if (dock_open) {
+        button(
+            console_collapse,
+            laid.console_window.collapse,
+            "console.collapse",
+            console_open ? words.collapse : words.expand
         );
+        button(
+            timeline_collapse,
+            laid.timeline_window.collapse,
+            "timeline.collapse",
+            timeline_open ? words.collapse : words.expand
+        );
+    }
+    if (laid.inspector.width > 0) {
+        button(
+            inspector_collapse,
+            laid.inspector_window.collapse,
+            "inspector.collapse",
+            inspector_open ? words.collapse : words.expand
+        );
+        button(inspector_close, laid.inspector_close, "inspector.close", words.inspector.close);
+    }
     if (laid.editor.width > 0) {
+        button(
+            editor_collapse,
+            laid.editor_window.collapse,
+            "editor.collapse",
+            collapsed(LabPanel::editor) ? words.expand : words.collapse
+        );
         add_control(
             list,
             editor_find,
@@ -1063,74 +1644,34 @@ Layout lay_out(
             screen + ".editor.find",
             words.find
         );
-        add_control(
-            list,
-            editor_previous,
-            laid.editor_previous,
-            kit::ControlKind::button,
-            screen + ".editor.previous",
-            words.previous
-        );
-        add_control(
-            list,
-            editor_next,
-            laid.editor_next,
-            kit::ControlKind::button,
-            screen + ".editor.next",
-            words.next
-        );
-        add_control(
-            list,
-            editor_save,
-            laid.editor_save,
-            kit::ControlKind::button,
-            screen + ".editor.save",
-            words.save
-        );
-        add_control(
-            list,
-            editor_close,
-            laid.editor_close,
-            kit::ControlKind::button,
-            screen + ".editor.close",
-            words.inspector.close
-        );
+        button(editor_previous, laid.editor_previous, "editor.previous", words.previous);
+        button(editor_next, laid.editor_next, "editor.next", words.next);
+        button(editor_save, laid.editor_save, "editor.save", words.save);
+        button(editor_close, laid.editor_close, "editor.close", words.inspector.close);
     }
-    for (std::size_t kind = 0; kind < brain_lab_line_kinds; ++kind)
-        add_control(
-            list,
-            static_cast<kit::ControlId>(kind_filter + static_cast<int32_t>(kind)),
-            laid.kind_filters[kind],
-            kit::ControlKind::toggle,
-            screen + ".kind." + std::string(kind_word(static_cast<BrainLabLineKind>(kind))),
-            words.kinds[kind]
-        );
-    add_control(
-        list,
-        all_seats_filter,
-        laid.all_seats,
-        kit::ControlKind::button,
-        screen + ".seats.all",
-        words.all_seats
-    );
-    for (std::size_t seat = 0; seat < laid.seats; ++seat)
-        add_control(
-            list,
-            static_cast<kit::ControlId>(seat_filter + static_cast<int32_t>(seat)),
-            laid.seat_filters[seat],
-            kit::ControlKind::toggle,
-            screen + ".seats." + std::to_string(seat + 1),
-            std::to_string(seat + 1)
-        );
-    add_control(
-        list,
-        whole_map,
-        laid.name_column,
-        kit::ControlKind::button,
-        screen + ".whole-map",
-        words.whole_map
-    );
-    for (std::size_t seat = 0; seat < laid.seats; ++seat)
+    if (console_open) {
+        for (std::size_t kind = 0; kind < brain_lab_line_kinds; ++kind)
+            add_control(
+                list,
+                static_cast<kit::ControlId>(kind_filter + static_cast<int32_t>(kind)),
+                laid.kind_filters[kind],
+                kit::ControlKind::toggle,
+                screen + ".kind." + std::string(kind_word(static_cast<BrainLabLineKind>(kind))),
+                words.kinds[kind]
+            );
+        button(all_seats_filter, laid.all_seats, "seats.all", words.all_seats);
+        for (std::size_t seat = 0; seat < laid.seats; ++seat)
+            add_control(
+                list,
+                static_cast<kit::ControlId>(seat_filter + static_cast<int32_t>(seat)),
+                laid.seat_filters[seat],
+                kit::ControlKind::toggle,
+                screen + ".seats." + std::to_string(seat + 1),
+                std::to_string(seat + 1)
+            );
+    }
+    button(whole_map, laid.whole_map, "whole-map", words.whole_map);
+    for (std::size_t seat = 0; seat < laid.rows.size(); ++seat)
         add_control(
             list,
             static_cast<kit::ControlId>(seat_row + static_cast<int32_t>(seat)),
@@ -1139,53 +1680,50 @@ Layout lay_out(
             screen + ".seat." + std::to_string(seat + 1),
             std::to_string(seat + 1)
         );
-    add_control(
-        list, console_area, laid.lines, kit::ControlKind::area, screen + ".console", words.console
-    );
-    add_control(
-        list,
-        timeline_area,
-        laid.timeline,
-        kit::ControlKind::area,
-        screen + ".timeline",
-        words.timeline
-    );
-    if (laid.inspector.width > 0)
-        add_control(
-            list,
-            inspector_area,
-            laid.inspector_rows,
-            kit::ControlKind::area,
-            screen + ".inspector",
-            words.inspector.inspector
-        );
+    if (console_open)
+        handle(console_area, laid.lines, "console", words.console);
+    handle(dock_split, laid.dock_split, "dock.split", words.resize);
+    handle(clock_state, laid.clock_text, "clock", {});
+    if (timeline_open)
+        handle(timeline_area, laid.timeline, "timeline", words.timeline);
+    if (laid.inspector.width > 0) {
+        handle(inspector_area, laid.inspector_title, "inspector", words.inspector.inspector);
+        handle(inspector_resize, laid.inspector_window.resize, "inspector.resize", words.resize);
+    }
     if (laid.editor.width > 0) {
-        add_control(
-            list,
-            editor_files,
-            laid.editor_files,
-            kit::ControlKind::area,
-            screen + ".editor.files",
-            words.editor
-        );
-        add_control(
-            list,
-            editor_text,
-            {laid.editor_numbers.x,
-             laid.editor_text.y,
-             right_of(laid.editor_text) - laid.editor_numbers.x,
-             laid.editor_text.height},
-            kit::ControlKind::area,
-            screen + ".editor.text",
-            words.editor
-        );
+        handle(editor_files, laid.editor_files, "editor.files", words.editor);
+        if (laid.editor_text.width > 0)
+            handle(
+                editor_text,
+                {laid.editor_numbers.x,
+                 laid.editor_text.y,
+                 right_of(laid.editor_text) - laid.editor_numbers.x,
+                 laid.editor_text.height},
+                "editor.text",
+                words.editor
+            );
     }
     return laid;
 }
 
+kit::Rect docked_inspector(const Layout& layout) {
+    if (layout.size.x <= 0)
+        return {};
+    Memory docked = layout.memory;
+    docked.inspector_place.reset();
+    docked.collapsed[static_cast<std::size_t>(LabPanel::inspector)] = false;
+    // The column depends on the seat bar and the dock alone: no words or
+    // fonts change it.
+    const Layout column = lay_out(layout.size, layout.seats, Words{}, nullptr, true, false, docked);
+    return column.inspector;
+}
+
 bool covers(const Layout& layout, kit::Point at) noexcept {
-    return kit::contains(layout.seat_bar, at) || kit::contains(layout.dock, at) ||
-           kit::contains(layout.inspector, at) || kit::contains(layout.editor, at);
+    return kit::contains(layout.seat_bar, at) || kit::contains(layout.clock, at) ||
+           kit::contains(layout.console_window.frame, at) ||
+           kit::contains(layout.timeline_window.frame, at) ||
+           kit::contains(layout.dock_split, at) || kit::contains(layout.inspector, at) ||
+           kit::contains(layout.editor, at);
 }
 
 std::optional<kit::AreaPlace> editor_place(
@@ -1236,14 +1774,61 @@ editor_file_at(const Layout& layout, const BrainLabEditor& editor, kit::Point at
     return index;
 }
 
-const BrainLabLine* console_line_at(const Layout& layout, const View& view, kit::Point at) {
+std::vector<ConsoleRow>
+console_rows(const Layout& layout, const View& view, const kit::Fonts* fonts) {
+    std::vector<ConsoleRow> rows;
+    if (view.streams == nullptr || layout.line_rows == 0)
+        return rows;
+    const std::vector<const BrainLabLine*> lines = view.streams->lines(
+        view.console_seats, view.console_kinds, view.console_skip, layout.line_rows
+    );
+    const kit::Measure measure = [fonts](std::string_view text) {
+        return small_width(fonts, text);
+    };
+    const int32_t text_x =
+        kCellPadding + kTickWidth + kCellPadding + kSwatchWidth + 1 + kSeatNumberWidth;
+    // From the newest line up, each whole, until the rows are full.
+    std::vector<std::vector<ConsoleRow>> wrapped;
+    std::size_t used = 0;
+    for (auto line = lines.rbegin(); line != lines.rend(); ++line) {
+        const int32_t room = layout.lines.width - text_x -
+                             ((*line)->traceback ? kTracebackIndent : 0) - kCellPadding -
+                             kit::mini_scroll_width;
+        std::vector<std::string> pieces =
+            kit::wrap(brain_lab_shown_text(**line), std::max(room, kCharacterGuess), measure);
+        if (pieces.empty())
+            pieces.emplace_back();
+        if (used + pieces.size() > layout.line_rows) {
+            // A line taller than the console shows its first rows alone.
+            if (wrapped.empty()) {
+                pieces.resize(layout.line_rows);
+                used = layout.line_rows;
+            } else {
+                break;
+            }
+        } else {
+            used += pieces.size();
+        }
+        std::vector<ConsoleRow> parts;
+        for (std::size_t piece = 0; piece < pieces.size(); ++piece)
+            parts.push_back({*line, std::move(pieces[piece]), piece == 0});
+        wrapped.push_back(std::move(parts));
+        if (used >= layout.line_rows)
+            break;
+    }
+    for (auto line = wrapped.rbegin(); line != wrapped.rend(); ++line)
+        for (ConsoleRow& row : *line)
+            rows.push_back(std::move(row));
+    return rows;
+}
+
+const BrainLabLine*
+console_line_at(const Layout& layout, const View& view, kit::Point at, const kit::Fonts* fonts) {
     if (view.streams == nullptr || layout.line_rows == 0 || !kit::contains(layout.lines, at))
         return nullptr;
     const std::size_t row = static_cast<std::size_t>((at.y - layout.lines.y) / row_height);
-    const std::vector<const BrainLabLine*> shown = view.streams->lines(
-        view.console_seats, view.console_kinds, view.console_skip, layout.line_rows
-    );
-    return row < shown.size() ? shown[row] : nullptr;
+    const std::vector<ConsoleRow> shown = console_rows(layout, view, fonts);
+    return row < shown.size() ? shown[row].line : nullptr;
 }
 
 std::optional<uint32_t>
@@ -1299,311 +1884,411 @@ std::vector<BrainLabRow> inspector_rows(const View& view, const Words& words) {
     );
 }
 
+std::vector<BrainLabRow> inspector_lines(const View& view, const Words& words) {
+    std::vector<BrainLabRow> rows = inspector_rows(view, words);
+    std::erase_if(rows, [&view](const BrainLabRow& row) {
+        return row.tone != BrainLabRowTone::heading &&
+               (view.collapsed_sections & brain_lab_section_bit(row.section)) != 0;
+    });
+    return rows;
+}
+
+std::optional<std::size_t>
+inspector_line_at(const Layout& layout, const View& view, const Words& words, kit::Point at) {
+    if (!kit::contains(layout.inspector_rows, at))
+        return std::nullopt;
+    const std::size_t row = static_cast<std::size_t>((at.y - layout.inspector_rows.y) / row_height);
+    if (row >= layout.inspector_row_count)
+        return std::nullopt;
+    const std::size_t index = view.inspector_skip + row;
+    if (index >= inspector_lines(view, words).size())
+        return std::nullopt;
+    return index;
+}
+
+std::vector<kit::Control>
+section_controls(const Layout& layout, const View& view, const Words& words) {
+    std::vector<kit::Control> controls;
+    const kit::Rect& area = layout.inspector_rows;
+    if (area.width <= 0 || area.height <= 0)
+        return controls;
+    const std::vector<BrainLabRow> rows = inspector_lines(view, words);
+    const std::size_t skip = std::min(view.inspector_skip, rows.size());
+    const std::size_t shown = std::min(rows.size() - skip, layout.inspector_row_count);
+    for (std::size_t index = skip; index < skip + shown; ++index) {
+        const BrainLabRow& row = rows[index];
+        if (row.tone != BrainLabRowTone::heading)
+            continue;
+        kit::Control control;
+        control.id = section_header + static_cast<int32_t>(row.section);
+        control.rect = {
+            area.x,
+            area.y + static_cast<int32_t>(index - skip) * row_height,
+            area.width - kit::mini_scroll_width,
+            row_height
+        };
+        control.kind = kit::ControlKind::list_item;
+        control.name = std::string(screen_name) + ".inspector.section." +
+                       std::string(brain_lab_section_word(row.section));
+        control.text = row.label;
+        control.expanded = (view.collapsed_sections & brain_lab_section_bit(row.section)) == 0;
+        controls.push_back(std::move(control));
+    }
+    return controls;
+}
+
+std::string tip_text(
+    const Layout& layout,
+    const View& view,
+    const Words& words,
+    const kit::Fonts* fonts,
+    kit::Point at
+) {
+    if (!covers(layout, at))
+        return {};
+    // A handle or a window's button: what it does.
+    switch (kit::hit(layout.list, at)) {
+    case seats_collapse:
+    case dock_collapse:
+    case console_collapse:
+    case timeline_collapse:
+    case inspector_collapse:
+    case editor_collapse:
+        for (const kit::Control& control : layout.list.controls)
+            if (kit::contains(control.rect, at))
+                return control.text;
+        return {};
+    case inspector_area:
+        return words.move;
+    case dock_grip:
+    case dock_split:
+    case inspector_resize:
+        return words.resize;
+    default:
+        break;
+    }
+    // The clock's line, where it was shortened.
+    if (kit::contains(layout.clock_text, at) &&
+        small_width(fonts, view.clock) > layout.clock_text.width)
+        return view.clock;
+    // The instructions column: what it counts.
+    const kit::Rect& instructions = layout.columns[static_cast<std::size_t>(Column::instructions)];
+    if (at.x >= instructions.x && at.x < right_of(instructions) &&
+        kit::contains(layout.seat_bar, at)) {
+        std::string tip = words.instructions_tip;
+        constexpr std::string_view ticks = "{ticks}";
+        const std::size_t mark = tip.find(ticks);
+        if (mark != std::string::npos)
+            tip.replace(mark, ticks.size(), std::to_string(BrainLabStreams::instruction_window));
+        return tip;
+    }
+    // A seat's name, where it was shortened.
+    for (std::size_t seat = 0; seat < layout.rows.size() && seat < view.seats.size(); ++seat)
+        if (kit::contains(layout.rows[seat], at) && at.x < right_of(layout.name_column)) {
+            const int32_t room = layout.name_column.width - kCellPadding - 11;
+            return small_width(fonts, view.seats[seat].name) > room ? view.seats[seat].name
+                                                                    : std::string();
+        }
+    // An inspector row, where its label or value was shortened.
+    if (const std::optional<std::size_t> index = inspector_line_at(layout, view, words, at)) {
+        const std::vector<BrainLabRow> rows = inspector_lines(view, words);
+        const BrainLabRow& row = rows[*index];
+        if (row.tone == BrainLabRowTone::heading)
+            return {};
+        const kit::Measure measure = [fonts](std::string_view text) {
+            return small_width(fonts, text);
+        };
+        const kit::Rect& area = layout.inspector_rows;
+        const int32_t label_width = label_widths(rows, measure, area.width)[*index];
+        const int32_t value_room = area.width - 2 * kCellPadding - kit::mini_scroll_width -
+                                   label_width - (label_width > 0 ? kLabelGap : 0);
+        const bool label_cut =
+            measure(row.label) > (row.tone == BrainLabRowTone::gone ? area.width : label_width);
+        const bool value_cut = measure(row.value) > value_room;
+        if (!label_cut && !value_cut)
+            return {};
+        if (row.value.empty())
+            return row.label;
+        return row.label.empty() ? row.value : row.label + ": " + row.value;
+    }
+    return {};
+}
+
 void draw(const kit::Canvas& canvas, const Layout& layout, const View& view, const Words& words) {
     if (layout.seat_bar.width <= 0)
         return;
-    draw_inspector(canvas, layout, view, words);
-    draw_editor(canvas, layout, view, words);
     const BrainLabStreams* streams = view.streams;
-    kit::blend_rect(canvas, layout.seat_bar, colour::band, kGroundOpacity);
-    if (layout.dock.height > 0)
-        kit::blend_rect(canvas, layout.dock, colour::band, kGroundOpacity);
+    // The timeline first, before the other panels' text: its graphs fill
+    // many columns, and each fill walks the text drawn before it in a build
+    // with checks.
+    draw_timeline(canvas, layout, view, words);
 
-    // The seat bar's heading: the whole map's button, then each column's heading.
-    const bool whole = view.viewed < 0;
-    if (whole)
-        kit::blend_rect(canvas, layout.name_column, colour::list_selected, kSelectedOpacity);
-    else if (view.hovered == whole_map)
-        kit::blend_rect(canvas, layout.name_column, colour::hover, kSelectedOpacity);
-    draw_cut_text(
-        canvas,
-        {layout.name_column.x + kCellPadding,
-         layout.name_column.y,
-         layout.name_column.width - 2 * kCellPadding,
-         row_height},
-        words.whole_map,
-        kit::Align::left,
-        whole ? colour::accent : colour::text_secondary
-    );
-    for (std::size_t index = 0; index < column_count; ++index) {
-        const kit::Rect& cell = layout.columns[index];
-        draw_cut_text(
-            canvas,
-            {cell.x + kCellPadding, cell.y, cell.width - 2 * kCellPadding, cell.height},
-            words.columns[index],
-            kit::Align::right,
-            colour::text_tertiary
+    // The seat bar: a window whose title bar is its heading row.
+    kit::MiniWindowLook seat_look;
+    seat_look.collapsed = layout.memory.collapsed[static_cast<std::size_t>(LabPanel::seats)];
+    seat_look.collapse_hovered = view.hovered == seats_collapse;
+    kit::draw_mini_window(canvas, layout.seat_window, seat_look);
+    if (layout.seats_title.width > 0)
+        kit::box_text(
+            kit::clipped(canvas, layout.seats_title),
+            kit::FontRole::small,
+            kit::mini_capitals(words.seats),
+            layout.seats_title,
+            kit::Align::left,
+            mini::muted,
+            kit::mini_title_tracking
         );
-    }
-    kit::rule_rect(
-        canvas,
-        {layout.heading.x, bottom_of(layout.heading) - 1, layout.heading.width, 1},
-        colour::rule
+    draw_button_face(
+        canvas, layout.whole_map, words.whole_map, view.hovered == whole_map, view.viewed < 0
     );
+    if (!seat_look.collapsed)
+        for (std::size_t index = 0; index < column_count; ++index) {
+            const kit::Rect& cell = layout.columns[index];
+            draw_fit_text(
+                canvas,
+                {cell.x + kCellPadding - kFitSlack,
+                 cell.y,
+                 cell.width - 2 * kCellPadding + kFitSlack,
+                 cell.height},
+                words.columns[index],
+                kit::Align::right,
+                mini::muted
+            );
+        }
 
     // One row a seat.
     for (std::size_t seat = 0; seat < layout.rows.size(); ++seat) {
         const kit::Rect& row = layout.rows[seat];
         const bool viewed = view.viewed == static_cast<int32_t>(seat);
         const auto row_id = static_cast<int32_t>(seat_row + static_cast<int32_t>(seat));
+        const kit::Rect face{row.x + 1, row.y, row.width - 2, row.height};
         if (viewed)
-            kit::blend_rect(canvas, row, colour::list_selected, kSelectedOpacity);
+            kit::blend_rect(canvas, face, mini::accent_tint, kSelectedOpacity);
         else if (view.hovered == row_id)
-            kit::blend_rect(canvas, row, colour::hover, kSelectedOpacity);
+            kit::blend_rect(canvas, face, mini::hover, kSelectedOpacity);
         const BrainLabSeatTotals totals =
             streams != nullptr ? streams->totals(static_cast<uint8_t>(seat)) : BrainLabSeatTotals{};
         const kit::Colour ink = seat_colour(view, seat);
-        kit::fill_rect(canvas, {row.x + kCellPadding, row.y + 3, 6, row_height - 6}, ink);
+        kit::blend_rect(
+            canvas, {row.x + kCellPadding + 1, row.y + 3, 6, row_height - 6}, ink, kSolid
+        );
         const std::string_view name =
             seat < view.seats.size() ? std::string_view(view.seats[seat].name) : std::string_view();
-        draw_cut_text(
+        draw_fit_text(
             canvas,
-            {row.x + kCellPadding + 9,
+            {row.x + kCellPadding + 10,
              row.y,
              layout.name_column.width - kCellPadding - 11,
              row_height},
             name,
             kit::Align::left,
-            totals.stopped ? kStopColour : (viewed ? colour::text : colour::text_secondary)
+            totals.stopped ? kStopColour : (viewed ? mini::text : colour::text_secondary)
         );
         for (std::size_t index = 0; index < column_count; ++index) {
             const kit::Rect& column = layout.columns[index];
-            draw_cut_text(
+            draw_fit_text(
                 canvas,
-                {column.x + kCellPadding, row.y, column.width - 2 * kCellPadding, row_height},
+                {column.x + kCellPadding - kFitSlack,
+                 row.y,
+                 column.width - 2 * kCellPadding + kFitSlack,
+                 row_height},
                 cell_text(totals, static_cast<Column>(index)),
                 kit::Align::right,
                 static_cast<Column>(index) == Column::refused && totals.refused > 0 ? kRefusalColour
-                                                                                    : colour::text
+                                                                                    : mini::text
             );
         }
         if (totals.stopped)
-            kit::fill_round_rect(
+            kit::blend_corner_rect(
                 canvas,
-                {right_of(row) - kMarkWidth + 2, row.y + 3, row_height - 6, row_height - 6},
+                {right_of(row) - kMarkWidth + 3, row.y + 3, row_height - 6, row_height - 6},
                 (row_height - 6) / 2,
-                kStopColour
+                kStopColour,
+                kSolid
             );
     }
-    if (layout.dock.height <= 0)
-        return;
 
-    // The clock.
-    draw_button_face(
-        canvas,
-        layout.pause,
-        view.paused ? words.resume : words.pause,
-        view.hovered == pause_button,
-        view.paused
-    );
-    draw_button_face(canvas, layout.step, words.step, view.hovered == step_button, false);
-    draw_cut_text(
-        canvas, layout.run_to_label, words.run_to, kit::Align::right, colour::text_secondary
-    );
-    kit::fill_rect(canvas, layout.run_to, colour::well);
-    kit::outline_rect(
-        canvas, layout.run_to, view.run_to_focused ? colour::accent : colour::control_border
-    );
-    const kit::Rect field_text{
-        layout.run_to.x + kCellPadding,
-        layout.run_to.y,
-        layout.run_to.width - 2 * kCellPadding,
-        layout.run_to.height
-    };
-    draw_cut_text(canvas, field_text, view.run_to, kit::Align::left, colour::text);
-    if (view.run_to_focused) {
-        const int32_t caret = std::min(
-            field_text.x + kit::measure_text(canvas, kit::FontRole::small, view.run_to) + 1,
-            right_of(field_text) - 1
-        );
-        kit::fill_rect(
-            canvas, {caret, layout.run_to.y + 2, 1, layout.run_to.height - 4}, colour::text
-        );
-    }
-    draw_button_face(canvas, layout.run, words.run, view.hovered == run_button, false);
-    draw_button_face(
-        canvas,
-        layout.editor_open,
-        words.editor,
-        view.hovered == editor_button,
-        layout.editor.width > 0
-    );
-    // Reload is lit while a brain's files changed, and quiet otherwise.
-    if (view.reload_offered) {
-        draw_button_face(canvas, layout.reload, words.reload, view.hovered == reload_button, true);
-    } else {
-        kit::outline_rect(canvas, layout.reload, colour::control_border);
-        draw_cut_text(
-            canvas, layout.reload, words.reload, kit::Align::centre, colour::text_tertiary
-        );
-    }
-    draw_cut_text(canvas, layout.clock_text, view.clock, kit::Align::right, colour::text_secondary);
-
-    // The console's filters.
-    for (std::size_t kind = 0; kind < brain_lab_line_kinds; ++kind)
+    // The clock strip.
+    if (layout.dock.height > 0) {
+        // The strip shows a minus while the dock under it shows.
+        kit::MiniWindowLook clock_look;
+        clock_look.collapsed = layout.memory.collapsed[static_cast<std::size_t>(LabPanel::dock)];
+        clock_look.grip_hovered = view.hovered == dock_grip;
+        clock_look.collapse_hovered = view.hovered == dock_collapse;
+        clock_look.dragged = view.dragged == dock_grip;
+        kit::draw_mini_window(canvas, layout.clock_window, clock_look);
         draw_button_face(
             canvas,
-            layout.kind_filters[kind],
-            words.kinds[kind],
-            view.hovered == kind_filter + static_cast<int32_t>(kind),
-            (view.console_kinds & (1U << kind)) != 0
+            layout.pause,
+            view.paused ? words.resume : words.pause,
+            view.hovered == pause_button,
+            view.paused
         );
-    const BrainLabSeats every = static_cast<BrainLabSeats>((1U << layout.seats) - 1U);
-    draw_button_face(
-        canvas,
-        layout.all_seats,
-        words.all_seats,
-        view.hovered == all_seats_filter,
-        (view.console_seats & every) == every
-    );
-    for (std::size_t seat = 0; seat < layout.seat_filters.size(); ++seat) {
-        const kit::Rect& chip = layout.seat_filters[seat];
+        draw_button_face(canvas, layout.step, words.step, view.hovered == step_button, false);
+        draw_cut_text(canvas, layout.run_to_label, words.run_to, kit::Align::right, mini::muted);
+        kit::draw_mini_field(
+            canvas,
+            layout.run_to,
+            view.run_to,
+            view.run_to_focused,
+            view.run_to_focused && view.run_to_selected
+        );
+        draw_button_face(canvas, layout.run, words.run, view.hovered == run_button, false);
         draw_button_face(
             canvas,
-            chip,
-            std::to_string(seat + 1),
-            view.hovered == seat_filter + static_cast<int32_t>(seat),
-            (view.console_seats & (1U << seat)) != 0
+            layout.editor_open,
+            words.editor,
+            view.hovered == editor_button,
+            layout.editor.width > 0
         );
-        kit::fill_rect(
-            canvas, {chip.x + 1, bottom_of(chip) - 2, chip.width - 2, 1}, seat_colour(view, seat)
+        // Reload is lit while a brain's files changed, and quiet otherwise.
+        kit::MiniButtonLook reload_look;
+        reload_look.text = words.reload;
+        reload_look.hovered = view.hovered == reload_button;
+        reload_look.on = view.reload_offered;
+        reload_look.enabled = view.reload_offered;
+        kit::draw_mini_button(canvas, layout.reload, reload_look);
+        draw_fit_text(
+            canvas, layout.clock_text, view.clock, kit::Align::right, colour::text_secondary
         );
     }
 
-    // The console's lines, oldest at the top.
-    kit::fill_rect(canvas, layout.lines, colour::well);
-    if (streams != nullptr && layout.line_rows > 0) {
-        const kit::Canvas inside = kit::clipped(canvas, layout.lines);
-        const std::vector<const BrainLabLine*> shown = streams->lines(
-            view.console_seats, view.console_kinds, view.console_skip, layout.line_rows
-        );
-        int32_t row_y = layout.lines.y;
-        for (const BrainLabLine* line : shown) {
-            const int32_t x = layout.lines.x + kCellPadding;
+    // The console: its title bar with the first filters, more filters, and its lines.
+    if (layout.console_window.frame.width > 0) {
+        kit::MiniWindowLook console_look;
+        console_look.collapsed =
+            layout.memory.collapsed[static_cast<std::size_t>(LabPanel::console)];
+        console_look.collapse_hovered = view.hovered == console_collapse;
+        console_look.title = console_look.collapsed ? words.console : std::string();
+        kit::draw_mini_window(canvas, layout.console_window, console_look);
+        if (!console_look.collapsed) {
             kit::box_text(
-                inside,
+                kit::clipped(canvas, layout.console_title),
                 kit::FontRole::small,
-                std::to_string(line->tick),
-                {x, row_y, kTickWidth, row_height},
-                kit::Align::right,
-                colour::text_tertiary
-            );
-            const int32_t swatch_x = x + kTickWidth + kCellPadding;
-            kit::fill_rect(
-                inside,
-                {swatch_x, row_y + 2, kSwatchWidth, row_height - 4},
-                seat_colour(view, line->seat)
-            );
-            kit::box_text(
-                inside,
-                kit::FontRole::small,
-                std::to_string(line->seat + 1),
-                {swatch_x + kSwatchWidth + 1, row_y, kSeatNumberWidth, row_height},
+                kit::mini_capitals(words.console),
+                layout.console_title,
                 kit::Align::left,
-                colour::text_tertiary
+                mini::muted,
+                kit::mini_title_tracking
             );
-            const int32_t text_x = swatch_x + kSwatchWidth + 1 + kSeatNumberWidth +
-                                   (line->traceback ? kTracebackIndent : 0);
-            kit::box_text(
-                inside,
-                kit::FontRole::small,
-                line->text,
-                {text_x, row_y, std::max(right_of(layout.lines) - text_x, int32_t{0}), row_height},
-                kit::Align::left,
-                line_colour(line->kind)
-            );
-            row_y += row_height;
-        }
-        if (view.console_skip > 0)
-            draw_cut_text(
-                canvas,
-                {layout.lines.x,
-                 bottom_of(layout.lines) - row_height,
-                 layout.lines.width - kCellPadding,
-                 row_height},
-                "+" + std::to_string(view.console_skip),
-                kit::Align::right,
-                colour::accent
-            );
-    }
-
-    // The timeline: the marks, then each graph with every seat's line.
-    kit::fill_rect(canvas, layout.marks, colour::well);
-    for (const kit::Rect& graph : layout.graphs)
-        kit::fill_rect(canvas, graph, colour::well);
-    if (streams == nullptr)
-        return;
-    const uint32_t first = streams->first_tick();
-    const uint32_t last = streams->last_tick();
-    for (const BrainLabMark& mark : streams->marks()) {
-        if (mark.seat >= layout.seats || (view.console_seats & (1U << mark.seat)) == 0)
-            continue;
-        const int32_t x = tick_column(layout.marks, first, last, mark.tick);
-        int32_t height = layout.marks.height / 3;
-        kit::Colour ink = kSectionColour;
-        if (mark.kind == BrainLabMarkKind::stop) {
-            height = layout.marks.height;
-            ink = kStopColour;
-        } else if (mark.kind == BrainLabMarkKind::reload) {
-            height = layout.marks.height;
-            ink = kReloadColour;
-        } else if (mark.kind == BrainLabMarkKind::refusal) {
-            height = layout.marks.height * 2 / 3;
-            ink = kRefusalColour;
-        }
-        kit::fill_rect(canvas, {x, bottom_of(layout.marks) - height, 1, height}, ink);
-    }
-    for (std::size_t index = 0; index < graph_count; ++index) {
-        const kit::Rect& graph = layout.graphs[index];
-        if (graph.height <= 2)
-            continue;
-        const auto shown_graph = static_cast<Graph>(index);
-        int64_t most = 0;
-        for (std::size_t seat = 0; seat < layout.seats; ++seat)
-            for (const BrainLabPoint& point : streams->timeline(static_cast<uint8_t>(seat)))
-                most = std::max(most, graph_value(point, shown_graph));
-        const kit::Rect plot{graph.x + 1, graph.y + 1, graph.width - 2, graph.height - 2};
-        for (std::size_t seat = 0; seat < layout.seats; ++seat) {
-            if (shown_graph == Graph::instructions && seat < view.seats.size() &&
-                !view.seats[seat].brain)
-                continue;
-            draw_series(
-                canvas,
-                plot,
-                streams->timeline(static_cast<uint8_t>(seat)),
-                shown_graph,
-                first,
-                last,
-                most,
-                seat_colour(view, seat)
-            );
-        }
-        // A stop's tick and a reload's run down every graph.
-        for (const BrainLabMark& mark : streams->marks())
-            if ((mark.kind == BrainLabMarkKind::stop || mark.kind == BrainLabMarkKind::reload) &&
-                mark.seat < layout.seats)
-                kit::blend_rect(
+            for (std::size_t kind = 0; kind < brain_lab_line_kinds; ++kind)
+                draw_button_face(
                     canvas,
-                    {tick_column(plot, first, last, mark.tick), plot.y, 1, plot.height},
-                    mark.kind == BrainLabMarkKind::stop ? kStopColour : kReloadColour,
-                    128
+                    layout.kind_filters[kind],
+                    words.kinds[kind],
+                    view.hovered == kind_filter + static_cast<int32_t>(kind),
+                    (view.console_kinds & (1U << kind)) != 0
                 );
-        draw_cut_text(
+            const BrainLabSeats every = static_cast<BrainLabSeats>((1U << layout.seats) - 1U);
+            draw_button_face(
+                canvas,
+                layout.all_seats,
+                words.all_seats,
+                view.hovered == all_seats_filter,
+                (view.console_seats & every) == every
+            );
+            for (std::size_t seat = 0; seat < layout.seat_filters.size(); ++seat) {
+                kit::MiniButtonLook chip;
+                chip.text = std::to_string(seat + 1);
+                chip.hovered = view.hovered == seat_filter + static_cast<int32_t>(seat);
+                chip.on = (view.console_seats & (1U << seat)) != 0;
+                chip.underline = seat_colour(view, seat);
+                kit::draw_mini_button(canvas, layout.seat_filters[seat], chip);
+            }
+
+            // The console's lines, oldest at the top, each wrapped to the
+            // width, on an opaque well that drops the text under it from a
+            // build with checks' text-fit records.
+            kit::fill_rect(canvas, layout.lines, mini::well);
+            if (streams != nullptr && layout.line_rows > 0) {
+                const kit::Canvas inside = kit::clipped(canvas, layout.lines);
+                int32_t row_y = layout.lines.y;
+                for (const ConsoleRow& row : console_rows(layout, view, canvas.fonts)) {
+                    const BrainLabLine& line = *row.line;
+                    const int32_t x = layout.lines.x + kCellPadding;
+                    const int32_t swatch_x = x + kTickWidth + kCellPadding;
+                    if (row.first) {
+                        kit::box_text(
+                            inside,
+                            kit::FontRole::small,
+                            std::to_string(line.tick),
+                            {x, row_y, kTickWidth, row_height},
+                            kit::Align::right,
+                            mini::muted
+                        );
+                        kit::blend_rect(
+                            inside,
+                            {swatch_x, row_y + 2, kSwatchWidth, row_height - 4},
+                            seat_colour(view, line.seat),
+                            kSolid
+                        );
+                        kit::box_text(
+                            inside,
+                            kit::FontRole::small,
+                            std::to_string(line.seat + 1),
+                            {swatch_x + kSwatchWidth + 1, row_y, kSeatNumberWidth, row_height},
+                            kit::Align::left,
+                            mini::muted
+                        );
+                    }
+                    const int32_t text_x = swatch_x + kSwatchWidth + 1 + kSeatNumberWidth +
+                                           (line.traceback ? kTracebackIndent : 0);
+                    kit::box_text(
+                        inside,
+                        kit::FontRole::small,
+                        row.text,
+                        {text_x,
+                         row_y,
+                         std::max(right_of(layout.lines) - text_x, int32_t{0}),
+                         row_height},
+                        kit::Align::left,
+                        line_colour(line.kind)
+                    );
+                    row_y += row_height;
+                }
+                if (view.console_skip > 0) {
+                    const std::size_t total =
+                        streams->count(view.console_seats, view.console_kinds);
+                    const std::size_t newest = std::min(view.console_skip, total);
+                    kit::draw_mini_scroll(
+                        canvas,
+                        layout.lines,
+                        total - newest - std::min(layout.line_rows, total - newest),
+                        layout.line_rows,
+                        total
+                    );
+                    draw_fit_text(
+                        canvas,
+                        {layout.lines.x,
+                         bottom_of(layout.lines) - row_height,
+                         layout.lines.width - kCellPadding - kit::mini_scroll_width,
+                         row_height},
+                        "+" + std::to_string(view.console_skip),
+                        kit::Align::right,
+                        mini::accent_light
+                    );
+                }
+            }
+        }
+    }
+    if (layout.dock_split.width > 0 && view.dragged == dock_split)
+        kit::blend_rect(canvas, layout.dock_split, mini::accent, kMarkLineOpacity);
+
+    draw_editor(canvas, layout, view, words);
+    draw_inspector(canvas, layout, view, words);
+
+    // A tip beside the pointer, over everything.
+    if (!view.tip.empty()) {
+        const kit::Measure measure = [&canvas](std::string_view text) {
+            return kit::measure_text(canvas, kit::FontRole::small, text);
+        };
+        const std::vector<std::string> lines = kit::mini_tip_lines(measure, view.tip);
+        const kit::Point size = kit::mini_tip_size(measure, lines, row_height);
+        kit::draw_mini_tip(
             canvas,
-            {graph.x + kCellPadding, graph.y, graph.width / 2, std::min(row_height, graph.height)},
-            words.graphs[index],
-            kit::Align::left,
-            colour::text_tertiary
-        );
-        draw_cut_text(
-            canvas,
-            {graph.x + graph.width / 2,
-             graph.y,
-             graph.width / 2 - kCellPadding,
-             std::min(row_height, graph.height)},
-            short_number(most),
-            kit::Align::right,
-            colour::text_tertiary
+            kit::mini_tip_rect({0, 0, layout.size.x, layout.size.y}, view.tip_at, size),
+            lines,
+            row_height
         );
     }
 }

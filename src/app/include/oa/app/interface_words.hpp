@@ -701,6 +701,12 @@ inline constexpr std::string_view interface_words[] = {
     "Not reloaded at tick {tick}: {reason}",
     "{file} changed on disk. Your changes are kept.",
     "Replaying to tick {tick}",
+    "Collapse",
+    "Drag to move",
+    "Drag to resize",
+    "The most instructions one tick used in the last {ticks} ticks, of a tick's budget",
+    "Normal speed",
+    "Speed {speed}",
 };
 
 } // namespace oa::app
