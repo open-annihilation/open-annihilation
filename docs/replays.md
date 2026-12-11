@@ -303,8 +303,12 @@ field, or is replaced by another, gets a `killed` line even when no death
 record names it, which is how an unfinished build site can go. A unit that
 arrives with no create record gets a `created` line. A create record that
 repeats the unit already in the slot, with the same type, owner and
-position, writes nothing. A record and this check never write the same line
-twice. A death record for a slot that is already empty writes nothing.
+position, writes nothing. Some recorders send a unit's create record twice
+when the game itself replaces the unit with a copy: each time the export
+writes `killed` then `created` for that id at one tick and one place, and
+that pair is not a loss. A death record for a slot that is already empty
+writes nothing. A `builder` line can name an id with no live unit, because
+it is the recording's own builder-link record.
 
 The last line is the stretch that was played. `summary` is the whole
 `demo summary:` line. `commander` says whether that player's commander is
