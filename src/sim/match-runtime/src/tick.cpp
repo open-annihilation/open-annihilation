@@ -810,8 +810,10 @@ void Match::toggle_self_destruct(std::span<const uint16_t> units) {
     if (cancelled)
         return;
     for (const auto index : units)
-        if (units_.at(index).record.type_index)
-            (void)insert_ground_order(index, self_destruct_kind);
+        if (units_.at(index).record.type_index) {
+            auto& armed = insert_ground_order(index, self_destruct_kind);
+            report_given_order(armed, false, nullptr);
+        }
 }
 
 bool Match::selectable(uint16_t index) const {

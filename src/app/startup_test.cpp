@@ -615,6 +615,7 @@ const std::vector<ValueCase>& value_cases() {
          {"--headless-check", "--match-ticks", "60", "--brain-match", "builtin,builtin"}},
         {"--brain-lab", "lab.yaml", {}},
         {"--brain-record", "records.txt", {"--headless-check", "--match-ticks", "60"}},
+        {"--order-log", "orders.jsonl", {"--headless-check", "--match-ticks", "60"}},
         {"--brain-shadow", "steady-commander", {}},
         {"--brain-shadow-log", "shadow-logs", {"--brain-shadow", "steady-commander"}},
         {"--brain-shadow-sections", "build,attack", {"--brain-shadow", "steady-commander"}},
@@ -2641,6 +2642,22 @@ int main() {
         rejection({"--brain-record", ""}) == "--brain-record requires a value",
         "an empty record path is refused"
     );
+    expect(
+        rejection({"--order-log", "orders.jsonl"}) == "--order-log needs --headless-check",
+        "--order-log needs --headless-check"
+    );
+    expect(
+        rejection({"--headless-check", "--order-log", "orders.jsonl"}) ==
+            "--order-log needs --match-ticks",
+        "--order-log needs --match-ticks"
+    );
+    expect(
+        rejection({"--order-log"}) == "--order-log requires a value", "--order-log requires a value"
+    );
+    expect(
+        rejection({"--order-log", ""}) == "--order-log requires a value",
+        "an empty order log path is refused"
+    );
     {
         const auto logged = parse(
             {"--headless-check",
@@ -2649,11 +2666,14 @@ int main() {
              "--brain-trace",
              "log.txt",
              "--brain-record",
-             "records.txt"}
+             "records.txt",
+             "--order-log",
+             "orders.jsonl"}
         );
         expect(
-            logged.brain_trace == "log.txt" && logged.brain_record == "records.txt",
-            "the brain log and the record file are stored"
+            logged.brain_trace == "log.txt" && logged.brain_record == "records.txt" &&
+                logged.order_log == "orders.jsonl",
+            "the brain log, the record file and the order log are stored"
         );
     }
     expect(

@@ -384,7 +384,9 @@ bool engine_attack_point(Seat& seat, uint16_t slot, void* context) {
     if (kind == data::mission_types::unknown_mission)
         return false;
     const sim::ground_orders::Point point = point_from(*at);
-    return !match.order_refused(match.issue_order(slot, kind, false, 0, &point, 0, 0));
+    return !match.order_refused(
+        match.issue_order(slot, kind, false, 0, &point, 0, 0, "attack_ground")
+    );
 }
 
 bool engine_dgun(Seat& seat, uint16_t slot, void* context) {

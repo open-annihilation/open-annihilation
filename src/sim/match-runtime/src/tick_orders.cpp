@@ -162,10 +162,13 @@ sim::simulation_state::Order& Match::insert_ground_order(
 sim::simulation_state::Order&
 Match::issue_ground_move(uint16_t index, const sim::ground_orders::Point& destination, bool queue) {
     auto& unit = units_.at(index);
-    if (!ground_runtime(index) && takes_move_order(index))
-        return issue_queued_command(
+    if (!ground_runtime(index) && takes_move_order(index)) {
+        auto& moved = issue_queued_command(
             index, qmove_kind, destination, queue, mission_descriptor_table[qmove_kind]
         );
+        report_given_order(moved, queue, nullptr);
+        return moved;
+    }
     if (!unit.record.type_index || !ground_runtime(index))
         return refused_order();
     if (!queue && enhanced_features_.has(data::enhanced_mode::Feature::ai_rally_retention) &&
@@ -262,6 +265,7 @@ Match::issue_ground_move(uint16_t index, const sim::ground_orders::Point& destin
     if (!queue)
         record->extra.command_flags |= command_unqueued;
     insert_after_queue_tail(unit, record->order, extra);
+    report_given_order(record->order, queue, nullptr);
     return record->order;
 }
 
@@ -344,6 +348,7 @@ Match::issue_state_order(uint16_t index, uint8_t kind, int32_t value) {
     record->extra.command_flags |= command_unqueued;
     record->order.next = unit.primary;
     unit.primary = &record->order;
+    report_given_order(record->order, false, nullptr);
     return record->order;
 }
 
@@ -391,7 +396,8 @@ sim::simulation_state::Order& Match::issue_order(
     uint16_t target,
     const sim::ground_orders::Point* point,
     int32_t parameter_1,
-    int32_t parameter_2
+    int32_t parameter_2,
+    const char* log_name
 ) {
     auto& unit = units_.at(index);
     if (!unit.record.type_index)
@@ -463,6 +469,7 @@ sim::simulation_state::Order& Match::issue_order(
     } else {
         insert_after_queue_tail(unit, record->order, extra);
     }
+    report_given_order(record->order, queue, log_name);
     return record->order;
 }
 
@@ -585,20 +592,27 @@ sim::simulation_state::Order& Match::issue_mobile_build(
         candidate->construction.type_index = type;
         candidate->construction.facing = static_cast<uint8_t>(facing & 3U);
     }
+    report_given_order(order, queue, nullptr);
     return order;
 }
 
 sim::simulation_state::Order&
 Match::issue_patrol(uint16_t index, const sim::ground_orders::Point& destination, bool queue) {
-    if (!ground_runtime(index))
-        return issue_queued_command(
+    if (!ground_runtime(index)) {
+        auto& given = issue_queued_command(
             index, qpatrol_kind, destination, queue, mission_descriptor_table[qpatrol_kind]
         );
+        report_given_order(given, queue, nullptr);
+        return given;
+    }
     const auto& def = match_unit_def(*this, units_.at(index).record);
     if (def.abilities & OA_UNIT_DEF_ABILITY_CAN_REPAIR)
         return issue_repair_patrol(index, destination, queue);
     const auto kind = (def.flags & OA_UNIT_DEF_FLAG_CAN_FLY) ? vtol_patrol_kind : patrol_kind;
-    return issue_queued_command(index, kind, destination, queue, mission_descriptor_table[kind]);
+    auto& given =
+        issue_queued_command(index, kind, destination, queue, mission_descriptor_table[kind]);
+    report_given_order(given, queue, nullptr);
+    return given;
 }
 
 sim::simulation_state::Order& Match::issue_repair_patrol(
@@ -607,7 +621,10 @@ sim::simulation_state::Order& Match::issue_repair_patrol(
     const auto flying =
         (match_unit_def(*this, units_.at(index).record).flags & OA_UNIT_DEF_FLAG_CAN_FLY) != 0;
     const auto kind = flying ? vtol_repair_patrol_kind : repair_patrol_kind;
-    return issue_queued_command(index, kind, destination, queue, mission_descriptor_table[kind]);
+    auto& given =
+        issue_queued_command(index, kind, destination, queue, mission_descriptor_table[kind]);
+    report_given_order(given, queue, nullptr);
+    return given;
 }
 
 sim::simulation_state::Order& Match::issue_feature_reclaim(
@@ -616,7 +633,10 @@ sim::simulation_state::Order& Match::issue_feature_reclaim(
     const auto flying =
         (match_unit_def(*this, units_.at(index).record).flags & OA_UNIT_DEF_FLAG_CAN_FLY) != 0;
     const auto kind = flying ? vtol_reclaim_kind : reclaim_kind;
-    return issue_queued_command(index, kind, destination, queue, mission_descriptor_table[kind]);
+    auto& given =
+        issue_queued_command(index, kind, destination, queue, mission_descriptor_table[kind]);
+    report_given_order(given, queue, nullptr);
+    return given;
 }
 
 sim::simulation_state::Order&
@@ -628,6 +648,7 @@ Match::issue_build_weapon(uint16_t index, int32_t weapon_slot, int32_t count) {
         candidate->construction.type_index = weapon_slot;
         candidate->construction.remaining = count;
     }
+    report_given_order(order, false, nullptr);
     return order;
 }
 
@@ -646,6 +667,7 @@ sim::simulation_state::Order& Match::issue_attack_special(
         if (target != 0)
             link_target_observer(*candidate, &units_.at(target));
     }
+    report_given_order(order, queue, nullptr);
     return order;
 }
 
@@ -661,6 +683,7 @@ Match::issue_building_build(uint16_t index, uint16_t type, int32_t count, bool q
         candidate->construction.type_index = type;
         candidate->construction.remaining = count < 1 ? 1 : count;
     }
+    report_given_order(order, queue, nullptr);
     return order;
 }
 
@@ -755,6 +778,7 @@ sim::simulation_state::Order& Match::issue_help_build(uint16_t index, uint16_t t
         candidate->construction.type_index = static_cast<int32_t>(assisted.record.type_index);
         link_target_observer(*candidate, &assisted);
     }
+    report_given_order(order, queue, nullptr);
     return order;
 }
 
@@ -774,6 +798,7 @@ sim::simulation_state::Order& Match::issue_repair(uint16_t index, uint16_t targe
         link_target_observer(*candidate, &repaired);
     }
     (void)unit;
+    report_given_order(order, queue, nullptr);
     return order;
 }
 
@@ -790,6 +815,7 @@ sim::simulation_state::Order& Match::issue_reclaim(uint16_t index, uint16_t targ
         candidate->construction.target = &reclaimed;
         link_target_observer(*candidate, &reclaimed);
     }
+    report_given_order(order, queue, nullptr);
     return order;
 }
 
@@ -805,6 +831,7 @@ sim::simulation_state::Order& Match::issue_capture(uint16_t index, uint16_t targ
         candidate->construction.target = &captured;
         link_target_observer(*candidate, &captured);
     }
+    report_given_order(order, queue, nullptr);
     return order;
 }
 
@@ -825,6 +852,7 @@ sim::simulation_state::Order& Match::issue_load(uint16_t index, uint16_t cargo, 
         candidate->construction.target = &carried;
         link_target_observer(*candidate, &carried);
     }
+    report_given_order(order, queue, nullptr);
     return order;
 }
 
@@ -836,6 +864,7 @@ Match::issue_unload(uint16_t index, const sim::ground_orders::Point& destination
             ? vtol_unload_kind
             : ground_unload_kind;
     auto& order = issue_queued_command(index, kind, destination, queue, ground_unload_flags);
+    report_given_order(order, queue, nullptr);
     return order;
 }
 
@@ -856,6 +885,7 @@ sim::simulation_state::Order& Match::issue_guard(uint16_t index, uint16_t target
         candidate->construction.target = &guarded;
         link_target_observer(*candidate, &guarded);
     }
+    report_given_order(order, queue, nullptr);
     return order;
 }
 
@@ -918,7 +948,10 @@ sim::simulation_state::Order& Match::issue_stop(uint16_t index) {
     const sim::ground_orders::Point here{
         signed_word(unit.position[0]), signed_word(unit.position[1]), signed_word(unit.position[2])
     };
-    return issue_queued_command(index, stop_kind, here, false, mission_descriptor_table[stop_kind]);
+    auto& given =
+        issue_queued_command(index, stop_kind, here, false, mission_descriptor_table[stop_kind]);
+    report_given_order(given, false, nullptr);
+    return given;
 }
 
 void Match::stop_orders(uint16_t index) {

@@ -78,6 +78,11 @@ builder's "Starting construction", reaches the application through
 `SpeechHooks` (`Match::set_speech_hooks`); without them the speech plays its
 category through `command_sound` and the category's own caption.
 
+`OrderHooks` (`Match::order_hooks`) reports each order a seat gives a unit,
+after that order is on the unit's queue. A null hook reports nothing. The
+listener only reads the notice: it does not change the match, and a match
+with the hook plays out as one without it.
+
 A unit whose type is a feature, such as dragon's teeth or a fortification
 wall, stops being a unit when its build finishes. The machine that simulates
 it marks it to die at once, dismissed, and the other players take that death.

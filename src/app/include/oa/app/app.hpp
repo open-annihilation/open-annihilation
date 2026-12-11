@@ -470,6 +470,9 @@ struct Options {
     std::string brain_trace;
     // Where training records are written (--brain-record). Empty writes none.
     std::string brain_record;
+    // Where a headless match writes every order a seat gives (--order-log).
+    // Empty writes none.
+    std::string order_log;
     // Where a headless match's minimap movie is written (--minimap-movie),
     // an animated PNG. Empty writes none.
     std::string minimap_movie;

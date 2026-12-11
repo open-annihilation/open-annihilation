@@ -214,7 +214,9 @@ bool host_order_attack_point(void* context, uint16_t unit, const oa::FixedVec3* 
     if (kind == data::mission_types::unknown_mission)
         return false;
     const auto point = point_of(at);
-    return !match.order_refused(match.issue_order(unit, kind, false, 0, &point, 0, 0));
+    return !match.order_refused(
+        match.issue_order(unit, kind, false, 0, &point, 0, 0, "attack_ground")
+    );
 }
 
 /// SurfaceMetal seeds every plot's metal before feature overlays replace it;

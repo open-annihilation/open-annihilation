@@ -224,6 +224,34 @@ std::string sample_line(const oa::sim::brains::RecordSample& sample) {
     return sample_line(copy_sample(sample));
 }
 
+std::string
+order_header_line(std::string_view map, uint32_t seed, const std::vector<HeaderSeat>& seats) {
+    std::string line = "{\"kind\":\"header\",\"format\":1,\"map\":";
+    append_json_string(line, map);
+    line.append(",\"seed\":");
+    append_u32(line, seed);
+    line.append(",\"seats\":[");
+    for (std::size_t seat_at = 0; seat_at < seats.size(); ++seat_at) {
+        if (seat_at != 0)
+            line.push_back(',');
+        const HeaderSeat& seat = seats[seat_at];
+        line.append("{\"seat\":");
+        append_number(line, seat.seat);
+        line.append(",\"controller\":");
+        append_json_string(
+            line, seat.builtin ? std::string_view("builtin") : std::string_view("brain")
+        );
+        line.append(",\"brain\":");
+        if (seat.builtin || seat.brain.empty())
+            line.append("null");
+        else
+            append_json_string(line, seat.brain);
+        line.push_back('}');
+    }
+    line.append("]}\n");
+    return line;
+}
+
 std::string result_line(int seat, bool winner, uint32_t tick, uint32_t units) {
     std::string line = "{\"kind\":\"result\",\"seat\":";
     append_number(line, seat);
@@ -311,6 +339,51 @@ void Runtime::destroy_brain_trace_files(BrainTraceFiles* state) noexcept {
     delete state;
 }
 
+struct Runtime::OrderLogState {
+    std::ofstream file;
+    bool ready{false};
+    std::vector<std::string> pending;
+
+    void begin() {
+        file.close();
+        file.clear();
+        ready = false;
+        pending.clear();
+    }
+
+    void write_line(std::string_view text) {
+        std::size_t done = 0;
+        while (done < text.size()) {
+            const std::size_t room = text.size() - done;
+            const std::size_t step = room > (std::size_t{1} << 20) ? (std::size_t{1} << 20) : room;
+            file.write(text.data() + done, static_cast<std::streamsize>(step));
+            done += step;
+        }
+        file.flush();
+    }
+};
+
+void Runtime::destroy_order_log(OrderLogState* state) noexcept {
+    delete state;
+}
+
+void Runtime::order_log_notice(
+    void* context, const oa::sim::match_runtime::IssuedOrder& order
+) noexcept {
+    auto* runtime = static_cast<Runtime*>(context);
+    if (runtime == nullptr || runtime->order_log_ == nullptr)
+        return;
+    try {
+        const std::string line = oa::sim::match_runtime::order_log_line(order);
+        OrderLogState& files = *runtime->order_log_;
+        if (files.ready)
+            files.write_line(line);
+        else
+            files.pending.push_back(line);
+    } catch (const std::exception&) {
+    }
+}
+
 void Runtime::brain_log_lines(void* context, std::string_view text) noexcept {
     auto* runtime = static_cast<Runtime*>(context);
     if (runtime == nullptr)
@@ -347,47 +420,63 @@ void Runtime::install_brain_log_hooks() {
     // A windowed Brain Lab match reads the log as its console; the log
     // leaves the match's results as they are.
     const bool lab = brain_lab_collecting();
-    if (!lab && options_.brain_trace.empty() && options_.brain_record.empty())
+    const bool trace = lab || !options_.brain_trace.empty();
+    const bool record = !options_.brain_record.empty();
+    const bool orders = !options_.order_log.empty();
+    if (!trace && !record && !orders)
         return;
-    if (!options_.brain_trace.empty() || !options_.brain_record.empty()) {
+    if (trace || record) {
         if (brain_trace_files_ == nullptr)
             brain_trace_files_.reset(new BrainTraceFiles());
         brain_trace_files_->begin();
+        oa::sim::brains::LogHooks hooks;
+        hooks.context = this;
+        if (trace)
+            hooks.lines = &Runtime::brain_log_lines;
+        if (record)
+            hooks.sample = &Runtime::brain_log_sample;
+        oa::sim::brains::set_log_hooks(*match_, hooks);
     }
-    oa::sim::brains::LogHooks hooks;
-    hooks.context = this;
-    if (lab || !options_.brain_trace.empty())
-        hooks.lines = &Runtime::brain_log_lines;
-    if (!options_.brain_record.empty())
-        hooks.sample = &Runtime::brain_log_sample;
-    oa::sim::brains::set_log_hooks(*match_, hooks);
+    if (orders) {
+        if (order_log_ == nullptr)
+            order_log_.reset(new OrderLogState());
+        order_log_->begin();
+        match_->order_hooks.context = this;
+        match_->order_hooks.order_given = &Runtime::order_log_notice;
+    }
 }
 
 void Runtime::open_brain_log_files() {
-    if (brain_trace_files_ == nullptr || match_ == nullptr)
+    if (match_ == nullptr)
         return;
-    BrainTraceFiles& files = *brain_trace_files_;
-    if (!options_.brain_trace.empty()) {
-        files.log.open(
+    if (brain_trace_files_ == nullptr && options_.order_log.empty())
+        return;
+    BrainTraceFiles* files = brain_trace_files_.get();
+    if (files != nullptr && !options_.brain_trace.empty()) {
+        files->log.open(
             oa::platform::path_from_utf8(options_.brain_trace), std::ios::binary | std::ios::trunc
         );
-        if (!files.log)
+        if (!files->log)
             throw std::runtime_error("cannot create the brain log " + options_.brain_trace);
-        files.log_ready = true;
-        if (!files.pending_lines.empty()) {
-            write_all(files.log, files.pending_lines);
-            files.log.flush();
-            files.pending_lines.clear();
+        files->log_ready = true;
+        if (!files->pending_lines.empty()) {
+            write_all(files->log, files->pending_lines);
+            files->log.flush();
+            files->pending_lines.clear();
         }
     }
-    if (options_.brain_record.empty())
+    const bool want_record = files != nullptr && !options_.brain_record.empty();
+    const bool want_orders = order_log_ != nullptr && !options_.order_log.empty();
+    if (!want_record && !want_orders)
         return;
-    files.record.open(
-        oa::platform::path_from_utf8(options_.brain_record), std::ios::binary | std::ios::trunc
-    );
-    if (!files.record)
-        throw std::runtime_error("cannot create the brain record " + options_.brain_record);
-    files.record_ready = true;
+    if (want_record) {
+        files->record.open(
+            oa::platform::path_from_utf8(options_.brain_record), std::ios::binary | std::ios::trunc
+        );
+        if (!files->record)
+            throw std::runtime_error("cannot create the brain record " + options_.brain_record);
+        files->record_ready = true;
+    }
 
     const auto level_word = [this]() {
         const int32_t difficulty = match_->state().game.difficulty;
@@ -475,10 +564,25 @@ void Runtime::open_brain_log_files() {
     }
     const std::string& map_name =
         options_.brain_map.empty() ? selected_map_name_runtime_ : options_.brain_map;
-    files.write_record(header_line(map_name, brain_match_seed_, seats));
-    for (const CopiedSample& sample : files.pending_samples)
-        files.write_record(sample_line(sample));
-    files.pending_samples.clear();
+    if (want_record) {
+        files->write_record(header_line(map_name, brain_match_seed_, seats));
+        for (const CopiedSample& sample : files->pending_samples)
+            files->write_record(sample_line(sample));
+        files->pending_samples.clear();
+    }
+    if (want_orders) {
+        OrderLogState& orders = *order_log_;
+        orders.file.open(
+            oa::platform::path_from_utf8(options_.order_log), std::ios::binary | std::ios::trunc
+        );
+        if (!orders.file)
+            throw std::runtime_error("cannot create the order log " + options_.order_log);
+        orders.write_line(order_header_line(map_name, brain_match_seed_, seats));
+        for (const std::string& line : orders.pending)
+            orders.write_line(line);
+        orders.pending.clear();
+        orders.ready = true;
+    }
 }
 
 void Runtime::write_brain_record_results(uint8_t winner, const uint32_t* live) {
