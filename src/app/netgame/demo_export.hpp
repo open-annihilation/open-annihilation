@@ -59,6 +59,10 @@ struct DemoExportWatch {
     uint8_t owner{};
     bool occupied = false;
     bool unfinished = false;
+    /// This occupant already has a killed line, so leaving writes nothing more.
+    bool killed = false;
+    /// This occupant has finished, or was already finished when it was first seen.
+    bool finished = false;
 };
 
 /// Reads one unit's velocity in world units per tick, times 65536.
@@ -155,6 +159,8 @@ class DemoExport {
 
     /// Writes a finished line.
     ///
+    /// Once for an instance. An assist or a repair does not write another.
+    ///
     /// @param tick the tick the unit's build reached full
     /// @param id the unit
     void write_finished(uint32_t tick, uint32_t id);
@@ -202,10 +208,13 @@ class DemoExport {
 
     /// Writes the line for one record the playback admitted, before it is applied.
     ///
-    /// A create that repeats the unit already in its slot is not written. A
-    /// kill of an empty slot is not written. A gift of sight is not written.
-    /// A create or a kill this writes is remembered until `note_frame`, so
-    /// that check does not write it again.
+    /// A create that repeats the live unit's type, owner and position is not
+    /// written, whichever recorder protocol played it. A create that lands on
+    /// a live unit writes that unit's killed line first, then the new unit.
+    /// A kill of an empty slot, or of a unit that already has a killed line,
+    /// is not written. A gift of sight is not written. A create or a kill this
+    /// writes is remembered until `note_frame`, so that check does not write
+    /// it again.
     ///
     /// @param world the match before the record is applied
     /// @param sender_id the record's sender
@@ -231,9 +240,11 @@ class DemoExport {
 
     /// After a frame, writes the lines the records did not already write.
     ///
-    /// A unit whose build reached full gets a finished line. A unit that left
-    /// or was replaced gets a killed line, and a unit that arrived gets a
-    /// created line, unless a record this frame already wrote that line.
+    /// A unit whose build reached full gets one finished line for that
+    /// instance. A unit that left or was replaced gets a killed line, unless
+    /// that instance already has one, and a unit that arrived gets a created
+    /// line, unless a record this frame already wrote it. A killed line for
+    /// an id comes before the created line that reuses it.
     ///
     /// @param world the match after the frame
     /// @param seen the previous frame's units; updated
@@ -282,11 +293,18 @@ class DemoExport {
     /// Forgets the created and killed lines of the frame just written.
     void clear_frame();
 
+    /// Forgets a killed line for `id`, so the next instance can have its own.
+    ///
+    /// @param id the unit
+    void clear_dead(uint32_t id);
+
     std::ofstream out_;
     std::string pending_;
     bool closed_ = false;
     std::vector<uint32_t> created_ids_;
     std::vector<uint32_t> killed_ids_;
+    /// Ids whose current instance already has a killed line.
+    std::vector<uint32_t> dead_ids_;
 };
 
 } // namespace app

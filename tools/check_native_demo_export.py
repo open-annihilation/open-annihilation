@@ -10,11 +10,12 @@ lines and the exit status match the play that writes no file.
 
 The file has one header, one tracks line every 30 ticks, at least one
 created, builder, finished and shot line, and one end line. The header's
-sides are core and arm. Every id that leaves a tracks line has a killed
-line, and every id that appears has a created line. A unit that dies
-within 30 ticks of being created may never appear in a tracks line. A
-tracks line does not list an id after its killed line unless a created
-line in between has given that id to a new unit.
+sides are core and arm. Read in file order, created makes an id alive and
+killed makes it dead, and a created line never reuses an id that is still
+alive. Each tracks line lists every alive id. An id that already has a
+killed line may stay listed while it dies, or to the end of the recording.
+One instance has one killed line and one finished line. A unit that dies
+within 30 ticks of being created may never appear in a tracks line.
 
 The play runs to the end of the recording. The first weapon-fire record is
 due at tick 6511, and the first unit that leaves without a death record is
@@ -201,55 +202,51 @@ def check_shape(rows):
     if missing:
         raise ExportFailure(f"missing event lines: {', '.join(missing)}")
 
-    # A unit id is the slot, so a new unit can reuse an id a killed line
-    # just named. Created and killed in the same gap are a replacement:
-    # either line may be first. An id that leaves a tracks line needs a
-    # killed line in the gap, and an id that appears needs a created line.
-    # A created unit that is still alive at the next sample has to be in
-    # it. One that is killed before that sample may never appear.
-    pending = {}
-    gap_killed = set()
-    gap_created = set()
-    on_field = set()
-    last_tracks = ticks[-1] if ticks else 0
+    # File order: created makes an id alive and killed makes it dead. A
+    # killed line for an id comes before a created line that reuses it, so
+    # a created line never finds the id still alive. A tracks line lists
+    # every alive id. An id with a killed line may also stay listed while
+    # it dies, or to the end of the recording. A second killed line, or a
+    # second finished line for one instance, is wrong.
+    alive = set()
+    dead = set()
+    generation = {}
+    finished = set()
     for row in rows:
         kind = row["kind"]
         if kind == "created":
             unit = row["id"]
-            gap_created.add(unit)
-            if isinstance(row.get("tick"), int) and row["tick"] <= last_tracks:
-                pending[unit] = row["tick"]
+            if unit in alive:
+                raise ExportFailure(f"id {unit} is created again before it is killed")
+            generation[unit] = generation.get(unit, 0) + 1
+            dead.discard(unit)
+            alive.add(unit)
         elif kind == "killed":
-            gap_killed.add(row["id"])
+            unit = row["id"]
+            if unit in dead:
+                raise ExportFailure(f"id {unit} has a second killed line")
+            alive.discard(unit)
+            dead.add(unit)
+        elif kind == "finished":
+            unit = row["id"]
+            instance = (unit, generation.get(unit, 0))
+            if instance in finished:
+                raise ExportFailure(f"id {unit} has a second finished line")
+            finished.add(instance)
         elif kind == "tracks":
             listed = set()
             for unit_row in row["units"]:
                 if not isinstance(unit_row, list) or len(unit_row) != 9:
                     raise ExportFailure("a tracks unit is not nine fields")
                 listed.add(unit_row[0])
-            for unit in listed:
-                if unit not in on_field and unit not in gap_created:
-                    raise ExportFailure(f"id {unit} appears with no created line")
-                if unit in gap_killed and unit not in gap_created:
-                    raise ExportFailure(f"a tracks line lists id {unit} after it was killed")
-            for unit in on_field - listed:
-                if unit not in gap_killed:
-                    raise ExportFailure(f"id {unit} left a tracks line with no killed line")
-            sample = row["tick"]
-            for unit, born in list(pending.items()):
-                if born > sample:
-                    continue
-                if unit in listed or unit in gap_killed:
-                    pending.pop(unit, None)
-                    continue
+            missing = sorted(alive - listed)
+            if missing:
                 raise ExportFailure(
-                    f"id {unit} created at tick {born} is not in the tracks line at {sample}"
+                    f"tracks at {row.get('tick')} omits live ids {missing[:8]}"
                 )
-            on_field = listed
-            gap_killed = set()
-            gap_created = set()
-    if pending:
-        raise ExportFailure(f"{len(pending)} created ids never appear in a later tracks line")
+            for unit in listed:
+                if unit not in alive and unit not in dead:
+                    raise ExportFailure(f"id {unit} is in tracks with no created or killed line")
 
 
 def main():

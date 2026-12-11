@@ -287,18 +287,24 @@ Events are written as they happen:
 A shot at the ground has `"target":null`. A gift's `what` is `"metal"`,
 `"energy"` or `"unit"`. Sharing sight is not written as a gift. An amount
 that is not a finite number is `null`. `finished` is the tick a unit's
-build reaches full. A starting commander gets that line when its first full
-unit record arrives, and so does any other unit that has no builder-link
-record: the line is the tick that record arrives. A unit that is already
-finished the first time it is seen does not get one.
+build reaches full, and an instance gets that line once. An assist or a
+repair does not write it again. A starting commander gets that line when its
+first full unit record arrives, and so does any other unit that has no
+builder-link record: the line is the tick that record arrives. A unit that
+is already finished the first time it is seen does not get one.
 
-After a unit dies the game may give that id to a new unit, and the later
-lines then belong to the new one. A unit that leaves the field, or is
-replaced by another, gets a `killed` line even when no death record names
-it, which is how an unfinished build site can go. A unit that arrives with
-no create record gets a `created` line. A record and this check never write
-the same line twice. A death record for a slot that is already empty writes
-nothing.
+After a unit dies the game may give that id to a new unit. The `killed`
+line for the unit that left always comes before the `created` line of the
+unit that takes its id, and the later lines belong to the new one. A killed
+unit may stay on the field for its death, or to the end of the recording,
+so it can still appear in a tracks line after its `killed` line. It does
+not get a second `killed` line when it then leaves. A unit that leaves the
+field, or is replaced by another, gets a `killed` line even when no death
+record names it, which is how an unfinished build site can go. A unit that
+arrives with no create record gets a `created` line. A create record that
+repeats the unit already in the slot, with the same type, owner and
+position, writes nothing. A record and this check never write the same line
+twice. A death record for a slot that is already empty writes nothing.
 
 The last line is the stretch that was played. `summary` is the whole
 `demo summary:` line. `commander` says whether that player's commander is

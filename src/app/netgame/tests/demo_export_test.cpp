@@ -463,6 +463,14 @@ void check_records(const std::filesystem::path& directory) {
         arrived.position.x = 9 << 16;
         world.game.tick = 50;
         out.note_frame(world, seen);
+        oa::netgame::UnitCreatedRecord repeat{};
+        repeat.unit_def_index = 2;
+        repeat.unit_index = 6;
+        repeat.position[0] = 9 << 16;
+        world.game.tick = 60;
+        const auto repeated = encoded(repeat);
+        out.admit_record(world, 11, protocol, repeated.data(), repeated.size());
+        out.note_frame(world, seen);
         oa::netgame::UnitCreatedRecord created{};
         created.unit_def_index = 1;
         created.unit_index = 1;
@@ -470,6 +478,29 @@ void check_records(const std::filesystem::path& directory) {
         created.position[2] = 4 << 16;
         world.game.tick = 70;
         admit(encoded(created));
+        out.note_frame(world, seen);
+        staying.build_remaining = 0.f;
+        world.game.tick = 90;
+        out.note_frame(world, seen);
+        staying.build_remaining = 1.f;
+        world.game.tick = 100;
+        out.note_frame(world, seen);
+        staying.build_remaining = 0.f;
+        world.game.tick = 110;
+        out.note_frame(world, seen);
+        auto& corpse = world.units[3];
+        corpse.type_index = 1;
+        corpse.id = 3;
+        corpse.owner_index = 0;
+        world.game.tick = 120;
+        out.note_frame(world, seen);
+        oa::netgame::UnitKilledRecord corpse_kill{};
+        corpse_kill.unit_index = 3;
+        world.game.tick = 130;
+        admit(encoded(corpse_kill));
+        out.note_frame(world, seen);
+        corpse.type_index = 0;
+        world.game.tick = 140;
         out.note_frame(world, seen);
         out.close();
     }
@@ -483,9 +514,13 @@ void check_records(const std::filesystem::path& directory) {
         "{\"kind\":\"killed\",\"tick\":30,\"id\":4,\"slot\":0,\"type\":\"Scout\"}\n"
         "{\"kind\":\"killed\",\"tick\":40,\"id\":2,\"slot\":0,\"type\":\"Scout\"}\n"
         "{\"kind\":\"created\",\"tick\":50,\"id\":6,\"slot\":1,\"type\":\"Yard\",\"x\":9,\"z\":0}\n"
+        "{\"kind\":\"killed\",\"tick\":70,\"id\":1,\"slot\":0,\"type\":\"Scout\"}\n"
         "{\"kind\":\"created\",\"tick\":70,\"id\":1,\"slot\":0,\"type\":\"Scout\",\"x\":3,\"z\":4}"
         "\n"
-        "{\"kind\":\"killed\",\"tick\":70,\"id\":1,\"slot\":0,\"type\":\"Scout\"}\n"
+        "{\"kind\":\"finished\",\"tick\":90,\"id\":1}\n"
+        "{\"kind\":\"created\",\"tick\":120,\"id\":3,\"slot\":0,\"type\":\"Scout\",\"x\":0,\"z\":0}"
+        "\n"
+        "{\"kind\":\"killed\",\"tick\":130,\"id\":3,\"slot\":0,\"type\":\"Scout\"}\n"
     );
 }
 

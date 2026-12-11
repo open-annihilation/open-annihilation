@@ -384,6 +384,7 @@ void DemoExport::write_created(
     line.push_back('}');
     emit(std::move(line));
     remember_line(true, id);
+    clear_dead(id);
 }
 
 void DemoExport::write_builder(uint32_t tick, uint32_t id, uint32_t builder) {
@@ -407,6 +408,8 @@ void DemoExport::write_finished(uint32_t tick, uint32_t id) {
 }
 
 void DemoExport::write_killed(uint32_t tick, uint32_t id, uint8_t slot, std::string_view type) {
+    if (listed(dead_ids_, id))
+        return;
     std::string line = "{\"kind\":\"killed\",\"tick\":";
     append_number(line, tick);
     line.append(",\"id\":");
@@ -418,6 +421,7 @@ void DemoExport::write_killed(uint32_t tick, uint32_t id, uint8_t slot, std::str
     line.push_back('}');
     emit(std::move(line));
     remember_line(false, id);
+    dead_ids_.push_back(id);
 }
 
 void DemoExport::write_shot(
@@ -543,12 +547,22 @@ void DemoExport::admit_record(
         if (created.unit_def_index == 0 || created.unit_def_index >= world.unit_def_count)
             return;
         const auto& present = world.units[created.unit_index];
+        // A second copy of the unit already in the slot is the same instance,
+        // whichever recorder protocol wrote it.
+        (void)recorder_protocol;
         const bool repeats =
-            recorder_protocol != records::recorder_protocol_plain && present.type_index != 0 &&
-            present.type_index == created.unit_def_index && present.owner_index == sender->index &&
-            present.position.x == created.position[0] && present.position.z == created.position[2];
+            present.type_index != 0 && present.type_index == created.unit_def_index &&
+            present.owner_index == sender->index && present.position.x == created.position[0] &&
+            present.position.z == created.position[2];
         if (repeats)
             return;
+        if (present.type_index != 0)
+            write_killed(
+                world.game.tick,
+                present.id,
+                present.owner_index,
+                type_name(world, present.type_index)
+            );
         write_created(
             world.game.tick,
             created.unit_index,
@@ -648,7 +662,9 @@ void DemoExport::remember_units(const World& world, std::vector<DemoExportWatch>
         prior.id = unit.id;
         prior.type = unit.type_index;
         prior.owner = unit.owner_index;
+        prior.killed = false;
         prior.unfinished = unit.build_remaining > 0.f;
+        prior.finished = !(unit.build_remaining > 0.f);
     }
 }
 
@@ -663,16 +679,15 @@ void DemoExport::note_frame(const World& world, std::vector<DemoExportWatch>& se
         const auto& unit = world.units[slot];
         auto& prior = seen[slot];
         const bool live = unit.type_index != 0;
-        const bool same = prior.occupied && live && prior.type == unit.type_index &&
+        // A create record this frame is a new instance, even when it keeps
+        // the slot's type and owner. Its killed line was written first.
+        const bool arrived = live && wrote_created(unit.id);
+        const bool same = prior.occupied && live && !arrived && prior.type == unit.type_index &&
                           prior.owner == unit.owner_index && prior.id == unit.id;
-        // A create record on a slot that still holds the same type is the new
-        // unit replacing the old one. The record already wrote created.
-        const bool replaced =
-            prior.occupied &&
-            (!same || (live && wrote_created(unit.id) && !wrote_killed(prior.id)));
-        if (replaced && !wrote_killed(prior.id))
+        const bool replaced = prior.occupied && !same;
+        if (replaced && !prior.killed && !wrote_killed(prior.id))
             write_killed(world.game.tick, prior.id, prior.owner, type_name(world, prior.type));
-        if (live && !same && !wrote_created(unit.id)) {
+        if (live && !same && !arrived) {
             write_created(
                 world.game.tick,
                 unit.id,
@@ -683,19 +698,37 @@ void DemoExport::note_frame(const World& world, std::vector<DemoExportWatch>& se
             );
         }
         const bool full = live && !(unit.build_remaining > 0.f);
-        if (same && !replaced && prior.unfinished && full)
+        if (same && prior.unfinished && full && !prior.finished)
             write_finished(world.game.tick, unit.id);
         if (!live) {
+            clear_dead(prior.id);
             prior = {};
             continue;
         }
+        const bool fresh = !same;
         prior.occupied = true;
         prior.id = unit.id;
         prior.type = unit.type_index;
         prior.owner = unit.owner_index;
-        prior.unfinished = !full;
+        if (fresh) {
+            prior.killed = listed(dead_ids_, unit.id);
+            prior.finished = full;
+            prior.unfinished = !full;
+        } else {
+            if (listed(dead_ids_, unit.id))
+                prior.killed = true;
+            if (full)
+                prior.finished = true;
+            prior.unfinished = !full;
+        }
     }
     clear_frame();
+}
+
+void DemoExport::clear_dead(uint32_t id) {
+    const auto found = std::find(dead_ids_.begin(), dead_ids_.end(), id);
+    if (found != dead_ids_.end())
+        dead_ids_.erase(found);
 }
 
 bool DemoExport::wrote_created(uint32_t id) const {
