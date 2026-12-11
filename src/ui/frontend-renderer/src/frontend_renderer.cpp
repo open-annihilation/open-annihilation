@@ -228,12 +228,14 @@ archive_of(const ScreenResources& resources, SpriteArchive archive) {
         return {named, 0, SpriteArchive::shared};
     }
     const auto* fields = std::get_if<ui::gui_layout::ButtonFields>(&gadget.fields);
-    // A checkbox is filled as a bevel, with no BUTTONS0 frame. A hold button
-    // (text_list) that has no sequence of its own, such as NEWGAME's Arm and
-    // Core, still takes BUTTONS0: its normal frame while it is up, the next
-    // frame while it is down.
-    constexpr uint32_t skip_default_button_gaf = ui::gui_layout::attribute::checkbox;
-    if ((static_cast<uint32_t>(gadget.common.attributes) & skip_default_button_gaf) != 0)
+    // Only a scroll bar's step arrow (attributes 0x800 or 0x1000) is filled
+    // as a bevel, with no frame. Any other button without a sequence of its
+    // own takes the shared art: a button that flips its status on release
+    // (attribute 0x8) or a hold button (text_list), such as NEWGAME's Arm and
+    // Core, takes BUTTONS0, its normal frame while it is up and the next
+    // while it is down, or CHECKBOX with attribute 0x80.
+    if ((static_cast<uint32_t>(gadget.common.attributes) &
+         ui::gui_layout::attribute::scroll_step_mask) != 0)
         return {};
     std::string fallback_name = "BUTTONS0";
     constexpr uint32_t checkbox_attribute = 0x80U;

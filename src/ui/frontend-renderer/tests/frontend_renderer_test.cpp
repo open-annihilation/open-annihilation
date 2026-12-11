@@ -400,7 +400,10 @@ void test_missing_frames_draw_nothing() {
 
 // NEWGAME's Arm and Core are hold buttons (text_list) with no sequence of
 // their own. They take BUTTONS0's size group: the normal frame while up,
-// the next frame while down. A checkbox still has no default frame.
+// the next frame while down. A button that flips its status on release
+// (attribute 0x8) takes BUTTONS0 the same way, and with attribute 0x80 too
+// it takes CHECKBOX's size group. Only a scroll bar's step arrow has no
+// default frame and draws its bevel.
 void test_hold_button_takes_default_art() {
     namespace renderer = oa::ui::frontend_renderer;
     renderer::ScreenResources resources;
@@ -441,9 +444,35 @@ void test_hold_button_takes_default_art() {
     CHECK(red_at(shown(renderer::ButtonCondition::normal), 1, 1) == 30);
     CHECK(red_at(shown(renderer::ButtonCondition::pressed), 1, 1) == 31);
     resources.layout.gadgets.back() = box;
-    const auto drawn = renderer::render_screen(resources, {});
-    // The checkbox draws its own bevel, never BUTTONS0's frame.
-    CHECK(red_at(drawn, 6, 3) != 30 && red_at(drawn, 6, 3) != 31);
+    const auto shown_box = [&](renderer::ButtonCondition condition) {
+        const renderer::ButtonPresentation state{
+            "Check", condition, std::nullopt, std::nullopt, std::nullopt
+        };
+        return renderer::render_screen(resources, {&state, 1});
+    };
+    CHECK(red_at(shown_box(renderer::ButtonCondition::normal), 6, 3) == 30);
+    CHECK(red_at(shown_box(renderer::ButtonCondition::pressed), 6, 3) == 31);
+    oa::formats::gaf::Sequence checkbox;
+    checkbox.name = "CHECKBOX";
+    for (const uint8_t value : {uint8_t{50}, uint8_t{51}, uint8_t{52}, uint8_t{53}}) {
+        oa::formats::gaf::Frame frame;
+        frame.width = 10;
+        frame.height = 4;
+        frame.pixels.assign(40U, value);
+        frame.coverage.assign(40U, 1);
+        checkbox.frames.push_back(std::move(frame));
+    }
+    resources.shared_sprites.sequences.push_back(checkbox);
+    constexpr uint32_t checkbox_art_attribute = 0x80U;
+    resources.layout.gadgets.back().common.attributes =
+        static_cast<int32_t>(oa::ui::gui_layout::attribute::checkbox | checkbox_art_attribute);
+    CHECK(red_at(shown_box(renderer::ButtonCondition::normal), 6, 3) == 50);
+    CHECK(red_at(shown_box(renderer::ButtonCondition::pressed), 6, 3) == 51);
+    // A step arrow draws its own bevel, never BUTTONS0's or CHECKBOX's frame.
+    resources.layout.gadgets.back().common.attributes =
+        static_cast<int32_t>(oa::ui::gui_layout::attribute::scroll_step_forward);
+    const auto arrow = shown_box(renderer::ButtonCondition::normal);
+    CHECK(red_at(arrow, 6, 3) != 30 && red_at(arrow, 6, 3) != 50);
 }
 
 // A staged button without art of its own takes commongui's stagebuttn art for
