@@ -78,6 +78,13 @@ recorded player during playback. No brain seated changes
 nothing about the built-in computer player. A replay seat changes nothing in
 the match.
 
+A function that can raise a Lua error holds nothing the raise would have to
+unwind, and neither does any function the compiler takes into it: no object
+with a destructor, and no `noexcept` function that calls one that is not.
+In a Visual Studio build a raise unwinds the C++ frames it leaves; it runs
+their destructors, and a `noexcept` boundary there ends the program with no
+message.
+
 Name the hooks table something other than `brain`. A file that starts
 `local brain = {}` shadows the global `brain` table, so a hook in that
 file that calls `brain.random` finds the hooks table instead. Use

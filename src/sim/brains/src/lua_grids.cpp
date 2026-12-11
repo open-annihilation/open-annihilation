@@ -153,13 +153,17 @@ bool feature_layer(Layer layer) {
 
 // The class whose name matches `text`, as map:passable matches a class name.
 // A class map:classes() would skip, because it has no movement map, does not match.
+// Not noexcept: brain_grid, which takes this function in, raises Lua errors.
+// In a Visual Studio build a raise unwinds the C++ frames it leaves, and a
+// noexcept boundary taken into brain_grid can cover its raises and end the
+// program there.
 bool find_class(
     const match_runtime::Match& match,
     const char* text,
     std::size_t length,
     uint32_t* handle,
     const sim::ground_orders::MovementMap** grid
-) noexcept {
+) {
     if (handle == nullptr || grid == nullptr)
         return false;
     KnownClass known[most_classes]{};
