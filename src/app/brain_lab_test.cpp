@@ -881,6 +881,24 @@ void order_lines_read_as_words() {
     const std::vector<const lab::BrainLabLine*> sections =
         streams.lines(1, lab::brain_lab_kind_bit(lab::BrainLabLineKind::section), 0, 4);
     OA_CHECK(sections.size() == 1 && lab::brain_lab_shown_text(*sections[0]) == "section economy");
+
+    // The refusals the seat's counts give read as the brain API spells its
+    // reasons, each with its count, one reason or more: `not_seen 1` is no
+    // order to unit 1. The log's own refusal still names its unit.
+    streams.take_refusals(0, 6, 1, "not_seen 1");
+    streams.take_refusals(0, 7, 3, "dead 1 not_buildable 2");
+    streams.take_log("tick 8 seat 0 brain\nrefused build 1\n");
+    const std::vector<const lab::BrainLabLine*> refusals =
+        streams.lines(1, lab::brain_lab_kind_bit(lab::BrainLabLineKind::refused), 0, 4);
+    std::vector<std::string> shown;
+    for (const lab::BrainLabLine* line : refusals)
+        shown.push_back(lab::brain_lab_shown_text(*line));
+    const std::vector<std::string> refusal_words{
+        "refused not_seen 1", "refused dead 1 not_buildable 2", "refused build #1 ARMCOM"
+    };
+    OA_CHECK(shown == refusal_words);
+    OA_CHECK(refusals.size() == 3 && refusals[0]->words.empty() && refusals[1]->words.empty());
+    OA_CHECK(streams.unit_orders(1).size() == 2);
 }
 
 void a_hook_called_each_tick_folds_into_one_line() {

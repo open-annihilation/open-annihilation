@@ -466,8 +466,6 @@ void BrainLabStreams::keep(
     line.text = std::string(cut_line(text));
     // A tab is drawn as a space.
     std::replace(line.text.begin(), line.text.end(), '\t', ' ');
-    if (kind == BrainLabLineKind::order || kind == BrainLabLineKind::refused)
-        line.words = brain_lab_order_words(line.text, names_);
     lines.push_back(std::move(line));
     ++revision_;
 }
@@ -577,6 +575,12 @@ void BrainLabStreams::take_log(std::string_view text) {
             }
         }
         keep(turn_.seat, turn_.tick, kind, line, false);
+        // The log's order lines, and its `refused <order> <unit>`, read as
+        // words; the refusals take_refusals gives are the brain API's own.
+        if (kind == BrainLabLineKind::order || kind == BrainLabLineKind::refused) {
+            BrainLabLine& kept = owner.lines[static_cast<std::size_t>(kind)].back();
+            kept.words = brain_lab_order_words(kept.text, names_);
+        }
         uint16_t unit = 0;
         if ((kind == BrainLabLineKind::order || kind == BrainLabLineKind::refused) &&
             brain_lab_order_unit(line, unit)) {

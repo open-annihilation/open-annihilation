@@ -1496,6 +1496,16 @@ void Runtime::check_brain_lab() {
         "the seat bar does not mark the stop"
     );
     require(brain_seat.refused >= 1, "the refused order was not counted");
+    // The console's refusal line keeps the brain API's reasons and counts.
+    const std::vector<const BrainLabLine*> refusals =
+        streams.lines(0b01, kind(BrainLabLineKind::refused), 0, 1);
+    const std::string refusal_text =
+        refusals.empty() ? std::string() : brain_lab_shown_text(*refusals.back());
+    require(
+        refusal_text.rfind("refused not_buildable ", 0) == 0 &&
+            refusal_text.find('#') == std::string::npos,
+        "the refusal line reads " + refusal_text
+    );
     require(!brain_seat.latest.sandbox, "the stopped brain still reads a sandbox");
     require(
         streams.totals(1).sampled && !streams.totals(1).latest.brain,

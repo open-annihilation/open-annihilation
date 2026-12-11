@@ -1499,7 +1499,8 @@ void Runtime::note_brain_lab_refusals(uint8_t player, uint32_t tick) {
         orders.over_limit,
         orders.by_engine
     };
-    // The tally's own names, as me:orders() gives them (code, not words).
+    // The tally's own names, as brain.order_counts gives them: code, not words,
+    // so the console keeps them as they are, untranslated.
     static constexpr std::array<std::string_view, 6> words{
         "not_own", "dead", "not_seen", "not_buildable", "over_limit", "by_engine"
     };

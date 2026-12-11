@@ -86,9 +86,10 @@ struct BrainLabLine {
     BrainLabLineKind kind{}; ///< what it is
     bool traceback{};        ///< a line of a stop's traceback, under the stop
     std::string text{};      ///< the line, without the tick and the seat
-    /// An order line in words a person reads: its units and types by name
-    /// and its places in map units (brain_lab_order_words). Empty for any
-    /// other line, and for an order line the words could not be made of.
+    /// A brain log order line in words a person reads: its units and types
+    /// by name and its places in map units (brain_lab_order_words). Empty
+    /// for any other line, a refusal line of reasons and counts among them,
+    /// and for an order line the words could not be made of.
     std::string words{};
     /// More calls of the same hook folded into this `call` line, one after
     /// another; 0 for a line that stands alone.
@@ -323,12 +324,13 @@ class BrainLabStreams {
 
     /// Takes orders the engine refused a seat's brain: one console line,
     /// `refused` and the reasons, counted toward the seat's refusals until
-    /// its next sample.
+    /// its next sample. The line keeps the reasons as the brain API spells
+    /// them, `refused not_seen 2 dead 1`: they are not an order's words.
     ///
     /// @param seat the engine player index
     /// @param tick the match tick
     /// @param count how many orders were refused
-    /// @param reasons each reason's word and count, such as `not-seen 2`
+    /// @param reasons each reason's word and count, such as `not_seen 2`
     void take_refusals(uint8_t seat, uint32_t tick, uint32_t count, std::string_view reasons);
 
     /// Takes one seat's sample at the end of a tick. Its orders are the ones
@@ -573,10 +575,11 @@ brain_lab_debug_pauses_dropped(std::string_view line, uint32_t& dropped) noexcep
 ///     not a slot
 [[nodiscard]] bool brain_lab_order_unit(std::string_view line, uint16_t& unit) noexcept;
 
-/// Returns a brain log order line, or a `refused` line, in words a person
-/// reads: its first word, then each unit as `#<slot>` and its type's unit
-/// name, each type by its unit name, each place as `x, z` in whole map
-/// units (the log's 16.16 values over 65536), and the rest after them:
+/// Returns a brain log order line, or the log's `refused <order> <unit>`
+/// line, in words a person reads: its first word, then each unit as
+/// `#<slot>` and its type's unit name, each type by its unit name, each
+/// place as `x, z` in whole map units (the log's 16.16 values over 65536),
+/// and the rest after them:
 /// `move #12 ARMPW -> 1024, 768`, `build #1 ARMCOM: ARMSOLAR @ 2080, 2144`,
 /// `queue #30 ARMLAB: ARMPW x5`, `attack #7 ARMFLASH -> #251 CORAK`,
 /// `stance #251 CORAK: move hold · fire at_will`, `refused build #1 ARMCOM`.
