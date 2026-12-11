@@ -94,6 +94,10 @@ MapPacks& Runtime::map_packs() const {
     return map_pack_state_->packs;
 }
 
+std::optional<RecordedPackMap> Runtime::recorded_pack_map(const std::string& recorded) const {
+    return map_packs().find_recorded_map(recorded, false);
+}
+
 bool Runtime::package_target_in_use(
     const package_install::PackageKind& kind, const fs::path& folder
 ) const {

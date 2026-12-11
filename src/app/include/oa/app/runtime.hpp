@@ -469,6 +469,7 @@ struct PackageOptions;
 
 class MapPacks;
 struct PackMap;
+struct RecordedPackMap;
 class OaLayer;
 
 namespace content {
@@ -7752,6 +7753,17 @@ class Runtime final : public menu::Host,
     void set_default_brain(std::string_view id);
 
   public:
+
+    /// Finds the installed map pack map a recording names, for playback when
+    /// none of the game's own maps has that name: a map whose OTA mission name
+    /// or file stem equals `recorded`, ignoring ASCII case, in the lowest pack
+    /// id that has one. The pack is not mounted.
+    ///
+    /// @param recorded the map name the recording holds
+    /// @return the `<stem>@<id>` name to select, the pack and how many packs
+    ///         matched; nothing when no installed pack has the map
+    [[nodiscard]] std::optional<RecordedPackMap>
+    recorded_pack_map(const std::string& recorded) const;
 
     /// Replaces the mutators the next matches apply.
     ///

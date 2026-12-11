@@ -344,7 +344,7 @@ void NetworkPlay::start_demo_playback() {
         throw std::runtime_error(std::string{oa::data::languages::interface_text(kNoWatcherSlot)});
     if (!select_map_named(recording.map_name)) {
         const std::optional<RecordedPackMap> chosen =
-            runtime_.map_packs().find_recorded_map(recording.map_name, false);
+            runtime_.recorded_pack_map(recording.map_name);
         if (!chosen || !select_map_named(chosen->name))
             throw std::runtime_error("demo map '" + recording.map_name + "' is not installed");
         std::cerr << "demo map: " << chosen->pack_id << ", " << chosen->matched << " matched\n";
