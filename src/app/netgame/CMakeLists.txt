@@ -28,6 +28,13 @@ target_link_libraries(oa-app-netgame-options PUBLIC oa::app::headers oa-app-netg
   PRIVATE oa-netgame oa-options oa-formats-oamod oa-formats-oamut oa-base-text oa-platform-shims oa-base-threads
   oa-platform-file-types oa-data-content-bundles oa-data-mutators)
 
+# The lines a headless playback writes for a recording's units and events,
+# which their test checks without a running app.
+add_library(oa-app-netgame-demo-export STATIC demo_export.cpp)
+add_library(oa::app::netgame_demo_export ALIAS oa-app-netgame-demo-export)
+target_include_directories(oa-app-netgame-demo-export PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(oa-app-netgame-demo-export PUBLIC oa-core-types)
+
 # The network rules a mod profile gives network play, which their test
 # reads without a running app.
 add_library(oa-app-netgame-wire-rules STATIC wire_rules_binding.cpp)
@@ -112,7 +119,7 @@ if(TARGET oa-game)
       oa-app-netgame-launch-binding oa-ui-frontend-multiplayer oa-netgame-match-runtime oa-session-demo
       oa-netgame-console oa-netgame-messages
     PRIVATE oa::extension-sdk oa-app-view-rules oa-base-text oa-data-languages oa-present
-      oa-data-map-pack oa-platform-shims oa-netgame-sync)
+      oa-data-map-pack oa-platform-shims oa-netgame-sync oa-app-netgame-demo-export)
   # Network play's API for the extensions built on it: an extension library
   # that links it links network play's extension too, so the engine lists
   # that extension after network play's.
@@ -133,6 +140,10 @@ if(BUILD_TESTING)
   target_link_libraries(oa-netgame-options-test PRIVATE oa-app-netgame-options oa-app-game-options oa-netgame oa-options
     oa-test-support)
   add_test(NAME netgame-game-options COMMAND oa-netgame-options-test)
+  # The export's line formats, on a small world and without a running app.
+  add_executable(oa-netgame-demo-export-test tests/demo_export_test.cpp)
+  target_link_libraries(oa-netgame-demo-export-test PRIVATE oa-app-netgame-demo-export oa-test-support)
+  add_test(NAME netgame-demo-export COMMAND oa-netgame-demo-export-test)
   add_executable(oa-netgame-launch-file-test tests/launch_file_test.cpp)
   target_link_libraries(oa-netgame-launch-file-test PRIVATE oa-app-netgame-options oa-app-game-options
     oa-netgame oa-options)
@@ -361,6 +372,33 @@ if(BUILD_TESTING AND TARGET oa-game AND IS_DIRECTORY "${OA_GAME_DIR}")
       --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
       --scratch-root "${oa_netgame_checks}")
     set_tests_properties(native-replays-record PROPERTIES
+      TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
+      SKIP_RETURN_CODE 77)
+    # A recording's units and events: two headless plays write the same file,
+    # and the digest and summary match a play that writes none.
+    # OA_REPLAY_FIXTURES is often empty on the build host. The recordings
+    # sit in a sibling checkout's fixtures folder; take the one that holds
+    # the single Show Down recording this check plays.
+    set(oa_demo_export_fixtures "${OA_REPLAY_FIXTURES}")
+    if(oa_demo_export_fixtures STREQUAL "")
+      file(GLOB oa_demo_export_recording_dirs
+        "$ENV{HOME}/go/src/github.com/open-annihilation/*/fixtures/recordings")
+      foreach(oa_demo_export_recording_dir IN LISTS oa_demo_export_recording_dirs)
+        file(GLOB oa_demo_export_show_down
+          "${oa_demo_export_recording_dir}/720 - Show Down*.tad")
+        list(LENGTH oa_demo_export_show_down oa_demo_export_show_down_count)
+        if(oa_demo_export_show_down_count EQUAL 1)
+          set(oa_demo_export_fixtures "${oa_demo_export_recording_dir}")
+          break()
+        endif()
+      endforeach()
+    endif()
+    add_test(NAME native-demo-export COMMAND ${Python3_EXECUTABLE}
+      "${PROJECT_SOURCE_DIR}/tools/check_native_demo_export.py"
+      --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
+      --scratch-root "${oa_netgame_checks}"
+      --fixtures "${oa_demo_export_fixtures}")
+    set_tests_properties(native-demo-export PROPERTIES
       TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
       SKIP_RETURN_CODE 77)
     # A skirmish kept as a replay: two built-in computer players on Ashap

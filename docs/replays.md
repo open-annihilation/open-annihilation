@@ -233,6 +233,64 @@ the default. **Open replay files with Open Annihilation**, in
 Windows and Linux, and on macOS chooses whether this copy is the default
 opener of `.oademo`.
 
+## Exporting a recording's events
+
+`--demo-export FILE`, with `--play-demo`, writes what happens in the recording
+while it plays. The playback runs headless. The file is replaced when it is
+already there. Chat is not written. Playing the same recording twice writes
+the same file, and the digest and the `demo summary:` line are the ones a
+playback without the option prints.
+[The command line](command-line.md) lists the option.
+
+Each line is one JSON object, with the keys in the order shown. The first
+line names the map, the recorder, the unit table and the players as the
+recording lists them:
+
+```json
+{"kind":"header","format":1,"map":NAME,"recorder":TEXT,"unit_table_sha256":HEX,"mod":{"id":ID,"version":V},"players":[{"slot":S,"side":NAME,"colour":C,"name":NAME}]}
+```
+
+`mod` is `null` for the base game. A mod names itself, for example
+`{"id":"ridge","version":"ridge@28"}`. A byte above 127 in a name or in
+the recorder text is written as a `\u00` escape, so the file is UTF-8.
+
+Every 30 ticks, one line lists every unit still on the field, lowest id
+first:
+
+```json
+{"kind":"tracks","tick":T,"units":[[id,slot,type,x,z,health,build,vx,vz]]}
+```
+
+`type` is the unit's name. `x` and `z` are whole world units. `health` and
+`build` count 65536 as the full amount. `vx` and `vz` are the velocity, in
+world units a tick, times 65536 and rounded.
+
+Events are written as they happen:
+
+```json
+{"kind":"created","tick":T,"id":U,"slot":S,"type":NAME,"x":X,"z":Z}
+{"kind":"builder","tick":T,"id":U,"builder":B}
+{"kind":"finished","tick":T,"id":U}
+{"kind":"killed","tick":T,"id":U,"slot":S,"type":NAME}
+{"kind":"shot","tick":T,"id":U,"weapon":W,"target":ID,"x":X,"z":Z}
+{"kind":"give","tick":T,"from":S,"to":S,"what":"metal","amount":A}
+```
+
+A shot at the ground has `"target":null`. A gift's `what` is `"metal"`,
+`"energy"` or `"unit"`. Sharing sight is not written as a gift. `finished`
+is the tick a unit's build reaches full. A unit that appears already
+finished, such as a commander at the start, is not a `finished` line. After
+a unit dies the game may give that id to a new unit, and the later lines
+then belong to the new one.
+
+The last line is the stretch that was played. `summary` is the whole
+`demo summary:` line. `commander` says whether that player's commander is
+still standing:
+
+```json
+{"kind":"end","tick":T,"players":[{"slot":S,"units":N,"commander":true}],"summary":TEXT}
+```
+
 ## Playing one
 
 `--play-demo` takes a `.tad` or a `.oademo`. See
