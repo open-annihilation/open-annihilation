@@ -7,6 +7,7 @@
 #include "oa/app/game_directory.hpp"
 #include "oa/app/enhanced_mode.hpp"
 #include "oa/app/runtime.hpp"
+#include "map_packs.hpp"
 #include "network_play.hpp"
 #include "oa/app/check_host.hpp"
 #include "oa/app/minimap_movie.hpp"
@@ -341,8 +342,13 @@ void NetworkPlay::start_demo_playback() {
     const bool slotless = demo::demo_watches_without_slot(session->playback);
     if (players.size() >= OA_PLAYER_COUNT && !slotless)
         throw std::runtime_error(std::string{oa::data::languages::interface_text(kNoWatcherSlot)});
-    if (!select_map_named(recording.map_name))
-        throw std::runtime_error("demo map '" + recording.map_name + "' is not installed");
+    if (!select_map_named(recording.map_name)) {
+        const std::optional<RecordedPackMap> chosen =
+            runtime_.map_packs().find_recorded_map(recording.map_name, false);
+        if (!chosen || !select_map_named(chosen->name))
+            throw std::runtime_error("demo map '" + recording.map_name + "' is not installed");
+        std::cerr << "demo map: " << chosen->pack_id << ", " << chosen->matched << " matched\n";
+    }
     // The stream names the map. A map only the campaign loader accepts is a
     // mission, whatever the container's description says, and playback keeps
     // the definitions the recording's unit checks name.

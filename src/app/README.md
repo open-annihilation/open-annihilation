@@ -5509,7 +5509,10 @@ first needed and refreshed after each install. It lists each pack's maps
 from the manifest. A manifest is read once, and again only when the pack's
 key changes. The key is the SHA-256 in the pack's origin record, or the
 SHA-256 of its `oamap.yaml` when it has no record. A terrain's size is the
-size of the map's TNT file. The index does not open a map.
+size of the map's TNT file. The index does not open a map. A recorded-name
+lookup (`find_recorded_map`, used only by demo playback) reads each listed
+map's OTA mission name once, keeps the names until the next refresh, and
+never mounts a pack.
 `use_replay_map_pack` lays one pack kept for a replay over `Maps` while
 that replay plays, with that pack's maps in place of those of the same name.
 

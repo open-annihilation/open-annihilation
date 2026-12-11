@@ -108,6 +108,15 @@ name sent to other players, a saved game and GET MAP use its name,
 `isle_of_ashes@archipelago`. A 3.1c player's battle room receives that
 name too. The game's own maps stay listed by their file names.
 
+Playback of a recording uses the mission name stored in the recording.
+When that name is one of the game's own maps, that map is played.
+Otherwise a pack map whose OTA mission name, or whose file stem, equals
+it, with A-Z read as a-z, is played as `stem@id`. The manifest title is
+not that name. Several packs matching take the lowest pack id in byte
+order, and the log line is `demo map: archipelago, 2 matched`. The
+skirmish list and the battle room still choose a pack map by its joined
+name.
+
 ## One map's files at a time
 
 When you choose a pack's map, in the skirmish map list or the battle room,

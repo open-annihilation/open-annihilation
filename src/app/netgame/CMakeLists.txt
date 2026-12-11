@@ -119,7 +119,8 @@ if(TARGET oa-game)
       oa-app-netgame-launch-binding oa-ui-frontend-multiplayer oa-netgame-match-runtime oa-session-demo
       oa-netgame-console oa-netgame-messages
     PRIVATE oa::extension-sdk oa-app-view-rules oa-base-text oa-data-languages oa-present
-      oa-data-map-pack oa-platform-shims oa-netgame-sync oa-app-netgame-demo-export)
+      oa-data-map-pack oa-app-map-packs oa-platform-shims oa-netgame-sync
+      oa-app-netgame-demo-export)
   # Network play's API for the extensions built on it: an extension library
   # that links it links network play's extension too, so the engine lists
   # that extension after network play's.
@@ -391,6 +392,19 @@ if(BUILD_TESTING AND TARGET oa-game AND IS_DIRECTORY "${OA_GAME_DIR}")
       --scratch-root "${oa_netgame_checks}"
       --fixtures "${oa_demo_export_fixtures}")
     set_tests_properties(native-demo-export PROPERTIES
+      TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
+      SKIP_RETURN_CODE 77)
+    # Show Down played from the game's own files, then again with those two
+    # files left out of the game folder and installed as a map pack under a
+    # different file name. The pack play prints one demo map line and reaches
+    # the same digest and summary.
+    add_test(NAME native-demo-pack-map COMMAND ${Python3_EXECUTABLE}
+      "${PROJECT_SOURCE_DIR}/tools/check_native_demo_pack_map.py"
+      --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
+      --scratch-root "${oa_netgame_checks}"
+      --fixtures "${oa_demo_export_fixtures}"
+      --oa-tool $<TARGET_FILE:oa-tool>)
+    set_tests_properties(native-demo-pack-map PROPERTIES
       TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
       SKIP_RETURN_CODE 77)
     # A skirmish kept as a replay: two built-in computer players on Ashap

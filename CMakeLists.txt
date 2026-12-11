@@ -1068,7 +1068,7 @@ add_library(oa::app::map_packs ALIAS oa-app-map-packs)
 target_include_directories(oa-app-map-packs PUBLIC src/app)
 target_compile_features(oa-app-map-packs PUBLIC cxx_std_20)
 target_link_libraries(oa-app-map-packs PUBLIC oa-app-game-directory oa-app-package-install
-  oa-data-map-pack oa-data-map-fit oa-formats-hpi oa-app-user-folder oa-base-sha256)
+  oa-data-map-pack oa-data-map-fit oa-formats-hpi oa-formats-ota oa-app-user-folder oa-base-sha256)
 if(BUILD_TESTING)
   add_executable(oa-app-window-icon-test src/app/window_icon_test.cpp)
   target_link_libraries(oa-app-window-icon-test PRIVATE oa-app-window-icon oa-formats-png oa-options)

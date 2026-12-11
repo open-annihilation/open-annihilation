@@ -477,6 +477,19 @@ const Command command_table[] = {
         {},
     },
     {
+        "hpi-omit",
+        "ARCHIVE OUTPUT PATH...",
+        "Write an archive with the named paths left out.",
+        "Reads an HPI archive and writes OUTPUT with those paths left out. A path matches an "
+        "entry with A-Z read as a-z, and with '\\' read as '/'. Every named path must be in "
+        "the archive. An entry that stays keeps the path the archive stored. Prints omitted N, "
+        "where N is how many entries were left out.",
+        3,
+        any_count,
+        run_hpi_omit,
+        {},
+    },
+    {
         "asset-extract",
         "ROOT ENTRY OUTPUT [ARCHIVE...]",
         "Copy one file from a game directory.",

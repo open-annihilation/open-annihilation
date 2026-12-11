@@ -3,7 +3,9 @@
 
 // The map packs installed in the player's Maps folder. Each pack's maps are
 // read from its manifest once and kept until the pack's SHA-256 changes.
-// Nothing here opens a map's OTA or TNT: a terrain's size is the file's size.
+// A refresh does not open a map's OTA or TNT: a terrain's size is the file's
+// size. Finding a recorded name reads each map's OTA mission name and keeps
+// those names until the next refresh.
 #pragma once
 
 #include "oa/data/map_fit/map_fit.hpp"
@@ -44,6 +46,13 @@ struct PackMap {
     std::vector<std::string> required_expansions{};
 };
 
+/// One installed pack map a recording's name selects.
+struct RecordedPackMap {
+    std::string name{};    ///< `<stem>@<id>`, the name playback selects
+    std::string pack_id{}; ///< the pack's id
+    int matched{};         ///< how many packs had a matching map
+};
+
 /// The map packs in a Maps folder.
 ///
 /// `refresh` reads the folder. A pack's manifest is parsed only when the pack
@@ -65,7 +74,8 @@ class MapPacks {
     /// is not a folder. A pack whose manifest cannot be read is left out of
     /// `maps` and named by `problems`. A missing Maps folder lists nothing
     /// from Maps. A folder given to `set_replay_folder` is still read, and
-    /// its maps replace Maps maps of the same name.
+    /// its maps replace Maps maps of the same name. Cached mission names are
+    /// dropped, so the next recorded-name lookup reads the OTAs again.
     void refresh();
 
     /// Mounts one kept pack for the next refresh, or clears it.
@@ -105,6 +115,22 @@ class MapPacks {
     /// @return the lines; empty when every pack was read
     [[nodiscard]] std::vector<std::string> problems() const;
 
+    /// Finds an installed pack map for a name a recording stores.
+    ///
+    /// Reads each pack's manifest, already cached, and each map's OTA mission
+    /// name. Those names are kept until the next refresh. Nothing is mounted.
+    /// A mission name equal to `recorded`, with A-Z read as a-z, or a file
+    /// stem equal the same way, matches. The lowest pack id in unsigned byte
+    /// order wins, then the lowest stem in byte order. `matched` counts packs,
+    /// not maps. An empty name matches nothing. When the game's own maps
+    /// already answered, this returns nothing and reads no OTA.
+    ///
+    /// @param recorded the name the recording stores
+    /// @param game_answered true when the game's own maps already answered
+    /// @return the pack map, or nothing when none matches
+    [[nodiscard]] std::optional<RecordedPackMap>
+    find_recorded_map(std::string_view recorded, bool game_answered) const;
+
     /// Counts each manifest a refresh parses, for a test.
     ///
     /// Hashing a manifest to form a key is not counted. A null function
@@ -118,6 +144,9 @@ class MapPacks {
 
     /// Reads the folder when nothing has yet.
     void ensure() const;
+
+    /// Reads each listed map's OTA mission name, once until the next refresh.
+    void read_mission_names() const;
 
     std::filesystem::path maps_folder_{};
     /// One pack kept for a replay. Empty when playback uses Maps only.
@@ -135,6 +164,10 @@ class MapPacks {
     };
 
     std::vector<std::pair<std::string, Cached>> cache_{};
+    /// Joined name and the OTA mission name, kept until the next refresh.
+    mutable std::vector<std::pair<std::string, std::string>> mission_names_{};
+    /// True once `read_mission_names` has filled `mission_names_`.
+    mutable bool mission_names_ready_{};
 };
 
 /// Checks one map in a folder against the base game, with no mod.
