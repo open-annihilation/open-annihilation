@@ -1404,15 +1404,74 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     /// While a player with no controller is watched, its seat hooks' `play`
     /// runs at its controller point each tick and its return is not read,
     /// and its knowledge refresh files the same sightings a controller's
-    /// refresh files into lists of the watch's own. Those lists are not
-    /// saved, hashed or shared, nothing in the simulation reads them, and the
-    /// refresh draws nothing from the shared stream. Starting allocates the
-    /// lists, one entry per unit slot each, and empties them; stopping frees
-    /// them. A player outside 0..9 is noted as a fault and changes nothing.
+    /// refresh files into lists of the watch's own. The watch also keeps
+    /// the player's sight of its own, under the rules set_watch_rules gave:
+    /// each tick before the turn, every live unit the player sees through
+    /// (its own, and its allies' under allied vision) is stamped, moved or
+    /// taken out with the same stamp routines the match's own sight runs,
+    /// into counts and mapped words only the watch holds. The seat_ reads
+    /// and the player's radar picture read that sight. None of it is saved,
+    /// hashed or shared, nothing in the simulation reads it, and the
+    /// watch's refresh draws nothing from the shared stream. Starting
+    /// allocates the lists and the grids, fills them as the match's own
+    /// start fills its grids under those rules, and stamps the units there
+    /// are; stopping frees them. Rules whose tables the match does not hold
+    /// (altitude sight without its heights) leave the grids as they were
+    /// filled. A player outside 0..9 is noted as a fault and changes
+    /// nothing.
     ///
     /// @param player Player index 0..9.
     /// @param keep True to start the watch, false to stop it.
     void watch_player(uint8_t player, bool keep);
+
+    /// Sets the visibility rules each watch started afterwards keeps its
+    /// player's sight under: the mapping, line-of-sight and altitude-sight
+    /// bits of Game.visibility_flags. A playback passes the recording's own
+    /// rules, which its viewer's whole-map view has cleared from the game.
+    /// Until this is called a watch takes Game.visibility_flags as they
+    /// stand when it starts.
+    ///
+    /// @param visibility_flags Bits of OA_VISIBILITY_MAPPING,
+    ///     OA_VISIBILITY_LINE_OF_SIGHT and OA_VISIBILITY_ALTITUDE_SIGHT; the
+    ///     others are ignored.
+    void set_watch_rules(uint16_t visibility_flags) noexcept;
+
+    /// Returns the counts of the stamps seeing each sight cell that a brain
+    /// seated for a player reads: a watched player's own (watch_player),
+    /// otherwise player_coverage's.
+    ///
+    /// @param player Player index 0..9.
+    /// @return The counts, one per sight cell.
+    [[nodiscard]] std::span<const uint16_t> seat_coverage(uint8_t player) const;
+
+    /// Returns the mapped words a brain seated for a player reads, one bit
+    /// per player in each sight cell: a watched player's own, otherwise the
+    /// match's (sight().player_bits).
+    ///
+    /// @param player Player index 0..9.
+    /// @return The words, one per sight cell.
+    [[nodiscard]] std::span<const uint16_t> seat_mapped(uint8_t player) const;
+
+    /// Tells whether a brain seated for a player sees a unit: unit_visible
+    /// for a player that is not watched, and the same test on the watch's
+    /// own sight for a watched one.
+    ///
+    /// @param player Player index; one outside the table is noted and sees
+    ///     nothing.
+    /// @param unit Unit slot.
+    /// @return True when seen.
+    [[nodiscard]] bool seat_sees_unit(uint8_t player, uint16_t unit) const;
+
+    /// Tells whether a brain seated for a player sees a point: point_visible
+    /// for a player that is not watched, and the same test on the watch's
+    /// own sight for a watched one. Outside line of sight a watched player
+    /// reads its own mapped bit, as the player viewed does.
+    ///
+    /// @param player Player index 0..9.
+    /// @param position Signed 16.16 point as bit patterns.
+    /// @return True when seen.
+    [[nodiscard]] bool
+    seat_sees_point(uint8_t player, const std::array<uint32_t, 3>& position) const;
 
     /// Tells whether a player is watched.
     ///
@@ -4114,10 +4173,27 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     // state so that state is destroyed first.
     std::array<SeatHooks, OA_PLAYER_COUNT> seat_hooks_{};
 
+    // One unit slot's sight stamp as a watch placed it: the stamp cell, band
+    // and sight distance, whether it is in the watch's counts, whether the
+    // unit is the player's own rather than an ally's, and which unit held
+    // the slot.
+    struct WatchStamp {
+        int16_t center_x{};
+        int16_t center_z{};
+        uint8_t band{};
+        int16_t sight_distance{};
+        bool counted{};
+        bool own{};
+        uint32_t generation{};
+    };
+
     // One player's watch (watch_player): the sightings its knowledge refresh
     // files, over storage of one entry per unit slot for the seen, radar and
-    // pad lists, and its seen list at the previous refresh. Not saved,
-    // hashed or shared, and never read by the simulation.
+    // pad lists, and its seen list at the previous refresh; and its sight
+    // under `rules`, the counts of the stamps seeing each sight cell and the
+    // mapped words in a grid that marks no game, with each unit slot's stamp
+    // (`stamp_count` of them). Not saved, hashed or shared, and never read by
+    // the simulation.
     struct PlayerWatch {
         bool on{};
         sim::detection::Sightings sightings{};
@@ -4125,9 +4201,16 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
         std::unique_ptr<sim::detection::SightedUnit[]> seen_before{};
         uint32_t seen_before_count{};
         uint32_t seen_before_room{};
+        uint16_t rules{};
+        sim::visibility_state::PlayerSightGrid sight{};
+        std::unique_ptr<WatchStamp[]> stamps{};
+        uint32_t stamp_count{};
     };
 
     std::array<PlayerWatch, OA_PLAYER_COUNT> watches_{};
+    // The rules a watch started afterwards keeps its sight under
+    // (set_watch_rules); none takes Game.visibility_flags at the start.
+    std::optional<uint16_t> watch_rules_{};
     // What each player's last settlement paid out (settled_spending). Written
     // by update_player_economy and never read by the simulation; not saved,
     // hashed or shared.
@@ -4444,6 +4527,82 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     /// @return True when seen.
     bool
     unit_in_sight(uint8_t player, uint16_t unit, sim::visibility_state::SightReading reading) const;
+
+    /// What a point is tested against: the counts of the stamps seeing each
+    /// sight cell, the mapped words and the player whose bit a point outside
+    /// line of sight reads, and whether the rules keep line of sight.
+    struct SightReadings {
+        std::span<const uint16_t> coverage{};
+        std::span<const uint16_t> mapped{};
+        uint8_t mapped_player{};
+        bool line_of_sight{};
+    };
+
+    /// Tells whether a player sees a unit, as unit_in_sight does, testing
+    /// each corner of the unit against `readings`, or against the match's
+    /// own sight through point_in_sight when `readings` is null.
+    ///
+    /// @param player Player index; one outside the table is noted and sees
+    ///     nothing.
+    /// @param unit Unit slot; a type without bounds is noted and not seen.
+    /// @param readings The sight to test against, or null for the match's.
+    /// @param reading The simulation's reading of the counts or the player's.
+    /// @return True when seen.
+    bool unit_seen(
+        uint8_t player,
+        uint16_t unit,
+        const SightReadings* readings,
+        sim::visibility_state::SightReading reading
+    ) const;
+    /// Tells whether a point is seen under one sight: with line of sight,
+    /// the count of its cell; without, the mapped bit of `mapped_player`.
+    ///
+    /// @param readings The sight.
+    /// @param position Signed 16.16 point as bit patterns.
+    /// @param reading The simulation's reading of the counts or the player's.
+    /// @return True when seen; false past the grid.
+    bool point_in_readings(
+        const SightReadings& readings,
+        const std::array<uint32_t, 3>& position,
+        sim::visibility_state::SightReading reading
+    ) const;
+    /// Returns the watch of a player that has one and no controller.
+    ///
+    /// @param player Player index 0..9.
+    /// @return The watch, or null.
+    [[nodiscard]] const PlayerWatch* active_watch(uint8_t player) const;
+    /// Returns the sight a watch keeps of its player, as SightReadings.
+    ///
+    /// @param followed The watch.
+    /// @param player Its player.
+    /// @return The watch's counts, its mapped words with its player's bit,
+    ///     and its line-of-sight rule.
+    [[nodiscard]] SightReadings
+    watch_readings(const PlayerWatch& followed, uint8_t player) const noexcept;
+    /// Fills a watch's sight grids as the match's start fills its own, under
+    /// the watch's rules, and makes room for one stamp per unit slot.
+    ///
+    /// @param[in,out] followed The watch, its rules already set.
+    /// @param player Its player.
+    void start_watch_sight(PlayerWatch& followed, uint8_t player);
+    /// Stamps, moves and takes out a watched player's sight in the watch's
+    /// own grids, for every unit slot, as the match's own sight does for the
+    /// player's units under the watch's rules.
+    ///
+    /// @param player Player index 0..9; a player with no watch changes
+    ///     nothing.
+    void update_watch_sight(uint8_t player);
+    /// Tells whether a point counts as seen for a picture's line-of-sight
+    /// pass: point_seen_by, or for a watched picture player looking through
+    /// its own eyes, its watch's sight.
+    ///
+    /// @param picture The player whose picture is scanned.
+    /// @param viewer The player whose sight the pass reads.
+    /// @param position Signed 16.16 point as bit patterns.
+    /// @return True when seen.
+    bool picture_point_seen(
+        uint8_t picture, uint8_t viewer, const std::array<uint32_t, 3>& position
+    ) const;
     /// Tells whether a player sees a point under a reading of the counts,
     /// for point_visible and point_shown.
     ///

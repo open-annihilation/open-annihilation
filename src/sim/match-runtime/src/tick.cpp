@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
+#include "oa/core/game_state.h"
 #include "oa/sim/ai.hpp"
 #include "oa/sim/scenario/commander_rules.hpp"
 #include "tick_internal.hpp"
@@ -16,6 +17,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
+#include <span>
 
 namespace oa::sim::match_runtime {
 using data::enhanced_mode::Feature;
@@ -219,6 +222,9 @@ void Match::run_player_controller(uint8_t player) {
 void Match::run_player_watch(uint8_t player) {
     if (player >= watches_.size() || !watches_[player].on)
         return;
+    // The player's sight follows its units before the turn reads it, as the
+    // match's own sight has followed them through the tick.
+    update_watch_sight(player);
     // The watch reads the match and writes nothing the simulation reads, so
     // whether it played is not asked.
     const SeatHooks hooks = seat_hooks_[player];
@@ -243,18 +249,89 @@ void Match::watch_player(uint8_t player, bool keep) {
     held.sightings.radar = held.sightings.seen + capacity;
     held.sightings.pads = held.sightings.radar + capacity;
     held.sightings.capacity = capacity;
+    constexpr uint16_t visibility_rules =
+        OA_VISIBILITY_MAPPING | OA_VISIBILITY_LINE_OF_SIGHT | OA_VISIBILITY_ALTITUDE_SIGHT;
+    held.rules = static_cast<uint16_t>(
+        watch_rules_.value_or(state().game.visibility_flags) & visibility_rules
+    );
+    start_watch_sight(held, player);
     held.on = true;
+    update_watch_sight(player);
+}
+
+void Match::set_watch_rules(uint16_t visibility_flags) noexcept {
+    watch_rules_ = visibility_flags;
 }
 
 bool Match::player_watched(uint8_t player) const noexcept {
     return player < watches_.size() && watches_[player].on;
 }
 
+const Match::PlayerWatch* Match::active_watch(uint8_t player) const {
+    if (player >= watches_.size() || !watches_[player].on ||
+        sim::ai::player_has_controller(state().game.players[player]))
+        return nullptr;
+    return &watches_[player];
+}
+
+Match::SightReadings
+Match::watch_readings(const PlayerWatch& followed, uint8_t player) const noexcept {
+    // Outside line of sight the watched player reads its own mapped bit.
+    return SightReadings{
+        followed.sight.coverage,
+        followed.sight.player_bits,
+        player,
+        (followed.rules & sim::visibility_state::update_sight_grid) != 0
+    };
+}
+
 const sim::detection::Sightings& Match::sightings(uint8_t player) const {
-    const PlayerWatch& kept = watches_.at(player);
-    if (kept.on && !sim::ai::player_has_controller(state().game.players[player]))
-        return kept.sightings;
+    if (const PlayerWatch* followed = active_watch(player))
+        return followed->sightings;
     return sightings_.at(player);
+}
+
+std::span<const uint16_t> Match::seat_coverage(uint8_t player) const {
+    if (const PlayerWatch* followed = active_watch(player))
+        return followed->sight.coverage;
+    return player_coverage(player);
+}
+
+std::span<const uint16_t> Match::seat_mapped(uint8_t player) const {
+    if (const PlayerWatch* followed = active_watch(player))
+        return followed->sight.player_bits;
+    return sight_.player_bits;
+}
+
+bool Match::seat_sees_unit(uint8_t player, uint16_t unit) const {
+    if (const PlayerWatch* followed = active_watch(player)) {
+        const SightReadings readings = watch_readings(*followed, player);
+        return unit_seen(player, unit, &readings, sim::visibility_state::SightReading::simulation);
+    }
+    return unit_visible(player, unit);
+}
+
+bool Match::seat_sees_point(uint8_t player, const std::array<uint32_t, 3>& position) const {
+    if (const PlayerWatch* followed = active_watch(player))
+        return point_in_readings(
+            watch_readings(*followed, player),
+            position,
+            sim::visibility_state::SightReading::simulation
+        );
+    return point_visible(player, position);
+}
+
+bool Match::picture_point_seen(
+    uint8_t picture, uint8_t viewer, const std::array<uint32_t, 3>& position
+) const {
+    if (viewer == picture)
+        if (const PlayerWatch* followed = active_watch(picture))
+            return point_in_readings(
+                watch_readings(*followed, picture),
+                position,
+                sim::visibility_state::SightReading::simulation
+            );
+    return point_seen_by(viewer, position);
 }
 
 bool Match::prepare_search_job(

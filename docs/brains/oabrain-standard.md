@@ -1647,11 +1647,19 @@ recording says. The replay seat is a seat beside it. It loads, `fits` and
 `start` run, and its turns run each tick, the same as a computer seat in
 that slot, on the same allowance and bank, and with its own random stream
 seeded the same way. Every read answers as it would for a computer seat in
-that slot on the same match: `me` is that player, sight, explored ground,
-radar contacts, the seen list, grids, handles and events are that player's,
-and full awareness is what the manifest says. `game.mode` is `replay` and
-`me.replay` is true. `game.starts` is nil: a recording does not say how its
-players were placed.
+that slot of a match played under the recorded game's own visibility rules:
+`me` is that player; sight, explored ground, radar contacts, the seen list,
+grids, unit sets, handles and events are that player's; and full awareness
+is what the manifest says. Playback shows its viewer the whole map, but a
+replay seat's sight is stamped from its player's units under the recorded
+rules, mapping, line of sight and true sight, by the same sight code a match
+runs, kept apart from what the game reads. A game played without line of
+sight, or with the terrain mapped from the start, shows that much to the
+replay seat too: `me.sight` everywhere, or `me.explored` everywhere. The
+record's header states the rules. With line of sight off, a point the
+replay seat reads is in sight where its own player has mapped it.
+`game.mode` is `replay` and `me.replay` is true. `game.starts` is nil: a
+recording does not say how its players were placed.
 
 A replay seat changes nothing in the match:
 

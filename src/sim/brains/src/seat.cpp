@@ -696,13 +696,19 @@ SeatOutcome seat_brain(match_runtime::Match& match, const SeatSpec& spec) {
 }
 
 SeatOutcome seat_replay_brain(match_runtime::Match& match, const SeatSpec& spec) {
-    // Opening the sandbox keeps the player's radar picture. A replay seat that is
-    // not seated leaves the picture as it found it.
+    // Opening the sandbox keeps the player's radar picture, and seating
+    // starts the match's watch. A replay seat that is not seated leaves the
+    // picture as it found it and the player unwatched.
+    const bool watched = spec.player < OA_PLAYER_COUNT && match.player_watched(spec.player);
     const bool kept_before =
         spec.player < OA_PLAYER_COUNT && match.player_contacts_kept(spec.player);
     SeatOutcome outcome = seat_brain_at(match, spec, 0, nullptr, true);
-    if (outcome.result != SeatResult::seated && spec.player < OA_PLAYER_COUNT && !kept_before)
-        match.keep_player_contacts(spec.player, false);
+    if (outcome.result != SeatResult::seated && spec.player < OA_PLAYER_COUNT) {
+        if (!kept_before)
+            match.keep_player_contacts(spec.player, false);
+        if (!watched)
+            match.watch_player(spec.player, false);
+    }
     return outcome;
 }
 
@@ -828,6 +834,18 @@ SeatOutcome seat_brain_at(
     }
     log_arm_seat(seat);
 
+    // The match keeps a replay seat's player's sight and sightings from
+    // before the load, so `fits` and `start` read them too.
+    if (replay) {
+        try {
+            match.watch_player(player, true);
+        } catch (const std::exception&) {
+            write_reason(outcome.reason, "the seat could not be stored");
+            close_seat(*brains, player);
+            return outcome;
+        }
+    }
+
     if (!build_networks(seat, spec, outcome)) {
         close_seat(*brains, player);
         return outcome;
@@ -884,10 +902,6 @@ SeatOutcome seat_brain_at(
                 sim::ai::match_computer_players(match), player, spec.difficulty
             );
         }
-        // The match plays a replay seat's turn at the recorded player's
-        // controller point and keeps that player's sightings for it.
-        if (replay)
-            match.watch_player(player, true);
     } catch (const std::exception&) {
         write_reason(outcome.reason, "the seat could not be stored");
         outcome.result = SeatResult::failed;

@@ -91,6 +91,19 @@ grid_text = table.concat(parts, ",")
 radar_count = #me.radar
 )";
 
+// The enemies and the contacts a unit set holds, and how many of each.
+constexpr const char* unit_set_probe = R"(local function set_text(who)
+  local t, handles = brain.unit_set{who = who, fields = {'x', 'z', 'type'}, limit = 16}
+  local parts = {}
+  for i = 1, 3 * 16 do
+    parts[#parts + 1] = tostring(t:get(i):raw())
+  end
+  return table.concat(parts, ",") .. "|" .. tostring(#handles), #handles
+end
+enemies_text, enemy_count = set_text('enemies')
+contacts_text, contact_count = set_text('contacts')
+)";
+
 // The seen list as slots, and when it was filed.
 constexpr const char* seen_probe = R"(local parts = {}
 for _, unit in ipairs(me.seen) do
@@ -143,6 +156,22 @@ void listen(Fixture& fixture, Report& report) {
 /// @param fixture the match
 void record(Fixture& fixture) {
     fixture.match->simulation().players[computer].status = OA_PLAYER_STATUS_MIRRORED;
+}
+
+/// Leaves a match as playback leaves it once its players are bound: the
+/// viewer is shown the whole map, the game's mapping and line-of-sight rules
+/// cleared and the grids filled again, and a watch started afterwards keeps
+/// the recorded game's rules.
+///
+/// @param fixture the match
+/// @param recorded_rules the rules the recorded game was played under
+void show_whole_map(Fixture& fixture, uint16_t recorded_rules) {
+    auto& game = fixture.match->state().game;
+    constexpr uint16_t shown_everywhere =
+        sim::visibility_state::terrain_mapping | sim::visibility_state::update_sight_grid;
+    game.visibility_flags = static_cast<uint8_t>(game.visibility_flags & ~shown_everywhere);
+    fixture.match->reset_sight_buffers(true);
+    fixture.match->set_watch_rules(recorded_rules);
 }
 
 /// Seats one script for player 1, as a replay seat or as a computer seat.
@@ -279,9 +308,18 @@ void lift(Fixture& fixture, sim::unit_spawn::Slot& slot, int32_t cell_x, int32_t
     fixture.match->place_unit_at(slot.unit_index, centre(cell_x), one_unit, centre(cell_z), 1);
 }
 
+/// The units of place_battle a test names.
+struct Battle {
+    uint16_t far{};   ///< the enemy out of player 1's sight
+    uint16_t tower{}; ///< player 1's radar tower
+};
+
 /// Player 1's units near the local player's, a far enemy, an ally of player 1
 /// and a radar tower, so every grid layer holds something.
-void place_battle(Fixture& fixture) {
+///
+/// @param fixture the match
+/// @return the far enemy and the tower
+Battle place_battle(Fixture& fixture) {
     fixture.match->simulation().players[ally_player].present = true;
     fixture.match->simulation().players[ally_player].status = OA_PLAYER_STATUS_LOCAL;
     std::array<uint8_t, 10> allies{};
@@ -306,6 +344,7 @@ void place_battle(Fixture& fixture) {
     table.radar_distance = static_cast<int16_t>(radar_reach);
     table.sonar_distance = 0;
     tower.state_flags = static_cast<uint8_t>(tower.state_flags | OA_UNIT_STATE_ACTIVE);
+    return Battle{static_cast<uint16_t>(far.unit_index), static_cast<uint16_t>(tower.unit_index)};
 }
 
 void test_seat_rules() {
@@ -399,6 +438,7 @@ void test_match_unchanged() {
     Fixture plain;
     for (Fixture* fixture : {&watched, &plain}) {
         record(*fixture);
+        show_whole_map(*fixture, sim::visibility_state::update_sight_grid);
         fixture->spawn(computer, vehicle, 10, 10);
         fixture->spawn(computer, vehicle, 12, 10);
         fixture->spawn(0, vehicle, 14, 10);
@@ -417,15 +457,27 @@ void test_match_unchanged() {
 }
 
 void test_reads_equal_a_computer_seat() {
+    // A computer seat plays player 1 in a match with mapping and line of
+    // sight. The replay seat watches player 1 recorded in the same match as
+    // playback leaves it: the viewer shown the whole map, the recorded rules
+    // mapping and line of sight. Both are seated before the units arrive, as
+    // a playback seats them before its first tick.
     Fixture computer_seat(0, true, {}, 0, 1, {}, mapping_and_line_of_sight);
     Fixture replay_seat(0, true, {}, 0, 1, {}, mapping_and_line_of_sight);
     record(replay_seat);
-    place_battle(computer_seat);
-    place_battle(replay_seat);
+    show_whole_map(replay_seat, mapping_and_line_of_sight);
     require_seated(seat_script(computer_seat, idle_script, false));
     require_seated(seat_script(replay_seat, idle_script, true));
+    const Battle seated_battle = place_battle(computer_seat);
+    const Battle battle = place_battle(replay_seat);
+    const uint16_t far = battle.far;
     advance(computer_seat);
     advance(replay_seat);
+    // The viewer sees the far enemy through the whole map; the replay seat,
+    // like the computer seat, does not.
+    CHECK(replay_seat.match->unit_visible(computer, far));
+    CHECK(!replay_seat.match->seat_sees_unit(computer, far));
+    CHECK(!computer_seat.match->seat_sees_unit(computer, far));
     host::Sandbox& seated = sandbox_of(computer_seat);
     host::Sandbox& watching = sandbox_of(replay_seat);
     probe(seated, grid_probe);
@@ -435,8 +487,13 @@ void test_reads_equal_a_computer_seat() {
     CHECK(seated_grid.find("65536") != std::string::npos);
     CHECK(global_text(watching, "grid_text") == seated_grid);
     CHECK(global_int(watching, "radar_count") == global_int(seated, "radar_count"));
+    probe(seated, unit_set_probe);
+    probe(watching, unit_set_probe);
+    CHECK(global_text(watching, "enemies_text") == global_text(seated, "enemies_text"));
+    CHECK(global_text(watching, "contacts_text") == global_text(seated, "contacts_text"));
 
-    // The knowledge refresh at tick 30 files the same seen list.
+    // The knowledge refresh at tick 30 files the same seen list, and the
+    // radar picture has been scanned.
     while (replay_seat.match->state().game.tick < 30) {
         advance(computer_seat);
         advance(replay_seat);
@@ -449,6 +506,27 @@ void test_reads_equal_a_computer_seat() {
     expect_int(seated, "seen_tick", 30);
     probe(seated, grid_probe);
     probe(watching, grid_probe);
+    CHECK(global_text(watching, "grid_text") == global_text(seated, "grid_text"));
+    probe(seated, unit_set_probe);
+    probe(watching, unit_set_probe);
+    CHECK(global_int(watching, "enemy_count") > 0);
+    CHECK(global_int(watching, "contact_count") > 0);
+    CHECK(global_text(watching, "enemies_text") == global_text(seated, "enemies_text"));
+    CHECK(global_text(watching, "contacts_text") == global_text(seated, "contacts_text"));
+
+    // The tower dies: its sight leaves both seats' sight alike.
+    const std::string before_death = global_text(watching, "grid_text");
+    for (Fixture* fixture : {&computer_seat, &replay_seat}) {
+        const uint16_t tower = fixture == &replay_seat ? battle.tower : seated_battle.tower;
+        fixture->match->kill_unit(
+            tower, static_cast<uint8_t>(sim::match_runtime::DeathKind::dismissed)
+        );
+    }
+    advance(computer_seat);
+    advance(replay_seat);
+    probe(seated, grid_probe);
+    probe(watching, grid_probe);
+    CHECK(global_text(watching, "grid_text") != before_death);
     CHECK(global_text(watching, "grid_text") == global_text(seated, "grid_text"));
 }
 

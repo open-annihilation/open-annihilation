@@ -268,7 +268,7 @@ bool contact_now(
     const uint8_t bits = picture[slot];
     if ((bits & (sim::detection::picture_radar | sim::detection::picture_sonar)) == 0)
         return false;
-    return !match.unit_visible(player, slot);
+    return !match.seat_sees_unit(player, slot);
 }
 
 bool belongs(

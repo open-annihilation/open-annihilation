@@ -579,7 +579,7 @@ void Match::scan_picture_pass(uint8_t picture, const oa::Player& viewer, bool sc
         const auto& unit = world.units[slot];
         if ((unit.flags & OA_UNIT_FLAG_LIVE) != 0 && (bits[slot] & detection::picture_radar) == 0 &&
             (unit.state_flags & OA_UNIT_STATE_CLOAKED) == 0 &&
-            point_seen_by(viewer.index, fixed_words(unit.position)))
+            picture_point_seen(picture, viewer.index, fixed_words(unit.position)))
             bits[slot] = static_cast<uint8_t>(bits[slot] | detection::picture_radar);
     }
 }
@@ -623,6 +623,9 @@ void Match::refresh_player_knowledge(uint8_t player) {
     const auto tick = world.game.tick;
     if (!detection::sightings_due(sightings, tick))
         return;
+    // A watch's sightings are what its own sight sees.
+    const SightReadings watch_sight =
+        watched != nullptr ? watch_readings(*watched, player) : SightReadings{};
     auto* computers = controlled ? sim::ai::match_computer_players(*this) : nullptr;
     auto* knowledge = controlled ? sim::ai::computer_player_knowledge(computers, player) : nullptr;
     sim::ai::KnowledgeTally tally;
@@ -632,7 +635,13 @@ void Match::refresh_player_knowledge(uint8_t player) {
     for (uint32_t slot = 1; slot < world.unit_slot_count; ++slot) {
         const auto& unit = world.units[slot];
         const bool seen = detection::sighting_candidate(world, viewer, unit) &&
-                          unit_visible(player, static_cast<uint16_t>(slot));
+                          (watched != nullptr ? unit_seen(
+                                                    player,
+                                                    static_cast<uint16_t>(slot),
+                                                    &watch_sight,
+                                                    sim::visibility_state::SightReading::simulation
+                                                )
+                                              : unit_visible(player, static_cast<uint16_t>(slot)));
         if (detection::file_sighting(sightings, world, viewer, unit, seen) && knowledge != nullptr)
             sim::ai::computer_knowledge_count(computers, *knowledge, unit, tally);
     }

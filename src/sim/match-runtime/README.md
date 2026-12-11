@@ -254,8 +254,18 @@ is not read; no order tick and no weapon sweep run. The knowledge refresh
 files that player's sightings with the same code a controller's refresh
 runs, into lists of the watch's own, reports their changes as
 `seen_changed`, and draws nothing from the shared stream.
-`Match::sightings` returns those lists for the watched player. Nothing in
-the simulation reads them, and they are not saved, hashed or shared.
+`Match::sightings` returns those lists for the watched player. The watch
+also keeps the player's sight under the rules `set_watch_rules` gave, the
+recorded game's in a playback whose viewer is shown the whole map: before
+each turn its player's units, and its allies' under allied vision, are
+stamped, moved and taken out with the visibility module's stamp routines
+into counts and mapped words of its own, in a grid that marks no game. The
+`seat_` reads (`seat_coverage`, `seat_mapped`, `seat_sees_unit`,
+`seat_sees_point`) and the player's radar picture read that sight, through
+the same point and unit tests (`point_in_readings`, `unit_seen`) the match's
+own reads use; for a player that is not watched the `seat_` reads are the
+match's. Nothing in the simulation reads the watch, and it is not saved,
+hashed or shared.
 
 ## Event hooks
 

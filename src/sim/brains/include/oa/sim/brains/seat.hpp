@@ -201,11 +201,14 @@ struct SeatOutcome {
 ///
 /// The player must be in the game and mirrored, and it stays mirrored. The
 /// brain is loaded and its `fits` and `start` run as seat_brain runs them
-/// for a computer seat, with `me` as that player, and the match watches the
-/// player (Match::watch_player): each tick the brain's turn runs at the
-/// player's controller point on the same allowance and bank as a computer
-/// seat's, and every read answers as it would for a computer seat in that
-/// slot. Nothing the brain does reaches the match: every order returns
+/// for a computer seat, with `me` as that player. The match watches the
+/// player (Match::watch_player) from before the load, under the visibility
+/// rules Match::set_watch_rules gave it, a recording's own: each tick the
+/// brain's turn runs at the player's controller point on the same
+/// allowance and bank as a computer seat's, and every read answers as it
+/// would for a computer seat in that slot of a match played under those
+/// rules, though the game shows its viewer the whole map. Nothing the brain
+/// does reaches the match: every order returns
 /// false and counts `replay`, `me:assign` returns false, `brain.say` sends
 /// nothing, and it has no `brain.shared_random` or `brain.setup_random`,
 /// whatever its files. Its own random stream is seeded as a computer seat's

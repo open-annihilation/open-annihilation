@@ -259,7 +259,10 @@ and `brain.say` are refused, and the unit keeps no order and its squad. A
 match with a replay seat ordering every tick keeps the random stream and state
 hash of the same match without it. Every `brain.grid` layer, the radar
 contacts and the seen list read the same as for a computer seat in that
-slot. A turn that raises or spends its bank removes the replay seat once.
+slot of a match with mapping and line of sight, though the replay seat's
+match shows its viewer the whole map, and a unit's death leaves both alike;
+so do `brain.unit_set` enemies and contacts. A turn that raises or spends
+its bank removes the replay seat once.
 
 `sim-brains-chat` (`tests/chat_test.cpp`) seats the made-up brain
 `chat-listener` on the same fixture. Lines queued with `hear_chat` reach
@@ -585,14 +588,24 @@ the mirror. Its seat is a computer seat's in every other way: the same load,
 own random stream is seeded from the match seed, the player, the id and
 the version, as any seat's.
 
-The match watches the player (`Match::watch_player`): at its controller
-point each tick it calls the seat's `play`, and its knowledge refresh files
-the player's sightings into lists of the watch's own, with the same code a
+The match watches the player (`Match::watch_player`) under the recorded
+game's own visibility rules (`Match::set_watch_rules`), which playback's
+whole-map view has cleared from the game. Each tick, before the seat's
+turn, the watch stamps its player's sight from its units with the same
+stamp routines the match's sight runs, into grids of its own; then it calls
+the seat's `play` at the controller point, and its knowledge refresh files
+the player's sightings into lists of its own, with the same code a
 controller's refresh runs. `Match::sightings` returns those lists for the
 watched player, so `me.seen` and the seen and lost events are what a
-computer seat in that slot gets. The simulation never reads them, and the
-watch's refresh draws nothing from the shared stream. The sandbox keeps the
-player's radar picture as any seat's does.
+computer seat in that slot gets. Every sight read a seat makes goes through
+`Match::seat_coverage`, `seat_mapped`, `seat_sees_unit` and
+`seat_sees_point` (the grids, `me.sight`, `me.explored`, `me:sees`,
+`me:sees_unit`, handles, unit sets, reachability), and the seat's
+`host.unit_visible` and `host.point_visible` call them too; for any player
+that is not watched they are the match's own reads. The player's radar
+picture reads the watch's sight in its line-of-sight pass. The simulation
+never reads any of it, and the watch's refresh draws nothing from the
+shared stream.
 
 Nothing the replay seat does reaches the match. Every order method refuses
 before any other check and counts `replay` in `brain.order_counts`;
