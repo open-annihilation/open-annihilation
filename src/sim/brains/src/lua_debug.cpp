@@ -345,24 +345,24 @@ static int brain_debug_pause(lua_State* state) {
     calling_place(state, &source, &line_number);
     // The file's name stops at its first space or control character, so
     // that the line reads back as `<path>:<line>`.
-    int path_bytes = 0;
-    while (path_bytes < path_most && static_cast<unsigned char>(source[path_bytes]) > 0x20U)
-        ++path_bytes;
-    if (path_bytes == 0) {
+    int source_bytes = 0;
+    while (source_bytes < path_most && static_cast<unsigned char>(source[source_bytes]) > 0x20U)
+        ++source_bytes;
+    if (source_bytes == 0) {
         source = "?";
-        path_bytes = 1;
+        source_bytes = 1;
     }
     char line[pause_room];
     const int wrote =
         message == nullptr
             ? std::snprintf(
-                  line, sizeof line, "debug pause %.*s:%d", path_bytes, source, line_number
+                  line, sizeof line, "debug pause %.*s:%d", source_bytes, source, line_number
               )
             : std::snprintf(
                   line,
                   sizeof line,
                   "debug pause %.*s:%d %.*s",
-                  path_bytes,
+                  source_bytes,
                   source,
                   line_number,
                   static_cast<int>(length),
