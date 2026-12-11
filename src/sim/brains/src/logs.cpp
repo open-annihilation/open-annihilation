@@ -592,6 +592,13 @@ uint32_t wrap_builds_held_until(void* context, uint8_t player) {
     return seat.logged_inner.builds_held_until(&seat.logged_inner.host, player);
 }
 
+int32_t wrap_resources(void* context, uint8_t player, ResourceAmount* out, int32_t capacity) {
+    Seat& seat = seat_of_host(context);
+    if (seat.logged_inner.resources == nullptr)
+        return 0;
+    return seat.logged_inner.resources(&seat.logged_inner.host, player, out, capacity);
+}
+
 void arm_logged_calls(Seat& seat) noexcept {
     seat.logged_inner = seat.calls;
     ComputerHost& host = seat.calls.host;
@@ -671,6 +678,8 @@ void arm_logged_calls(Seat& seat) noexcept {
         seat.calls.knowledge = wrap_knowledge;
     if (seat.logged_inner.builds_held_until != nullptr)
         seat.calls.builds_held_until = wrap_builds_held_until;
+    if (seat.logged_inner.resources != nullptr)
+        seat.calls.resources = wrap_resources;
 }
 
 uint32_t logged_match_stream(void* context) noexcept {

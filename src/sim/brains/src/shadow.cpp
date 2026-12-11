@@ -1092,6 +1092,13 @@ uint32_t rec_builds_held_until(void* context, uint8_t player) {
     return recorded.live.builds_held_until(&recorded.live.host, player);
 }
 
+int32_t rec_resources(void* context, uint8_t player, ResourceAmount* out, int32_t capacity) {
+    Recording& recorded = recording_from_host(context);
+    if (recorded.live.resources == nullptr)
+        return 0;
+    return recorded.live.resources(&recorded.live.host, player, out, capacity);
+}
+
 void arm_recording(Recording& recorded) noexcept {
     SeatCalls& calls = recorded.calls;
     calls.host.context = &recorded;
@@ -1137,6 +1144,7 @@ void arm_recording(Recording& recorded) noexcept {
     calls.knowledge = recorded.live.knowledge != nullptr ? rec_knowledge : nullptr;
     calls.builds_held_until =
         recorded.live.builds_held_until != nullptr ? rec_builds_held_until : nullptr;
+    calls.resources = recorded.live.resources != nullptr ? rec_resources : nullptr;
 }
 
 uint32_t bit_of(const char* name) noexcept {

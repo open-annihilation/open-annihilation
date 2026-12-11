@@ -38,6 +38,18 @@ inline constexpr std::size_t id_bytes = 64;
 inline constexpr std::size_t name_bytes = 128;
 /// Most bytes of a version, not counting the terminating NUL.
 inline constexpr std::size_t version_bytes = 32;
+
+/// The interface a brain sees until it asks for another.
+///
+/// Metal and energy are fields of `me`. `me.resources` is nil.
+inline constexpr uint8_t interface_version_fields = 1;
+/// The interface that reports each resource by name.
+///
+/// `me.resources` is the game's resources. The metal and energy fields of
+/// `me` are nil.
+inline constexpr uint8_t interface_version_list = 2;
+/// The newest interface this build speaks.
+inline constexpr uint8_t interface_version_newest = interface_version_list;
 /// Most bytes of a level id, not counting the terminating NUL.
 inline constexpr std::size_t level_bytes = 64;
 /// Most bytes of every network in one brain, taken together.

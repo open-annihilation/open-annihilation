@@ -778,6 +778,107 @@ expect(knowledge:owned(-1), 0, "owned negative")
 expect(knowledge:owned("no"), 0, "owned text")
 )lua";
 
+const char* read_resource_list = R"lua(
+if brain.interface() ~= 1 then
+    error("version")
+end
+if me.resources ~= nil then
+    error("resources on 1")
+end
+if type(me.energy) ~= "userdata" then
+    error("energy type")
+end
+if brain.interface(2) ~= 2 then
+    error("set 2")
+end
+if brain.interface() ~= 2 then
+    error("read 2")
+end
+local fields = {
+    "energy", "metal",
+    "energy_storage", "metal_storage",
+    "energy_produced", "metal_produced",
+    "energy_requested", "metal_requested",
+    "energy_spent", "metal_spent",
+    "energy_surplus", "metal_surplus",
+}
+for _, field in ipairs(fields) do
+    if me[field] ~= nil then
+        error(field .. " on 2")
+    end
+end
+local list = me.resources
+if #list ~= 2 then
+    error("count " .. tostring(#list))
+end
+if list[1].name ~= "metal" or list[2].name ~= "energy" then
+    error("order")
+end
+local function row_named(rows, name)
+    for index = 1, #rows do
+        if rows[index].name == name then
+            return rows[index]
+        end
+    end
+    error("missing " .. name)
+end
+local metal = row_named(list, "metal")
+local energy = row_named(list, "energy")
+expect(metal.stored:bits(), res_metal, "metal stored")
+expect(metal.storage:bits(), res_metal_storage, "metal storage")
+expect(metal.produced:bits(), res_metal_produced, "metal produced")
+expect(metal.requested:bits(), res_metal_requested, "metal requested")
+expect(metal.spent:bits(), res_metal_spent, "metal spent")
+if metal.surplus ~= surplus_metal then
+    error("metal surplus")
+end
+expect(energy.stored:bits(), res_energy, "energy stored")
+expect(energy.storage:bits(), res_energy_storage, "energy storage")
+expect(energy.produced:bits(), res_energy_produced, "energy produced")
+expect(energy.requested:bits(), res_energy_requested, "energy requested")
+expect(energy.spent:bits(), res_energy_spent, "energy spent")
+if energy.surplus ~= surplus_energy then
+    error("energy surplus")
+end
+local again = me.resources
+if rawequal(list, again) then
+    error("same list")
+end
+if rawequal(list[1], again[1]) then
+    error("same row")
+end
+must_fail(function() list[1].stored = 1 end, "me is read-only")
+must_fail(function() list[1] = {} end, "me is read-only")
+must_fail(function() me.resources = {} end, "me is read-only")
+must_fail(function() brain.interface(0) end, "brain.interface: argument 1 must be 1 or 2")
+must_fail(function() brain.interface(3) end, "brain.interface: argument 1 must be 1 or 2")
+must_fail(function() brain.interface(1, 2) end, "brain.interface: argument 1 must be 1 or 2")
+must_fail(function() brain.interface("2") end, "brain.interface: argument 1 must be 1 or 2")
+if brain.interface() ~= 2 then
+    error("version moved")
+end
+)lua";
+
+const char* restore_interface = R"lua(
+if brain.interface(1) ~= 1 then
+    error("restore")
+end
+if brain.interface() ~= 1 then
+    error("version")
+end
+if me.resources ~= nil then
+    error("resources")
+end
+if type(me.energy) ~= "userdata" then
+    error("energy type")
+end
+expect(me.energy:bits(), res_energy, "energy restored")
+expect(me.metal:bits(), res_metal, "metal restored")
+if type(me.energy_surplus) ~= "number" or me.energy_surplus ~= surplus_energy then
+    error("surplus restored")
+end
+)lua";
+
 const char* read_assign = R"lua(
 local mover = by_slot(mover_slot)
 local collector = by_slot(collector_slot)
@@ -910,6 +1011,12 @@ end
 if me.energy_spent ~= nil or me.metal_spent ~= nil then
     error("spent")
 end
+if brain.interface() ~= 1 then
+    error("interface")
+end
+if me.resources ~= nil then
+    error("resources")
+end
 if me.tick ~= nil then
     error("tick")
 end
@@ -967,6 +1074,15 @@ expect(me.tick, 60, "tick")
 
 void run_piece(host::Sandbox& sandbox, const char* body) {
     run_chunk(sandbox, std::string(preamble) + body);
+}
+
+uint64_t spent(host::Sandbox& sandbox, const char* source);
+
+void check_charge(host::Sandbox& sandbox, const char* source, uint64_t units) {
+    const uint64_t used = spent(sandbox, source);
+    const uint64_t quiet = spent(sandbox, "local r = 0\n");
+    CHECK(used >= quiet);
+    CHECK(used - quiet == units);
 }
 
 void publish_geometry(Published& published) {
@@ -1301,6 +1417,15 @@ void read_the_side(const std::string& script) {
     publish(*sandbox, published);
     run_piece(*sandbox, read_economy);
 
+    check_charge(*sandbox, "local r = me.resources\n", 1);
+    run_piece(*sandbox, read_resource_list);
+    CHECK(seat->interface_version == brains::interface_version_list);
+    check_charge(*sandbox, "local r = me.resources\n", 3);
+    check_charge(*sandbox, "local r = me.energy\n", 1);
+    check_charge(*sandbox, "local r = me.metal_surplus\n", 1);
+    run_piece(*sandbox, restore_interface);
+    CHECK(seat->interface_version == brains::interface_version_fields);
+
     run_piece(*sandbox, read_assign);
     oa::Unit* quirk = oa::world_unit_at(&world, placed.quirk);
     CHECK(quirk != nullptr);
@@ -1448,6 +1573,19 @@ void outside_a_match() {
     push_global(sandbox, seat, ghost, "ghost");
     run_piece(sandbox, read_outside);
     CHECK(seat.refused_assignments == 1);
+    run_chunk(
+        sandbox,
+        "if brain.interface(2) ~= 2 then error(\"set\") end\n"
+        "if #me.resources ~= 2 then error(\"count\") end\n"
+        "if me.resources[1].name ~= \"metal\" or me.resources[2].name ~= \"energy\" then "
+        "error(\"names\") end\n"
+        "if me.resources[1].stored ~= nil or me.resources[1].surplus ~= nil then "
+        "error(\"figures\") end\n"
+        "if me.resources[1].spent ~= nil or me.resources[2].spent ~= nil then error(\"spent\") "
+        "end\n"
+        "if me.energy ~= nil or me.metal_surplus ~= nil then error(\"fields\") end\n"
+    );
+    check_charge(sandbox, "local r = me.resources\n", 3);
 }
 
 void two_seated_runs(const std::string& script) {
@@ -1717,6 +1855,25 @@ void starts_are_nil_outside_a_match() {
         "  if type(row.allies) ~= \"table\" or #row.allies ~= 0 then error(\"allies\") end\n"
         "end\n"
     );
+    run_chunk(
+        sandbox,
+        "local energy = me.energy\n"
+        "local metal = me.metal\n"
+        "local surplus = me.energy_surplus\n"
+        "if brain.interface(2) ~= 2 then error(\"set\") end\n"
+        "if me.energy ~= nil or me.metal_spent ~= nil then error(\"fields\") end\n"
+        "if #me.resources ~= 2 then error(\"count\") end\n"
+        "if me.resources[1].name ~= \"metal\" or me.resources[2].name ~= \"energy\" then "
+        "error(\"names\") end\n"
+        "if me.resources[2].stored:bits() ~= energy:bits() then error(\"stored\") end\n"
+        "if me.resources[1].stored:bits() ~= metal:bits() then error(\"metal\") end\n"
+        "if me.resources[2].surplus ~= surplus then error(\"surplus\") end\n"
+        "if me.resources[1].spent ~= nil or me.resources[2].spent ~= nil then error(\"spent\") "
+        "end\n"
+        "if brain.interface(1) ~= 1 then error(\"back\") end\n"
+        "if me.energy:bits() ~= energy:bits() then error(\"restored\") end\n"
+        "if me.resources ~= nil then error(\"list\") end\n"
+    );
     const uint64_t denied = spent(sandbox, "local s = game.map:starts()\n");
     const uint64_t field = spent(sandbox, "local s = game.map.world\n");
     CHECK(denied == field);
@@ -1837,6 +1994,136 @@ void publish_does_not_create_brains_state() {
     CHECK(!fixture.match->seat_state());
 }
 
+constexpr float mana_stored = 12.5f;
+constexpr float mana_storage = 100.0f;
+constexpr float mana_produced = 3.0f;
+constexpr float mana_requested = 1.0f;
+constexpr float mana_spent_amount = 0.5f;
+constexpr double mana_surplus = 2.0;
+
+const void* resource_context = nullptr;
+uint8_t resource_player = 0;
+int resource_mode = 0;
+int resource_calls = 0;
+
+int32_t
+supply_resources(void* context, uint8_t player, brains::ResourceAmount* out, int32_t capacity) {
+    resource_calls += 1;
+    if (context != resource_context || player != resource_player || out == nullptr)
+        return -1;
+    if (resource_mode == 0)
+        return 0;
+    if (resource_mode < 0)
+        return -3;
+    if (capacity < 1)
+        return 0;
+    if (resource_mode == 3) {
+        out[0].name = nullptr;
+        out[0].known = false;
+        out[0].spent_known = false;
+        return 1;
+    }
+    out[0].name = "mana";
+    out[0].stored = mana_stored;
+    out[0].storage = mana_storage;
+    out[0].produced = mana_produced;
+    out[0].requested = mana_requested;
+    out[0].spent = mana_spent_amount;
+    out[0].surplus = mana_surplus;
+    out[0].known = true;
+    out[0].spent_known = true;
+    if (resource_mode == 2)
+        return capacity + 1;
+    return 1;
+}
+
+void resources_come_from_the_call() {
+    Fixture fixture;
+    seat_reader(fixture, "return {}\n", computer);
+    brains::Seat* seat = seat_for(fixture, computer);
+    resource_context = &seat->calls.host;
+    resource_player = computer;
+    resource_mode = 1;
+    resource_calls = 0;
+    seat->calls.resources = supply_resources;
+    host::Sandbox* sandbox = brains::seat_sandbox(*fixture.match, computer);
+    CHECK(sandbox != nullptr);
+    run_chunk(
+        *sandbox,
+        "if brain.interface() ~= 1 then error(\"version\") end\n"
+        "if me.resources ~= nil then error(\"list\") end\n"
+        "if type(me.energy) ~= \"userdata\" then error(\"energy\") end\n"
+    );
+    CHECK(resource_calls == 0);
+    Published published;
+    add_number(published, "mana_stored_bits", bits_of(mana_stored));
+    add_number(published, "mana_storage_bits", bits_of(mana_storage));
+    add_number(published, "mana_produced_bits", bits_of(mana_produced));
+    add_number(published, "mana_requested_bits", bits_of(mana_requested));
+    add_number(published, "mana_spent_bits", bits_of(mana_spent_amount));
+    add_double(published, "mana_surplus", mana_surplus);
+    publish(*sandbox, published);
+    run_chunk(
+        *sandbox,
+        "if brain.interface(2) ~= 2 then error(\"set\") end\n"
+        "if me.energy ~= nil or me.metal ~= nil or me.energy_surplus ~= nil then "
+        "error(\"fields\") end\n"
+        "if #me.resources ~= 1 then error(\"count\") end\n"
+        "local row = me.resources[1]\n"
+        "if row.name ~= \"mana\" then error(tostring(row.name)) end\n"
+        "if row.stored:bits() ~= mana_stored_bits then error(\"stored\") end\n"
+        "if row.storage:bits() ~= mana_storage_bits then error(\"storage\") end\n"
+        "if row.produced:bits() ~= mana_produced_bits then error(\"produced\") end\n"
+        "if row.requested:bits() ~= mana_requested_bits then error(\"requested\") end\n"
+        "if row.spent:bits() ~= mana_spent_bits then error(\"spent\") end\n"
+        "if row.surplus ~= mana_surplus then error(\"surplus\") end\n"
+        "must_fail = function(fn, text)\n"
+        "  local ok, err = pcall(fn)\n"
+        "  if ok then error(\"expected \" .. text) end\n"
+        "  if string.find(tostring(err), text, 1, true) == nil then error(tostring(err)) end\n"
+        "end\n"
+        "must_fail(function() row.stored = 1 end, \"me is read-only\")\n"
+    );
+    CHECK(resource_calls >= 1);
+    check_charge(*sandbox, "local r = me.resources\n", 2);
+
+    resource_calls = 0;
+    resource_mode = 0;
+    run_chunk(*sandbox, "if #me.resources ~= 0 then error(\"empty\") end\n");
+    check_charge(*sandbox, "local r = me.resources\n", 1);
+
+    resource_mode = -1;
+    run_chunk(*sandbox, "if #me.resources ~= 0 then error(\"negative\") end\n");
+
+    resource_mode = 2;
+    CHECK(brains::resource_list_cap == 8);
+    run_chunk(
+        *sandbox,
+        "if #me.resources ~= 8 then error(\"clamp \" .. #me.resources) end\n"
+        "if me.resources[1].name ~= \"mana\" then error(\"mana\") end\n"
+        "if me.resources[2].name ~= \"\" or me.resources[2].stored ~= nil then error(\"tail\") "
+        "end\n"
+        "if me.resources[8].name ~= \"\" then error(\"last\") end\n"
+    );
+
+    resource_mode = 3;
+    run_chunk(
+        *sandbox,
+        "if #me.resources ~= 1 then error(\"blank count\") end\n"
+        "if me.resources[1].name ~= \"\" then error(\"blank name\") end\n"
+        "if me.resources[1].stored ~= nil or me.resources[1].spent ~= nil then "
+        "error(\"blank figures\") end\n"
+    );
+
+    run_chunk(
+        *sandbox,
+        "if brain.interface(1) ~= 1 then error(\"restore\") end\n"
+        "if me.resources ~= nil then error(\"list\") end\n"
+        "if type(me.energy) ~= \"userdata\" then error(\"energy\") end\n"
+    );
+    CHECK(seat->interface_version == brains::interface_version_fields);
+}
+
 } // namespace
 
 int main() {
@@ -1853,6 +2140,7 @@ int main() {
         random_starts_hide_the_other_rows();
         starts_appear_when_the_match_places_players();
         side_past_the_fifth_names_itself();
+        resources_come_from_the_call();
     } catch (const std::exception& ex) {
         std::fprintf(stderr, "sim-brains-me: %s\n", ex.what());
         return 1;

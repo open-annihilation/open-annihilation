@@ -16,6 +16,36 @@ class Match;
 
 namespace oa::sim::brains {
 
+/// One resource a brain reads, in the game's own units.
+///
+/// A momentary report for one Lua read. It is not a record the simulation keeps.
+struct ResourceAmount {
+    /// The resource's name. Null is read as an empty name.
+    ///
+    /// The pointer is read after the call that wrote it returns, so it must
+    /// outlive that call: a literal, or storage the caller keeps.
+    const char* name{};
+    /// What the store holds now.
+    float stored{};
+    /// How much the store can hold.
+    float storage{};
+    /// Income per second at the last settlement.
+    float produced{};
+    /// Demand per second at the last settlement.
+    float requested{};
+    /// What was paid out per second at the last settlement.
+    float spent{};
+    /// Produced less requested, at double precision.
+    double surplus{};
+    /// False leaves every figure nil. The name is still reported.
+    bool known{};
+    /// False leaves `spent` nil even when `known` is true.
+    bool spent_known{};
+};
+
+/// Most resources one read reports.
+inline constexpr int32_t resource_list_cap = 8;
+
 /// The calls one seat may make.
 ///
 /// `host` functions are invoked as `host.fn(host.context, ...)`. Every other
@@ -176,6 +206,21 @@ struct SeatCalls {
     /// @param player the seat
     /// @return `commander_build_tick` for that player, or 0 when the player is out of range
     uint32_t (*builds_held_until)(void* context, uint8_t player){};
+
+    /// Writes the player's resources, in the order the game draws them.
+    ///
+    /// Writes at most `capacity` entries and returns how many were written.
+    /// 0 means the game has no resources. A negative return is read as 0. A
+    /// return larger than `capacity` is read as `capacity`. Null selects this
+    /// game's own list: metal, then energy, the order the resource bar draws
+    /// them. `me.resources` calls this only on interface version 2.
+    ///
+    /// @param context the address of `host`
+    /// @param player the seat
+    /// @param[out] out receives one entry per resource
+    /// @param capacity how many entries `out` can hold
+    /// @return how many entries were written
+    int32_t (*resources)(void* context, uint8_t player, ResourceAmount* out, int32_t capacity){};
 
     /// Build-list runs for a seat that has no match: a count and that many type
     /// ids, from type 0. Null when the match holds the runs, and null outside a
