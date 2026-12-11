@@ -13,7 +13,7 @@
 
 ## Description
 
-A recording of a full ten-player game can be watched. In 3.1c the viewer needs a player slot of its own, so a recording that uses all ten slots is refused.
+A recording of a full ten-player game can be watched. In 3.1c the viewer needs a player slot of its own, so a recording that uses all ten slots is refused. Open Annihilation plays such a recording with the viewer in no slot whatever the form; the form chooses what that viewer sees.
 
 ## Configuration example
 
@@ -33,7 +33,7 @@ hacks:
 
 Watching a recording normally seats the viewer as a watcher in the first free slot after the recorded players. With ten recorded players there is none.
 
-- `off`, as in 3.1c: a recording of ten players is refused with "This replay holds all ten players, so no slot is left to watch it from.", which the Library's card shows and the log names.
+- `off`: a recording of fewer than ten players plays as in 3.1c. A recording of ten players, which 3.1c refuses, is watched as under `watcher-view`, such as a skirmish or a Brain Lab match with a computer on every seat.
 - `watcher-view`: the viewer takes no slot and watches.
 - `allied-fake-player`: the viewer takes no slot and is every recorded player's ally.
 

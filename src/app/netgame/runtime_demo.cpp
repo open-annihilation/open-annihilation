@@ -281,7 +281,11 @@ void NetworkPlay::start_demo_playback() {
         oa::app::netgame::wire_rules_of(runtime_.mod_profile()).ten_player_replay;
     // Enhanced campaigns keep every original allocation, including players a
     // script has not activated yet. Their viewer may need all ten slots free.
-    if (enhanced_choice.revision != 0 &&
+    // A recording of all ten players, such as a skirmish or a Brain Lab match
+    // with a computer on every seat, leaves no slot for a seated watcher, as
+    // in 3.1c. Its viewer takes none: the recorded players' records drive the
+    // game as they do in any playback, so it plays as it was recorded.
+    if ((enhanced_choice.revision != 0 || players.size() == OA_PLAYER_COUNT) &&
         session->playback.ten_player_replay == oa::netgame::TenPlayerReplay::off)
         session->playback.ten_player_replay = oa::netgame::TenPlayerReplay::watcher_view;
     const bool slotless = demo::demo_watches_without_slot(session->playback);

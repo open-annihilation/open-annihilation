@@ -166,7 +166,10 @@ and the options. The note beside the save, and beside a recording, names
 each one after the mutators: a `brain` line of the player and the id,
 then `brain-version`, `brain-level` (the level's name) and `brain-name`.
 A recording stores the same seats and does not run the brain when it is
-played back.
+played back: it plays the units' recorded moves. A replay is watched the
+same whether the brain is installed here, changed since, of another
+version or gone. A match of ten players, a Brain Lab match of ten seats
+included, is watched too.
 
 Loading a save whose brain is not installed asks **Load with the built-in
 player?** The body reads "This game was saved with {name} {version}

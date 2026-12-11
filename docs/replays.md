@@ -242,6 +242,12 @@ opener of `.oademo`.
 step the speed it is watched at, and **Pause** holds it.
 [Playback](#playback) says how a jump to another moment works.
 
+A recording of all ten players, such as a skirmish or a Brain Lab match
+with a computer on every seat, leaves no slot for the viewer. 3.1c refuses
+it. Here the viewer takes no slot, sees the whole map and every unit on
+radar, and the recorded players play as they did
+([Ten-Player Replay](mods/standard-hacks/recorder.ten-player-replay.md)).
+
 A replay opens with the host's commander in the middle of the picture,
 where it is drawn, on high ground or low, as near as keeps the whole
 view on the map: a commander near an edge is shown with the map flush to
