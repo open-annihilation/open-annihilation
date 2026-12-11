@@ -514,6 +514,14 @@ struct BuildSiteOptions {
     /// is what the build cursor asks. A brain passes its own seat, so that
     /// seat judges ground it has explored.
     uint8_t mapped_player{no_site_units_player};
+    /// Judges the site by what a brain seated for the placing player reads
+    /// (Match::seat_explored, Match::seat_sees_point) instead of the match's
+    /// own grids. For a player the match watches (Match::watch_player), as a
+    /// replay seat's is in a playback, that is the player's own explored
+    /// ground and sight, not the whole map the viewer is shown; for any other
+    /// player the two are the same. The brains' site checks set it. The build
+    /// cursor and the simulation leave it false.
+    bool seat_view{};
 };
 
 /// How the local view sees a replay that leaves the viewer no slot of its own
@@ -1484,6 +1492,17 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     [[nodiscard]] bool
     seat_sees_point(uint8_t player, const std::array<uint32_t, 3>& position) const;
 
+    /// Tells whether a brain seated for a player has explored the terrain
+    /// under a point: player_mapped for a player that is not watched, and
+    /// the player's bit in the watch's own mapped words for a watched one.
+    ///
+    /// @param player Player index 0..9. One outside that has explored
+    ///     nothing.
+    /// @param position Signed 16.16 point as bit patterns; the sight cell is
+    ///     taken as player_mapped takes it.
+    /// @return True when that player's mapped bit is set there.
+    [[nodiscard]] bool seat_explored(uint8_t player, const std::array<uint32_t, 3>& position) const;
+
     /// Tells whether a player is watched.
     ///
     /// @param player Player index 0..9; another is not watched.
@@ -1921,8 +1940,10 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     /// @param placing_player Player placing the building, or
     ///     no_placing_player for the simulation's own checks.
     /// @param options The building's facing, whose yard and footprint
-    ///     (width and depth swapped facing east or west) are tested, and the
-    ///     player whose own mobile units do not refuse the site.
+    ///     (width and depth swapped facing east or west) are tested, the
+    ///     player whose own mobile units do not refuse the site, whose
+    ///     explored ground counts, and whether a brain's view of it does
+    ///     (seat_view).
     /// @return The height the building would stand at, or nothing when the
     ///     site is refused.
     std::optional<uint8_t> building_site(
@@ -4648,8 +4669,9 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     ///     nothing.
     void update_watch_sight(uint8_t player);
     /// Tells whether a point counts as seen for a picture's line-of-sight
-    /// pass: point_seen_by, or for a watched picture player looking through
-    /// its own eyes, its watch's sight.
+    /// pass: point_seen_by the pass's player, or for a watched picture player
+    /// its watch's sight in every pass, its allies' included. Under allied
+    /// vision the watch counts the allies' units too.
     ///
     /// @param picture The player whose picture is scanned.
     /// @param viewer The player whose sight the pass reads.

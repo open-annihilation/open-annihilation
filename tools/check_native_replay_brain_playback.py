@@ -29,6 +29,13 @@ A copy of replay-grid that raises at tick 600 is removed from both seats
 with one line each, the playback printing the same lines; its samples stop
 at tick 570 and its results say `removed` at tick 600.
 
+Building sites follow the seat's own view too. A brain beside slot 2 notes
+the cells its finished buildings stand on at tick 15,000. A brain beside
+slot 1 then asks `brain.site` at each of those cells, and `me:sees` at the
+site's centre, at tick 300, before the buildings stood, and at tick 15,000.
+Every site out of slot 1's sight at tick 15,000 gives the answer it gave at
+tick 300, and every one in sight is refused.
+
 The whole recording is then played twice more, plain and with replay-grid
 from its folder: the same lines again, enemies seen in sight, a seat's sight
 gone once its units are, and results decided when the recorded game was,
@@ -68,6 +75,11 @@ RUN_TIMEOUT_SECONDS = 600
 BRAIN = "replay-grid"
 VERSION = "1.0"
 LEVEL = "watch"
+# The tick slot 2's buildings are looked at, the building brain.site is asked
+# about, and the fewest of slot 2's buildings out of slot 1's sight then.
+SITE_TICK = 15000
+SITE_TYPE = "CORRAD"
+SITE_HIDDEN = 5
 # The flags the brain sets in each decision: it is a replay seat, the game is a
 # replay, its move was taken, its line was sent.
 REPLAY_SEAT_FLAG = 1
@@ -125,6 +137,54 @@ STOPPING_SCRIPT = SCRIPT.replace(
     "  if tick == 0 or tick % 30 ~= 0 then",
     "  if tick >= %d then error('stopped here') end\n  if tick == 0 or tick %% 30 ~= 0 then" % STOP_TICK,
 )
+
+
+# Notes the cells under the seat's finished buildings at SITE_TICK: their
+# count, then each building's cell across and down.
+BUILDINGS_SCRIPT = """local hooks = {}
+function hooks.fits()
+  return true
+end
+function hooks.onTick(tick)
+  if tick ~= %d then
+    return
+  end
+  local cells = {0}
+  for _, unit in ipairs(me:units()) do
+    if unit.building and unit.finished then
+      cells[#cells + 1] = unit.x:floor() // 16
+      cells[#cells + 1] = unit.z:floor() // 16
+    end
+  end
+  cells[1] = (#cells - 1) // 2
+  brain.record{features = {cells = brain.tensor(cells)}, decision = 0}
+end
+return hooks
+""" % SITE_TICK
+
+# Asks brain.site for a building whose footprint covers each cell, and
+# me:sees at that site's centre, at EARLY_TICK and at SITE_TICK. The cells
+# are filled in as `cx, cz` pairs.
+SITES_SCRIPT = """local cells = {%s}
+local hooks = {}
+function hooks.fits()
+  return true
+end
+function hooks.onTick(tick)
+  if tick ~= %d and tick ~= %d then
+    return
+  end
+  local clear, seen = {}, {}
+  for i = 1, #cells, 2 do
+    local cx, cz = cells[i] - 1, cells[i + 1] - 1
+    clear[#clear + 1] = brain.site("%s", cx, cz) and 1 or 0
+    local y = game.map:height(cx, cz) or 0
+    seen[#seen + 1] = me:sees(cx * 16 + 16, cz * 16 + 16, y) and 1 or 0
+  end
+  brain.record{features = {clear = brain.tensor(clear), seen = brain.tensor(seen)}, decision = tick}
+end
+return hooks
+"""
 
 
 class ScriptFailure(Exception):
@@ -329,6 +389,69 @@ def check_view(by_seat, mapping, output):
             output,
             f"seat {seat}'s enemy set at tick {EARLY_TICK} holds seat {other}'s start units",
         )
+
+
+def record_lines(path):
+    """The JSON lines of a record file."""
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+
+def building_cells(path, output):
+    """The cells under slot 2's finished buildings at SITE_TICK, from its record."""
+    samples = [line for line in record_lines(path) if line.get("kind") == "sample"]
+    require(
+        [(sample.get("seat"), sample.get("tick")) for sample in samples] == [(2, SITE_TICK)],
+        output,
+        f"the building brain recorded {len(samples)} samples",
+    )
+    values = [value // 65536 for value in samples[0]["features"]["cells"]["values"]]
+    count = values[0]
+    require(count > 0 and len(values) == 1 + 2 * count, output, f"the building cells were {values!r}")
+    return sorted({(values[1 + 2 * index], values[2 + 2 * index]) for index in range(count)})
+
+
+def check_sites(path, cells, output):
+    """A site out of sight answers as it did before the building; one in sight is refused.
+
+    Returns how many of the buildings were out of sight, and how many of those
+    sites were clear.
+    """
+    samples = [line for line in record_lines(path) if line.get("kind") == "sample"]
+    require(
+        [(sample.get("seat"), sample.get("tick")) for sample in samples]
+        == [(1, EARLY_TICK), (1, SITE_TICK)],
+        output,
+        f"the site brain recorded {len(samples)} samples",
+    )
+    early, late = (
+        (
+            [value // 65536 for value in sample["features"]["clear"]["values"]],
+            [value // 65536 for value in sample["features"]["seen"]["values"]],
+        )
+        for sample in samples
+    )
+    require(len(early[0]) == len(cells) == len(late[0]), output, "the site answers do not cover the cells")
+    hidden = 0
+    clear = 0
+    for index, cell in enumerate(cells):
+        if late[1][index]:
+            require(
+                late[0][index] == 0,
+                output,
+                f"slot 1 sees slot 2's building at cell {cell} at tick {SITE_TICK}, and its site is clear",
+            )
+            continue
+        hidden += 1
+        require(
+            late[0][index] == early[0][index],
+            output,
+            f"slot 2's building at cell {cell} is out of slot 1's sight at tick {SITE_TICK}, and its "
+            f"site says {late[0][index]}, not {early[0][index]} as at tick {EARLY_TICK}",
+        )
+        clear += late[0][index]
+    require(hidden >= SITE_HIDDEN, output, f"only {hidden} of slot 2's buildings were out of sight")
+    require(clear > 0, output, "no site out of sight was clear")
+    return hidden, clear
 
 
 def check_whole_record(path, stdout, output):
@@ -549,6 +672,43 @@ def main():
         require(demo_lines(stdout) == plain, output, "the stopping play's demo lines differ")
         check_removed(record, stdout, output)
 
+        builder = work / "buildings" / BRAIN
+        plant(builder, BUILDINGS_SCRIPT)
+        record = work / "buildings.jsonl"
+        site_plain_status, site_plain_stdout, site_plain_out = play(
+            native, game_dir, recording, work, "site-plain", [], SITE_TICK
+        )
+        site_plain = demo_lines(site_plain_stdout)
+        require(any(line.startswith("demo summary:") for line in site_plain), site_plain_out, "no demo summary")
+        built_status, stdout, output = play(
+            native,
+            game_dir,
+            recording,
+            work,
+            "buildings",
+            ["--replay-brain", str(builder), "--replay-brain-seats", "2", "--brain-record", str(record)],
+            SITE_TICK,
+        )
+        require(built_status == site_plain_status, output, f"the building play exited {built_status}")
+        require(demo_lines(stdout) == site_plain, output, "the building play's demo lines differ")
+        cells = building_cells(record, output)
+        asker = work / "sites" / BRAIN
+        pairs = ", ".join(f"{x}, {z}" for x, z in cells)
+        plant(asker, SITES_SCRIPT % (pairs, EARLY_TICK, SITE_TICK, SITE_TYPE))
+        record = work / "sites.jsonl"
+        sites_status, stdout, output = play(
+            native,
+            game_dir,
+            recording,
+            work,
+            "sites",
+            ["--replay-brain", str(asker), "--replay-brain-seats", "1", "--brain-record", str(record)],
+            SITE_TICK,
+        )
+        require(sites_status == site_plain_status, output, f"the site play exited {sites_status}")
+        require(demo_lines(stdout) == site_plain, output, "the site play's demo lines differ")
+        hidden, hidden_clear = check_sites(record, cells, output)
+
         status, whole_stdout, whole_out = play(
             native, game_dir, recording, work, "whole-plain", [], WHOLE_RECORDING
         )
@@ -570,8 +730,10 @@ def main():
 
     print(
         f"replay brain playback check: ok: {TICKS} ticks, 100 samples a seat, folder and "
-        f"package alike, {enemy_cells} enemy cells in sight; the whole recording "
-        f"{whole_enemy_cells} enemy cells in sight, slot 1 won and slot 2 lost"
+        f"package alike, {enemy_cells} enemy cells in sight; at tick {SITE_TICK} {hidden} of "
+        f"slot 2's {len(cells)} buildings out of slot 1's sight, {hidden_clear} of their sites "
+        f"clear as at tick {EARLY_TICK}; the whole recording {whole_enemy_cells} enemy cells "
+        f"in sight, slot 1 won and slot 2 lost"
     )
 
 

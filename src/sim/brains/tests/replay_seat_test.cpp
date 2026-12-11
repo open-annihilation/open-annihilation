@@ -3,9 +3,9 @@
 
 // Replay seats during playback: a read-only brain beside a recorded, mirrored
 // player. Its orders are refused and counted, it changes nothing in the
-// match, and it reads the match as a computer seat in that slot would. The
-// made-up brain is steady-commander. The fixture map is the computer-build
-// map.
+// match, and it reads the match as a computer seat in that slot would, its
+// building sites included, under standard and true sight. The made-up brain
+// is steady-commander. The fixture map is the computer-build map.
 
 #include "match_fixture.hpp"
 
@@ -22,6 +22,7 @@
 #include "lua.hpp"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <exception>
@@ -41,6 +42,18 @@ constexpr int32_t one_unit = static_cast<int32_t>(1u << 16);
 constexpr uint16_t mapping_and_line_of_sight = static_cast<uint16_t>(
     sim::visibility_state::terrain_mapping | sim::visibility_state::update_sight_grid
 );
+// True sight without mapping, the rules most recorded games were played under.
+constexpr uint16_t true_sight = static_cast<uint16_t>(
+    sim::visibility_state::update_sight_grid | sim::visibility_state::altitude_sight_algorithm
+);
+// The fixture's sight grid, 32 cells of 32 world units each way, and the
+// sight cells a ray of the altitude test's table reaches.
+constexpr int32_t sight_cells = 32;
+constexpr int16_t ray_reach = 6;
+// Building sites the site tests ask about: one beside player 1's unit and
+// one far from it.
+constexpr int32_t near_site = 8;
+constexpr int32_t far_site = 40;
 // Every order method a unit handle offers, each given once a turn.
 constexpr uint32_t order_methods = 21;
 constexpr const char* idle_script = "return { fits = function() return true end }\n";
@@ -118,6 +131,35 @@ struct Chunk {
     const char* source{};
 };
 
+/// Flat ground at height 0 and one ray table of eight straight rays, enough
+/// for true sight to stamp a unit's sight in the fixture's grid.
+struct AltitudeTables {
+    std::vector<sim::visibility_state::AltitudeCell> cells;
+    std::vector<sim::visibility_state::AltitudeSightPattern> patterns;
+    sim::visibility_state::AltitudeSightData data;
+
+    AltitudeTables() : cells(static_cast<std::size_t>(sight_cells * sight_cells)), patterns(2) {
+        // Every sight of 32 or more selects the first table: the second, the
+        // last, is never read.
+        constexpr std::array<std::array<int16_t, 2>, 8> directions{
+            {{{1, 0}}, {{1, 1}}, {{0, 1}}, {{-1, 1}}, {{-1, 0}}, {{-1, -1}}, {{0, -1}}, {{1, -1}}}
+        };
+        for (const auto& direction : directions) {
+            sim::visibility_state::SightRay ray;
+            for (int16_t step = 1; step <= ray_reach; ++step)
+                ray.offsets.push_back(
+                    {static_cast<int16_t>(direction[0] * step),
+                     static_cast<int16_t>(direction[1] * step)}
+                );
+            patterns[0].rays.push_back(ray);
+        }
+        data = sim::visibility_state::AltitudeSightData{sight_cells, sight_cells, cells, patterns};
+    }
+
+    AltitudeTables(const AltitudeTables&) = delete;
+    AltitudeTables& operator=(const AltitudeTables&) = delete;
+};
+
 struct IntGlobal {
     const char* name{};
     lua_Integer value{};
@@ -172,6 +214,14 @@ void show_whole_map(Fixture& fixture, uint16_t recorded_rules) {
     game.visibility_flags = static_cast<uint8_t>(game.visibility_flags & ~shown_everywhere);
     fixture.match->reset_sight_buffers(true);
     fixture.match->set_watch_rules(recorded_rules);
+}
+
+/// Fills a match's sight grids as a match's start does: the terrain explored
+/// by everyone when the rules have no mapping, by no one when they do.
+///
+/// @param fixture the match
+void start_sight(Fixture& fixture) {
+    fixture.match->reset_sight_buffers(true);
 }
 
 /// Seats one script for player 1, as a replay seat or as a computer seat.
@@ -285,6 +335,32 @@ void expect_text(host::Sandbox& sandbox, const char* name, const char* want) {
         throw std::runtime_error(std::string(name) + " got " + got);
 }
 
+/// Asks brain.site whether ARMSOLAR may stand at a cell.
+///
+/// @param sandbox the seat's sandbox
+/// @param cell the site's top-left cell, the same across and down
+/// @return true when the site is clear
+bool ask_site(host::Sandbox& sandbox, int32_t cell) {
+    const std::string source = "site_clear = brain.site('ARMSOLAR', " + std::to_string(cell) +
+                               ", " + std::to_string(cell) + ") and 1 or 0\n";
+    probe(sandbox, source.c_str());
+    return global_int(sandbox, "site_clear") == 1;
+}
+
+/// Asks the match the brains' site question for player 1 at a cell, through
+/// the seat's view or through the match's own grids.
+///
+/// @param fixture the match
+/// @param cell the site's top-left cell, the same across and down
+/// @param seat_view whether the seat's own explored ground and sight count
+/// @return true when the site is clear
+bool site_through(Fixture& fixture, int32_t cell, bool seat_view) {
+    sim::match_runtime::BuildSiteOptions options;
+    options.mapped_player = computer;
+    options.seat_view = seat_view;
+    return fixture.match->building_site(collector, cell, cell, 0, computer, options).has_value();
+}
+
 host::Sandbox& sandbox_of(Fixture& fixture) {
     host::Sandbox* sandbox = brains::seat_sandbox(*fixture.match, computer);
     CHECK(sandbox != nullptr);
@@ -326,6 +402,7 @@ Battle place_battle(Fixture& fixture) {
     allies[computer] = 1;
     allies[ally_player] = 1;
     fixture.match->configure_player_alliances(computer, allies);
+    fixture.match->configure_player_alliances(ally_player, allies);
     auto& own = fixture.spawn(computer, vehicle, 4, 4);
     auto& ally = fixture.spawn(ally_player, vehicle, 5, 4);
     auto& enemy = fixture.spawn(0, vehicle, 4, 5);
@@ -456,16 +533,27 @@ void test_match_unchanged() {
     expect_int(sandbox_of(watched), "match_replay", 90 * order_methods);
 }
 
-void test_reads_equal_a_computer_seat() {
-    // A computer seat plays player 1 in a match with mapping and line of
-    // sight. The replay seat watches player 1 recorded in the same match as
-    // playback leaves it: the viewer shown the whole map, the recorded rules
-    // mapping and line of sight. Both are seated before the units arrive, as
-    // a playback seats them before its first tick.
-    Fixture computer_seat(0, true, {}, 0, 1, {}, mapping_and_line_of_sight);
-    Fixture replay_seat(0, true, {}, 0, 1, {}, mapping_and_line_of_sight);
+/// A computer seat plays player 1 in a match under some visibility rules.
+/// The replay seat watches player 1 recorded in the same match as playback
+/// leaves it: the viewer shown the whole map, the recorded rules those. Both
+/// are seated before the units arrive, as a playback seats them before its
+/// first tick, and read the same.
+///
+/// @param rules the match's and the recording's visibility rules
+/// @param altitude the true sight tables, or null when the rules have none
+/// @param allied_vision whether allies share their sight
+///     (intel.allied-los-sharing), so the radar picture scans a pass for
+///     the ally too
+void reads_equal_a_computer_seat(
+    uint16_t rules, const sim::visibility_state::AltitudeSightData* altitude, bool allied_vision
+) {
+    data::match_rules::MatchRules match_rules;
+    match_rules.intel.allied_los_sharing.enabled = allied_vision;
+    Fixture computer_seat(0, true, match_rules, 0, 1, {}, rules, false, 40, 0, 0, altitude);
+    Fixture replay_seat(0, true, match_rules, 0, 1, {}, rules, false, 40, 0, 0, altitude);
+    start_sight(computer_seat);
     record(replay_seat);
-    show_whole_map(replay_seat, mapping_and_line_of_sight);
+    show_whole_map(replay_seat, rules);
     require_seated(seat_script(computer_seat, idle_script, false));
     require_seated(seat_script(replay_seat, idle_script, true));
     const Battle seated_battle = place_battle(computer_seat);
@@ -530,6 +618,75 @@ void test_reads_equal_a_computer_seat() {
     CHECK(global_text(watching, "grid_text") == global_text(seated, "grid_text"));
 }
 
+void test_reads_equal_a_computer_seat() {
+    // Standard sight with mapping; true sight without it, as most recorded
+    // games were played; and allies sharing their sight.
+    reads_equal_a_computer_seat(mapping_and_line_of_sight, nullptr, false);
+    const AltitudeTables tables;
+    reads_equal_a_computer_seat(true_sight, &tables.data, false);
+    reads_equal_a_computer_seat(mapping_and_line_of_sight, nullptr, true);
+}
+
+/// Seats player 1 of each match, a computer seat and a replay seat, puts
+/// player 1's unit beside the near site and plays one tick.
+///
+/// @param computer_seat the match a computer seat plays
+/// @param replay_seat the match as playback leaves it
+/// @param rules the visibility rules both are played under
+void seat_beside_the_near_site(Fixture& computer_seat, Fixture& replay_seat, uint16_t rules) {
+    start_sight(computer_seat);
+    record(replay_seat);
+    show_whole_map(replay_seat, rules);
+    require_seated(seat_script(computer_seat, idle_script, false));
+    require_seated(seat_script(replay_seat, idle_script, true));
+    for (Fixture* fixture : {&computer_seat, &replay_seat})
+        fixture->spawn(computer, vehicle, near_site, near_site + 4);
+}
+
+void test_sites_follow_the_seat_view() {
+    // Line of sight without mapping: an enemy out of the seat's sight does
+    // not refuse a site, though the playback's viewer sees it. One in sight
+    // does.
+    {
+        Fixture computer_seat;
+        Fixture replay_seat;
+        seat_beside_the_near_site(
+            computer_seat, replay_seat, sim::visibility_state::update_sight_grid
+        );
+        for (Fixture* fixture : {&computer_seat, &replay_seat}) {
+            fixture->spawn(0, vehicle, near_site, near_site);
+            fixture->spawn(0, vehicle, far_site, far_site);
+        }
+        advance(computer_seat);
+        advance(replay_seat);
+        host::Sandbox& seated = sandbox_of(computer_seat);
+        host::Sandbox& watching = sandbox_of(replay_seat);
+        CHECK(ask_site(seated, far_site));
+        CHECK(ask_site(watching, far_site));
+        CHECK(!ask_site(seated, near_site));
+        CHECK(!ask_site(watching, near_site));
+        // The match's own grids, the whole map in playback, would refuse it.
+        CHECK(!site_through(replay_seat, far_site, false));
+        CHECK(site_through(replay_seat, far_site, true));
+        CHECK(site_through(computer_seat, far_site, false));
+    }
+    // Mapping and line of sight: ground the player has not explored refuses
+    // a site, though the viewer is shown it; explored ground takes one.
+    Fixture computer_seat(0, true, {}, 0, 1, {}, mapping_and_line_of_sight);
+    Fixture replay_seat(0, true, {}, 0, 1, {}, mapping_and_line_of_sight);
+    seat_beside_the_near_site(computer_seat, replay_seat, mapping_and_line_of_sight);
+    advance(computer_seat);
+    advance(replay_seat);
+    host::Sandbox& seated = sandbox_of(computer_seat);
+    host::Sandbox& watching = sandbox_of(replay_seat);
+    CHECK(!ask_site(seated, far_site));
+    CHECK(!ask_site(watching, far_site));
+    CHECK(ask_site(seated, near_site));
+    CHECK(ask_site(watching, near_site));
+    CHECK(site_through(replay_seat, far_site, false));
+    CHECK(!site_through(replay_seat, far_site, true));
+}
+
 void test_failed_turns_remove_the_replay_seat() {
     {
         Fixture fixture;
@@ -591,6 +748,7 @@ int main() {
         test_orders_are_refused();
         test_match_unchanged();
         test_reads_equal_a_computer_seat();
+        test_sites_follow_the_seat_view();
         test_failed_turns_remove_the_replay_seat();
     } catch (const std::exception& error) {
         std::fprintf(stderr, "replay seat test failed: %s\n", error.what());

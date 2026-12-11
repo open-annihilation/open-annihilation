@@ -267,12 +267,18 @@ recorded game's in a playback whose viewer is shown the whole map: before
 each turn its player's units, and its allies' under allied vision, are
 stamped, moved and taken out with the visibility module's stamp routines
 into counts and mapped words of its own, in a grid that marks no game. The
-`seat_` reads (`seat_coverage`, `seat_mapped`, `seat_sees_unit`,
-`seat_sees_point`) and the player's radar picture read that sight, through
-the same point and unit tests (`point_in_readings`, `unit_seen`) the match's
-own reads use; for a player that is not watched the `seat_` reads are the
-match's. Nothing in the simulation reads the watch, and it is not saved,
-hashed or shared.
+`seat_` reads (`seat_coverage`, `seat_mapped`, `seat_explored`,
+`seat_sees_unit`, `seat_sees_point`) and the player's radar picture read that
+sight, through the same point and unit tests (`point_in_readings`,
+`unit_seen`) the match's own reads use; for a player that is not watched the
+`seat_` reads are the match's. Every line-of-sight pass of the watched
+player's picture reads the watch, an ally's pass under allied vision too,
+since the watch already counts the allies' units. A building site asked with
+`BuildSiteOptions::seat_view`, as a brain asks it, reads `seat_explored` and
+`seat_sees_point` for the explored ground and for whether units and claimed
+plots on the site count; the build cursor and the simulation leave it off.
+Nothing in the simulation reads the watch, and it is not saved, hashed or
+shared.
 
 `Match::seat_turn_watch` (`SeatTurnWatch`, `seat_turn_watch.hpp`) is called
 just before that computer seat's turn and again just after it, before the

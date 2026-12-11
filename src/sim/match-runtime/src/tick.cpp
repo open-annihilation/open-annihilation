@@ -343,13 +343,15 @@ bool Match::seat_sees_point(uint8_t player, const std::array<uint32_t, 3>& posit
 bool Match::picture_point_seen(
     uint8_t picture, uint8_t viewer, const std::array<uint32_t, 3>& position
 ) const {
-    if (viewer == picture)
-        if (const PlayerWatch* followed = active_watch(picture))
-            return point_in_readings(
-                watch_readings(*followed, picture),
-                position,
-                sim::visibility_state::SightReading::simulation
-            );
+    // Every pass of a watched picture player reads the watch, an ally's pass
+    // too: under allied vision the watch already counts the allies' units, so
+    // each pass sees the union the allies' own passes see for a computer seat.
+    if (const PlayerWatch* followed = active_watch(picture))
+        return point_in_readings(
+            watch_readings(*followed, picture),
+            position,
+            sim::visibility_state::SightReading::simulation
+        );
     return point_seen_by(viewer, position);
 }
 

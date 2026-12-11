@@ -265,10 +265,13 @@ and `brain.say` are refused, and the unit keeps no order and its squad. A
 match with a replay seat ordering every tick keeps the random stream and state
 hash of the same match without it. Every `brain.grid` layer, the radar
 contacts and the seen list read the same as for a computer seat in that
-slot of a match with mapping and line of sight, though the replay seat's
-match shows its viewer the whole map, and a unit's death leaves both alike;
-so do `brain.unit_set` enemies and contacts. A turn that raises or spends
-its bank removes the replay seat once.
+slot of a match with mapping and line of sight, and of one with true sight
+without mapping, though the replay seat's match shows its viewer the whole
+map, and a unit's death leaves both alike; so do `brain.unit_set` enemies
+and contacts. `brain.site` answers as the computer seat's does: an enemy out
+of sight does not refuse a site the match's own whole-map grids refuse, and
+with mapping, ground the player has not explored refuses one the viewer is
+shown. A turn that raises or spends its bank removes the replay seat once.
 
 `sim-brains-chat` (`tests/chat_test.cpp`) seats the made-up brain
 `chat-listener` on the same fixture. Lines queued with `hear_chat` reach
@@ -608,10 +611,14 @@ computer seat in that slot gets. Every sight read a seat makes goes through
 `seat_sees_point` (the grids, `me.sight`, `me.explored`, `me:sees`,
 `me:sees_unit`, handles, unit sets, reachability), and the seat's
 `host.unit_visible` and `host.point_visible` call them too; for any player
-that is not watched they are the match's own reads. The player's radar
-picture reads the watch's sight in its line-of-sight pass. The simulation
-never reads any of it, and the watch's refresh draws nothing from the
-shared stream.
+that is not watched they are the match's own reads. `brain.site` and
+`brain.place` without full awareness ask the match's building site with
+`BuildSiteOptions::seat_view`, so the explored ground (`seat_explored`) and
+whether a unit or claimed plot on the site counts (`seat_sees_point`) are
+the seat's too. The player's radar picture reads the watch's sight in
+every line-of-sight pass, its allies' under allied vision included. The
+simulation never reads any of it, and the watch's refresh draws nothing
+from the shared stream.
 
 Nothing the replay seat does reaches the match. Every order method refuses
 before any other check and counts `replay` in `brain.order_counts`;
@@ -783,7 +790,9 @@ full awareness, `"site"` (the default) is `site_clear_for` and `"yard"` is
 `"site"` is that check's map-edge test and then `building_site` with the
 seat as the placing player, and `"yard"` is `building_site` alone. The
 mapped ground is the seat's own, so a seat other than the viewer finds a
-site on ground it has explored. Full awareness is the only choice.
+site on ground it has explored, and so is the sight that decides whether a
+unit or claimed plot on the site counts (`BuildSiteOptions::seat_view`): a
+replay seat's are its recorded player's. Full awareness is the only choice.
 `seat_is_classic` does not decide it.
 `brain.place(type, near, radius [, facing])` starts at the footprint cell
 whose centre is `near`, then walks rings at Chebyshev distance up to

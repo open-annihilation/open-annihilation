@@ -130,8 +130,10 @@ bool match_site_fogged(
     try {
         match_runtime::BuildSiteOptions options;
         options.facing = static_cast<uint8_t>(facing);
-        // The seat's own explored ground. The build cursor keeps the viewpoint.
+        // The seat's own explored ground and sight, a replay seat's included.
+        // The build cursor keeps the viewpoint and the match's sight.
         options.mapped_player = player;
+        options.seat_view = true;
         return match.building_site(type, cell_x, cell_z, 0, player, options).has_value();
     } catch (const std::exception&) {
         return false;
