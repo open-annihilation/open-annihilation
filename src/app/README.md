@@ -1687,10 +1687,18 @@ room holds.
   the room's settings column draws an option: a label "Enhanced Mode" over
   a switch as large as the column's (120 by 20 frame pixels) with the OA
   stamp, reading the room's revision ("Revision 1") or "Off", in the strip
-  right of BATTLE ROOM, its right edge the player list's. The player who
-  keeps the room Off ("{player}'s game doesn't have it.") or lower
-  ("{player}'s game has no later revision.") is named in up to three rows
-  left of it, right-aligned. Its lamp is green at a revision, red while
+  right of BATTLE ROOM, its right edge the player list's. A room a mod lays
+  out afresh may have its own buttons there (Total Mayhem's Random Map and
+  Build Restrictions, or Select Map in rooms laid out like TA Zero's): the
+  switch and its label then stand together at the free place nearest the
+  strip's, 2 frame pixels clear of every control of the room and of the
+  host's Mutators (`place_nearest_free` in
+  [src/ui/frontend-state](../ui/frontend-state/README.md)), worked out
+  again only when the controls move. The player who keeps the room Off
+  ("{player}'s game doesn't have it.") or lower ("{player}'s game has no
+  later revision.") is named in up to three rows left of it,
+  right-aligned, where those rows meet no control; the switch's card and
+  its description name the player either way. Its lamp is green at a revision, red while
   Off, blinking red while the host's switch is on and a machine keeps the
   room Off, and dark while a launch locks it. It starts from the host's
   Settings, Off in a Boneyards room (a launch that sets `stock_files`);
@@ -1736,8 +1744,11 @@ room's is, in the setup's own art and fonts.
   frame row 13, the switch at row 26), at the head of the rules column:
   as large as the column's first rule (CommanderDeath, 120 by 20 frame
   pixels) and with its edges. Where a setup's own gadgets meet that place
-  it stands just over the column instead. Its place is worked out from the
-  gadgets on every window, and scales with the setup's picture.
+  it stands just over the column instead, and where they meet that too, at
+  the free place nearest the strip's, the label, the switch and its focus
+  marker clear of every gadget (`place_nearest_free`). Its place is worked
+  out from the gadgets on every window, and scales with the setup's
+  picture.
 - **What it turns.** `Runtime::choose_enhanced_mode`, which turns the
   setting as the dialog's switch and OK do: Off holds the unit limit to
   the highest offered without Enhanced Mode (`choose_enhanced_mode` in

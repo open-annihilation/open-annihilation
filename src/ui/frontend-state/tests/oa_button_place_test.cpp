@@ -567,6 +567,140 @@ void place_beside_rows() {
     );
 }
 
+/// Tells whether a place holds as place_nearest_free asks: in the room, and
+/// grown by the gap, meeting no rectangle.
+bool holds_free(
+    const place::PlaceRect& placed,
+    const std::vector<place::PlaceRect>& others,
+    const place::PlaceRect& room,
+    int32_t gap
+) {
+    if (!inside(placed, room))
+        return false;
+    const place::PlaceRect spaced{
+        placed.x - gap, placed.y - gap, placed.width + 2 * gap, placed.height + 2 * gap
+    };
+    for (const place::PlaceRect& other : others)
+        if (other.width > 0 && other.height > 0 && meet(spaced, other))
+            return false;
+    return true;
+}
+
+/// A battle room laid out afresh, as a mod may: buttons stand in the strip
+/// right of BATTLE ROOM where Open Annihilation's switch would, a map name
+/// under them, an exit button under the title, the player rows, the chat
+/// and the settings column. The switch and its label, 120 by 33, find the
+/// gap between the exit button and the first strip button, at the top.
+void nearest_free_room_test() {
+    const place::PlaceRect room = rect(0, 0, 640, 480);
+    std::vector<place::PlaceRect> controls{
+        rect(275, 12, 120, 20), // a button in the strip
+        rect(404, 11, 96, 20),  // another, over Select Map
+        rect(404, 39, 96, 20),  // Select Map
+        rect(188, 42, 191, 13), // the map's name
+        rect(26, 35, 90, 20),   // the exit button, under the title
+        rect(9, 294, 483, 175), // the chat
+    };
+    // Each row: Player, Side, its logo, Ally, Team, Resolution, Mem, Ping, Go.
+    for (int32_t row = 0; row < 10; ++row) {
+        const int32_t top = 77 + row * 20;
+        for (const place::PlaceRect& cell :
+             {rect(9, top, 96, 20),
+              rect(127, top, 44, 20),
+              rect(179, top + 2, 16, 16),
+              rect(202, top, 38, 20),
+              rect(248, top, 38, 20),
+              rect(293, top, 90, 20),
+              rect(397, top, 34, 17),
+              rect(435, top, 34, 18),
+              rect(479, top + 2, 16, 16)})
+            controls.push_back(cell);
+    }
+    for (int32_t option = 0; option < 16; ++option)
+        controls.push_back(rect(510, 12 + option * 26, 120, 20));
+    const place::PlaceRect wanted = rect(374, 8, 120, 33);
+    const std::optional<place::PlaceRect> placed =
+        place::place_nearest_free(wanted, controls, room, 2);
+    check(placed.has_value(), "a room with a free gap gave no place");
+    check(placed->width == 120 && placed->height == 33, "the place is not the wanted size");
+    check(holds_free(*placed, controls, room, 2), "the place meets a control");
+    check(placed->x == 153 && placed->y == 7, "the place is not the gap under the strip's top");
+
+    // A room that leaves the wanted place free keeps it, a control just the
+    // gap away beside it.
+    const std::vector<place::PlaceRect> stock{rect(9, 69, 96, 20), rect(496, 21, 10, 20)};
+    const std::optional<place::PlaceRect> kept = place::place_nearest_free(wanted, stock, room, 2);
+    check(
+        kept.has_value() && kept->x == wanted.x && kept->y == wanted.y,
+        "a free strip did not keep the wanted place"
+    );
+    // A rectangle with no area does not move it.
+    const std::vector<place::PlaceRect> empty_rects{rect(380, 10, 0, 20), rect(380, 10, 40, 0)};
+    const std::optional<place::PlaceRect> unmoved =
+        place::place_nearest_free(wanted, empty_rects, room, 2);
+    check(
+        unmoved.has_value() && unmoved->x == wanted.x && unmoved->y == wanted.y,
+        "a rectangle with no area moved the place"
+    );
+    // A room with no gap large enough gives nothing.
+    const std::vector<place::PlaceRect> full{rect(0, 0, 640, 480)};
+    check(!place::place_nearest_free(wanted, full, room, 2), "a full room gave a place");
+    check(
+        !place::place_nearest_free(rect(0, 0, 700, 20), {}, room, 2),
+        "a rectangle wider than the room was placed"
+    );
+}
+
+/// Rooms of scattered rectangles: the place found holds, and no place that
+/// holds, at any whole point of the room, is nearer, or as near and higher
+/// or as high and further left.
+void nearest_free_search_test() {
+    const place::PlaceRect room = rect(0, 0, 160, 120);
+    uint32_t seed = 12345;
+    const auto next = [&seed](int32_t below) {
+        seed = seed * 1103515245U + 12345U;
+        return static_cast<int32_t>((seed >> 16) % static_cast<uint32_t>(below));
+    };
+    for (int32_t trial = 0; trial < 60; ++trial) {
+        std::vector<place::PlaceRect> others;
+        const int32_t count = 3 + next(10);
+        for (int32_t one = 0; one < count; ++one)
+            others.push_back(rect(next(150), next(110), 4 + next(50), 4 + next(40)));
+        const place::PlaceRect wanted = rect(next(130), next(100), 20 + next(20), 10 + next(15));
+        const int32_t gap = next(4);
+        const std::optional<place::PlaceRect> placed =
+            place::place_nearest_free(wanted, others, room, gap);
+        std::optional<place::PlaceRect> best;
+        int64_t best_distance = 0;
+        for (int32_t top = room.y; top + wanted.height <= room.y + room.height; ++top) {
+            for (int32_t left = room.x; left + wanted.width <= room.x + room.width; ++left) {
+                const place::PlaceRect tried = rect(left, top, wanted.width, wanted.height);
+                if (!holds_free(tried, others, room, gap))
+                    continue;
+                const int64_t across = left - wanted.x;
+                const int64_t down = top - wanted.y;
+                const int64_t distance = across * across + down * down;
+                // Rows run top down and points left to right, so the first
+                // place at a distance is the higher, then the further left.
+                if (!best || distance < best_distance) {
+                    best = tried;
+                    best_distance = distance;
+                }
+            }
+        }
+        check(
+            placed.has_value() == best.has_value(), "the search and the scan disagree on a place"
+        );
+        if (!placed)
+            continue;
+        check(holds_free(*placed, others, room, gap), "a scattered room's place meets a rectangle");
+        check(
+            placed->x == best->x && placed->y == best->y,
+            "a scattered room's place is not the nearest free place"
+        );
+    }
+}
+
 } // namespace
 
 int main() {
@@ -583,6 +717,8 @@ int main() {
         over_test();
         one_width_matches();
         two_button_row();
+        nearest_free_room_test();
+        nearest_free_search_test();
         std::cout << "oa button place passed\n";
         return 0;
     } catch (const std::exception& error) {

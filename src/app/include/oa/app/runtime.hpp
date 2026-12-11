@@ -10338,8 +10338,9 @@ class Runtime final : public menu::Host,
     /// The battle room's Enhanced Mode switch, a screen of the OA layer named
     /// enhanced-room: a label "Enhanced Mode" over a switch drawn like the
     /// settings column's options, with the OA stamp, reading the room's
-    /// revision or "Off", right of BATTLE ROOM; the reason that keeps the
-    /// room Off or lower beside it; and, on the host, the waiting line
+    /// revision or "Off", right of BATTLE ROOM, or at the free place nearest
+    /// it where a mod's room has its own buttons there; the reason that keeps
+    /// the room Off or lower beside it; and, on the host, the waiting line
     /// beside START.
     struct EnhancedRoomScreen;
 
@@ -16586,6 +16587,12 @@ class Runtime final : public menu::Host,
     ///
     /// @return true while that button is showing and focused
     [[nodiscard]] bool mutator_button_has_focus() const;
+
+    /// Where the host's Mutators button stands in the battle room, in the
+    /// room's frame pixels. The room's Enhanced Mode switch keeps clear of it.
+    ///
+    /// @return the button; nothing while it does not show in the battle room
+    [[nodiscard]] std::optional<oa::ui::display_layout::Rect> room_mutator_button_frame() const;
 
     /// Clears the Mutators button's focus without moving the screen's focus.
     void release_mutator_button_focus();

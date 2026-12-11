@@ -197,7 +197,9 @@ skirmish the setup starts records the mode it plays, as every match does.
 ## Battle rooms
 
 In a battle room the host decides. The switch sits in the strip right of
-BATTLE ROOM, labelled Enhanced Mode, and reads Revision 1 or Off. It starts
+BATTLE ROOM, labelled Enhanced Mode, and reads Revision 1 or Off. Where a
+mod's room has its own buttons there, as Total Mayhem's Random Map, the
+switch stands in the nearest free space instead. It starts
 from the host's own setting. Every machine from Open Annihilation 0.9.3 on
 announces the highest revision it can play, whatever its own setting says.
 While the switch is on, the room plays the lowest of those revisions across

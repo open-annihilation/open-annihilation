@@ -3298,8 +3298,11 @@ if(OA_BUILD_PLATFORM)
       # The battle room's Enhanced Mode switch for the host of a room hosted
       # alone, at 640x480 and 1280x720: the label "Enhanced Mode" over the
       # switch right of BATTLE ROOM, its right edge the player list's,
-      # meeting no control; its words, lamp and states (Off, Revision 1,
-      # locked by a launch, a Boneyards room); a seated 3.1c Visitor and an
+      # meeting no control; in rooms laid out afresh, the room's controls
+      # moved into that strip as Total Mayhem's and TA Zero's GUIs put them,
+      # the switch at a free place, still meeting no control nor Mutators,
+      # and back once they return; its words, lamp and states (Off,
+      # Revision 1, locked by a launch, a Boneyards room); a seated 3.1c Visitor and an
       # Open Annihilation Visitor without a revision each turning the room
       # Off with its line, and back to Revision 1 with one line as each
       # leaves; the lines and the waiting line beside START in each language

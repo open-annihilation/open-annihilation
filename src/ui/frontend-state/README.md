@@ -73,3 +73,12 @@ commits, cancellation and resource cleanup. Its Host binds SELMAP.GUI, real
 eligible maps and metadata, actual TNT radar pixels, and parent-screen
 updates. Browsing updates the preview while committing changes the saved map.
 `frontend-map-selection` verifies the modal's callback order.
+
+`oa_button_place.hpp` places Open Annihilation's own buttons on the game's
+screens against those screens' gadgets: Mutators and MORE MAPS… beside,
+under or over a gadget, a computer seat's button beside Energy, and
+`place_nearest_free`, the free place nearest the one a part wants, which
+the Enhanced Mode switches take where a mod's own buttons stand in their
+place. `frontend-oa-button-place` checks each rule against the screens'
+own gadgets, a battle room laid out afresh, and rooms of scattered
+rectangles scanned point by point.

@@ -2256,14 +2256,18 @@ named by its id, and the room's chat names it by its name.
 `native-enhanced-room` (`--check-enhanced-room`) hosts a battle room
 alone and checks its Enhanced Mode switch at 640x480 and 1280x720: the
 label "Enhanced Mode" over the switch right of BATTLE ROOM, its right edge
-the player list's, meeting no control of the room; its automation text
-"Enhanced Mode · Revision 1" or "Enhanced Mode · off" and its lamp read
-from each frame (green at a revision, red Off, blinking while a machine
-keeps the switch from playing, dark while a launch locks it); a seated 3.1c
-Visitor and an Open Annihilation Visitor without a revision each turning
-the room Off with its line; the line beside START while a record is on its
-way; a Boneyards room starting Off; and the lines in each language 3.1c
-ships with. It writes `enhanced-room-<state>-<w>x<h>.png`.
+the player list's, meeting no control of the room nor Mutators; in rooms
+laid out afresh, the room's own controls moved into that strip where Total
+Mayhem's and TA Zero's GUIs put them, the switch elsewhere, still meeting
+no control nor Mutators, and back in the strip once the controls return
+(run with `--mod-dir`, a mod's own room is checked the same way); its
+automation text "Enhanced Mode · Revision 1" or "Enhanced Mode · off" and
+its lamp read from each frame (green at a revision, red Off, blinking while
+a machine keeps the switch from playing, dark while a launch locks it); a
+seated 3.1c Visitor and an Open Annihilation Visitor without a revision
+each turning the room Off with its line; the line beside START while a
+record is on its way; a Boneyards room starting Off; and the lines in each
+language 3.1c ships with. It writes `enhanced-room-<state>-<w>x<h>.png`.
 `native-enhanced-skirmish` (`--check-enhanced-skirmish`) opens the
 skirmish setup and checks its Enhanced Mode switch at 640x480, 1280x720
 and 2560x1440: the label over the switch right of SKIRMISH SETUP, at the

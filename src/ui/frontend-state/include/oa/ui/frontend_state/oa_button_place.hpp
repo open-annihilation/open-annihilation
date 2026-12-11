@@ -179,6 +179,26 @@ next_below(const PlaceRect& anchor, std::span<const PlaceRect> others) noexcept;
     int32_t most_width
 );
 
+/// Places a rectangle at the free place nearest the one it wants.
+///
+/// A place holds when the rectangle stays in the room and, grown by `gap` on
+/// every side, meets no other rectangle; a rectangle with no area is
+/// skipped. The wanted place is kept when it holds. Otherwise the places
+/// tried are those whose left edge is the wanted one's, the room's left or
+/// right end, or `gap` past either side of another rectangle, and whose top
+/// edge likewise, which include the nearest free place there is. The one
+/// that holds nearest the wanted top left corner is taken; between two as
+/// near, the higher, then the one further left.
+///
+/// @param wanted the rectangle where it would stand
+/// @param others every rectangle it must miss
+/// @param room the frame it must stay inside
+/// @param gap the least gap between it and another rectangle
+/// @return the place, or nothing when no place holds it
+[[nodiscard]] std::optional<PlaceRect> place_nearest_free(
+    const PlaceRect& wanted, std::span<const PlaceRect> others, const PlaceRect& room, int32_t gap
+);
+
 /// Returns the button's place in Tab's order.
 ///
 /// Records are ordered by y * 5000 + x of the top left, as the gadget

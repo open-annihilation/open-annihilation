@@ -8,14 +8,15 @@
 // stands right of SKIRMISH SETUP, in the title's strip, at the head of the
 // rules column (Commander to Difficulty): as large as the column's own
 // buttons, its edges theirs. Where a setup's own gadgets meet that place it
-// stands just over the column instead. It is Settings › Engine Limits ›
-// Enhanced Mode: a press, Return, Space or the pad's A turns that setting
-// and saves it (Runtime::choose_enhanced_mode). While the settings' lock
-// holds the setting, as --enhanced-mode or --no-enhanced-mode does for a
-// run, the switch shows the run's choice grayed, and a press or those keys
-// show its card, which gives the lock's words as Settings gives them. Tab
-// reads it at the head of the setup's order, just before the column's first
-// rule; Up from that rule reaches it too.
+// stands just over the column instead, and where they meet that too, at the
+// free place nearest the strip's, clear of every gadget. It is Settings ›
+// Engine Limits › Enhanced Mode: a press, Return, Space or the pad's A turns
+// that setting and saves it (Runtime::choose_enhanced_mode). While the
+// settings' lock holds the setting, as --enhanced-mode or --no-enhanced-mode
+// does for a run, the switch shows the run's choice grayed, and a press or
+// those keys show its card, which gives the lock's words as Settings gives
+// them. Tab reads it at the head of the setup's order, just before the
+// column's first rule; Up from that rule reaches it too.
 
 #include "brain_seats_room.hpp"
 #include "oa_button_focus.hpp"
@@ -583,7 +584,11 @@ struct Runtime::EnhancedSkirmishScreen final : LayerScreen {
 
     /// Places the switch and its label in frame pixels: at the head of the
     /// rules column, in the strip right of SKIRMISH SETUP; where the setup's
-    /// gadgets meet that place, just over the column's first part.
+    /// gadgets meet that place, just over the column's first part; where
+    /// they meet that too, at the free place nearest the strip's
+    /// (place_nearest_free), the label, the switch and the marker round it
+    /// clear of every gadget and inside the frame. Where there is none, in
+    /// the strip.
     ///
     /// @param laid the geometry; its frame and label_frame are set
     /// @param column the column's first rule, in frame pixels
@@ -595,12 +600,11 @@ struct Runtime::EnhancedSkirmishScreen final : LayerScreen {
         const std::vector<room::SourceRect>& gadgets,
         oa::ui::display_layout::Point picture
     ) {
-        const auto set_rows = [&](int32_t label_top) {
-            laid.label_frame = {column.x, label_top, column.width, label_rows};
-            laid.frame = {
-                column.x, label_top + (switch_row - label_row), column.width, column.height
-            };
+        const auto set_place = [&](int32_t left, int32_t label_top) {
+            laid.label_frame = {left, label_top, column.width, label_rows};
+            laid.frame = {left, label_top + (switch_row - label_row), column.width, column.height};
         };
+        const auto set_rows = [&](int32_t label_top) { set_place(column.x, label_top); };
         const auto clear = [&] {
             const room::SourceRect marker = marked(laid.frame);
             if (marker.x < 0 || laid.label_frame.y < 0 || marker.x + marker.width > picture.x ||
@@ -621,8 +625,25 @@ struct Runtime::EnhancedSkirmishScreen final : LayerScreen {
                 one.y + one.height <= column.y)
                 head = std::min(head, one.y);
         set_rows(head - column_gap - room_focus_margin - column.height - (switch_row - label_row));
-        if (!clear())
-            set_rows(label_row);
+        if (clear())
+            return;
+        // The label and the marked switch as one block: the marker's columns
+        // over its full height, from the label's top to the marker's foot.
+        set_rows(label_row);
+        const room::SourceRect marker = marked(laid.frame);
+        const place::PlaceRect block{
+            marker.x,
+            laid.label_frame.y,
+            marker.width,
+            marker.y + marker.height - laid.label_frame.y
+        };
+        std::vector<place::PlaceRect> others;
+        others.reserve(gadgets.size());
+        for (const room::SourceRect& one : gadgets)
+            others.push_back({one.x, one.y, one.width, one.height});
+        if (const std::optional<place::PlaceRect> nearest =
+                place::place_nearest_free(block, others, {0, 0, picture.x, picture.y}, 0))
+            set_place(nearest->x + room_focus_margin, nearest->y);
     }
 
     /// Places the parts, from the setup that shows and Settings' choice.

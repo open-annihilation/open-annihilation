@@ -930,6 +930,17 @@ struct Runtime::MutatorButtonScreen final : LayerScreen {
     /// @return true while it does
     [[nodiscard]] bool holds_focus() const noexcept { return focused_; }
 
+    /// Where the host's button stands in the battle room, in the room's
+    /// frame pixels.
+    ///
+    /// @return the button; nothing while it does not show in the battle room
+    [[nodiscard]] std::optional<room::SourceRect> room_frame() const {
+        const Geometry laid = laid_out(view_);
+        if (!laid.ok || !laid.battle)
+            return std::nullopt;
+        return laid.frame;
+    }
+
     /// Clears the button's focus and leaves the screen's focus where it is.
     void release_for_tab() {
         if (!focused_ && !focus_ring_)
@@ -1701,6 +1712,16 @@ struct Runtime::MutatorButtonScreen final : LayerScreen {
 bool Runtime::mutator_button_has_focus() const {
     const MutatorButtonScreen* screen = mutator_button_screen_;
     return screen != nullptr && screen->holds_focus();
+}
+
+std::optional<oa::ui::display_layout::Rect> Runtime::room_mutator_button_frame() const {
+    const MutatorButtonScreen* screen = mutator_button_screen_;
+    if (screen == nullptr)
+        return std::nullopt;
+    const std::optional<room::SourceRect> frame = screen->room_frame();
+    if (!frame)
+        return std::nullopt;
+    return oa::ui::display_layout::Rect{frame->x, frame->y, frame->width, frame->height};
 }
 
 void Runtime::release_mutator_button_focus() {

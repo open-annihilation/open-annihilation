@@ -5,8 +5,11 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstdlib>
 #include <limits>
 #include <optional>
+#include <utility>
+#include <vector>
 
 namespace oa::ui::frontend_state {
 namespace {
@@ -353,6 +356,80 @@ std::optional<PlaceRect> place_over(
     if (!inside(button, room) || meets_any(button, others))
         return std::nullopt;
     return button;
+}
+
+std::optional<PlaceRect> place_nearest_free(
+    const PlaceRect& wanted, std::span<const PlaceRect> others, const PlaceRect& room, int32_t gap
+) {
+    if (wanted.width <= 0 || wanted.height <= 0)
+        return std::nullopt;
+    std::vector<PlaceRect> solid;
+    solid.reserve(others.size());
+    for (const PlaceRect& other : others)
+        if (other.width > 0 && other.height > 0)
+            solid.push_back(other);
+    const auto holds = [&](int32_t left, int32_t top) {
+        if (!inside({left, top, wanted.width, wanted.height}, room))
+            return false;
+        const PlaceRect spaced{
+            left - gap, top - gap, wanted.width + 2 * gap, wanted.height + 2 * gap
+        };
+        return !meets_any(spaced, solid);
+    };
+    if (holds(wanted.x, wanted.y))
+        return wanted;
+
+    // The nearest free place has each edge either where the wanted place has
+    // it or against something it must keep clear of: the room's ends, or a
+    // rectangle's side with the gap.
+    std::vector<int32_t> lefts{wanted.x, room.x, room.x + room.width - wanted.width};
+    std::vector<int32_t> tops{wanted.y, room.y, room.y + room.height - wanted.height};
+    for (const PlaceRect& other : solid) {
+        lefts.push_back(other.x + other.width + gap);
+        lefts.push_back(other.x - gap - wanted.width);
+        tops.push_back(other.y + other.height + gap);
+        tops.push_back(other.y - gap - wanted.height);
+    }
+    // Each list runs from the edge nearest the wanted one outward, the lower
+    // value first between two as near.
+    const auto nearest_first = [](std::vector<int32_t>& edges, int32_t from) {
+        std::sort(edges.begin(), edges.end());
+        edges.erase(std::unique(edges.begin(), edges.end()), edges.end());
+        std::stable_sort(edges.begin(), edges.end(), [from](int32_t one, int32_t other) {
+            const int64_t one_away = std::abs(static_cast<int64_t>(one) - from);
+            const int64_t other_away = std::abs(static_cast<int64_t>(other) - from);
+            return one_away < other_away;
+        });
+    };
+    nearest_first(lefts, wanted.x);
+    nearest_first(tops, wanted.y);
+
+    std::optional<PlaceRect> found;
+    int64_t found_distance = 0;
+    for (const int32_t left : lefts) {
+        const int64_t across = static_cast<int64_t>(left) - wanted.x;
+        if (found && across * across > found_distance)
+            break;
+        for (const int32_t top : tops) {
+            const int64_t down = static_cast<int64_t>(top) - wanted.y;
+            const int64_t distance = across * across + down * down;
+            if (found && distance > found_distance)
+                break;
+            if (!holds(left, top))
+                continue;
+            // No nearer place came before; between two as near, the higher,
+            // then the one further left.
+            const bool better = !found || distance < found_distance ||
+                                std::pair{top, left} < std::pair{found->y, found->x};
+            if (better) {
+                found = PlaceRect{left, top, wanted.width, wanted.height};
+                found_distance = distance;
+            }
+            // The tops further on lie further away in this column.
+            break;
+        }
+    }
+    return found;
 }
 
 std::size_t focus_place(std::span<const PlaceRect> focusable, const PlaceRect& button) {

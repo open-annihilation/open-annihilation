@@ -3,16 +3,20 @@
 
 // The battle room's Enhanced Mode. Once a frame the room resolves the
 // revision it plays (resolve_enhanced_room): the host from its switch, the
-// launch's lock and every seated machine's highest revision, a guest from
-// the host's record. Each change holds that revision's rules for the
-// room's next match and posts one line. The switch is drawn as the room's
-// settings column draws an option, a label "Enhanced Mode" over a switch
-// with the OA stamp reading the room's revision or "Off", in the strip right
-// of BATTLE ROOM, its right edge the player list's; the player who keeps
-// the room Off or lower is named in up to three rows left of it. The host
-// turns it with a press, Return, Space or the pad's A; a guest sees it
-// grayed, and a press or those keys show its card. The host's waiting line
-// beside START names a machine whose rules are not the room's yet.
+// launch's lock and every seated machine's highest revision, a guest from the
+// host's record. Each change holds that revision's rules for the room's next
+// match and posts one line. The switch is drawn as the room's settings column
+// draws an option, a label "Enhanced Mode" over a switch with the OA stamp
+// reading the room's revision or "Off", in the strip right of BATTLE ROOM,
+// its right edge the player list's. A room a mod lays out afresh may have its
+// own buttons there, such as Total Mayhem's Random Map, or Select Map in
+// rooms laid out like TA Zero's: the switch and its label then stand at the
+// free place nearest the strip, clear of every control of the room and of
+// Mutators. The player who keeps the room Off or lower is named in up to
+// three rows left of the switch, where they meet no control. The host turns
+// it with a press, Return, Space or the pad's A; a guest sees it grayed, and
+// a press or those keys show its card. The host's waiting line beside START
+// names a machine whose rules are not the room's yet.
 
 #include "brain_seats_room.hpp"
 #include "engine_settings_state.hpp"
@@ -53,6 +57,7 @@
 #include <memory>
 #include <optional>
 #include <ostream>
+#include <span>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -89,13 +94,21 @@ constexpr int32_t card_slot = 0;
 /// The label over the switch, in the battle room's frame pixels: as the
 /// settings column labels an option, at the top of the strip right of
 /// BATTLE ROOM (frame columns 214 to 494, rows 6 to 43).
-constexpr room::SourceRect label_frame{374, 8, 120, 11};
+constexpr room::SourceRect strip_label{374, 8, 120, 11};
 /// The switch, as large as the settings column's, its right edge the
 /// player list's.
-constexpr room::SourceRect switch_frame{374, 21, 120, 20};
+constexpr room::SourceRect strip_switch{374, 21, 120, 20};
 /// The reason's box left of the switch: up to three rows, right-aligned,
 /// nearest the switch at its foot.
-constexpr room::SourceRect reason_frame{222, 8, 144, 35};
+constexpr room::SourceRect strip_reason{222, 8, 144, 35};
+/// The rows from the label's top to the switch's.
+constexpr int32_t label_drop = strip_switch.y - strip_label.y;
+/// The columns between the reason's box and the switch.
+constexpr int32_t reason_gap = strip_switch.x - (strip_reason.x + strip_reason.width);
+/// The least gap between the switch or its label and a control, where they
+/// stand away from the strip: as far as the settings column's options
+/// stand apart.
+constexpr int32_t control_gap = 2;
 /// The rows the reason may take.
 constexpr int32_t reason_rows = 3;
 /// The frame rows one line of the room's label font takes.
@@ -243,6 +256,84 @@ std::string room_text_back(std::string_view bytes) {
     if (text.size() >= cut.size() && text.compare(text.size() - cut.size(), cut.size(), cut) == 0)
         text.replace(text.size() - cut.size(), cut.size(), "…");
     return text;
+}
+
+/// Grows a rectangle of frame pixels by the room's focus marker round it.
+///
+/// @param rect the rectangle
+/// @return the rectangle with the marker
+room::SourceRect marked(const room::SourceRect& rect) noexcept {
+    return {
+        rect.x - room_focus_margin,
+        rect.y - room_focus_margin,
+        rect.width + 2 * room_focus_margin,
+        rect.height + 2 * room_focus_margin
+    };
+}
+
+/// Where the switch, its label and the reason's box stand, in frame pixels.
+struct SwitchPlace {
+    room::SourceRect frame{strip_switch}; ///< the switch
+    room::SourceRect label{strip_label};  ///< the label over it
+    /// The reason's box; none where it would meet a control.
+    std::optional<room::SourceRect> reason{strip_reason};
+};
+
+/// Tells whether a rectangle of frame pixels meets any of a list.
+///
+/// @param part the rectangle
+/// @param others the list
+/// @return true when one shares a pixel with it
+bool meets_any(const room::SourceRect& part, std::span<const place::PlaceRect> others) noexcept {
+    return std::any_of(others.begin(), others.end(), [&](const place::PlaceRect& other) {
+        return part.x < other.x + other.width && other.x < part.x + part.width &&
+               part.y < other.y + other.height && other.y < part.y + part.height;
+    });
+}
+
+/// Places the switch, its label and the reason's box against the room's
+/// controls. Where the switch and its label meet none of them they stand in
+/// the strip right of BATTLE ROOM. Otherwise they stand together, the label
+/// over the switch, at the free place nearest the strip's
+/// (place_nearest_free), control_gap clear of every control and inside the
+/// room; where there is none, in the strip. The reason's box stands left of
+/// the switch, its top the label's, and is left out where it would meet a
+/// control or leave the room.
+///
+/// @param controls the room's controls and Mutators, in frame pixels
+/// @param picture the room's size, in frame pixels
+/// @return the place
+SwitchPlace
+place_switch(std::span<const place::PlaceRect> controls, oa::ui::display_layout::Point picture) {
+    SwitchPlace placed;
+    if (!meets_any(strip_switch, controls) && !meets_any(strip_label, controls)) {
+        if (meets_any(strip_reason, controls))
+            placed.reason.reset();
+        return placed;
+    }
+    const place::PlaceRect wanted{
+        strip_label.x, strip_label.y, strip_switch.width, label_drop + strip_switch.height
+    };
+    const std::optional<place::PlaceRect> nearest =
+        place::place_nearest_free(wanted, controls, {0, 0, picture.x, picture.y}, control_gap);
+    if (!nearest) {
+        if (meets_any(strip_reason, controls))
+            placed.reason.reset();
+        return placed;
+    }
+    placed.label = {nearest->x, nearest->y, strip_label.width, strip_label.height};
+    placed.frame = {nearest->x, nearest->y + label_drop, strip_switch.width, strip_switch.height};
+    const room::SourceRect reason{
+        placed.frame.x - reason_gap - strip_reason.width,
+        placed.label.y,
+        strip_reason.width,
+        strip_reason.height
+    };
+    if (reason.x < 0 || reason.y + reason.height > picture.y || meets_any(reason, controls))
+        placed.reason.reset();
+    else
+        placed.reason = reason;
+    return placed;
 }
 
 } // namespace
@@ -401,6 +492,7 @@ struct Runtime::EnhancedRoomScreen final : LayerScreen {
         /// A launch locks the room's options, and the switch with them.
         bool launch_locked{};
         kit::Rect bounds{};   ///< the screen's place, in the layer's points
+        SwitchPlace place{};  ///< the switch, its label and the reason's box, in frame pixels
         kit::Rect button{};   ///< the switch, in the layer's points
         kit::Rect label{};    ///< the label over it, in the layer's points
         uint32_t revision{};  ///< the room's revision; 0 is Off
@@ -479,15 +571,10 @@ struct Runtime::EnhancedRoomScreen final : LayerScreen {
             return;
         const room::RoomArt art = room_art();
         const room::Surface& frame = BrainSeatsAccess::frame(runtime_);
-        room::RoomCanvas parts = room::room_canvas(
-            {switch_frame.x - room_focus_margin,
-             switch_frame.y - room_focus_margin,
-             switch_frame.width + 2 * room_focus_margin,
-             switch_frame.height + 2 * room_focus_margin},
-            &frame
-        );
+        const room::SourceRect& switch_frame = laid.place.frame;
+        room::RoomCanvas parts = room::room_canvas(marked(switch_frame), &frame);
         const std::string value = room::room_text(mp::enhanced_revision_word(laid.revision));
-        room::RoomButtonLook look = switch_look();
+        room::RoomButtonLook look = switch_look(switch_frame);
         look.caption = value;
         look.condition = room::ButtonCondition::normal;
         if (!laid.hosting || laid.launch_locked)
@@ -501,6 +588,7 @@ struct Runtime::EnhancedRoomScreen final : LayerScreen {
         paint_room_parts(canvas, view_, laid.bounds, parts);
 
         {
+            const room::SourceRect& label_frame = laid.place.label;
             room::RoomCanvas label = room::room_canvas(label_frame, &frame);
             const std::string text = room::fit_room_text(
                 art, room::RoomFont::label, room::room_text(shown(word_label)), label_frame.width
@@ -518,7 +606,8 @@ struct Runtime::EnhancedRoomScreen final : LayerScreen {
             paint_room_parts(canvas, view_, laid.bounds, label);
         }
 
-        if (laid.reason_box) {
+        if (laid.reason_box && laid.place.reason) {
+            const room::SourceRect& reason_frame = *laid.place.reason;
             const std::vector<std::string> rows =
                 wrap_rows(art, room::room_text(laid.reason), reason_frame.width, reason_rows);
             // The rows sit at the box's foot, nearest the switch, right-aligned.
@@ -807,6 +896,7 @@ struct Runtime::EnhancedRoomScreen final : LayerScreen {
         now += laid.reason;
         now += '/';
         now += laid.waiting_text;
+        now += '/' + std::to_string(laid.place.frame.x) + ',' + std::to_string(laid.place.frame.y);
         if (now != seal_) {
             seal_ = std::move(now);
             ++revision_;
@@ -826,8 +916,9 @@ struct Runtime::EnhancedRoomScreen final : LayerScreen {
 
     /// The switch's look, its words aside: its place and the room kept for the stamp.
     ///
+    /// @param switch_frame the switch, in frame pixels
     /// @return the look
-    static room::RoomButtonLook switch_look() {
+    static room::RoomButtonLook switch_look(const room::SourceRect& switch_frame) {
         room::RoomButtonLook look;
         look.rect = switch_frame;
         const room::SourceRect stamp = room::room_stamp_rect(switch_frame);
@@ -923,23 +1014,12 @@ struct Runtime::EnhancedRoomScreen final : LayerScreen {
         // cannot see the host's switch, names only a seat with no later revision.
         if (laid.hosting || state->reason == mp::EnhancedRoomReason::lower)
             laid.reason = mp::enhanced_room_reason_text(*state);
-        laid.button = frame_rect_points(placed_on, switch_frame);
-        laid.label = frame_rect_points(placed_on, label_frame);
-        laid.button_points = as_place(laid.button);
-        kit::Rect bounds = frame_rect_points(
-            placed_on,
-            {switch_frame.x - room_focus_margin,
-             switch_frame.y - room_focus_margin,
-             switch_frame.width + 2 * room_focus_margin,
-             switch_frame.height + 2 * room_focus_margin}
-        );
-        bounds = unite(bounds, laid.label);
-        if (!laid.reason.empty()) {
-            laid.reason_box = frame_rect_points(placed_on, reason_frame);
-            bounds = unite(bounds, *laid.reason_box);
-        }
 
         const std::vector<mp::BattleRoomControl> controls = mp::multiplayer_battle_room_controls();
+        // What the switch keeps clear of: every control with an area, and
+        // Mutators, which is placed first.
+        std::vector<place::PlaceRect> kept_clear;
+        kept_clear.reserve(controls.size() + 1);
         place::PlaceRect start_rect{};
         bool have_start = false;
         std::vector<place::PlaceRect> reason_others;
@@ -947,6 +1027,8 @@ struct Runtime::EnhancedRoomScreen final : LayerScreen {
         const std::string team_name = "TEAMICONS" + std::to_string(local);
         int32_t local_place = -1;
         for (const mp::BattleRoomControl& control : controls) {
+            if (control.width > 0 && control.height > 0)
+                kept_clear.push_back({control.x, control.y, control.width, control.height});
             const kit::Rect points =
                 frame_to_points(placed_on, {control.x, control.y, control.width, control.height});
             if (points.width <= 0 || points.height <= 0)
@@ -984,6 +1066,20 @@ struct Runtime::EnhancedRoomScreen final : LayerScreen {
                 laid.after = record.index;
         laid.first = first_record(laid.focusable);
         laid.last = last_record(laid.focusable);
+
+        if (const std::optional<oa::ui::display_layout::Rect> mutators =
+                runtime_.room_mutator_button_frame())
+            kept_clear.push_back({mutators->x, mutators->y, mutators->width, mutators->height});
+        laid.place = switch_place(kept_clear, placed_on.picture_size);
+        laid.button = frame_rect_points(placed_on, laid.place.frame);
+        laid.label = frame_rect_points(placed_on, laid.place.label);
+        laid.button_points = as_place(laid.button);
+        kit::Rect bounds = frame_rect_points(placed_on, marked(laid.place.frame));
+        bounds = unite(bounds, laid.label);
+        if (!laid.reason.empty() && laid.place.reason) {
+            laid.reason_box = frame_rect_points(placed_on, *laid.place.reason);
+            bounds = unite(bounds, *laid.reason_box);
+        }
 
         if (laid.hosting && have_start &&
             !mutators_line_shows(runtime_.room_mutators().size(), lobby)) {
@@ -1038,6 +1134,36 @@ struct Runtime::EnhancedRoomScreen final : LayerScreen {
     /// @return the geometry
     [[nodiscard]] Geometry laid_out(const LayerView& placed_on) const {
         return geometry_of(placed_on, card_.open_slot() == card_slot);
+    }
+
+    /// The switch's place against the room's controls (place_switch), worked
+    /// out again only when they or the room's size change.
+    ///
+    /// @param kept_clear the room's controls and Mutators, in frame pixels
+    /// @param picture the room's size, in frame pixels
+    /// @return the place
+    [[nodiscard]] SwitchPlace switch_place(
+        const std::vector<place::PlaceRect>& kept_clear, oa::ui::display_layout::Point picture
+    ) const {
+        const auto same = [](const place::PlaceRect& one, const place::PlaceRect& other) {
+            return one.x == other.x && one.y == other.y && one.width == other.width &&
+                   one.height == other.height;
+        };
+        const bool known = placed_ && picture.x == placed_picture_.x &&
+                           picture.y == placed_picture_.y &&
+                           std::equal(
+                               kept_clear.begin(),
+                               kept_clear.end(),
+                               placed_against_.begin(),
+                               placed_against_.end(),
+                               same
+                           );
+        if (!known) {
+            placed_ = place_switch(kept_clear, picture);
+            placed_against_ = kept_clear;
+            placed_picture_ = picture;
+        }
+        return *placed_;
     }
 
     /// The lamp, as the room's on and off buttons light theirs: red while
@@ -1227,6 +1353,11 @@ struct Runtime::EnhancedRoomScreen final : LayerScreen {
     /// The battle room's art, read on its first draw; nothing when it could not be read.
     mutable std::optional<room::ScreenResources> art_{};
     mutable bool art_read_{}; ///< the art has been read
+    /// The controls and Mutators the last place was worked out against.
+    mutable std::vector<place::PlaceRect> placed_against_{};
+    /// The room's size the last place was worked out for.
+    mutable oa::ui::display_layout::Point placed_picture_{};
+    mutable std::optional<SwitchPlace> placed_{}; ///< that place; none before the first
 };
 
 void Runtime::keep_enhanced_room_screen() {

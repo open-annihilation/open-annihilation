@@ -4,21 +4,27 @@
 // --check-enhanced-room: the battle room's Enhanced Mode switch for the host
 // of a room hosted alone, at 640x480 and 1280x720. The label "Enhanced Mode"
 // stands over the switch in the strip right of BATTLE ROOM, the switch's
-// right edge the player list's, and neither meets a control of the room.
-// The switch starts from Settings (On here) and plays Revision 1, posting
-// "*** Enhanced Mode: Revision 1." once; a press turns it off with
-// "*** Enhanced Mode: Off." and the room's rules follow. Tab reaches it from
-// the host's own row and leaves it for Dead Commander; Return turns it. A
-// seated 3.1c Visitor, and an Open Annihilation Visitor whose record has no
-// revision, each turn the room Off naming Visitor, the lamp blinking, and
-// their leaving brings Revision 1 back with one line. An Open Annihilation
-// Visitor whose record has not arrived changes nothing and puts "Waiting
-// for Visitor: Revision 1" beside START. A Visitor with a later revision
-// names the host as the one with no later revision. A launch that locks the
-// room's options keeps the switch grayed, its lamps dark, and Off, and a Boneyards room
-// starts Off and may be turned on. In each language 3.1c ships with, the
-// lines read whole, fitted to the chat list, and the waiting line is not
-// cut. Each state's frame is written as enhanced-room-<state>-<w>x<h>.png.
+// right edge the player list's, and neither meets a control of the room nor
+// Mutators. In a room laid out afresh, as a mod's may be, whose own buttons
+// stand in that strip (the room's controls moved where Total Mayhem's and TA
+// Zero's GUIs put them, or a mod's own room with --mod-dir), the switch and
+// its label stand elsewhere, still meeting no control and not Mutators, and
+// return to the strip once it is free again. The reason's rows meet no
+// control either. The switch starts from Settings (On here) and plays
+// Revision 1, posting "*** Enhanced Mode: Revision 1." once; a press turns it
+// off with "*** Enhanced Mode: Off." and the room's rules follow. Tab reaches
+// it from the host's own row and leaves it for Dead Commander; Return turns
+// it. A seated 3.1c Visitor, and an Open Annihilation Visitor whose record
+// has no revision, each turn the room Off naming Visitor, the lamp blinking,
+// and their leaving brings Revision 1 back with one line. An Open
+// Annihilation Visitor whose record has not arrived changes nothing and puts
+// "Waiting for Visitor: Revision 1" beside START. A Visitor with a later
+// revision names the host as the one with no later revision. A launch that
+// locks the room's options keeps the switch grayed, its lamps dark, and Off,
+// and a Boneyards room starts Off and may be turned on. In each language 3.1c
+// ships with, the lines read whole, fitted to the chat list, and the waiting
+// line is not cut. Each state's frame is written as
+// enhanced-room-<state>-<w>x<h>.png, before the place is checked.
 
 #include "brain_seats_room.hpp"
 #include "engine_settings_state.hpp"
@@ -442,10 +448,35 @@ void Runtime::check_enhanced_room() {
     std::cout << "enhanced room check: the switch starts On from Settings, Revision 1, one line"
               << std::endl;
 
-    // Places the switch on one window and checks it against the room: the
-    // label over the switch in the strip right of BATTLE ROOM, the switch's
-    // right edge the player list's, meeting no control of the room. Writes
-    // the state's picture and reads its lamp back.
+    // The switch's place in the strip right of BATTLE ROOM and its label's,
+    // in frame pixels.
+    constexpr kit::Rect strip_switch{374, 21, 120, 20};
+    constexpr kit::Rect strip_label{374, 8, 120, 11};
+    // Tells whether the room leaves the strip's place free: no control, nor
+    // Mutators, meets the switch or its label there.
+    const auto strip_free = [&] {
+        const auto meets = [](const kit::Rect& part, const kit::Rect& other) {
+            return part.x < other.x + other.width && other.x < part.x + part.width &&
+                   part.y < other.y + other.height && other.y < part.y + part.height;
+        };
+        std::vector<kit::Rect> taken;
+        for (const mp::BattleRoomControl& control : mp::multiplayer_battle_room_controls())
+            if (control.width > 0 && control.height > 0)
+                taken.push_back({control.x, control.y, control.width, control.height});
+        if (const std::optional<layout::Rect> mutators = room_mutator_button_frame())
+            taken.push_back({mutators->x, mutators->y, mutators->width, mutators->height});
+        return std::none_of(taken.begin(), taken.end(), [&](const kit::Rect& other) {
+            return meets(strip_switch, other) || meets(strip_label, other);
+        });
+    };
+
+    // Places the switch on one window and checks it against the room. Where
+    // the room leaves the strip free: the label over the switch in the strip
+    // right of BATTLE ROOM, the switch's right edge the player list's. Where
+    // it does not: the label over the switch elsewhere, inside the window.
+    // Either way as large as the settings column's options, meeting no
+    // control of the room and not Mutators. Writes the state's picture first
+    // and reads its lamp back.
     const auto check_window = [&](const CheckWindow& window,
                                   std::string_view state,
                                   renderer::RoomLamp lamp) {
@@ -454,6 +485,13 @@ void Runtime::check_enhanced_room() {
         const AutomationControl button = require_named(kSwitch, "the switch is not shown" + on);
         const AutomationControl label =
             require_named("oa.enhanced-mode.label", "the switch's label is not shown" + on);
+        const renderer::Surface presented =
+            capture("enhanced-room-" + std::string(state) + "-" + size + ".png");
+        require(
+            presented.width == static_cast<uint32_t>(window.width) &&
+                presented.height == static_cast<uint32_t>(window.height),
+            "the frame is not the window's size" + on
+        );
         require(
             label.text == oa::data::languages::interface_text("Enhanced Mode"),
             "the label reads " + label.text + on
@@ -466,28 +504,45 @@ void Runtime::check_enhanced_room() {
         const int32_t slack = percent / 50 + 1;
         const kit::Rect button_window = window_rect(button);
         const kit::Rect label_window = window_rect(label);
-        // The player rows span frame columns 9 to 495; the strip right of
-        // BATTLE ROOM runs from row 6 to the column headings at row 45.
-        const kit::Rect rows = to_window(9, 269, 486, 1);
-        const kit::Rect strip_top = to_window(214, 6, 1, 1);
-        const kit::Rect headings = to_window(214, 45, 1, 1);
-        require(
-            apart(button_window.x + button_window.width, rows.x + rows.width) <= slack,
-            "the switch's right edge is not the player list's (" +
-                std::to_string(button_window.x + button_window.width) + ", not " +
-                std::to_string(rows.x + rows.width) + ")" + on
-        );
-        require(
-            button_window.y >= strip_top.y && label_window.y >= strip_top.y &&
-                button_window.y + button_window.height <= headings.y + 1,
-            "the switch leaves the strip right of BATTLE ROOM" + on
-        );
+        const kit::Rect expected =
+            to_window(strip_switch.x, strip_switch.y, strip_switch.width, strip_switch.height);
+        const bool in_strip = strip_free();
+        if (in_strip) {
+            // The player rows span frame columns 9 to 495; the strip right of
+            // BATTLE ROOM runs from row 6 to the column headers at row 45.
+            const kit::Rect rows = to_window(9, 269, 486, 1);
+            const kit::Rect strip_top = to_window(214, 6, 1, 1);
+            const kit::Rect headings = to_window(214, 45, 1, 1);
+            require(
+                apart(button_window.x + button_window.width, rows.x + rows.width) <= slack,
+                "the switch's right edge is not the player list's (" +
+                    std::to_string(button_window.x + button_window.width) + ", not " +
+                    std::to_string(rows.x + rows.width) + ")" + on
+            );
+            require(
+                button_window.y >= strip_top.y && label_window.y >= strip_top.y &&
+                    button_window.y + button_window.height <= headings.y + 1,
+                "the switch leaves the strip right of BATTLE ROOM" + on
+            );
+        } else {
+            require(
+                apart(button_window.x, expected.x) > slack ||
+                    apart(button_window.y, expected.y) > slack,
+                "the switch stays in the strip the room's own controls take" + on
+            );
+            const kit::Rect whole = to_window(0, 0, placed.picture_size.x, placed.picture_size.y);
+            require(
+                label_window.x >= whole.x && label_window.y >= whole.y &&
+                    button_window.x + button_window.width <= whole.x + whole.width + slack &&
+                    button_window.y + button_window.height <= whole.y + whole.height + slack,
+                "the switch leaves the room" + on
+            );
+        }
         require(
             label_window.y + label_window.height <= button_window.y + slack &&
                 apart(label_window.x, button_window.x) <= slack,
             "the label is not over the switch" + on
         );
-        const kit::Rect expected = to_window(374, 21, 120, 20);
         require(
             apart(button_window.width, expected.width) <= slack &&
                 apart(button_window.height, expected.height) <= slack,
@@ -503,13 +558,22 @@ void Runtime::check_enhanced_room() {
                 "the switch meets " + control.name + on
             );
         }
-        const renderer::Surface presented =
-            capture("enhanced-room-" + std::string(state) + "-" + size + ".png");
-        require(
-            presented.width == static_cast<uint32_t>(window.width) &&
-                presented.height == static_cast<uint32_t>(window.height),
-            "the frame is not the window's size" + on
-        );
+        if (const std::optional<AutomationControl> mutators = named("oa.mutators"))
+            require(
+                !overlaps(button_window, window_rect(*mutators)) &&
+                    !overlaps(label_window, window_rect(*mutators)),
+                "the switch meets Mutators" + on
+            );
+        if (const std::optional<AutomationControl> reason = named("oa.enhanced-mode.reason"))
+            for (const mp::BattleRoomControl& control : mp::multiplayer_battle_room_controls())
+                if (control.width > 0 && control.height > 0)
+                    require(
+                        !overlaps(
+                            window_rect(*reason),
+                            to_window(control.x, control.y, control.width, control.height)
+                        ),
+                        "the reason meets " + control.name + on
+                    );
         const renderer::RoomLamp seen = lamp_in(presented);
         if (lamp == renderer::RoomLamp::red_blinking)
             require(seen != renderer::RoomLamp::green, "the blinking lamp shows green" + on);
@@ -520,13 +584,77 @@ void Runtime::check_enhanced_room() {
                     std::to_string(static_cast<int32_t>(lamp)) + on
             );
         std::cout << "enhanced room check: " << size << " " << state << ": " << button.text
-                  << ", right of BATTLE ROOM, its right edge the player list's, meeting no "
-                     "room control"
-                  << std::endl;
+                  << (in_strip ? ", right of BATTLE ROOM, its right edge the player list's"
+                               : ", away from the strip the room's own controls take")
+                  << ", meeting no room control and not Mutators" << std::endl;
     };
     for (const CheckWindow& window : kWindows)
         check_window(window, "on", renderer::RoomLamp::green);
     set_window(kWindows[0]);
+
+    // Rooms laid out afresh, as mods lay theirs out: the room's own controls
+    // moved where Total Mayhem's GUI puts them (Build Restrictions and a
+    // narrower Select Map in the strip, the map's name under them, Exit
+    // under the title) and where TA Zero's and a dozen other mods' put them
+    // (Select Map in the strip, the map's name beside it). The switch leaves
+    // the strip for a free place, and returns once the controls do.
+    {
+        struct Moved {
+            std::string_view name{}; ///< the control
+            kit::Rect to{};          ///< where the mod's GUI puts it, in frame pixels
+        };
+
+        struct Relaid {
+            std::string_view state{};   ///< the pictures' state
+            std::vector<Moved> moves{}; ///< the controls it moves
+        };
+
+        const std::vector<Relaid> relaid{
+            {"relaid-strip-buttons",
+             {{"RESTRICTIONS", {275, 12, 120, 20}},
+              {"MAP", {404, 39, 96, 20}},
+              {"MAPNAME", {188, 42, 191, 13}},
+              {"PREVMENU", {26, 35, 90, 20}}}},
+            {"relaid-map-in-strip", {{"MAP", {369, 17, 120, 20}}, {"MAPNAME", {152, 19, 191, 13}}}},
+        };
+        const kit::Rect stood = window_rect(require_named(kSwitch, "the switch is not shown"));
+        for (const Relaid& layout_of : relaid) {
+            const std::string as(layout_of.state);
+            mp::Panel& panel = mp::multiplayer_panel();
+            std::vector<std::pair<mp::Control*, mp::Control>> kept;
+            for (const Moved& move : layout_of.moves) {
+                mp::Control* moved = mp::panel_control(panel, move.name);
+                require(moved != nullptr, "the room has no " + std::string(move.name));
+                kept.emplace_back(moved, *moved);
+                moved->x = static_cast<int16_t>(move.to.x);
+                moved->y = static_cast<int16_t>(move.to.y);
+                moved->width = static_cast<int16_t>(move.to.width);
+                moved->height = static_cast<int16_t>(move.to.height);
+            }
+            panel.dirty = true;
+            frames(2);
+            require(!strip_free(), "the room's controls leave the strip free (" + as + ")");
+            for (const CheckWindow& window : kWindows)
+                check_window(window, as, renderer::RoomLamp::green);
+            set_window(kWindows[0]);
+            for (const auto& [moved, before] : kept) {
+                moved->x = before.x;
+                moved->y = before.y;
+                moved->width = before.width;
+                moved->height = before.height;
+            }
+            panel.dirty = true;
+            frames(2);
+            const kit::Rect back = window_rect(require_named(kSwitch, "the switch is not shown"));
+            require(
+                back.x == stood.x && back.y == stood.y,
+                "the switch did not return once the controls did (" + as + ")"
+            );
+        }
+        std::cout << "enhanced room check: in rooms laid out as mods lay theirs out the switch "
+                     "leaves the strip their controls take, and returns"
+                  << std::endl;
+    }
 
     // A press turns it off; the room's rules follow, and one line says so.
     clear_chat();
@@ -666,9 +794,18 @@ void Runtime::check_enhanced_room() {
         frames(2);
         require_room(0, true, true, " with Visitor seated" + who);
         require_once(lacks_line(), " with Visitor seated" + who);
-        const AutomationControl reason =
-            require_named("oa.enhanced-mode.reason", "the reason is not shown" + who);
-        require(reason.text == lacks_reason(), "the reason reads " + reason.text + who);
+        // The reason's rows show left of the switch where they meet no
+        // control, as they do in the strip; the switch names it either way.
+        const AutomationControl described = require_named(kSwitch, "the switch is not shown");
+        require(
+            described.description.find(lacks_reason()) != std::string::npos,
+            "the switch's description does not name the reason" + who
+        );
+        if (strip_free() || named("oa.enhanced-mode.reason")) {
+            const AutomationControl reason =
+                require_named("oa.enhanced-mode.reason", "the reason is not shown" + who);
+            require(reason.text == lacks_reason(), "the reason reads " + reason.text + who);
+        }
         frames(3);
         require(posted(lacks_line(), who) == 1, "the line was posted again" + who);
         if (!open_annihilation) {
@@ -739,12 +876,18 @@ void Runtime::check_enhanced_room() {
         frames(3);
         require_room(1, true, true, " with a later Visitor");
         require(chat_lines().empty(), "a later Visitor at the same revision posted a line");
-        const AutomationControl lower =
-            require_named("oa.enhanced-mode.reason", "the lower reason is not shown");
+        const std::string lower_reason =
+            filled("{player}'s game has no later revision.", "player", "Steve");
         require(
-            lower.text == filled("{player}'s game has no later revision.", "player", "Steve"),
-            "the lower reason reads " + lower.text
+            require_named(kSwitch, "the switch is not shown").description.find(lower_reason) !=
+                std::string::npos,
+            "the switch's description does not name the lower reason"
         );
+        if (strip_free() || named("oa.enhanced-mode.reason")) {
+            const AutomationControl lower =
+                require_named("oa.enhanced-mode.reason", "the lower reason is not shown");
+            require(lower.text == lower_reason, "the lower reason reads " + lower.text);
+        }
         for (const CheckWindow& window : kWindows)
             check_window(window, "lower", renderer::RoomLamp::green);
         set_window(kWindows[0]);
