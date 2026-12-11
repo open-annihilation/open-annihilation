@@ -3219,6 +3219,14 @@ void Runtime::open_match_options_page(ui::OptionsPanel which) {
         break;
     }
     panel_to_widgets(panel, layout, widget_gaf_frames_, widget_text_stages_);
+    // A button's group value is its state, which the HUD draws: the open
+    // tab, whose value the page's set-up makes 1, shows its pressed frame,
+    // as the chosen member of a group does.
+    for (std::size_t index = 1; index < layout.gadgets.size() && index < match_hud_states_.size();
+         ++index)
+        if (const auto* button =
+                std::get_if<oa::ui::gui_layout::ButtonFields>(&layout.gadgets[index].fields))
+            match_hud_states_[index].status = button->status;
     // Each sub-panel loader ends by giving its labels the shadow bit.
     oa::ui::gui_input::mark_label_shadows(layout.gadgets);
     if (!ringed.empty()) {

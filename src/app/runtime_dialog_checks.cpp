@@ -1411,6 +1411,23 @@ void Runtime::check_match_dialogs() {
     activate_pause_gadget("PREFS");
     click_control("SPEEDS", 50);
     require(hud_gadget("GAME") != nullptr, "INTERFACE did not merge SPEEDSRT.GUI");
+    // The open tab shows pressed, its group value set, and the others not.
+    const auto require_open_tab = [&](std::string_view open) {
+        const auto& records = match_hud_->layout.gadgets;
+        for (const std::string_view tab : {"SOUND", "MUSIC", "SPEEDS", "VISUALS"}) {
+            const auto* gadget = hud_gadget(tab);
+            require(gadget != nullptr, std::string(tab) + " does not show on PREFS.GUI");
+            const auto index = static_cast<std::size_t>(gadget - records.data());
+            const bool pressed =
+                match_button_condition(index) == renderer::ButtonCondition::pressed;
+            require(
+                pressed == (tab == open),
+                std::string(tab) + (pressed ? " shows pressed" : " does not show pressed") +
+                    " with " + std::string(open) + " open"
+            );
+        }
+    };
+    require_open_tab("SPEEDS");
     {
         const auto interface_page = composed();
         write_ppm(report_directory / "native-match-preferences-interface.ppm", interface_page);
@@ -1457,6 +1474,7 @@ void Runtime::check_match_dialogs() {
             bright_control_pixels(visuals, beside) >= kOptionsControlPixels,
             "VISUALS's page is blank beside the tabs"
         );
+        require_open_tab("VISUALS");
     }
     click_control("MUSIC", 50);
     require(
@@ -1471,6 +1489,7 @@ void Runtime::check_match_dialogs() {
             bright_control_pixels(music, beside) >= kOptionsControlPixels,
             "MUSIC's page is blank beside the tabs"
         );
+        require_open_tab("MUSIC");
     }
     // The panel brings its own GAF, so its transport buttons draw
     // MUSICRT.GAF's frames rather than the shared fallback frame.
