@@ -15,6 +15,7 @@
 #include "net_options.hpp"
 #include "wire_rules_binding.hpp"
 
+#include "oa/netgame/match/launch.hpp"
 #include "oa/netgame/match/net_match.hpp"
 #include "oa/session/demo.hpp"
 #include "oa/core/player.h"
@@ -428,8 +429,19 @@ void NetworkPlay::start_demo_playback() {
     // The recorded game's notices read in the language shown.
     session->game_text_context = this;
     session->translate_game_text = translate_text;
-    if (!demo::demo_session_begin(session.get(), runtime_.match_.get(), &error))
+    sim::match_runtime::Match* const played = runtime_.match_.get();
+    // The rules the recorded game was played under: these flags with the
+    // host's options applied, as binding the players applies them before
+    // the viewer is shown the whole map.
+    const uint8_t flags_before_binding = played->state().game.visibility_flags;
+    if (!demo::demo_session_begin(session.get(), played, &error))
         throw std::runtime_error("demo playback: " + error);
+    const oa::PlayerSetupInfo* recorded_host =
+        oa::netgame::match::launch_host_info(&played->state());
+    const uint8_t recorded_visibility =
+        recorded_host != nullptr
+            ? oa::netgame::match::match_host_visibility(flags_before_binding, *recorded_host)
+            : flags_before_binding;
     // The meteor storm's state is the runtime's, and the match's next tick reads it.
     session->keyframe_extension.context = &runtime_;
     session->keyframe_extension.save_sections = [](void* context,
@@ -454,7 +466,8 @@ void NetworkPlay::start_demo_playback() {
         staged ? std::string_view{} : std::string_view{replay_options.replay_brain},
         replay_options.replay_brain_level,
         replay_options.replay_brain_options,
-        watched
+        watched,
+        recorded_visibility
     );
     // The recorded game is loaded, as a network game is; its players' pass
     // waits for the first tick.
@@ -758,6 +771,8 @@ int NetworkPlay::run_headless_demo(std::size_t ticks) {
         step_demo_frame();
         if (!demo_)
             break;
+        // A replay seat's result is decided when the recorded game is.
+        runtime_.follow_replay_outcome();
         if (drawing) {
             place_demo_camera();
             host.compose(host.context);

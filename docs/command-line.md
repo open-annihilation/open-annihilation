@@ -655,7 +655,7 @@ one, for the engine's developers.
 | `--brain-shadow-sections LIST` | Sections to compare, separated by commas: `start`, `schedule`, `sort`, `task1` to `task9`. Left out, every section is compared. It needs `--brain-shadow`. |
 | `--brain-shadow-log DIR` | Writes the shadow's call logs into DIR. It needs `--brain-shadow`. |
 | `--brain-trace FILE` | Writes a brain log of every computer seat's calls, orders and draws. It needs `--headless-check` and `--match-ticks`. [Below](#--brain-trace-and---brain-record). |
-| `--brain-record FILE` | Writes the features and decisions a brain records, and after a brain match or a Brain Lab match each seat's result. It needs `--headless-check` and `--match-ticks`; a recording played back with `--play-demo` ends at its own tick count without `--match-ticks`. [Below](#--brain-trace-and---brain-record). |
+| `--brain-record FILE` | Writes the features and decisions a brain records, and after a brain match or a Brain Lab match each seat's result. It needs `--headless-check` and `--match-ticks`; a recording played back with `--play-demo` stops at 600 ticks, or `--match-ticks`. [Below](#--brain-trace-and---brain-record). |
 | `--minimap-movie FILE` | Writes a movie of the match's minimap, an animated PNG: a dot for every unit in its player's colour, a flash where a unit dies, the match's clock. It needs `--headless-check`, and works in any headless match and in a replay played with `--play-demo`. [Below](#--minimap-movie-and---minimap-track). |
 | `--minimap-track FILE` | Writes the movie's frames and the deaths it shows as JSON lines, for tools that draw their own. It needs `--headless-check`. [Below](#--minimap-movie-and---minimap-track). |
 | `--minimap-movie-speed TIMES` | How many times real time the movie plays at, from 0.1 through 1000, with up to two decimals; 5 when left out. It needs `--minimap-movie` or `--minimap-track`. |
@@ -1178,10 +1178,14 @@ is not a recorded player or that watched the game.
 The recorded players stay recorded: the replay seat does not play them.
 Each replay seat loads and runs `fits`, `start` and a turn each tick as a
 computer seat in that slot would, on the same allowance, and reads that
-player's view of the game. Its orders are refused, its chat is not sent
-and it cannot draw the game's shared random numbers, so the playback prints
-the same `demo tick`, `demo player:` and `demo summary:` lines, and exits
-with the same status, as it does without replay seats.
+player's view of the game under the recorded game's own visibility rules:
+its mapping, line of sight and true (altitude) sight. Playback shows its
+viewer the whole map; a replay seat sees only what its player saw, and the
+whole terrain only when the game was played with it mapped. Its orders are
+refused, its chat is not sent and it cannot draw the game's shared random
+numbers, so the playback prints the same `demo tick`, `demo player:` and
+`demo summary:` lines, and exits with the same status, as it does without
+replay seats.
 [The brain standard](brains/oabrain-standard.md#103-replay-seats) says what
 a replay seat reads.
 
@@ -1206,7 +1210,8 @@ Both need `--headless-check` and `--match-ticks`. They work in a brain
 match, a shadow run, and any headless skirmish where brains are seated.
 `--brain-record` works in a headless playback too, where it writes what
 [`--replay-brain`](#--replay-brain)'s replay seats record; there the playback's
-own tick count, 600 or `--match-ticks`, bounds it.
+own tick count, 600 or `--match-ticks`, bounds it. Without
+`--match-ticks` a playback stops at 600 ticks.
 The files are created when the match starts. A file that cannot be
 created stops the run with status 1. Writing either file leaves the
 report, the digest and a `--trace-digest` stream unchanged, and a brain
@@ -1285,9 +1290,13 @@ engine version. A record's seat number is the engine index plus one.
 The header lists each computer seat this machine plays, in index order.
 A brain's seat names its id, version and level. A built-in seat names
 `builtin` and `easy`, `medium` or `hard`, and has no version. In a
-playback the header lists each replay seat, by its recorded player's slot
-from 1: the brain's id, version and level, then `"replay":true` and the
-recorded player's side. It never names the player. A sample is
+playback the header states the recorded game's visibility rules after the
+seed, `"visibility":{"mapping":false,"line_of_sight":true,"altitude_sight":true}`:
+whether the terrain had to be explored, whether line of sight was on, and
+whether it was true sight; a replay seat follows them. The header then lists
+each replay seat, by its recorded player's slot from 1: the brain's id,
+version and level, then `"replay":true` and the recorded player's side. It
+never names the player. A sample is
 one `brain.record` call: features in byte order of their names, each
 value a tensor of counts of 65536ths (`65536` is 1), and a decision that
 is either an integer or a tensor of the same shape. An integer decision
@@ -1310,14 +1319,21 @@ removed or not, in the same key order with no `team`, since a recording
 holds no fixed alliance number:
 
 ```text
-{"kind":"result","seat":1,"winner":false,"tick":3000,"units":11,"outcome":"unknown","reason":"replay"}
+{"kind":"result","seat":1,"winner":true,"tick":42965,"units":0,"outcome":"won","reason":"replay","decided":42711}
+{"kind":"result","seat":2,"winner":false,"tick":3000,"units":11,"outcome":"unknown","reason":"removed","removed":600}
 ```
 
-`units` is the recorded player's live units. `outcome` is `lost` when the
-player has none, `won` when every player outside the player's alliance has
-none, and otherwise `unknown`, a word a match's result never uses: the
-recording's end alone does not say. `winner` is true only for `won`, and
-`reason` is `replay`.
+The outcome is decided when the recorded game is: at the first tick at
+which every recorded player outside one alliance has no live unit, once
+every recorded player has had one, that alliance's players are `won` and
+the others `lost`, and `decided` gives that tick. A game that is not decided
+by the last tick played has no `decided`: a player with no live unit then
+is `lost`, and any other `unknown`, a word a match's result never uses.
+`units` is the recorded player's live units at the end, which can be 0 for
+the winner too, when its units go before the recording ends. `winner` is
+true only for `won`. `reason` is `replay`, or `removed` for a seat whose
+turn failed or ran past its allowance, with `removed` giving the tick it
+was removed at: its samples stop there.
 
 The record file stops growing at 1 GiB. Its last line is
 `{"kind":"full"}`, standard error says `brain record is full`, and the

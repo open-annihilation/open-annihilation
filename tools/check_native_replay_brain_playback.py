@@ -2,20 +2,38 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Replay brains watch a recording played back and change nothing.
+"""Replay brains watch a recording played back, see each player's own view, and change nothing.
 
 The fixture recording is played headless for 3,000 ticks three times:
 plain, with replay-grid seated beside both recorded players from its folder,
 and with the same brain packed as a .oabrain. Every 30 ticks replay-grid records
-an 8-by-8 grid of its own units, the enemy units it sees and its sight, and
-tries to move a unit and to say a line. The three plays print the same
-`demo tick`, `demo player:` and `demo summary:` lines and exit alike. Each
-record holds a header with the two replay seats and no player's name, 100
-samples a seat from tick 30 to tick 3,000, and a result line a seat whose
-units match the `demo player:` line. The two players' own grids differ, and
+an 8-by-8 grid of its own units, the enemy units it sees, its sight and its
+explored ground, and the enemy units its unit set holds, and tries to move a
+unit and to say a line. The three plays print the same `demo tick`,
+`demo player:` and `demo summary:` lines and exit alike.
+
+Each record holds a header with the recording's visibility rules and the two
+replay seats and no player's name, 100 samples a seat from tick 30 to tick
+3,000, and a result line a seat whose units match the `demo player:` line.
+The view is the player's under the recording's own rules, not the whole map
+the viewer is shown: at tick 300 each seat's sight covers clearly less than
+the map, and its enemies hold none of the other player's units at their
+start. Its explored ground covers clearly less than the map and grows over
+the game when the recorded game was played with mapping, and is the whole
+terrain when it was played with the terrain mapped, as the fixture was. The two players' own grids differ, and
 no enemy shows in a cell that neither the player's sight nor a neighbouring
 cell's reaches: a unit is seen by a corner of its footprint, which can lie
-in the next cell. Without the recording the check is skipped.
+in the next cell.
+
+A copy of replay-grid that raises at tick 600 is removed from both seats
+with one line each, the playback printing the same lines; its samples stop
+at tick 570 and its results say `removed` at tick 600.
+
+The whole recording is then played twice more, plain and with replay-grid
+from its folder: the same lines again, enemies seen in sight, a seat's sight
+gone once its units are, and results decided when the recorded game was,
+slot 1 won and slot 2 lost, with the tick that decided it. Without the
+recording the check is skipped.
 """
 
 import argparse
@@ -33,9 +51,19 @@ import native_offline
 RUNNER = shlex.split(os.environ.get("OA_TEST_RUNNER", ""))
 
 TICKS = 3000
+# The tick the stopping brain raises at.
+STOP_TICK = 600
+# More ticks than the fixture holds: the play runs to the recording's end.
+WHOLE_RECORDING = 1000000
 PERIOD = 30
 GRID = 8
-LAYERS = ("own", "enemies", "sight")
+LAYERS = ("own", "enemies", "sight", "explored")
+# The rows the enemy unit set keeps, and the tick the view is checked at.
+SET_LIMIT = 64
+EARLY_TICK = 300
+# At most this many of the grid's 64 cells may be in sight or explored at
+# EARLY_TICK: clearly less than the whole map.
+EARLY_CELLS = 40
 RUN_TIMEOUT_SECONDS = 600
 BRAIN = "replay-grid"
 VERSION = "1.0"
@@ -79,10 +107,24 @@ function hooks.onTick(tick)
   local unit = me:units()[1]
   if unit ~= nil and unit:move({x = 100, z = 100}) then flags = flags + 4 end
   if brain.say("watching") then flags = flags + 8 end
-  brain.record{features = {grid = brain.grid({"own", "enemies", "sight"}, 8)}, decision = flags}
+  local enemies = brain.unit_set{who = "enemies", fields = {"x", "z"}, limit = 64}
+  brain.record{
+    features = {
+      grid = brain.grid({"own", "enemies", "sight", "explored"}, 8),
+      enemy_set = enemies,
+    },
+    decision = flags,
+  }
 end
 return hooks
 """
+
+
+# replay-grid that raises at STOP_TICK, after recording what it can see.
+STOPPING_SCRIPT = SCRIPT.replace(
+    "  if tick == 0 or tick % 30 ~= 0 then",
+    "  if tick >= %d then error('stopped here') end\n  if tick == 0 or tick %% 30 ~= 0 then" % STOP_TICK,
+)
 
 
 class ScriptFailure(Exception):
@@ -97,11 +139,40 @@ def require(condition, output, message):
     raise ScriptFailure(message)
 
 
-def plant(folder):
+def plant(folder, script=SCRIPT):
     """Writes replay-grid: a manifest and brain.lua."""
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "oabrain.yaml").write_text(MANIFEST, encoding="utf-8")
-    (folder / "brain.lua").write_text(SCRIPT, encoding="utf-8")
+    (folder / "brain.lua").write_text(script, encoding="utf-8")
+
+
+def check_removed(path, stdout, output):
+    """A seat removed partway: its samples stop and its result says when."""
+    require(
+        sorted(re.findall(r"^replay brain: slot (\d) removed: .*stopped here", stdout, re.MULTILINE))
+        == ["1", "2"],
+        output,
+        "the stopping seats were not each removed once",
+    )
+    lines = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    samples = [line for line in lines if line.get("kind") == "sample"]
+    results = [line for line in lines if line.get("kind") == "result"]
+    require(
+        sorted({sample["tick"] for sample in samples}) == list(range(PERIOD, STOP_TICK, PERIOD)),
+        output,
+        "the removed seats sampled past their removal",
+    )
+    require(
+        [result.get("seat") for result in results] == [1, 2]
+        and all(
+            result.get("reason") == "removed"
+            and result.get("removed") == STOP_TICK
+            and list(result)[-1] == "removed"
+            for result in results
+        ),
+        output,
+        f"the removed seats' results were {results!r}",
+    )
 
 
 def pack(tool, folder, out):
@@ -118,7 +189,7 @@ def pack(tool, folder, out):
     require(result.returncode == 0 and out.is_file(), output, f"brain pack exited {result.returncode}")
 
 
-def play(native, game_dir, recording, work, name, extra):
+def play(native, game_dir, recording, work, name, extra, ticks=TICKS):
     """Plays the recording headless with fresh preferences. Returns status and output."""
     user = work / f"{name}-user"
     user.mkdir(parents=True, exist_ok=True)
@@ -144,7 +215,7 @@ def play(native, game_dir, recording, work, name, extra):
         "--play-demo",
         str(recording),
         "--match-ticks",
-        str(TICKS),
+        str(ticks),
         *extra,
     ]
     environment = dict(os.environ, SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy")
@@ -199,6 +270,112 @@ def sight_near(sight, row, column):
     return False
 
 
+def cells_on(grid):
+    """How many of a layer's cells are not zero."""
+    return sum(1 for row in grid for value in row if value > 0)
+
+
+def set_cells(values):
+    """The grid cells, as (row, column), the units of an x, z unit set stand in."""
+    cells = set()
+    for row in range(SET_LIMIT):
+        x = values[row]
+        z = values[SET_LIMIT + row]
+        if x == 0 and z == 0:
+            continue
+        cells.add((min(GRID - 1, z * GRID // 65536), min(GRID - 1, x * GRID // 65536)))
+    return cells
+
+
+def check_view(by_seat, mapping, output):
+    """The view is each player's own under the recording's rules: checked at EARLY_TICK and at the end."""
+    early = {seat: samples[EARLY_TICK // PERIOD - 1] for seat, samples in by_seat.items()}
+    for seat, sample in early.items():
+        values = sample["features"]["grid"]["values"]
+        other = 2 if seat == 1 else 1
+        other_own = layer(early[other]["features"]["grid"]["values"], 0)
+        other_cells = {(r, c) for r in range(GRID) for c in range(GRID) if other_own[r][c] > 0}
+        require(other_cells, output, f"seat {other} has no units at tick {EARLY_TICK}")
+        sight = cells_on(layer(values, 2))
+        explored = cells_on(layer(values, 3))
+        require(
+            0 < sight <= EARLY_CELLS,
+            output,
+            f"seat {seat} at tick {EARLY_TICK} sees {sight} of 64 cells",
+        )
+        last = cells_on(layer(by_seat[seat][-1]["features"]["grid"]["values"], 3))
+        if mapping:
+            require(
+                0 < explored <= EARLY_CELLS and last > explored,
+                output,
+                f"seat {seat} explored {explored} cells at tick {EARLY_TICK} and {last} at the end",
+            )
+        else:
+            require(
+                explored == GRID * GRID and last == GRID * GRID,
+                output,
+                f"seat {seat} explored {explored} cells of a mapped terrain",
+            )
+        enemies = layer(values, 1)
+        shown = {(r, c) for r in range(GRID) for c in range(GRID) if enemies[r][c] > 0}
+        require(
+            not (shown & other_cells),
+            output,
+            f"seat {seat} at tick {EARLY_TICK} shows enemies at seat {other}'s start: {sorted(shown & other_cells)}",
+        )
+        held = set_cells(sample["features"]["enemy_set"]["values"])
+        require(
+            not (held & other_cells),
+            output,
+            f"seat {seat}'s enemy set at tick {EARLY_TICK} holds seat {other}'s start units",
+        )
+
+
+def check_whole_record(path, stdout, output):
+    """Checks the record of the whole recording. Returns the enemy cells seen."""
+    lines = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    samples = [line for line in lines if line.get("kind") == "sample"]
+    results = [line for line in lines if line.get("kind") == "result"]
+    require(samples, output, "the whole recording recorded no sample")
+    enemy_cells = 0
+    for sample in samples:
+        values = sample["features"]["grid"]["values"]
+        enemies = layer(values, 1)
+        sight = layer(values, 2)
+        if cells_on(layer(values, 0)) == 0:
+            require(cells_on(sight) == 0, output, f"seat {sample['seat']} sees with no unit at tick {sample['tick']}")
+        for row in range(GRID):
+            for column in range(GRID):
+                if enemies[row][column] == 0:
+                    continue
+                enemy_cells += 1
+                require(
+                    sight_near(sight, row, column),
+                    output,
+                    f"seat {sample['seat']} at tick {sample['tick']} shows an enemy out of sight",
+                )
+    require(enemy_cells > 0, output, "no seat saw an enemy in the whole recording")
+    units = player_units(stdout)
+    end = max(sample["tick"] for sample in samples)
+    require([result.get("seat") for result in results] == [1, 2], output, f"the results were {results!r}")
+    for result, outcome in zip(results, ("won", "lost")):
+        decided = result.get("decided")
+        require(
+            list(result)
+            == ["kind", "seat", "winner", "tick", "units", "outcome", "reason", "decided"]
+            and result.get("outcome") == outcome
+            and result.get("winner") is (outcome == "won")
+            and result.get("reason") == "replay"
+            and isinstance(decided, int)
+            and 0 < decided <= result.get("tick")
+            and result.get("tick") >= end
+            and result.get("units") == units.get(result["seat"]),
+            output,
+            f"a whole recording's result was {result!r}; the playback printed {units!r}",
+        )
+    return enemy_cells
+
+
 def check_record(path, stdout, output, names):
     """Checks one record file. Returns the own grids and the enemy cells seen."""
     text = path.read_text(encoding="utf-8")
@@ -208,6 +385,15 @@ def check_record(path, stdout, output, names):
     require(lines and lines[0].get("kind") == "header", output, "the record has no header")
     header = lines[0]
     require(header.get("format") == 1, output, f"the header was {header!r}")
+    visibility = header.get("visibility")
+    require(
+        isinstance(visibility, dict)
+        and list(visibility) == ["mapping", "line_of_sight", "altitude_sight"]
+        and all(isinstance(value, bool) for value in visibility.values())
+        and visibility["line_of_sight"] is True,
+        output,
+        f"the header's visibility was {visibility!r}",
+    )
     seats = header.get("seats", [])
     require([seat.get("seat") for seat in seats] == [1, 2], output, f"the header seats were {seats!r}")
     for seat in seats:
@@ -228,6 +414,7 @@ def check_record(path, stdout, output, names):
     expected_ticks = list(range(PERIOD, TICKS + 1, PERIOD))
     own = {}
     enemy_cells = 0
+    by_seat = {}
     for seat in (1, 2):
         mine = [sample for sample in samples if sample.get("seat") == seat]
         require(
@@ -235,6 +422,7 @@ def check_record(path, stdout, output, names):
             output,
             f"seat {seat} sampled {len(mine)} ticks, not 30 to {TICKS}",
         )
+        by_seat[seat] = mine
         own[seat] = []
         for sample in mine:
             require(sample.get("decision") == EXPECTED_DECISION, output, f"seat {seat} decided {sample!r}")
@@ -242,6 +430,12 @@ def check_record(path, stdout, output, names):
             require(grid["shape"] == [len(LAYERS), GRID, GRID], output, f"the grid shape was {grid['shape']!r}")
             values = grid["values"]
             require(len(values) == len(LAYERS) * GRID * GRID, output, "a grid has the wrong size")
+            enemy_set = sample["features"]["enemy_set"]
+            require(
+                enemy_set["shape"] == [2, SET_LIMIT, 1] and len(enemy_set["values"]) == 2 * SET_LIMIT,
+                output,
+                f"the enemy set's shape was {enemy_set['shape']!r}",
+            )
             own[seat].append(layer(values, 0))
             enemies = layer(values, 1)
             sight = layer(values, 2)
@@ -256,6 +450,7 @@ def check_record(path, stdout, output, names):
                         f"seat {seat} at tick {sample['tick']} shows an enemy out of sight "
                         f"in row {row}, column {column}",
                     )
+    check_view(by_seat, visibility["mapping"], output)
     units = player_units(stdout)
     require([result.get("seat") for result in results] == [1, 2], output, f"the results were {results!r}")
     for result in results:
@@ -339,9 +534,44 @@ def main():
             enemy_cells += seen
         require(owns[0] == owns[1], "", "the folder and the packed brain recorded different grids")
 
+        stopping = work / "stopping" / BRAIN
+        plant(stopping, STOPPING_SCRIPT)
+        record = work / "stopping.jsonl"
+        stopped_status, stdout, output = play(
+            native,
+            game_dir,
+            recording,
+            work,
+            "stopping",
+            ["--replay-brain", str(stopping), "--brain-record", str(record)],
+        )
+        require(stopped_status == status, output, f"the stopping play exited {stopped_status}")
+        require(demo_lines(stdout) == plain, output, "the stopping play's demo lines differ")
+        check_removed(record, stdout, output)
+
+        status, whole_stdout, whole_out = play(
+            native, game_dir, recording, work, "whole-plain", [], WHOLE_RECORDING
+        )
+        whole_plain = demo_lines(whole_stdout)
+        require(any(line.startswith("demo summary:") for line in whole_plain), whole_out, "no demo summary")
+        record = work / "whole.jsonl"
+        seated_status, stdout, output = play(
+            native,
+            game_dir,
+            recording,
+            work,
+            "whole-seated",
+            ["--replay-brain", str(folder), "--brain-record", str(record)],
+            WHOLE_RECORDING,
+        )
+        require(seated_status == status, output, f"the whole seated play exited {seated_status}, not {status}")
+        require(demo_lines(stdout) == whole_plain, output, "the whole seated play's demo lines differ")
+        whole_enemy_cells = check_whole_record(record, stdout, output)
+
     print(
-        f"replay brain playback check: ok: {TICKS} ticks, 100 samples a seat, "
-        f"{enemy_cells} enemy cells all in sight, folder and package alike"
+        f"replay brain playback check: ok: {TICKS} ticks, 100 samples a seat, folder and "
+        f"package alike, {enemy_cells} enemy cells in sight; the whole recording "
+        f"{whole_enemy_cells} enemy cells in sight, slot 1 won and slot 2 lost"
     )
 
 
