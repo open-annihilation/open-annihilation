@@ -826,6 +826,124 @@ void samples_count_orders_and_fold_the_timeline() {
     OA_CHECK(streams.timeline(1).back().units == 6);
 }
 
+void order_lines_read_as_words() {
+    lab::BrainLabNames names;
+    names.unit_type = [](void*, uint16_t slot) {
+        if (slot == 1)
+            return std::string("ARMCOM");
+        if (slot == 251)
+            return std::string("CORAK");
+        return std::string();
+    };
+    names.type_name = [](void*, uint16_t type) {
+        return type == 68 ? std::string("ARMSOLAR") : std::string();
+    };
+    const auto words = [&names](std::string_view line) {
+        return lab::brain_lab_order_words(line, names);
+    };
+    // Places in whole map units, units by number and type, types by name.
+    OA_CHECK(words("build 1 68 136314880 0 140509184") == "build #1 ARMCOM: ARMSOLAR @ 2080, 2144");
+    OA_CHECK(words("move 1 67108864 0 50331648 1") == "move #1 ARMCOM -> 1024, 768 queue");
+    OA_CHECK(words("patrol 7 -65536 0 131072 0") == "patrol #7 -> -1, 2");
+    OA_CHECK(words("attack 1 251") == "attack #1 ARMCOM -> #251 CORAK");
+    OA_CHECK(words("attack_point 1 65536 0 131072") == "attack #1 ARMCOM @ 1, 2");
+    OA_CHECK(words("queue 30 68 5") == "queue #30: ARMSOLAR x5");
+    OA_CHECK(words("queue 30 69 5") == "queue #30: 69 x5");
+    OA_CHECK(words("on 30 0") == "on #30: off");
+    OA_CHECK(words("stance 251 0 2") == "stance #251 CORAK: move hold · fire at_will");
+    OA_CHECK(words("assign 1 4") == "assign #1 ARMCOM: squad 4");
+    OA_CHECK(words("refused build 1") == "refused build #1 ARMCOM");
+    OA_CHECK(words("order reclaim 1 65536 0 65536 0") == "reclaim #1 ARMCOM @ 1, 1");
+    OA_CHECK(words("order guard 1 251 1") == "guard #1 ARMCOM -> #251 CORAK queue");
+    OA_CHECK(words("order requeue 30 68 2") == "requeue #30: ARMSOLAR x2");
+    OA_CHECK(words("order state 30 3 1") == "state #30: 3 1");
+    OA_CHECK(words("order cloak 1 1") == "cloak #1 ARMCOM: on");
+    OA_CHECK(words("order stop 1") == "stop #1 ARMCOM");
+    // A line that is not an order, or whose numbers cannot be read, has none.
+    OA_CHECK(words("move 1 x 0 0 0").empty());
+    OA_CHECK(words("build 1 68").empty());
+    OA_CHECK(words("section economy").empty());
+    OA_CHECK(lab::brain_lab_order_words("attack 1 251", {}) == "attack #1 -> #251");
+
+    // The streams keep the log's own text and the words beside it; the
+    // console and the inspector show the words.
+    lab::BrainLabStreams streams;
+    streams.reset(2);
+    streams.set_names(names);
+    streams.take_log("tick 5 seat 0 brain\nbuild 1 68 136314880 0 140509184\nsection economy\n");
+    const std::deque<lab::BrainLabLine>& given = streams.unit_orders(1);
+    OA_CHECK(given.size() == 1 && given.back().text == "build 1 68 136314880 0 140509184");
+    OA_CHECK(given.back().words == "build #1 ARMCOM: ARMSOLAR @ 2080, 2144");
+    OA_CHECK(lab::brain_lab_shown_text(given.back()) == given.back().words);
+    const std::vector<const lab::BrainLabLine*> sections =
+        streams.lines(1, lab::brain_lab_kind_bit(lab::BrainLabLineKind::section), 0, 4);
+    OA_CHECK(sections.size() == 1 && lab::brain_lab_shown_text(*sections[0]) == "section economy");
+}
+
+void a_hook_called_each_tick_folds_into_one_line() {
+    lab::BrainLabStreams streams;
+    streams.reset(2);
+    const lab::BrainLabKinds calls = lab::brain_lab_kind_bit(lab::BrainLabLineKind::call);
+    for (uint32_t tick = 10; tick <= 14; ++tick)
+        streams.take_log(
+            "tick " + std::to_string(tick) + " seat 0 brain\ncall onTick " + std::to_string(tick) +
+            "\n"
+        );
+    std::vector<const lab::BrainLabLine*> shown = streams.lines(1, calls, 0, 10);
+    OA_CHECK(shown.size() == 1);
+    OA_CHECK(
+        shown.size() == 1 && shown[0]->repeats == 4 && shown[0]->first_tick == 10 &&
+        shown[0]->tick == 14
+    );
+    OA_CHECK(shown.size() == 1 && lab::brain_lab_shown_text(*shown[0]) == "call onTick x5 (10-14)");
+    // The folded line moves to the newest place, after the print between.
+    streams.take_print(0, 15, "between");
+    streams.take_log("tick 15 seat 0 brain\ncall onTick 15\n");
+    const lab::BrainLabKinds both = calls | lab::brain_lab_kind_bit(lab::BrainLabLineKind::print);
+    shown = streams.lines(1, both, 0, 10);
+    OA_CHECK(shown.size() == 2 && shown[0]->text == "between" && shown[1]->repeats == 5);
+    // Another hook, a skipped tick, or a call with its own numbers stands alone.
+    streams.take_log("tick 15 seat 0 brain\ncall onUnitIdle 12\n");
+    streams.take_log("tick 15 seat 0 brain\ncall onUnitIdle 13\n");
+    streams.take_log("tick 17 seat 0 brain\ncall onTick 17\n");
+    shown = streams.lines(1, calls, 0, 10);
+    OA_CHECK(shown.size() == 4);
+    OA_CHECK(
+        shown.size() == 4 && lab::brain_lab_shown_text(*shown[1]) == "call onUnitIdle 12" &&
+        shown[3]->repeats == 0
+    );
+    // Each seat folds its own.
+    streams.take_log("tick 17 seat 1 brain\ncall onTick 17\n");
+    OA_CHECK(streams.lines(2, calls, 0, 10).size() == 1 && streams.count(3, calls) == 5);
+}
+
+void the_instructions_read_a_window_and_leave_the_opening_out() {
+    lab::BrainLabStreams streams;
+    streams.reset(2);
+    const auto sample_at = [&streams](uint32_t tick, uint64_t instructions) {
+        lab::BrainLabSample sample;
+        sample.tick = tick;
+        sample.brain = true;
+        sample.sandbox = true;
+        sample.budget = 2000000;
+        sample.instructions = instructions;
+        streams.take_sample(0, sample);
+    };
+    // The opening's fits and start: a tick of 22M, left out of the cell.
+    streams.take_log("tick 1 seat 0 brain\ncall fits\ncall start\n");
+    sample_at(1, 22400000);
+    OA_CHECK(streams.totals(0).recent_instructions == 0);
+    OA_CHECK(streams.timeline(0).back().opening);
+    // A burst every tenth tick reads as the burst for the window's ticks.
+    for (uint32_t tick = 2; tick <= 20; ++tick)
+        sample_at(tick, tick == 10 ? 8263 : 0);
+    OA_CHECK(streams.totals(0).recent_instructions == 8263);
+    OA_CHECK(!streams.timeline(0).back().opening);
+    for (uint32_t tick = 21; tick <= 40; ++tick)
+        sample_at(tick, 150);
+    OA_CHECK(streams.totals(0).recent_instructions == 150);
+}
+
 void order_lines_name_their_unit() {
     uint16_t unit = 0;
     OA_CHECK(lab::brain_lab_order_unit("move 12 1 2 3 0", unit) && unit == 12);
@@ -979,8 +1097,18 @@ void the_inspector_lists_a_unit() {
         {"barrel", {}, {}, true},
     };
     std::deque<lab::BrainLabLine> given;
-    given.push_back({1, 10, 0, lab::BrainLabLineKind::order, false, "move 12 1100 0 800 0"});
-    given.push_back({2, 11, 0, lab::BrainLabLineKind::refused, false, "refused build 12"});
+    const auto given_line = [&given](uint32_t tick, lab::BrainLabLineKind kind, std::string text) {
+        lab::BrainLabLine line;
+        line.number = given.size() + 1;
+        line.tick = tick;
+        line.kind = kind;
+        line.text = std::move(text);
+        given.push_back(std::move(line));
+    };
+    given_line(9, lab::BrainLabLineKind::order, "build 12 68 65536 0 131072");
+    given.back().words = "build #12 ARMCOM: ARMSOLAR @ 1, 2";
+    given_line(10, lab::BrainLabLineKind::order, "move 12 1100 0 800 0");
+    given_line(11, lab::BrainLabLineKind::refused, "refused build 12");
 
     std::vector<lab::BrainLabRow> rows =
         lab::brain_lab_inspector_rows(unit, "1 Built-in · Hard", given, words);
@@ -993,6 +1121,14 @@ void the_inspector_lists_a_unit() {
     const auto value = [&](std::size_t index) {
         return index < rows.size() ? rows[index].value : std::string("(missing)");
     };
+    // A part's heading: its words, and its count beside them.
+    const auto heading = [&](std::string_view label, std::string_view count) {
+        const auto found = std::find_if(rows.begin(), rows.end(), [&](const lab::BrainLabRow& row) {
+            return row.tone == lab::BrainLabRowTone::heading && row.label == label &&
+                   row.count == count;
+        });
+        return static_cast<std::size_t>(found - rows.begin());
+    };
     OA_CHECK(rows.front().label == "Owner" && rows.front().value == "1 Built-in · Hard");
     OA_CHECK(value(at("Health")) == "2800/3000");
     OA_CHECK(at("Built") == rows.size());
@@ -1001,23 +1137,27 @@ void the_inspector_lists_a_unit() {
     const std::size_t flags = at("Flags");
     OA_CHECK(value(flags) == "live has-weapons active");
     OA_CHECK(rows[flags + 1].label.empty() && value(flags + 1) == "build-stance");
-    const std::size_t orders = at("Order queue (1)");
+    const std::size_t orders = heading("Order queue", "1");
     OA_CHECK(rows[orders].tone == lab::BrainLabRowTone::heading);
     OA_CHECK(rows[orders + 1].label == "1" && value(orders + 1) == "Move 1100, 800");
-    OA_CHECK(at("Secondary queue (0)") == rows.size());
-    const std::size_t path = at("Path (2)");
+    OA_CHECK(heading("Secondary queue", "0") == rows.size());
+    const std::size_t path = heading("Path", "2");
     OA_CHECK(rows[path + 1].label == "1" && value(path + 1) == "1050, 780");
     OA_CHECK(value(at("ARM_DISINTEGRATOR")).empty());
     OA_CHECK(value(at("Reload")) == "12/30");
     OA_CHECK(value(at("Target")) == "#251");
     // The orders given, newest first.
-    const std::size_t orders_given = at("Orders given (2)");
+    const std::size_t orders_given = heading("Orders given", "3");
     OA_CHECK(rows[orders_given + 1].label == "11" && value(orders_given + 1) == "refused build 12");
     OA_CHECK(rows[orders_given + 1].tone == lab::BrainLabRowTone::refused);
     OA_CHECK(rows[orders_given + 2].label == "10");
+    // The unit's own number and type are left out: the title shows them.
+    OA_CHECK(value(orders_given + 3) == "build: ARMSOLAR @ 1, 2");
+    OA_CHECK(rows[orders_given + 3].section == lab::BrainLabSection::given);
+    OA_CHECK(rows.front().section == lab::BrainLabSection::unit);
     OA_CHECK(value(at("MotionControl")) == "Sleeping until tick 304");
     OA_CHECK(value(at("AimPrimary")) == "Waiting for turret y to turn");
-    OA_CHECK(at("Script threads (2)") < at("Pieces (2)"));
+    OA_CHECK(heading("Script threads", "2") < heading("Pieces", "2"));
     OA_CHECK(value(at("turret")) == "0, 3.5, 0 · 0°, 90°, 0°");
     OA_CHECK(value(at("barrel")) == "0, 0, 0 · 0°, 0°, 0° · hidden");
 
@@ -1036,11 +1176,11 @@ void the_inspector_lists_a_unit() {
         rows.front().tone == lab::BrainLabRowTone::gone && rows.front().label == "Gone at tick 300"
     );
     OA_CHECK(value(at("Built")) == "45%");
-    OA_CHECK(value(at("Path (0)") + 1) == "Searching for a route");
+    OA_CHECK(value(heading("Path", "0") + 1) == "Searching for a route");
     OA_CHECK(value(at("Weapons") + 1) == "None");
-    OA_CHECK(value(at("Orders given (0)") + 1) == "None");
-    OA_CHECK(value(at("Script threads (0)") + 1) == "No script");
-    OA_CHECK(value(at("Pieces (0)") + 1) == "None");
+    OA_CHECK(value(heading("Orders given", "0") + 1) == "None");
+    OA_CHECK(value(heading("Script threads", "0") + 1) == "No script");
+    OA_CHECK(value(heading("Pieces", "0") + 1) == "None");
 }
 
 /// Returns a Lua line's pieces as ink letters, one a byte: p plain, k
@@ -1959,6 +2099,9 @@ int main() {
         each_brain_turn_draws_anew();
         samples_count_orders_and_fold_the_timeline();
         order_lines_name_their_unit();
+        order_lines_read_as_words();
+        a_hook_called_each_tick_folds_into_one_line();
+        the_instructions_read_a_window_and_leave_the_opening_out();
         each_unit_keeps_its_orders();
         the_inspector_words_numbers_and_orders();
         the_inspector_lists_a_unit();

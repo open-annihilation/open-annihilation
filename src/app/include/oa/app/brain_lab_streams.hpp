@@ -7,10 +7,13 @@
 // army, orders, refusals, instructions, bank and Lua memory), folded into a
 // timeline of bounded length, with marks for stops, refused orders and
 // brain.section labels, the newest order lines each unit was given, and the
-// shapes each seat's last brain turn drew with brain.debug. The console, the
+// shapes each seat's last brain turn drew with brain.debug. An order line is
+// also kept in words a person reads (units and types by name, places in map
+// units), and a hook the seat is called on again and again, such as onTick
+// each tick, is kept as one line that counts its calls. The console, the
 // seat bar, the timeline, the unit inspector and the battlefield's drawing
 // read it. Nothing here reads the match: the app hands each line and sample
-// over.
+// over, and names units and types through BrainLabNames.
 #pragma once
 
 #include <array>
@@ -82,6 +85,28 @@ struct BrainLabLine {
     BrainLabLineKind kind{}; ///< what it is
     bool traceback{};        ///< a line of a stop's traceback, under the stop
     std::string text{};      ///< the line, without the tick and the seat
+    /// An order line in words a person reads: its units and types by name
+    /// and its places in map units (brain_lab_order_words). Empty for any
+    /// other line, and for an order line the words could not be made of.
+    std::string words{};
+    /// More calls of the same hook folded into this `call` line, one after
+    /// another; 0 for a line that stands alone.
+    uint32_t repeats{};
+    /// The tick of the first call folded into this line; `tick` is the last's.
+    uint32_t first_tick{};
+};
+
+/// What the streams ask of the match to name the units and types an order
+/// line gives by number. A hook left null names nothing, and the line keeps
+/// its numbers.
+struct BrainLabNames {
+    void* context{}; ///< passed back to every hook
+    /// Returns the unit name of the type of the unit in a slot, such as
+    /// ARMCOM; empty for an empty slot. Null names no unit.
+    std::string (*unit_type)(void* context, uint16_t slot){};
+    /// Returns a type's unit name by its index, such as ARMSOLAR; empty for
+    /// no such type. Null names no type.
+    std::string (*type_name)(void* context, uint16_t type){};
 };
 
 /// One seat at the end of one tick, as the app reads it.
@@ -138,6 +163,10 @@ struct BrainLabPoint {
     int64_t energy{};        ///< energy stored at the last tick
     uint32_t units{};        ///< units at the last tick
     uint64_t instructions{}; ///< the most instructions one tick of it used
+    /// One of its ticks called the brain's `fits` or `start`: its opening,
+    /// or a reload's, which may use many times a tick's budget. The
+    /// instructions graph leaves these out of its scale.
+    bool opening{};
 };
 
 /// What a `brain.debug` shape is.
@@ -176,10 +205,14 @@ struct BrainLabDrawing {
 struct BrainLabSeatTotals {
     BrainLabSample latest{}; ///< the last sample taken; tick 0 before any
     bool sampled{};          ///< a sample has been taken
-    uint64_t refused{};      ///< orders refused since the match started
-    uint64_t orders{};       ///< orders given since the match started
-    bool stopped{};          ///< the brain stopped
-    uint32_t stop_tick{};    ///< the tick it stopped on
+    /// The most instructions one tick used among the last
+    /// BrainLabStreams::instruction_window ticks sampled, the opening's
+    /// ticks left out: what a brain that works in bursts costs.
+    uint64_t recent_instructions{};
+    uint64_t refused{};   ///< orders refused since the match started
+    uint64_t orders{};    ///< orders given since the match started
+    bool stopped{};       ///< the brain stopped
+    uint32_t stop_tick{}; ///< the tick it stopped on
 };
 
 /// Every seat's console lines, samples, timeline and marks.
@@ -207,6 +240,14 @@ class BrainLabStreams {
     static constexpr std::size_t unit_orders_kept = 32;
     /// Shapes kept of one seat's turn: the most its brain log holds.
     static constexpr std::size_t shapes_a_turn = 256;
+    /// The ticks the seat bar's instructions look back over: a second at
+    /// normal speed.
+    static constexpr std::size_t instruction_window = 30;
+
+    /// Sets how order lines name units and types from the next line on.
+    ///
+    /// @param names the hooks; empty ones leave the numbers
+    void set_names(BrainLabNames names) noexcept { names_ = names; }
 
     /// Empties every stream for a match of `seats` seats.
     ///
@@ -386,6 +427,11 @@ class BrainLabStreams {
         /// The sections of its last turn, sorted.
         std::vector<std::string> sections{};
         BrainLabDrawing drawing{}; ///< what its last brain turn drew
+        /// The instructions of its last instruction_window samples, a ring.
+        std::array<uint64_t, instruction_window> recent{};
+        std::size_t recent_next{}; ///< where the ring's next sample goes
+        /// Its brain was called on `fits` or `start` since its last sample.
+        bool opening{};
     };
 
     /// A turn of the brain log being read.
@@ -431,6 +477,7 @@ class BrainLabStreams {
     uint32_t last_tick_{};                            ///< the last tick sampled
     bool sampled_{};                                  ///< a sample has been taken
     uint64_t revision_{};                             ///< changes with every take
+    BrainLabNames names_{};                           ///< how order lines name units and types
 };
 
 /// Tells a brain log line's kind by its first word.
@@ -476,5 +523,29 @@ brain_lab_log_heading(std::string_view line, uint32_t& tick, uint8_t& seat) noex
 /// @return false for a line of another kind, or one whose word there is
 ///     not a slot
 [[nodiscard]] bool brain_lab_order_unit(std::string_view line, uint16_t& unit) noexcept;
+
+/// Returns a brain log order line, or a `refused` line, in words a person
+/// reads: its first word, then each unit as `#<slot>` and its type's unit
+/// name, each type by its unit name, each place as `x, z` in whole map
+/// units (the log's 16.16 values over 65536), and the rest after them:
+/// `move #12 ARMPW -> 1024, 768`, `build #1 ARMCOM: ARMSOLAR @ 2080, 2144`,
+/// `queue #30 ARMLAB: ARMPW x5`, `attack #7 ARMFLASH -> #251 CORAK`,
+/// `stance #251 CORAK: move hold · fire at_will`, `refused build #1 ARMCOM`.
+/// A queued order ends with ` queue`. A name the hooks do not give is left
+/// out, leaving `#<slot>` or the type's number.
+///
+/// @param line the line, without its newline
+/// @param names how units and types are named
+/// @return the words; empty for any other line, or one whose numbers cannot be read
+[[nodiscard]] std::string brain_lab_order_words(std::string_view line, const BrainLabNames& names);
+
+/// Returns a console line as the console and the inspector show it: an
+/// order line's words, a `call` line that folds repeats with the count and
+/// the first and last ticks (`call onTick x38 (4613-4650)`), and any other
+/// line's text.
+///
+/// @param line the line
+/// @return the text shown
+[[nodiscard]] std::string brain_lab_shown_text(const BrainLabLine& line);
 
 } // namespace oa::app

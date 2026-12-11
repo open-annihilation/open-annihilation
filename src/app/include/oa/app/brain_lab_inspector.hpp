@@ -107,11 +107,46 @@ enum class BrainLabRowTone : uint8_t {
     gone,    ///< the unit is gone
 };
 
+/// The parts of the inspector, each under its heading but the first; a
+/// person can collapse each but the first.
+enum class BrainLabSection : uint8_t {
+    unit,      ///< the owner, health, place, standing orders and flags
+    orders,    ///< the order queue
+    secondary, ///< the secondary queue
+    path,      ///< the route
+    weapons,   ///< the weapons
+    given,     ///< the orders the seat gave it
+    threads,   ///< the script's threads
+    pieces,    ///< the script's pieces
+};
+
+/// How many parts the inspector has.
+inline constexpr std::size_t brain_lab_sections = 8;
+
+/// A set of the inspector's parts: bit `1 << section` for each it holds.
+using BrainLabSections = uint16_t;
+
+/// Returns a section's bit in a set of sections.
+///
+/// @param section the section
+/// @return its bit
+[[nodiscard]] constexpr BrainLabSections brain_lab_section_bit(BrainLabSection section) noexcept {
+    return static_cast<BrainLabSections>(1U << static_cast<unsigned>(section));
+}
+
+/// Returns a section's word, for automation and the preferences.
+///
+/// @param section the section
+/// @return unit, orders, secondary, path, weapons, given, threads or pieces
+[[nodiscard]] std::string_view brain_lab_section_word(BrainLabSection section) noexcept;
+
 /// One row of the inspector.
 struct BrainLabRow {
-    BrainLabRowTone tone{}; ///< how it is drawn
-    std::string label{};    ///< the words on its left
-    std::string value{};    ///< the words on its right
+    BrainLabRowTone tone{};    ///< how it is drawn
+    std::string label{};       ///< the words on its left; a heading's words
+    std::string value{};       ///< the words on its right
+    BrainLabSection section{}; ///< the part it belongs to; a heading's own part
+    std::string count{};       ///< a heading's count, such as `14`; empty for none
 };
 
 /// The words the inspector shows, in the language shown.
@@ -178,8 +213,10 @@ struct BrainLabInspectorWords {
 /// Returns the rows the inspector shows for a unit, top to bottom: the
 /// owner, health, how finished it is when it is not, its place and
 /// heading, its standing orders and flags; then its orders, secondary
-/// orders, route, weapons, the order lines its seat gave it newest first,
-/// its script's threads and its pieces, each under a heading.
+/// orders, route, weapons, the order lines its seat gave it newest first
+/// (in words a person reads: brain_lab_shown_text), its script's threads
+/// and its pieces, each under a heading with its count. Every row names
+/// its part.
 ///
 /// @param unit the unit
 /// @param owner the owning seat's number and player, such as `1 Built-in · Hard`

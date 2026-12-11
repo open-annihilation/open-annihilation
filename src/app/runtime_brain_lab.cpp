@@ -13,6 +13,7 @@
 #include "oa/app/brain_lab.hpp"
 #include "oa/app/brain_match.hpp"
 #include "oa/core/game_state.h"
+#include "oa/core/unit_def.h"
 #include "oa/platform/files.hpp"
 #include "oa/sim/ai.hpp"
 #include "oa/sim/brains/seat.hpp"
@@ -65,6 +66,21 @@ int32_t builtin_difficulty(std::string_view level) {
     if (level == "medium")
         return OA_DIFFICULTY_MEDIUM;
     return OA_DIFFICULTY_HARD;
+}
+
+/// Returns a unit type's unit name, such as ARMSOLAR.
+///
+/// @param world the match
+/// @param type the type's index
+/// @return the name; empty for no such type
+std::string brain_lab_type_name(const oa::World& world, uint16_t type) {
+    if (type == 0 || world.unit_defs == nullptr || type >= world.unit_def_count)
+        return {};
+    const oa::UnitDef& definition = world.unit_defs[type];
+    std::size_t length = 0;
+    while (length < sizeof definition.unit_name && definition.unit_name[length] != '\0')
+        ++length;
+    return std::string(definition.unit_name, length);
 }
 
 std::string builtin_level_word(std::string_view level) {
@@ -142,6 +158,25 @@ void Runtime::start_brain_lab_streams(std::size_t seats) {
     // A headless match prints its report and keeps no streams.
     state.collecting = !options_.headless_check;
     state.streams.reset(seats);
+    // Order lines name their units and types from the match being played.
+    BrainLabNames names;
+    names.context = this;
+    names.unit_type = [](void* context, uint16_t slot) {
+        const Runtime& runtime = *static_cast<const Runtime*>(context);
+        if (runtime.match_ == nullptr)
+            return std::string();
+        const oa::World& world = runtime.match_->state();
+        if (world.units == nullptr || slot >= world.unit_slot_count)
+            return std::string();
+        return brain_lab_type_name(world, world.units[slot].type_index);
+    };
+    names.type_name = [](void* context, uint16_t type) {
+        const Runtime& runtime = *static_cast<const Runtime*>(context);
+        if (runtime.match_ == nullptr)
+            return std::string();
+        return brain_lab_type_name(runtime.match_->state(), type);
+    };
+    state.streams.set_names(names);
     state.instructions_seen = {};
     state.refusals_seen = {};
     state.console_seats = brain_lab_every_seat;

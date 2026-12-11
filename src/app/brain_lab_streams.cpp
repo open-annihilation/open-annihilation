@@ -6,12 +6,15 @@
 
 #include "oa/app/brain_lab_streams.hpp"
 
+#include "oa/app/brain_lab_inspector.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -28,6 +31,16 @@ constexpr std::array<std::string_view, 10> kOrderWords{
 
 /// The first words of the lines that are random draws.
 constexpr std::array<std::string_view, 3> kDrawWords{"draw", "own-draw", "resync"};
+
+/// The hooks a brain's opening calls: its fit to the match and its start.
+constexpr std::array<std::string_view, 2> kOpeningHooks{"fits", "start"};
+
+/// The bits of a 16.16 value below its whole units.
+constexpr int kFixedShift = 16;
+
+/// The `order` lines whose numbers are a unit, a count and a type or a
+/// state rather than a unit, a target and a queue flag.
+constexpr std::array<std::string_view, 2> kCountedOrders{"requeue", "state"};
 
 /// Returns a line's first word.
 ///
@@ -129,6 +142,90 @@ std::string_view cut_line(std::string_view text) noexcept {
     return text.substr(0, end);
 }
 
+/// Reads the whole numbers of a line's words, each of which may start with
+/// a minus sign.
+///
+/// @param rest the words, separated by single spaces
+/// @param[out] numbers the numbers, in order
+/// @return false when a word is not a number from -2147483648 to 2147483647
+bool read_numbers(std::string_view rest, std::vector<int32_t>& numbers) {
+    numbers.clear();
+    while (!rest.empty()) {
+        int32_t number = 0;
+        if (!read_signed(take_word(rest), number))
+            return false;
+        numbers.push_back(number);
+    }
+    return true;
+}
+
+/// Returns a unit as an order line's words name it: `#<slot>` and its
+/// type's unit name, when the names give one.
+///
+/// @param slot the unit's slot
+/// @param names how units are named
+/// @return such as `#12 ARMPW`, or `#12`
+std::string unit_words(int32_t slot, const BrainLabNames& names) {
+    std::string words = "#" + std::to_string(slot);
+    if (names.unit_type != nullptr && slot > 0 && slot <= UINT16_MAX) {
+        const std::string type = names.unit_type(names.context, static_cast<uint16_t>(slot));
+        if (!type.empty())
+            words += " " + type;
+    }
+    return words;
+}
+
+/// Returns a type as an order line's words name it: its unit name, or its
+/// number when the names give none.
+///
+/// @param type the type's index
+/// @param names how types are named
+/// @return such as `ARMSOLAR`, or `68`
+std::string type_words(int32_t type, const BrainLabNames& names) {
+    if (names.type_name != nullptr && type > 0 && type <= UINT16_MAX) {
+        std::string name = names.type_name(names.context, static_cast<uint16_t>(type));
+        if (!name.empty())
+            return name;
+    }
+    return std::to_string(type);
+}
+
+/// Returns a place as an order line's words give it: x and z in whole map
+/// units.
+///
+/// @param x across the map, 16.16
+/// @param z down the map, 16.16
+/// @return such as `2080, 2144`
+std::string place_words(int32_t x, int32_t z) {
+    // An arithmetic shift rounds toward minus infinity, as the map's cells do.
+    return std::to_string(static_cast<int64_t>(x) >> kFixedShift) + ", " +
+           std::to_string(static_cast<int64_t>(z) >> kFixedShift);
+}
+
+/// Returns ` queue` for a queued order, nothing otherwise.
+///
+/// @param flag the line's queue flag
+/// @return the words
+std::string_view queue_words(int32_t flag) {
+    return flag != 0 ? std::string_view(" queue") : std::string_view();
+}
+
+/// Tells whether a `call` line can fold into the one before it: the hook's
+/// name, and nothing after it but the tick it was called on.
+///
+/// @param text the line
+/// @param tick the tick it was written on
+/// @param[out] hook the hook's name
+/// @return true for such a line
+bool folding_call(std::string_view text, uint32_t tick, std::string_view& hook) {
+    std::string_view rest = text;
+    if (take_word(rest) != "call")
+        return false;
+    hook = take_word(rest);
+    if (hook.empty())
+        return false;
+    return rest.empty() || rest == std::to_string(tick);
+}
 } // namespace
 
 bool brain_lab_log_heading(std::string_view line, uint32_t& tick, uint8_t& seat) noexcept {
@@ -290,6 +387,25 @@ void BrainLabStreams::keep(
     uint8_t seat, uint32_t tick, BrainLabLineKind kind, std::string_view text, bool traceback
 ) {
     Lines& lines = seat_[seat].lines[static_cast<std::size_t>(kind)];
+    // A hook called again, tick after tick, folds into its last line, which
+    // moves to the newest place: the console is not filled by one hook.
+    std::string_view hook;
+    std::string_view last_hook;
+    if (kind == BrainLabLineKind::call && !lines.empty() && folding_call(text, tick, hook) &&
+        folding_call(lines.back().text, lines.back().tick, last_hook) && hook == last_hook &&
+        tick >= lines.back().tick && tick <= lines.back().tick + 1) {
+        BrainLabLine folded = std::move(lines.back());
+        lines.pop_back();
+        if (folded.repeats == 0)
+            folded.first_tick = folded.tick;
+        ++folded.repeats;
+        folded.number = next_number_++;
+        folded.tick = tick;
+        folded.text = std::string(cut_line(text));
+        lines.push_back(std::move(folded));
+        ++revision_;
+        return;
+    }
     if (lines.size() >= lines_per_kind)
         lines.pop_front();
     BrainLabLine line;
@@ -301,6 +417,8 @@ void BrainLabStreams::keep(
     line.text = std::string(cut_line(text));
     // A tab is drawn as a space.
     std::replace(line.text.begin(), line.text.end(), '\t', ' ');
+    if (kind == BrainLabLineKind::order || kind == BrainLabLineKind::refused)
+        line.words = brain_lab_order_words(line.text, names_);
     lines.push_back(std::move(line));
     ++revision_;
 }
@@ -370,7 +488,13 @@ void BrainLabStreams::take_log(std::string_view text) {
         if (!turn_.open || !brain_lab_log_kind(line, kind))
             continue;
         Seat& owner = seat_[turn_.seat];
-        if (kind == BrainLabLineKind::order) {
+        if (kind == BrainLabLineKind::call) {
+            std::string_view rest = line;
+            std::ignore = take_word(rest);
+            const std::string_view hook = take_word(rest);
+            if (std::find(kOpeningHooks.begin(), kOpeningHooks.end(), hook) != kOpeningHooks.end())
+                owner.opening = true;
+        } else if (kind == BrainLabLineKind::order) {
             ++owner.orders;
         } else if (kind == BrainLabLineKind::refused) {
             if (owner.refused++ == 0) {
@@ -478,6 +602,7 @@ void BrainLabStreams::fold_timelines() {
                 folded.energy = later.energy;
                 folded.units = later.units;
                 folded.instructions = std::max(folded.instructions, later.instructions);
+                folded.opening = folded.opening || later.opening;
             }
             points[kept++] = folded;
         }
@@ -511,6 +636,13 @@ void BrainLabStreams::take_sample(uint8_t seat, BrainLabSample sample) {
     totals.sampled = true;
     totals.orders += sample.orders;
     totals.refused += sample.refused;
+    // The last window of ticks' instructions, an opening's left out: it is
+    // paid for once and would hide what each tick after it costs.
+    const bool opening = held.opening;
+    held.opening = false;
+    held.recent[held.recent_next] = opening ? 0 : sample.instructions;
+    held.recent_next = (held.recent_next + 1) % instruction_window;
+    totals.recent_instructions = *std::max_element(held.recent.begin(), held.recent.end());
 
     std::vector<BrainLabPoint>& points = held.timeline;
     if (held.folded > 0 && held.folded < ticks_a_point_ && !points.empty()) {
@@ -520,6 +652,7 @@ void BrainLabStreams::take_sample(uint8_t seat, BrainLabSample sample) {
         last.energy = sample.energy;
         last.units = sample.units;
         last.instructions = std::max(last.instructions, sample.instructions);
+        last.opening = last.opening || opening;
         ++held.folded;
     } else {
         if (points.size() >= timeline_points)
@@ -531,6 +664,7 @@ void BrainLabStreams::take_sample(uint8_t seat, BrainLabSample sample) {
         point.energy = sample.energy;
         point.units = sample.units;
         point.instructions = sample.instructions;
+        point.opening = opening;
         points.push_back(point);
         held.folded = 1;
     }
@@ -652,6 +786,85 @@ const BrainLabDrawing& BrainLabStreams::drawing(uint8_t seat) const noexcept {
     if (seat >= seats_)
         return none;
     return seat_[seat].drawing;
+}
+
+std::string brain_lab_order_words(std::string_view line, const BrainLabNames& names) {
+    std::string_view rest = line;
+    const std::string_view word = take_word(rest);
+    std::vector<int32_t> numbers;
+    if (word == "refused") {
+        // `refused <order> <unit>`: the order the engine would not give.
+        const std::string_view order = take_word(rest);
+        if (order.empty() || !read_numbers(rest, numbers) || numbers.size() != 1)
+            return {};
+        return "refused " + std::string(order) + " " + unit_words(numbers[0], names);
+    }
+    if (word == "order") {
+        // `order <name> <unit> …`: a point order (x y z queue), a target
+        // order (target queue), a counted one (type or state, count), cloak
+        // (on) or the unit alone.
+        const std::string_view name = take_word(rest);
+        if (name.empty() || !read_numbers(rest, numbers) || numbers.empty())
+            return {};
+        std::string words = std::string(name) + " " + unit_words(numbers[0], names);
+        const bool counted =
+            std::find(kCountedOrders.begin(), kCountedOrders.end(), name) != kCountedOrders.end();
+        if (numbers.size() == 5)
+            return words + " @ " + place_words(numbers[1], numbers[3]) +
+                   std::string(queue_words(numbers[4]));
+        if (numbers.size() == 3 && name == "requeue")
+            return words + ": " + type_words(numbers[1], names) + " x" + std::to_string(numbers[2]);
+        if (numbers.size() == 3 && counted)
+            return words + ": " + std::to_string(numbers[1]) + " " + std::to_string(numbers[2]);
+        if (numbers.size() == 3)
+            return words + " -> " + unit_words(numbers[1], names) +
+                   std::string(queue_words(numbers[2]));
+        if (numbers.size() == 2)
+            return words + (numbers[1] != 0 ? ": on" : ": off");
+        if (numbers.size() == 1)
+            return words;
+        return {};
+    }
+    if (!read_numbers(rest, numbers) || numbers.empty())
+        return {};
+    const std::string unit = unit_words(numbers[0], names);
+    if ((word == "move" || word == "patrol") && numbers.size() == 5)
+        return std::string(word) + " " + unit + " -> " + place_words(numbers[1], numbers[3]) +
+               std::string(queue_words(numbers[4]));
+    if (word == "attack" && numbers.size() == 2)
+        return "attack " + unit + " -> " + unit_words(numbers[1], names);
+    if (word == "attack_point" && numbers.size() == 4)
+        return "attack " + unit + " @ " + place_words(numbers[1], numbers[3]);
+    if (word == "build" && numbers.size() == 5)
+        return "build " + unit + ": " + type_words(numbers[1], names) + " @ " +
+               place_words(numbers[2], numbers[4]);
+    if (word == "queue" && numbers.size() == 3)
+        return "queue " + unit + ": " + type_words(numbers[1], names) + " x" +
+               std::to_string(numbers[2]);
+    if (word == "on" && numbers.size() == 2)
+        return "on " + unit + (numbers[1] != 0 ? ": on" : ": off");
+    if (word == "stance" && numbers.size() == 3 && numbers[1] >= 0 && numbers[1] <= UINT8_MAX &&
+        numbers[2] >= 0 && numbers[2] <= UINT8_MAX)
+        return "stance " + unit + ": " +
+               brain_lab_stance_text(
+                   static_cast<uint8_t>(numbers[1]), static_cast<uint8_t>(numbers[2])
+               );
+    if (word == "assign" && numbers.size() == 2)
+        return "assign " + unit + ": squad " + std::to_string(numbers[1]);
+    return {};
+}
+
+std::string brain_lab_shown_text(const BrainLabLine& line) {
+    if (!line.words.empty())
+        return line.words;
+    if (line.kind != BrainLabLineKind::call || line.repeats == 0)
+        return line.text;
+    // `call <hook>`, the count of calls, and the first and last ticks.
+    std::string_view rest = line.text;
+    std::ignore = take_word(rest);
+    const std::string_view hook = take_word(rest);
+    return "call " + std::string(hook) + " x" + std::to_string(line.repeats + 1) + " (" +
+           std::to_string(line.first_tick) + "-" + std::to_string(line.tick) + ")";
 }
 
 const std::vector<BrainLabPoint>& BrainLabStreams::timeline(uint8_t seat) const noexcept {

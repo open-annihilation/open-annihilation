@@ -45,13 +45,44 @@ std::string with_field(std::string text, std::string_view field, std::string_vie
     return text;
 }
 
-/// Returns a heading with a count after it.
+/// Returns an order line's words without the inspected unit's own number
+/// and type: `stance #1 ARMCOM: move hold` becomes `stance: move hold`.
 ///
-/// @param heading the heading
-/// @param count the count
-/// @return such as `Orders (3)`
-std::string counted(std::string_view heading, std::size_t count) {
-    return std::string(heading) + " (" + std::to_string(count) + ")";
+/// @param text the line's words
+/// @param unit the unit
+/// @return the words without it; the words as they are where they name it nowhere
+std::string without_unit(std::string text, const BrainLabUnit& unit) {
+    const std::string number = " #" + std::to_string(unit.id);
+    for (const std::string& own : {unit.type.empty() ? number : number + " " + unit.type, number}) {
+        const std::size_t at = text.find(own);
+        const std::size_t end = at + own.size();
+        // The number ends there: #12 is not the start of #120.
+        if (at != std::string::npos && (end == text.size() || text[end] < '0' || text[end] > '9')) {
+            text.erase(at, own.size());
+            return text;
+        }
+    }
+    return text;
+}
+
+/// Adds a part's heading, with its count.
+///
+/// @param[in,out] rows the rows
+/// @param section the part
+/// @param heading its words
+/// @param count how many it holds
+void add_heading(
+    std::vector<BrainLabRow>& rows,
+    BrainLabSection section,
+    std::string_view heading,
+    std::size_t count
+) {
+    BrainLabRow row;
+    row.tone = BrainLabRowTone::heading;
+    row.label = std::string(heading);
+    row.section = section;
+    row.count = std::to_string(count);
+    rows.push_back(std::move(row));
 }
 
 /// Returns a point on the map as the inspector shows it.
@@ -122,24 +153,33 @@ std::string piece_text(const BrainLabPiece& piece, const BrainLabInspectorWords&
 void add_row(
     std::vector<BrainLabRow>& rows, BrainLabRowTone tone, std::string label, std::string value
 ) {
-    rows.push_back({tone, std::move(label), std::move(value)});
+    // The part is the last heading's, or the unit's before any.
+    const BrainLabSection section = rows.empty() ? BrainLabSection::unit : rows.back().section;
+    BrainLabRow row;
+    row.tone = tone;
+    row.label = std::move(label);
+    row.value = std::move(value);
+    row.section = section;
+    rows.push_back(std::move(row));
 }
 
 /// Adds the rows of one order queue under its heading.
 ///
 /// @param[in,out] rows the rows
+/// @param section the queue's part
 /// @param heading the queue's heading
 /// @param queue its orders, head first
 /// @param more the queue is longer than the copy
 /// @param words the words
 void add_queue(
     std::vector<BrainLabRow>& rows,
+    BrainLabSection section,
     std::string_view heading,
     const std::vector<OrderRecord>& queue,
     bool more,
     const BrainLabInspectorWords& words
 ) {
-    add_row(rows, BrainLabRowTone::heading, counted(heading, queue.size()), {});
+    add_heading(rows, section, heading, queue.size());
     if (queue.empty())
         add_row(rows, BrainLabRowTone::quiet, {}, words.none);
     for (std::size_t index = 0; index < queue.size(); ++index)
@@ -154,6 +194,28 @@ void add_queue(
 }
 
 } // namespace
+
+std::string_view brain_lab_section_word(BrainLabSection section) noexcept {
+    switch (section) {
+    case BrainLabSection::unit:
+        return "unit";
+    case BrainLabSection::orders:
+        return "orders";
+    case BrainLabSection::secondary:
+        return "secondary";
+    case BrainLabSection::path:
+        return "path";
+    case BrainLabSection::weapons:
+        return "weapons";
+    case BrainLabSection::given:
+        return "given";
+    case BrainLabSection::threads:
+        return "threads";
+    case BrainLabSection::pieces:
+        return "pieces";
+    }
+    return "unit";
+}
 
 std::string brain_lab_stance_text(uint8_t move, uint8_t fire) {
     const std::string moving =
@@ -250,13 +312,25 @@ std::vector<BrainLabRow> brain_lab_inspector_rows(
         );
     }
 
-    add_queue(rows, words.orders, unit.orders.primary, unit.orders.primary_truncated, words);
+    add_queue(
+        rows,
+        BrainLabSection::orders,
+        words.orders,
+        unit.orders.primary,
+        unit.orders.primary_truncated,
+        words
+    );
     if (!unit.orders.secondary.empty())
         add_queue(
-            rows, words.secondary, unit.orders.secondary, unit.orders.secondary_truncated, words
+            rows,
+            BrainLabSection::secondary,
+            words.secondary,
+            unit.orders.secondary,
+            unit.orders.secondary_truncated,
+            words
         );
 
-    add_row(rows, BrainLabRowTone::heading, counted(words.path, unit.path.size()), {});
+    add_heading(rows, BrainLabSection::path, words.path, unit.path.size());
     if (unit.searching)
         add_row(rows, BrainLabRowTone::quiet, {}, words.searching);
     else if (unit.path.empty())
@@ -269,7 +343,12 @@ std::vector<BrainLabRow> brain_lab_inspector_rows(
             point_text(unit.path[index][0], unit.path[index][1])
         );
 
-    add_row(rows, BrainLabRowTone::heading, words.weapons, {});
+    const auto weapons = static_cast<std::size_t>(
+        std::count_if(unit.weapons.begin(), unit.weapons.end(), [](const BrainLabWeapon& weapon) {
+            return !weapon.name.empty();
+        })
+    );
+    add_heading(rows, BrainLabSection::weapons, words.weapons, weapons);
     bool armed = false;
     for (const BrainLabWeapon& weapon : unit.weapons) {
         if (weapon.name.empty())
@@ -303,8 +382,9 @@ std::vector<BrainLabRow> brain_lab_inspector_rows(
     if (!armed)
         add_row(rows, BrainLabRowTone::quiet, {}, words.none);
 
-    // The orders its seat gave it, newest first.
-    add_row(rows, BrainLabRowTone::heading, counted(words.brain_orders, given.size()), {});
+    // The orders its seat gave it, newest first, without the unit's own
+    // number and type, which its title shows.
+    add_heading(rows, BrainLabSection::given, words.brain_orders, given.size());
     if (given.empty())
         add_row(rows, BrainLabRowTone::quiet, {}, words.none);
     for (auto line = given.rbegin(); line != given.rend(); ++line)
@@ -313,10 +393,10 @@ std::vector<BrainLabRow> brain_lab_inspector_rows(
             line->kind == BrainLabLineKind::refused ? BrainLabRowTone::refused
                                                     : BrainLabRowTone::field,
             std::to_string(line->tick),
-            line->text
+            without_unit(brain_lab_shown_text(*line), unit)
         );
 
-    add_row(rows, BrainLabRowTone::heading, counted(words.threads, unit.threads.size()), {});
+    add_heading(rows, BrainLabSection::threads, words.threads, unit.threads.size());
     if (!unit.scripted)
         add_row(rows, BrainLabRowTone::quiet, {}, words.no_script);
     else if (unit.threads.empty())
@@ -324,7 +404,7 @@ std::vector<BrainLabRow> brain_lab_inspector_rows(
     for (const BrainLabThread& thread : unit.threads)
         add_row(rows, BrainLabRowTone::field, thread.script, thread_text(thread, unit.tick, words));
 
-    add_row(rows, BrainLabRowTone::heading, counted(words.pieces, unit.pieces.size()), {});
+    add_heading(rows, BrainLabSection::pieces, words.pieces, unit.pieces.size());
     if (unit.pieces.empty())
         add_row(rows, BrainLabRowTone::quiet, {}, words.none);
     for (const BrainLabPiece& piece : unit.pieces)
