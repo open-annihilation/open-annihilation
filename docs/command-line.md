@@ -540,7 +540,7 @@ Network play's own checks, the last rows, are in every build.
 | `--check-scroll-bars` | Drives the scroll bars of the lists and the options. |
 | `--check-engine-settings` | Drives Open Annihilation's own settings. |
 | `--check-registered-kit` | Drives a settings page, a screen, a notice and a prompt registered from inside the engine. |
-| `--check-brain-lab` | Starts a Brain Lab match from the Library's Brains tab and checks how it is watched, then its panels: the seat bar, the clock, the console and the timeline, with a brain that prints, is refused and stops, and the unit inspector, whose fields must be the match's own and which must leave the match's digest as it was; then a brain's `brain.debug` drawing, which must show in its colours, hide with D and with the console's seat filter, and leave the digest as it was too; then a click on a stop's line, which must open the editor at its line; then an installed brain edited in its Workbench copy: the editor must leave E and R to the match until a click gives its lines the keys, mark a mistake's line on save, fold and unfold the brain's blocks with the fold keys and marks, keep a fold through a save and a change from another editor, and show what Find finds; a reload mid-match whose `start` must receive what `save` kept, and the match played again to a tick it passed, which must reach the digest it had there and keep the camera, the seat's view and the console's filters; then a brain that calls `brain.debug.pause`, which must stop the match at each call with the editor at its line, be run past with Ignore pauses, and leave the digests as they were whether its pauses stop it or not, played or replayed. With `--snapshot`, writes the setup, the match, the panels, the inspector and the editor at 640x480, 1280x720, 1920x1080, 2560x1440 and 3840x2160, and `panels-brain`, `panels-debug`, `panels-editor`, `panels-folded`, `panels-find`, `panels-replayed` and `panels-paused`. |
+| `--check-brain-lab` | Opens the Brain Lab setup from the Library's Brains tab and checks it: a map chosen in the map browser by keys and by pointer, the start positions marked, ten seats at five window sizes, and a map with too few start positions. Then it starts a match and checks how it is watched, Restart, the views, that nothing selects a seat's unit, and then its panels: the seat bar, the clock, the console and the timeline, with a brain that prints, is refused and stops, and the unit inspector, whose fields must be the match's own and which must leave the match's digest as it was; then a brain's `brain.debug` drawing, which must show in its colours, hide with D and with the console's seat filter, and leave the digest as it was too; then a click on a stop's line, which must open the editor at its line; then an installed brain edited in its Workbench copy: the editor must leave E and R to the match until a click gives its lines the keys, mark a mistake's line on save, fold and unfold the brain's blocks with the fold keys and marks, keep a fold through a save and a change from another editor, and show what Find finds; a reload mid-match whose `start` must receive what `save` kept, and the match played again to a tick it passed, which must reach the digest it had there and keep the camera, the seat's view and the console's filters; then a brain that calls `brain.debug.pause`, which must stop the match at each call with the editor at its line, be run past with Ignore pauses, and leave the digests as they were whether its pauses stop it or not, played or replayed. With `--snapshot`, writes the setup, the panels, the inspector and the editor at 640x480, 1280x720, 1920x1080, 2560x1440 and 3840x2160 (`setup-`, `panels-`, `inspector-` and `editor-` and the size), and `setup-map`, `picker`, `setup-hover`, `setup-random`, `setup-few-starts`, `setup-pack` (when a map pack is installed), `match-whole-map`, `match-seat-1`, `panels-collapsed`, `panels-resized`, `panels-inspector`, `panels-inspector-sections`, `panels-floating`, `panels-brain`, `panels-debug`, `panels-editor`, `panels-folded`, `panels-find`, `panels-replayed` and `panels-paused`. |
 | `--check-kit-gallery` | Opens the UI kit's gallery at three window sizes. |
 | `--check-user-folder` | Drives your Open Annihilation folder and its buttons in Settings. |
 | `--check-mod-switch` | Switches the mod thirteen times and checks the memory in use stays level. |
@@ -977,7 +977,7 @@ pointer lines should reach that edge's column or row. Then:
 #### `--brain-match`
 
 ```sh
-open-annihilation --headless-check --brain-match steady-commander,builtin --brain-levels steady,hard --brain-map "Ashap Plateau" --seed 4242 --match-ticks 1800
+open-annihilation --headless-check --brain-match steady-commander,builtin --brain-levels medium,hard --brain-map "Ashap Plateau" --seed 4242 --match-ticks 1800
 ```
 
 Both seats are computer players. `A` and `B` are separated by one comma and
@@ -993,18 +993,19 @@ cannot be combined with `--stage`, `--combat`, `--load`, `--save-after`,
 The match stops at the first tick where one seat has units and the other
 has none (that seat wins), or where neither seat has units (a draw). When
 both still have units after `--match-ticks` ticks, there is no winner.
-The same command prints the same lines on every run. Each line starts
+With `--seed`, the same command prints the same lines on every run;
+without it the seed is the clock's. Each line starts
 with `brain match: `, and every number is a whole decimal. A stored
 amount with a fraction is cut toward zero. Seats are numbered 1 and 2.
 
 ```text
 brain match: map Ashap Plateau seed 4242 ticks 1800
-brain match: seat 1 steady-commander 1.2 level steady side 0
+brain match: seat 1 steady-commander 1.0 level medium side 0
 brain match: seat 2 built-in level hard side 1
 brain match: end tick 1800 winner none reason time
-brain match: seat 1 units 4 built 3 lost 0 kills 0 metal 512 energy 980 metal-produced 1203 energy-produced 4410 instructions 1834000 status playing
-brain match: seat 2 units 9 built 8 lost 0 kills 0 metal 220 energy 1500 metal-produced 1650 energy-produced 5120 instructions - status built-in
-brain match: digest 0123456789abcdef
+brain match: seat 1 units 5 built 5 lost 0 kills 0 metal 568 energy 0 metal-produced 43 energy-produced 1212 instructions 742644 status playing
+brain match: seat 2 units 2 built 2 lost 0 kills 0 metal 1000 energy 1000 metal-produced 96 energy-produced 1525 instructions - status built-in
+brain match: digest a6390b3685346c12
 ```
 
 | Word | What it says |
@@ -1034,32 +1035,29 @@ match played to the end above, whoever won.
 #### `--brain-lab`
 
 ```sh
-open-annihilation --skip-intro --mute --headless-check --match-ticks 600 --brain-lab lab.yaml
+open-annihilation --skip-intro --mute --headless-check --match-ticks 18000 --brain-lab lab.yaml
 ```
 
 A Brain Lab match is a skirmish where every seat is a computer player;
-the [player's guide](playing-with-brains.md#brain-lab) says how it is
+[Brain Lab](brains/brain-lab.md) says how it is
 watched. The setup file is the YAML, or the JSON, that director scripts
 are written in, such as:
 
 ```text
 brain-lab: 1
-map: Ashap Plateau
+map: Painted Desert
 seats:
-  - brain: ./work/steady-commander
-    level: calm
-    side: 0
-    team: 1
+  - brain: ./steady-commander
+    level: medium
     options:
-      aggression: high
+      attack: soon
+  - brain: classic
+    level: medium
+    side: 1
   - brain: builtin
     level: hard
     side: 1
-    team: 2
-  - brain: steady-commander
 seed: 4242
-time-limit: 18000
-end: last-standing
 ```
 
 | Key | What it holds |
@@ -1076,23 +1074,30 @@ end: last-standing
 | `time-limit` | The tick the match stops at, 30 a second. Left out or 0, none. |
 | `end` | `last-standing`, the default: the match ends when one team or lone seat has units left. `first-defeat`: it ends when the first team or lone seat has none. |
 
-A key the file does not name is refused with its line and column, and so
-is a value the table does not allow.
+The file is at most 64 KiB, and a seat names at most 32 options. A key
+the table does not name is refused with its line and column, as `line 4,
+column 5: a seat has no key colour`, and so is a value of the wrong
+shape, as `line 2, column 6: map is the map's name`. A setup that reads
+but cannot play is refused by what is wrong, with no line: `a Brain Lab
+match names its map`, `a Brain Lab match has 2 to 10 seats`, `seat 2: a
+built-in level is easy, medium or hard`, `seat 3: the built-in player
+has no options`, or `every seat is on one team, so nobody plays against
+anybody`.
 
 The match also ends when no seat has units (a draw), at its time limit,
 or when the game's own victory rule ends it. Headless, it ends too after
-`--match-ticks` ticks, and prints:
+`--match-ticks` ticks, and prints on standard output:
 
 ```text
-brain lab: map Ashap Plateau seats 3 seed 4242 ticks 600
-brain lab: seat 1 steady-commander 1.2 level calm side 0 team 1
-brain lab: seat 2 built-in level hard side 1 team 2
-brain lab: seat 3 steady-commander 1.2 level steady side 0 team none
-brain lab: end tick 600 winner none reason time
-brain lab: seat 1 units 4 built 3 lost 0 kills 0 metal 512 energy 980 metal-produced 1203 energy-produced 4410 instructions 1834000 status playing
-brain lab: seat 2 units 9 built 8 lost 0 kills 0 metal 220 energy 1500 metal-produced 1650 energy-produced 5120 instructions - status built-in
-brain lab: seat 3 units 5 built 4 lost 0 kills 0 metal 400 energy 900 metal-produced 1100 energy-produced 3800 instructions 1210000 status playing
-brain lab: digest 0123456789abcdef
+brain lab: map Painted Desert seats 3 seed 4242 ticks 18000
+brain lab: seat 1 steady-commander 1.0 level medium side 0 team none
+brain lab: seat 2 classic 1.0 level medium side 1 team none
+brain lab: seat 3 built-in level hard side 1 team none
+brain lab: end tick 18000 winner none reason time
+brain lab: seat 1 units 17 built 17 lost 0 kills 0 metal 0 energy 1100 metal-produced 444 energy-produced 15724 instructions 6590958 status playing
+brain lab: seat 2 units 25 built 25 lost 0 kills 0 metal 214 energy 0 metal-produced 2585 energy-produced 35570 instructions 15332608 status playing
+brain lab: seat 3 units 31 built 31 lost 0 kills 0 metal 0 energy 1550 metal-produced 4149 energy-produced 56883 instructions - status built-in
+brain lab: digest 6d733bc770631e24
 ```
 
 The lines are the [brain match's](#--brain-match), for every seat, with
@@ -1108,15 +1113,24 @@ needs `--match-ticks`. It cannot be combined with `--brain-match`,
 
 In a window, `--brain-lab` starts the match once the main menu shows. A
 file that cannot be read, or a match that cannot start, is told in a
-message box over the main menu. A windowed match prints its lines on
-standard error: `brain lab: started` and the map, the seats and the
-seed; `brain lab: reload seat 1 at tick 900: lab-keeper 1.1, save stored
-24 bytes` for each [reload](playing-with-brains.md#reload), with `, not
+message box over the main menu, "Brain Lab could not start:" and the
+reason, and on standard error as `brain lab: cannot start:` and the
+reason. Every match, headless or not, prints
+`brain lab: started Painted Desert with 3 seats, seed 4242` on standard
+error as it starts, a Restart and a replay included. A windowed match
+prints its other lines on standard error too:
+`brain lab: reload seat 1 at tick 3397: steady-commander 1.0, save
+stored 47 bytes` for each [reload](brains/brain-lab.md#save-and-reload)
+(the save is `stored`, `omitted`, `absent` or `failed`), with `, not
 seated:` and the reason when the new code did not take the seat;
 `brain lab: replay to tick 600` for each
-[replay](playing-with-brains.md#replay-to-here); and at the end, after a
-reload, `brain lab: changed by a reload at tick 900; reloads 1@900`
-(each reload's seat and tick) before `brain lab: end tick`.
+[replay](brains/brain-lab.md#replay-to-here); `brain lab: pause of seat 1
+at tick 2497: brain.lua:129 factory #5 is ready` for each
+[pause](brains/brain-lab.md#pauses-and-ignore-pauses) that stopped the
+match, or `brain lab: ran past a pause of seat 1 …` while Ignore pauses
+is on; and at the end, after a reload,
+`brain lab: changed by a reload at tick 3397; reloads 1@3397` (each
+reload's seat and tick) before `brain lab: end tick`.
 
 #### `--brain-shadow`
 
@@ -1162,8 +1176,9 @@ open-annihilation --skip-intro --mute --headless-check --seed 4242 --match-ticks
 ```
 
 Both need `--headless-check` and `--match-ticks`. They work in a brain
-match, a shadow run, and any headless skirmish where brains are seated.
-The files are created when the match starts. A file that cannot be
+match, a Brain Lab match, a shadow run, and any headless skirmish or
+campaign mission where brains are seated; a loaded game (`--load`)
+writes neither. The files are created when the match starts. A file that cannot be
 created stops the run with status 1. Writing either file leaves the
 report, the digest and a `--trace-digest` stream unchanged, and a brain
 is charged the same instructions whether or not the record file is open.
@@ -1288,11 +1303,13 @@ the flashes in it play out, and the last frame holds for 3 seconds before
 the movie loops. A 10-minute match of three seats at the defaults is about
 600 KB at 504 pixels across. Each frame after the first stores only the
 rectangle that changed, and in it only the pixels that changed, so a
-frame costs well under a kilobyte whatever the map. A movie stops taking
-frames at 512 MiB of them; standard error then says `minimap movie is
-full`, and the file holds the frames before.
+frame costs well under a kilobyte whatever the map. A movie stores frames
+up to 512 MiB of them, the frame that passes it included; standard error
+then says `minimap movie is full: no frame after tick` and the tick, and
+the frames after it are counted but not drawn. The track goes on.
 
-Once the run ends, the movie is written and one line printed:
+Once the run ends, the movie is written and one line printed on standard
+output (`--minimap-track` alone prints none):
 
 ```text
 minimap movie: frames 1201 stored 1201 size 504x522 bytes 674725 ticks 0 to 18000
@@ -1327,20 +1344,22 @@ for a `speed` with a fraction. A seat is the player's index plus one.
 across, and `y` down, which is its ground position less half its height,
 as the game's minimap draws it. A movie pixel is at `x` × `movie-width` ÷
 `map-width` across and `y` × (`movie-height` − 9 × `scale`) ÷
-`map-height` down, rounded down. `mark` is `m` for a unit that moves on
+`map-height` down, rounded toward zero. `mark` is `m` for a unit that moves on
 the ground or the water, `a` for one that flies, `b` for a building and
 `c` for a commander.
 
 Both options need `--headless-check`. They work in a brain match, a Brain
 Lab match, a headless skirmish, a campaign mission, a loaded game, and a
 recording played with `--play-demo`, so any replay can be turned into a
-movie. The files are created when the run starts: a file that cannot be
-created stops the run with status 1. A run that plays no match writes no
-movie, says `minimap movie: no match was played; nothing was written` on
-standard error and ends with status 1. A run that plays more than one
-match keeps the last one's movie, and its track holds each match from its
-own header. A replay's jump back, or forward by more than two seconds of
-movie, is a cut: the next frame shows the new tick at once.
+movie. The files are created, empty, when the run starts: a file that
+cannot be created stops the run with status 1. A run that plays no match
+leaves them empty, says `minimap movie: no match was played; nothing was
+written` on standard error and ends with status 1 when it would have
+ended with 0. A run that plays more than one match keeps the last one's
+movie, and its track holds each match from its own header, with an `end`
+record after the last. A jump back, or forward by more than two seconds
+of movie, as a replay makes, is a cut: the next frame shows the new tick
+at once.
 
 The movie and the track only read the match. A run prints the same report,
 digest and `--trace-digest` stream with them as without, a loaded game

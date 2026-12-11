@@ -3,8 +3,9 @@
 A brain is one folder, packed as a `.oabrain`. This guide walks that
 folder from empty to a file you can seat in a headless match, then covers
 the choices that keep the same package working on another mod. The rules
-are [the OABrain standard](oabrain-standard.md). Publishing a package is
-[Packages](../registries/packages.md).
+are [the OABrain standard](oabrain-standard.md). Watching a brain play,
+and editing it while it does, is [Brain Lab](brain-lab.md). Publishing a
+package is [14. Publishing](#14-publishing).
 
 The engine's own computer player stays the default. A brain plays only a
 seat a player set to it. Classic, walked through below, is an example of
@@ -798,6 +799,14 @@ This guide does not walk through a learned example. That is a later pass.
 
 ## 11. Testing
 
+A brain is tested three ways: `oa-tool brain check` loads it against a
+game, a headless match plays it to a report, and
+[Brain Lab](brain-lab.md) plays it in a window where you watch its
+economy, its budget, its prints and orders, any unit and what it draws,
+and edit and reload it as it plays. The headless runs below are the ones
+a script repeats; [Headless work](brain-lab.md#6-headless-work) puts them
+together.
+
 `build/oa-tool help brain` lists the three commands:
 
 ```text
@@ -912,7 +921,7 @@ are the same with it as without. The options and both formats are
 ### Drawing in Brain Lab
 
 `brain.debug` draws over the battlefield of a
-[Brain Lab](../playing-with-brains.md#brain-lab) match: lines, circles,
+[Brain Lab](brain-lab.md) match: lines, circles,
 text, and a ring with a label on a unit. Each turn's drawing replaces the
 last, so a brain draws what it is thinking now. This brain marks a post
 96 world units east of its commander:
@@ -956,7 +965,7 @@ arguments, the limits and the refusals are
 
 ### Pausing in Brain Lab
 
-`brain.debug.pause` stops a [Brain Lab](../playing-with-brains.md#pauses)
+`brain.debug.pause` stops a [Brain Lab](brain-lab.md#pauses-and-ignore-pauses)
 match where your brain is, so you can look at the battlefield, the
 panels and your code at that moment. This brain stops the match every
 300 ticks and says how many units it has:
@@ -974,7 +983,8 @@ return hooks
 At the end of tick 300 the match pauses, and the editor opens at line 4,
 with "Paused at tick 300 by brain.debug.pause: tick 300: 1 units" under
 the lines. **Resume** or **K** plays on to the next. Calls made in one
-tick stop the match once and are listed together. Tick **Ignore pauses**
+tick stop the match once; the editor lists up to four of them, and the
+console's Debug lines every one. Tick **Ignore pauses**
 on the clock strip to let the match run past them; the console's Debug
 lines still show each one.
 
@@ -995,7 +1005,7 @@ characters: [5.8 Pausing in Brain Lab](oabrain-standard.md#58-pausing-in-brain-l
 
 ### Editing and reloading in Brain Lab
 
-Brain Lab's [editor](../playing-with-brains.md#the-editor) edits a
+Brain Lab's [editor](brain-lab.md#the-editor) edits a
 seat's brain while its match plays: the folder you named in the setup,
 or, for an installed brain, a copy in `Brains/Workbench/<id>`, so the
 installed brain stays as it is. The editor folds your functions, ifs,
@@ -1032,12 +1042,14 @@ on. A reload's `fits` and `start` are logged at the match's tick.
 
 A brain that stopped on an error can be mended the same way: click the
 stop's traceback line to open the file at that line, fix it, save, and
-reload; with no running code to save, `start` receives nil. Code that
-does not load leaves the seat to the built-in player and shows its
-mistake as a stop.
+reload; with no running code to save, `start` receives nil. New code
+that does not load, or whose `fits` or `start` fails, leaves the seat to
+the built-in player, and the console says why; a script error shows as a
+stop. A folder that cannot be read, such as one whose manifest is
+broken, is not reloaded, and the old code plays on.
 
 From the first reload the match no longer repeats from its setup, and
-Brain Lab says so. [Replay to here](../playing-with-brains.md#replay-to-here)
+Brain Lab says so. [Replay to here](brain-lab.md#replay-to-here)
 still plays it again exactly, its reloads made again at their ticks with
 the code they loaded, while **Restart** plays the setup with the code as
 it is now.
@@ -1460,12 +1472,29 @@ nothing until a seat is set to it.
 
 ## 14. Publishing
 
-A registry serves a brain as one package kind. It installs into
+A brain is shared as one `.oabrain`. Before you share it, check it
+against the base game and against each mod its `works-with` names, play
+it in at least one headless match against the built-in player, and put a
+`README.md` (what it does and how it plays) and its `LICENSE` at the top
+of the folder. Then pack it, as [1. A first brain](#1-a-first-brain)
+does. Anyone can open the file with the game, which asks before it
+installs it into `Brains/<id>`
+([Getting one](../playing-with-brains.md#getting-one)).
+
+The brains every player's Library offers come from Core Prime's content
+library, which the project's maintainers publish. To offer a brain there,
+open a pull request to
+[open-annihilation/ai-brains](https://github.com/open-annihilation/ai-brains)
+that gives it a folder of its own named after its manifest's `id`, with
+its README and licence, checked and played as above. The maintainers
+review it there and publish it on Core Prime under your name. Classic is
+that repository's first brain, so a brain built on Classic's code keeps
+Classic's licence, the GNU General Public License, version 3 only.
+
+A registry serves a brain as one package kind, which installs into
 `Brains/<id>`. The rules for the archive, the catalogue entry and the
 download are [Packages](../registries/packages.md) and
-[the catalogue](../registries/catalogue.md).
-
-The package page can point readers here. The sections above are the
-ones to link: the first brain, the match, and Classic's walkthrough.
-Classic is published as an example. The built-in computer player stays
-the default.
+[the catalogue](../registries/catalogue.md), for a registry of your own.
+The sections above are the ones a package page can link: the first
+brain, the match, and Classic's walkthrough. Classic is published as an
+example. The built-in computer player stays the default.

@@ -261,7 +261,7 @@ Settings does, and opens where you left it:
   the fit chips on that line.
 - **Select**, for a map you have, chooses it in the list you came from,
   where you then press LOAD or start as ever. Opened from the
-  [Brain Lab setup](../playing-with-brains.md#brain-lab), it opens on the
+  [Brain Lab setup](../brains/brain-lab.md#the-setup), it opens on the
   setup's map, scrolled to its card, and **Select** makes the chosen map
   the setup's. **Download and select**, for a
   map online, downloads its pack as the Library's GET does, shows how far it

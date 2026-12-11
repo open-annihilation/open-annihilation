@@ -793,7 +793,7 @@ These answer while a replay plays, and not while a live game is watched. Slower 
 
 ### Brain Lab
 
-These answer only while a [Brain Lab](playing-with-brains.md#brain-lab) match plays. Pause stays the game's pause too (`Pause`, `game.pause`).
+These answer only while a [Brain Lab](brains/brain-lab.md) match plays. Pause stays the game's pause too (`Pause`, `game.pause`).
 
 | Command | Default keys | Action |
 | --- | --- | --- |

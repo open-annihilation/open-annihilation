@@ -205,6 +205,10 @@ Every document in the repository, by what you want to do.
   what a brain may read and order.
 - [brains/authoring.md](brains/authoring.md): writing a brain, from an
   empty folder through Steady Commander to Classic's walkthrough.
+- [brains/brain-lab.md](brains/brain-lab.md): Brain Lab, the workbench
+  for writing a brain: the setup, the seat bar, the clock, the console,
+  the timeline, the unit inspector, drawing and pauses, the editor,
+  reload, replay to here, headless runs, publishing and troubleshooting.
 - [playing-with-brains.md](playing-with-brains.md): getting a brain,
   setting it on a computer seat from the room's brain menu, the brain
   picker's options, the default, and what a battle room or a stopped

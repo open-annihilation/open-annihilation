@@ -554,7 +554,7 @@ file name. The file and the header use the player index plus one.
 ### 5.7 Debug drawing
 
 `brain.debug` holds four calls that draw over the world in a
-[Brain Lab](../playing-with-brains.md#brain-lab) match. They are
+[Brain Lab](brain-lab.md) match. They are
 installed for every brain. Anywhere else, in a game, a replay, a
 headless run or a check, they draw nothing, as `brain.section` marks
 nothing in a game. A call is checked, charged and answered the same
@@ -604,7 +604,7 @@ reads them.
 ### 5.8 Pausing in Brain Lab
 
 `brain.debug.pause` stops a
-[Brain Lab](../playing-with-brains.md#pauses) match where the brain is,
+[Brain Lab](brain-lab.md#pauses-and-ignore-pauses) match where the brain is,
 for its author to look. It is installed for every brain with the
 [5.7](#57-debug-drawing) calls and follows their rules: anywhere else,
 in a game, a replay, a headless run or a check, it does nothing, and it
@@ -622,7 +622,8 @@ brain.debug.pause(message)
 In Brain Lab the match pauses at the end of the tick the call was made
 in, after every seat's turn, and the editor opens at the line that made
 the call, with the message. Several calls in one tick, from one seat or
-several, stop the match once, and each is listed. The person may tell
+several, stop the match once; the editor lists up to four of them, and
+Brain Lab's console has a line for each. The person may tell
 Brain Lab to run past every call. Either way the call reaches the match
 the same: pausing is the clock's own pause, and a match plays the same
 whether its pauses stop it or not.
@@ -1706,7 +1707,7 @@ Manifest messages are in [3. The manifest](#3-the-manifest). The line is
 | Entry missing | the path, then ` is not among the package files` |
 | Networks too big | `the networks are larger than 64 MiB` |
 | Digest | the path, then ` does not match its sha256 in oabrain.yaml` |
-| Network build | `network %.*s: %.*s` |
+| Network build | `network `, the network's id, `: `, and what went wrong |
 | Package too big to read | `the package is larger than 128 MiB` |
 | The seat could not be stored | `the seat could not be stored` |
 | No reason | `the brain could not be seated` |
