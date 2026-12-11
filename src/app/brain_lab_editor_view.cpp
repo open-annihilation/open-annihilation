@@ -5,11 +5,13 @@
 // row (brain_lab_panels.hpp): the folder's files, the gutter, the numbers,
 // the lines with their colours and folds, the scroll bar, the
 // brain.debug.pause calls that stopped the match, and the status line; and
-// what a point of them falls on. Everything is drawn with blends.
+// what a point of them falls on. Everything is drawn with blends, in the
+// mini windows' colours (oa/ui/kit/mini_window.hpp) but for Lua's own.
 
 #include "oa/app/brain_lab_panels.hpp"
 
 #include "oa/app/brain_lab_editor.hpp"
+#include "oa/ui/kit/mini_window.hpp"
 #include "oa/ui/kit/text_area.hpp"
 
 #include <algorithm>
@@ -26,6 +28,7 @@ namespace {
 
 namespace kit = oa::ui::kit;
 namespace colour = oa::ui::kit::colour;
+namespace mini = oa::ui::kit::mini_colour;
 
 /// Points either side of a cell's text.
 constexpr int32_t kPadding = 2;
@@ -36,7 +39,7 @@ constexpr uint32_t kOpaque = 255;
 /// How opaque the editor's ground is, in 256ths.
 constexpr uint32_t kGroundOpacity = 212;
 /// How opaque the band across the caret's line is, in 256ths.
-constexpr uint32_t kCaretLineOpacity = 56;
+constexpr uint32_t kCaretLineOpacity = 128;
 /// How opaque the band across a mistake's line is, in 256ths.
 constexpr uint32_t kMistakeOpacity = 56;
 /// How opaque the mark behind the words found is, in 256ths.
@@ -240,8 +243,8 @@ std::size_t text_rows(const Layout& layout, const BrainLabEditor& editor) noexce
 /// @param editor the editor
 void draw_files(const kit::Canvas& canvas, const Layout& layout, const BrainLabEditor& editor) {
     const kit::Rect& list = layout.editor_files;
-    kit::blend_rect(canvas, list, colour::well, kGroundOpacity);
-    paint(canvas, {right_of(list) - 1, list.y, 1, list.height}, colour::rule);
+    kit::blend_rect(canvas, list, mini::well, kGroundOpacity);
+    paint(canvas, {right_of(list) - 1, list.y, 1, list.height}, mini::edge);
     const BrainLabBuffer* buffer = brain_lab_current(editor);
     const std::size_t skip = std::min(editor.files_skip, editor.files.size());
     int32_t row_y = list.y;
@@ -252,8 +255,8 @@ void draw_files(const kit::Canvas& canvas, const Layout& layout, const BrainLabE
         const kit::Rect row{list.x, row_y, list.width - 1, row_height};
         const bool shown = buffer != nullptr && buffer->path == path;
         if (shown) {
-            kit::blend_rect(canvas, row, colour::list_selected, kSelectedOpacity);
-            paint(canvas, {row.x, row.y + 1, kShownBar, row_height - 2}, colour::accent);
+            kit::blend_rect(canvas, row, mini::accent_tint, kSelectedOpacity);
+            paint(canvas, {row.x, row.y + 1, kShownBar, row_height - 2}, mini::accent_light);
         }
         bool changed = false;
         for (const BrainLabBuffer& opened : editor.buffers)
@@ -264,9 +267,9 @@ void draw_files(const kit::Canvas& canvas, const Layout& layout, const BrainLabE
                                             ? std::string_view()
                                             : std::string_view(path).substr(0, slash + 1);
         const std::string_view name = std::string_view(path).substr(folder.size());
-        kit::Colour ink = shown ? colour::text : colour::text_secondary;
+        kit::Colour ink = shown ? mini::text : colour::text_secondary;
         if (!brain_lab_text_file(path))
-            ink = colour::text_tertiary;
+            ink = mini::muted;
         const kit::Canvas cell = kit::clipped(canvas, row);
         int32_t x = row.x + kShownBar + kPadding;
         const int32_t folder_width = kit::measure_text(canvas, kit::FontRole::small, folder);
@@ -277,7 +280,7 @@ void draw_files(const kit::Canvas& canvas, const Layout& layout, const BrainLabE
                 folder,
                 {x, row_y, folder_width + 1, row_height},
                 kit::Align::left,
-                colour::text_tertiary
+                mini::muted
             );
         x += folder_width;
         const int32_t name_width = kit::measure_text(canvas, kit::FontRole::small, name);
@@ -299,7 +302,7 @@ void draw_files(const kit::Canvas& canvas, const Layout& layout, const BrainLabE
                  kit::measure_text(canvas, kit::FontRole::small, kChangedMark) + 2,
                  row_height},
                 kit::Align::left,
-                colour::accent
+                mini::accent_light
             );
         row_y += row_height;
     }
@@ -327,7 +330,7 @@ void draw_pauses(
     for (std::size_t row = 0; row < rows; ++row) {
         const int32_t row_y = layout.editor_text.y + static_cast<int32_t>(row) * row_height;
         const kit::Rect band{left, row_y, right - left, row_height};
-        kit::blend_rect(canvas, band, colour::band, kGroundOpacity);
+        kit::blend_rect(canvas, band, mini::face, kGroundOpacity);
         kit::blend_rect(canvas, band, kPauseColour, kPauseOpacity);
         if (more && row + 1 == rows) {
             std::string text = words.more_pauses;
@@ -339,13 +342,13 @@ void draw_pauses(
                 {left + kPadding * 2, row_y, band.width - kPadding * 2, row_height},
                 text,
                 kit::Align::left,
-                colour::text_tertiary
+                mini::muted
             );
             break;
         }
         const BrainLabPause& pause = editor.pauses[row];
         const kit::Colour seat =
-            pause.seat < view.seats.size() ? view.seats[pause.seat].colour : colour::text_tertiary;
+            pause.seat < view.seats.size() ? view.seats[pause.seat].colour : mini::muted;
         paint(canvas, {left + kPadding, row_y + 2, kSwatchWidth, row_height - 4}, seat);
         std::string place = std::to_string(pause.seat + 1) + "  " + pause.path;
         if (pause.line > 0)
@@ -357,7 +360,7 @@ void draw_pauses(
             {text_x, row_y, std::max(right - text_x, int32_t{0}), row_height},
             place,
             kit::Align::left,
-            colour::text
+            mini::text
         );
         const int32_t message_x = text_x + place_width + kMarkerGap * 2;
         if (!pause.message.empty() && message_x < right)
@@ -390,7 +393,7 @@ void draw_scroll(
     const kit::Rect& track = layout.editor_scroll;
     if (track.width <= 0 || track.height <= 0)
         return;
-    kit::blend_rect(canvas, track, colour::list, kTrackOpacity);
+    kit::blend_rect(canvas, track, mini::well, kTrackOpacity);
     const std::size_t total = brain_lab_shown_count(buffer);
     if (total <= rows || rows == 0)
         return;
@@ -407,7 +410,7 @@ void draw_scroll(
          track.y + static_cast<int32_t>(offset),
          track.width - 2,
          static_cast<int32_t>(thumb)},
-        colour::control_hover
+        mini::edge
     );
 }
 
@@ -442,7 +445,7 @@ void draw_line(
         kit::blend_rect(
             canvas,
             {from, at.y + 1, std::max(to - from, int32_t{2}), row_height - 2},
-            colour::accent,
+            mini::accent,
             kFoundOpacity
         );
     }
@@ -485,15 +488,10 @@ void draw_line(
     const int32_t marker_width =
         kit::measure_text(canvas, kit::FontRole::small, kFoldedMark) + kMarkerGap * 2;
     const kit::Rect marker{x + kMarkerGap, at.y + 1, marker_width, row_height - 2};
-    kit::blend_rect(canvas, marker, colour::raised, kOpaque);
-    edge(canvas, marker, colour::raised_border);
+    kit::blend_rect(canvas, marker, mini::raised, kOpaque);
+    edge(canvas, marker, mini::edge);
     kit::box_text(
-        canvas,
-        kit::FontRole::small,
-        kFoldedMark,
-        marker,
-        kit::Align::centre,
-        colour::text_secondary
+        canvas, kit::FontRole::small, kFoldedMark, marker, kit::Align::centre, mini::muted
     );
     if (fold->kind == LuaFoldKind::arm)
         return;
@@ -507,7 +505,7 @@ void draw_line(
         closer,
         {closer_x, at.y, kit::measure_text(canvas, kit::FontRole::small, closer) + 1, row_height},
         kit::Align::left,
-        colour::text_tertiary
+        mini::muted
     );
 }
 
@@ -541,20 +539,20 @@ void draw_editor_body(
         right_of(layout.editor_numbers) - layout.editor_gutter.x,
         layout.editor_text.height
     };
-    kit::blend_rect(canvas, gutter, colour::list, kGroundOpacity);
+    kit::blend_rect(canvas, gutter, mini::face, kGroundOpacity);
     kit::blend_rect(
         canvas,
         {layout.editor_text.x,
          layout.editor_text.y,
          right_of(layout.editor_scroll) - layout.editor_text.x,
          layout.editor_text.height},
-        colour::well,
+        mini::well,
         kGroundOpacity
     );
     paint(
         canvas,
         {right_of(layout.editor_numbers) - 1, layout.editor_text.y, 1, layout.editor_text.height},
-        colour::rule
+        mini::edge
     );
     const kit::Rect lines_box =
         editor != nullptr ? editor_lines(layout, *editor) : layout.editor_text;
@@ -565,7 +563,7 @@ void draw_editor_body(
             {text_x, lines_box.y, layout.editor_text.width - kPadding, row_height},
             words.no_file,
             kit::Align::left,
-            colour::text_tertiary
+            mini::muted
         );
     } else {
         const std::size_t rows = text_rows(layout, *editor);
@@ -596,7 +594,7 @@ void draw_editor_body(
                 row_height
             };
             if (caret_line)
-                kit::blend_rect(canvas, band, colour::raised, kCaretLineOpacity);
+                kit::blend_rect(canvas, band, mini::hover, kCaretLineOpacity);
             if (mistaken)
                 kit::blend_rect(canvas, band, kStopColour, kMistakeOpacity);
             // A pause's line is marked where the debugger's breakpoints will be.
@@ -614,7 +612,7 @@ void draw_editor_body(
                      row_height - 4},
                     kPauseColour
                 );
-            kit::Colour number_ink = caret_line ? colour::text : colour::text_tertiary;
+            kit::Colour number_ink = caret_line ? mini::text : mini::muted;
             if (mistaken)
                 number_ink = kStopColour;
             cut_text(
@@ -634,7 +632,7 @@ void draw_editor_body(
                     {layout.editor_folds.x + (layout.editor_folds.width - kArrowSide) / 2,
                      row_y + (row_height - kArrowSide) / 2},
                     folded,
-                    folded ? colour::accent : colour::text_tertiary
+                    folded ? mini::accent_light : mini::muted
                 );
             }
             draw_line(text_canvas, *buffer, line, spans, {text_x, row_y});
@@ -652,7 +650,7 @@ void draw_editor_body(
                 kit::blend_rect(
                     text_canvas,
                     {caret_x, row_y + 1, editor->focused ? 2 : 1, row_height - 2},
-                    editor->focused ? colour::text : colour::text_tertiary,
+                    editor->focused ? mini::text : mini::muted,
                     kOpaque
                 );
             }
@@ -671,7 +669,7 @@ void draw_editor_body(
              lines_box.y,
              right_of(layout.editor_scroll) - layout.editor_gutter.x,
              lines_box.height},
-            colour::accent
+            mini::accent_light
         );
 
     // The status line: the last save, a mistake, a change on disk or a
@@ -694,7 +692,7 @@ void draw_editor_body(
         {right_of(status) - hint_width, status.y, hint_width - kPadding, row_height},
         hint,
         kit::Align::right,
-        editor->focused || editor->find_focused ? colour::accent : colour::text_tertiary
+        editor->focused || editor->find_focused ? mini::accent_light : mini::muted
     );
 }
 
