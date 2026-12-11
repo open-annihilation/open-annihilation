@@ -2840,8 +2840,11 @@ void the_console_wraps_and_the_inspector_collapses_its_parts() {
 
 } // namespace
 
+void brain_record_result_lines_are_checked();
+
 int main() {
     try {
+        brain_record_result_lines_are_checked();
         the_first_setup_is_two_built_in_players();
         the_seat_count_stays_between_two_and_ten();
         a_setup_is_checked();
