@@ -60,6 +60,19 @@ sequence in `MAINMENU.GAF`; the four named menu buttons fall back to the shared
 `COMMONGUI.GAF` `BUTTONS0` sequence, selecting the closest frame among the
 four-state group starts (0, 4, 8, 12, ...) and its following depressed partner.
 
+`button_sprite` is that binding for any button, as a panel's first draw
+makes it: the sequence named after the button in the screen's GAF, then the
+shared one; for a scroll bar's step arrow nothing more, so it keeps its
+bevel; for any other button the shared art's group closest to its size,
+CHECKBOX with attribute 0x80, stagebuttn1 for one stage, the caption
+"Off|On" or attribute 0x4000, the stagebuttn art of its stage count up to
+four and the four-stage art past them, and BUTTONS0 otherwise, a button that
+flips its status on release (0x8) or holds (text_list) included. Shared art
+the shared GAF lacks comes from the screen's own. The renderer draws every
+button whose presentation names no sprite this way, and the multiplayer
+screens take a button's art and frame from it, so their buttons follow the
+same rules as every other screen's.
+
 Button captions use the `hattfont12.GAF` glyph path. Width, line height,
 centering, pressed offset, space handling, and origin-aware GAF glyph drawing
 are those of the game's captions.

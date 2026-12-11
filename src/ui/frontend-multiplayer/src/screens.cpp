@@ -1617,22 +1617,10 @@ find_sequence(const formats::gaf::Archive& archive, std::string_view name) {
     return nullptr;
 }
 
-// Frames of a shared button sequence come in groups of four, one group per
-// size; a button takes the group closest to its own size.
-constexpr std::size_t kButtonStateFrames = 4;
-// A size difference no group of frames reaches.
-constexpr int32_t kNoSizeMatch = 1000;
 // A staged button held down shows its sequence's last frame but one.
 constexpr std::size_t kHeldStageFromEnd = 2;
 // A grayed button shows the frame two past its normal one.
 constexpr std::size_t kGrayedFrameOffset = 2;
-// A staged button with this attribute, one stage or the caption "Off|On"
-// takes the two-lamp art.
-constexpr uint32_t kTwoLampAttribute = 0x4000;
-constexpr std::string_view kTwoLampCaption = "Off|On";
-constexpr std::string_view kPlainButtonArt = "BUTTONS0";
-constexpr std::string_view kCheckboxArt = "CHECKBOX";
-constexpr std::string_view kStageArtPrefix = "stagebuttn";
 // A control copied from a template named LOGO<x> shows a player's colour:
 // frame `stage` of LOGOS.GAF's 32xlogos.
 constexpr std::string_view kColorTemplatePrefix = "LOGO";
@@ -1667,37 +1655,15 @@ struct ButtonArt {
     bool named{};
 };
 
-/// Returns the first frame of the group of four whose size is closest to a gadget's.
-///
-/// @param sequence sequence searched, four frames to a size
-/// @param width gadget width in pixels
-/// @param height gadget height in pixels
-/// @return the group's first frame; 0 when no group comes within 1000 pixels
-std::size_t
-closest_size_group(const formats::gaf::Sequence& sequence, int32_t width, int32_t height) {
-    std::size_t best = 0;
-    int32_t best_difference = kNoSizeMatch;
-    for (std::size_t index = 0; index < sequence.frames.size(); index += kButtonStateFrames) {
-        const auto& frame = sequence.frames[index];
-        const int32_t difference = std::abs(width - static_cast<int32_t>(frame.width)) +
-                                   std::abs(height - static_cast<int32_t>(frame.height));
-        if (difference < best_difference) {
-            best = index;
-            best_difference = difference;
-        }
-    }
-    return best;
-}
-
 /// Finds the art a button is drawn with.
 ///
 /// A row copied from a template keeps the template's own sequence, from the
-/// screen's GAF and then the shared one. A checkbox-art button with no
-/// sequence of its own shows the shared CHECKBOX art, as in 3.1c, unless
-/// it steps a scroll bar or names its own GAF file. Every other button takes
-/// the renderer's own lookup: its name in the screen's GAF, then in the shared
-/// one, then the shared BUTTONS0, CHECKBOX or stagebuttn art closest to its
-/// size, none for a button that flips or holds.
+/// screen's GAF and then the shared one. Every other button takes the art
+/// the renderer finds for a button its presentation names none for
+/// (renderer::button_sprite()), as the panel's first draw binds it: its name
+/// in the screen's GAF, then in the shared one, then the shared BUTTONS0,
+/// CHECKBOX or stagebuttn art closest to its size, a button that flips or
+/// holds included.
 ///
 /// @param res screen resources
 /// @param gadget the composed gadget, named after the control
@@ -1712,53 +1678,16 @@ ButtonArt button_art(
 ) {
     const auto& screen = res.screen.sprites;
     const auto& shared = res.screen.shared_sprites;
-    const std::string_view name = gadget.common.name;
-    if (with_sprites && source != name) {
+    if (with_sprites && source != gadget.common.name) {
         if (const auto* own = find_sequence(screen, source); own != nullptr && !own->frames.empty())
             return {own, 0, {renderer::SpriteArchive::screen, std::string(source)}, true};
         if (const auto* own = find_sequence(shared, source); own != nullptr && !own->frames.empty())
             return {own, 0, {renderer::SpriteArchive::shared, std::string(source)}, true};
     }
-    if (const auto* own = find_sequence(screen, name))
-        return {own, 0, {renderer::SpriteArchive::screen, std::string(name)}, false};
-    if (const auto* own = find_sequence(shared, name))
-        return {own, 0, {renderer::SpriteArchive::shared, std::string(name)}, false};
-    const auto attributes = static_cast<uint32_t>(gadget.common.attributes);
-    if (with_sprites && (attributes & kAttributeCheckbox) != 0 &&
-        (attributes & ui::gui_layout::attribute::scroll_step_mask) == 0 &&
-        !gadget.common.gaf_file) {
-        const auto* checkbox = find_sequence(shared, kCheckboxArt);
-        if (checkbox == nullptr || checkbox->frames.empty())
-            return {};
-        return {
-            checkbox,
-            closest_size_group(*checkbox, gadget.common.width, gadget.common.height),
-            {renderer::SpriteArchive::shared, std::string(kCheckboxArt)},
-            true
-        };
-    }
-    constexpr uint32_t kRendererSkips =
-        ui::gui_layout::attribute::checkbox | ui::gui_layout::attribute::text_list;
-    if ((attributes & kRendererSkips) != 0)
+    const auto found = renderer::button_sprite(res.screen, gadget);
+    if (found.sequence == nullptr || found.sequence->frames.empty())
         return {};
-    std::string fallback(kPlainButtonArt);
-    const auto* fields = std::get_if<ui::gui_layout::ButtonFields>(&gadget.fields);
-    if ((attributes & kAttributeCheckbox) != 0) {
-        fallback = kCheckboxArt;
-    } else if (fields != nullptr && fields->stages != 0) {
-        const bool two_lamps = fields->text == kTwoLampCaption || fields->stages == 1 ||
-                               (attributes & kTwoLampAttribute) != 0;
-        fallback = std::string(kStageArtPrefix) + std::to_string(two_lamps ? 1 : fields->stages);
-    }
-    const auto* art = find_sequence(shared, fallback);
-    if (art == nullptr || art->frames.empty())
-        return {};
-    return {
-        art,
-        closest_size_group(*art, gadget.common.width, gadget.common.height),
-        {renderer::SpriteArchive::shared, fallback},
-        false
-    };
+    return {found.sequence, found.base_frame, {found.archive, found.sequence->name}, false};
 }
 
 /// Returns the frame of its art a button shows.

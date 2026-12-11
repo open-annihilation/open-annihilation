@@ -224,6 +224,37 @@ void bind_screen_buttons(ScreenResources& resources, std::size_t first);
 /// @param first First gadget fitted.
 void fit_buttons_to_frames(ScreenResources& resources, std::size_t first);
 
+/// The art a button is drawn from when its presentation names none.
+struct ButtonSprite {
+    /// The sequence the button's frames come from; null draws its bevelled face.
+    const formats::gaf::Sequence* sequence = nullptr;
+    /// The first frame of the group of four `sequence` gives a button of its
+    /// size; 0 for a sequence named after the button.
+    std::size_t base_frame = 0;
+    /// The archive `sequence` was found in.
+    SpriteArchive archive = SpriteArchive::screen;
+};
+
+/// Finds the art a button is drawn from, as its panel's first draw binds it.
+///
+/// A button takes the sequence named after it in the screen's own GAF, then
+/// in the shared one. Without one, a scroll bar's step arrow (an attribute of
+/// scroll_step_mask) is drawn as a bevel, and any other button takes the
+/// shared art's group of four frames closest to its size: CHECKBOX with
+/// attribute 0x80; for a staged button, stagebuttn1 with one stage, the
+/// caption "Off|On" or attribute 0x4000, else the art of its stage count, the
+/// four-stage art for more; otherwise BUTTONS0, a button that flips its status
+/// on release (attribute 0x8) or holds (text_list) included. Shared art the
+/// shared GAF lacks is looked for in the screen's own, which holds
+/// commongui.gaf for an in-game panel. Every screen draws a button whose
+/// presentation names no sprite this way, the multiplayer screens included.
+///
+/// @param resources the screen's resources
+/// @param gadget the button
+/// @return the art; no sequence when the button is drawn without art
+[[nodiscard]] ButtonSprite
+button_sprite(const ScreenResources& resources, const ui::gui_layout::Gadget& gadget);
+
 // Which MAINMENU.GUI the main menu takes. An add-on archive may carry a
 // MAINMENU.GUI, and no FrontendX, whose SINGLE/MULTI/INTRO/EXIT sit under
 // the buttons of a main-menu overlay drawn over the menu, outside

@@ -188,13 +188,6 @@ sequence_for(const formats::gaf::Archive& archive, std::string_view name) {
     return found == archive.sequences.end() ? nullptr : &*found;
 }
 
-struct ResolvedSprite {
-    const formats::gaf::Sequence* sequence = nullptr;
-    std::size_t base_frame = 0;
-    // The art the sequence was sought in, or found in.
-    SpriteArchive archive = SpriteArchive::screen;
-};
-
 [[nodiscard]] const formats::gaf::Archive&
 archive_of(const ScreenResources& resources, SpriteArchive archive) {
     switch (archive) {
@@ -208,10 +201,17 @@ archive_of(const ScreenResources& resources, SpriteArchive archive) {
     return resources.sprites;
 }
 
-[[nodiscard]] ResolvedSprite resolve_button_sprite(
+/// Finds the art a button is drawn from: the sequence its presentation names,
+/// in the archive it names, found or not, else the art button_sprite() finds.
+///
+/// @param resources the screen's resources
+/// @param gadget the button
+/// @param presentation the button's presentation; null when it has none
+/// @return the art; no sequence when the button is drawn without art
+[[nodiscard]] ButtonSprite resolve_button_sprite(
     const ScreenResources& resources,
     const ui::gui_layout::Gadget& gadget,
-    const ButtonPresentation* presentation = nullptr
+    const ButtonPresentation* presentation
 ) {
     if (presentation != nullptr && presentation->sprite.has_value()) {
         const auto& override = *presentation->sprite;
@@ -221,69 +221,7 @@ archive_of(const ScreenResources& resources, SpriteArchive archive) {
             override.archive
         };
     }
-    if (const auto* named = sequence_for(resources.sprites, gadget.common.name)) {
-        return {named, 0, SpriteArchive::screen};
-    }
-    if (const auto* named = sequence_for(resources.shared_sprites, gadget.common.name)) {
-        return {named, 0, SpriteArchive::shared};
-    }
-    const auto* fields = std::get_if<ui::gui_layout::ButtonFields>(&gadget.fields);
-    // Only a scroll bar's step arrow (attributes 0x800 or 0x1000) is filled
-    // as a bevel, with no frame. Any other button without a sequence of its
-    // own takes the shared art: a button that flips its status on release
-    // (attribute 0x8) or a hold button (text_list), such as NEWGAME's Arm and
-    // Core, takes BUTTONS0, its normal frame while it is up and the next
-    // while it is down, or CHECKBOX with attribute 0x80.
-    if ((static_cast<uint32_t>(gadget.common.attributes) &
-         ui::gui_layout::attribute::scroll_step_mask) != 0)
-        return {};
-    std::string fallback_name = "BUTTONS0";
-    constexpr uint32_t checkbox_attribute = 0x80U;
-    constexpr uint32_t stage_button_attribute = 0x4000U;
-    const auto attributes = static_cast<uint32_t>(gadget.common.attributes);
-    if ((attributes & checkbox_attribute) != 0) {
-        fallback_name = "CHECKBOX";
-    } else if (fields != nullptr && fields->stages != 0) {
-        if (fields->text == "Off|On" || fields->stages == 1 ||
-            (attributes & stage_button_attribute) != 0) {
-            fallback_name = "stagebuttn1";
-        } else {
-            // commongui.gaf draws two to four stages; a button of more, such
-            // as the music page's five-stage TRACKTYPE, takes the four-stage
-            // art.
-            constexpr uint8_t most_staged_art = 4;
-            fallback_name =
-                "stagebuttn" +
-                std::to_string(std::min(static_cast<uint8_t>(fields->stages), most_staged_art));
-        }
-    }
-    // The default art is commongui.gaf's: the shared archive of a frontend
-    // screen, the screen's own archive of an in-game panel, which holds
-    // commongui.gaf with the side's interface art shared.
-    auto fallback_archive = SpriteArchive::shared;
-    const auto* fallback = sequence_for(resources.shared_sprites, fallback_name);
-    if (fallback == nullptr || fallback->frames.empty()) {
-        fallback_archive = SpriteArchive::screen;
-        fallback = sequence_for(resources.sprites, fallback_name);
-    }
-    if (fallback == nullptr || fallback->frames.empty())
-        return {};
-    std::size_t best = 0;
-    // The best difference starts at 1000; malformed declarations farther
-    // from every candidate retain group zero.
-    int best_difference = 1000;
-    // The frame selector advances by four, so the loop samples the first
-    // frame of each four-state size group: 0, 4, 8, 12, ...
-    for (std::size_t index = 0; index < fallback->frames.size(); index += 4) {
-        const auto& frame = fallback->frames[index];
-        const int difference = std::abs(static_cast<int>(gadget.common.width) - frame.width) +
-                               std::abs(static_cast<int>(gadget.common.height) - frame.height);
-        if (difference < best_difference) {
-            best = index;
-            best_difference = difference;
-        }
-    }
-    return {fallback, best, fallback_archive};
+    return button_sprite(resources, gadget);
 }
 
 // Notes a picture a record is drawn without, when the caller asked for them.
@@ -292,7 +230,7 @@ void note_fault(
     const ScreenResources& resources,
     DrawFaultKind kind,
     const ui::gui_layout::Gadget& gadget,
-    const ResolvedSprite& binding,
+    const ButtonSprite& binding,
     std::string_view sequence_name,
     std::size_t frame,
     std::string error = {}
@@ -1272,6 +1210,73 @@ void bind_screen_buttons(ScreenResources& resources, std::size_t first) {
     fit_buttons_to_frames(resources, first);
 }
 
+ButtonSprite button_sprite(const ScreenResources& resources, const ui::gui_layout::Gadget& gadget) {
+    if (const auto* named = sequence_for(resources.sprites, gadget.common.name)) {
+        return {named, 0, SpriteArchive::screen};
+    }
+    if (const auto* named = sequence_for(resources.shared_sprites, gadget.common.name)) {
+        return {named, 0, SpriteArchive::shared};
+    }
+    const auto* fields = std::get_if<ui::gui_layout::ButtonFields>(&gadget.fields);
+    // Only a scroll bar's step arrow (attributes 0x800 or 0x1000) is filled
+    // as a bevel, with no frame. Any other button without a sequence of its
+    // own takes the shared art: a button that flips its status on release
+    // (attribute 0x8) or a hold button (text_list), such as NEWGAME's Arm and
+    // Core or the battle room's SYNCHING, takes BUTTONS0, its normal frame
+    // while it is up and the next while it is down, or CHECKBOX with
+    // attribute 0x80.
+    if ((static_cast<uint32_t>(gadget.common.attributes) &
+         ui::gui_layout::attribute::scroll_step_mask) != 0)
+        return {};
+    std::string fallback_name = "BUTTONS0";
+    constexpr uint32_t checkbox_attribute = 0x80U;
+    constexpr uint32_t stage_button_attribute = 0x4000U;
+    const auto attributes = static_cast<uint32_t>(gadget.common.attributes);
+    if ((attributes & checkbox_attribute) != 0) {
+        fallback_name = "CHECKBOX";
+    } else if (fields != nullptr && fields->stages != 0) {
+        if (fields->text == "Off|On" || fields->stages == 1 ||
+            (attributes & stage_button_attribute) != 0) {
+            fallback_name = "stagebuttn1";
+        } else {
+            // commongui.gaf draws two to four stages; a button of more, such
+            // as the music page's five-stage TRACKTYPE, takes the four-stage
+            // art.
+            constexpr uint8_t most_staged_art = 4;
+            fallback_name =
+                "stagebuttn" +
+                std::to_string(std::min(static_cast<uint8_t>(fields->stages), most_staged_art));
+        }
+    }
+    // The default art is commongui.gaf's: the shared archive of a frontend
+    // screen, the screen's own archive of an in-game panel, which holds
+    // commongui.gaf with the side's interface art shared.
+    auto fallback_archive = SpriteArchive::shared;
+    const auto* fallback = sequence_for(resources.shared_sprites, fallback_name);
+    if (fallback == nullptr || fallback->frames.empty()) {
+        fallback_archive = SpriteArchive::screen;
+        fallback = sequence_for(resources.sprites, fallback_name);
+    }
+    if (fallback == nullptr || fallback->frames.empty())
+        return {};
+    std::size_t best = 0;
+    // The best difference starts at 1000; malformed declarations farther
+    // from every candidate retain group zero.
+    int best_difference = 1000;
+    // The frame selector advances by four, so the loop samples the first
+    // frame of each four-state size group: 0, 4, 8, 12, ...
+    for (std::size_t index = 0; index < fallback->frames.size(); index += 4) {
+        const auto& frame = fallback->frames[index];
+        const int difference = std::abs(static_cast<int>(gadget.common.width) - frame.width) +
+                               std::abs(static_cast<int>(gadget.common.height) - frame.height);
+        if (difference < best_difference) {
+            best = index;
+            best_difference = difference;
+        }
+    }
+    return {fallback, best, fallback_archive};
+}
+
 void fit_buttons_to_frames(ScreenResources& resources, std::size_t first) {
     // The first panel draw commits the selected GAF frame's size back into
     // every type-1 gadget but a scroll bar's step arrow, so drawing and hit
@@ -1286,7 +1291,7 @@ void fit_buttons_to_frames(ScreenResources& resources, std::size_t first) {
         if ((static_cast<uint32_t>(gadget.common.attributes) &
              ui::gui_layout::attribute::scroll_step_mask) != 0)
             continue;
-        const auto binding = resolve_button_sprite(resources, gadget);
+        const auto binding = button_sprite(resources, gadget);
         if (binding.sequence == nullptr || binding.base_frame >= binding.sequence->frames.size())
             continue;
         const auto& frame = binding.sequence->frames[binding.base_frame];
@@ -1438,7 +1443,7 @@ compare_button_art(const ScreenResources& resources, std::string_view name, cons
     if (named == resources.layout.gadgets.end() ||
         named->common.type != ui::gui_layout::GadgetType::button)
         return difference;
-    const auto binding = resolve_button_sprite(resources, *named);
+    const auto binding = button_sprite(resources, *named);
     if (binding.sequence == nullptr || binding.base_frame >= binding.sequence->frames.size())
         return difference;
     formats::gaf::RenderResult rendered;
@@ -2007,7 +2012,7 @@ void render_screen_into(
         // A side past the art shows its name on the plain face, never a frame.
         const bool caption_only = state != nullptr && state->caption_only;
         const auto binding =
-            caption_only ? ResolvedSprite{} : resolve_button_sprite(resources, gadget, state);
+            caption_only ? ButtonSprite{} : resolve_button_sprite(resources, gadget, state);
         const auto* sequence = binding.sequence;
         constexpr uint32_t invisible_hit_attribute = 0x400U;
         const auto* button_fields = std::get_if<ui::gui_layout::ButtonFields>(&gadget.fields);

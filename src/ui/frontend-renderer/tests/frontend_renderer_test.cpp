@@ -514,6 +514,118 @@ void test_many_stages_take_four_stage_art() {
     }
 }
 
+// button_sprite() binds a button as its panel's first draw does, for every
+// screen that draws one without telling the renderer its art, the
+// multiplayer screens included: the sequence named after the button, in the
+// screen's GAF, then the shared one; a step arrow nothing more; any other
+// button the shared art's group of four frames closest to its size: CHECKBOX
+// with attribute 0x80, stagebuttn1 for one stage, "Off|On" or attribute
+// 0x4000, stagebuttn<stages> up to four stages and stagebuttn4 past them, and
+// BUTTONS0 otherwise, a button that flips or holds included. Shared art the
+// shared GAF lacks comes from the screen's own.
+void test_button_sprite_follows_the_first_draw() {
+    namespace renderer = oa::ui::frontend_renderer;
+    namespace attribute = oa::ui::gui_layout::attribute;
+    // Two size groups of four frames each: 10x4, then 20x6.
+    const auto shared_art = [](std::string name) {
+        oa::formats::gaf::Sequence art;
+        art.name = std::move(name);
+        for (int index = 0; index < 8; ++index) {
+            oa::formats::gaf::Frame frame;
+            frame.width = static_cast<uint16_t>(index < 4 ? 10 : 20);
+            frame.height = static_cast<uint16_t>(index < 4 ? 4 : 6);
+            art.frames.push_back(std::move(frame));
+        }
+        return art;
+    };
+    renderer::ScreenResources resources;
+    for (const char* name :
+         {"BUTTONS0",
+          "CHECKBOX",
+          "stagebuttn1",
+          "stagebuttn2",
+          "stagebuttn3",
+          "stagebuttn4",
+          "SHAREDOWN"})
+        resources.shared_sprites.sequences.push_back(shared_art(name));
+    resources.sprites.sequences.push_back(shared_art("SCREENOWN"));
+    const auto staged = [](std::string name, uint8_t stages, std::string text = {}) {
+        auto result = button(std::move(name), 0, 0, 20, 6);
+        oa::ui::gui_layout::ButtonFields fields;
+        fields.stages = stages;
+        fields.text = std::move(text);
+        result.fields = fields;
+        return result;
+    };
+    const auto flagged = [](oa::ui::gui_layout::Gadget gadget, uint32_t attributes) {
+        gadget.common.attributes = static_cast<int32_t>(attributes);
+        return gadget;
+    };
+
+    struct Expected {
+        oa::ui::gui_layout::Gadget gadget;
+        const char* art;
+        std::size_t base_frame;
+        renderer::SpriteArchive archive;
+    };
+
+    constexpr uint32_t checkbox_art = 0x80U;
+    constexpr uint32_t two_lamps = 0x4000U;
+    const Expected cases[] = {
+        {button("SCREENOWN", 0, 0, 20, 6), "SCREENOWN", 0, renderer::SpriteArchive::screen},
+        {button("SHAREDOWN", 0, 0, 20, 6), "SHAREDOWN", 0, renderer::SpriteArchive::shared},
+        {button("PLAIN", 0, 0, 10, 4), "BUTTONS0", 0, renderer::SpriteArchive::shared},
+        {button("PLAIN", 0, 0, 19, 6), "BUTTONS0", 4, renderer::SpriteArchive::shared},
+        {flagged(button("FLIPS", 0, 0, 20, 6), attribute::checkbox),
+         "BUTTONS0",
+         4,
+         renderer::SpriteArchive::shared},
+        {flagged(button("HOLDS", 0, 0, 20, 6), attribute::text_list | attribute::centered),
+         "BUTTONS0",
+         4,
+         renderer::SpriteArchive::shared},
+        {flagged(button("READY", 0, 0, 10, 4), attribute::checkbox | checkbox_art),
+         "CHECKBOX",
+         0,
+         renderer::SpriteArchive::shared},
+        {staged("ONE", 1), "stagebuttn1", 4, renderer::SpriteArchive::shared},
+        {staged("SWITCH", 2, "Off|On"), "stagebuttn1", 4, renderer::SpriteArchive::shared},
+        {flagged(staged("LAMPS", 2, "Closed|Open"), two_lamps),
+         "stagebuttn1",
+         4,
+         renderer::SpriteArchive::shared},
+        {staged("TWO", 2, "Random|Fixed"), "stagebuttn2", 4, renderer::SpriteArchive::shared},
+        {staged("THREE", 3), "stagebuttn3", 4, renderer::SpriteArchive::shared},
+        {staged("FOUR", 4), "stagebuttn4", 4, renderer::SpriteArchive::shared},
+        {staged("FIVE", 5), "stagebuttn4", 4, renderer::SpriteArchive::shared},
+        {staged("TWELVE", 12), "stagebuttn4", 4, renderer::SpriteArchive::shared},
+    };
+    for (const auto& expected : cases) {
+        const auto found = renderer::button_sprite(resources, expected.gadget);
+        CHECK(found.sequence != nullptr);
+        if (found.sequence == nullptr)
+            continue;
+        CHECK(found.sequence->name == expected.art);
+        CHECK(found.base_frame == expected.base_frame);
+        CHECK(found.archive == expected.archive);
+    }
+    // A step arrow without art of its own is drawn as a bevel.
+    for (const uint32_t step : {attribute::scroll_step_back, attribute::scroll_step_forward})
+        CHECK(
+            renderer::button_sprite(resources, flagged(button("ARROW", 0, 0, 10, 4), step))
+                .sequence == nullptr
+        );
+    // Shared art the shared GAF lacks comes from the screen's own, as an
+    // in-game panel holds commongui.gaf; none at all draws a bevel.
+    resources.shared_sprites.sequences.clear();
+    const auto in_panel = renderer::button_sprite(resources, button("PLAIN", 0, 0, 10, 4));
+    CHECK(in_panel.sequence == nullptr);
+    resources.sprites.sequences.push_back(shared_art("BUTTONS0"));
+    const auto from_panel = renderer::button_sprite(resources, button("PLAIN", 0, 0, 20, 6));
+    CHECK(from_panel.sequence != nullptr && from_panel.sequence->name == "BUTTONS0");
+    CHECK(from_panel.base_frame == 4 && from_panel.archive == renderer::SpriteArchive::screen);
+}
+
 // A centred caption underlines its quick key's glyph on the row below the
 // text, in GUI palette entry 2, or 0 while pressed, and not while grayed;
 // the focused record gets the focus marker's six rings, lit through the
@@ -1587,6 +1699,7 @@ int main() {
     test_missing_frames_draw_nothing();
     test_hold_button_takes_default_art();
     test_many_stages_take_four_stage_art();
+    test_button_sprite_follows_the_first_draw();
     test_grayed_art_cost();
     test_quick_key_and_focus();
     test_caption_only_skips_art();
