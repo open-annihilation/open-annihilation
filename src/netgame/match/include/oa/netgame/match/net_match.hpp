@@ -622,8 +622,7 @@ uint32_t net_match_pump(NetMatch* match) noexcept;
 /// @param phase_bit `NetPhase` of the match.
 /// @param route_batches True when the receiver splits route-batch records.
 /// @return True when the pump would dispatch the record.
-[[nodiscard]] bool
-pump_admits_record(uint8_t type, uint8_t phase_bit, bool route_batches) noexcept;
+[[nodiscard]] bool pump_admits_record(uint8_t type, uint8_t phase_bit, bool route_batches) noexcept;
 
 /// Tells whether dispatching this record ends the pump's drain.
 ///
