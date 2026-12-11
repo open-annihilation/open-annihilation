@@ -229,6 +229,14 @@ if(BUILD_TESTING AND TARGET oa-game AND IS_DIRECTORY "${OA_GAME_DIR}")
       --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
       --scratch-root "${oa_automation_checks}")
     set_tests_properties(native-automation-frame PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
+    # The menus after Screen Size changes, on the menus and in a match:
+    # clicks sent in the window's own pixels, at points worked out from the
+    # window's size alone, press the buttons where they are drawn.
+    add_test(NAME native-automation-screen-size COMMAND ${Python3_EXECUTABLE}
+      "${PROJECT_SOURCE_DIR}/tools/check_native_automation_screen_size.py"
+      --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
+      --scratch-root "${oa_automation_checks}")
+    set_tests_properties(native-automation-screen-size PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
     # A recorded network game played back in the main loop with --fark and a
     # client reading the match, its digest, the room and every event at
     # every frame plays the same ticks as without the endpoint.

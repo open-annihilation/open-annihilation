@@ -514,6 +514,16 @@ system's sockets elsewhere.
   mean colour; a region of the canvas covers every pixel that shows part
   of it; a region over a bar, and requests with fields it does not take,
   are refused `bad_request`.
+- `native-automation-screen-size`
+  (`tools/check_native_automation_screen_size.py`) starts the game in the
+  same way and sends its clicks in the window's own pixels, at points worked
+  out from the window's size alone. Single Player's Options step Screen Size
+  down to 800 x 600 and OK applies it: the window is 800x600, and a click
+  where Skirmish is drawn, the 640x480 menu scaled to fill the window, opens
+  the skirmish setup. In that skirmish the game menu's Options step it down
+  to 640 x 480: the window and the match are 640x480, and a click on the
+  game menu's Options at the window pixel the match lays it out at opens
+  them again.
 - `automation-reports` writes the `match` and `room` answers and runs the
   event watch over a match world and a lobby it builds: every member, the
   outcome and winner, a player's name that is not UTF-8 given as the marker
