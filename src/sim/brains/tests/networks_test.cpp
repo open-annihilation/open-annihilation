@@ -1203,6 +1203,35 @@ void test_map_layers() {
     expect_int(*sandbox, "kept", 0);
 }
 
+void test_two_classes() {
+    Fixture fixture(0, true, {}, 1, 1, {}, 2, false, 40, 0, 2);
+    fixture.defs[vehicle].movement_class = "KBOT";
+    fixture.defs[missile].movement_class = "TANK";
+    fixture.match->state().unit_defs[vehicle].move_class = 1;
+    fixture.match->state().unit_defs[missile].move_class = 2;
+    shape_ground(fixture);
+    const oa::sim::ground_orders::MovementMap* kbot = fixture.match->movement_map(1);
+    const oa::sim::ground_orders::MovementMap* tank = fixture.match->movement_map(2);
+    CHECK(kbot != nullptr && tank != nullptr);
+    const int32_t kbot_share = passable_share(*kbot, 2, 2, true);
+    const int32_t tank_share = passable_share(*tank, 2, 2, true);
+    CHECK(kbot_share != tank_share);
+    CHECK(kbot_share > tank_share);
+
+    Packed packed;
+    require_seat(fixture, packed, false, nullptr);
+    host::Sandbox* sandbox = brains::seat_sandbox(*fixture.match, computer);
+    CHECK(sandbox != nullptr);
+    probe(
+        *sandbox,
+        "local g = brain.grid({'passable:KBOT', 'passable:TANK'}, 8)\n"
+        "kbot_cell = g:get(1 + 2 * 8 + 2):raw()\n"
+        "tank_cell = g:get(1 + 64 + 2 * 8 + 2):raw()\n"
+    );
+    expect_int(*sandbox, "kbot_cell", kbot_share);
+    expect_int(*sandbox, "tank_cell", tank_share);
+}
+
 void test_check() {
     Packed packed;
     packed.script = "return { fits = function()\n"
@@ -1264,6 +1293,7 @@ int main() {
         test_grids();
         test_terrain();
         test_map_layers();
+        test_two_classes();
         test_check();
     } catch (const std::exception& error) {
         std::fprintf(stderr, "%s\n", error.what());
