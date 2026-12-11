@@ -49,11 +49,12 @@ brain plays as the built-in computer player.
   unless the seat has full awareness and the host provides that check, and
   `brain.order_counts` is all zeros. With no match, `me.seen` and `me.radar`
   are empty, `me:sees` and `me:sees_unit` are false, and `me.sight` and
-  `me.explored` are nil. Networks and grids are installed after the
-  orders, then `brain.record`, then `me:unit_count_of` and
+  `me.explored` are nil. Networks, grids and `brain.unit_set` are installed
+  after the orders, then `brain.record`, then `me:unit_count_of` and
   `game.unit_limit`. `brain.network` and `brain.tensor` still work when the
-  seat has no match. `brain.grid` returns nil then, without reading its
-  arguments or any match field. `me:unit_count_of` checks its argument and
+  seat has no match. `brain.grid` and `brain.unit_set` return nil then,
+  without reading their arguments or any match field. `me:unit_count_of`
+  checks its argument and
   returns nil, and `game.unit_limit` is nil.
 
 ## State
