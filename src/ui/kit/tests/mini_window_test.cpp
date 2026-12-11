@@ -242,19 +242,21 @@ void a_section_header_points_its_caret() {
     look.title = "weapons";
     look.count = "3";
     kit::draw_mini_section(canvas, {0, 0, 100, kit::mini_section_height}, look);
-    // Open: a caret pointing down in the accent, its widest row on top, under the rule.
-    OA_CHECK(near(surface, 3, 5, kit::colour::accent));
-    OA_CHECK(near(surface, 7, 5, kit::colour::accent));
-    OA_CHECK(near(surface, 5, 7, kit::colour::accent));
+    // Open: a caret pointing down in the accent at the title inset, its
+    // widest row on top, under the rule.
+    OA_CHECK(near(surface, 15, 5, kit::colour::accent));
+    OA_CHECK(near(surface, 19, 5, kit::colour::accent));
+    OA_CHECK(near(surface, 17, 7, kit::colour::accent));
+    OA_CHECK(near(surface, 3, 5, {0, 0, 0}));
     OA_CHECK(near(surface, 50, 0, kit::colour::rule));
     kit::draw_mini_section(
         canvas, {0, 20, 100, kit::mini_section_height}, {"weapons", "3", true, false}
     );
     // Collapsed: pointing right, its tallest column at the left; no face at rest.
-    OA_CHECK(near(surface, 4, 24, kit::colour::accent));
-    OA_CHECK(near(surface, 4, 28, kit::colour::accent));
-    OA_CHECK(near(surface, 6, 26, kit::colour::accent));
-    OA_CHECK(near(surface, 3, 25, {0, 0, 0}));
+    OA_CHECK(near(surface, 16, 24, kit::colour::accent));
+    OA_CHECK(near(surface, 16, 28, kit::colour::accent));
+    OA_CHECK(near(surface, 18, 26, kit::colour::accent));
+    OA_CHECK(near(surface, 15, 25, {0, 0, 0}));
     // Under the pointer: the hover surface.
     kit::draw_mini_section(
         canvas, {0, 0, 100, kit::mini_section_height}, {"weapons", "3", false, true}

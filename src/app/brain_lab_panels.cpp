@@ -35,6 +35,9 @@ constexpr int32_t kLeastName = 64;
 constexpr int32_t kMarkWidth = kit::mini_button_side + kit::mini_title_inset + kit::mini_button_gap;
 /// Points either side of a cell's text.
 constexpr int32_t kCellPadding = 2;
+/// Points between a panel's body's edges and its text at the left and the
+/// right: the dialogs' title inset, which the panels' titles keep too.
+constexpr int32_t kBodyInset = kit::mini_title_inset;
 /// Points either side of a button's words: a chip's padding.
 constexpr int32_t kButtonPadding = kit::compact_metrics.chip_padding;
 /// Points between two buttons or two filters: the chips' gap.
@@ -64,9 +67,9 @@ constexpr uint32_t kSolid = 256;
 /// row's top and bottom, in points, as a nav list marks its open section.
 constexpr int32_t kMarkerWidth = 2;
 constexpr int32_t kMarkerInset = 2;
-/// A seat row's swatch: its left, past the marker, its side, and the
+/// A seat row's swatch: its left, at the body's inset, its side, and the
 /// name's left after it, in points from the row's left.
-constexpr int32_t kSwatchLeft = kCellPadding + kMarkerWidth + kMarkerInset;
+constexpr int32_t kSwatchLeft = kBodyInset;
 constexpr int32_t kSwatchSide = 6;
 constexpr int32_t kNameLeft = kSwatchLeft + kSwatchSide + kit::mini_inset * 2;
 /// Points a text may pass its measured width by as the canvas draws it,
@@ -562,16 +565,17 @@ void draw_inspector(
     const kit::Measure measure = [&canvas](std::string_view text) {
         return kit::measure_text(canvas, kit::FontRole::small, text);
     };
-    const std::vector<int32_t> widths = label_widths(rows, measure, area.width);
+    const std::vector<int32_t> widths = label_widths(rows, measure, area.width - 2 * kBodyInset);
     const std::size_t skip = std::min(view.inspector_skip, rows.size());
     const std::size_t shown = std::min(rows.size() - skip, layout.inspector_row_count);
-    const int32_t left = area.x + kCellPadding;
-    const int32_t right = right_of(area) - kCellPadding - kit::mini_scroll_width;
+    // The rows' words keep the body's inset at both ends; the scroll bar lies in the right one.
+    const int32_t left = area.x + kBodyInset;
+    const int32_t right = right_of(area) - kBodyInset;
     // Each part's rows lie on the list's surface; the unit's own rows on the face.
     int32_t row_y = area.y;
     for (std::size_t index = skip; index < skip + shown; ++index) {
         const BrainLabRow& row = rows[index];
-        const kit::Rect line{area.x, row_y, area.width - kit::mini_scroll_width, row_height};
+        const kit::Rect line{area.x, row_y, area.width, row_height};
         if (row.tone == BrainLabRowTone::heading) {
             kit::MiniSectionLook section;
             section.title = row.label;
@@ -617,9 +621,9 @@ void draw_inspector(
     if (rows.size() > skip + shown && foot.height > 0)
         draw_fit_text(
             canvas,
-            {foot.x + kCellPadding,
+            {foot.x + kBodyInset,
              foot.y - 2,
-             foot.width - parts.resize.width - kCellPadding,
+             foot.width - parts.resize.width - kBodyInset,
              foot.height + 3},
             "+" + std::to_string(rows.size() - skip - shown),
             kit::Align::left,
@@ -907,11 +911,14 @@ void draw_timeline(
                         mark.kind == BrainLabMarkKind::stop ? kStopColour : kReloadColour,
                         kMarkLineOpacity
                     );
+            // The graph's name and its top keep the body's inset from the panel's edges.
+            const kit::Rect& frame = layout.timeline_window.frame;
+            const int32_t middle = graph.x + graph.width / 2;
             draw_fit_text(
                 canvas,
-                {graph.x + kCellPadding,
+                {frame.x + kBodyInset,
                  graph.y,
-                 graph.width / 2,
+                 std::max(middle - frame.x - kBodyInset, int32_t{0}),
                  std::min(row_height, graph.height)},
                 words.graphs[index],
                 kit::Align::left,
@@ -919,9 +926,9 @@ void draw_timeline(
             );
             draw_fit_text(
                 canvas,
-                {graph.x + graph.width / 2,
+                {middle,
                  graph.y,
-                 graph.width / 2 - kCellPadding,
+                 std::max(right_of(frame) - kBodyInset - middle, int32_t{0}),
                  std::min(row_height, graph.height)},
                 short_number(most),
                 kit::Align::right,
@@ -1823,14 +1830,13 @@ console_rows(const Layout& layout, const View& view, const kit::Fonts* fonts) {
         return small_width(fonts, text);
     };
     const int32_t text_x =
-        kCellPadding + kTickWidth + kCellPadding + kSwatchWidth + 1 + kSeatNumberWidth;
+        kBodyInset + kTickWidth + kCellPadding + kSwatchWidth + 1 + kSeatNumberWidth;
     // From the newest line up, each whole, until the rows are full.
     std::vector<std::vector<ConsoleRow>> wrapped;
     std::size_t used = 0;
     for (auto line = lines.rbegin(); line != lines.rend(); ++line) {
-        const int32_t room = layout.lines.width - text_x -
-                             ((*line)->traceback ? kTracebackIndent : 0) - kCellPadding -
-                             kit::mini_scroll_width;
+        const int32_t room =
+            layout.lines.width - text_x - ((*line)->traceback ? kTracebackIndent : 0) - kBodyInset;
         std::vector<std::string> pieces =
             kit::wrap(brain_lab_shown_text(**line), std::max(room, kCharacterGuess), measure);
         if (pieces.empty())
@@ -2036,11 +2042,11 @@ std::string tip_text(
             return small_width(fonts, text);
         };
         const kit::Rect& area = layout.inspector_rows;
-        const int32_t label_width = label_widths(rows, measure, area.width)[*index];
-        const int32_t value_room = area.width - 2 * kCellPadding - kit::mini_scroll_width -
-                                   label_width - (label_width > 0 ? kLabelGap : 0);
+        const int32_t room = area.width - 2 * kBodyInset;
+        const int32_t label_width = label_widths(rows, measure, room)[*index];
+        const int32_t value_room = room - label_width - (label_width > 0 ? kLabelGap : 0);
         const bool label_cut =
-            measure(row.label) > (row.tone == BrainLabRowTone::gone ? area.width : label_width);
+            measure(row.label) > (row.tone == BrainLabRowTone::gone ? room : label_width);
         const bool value_cut = measure(row.value) > value_room;
         if (!label_cut && !value_cut)
             return {};
@@ -2259,7 +2265,7 @@ void draw(const kit::Canvas& canvas, const Layout& layout, const View& view, con
                 int32_t row_y = layout.lines.y;
                 for (const ConsoleRow& row : console_rows(layout, view, canvas.fonts)) {
                     const BrainLabLine& line = *row.line;
-                    const int32_t x = layout.lines.x + kCellPadding;
+                    const int32_t x = layout.lines.x + kBodyInset;
                     const int32_t swatch_x = x + kTickWidth + kCellPadding;
                     if (row.first) {
                         kit::box_text(
@@ -2315,7 +2321,7 @@ void draw(const kit::Canvas& canvas, const Layout& layout, const View& view, con
                         canvas,
                         {layout.lines.x,
                          bottom_of(layout.lines) - row_height,
-                         layout.lines.width - kCellPadding - kit::mini_scroll_width,
+                         layout.lines.width - kBodyInset,
                          row_height},
                         "+" + std::to_string(view.console_skip),
                         kit::Align::right,

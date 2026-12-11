@@ -390,8 +390,9 @@ void draw_mini_section(const Canvas& canvas, const Rect& header, const MiniSecti
     if (look.hovered)
         lay(canvas, header, colour::hover);
     lay(canvas, {header.x, header.y, header.width, 1}, colour::rule);
-    // The caret: down while the rows show, right while they are hidden.
-    const int32_t middle_x = header.x + kCaretRoom / 2;
+    // The caret at the title inset, as the window's title is: down while
+    // the rows show, right while they are hidden.
+    const int32_t middle_x = header.x + mini_title_inset + kCaretRoom / 2;
     const int32_t middle_y = header.y + header.height / 2;
     const Colour caret = colour::accent;
     if (look.collapsed) {
@@ -407,16 +408,18 @@ void draw_mini_section(const Canvas& canvas, const Rect& header, const MiniSecti
     if (!look.count.empty()) {
         count_width = measure_text(canvas, FontRole::small, look.count) + mini_inset;
         const Rect count{
-            right_of(header) - count_width - mini_inset, header.y, count_width, header.height
+            right_of(header) - count_width - mini_title_inset, header.y, count_width, header.height
         };
         box_text(
             clipped(canvas, count), FontRole::small, look.count, count, Align::right, colour::hint
         );
     }
     const Rect words{
-        header.x + kCaretRoom,
+        header.x + mini_title_inset + kCaretRoom,
         header.y,
-        std::max(header.width - kCaretRoom - count_width - 2 * mini_inset, int32_t{0}),
+        std::max(
+            header.width - kCaretRoom - count_width - 2 * mini_title_inset - mini_inset, int32_t{0}
+        ),
         header.height
     };
     if (words.width > 0 && !look.title.empty())

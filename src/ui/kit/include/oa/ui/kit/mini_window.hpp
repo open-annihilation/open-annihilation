@@ -174,9 +174,10 @@ struct MiniSectionLook {
 
 /// Draws a section header as the kit's section heading: a hairline rule
 /// along its top, the accent caret (down while open, right while
-/// collapsed), the title in the small font's tracked capitals in the quiet
-/// colour (the text colour under the pointer, on the hover surface) and the
-/// count in the hint colour at the right.
+/// collapsed) at mini_title_inset from its left, the title in the small
+/// font's tracked capitals in the quiet colour (the text colour under the
+/// pointer, on the hover surface) and the count in the hint colour,
+/// mini_title_inset from its right.
 ///
 /// @param canvas where it is drawn
 /// @param header the header, in points; mini_section_height high

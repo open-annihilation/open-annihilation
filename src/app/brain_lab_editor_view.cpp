@@ -55,6 +55,10 @@ constexpr uint32_t kPauseOpacity = 72;
 /// The width of the accent's marker at the left of the file shown's row,
 /// in points, as a nav list marks its open section.
 constexpr int32_t kShownBar = 2;
+/// Points between the editor's edges and the words at its left and right
+/// (the files' names, the status line): the dialogs' title inset, which
+/// the editor's title keeps too.
+constexpr int32_t kBodyInset = kit::mini_title_inset;
 /// The width of a listed pause's seat swatch, in points.
 constexpr int32_t kSwatchWidth = 3;
 /// A fold mark's side, in points: a triangle of five rows.
@@ -389,7 +393,7 @@ void draw_files(const kit::Canvas& canvas, const Layout& layout, const BrainLabE
         if (!brain_lab_text_file(path))
             ink = colour::hint;
         const kit::Canvas cell = kit::clipped(canvas, row);
-        int32_t x = row.x + kShownBar + kPadding;
+        int32_t x = row.x + kBodyInset;
         const int32_t folder_width = kit::measure_text(canvas, kit::FontRole::small, folder);
         if (!folder.empty())
             kit::box_text(
@@ -777,18 +781,21 @@ void draw_editor_body(
     const std::string_view hint =
         editor->focused || editor->find_focused ? words.editor_typing : words.editor_click;
     const int32_t hint_width = std::min(
-        kit::measure_text(canvas, kit::FontRole::small, hint) + kPadding * 2, status.width / 2
+        kit::measure_text(canvas, kit::FontRole::small, hint) + kPadding, status.width / 2
     );
     cut_text(
         canvas,
-        {status.x + kPadding, status.y, status.width - hint_width - kPadding * 3, row_height},
+        {status.x + kBodyInset,
+         status.y,
+         status.width - hint_width - 2 * kBodyInset - kPadding,
+         row_height},
         editor->status,
         kit::Align::left,
         editor->status_mistake ? kStopColour : colour::text_secondary
     );
     cut_text(
         canvas,
-        {right_of(status) - hint_width, status.y, hint_width - kPadding, row_height},
+        {right_of(status) - kBodyInset - hint_width, status.y, hint_width, row_height},
         hint,
         kit::Align::right,
         editor->focused || editor->find_focused ? colour::focus : colour::hint
