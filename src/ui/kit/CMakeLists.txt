@@ -19,6 +19,10 @@ target_sources(oa-ui-kit PRIVATE src/rows.cpp)
 # Many lines of text and a caret, for a screen that edits a file
 # (include/oa/ui/kit/text_area.hpp).
 target_sources(oa-ui-kit PRIVATE src/text_area.cpp)
+# Mini windows: small tool panels over a picture, with a title bar, a collapse
+# and a close button, collapsible sections and hover tips
+# (include/oa/ui/kit/mini_window.hpp).
+target_sources(oa-ui-kit PRIVATE src/mini_window.cpp)
 # Ok, caution, danger and information follow the colour-vision mode
 # (include/oa/ui/kit/state_colours.hpp).
 target_sources(oa-ui-kit PRIVATE src/state_colours.cpp)
@@ -70,6 +74,14 @@ if(BUILD_TESTING)
   target_link_libraries(oa-ui-kit-text-area-test PRIVATE oa-ui-kit oa-test-support oa-options)
   add_test(NAME ui-kit-text-area COMMAND oa-ui-kit-text-area-test)
   set_tests_properties(ui-kit-text-area PROPERTIES TIMEOUT 30)
+
+  # A mini window's parts, its collapsed strip, its buttons' glyphs, a
+  # section header's caret, a button, a field, the scroll thumb and a hover
+  # tip, drawn in a synthetic font.
+  add_executable(oa-ui-kit-mini-window-test tests/mini_window_test.cpp)
+  target_link_libraries(oa-ui-kit-mini-window-test PRIVATE oa-ui-kit oa-test-support oa-options)
+  add_test(NAME ui-kit-mini-window COMMAND oa-ui-kit-mini-window-test)
+  set_tests_properties(ui-kit-mini-window PROPERTIES TIMEOUT 30)
 
   add_executable(oa-ui-kit-components-test tests/components_test.cpp)
   target_link_libraries(oa-ui-kit-components-test PRIVATE oa-ui-kit oa-test-support oa-options)

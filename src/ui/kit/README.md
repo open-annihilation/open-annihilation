@@ -318,6 +318,33 @@ contract from version 15 (`src/app/include/oa/app/extension.hpp`).
   `window_header_height` (36) where a screen asks for it, and its rule, the
   mark, the title, the second word, the version and the note sit in its
   middle; 0 is Compact's `header_height` (26), drawn exactly as before.
+- `mini_window.hpp`: mini windows, the small tool panels a screen lays
+  over a picture (Brain Lab's seat bar, clock, console, timeline, unit
+  inspector and editor frame), in the look of a developer's tool rather
+  than the game's dialogs: a translucent cool grey-blue face
+  (`mini_colour::face` at `face_opacity`, 92 percent), a one-point edge with
+  corners cut by `mini_radius`, a title bar `mini_title_height` points high
+  with a grip of six dots to move a floating window, its title in tracked
+  capitals in the quiet colour, a collapse button (a minus, a plus while
+  collapsed) and a close button (a cross), and, on a resizable window, a
+  foot with a resize grip. A collapsed window is its title bar alone.
+  `mini_window_parts` lays the parts out in a frame and `draw_mini_window`
+  draws them; a floating window casts a two-band shadow. In a body:
+  collapsible sections (`draw_mini_section`, a tinted strip with an accent
+  caret pointing down while open and right while collapsed, its title and
+  a count, over `draw_mini_section_body`'s well), small buttons and filters
+  (`draw_mini_button`: the violet accent's tint and edge while on, quiet
+  while disabled, an optional underline such as a seat's colour), a field
+  whose text can be selected so typing replaces it (`draw_mini_field`), a
+  thin scroll thumb (`draw_mini_scroll`) and a hover tip that shows a text
+  the body had to shorten (`mini_tip_lines`, `mini_tip_size`,
+  `mini_tip_rect`, `draw_mini_tip`). `mini_fit` shortens a line with an
+  ellipsis as the canvas draws it, tracked or not, and `mini_capitals`
+  makes a title's ASCII letters capitals. Every part is drawn with blends,
+  which leave a build with checks' text-fit records alone. The colours
+  (`mini_colour`) are their own: the well, raised, strip, hover and edge
+  surfaces, text and quiet text, the violet accent and its light tone,
+  danger and good, the accent's tint and edge, and the shadow.
 - `controls.hpp`: the controls of the Library, the map browser and the
   battle room's card:
   - a list row, in its full form (`list_row_height`, a 28-point badge) and
