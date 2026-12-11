@@ -12118,6 +12118,17 @@ class Runtime final : public menu::Host,
     static void
     order_log_notice(void* context, const oa::sim::match_runtime::IssuedOrder& order) noexcept;
 
+    /// Notes the processor time around one computer seat's turn.
+    ///
+    /// `after` is false before the turn and true after it. A turn line is
+    /// written only when `--brain-turn-times` is set. The brain is not given
+    /// a clock.
+    ///
+    /// @param context the runtime
+    /// @param player the engine's player index
+    /// @param after false before the turn, true once it has returned
+    static void brain_turn_bound(void* context, uint8_t player, bool after) noexcept;
+
     /// Remembers the computer seats a setup starts with and holds the brains
     /// the next match seats.
     ///

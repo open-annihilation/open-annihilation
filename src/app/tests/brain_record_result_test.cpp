@@ -39,6 +39,20 @@ void result_lines_name_a_win_a_loss_and_a_draw() {
     OA_CHECK(oa::app::brain_record_outcome(false, 0, "first-defeat") == "lost");
 }
 
+void a_builtin_seat_at_hard_keeps_its_own_level() {
+    OA_CHECK(oa::app::brain_record_builtin_level("hard") == "hard");
+    OA_CHECK(oa::app::brain_record_builtin_level("easy") == "easy");
+    OA_CHECK(oa::app::brain_record_builtin_level("medium") == "medium");
+    OA_CHECK(oa::app::brain_record_builtin_level("") == "hard");
+}
+
+void a_turn_line_names_the_tick_the_seat_and_the_cost() {
+    OA_CHECK(
+        oa::app::brain_record_turn_line(30, 2, 15, 1000) ==
+        "{\"kind\":\"turn\",\"tick\":30,\"seat\":2,\"micros\":15,\"charge\":1000}\n"
+    );
+}
+
 void an_order_line_names_its_fields() {
     oa::sim::match_runtime::IssuedOrder made{};
     made.tick = 3;
@@ -123,6 +137,8 @@ void brain_record_result_lines_are_checked();
 
 void brain_record_result_lines_are_checked() {
     result_lines_name_a_win_a_loss_and_a_draw();
+    a_builtin_seat_at_hard_keeps_its_own_level();
+    a_turn_line_names_the_tick_the_seat_and_the_cost();
     an_order_line_names_its_fields();
     a_lab_window_keeps_no_log_file();
 }

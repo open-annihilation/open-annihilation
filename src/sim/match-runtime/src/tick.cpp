@@ -164,6 +164,25 @@ void Match::run_player_controller(uint8_t player) {
     const auto& record = match_player(*this, player);
     const bool computer = record.in_use != 0 && record.status == OA_PLAYER_STATUS_COMPUTER;
     if (computer) {
+        // The watch reads a clock around this computer seat's turn only.
+        // A null bound is not called. The listener writes no match state,
+        // and the turn writes the same state either way. The span closes
+        // before the weapon sweep, which is not this seat's turn.
+        const SeatTurnWatch turn_watch = seat_turn_watch;
+
+        struct CloseTurnWatch {
+            SeatTurnWatch held;
+            uint8_t seat;
+
+            ~CloseTurnWatch() {
+                if (held.bound != nullptr)
+                    held.bound(held.context, seat, true);
+            }
+        } close_turn{turn_watch, player};
+
+        if (turn_watch.bound != nullptr)
+            turn_watch.bound(turn_watch.context, player, false);
+
         const SeatHooks hooks = seat_hooks_[player];
         const bool played = hooks.play != nullptr && hooks.play(hooks.context, *this, player);
         auto* retarget = enhanced_ != nullptr && enhanced_features_.has(Feature::ai_strike_retarget)

@@ -252,6 +252,29 @@ struct BrainRecordSeat {
 [[nodiscard]] std::string_view
 brain_record_outcome(bool winner, uint32_t units, std::string_view reason) noexcept;
 
+/// The level a `--brain-record` header writes for a built-in seat.
+///
+/// An empty level is `hard`, the same word a Brain Lab report uses. The
+/// match's difficulty is not consulted: a seat set to `hard` stays `hard`.
+///
+/// @param level the seat's own level
+/// @return that level, or `hard` when it is empty
+[[nodiscard]] std::string brain_record_builtin_level(std::string_view level);
+
+/// One `--brain-record` turn line, with a trailing newline.
+///
+/// Keys stay in this order: `kind`, `tick`, `seat`, `micros`, `charge`.
+/// `micros` is the game thread's processor time for the turn, in whole
+/// microseconds. `charge` is the instructions the turn was charged.
+///
+/// @param tick the game tick
+/// @param seat the seat, the engine's player index plus one
+/// @param micros the turn's processor time
+/// @param charge the instructions charged
+/// @return the line
+[[nodiscard]] std::string
+brain_record_turn_line(uint32_t tick, int seat, uint64_t micros, uint64_t charge);
+
 /// One `--brain-record` result line, with a trailing newline.
 ///
 /// Keys stay in this order: `kind`, `seat`, `winner`, `tick`, `units`,

@@ -85,7 +85,7 @@ std::string brain_lab_type_name(const oa::World& world, uint16_t type) {
 }
 
 std::string builtin_level_word(std::string_view level) {
-    return level.empty() ? std::string(brain_lab_builtin_default_level) : std::string(level);
+    return brain_record_builtin_level(level);
 }
 
 /// Reads a Brain Lab setup file. A brain folder that is not absolute is

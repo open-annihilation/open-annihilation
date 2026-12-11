@@ -652,6 +652,7 @@ one, for the engine's developers.
 | `--brain-shadow-log DIR` | Writes the shadow's call logs into DIR. It needs `--brain-shadow`. |
 | `--brain-trace FILE` | Writes a brain log of every computer seat's calls, orders and draws. It needs `--headless-check` and `--match-ticks`. [Below](#--brain-trace-and---brain-record). |
 | `--brain-record FILE` | Writes the features and decisions a brain records, and after a brain match or a Brain Lab match each seat's result. It needs `--headless-check` and `--match-ticks`. [Below](#--brain-trace-and---brain-record). |
+| `--brain-turn-times` | With `--brain-record`, writes one line for each computer seat's turn: the game thread's processor time and the instructions charged. [Below](#--brain-trace-and---brain-record). |
 | `--order-log FILE` | Writes one JSON line for every order a seat gives a unit. It needs `--headless-check` and `--match-ticks`, and cannot be used with `--load`. [Below](#--order-log). |
 | `--minimap-movie FILE` | Writes a movie of the match's minimap, an animated PNG: a dot for every unit in its player's colour, a flash where a unit dies, the match's clock. It needs `--headless-check`, and works in any headless match and in a replay played with `--play-demo`. [Below](#--minimap-movie-and---minimap-track). |
 | `--minimap-track FILE` | Writes the movie's frames and the deaths it shows as JSON lines, for tools that draw their own. It needs `--headless-check`. [Below](#--minimap-movie-and---minimap-track). |
@@ -1231,7 +1232,8 @@ out.
 `--brain-record FILE` writes JSON lines, UTF-8, one record a line. Keys
 stay in the order shown. Numbers are whole. The same match writes the
 same bytes on every machine: the file holds no time, path, user or
-engine version. A record's seat number is the engine index plus one.
+engine version, unless `--brain-turn-times` is set. A record's seat
+number is the engine index plus one.
 
 ```text
 {"kind":"header","format":1,"map":"Ashap Plateau","seed":4242,"seats":[{"seat":1,"brain":"learned-scout","version":"1.0","level":"rule"},{"seat":2,"brain":"builtin","level":"easy"}]}
@@ -1241,7 +1243,9 @@ engine version. A record's seat number is the engine index plus one.
 
 The header lists each computer seat this machine plays, in index order.
 A brain's seat names its id, version and level. A built-in seat names
-`builtin` and `easy`, `medium` or `hard`, and has no version. A sample is
+`builtin` and that seat's own level, `easy`, `medium` or `hard`, and has
+no version. In a Brain Lab match that level is the seat's, the same word
+the `brain lab:` report line prints, not the match's difficulty. A sample is
 one `brain.record` call: features in byte order of their names, each
 value a tensor of counts of 65536ths (`65536` is 1), and a decision that
 is either an integer or a tensor of the same shape. An integer decision
@@ -1259,6 +1263,31 @@ units left then has outcome `lost`. A seat with no units is `lost` even
 when a teammate won or the team is still in play; a team won when any
 seat on it has outcome `won`. A match that does not play writes no
 result lines.
+
+`--brain-turn-times` needs `--brain-record`. It writes one line each time
+a computer seat takes a turn, after that turn returns:
+
+```text
+{"kind":"turn","tick":30,"seat":1,"micros":15,"charge":1000}
+```
+
+`tick` is the game tick. `seat` is the engine index plus one. `micros` is
+the game thread's processor time for that turn, in whole microseconds,
+not wall time. `charge` is the instructions that turn was charged. A
+built-in seat is charged none, so its `charge` is 0. A seat handed back
+to the built-in player keeps writing a line each turn, with `charge` 0.
+The time is read around the turn, from `CLOCK_THREAD_CPUTIME_ID` on macOS
+and Linux and from `GetThreadTimes` on Windows. `GetThreadTimes` moves in
+clock-tick steps (about 15.6 ms), so on Windows a single turn often reads
+0 and the value is for totals over many turns. A build with no thread
+processor clock refuses the flag with `--brain-turn-times needs a thread
+processor clock, which this build does not have`. If a read fails partway
+through a run, turn lines stop and one line says `--brain-turn-times: the
+thread processor clock stopped answering`. A failed read is never written
+as 0. A brain is not given a clock, and the match plays out as it does
+without the flag. These lines are the only part of the record that can
+differ between machines. The same run without the flag writes the same
+record with the turn lines left out, and the same digest.
 
 The record file stops growing at 1 GiB. Its last line is
 `{"kind":"full"}`, standard error says `brain record is full`, and the
