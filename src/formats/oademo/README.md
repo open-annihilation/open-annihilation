@@ -80,6 +80,9 @@ same bytes. A member this version does not know is kept and written back.
   as compact JSON, known members first.
 - `unit_table_digest` computes `units.table_sha256` from a recording's
   unit-check chunk. `index_bits` is the bit length of `count + 1`.
+- `utf8_of` writes the recording's text as UTF-8. Names, the map, the
+  recorder line and the date are bytes of the game's code page. Bytes 0x80
+  through 0x9F are the marks that page gives them.
 - `timeline_index_text` writes the replay's index, `timeline.json`, as compact
   JSON (`oa/formats/oademo/timeline_index.hpp`): the length in ticks, how the
   replay ended, the markers, each player's totals every ten seconds of game
