@@ -271,8 +271,8 @@ struct Runtime::BrainTraceFiles {
     std::string pending_lines;
     std::vector<CopiedSample> pending_samples;
     std::vector<std::string> pending_turns;
+    bool turns_clock_lost{};
     std::array<bool, OA_PLAYER_COUNT> turn_open{};
-    std::array<bool, OA_PLAYER_COUNT> turn_cpu_known{};
     std::array<uint64_t, OA_PLAYER_COUNT> turn_cpu{};
     std::array<uint64_t, OA_PLAYER_COUNT> turn_instructions{};
 
@@ -289,8 +289,8 @@ struct Runtime::BrainTraceFiles {
         pending_lines.clear();
         pending_samples.clear();
         pending_turns.clear();
+        turns_clock_lost = false;
         turn_open.fill(false);
-        turn_cpu_known.fill(false);
         turn_cpu.fill(0);
         turn_instructions.fill(0);
     }
@@ -423,13 +423,26 @@ void Runtime::brain_turn_bound(void* context, uint8_t player, bool after) noexce
         return;
     if (!runtime->options_.brain_turn_times || runtime->brain_trace_files_ == nullptr)
         return;
+    const oa::Player& record = runtime->match_->state().game.players[player];
+    if (record.in_use == 0 || record.status != OA_PLAYER_STATUS_COMPUTER)
+        return;
     try {
         BrainTraceFiles& files = *runtime->brain_trace_files_;
+        if (files.turns_clock_lost)
+            return;
+        const auto lose_clock = [&files]() {
+            files.turns_clock_lost = true;
+            files.turn_open.fill(false);
+            std::cerr << "--brain-turn-times: the thread processor clock stopped answering\n";
+        };
         if (!after) {
             const std::optional<uint64_t> cpu = benchmark_timing::thread_cpu_nanoseconds();
+            if (!cpu.has_value()) {
+                lose_clock();
+                return;
+            }
             files.turn_open[player] = true;
-            files.turn_cpu_known[player] = cpu.has_value();
-            files.turn_cpu[player] = cpu.value_or(0);
+            files.turn_cpu[player] = *cpu;
             files.turn_instructions[player] =
                 oa::sim::brains::seat_instructions(*runtime->match_, player);
             return;
@@ -437,11 +450,12 @@ void Runtime::brain_turn_bound(void* context, uint8_t player, bool after) noexce
         if (!files.turn_open[player])
             return;
         files.turn_open[player] = false;
-        uint64_t micros = 0;
         const std::optional<uint64_t> cpu_after = benchmark_timing::thread_cpu_nanoseconds();
-        if (files.turn_cpu_known[player] && cpu_after.has_value() &&
-            *cpu_after >= files.turn_cpu[player])
-            micros = (*cpu_after - files.turn_cpu[player]) / 1000;
+        if (!cpu_after.has_value() || *cpu_after < files.turn_cpu[player]) {
+            lose_clock();
+            return;
+        }
+        const uint64_t micros = (*cpu_after - files.turn_cpu[player]) / 1000;
         const uint64_t used = oa::sim::brains::seat_instructions(*runtime->match_, player);
         const uint64_t before = files.turn_instructions[player];
         const uint64_t charge = used >= before ? used - before : 0;

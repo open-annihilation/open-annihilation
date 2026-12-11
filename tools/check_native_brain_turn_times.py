@@ -44,6 +44,10 @@ levels:
 
 SCRIPT = """local hooks = {}
 function hooks.onTick(tick)
+  local total = 0
+  for step = 1, 64 do
+    total = total + step
+  end
 end
 return hooks
 """
@@ -212,6 +216,60 @@ def main():
             timed,
             f"turn ticks {sorted(by_tick)} are not 0 through {end}",
         )
+        charged = 0
+        for rows in by_tick.values():
+            for seat, charge in rows:
+                if seat == 1:
+                    charged += charge
+        instruction_total = None
+        for line in timed_out.splitlines():
+            if line.startswith("brain lab: seat 1 ") and " instructions " in line:
+                instruction_total = int(line.split(" instructions ", 1)[1].split()[0])
+        require(instruction_total is not None, timed_out, "the report has no instruction total")
+        require(charged > 0, timed, "seat 1 was charged nothing")
+        require(
+            charged <= instruction_total,
+            timed_out,
+            f"seat 1 charges {charged} pass the instruction total {instruction_total}",
+        )
+
+        stage = work / "local.stage"
+        stage.write_text("unit 1 CORAK 400 400 0\n", encoding="utf-8")
+        staged_path = work / "staged.jsonl"
+        status, staged_out = launch(
+            native,
+            game_dir,
+            work,
+            "staged",
+            [
+                "--headless-check",
+                "--seed",
+                "4242",
+                "--match-ticks",
+                TICKS,
+                "--stage",
+                str(stage),
+                "--brain-record",
+                str(staged_path),
+                "--brain-turn-times",
+            ],
+        )
+        require(status == 0, staged_out, f"the staged match exited with {status}")
+        staged = staged_path.read_text(encoding="utf-8")
+        staged_header = json.loads(staged.splitlines()[0])
+        header_seats = {seat["seat"] for seat in staged_header["seats"]}
+        require(1 not in header_seats, staged, "the local seat is in the header")
+        for line in staged.splitlines():
+            matched = TURN.match(line)
+            if not matched:
+                continue
+            seat = int(matched.group(2))
+            require(
+                seat in header_seats,
+                staged,
+                f"a turn line names seat {seat}, which the header omits",
+            )
+            require(seat != 1, staged, "a turn line names seat 1")
 
 
 if __name__ == "__main__":

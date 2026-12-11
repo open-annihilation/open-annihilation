@@ -1268,17 +1268,26 @@ result lines.
 a computer seat takes a turn, after that turn returns:
 
 ```text
-{"kind":"turn","tick":30,"seat":2,"micros":15,"charge":1000}
+{"kind":"turn","tick":30,"seat":1,"micros":15,"charge":1000}
 ```
 
 `tick` is the game tick. `seat` is the engine index plus one. `micros` is
 the game thread's processor time for that turn, in whole microseconds,
-not wall time. `charge` is the instructions that turn was charged; a
-built-in seat is charged none, so its `charge` is 0. The time is read
-around the turn. A brain is not given a clock, and the match plays out
-as it does without the flag. These lines are the only part of the record
-that can differ between machines. The same run without the flag writes
-the same record with the turn lines left out, and the same digest.
+not wall time. `charge` is the instructions that turn was charged. A
+built-in seat is charged none, so its `charge` is 0. A seat handed back
+to the built-in player keeps writing a line each turn, with `charge` 0.
+The time is read around the turn, from `CLOCK_THREAD_CPUTIME_ID` on macOS
+and Linux and from `GetThreadTimes` on Windows. `GetThreadTimes` moves in
+clock-tick steps (about 15.6 ms), so on Windows a single turn often reads
+0 and the value is for totals over many turns. A build with no thread
+processor clock refuses the flag with `--brain-turn-times needs a thread
+processor clock, which this build does not have`. If a read fails partway
+through a run, turn lines stop and one line says `--brain-turn-times: the
+thread processor clock stopped answering`. A failed read is never written
+as 0. A brain is not given a clock, and the match plays out as it does
+without the flag. These lines are the only part of the record that can
+differ between machines. The same run without the flag writes the same
+record with the turn lines left out, and the same digest.
 
 The record file stops growing at 1 GiB. Its last line is
 `{"kind":"full"}`, standard error says `brain record is full`, and the
