@@ -619,6 +619,11 @@ const std::vector<ValueCase>& value_cases() {
         {"--brain-shadow-log", "shadow-logs", {"--brain-shadow", "steady-commander"}},
         {"--brain-shadow-sections", "build,attack", {"--brain-shadow", "steady-commander"}},
         {"--brain-trace", "log.txt", {"--headless-check", "--match-ticks", "60"}},
+        {"--minimap-movie", "movie.png", {"--headless-check"}},
+        {"--minimap-track", "track.jsonl", {"--headless-check"}},
+        {"--minimap-movie-speed", "2.5", {"--headless-check", "--minimap-movie", "movie.png"}},
+        {"--minimap-movie-fps", "12", {"--headless-check", "--minimap-movie", "movie.png"}},
+        {"--minimap-movie-scale", "3", {"--headless-check", "--minimap-track", "track.jsonl"}},
         {"--render-fault", "present", {"--check-renderer-ladder"}},
         {"--check-unit-pages", "whole:ARMCOM", {}},
         {"--check-key-table", "table.tsv", {}},
@@ -1990,7 +1995,99 @@ void update_feed_options() {
     );
 }
 
+// The minimap movie's options: the files need a headless run, the speed is
+// times real time in hundredths, and the speed, frame rate and scale need a
+// movie or a track.
+void minimap_movie_options() {
+    const auto movie = parse(
+        {"--headless-check",
+         "--match-ticks",
+         "60",
+         "--minimap-movie",
+         "movie.png",
+         "--minimap-track",
+         "track.jsonl",
+         "--minimap-movie-speed",
+         "2.5",
+         "--minimap-movie-fps",
+         "12",
+         "--minimap-movie-scale",
+         "3"}
+    );
+    expect(
+        movie.minimap_movie == "movie.png" && movie.minimap_track == "track.jsonl" &&
+            movie.minimap_movie_speed == 250u && movie.minimap_movie_fps == 12u &&
+            movie.minimap_movie_scale == 3u,
+        "the movie's options are stored, the speed in hundredths"
+    );
+    const auto plain = parse({"--headless-check"});
+    expect(
+        plain.minimap_movie.empty() && plain.minimap_track.empty() && !plain.minimap_movie_speed &&
+            !plain.minimap_movie_fps && !plain.minimap_movie_scale,
+        "no movie without the options"
+    );
+    const auto speed = [](const char* text) {
+        return parse(
+                   {"--headless-check", "--minimap-movie", "m.png", "--minimap-movie-speed", text}
+        )
+            .minimap_movie_speed.value_or(0);
+    };
+    expect(speed("5") == 500 && speed("0.1") == 10 && speed("1000") == 100000, "whole and least");
+    expect(speed(".25") == 25 && speed("12.05") == 1205 && speed("3.5") == 350, "decimals");
+    const std::string speed_refusal =
+        "--minimap-movie-speed takes times real time from 0.1 through 1000, such as 5 or 2.5";
+    for (const char* refused :
+         {"0", "0.09", "1000.01", "1001", "2.", "2.555", "x", "-5", "5x", ""}) {
+        if (std::string_view(refused).empty())
+            continue;
+        expect(
+            rejection(
+                {"--headless-check", "--minimap-movie", "m.png", "--minimap-movie-speed", refused}
+            ) == speed_refusal,
+            refused
+        );
+    }
+    expect(
+        rejection({"--minimap-movie", "movie.png"}) == "--minimap-movie needs --headless-check",
+        "--minimap-movie needs --headless-check"
+    );
+    expect(
+        rejection({"--minimap-track", "track.jsonl"}) == "--minimap-track needs --headless-check",
+        "--minimap-track needs --headless-check"
+    );
+    expect(
+        rejection({"--headless-check", "--minimap-movie-speed", "5"}) ==
+            "--minimap-movie-speed needs --minimap-movie or --minimap-track",
+        "the speed needs a movie or a track"
+    );
+    expect(
+        rejection({"--headless-check", "--minimap-movie-fps", "5"}) ==
+            "--minimap-movie-fps needs --minimap-movie or --minimap-track",
+        "the frame rate needs a movie or a track"
+    );
+    expect(
+        rejection({"--headless-check", "--minimap-movie-scale", "1"}) ==
+            "--minimap-movie-scale needs --minimap-movie or --minimap-track",
+        "the scale needs a movie or a track"
+    );
+    expect(
+        rejection({"--headless-check", "--minimap-movie", "m.png", "--minimap-movie-fps", "61"}) ==
+            "--minimap-movie-fps takes a whole number from 1 through 60",
+        "the frame rate is 1 through 60"
+    );
+    expect(
+        rejection({"--headless-check", "--minimap-movie", "m.png", "--minimap-movie-scale", "0"}) ==
+            "--minimap-movie-scale takes a whole number from 1 through 8",
+        "the scale is 1 through 8"
+    );
+    expect(
+        rejection({"--minimap-movie", ""}) == "--minimap-movie requires a value",
+        "an empty movie path is refused"
+    );
+}
+
 int main() {
+    minimap_movie_options();
     renderer_ladder_options();
     game_files_options();
     mod_install_options();

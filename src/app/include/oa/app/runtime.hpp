@@ -736,6 +736,16 @@ class Runtime final : public menu::Host,
     ///     ScreenServices::quit asked for
     int run();
 
+    /// Writes the minimap movie (--minimap-movie) and the end of its track
+    /// (--minimap-track) once run() has returned, taking a last frame of the
+    /// match when it is still up, and prints the movie's line. main() calls
+    /// this after run() returns.
+    ///
+    /// @param status the status run() returned
+    /// @return `status`; 1 in place of 0 when a movie or a track was asked
+    ///     for and no match was played, or the movie could not be written
+    [[nodiscard]] int finish_minimap_movie(int status);
+
     /// One frame of a headless `--replay-viewer` join.
     ///
     /// Screen passes and the extension's frame run, and a match that is up
@@ -4348,6 +4358,11 @@ class Runtime final : public menu::Host,
         const std::array<ReplayShownSlot, OA_PLAYER_COUNT>& slots,
         bool shares_camera
     );
+    /// Takes the minimap movie's frames that are due (note_minimap_movie_tick
+    /// in minimap_movie.hpp).
+    ///
+    /// @param runtime the running app
+    friend void note_minimap_movie_tick(Runtime& runtime);
     /// Hands a chat line from another machine to the computer seats it
     /// reached (hear_remote_seat_chat in extension.hpp).
     ///
@@ -8836,6 +8851,49 @@ class Runtime final : public menu::Host,
 
     /// The open brain log and record file (runtime_brain_logs.cpp).
     struct BrainTraceFiles;
+
+    /// The minimap movie, its track and the match they follow
+    /// (runtime_minimap_movie.cpp).
+    struct MinimapMovieRun;
+
+    /// Frees the minimap movie's state.
+    ///
+    /// @param state state to free; null is allowed
+    static void destroy_minimap_movie(MinimapMovieRun* state) noexcept;
+
+    /// Creates the minimap movie's file and its track, when the command
+    /// named them, before a headless run plays its match. The movie's file
+    /// is written whole once the run ends (finish_minimap_movie). Throws
+    /// std::runtime_error when a named file cannot be created.
+    void open_minimap_movie_files();
+
+    /// Takes the minimap movie's frames that are due by the running match's
+    /// tick, following the match first when it is not the one the movie
+    /// follows. It only reads the match. Does nothing without
+    /// --minimap-movie or --minimap-track, or without a match.
+    void observe_minimap_movie();
+
+    /// The work of observe_minimap_movie, which may throw: follows the
+    /// running match when the movie does not yet, then takes the frames due
+    /// and writes the track's new lines.
+    void follow_minimap_movie();
+
+    /// Forgets the match the minimap movie follows, as the match goes. The
+    /// frames taken are kept until another match starts the movie again.
+    void forget_minimap_movie_match() noexcept;
+
+    /// Notes a unit's death for the minimap movie (EventHooks::unit_died).
+    ///
+    /// @param context the MinimapMovieRun
+    /// @param world the match's world
+    /// @param unit the dying unit's slot
+    static void minimap_movie_death(
+        void* context,
+        const oa::World& world,
+        uint16_t unit,
+        const oa::sim::match_runtime::KillOutcome&,
+        bool
+    ) noexcept;
 
     /// Frees the brain log and the record file.
     ///
@@ -23373,6 +23431,12 @@ class Runtime final : public menu::Host,
     NativeOfflineServices offline_services_;
     NativeEffectBoundary effect_boundary_;
     oa::sim::unit_effects::OfflineEffects offline_effects_;
+    /// The minimap movie and its track for this run; null without
+    /// --minimap-movie or --minimap-track. Declared before match_, so that
+    /// the match, whose death reports it hears, goes first.
+    std::unique_ptr<MinimapMovieRun, void (*)(MinimapMovieRun*) noexcept> minimap_movie_{
+        nullptr, destroy_minimap_movie
+    };
     std::unique_ptr<oa::sim::match_runtime::Match> match_;
     /// The host's speed lock on the running match (lock_game_speed); empty while none is on.
     std::optional<oa::sim::speed::Range> game_speed_lock_;

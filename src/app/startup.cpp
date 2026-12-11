@@ -23,6 +23,7 @@
 #include "oa/formats/oamod/package_keys.hpp"
 #include "oa/platform/preferences.hpp"
 #include "oa/platform/system.hpp"
+#include "oa/present/minimap_movie.hpp"
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -1559,6 +1560,71 @@ take_frame_option(std::string_view argument, ArgumentCursor& cursor, Options& op
     return false;
 }
 
+/// Reads --minimap-movie-speed's value: times real time, a whole number or
+/// one with one or two decimals, from 0.1 through 1000.
+///
+/// Throws std::runtime_error saying what it takes when the value is not such
+/// a number.
+///
+/// @param text the value
+/// @return the speed in hundredths: 500 for 5, 250 for 2.5
+[[nodiscard]] uint32_t parse_minimap_movie_speed(std::string_view text) {
+    namespace movie = oa::present::minimap_movie;
+    const auto refuse = [] {
+        return std::runtime_error(
+            "--minimap-movie-speed takes times real time from 0.1 through 1000, such as 5 or 2.5"
+        );
+    };
+    const std::size_t point = text.find('.');
+    const std::string_view whole = text.substr(0, point);
+    const std::string_view fraction =
+        point == std::string_view::npos ? std::string_view{} : text.substr(point + 1);
+    if ((whole.empty() && fraction.empty()) || fraction.size() > 2 ||
+        (point != std::string_view::npos && fraction.empty()))
+        throw refuse();
+    uint32_t units = 0;
+    if (!whole.empty()) {
+        const auto parsed = std::from_chars(whole.data(), whole.data() + whole.size(), units);
+        if (parsed.ec != std::errc{} || parsed.ptr != whole.data() + whole.size() ||
+            units > movie::max_speed_hundredths / 100)
+            throw refuse();
+    }
+    uint32_t hundredths = 0;
+    for (std::size_t index = 0; index < 2; ++index) {
+        hundredths *= 10;
+        if (index >= fraction.size())
+            continue;
+        if (fraction[index] < '0' || fraction[index] > '9')
+            throw refuse();
+        hundredths += static_cast<uint32_t>(fraction[index] - '0');
+    }
+    const uint32_t speed = units * 100 + hundredths;
+    if (speed < movie::min_speed_hundredths || speed > movie::max_speed_hundredths)
+        throw refuse();
+    return speed;
+}
+
+/// Reads a whole number from 1 through a limit, the value of a minimap
+/// movie's option.
+///
+/// Throws std::runtime_error naming the option and its range otherwise.
+///
+/// @param text the value
+/// @param option the option, for the message
+/// @param limit the largest value taken
+/// @return the number
+[[nodiscard]] uint32_t
+parse_minimap_movie_count(std::string_view text, std::string_view option, uint32_t limit) {
+    uint32_t value = 0;
+    const auto parsed = std::from_chars(text.data(), text.data() + text.size(), value);
+    if (parsed.ec != std::errc{} || parsed.ptr != text.data() + text.size() || value < 1 ||
+        value > limit)
+        throw std::runtime_error(
+            std::string(option) + " takes a whole number from 1 through " + std::to_string(limit)
+        );
+    return value;
+}
+
 /// Reads an option that sets up the match a run plays: its length, the
 /// campaign mission, the armies, the stage, the saved games, the zoom, the
 /// camera and the random seed.
@@ -1667,6 +1733,32 @@ take_match_option(std::string_view argument, ArgumentCursor& cursor, Options& op
     }
     if (argument == "--brain-record") {
         options.brain_record = option_value(cursor);
+        return true;
+    }
+    if (argument == "--minimap-movie") {
+        options.minimap_movie = option_value(cursor);
+        return true;
+    }
+    if (argument == "--minimap-track") {
+        options.minimap_track = option_value(cursor);
+        return true;
+    }
+    if (argument == "--minimap-movie-speed") {
+        options.minimap_movie_speed = parse_minimap_movie_speed(option_value(cursor));
+        return true;
+    }
+    if (argument == "--minimap-movie-fps") {
+        options.minimap_movie_fps = parse_minimap_movie_count(
+            option_value(cursor),
+            "--minimap-movie-fps",
+            oa::present::minimap_movie::max_frames_per_second
+        );
+        return true;
+    }
+    if (argument == "--minimap-movie-scale") {
+        options.minimap_movie_scale = parse_minimap_movie_count(
+            option_value(cursor), "--minimap-movie-scale", oa::present::minimap_movie::max_scale
+        );
         return true;
     }
     return false;
@@ -2238,6 +2330,9 @@ void write_startup_line(std::string_view text) {
                      "[--brain-shadow BRAIN [--brain-shadow-sections LIST] "
                      "[--brain-shadow-log DIR]] "
                      "[--brain-trace FILE] [--brain-record FILE] "
+                     "[--minimap-movie FILE.png] [--minimap-track FILE.jsonl] "
+                     "[--minimap-movie-speed TIMES] [--minimap-movie-fps N] "
+                     "[--minimap-movie-scale N] "
                      "[--trace-digest FILE] [--trace-units FILE] [--trace-lookups FILE] "
                      "[--draw-threads N] "
                      "[--capture-video PATH.mp4] [--showcase "
@@ -2566,6 +2661,24 @@ void write_startup_line(std::string_view text) {
             throw std::runtime_error("--brain-record needs --headless-check");
         if (!result.match_ticks)
             throw std::runtime_error("--brain-record needs --match-ticks");
+    }
+    if (!result.minimap_movie.empty() && !result.headless_check)
+        throw std::runtime_error("--minimap-movie needs --headless-check");
+    if (!result.minimap_track.empty() && !result.headless_check)
+        throw std::runtime_error("--minimap-track needs --headless-check");
+    if (result.minimap_movie.empty() && result.minimap_track.empty()) {
+        if (result.minimap_movie_speed)
+            throw std::runtime_error(
+                "--minimap-movie-speed needs --minimap-movie or --minimap-track"
+            );
+        if (result.minimap_movie_fps)
+            throw std::runtime_error(
+                "--minimap-movie-fps needs --minimap-movie or --minimap-track"
+            );
+        if (result.minimap_movie_scale)
+            throw std::runtime_error(
+                "--minimap-movie-scale needs --minimap-movie or --minimap-track"
+            );
     }
     if (!result.brain_match.empty()) {
         if (!result.headless_check)

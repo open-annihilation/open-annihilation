@@ -644,6 +644,9 @@ int Runtime::run() {
     // --mission name the match it starts. The headless campaign return would
     // run that mission and never reach the check.
     if (options_.headless_check && !options_.check_away_pause) {
+        // The minimap movie's files are made before any match is played, so
+        // that one that cannot be made stops the run at once.
+        open_minimap_movie_files();
         if (!options_.battle_benchmark_report.empty()) {
             run_battle_benchmark();
             return 0;

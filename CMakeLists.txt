@@ -361,7 +361,8 @@ target_link_libraries(oa-app-game-options PUBLIC oa-app-headers)
 target_link_libraries(oa-app-game-options PUBLIC oa-ui-frontend-renderer oa-ui-frontend-state oa-sim-scenario
   oa-ui-screen-registry oa-app-command-line oa-platform-preferences oa-app-mod-profile
   PRIVATE oa-app-bench oa-app-benchmark-suite oa-app-package-install oa-platform-job-pool
-  oa-platform-display-modes oa-options oa-data-content-bundles oa-data-mutators oa-base-signing)
+  oa-platform-display-modes oa-options oa-data-content-bundles oa-data-mutators oa-base-signing
+  oa-present-minimap-movie)
 # oa-game's game folder: --game-dir, the remembered folder, a folder found
 # where Steam, Heroic or Lutris put it, or the folder dialog's choice, the
 # installation checks, and the installer of the Total Annihilation demo
@@ -1661,6 +1662,7 @@ set(oa_game_sources src/app/main.cpp src/app/full_screen.cpp src/app/runtime_win
   src/app/runtime_brain_lab_screen.cpp
   src/app/runtime_brain_match.cpp
   src/app/runtime_brain_logs.cpp
+  src/app/runtime_minimap_movie.cpp
   src/app/runtime_brain_facts.cpp
   src/app/runtime_mutators_check.cpp
   src/app/runtime_mutators_hacks.cpp
@@ -1890,6 +1892,7 @@ set(oa_game_libraries oa-formats-hpi oa-formats-json oa-app-game-options oa-app-
   oa-app-mutators-memory
   oa-app-brain-match
   oa-app-brain-lab
+  oa-present-minimap-movie
   oa-app-brain-seats
   oa-app-seat-chat
   oa-ui-key-bindings oa-ui-key-editor oa-ui-photo-panel oa-ui-pad-controls oa-ui-folder-chooser oa-platform-game-installs oa-platform-file-types
@@ -5874,6 +5877,14 @@ endforeach()
           --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
           --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
         set_tests_properties(native-brain-logs PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
+        # --minimap-movie and --minimap-track leave a brain match, its replay
+        # and a loaded game as they play without them, and the movie shows a
+        # commander's walk and its death where the track places them.
+        add_test(NAME native-minimap-movie COMMAND ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_minimap_movie.py"
+          --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
+          --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
+        set_tests_properties(native-minimap-movie PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
         # A stage's lines timed for later ticks place units, move a group,
         # send one on patrol and set one on another's nearest units, and stop
         # at a line that does not read; a director script that names the

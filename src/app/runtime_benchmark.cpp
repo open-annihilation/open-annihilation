@@ -705,6 +705,9 @@ class StagedObserver {
 } // namespace
 
 void Runtime::step_match_simulation() {
+    // The minimap movie reads the match before and after the tick; it never
+    // writes it.
+    observe_minimap_movie();
     const auto effect_capture = capture_match_effect_events();
     // A played match asks the extension before its own tick (run_one_match_step).
     // A headless match steps here, so it asks too: a skirmish recording arms on
@@ -716,8 +719,10 @@ void Runtime::step_match_simulation() {
         report_match_tick_error(step_error.message);
         return;
     }
-    if (stepped)
+    if (stepped) {
+        observe_minimap_movie();
         return;
+    }
     ++match_timing_.tick;
     match_->simulation().tick = match_timing_.tick;
     // A stage's lines timed for this tick run before it.
@@ -725,6 +730,7 @@ void Runtime::step_match_simulation() {
     tick_or_raise(*match_);
     report_script_faults();
     observe_match_effect_tick();
+    observe_minimap_movie();
 }
 
 void Runtime::benchmark_scene(std::string_view label, std::size_t frames, bool scroll) {

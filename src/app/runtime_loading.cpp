@@ -289,6 +289,8 @@ void Runtime::teardown_match() {
     call_hook_or_report<&Extension::match_event>(
         extension_, hook_error_report(), *this, MatchEvent::torn_down
     );
+    // The minimap movie's listener goes with the match; its frames stay.
+    forget_minimap_movie_match();
     // A team panel open as the match ended goes with it, and so do the
     // preferences its in-game menu opened.
     forget_team_panel();

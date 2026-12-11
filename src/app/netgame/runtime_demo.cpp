@@ -9,6 +9,7 @@
 #include "oa/app/runtime.hpp"
 #include "network_play.hpp"
 #include "oa/app/check_host.hpp"
+#include "oa/app/minimap_movie.hpp"
 #include "oa/app/replay_watch.hpp"
 #include "demo_state.hpp"
 #include "net_options.hpp"
@@ -447,7 +448,10 @@ void NetworkPlay::step_demo_frame() {
         return;
     }
     const auto errors_before = demo_->tick_errors;
+    // The minimap movie reads the match before and after the frame.
+    note_minimap_movie_tick(runtime_);
     demo::demo_session_frame(demo_.get());
+    note_minimap_movie_tick(runtime_);
     {
         std::array<ReplayShownSlot, OA_PLAYER_COUNT> slots{};
         for (int slot = 0; slot < OA_PLAYER_COUNT; ++slot) {

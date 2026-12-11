@@ -470,6 +470,20 @@ struct Options {
     std::string brain_trace;
     // Where training records are written (--brain-record). Empty writes none.
     std::string brain_record;
+    // Where a headless match's minimap movie is written (--minimap-movie),
+    // an animated PNG. Empty writes none.
+    std::string minimap_movie;
+    // Where the movie's frames and the deaths it shows are written as JSON
+    // lines (--minimap-track). Empty writes none.
+    std::string minimap_track;
+    // How many times real time the movie plays at, in hundredths
+    // (--minimap-movie-speed); empty plays at five times.
+    std::optional<uint32_t> minimap_movie_speed;
+    // Frames in one second of the movie (--minimap-movie-fps); empty takes 10.
+    std::optional<uint32_t> minimap_movie_fps;
+    // Movie pixels across one pixel of the minimap picture
+    // (--minimap-movie-scale); empty takes 2.
+    std::optional<uint32_t> minimap_movie_scale;
     // Headless campaign run: the campaign's name and the mission index that
     // --headless-check starts through the briefing and ticks for match_ticks.
     std::string campaign;

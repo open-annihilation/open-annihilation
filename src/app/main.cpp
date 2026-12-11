@@ -2304,7 +2304,7 @@ int run_once(
     runtime->take_library_return(std::move(carried.library));
     if (check_mod_switch)
         switch_memory.sample(restarts);
-    const int status = runtime->run();
+    const int status = runtime->finish_minimap_movie(runtime->run());
     if (!runtime->soft_restart_requested()) {
         if (status == 0 && runtime->hand_off_requested())
             runtime->hand_off_update();
