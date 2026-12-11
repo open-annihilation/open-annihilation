@@ -1433,11 +1433,12 @@ its plot's centre. `geo` counts the spots `map:geo_spots` lists, in the
 cell that holds each spot's centre.
 
 `CLASS` is a movement class `map:classes()` lists. The name matches as
-`map:passable` matches a class name, ignoring ASCII case. An unknown class
-is `brain.grid: unknown movement class 'boat'`, raised before the charge.
-Two `passable:` layers
-whose classes differ are distinct names. The same class twice is
-`brain.grid: layer 'passable:kbot' is repeated`.
+`map:passable` matches a class name, ignoring ASCII case. A unit type's
+name is not a class name here. An unknown class is
+`brain.grid: unknown movement class 'boat'`, raised before the charge.
+Two `passable:` layers whose classes differ are distinct names. The same
+class twice is `brain.grid: layer 'passable:kbot' is repeated`, naming the
+second spelling.
 
 Full awareness shows units the seat could not otherwise see. It does not
 invent radar contacts.
