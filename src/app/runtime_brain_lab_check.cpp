@@ -4,7 +4,11 @@
 // --check-brain-lab: a Brain Lab match started from the menus. The Library's
 // Brains tab opens the setup from the built-in player's OPEN IN BRAIN LAB,
 // a third seat and a team are set, and START starts the match once the main
-// menu is free. The match is watched: the whole map shows, every unit is a
+// menu is free. The setup's map is chosen in the map browser, by the keys
+// and by the pointer: the setup shows its preview with every start position
+// marked, the pointed or focused seat's own in its colour, random starts
+// ringed, and a seat a map has no start position for. The match is
+// watched: the whole map shows, every unit is a
 // radar contact, Tab, Shift+Tab and Q step the views, and no click, box,
 // key or start selects a seat's unit. Restart plays the setup again.
 //
@@ -35,22 +39,31 @@
 #include "oa/app/runtime.hpp"
 
 #include "brain_lab_state.hpp"
+#include "map_pack_check_packs.hpp"
+#include "map_packs.hpp"
 #include "oa/app/brain_lab.hpp"
 #include "oa/app/brain_lab_editor.hpp"
 #include "oa/app/brain_lab_inspector.hpp"
 #include "oa/app/brain_seats.hpp"
 #include "oa/app/brain_lab_panels.hpp"
+#include "oa/app/brain_lab_setup.hpp"
 #include "oa/app/brain_lab_streams.hpp"
+#include "oa/app/package_install/oamap.hpp"
 #include "oa/core/unit.h"
 #include "oa/core/world.h"
 #include "oa/formats/cob.hpp"
+#include "oa/formats/ota.hpp"
+#include "oa/formats/tnt.hpp"
 #include "oa/platform/files.hpp"
 #include "oa/sim/brains/seat.hpp"
 #include "oa/sim/ground_orders/ground_runtime.hpp"
 #include "oa/sim/match_runtime.hpp"
 #include "oa/sim/script_vm.hpp"
 #include "oa/ui/frontend_renderer.hpp"
+#include "oa/ui/hud/shared_views.hpp"
 #include "oa/ui/library/library.hpp"
+#include "oa/ui/map_browser/model.hpp"
+#include "oa/ui/pad_controls.hpp"
 #include "oa_layer.hpp"
 #include "oa_layer_check.hpp"
 
@@ -357,6 +370,268 @@ void Runtime::check_brain_lab() {
     require(named("oa.brain-lab.seat.3.player").has_value(), "the third seat is not shown");
     require(!named("oa.brain-lab.problem").has_value(), "the setup says START is off");
     std::cout << "brain lab check: three seats, the second on team 1\n";
+
+    // The map: Choose map opens the map browser over the setup, on the
+    // setup's map; Select hands the chosen card back as the setup's map,
+    // with its preview, its start positions and the pointed seat's own.
+    namespace setup_window = oa::app::brain_lab_setup;
+    namespace kit = oa::ui::kit;
+    const std::string first_map = shown.map;
+    const auto setup_list = [&] {
+        const LayerScreen* lab = oa_layer().find("brain-lab");
+        require(lab != nullptr, "the setup is not open");
+        return lab->display_list();
+    };
+    const auto setup_text = [&](std::string_view name) {
+        for (const kit::Control& control : setup_list().controls)
+            if (control.name == name)
+                return control.text;
+        return std::string();
+    };
+    const auto hover_named = [&](std::string_view name) {
+        const std::optional<AutomationControl> control = named(name);
+        require(control.has_value(), std::string(name) + " is not shown");
+        SDL_Event event = window_pointer_event(
+            sdl_.window,
+            sdl_.renderer,
+            SDL_EVENT_MOUSE_MOTION,
+            {control->window_x + control->window_width / 2,
+             control->window_y + control->window_height / 2},
+            0
+        );
+        bool going = true;
+        dispatch_event(event, going);
+        require(going, "a pointer move ended the run");
+        frame();
+    };
+    // Searches the open browser and selects the one card left: returns its map.
+    const auto pick_map = [&](std::string_view search) {
+        click_named("oa.brain-lab.map.choose");
+        require(top_is("map-browser"), "Choose map did not open the map browser");
+        LayerScreen* browser = oa_layer().top();
+        click_named("oa.maps-search");
+        oa_layer().take_answer(*browser, browser->text(search), 0);
+        frames(1);
+        std::vector<std::string> cards;
+        for (const kit::Control& control : browser->display_list().controls)
+            if (control.name.starts_with("maps-card-"))
+                cards.push_back(control.text);
+        require(
+            cards.size() == 1, "the search for " + std::string(search) + " does not leave one map"
+        );
+        click_named("oa.maps-card-" + oa::ui::map_browser::card_word(cards.front()));
+        click_named("oa.maps-select");
+        frames(2);
+        require(top_is("brain-lab"), "Select did not go back to the setup");
+        require(shown.map == cards.front(), "the setup did not take " + cards.front());
+        return cards.front();
+    };
+    // The game palette, for the seats' colours.
+    const oa::PaletteBytes palette = load_active_palette(assets_);
+    const auto colour_of = [&](std::size_t seat) {
+        const std::size_t entry =
+            std::size_t{oa::ui::hud::colour_dot_index(static_cast<uint8_t>(seat))} * 4;
+        return kit::Colour{palette[entry], palette[entry + 1], palette[entry + 2]};
+    };
+    // Where a seat's start position shows on the preview, read from the
+    // map's own files: its schema for the seat count and its size.
+    const auto expected_dot = [&](std::size_t seat) {
+        const std::string base = "maps/" + shown.map;
+        const std::optional<oa::AssetData> settings = assets_.read_if_present(base + ".ota");
+        require(settings.has_value(), shown.map + "'s settings are not there");
+        const oa::formats::ota::ParseResult parsed = oa::formats::ota::parse(
+            std::string_view(
+                reinterpret_cast<const char*>(settings->bytes.data()), settings->bytes.size()
+            )
+        );
+        require(parsed.ok(), shown.map + "'s settings do not read");
+        const oa::formats::ota::Schema* schema = oa::formats::ota::select_multiplayer_schema(
+            *parsed.metadata, static_cast<int32_t>(shown.seats.size())
+        );
+        require(schema != nullptr, shown.map + " has no schema");
+        const oa::formats::ota::StartPosition* own = nullptr;
+        for (const oa::formats::ota::StartPosition& position : schema->start_positions)
+            if (position.index == static_cast<int32_t>(seat))
+                own = &position;
+        require(own != nullptr, shown.map + " has no start position " + std::to_string(seat + 1));
+        struct Terrain {
+            const oa::AssetStore* store{}; ///< the game's files
+            std::string path{};            ///< the terrain file
+        } terrain{&assets_, base + ".tnt"};
+        const oa::formats::tnt::MapFileReader reader{
+            &terrain, [](void* context, uint32_t offset, void* out, uint32_t size) {
+                const auto& open = *static_cast<const Terrain*>(context);
+                return open.store->read_chunk(
+                    open.path, offset, std::span<uint8_t>(static_cast<uint8_t*>(out), size)
+                );
+            }
+        };
+        oa::formats::tnt::RadarPicture radar;
+        int32_t wide = 0;
+        int32_t high = 0;
+        require(
+            oa::formats::tnt::load_radar_picture(reader, radar, &wide, &high),
+            shown.map + "'s terrain does not read"
+        );
+        const kit::DisplayList list = setup_list();
+        const kit::Control* preview = kit::control_of(list, setup_window::map_preview);
+        require(preview != nullptr, "the setup shows no preview");
+        return setup_window::start_point(
+            setup_window::map_area(preview->rect, wide, high), wide, high, own->x, own->z
+        );
+    };
+    // The dots the setup draws in a seat's colour on its preview.
+    const auto dots_of = [&](std::size_t seat) {
+        const kit::DisplayList list = setup_list();
+        const kit::Control* preview = kit::control_of(list, setup_window::map_preview);
+        require(preview != nullptr, "the setup shows no preview");
+        std::vector<kit::Rect> dots;
+        for (const kit::Item& item : list.items)
+            if (item.role == kit::Role::fill && item.colour == colour_of(seat) &&
+                kit::contains(preview->rect, {item.rect.x, item.rect.y}))
+                dots.push_back(item.rect);
+        return dots;
+    };
+    const auto marks_on = [&](kit::Role role) {
+        std::size_t count = 0;
+        const kit::DisplayList list = setup_list();
+        const kit::Control* preview = kit::control_of(list, setup_window::map_preview);
+        // A faint mark's dark edge is not counted.
+        for (const kit::Item& item : list.items)
+            if (preview != nullptr && item.role == role && item.colour != kit::colour::edge_dark &&
+                kit::contains(preview->rect, {item.rect.x, item.rect.y}))
+                ++count;
+        return count;
+    };
+    // The setup opens on its map's preview, every start position marked.
+    {
+        const kit::DisplayList list = setup_list();
+        const kit::Control* preview = kit::control_of(list, setup_window::map_preview);
+        require(preview != nullptr && preview->name == "brain-lab.map", "the setup shows no map");
+        bool picture = false;
+        for (const kit::Item& item : list.items)
+            picture = picture || (item.role == kit::Role::picture &&
+                                  item.rect.x == preview->rect.x && item.rect.y == preview->rect.y);
+        require(picture, "the setup does not show " + first_map + "'s preview");
+        require(marks_on(kit::Role::blend) > 0, "the preview marks no start position");
+    }
+    hover_named("oa.brain-lab.seats");
+    snapshot("setup-map");
+    // The keys: Tab reaches Choose map, Enter opens the browser on the
+    // setup's map, Escape goes back with the map as it was.
+    for (int step = 0; step < 64; ++step) {
+        const kit::Interaction keys = oa_layer().find("brain-lab")->interaction();
+        if (keys.focused == setup_window::choose_map && keys.focus_shown)
+            break;
+        tap(SDLK_TAB);
+    }
+    tap(SDLK_RETURN);
+    frames(1);
+    require(top_is("map-browser"), "Enter on Choose map did not open the map browser");
+    {
+        bool lab_header = false;
+        for (const kit::Item& item : oa_layer().top()->display_list().items)
+            if (const auto* look = std::get_if<kit::HeaderLook>(&item.look))
+                lab_header = look->version.starts_with("Brain Lab");
+        require(lab_header, "the map browser does not say Brain Lab opened it");
+        const std::optional<AutomationControl> select = named("oa.maps-select");
+        require(
+            select.has_value() && select->enabled, "the map browser did not open on the setup's map"
+        );
+    }
+    // The cards in view decode a few a frame.
+    frames(30);
+    snapshot("picker");
+    tap(SDLK_ESCAPE);
+    frames(1);
+    require(
+        top_is("brain-lab") && shown.map == first_map, "Escape did not leave the map as it was"
+    );
+    // The find key opens it too, as on the skirmish's map list: Cmd+F on a
+    // Mac, Ctrl+F elsewhere; and so does the controller's Y.
+#ifdef SDL_PLATFORM_MACOS
+    constexpr SDL_Keymod find_modifier = SDL_KMOD_LGUI;
+#else
+    constexpr SDL_Keymod find_modifier = SDL_KMOD_LCTRL;
+#endif
+    tap(SDLK_F, find_modifier);
+    frames(1);
+    require(top_is("map-browser"), "the find key did not open the map browser");
+    tap(SDLK_ESCAPE);
+    frames(1);
+    {
+        LayerScreen* lab = oa_layer().find("brain-lab");
+        require(lab != nullptr && top_is("brain-lab"), "Escape did not go back to the setup");
+        oa_layer().take_answer(
+            *lab, lab->pad_action(oa::ui::pad_controls::Action::library_search), 0
+        );
+        frames(1);
+        require(top_is("map-browser"), "the controller's Y did not open the map browser");
+        tap(SDLK_ESCAPE);
+        frames(1);
+        require(top_is("brain-lab"), "Escape did not go back to the setup");
+    }
+    std::cout << "brain lab check: the keys open the map browser over the setup\n";
+    // The pointer: a 10-player map chosen by its picture.
+    const std::string ten_map = pick_map("Coremageddon");
+    require(marks_on(kit::Role::blend) == 10, ten_map + "'s ten start positions are not marked");
+    require(
+        setup_text("brain-lab.map.starts").starts_with("10 start positions"),
+        "the setup does not count " + ten_map + "'s start positions"
+    );
+    // Pointing at seat 2 marks StartPos2 in its colour and names it.
+    hover_named("oa.brain-lab.seat.2.player");
+    require(
+        setup_text("brain-lab.map.starts") == "Seat 2 starts at position 2.",
+        "pointing at seat 2 reads \"" + setup_text("brain-lab.map.starts") + "\""
+    );
+    {
+        const kit::Point at = expected_dot(1);
+        const std::vector<kit::Rect> dots = dots_of(1);
+        require(
+            dots.size() == 1 && kit::contains(dots.front(), at),
+            "seat 2's start position is not marked in its colour at StartPos2"
+        );
+        require(dots_of(0).empty(), "seat 1's start position is marked while seat 2 is pointed at");
+    }
+    snapshot("setup-hover");
+    std::cout << "brain lab check: the browser chose " << ten_map
+              << ", and pointing at seat 2 marks its start position\n";
+    // The focus points as the pointer does: Tab to seat 3's side.
+    hover_named("oa.brain-lab.seats");
+    for (int step = 0; step < 64; ++step) {
+        const kit::Interaction keys = oa_layer().find("brain-lab")->interaction();
+        if (keys.focused == setup_window::seat_control(2, setup_window::SeatPart::side) &&
+            keys.focus_shown)
+            break;
+        tap(SDLK_TAB);
+    }
+    require(
+        setup_text("brain-lab.map.starts") == "Seat 3 starts at position 3." &&
+            dots_of(2).size() == 1 && kit::contains(dots_of(2).front(), expected_dot(2)),
+        "the focus on seat 3 does not mark its start position"
+    );
+    std::cout << "brain lab check: the focus marks the focused seat's start position\n";
+    // Random starts: the line says so, and the pointed seat rings each position.
+    const uint32_t location = preferences_.skirmish_location;
+    preferences_.skirmish_location = 0;
+    hover_named("oa.brain-lab.seat.1.player");
+    hover_named("oa.brain-lab.seat.2.player");
+    {
+        std::size_t rings = 0;
+        for (const kit::Item& item : setup_list().items)
+            if (item.role == kit::Role::outline && item.colour == colour_of(1))
+                ++rings;
+        require(
+            setup_text("brain-lab.map.starts") == "Seat 2 starts at one of these 10, at random." &&
+                rings == 10 && dots_of(1).empty(),
+            "random starts are not shown as random"
+        );
+    }
+    snapshot("setup-random");
+    preferences_.skirmish_location = location;
+    hover_named("oa.brain-lab.seat.1.player");
+    std::cout << "brain lab check: random start positions say so\n";
     // Ten seats fit the window at each size, and the setup comes back to three.
     for (int more = 0; more < 7; ++more)
         click_named("oa.brain-lab.seats.more");
@@ -371,11 +646,77 @@ void Runtime::check_brain_lab() {
     laid_out_whole("1280x720");
     window_of(kCanvasWidth, kCanvasHeight);
     laid_out_whole("640x480");
+    std::cout << "brain lab check: ten seats fit the setup at three window sizes\n";
+    // A map for eight players at most, with ten seats: START is off, seats
+    // 9 and 10 are marked, and pointing at one says it cannot play there.
+    // Every start position of the map still shows.
+    pick_map("Canal Crossing");
+    hover_named("oa.brain-lab.seat.9");
+    bool locked_label = false;
+    for (const kit::Item& item : setup_list().items)
+        locked_label = locked_label || (item.role == kit::Role::text && item.text == "Seat 9" &&
+                                        item.colour == kit::colour::lock);
+    require(
+        setup_text("brain-lab.problem") == "This map has start positions for 8 players." &&
+            setup_text("brain-lab.map.starts") ==
+                "This map takes 8 players at most, so seat 9 cannot play." &&
+            locked_label && dots_of(8).empty() && marks_on(kit::Role::blend) == 10,
+        "seat 9 on a map of eight start positions is not shown as having none: \"" +
+            setup_text("brain-lab.problem") + "\", \"" + setup_text("brain-lab.map.starts") +
+            "\", " + std::to_string(dots_of(8).size()) + " dots, " +
+            std::to_string(marks_on(kit::Role::blend)) + " marks"
+    );
+    {
+        const std::optional<AutomationControl> start = named("oa.brain-lab.start");
+        require(start.has_value() && !start->enabled, "START is on with too few start positions");
+    }
+    snapshot("setup-few-starts");
+    std::cout << "brain lab check: a seat past the players a map takes says so\n";
     for (int fewer = 0; fewer < 7; ++fewer)
         click_named("oa.brain-lab.seats.fewer");
-    const std::string lab_map = shown.map;
     require(shown.seats.size() == 3, "FEWER did not come back to three seats");
-    std::cout << "brain lab check: ten seats fit the setup at three window sizes\n";
+    // An installed pack's map, two start positions: read from its folder
+    // without mounting it, its preview and both positions show, and seat 3
+    // has none.
+    if (options_.user_folder && !user_folder_.empty()) {
+        const auto models = assets_.list_effective("objects3d", ".3do", false);
+        require(!models.empty(), "the game has no model for the check pack's feature");
+        write_map_pack_check_packs(
+            user_folder_ / std::string(package_install::oamap::maps_folder_name),
+            oa::platform::path_to_utf8(oa::platform::path_from_utf8(models.front()).stem())
+        );
+        map_packs().refresh();
+        require(
+            map_packs().find(map_pack_check_fitting_map) != nullptr,
+            "the check pack is not installed"
+        );
+        const std::string pack_map = pick_map(map_pack_check_fitting_map);
+        hover_named("oa.brain-lab.seat.3");
+        bool picture = false;
+        {
+            const kit::DisplayList list = setup_list();
+            const kit::Control* preview = kit::control_of(list, setup_window::map_preview);
+            for (const kit::Item& item : list.items)
+                picture = picture || (preview != nullptr && item.role == kit::Role::picture &&
+                                      item.rect.x == preview->rect.x);
+        }
+        require(
+            pack_map == map_pack_check_fitting_map && picture && marks_on(kit::Role::blend) == 2 &&
+                setup_text("brain-lab.map.starts") == "Seat 3 has no start position on this map." &&
+                dots_of(2).empty() && !named("oa.brain-lab.start")->enabled &&
+                !assets_.pack_layer_mounted(),
+            "the pack map's preview and start positions do not show: \"" +
+                setup_text("brain-lab.map.starts") + "\", " +
+                std::to_string(marks_on(kit::Role::blend)) + " marks"
+        );
+        hover_named("oa.brain-lab.seat.2");
+        require(dots_of(1).size() == 1, "seat 2's start position on the pack map is not marked");
+        snapshot("setup-pack");
+        std::cout << "brain lab check: a pack map shows its preview and start positions\n";
+    }
+    if (shown.map != first_map)
+        pick_map(first_map);
+    const std::string lab_map = shown.map;
 
     click_named("oa.brain-lab.start");
     require(

@@ -13,7 +13,11 @@ seats on two teams report each seat. A time limit ends a match early, and a
 missing map, a brain that cannot be seated and a setup file with a mistake
 are refused with their reasons. A window started with --brain-lab starts
 the match once the main menu shows. Last, --check-brain-lab starts one from
-the Library's Brains tab and checks the panels: the seat bar, the clock,
+the Library's Brains tab, its map chosen in the map browser by the keys and
+by the pointer, the setup's preview marking each start position and the
+pointed seat's own, random starts, a seat past a map's players and an
+installed pack's map, and
+checks the panels: the seat bar, the clock,
 the console, the timeline and the unit inspector, which shows a clicked
 unit as the match holds it and leaves the match's digest as it was, and the
 battlefield draws a brain's brain.debug shapes, which leave the digest as
@@ -376,6 +380,13 @@ def main():
         require(status == 0, menus_out, f"--check-brain-lab exited with {status}")
         require("brain lab check: passed" in menus_out, menus_out, "the menus check did not pass")
         for line in (
+            "brain lab check: the keys open the map browser over the setup",
+            "brain lab check: the browser chose Coremageddon, and pointing at seat 2 marks its "
+            "start position",
+            "brain lab check: the focus marks the focused seat's start position",
+            "brain lab check: random start positions say so",
+            "brain lab check: a seat past the players a map takes says so",
+            "brain lab check: a pack map shows its preview and start positions",
             "brain lab check: the seat bar's rows show each seat's view",
             "brain lab check: the panels fit 640x480, 1280x720 and 1920x1080",
             "brain lab check: the inspector showed seat 1's commander as the match holds it",
