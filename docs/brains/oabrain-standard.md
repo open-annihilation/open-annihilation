@@ -1402,9 +1402,10 @@ sequence or one longer than 10 is
 `brain.grid: the match could not be read`. Those refusals cost nothing.
 Outside a match the call returns nil and costs nothing.
 
-Rows run from north to south and columns from west to east. The ten names
-are `sight`, `explored`, `water`, `height`, `metal`, `own`, `allies`,
-`enemies`, `threat` and `radar`.
+Rows run from north to south and columns from west to east. The names are
+`sight`, `explored`, `water`, `height`, `metal`, `own`, `allies`,
+`enemies`, `threat`, `radar`, `reclaim_metal`, `reclaim_energy` and `geo`,
+and `passable:` followed by a movement class.
 
 | Layer | Value |
 | --- | --- |
@@ -1418,6 +1419,25 @@ are `sight`, `explored`, `water`, `height`, `metal`, `own`, `allies`,
 | `enemies` | Other players' live units the seat may see. |
 | `threat` | Those enemies whose type has weapons. |
 | `radar` | Radar and sonar contacts that are not also in sight. |
+| `reclaim_metal` | The metal of the features in the cell, in hundreds, truncated to 1/65536. |
+| `reclaim_energy` | The energy of the features in the cell, the same way. |
+| `geo` | The number of geothermal spots in the cell, stored as `n × 65536`. |
+| `passable:CLASS` | The share of the cell's plots that class `CLASS` can enter. A plot counts when `map:passable` would return 1 or 3. |
+
+A feature is a map plot whose feature word indexes a feature record. The
+other plots of a footprint are not a second feature. The record's metal
+and energy are whole numbers: the fractional part is dropped, and a value
+that is not a finite number, or that is past the whole numbers the record
+can hold, counts as zero. A feature is counted in the grid cell that holds
+its plot's centre. `geo` counts the spots `map:geo_spots` lists, in the
+cell that holds each spot's centre.
+
+`CLASS` is a movement class `map:classes()` lists. The name matches as
+`map:passable` matches a class name, ignoring ASCII case. An unknown class
+is `brain.grid: unknown movement class 'boat'`, raised before the charge.
+Two `passable:` layers
+whose classes differ are distinct names. The same class twice is
+`brain.grid: layer 'passable:kbot' is repeated`.
 
 Full awareness shows units the seat could not otherwise see. It does not
 invent radar contacts.
@@ -1426,7 +1446,9 @@ The charge is one unit per 16 cells of `layers × size × size`, rounded
 up, plus one unit per unit slot when any of `own`, `allies`, `enemies`,
 `threat` or `radar` is asked, plus one unit per 64 map plots when
 `height` or `metal` is asked, plus one unit per 64 sight cells when
-`sight`, `explored` or `water` is asked.
+`sight`, `explored` or `water` is asked, plus one unit per feature on the
+map when any of `reclaim_metal`, `reclaim_energy` or `geo` is asked, plus
+one unit per 64 map plots, rounded up, for each `passable:` class.
 
 ### 9.5 Records
 

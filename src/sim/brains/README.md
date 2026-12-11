@@ -1034,7 +1034,10 @@ exists.
   plus one unit per 64 map plots when `height` or `metal` is asked, plus
   one unit per 64 sight cells when `sight`, `explored` or `water` is
   asked. `water`'s value is read from map plots; its charge is the sight
-  cells, grouped with `sight` and `explored`.
+  cells, grouped with `sight` and `explored`. `reclaim_metal`,
+  `reclaim_energy` and `geo` add one unit per feature on the map, once
+  however many of those three are asked. Each `passable:` class adds one
+  unit per 64 map plots, rounded up.
 - `brain.network`, `tostring`, and `net:cost`: one unit. `net:cost`
   returns the run charge and the call itself costs one.
 - `net:inputs` and `net:outputs`: one unit per name, and one unit when
@@ -1049,7 +1052,7 @@ to east. Cell `(row, col)` covers world x from `col × W / size` to
 `map_width_world` and `map_height_world`. The division is whole numbers.
 A map plot is 16 world units and a sight cell is 32. A source cell belongs
 to the grid cell that holds its centre. A grid cell that no centre falls
-in reads the source cell under its own centre. The ten layers are:
+in reads the source cell under its own centre. The layers are:
 
 - `sight`: the share of its sight cells the seat sees now, `count × 65536 / total`, truncated, from 0 to 1.
 - `explored`: the share of its sight cells the seat has ever seen, the same way.
@@ -1061,6 +1064,21 @@ in reads the source cell under its own centre. The ten layers are:
 - `enemies`: other players' live units the seat may see.
 - `threat`: those enemies whose type has `OA_UNIT_DEF_FLAG_HAS_WEAPONS`.
 - `radar`: radar and sonar contacts that are not also in sight.
+- `reclaim_metal`: the metal of the features in the cell, in hundreds, truncated to 1/65536 (`sum × 65536 / 100`).
+- `reclaim_energy`: the energy of those features, the same way.
+- `geo`: the geothermal spots `map:geo_spots` lists, stored as `n × 65536`.
+- `passable:CLASS`: the share of the cell's plots that movement class `CLASS` can enter. A plot counts when that class's movement map is 1 or 3, the same values `map:passable` calls enterable.
+
+A feature is a map plot whose feature word indexes a feature record. A
+footprint's other plots are not a second feature. The record's metal and
+energy are whole numbers: the fractional part is dropped, and a value that
+is not a finite number in the signed 64-bit range counts as zero. The
+feature, and each geothermal spot, is counted in the grid cell that holds
+its plot's centre. `CLASS` is a class `map:classes()` lists, matched as
+`map:passable` matches a class name, ignoring ASCII case. An unknown class
+raises `brain.grid: unknown movement class 'boat'`. Two `passable:` layers
+whose classes differ are distinct names. The same class twice raises
+`brain.grid: layer 'passable:kbot' is repeated`.
 
 Units are walked once, in slot order. A unit whose world position is
 negative or past the map is skipped. Sight and explored are 0 when the
