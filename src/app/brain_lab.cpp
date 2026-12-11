@@ -186,6 +186,24 @@ struct Standing {
     return uint32_t{1} << (brain_lab_team_count + 1 + index);
 }
 
+void append_json_string(std::string& out, std::string_view text) {
+    static constexpr char hex[] = "0123456789abcdef";
+    out.push_back('"');
+    for (unsigned char byte : text) {
+        if (byte == '\\' || byte == '"') {
+            out.push_back('\\');
+            out.push_back(static_cast<char>(byte));
+        } else if (byte < 0x20) {
+            out.append("\\u00");
+            out.push_back(hex[byte >> 4]);
+            out.push_back(hex[byte & 0x0f]);
+        } else {
+            out.push_back(static_cast<char>(byte));
+        }
+    }
+    out.push_back('"');
+}
+
 } // namespace
 
 bool brain_lab_seat_builtin(std::string_view brain) noexcept {
@@ -537,7 +555,7 @@ std::string brain_record_result_line(const BrainRecordSeat& seat, uint32_t tick)
     return line;
 }
 
-std::string replay_result_line(
+std::string brain_record_replay_result_line(
     int seat,
     std::string_view outcome,
     uint32_t tick,
@@ -553,9 +571,9 @@ std::string replay_result_line(
     line += std::to_string(tick);
     line += ",\"units\":";
     line += std::to_string(units);
-    line += ",\"outcome\":\"";
-    line.append(outcome);
-    line += removed ? "\",\"reason\":\"removed\"" : "\",\"reason\":\"replay\"";
+    line += ",\"outcome\":";
+    append_json_string(line, outcome);
+    line += removed ? ",\"reason\":\"removed\"" : ",\"reason\":\"replay\"";
     if (decided) {
         line += ",\"decided\":";
         line += std::to_string(*decided);

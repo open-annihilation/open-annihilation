@@ -306,7 +306,7 @@ brain_record_turn_line(uint32_t tick, int seat, uint64_t micros, uint64_t charge
 /// @param alliance the deciding alliance's seats, from 1, in slot order;
 ///     written only when `decided` is set
 /// @return the line, with its newline
-[[nodiscard]] std::string replay_result_line(
+[[nodiscard]] std::string brain_record_replay_result_line(
     int seat,
     std::string_view outcome,
     uint32_t tick,

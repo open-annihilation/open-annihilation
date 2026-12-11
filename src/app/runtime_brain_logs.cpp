@@ -1085,7 +1085,7 @@ void Runtime::write_replay_brain_results() {
         std::optional<uint32_t> removed;
         if (watched.removed)
             removed = watched.removed_tick;
-        brain_trace_files_->write_record(replay_result_line(
+        brain_trace_files_->write_record(brain_record_replay_result_line(
             static_cast<int>(player) + 1,
             outcome,
             tick,
