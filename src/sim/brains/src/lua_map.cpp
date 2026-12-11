@@ -907,10 +907,10 @@ static int method_reachable(lua_State* lua) {
         build.tick = seat->match->state().game.tick;
         SightView sight;
         if (!seat->full_awareness) {
-            const auto& grid = seat->match->sight();
+            const auto mapped = seat->match->seat_mapped(seat->player);
             sight.grid = used.grid;
-            sight.bits = grid.player_bits.data();
-            sight.bit_count = grid.player_bits.size();
+            sight.bits = mapped.data();
+            sight.bit_count = mapped.size();
             sight.world_width = seat->match->spatial().terrain_width;
             sight.world_height = seat->match->spatial().terrain_height;
             sight.player = seat->player;

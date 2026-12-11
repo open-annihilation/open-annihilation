@@ -249,9 +249,36 @@ turn when something other than the built-in computer player plays it.
 `play` is called at that seat's controller point and returns true when it
 played the tick. A null `play`, or one that returns false, leaves the
 built-in order tick to run. The weapon sweep runs either way. Hooks set on
-a seat that is not a computer are never called. The hooks and the brains'
+a seat that is not a computer are never called, unless the match watches
+that player. The hooks and the brains'
 state (`Match::seat_state`) are not saved, hashed or shared, and the state
 ends with the match.
+
+`Match::watch_player` watches a player with no controller, as a replay
+brain beside a recorded, mirrored player does during playback. At that
+player's controller point the hooks' `play` is called, and what it returns
+is not read; no order tick and no weapon sweep run. The knowledge refresh
+files that player's sightings with the same code a controller's refresh
+runs, into lists of the watch's own, reports their changes as
+`seen_changed`, and draws nothing from the shared stream.
+`Match::sightings` returns those lists for the watched player. The watch
+also keeps the player's sight under the rules `set_watch_rules` gave, the
+recorded game's in a playback whose viewer is shown the whole map: before
+each turn its player's units, and its allies' under allied vision, are
+stamped, moved and taken out with the visibility module's stamp routines
+into counts and mapped words of its own, in a grid that marks no game. The
+`seat_` reads (`seat_coverage`, `seat_mapped`, `seat_explored`,
+`seat_sees_unit`, `seat_sees_point`) and the player's radar picture read that
+sight, through the same point and unit tests (`point_in_readings`,
+`unit_seen`) the match's own reads use; for a player that is not watched the
+`seat_` reads are the match's. Every line-of-sight pass of the watched
+player's picture reads the watch, an ally's pass under allied vision too,
+since the watch already counts the allies' units. A building site asked with
+`BuildSiteOptions::seat_view`, as a brain asks it, reads `seat_explored` and
+`seat_sees_point` for the explored ground and for whether units and claimed
+plots on the site count; the build cursor and the simulation leave it off.
+Nothing in the simulation reads the watch, and it is not saved, hashed or
+shared.
 
 `Match::seat_turn_watch` (`SeatTurnWatch`, `seat_turn_watch.hpp`) is called
 just before that computer seat's turn and again just after it, before the
@@ -342,7 +369,8 @@ through:
   now. The lists are valid only for the call. The player's own units and its
   allies are not on the seen list, so they are not reported, and nothing is
   reported when the list is unchanged. A player with no controller, a
-  mirrored player among them, is not refreshed. After a load the previous
+  mirrored player among them, is not refreshed, unless the match watches
+  it (`watch_player`): then its watch's own lists are. After a load the previous
   lists are empty, so the first refresh reports every seen enemy as gained:
   a brain that starts again from a save hears the enemies its seat can see.
   The previous lists are kept up even when no one is listening, so a

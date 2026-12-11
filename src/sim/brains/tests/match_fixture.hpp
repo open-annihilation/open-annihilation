@@ -116,6 +116,9 @@ struct Fixture {
     ///     that type its own class. Its maximum slope is 10 and its bad
     ///     slope is 0, so a slope the vehicle can still enter slowly is
     ///     blocked for this class.
+    /// @param altitude_sight the heights and ray tables true (altitude)
+    ///     sight reads, or null for none; a match whose visibility asks for
+    ///     altitude sight needs them. They must outlive the fixture.
     explicit Fixture(
         uint32_t downloadable_type = 0,
         bool builder_income = true,
@@ -127,7 +130,8 @@ struct Fixture {
         bool armed_vehicle = false,
         uint16_t per_player_limit = 40,
         uint16_t unit_player_mask = 0,
-        uint32_t second_movement_class = 0
+        uint32_t second_movement_class = 0,
+        const sim::visibility_state::AltitudeSightData* altitude_sight = nullptr
     ) {
         map.attribute_width = map.attribute_height = map_cells;
         map.attributes.resize(map_cells * map_cells);
@@ -259,6 +263,8 @@ struct Fixture {
         input.rules = rules;
         input.limits = limits;
         input.unit_player_mask = unit_player_mask;
+        if (altitude_sight != nullptr)
+            input.altitude_sight = *altitude_sight;
         match = std::make_unique<sim::match_runtime::Match>(input, services);
         match->set_difficulty(OA_DIFFICULTY_MEDIUM);
         for (uint8_t p = 0; p < 2; ++p) {

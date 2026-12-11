@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The brain log and the training record. The simulation hands over lines and
-// samples; this file is the only place they are written.
+// The brain log and the training record, and the replay seats a playback seats
+// to write it. The simulation hands over lines and samples; this file is the
+// only place they are written.
 
 #include "oa/app/runtime.hpp"
 
@@ -10,17 +11,31 @@
 #include "brain_lab_state.hpp"
 #include "oa/app/brain_lab.hpp"
 #include "oa/app/brain_match.hpp"
+#include "oa/app/brain_seats.hpp"
 #include "oa/app/order_log_line.hpp"
+#include "oa/app/package_install.hpp"
+#include "oa/app/package_install/prompts.hpp"
 #include "oa/core/game_state.h"
+#include "oa/core/player.h"
+#include "oa/core/player_setup.h"
+#include "oa/core/unit.h"
+#include "oa/core/world.h"
+#include "oa/data/script_host/script_host.hpp"
+#include "oa/formats/oabrain/manifest.hpp"
+#include "oa/formats/zip/stream.hpp"
 #include "oa/platform/files.hpp"
 #include "oa/sim/brains/logs.hpp"
 #include "oa/sim/brains/seat.hpp"
+#include "oa/sim/match_runtime.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <exception>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -155,13 +170,46 @@ struct HeaderSeat {
     std::string brain;
     std::string version;
     std::string level{"hard"};
+    /// A replay seat beside a recorded player, which names that player's side.
+    bool replay{};
+    std::string side;
 };
 
-std::string header_line(std::string_view map, uint32_t seed, const std::vector<HeaderSeat>& seats) {
+/// The record's header line.
+///
+/// A playback's header states the recording's own visibility rules after
+/// the seed, by the names the game's settings use: mapping, line of sight
+/// and altitude sight.
+///
+/// @param map the map's name
+/// @param seed the match's seed
+/// @param seats the seats, in index order
+/// @param visibility a playback's rules (Game.visibility_flags bits), or empty
+/// @return the line, with its newline
+std::string header_line(
+    std::string_view map,
+    uint32_t seed,
+    const std::vector<HeaderSeat>& seats,
+    std::optional<uint8_t> visibility
+) {
     std::string line = "{\"kind\":\"header\",\"format\":1,\"map\":";
     append_json_string(line, map);
     line.append(",\"seed\":");
     append_u32(line, seed);
+    if (visibility) {
+        const auto rule = [&](const char* name, unsigned bit, bool last) {
+            line.append("\"");
+            line.append(name);
+            line.append((*visibility & bit) != 0 ? "\":true" : "\":false");
+            if (!last)
+                line.push_back(',');
+        };
+        line.append(",\"visibility\":{");
+        rule("mapping", OA_VISIBILITY_MAPPING, false);
+        rule("line_of_sight", OA_VISIBILITY_LINE_OF_SIGHT, false);
+        rule("altitude_sight", OA_VISIBILITY_ALTITUDE_SIGHT, true);
+        line.push_back('}');
+    }
     line.append(",\"seats\":[");
     for (std::size_t index = 0; index < seats.size(); ++index) {
         if (index != 0)
@@ -179,6 +227,10 @@ std::string header_line(std::string_view map, uint32_t seed, const std::vector<H
         }
         line.append(",\"level\":");
         append_json_string(line, seat.level);
+        if (seat.replay) {
+            line.append(",\"replay\":true,\"side\":");
+            append_json_string(line, seat.side);
+        }
         line.push_back('}');
     }
     line.append("]}\n");
@@ -228,6 +280,235 @@ std::string sample_line(const CopiedSample& sample) {
 
 std::string sample_line(const oa::sim::brains::RecordSample& sample) {
     return sample_line(copy_sample(sample));
+}
+
+/// One replay seat's result: the recorded player's live units and outcome.
+///
+/// Keys stay in the order a match's result line keeps them: `kind`, `seat`,
+/// `winner`, `tick`, `units`, `outcome`, `reason`, then `decided` when the
+/// game was decided and `removed` when the seat was. A recording holds no
+/// fixed alliance number, so there is no `team`. `reason` is `replay`, or
+/// `removed` for a seat removed before the end.
+///
+/// @param seat the recorded slot, from 1
+/// @param outcome `won`, `lost` or `unknown`
+/// @param tick the tick the playback ended at
+/// @param units the player's live units then
+/// @param decided the tick that decided the game, or empty
+/// @param removed the tick the seat was removed at, or empty
+/// @return the line, with its newline
+std::string replay_result_line(
+    int seat,
+    std::string_view outcome,
+    uint32_t tick,
+    uint32_t units,
+    std::optional<uint32_t> decided,
+    std::optional<uint32_t> removed
+) {
+    std::string line = "{\"kind\":\"result\",\"seat\":";
+    append_number(line, seat);
+    line.append(outcome == "won" ? ",\"winner\":true" : ",\"winner\":false");
+    line.append(",\"tick\":");
+    append_u32(line, tick);
+    line.append(",\"units\":");
+    append_u32(line, units);
+    line.append(",\"outcome\":");
+    append_json_string(line, outcome);
+    line.append(removed ? ",\"reason\":\"removed\"" : ",\"reason\":\"replay\"");
+    if (decided) {
+        line.append(",\"decided\":");
+        append_u32(line, *decided);
+    }
+    if (removed) {
+        line.append(",\"removed\":");
+        append_u32(line, *removed);
+    }
+    line.append("}\n");
+    return line;
+}
+
+/// Counts each player's live units, as the `demo player:` lines count them:
+/// every unit slot that holds a unit type.
+///
+/// @param world the world
+/// @return the count for each player
+std::array<uint32_t, OA_PLAYER_COUNT> live_units_by_owner(const oa::World& world) {
+    std::array<uint32_t, OA_PLAYER_COUNT> live{};
+    for (uint32_t slot = 1; slot < world.unit_slot_count; ++slot) {
+        const oa::Unit& unit = world.units[slot];
+        if (unit.type_index == 0 || unit.owner_index >= OA_PLAYER_COUNT)
+            continue;
+        ++live[unit.owner_index];
+    }
+    return live;
+}
+
+/// Tells whether a player played the recorded game: in use, mirrored and not
+/// watching.
+///
+/// @param world the world
+/// @param player the player
+/// @return true for a recorded player
+bool recorded_player(const oa::World& world, uint8_t player) {
+    const oa::Player& record = world.game.players[player];
+    if (record.in_use == 0 || record.status != OA_PLAYER_STATUS_MIRRORED)
+        return false;
+    const oa::PlayerSetupInfo* info = oa::world_player_info(&world, &record);
+    return info == nullptr || (info->options & OA_SETUP_OPTION_WATCHER) == 0;
+}
+
+namespace install = oa::app::package_install;
+namespace zip = oa::formats::zip;
+
+/// Reads bytes at an offset of an open package, for the zip reader.
+///
+/// @param context the package's input stream
+/// @param offset where to start, in bytes from the start of the package
+/// @param bytes where the bytes go
+/// @return true when every byte was read
+bool read_packed_at(void* context, uint64_t offset, std::span<uint8_t> bytes) {
+    auto* input = static_cast<std::ifstream*>(context);
+    if (input == nullptr ||
+        offset > static_cast<uint64_t>(std::numeric_limits<std::streamoff>::max()))
+        return false;
+    input->clear();
+    input->seekg(static_cast<std::streamoff>(offset));
+    if (!*input)
+        return false;
+    input->read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    return input->gcount() == static_cast<std::streamsize>(bytes.size());
+}
+
+/// Reads a packed brain, a `.oabrain` file, as the installer opens one,
+/// without installing it.
+///
+/// The installer's checks run first. Every file a brain may hold is then
+/// read whole, in byte order of its path.
+///
+/// @param file the package
+/// @param[out] error a sentence when nothing is returned
+/// @return the brain, or nothing when it cannot be read
+std::optional<InstalledBrain> read_packed_brain(const fs::path& file, std::string& error) {
+    const install::PackageKind* kind = install::kind_for_file(file);
+    const install::PackageResult opened = install::open_package(file);
+    if (!opened.package) {
+        error = kind != nullptr ? install::refusal_text(*kind, opened.problem)
+                                : std::string("the package could not be opened");
+        for (const std::string& detail : opened.problem.lines)
+            error += "; " + detail;
+        return std::nullopt;
+    }
+    const install::Package& package = *opened.package;
+    std::ifstream input(file, std::ios::binary);
+    if (!input) {
+        error = "the package could not be opened";
+        return std::nullopt;
+    }
+    zip::SourceHooks source;
+    source.context = &input;
+    source.read_at = &read_packed_at;
+    InstalledBrain brain;
+    brain.folder = file;
+    for (const install::PackagedFile& packed : package.files) {
+        if (packed.entry >= package.directory.entries.size() || packed.name.empty() ||
+            packed.name.back() == '/')
+            continue;
+        const zip::StreamEntry& entry = package.directory.entries[packed.entry];
+        if (entry.directory)
+            continue;
+        std::vector<uint8_t> bytes;
+        zip::ZipError failure{};
+        if (!zip::read_stream_entry(
+                source, package.archive_bytes, entry, installed_package_bytes, bytes, failure
+            )) {
+            error = packed.name + " cannot be read";
+            return std::nullopt;
+        }
+        brain.files.emplace_back(packed.name, std::move(bytes));
+    }
+    std::sort(brain.files.begin(), brain.files.end(), [](const auto& left, const auto& right) {
+        return left.first < right.first;
+    });
+    const auto manifest =
+        std::find_if(brain.files.begin(), brain.files.end(), [](const auto& held) {
+            return held.first == oa::formats::oabrain::manifest_file;
+        });
+    if (manifest == brain.files.end()) {
+        error = "oabrain.yaml is missing";
+        return std::nullopt;
+    }
+    std::vector<oa::formats::oabrain::Problem> problems;
+    if (!oa::formats::oabrain::read_manifest(manifest->second, brain.manifest, problems)) {
+        error = problems.empty() ? "oabrain.yaml could not be read"
+                                 : oa::formats::oabrain::describe(problems.front());
+        return std::nullopt;
+    }
+    for (const auto& held : brain.files) {
+        if (oa::formats::oabrain::file_role(held.first, brain.manifest) ==
+            oa::formats::oabrain::FileRole::outside) {
+            error = held.first + " is not a file a brain may hold";
+            return std::nullopt;
+        }
+    }
+    return brain;
+}
+
+/// Tells whether a name is a packed brain's: it ends in `.oabrain`, in any case.
+///
+/// @param name the brain as the command named it
+/// @return true for a package
+bool packed_brain_name(std::string_view name) {
+    constexpr std::string_view extension = ".oabrain";
+    if (name.size() <= extension.size())
+        return false;
+    const std::string_view tail = name.substr(name.size() - extension.size());
+    for (std::size_t index = 0; index < extension.size(); ++index) {
+        char letter = tail[index];
+        if (letter >= 'A' && letter <= 'Z')
+            letter = static_cast<char>(letter - 'A' + 'a');
+        if (letter != extension[index])
+            return false;
+    }
+    return true;
+}
+
+/// Reads the brain a playback's replay seats play: a package, a folder or an
+/// installed brain's id.
+///
+/// @param brain the brain as the command named it
+/// @param user_brains the user folder's brains folder
+/// @param[out] error a sentence when nothing is returned
+/// @return the brain, or nothing when it cannot be read
+std::optional<InstalledBrain>
+read_replay_brain(std::string_view brain, const fs::path& user_brains, std::string& error) {
+    if (packed_brain_name(brain))
+        return read_packed_brain(oa::platform::path_from_utf8(brain), error);
+    if (brain_match_folder(brain)) {
+        const fs::path folder = oa::platform::path_from_utf8(brain);
+        return read_installed_brain(
+            folder.parent_path(), oa::platform::path_to_utf8(folder.filename()), error
+        );
+    }
+    return read_installed_brain(user_brains, brain, error);
+}
+
+/// Prints a line a replay seat printed, on standard error.
+void replay_printed(void*, uint8_t player, uint32_t tick, std::string_view line) {
+    std::cerr << "replay brain: slot " << static_cast<int>(player) + 1 << " tick " << tick << ": "
+              << line << '\n';
+}
+
+/// Why a replay seat was not seated, as one sentence.
+///
+/// @param outcome what seating came to
+/// @return the reason
+std::string replay_refusal(const oa::sim::brains::SeatOutcome& outcome) {
+    if (outcome.reason[0] != '\0')
+        return std::string(outcome.reason.data());
+    std::string described = oa::data::script_host::describe(outcome.error);
+    if (!described.empty())
+        return described;
+    return "the brain could not be seated";
 }
 
 std::string
@@ -640,10 +921,34 @@ void Runtime::open_brain_log_files() {
         }
         seats.push_back(std::move(seat));
     }
+    // A playback's replay seats, each beside its recorded player. The player's
+    // name is not written.
+    for (const ReplayBrainSeat& watched : replay_brains_) {
+        if (!oa::sim::brains::replay_brain_seated(*match_, watched.player))
+            continue;
+        HeaderSeat seat;
+        seat.seat = static_cast<int>(watched.player) + 1;
+        seat.builtin = false;
+        seat.brain = watched.id;
+        seat.version = watched.version;
+        seat.level = watched.level;
+        seat.replay = true;
+        const oa::World& world = match_->state();
+        const oa::PlayerSetupInfo* info =
+            oa::world_player_info(&world, &world.game.players[watched.player]);
+        const oa::Side* side = info != nullptr ? oa::world_side(&world, info->side) : nullptr;
+        if (side != nullptr) {
+            std::size_t length = 0;
+            while (length < sizeof side->name && side->name[length] != '\0')
+                ++length;
+            seat.side.assign(side->name, length);
+        }
+        seats.push_back(std::move(seat));
+    }
     const std::string& map_name =
         options_.brain_map.empty() ? selected_map_name_runtime_ : options_.brain_map;
     if (want_record) {
-        files->write_record(header_line(map_name, brain_match_seed_, seats));
+        files->write_record(header_line(map_name, brain_match_seed_, seats, replay_visibility_));
         for (const CopiedSample& sample : files->pending_samples)
             files->write_record(sample_line(sample));
         files->pending_samples.clear();
@@ -671,6 +976,157 @@ void Runtime::write_brain_record_results(std::span<const BrainRecordSeat> seats,
         return;
     for (const BrainRecordSeat& seat : seats)
         brain_trace_files_->write_record(brain_record_result_line(seat, tick));
+}
+
+void Runtime::replay_brain_stopped(
+    void* context, uint8_t player, uint32_t tick, const oa::data::script_host::ScriptError& error
+) {
+    std::string reason = oa::data::script_host::describe(error);
+    if (reason.empty())
+        reason = error.message;
+    std::cout << "replay brain: slot " << static_cast<int>(player) + 1 << " removed: " << reason
+              << std::endl;
+    auto* runtime = static_cast<Runtime*>(context);
+    if (runtime == nullptr)
+        return;
+    for (ReplayBrainSeat& seated : runtime->replay_brains_) {
+        if (seated.player != player || seated.removed)
+            continue;
+        seated.removed = true;
+        seated.removed_tick = tick;
+    }
+}
+
+void Runtime::seat_replay_brains(
+    std::string_view brain,
+    std::string_view level,
+    const std::vector<std::pair<std::string, std::string>>& options,
+    std::span<const uint8_t> players,
+    uint8_t visibility
+) {
+    replay_brains_.clear();
+    replay_outcome_ = ReplayOutcome{};
+    if (match_ == nullptr)
+        return;
+    // Each replay seat sees its player's sight as the recorded game kept it,
+    // not the whole map the viewer is shown.
+    match_->set_watch_rules(visibility);
+    if (!brain.empty() && !players.empty()) {
+        std::string error;
+        const std::optional<InstalledBrain> installed =
+            read_replay_brain(brain, user_folder() / std::string(brains_folder_name), error);
+        if (!installed)
+            throw std::runtime_error(
+                "--replay-brain " + std::string(brain) + ": " +
+                (error.empty() ? std::string("the brain could not be read") : error)
+            );
+        BrainSeatChoice choice;
+        choice.id = installed->manifest.id;
+        choice.level = std::string(level);
+        choice.options = options;
+        ResolvedSeat resolved;
+        if (!resolve_seat(*installed, choice, resolved, error))
+            throw std::runtime_error(
+                "--replay-brain " + std::string(brain) + ": " +
+                (error.empty() ? std::string("the brain could not be seated") : error)
+            );
+        store_brain_game_facts();
+        oa::sim::brains::ReportHooks hooks;
+        hooks.context = this;
+        hooks.printed = &replay_printed;
+        hooks.stopped = &Runtime::replay_brain_stopped;
+        oa::sim::brains::set_report_hooks(*match_, hooks);
+        for (const uint8_t player : players) {
+            std::vector<oa::sim::brains::PackageFile> files;
+            std::vector<oa::sim::brains::OptionValue> values;
+            std::vector<oa::sim::brains::NetworkFile> networks;
+            const oa::sim::brains::SeatSpec spec =
+                seat_spec(player, *installed, resolved, files, values, networks);
+            const oa::sim::brains::SeatOutcome outcome =
+                oa::sim::brains::seat_replay_brain(*match_, spec);
+            const int slot = static_cast<int>(player) + 1;
+            if (outcome.result != oa::sim::brains::SeatResult::seated) {
+                std::cout << "replay brain: slot " << slot
+                          << " removed: " << replay_refusal(outcome) << std::endl;
+                continue;
+            }
+            std::cout << "replay brain: slot " << slot << " watches " << installed->manifest.id
+                      << ' ' << resolved.version << " at " << resolved.level << std::endl;
+            ReplayBrainSeat seated;
+            seated.player = player;
+            seated.id = installed->manifest.id;
+            seated.version = resolved.version;
+            seated.level = resolved.level;
+            replay_brains_.push_back(std::move(seated));
+        }
+    }
+    replay_visibility_ = visibility;
+    try {
+        open_brain_log_files();
+    } catch (...) {
+        replay_visibility_.reset();
+        throw;
+    }
+    replay_visibility_.reset();
+}
+
+void Runtime::follow_replay_outcome() {
+    if (match_ == nullptr || replay_brains_.empty() || replay_outcome_.decided)
+        return;
+    const oa::World& world = match_->state();
+    const std::array<uint32_t, OA_PLAYER_COUNT> live = live_units_by_owner(world);
+    // Nothing is decided before every recorded player has had a unit.
+    bool all_started = true;
+    int32_t survivor = -1;
+    for (uint8_t player = 0; player < OA_PLAYER_COUNT; ++player) {
+        if (!recorded_player(world, player))
+            continue;
+        if (live[player] != 0)
+            replay_outcome_.had_units[player] = true;
+        if (!replay_outcome_.had_units[player])
+            all_started = false;
+        if (live[player] != 0 && survivor < 0)
+            survivor = player;
+    }
+    if (!all_started || survivor < 0)
+        return;
+    const auto left = static_cast<uint8_t>(survivor);
+    const auto same_alliance = [&](uint8_t player) {
+        return player == left || (match_->allied(left, player) && match_->allied(player, left));
+    };
+    for (uint8_t player = 0; player < OA_PLAYER_COUNT; ++player)
+        if (recorded_player(world, player) && live[player] != 0 && !same_alliance(player))
+            return;
+    replay_outcome_.decided = true;
+    replay_outcome_.decided_tick = world.game.tick;
+    for (uint8_t player = 0; player < OA_PLAYER_COUNT; ++player)
+        replay_outcome_.won[player] = recorded_player(world, player) && same_alliance(player);
+}
+
+void Runtime::write_replay_brain_results() {
+    if (brain_trace_files_ == nullptr || match_ == nullptr || replay_brains_.empty() ||
+        !brain_trace_files_->record_ready)
+        return;
+    const oa::World& world = match_->state();
+    const std::array<uint32_t, OA_PLAYER_COUNT> live = live_units_by_owner(world);
+    const uint32_t tick = world.game.tick;
+    for (const ReplayBrainSeat& watched : replay_brains_) {
+        const uint8_t player = watched.player;
+        // Decided when one alliance was left; otherwise the last tick says
+        // only that a player with no unit lost.
+        std::string_view outcome = live[player] == 0 ? "lost" : "unknown";
+        std::optional<uint32_t> decided;
+        if (replay_outcome_.decided) {
+            outcome = replay_outcome_.won[player] ? "won" : "lost";
+            decided = replay_outcome_.decided_tick;
+        }
+        std::optional<uint32_t> removed;
+        if (watched.removed)
+            removed = watched.removed_tick;
+        brain_trace_files_->write_record(replay_result_line(
+            static_cast<int>(player) + 1, outcome, tick, live[player], decided, removed
+        ));
+    }
 }
 
 } // namespace oa::app

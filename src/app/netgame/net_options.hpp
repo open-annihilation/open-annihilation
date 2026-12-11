@@ -124,6 +124,17 @@ struct NetOptions {
     // --replay-seek FROM:TO, repeatable: jump from tick FROM to tick TO when playback reaches
     // FROM. It does not make the run headless.
     std::vector<oa::session::demo::ReplayJump> replay_seeks;
+    // --replay-brain BRAIN: with --play-demo, a brain folder, a .oabrain file or an installed
+    // brain's id seated beside recorded players as a replay seat, reading each one's view and changing
+    // nothing. It makes the run a headless check. Empty: no replay seat.
+    std::string replay_brain;
+    // --replay-brain-seats all|LIST: the recorded players the replay seats watch, by slot number from 1,
+    // in the order given. Unset or empty: every recorded player that is not a watcher.
+    std::optional<std::vector<uint8_t>> replay_brain_seats;
+    // --replay-brain-level ID: the replay seats' level. Empty: the brain's first level.
+    std::string replay_brain_level;
+    // --replay-brain-option KEY=VALUE, repeatable: the replay seats' options, in the order given.
+    std::vector<std::pair<std::string, std::string>> replay_brain_options;
     // Hand the engine's recording hook (Extension::open_recording) bytes that
     // are no recording and a recording's truncated header, then the
     // --play-demo recording, which it replays through the replay hooks.

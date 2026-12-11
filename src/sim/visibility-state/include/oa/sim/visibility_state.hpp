@@ -291,6 +291,23 @@ void update_area_coverage(SightStamp& stamp, SightContext& context) noexcept;
 /// @quirk Under allied vision, when the owner's own coverage is not kept here, the stamp is mapped for the last ally it was counted for.
 void refresh_area_coverage(SightStamp& stamp, SightContext& context) noexcept;
 
+/// Builds a unit's sight stamp from its stamp words and position.
+///
+/// The cell and band are the unit's stored ones (Unit.sight_center_x,
+/// sight_center_z and sight_band), the sight distance and model height its
+/// type's, and Y is raised to one whole unit over the sea-level height.
+///
+/// @param unit the unit
+/// @param def the unit's type
+/// @param owner the player the stamp counts for
+/// @param minimum_height_cell the sea-level height of a sight cell
+/// @return the stamp
+[[nodiscard]] SightStamp unit_sight_stamp(
+    const oa::Unit& unit,
+    const oa::UnitDef& def,
+    const oa::Player& owner,
+    uint8_t minimum_height_cell
+) noexcept;
 /// Stamps a unit's sight afresh, as creation and the grid rebuild do.
 ///
 /// @param[in,out] unit unit whose stamp words are rewritten

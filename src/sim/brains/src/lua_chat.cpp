@@ -149,6 +149,12 @@ static int brain_say(lua_State* state) {
     Seat* seat = seat_of(state);
     if (seat == nullptr || seat->match == nullptr)
         return refuse_chat(state);
+    // A replay seat sends nothing.
+    if (seat->replay_seat) {
+        lua_pushboolean(state, 0);
+        lua_pushstring(state, "replay");
+        return 2;
+    }
     if (seat->calls.refuse != nullptr) {
         seat->calls.refuse(&seat->calls.host, "say", 0);
         lua_pushboolean(state, 1);

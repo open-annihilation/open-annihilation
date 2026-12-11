@@ -114,15 +114,19 @@ bool match_launch_apply(mp::Lobby& lobby, World* world) noexcept {
     return true;
 }
 
+uint8_t match_host_visibility(uint8_t visibility_flags, const PlayerSetupInfo& host) noexcept {
+    return static_cast<uint8_t>(
+        (visibility_flags & ~visibility_option_bits) |
+        ((host.options >> visibility_option_shift) & visibility_option_bits)
+    );
+}
+
 void match_apply_host_options(World* world, const PlayerSetupInfo& host) noexcept {
     auto& game = world->game;
     game.session_rules = static_cast<int32_t>(
         (host.options & OA_SETUP_OPTION_COMMANDER_MASK) >> OA_SETUP_OPTION_COMMANDER_SHIFT
     );
-    game.visibility_flags = static_cast<uint8_t>(
-        (game.visibility_flags & ~visibility_option_bits) |
-        ((host.options >> visibility_option_shift) & visibility_option_bits)
-    );
+    game.visibility_flags = match_host_visibility(game.visibility_flags, host);
 }
 
 bool match_slot_watcher(const World* world, uint8_t slot) noexcept {

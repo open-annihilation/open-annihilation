@@ -257,6 +257,14 @@ if(BUILD_TESTING)
   add_test(NAME sim-brains-shadow-match COMMAND oa-sim-brains-shadow-match-test)
   set_tests_properties(sim-brains-shadow-match PROPERTIES TIMEOUT 180)
 
+  # A replay seat beside a recorded player: its orders are refused, the match is
+  # unchanged, and it reads what a computer seat in that slot reads.
+  add_executable(oa-sim-brains-replay-seat-test tests/replay_seat_test.cpp)
+  target_link_libraries(oa-sim-brains-replay-seat-test PRIVATE oa-sim-brains
+    oa-sim-unit-movement oa-base-sha256 oa-test-match oa-options oa-sim-state-hash)
+  add_test(NAME sim-brains-replay-seat COMMAND oa-sim-brains-replay-seat-test)
+  set_tests_properties(sim-brains-replay-seat PROPERTIES TIMEOUT 120)
+
   # Classic beside the built-in player on the computer-player fake.
   # --data checks the installed ai/default.txt profile.
   add_executable(oa-sim-brains-classic-test tests/classic_test.cpp tests/classic_profile.cpp)

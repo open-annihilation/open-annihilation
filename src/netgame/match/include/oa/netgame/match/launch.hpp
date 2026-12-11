@@ -50,6 +50,16 @@ namespace oa::netgame::match {
 /// @return False, changing nothing, when the lobby has no game or no local slot.
 bool match_launch_apply(ui::frontend_multiplayer::Lobby& lobby, World* world) noexcept;
 
+/// Returns visibility flags with the host's mapping, line-of-sight and
+/// line-of-sight type bits in place of their own, as match_apply_host_options
+/// sets Game.visibility_flags.
+///
+/// @param visibility_flags The flags before the host's options.
+/// @param host The host's lobby info block.
+/// @return The flags under the host's rules.
+[[nodiscard]] uint8_t
+match_host_visibility(uint8_t visibility_flags, const PlayerSetupInfo& host) noexcept;
+
 /// Applies the host's game options: the commander mode (Game.session_rules) and the
 /// mapping/line-of-sight bits (Game.visibility_flags).
 ///

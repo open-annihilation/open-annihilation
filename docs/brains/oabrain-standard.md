@@ -341,7 +341,7 @@ machine. A human seat is refused with `the player is not a computer`.
 | Campaign mission | The campaign seat follows the default brain the player set. A mission does not ignore that default. |
 | Network game | The machine that owns the computer seat runs the brain, full awareness included. The other machines do not. |
 | Saved game loaded later | The save names each seat. [10. Saved games and recordings](#10-saved-games-and-recordings) says what happens when the package is missing or the version differs. |
-| Recording played back | The recording stores the brains text. Playback applies the recorded packets. It does not seat a brain and does not call its hooks. |
+| Recording played back | The recording stores the brains text. Playback applies the recorded packets. It does not seat the brains that played and does not call their hooks. A headless playback may seat a replay seat beside each recorded player, which reads and changes nothing. [10.3 Replay seats](#103-replay-seats). |
 | Deathmatch or tournament | The launch seats no computer players. |
 
 The brain a seat plays is not an input of the simulation hash. Two matches
@@ -350,7 +350,8 @@ The mod's `ai.*` hack values are part of the mod profile that hash covers,
 so they still reach every machine. They are visible to the script as
 `game.mod.hacks` and `game:hack`.
 
-`game.mode` is `skirmish`, `campaign` or `network`.
+`game.mode` is `skirmish`, `campaign` or `network`, and `replay` for a
+replay seat.
 
 ### 4.1 The loadout entry
 
@@ -507,7 +508,8 @@ id, a zero byte, and the version. A load check has no match seed, so it
 uses 0. Draws from this stream do not advance the match's shared stream.
 
 `brain.shared_random` and `brain.setup_random` are Classic's, and a
-shadow's. [13. Classic](#13-classic).
+shadow's beside the built-in player. [13. Classic](#13-classic). A replay
+seat has neither.
 
 `brain.float_heap_order(distances)` returns the 1-based indexes of integer
 distances, nearest first. Equal keys keep the later entry. It is installed
@@ -749,7 +751,7 @@ name raises and `pairs(game)` yields both.
 | `game.expansions` | The expansions that are on, in the built-in order. The base game is not an expansion. |
 | `game:has_expansion(id)` | True when that expansion is on. |
 | `game.engine` | The engine's version. |
-| `game.mode` | `skirmish`, `campaign` or `network`. |
+| `game.mode` | `skirmish`, `campaign` or `network`. `replay` for a replay seat, whatever game was recorded. |
 | `game.starts` | `fixed` or `random`, the start rule the match used. Nil outside a match, and nil until the match has placed its players. |
 | `game.difficulty` | `easy`, `medium` or `hard`. |
 | `game.in_match` | True for a seated brain. False for a load check. |
@@ -934,6 +936,7 @@ is 2. It returns nil when the seat's table does not reach the type.
 | `me.energy_surplus`, `me.metal_surplus` | Produced less requested, per second, as Lua numbers. |
 | `me.tick` | The match tick. |
 | `me.handed_over` | False when the seat is made before the built-in player's set-up has run. |
+| `me.replay` | True for a replay seat, false for every other seat. [10.3 Replay seats](#103-replay-seats). |
 | `me.refused_assignments` | Assignments the seat refused. |
 | `me.knowledge` | `tick`, `builders`, `base`, and `knowledge:owned(type)`. Nil when the record is not there. |
 | `me.builds_held_until` | The tick a capturing builder waits for. Nil when the seat was not given that call. 0 is a real tick. |
@@ -1187,15 +1190,16 @@ returns false and is counted. It is not raised.
 The first failing check is the one that counts: `dead`, `not_own`,
 `over_limit` (the turn has already passed 4,096 orders to the match),
 `not_seen`, or `not_buildable`. A match refusal counts as `by_engine` and
-does not reach Lua. `on` with nothing to change, a direct stance and a
+does not reach Lua. A replay seat refuses every order before any of these
+checks, and counts it as `replay`. `on` with nothing to change, a direct stance and a
 site check are not orders toward that limit.
 
 `brain.order_counts()` is this turn. `brain.order_counts("match")` is the
 match. Anything else is `order_counts expects ` and then the word match
 in quotes. With no seat the call raises `order_counts has no seat`. The
 fields are
-`given`, `not_own`, `dead`, `not_seen`, `not_buildable`, `over_limit` and
-`by_engine`. `start` is one turn. A live turn starts the turn's counts
+`given`, `not_own`, `dead`, `not_seen`, `not_buildable`, `over_limit`,
+`by_engine` and `replay`. `start` is one turn. A live turn starts the turn's counts
 again.
 
 Where a method takes a queue flag, a missing flag is false.
@@ -1233,7 +1237,8 @@ not a boolean is `stance expects true or false`.
 ### 8.1 Assign
 
 `me:assign(unit, squad)` calls the squad change at once. A unit the seat
-does not own, or a dead handle, returns false and counts one refusal.
+does not own, or a dead handle, returns false and counts one refusal. A
+replay seat's assign always returns false and counts one refusal.
 Squad 0 can still list a unit whose own squad field has moved on.
 
 ### 8.2 Chat
@@ -1245,6 +1250,7 @@ Text that is not a string is `say expects text`. A bad audience is
 9, the words in quotes. The call
 returns true when the line was queued, and otherwise false plus
 `not_a_seat`, `empty`, `command`, `too_soon`, `no_target` or `no_chat`.
+A replay seat sends nothing: false plus `replay`.
 It does not pace itself. The match does, at 30 ticks between lines a
 computer seat says. With no say hook, or outside a match, the answer is
 `no_chat`. The charge is 16.
@@ -1264,7 +1270,10 @@ On a seat with full awareness, `"site"` is the clear-for-site test and
 building (`site tests buildings; %s is not one`). `"site"` is the map-edge
 test and then
 the building site with the seat as the placing player, and `"yard"` is the
-building site alone. The mapped ground is the seat's own. Full awareness
+building site alone. The mapped ground is the seat's own, and so is the
+sight: a unit or a claimed plot the seat cannot see does not refuse the
+site. A replay seat's are its recorded player's
+([10.3 Replay seats](#103-replay-seats)). Full awareness
 is the only choice. Being Classic does not decide it.
 
 `brain.place(type, near, radius [, facing])` starts at the footprint cell
@@ -1602,7 +1611,8 @@ A content note names `brain`, `brain-version` and `brain-level` for each
 computer seat.
 
 A recording stores the same brains text in its brain sector. Playback
-does not run the brain.
+does not run the brains that played. A replay seat may watch a recorded
+player instead: [10.3 Replay seats](#103-replay-seats).
 
 ### 10.2 Loading
 
@@ -1626,6 +1636,75 @@ installed brain, the installed brain still plays and the saved Lua state
 is left out. The run prints
 `open-annihilation: brains: player `, the player index,
 `: the saved state was left out: it was saved by `, and the saved version.
+
+### 10.3 Replay seats
+
+A headless playback of a recording can seat a replay seat: a read-only copy
+of a brain beside a recorded player, which watches the game as that player
+saw it. The command line names the brain, the recorded players, the level
+and the options ([`--replay-brain`](../command-line.md#--replay-brain)). A
+replay seat is for collecting what a brain would see, with `brain.record`,
+from games already played. It is not `--brain-shadow`, which runs a brain
+beside the built-in player of a live match to compare their calls
+([13. Classic](#13-classic)): a replay seat watches a recording, has no copy
+of the shared stream and records no calls.
+
+The recorded player stays a recorded player: its units still move as the
+recording says. The replay seat is a seat beside it. It loads, `fits` and
+`start` run, and its turns run each tick, the same as a computer seat in
+that slot, on the same allowance and bank, and with its own random stream
+seeded the same way. Every read answers as it would for a computer seat in
+that slot of a match played under the recorded game's own visibility rules:
+`me` is that player; sight, explored ground, radar contacts, the seen list,
+grids, unit sets, handles, events and `brain.site` and `brain.place` are
+that player's; and full awareness is what the manifest says. Playback shows
+its viewer the whole map, but a replay seat's sight is stamped from its
+player's units under the recorded rules, mapping, line of sight and true
+sight, by the same sight code a match runs, kept apart from what the game
+reads. A game played without line of
+sight, or with the terrain mapped from the start, shows that much to the
+replay seat too: `me.sight` everywhere, or `me.explored` everywhere. The
+record's header states the rules. `game.mode` is `replay` and
+`me.replay` is true. `game.starts` is nil: a recording does not say how its
+players were placed.
+
+A replay seat's view differs from a computer seat's in these ways, on
+purpose:
+
+- `brain.strengths` is nil. A match refreshes a computer seat's strategic
+  bytes with draws from the shared random numbers, which a replay seat does
+  not touch.
+- Map sharing between recorded allies (`.sharelos`) is not followed: the
+  explored ground is what the player's own units mapped, which can be less
+  than the player was shown in a team game played with mapping.
+- Under allied vision the sight counts the allies' units as well as the
+  player's, and the radar contacts are what they all see together, as a
+  computer seat's are; the explored ground stays the player's own.
+- With line of sight off, a point is in sight where the player itself has
+  mapped it. A computer seat reads the mapped ground of the machine's
+  viewpoint player there, as 3.1c does.
+- The sight is brought up to date once a tick, just before the seat's
+  turn, from where the units stand then. A match restamps a unit as it
+  moves, which is also about once a tick, so the two differ only in rare
+  cases, such as a unit restamped twice in one tick.
+
+A replay seat changes nothing in the match:
+
+- Every order method returns false and counts `replay` in
+  `brain.order_counts`, before any other check.
+- `me:assign` returns false and counts a refused assignment.
+- `brain.say` sends nothing and returns false and `replay`.
+- It has no `brain.shared_random` and no `brain.setup_random`, even with
+  Classic's files.
+
+The playback prints the same digests, players' lines and summary, and ends
+with the same status, with replay seats or without them.
+
+A replay seat whose load, `fits` or `start` fails is not seated, and a turn
+that fails or runs past its allowance removes it, as
+[12. When a brain fails](#12-when-a-brain-fails) says for any seat. Either
+way the run prints `replay brain: slot N removed: ` and the reason, and the
+playback goes on. `N` is the recorded player's slot, from 1.
 
 ## 11. Compatibility
 
@@ -1854,4 +1933,5 @@ ask whether this build meets it. Reading the manifest does not.
 | `fixed` | A 16.16 count, 65536 to one world unit. |
 | `f32` | One binary32 value, the width of a player's resources. |
 | Network | A format-1 `.oann` file the manifest names, run with `brain.network`. |
+| Replay seat | A read-only copy of a brain beside a recorded player of a recording played back. It reads that player's view and changes nothing. [10.3 Replay seats](#103-replay-seats). |
 | Classic | The example brain whose files match this build's `brains/classic/` bytes. It draws the shared stream and may write standing bits directly. |

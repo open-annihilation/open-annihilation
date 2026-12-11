@@ -11,6 +11,11 @@ brain plays as the built-in computer player.
   hooks are installed and its play delivers that turn and skips the built-in
   order tick. On any failure the sandbox is closed and no hooks are installed.
 - `brain_seated` tells whether that seat's hooks are a seated brain's.
+- `seat_replay_brain` seats a replay seat beside one recorded, mirrored
+  player of a recording played back. It loads the brain and runs `fits` and
+  `start` as `seat_brain` does, and the match watches the player
+  (`Match::watch_player`). `replay_brain_seated` tells whether a replay seat
+  watches that player. [Replay seats](#replay-seats).
 - `seat_sandbox` returns the sandbox, for tests and tools.
 - `set_match_game_facts` stores the facts every brain seated afterwards
   reads. A seat made before that reads a default game.
@@ -68,8 +73,10 @@ reads no files.
 No heap container, no `throw` and no `virtual` outside `tests/`. No Lua
 runs before every network's digest has been checked. `fits` and `start`
 run under the phase allowance, the same allowance a mutator's phase gets.
-Only a computer seat of this machine is seated. No brain seated changes
-nothing about the built-in computer player.
+Only a computer seat of this machine is seated, or a replay seat beside a
+recorded player during playback. No brain seated changes
+nothing about the built-in computer player. A replay seat changes nothing in
+the match.
 
 Name the hooks table something other than `brain`. A file that starts
 `local brain = {}` shadows the global `brain` table, so a hook in that
@@ -247,6 +254,24 @@ and clears the hooks on that turn. The built-in player's squad countdown
 stays where it was on that tick and moves on the next. Printed lines keep
 the tick they were printed on. A brain that never fails is not handed back.
 `fits` and `start` do not report a stop.
+
+`sim-brains-replay-seat` (`tests/replay_seat_test.cpp`) seats
+`steady-commander` as a replay seat beside the fixture's player 1, made a
+recorded (mirrored) player. Only a mirrored player takes a replay seat, and
+one that declines leaves no watch behind. `me.player`, `me.replay` and
+`game.mode` read as a replay seat's, and the shared and set-up streams are
+absent. Every order method returns false and counts `replay`, `me:assign`
+and `brain.say` are refused, and the unit keeps no order and its squad. A
+match with a replay seat ordering every tick keeps the random stream and state
+hash of the same match without it. Every `brain.grid` layer, the radar
+contacts and the seen list read the same as for a computer seat in that
+slot of a match with mapping and line of sight, and of one with true sight
+without mapping, though the replay seat's match shows its viewer the whole
+map, and a unit's death leaves both alike; so do `brain.unit_set` enemies
+and contacts. `brain.site` answers as the computer seat's does: an enemy out
+of sight does not refuse a site the match's own whole-map grids refuse, and
+with mapping, ground the player has not explored refuses one the viewer is
+shown. A turn that raises or spends its bank removes the replay seat once.
 
 `sim-brains-chat` (`tests/chat_test.cpp`) seats the made-up brain
 `chat-listener` on the same fixture. Lines queued with `hear_chat` reach
@@ -559,6 +584,57 @@ resync <state>
 An empty squad's siege task (`task9`) marks the section, draws once from a
 bound of 150, and orders nothing.
 
+## Replay seats
+
+`seat_replay_brain` seats a read-only copy of a brain, a replay seat, beside
+a recorded player of a recording played back. It is not the shadow that runs
+beside the built-in player ([Shadow](#shadow)). The player must be in the game
+and mirrored, and it stays mirrored: the replay seat is a controller beside
+the mirror. Its seat is a computer seat's in every other way: the same load,
+`fits` and `start`, the same calls into the match
+(`seat_calls_for_match`), the same libraries and the same turn
+(`deliver_turn`), on the same allowance and bank. `me` is that player. Its
+own random stream is seeded from the match seed, the player, the id and
+the version, as any seat's.
+
+The match watches the player (`Match::watch_player`) under the recorded
+game's own visibility rules (`Match::set_watch_rules`), which playback's
+whole-map view has cleared from the game. Each tick, before the seat's
+turn, the watch stamps its player's sight from its units with the same
+stamp routines the match's sight runs, into grids of its own; then it calls
+the seat's `play` at the controller point, and its knowledge refresh files
+the player's sightings into lists of its own, with the same code a
+controller's refresh runs. `Match::sightings` returns those lists for the
+watched player, so `me.seen` and the seen and lost events are what a
+computer seat in that slot gets. Every sight read a seat makes goes through
+`Match::seat_coverage`, `seat_mapped`, `seat_sees_unit` and
+`seat_sees_point` (the grids, `me.sight`, `me.explored`, `me:sees`,
+`me:sees_unit`, handles, unit sets, reachability), and the seat's
+`host.unit_visible` and `host.point_visible` call them too; for any player
+that is not watched they are the match's own reads. `brain.site` and
+`brain.place` without full awareness ask the match's building site with
+`BuildSiteOptions::seat_view`, so the explored ground (`seat_explored`) and
+whether a unit or claimed plot on the site counts (`seat_sees_point`) are
+the seat's too. The player's radar picture reads the watch's sight in
+every line-of-sight pass, its allies' under allied vision included. The
+simulation never reads any of it, and the watch's refresh draws nothing
+from the shared stream.
+
+Nothing the replay seat does reaches the match. Every order method refuses
+before any other check and counts `replay` in `brain.order_counts`;
+`me:assign` returns false and counts a refused assignment; `brain.say`
+returns false and `replay`. A replay seat has no `brain.shared_random` or
+`brain.setup_random`, even with Classic's files, publishes no strike flags
+and notes no difficulty. `me.replay` is true for a replay seat and false for
+every other seat, and `game.mode` reads `replay`.
+
+A turn that fails, or spends its bank, hands the seat back as any seat's
+does: `ReportHooks::stopped` is called once, the hooks are cleared, the
+watch ends and the radar picture is dropped. A replay seat that is not
+seated leaves no watch and no picture behind. A replay seat cannot be
+reloaded, and `brain_report`, `restart_brain` and `save_brain_state` do not
+reach it.
+
 ## Logs and records
 
 `--brain-trace FILE` writes one brain log for the whole match. It needs a
@@ -714,7 +790,9 @@ full awareness, `"site"` (the default) is `site_clear_for` and `"yard"` is
 `"site"` is that check's map-edge test and then `building_site` with the
 seat as the placing player, and `"yard"` is `building_site` alone. The
 mapped ground is the seat's own, so a seat other than the viewer finds a
-site on ground it has explored. Full awareness is the only choice.
+site on ground it has explored, and so is the sight that decides whether a
+unit or claimed plot on the site counts (`BuildSiteOptions::seat_view`): a
+replay seat's are its recorded player's. Full awareness is the only choice.
 `seat_is_classic` does not decide it.
 `brain.place(type, near, radius [, facing])` starts at the footprint cell
 whose centre is `near`, then walks rings at Chebyshev distance up to

@@ -155,7 +155,7 @@ bool seat_sees(const Seat& seat, UnitRef ref) noexcept {
     if (seat.match == nullptr)
         return false;
     try {
-        return seat.match->unit_visible(seat.player, ref.slot);
+        return seat.match->seat_sees_unit(seat.player, ref.slot);
     } catch (...) {
         return false;
     }
@@ -333,15 +333,16 @@ int grid_at(lua_State* lua) {
         if (cell_on_grid(grid, cx, cz)) {
             const std::size_t cell = cell_index(grid, cx, cz);
             if (body->kind == grid_sight) {
-                const auto coverage = seat->match->player_coverage(seat->player);
+                const auto coverage = seat->match->seat_coverage(seat->player);
                 if (cell < coverage.size()) {
                     on = sim::visibility_state::count_in_sight(
                         coverage[cell], sim::visibility_state::SightReading::simulation
                     );
                 }
-            } else if (cell < grid.player_bits.size() && seat->player < OA_PLAYER_COUNT) {
+            } else if (seat->player < OA_PLAYER_COUNT) {
+                const auto mapped = seat->match->seat_mapped(seat->player);
                 const auto mask = static_cast<uint16_t>(uint16_t{1} << seat->player);
-                on = (grid.player_bits[cell] & mask) != 0;
+                on = cell < mapped.size() && (mapped[cell] & mask) != 0;
             }
         }
     }
@@ -620,7 +621,7 @@ int method_sees(lua_State* lua) {
             static_cast<uint32_t>(x), static_cast<uint32_t>(y), static_cast<uint32_t>(z)
         };
         try {
-            visible = seat->match->point_visible(seat->player, point);
+            visible = seat->match->seat_sees_point(seat->player, point);
         } catch (...) {
             visible = false;
         }
@@ -642,7 +643,7 @@ int method_sees_unit(lua_State* lua) {
                 visible =
                     seat->calls.host.unit_visible(seat->calls.host.context, seat->player, ref.slot);
             } else {
-                visible = seat->match->unit_visible(seat->player, ref.slot);
+                visible = seat->match->seat_sees_unit(seat->player, ref.slot);
             }
         } catch (...) {
             visible = false;

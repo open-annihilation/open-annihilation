@@ -196,6 +196,40 @@ struct SeatOutcome {
 /// @return true when that seat's hooks are a seated brain's
 [[nodiscard]] bool brain_seated(const match_runtime::Match& match, uint8_t player) noexcept;
 
+/// Seats a replay seat: a read-only copy of a brain beside one recorded player of
+/// a recording being played back.
+///
+/// The player must be in the game and mirrored, and it stays mirrored. The
+/// brain is loaded and its `fits` and `start` run as seat_brain runs them
+/// for a computer seat, with `me` as that player. The match watches the
+/// player (Match::watch_player) from before the load, under the visibility
+/// rules Match::set_watch_rules gave it, a recording's own: each tick the
+/// brain's turn runs at the player's controller point on the same
+/// allowance and bank as a computer seat's, and every read answers as it
+/// would for a computer seat in that slot of a match played under those
+/// rules, though the game shows its viewer the whole map. Nothing the brain
+/// does reaches the match: every order returns
+/// false and counts `replay`, `me:assign` returns false, `brain.say` sends
+/// nothing, and it has no `brain.shared_random` or `brain.setup_random`,
+/// whatever its files. Its own random stream is seeded as a computer seat's
+/// is. No difficulty is noted. A turn that fails or spends its bank hands
+/// the seat back as any seat's does: `ReportHooks::stopped` is called once,
+/// the watch ends and the recording plays on. On any failure here nothing
+/// is seated and the player is not watched.
+///
+/// @param match the match playing the recording
+/// @param spec the package, the level and the options; `shadow`,
+///     `shadow_sections` and `saved` are not read
+/// @return seated, refused, failed or does not fit
+[[nodiscard]] SeatOutcome seat_replay_brain(match_runtime::Match& match, const SeatSpec& spec);
+
+/// Tells whether a replay seat watches one recorded player.
+///
+/// @param match the match
+/// @param player player index, 0 to 9
+/// @return true while seat_replay_brain's seat plays that player's turn
+[[nodiscard]] bool replay_brain_seated(const match_runtime::Match& match, uint8_t player) noexcept;
+
 /// Returns the sandbox of a seated brain.
 ///
 /// For tests and tools. The pointer lasts until the seat is removed or the
@@ -322,7 +356,7 @@ struct ReloadOutcome {
 /// `start` are logged at the match's tick. A seat with no brain is seated
 /// the same way, with nil. When the new code is not seated, the built-in
 /// player plays the seat, as for any seat that could not be seated. A
-/// shadow seat is refused.
+/// shadow seat and a replay seat are refused.
 ///
 /// @param match the match
 /// @param spec the new code, its level and its options; `player` names
@@ -353,6 +387,7 @@ struct SeatOrders {
     uint64_t not_buildable{}; ///< refused: the unit cannot build the type
     uint64_t over_limit{};    ///< refused: the turn's order limit was reached
     uint64_t by_engine{};     ///< refused by the match
+    uint64_t replay{};        ///< refused: the seat is a replay seat during playback
 };
 
 /// Returns a seated brain's orders over the match, for tools such as Brain

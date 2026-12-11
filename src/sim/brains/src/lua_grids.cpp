@@ -286,15 +286,16 @@ uint64_t area_of(int32_t width, int32_t height) {
 }
 
 void bind_readings(GridSource* source) {
-    const auto coverage = source->match->player_coverage(source->player);
+    // The seat's own sight: a replay seat's watch keeps its player's.
+    const auto coverage = source->match->seat_coverage(source->player);
     source->coverage = coverage.data();
     source->coverage_n = coverage.size();
     const auto contacts = source->match->player_contact_bits(source->player);
     source->contacts = contacts.data();
     source->contact_n = contacts.size();
-    const sim::visibility_state::PlayerSightGrid& grid = source->match->sight();
-    source->explored = grid.player_bits.data();
-    source->explored_n = grid.player_bits.size();
+    const auto explored = source->match->seat_mapped(source->player);
+    source->explored = explored.data();
+    source->explored_n = explored.size();
 }
 
 bool sight_on(const GridSource& source, std::size_t index) {
@@ -421,7 +422,7 @@ bool contact_hidden(const GridSource& source, uint32_t slot) {
         return true;
     bool in_sight = false;
     try {
-        in_sight = source.match->unit_visible(source.player, static_cast<uint16_t>(slot));
+        in_sight = source.match->seat_sees_unit(source.player, static_cast<uint16_t>(slot));
     } catch (...) {
         in_sight = true;
     }
