@@ -574,7 +574,9 @@ void Match::scan_picture_pass(uint8_t picture, const oa::Player& viewer, bool sc
     // A picture does not expose cloakers: that writes simulation state the
     // viewpoint scan already applies once.
     // Each pass reads that pass's player's sight, as the viewpoint scan's
-    // pass does. A picture of the viewpoint then matches the contact bits.
+    // pass does, except a watched picture player's passes, which all read the
+    // watch (picture_point_seen). A picture of the viewpoint then matches the
+    // contact bits.
     for (uint32_t slot = 1; slot < limit; ++slot) {
         const auto& unit = world.units[slot];
         if ((unit.flags & OA_UNIT_FLAG_LIVE) != 0 && (bits[slot] & detection::picture_radar) == 0 &&
