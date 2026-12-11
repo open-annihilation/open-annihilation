@@ -1002,9 +1002,11 @@ stance write, which it leaves out.
 ### The seat log
 
 The app writes `<data>/logs/brains/seat-<n>.log`, where n is the player
-index plus one and `<data>` is the folder `--data-dir` names (above,
-`/tmp/brain-scratch/data`), or the account's data folder without it. The file starts anew for each brain seated there. The
-first line of seat 1 after the built-in match is:
+index plus one and `<data>` is the folder `--data-dir` names, or the
+account's data folder without it. The built-in match above names
+`/tmp/brain-scratch/data`, so its seat 1 wrote
+`/tmp/brain-scratch/data/logs/brains/seat-1.log`. The file starts anew
+for each brain seated there. Its first line after that match is:
 
 ```text
 Steady Commander 1.0 (steady-commander), level medium, seat 1, match seed 4242
@@ -1014,8 +1016,6 @@ The script does not call `print`, so the file holds that line alone.
 A printed line is appended as the tick and the text. The path, the
 1 MiB cap and the closing line are
 [5.6 print and the log](oabrain-standard.md#56-print-and-the-log).
-On this run the log was written in the account's data folder. The
-match's `--data-dir` did not move it.
 
 ### The console
 
