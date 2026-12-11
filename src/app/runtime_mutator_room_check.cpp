@@ -1,26 +1,29 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// --check-mutator-room: Mutators for the host of a battle room hosted
-// alone, at 640x480 and 1280x720. The button is one of the room's own on
-// and off buttons, with no part of the kit, is as large as Select Map,
-// stands over it with its edges and meets no control of the room; it reads
-// "Mutators", and its text for automation counts the room's list:
-// "Mutators · off", "Mutators · 2 on" with two on, its lamp lit, and
-// "Mutators · 4 on" with four. Y opens the picker on a remembered multiplayer set
-// (Gatehouse, Gatehouse Keep). USE THESE stores that set and the chat reads
-// the turned-on lines. Turning them off posts the off line. In French the
-// chat's lines are in the code page and fit the list. With Ridge Tough on,
-// at 640x480 in each language 3.1c ships with, the two lines about a 3.1c
-// player read whole and translated, and so does the line beside START. With
-// the room's options locked, the button stays disabled and neither a press
-// nor Y opens the picker. Each size's frame is written as
+// --check-mutator-room: Mutators for the host of a battle room hosted alone,
+// at 640x480 and 1280x720. The button is one of the room's own on and off
+// buttons, with no part of the kit, is as large as Select Map, stands over it
+// with its edges and meets no control of the room. In a room laid out afresh,
+// as Total Mayhem's is, with a button over Select Map where its Random Map
+// stands, it stands at the free place nearest, meeting no control
+// (mutator-room-relaid-<w>x<h>.png), and returns over Select Map once the
+// controls do. It reads "Mutators", and its text for automation counts the
+// room's list: "Mutators · off", "Mutators · 2 on" with two on, its lamp lit,
+// and "Mutators · 4 on" with four. Y opens the picker on a remembered
+// multiplayer set (Gatehouse, Gatehouse Keep). USE THESE stores that set and
+// the chat reads the turned-on lines. Turning them off posts the off line. In
+// French the chat's lines are in the code page and fit the list. With Ridge
+// Tough on, at 640x480 in each language 3.1c ships with, the two lines about
+// a 3.1c player read whole and translated, and so does the line beside START.
+// With the room's options locked, the button stays disabled and neither a
+// press nor Y opens the picker. Each size's frame is written as
 // mutator-room-host-<w>x<h>.png, mutator-room-host-on-<w>x<h>.png and
 // mutator-room-host-four-<w>x<h>.png. Each frame's lamp is read back: red
 // with none on, green with some on, and while Visitor lacks Ridge Tough,
 // blinking, red on one frame and unlit on another, written as
-// mutator-room-blink-red-640x480.png and mutator-room-blink-unlit-640x480.png.
-// The feed is the mutator picker's.
+// mutator-room-blink-red-640x480.png and
+// mutator-room-blink-unlit-640x480.png. The feed is the mutator picker's.
 
 #include "brain_seats_room.hpp"
 #include "oa_layer.hpp"
@@ -484,6 +487,104 @@ void Runtime::check_mutator_room() {
     };
     for (const CheckWindow& window : kWindows)
         check_window(window, "Mutators · off", "host");
+
+    // A room laid out afresh, as Total Mayhem's is: a button over Select Map
+    // where its Random Map stands, and Select Map under it, which leaves the
+    // button no place round Select Map that meets no control. It stands at
+    // the free place nearest, meeting no control and inside the window, and
+    // returns over Select Map once the controls do.
+    {
+        struct Moved {
+            std::string_view name{}; ///< the control
+            kit::Rect to{};          ///< where the mod's GUI puts it, in frame pixels
+        };
+
+        const std::vector<Moved> moves{
+            {"RESTRICTIONS", {404, 11, 96, 20}}, {"MAP", {404, 39, 96, 20}}
+        };
+        const kit::Rect stood =
+            window_rect(require_named("oa.mutators", "oa.mutators is not shown"));
+        mp::Panel& panel = mp::multiplayer_panel();
+        std::vector<std::pair<mp::Control*, mp::Control>> kept;
+        for (const Moved& move : moves) {
+            mp::Control* moved = mp::panel_control(panel, move.name);
+            require(moved != nullptr, "the room has no " + std::string(move.name));
+            kept.emplace_back(moved, *moved);
+            moved->x = static_cast<int16_t>(move.to.x);
+            moved->y = static_cast<int16_t>(move.to.y);
+            moved->width = static_cast<int16_t>(move.to.width);
+            moved->height = static_cast<int16_t>(move.to.height);
+        }
+        panel.dirty = true;
+        frames(2);
+        for (const CheckWindow& window : kWindows) {
+            const std::string size =
+                std::to_string(window.width) + 'x' + std::to_string(window.height);
+            const std::string on = " on the " + size + " window, in a room laid out afresh";
+            require(
+                SDL_SetWindowSize(sdl_.window, window.width, window.height) &&
+                    SDL_SyncWindow(sdl_.window),
+                "the window did not take " + size
+            );
+            apply_output_mode();
+            frames(2);
+            require(room_open(), "the battle room left" + on);
+            const kit::Rect button_window =
+                window_rect(require_named("oa.mutators", "oa.mutators is not shown" + on));
+            oa_layer().read_whole_window(true);
+            renderer::Surface presented;
+            capture_frame_ = &presented;
+            render();
+            capture_frame_ = nullptr;
+            oa_layer().read_whole_window(false);
+            const std::string picture = "mutator-room-relaid-" + size + ".png";
+            write_png(fs::path(picture), presented);
+            std::cout << "mutator room check: wrote " << picture << std::endl;
+            const LayerView placed = oa_layer().view();
+            const int32_t percent = std::max(placed.scale_percent, int32_t{100});
+            const auto to_window = [&](int32_t x, int32_t y, int32_t width, int32_t height) {
+                return kit::to_canvas(frame_to_points(placed, {x, y, width, height}), percent);
+            };
+            const kit::Rect whole = to_window(0, 0, placed.picture_size.x, placed.picture_size.y);
+            const int32_t slack = percent / 50 + 1;
+            require(
+                button_window.x >= whole.x && button_window.y >= whole.y &&
+                    button_window.x + button_window.width <= whole.x + whole.width + slack &&
+                    button_window.y + button_window.height <= whole.y + whole.height + slack,
+                "the button leaves the room" + on
+            );
+            for (const mp::BattleRoomControl& control : mp::multiplayer_battle_room_controls()) {
+                if (control.width <= 0 || control.height <= 0)
+                    continue;
+                require(
+                    !overlaps(
+                        button_window,
+                        to_window(control.x, control.y, control.width, control.height)
+                    ),
+                    "the button meets " + control.name + on
+                );
+            }
+            std::cout << "mutator room check: " << size
+                      << " in a room laid out afresh, the button meets no room control"
+                      << std::endl;
+        }
+        for (const auto& [moved, before] : kept) {
+            moved->x = before.x;
+            moved->y = before.y;
+            moved->width = before.width;
+            moved->height = before.height;
+        }
+        panel.dirty = true;
+        frames(2);
+        const kit::Rect back =
+            window_rect(require_named("oa.mutators", "oa.mutators is not shown"));
+        require(
+            back.x == stood.x && back.y == stood.y && back.width == stood.width,
+            "the button did not return over Select Map once the controls did"
+        );
+        std::cout << "mutator room check: it returns over Select Map once the controls do"
+                  << std::endl;
+    }
 
     require(oa_layer().take_pad_action(pad::Action::library_search), "Y did not open the picker");
     frames(1);

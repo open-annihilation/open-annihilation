@@ -6,19 +6,20 @@
 // (brain_seats_room.hpp), with the OA stamp, the word "Mutators" and its
 // lamp, as 3.1c's on and off buttons light theirs: green while mutators are
 // on, red while none is on, and blinking red while a player in the battle
-// room lacks one. Its card names the mutators on,
-// and its text for automation counts them. It stands in line with the
-// room's own buttons, as large as they are: on the skirmish setup as large
-// as Previous Menu, in its column, centred between Difficulty and Previous
-// Menu; on NEWGAME and Any Mission as large as Previous Menu, at the head of
-// Difficulty's column, over Set Difficulty and under the side bar; in the
-// battle room as large as Select Map, over it. Each place is worked out
-// from the 3.1c gadgets on every window, and falls back to MORE MAPS…'s
-// rule when it would meet one. The button joins that screen's Tab order,
-// where the room's own focus marker shows on it. Y opens the picker. In the
-// battle room a launch that locks the host's options, or that bars mutators,
-// draws the button grayed, and the line beside START that names a player who lacks a
-// mutator is in the room's label font.
+// room lacks one. Its card names the mutators on, and its text for automation
+// counts them. It stands in line with the room's own buttons, as large as
+// they are: on the skirmish setup as large as Previous Menu, in its column,
+// centred between Difficulty and Previous Menu; on NEWGAME and Any Mission as
+// large as Previous Menu, at the head of Difficulty's column, over Set
+// Difficulty and under the side bar; in the battle room as large as Select
+// Map, over it. Each place is worked out from the 3.1c gadgets on every
+// window, and falls back to MORE MAPS…'s rule when it would meet one; in the
+// battle room, where that still meets a control, as in a room a mod lays out
+// afresh, to the free place nearest it. The button joins that screen's Tab
+// order, where the room's own focus marker shows on it. Y opens the picker.
+// In the battle room a launch that locks the host's options, or that bars
+// mutators, draws the button grayed, and the line beside START that names a
+// player who lacks a mutator is in the room's label font.
 
 #include "brain_seats_room.hpp"
 #include "oa_button_focus.hpp"
@@ -529,6 +530,15 @@ Geometry battle_geometry(
         };
         laid.button_points = mp::place_over_anchor(anchor, others, as_place(room), sizes).button;
     }
+    // Where that place still meets a control, Select Map among them, or
+    // leaves the room, as when a mod's room leaves no place round Select Map
+    // that holds the button, the free place nearest it. A place that meets
+    // nothing is kept as it is.
+    std::vector<place::PlaceRect> every_control = others;
+    every_control.push_back(anchor);
+    if (const std::optional<place::PlaceRect> nearest =
+            place::place_nearest_free(laid.button_points, every_control, as_place(room), 0))
+        laid.button_points = *nearest;
     laid.button = as_kit(laid.button_points);
     kit::Rect bounds = outset(laid.button, metrics.focus_inset);
     // The button stands over Select Map, so Tab reads it just after Select

@@ -2247,7 +2247,9 @@ room), reading "Mutators", automation "Mutators · off" and "Mutators · N
 on", the lamp read from each frame (red with none on, green with some on
 and, in the battle room, blinking red while Visitor lacks one), the card
 the pointer shows on it, and, in the battle room, the button disabled
-while the room's options are locked.
+while the room's options are locked; in a battle room laid out as Total
+Mayhem's is, with a button over Select Map, the button meets no control and
+returns over Select Map once the controls do.
 Among the battle room's steps of
 `native-net-room-mutators` (`tools/check_native_room_mutators.py`), which
 runs a host and a joiner as two programs, the host's button reads

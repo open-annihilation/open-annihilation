@@ -1550,8 +1550,13 @@ at once: the map picker is its own screen.
   (`place_over`), centred down the space between the player rows and
   Select Map. It reads "Mutators"; its text for automation counts the
   room's list. Where that place meets a control, MORE MAPS…'s rule at the
-  button's own size (`place_over_anchor`). The button does not grow for
-  its words. Its lamp is green while
+  button's own size (`place_over_anchor`). Where that still meets a
+  control, as in Total Mayhem's room, whose Random Map stands over Select
+  Map and whose player rows start just under it, the free place nearest it
+  (`place_nearest_free`), meeting no control; a place that meets nothing
+  is kept. The Enhanced Mode switch keeps clear of the button's final
+  place (`room_mutator_button_frame`). The button does not grow for its
+  words. Its lamp is green while
   mutators are on and red while a seated player lacks one. Y, Return,
   Space and a
   press open the picker for multiplayer, on the room's set, or on the
@@ -1606,7 +1611,11 @@ at once: the map picker is its own screen.
   with Gatehouse Keep. At 640x480 and 1280x720 it requires the button as
   large as Select Map, over it with Select Map's edges and no widening,
   with no part of the kit. The button reads "Mutators" and meets no control
-  of the room. Its text for automation reads "Mutators · off". Y opens the
+  of the room. With the room's own controls moved where Total Mayhem's GUI
+  puts them, a button over Select Map and Select Map under it, the button
+  still meets no control and stays in the room
+  (`mutator-room-relaid-<w>x<h>.png`), and it returns over Select Map once
+  the controls do. Its text for automation reads "Mutators · off". Y opens the
   remembered set, Use these stores it and the chat reads the turned-on
   lines, and at both sizes the text reads "Mutators · 2 on" with its lamp
   lit, and "Mutators · 4 on" with four on. Turning them off posts the off

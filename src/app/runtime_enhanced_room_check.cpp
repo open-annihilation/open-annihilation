@@ -9,21 +9,22 @@
 // stand in that strip (the room's controls moved where Total Mayhem's and TA
 // Zero's GUIs put them, or a mod's own room with --mod-dir), the switch and
 // its label stand elsewhere, still meeting no control and not Mutators, and
-// return to the strip once it is free again. The reason's rows meet no
-// control either. The switch starts from Settings (On here) and plays
-// Revision 1, posting "*** Enhanced Mode: Revision 1." once; a press turns it
-// off with "*** Enhanced Mode: Off." and the room's rules follow. Tab reaches
-// it from the host's own row and leaves it for Dead Commander; Return turns
-// it. A seated 3.1c Visitor, and an Open Annihilation Visitor whose record
-// has no revision, each turn the room Off naming Visitor, the lamp blinking,
-// and their leaving brings Revision 1 back with one line. An Open
-// Annihilation Visitor whose record has not arrived changes nothing and puts
-// "Waiting for Visitor: Revision 1" beside START. A Visitor with a later
-// revision names the host as the one with no later revision. A launch that
-// locks the room's options keeps the switch grayed, its lamps dark, and Off,
-// and a Boneyards room starts Off and may be turned on. In each language 3.1c
-// ships with, the lines read whole, fitted to the chat list, and the waiting
-// line is not cut. Each state's frame is written as
+// return to the strip once it is free again. Mutators meets no control
+// either, even where a button over Select Map leaves it no place there. The
+// reason's rows meet no control either. The switch starts from Settings (On
+// here) and plays Revision 1, posting "*** Enhanced Mode: Revision 1." once;
+// a press turns it off with "*** Enhanced Mode: Off." and the room's rules
+// follow. Tab reaches it from the host's own row and leaves it for Dead
+// Commander; Return turns it. A seated 3.1c Visitor, and an Open Annihilation
+// Visitor whose record has no revision, each turn the room Off naming
+// Visitor, the lamp blinking, and their leaving brings Revision 1 back with
+// one line. An Open Annihilation Visitor whose record has not arrived changes
+// nothing and puts "Waiting for Visitor: Revision 1" beside START. A Visitor
+// with a later revision names the host as the one with no later revision. A
+// launch that locks the room's options keeps the switch grayed, its lamps
+// dark, and Off, and a Boneyards room starts Off and may be turned on. In
+// each language 3.1c ships with, the lines read whole, fitted to the chat
+// list, and the waiting line is not cut. Each state's frame is written as
 // enhanced-room-<state>-<w>x<h>.png, before the place is checked.
 
 #include "brain_seats_room.hpp"
@@ -548,6 +549,7 @@ void Runtime::check_enhanced_room() {
                 apart(button_window.height, expected.height) <= slack,
             "the switch is not as large as the settings column's" + on
         );
+        const std::optional<AutomationControl> mutators = named("oa.mutators");
         for (const mp::BattleRoomControl& control : mp::multiplayer_battle_room_controls()) {
             if (control.width <= 0 || control.height <= 0)
                 continue;
@@ -557,8 +559,12 @@ void Runtime::check_enhanced_room() {
                 !overlaps(button_window, control_window) && !overlaps(label_window, control_window),
                 "the switch meets " + control.name + on
             );
+            require(
+                !mutators || !overlaps(window_rect(*mutators), control_window),
+                "Mutators meets " + control.name + on
+            );
         }
-        if (const std::optional<AutomationControl> mutators = named("oa.mutators"))
+        if (mutators)
             require(
                 !overlaps(button_window, window_rect(*mutators)) &&
                     !overlaps(label_window, window_rect(*mutators)),
@@ -586,7 +592,8 @@ void Runtime::check_enhanced_room() {
         std::cout << "enhanced room check: " << size << " " << state << ": " << button.text
                   << (in_strip ? ", right of BATTLE ROOM, its right edge the player list's"
                                : ", away from the strip the room's own controls take")
-                  << ", meeting no room control and not Mutators" << std::endl;
+                  << ", meeting no room control and not Mutators, which meets none either"
+                  << std::endl;
     };
     for (const CheckWindow& window : kWindows)
         check_window(window, "on", renderer::RoomLamp::green);
@@ -595,9 +602,12 @@ void Runtime::check_enhanced_room() {
     // Rooms laid out afresh, as mods lay theirs out: the room's own controls
     // moved where Total Mayhem's GUI puts them (Build Restrictions and a
     // narrower Select Map in the strip, the map's name under them, Exit
-    // under the title) and where TA Zero's and a dozen other mods' put them
-    // (Select Map in the strip, the map's name beside it). The switch leaves
-    // the strip for a free place, and returns once the controls do.
+    // under the title), with a button over Select Map where Total Mayhem's
+    // Random Map stands, which leaves Mutators no place round Select Map,
+    // and where TA Zero's and a dozen other mods' put them (Select Map in
+    // the strip, the map's name beside it). The switch leaves the strip for
+    // a free place, Mutators meets no control, and both return once the
+    // controls do.
     {
         struct Moved {
             std::string_view name{}; ///< the control
@@ -615,9 +625,12 @@ void Runtime::check_enhanced_room() {
               {"MAP", {404, 39, 96, 20}},
               {"MAPNAME", {188, 42, 191, 13}},
               {"PREVMENU", {26, 35, 90, 20}}}},
+            {"relaid-over-select-map",
+             {{"RESTRICTIONS", {404, 11, 96, 20}}, {"MAP", {404, 39, 96, 20}}}},
             {"relaid-map-in-strip", {{"MAP", {369, 17, 120, 20}}, {"MAPNAME", {152, 19, 191, 13}}}},
         };
         const kit::Rect stood = window_rect(require_named(kSwitch, "the switch is not shown"));
+        const std::optional<AutomationControl> mutators_stood = named("oa.mutators");
         for (const Relaid& layout_of : relaid) {
             const std::string as(layout_of.state);
             mp::Panel& panel = mp::multiplayer_panel();
@@ -650,9 +663,19 @@ void Runtime::check_enhanced_room() {
                 back.x == stood.x && back.y == stood.y,
                 "the switch did not return once the controls did (" + as + ")"
             );
+            if (mutators_stood) {
+                const std::optional<AutomationControl> mutators_back = named("oa.mutators");
+                require(
+                    mutators_back &&
+                        window_rect(*mutators_back).x == window_rect(*mutators_stood).x &&
+                        window_rect(*mutators_back).y == window_rect(*mutators_stood).y,
+                    "Mutators did not return once the controls did (" + as + ")"
+                );
+            }
         }
         std::cout << "enhanced room check: in rooms laid out as mods lay theirs out the switch "
-                     "leaves the strip their controls take, and returns"
+                     "leaves the strip their controls take, Mutators meets none of them, and "
+                     "both return"
                   << std::endl;
     }
 

@@ -3249,8 +3249,10 @@ if(OA_BUILD_PLATFORM)
       # 1280x720: the button reads "Mutators", as large as Select Map and over
       # it with its edges, its text "Mutators · off", Y opening
       # the remembered multiplayer set, Use these posting the turned-on
-      # lines, turning them off posting the off line, and the button staying
-      # disabled while the room's options are locked. A scratch preferences
+      # lines, turning them off posting the off line, the button staying
+      # disabled while the room's options are locked, and, in a room laid
+      # out as Total Mayhem's is, the button meeting no control and returning
+      # over Select Map once the controls do. A scratch preferences
       # file holds Gatehouse with Gatehouse Keep. The feed is the mutator
       # picker's. It leaves each size's frame in its folder for review.
       # Each run starts from a clean folder.
