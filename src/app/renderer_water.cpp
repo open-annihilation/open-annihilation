@@ -4,9 +4,73 @@
 #include "renderer_water_appearance.hpp"
 #include <numbers>
 #include <algorithm>
+#include <atomic>
 #include <cmath>
+#include <limits>
+#include <numeric>
 
 namespace oa::app::renderer_water {
+namespace {
+/// Gives 0 below `from`, 1 above `to` and a smooth rise between.
+float smooth_step(float from, float to, float value) {
+    const float share = std::clamp((value - from) / (to - from), 0.0F, 1.0F);
+    return share * share * (3 - 2 * share);
+}
+
+/// Gives a colour's CIE L*a*b* coordinates, from its sRGB bytes under the
+/// D65 white: lightness from 0 to 100, then the red to green and yellow to
+/// blue axes.
+std::array<float, 3> lab_of(uint8_t red, uint8_t green, uint8_t blue) {
+    const auto linear = [](uint8_t byte) {
+        const float value = float(byte) / 255.0F;
+        return value <= 0.04045F ? value / 12.92F : std::pow((value + 0.055F) / 1.055F, 2.4F);
+    };
+    const float r = linear(red), g = linear(green), b = linear(blue);
+    const float x = (0.4124F * r + 0.3576F * g + 0.1805F * b) / 0.95047F;
+    const float y = 0.2126F * r + 0.7152F * g + 0.0722F * b;
+    const float z = (0.0193F * r + 0.1192F * g + 0.9505F * b) / 1.08883F;
+    const auto f = [](float t) {
+        return t > 0.008856F ? std::cbrt(t) : 7.787F * t + 16.0F / 116.0F;
+    };
+    const float fx = f(x), fy = f(y), fz = f(z);
+    return {116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)};
+}
+
+/// Gives the shares of a sample's commonest colours: from the commonest
+/// down, until they cover water_sample_cover of it or a colour makes up
+/// less than water_sample_least of it; zero for every other colour.
+std::array<float, 256> sample_core(const std::array<uint64_t, 256>& counts) {
+    std::array<float, 256> shares{};
+    const uint64_t total = std::accumulate(counts.begin(), counts.end(), uint64_t{0});
+    if (total == 0)
+        return shares;
+    std::array<uint16_t, 256> order{};
+    std::iota(order.begin(), order.end(), uint16_t{0});
+    std::stable_sort(order.begin(), order.end(), [&](uint16_t a, uint16_t b) {
+        return counts[a] > counts[b];
+    });
+    uint64_t covered = 0;
+    for (const uint16_t index : order) {
+        if (double(covered) >= double(water_sample_cover) * double(total) ||
+            double(counts[index]) < double(water_sample_least) * double(total))
+            break;
+        shares[index] = float(double(counts[index]) / double(total));
+        covered += counts[index];
+    }
+    return shares;
+}
+
+/// Gives the depth of a waterline that the coastal waves' foam takes as its
+/// shore: the depth itself up to shore_full_depth, less and less of it to
+/// none at shore_none_depth, and none above the sea.
+float shore_value(float depth) {
+    return depth > 0 ? depth * (1 - smooth_step(shore_full_depth, shore_none_depth, depth)) : 0;
+}
+
+/// Numbers the caches' samples, so that no two share one.
+std::atomic<uint64_t> next_sample_number{0};
+} // namespace
+
 void WindState::reset(const formats::tnt::Map& map) noexcept {
     // Hash at most 1024 heights, keeping map-load work bounded even on huge maps.
     constexpr std::size_t maximum_samples = 1024;
@@ -118,7 +182,9 @@ std::span<const Disturbance> History::active() const noexcept {
 }
 
 void SurfaceCache::reset(const formats::tnt::Map& map, std::span<const uint8_t> palette) {
+    sample_number_ = ++next_sample_number;
     reset_foam(map, palette);
+    reset_water_art(map, palette);
     constexpr uint32_t maximum_edge = 256;
     constexpr float cell = 16;
     stride_ = std::max(
@@ -293,6 +359,371 @@ void SurfaceCache::reset_foam(const formats::tnt::Map& map, std::span<const uint
     foam_width_ = width;
     foam_height_ = height;
     foam_cell_ = float(span);
+}
+
+void SurfaceCache::reset_water_art(const formats::tnt::Map& map, std::span<const uint8_t> palette) {
+    namespace tnt_layout = formats::tnt::layout;
+    art_share_.clear();
+    art_shore_.clear();
+    art_width_ = art_height_ = 0;
+    art_cell_ = float(tnt_layout::attribute_cell_pixels);
+    water_colours_.fill(false);
+    constexpr std::size_t palette_bytes = 256 * 3;
+    constexpr uint32_t quadrants = 4;
+    const auto tile_edge = uint32_t(tnt_layout::tile_edge_pixels);
+    const auto cell_pixels = uint32_t(tnt_layout::attribute_cell_pixels);
+    const uint32_t cells_across = map.tile_width * tnt_layout::attribute_cells_per_tile_edge;
+    const uint32_t cells_down = map.tile_height * tnt_layout::attribute_cells_per_tile_edge;
+    const auto heights_across = int32_t(map.attribute_width);
+    const auto heights_down = int32_t(map.attribute_height);
+    const auto tiles = uint32_t(
+        std::min<std::size_t>(
+            map.tile_count, map.tile_palette_indices.size() / tnt_layout::tile_bytes
+        )
+    );
+    if (palette.size() < palette_bytes || map.sea_level == 0 || cells_across == 0 ||
+        cells_down == 0 || heights_across <= 0 || heights_down <= 0 || tiles == 0 ||
+        map.tile_indices.size() < std::size_t(map.tile_width) * map.tile_height ||
+        map.attributes.size() < std::size_t(heights_across) * std::size_t(heights_down))
+        return;
+    const uint32_t stride = std::max(
+        1U,
+        (std::max(cells_across, cells_down) + water_art_maximum_edge - 1) / water_art_maximum_edge
+    );
+    const uint32_t width = (cells_across + stride - 1) / stride;
+    const uint32_t height = (cells_down + stride - 1) / stride;
+    const std::size_t cells = std::size_t(width) * height;
+    // The depth of the ground at a height cell, clamped to the map.
+    const auto ground_depth = [&](int32_t column, int32_t row) {
+        column = std::clamp(column, 0, heights_across - 1);
+        row = std::clamp(row, 0, heights_down - 1);
+        return int32_t(map.sea_level) -
+               int32_t(map.attributes
+                           [std::size_t(row) * std::size_t(heights_across) + std::size_t(column)]
+                               .height);
+    };
+    // Each cell's picture cell, the water plane's depth under it (the
+    // picture's row y shows the water plane at y + sea / 2), the least and
+    // the most depth of the three by three height cells about that, and its
+    // tile's quarter: its tile times four plus its quarter, or none.
+    std::vector<int16_t> depth(cells), least(cells), most(cells);
+    std::vector<int32_t> quarter(cells, -1);
+    for (uint32_t row = 0; row < height; ++row)
+        for (uint32_t column = 0; column < width; ++column) {
+            const std::size_t cell = std::size_t(row) * width + column;
+            const uint32_t picture_column =
+                std::min(cells_across - 1, column * stride + stride / 2);
+            const uint32_t picture_row = std::min(cells_down - 1, row * stride + stride / 2);
+            const auto height_row = int32_t(
+                std::floor(
+                    (float(picture_row * cell_pixels + cell_pixels / 2) +
+                     float(map.sea_level) * 0.5F) /
+                    float(cell_pixels)
+                )
+            );
+            const auto height_column = int32_t(picture_column);
+            depth[cell] = int16_t(ground_depth(height_column, height_row));
+            int32_t low = depth[cell], high = depth[cell];
+            for (int32_t dr = -1; dr <= 1; ++dr)
+                for (int32_t dc = -1; dc <= 1; ++dc) {
+                    const int32_t near = ground_depth(height_column + dc, height_row + dr);
+                    low = std::min(low, near);
+                    high = std::max(high, near);
+                }
+            least[cell] = int16_t(low);
+            most[cell] = int16_t(high);
+            const uint16_t tile =
+                map.tile_indices
+                    [std::size_t(picture_row / 2) * map.tile_width + picture_column / 2];
+            if (tile < tiles)
+                quarter[cell] =
+                    int32_t(tile * quadrants + (picture_row % 2) * 2 + picture_column % 2);
+        }
+    // The deepest water: cells whose three by three height cells all lie at
+    // least as deep as the shallowest of the deepest water_sample_share of
+    // the submerged cells. Dry land: cells whose height cells all stand
+    // above the sea.
+    std::vector<int16_t> submerged;
+    submerged.reserve(cells);
+    for (const int16_t value : least)
+        if (value > 0)
+            submerged.push_back(value);
+    if (submerged.empty())
+        return;
+    const auto nth = submerged.begin() +
+                     std::ptrdiff_t(
+                         std::min<std::size_t>(
+                             submerged.size() - 1,
+                             std::size_t(double(submerged.size()) * double(1 - water_sample_share))
+                         )
+                     );
+    std::nth_element(submerged.begin(), nth, submerged.end());
+    const int16_t deep_enough = *nth;
+    std::vector<uint32_t> deep_quarters(std::size_t(tiles) * quadrants);
+    std::vector<uint32_t> dry_quarters(std::size_t(tiles) * quadrants);
+    for (std::size_t cell = 0; cell < cells; ++cell) {
+        if (quarter[cell] < 0)
+            continue;
+        if (least[cell] >= deep_enough)
+            ++deep_quarters[std::size_t(quarter[cell])];
+        else if (most[cell] < 0)
+            ++dry_quarters[std::size_t(quarter[cell])];
+    }
+    // A quarter tile's texels, row by row.
+    const auto each_texel = [&](std::size_t key, auto&& visit) {
+        const std::size_t tile = key / quadrants, part = key % quadrants;
+        const std::size_t first = tile * tnt_layout::tile_bytes +
+                                  (part / 2) * cell_pixels * tile_edge + (part % 2) * cell_pixels;
+        for (uint32_t down = 0; down < cell_pixels; ++down)
+            for (uint32_t along = 0; along < cell_pixels; ++along)
+                visit(map.tile_palette_indices[first + down * tile_edge + along]);
+    };
+    std::array<uint64_t, 256> water_counts{}, land_counts{};
+    for (std::size_t key = 0; key < deep_quarters.size(); ++key) {
+        if (deep_quarters[key] != 0)
+            each_texel(key, [&](uint8_t index) { water_counts[index] += deep_quarters[key]; });
+        if (dry_quarters[key] != 0)
+            each_texel(key, [&](uint8_t index) { land_counts[index] += dry_quarters[key]; });
+    }
+    const auto water_core = sample_core(water_counts);
+    const auto land_core = sample_core(land_counts);
+    const bool water_known =
+        std::any_of(water_core.begin(), water_core.end(), [](float s) { return s > 0; });
+    if (!water_known)
+        return;
+    const bool land_known =
+        std::any_of(land_core.begin(), land_core.end(), [](float s) { return s > 0; });
+    std::array<std::array<float, 3>, 256> lab{};
+    for (std::size_t index = 0; index < lab.size(); ++index)
+        lab[index] = lab_of(palette[index * 3], palette[index * 3 + 1], palette[index * 3 + 2]);
+    const auto nearest = [&](std::size_t index, const std::array<float, 256>& core) {
+        float best = std::numeric_limits<float>::infinity();
+        for (std::size_t other = 0; other < core.size(); ++other) {
+            if (!(core[other] > 0))
+                continue;
+            const float lightness = (lab[index][0] - lab[other][0]) * water_lightness_weight;
+            const float red_green = lab[index][1] - lab[other][1];
+            const float yellow_blue = lab[index][2] - lab[other][2];
+            best = std::min(
+                best, lightness * lightness + red_green * red_green + yellow_blue * yellow_blue
+            );
+        }
+        return best;
+    };
+    for (std::size_t index = 0; index < water_colours_.size(); ++index) {
+        const bool in_water = water_core[index] > 0, on_land = land_core[index] > 0;
+        if (in_water && on_land)
+            water_colours_[index] = water_core[index] >= land_core[index];
+        else if (in_water || on_land)
+            water_colours_[index] = in_water;
+        else
+            water_colours_[index] =
+                !land_known || nearest(index, water_core) < nearest(index, land_core);
+    }
+    // Each cell's share of water-coloured texels, each quarter tile counted
+    // once; a cell outside the tiles counts as water.
+    std::vector<int16_t> quarter_water(std::size_t(tiles) * quadrants, -1);
+    std::vector<float> raw(cells, 1.0F);
+    constexpr auto quarter_texels =
+        float(tnt_layout::attribute_cell_pixels * tnt_layout::attribute_cell_pixels);
+    for (std::size_t cell = 0; cell < cells; ++cell) {
+        if (quarter[cell] < 0)
+            continue;
+        auto& water = quarter_water[std::size_t(quarter[cell])];
+        if (water < 0) {
+            int16_t count = 0;
+            each_texel(std::size_t(quarter[cell]), [&](uint8_t index) {
+                count = int16_t(count + (water_colours_[index] ? 1 : 0));
+            });
+            water = count;
+        }
+        raw[cell] = float(water) / quarter_texels;
+    }
+    // The mean of the three by three cells about each, inside the picture.
+    const auto mean_about = [&](const auto& grid, uint32_t column, uint32_t row) {
+        float total = 0;
+        float count = 0;
+        for (int32_t dr = -1; dr <= 1; ++dr)
+            for (int32_t dc = -1; dc <= 1; ++dc) {
+                const int32_t r = int32_t(row) + dr, c = int32_t(column) + dc;
+                if (r < 0 || c < 0 || r >= int32_t(height) || c >= int32_t(width))
+                    continue;
+                total += float(grid[std::size_t(r) * width + std::size_t(c)]);
+                ++count;
+            }
+        return total / count;
+    };
+    std::vector<float> share(cells);
+    const auto even_out = [&] {
+        for (uint32_t row = 0; row < height; ++row)
+            for (uint32_t column = 0; column < width; ++column)
+                share[std::size_t(row) * width + column] = smooth_step(
+                    water_art_least_mean, water_art_whole_mean, mean_about(raw, column, row)
+                );
+    };
+    even_out();
+    // A patch of water art standing alone, smaller than
+    // water_art_least_patch_cells, is ground's dark texels, such as the
+    // shadows among a bank's rocks: it counts as ground, and the cells about
+    // it are evened out again without it.
+    std::vector<uint8_t> patched(cells, uint8_t{0});
+    std::vector<std::size_t> patch;
+    bool dropped = false;
+    for (std::size_t start = 0; start < cells; ++start) {
+        if (patched[start] != 0 || share[start] < 0.5F)
+            continue;
+        patch.clear();
+        patch.push_back(start);
+        patched[start] = 1;
+        for (std::size_t next = 0; next < patch.size(); ++next) {
+            const auto row = int32_t(patch[next] / width), column = int32_t(patch[next] % width);
+            for (int32_t dr = -1; dr <= 1; ++dr)
+                for (int32_t dc = -1; dc <= 1; ++dc) {
+                    const int32_t r = row + dr, c = column + dc;
+                    if (r < 0 || c < 0 || r >= int32_t(height) || c >= int32_t(width))
+                        continue;
+                    const std::size_t near = std::size_t(r) * width + std::size_t(c);
+                    if (patched[near] == 0 && share[near] >= 0.5F) {
+                        patched[near] = 1;
+                        patch.push_back(near);
+                    }
+                }
+        }
+        if (patch.size() < water_art_least_patch_cells) {
+            for (const std::size_t cell : patch)
+                raw[cell] = 0;
+            dropped = true;
+        }
+    }
+    if (dropped)
+        even_out();
+    // What water art a cell of ground art keeps, it keeps only beside water
+    // art: the share fades out across the cell next to the water's edge, and
+    // the faint shares of a bank's dark texels further from it count for
+    // nothing.
+    const auto beside_water = [&](uint32_t column, uint32_t row) {
+        for (int32_t dr = -1; dr <= 1; ++dr)
+            for (int32_t dc = -1; dc <= 1; ++dc) {
+                const int32_t r = int32_t(row) + dr, c = int32_t(column) + dc;
+                if (r >= 0 && c >= 0 && r < int32_t(height) && c < int32_t(width) &&
+                    share[std::size_t(r) * width + std::size_t(c)] >= 0.5F)
+                    return true;
+            }
+        return false;
+    };
+    std::vector<std::size_t> alone;
+    for (uint32_t row = 0; row < height; ++row)
+        for (uint32_t column = 0; column < width; ++column) {
+            const std::size_t cell = std::size_t(row) * width + column;
+            if (share[cell] > 0 && share[cell] < 0.5F && !beside_water(column, row))
+                alone.push_back(cell);
+        }
+    for (const std::size_t cell : alone)
+        share[cell] = 0;
+    // The shore: each cell of ground art beside water art is a painted
+    // waterline at its own depth (shore_value), which each cell of water art
+    // within shore_reach_cells takes from the nearest, fading with the
+    // distance; ground art keeps its own.
+    const auto is_water = [&](std::size_t cell) { return share[cell] >= 0.5F; };
+    std::vector<float> shore(cells, 0.0F);
+    std::vector<uint8_t> steps(cells, uint8_t{255});
+    std::vector<std::size_t> queue;
+    queue.reserve(cells);
+    for (uint32_t row = 0; row < height; ++row)
+        for (uint32_t column = 0; column < width; ++column) {
+            const std::size_t cell = std::size_t(row) * width + column;
+            if (is_water(cell))
+                continue;
+            shore[cell] = shore_value(float(depth[cell]));
+            bool beside_water = false;
+            for (int32_t dr = -1; dr <= 1 && !beside_water; ++dr)
+                for (int32_t dc = -1; dc <= 1 && !beside_water; ++dc) {
+                    const int32_t r = int32_t(row) + dr, c = int32_t(column) + dc;
+                    beside_water = r >= 0 && c >= 0 && r < int32_t(height) && c < int32_t(width) &&
+                                   is_water(std::size_t(r) * width + std::size_t(c));
+                }
+            if (beside_water) {
+                steps[cell] = 0;
+                queue.push_back(cell);
+            }
+        }
+    std::vector<float> waterline(cells, 0.0F);
+    for (const std::size_t cell : queue)
+        waterline[cell] = shore[cell];
+    for (std::size_t next = 0; next < queue.size(); ++next) {
+        const std::size_t cell = queue[next];
+        if (steps[cell] >= shore_reach_cells)
+            continue;
+        const auto row = int32_t(cell / width), column = int32_t(cell % width);
+        for (int32_t dr = -1; dr <= 1; ++dr)
+            for (int32_t dc = -1; dc <= 1; ++dc) {
+                const int32_t r = row + dr, c = column + dc;
+                if (r < 0 || c < 0 || r >= int32_t(height) || c >= int32_t(width))
+                    continue;
+                const std::size_t near = std::size_t(r) * width + std::size_t(c);
+                if (steps[near] != 255 || !is_water(near))
+                    continue;
+                steps[near] = uint8_t(steps[cell] + 1);
+                waterline[near] = waterline[cell];
+                queue.push_back(near);
+            }
+    }
+    for (std::size_t cell = 0; cell < cells; ++cell)
+        if (is_water(cell) && steps[cell] != 255)
+            shore[cell] = waterline[cell] *
+                          (1 - smooth_step(1.0F, float(shore_reach_cells), float(steps[cell])));
+    art_share_.resize(cells);
+    art_shore_.resize(cells);
+    for (uint32_t row = 0; row < height; ++row)
+        for (uint32_t column = 0; column < width; ++column) {
+            const std::size_t cell = std::size_t(row) * width + column;
+            art_share_[cell] = uint8_t(std::lround(std::clamp(share[cell], 0.0F, 1.0F) * 255.0F));
+            art_shore_[cell] =
+                uint8_t(std::lround(std::clamp(mean_about(shore, column, row), 0.0F, 255.0F)));
+        }
+    art_width_ = width;
+    art_height_ = height;
+    art_cell_ = float(cell_pixels * stride);
+}
+
+float SurfaceCache::art_blend(const std::vector<uint8_t>& grid, float x, float y) const noexcept {
+    const float across = x / art_cell_ - 0.5F, down = y / art_cell_ - 0.5F;
+    const float left = std::floor(across), top = std::floor(down);
+    const float tx = across - left, ty = down - top;
+    // Far outside the picture a point takes its nearest edge cell.
+    const auto at = [&](float column, float row) {
+        const auto c = std::size_t(std::clamp(column, 0.0F, float(art_width_ - 1)));
+        const auto r = std::size_t(std::clamp(row, 0.0F, float(art_height_ - 1)));
+        return float(grid[r * art_width_ + c]);
+    };
+    const float upper = at(left, top) + (at(left + 1, top) - at(left, top)) * tx;
+    const float lower = at(left, top + 1) + (at(left + 1, top + 1) - at(left, top + 1)) * tx;
+    return upper + (lower - upper) * ty;
+}
+
+float SurfaceCache::water_art(float x, float y) const noexcept {
+    if (art_width_ == 0 || art_height_ == 0 ||
+        art_share_.size() < std::size_t(art_width_) * art_height_)
+        return 1;
+    if (!std::isfinite(x) || !std::isfinite(y))
+        return 0;
+    return art_blend(art_share_, x, y) / 255.0F;
+}
+
+float SurfaceCache::shore_depth(float x, float y) const noexcept {
+    if (art_width_ == 0 || art_height_ == 0 ||
+        art_shore_.size() < std::size_t(art_width_) * art_height_ || !std::isfinite(x) ||
+        !std::isfinite(y))
+        return 0;
+    return art_blend(art_shore_, x, y);
+}
+
+bool SurfaceCache::water_colour(uint8_t index) const noexcept {
+    return water_colours_[index];
+}
+
+uint64_t SurfaceCache::sample_number() const noexcept {
+    return sample_number_;
 }
 
 std::array<float, 3> SurfaceCache::foam_colour(float x, float y) const noexcept {

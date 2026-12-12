@@ -182,6 +182,9 @@ layout(location = 4) out vec2 out_terrain_fog;
 layout(location = 5) out vec3 out_world;
 layout(location = 6) out vec3 out_modulation;
 layout(location = 7) flat out uint out_model_flags;
+// What stands in the simulation's water takes the water's effects whole
+// (live_scene_vertex.glsl's out_water_art).
+layout(location = 8) out float out_water_art;
 
 void main() {
     const float depth_limit = 65536.0;
@@ -228,6 +231,7 @@ void main() {
     out_terrain_fog = vec2(1.0, 0.0);
     out_world = world;
     out_modulation = vec3(1.0);
+    out_water_art = 1.0;
     const uint model_cull_back_faces = 1u;
     out_model_flags = grouped || frame.words[instance + 8u] != 0u ? model_cull_back_faces : 0u;
     if (clear) {

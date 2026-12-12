@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
 #include <numbers>
 
 namespace oa::app::renderer_water_classic {
@@ -94,6 +95,19 @@ float wave_depth(const Inputs& in, float x, float z) {
                 );
         }
     return float(in.map->sea_level) - total;
+}
+
+/// How much of the map's picture at a point shows its water art
+/// (renderer_water::SurfaceCache::water_art); all of it without a cache.
+float water_art(const Inputs& in, float x, float y) {
+    return in.water_surface ? in.water_surface->water_art(x, y) : 1.0F;
+}
+
+/// How deep the painted waterline nearest a point of the map's picture lies
+/// (renderer_water::SurfaceCache::shore_depth); 0, the sea level's contour,
+/// without a cache.
+float shore_depth(const Inputs& in, float x, float y) {
+    return in.water_surface ? in.water_surface->shore_depth(x, y) : 0.0F;
 }
 
 /// Require both water and current sight at the projected point.
@@ -332,9 +346,11 @@ art_motion(const Inputs& in, double left, double top, double right, double botto
         const float y = float(motion.first_y) + float(row * spacing);
         for (uint32_t column = 0; column < motion.columns; ++column) {
             const float x = float(motion.first_x) + float(column * spacing);
+            // Only the picture's water art moves: a bank painted as rock or
+            // sand stays where it is however deep the sea lies over it.
             const float weight =
                 renderer_water_surface::art_depth_weight(smooth_depth(in, x, y + sea * 0.5F)) *
-                in.ripples * detail(in);
+                water_art(in, x, y) * in.ripples * detail(in);
             if (weight <= 0)
                 continue;
             std::array<float, 2> offset{};
@@ -388,7 +404,10 @@ void surface(card::CardFrame& frame, const Inputs& in) {
     // cell. A corner on dry ground takes no foam, as the
     // waterline does, so the foam thins out to the shore however it runs
     // across the squares; a square with a corner on unseen ground is left
-    // out.
+    // out. The foam follows the picture's painted waterline: its depth is
+    // counted from the painted shore's (shore_depth), and it lies only on
+    // the picture's water art, never on a bank painted as rock or sand
+    // below the sea.
     using renderer_water_surface::foam_depth;
     int spacing = 4;
     while (spacing < 16 && float(spacing) * scale < 4)
@@ -415,27 +434,34 @@ void surface(card::CardFrame& frame, const Inputs& in) {
     const int map_width = int(in.map->attribute_width);
     const int map_height = int(in.map->attribute_height);
     const int depths_across = right - left + 2;
+    // The painted shore's depth at each of those cells' centres too: it
+    // changes smoothly, so a cell takes foam only where its depths less the
+    // deepest shore about it, and a little more, come shallower than the
+    // foam's depth.
     std::vector<float> depths(
         in.coast > 0
             ? std::size_t(std::max(0, depths_across)) * std::size_t(std::max(0, bottom - top + 2))
             : 0
     );
+    std::vector<float> shores(depths.size());
     for (std::size_t k = 0; k < depths.size(); ++k) {
         const int c = std::clamp(left - 1 + int(k % std::size_t(depths_across)), 0, map_width - 1);
         const int r = std::clamp(top - 1 + int(k / std::size_t(depths_across)), 0, map_height - 1);
         depths[k] = depth(in, float(c) * cell + 8, float(r) * cell + 8);
+        shores[k] = shore_depth(in, float(c) * cell + 8, float(r) * cell + 8 - sea * 0.5F);
     }
+    constexpr float shore_margin = 4;
     const auto may_foam = [&](int col, int row) {
-        float shallowest = foam_depth, deepest = 0;
+        float shallowest = std::numeric_limits<float>::infinity(), deepest = 0, shore = 0;
         for (int dr = 0; dr < 3; ++dr)
             for (int dc = 0; dc < 3; ++dc) {
-                const float d = depths
-                    [std::size_t(row - top + dr) * std::size_t(depths_across) +
-                     std::size_t(col - left + dc)];
-                shallowest = std::min(shallowest, d);
-                deepest = std::max(deepest, d);
+                const auto k = std::size_t(row - top + dr) * std::size_t(depths_across) +
+                               std::size_t(col - left + dc);
+                shallowest = std::min(shallowest, depths[k]);
+                deepest = std::max(deepest, depths[k]);
+                shore = std::max(shore, shores[k]);
             }
-        return shallowest < foam_depth && deepest > 0;
+        return shallowest - shore - shore_margin < foam_depth && deepest > 0;
     };
     std::size_t foam_cells = 0;
     for (int row = top; row < bottom && in.coast > 0; ++row) {
@@ -459,24 +485,28 @@ void surface(card::CardFrame& frame, const Inputs& in) {
                 for (int along = 0; along <= across; ++along) {
                     const float px = x + float(along * spacing);
                     const float pz = z + float(down * spacing);
-                    const float corner_depth = smooth_depth(in, px, pz);
+                    // The water's depth below the painted shore's, at the
+                    // picture's point that shows the water plane there.
+                    const float shore = shore_depth(in, px, pz - sea * 0.5F);
+                    const float corner_depth = smooth_depth(in, px, pz) - shore;
                     auto& corner = corners[std::size_t(down) * (across + 1) + along];
                     corner.shown = in.visible && in.visible(px, pz - sea * 0.5F);
                     const float fetch =
                         in.water_surface ? in.water_surface->smooth_fetch(px, pz) : 0.25F;
-                    corner.alpha =
-                        corner.shown
-                            ? renderer_water_surface::foam_alpha(
-                                  renderer_water_surface::foam_cover(
-                                      corner_depth,
-                                      corner_depth > 0 ? wave_depth(in, px, pz) : corner_depth,
-                                      float(in.seconds)
-                                  ),
-                                  in.coast,
-                                  fetch,
-                                  in.wind.strength
-                              ) * detail(in)
-                            : 0;
+                    corner.alpha = corner.shown
+                                       ? renderer_water_surface::foam_alpha(
+                                             renderer_water_surface::foam_cover(
+                                                 corner_depth,
+                                                 corner_depth > 0 ? wave_depth(in, px, pz) - shore
+                                                                  : corner_depth,
+                                                 float(in.seconds)
+                                             ),
+                                             in.coast,
+                                             fetch,
+                                             in.wind.strength
+                                         ) * water_art(in, px, pz - sea * 0.5F) *
+                                             detail(in)
+                                       : 0;
                     const float tx = float(along) / float(across);
                     const float tz = float(down) / float(across);
                     for (std::size_t channel = 0; channel < corner.colour.size(); ++channel) {

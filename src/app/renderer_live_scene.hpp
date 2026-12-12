@@ -122,6 +122,12 @@ struct GroundSource {
     bool mapping{}; ///< ground beyond the sight cells is never mapped
     bool dithered{};
     bool contained_views{}; ///< contained camera pictures may share this ground
+    /// Where the map's picture shows its water art, which each ground
+    /// vertex takes (Vertex::water_art), and the sample of it the ground
+    /// was drawn from (renderer_water::SurfaceCache::sample_number); none
+    /// takes all the ground under the sea as water art.
+    const renderer_water::SurfaceCache* water_surface{};
+    uint64_t water_sample{};
     std::array<uint64_t, 3> float_control{};
 
     [[nodiscard]] bool operator==(const GroundSource&) const = default;

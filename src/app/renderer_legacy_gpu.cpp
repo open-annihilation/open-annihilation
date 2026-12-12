@@ -3088,7 +3088,7 @@ Result render(
     if (!resources.pipeline) {
         SDL_GPUVertexBufferDescription vertex_description{};
         vertex_description.pitch = sizeof(Vertex);
-        SDL_GPUVertexAttribute attributes[7]{};
+        SDL_GPUVertexAttribute attributes[8]{};
         attributes[0].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3;
         attributes[1].location = 1;
         attributes[1].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2;
@@ -3108,6 +3108,9 @@ Result render(
         attributes[6].location = 6;
         attributes[6].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3;
         attributes[6].offset = offsetof(Vertex, red);
+        attributes[7].location = 7;
+        attributes[7].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT;
+        attributes[7].offset = offsetof(Vertex, water_art);
         SDL_GPUColorTargetDescription colour_description{};
         colour_description.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
         auto& blend = colour_description.blend_state;
@@ -3121,7 +3124,7 @@ Result render(
         SDL_GPUGraphicsPipelineCreateInfo pipeline_info{};
         pipeline_info.vertex_shader = resources.vertex_shader;
         pipeline_info.fragment_shader = resources.fragment_shader;
-        pipeline_info.vertex_input_state = {&vertex_description, 1, attributes, 7};
+        pipeline_info.vertex_input_state = {&vertex_description, 1, attributes, 8};
         pipeline_info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
         pipeline_info.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_LESS_OR_EQUAL;
         pipeline_info.depth_stencil_state.enable_depth_test = true;

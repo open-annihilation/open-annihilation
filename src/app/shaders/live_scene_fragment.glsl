@@ -20,6 +20,11 @@ layout(location = 4) centroid in vec2 in_terrain_fog;
 layout(location = 5) centroid in vec3 in_world;
 layout(location = 6) centroid in vec3 in_modulation;
 layout(location = 7) flat in uint in_model_flags;
+// How much of the map picture's water art lies here, from 0 for ground
+// painted under the sea to 1 for water; 1 for what stands in the
+// simulation's water. The fine ripples, the shimmer and the foam drawn on
+// the ground keep to it.
+layout(location = 8) centroid in float in_water_art;
 
 // The atlas, read by its nearest texel and filtered.
 layout(set = 2, binding = 0) uniform sampler2D atlas_nearest;
@@ -133,11 +138,12 @@ const vec4 water_ripples[2] = vec4[2](vec4(0.37, 29.0, 1.35, 0.6), vec4(-0.82, 2
 
 // How far the fine ripples move the water's art at a point under the
 // water, in texels: the vertex stage moves the ground by the swells, which
-// its corners are too far apart for.
-vec2 water_fine_offset(vec3 world) {
+// its corners are too far apart for. `art` is the share of the picture's
+// water art there, which alone moves.
+vec2 water_fine_offset(vec3 world, float art) {
     const float depth = camera.water_scene.x - world.y;
     const float strength = camera.water.x * camera.water_scene.z * camera.water_scene.w *
-                           camera.water_wind.z * smoothstep(0.0, 12.0, depth);
+                           camera.water_wind.z * smoothstep(0.0, 12.0, depth) * art;
     if (depth <= 0.0 || strength <= 0.0)
         return vec2(0.0);
     const vec2 flow = camera.water_wind.xy;
@@ -177,7 +183,9 @@ void main() {
     } else if (in_terrain.z == -2.0) {
         // Coastal waves' foam, as renderer_water_surface.hpp's foam_cover
         // and foam_alpha give it: a wash along the shore and two trains of
-        // crests running in to it, gentler on sheltered water.
+        // crests running in to it, gentler on sheltered water. The depth is
+        // counted from the picture's painted waterline, and the foam lies on
+        // its water art alone.
         const float depth = in_terrain.x;
         const float shore = (1.0 - smoothstep(3.0, 24.0, depth)) * smoothstep(0.0, 1.0, depth);
         const float crest = 0.5 + 0.5 * sin(depth * 0.8 + time * 1.2);
@@ -194,7 +202,7 @@ void main() {
         const float visibility = in_attenuation.x;
         // White here: the vertex's material colour below gives the foam the
         // colour of the ground beneath it.
-        colour = vec4(vec3(1.0), foam * visibility * detail);
+        colour = vec4(vec3(1.0), foam * visibility * detail * clamp(in_water_art, 0.0, 1.0));
     } else if (in_terrain.z > 0.0) {
         // The tile's pixels in its most detailed level: 32, or fewer where
         // the frame packed it smaller, its levels counted from there.
@@ -207,7 +215,8 @@ void main() {
         const uint lower = uint(floor(lod));
         const uint upper = min(lower + 1u, top_level);
         // The art the fine ripples move here, within its own tile.
-        const vec2 art = local - water_fine_offset(in_world) * (base_size / 32.0);
+        const vec2 art =
+            local - water_fine_offset(in_world, in_water_art) * (base_size / 32.0);
         // Multisampled, each texel larger than a pixel is taken at the
         // samples, so that its edges are smoothed as a supersampled
         // picture's are.
@@ -302,8 +311,12 @@ void main() {
             sin(in_world.x * 0.065 * frequency + time * 0.4)
         );
         const float caustic = smoothstep(0.45, 0.96, max(wave, crossing));
-        const float intensity =
-            camera.water.z * detail * smoothstep(0.5, camera.appearance0.x, depth);
+        // On the ground only the picture's water art shimmers: a bank
+        // painted as rock below the sea keeps its colours, and so does what
+        // lies on it.
+        const float intensity = camera.water.z * detail *
+                                smoothstep(0.5, camera.appearance0.x, depth) *
+                                clamp(in_water_art, 0.0, 1.0);
         if (in_terrain.z <= 0.0) {
             const float depth_fraction = clamp(depth / camera.appearance0.y, 0.0, 1.0);
             const float tint = clamp(
@@ -334,7 +347,7 @@ void main() {
         colour.rgb = mix(
             colour.rgb,
             camera.appearance5.xyz * brightness,
-            clamp(rim * camera.water.z * detail * camera.appearance4.z, 0.0, 0.48)
+            clamp(rim * camera.water.z * detail * camera.appearance4.z * in_water_art, 0.0, 0.48)
         );
     }
     if (in_terrain.z == -3.0) {

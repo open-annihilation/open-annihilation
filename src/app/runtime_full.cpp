@@ -1848,7 +1848,8 @@ bool Runtime::present_full_match_layers(bool dialogs) {
 
         // Water ripples move the map's own water art: wherever the terrain
         // is drawn below, its passes are drawn again where the art moves,
-        // before the fog's passes over them.
+        // before the fog's passes over them. Ground the picture paints under
+        // the sea, such as a river's bank, stays (SurfaceCache::water_art).
         ft::ArtMotion water_art;
         {
             renderer_water_classic::Inputs ripples;
@@ -1856,6 +1857,7 @@ bool Runtime::present_full_match_layers(bool dialogs) {
             ripples.view.zoom = zoom;
             ripples.ripples = water_levels().ripples;
             ripples.wind = water_wind();
+            ripples.water_surface = water_surface();
             const double reach = 2.0 * oa::present::gpu_world::tile_edge;
             water_art = renderer_water_classic::art_motion(
                 ripples,

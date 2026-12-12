@@ -6,6 +6,7 @@
 #include "renderer_water_appearance.hpp"
 #include "renderer_water_surface.hpp"
 #include "renderer_water_effects.hpp"
+#include "water_bank_test_map.hpp"
 #include "oa/test/check.hpp"
 #include <algorithm>
 #include <array>
@@ -1013,6 +1014,86 @@ int main(int argc, char** argv) {
         card::CardFrame beyond;
         renderer_water_classic::surface(beyond, edge);
         OA_CHECK(beyond.batches.empty());
+    }
+    // Only the map's water art moves and takes the foam: a river's bank
+    // painted as rock 15 under the sea stays still and bare, while the
+    // river beside it moves and its foam runs along the painted waterline.
+    {
+        namespace bank = water_bank_test;
+        const auto river = bank::river_map();
+        const auto palette = bank::river_palette();
+        renderer_water::SurfaceCache surface_cache;
+        surface_cache.reset(river, palette);
+        renderer_water_classic::Inputs water;
+        water.map = &river;
+        water.view.width = int32_t(bank::cells_across * bank::cell);
+        water.view.height = int32_t(bank::cells_down * bank::cell);
+        water.view.zoom = 1;
+        water.ripples = 1;
+        water.coast = 1;
+        water.wind.strength = 1;
+        water.seconds = 1.61;
+        water.visible = [](float, float) { return true; };
+        // The bank's columns a cell in from its edges, and the rows whose
+        // water plane lies within the map, in picture pixels.
+        const auto on_bank = [](float x) {
+            return x >= float((bank::bank_column + 1) * bank::cell) &&
+                   x <= float((bank::shallow_column - 1) * bank::cell - bank::cell / 2);
+        };
+        const auto in_river = [](float x) {
+            return x >= float((bank::deep_column + 1) * bank::cell);
+        };
+        const float last_row = float(bank::cells_down * bank::cell) - bank::sea_level * 0.5F - 16;
+        // Without the cache every point under the sea moves, the bank too.
+        const auto unsorted = renderer_water_classic::art_motion(water, 0, 0, 640, 384);
+        water.water_surface = &surface_cache;
+        const auto sorted = renderer_water_classic::art_motion(water, 0, 0, 640, 384);
+        OA_CHECK(!unsorted.offsets.empty() && !sorted.offsets.empty());
+        bool bank_moved = false, bank_still = true, river_moved = false;
+        for (uint32_t row = 0; row < sorted.rows; ++row)
+            for (uint32_t column = 0; column < sorted.columns; ++column) {
+                const float x = float(sorted.first_x) + float(column * sorted.spacing);
+                const float y = float(sorted.first_y) + float(row * sorted.spacing);
+                if (y > last_row)
+                    continue;
+                const auto& was = unsorted.offsets[row * unsorted.columns + column];
+                const auto& now = sorted.offsets[row * sorted.columns + column];
+                if (on_bank(x)) {
+                    bank_moved = bank_moved || was[0] != 0 || was[1] != 0;
+                    bank_still = bank_still && now[0] == 0 && now[1] == 0;
+                }
+                if (in_river(x)) {
+                    OA_CHECK(std::abs(now[0] - was[0]) < 1.0e-3F);
+                    OA_CHECK(std::abs(now[1] - was[1]) < 1.0e-3F);
+                    river_moved = river_moved || now[0] != 0 || now[1] != 0;
+                }
+            }
+        OA_CHECK(bank_moved && bank_still && river_moved);
+        // The foam: without the cache it lies over the bank, which is
+        // shallower than the foam's depth; with it none lies there, and it
+        // lies along the painted waterline instead.
+        const auto foam_on = [&](const card::CardFrame& frame, auto&& where) {
+            float most = 0;
+            for (const auto& vertex : frame.vertices)
+                if (where(vertex.x) && vertex.y < last_row)
+                    most = std::max(most, vertex.colour.alpha);
+            return most;
+        };
+        const auto at_waterline = [](float x) {
+            return x >= float(bank::shallow_column * bank::cell) &&
+                   x <= float((bank::shallow_column + 1) * bank::cell);
+        };
+        water.water_surface = nullptr;
+        card::CardFrame old_foam;
+        renderer_water_classic::surface(old_foam, water);
+        OA_CHECK(foam_on(old_foam, on_bank) > 0.05F);
+        water.water_surface = &surface_cache;
+        card::CardFrame foam;
+        renderer_water_classic::surface(foam, water);
+        OA_CHECK(card::check_frame(foam).empty());
+        OA_CHECK(foam_on(foam, on_bank) < 0.002F);
+        OA_CHECK(foam_on(foam, at_waterline) > 0.05F);
+        OA_CHECK(foam_on(foam, in_river) == 0);
     }
     return oa::test::check_exit_status();
 }

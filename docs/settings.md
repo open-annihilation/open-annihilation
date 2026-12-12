@@ -790,17 +790,29 @@ The sea's own effects, which Legacy 3D and Full 3D draw.
     fine ripples at different speeds, the finer ones shown only up close.
     What lies on the sea bed, such as an underwater metal patch, moves with
     the art and lies under the water's foam and rings, while the shore and
-    land stay still. Visible naval shots and hits stir the water around
-    them, and shells that strike the water splash. Torpedoes and their hits
-    stay at their depth and make no splash.
+    land stay still. Only what the map's picture paints as water moves: a
+    river's bank of rock or sand that the map sinks below the sea stays
+    still, as the map paints it. The water's colours are those the picture
+    shows over its deepest water, and the lighter shallows nearer them than
+    the land's colours, so blue, green, acid and icy water all count; on a
+    map that paints its shallows in the land's own colours, such as sand
+    tinted green, those shallows stay still too. Visible naval shots and
+    hits stir the water around them, and shells that strike the water
+    splash. Torpedoes and their hits stay at their depth and make no
+    splash.
   - **Coastal waves** run toward the shore, gentler on small, sheltered
-    water. Their foam takes the colour of the map's picture under it,
-    lighter than the ground there, so that it blends with sand, grass,
-    rock, snow or dark water rather than drawing a white line round
-    every shore.
+    water. They follow the waterline the map's picture paints, which on a
+    river with a sunken bank lies under the sea, and lie on the painted
+    water alone, never on the bank. Their foam takes the colour of the
+    map's picture under it, lighter than the ground there, so that it
+    blends with sand, grass, rock, snow or dark water rather than drawing
+    a white line round every shore.
   - **Underwater shimmer** tints and lights only the parts of units,
     wrecks and shots that are under the water, more the deeper they lie;
-    what stands above the water keeps its colours. In the classic and the
+    what stands above the water keeps its colours. In the rotated view,
+    where it lights the sea bed too, it lights only what the map's picture
+    paints as water, so a sunken bank, and what lies on it, keeps its
+    colours. In the classic and the
     rotated view, scenery the map draws in its own art, such as an
     underwater metal patch, keeps the colours the map gives it, as the
     water's art around it does, so that it blends into the water as the

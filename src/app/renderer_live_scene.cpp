@@ -2138,6 +2138,8 @@ bool note_ground_source(GroundSource& source, const Inputs& in, const Scene& sce
     note(source.sight_height, in.sight.height);
     note(source.mapping, in.sight.mapping);
     note(source.dithered, in.sight.dithered);
+    note(source.water_surface, in.water_surface);
+    note(source.water_sample, in.water_surface ? in.water_surface->sample_number() : 0);
     note(source.contained_views, in.ground_holds_contained_views);
     if (source.contained_views) {
         const auto control = base::float_precision::save_float_control();
@@ -2510,6 +2512,11 @@ void draw_ground_rows(
                         fog_of_ground(cells, cells.dithered, point.x, point.y, point.brightness);
                     vertex.terrain_known = ground.known;
                     vertex.terrain_grey = ground.grey;
+                    // The picture's water art at the vertex's painted point,
+                    // which the water's effects on the ground keep to.
+                    vertex.water_art = source.water_surface
+                                           ? source.water_surface->water_art(point.x, point.y)
+                                           : 1.0F;
                 }
                 for (std::size_t index = 1; index + 1 < clipped.count; ++index) {
                     const auto& a = output[0];
@@ -3827,16 +3834,24 @@ bool terrain(
 /// Moves a corner lying under the water by the swells the vertex stage
 /// moves the ground under it by (shaders/live_scene_vertex.glsl), so that
 /// what lies on the sea bed moves with the water's art; a corner standing
-/// out of the water stays.
+/// out of the water stays. A corner under the water takes the share of
+/// the picture's water art the ground under it shows (Vertex::water_art),
+/// so that what lies on a bank painted under the sea stays still and takes
+/// no shimmer, as the bank does.
 void move_with_swells(const Inputs& in, Vertex& vertex) {
     const float depth = float(in.sea_level) - vertex.height;
-    if (in.sea_level <= 0 || !(depth > 0) || !(in.water.ripples > 0) || !(in.water.detail > 0))
+    if (in.sea_level <= 0 || !(depth > 0))
+        return;
+    if (in.water_surface)
+        vertex.water_art =
+            in.water_surface->water_art(vertex.x, vertex.z - vertex.height * height_lift);
+    if (!(in.water.ripples > 0) || !(in.water.detail > 0))
         return;
     const auto offset =
         renderer_water_surface::art_offset(vertex.x, vertex.z + depth * 0.5F, in.water.wind, 0);
     const float share = std::clamp(in.water.ripples, 0.0F, 2.0F) *
                         std::clamp(in.water.detail, 0.0F, 1.0F) *
-                        renderer_water_surface::art_depth_weight(depth);
+                        renderer_water_surface::art_depth_weight(depth) * vertex.water_art;
     vertex.x += offset[0] * share;
     vertex.z += offset[1] * share;
 }
@@ -4775,6 +4790,7 @@ void clip_foundation(
                  std::lerp(previous.terrain_known, current.terrain_known, t),
                  std::lerp(previous.terrain_grey, current.terrain_grey, t)}
             );
+            result.back().water_art = std::lerp(previous.water_art, current.water_art, t);
         }
         if (inside)
             result.push_back(current);
@@ -9715,6 +9731,10 @@ void water_disturbances(const Inputs& in, Scene& scene) {
 /// fragment stage's foam lies: none over deep water, so that however far
 /// the view zooms out the budget holds the whole shore. Water ripples need
 /// none: they move the ground's own art (shaders/live_scene_vertex.glsl).
+/// The shallows are counted from the picture's painted waterline
+/// (renderer_water::SurfaceCache::shore_depth), and the foam keeps to the
+/// picture's water art (Vertex::water_art), so that it runs along a bank
+/// painted under the sea rather than lying on it.
 void water_surface(const Inputs& in, Scene& scene) {
     if (in.water.detail <= 0 || in.water.coastal_waves <= 0)
         return;
@@ -9736,10 +9756,26 @@ void water_surface(const Inputs& in, Scene& scene) {
             std::all_of(
                 triangle.begin(),
                 triangle.end(),
-                [&](const Vertex& vertex) { return vertex.height <= in.sea_level - foam_depth; }
+                [](const Vertex& vertex) { return !(vertex.water_art > 0); }
             ) ||
             std::all_of(triangle.begin(), triangle.end(), [](const Vertex& vertex) {
                 return vertex.brightness == 0;
+            }))
+            continue;
+        // Each corner's depth below the painted shore's, at the point of the
+        // picture it shows.
+        std::array<float, 3> below_shore{};
+        for (std::size_t corner = 0; corner < triangle.size(); ++corner) {
+            const auto& vertex = triangle[corner];
+            const float shore = in.water_surface
+                                    ? in.water_surface->shore_depth(
+                                          vertex.x, vertex.z - vertex.height * height_lift
+                                      )
+                                    : 0.0F;
+            below_shore[corner] = float(in.sea_level) - vertex.height - shore;
+        }
+        if (std::all_of(below_shore.begin(), below_shore.end(), [](float depth) {
+                return depth >= foam_depth;
             }))
             continue;
         // Ground drawn beyond the picture for a moving camera's next frames
@@ -9755,7 +9791,8 @@ void water_surface(const Inputs& in, Scene& scene) {
             if (ground_off_screen(in, least_x, least_z, greatest_x, greatest_z, low, high))
                 continue;
         }
-        for (auto& vertex : triangle) {
+        for (std::size_t corner = 0; corner < triangle.size(); ++corner) {
+            auto& vertex = triangle[corner];
             // The foam takes the colour of the picture the ground under it
             // shows (SurfaceCache::foam_colour); the fragment stage draws it
             // in the vertex's material colour.
@@ -9771,7 +9808,7 @@ void water_surface(const Inputs& in, Scene& scene) {
             vertex.red = foam[0];
             vertex.green = foam[1];
             vertex.blue = foam[2];
-            vertex.terrain_x = in.sea_level - vertex.height;
+            vertex.terrain_x = below_shore[corner];
             vertex.terrain_y = in.water_surface ? in.water_surface->fetch(vertex.x, vertex.z) : 1;
             vertex.terrain_size = -2;
             vertex.height = in.sea_level + 0.05F;

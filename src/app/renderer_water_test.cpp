@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 #include "renderer_water.hpp"
+#include "water_bank_test_map.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -120,6 +121,104 @@ int main() {
         SurfaceCache plain;
         plain.reset(picture);
         OA_CHECK((plain.foam_colour(4, 4) == std::array<float, 3>{.88F, .94F, .97F}));
+    }
+
+    // The map's water art: a river whose rock bank is painted below the sea
+    // beside water-coloured shallows and deep water.
+    {
+        namespace bank = oa::app::water_bank_test;
+        const auto river = bank::river_map();
+        const auto palette = bank::river_palette();
+        SurfaceCache cache;
+        cache.reset(river, palette);
+        // The deep river's blue and the shallows' lighter blue are water;
+        // the land's green and the bank's brown are not, though the bank
+        // lies under the sea and a rock of it is painted on the river's bed.
+        OA_CHECK(cache.water_colour(bank::deep_index));
+        OA_CHECK(cache.water_colour(bank::shallow_index));
+        OA_CHECK(!cache.water_colour(bank::grass_index));
+        OA_CHECK(!cache.water_colour(bank::rock_index));
+        const auto art = [&](uint32_t column, uint32_t row) {
+            return cache.water_art(bank::middle(column), bank::middle(row));
+        };
+        for (uint32_t row = 0; row < bank::cells_down; ++row) {
+            // The bank, a cell in from its edges, is no water art, and the
+            // river a cell in from its shore is all water art.
+            for (uint32_t column = bank::bank_column; column + 1 < bank::shallow_column; ++column)
+                OA_CHECK(art(column, row) < 0.01F);
+            for (uint32_t column = bank::shallow_column; column < bank::cells_across; ++column)
+                OA_CHECK(art(column, row) > 0.95F);
+            OA_CHECK(art(0, row) < 0.01F);
+        }
+        // A stray blue cell on the bank stays bank, so does a patch of four
+        // by four, and a rock on the river's bed stays river.
+        OA_CHECK(art(bank::bank_water[0], bank::bank_water[1]) < 0.01F);
+        for (uint32_t row = bank::bank_pool[1]; row < bank::bank_pool[1] + 4; ++row)
+            for (uint32_t column = bank::bank_pool[0]; column < bank::bank_pool[0] + 4; ++column)
+                OA_CHECK(art(column, row) < 0.01F);
+        OA_CHECK(art(bank::bed_rock[0], bank::bed_rock[1]) > 0.95F);
+        // Between the bank and the shallows the share runs evenly.
+        const float edge = float(bank::shallow_column * bank::cell);
+        float last = -1;
+        for (float x = edge - 24; x <= edge + 24; x += 2) {
+            const float share = cache.water_art(x, bank::middle(4));
+            OA_CHECK(share >= last - 1.0e-6F && share >= 0 && share <= 1);
+            last = share;
+        }
+        // The painted waterline lies 15 map pixels under the sea: the water
+        // art beside it counts its depth from there, less and less further
+        // out, and from shore_reach_cells out from the sea level again.
+        const float shore = cache.shore_depth(bank::middle(bank::shallow_column), bank::middle(4));
+        OA_CHECK(shore > 12 && shore < 16);
+        OA_CHECK(
+            cache.shore_depth(bank::middle(bank::shallow_column + 2), bank::middle(4)) < shore
+        );
+        OA_CHECK(
+            cache.shore_depth(
+                bank::middle(bank::shallow_column + shore_reach_cells + 2), bank::middle(4)
+            ) == 0
+        );
+        // The bank takes its own depth, and dry land none.
+        OA_CHECK(
+            std::abs(cache.shore_depth(bank::middle(bank::bank_column + 4), bank::middle(4)) - 15) <
+            0.01F
+        );
+        OA_CHECK(cache.shore_depth(bank::middle(2), bank::middle(4)) == 0);
+        OA_CHECK(cache.water_art(std::numeric_limits<float>::quiet_NaN(), 0) == 0);
+        OA_CHECK(cache.shore_depth(std::numeric_limits<float>::quiet_NaN(), 0) == 0);
+        // A painted waterline far under the sea takes no foam: with the sea
+        // 60 higher and the land raised over it, the bank's edge lies 75
+        // down and the shore stays the sea level's.
+        auto deep = river;
+        deep.sea_level += 60;
+        for (uint32_t row = 0; row < bank::cells_down; ++row)
+            for (uint32_t column = 0; column < bank::bank_column; ++column)
+                deep.attributes[std::size_t(row) * bank::cells_across + column].height = 120;
+        SurfaceCache deep_cache;
+        deep_cache.reset(deep, palette);
+        OA_CHECK(
+            deep_cache.water_art(bank::middle(bank::bank_column + 4), bank::middle(4)) < 0.01F
+        );
+        OA_CHECK(
+            deep_cache.shore_depth(bank::middle(bank::shallow_column), bank::middle(4)) < 0.01F
+        );
+        // Each sample is numbered anew.
+        OA_CHECK(cache.sample_number() != 0 && deep_cache.sample_number() != 0);
+        OA_CHECK(cache.sample_number() != deep_cache.sample_number());
+        // Without the palette, or without a sea, the water art is not known:
+        // every point counts as water and the shore as the sea level's.
+        SurfaceCache unknown;
+        unknown.reset(river);
+        OA_CHECK(unknown.water_art(bank::middle(bank::bank_column + 4), bank::middle(4)) == 1);
+        OA_CHECK(unknown.shore_depth(bank::middle(bank::shallow_column), bank::middle(4)) == 0);
+        OA_CHECK(!unknown.water_colour(bank::deep_index));
+        auto dry = river;
+        dry.sea_level = 0;
+        unknown.reset(dry, palette);
+        OA_CHECK(unknown.water_art(bank::middle(bank::bank_column + 4), bank::middle(4)) == 1);
+        SurfaceCache never;
+        OA_CHECK(never.water_art(0, 0) == 1 && never.shore_depth(0, 0) == 0);
+        OA_CHECK(never.sample_number() == 0);
     }
 
     // Underwater weapons cannot create air-side rings, including at the waterline.
