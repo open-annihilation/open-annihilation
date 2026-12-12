@@ -52,7 +52,6 @@ add_library(oa-boneyards-rover STATIC
   src/interface.cpp
   src/link.cpp
   src/lobby.cpp
-  src/md5.cpp
   src/platform_select.cpp
   src/profiles.cpp
   src/record.cpp
@@ -89,6 +88,7 @@ else()
   find_package(Threads REQUIRED)
   target_link_libraries(oa-boneyards-rover PUBLIC Threads::Threads)
 endif()
+target_link_libraries(oa-boneyards-rover PUBLIC oa-base-md5)
 
 # Record and queue headers the client reads. They stay beside the sources.
 add_library(oa-boneyards-rover-detail INTERFACE)

@@ -25,6 +25,7 @@ src/base/float-precision shared
 src/base/game-loop shared
 src/base/game-math shared
 src/base/geometry shared
+src/base/md5 shared
 src/base/sha256 shared
 src/base/signing shared
 src/base/text shared
@@ -71,6 +72,7 @@ src/formats/gaf shared
 src/formats/hfsplus shared
 src/formats/hpi shared
 src/formats/inno-setup shared
+src/formats/installshield shared
 src/formats/json shared
 src/formats/lzma shared
 src/formats/oabrain shared

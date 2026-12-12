@@ -7,12 +7,13 @@
 
 #include "lobby.h"
 #include "link.h"
-#include "md5.h"
 #include "protocol.h"
 #include "requests.h"
 #include "servers.h"
 #include "state.h"
 #include "wire_text.h"
+
+#include "oa/base/md5.hpp"
 
 #include <stdio.h>
 #include <string.h>
@@ -234,7 +235,7 @@ void send_login(int32_t /*role*/, int32_t /*compression*/, const char* seed) {
     rover_handler_arm(state.handlers, RoverHandlerId::LoginConfirmed);
 
     RoverLoginKind kind = RoverLoginKind::Anonymous;
-    char digest[kRoverMd5DigestSize + 1] = {};
+    char digest[oa::base::md5::digest_size + 1] = {};
     if (state.password[0] != '\0') {
         char text[kDigestPartLimit * 3 + 3] = {};
         rover_copy_bounded(text, state.password, kDigestPartLimit + 1);
@@ -256,13 +257,10 @@ void send_login(int32_t /*role*/, int32_t /*compression*/, const char* seed) {
             seed
         );
         text[kDigestPartLimit * 3] = '\0';
-        RoverMd5 md5;
-        rover_md5_init(md5);
-        rover_md5_update(md5, text, static_cast<uint32_t>(strlen(text)));
-        uint8_t hash[kRoverMd5DigestSize];
-        rover_md5_final(md5, hash);
-        for (int32_t i = 0; i < kRoverMd5DigestSize; ++i)
-            digest[i] = static_cast<char>(hash[i] ? hash[i] : kDigestZeroStandIn);
+        const oa::base::md5::Digest hash =
+            oa::base::md5::digest_of({reinterpret_cast<const uint8_t*>(text), strlen(text)});
+        for (size_t i = 0; i < hash.size(); ++i)
+            digest[i] = static_cast<char>(hash[i] != 0 ? hash[i] : kDigestZeroStandIn);
         kind = RoverLoginKind::Registered;
     }
     RoverRecord* login = rover_request_login(kind, state.username, digest, nullptr);

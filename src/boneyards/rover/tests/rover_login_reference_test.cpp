@@ -26,7 +26,7 @@
 // binary is missing, which ctest reports as skipped only if the binary was
 // also missing when the build was configured.
 
-#include "../src/md5.h"
+#include "oa/base/md5.hpp"
 #include "oa/rover/cipher.h"
 #include "oa/rover/interface.h"
 #include "oa/rover/platform.h"
@@ -513,11 +513,8 @@ bool login_finished() {
 void expected_password_field(char* out, size_t capacity) {
     char text[64];
     snprintf(text, sizeof text, "%s%s%s", kPassword, kUsername, kReferenceSeed);
-    RoverMd5 md5;
-    rover_md5_init(md5);
-    rover_md5_update(md5, text, static_cast<uint32_t>(strlen(text)));
-    uint8_t digest[kRoverMd5DigestSize];
-    rover_md5_final(md5, digest);
+    const oa::base::md5::Digest digest =
+        oa::base::md5::digest_of({reinterpret_cast<const uint8_t*>(text), strlen(text)});
     size_t used = static_cast<size_t>(snprintf(out, capacity, "<S:password="));
     for (uint8_t byte : digest) {
         char c = static_cast<char>(byte ? byte : 1);

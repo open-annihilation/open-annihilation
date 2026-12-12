@@ -6,11 +6,11 @@
 
 #include "../src/ad_server.h"
 #include "../src/handlers.h"
-#include "../src/md5.h"
 #include "../src/requests.h"
 #include "../src/servers.h"
 #include "../src/state.h"
 #include "../src/wire_text.h"
+#include "oa/base/md5.hpp"
 #include "oa/rover/interface.h"
 #include "oa/rover/platform.h"
 #include "oa/rover/strings.h"
@@ -305,13 +305,11 @@ void check_md5() {
          "57edf4a22be3c955ac49da2e2107b67a"},
     };
     for (const Vector& vector : vectors) {
-        RoverMd5 md5;
-        rover_md5_init(md5);
-        rover_md5_update(md5, vector.text, static_cast<uint32_t>(strlen(vector.text)));
-        uint8_t digest[kRoverMd5DigestSize];
-        rover_md5_final(md5, digest);
-        char hex[33];
-        for (int i = 0; i < kRoverMd5DigestSize; ++i)
+        const oa::base::md5::Digest digest = oa::base::md5::digest_of(
+            {reinterpret_cast<const uint8_t*>(vector.text), strlen(vector.text)}
+        );
+        char hex[oa::base::md5::digest_size * 2 + 1];
+        for (size_t i = 0; i < digest.size(); ++i)
             snprintf(hex + i * 2, 3, "%02x", digest[i]);
         check(strcmp(hex, vector.digest) == 0, vector.text);
     }
@@ -742,12 +740,9 @@ bool last_report_is(int32_t stage, int32_t result) {
 // sent as 1 and each reserved byte escaped.
 void expected_login(char* out, size_t capacity, const char* username, const char* text) {
     constexpr char kReserved[] = "{}[]<>:=%";
-    RoverMd5 md5;
-    rover_md5_init(md5);
-    rover_md5_update(md5, text, static_cast<uint32_t>(strlen(text)));
-    uint8_t digest[kRoverMd5DigestSize];
-    rover_md5_final(md5, digest);
-    char escaped[kRoverMd5DigestSize * 2 + 1] = {};
+    const oa::base::md5::Digest digest =
+        oa::base::md5::digest_of({reinterpret_cast<const uint8_t*>(text), strlen(text)});
+    char escaped[oa::base::md5::digest_size * 2 + 1] = {};
     size_t used = 0;
     for (uint8_t byte : digest) {
         char c = static_cast<char>(byte ? byte : 1);

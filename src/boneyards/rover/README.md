@@ -53,7 +53,7 @@ XORed with the low byte of a
 per byte, one counter per direction, so a stream deciphers the same however
 it was split into sends. The cipher hides the text from casual view and
 gives no security; the login password travels as an MD5 digest
-(`src/md5.h`).
+(`src/base/md5/include/oa/base/md5.hpp`).
 
 Three threads do the work. The link thread connects, sends queued records
 and parses what arrives; the select thread turns socket readiness into
