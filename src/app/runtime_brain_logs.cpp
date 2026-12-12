@@ -824,15 +824,26 @@ void Runtime::open_brain_log_files() {
                 id = file_name;
         }
         std::string error;
-        const std::optional<InstalledBrain> installed =
-            read_installed_brain(brains_folder, id, error);
-        if (!installed)
-            return named;
+        // A package the match kept is named as it plays. Anything else is
+        // the package the seat will play, including the game's own Classic
+        // when an installed classic differs.
+        const InstalledBrain* brain = nullptr;
+        BrainForSeat read;
+        if (choice.package) {
+            brain = choice.package.get();
+        } else {
+            read = read_brain_for_seat(
+                brains_folder, id, !choice.folder.empty() || choice.classic_calls, error
+            );
+            if (!read.brain)
+                return named;
+            brain = &*read.brain;
+        }
         ResolvedSeat resolved;
-        if (!resolve_seat(*installed, choice, resolved, error))
+        if (!resolve_seat(*brain, choice, resolved, error))
             return named;
         named.builtin = false;
-        named.id = installed->manifest.id;
+        named.id = brain->manifest.id;
         named.version = resolved.version;
         named.level = resolved.level.empty() ? named.level : resolved.level;
         return named;

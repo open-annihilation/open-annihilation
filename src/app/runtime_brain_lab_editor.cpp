@@ -21,7 +21,6 @@
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/data/brain_library/library.hpp"
 #include "oa/platform/files.hpp"
-#include "oa/sim/brains/classic.hpp"
 #include "oa/sim/brains/seat.hpp"
 #include "oa/ui/kit/input.hpp"
 #include "oa/ui/kit/looks.hpp"
@@ -172,9 +171,17 @@ bool Runtime::open_brain_lab_editor(int32_t seat) {
         // An installed brain is edited in its Workbench copy, which this
         // setup's seats of that brain play from from now on.
         bool made = false;
-        const std::optional<std::filesystem::path> copy = brain_lab_workbench_copy(
-            user_folder() / std::string(brains_folder_name), brain, made, error
-        );
+        const std::filesystem::path brains = user_folder() / std::string(brains_folder_name);
+        // A new copy of an installed classic whose files are not this
+        // build's is made from the Classic that travels with the game.
+        // A copy already there is kept, as its own files.
+        std::string read_error;
+        const BrainForSeat source = read_brain_for_seat(brains, brain, false, read_error);
+        const std::vector<std::pair<std::string, std::vector<uint8_t>>>* shipped = nullptr;
+        if (source.swapped && source.brain)
+            shipped = &source.brain->files;
+        const std::optional<std::filesystem::path> copy =
+            brain_lab_workbench_copy(brains, brain, made, error, shipped);
         if (!copy) {
             state.run_refusal = error;
             return false;
@@ -228,19 +235,15 @@ bool Runtime::brain_lab_classic_copy(const std::filesystem::path& folder) const 
         brains / std::string(oa::data::brain_library::workbench_folder_name);
     if (folder.parent_path().lexically_normal() != workbench.lexically_normal())
         return false;
-    // The installed brain the copy was made from is Classic by its files,
-    // which the copy's own files may no longer be.
+    // The installed brain the copy was made from decides, and an installed
+    // classic whose files differ is this build's Classic. The copy's own
+    // files may no longer be.
     try {
         std::string error;
-        const std::optional<InstalledBrain> installed =
-            read_installed_brain(brains, oa::platform::path_to_utf8(folder.filename()), error);
-        if (!installed)
-            return false;
-        std::vector<oa::sim::brains::PackageFile> files;
-        files.reserve(installed->files.size());
-        for (const auto& [path, bytes] : installed->files)
-            files.push_back({path, bytes});
-        return oa::sim::brains::package_is_classic(files);
+        const BrainForSeat read = read_brain_for_seat(
+            brains, oa::platform::path_to_utf8(folder.filename()), false, error
+        );
+        return read.brain.has_value() && package_is_classic(*read.brain);
     } catch (const std::exception&) {
         return false;
     }

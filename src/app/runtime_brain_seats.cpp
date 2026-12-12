@@ -462,9 +462,8 @@ void Runtime::take_pending_brain_seats() {
             continue;
         try {
             std::string error;
-            const std::optional<InstalledBrain> installed =
-                read_installed_brain(brains_folder, seat.id, error);
-            if (!installed) {
+            const BrainForSeat read = read_brain_for_seat(brains_folder, seat.id, false, error);
+            if (!read.brain) {
                 log_builtin(
                     seat.player, seat.id, error.empty() ? "the brain could not be read" : error
                 );
@@ -475,12 +474,14 @@ void Runtime::take_pending_brain_seats() {
                 );
                 continue;
             }
+            log_classic_substitution(seat.player, read.swapped, read.archive_note);
+            const InstalledBrain& installed = *read.brain;
             BrainSeatChoice choice;
             choice.id = seat.id;
             choice.level = seat.level;
             choice.options = seat.options;
             ResolvedSeat resolved;
-            if (!resolve_seat(*installed, choice, resolved, error)) {
+            if (!resolve_seat(installed, choice, resolved, error)) {
                 log_builtin(
                     seat.player, seat.id, error.empty() ? "the brain could not be seated" : error
                 );
@@ -495,21 +496,21 @@ void Runtime::take_pending_brain_seats() {
             std::vector<oa::sim::brains::OptionValue> options;
             std::vector<oa::sim::brains::NetworkFile> networks;
             oa::sim::brains::SeatSpec spec =
-                seat_spec(seat.player, *installed, resolved, files, options, networks);
+                seat_spec(seat.player, installed, resolved, files, options, networks);
             if (seat.saved.has_value() && !seat.saved->empty())
                 spec.saved = *seat.saved;
             prepare_brain_report(
                 seat.player,
-                installed->manifest.name,
+                installed.manifest.name,
                 resolved.version,
-                installed->manifest.id,
+                installed.manifest.id,
                 resolved.level
             );
             store_brain_game_facts();
             const oa::sim::brains::SeatOutcome outcome = oa::sim::brains::seat_brain(*match_, spec);
             if (outcome.result != oa::sim::brains::SeatResult::seated) {
                 log_builtin(seat.player, seat.id, failure_text(outcome));
-                report_unseated_brain(seat.player, installed->manifest.name, outcome);
+                report_unseated_brain(seat.player, installed.manifest.name, outcome);
                 oa::sim::ai::computer_players_set_difficulty(
                     oa::sim::ai::match_computer_players(*match_),
                     seat.player,

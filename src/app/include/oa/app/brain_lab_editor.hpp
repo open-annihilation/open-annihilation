@@ -24,6 +24,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace oa::app {
@@ -379,17 +380,25 @@ using BrainLabFolderStamp = std::vector<BrainLabStampedFile>;
 ///
 /// Every file brain_lab_folder_files would list of `brains_folder / id`,
 /// with no cap on their number, is copied to `brains_folder / Workbench /
-/// id`; the installer's record and the other `.` files are not. The copy is
-/// made in a folder beside it, which then takes its name. A copy already
-/// there is kept as it is, with the changes made to it.
+/// id`; the installer's record and the other `.` files are not. When
+/// `package_files` is set, those files are written instead, which is how a
+/// new copy of an installed classic whose files are not this build's is
+/// made from the Classic that travels with the game. The copy is made in
+/// a folder beside it, which then takes its name. A copy already there is
+/// kept as it is, with the changes made to it.
 ///
 /// @param brains_folder the folder of installed brains
 /// @param id the brain's id, its folder's name
 /// @param[out] made true when the copy was made now
 /// @param[out] error a sentence when there is no copy
+/// @param package_files the files to write, or null to copy the folder
 /// @return the copy's folder, or none
 [[nodiscard]] std::optional<std::filesystem::path> brain_lab_workbench_copy(
-    const std::filesystem::path& brains_folder, std::string_view id, bool& made, std::string& error
+    const std::filesystem::path& brains_folder,
+    std::string_view id,
+    bool& made,
+    std::string& error,
+    const std::vector<std::pair<std::string, std::vector<uint8_t>>>* package_files = nullptr
 );
 
 /// Brain Lab's editor: one brain's folder and the files opened in it.

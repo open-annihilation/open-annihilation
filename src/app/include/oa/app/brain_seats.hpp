@@ -66,6 +66,15 @@ struct InstalledBrain {
     std::vector<std::pair<std::string, std::vector<uint8_t>>> files;
 };
 
+/// Whether `installed`'s files are this build's Classic.
+///
+/// The id, the name and the folder are not consulted. The views of the
+/// stored bytes last only for the call.
+///
+/// @param installed the brain
+/// @return true when the files match this build's Classic
+[[nodiscard]] bool package_is_classic(const InstalledBrain& installed);
+
 /// One option resolved to the value a seat stores.
 struct ResolvedOption {
     /// The option's id.
@@ -112,21 +121,75 @@ struct ResolvedSeat {
 /// the bundle's Resources folder.
 [[nodiscard]] std::filesystem::path shipped_classic_archive();
 
+/// The package a match seats for an installed brain, after the Classic rule.
+struct ClassicPackage {
+    /// The package the seat plays.
+    InstalledBrain brain;
+    /// True when `brain` is the Classic that travels with the game, in
+    /// place of an installed copy whose files differ.
+    bool swapped{};
+    /// Set when the installed id is `classic`, its files differ, and the
+    /// shipped archive could not replace them. `brain` is then that copy.
+    std::string archive_note;
+};
+
 /// The package a match seats for an installed brain.
 ///
 /// A folder the player named, a brain whose id is not `classic`, and a
 /// Classic whose files already match this build are returned unchanged. An
 /// installed `classic` whose files do not match is replaced by
 /// `shipped_archive` when that archive is this build's Classic. Otherwise
-/// the installed brain is returned. The id does not grant Classic's calls.
+/// the installed brain is returned and `archive_note` says why the archive
+/// was not used. The id does not grant Classic's calls.
 ///
 /// @param installed the brain read from the player's folder
 /// @param named_by_folder true when the seat was a folder path
 /// @param shipped_archive the classic.oabrain that travels with the game
-/// @return the package the seat plays
-[[nodiscard]] InstalledBrain classic_package_for_seat(
+/// @return the package the seat plays, and whether it was substituted
+[[nodiscard]] ClassicPackage classic_package_for_seat(
     InstalledBrain installed, bool named_by_folder, const std::filesystem::path& shipped_archive
 );
+
+/// An installed brain read for a seat, with the Classic rule applied.
+struct BrainForSeat {
+    /// The package to play. Empty when the folder could not be read;
+    /// `error` on `read_brain_for_seat` then holds the sentence.
+    std::optional<InstalledBrain> brain;
+    /// True when the shipped Classic replaced the installed files.
+    bool swapped{};
+    /// Set when the installed id is `classic`, its files differ, and the
+    /// shipped archive could not replace them.
+    std::string archive_note;
+};
+
+/// Reads `brains_folder / id` and applies `classic_package_for_seat`.
+///
+/// A folder the player named is returned as its own files. The archive is
+/// the one `shipped_classic_archive` names.
+///
+/// @param brains_folder the folder that holds one folder per brain
+/// @param id the brain's id, a single folder name
+/// @param named_by_folder true when the seat was a folder path
+/// @param[out] error a sentence when `brain` is empty
+/// @return the package, or an empty `brain` when the folder cannot be read
+[[nodiscard]] BrainForSeat read_brain_for_seat(
+    const std::filesystem::path& brains_folder,
+    std::string_view id,
+    bool named_by_folder,
+    std::string& error
+);
+
+/// Says, on standard error, that this seat plays the game's own Classic,
+/// or why that archive could not be read.
+///
+/// A seat that was not substituted, and whose archive was not needed,
+/// prints nothing.
+///
+/// @param player the player index, as the seat log numbers it
+/// @param swapped true when the shipped Classic plays
+/// @param archive_note why the archive could not be used; empty when it
+///     was not needed or the swap succeeded
+void log_classic_substitution(uint8_t player, bool swapped, std::string_view archive_note);
 
 /// Reads `brains_folder / id`.
 ///
