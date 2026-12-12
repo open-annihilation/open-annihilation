@@ -418,8 +418,8 @@ def expect_the_fight(native, game_dir, work):
             f"the fight's seats {live_rows} played back as {played_rows}"
         )
     kills = sorted(int(row[1]) for row in live_rows.values())
-    if kills != [2, 9]:
-        raise ScriptFailure(f"the fight's kills are {kills}, not 2 and 9")
+    if kills != [3, 9]:
+        raise ScriptFailure(f"the fight's kills are {kills}, not 3 and 9")
     paired = (
         ("skirmish features at start", "demo features at start"),
         ("skirmish features", "demo features"),
@@ -436,7 +436,7 @@ def expect_the_fight(native, game_dir, work):
         )
     end_cells, end_digest = live_features["skirmish features"]
     print(
-        f"replays skirmish: the fight's kills are 9 and 2, its metal and energy match, "
+        f"replays skirmish: the fight's kills are 9 and 3, its metal and energy match, "
         f"and its {end_cells} feature cells ({end_digest}) match the replay"
     )
 

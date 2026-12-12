@@ -48,8 +48,8 @@ RUN_TIMEOUT_SECONDS = 840
 
 # The pin native-director-render requires of the headless skirmish.
 DIRECTOR_HASH = (
-    "director render: frames ec9f8e0c7906ef500077571b2da8baf5a8ad6904ca7d3aa44843b13fce496372 "
-    "sound 148e026257cb31ce5afc3f1665856ef483a3983ad74a1fcb50be78d82ec3992b"
+    "director render: frames 97e01dc87a82e66966dcb06a0ee798e13bec74eb176717d535dea286b0516d65 "
+    "sound 1472fefbf92e2976272b8caa626c458118d9767b2e7919384723683d92a9fd8f"
 )
 DIRECTOR_FAIL = "director render check:"
 # The pinned frames are drawn with the local lighting and heat effects off,

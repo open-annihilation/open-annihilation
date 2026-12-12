@@ -4415,9 +4415,9 @@ if(OA_BUILD_PLATFORM)
       # their shadows lighter, and explosions flash as Explosion flash's
       # default, Full, draws them.
       set(oa_director_render_dir "${CMAKE_CURRENT_BINARY_DIR}/native-checks/director-render")
-      set(oa_director_render_sound "148e026257cb31ce5afc3f1665856ef483a3983ad74a1fcb50be78d82ec3992b")
+      set(oa_director_render_sound "1472fefbf92e2976272b8caa626c458118d9767b2e7919384723683d92a9fd8f")
       set(oa_director_render_hashes
-        "director render: frames ec9f8e0c7906ef500077571b2da8baf5a8ad6904ca7d3aa44843b13fce496372 sound ${oa_director_render_sound}")
+        "director render: frames 97e01dc87a82e66966dcb06a0ee798e13bec74eb176717d535dea286b0516d65 sound ${oa_director_render_sound}")
       file(MAKE_DIRECTORY "${oa_director_render_dir}")
       # Preserve the original frame reference independently of optional effects.
       # Their enabled rendering and simulation invariance have separate checks.

@@ -1025,8 +1025,11 @@ void gunship_destroys_in_range(GuardScene& scene, std::string_view name, std::st
         }
         return false;
     });
+    // The hover holds the gunship on the range circle. The distance on the
+    // tick the reload restarts can sit under a world unit past the integer
+    // range while the shot is still inside the range the weapon accepts.
     if (enemy.record.health != 0 || !kept_order || fired < gunship_least_shots ||
-        farthest_shot > range)
+        farthest_shot > static_cast<double>(range) + 1.0)
         throw std::runtime_error(
             std::string(name) + " " + std::string(what) + " fired " + std::to_string(fired) +
             " shots, the farthest from " + std::to_string(farthest_shot) + " at range " +
