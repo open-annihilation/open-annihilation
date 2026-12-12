@@ -1,0 +1,59 @@
+# SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+# SPDX-License-Identifier: GPL-3.0-only
+
+# Bytes a 3.1c client sends to open a session, and the record table
+# those clients' frames measure. The test prints each source line.
+session_source: A 3.1c host's first session description, from the real-real reference capture of 2026-10-03, the host's game-list advertisement.
+session_hex: 5000000004000000be753a4f2e999145a591166aaa50949620747999f5f5cf11982700a0241496c80a00000001000000000000000000000019ce0f1c000000000008014f000000000a000a00fa000301
+join_source: A joining player's block with an empty password, from the real-real reference capture of 2026-10-03.
+join_hex: 000000000000000000000000000000000000005000
+record_source: Lengths of the records a 3.1c machine sent, measured from its frames in the reference captures of 2026-10-03. Every such frame tiles at these lengths, and a length a whole frame consists of is that frame's size. The unit state stores the three-byte prefix; those frames carry their length in the following word. Types 0x03, 0x04, 0x0e, 0x13, 0x1c, 0x1d, 0x25, 0x27, 0x29 and 0x2b were never carried, so their lengths were not read off a datagram. Each phase byte is the admission mask, lobby 1, loading 2 and in game 4, which a datagram does not carry.
+record_hex: 022c2c2c0000000000000d00070300070000004100070100070100070100071700040700040900040b00042400040e00040600041600040400040500041200071800040100061100040200070200070300070e0001060007050007090000020006050006ba00070a00010600010e00070600070500012900071100073a0007030007020007000000030004000000000000
+# type length phase origin
+# 00 0 0 not carried
+# 01 0 0 not carried
+# 02 13 7 measured
+# 03 3 7 not carried
+# 04 0 0 not carried
+# 05 65 7 measured
+# 06 1 7 measured
+# 07 1 7 measured
+# 08 1 7 measured
+# 09 23 4 measured
+# 0a 7 4 measured
+# 0b 9 4 measured
+# 0c 11 4 measured
+# 0d 36 4 measured
+# 0e 14 4 not carried
+# 0f 6 4 measured
+# 10 22 4 measured
+# 11 4 4 measured
+# 12 5 4 measured
+# 13 18 7 not carried
+# 14 24 4 measured
+# 15 1 6 measured
+# 16 17 4 measured
+# 17 2 7 measured
+# 18 2 7 measured
+# 19 3 7 measured
+# 1a 14 1 measured
+# 1b 6 7 measured
+# 1c 5 7 not carried
+# 1d 9 0 not carried
+# 1e 2 6 measured
+# 1f 5 6 measured
+# 20 186 7 measured
+# 21 10 1 measured
+# 22 6 1 measured
+# 23 14 7 measured
+# 24 6 7 measured
+# 25 5 1 not carried
+# 26 41 7 measured
+# 27 17 7 not carried
+# 28 58 7 measured
+# 29 3 7 not carried
+# 2a 2 7 measured
+# 2b 0 0 not carried
+# 2c 3 4 prefix
+# 2d 0 0 not carried
+# 2e 0 0 not carried
