@@ -11,6 +11,7 @@
 
 #include "oa/ui/frontend_state/app_modes.hpp"
 #include "oa/data/campaign/campaign_file.hpp"
+#include "oa/formats/fnt.hpp"
 #include "oa/present/raster.hpp"
 #include "oa/present/surface.hpp"
 #include "oa/ui/frontend_dialogs.hpp"
@@ -29,6 +30,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <system_error>
@@ -102,6 +104,54 @@ void index_frame(
         }
         indices[pixel] = found->second;
     }
+}
+
+// The pen row of "Click to continue." on the 640x480 glamour screen, 20 rows
+// above its bottom edge. The font draws its glyphs from the pen row less its
+// row lift.
+constexpr int32_t kContinuePenRow = 460;
+// Game.ui_colors slots of the label's outline and its text.
+constexpr std::size_t kContinueOutlineColor = 0x00;
+constexpr std::size_t kContinueTextColor = 0x0f;
+
+// Draws "Click to continue." over a frame as the glamour screen shows it:
+// centred across the frame on kContinuePenRow, the text at four one-pixel
+// offsets in the outline colour, then in the fill colour.
+void draw_expected_continue_label(
+    renderer::Surface& frame,
+    const oa::formats::fnt::Font& font,
+    const uint8_t* outline,
+    const uint8_t* fill
+) {
+    const auto count = static_cast<std::size_t>(frame.width) * frame.height;
+    const char* text = campaign::kClickToContinue;
+    const int32_t x = (static_cast<int32_t>(frame.width) -
+                       static_cast<int32_t>(oa::formats::fnt::measure_text(font, text))) /
+                      2;
+
+    struct Pen {
+        int32_t dx{};
+        int32_t dy{};
+    };
+
+    const auto stamp = [&](std::span<const Pen> pens, const uint8_t* rgb) {
+        std::vector<uint8_t> indices(count);
+        std::vector<uint8_t> coverage(count);
+        const oa::formats::fnt::IndexedSurface target{
+            frame.width, frame.height, frame.width, indices, coverage
+        };
+        for (const Pen& pen : pens)
+            (void)oa::formats::fnt::raster_text(
+                target, font, text, x + pen.dx, kContinuePenRow + pen.dy
+            );
+        for (std::size_t i = 0; i < count; ++i)
+            if (coverage[i] != 0)
+                std::memcpy(frame.rgb.data() + i * 3U, rgb, 3);
+    };
+    constexpr Pen kOutline[] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
+    constexpr Pen kText[] = {{0, 0}};
+    stamp(kOutline, outline);
+    stamp(kText, fill);
 }
 
 } // namespace
@@ -409,7 +459,9 @@ void Runtime::start_endgame() {
     view.campaign = state.game_options;
     view.screen = &state.screen;
     view.host = &state.host;
-    view.font = &resources_.font;
+    // "Click to continue." is drawn in the FNT font active as the match
+    // ended: COMIX, which the message log makes active.
+    view.font = &message_font();
     view.label_font = resources_.label_font.glyphs['I'] ? &resources_.label_font : &resources_.font;
     view.palette = resources_.background.palette ? resources_.background.palette->data()
                                                  : resources_.gui_palette.data();
@@ -843,6 +895,48 @@ void Runtime::check_glamour_frame(const std::filesystem::path& report_directory)
     if (!std::equal(expected, expected + 3, shown))
         throw std::runtime_error("the glamour picture is not shown in its palette");
     std::cout << "glamour check: " << picture.width << 'x' << picture.height << " picture shown\n";
+    // Five seconds on, "Click to continue." shows over the picture in COMIX,
+    // the FNT font active as the match ended: centred, with its pen row
+    // kContinuePenRow, in UI colour 0x0f outlined in UI colour 0, through the
+    // picture's palette, and nothing else changes.
+    if (!endgame_->stepped_clock)
+        throw std::runtime_error("the glamour check runs off the end screen's own clock");
+    const renderer::Surface picture_frame = surface_;
+    *endgame_->stepped_clock += kEngineTicksPerSecond * campaign::kContinueDelaySeconds + 1;
+    tick_screen_packages();
+    if (!endgame_ || !endgame_->match ||
+        endgame_->match->state().game.endgame_state != OA_ENDGAME_GLAMOUR)
+        throw std::runtime_error("the glamour picture did not wait for a click");
+    rebuild_surface();
+    write_ppm(report_directory / "native-campaign-glamour-continue.ppm", surface_);
+    const oa::Game& game = endgame_->match->state().game;
+    const auto* palette = endgame_->glamour.palette->data();
+    renderer::Surface label_frame = picture_frame;
+    draw_expected_continue_label(
+        label_frame,
+        message_font(),
+        palette + static_cast<std::size_t>(game.ui_colors[kContinueOutlineColor]) *
+                      oa::palette_entry_bytes,
+        palette +
+            static_cast<std::size_t>(game.ui_colors[kContinueTextColor]) * oa::palette_entry_bytes
+    );
+    if (surface_.rgb == picture_frame.rgb)
+        throw std::runtime_error("Click to continue. did not show over the glamour picture");
+    if (surface_.width != label_frame.width || surface_.height != label_frame.height ||
+        surface_.rgb != label_frame.rgb) {
+        std::size_t at = 0;
+        while (at < surface_.rgb.size() && at < label_frame.rgb.size() &&
+               surface_.rgb[at] == label_frame.rgb[at])
+            ++at;
+        const std::size_t pixel = at / 3U;
+        throw std::runtime_error(
+            "Click to continue. is not centred in COMIX with its pen row " +
+            std::to_string(kContinuePenRow) + ": the frame first differs at " +
+            std::to_string(pixel % surface_.width) + ',' + std::to_string(pixel / surface_.width)
+        );
+    }
+    std::cout << "glamour check: Click to continue. centred in COMIX, pen row " << kContinuePenRow
+              << '\n';
 }
 
 } // namespace oa::app

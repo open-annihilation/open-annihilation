@@ -417,7 +417,10 @@ alone: `screens`, `orders`, `outcomes`, `zoom` (the zoom's limits and the
 first view of a match on the game's own screen), `zoom-1366x768`,
 `zoom-1920x1080` and `zoom-2560x1440` (the same on that window) and
 `campaign`. `--check-navigation` without a group runs every group in one
-game. `native-navigation-zoom-effects` runs the zoom group with weapon
+game. The `campaign` group wins its mission: the end screen's glamour
+picture must cover the frame in its own palette and, five seconds on, show
+"Click to continue." in COMIX, centred, its pen row 20 rows above the
+bottom edge, with nothing else changed. `native-navigation-zoom-effects` runs the zoom group with weapon
 lighting, nanolathe lighting, wreck glow and heat distortion at 100%. A
 named preferences file otherwise reads those four effects as 0%, so the
 other navigation checks do not draw them. `native-single-player-offers`
