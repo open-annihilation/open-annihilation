@@ -1,9 +1,9 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-# Total Annihilation folders found where Steam, Heroic, Lutris or Bottles put
-# them, from the libraries and lists those programs keep, read within fixed
-# bounds (game_installs.hpp).
+# Game folders found where GOG, Steam, Heroic, Lutris or Bottles put them,
+# from the libraries and lists those programs keep, read within fixed bounds
+# (game_installs.hpp).
 add_library(oa-platform-game-installs src/game_installs.cpp src/library_files.cpp)
 add_library(oa::platform::game_installs ALIAS oa-platform-game-installs)
 target_include_directories(oa-platform-game-installs PUBLIC include)

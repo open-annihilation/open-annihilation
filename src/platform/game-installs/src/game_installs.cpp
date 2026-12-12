@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The places looked in for Total Annihilation folders, the search and the
-// words for where a folder was found (game_installs.hpp). Every file is read
-// up to its named limit and every folder listed up to prefix_entries_limit
-// entries; a place that cannot be read is passed over.
+// The places looked in for a game's folders, the search and the words for
+// where a folder was found (game_installs.hpp). Every file is read up to its
+// named limit and every folder listed up to prefix_entries_limit entries; a
+// place that cannot be read is passed over. A folder is offered only when it
+// holds every marker file of the descriptor the caller gave.
 #include "oa/platform/game_installs.hpp"
 
 #include "oa/platform/files.hpp"
@@ -131,34 +132,51 @@ std::optional<std::string> read_bounded(const fs::path& file, std::size_t limit)
 /// A folder's entries as the search needs them.
 struct FolderListing {
     bool readable{};                    ///< the folder could be listed
-    bool holds_archive{};               ///< it holds game_archive_name as a file
+    bool holds_archive{};               ///< it holds every marker file, each as its own file
     std::vector<fs::path> subfolders{}; ///< its folders that are not links, in name order
 };
 
 /// Lists a folder, at most prefix_entries_limit entries.
 ///
+/// `holds_archive` is set only when every marker is present as a regular file. One file
+/// satisfies one marker. An empty list of markers matches nothing.
+///
 /// @param folder the folder
 /// @param with_subfolders keep its folders too
+/// @param markers the files the folder must hold, matched without regard to case
 /// @return what it holds
-FolderListing list_folder(const fs::path& folder, bool with_subfolders) {
+FolderListing list_folder(
+    const fs::path& folder, bool with_subfolders, std::span<const std::string_view> markers
+) {
     FolderListing listing;
     std::error_code error;
     fs::directory_iterator entry(folder, fs::directory_options::skip_permission_denied, error);
     if (error)
         return listing;
     listing.readable = true;
-    std::size_t seen = 0;
+    std::vector<uint8_t> seen(markers.size(), 0);
+    std::size_t count = 0;
     for (; !error && entry != fs::directory_iterator(); entry.increment(error)) {
-        if (++seen > prefix_entries_limit)
+        if (++count > prefix_entries_limit)
             break;
         std::error_code kind_error;
         const std::string name = name_of(entry->path());
-        if (same_name(name, game_archive_name) && entry->is_regular_file(kind_error))
-            listing.holds_archive = true;
+        if (entry->is_regular_file(kind_error) && !kind_error) {
+            for (std::size_t index = 0; index < markers.size(); ++index) {
+                if (seen[index] == 0 && same_name(name, markers[index])) {
+                    seen[index] = 1;
+                    break;
+                }
+            }
+        }
         if (with_subfolders && !entry->is_symlink(kind_error) && entry->is_directory(kind_error) &&
             !kind_error)
             listing.subfolders.push_back(entry->path());
     }
+    listing.holds_archive = !markers.empty();
+    for (const uint8_t present : seen)
+        if (present == 0)
+            listing.holds_archive = false;
     std::sort(listing.subfolders.begin(), listing.subfolders.end());
     return listing;
 }
@@ -196,14 +214,63 @@ bool plain_folder_name(std::string_view name) noexcept {
            name.find(':') == std::string_view::npos;
 }
 
+/// The product number a goggame info file's name states: optional leading dot, then
+/// "goggame-", digits and ".info", letters regardless of case. A number the descriptor
+/// does not ask for is refused. An empty descriptor number accepts any product.
+///
+/// @param name the file's own name
+/// @param wanted the descriptor's product number; empty accepts any
+/// @return the digits, or nothing when the name is not that file
+std::optional<std::string> gog_product_id(std::string_view name, std::string_view wanted) {
+    if (!name.empty() && name.front() == '.')
+        name.remove_prefix(1);
+    constexpr std::string_view prefix = "goggame-";
+    constexpr std::string_view suffix = ".info";
+    if (name.size() <= prefix.size() + suffix.size())
+        return std::nullopt;
+    if (!same_name(name.substr(0, prefix.size()), prefix))
+        return std::nullopt;
+    if (!same_name(name.substr(name.size() - suffix.size()), suffix))
+        return std::nullopt;
+    const std::string_view digits =
+        name.substr(prefix.size(), name.size() - prefix.size() - suffix.size());
+    if (digits.empty())
+        return std::nullopt;
+    for (const char character : digits)
+        if (character < '0' || character > '9')
+            return std::nullopt;
+    if (!wanted.empty() && digits != wanted)
+        return std::nullopt;
+    return std::string(digits);
+}
+
+/// Tells whether a folder is a macOS application wrapper: its name ends in ".app", or it
+/// holds Contents/Resources/drive_c.
+///
+/// @param folder the folder
+/// @return true when the search should open it as a wrapper
+bool application_wrapper(const fs::path& folder) {
+    const std::string name = name_of(folder);
+    constexpr std::string_view suffix = ".app";
+    if (name.size() >= suffix.size() &&
+        same_name(std::string_view(name).substr(name.size() - suffix.size()), suffix))
+        return true;
+    std::error_code error;
+    return fs::is_directory(folder / "Contents" / "Resources" / prefix_drive_folder, error);
+}
+
 /// The search's findings so far.
 class Search {
   public:
 
-    /// Starts a search: the removable mounts are found once.
+    /// Starts a search: the removable mounts are found once, and the descriptor's marker
+    /// files and store ids are kept for the search. The marker span and the GOG id refer
+    /// to the descriptor and stay valid while it does.
     ///
     /// @param roots the places looked in
-    explicit Search(const SearchRoots& roots) {
+    /// @param game which game, and the files its folder must hold
+    explicit Search(const SearchRoots& roots, const InstallDescriptor& game)
+        : markers_(game.marker_files), steam_app_(game.steam_app_id), gog_id_(game.gog_game_id) {
         for (const fs::path& mount : roots.removable_mounts) {
             std::error_code error;
             if (fs::is_directory(mount, error))
@@ -211,19 +278,24 @@ class Search {
         }
     }
 
+    /// Returns the Steam app number the descriptor names.
+    ///
+    /// @return the app number; zero looks up no manifest
+    [[nodiscard]] uint32_t steam_app() const noexcept { return steam_app_; }
+
     /// Tells whether the search has found as many folders as it returns.
     ///
     /// @return true at most_candidates
     [[nodiscard]] bool full() const noexcept { return found_.size() >= most_candidates; }
 
-    /// Takes a folder when it holds the archive and was not found before.
+    /// Takes a folder when it holds every marker file and was not found before.
     ///
     /// @param folder the folder
     /// @param source where it was found
     void offer(const fs::path& folder, Source source) {
         if (full() || folder.empty())
             return;
-        if (!list_folder(folder, false).holds_archive)
+        if (!list_folder(folder, false, markers_).holds_archive)
             return;
         take(folder, source);
     }
@@ -249,13 +321,16 @@ class Search {
         found_.push_back(std::move(candidate));
     }
 
-    /// Searches a Wine prefix's drive_c to prefix_search_depth for folders holding the archive.
-    /// drive_c's windows and users folders, and any folder that cannot hold the game, are
-    /// left unopened.
+    /// Searches a drive to prefix_search_depth for folders holding every marker file.
+    /// The drive's windows and users folders, and any folder that cannot hold the game, are
+    /// left unopened. A folder that holds the marker files is not searched below. When
+    /// `require_info` is set, that folder is offered only when it also holds a matching
+    /// goggame info record.
     ///
-    /// @param drive the prefix's drive_c
-    /// @param source who keeps the prefix
-    void search_prefix(const fs::path& drive, Source source) {
+    /// @param drive the drive's folder
+    /// @param source who keeps it
+    /// @param require_info the marker folder itself must hold a matching info record
+    void search_prefix(const fs::path& drive, Source source, bool require_info) {
         std::deque<std::pair<fs::path, uint32_t>> waiting;
         waiting.emplace_back(drive, 0);
         std::size_t looked = 0;
@@ -264,9 +339,10 @@ class Search {
             waiting.pop_front();
             ++looked;
             const bool deeper = depth < prefix_search_depth;
-            FolderListing listing = list_folder(folder, deeper);
+            FolderListing listing = list_folder(folder, deeper, markers_);
             if (listing.holds_archive) {
-                take(folder, source);
+                if (!require_info || matching_info(folder))
+                    take(folder, source);
                 continue;
             }
             for (fs::path& subfolder : listing.subfolders) {
@@ -285,6 +361,24 @@ class Search {
         }
     }
 
+    /// Searches one GOG folder: the folder itself, then each child, unless the folder is an
+    /// application wrapper (its game folder is already inside it).
+    ///
+    /// @param root the library folder or the applications folder
+    void search_gog(const fs::path& root) {
+        std::error_code error;
+        if (!fs::is_directory(root, error) || error)
+            return;
+        consider_gog(root);
+        if (full() || application_wrapper(root))
+            return;
+        for (const fs::path& child : list_folder(root, true, {}).subfolders) {
+            if (full())
+                return;
+            consider_gog(child);
+        }
+    }
+
     /// Hands over what was found.
     ///
     /// @return the folders, in the order found
@@ -292,18 +386,89 @@ class Search {
 
   private:
 
-    std::vector<fs::path> removable_{};   ///< the removable mounts, canonical
-    std::vector<fs::path> found_paths_{}; ///< the canonical paths found
-    std::vector<Candidate> found_{};      ///< the folders found
+    /// Tells whether a folder holds a goggame info record of the descriptor's product.
+    ///
+    /// The file name's number is the product. A record that states a different gameId is
+    /// refused; a record that states none is accepted on the file name. Text that is not a
+    /// record is passed over.
+    ///
+    /// @param folder the folder
+    /// @return true when one such file is there
+    [[nodiscard]] bool matching_info(const fs::path& folder) const {
+        std::error_code error;
+        fs::directory_iterator entry(folder, fs::directory_options::skip_permission_denied, error);
+        if (error)
+            return false;
+        std::size_t count = 0;
+        for (; !error && entry != fs::directory_iterator(); entry.increment(error)) {
+            if (++count > prefix_entries_limit)
+                break;
+            std::error_code kind;
+            if (!entry->is_regular_file(kind) || kind)
+                continue;
+            const std::optional<std::string> product =
+                gog_product_id(name_of(entry->path()), gog_id_);
+            if (!product)
+                continue;
+            const std::optional<std::string> text = read_bounded(entry->path(), library_file_limit);
+            if (!text)
+                continue;
+            const std::optional<GogRecord> record = gog_game_record(*text);
+            if (!record)
+                continue;
+            if (!record->game_id.empty() && record->game_id != *product)
+                continue;
+            return true;
+        }
+        return false;
+    }
+
+    /// Offers a plain game folder that holds a matching info record, or searches a wrapper's
+    /// drive. A wrapper whose record sits in Contents/Resources, or beside the wrapper itself,
+    /// accepts any marker folder on that drive. Otherwise the marker folder must hold the record.
+    ///
+    /// @param folder the folder
+    void consider_gog(const fs::path& folder) {
+        if (full())
+            return;
+        std::error_code error;
+        if (!fs::is_directory(folder, error) || error)
+            return;
+        if (!application_wrapper(folder)) {
+            if (matching_info(folder))
+                offer(folder, Source::gog);
+            return;
+        }
+        const fs::path resources = folder / "Contents" / "Resources";
+        const bool info = matching_info(resources) || matching_info(folder);
+        const fs::path drive = resources / prefix_drive_folder;
+        if (fs::is_directory(drive, error) && !error) {
+            search_prefix(drive, Source::gog, !info);
+            return;
+        }
+        if (info)
+            offer(folder, Source::gog);
+    }
+
+    std::span<const std::string_view> markers_{}; ///< the descriptor's marker files
+    uint32_t steam_app_{};                        ///< the descriptor's Steam app number
+    std::string_view gog_id_{};                   ///< the descriptor's GOG product number
+    std::vector<fs::path> removable_{};           ///< the removable mounts, canonical
+    std::vector<fs::path> found_paths_{};         ///< the canonical paths found
+    std::vector<Candidate> found_{};              ///< the folders found
 };
 
 /// Searches the Steam libraries of one Steam folder: the folder itself and every library its
-/// lists name, each one's manifest of Total Annihilation and the folder it names.
+/// lists name, each one's manifest of the descriptor's app and the folder it names. An app
+/// number of zero looks up nothing.
 ///
 /// @param[in,out] search the search
 /// @param root Steam's folder
 /// @param[in,out] libraries the libraries already searched, canonical
 void search_steam(Search& search, const fs::path& root, std::vector<fs::path>& libraries) {
+    const uint32_t app = search.steam_app();
+    if (app == 0)
+        return;
     std::error_code error;
     if (!fs::is_directory(root, error))
         return;
@@ -315,9 +480,8 @@ void search_steam(Search& search, const fs::path& root, std::vector<fs::path>& l
         if (const auto text = read_bounded(list, library_file_limit))
             for (fs::path& folder : library_folders(*text))
                 named.push_back(std::move(folder));
-    const std::string manifest_name = std::string(manifest_prefix) +
-                                      std::to_string(total_annihilation_steam_app) +
-                                      std::string(manifest_suffix);
+    const std::string manifest_name =
+        std::string(manifest_prefix) + std::to_string(app) + std::string(manifest_suffix);
     for (const fs::path& library : named) {
         if (search.full())
             return;
@@ -331,7 +495,7 @@ void search_steam(Search& search, const fs::path& root, std::vector<fs::path>& l
         const auto manifest = read_bounded(apps / manifest_name, library_file_limit);
         if (!manifest)
             continue;
-        const auto install_dir = manifest_install_dir(*manifest, total_annihilation_steam_app);
+        const auto install_dir = manifest_install_dir(*manifest, app);
         if (!install_dir || !plain_folder_name(*install_dir))
             continue;
         search.offer(apps / steam_common_folder / path_of(*install_dir), Source::steam);
@@ -344,14 +508,14 @@ void search_steam(Search& search, const fs::path& root, std::vector<fs::path>& l
 /// @param parent the folder whose children are prefixes
 /// @param source who keeps them
 void search_prefixes(Search& search, const fs::path& parent, Source source) {
-    const FolderListing listing = list_folder(parent, true);
+    const FolderListing listing = list_folder(parent, true, {});
     for (const fs::path& prefix : listing.subfolders) {
         if (search.full())
             return;
         std::error_code error;
         const fs::path drive = prefix / prefix_drive_folder;
         if (fs::is_directory(drive, error))
-            search.search_prefix(drive, source);
+            search.search_prefix(drive, source, false);
     }
 }
 
@@ -371,6 +535,7 @@ roots_with(const fs::path& home, const fs::path& data_home, const fs::path& conf
         home / ".steam" / "steam",
         flatpak / "com.valvesoftware.Steam" / ".local" / "share" / "Steam",
     };
+    roots.gog_roots = {home / "GOG Games"};
     roots.heroic_configs = {
         config_home / "heroic",
         flatpak / "com.heroicgameslauncher.hgl" / "config" / "heroic",
@@ -421,9 +586,177 @@ fs::path environment_path(const char* name) {
 /// @param[in,out] drives the drives
 /// @param folder the folder whose subfolders are drives
 void add_subfolders(std::vector<fs::path>& drives, const fs::path& folder) {
-    for (fs::path& drive : list_folder(folder, true).subfolders)
+    for (fs::path& drive : list_folder(folder, true, {}).subfolders)
         if (drives.size() < most_candidates)
             drives.push_back(std::move(drive));
+}
+#endif
+
+/// Tells whether two paths name the same folder, ASCII letters regardless of case.
+///
+/// @param left one path
+/// @param right the other
+/// @return true when their normal spellings are the same
+bool same_place(const fs::path& left, const fs::path& right) {
+    return same_name(path_to_utf8(left.lexically_normal()), path_to_utf8(right.lexically_normal()));
+}
+
+/// Appends a path that is not empty and not already listed.
+///
+/// @param[in,out] paths the paths
+/// @param path the path; empty is skipped
+void add_root(std::vector<fs::path>& paths, const fs::path& path) {
+    if (path.empty())
+        return;
+    for (const fs::path& have : paths)
+        if (same_place(have, path))
+            return;
+    paths.push_back(path);
+}
+
+/// Joins a parent folder and a child name. A parent whose text is a drive letter ("C:" or
+/// "C:\") is rooted first, so the child is not drive-relative.
+///
+/// @param parent the parent; empty gives an empty path
+/// @param child the child's name
+/// @return the joined path
+fs::path join_place(const fs::path& parent, std::string_view child) {
+    if (parent.empty() || child.empty())
+        return {};
+    const std::string text = path_to_utf8(parent);
+    fs::path base = parent;
+    const bool drive =
+        text.size() >= 2 && text[1] == ':' &&
+        (text.size() == 2 || (text.size() == 3 && (text[2] == '/' || text[2] == '\\')));
+    if (drive)
+        base = path_of(text.substr(0, 2) + "/");
+    return base / path_of(child);
+}
+
+#if defined(_WIN32)
+/// The most bytes of one registry string read.
+constexpr DWORD registry_value_limit = 32768;
+
+/// Closes a registry key.
+struct RegistryKey {
+    HKEY key{}; ///< the key; null when it is not open
+
+    ~RegistryKey() {
+        if (key != nullptr)
+            RegCloseKey(key);
+    }
+
+    RegistryKey() = default;
+    RegistryKey(const RegistryKey&) = delete;
+    RegistryKey& operator=(const RegistryKey&) = delete;
+};
+
+/// Reads one REG_SZ or REG_EXPAND_SZ value, at most registry_value_limit bytes.
+///
+/// @param root the hive
+/// @param key the key
+/// @param value_name the value
+/// @return the text; nothing when it is missing, of another type, or too long
+std::optional<std::wstring>
+registry_string(HKEY root, const wchar_t* key, const wchar_t* value_name) {
+    RegistryKey opened;
+    LONG status = RegOpenKeyExW(root, key, 0, KEY_READ | KEY_WOW64_64KEY, &opened.key);
+    if (status != ERROR_SUCCESS) {
+        if (opened.key != nullptr)
+            RegCloseKey(opened.key);
+        opened.key = nullptr;
+        status = RegOpenKeyExW(root, key, 0, KEY_READ | KEY_WOW64_32KEY, &opened.key);
+    }
+    if (status != ERROR_SUCCESS || opened.key == nullptr)
+        return std::nullopt;
+    DWORD type = 0;
+    DWORD bytes = 0;
+    status = RegQueryValueExW(opened.key, value_name, nullptr, &type, nullptr, &bytes);
+    if (status != ERROR_SUCCESS || (type != REG_SZ && type != REG_EXPAND_SZ))
+        return std::nullopt;
+    if (bytes < sizeof(wchar_t) || bytes > registry_value_limit || (bytes % sizeof(wchar_t)) != 0)
+        return std::nullopt;
+    std::wstring text(bytes / sizeof(wchar_t), L'\0');
+    DWORD size = bytes;
+    status = RegQueryValueExW(
+        opened.key, value_name, nullptr, &type, reinterpret_cast<LPBYTE>(text.data()), &size
+    );
+    if (status != ERROR_SUCCESS || (type != REG_SZ && type != REG_EXPAND_SZ))
+        return std::nullopt;
+    while (!text.empty() && text.back() == L'\0')
+        text.pop_back();
+    if (type != REG_EXPAND_SZ)
+        return text;
+    std::wstring expanded(registry_value_limit / sizeof(wchar_t), L'\0');
+    const DWORD copied = ExpandEnvironmentStringsW(
+        text.c_str(), expanded.data(), static_cast<DWORD>(expanded.size())
+    );
+    if (copied == 0 || copied > expanded.size())
+        return std::nullopt;
+    expanded.resize(copied - 1);
+    return expanded;
+}
+
+/// Appends the path value of each subkey of a GOG games key, at most most_library_entries.
+///
+/// @param[in,out] folders the folders
+/// @param key the games key
+void add_gog_registry(std::vector<fs::path>& folders, const wchar_t* key) {
+    RegistryKey opened;
+    LONG status =
+        RegOpenKeyExW(HKEY_LOCAL_MACHINE, key, 0, KEY_READ | KEY_WOW64_64KEY, &opened.key);
+    if (status != ERROR_SUCCESS) {
+        if (opened.key != nullptr)
+            RegCloseKey(opened.key);
+        opened.key = nullptr;
+        status = RegOpenKeyExW(HKEY_LOCAL_MACHINE, key, 0, KEY_READ | KEY_WOW64_32KEY, &opened.key);
+    }
+    if (status != ERROR_SUCCESS || opened.key == nullptr)
+        return;
+    for (DWORD index = 0; folders.size() < most_library_entries; ++index) {
+        wchar_t name[256];
+        DWORD name_chars = 256;
+        const LONG listed =
+            RegEnumKeyExW(opened.key, index, name, &name_chars, nullptr, nullptr, nullptr, nullptr);
+        if (listed == ERROR_NO_MORE_ITEMS)
+            break;
+        if (listed == ERROR_MORE_DATA)
+            continue;
+        if (listed != ERROR_SUCCESS)
+            break;
+        if (name_chars >= 256)
+            continue;
+        name[name_chars] = L'\0';
+        const std::wstring subkey = std::wstring(key) + L"\\" + name;
+        const std::optional<std::wstring> path =
+            registry_string(HKEY_LOCAL_MACHINE, subkey.c_str(), L"path");
+        if (!path || path->empty())
+            continue;
+        folders.emplace_back(*path);
+    }
+}
+
+/// Returns the folders and registry values this Windows machine reports.
+///
+/// @return the places, with empty paths where a value is missing
+WindowsInstallPlaces windows_install_places() {
+    WindowsInstallPlaces places;
+    places.home = environment_path("USERPROFILE");
+    places.program_files = environment_path("ProgramFiles");
+    places.program_files_x86 = environment_path("ProgramFiles(x86)");
+    places.system_drive = environment_path("SystemDrive");
+    if (const std::optional<std::wstring> steam =
+            registry_string(HKEY_CURRENT_USER, L"Software\\Valve\\Steam", L"SteamPath"))
+        places.steam_folder = fs::path(*steam);
+    if (places.steam_folder.empty()) {
+        if (const std::optional<std::wstring> steam = registry_string(
+                HKEY_LOCAL_MACHINE, L"SOFTWARE\\WOW6432Node\\Valve\\Steam", L"InstallPath"
+            ))
+            places.steam_folder = fs::path(*steam);
+    }
+    add_gog_registry(places.gog_folders, L"SOFTWARE\\WOW6432Node\\GOG.com\\Games");
+    add_gog_registry(places.gog_folders, L"SOFTWARE\\GOG.com\\Games");
+    return places;
 }
 #endif
 
@@ -460,6 +793,25 @@ SearchRoots search_roots_under(const fs::path& home) {
     return roots_with(home, home / ".local" / "share", home / ".config");
 }
 
+SearchRoots windows_search_roots(const WindowsInstallPlaces& places) {
+    SearchRoots roots;
+    roots.home = places.home;
+    add_root(roots.steam_roots, places.steam_folder);
+    add_root(roots.steam_roots, join_place(places.program_files_x86, "Steam"));
+    add_root(roots.steam_roots, join_place(places.program_files, "Steam"));
+    add_root(roots.gog_roots, join_place(places.system_drive, "GOG Games"));
+    add_root(
+        roots.gog_roots, join_place(join_place(places.program_files_x86, "GOG Galaxy"), "Games")
+    );
+    add_root(roots.gog_roots, join_place(join_place(places.program_files, "GOG Galaxy"), "Games"));
+    for (const fs::path& folder : places.gog_folders) {
+        if (roots.gog_roots.size() >= most_library_entries)
+            break;
+        add_root(roots.gog_roots, folder);
+    }
+    return roots;
+}
+
 SearchRoots default_search_roots() {
 #if defined(__linux__)
     const fs::path home = environment_path("HOME");
@@ -473,16 +825,30 @@ SearchRoots default_search_roots() {
     if (config_home.empty() || !config_home.is_absolute())
         config_home = home / ".config";
     return roots_with(home, data_home, config_home);
+#elif defined(__APPLE__)
+    const fs::path home = environment_path("HOME");
+    if (home.empty() || !home.is_absolute())
+        return {};
+    SearchRoots roots;
+    roots.home = home;
+    roots.steam_roots = {home / "Library" / "Application Support" / "Steam"};
+    roots.gog_roots = {fs::path("/Applications"), home / "Applications"};
+    return roots;
+#elif defined(_WIN32)
+    return windows_search_roots(windows_install_places());
 #else
     return {};
 #endif
 }
 
-std::vector<Candidate> find_candidates(const SearchRoots& roots) {
-    Search search(roots);
+std::vector<Candidate> find_candidates(const SearchRoots& roots, const InstallDescriptor& game) {
+    Search search(roots, game);
     std::vector<fs::path> libraries;
-    for (const fs::path& root : roots.steam_roots)
-        search_steam(search, root, libraries);
+    if (game.steam_app_id != 0)
+        for (const fs::path& root : roots.steam_roots)
+            search_steam(search, root, libraries);
+    for (const fs::path& root : roots.gog_roots)
+        search.search_gog(root);
     for (const fs::path& config : roots.heroic_configs) {
         const auto text =
             read_bounded(config / heroic_gog_folder / heroic_list_name, heroic_file_limit);
@@ -503,10 +869,16 @@ std::vector<Candidate> find_candidates(const SearchRoots& roots) {
     return std::move(search).results();
 }
 
+std::vector<Candidate> find_candidates(const SearchRoots& roots) {
+    return find_candidates(roots, descriptor_of(oa::platform::total_annihilation()));
+}
+
 std::string_view source_words(Source source, bool removable) noexcept {
     switch (source) {
     case Source::steam:
         return removable ? "your Steam library on the SD card" : "your Steam library";
+    case Source::gog:
+        return removable ? "your GOG library on the SD card" : "GOG";
     case Source::heroic:
         return "Heroic";
     case Source::lutris:
@@ -518,7 +890,8 @@ std::string_view source_words(Source source, bool removable) noexcept {
 }
 
 bool holds_game_archive(const fs::path& folder) {
-    return list_folder(folder, false).holds_archive;
+    return list_folder(folder, false, std::span<const std::string_view>(&game_archive_name, 1))
+        .holds_archive;
 }
 
 fs::path home_folder() {
@@ -537,7 +910,7 @@ std::vector<fs::path> drive_folders() {
     const fs::path user_variable = environment_path("USER");
     const std::string user_name = name_of(user_variable.empty() ? home_folder() : user_variable);
     for (const std::string_view base : {linux_removable_mount, linux_legacy_mount})
-        for (const fs::path& folder : list_folder(fs::path(base), true).subfolders) {
+        for (const fs::path& folder : list_folder(fs::path(base), true, {}).subfolders) {
             if (!user_name.empty() && name_of(folder) == user_name)
                 add_subfolders(drives, folder);
             else if (drives.size() < most_candidates && base == linux_removable_mount)
@@ -545,7 +918,7 @@ std::vector<fs::path> drive_folders() {
         }
 #elif defined(__APPLE__)
     // The start-up disk shows in /Volumes as a link to the root folder.
-    for (const fs::path& volume : list_folder(fs::path(mac_volumes_folder), true).subfolders)
+    for (const fs::path& volume : list_folder(fs::path(mac_volumes_folder), true, {}).subfolders)
         if (drives.size() < most_candidates && canonical_or_normal(volume) != fs::path("/"))
             drives.push_back(volume);
 #elif defined(_WIN32)

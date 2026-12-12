@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The search for Total Annihilation folders over synthetic home folders
-// built in a temporary folder (Steam with an SD-card library and a Flatpak
-// Steam, Heroic native and Flatpak, a Lutris prefix and a Bottles bottle),
-// and the readers of each library file, malformed ones included.
+// The search for game folders over synthetic home folders built in a temporary
+// folder (Steam with an SD-card library and a Flatpak Steam, GOG libraries and
+// a macOS application wrapper, Heroic native and Flatpak, a Lutris prefix and
+// a Bottles bottle), and the readers of each library file, malformed ones
+// included.
 #include "oa/platform/game_installs.hpp"
 #include "oa/test/check.hpp"
 
@@ -79,9 +80,12 @@ std::string quoted_text(const fs::path& path) {
 /// @param app the app number
 /// @param install_dir the folder's name under steamapps/common
 /// @return the manifest's text
-std::string manifest(uint32_t app, const std::string& install_dir) {
+std::string manifest(
+    uint32_t app, const std::string& install_dir, const std::string& name = "Total Annihilation"
+) {
     return "\"AppState\"\n{\n\t\"appid\"\t\t\"" + std::to_string(app) +
-           "\"\n\t\"Universe\"\t\t\"1\"\n\t\"name\"\t\t\"Total Annihilation\"\n"
+           "\"\n\t\"Universe\"\t\t\"1\"\n\t\"name\"\t\t\"" + name +
+           "\"\n"
            "\t\"installdir\"\t\t\"" +
            install_dir + "\"\n\t\"UserConfig\"\n\t{\n\t\t\"language\"\t\t\"english\"\n\t}\n}\n";
 }
@@ -99,6 +103,10 @@ void check_source_words() {
     OA_CHECK(installs::source_words(installs::Source::steam, false) == "your Steam library");
     OA_CHECK(
         installs::source_words(installs::Source::steam, true) == "your Steam library on the SD card"
+    );
+    OA_CHECK(installs::source_words(installs::Source::gog, false) == "GOG");
+    OA_CHECK(
+        installs::source_words(installs::Source::gog, true) == "your GOG library on the SD card"
     );
     OA_CHECK(installs::source_words(installs::Source::heroic, false) == "Heroic");
     OA_CHECK(installs::source_words(installs::Source::lutris, false) == "Lutris");
@@ -138,7 +146,20 @@ void check_search_roots() {
             installs::Source::bottles
         );
     OA_CHECK(roots.removable_mounts.size() == 1 && roots.removable_mounts[0] == "/run/media");
-#if !defined(__linux__)
+    OA_CHECK(roots.gog_roots.size() == 1 && roots.gog_roots[0] == home / "GOG Games");
+#if defined(__APPLE__)
+    const installs::SearchRoots here = installs::default_search_roots();
+    const fs::path mine = installs::home_folder();
+    OA_CHECK(here.home == mine);
+    OA_CHECK(here.steam_roots.size() == 1);
+    OA_CHECK(here.steam_roots[0] == mine / "Library" / "Application Support" / "Steam");
+    OA_CHECK(here.gog_roots.size() == 2);
+    OA_CHECK(here.gog_roots[0] == fs::path("/Applications"));
+    OA_CHECK(here.gog_roots[1] == mine / "Applications");
+    OA_CHECK(here.heroic_configs.empty());
+    OA_CHECK(here.prefix_parents.empty());
+    OA_CHECK(here.removable_mounts.empty());
+#elif !defined(__linux__) && !defined(_WIN32)
     OA_CHECK(installs::default_search_roots().steam_roots.empty());
 #endif
 }
@@ -476,6 +497,361 @@ void check_skipped_folders(const fs::path& temporary) {
         OA_CHECK(found[0].folder == canonical_of(wrapper));
 }
 
+/// Checks the reader of a goggame info record, malformed records included.
+void check_gog_record() {
+    const auto whole = installs::gog_game_record(
+        "{\"gameId\":\"1207658912\",\"name\":\"Total Annihilation Kingdoms\"}"
+    );
+    OA_CHECK(whole && whole->game_id == "1207658912");
+    OA_CHECK(whole && whole->name == "Total Annihilation Kingdoms");
+
+    const auto cut = installs::gog_game_record("{\"gameId\":\"1207658880\",\"name\":\"Tot");
+    OA_CHECK(cut && cut->game_id == "1207658880" && cut->name.empty());
+    const auto extra = installs::gog_game_record("{\"gameId\":\"1\"}}");
+    OA_CHECK(extra && extra->game_id == "1");
+    const auto junk = installs::gog_game_record("{\"name\":\"A\"} trailing");
+    OA_CHECK(junk && junk->name == "A");
+    const auto bad = installs::gog_game_record("{\"gameId\":\"12\\q\"}");
+    OA_CHECK(bad && bad->game_id.empty());
+    const auto after = installs::gog_game_record("{\"gameId\":\"9\",\"name\":\"\\q\"}");
+    OA_CHECK(after && after->game_id == "9" && after->name.empty());
+    const auto lone = installs::gog_game_record("{\"name\":\"\\udc00\"}");
+    OA_CHECK(lone && lone->name.empty());
+    const auto number = installs::gog_game_record("{\"gameId\":1207658880,\"name\":\"X\"}");
+    OA_CHECK(number && number->game_id.empty() && number->name == "X");
+    const auto cafe = installs::gog_game_record("{\"name\":\"Caf\\u00e9\"}");
+    OA_CHECK(cafe && cafe->name == "Caf\xc3\xa9");
+    const auto last = installs::gog_game_record("{\"gameId\":\"1\",\"gameId\":\"2\"}");
+    OA_CHECK(last && last->game_id == "2");
+    const auto nested = installs::gog_game_record(
+        "{\"name\":\"Outer\",\"playTasks\":[{\"name\":\"Inner\",\"gameId\":\"no\"}],\"gameId\":"
+        "\"9\"}"
+    );
+    OA_CHECK(nested && nested->name == "Outer" && nested->game_id == "9");
+
+    std::string deep = "{";
+    for (std::size_t level = 0; level < installs::most_nesting; ++level)
+        deep += "\"k\":{";
+    deep += "\"gameId\":\"1\"";
+    const auto too_deep = installs::gog_game_record(deep);
+    OA_CHECK(too_deep && too_deep->game_id.empty());
+
+    OA_CHECK(!installs::gog_game_record(""));
+    OA_CHECK(!installs::gog_game_record("[1, 2]"));
+    OA_CHECK(!installs::gog_game_record("null"));
+    OA_CHECK(!installs::gog_game_record("\"gameId\""));
+    const auto opened = installs::gog_game_record("{");
+    OA_CHECK(opened && opened->game_id.empty() && opened->name.empty());
+    const auto empty = installs::gog_game_record("{}");
+    OA_CHECK(empty && empty->game_id.empty());
+
+    const installs::InstallDescriptor described =
+        installs::descriptor_of(oa::platform::total_annihilation());
+    OA_CHECK(described.steam_app_id == installs::total_annihilation_steam_app);
+    OA_CHECK(described.gog_game_id.empty());
+    OA_CHECK(described.marker_files.size() == 1 && described.marker_files[0] == "totala1.hpi");
+}
+
+/// Checks the places Windows searches, from folders given in place of the registry.
+void check_windows_places() {
+    installs::WindowsInstallPlaces places;
+    places.home = "C:/Users/Play";
+    places.program_files = "C:/Program Files";
+    places.program_files_x86 = "C:/Program Files (x86)";
+    places.system_drive = "C:";
+    places.steam_folder = "D:/Steam";
+    places.gog_folders = {"D:/GOG/Total Annihilation"};
+    const installs::SearchRoots roots = installs::windows_search_roots(places);
+    OA_CHECK(roots.home == places.home);
+    OA_CHECK(roots.steam_roots.size() == 3);
+    OA_CHECK(roots.steam_roots.size() == 3 && roots.steam_roots[0] == fs::path("D:/Steam"));
+    OA_CHECK(
+        roots.steam_roots.size() == 3 &&
+        roots.steam_roots[1] == fs::path("C:/Program Files (x86)/Steam")
+    );
+    OA_CHECK(
+        roots.steam_roots.size() == 3 && roots.steam_roots[2] == fs::path("C:/Program Files/Steam")
+    );
+    OA_CHECK(roots.gog_roots.size() == 4);
+    OA_CHECK(roots.gog_roots.size() == 4 && roots.gog_roots[0] == fs::path("C:/GOG Games"));
+    OA_CHECK(
+        roots.gog_roots.size() == 4 &&
+        roots.gog_roots[1] == fs::path("C:/Program Files (x86)/GOG Galaxy/Games")
+    );
+    OA_CHECK(
+        roots.gog_roots.size() == 4 &&
+        roots.gog_roots[2] == fs::path("C:/Program Files/GOG Galaxy/Games")
+    );
+    OA_CHECK(roots.gog_roots.size() == 4 && roots.gog_roots[3] == places.gog_folders[0]);
+    OA_CHECK(roots.heroic_configs.empty());
+    OA_CHECK(roots.prefix_parents.empty());
+
+    places.steam_folder = "C:/Program Files (x86)/Steam";
+    const installs::SearchRoots deduped = installs::windows_search_roots(places);
+    OA_CHECK(deduped.steam_roots.size() == 2);
+    OA_CHECK(
+        deduped.steam_roots.size() == 2 &&
+        deduped.steam_roots[0] == fs::path("C:/Program Files (x86)/Steam")
+    );
+    places.steam_folder = "c:/program files (x86)/steam";
+    OA_CHECK(installs::windows_search_roots(places).steam_roots.size() == 2);
+    OA_CHECK(installs::windows_search_roots({}).steam_roots.empty());
+    OA_CHECK(installs::windows_search_roots({}).gog_roots.empty());
+}
+
+/// Tells whether a search offered a folder from one place.
+///
+/// @param found the folders
+/// @param folder the folder
+/// @param source where it should have been found
+/// @return true when that folder is there, from that place
+bool offered(
+    const std::vector<installs::Candidate>& found, const fs::path& folder, installs::Source source
+) {
+    const fs::path canonical = canonical_of(folder);
+    for (const installs::Candidate& candidate : found)
+        if (candidate.folder == canonical && candidate.source == source && !candidate.removable)
+            return true;
+    return false;
+}
+
+/// Tells whether a search left a folder out.
+///
+/// @param found the folders
+/// @param folder the folder
+/// @return true when it is not among them
+bool left_out(const std::vector<installs::Candidate>& found, const fs::path& folder) {
+    const fs::path canonical = canonical_of(folder);
+    for (const installs::Candidate& candidate : found)
+        if (candidate.folder == canonical)
+            return false;
+    return true;
+}
+
+/// Returns where a folder sits in the search's list, or -1 when it was left out.
+///
+/// @param found the folders
+/// @param folder the folder
+/// @return its place, or -1
+int place_of(const std::vector<installs::Candidate>& found, const fs::path& folder) {
+    const fs::path canonical = canonical_of(folder);
+    for (std::size_t index = 0; index < found.size(); ++index)
+        if (found[index].folder == canonical)
+            return static_cast<int>(index);
+    return -1;
+}
+
+/// Builds each store's layout in a temporary folder and checks that both games' folders are
+/// offered, and that a folder carrying a game's name without its marker files is not.
+///
+/// @param temporary a folder this check owns
+void check_store_copies(const fs::path& temporary) {
+    constexpr uint32_t kingdoms_steam = 42424242;
+    const std::string_view ta_marker[] = {"totala1.hpi"};
+    const std::string_view kingdoms_markers[] = {"data.hpi", "maps.hpi"};
+    const installs::InstallDescriptor annihilation{
+        .steam_app_id = installs::total_annihilation_steam_app,
+        .gog_game_id = "1207658880",
+        .marker_files = ta_marker,
+    };
+    const installs::InstallDescriptor kingdoms{
+        .steam_app_id = kingdoms_steam,
+        .gog_game_id = "1207658912",
+        .marker_files = kingdoms_markers,
+    };
+
+    const fs::path root = temporary / "stores";
+    const fs::path steam = root / "steam";
+    const fs::path named = root / "named";
+    const fs::path gog = root / "gog";
+    const fs::path applications = root / "Applications";
+    const fs::path steam_annihilation = steam / "steamapps" / "common" / "Total Annihilation";
+    const fs::path steam_kingdoms = steam / "steamapps" / "common" / "Kingdoms";
+    const fs::path named_annihilation = named / "steamapps" / "common" / "Total Annihilation";
+    const fs::path named_kingdoms = named / "steamapps" / "common" / "Total Annihilation Kingdoms";
+
+    write_file(
+        steam / "steamapps" / "libraryfolders.vdf",
+        "\"libraryfolders\" { \"0\" { \"path\" \"" + quoted_text(steam) +
+            "\" } \"1\" { \"path\" \"" + quoted_text(named) + "\" } }"
+    );
+    write_file(
+        steam / "steamapps" / manifest_file(installs::total_annihilation_steam_app),
+        manifest(installs::total_annihilation_steam_app, "Total Annihilation")
+    );
+    write_file(
+        steam / "steamapps" / manifest_file(kingdoms_steam),
+        manifest(kingdoms_steam, "Kingdoms", "Total Annihilation Kingdoms")
+    );
+    make_game_folder(steam_annihilation);
+    write_file(steam_kingdoms / "data.hpi", "HAPI");
+    write_file(steam_kingdoms / "maps.hpi", "HAPI");
+    write_file(
+        named / "steamapps" / manifest_file(installs::total_annihilation_steam_app),
+        manifest(installs::total_annihilation_steam_app, "Total Annihilation")
+    );
+    write_file(
+        named / "steamapps" / manifest_file(kingdoms_steam),
+        manifest(kingdoms_steam, "Total Annihilation Kingdoms", "Total Annihilation Kingdoms")
+    );
+    write_file(named_annihilation / "readme.txt", "named");
+    write_file(named_kingdoms / "readme.txt", "named");
+
+    const auto info = [](const std::string& id, const std::string& name) {
+        return "{\"gameId\":\"" + id + "\",\"name\":\"" + name + "\"}\n";
+    };
+    const fs::path gog_case = gog / "Case";
+    const fs::path gog_decoy = gog / "Decoy";
+    const fs::path gog_disagree = gog / "Disagree";
+    const fs::path gog_foreign = gog / "Foreign";
+    const fs::path gog_kingdoms = gog / "Kingdoms";
+    const fs::path gog_no_id = gog / "NoId";
+    const fs::path gog_partial = gog / "Partial";
+    const fs::path gog_annihilation = gog / "Total Annihilation";
+    const fs::path gog_named = gog / "Total Annihilation Kingdoms";
+    write_file(gog_case / "GOGGAME-1207658880.INFO", info("1207658880", "Total Annihilation"));
+    make_game_folder(gog_case, "TOTALA1.HPI");
+    write_file(
+        gog_decoy / "goggame-0000000001.info", info("0000000001", "Total Annihilation Kingdoms")
+    );
+    write_file(gog_decoy / "data.hpi", "HAPI");
+    write_file(gog_decoy / "maps.hpi", "HAPI");
+    write_file(
+        gog_disagree / "goggame-1207658880.info",
+        "{\"gameId\":\"999\",\"name\":\"Total Annihilation\"}\n"
+    );
+    make_game_folder(gog_disagree);
+    write_file(gog_foreign / "goggame-0000000002.info", info("0000000002", "Total Annihilation"));
+    make_game_folder(gog_foreign);
+    write_file(
+        gog_kingdoms / "goggame-1207658912.info", info("1207658912", "Total Annihilation Kingdoms")
+    );
+    write_file(gog_kingdoms / "data.hpi", "HAPI");
+    write_file(gog_kingdoms / "maps.hpi", "HAPI");
+    write_file(gog_no_id / "goggame-1207658880.info", "{\"name\":\"Total Annihilation\"}\n");
+    make_game_folder(gog_no_id);
+    write_file(
+        gog_partial / "goggame-1207658912.info", info("1207658912", "Total Annihilation Kingdoms")
+    );
+    write_file(gog_partial / "data.hpi", "HAPI");
+    write_file(
+        gog_annihilation / "goggame-1207658880.info", info("1207658880", "Total Annihilation")
+    );
+    make_game_folder(gog_annihilation);
+    write_file(
+        gog_named / "goggame-1207658912.info", info("1207658912", "Total Annihilation Kingdoms")
+    );
+    write_file(gog_named / "readme.txt", "named");
+
+    const auto wrapped = [](const fs::path& app, const std::string& folder) {
+        return app / "Contents" / "Resources" / "drive_c" / "Program Files" / "GOG.com" / folder;
+    };
+    const fs::path bare = applications / "Bare.app";
+    const fs::path kingdoms_app = applications / "Kingdoms.app";
+    const fs::path marker_app = applications / "Marker Info.app";
+    const fs::path named_app = applications / "Name Only.app";
+    const fs::path annihilation_app = applications / "Total Annihilation.app";
+    const fs::path bare_game = wrapped(bare, "Total Annihilation");
+    const fs::path kingdoms_inner = wrapped(kingdoms_app, "Kingdoms");
+    const fs::path marker_inner = wrapped(marker_app, "Kingdoms");
+    const fs::path named_inner = wrapped(named_app, "Total Annihilation Kingdoms");
+    const fs::path annihilation_inner = wrapped(annihilation_app, "Total Annihilation");
+    make_game_folder(bare_game);
+    write_file(
+        kingdoms_app / "Contents" / "Resources" / ".goggame-1207658912.info",
+        info("1207658912", "Total Annihilation Kingdoms")
+    );
+    write_file(kingdoms_inner / "data.hpi", "HAPI");
+    write_file(kingdoms_inner / "maps.hpi", "HAPI");
+    write_file(
+        marker_inner / "goggame-1207658912.info", info("1207658912", "Total Annihilation Kingdoms")
+    );
+    write_file(marker_inner / "data.hpi", "HAPI");
+    write_file(marker_inner / "maps.hpi", "HAPI");
+    write_file(
+        named_app / "Contents" / "Resources" / "goggame-1207658912.info",
+        info("1207658912", "Total Annihilation Kingdoms")
+    );
+    write_file(named_inner / "readme.txt", "named");
+    write_file(
+        annihilation_app / "Contents" / "Resources" / "goggame-1207658880.info",
+        info("1207658880", "Total Annihilation")
+    );
+    make_game_folder(annihilation_inner);
+
+    installs::SearchRoots roots;
+    roots.steam_roots = {steam};
+    roots.gog_roots = {gog, applications};
+    const std::vector<installs::Candidate> found_annihilation =
+        installs::find_candidates(roots, annihilation);
+    OA_CHECK(offered(found_annihilation, steam_annihilation, installs::Source::steam));
+    OA_CHECK(offered(found_annihilation, gog_case, installs::Source::gog));
+    OA_CHECK(offered(found_annihilation, gog_no_id, installs::Source::gog));
+    OA_CHECK(offered(found_annihilation, gog_annihilation, installs::Source::gog));
+    OA_CHECK(offered(found_annihilation, annihilation_inner, installs::Source::gog));
+    OA_CHECK(left_out(found_annihilation, annihilation_app));
+    OA_CHECK(left_out(found_annihilation, steam_kingdoms));
+    OA_CHECK(left_out(found_annihilation, named_annihilation));
+    OA_CHECK(left_out(found_annihilation, named_kingdoms));
+    OA_CHECK(left_out(found_annihilation, gog_decoy));
+    OA_CHECK(left_out(found_annihilation, gog_disagree));
+    OA_CHECK(left_out(found_annihilation, gog_foreign));
+    OA_CHECK(left_out(found_annihilation, gog_kingdoms));
+    OA_CHECK(left_out(found_annihilation, gog_partial));
+    OA_CHECK(left_out(found_annihilation, gog_named));
+    OA_CHECK(left_out(found_annihilation, bare_game));
+    OA_CHECK(left_out(found_annihilation, kingdoms_inner));
+    OA_CHECK(left_out(found_annihilation, marker_inner));
+    OA_CHECK(left_out(found_annihilation, named_inner));
+    const int steam_at = place_of(found_annihilation, steam_annihilation);
+    const int case_at = place_of(found_annihilation, gog_case);
+    const int no_id_at = place_of(found_annihilation, gog_no_id);
+    const int gog_at = place_of(found_annihilation, gog_annihilation);
+    const int wrapped_at = place_of(found_annihilation, annihilation_inner);
+    OA_CHECK(steam_at >= 0 && steam_at < case_at && case_at < no_id_at && no_id_at < gog_at);
+    OA_CHECK(gog_at < wrapped_at);
+    OA_CHECK(found_annihilation.size() == 5);
+
+    const std::vector<installs::Candidate> found_kingdoms =
+        installs::find_candidates(roots, kingdoms);
+    OA_CHECK(offered(found_kingdoms, steam_kingdoms, installs::Source::steam));
+    OA_CHECK(offered(found_kingdoms, gog_kingdoms, installs::Source::gog));
+    OA_CHECK(offered(found_kingdoms, kingdoms_inner, installs::Source::gog));
+    OA_CHECK(offered(found_kingdoms, marker_inner, installs::Source::gog));
+    OA_CHECK(left_out(found_kingdoms, kingdoms_app));
+    OA_CHECK(left_out(found_kingdoms, marker_app));
+    OA_CHECK(left_out(found_kingdoms, steam_annihilation));
+    OA_CHECK(left_out(found_kingdoms, named_annihilation));
+    OA_CHECK(left_out(found_kingdoms, named_kingdoms));
+    OA_CHECK(left_out(found_kingdoms, gog_decoy));
+    OA_CHECK(left_out(found_kingdoms, gog_partial));
+    OA_CHECK(left_out(found_kingdoms, gog_named));
+    OA_CHECK(left_out(found_kingdoms, named_inner));
+    OA_CHECK(left_out(found_kingdoms, bare_game));
+    const int kingdoms_steam_at = place_of(found_kingdoms, steam_kingdoms);
+    const int kingdoms_gog_at = place_of(found_kingdoms, gog_kingdoms);
+    const int kingdoms_app_at = place_of(found_kingdoms, kingdoms_inner);
+    const int marker_at = place_of(found_kingdoms, marker_inner);
+    OA_CHECK(kingdoms_steam_at >= 0 && kingdoms_steam_at < kingdoms_gog_at);
+    OA_CHECK(kingdoms_gog_at < kingdoms_app_at && kingdoms_app_at < marker_at);
+    OA_CHECK(found_kingdoms.size() == 4);
+
+    const std::vector<installs::Candidate> from_record = installs::find_candidates(roots);
+    OA_CHECK(offered(from_record, steam_annihilation, installs::Source::steam));
+    OA_CHECK(offered(from_record, gog_case, installs::Source::gog));
+    OA_CHECK(offered(from_record, gog_foreign, installs::Source::gog));
+    OA_CHECK(offered(from_record, gog_no_id, installs::Source::gog));
+    OA_CHECK(offered(from_record, gog_annihilation, installs::Source::gog));
+    OA_CHECK(offered(from_record, annihilation_inner, installs::Source::gog));
+    OA_CHECK(left_out(from_record, gog_disagree));
+    OA_CHECK(left_out(from_record, bare_game));
+    OA_CHECK(left_out(from_record, steam_kingdoms));
+    OA_CHECK(left_out(from_record, gog_kingdoms));
+    OA_CHECK(left_out(from_record, named_annihilation));
+    OA_CHECK(left_out(from_record, gog_named));
+    OA_CHECK(from_record.size() == 6);
+}
+
 } // namespace
 
 /// The locator's places, from facts, with empty paths left out. No disk is read.
@@ -703,6 +1079,8 @@ int main() {
     check_library_folders();
     check_manifest();
     check_heroic_list();
+    check_gog_record();
+    check_windows_places();
     const fs::path temporary =
         fs::temp_directory_path() /
         ("oa-game-installs-test-" +
@@ -710,6 +1088,7 @@ int main() {
     try {
         check_search(temporary);
         check_skipped_folders(temporary);
+        check_store_copies(temporary);
         check_setup_sources(temporary);
         check_names_outside_code_page(temporary);
     } catch (const std::exception& error) {

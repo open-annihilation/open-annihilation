@@ -1,12 +1,13 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Total Annihilation folders found where Steam, Heroic, Lutris or Bottles put
-// them: the places looked in, the readers of the files those programs keep
-// (Steam's library list and app manifests, Heroic's installed list) and the
-// search itself, which reads only within fixed bounds. Also the places a
-// folder browser starts from: the home folder, its Downloads folder and the
-// drives that are mounted.
+// Folders of a game found where GOG and Steam put them, and where Heroic, Lutris
+// or Bottles put them on Linux: the places looked in, the readers of the files
+// those programs keep (GOG's goggame info records, Steam's library list and app
+// manifests, Heroic's installed list) and the search itself, which reads only
+// within fixed bounds. A folder is offered only when it holds the marker files
+// of the game's descriptor. Also the places a folder browser starts from: the
+// home folder, its Downloads folder and the drives that are mounted.
 #pragma once
 
 #include "oa/platform/preferences/identity.hpp"
@@ -15,6 +16,7 @@
 #include <filesystem>
 #include <optional>
 #include <stdint.h>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -51,7 +53,53 @@ enum class Source : uint8_t {
     heroic,  ///< Heroic's installed list
     lutris,  ///< a Wine prefix under ~/Games
     bottles, ///< a Bottles bottle
+    gog,     ///< a GOG library, or the game folder inside a GOG application
 };
+
+/// What the search matches a folder against.
+///
+/// `marker_files` must stay valid for the search. A folder a store records under the game's name,
+/// without every marker file, is not offered.
+struct InstallDescriptor {
+    /// The game's app number on Steam. Zero looks up no Steam manifest.
+    uint32_t steam_app_id{};
+    /// The product number in goggame-<id>.info. Empty accepts any product whose folder holds the
+    /// marker files.
+    std::string_view gog_game_id{};
+    /// Files the game folder must hold, matched without regard to case. Every one of them.
+    std::span<const std::string_view> marker_files{};
+};
+
+/// The product number and the name a goggame info record states.
+struct GogRecord {
+    std::string game_id{}; ///< the product number; empty when the record states none
+    std::string name{};    ///< the name the record gives, which does not by itself offer a folder
+};
+
+/// Returns the descriptor of a game record: its Steam id and its marker file.
+///
+/// The marker span refers to `game.marker_file` and stays valid while `game` does. The record
+/// names no GOG product, so a GOG folder is accepted when it holds the marker file.
+///
+/// @param game the record
+/// @return the descriptor
+[[nodiscard]] inline InstallDescriptor
+descriptor_of(const oa::platform::GameIdentity& game) noexcept {
+    return InstallDescriptor{
+        .steam_app_id = game.steam_app_id,
+        .gog_game_id = {},
+        .marker_files = std::span<const std::string_view>(&game.marker_file, 1),
+    };
+}
+
+/// Reads a goggame info record.
+///
+/// A record that breaks off gives the fields read before the fault. Text that is not a record
+/// gives nothing.
+///
+/// @param text the record's text
+/// @return the fields, or nothing when the text is not a record
+[[nodiscard]] std::optional<GogRecord> gog_game_record(std::string_view text);
 
 /// A folder holding game_archive_name, and where it was found.
 struct Candidate {
@@ -63,8 +111,11 @@ struct Candidate {
 /// The places looked in.
 struct SearchRoots {
     std::filesystem::path home{}; ///< the player's home folder
-    /// Steam's own folders (native, ~/.steam/steam, Flatpak).
+    /// Steam's own folders (native, ~/.steam/steam, Flatpak, and on macOS and Windows the
+    /// installation the system reports).
     std::vector<std::filesystem::path> steam_roots{};
+    /// GOG's library folders and application folders.
+    std::vector<std::filesystem::path> gog_roots{};
     /// Heroic's config folders (native, Flatpak).
     std::vector<std::filesystem::path> heroic_configs{};
     /// Folders whose children are Wine prefixes (~/Games, Bottles').
@@ -77,18 +128,44 @@ struct SearchRoots {
 };
 
 /// Returns the usual places under a home folder: ~/.local/share/Steam, ~/.steam/steam,
-/// ~/.var/app/com.valvesoftware.Steam/.local/share/Steam; ~/.config/heroic and
+/// ~/.var/app/com.valvesoftware.Steam/.local/share/Steam; ~/GOG Games; ~/.config/heroic and
 /// ~/.var/app/com.heroicgameslauncher.hgl/config/heroic; ~/Games (Lutris), then
 /// ~/.local/share/bottles/bottles and ~/.var/app/com.usebottles.bottles/data/bottles/bottles
-/// (Bottles); and /run/media.
+/// (Bottles); and /run/media. A Steam Deck uses these places, so a library on a card is found
+/// when Steam's library list names it.
 ///
 /// @param home the home folder
 /// @return the places
 [[nodiscard]] SearchRoots search_roots_under(const std::filesystem::path& home);
-/// Returns this machine's places: on Linux search_roots_under($HOME) with XDG_DATA_HOME and
-/// XDG_CONFIG_HOME honoured; on every other system none.
+
+/// The folders and registry values Windows reports for Steam and GOG.
+struct WindowsInstallPlaces {
+    std::filesystem::path home{};              ///< the player's home folder
+    std::filesystem::path program_files{};     ///< Program Files
+    std::filesystem::path program_files_x86{}; ///< Program Files (x86)
+    std::filesystem::path system_drive{};      ///< the system drive, such as "C:"
+    std::filesystem::path steam_folder{};      ///< Steam's folder from the registry; empty for none
+    /// Game folders the GOG registry names.
+    std::vector<std::filesystem::path> gog_folders{};
+};
+
+/// Returns the places Windows searches, from the folders and registry values given.
 ///
-/// @return the places; empty off Linux or without a home folder
+/// Steam's own folder comes first, then Steam under Program Files. GOG's folder on the system
+/// drive and GOG Galaxy's Games folders come before the registry's game folders. A path named
+/// twice is kept once. Empty paths are left out.
+///
+/// @param places the folders and registry values
+/// @return the places
+[[nodiscard]] SearchRoots windows_search_roots(const WindowsInstallPlaces& places);
+
+/// Returns this machine's places.
+///
+/// On Linux, search_roots_under($HOME) with XDG_DATA_HOME and XDG_CONFIG_HOME honoured. On macOS,
+/// Steam under ~/Library/Application Support and the Applications folders. On Windows,
+/// windows_search_roots of the registry and the usual folders. Elsewhere none.
+///
+/// @return the places; empty without a home folder, and off those systems
 [[nodiscard]] SearchRoots default_search_roots();
 /// Returns the library folders a Steam libraryfolders.vdf (text key-values) names: each
 /// "path" value, unescaped; malformed text gives those read before the fault.
@@ -112,20 +189,36 @@ struct SearchRoots {
 /// @param text the file's text
 /// @return the folders, in the order listed; malformed text gives those read before the fault
 [[nodiscard]] std::vector<std::filesystem::path> heroic_install_paths(std::string_view text);
-/// Returns every folder holding game_archive_name found from the roots: Steam libraries (every
-/// path read from libraryfolders.vdf, never guessed), then Heroic, then Lutris prefixes under
-/// ~/Games, then Bottles; each folder once (by its canonical path), at most most_candidates.
+/// Returns every folder of `game` found from the roots.
+///
+/// Steam libraries come first (every path read from libraryfolders.vdf, never guessed): the
+/// manifest named for the descriptor's Steam id, then the folder its installdir names, and only
+/// when that folder holds every marker file. Then GOG's folders: a folder holding a
+/// goggame-<id>.info record of the descriptor's product (any product when the descriptor names
+/// none) whose gameId, when the record states one, is that product, and a macOS application
+/// wrapper, whose record sits in Contents/Resources and whose game folder is the folder under
+/// Contents/Resources/drive_c that holds the marker files. Then Heroic, then Lutris prefixes
+/// under ~/Games, then Bottles. Each folder once (by its canonical path), at most most_candidates.
 /// Reads only within the bounds above; unreadable places are skipped.
 ///
-/// A prefix is searched below its drive_c to prefix_search_depth, leaving out drive_c's
-/// windows and users folders, every folder named by folder_cannot_hold_game, and every
-/// link to a folder, and not below a folder that holds the archive.
+/// A folder a store records under the game's name, without every marker file, is not offered.
+/// A prefix, and a wrapper's drive, is searched to prefix_search_depth, leaving out drive_c's
+/// windows and users folders, every folder named by folder_cannot_hold_game, and every link to
+/// a folder, and not below a folder that holds the marker files.
+///
+/// @param roots the places looked in
+/// @param game which game, and the files its folder must hold
+/// @return the folders found, in that order
+[[nodiscard]] std::vector<Candidate>
+find_candidates(const SearchRoots& roots, const InstallDescriptor& game);
+/// Returns every Total Annihilation folder found from the roots: find_candidates for
+/// descriptor_of(total_annihilation()).
 ///
 /// @param roots the places looked in
 /// @return the folders found, in that order
 [[nodiscard]] std::vector<Candidate> find_candidates(const SearchRoots& roots);
 /// Returns words for where a folder was found: "your Steam library", "your Steam library on the
-/// SD card", "Heroic", "Lutris", "Bottles".
+/// SD card", "GOG", "your GOG library on the SD card", "Heroic", "Lutris", "Bottles".
 ///
 /// @param source where it was found
 /// @param removable it lies on a removable drive

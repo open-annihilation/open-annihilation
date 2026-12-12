@@ -1,8 +1,11 @@
 # platform/game-installs
 
-Total Annihilation folders found where Steam, Heroic, Lutris or Bottles put
+Folders of a game found where GOG, Steam, Heroic, Lutris or Bottles put
 them, so that a player who installed the game with one of those programs
-starts playing without choosing a folder. Resolution
+starts playing without choosing a folder. The search takes a descriptor:
+the game's Steam id, an optional GOG product number and the marker files
+its folder must hold. `find_candidates(roots)` asks for Total Annihilation.
+Resolution
 ([src/app](../../app/README.md), `resolve_game_directory`) plays the one
 usable folder found and remembers it, and offers several in the in-engine
 folder chooser; `--game-dir` and a usable remembered folder always come
@@ -27,44 +30,68 @@ one the step selects.
 
 - `search_roots_under(home)` gives the usual places under a home folder:
   Steam's folders (`~/.local/share/Steam`, `~/.steam/steam` and Flatpak
-  Steam's `~/.var/app/com.valvesoftware.Steam/.local/share/Steam`), Heroic's
-  config folders (`~/.config/heroic` and Flatpak Heroic's), the folders whose
-  children are Wine prefixes (`~/Games` for Lutris, then
+  Steam's `~/.var/app/com.valvesoftware.Steam/.local/share/Steam`), `~/GOG
+  Games`, Heroic's config folders (`~/.config/heroic` and Flatpak Heroic's),
+  the folders whose children are Wine prefixes (`~/Games` for Lutris, then
   `~/.local/share/bottles/bottles` and Flatpak Bottles' bottles), and
-  `/run/media`, where removable drives such as an SD card mount.
-  `default_search_roots()` gives them for this machine: on Linux under
-  `$HOME`, with `XDG_DATA_HOME` and `XDG_CONFIG_HOME` honoured when they are
-  absolute; on every other system none, so nothing is searched there.
-- `find_candidates(roots)` returns every folder holding the game's marker
-  archive (matched without regard to case), in this order:
-  - each Steam folder's libraries: the folder itself and every library its
-    `steamapps/libraryfolders.vdf` and `config/libraryfolders.vdf` name
-    (never a guessed path), each library's app manifest named after the game's
-    Steam number (`steamapps/appmanifest_<id>.acf`) and the folder its
-    `installdir` names under `steamapps/common` (a name with a separator is
-    refused);
+  `/run/media`, where removable drives such as an SD card mount. A Steam
+  Deck uses these places, so a library on a card is found when Steam's
+  library list names it.
+  `default_search_roots()` gives the places for this machine. On Linux,
+  `search_roots_under($HOME)`, with `XDG_DATA_HOME` and `XDG_CONFIG_HOME`
+  honoured when they are absolute. On macOS, Steam under
+  `~/Library/Application Support` and the two Applications folders. On
+  Windows, `windows_search_roots` of the registry and the usual folders:
+  Steam's own folder, then Steam under Program Files; GOG's `GOG Games` on
+  the system drive and GOG Galaxy's Games folders, then each game folder
+  the registry names. Elsewhere none.
+- `find_candidates(roots, game)` returns every folder holding every marker
+  file of `game` (matched without regard to case), in this order:
+  - each Steam folder's libraries, when the descriptor names a Steam id:
+    the folder itself and every library its `steamapps/libraryfolders.vdf`
+    and `config/libraryfolders.vdf` name (never a guessed path), each
+    library's app manifest named after that id
+    (`steamapps/appmanifest_<id>.acf`) and the folder its `installdir`
+    names under `steamapps/common` (a name with a separator is refused);
+  - each GOG folder: a child holding a `goggame-<id>.info` record (a leading
+    dot and any case are accepted) of the descriptor's product, or of any
+    product when the descriptor names none. A record that states a different
+    `gameId` is refused; a record that states none is accepted on the file
+    name. A macOS application wrapper keeps that record in
+    `Contents/Resources` (or beside the wrapper) and the game folder is the
+    folder under `Contents/Resources/drive_c` that holds the marker files.
+    The folder offered is that game folder. A wrapper with no matching
+    record is left out;
   - each `install_path` of Heroic's `gog_store/installed.json`;
   - each Lutris prefix's `drive_c`, then each Bottles bottle's, searched
     `prefix_search_depth` (4) folders deep, leaving out drive_c's `windows`
     and `users` folders, every folder `folder_cannot_hold_game` names
     (Library, caches, picture and film folders, source-control and package
     folders, and the like), and every link to a folder, and not below a
-    folder that holds the archive. A wrapper such as `Game.app` is still
-    walked, so a game under `drive_c` inside it is found.
+    folder that holds the marker files. A wrapper such as `Game.app` is
+    still walked, so a game under `drive_c` inside it is found.
+
+  A folder a store records under the game's name, without every marker
+  file, is not offered. Heroic, Lutris and Bottles are the Linux places.
 
   Each folder is returned once, by its canonical path, marked removable when
   it lies under a removable drive's mount, and at most `most_candidates` (32)
   are returned. A place that does not exist or cannot be read is passed over.
-- `library_folders`, `manifest_install_dir` and `heroic_install_paths` read
-  the three files: Steam's text key-values (quoted strings with their
-  escapes undone, bare words, braces, `//` comments; the older library list
-  that names each library by a number is read too) and Heroic's JSON (a
-  reader of its own: strings with every escape, `\u` pairs included, as
-  UTF-8). Text that breaks off or breaks its format ends the reading, and
-  what was read before the fault is kept.
+- `library_folders`, `manifest_install_dir`, `gog_game_record` and
+  `heroic_install_paths` read the files: Steam's text key-values (quoted
+  strings with their escapes undone, bare words, braces, `//` comments; the
+  older library list that names each library by a number is read too), a
+  GOG info record's `gameId` and `name`, and Heroic's JSON (a reader of its
+  own: strings with every escape, `\u` pairs included, as UTF-8). Text that
+  breaks off or breaks its format ends the reading, and what was read before
+  the fault is kept. `descriptor_of` builds a descriptor from a game record.
+  The record names a Steam id and one marker file and no GOG product, so a
+  GOG folder is accepted when it holds the marker file. A caller that knows
+  the product number passes it, and a folder of another product is left out.
 - `source_words` gives the words for where a folder was found ("your Steam
-  library", "your Steam library on the SD card", "Heroic", "Lutris",
-  "Bottles"), which the main menu's notice and the chooser show.
+  library", "your Steam library on the SD card", "GOG", "your GOG library
+  on the SD card", "Heroic", "Lutris", "Bottles"), which the main menu's
+  notice and the chooser show.
 - `holds_game_archive(folder)` tells whether a folder holds the game's marker
   archive; the chooser's browser marks game folders with it.
 - `home_folder()` and `drive_folders()` give the browser's places: the home
@@ -75,8 +102,9 @@ one the step selects.
 
 ## Bounds
 
-Every read is bounded by a named limit: a library list or manifest is read up
-to `library_file_limit` (1 MiB) and Heroic's list up to `heroic_file_limit`
+Every read is bounded by a named limit: a library list, a manifest or a GOG
+info record is read up to `library_file_limit` (1 MiB) and Heroic's list up
+to `heroic_file_limit`
 (4 MiB); at most `most_library_entries` (256) libraries or install paths are
 taken from one file; the key-values and JSON readers follow at most
 `most_nesting` (64) nested blocks; a folder is listed up to
@@ -91,7 +119,9 @@ The marker archive's name and the Steam app id come from the game record
 (`oa/platform/preferences/identity.hpp`, `total_annihilation()`). A second
 game supplies its own record: its marker, its store id, its archive plan,
 its hashed installers and its folder and preference names. This module reads
-the marker and the Steam id from that record; it does not keep a second copy.
+the marker and the Steam id from that record through `descriptor_of`; it
+does not keep a second copy of them, and it does not name a GOG product of
+its own. A caller that knows one passes it on the descriptor.
 
 ## Tests
 
@@ -104,17 +134,22 @@ no library list, Heroic native and Flatpak (another game's folder, a folder
 also found in Steam, a relative path, a list cut short), a Lutris prefix
 with copies of the archive where the search never looks, and a Bottles
 bottle with the game four folders below `drive_c`. A further prefix leaves
-a game inside `Library` unfound and still finds one under `Game.app`. It
-checks what is found,
+a game inside `Library` unfound and still finds one under `Game.app`. A
+further layout builds a Steam library, a GOG library and a GOG macOS
+application wrapper for two descriptors, and leaves out a folder that
+carries a game's name without its marker files. It checks what is found,
 in what order, each folder once, the removable mark, `TOTALA1.HPI` in any
 case and the `most_candidates` limit; and it feeds each reader well-formed
 and malformed text (cut short, an extra close, a key with no value, too deep,
-bad escapes, a lone surrogate, a missing comma).
+bad escapes, a lone surrogate, a missing comma). `windows_search_roots` is
+checked from folders given in place of the registry.
 
 ## Limitations
 
 Lutris's own database, which also names the folder, is not read: its
 prefixes are searched instead. Heroic's lists of other stores are not read,
 since Total Annihilation is sold on GOG and Steam. A game copied to a plain
-folder (not a Wine prefix) is found only by the chooser's browser,
-`--game-dir` or the system's folder dialog.
+folder, not a Wine prefix and not a GOG folder with its info record, is
+found only by the chooser's browser, `--game-dir` or the system's folder
+dialog. A GOG application nested inside another application's
+`Contents/Resources/game` is not opened.
