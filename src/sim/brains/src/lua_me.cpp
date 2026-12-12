@@ -4,11 +4,14 @@
 // The read-only `me` object: the seat's player, economy, units, squads and
 // the built-in player's knowledge snapshot. Nothing here walks the seat's
 // units to count them. A start is nil, and an alliance list is empty, when
-// the seat has no match.
+// the seat has no match. Interface version 1 reads metal and energy as
+// fields of `me`. Interface version 2 reads the same figures as
+// `me.resources`, one row per resource, and those fields are nil.
 
 #include "handles_internal.hpp"
 
 #include "internal.hpp"
+#include "read_only.hpp"
 
 #include "oa/base/game_math.hpp"
 #include "oa/core/player_setup.h"
@@ -76,6 +79,23 @@ void ensure_table(lua_State* lua, const void* token) {
     lua_newtable(lua);
     lua_pushvalue(lua, -1);
     lua_rawsetp(lua, LUA_REGISTRYINDEX, token);
+}
+
+/// True when this seat still reads metal and energy as fields of `me`.
+bool legacy_fields(lua_State* lua) {
+    const Seat* seat = seat_of(lua);
+    return seat == nullptr || seat->interface_version < interface_version_list;
+}
+
+/// Charges one unit and pushes nil when the seat is on the resource list.
+///
+/// @return true when the caller should read a metal or energy field
+bool legacy_store(lua_State* lua) {
+    if (legacy_fields(lua))
+        return true;
+    charge_one(lua);
+    push_nil(lua);
+    return false;
 }
 
 const oa::Player* seat_record(lua_State* lua) {
@@ -322,6 +342,136 @@ bool read_endpoint(
     return read_position(lua, index, function, out);
 }
 
+/// Writes one resource row. A null record leaves the figures unknown.
+void write_resource(
+    ResourceAmount* row,
+    const char* name,
+    const oa::Player* record,
+    float stored,
+    float storage,
+    float produced,
+    float requested,
+    float spent,
+    double surplus,
+    bool spent_known
+) {
+    row->name = name;
+    row->known = record != nullptr;
+    row->spent_known = record != nullptr && spent_known;
+    if (record == nullptr)
+        return;
+    row->stored = stored;
+    row->storage = storage;
+    row->produced = produced;
+    row->requested = requested;
+    row->spent = spent;
+    row->surplus = surplus;
+}
+
+/// Writes metal, then energy. Fewer than two slots writes nothing.
+///
+/// @return how many rows were written
+int32_t fill_game_resources(lua_State* lua, ResourceAmount* out, int32_t capacity) {
+    if (out == nullptr || capacity < 2)
+        return 0;
+    const Seat* seat = seat_of(lua);
+    const oa::Player* record = seat_record(lua);
+    bool spent_known = false;
+    match_runtime::SettledSpending spending{};
+    if (seat != nullptr && seat->match != nullptr && seat->player < OA_PLAYER_COUNT) {
+        spending = seat->match->settled_spending(seat->player);
+        spent_known = true;
+    }
+    write_resource(
+        &out[0],
+        "metal",
+        record,
+        record == nullptr ? 0.0f : record->metal,
+        record == nullptr ? 0.0f : record->metal_storage,
+        record == nullptr ? 0.0f : record->metal_produced,
+        record == nullptr ? 0.0f : record->metal_requested,
+        spending.metal,
+        record == nullptr ? 0.0 : oa::player_metal_surplus(record),
+        spent_known
+    );
+    write_resource(
+        &out[1],
+        "energy",
+        record,
+        record == nullptr ? 0.0f : record->energy,
+        record == nullptr ? 0.0f : record->energy_storage,
+        record == nullptr ? 0.0f : record->energy_produced,
+        record == nullptr ? 0.0f : record->energy_requested,
+        spending.energy,
+        record == nullptr ? 0.0 : oa::player_energy_surplus(record),
+        spent_known
+    );
+    return 2;
+}
+
+/// Asks the seat's call, or fills metal and energy when that call is null.
+///
+/// @return how many rows were written, never more than `capacity`
+int32_t collect_resources(lua_State* lua, ResourceAmount* out, int32_t capacity) {
+    if (out == nullptr || capacity <= 0)
+        return 0;
+    const Seat* seat = seat_of(lua);
+    int32_t wrote = 0;
+    if (seat != nullptr && seat->calls.resources != nullptr) {
+        wrote = seat->calls.resources(
+            const_cast<sim::ai::ComputerHost*>(&seat->calls.host), seat->player, out, capacity
+        );
+    } else {
+        wrote = fill_game_resources(lua, out, capacity);
+    }
+    if (wrote < 0)
+        wrote = 0;
+    if (wrote > capacity)
+        wrote = capacity;
+    return wrote;
+}
+
+/// Pushes one figure as `f32`, or nil when it is unknown.
+void push_figure(lua_State* lua, bool known, float value) {
+    if (!known)
+        push_nil(lua);
+    else
+        script_host::push_f32(lua, value);
+}
+
+/// Pushes one read-only resource row.
+void push_resource_row(lua_State* lua, const ResourceAmount& amount) {
+    lua_createtable(lua, 0, 7);
+    lua_pushstring(lua, amount.name == nullptr ? "" : amount.name);
+    lua_setfield(lua, -2, "name");
+    push_figure(lua, amount.known, amount.stored);
+    lua_setfield(lua, -2, "stored");
+    push_figure(lua, amount.known, amount.storage);
+    lua_setfield(lua, -2, "storage");
+    push_figure(lua, amount.known, amount.produced);
+    lua_setfield(lua, -2, "produced");
+    push_figure(lua, amount.known, amount.requested);
+    lua_setfield(lua, -2, "requested");
+    push_figure(lua, amount.known && amount.spent_known, amount.spent);
+    lua_setfield(lua, -2, "spent");
+    if (!amount.known)
+        push_nil(lua);
+    else
+        lua_pushnumber(lua, amount.surplus);
+    lua_setfield(lua, -2, "surplus");
+    push_read_only(lua, "me is read-only");
+}
+
+/// Pushes a fresh read-only list of `count` rows.
+void push_resource_list(lua_State* lua, const ResourceAmount* amounts, int32_t count) {
+    lua_createtable(lua, count, 0);
+    for (int32_t index = 0; index < count; ++index) {
+        push_resource_row(lua, amounts[index]);
+        lua_rawseti(lua, -2, static_cast<lua_Integer>(index) + 1);
+    }
+    push_read_only(lua, "me is read-only");
+}
+
 extern "C" {
 
 int me_index(lua_State* lua) {
@@ -449,6 +599,8 @@ int getter_color(lua_State* lua) {
 }
 
 int getter_energy(lua_State* lua) {
+    if (!legacy_store(lua))
+        return 1;
     charge_one(lua);
     const oa::Player* record = seat_record(lua);
     if (record == nullptr) {
@@ -460,6 +612,8 @@ int getter_energy(lua_State* lua) {
 }
 
 int getter_metal(lua_State* lua) {
+    if (!legacy_store(lua))
+        return 1;
     charge_one(lua);
     const oa::Player* record = seat_record(lua);
     if (record == nullptr) {
@@ -471,6 +625,8 @@ int getter_metal(lua_State* lua) {
 }
 
 int getter_energy_storage(lua_State* lua) {
+    if (!legacy_store(lua))
+        return 1;
     charge_one(lua);
     const oa::Player* record = seat_record(lua);
     if (record == nullptr) {
@@ -482,6 +638,8 @@ int getter_energy_storage(lua_State* lua) {
 }
 
 int getter_metal_storage(lua_State* lua) {
+    if (!legacy_store(lua))
+        return 1;
     charge_one(lua);
     const oa::Player* record = seat_record(lua);
     if (record == nullptr) {
@@ -493,6 +651,8 @@ int getter_metal_storage(lua_State* lua) {
 }
 
 int getter_energy_produced(lua_State* lua) {
+    if (!legacy_store(lua))
+        return 1;
     charge_one(lua);
     const oa::Player* record = seat_record(lua);
     if (record == nullptr) {
@@ -504,6 +664,8 @@ int getter_energy_produced(lua_State* lua) {
 }
 
 int getter_metal_produced(lua_State* lua) {
+    if (!legacy_store(lua))
+        return 1;
     charge_one(lua);
     const oa::Player* record = seat_record(lua);
     if (record == nullptr) {
@@ -515,6 +677,8 @@ int getter_metal_produced(lua_State* lua) {
 }
 
 int getter_energy_requested(lua_State* lua) {
+    if (!legacy_store(lua))
+        return 1;
     charge_one(lua);
     const oa::Player* record = seat_record(lua);
     if (record == nullptr) {
@@ -526,6 +690,8 @@ int getter_energy_requested(lua_State* lua) {
 }
 
 int getter_metal_requested(lua_State* lua) {
+    if (!legacy_store(lua))
+        return 1;
     charge_one(lua);
     const oa::Player* record = seat_record(lua);
     if (record == nullptr) {
@@ -539,6 +705,8 @@ int getter_metal_requested(lua_State* lua) {
 // What the seat's economy paid out at its last settlement. A seat with no
 // match has no settlement, so the field is nil.
 int push_spent(lua_State* lua, bool metal) {
+    if (!legacy_store(lua))
+        return 1;
     charge_one(lua);
     const Seat* seat = seat_of(lua);
     if (seat == nullptr || seat->match == nullptr || seat->player >= OA_PLAYER_COUNT) {
@@ -559,6 +727,8 @@ int getter_metal_spent(lua_State* lua) {
 }
 
 int getter_energy_surplus(lua_State* lua) {
+    if (!legacy_store(lua))
+        return 1;
     charge_one(lua);
     const oa::Player* record = seat_record(lua);
     if (record == nullptr) {
@@ -570,6 +740,8 @@ int getter_energy_surplus(lua_State* lua) {
 }
 
 int getter_metal_surplus(lua_State* lua) {
+    if (!legacy_store(lua))
+        return 1;
     charge_one(lua);
     const oa::Player* record = seat_record(lua);
     if (record == nullptr) {
@@ -1123,6 +1295,43 @@ int brain_direction(lua_State* lua) {
     return 1;
 }
 
+int getter_resources(lua_State* lua) {
+    const Seat* seat = seat_of(lua);
+    if (seat == nullptr || seat->interface_version < interface_version_list) {
+        charge_one(lua);
+        push_nil(lua);
+        return 1;
+    }
+    ResourceAmount amounts[static_cast<std::size_t>(resource_list_cap)]{};
+    const int32_t count = collect_resources(lua, amounts, resource_list_cap);
+    charge_sequence(lua, static_cast<std::size_t>(count));
+    push_resource_list(lua, amounts, count);
+    return 1;
+}
+
+int brain_interface(lua_State* lua) {
+    Seat* seat = seat_of(lua);
+    const int arguments = lua_gettop(lua);
+    if (arguments == 0) {
+        charge_one(lua);
+        const int version =
+            seat == nullptr ? static_cast<int>(interface_version_fields) : seat->interface_version;
+        lua_pushinteger(lua, version);
+        return 1;
+    }
+    if (arguments != 1 || lua_isinteger(lua, 1) == 0)
+        return luaL_error(lua, "brain.interface: argument 1 must be 1 or 2");
+    const lua_Integer asked = lua_tointeger(lua, 1);
+    if (asked != static_cast<lua_Integer>(interface_version_fields) &&
+        asked != static_cast<lua_Integer>(interface_version_list))
+        return luaL_error(lua, "brain.interface: argument 1 must be 1 or 2");
+    charge_one(lua);
+    if (seat != nullptr)
+        seat->interface_version = static_cast<uint8_t>(asked);
+    lua_pushinteger(lua, asked);
+    return 1;
+}
+
 } // extern "C"
 
 void move_field(lua_State* lua, int table_index, int hidden_index, const char* name) {
@@ -1230,6 +1439,7 @@ void install_me(lua_State* lua, Seat& seat) {
     add_me_getter(lua, "metal_spent", getter_metal_spent);
     add_me_getter(lua, "energy_surplus", getter_energy_surplus);
     add_me_getter(lua, "metal_surplus", getter_metal_surplus);
+    add_me_getter(lua, "resources", getter_resources);
     add_me_getter(lua, "tick", getter_tick);
     add_me_getter(lua, "handed_over", getter_handed_over);
     add_me_getter(lua, "refused_assignments", getter_refused);
@@ -1255,6 +1465,8 @@ void install_me(lua_State* lua, Seat& seat) {
     lua_setfield(lua, -2, "distance");
     lua_pushcfunction(lua, brain_direction);
     lua_setfield(lua, -2, "direction");
+    lua_pushcfunction(lua, brain_interface);
+    lua_setfield(lua, -2, "interface");
     lua_setglobal(lua, "brain");
 }
 

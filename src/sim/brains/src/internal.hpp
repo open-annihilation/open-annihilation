@@ -249,6 +249,8 @@ struct Seat {
     bool shadow{};
     /// The calls Lua reaches the match through. Empty until the seat is filled.
     SeatCalls calls{};
+    /// The interface `brain.interface` selected. Version 1 until a script asks.
+    uint8_t interface_version{interface_version_fields};
     /// The built-in player's set-up draws. Meaningful when `setup_ready`.
     match_runtime::SetUpRecord setup{};
     /// True once `setup` holds this seat's record.

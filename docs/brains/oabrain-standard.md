@@ -917,6 +917,10 @@ is 2. It returns nil when the seat's table does not reach the type.
 
 `me` is read-only. Assigning a field raises `me is read-only`.
 
+The economy is interface version 1 until a script selects version 2 with
+`brain.interface`. Version 1 is the metal and energy fields in this table.
+Version 2 is `me.resources`. [7.5.1 The economy](#751-the-economy).
+
 | Name | What it is |
 | --- | --- |
 | `me.player` | The player index, 0 to 9. |
@@ -933,6 +937,7 @@ is 2. It returns nil when the seat's table does not reach the type.
 | `me.energy_requested`, `me.metal_requested` | Demand, per second, as `f32`: what the seat's units asked for, paid or not. |
 | `me.energy_spent`, `me.metal_spent` | What was actually paid out, per second, as `f32`. Never more than the store and the income could pay. Nil with no match. |
 | `me.energy_surplus`, `me.metal_surplus` | Produced less requested, per second, as Lua numbers. |
+| `me.resources` | Nil on interface version 1. On version 2, the game's resources, one read-only row per resource. [7.5.1 The economy](#751-the-economy). |
 | `me.tick` | The match tick. |
 | `me.handed_over` | False when the seat is made before the built-in player's set-up has run. |
 | `me.refused_assignments` | Assignments the seat refused. |
@@ -1052,6 +1057,45 @@ solar collector costs 760 energy and 145 metal with a build time of 2495:
 an earlier engine they are nil. A brain that needs them asks for
 `">= 0.8.7"` in `requires.engine`
 ([3.7 works-with and requires](#37-works-with-and-requires)).
+
+`brain.interface` selects how the seat reports those figures. A seat
+starts on version 1, including a seat made again for a reload: the script
+selects when it runs. `brain.interface()` returns the version.
+`brain.interface(1)` and `brain.interface(2)` select that version and
+return it. Any other call raises
+`brain.interface: argument 1 must be 1 or 2`. The charge is one unit.
+
+Version 1 is the twelve fields above. `me.resources` is nil.
+
+Version 2 leaves those twelve fields nil. `me.resources` is the game's
+resources, built again each time it is read, in the order the resource bar
+draws them. In this game the list is metal, then energy. `#me.resources`
+is how many there are. A brain finds a resource by comparing `name`. The
+order `pairs` walks is not part of the interface. A write to the list or
+to an entry raises `me is read-only`. The charge is one unit plus one
+unit per resource.
+
+Each entry is a read-only table:
+
+| Field | What it is |
+| --- | --- |
+| `name` | The resource's name. |
+| `stored` | What the store holds now, as `f32`. |
+| `storage` | How much the store can hold, as `f32`. |
+| `produced` | Income, per second, as `f32`. |
+| `requested` | Demand, per second, as `f32`. |
+| `spent` | What was paid out, per second, as `f32`. Nil when the seat has no match. |
+| `surplus` | Produced less requested, per second, as a Lua number. |
+
+`stored`, `storage`, `produced`, `requested` and `surplus` are nil when
+the seat has no player record. The name is still reported, so a script
+can see which resources the game has. `spent` is nil whenever the seat
+has no match, including when the other figures are present. The figures
+are the same ones version 1 reads, from the same settlement as the rest
+of this section.
+
+A brain that never calls `brain.interface` stays on version 1. Its metal
+and energy fields keep the readings this section describes.
 
 #### 7.5.2 Counting units
 
@@ -1737,6 +1781,14 @@ three-part releases, one to four comparisons, at most 64 bytes, and the
 value quoted when it starts with `>`. The installer and `oa-tool brain check`
 ask whether this build meets it. Reading the manifest does not.
 
+### 15.1 The interface version
+
+A script selects the interface version at run time with `brain.interface`,
+described in [7.5.1 The economy](#751-the-economy). `oabrain` stays the
+package format, and `version` stays the mutator version. Version 1 is the
+default. A package written for version 1 loads and runs with no change to
+its manifest, and `oabrain` stays 1.
+
 ## 16. Glossary
 
 | Term | Meaning |
@@ -1754,5 +1806,6 @@ ask whether this build meets it. Reading the manifest does not.
 | Settlement | A player's economy settling, once a second of game time: the second's income comes in and the units' requests are paid. |
 | `fixed` | A 16.16 count, 65536 to one world unit. |
 | `f32` | One binary32 value, the width of a player's resources. |
+| Interface version | The economy shape `brain.interface` selects. Version 1 is the metal and energy fields. Version 2 is `me.resources`. |
 | Network | A format-1 `.oann` file the manifest names, run with `brain.network`. |
 | Classic | The example brain whose files match this build's `brains/classic/` bytes. It draws the shared stream and may write standing bits directly. |

@@ -286,6 +286,13 @@ read-only`. The seat then reads its name, side, team and color, its resources
 as `f32`, and its surpluses as Lua numbers. `energy_spent` and `metal_spent`
 are what the match's last settlement for the seat paid out
 (`Match::settled_spending`), as `f32`; they are nil for a seat with no match.
+`brain.interface` selects that shape. It starts at 1, the metal and energy
+fields. `brain.interface(2)` makes `me.resources` the list, metal then
+energy, and those fields read nil. A script that never calls it stays on
+version 1. Each read builds the list again. An entry has `name`, `stored`,
+`storage`, `produced`, `requested`, `spent` and `surplus`. A null resource
+call fills that metal and energy list; a call the seat was given fills the
+game's own names, and `me.resources` reads it only on version 2.
 `tick` is the match tick.
 `handed_over` is recorded when the seat is made: false before the built-in
 player's set-up has run, true when a seat is made after that. `me.knowledge`
