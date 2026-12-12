@@ -391,6 +391,9 @@ void underwater_extractor_base(AssetStore& assets, present::model::ModelLibrary&
                           << " " << record.velocity.y << " " << record.velocity.z << " spin "
                           << record.spin_rate[0] << " " << record.spin_rate[1] << " "
                           << record.spin_rate[2] << "\n";
+            }
+            for (const auto& shard : base_shards) {
+                const auto& record = services.records[shard.record];
                 CHECK(
                     record.velocity.x == shard.velocity.x &&
                     record.velocity.y == shard.velocity.y && record.velocity.z == shard.velocity.z
