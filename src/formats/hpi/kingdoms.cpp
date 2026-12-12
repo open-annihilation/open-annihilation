@@ -17,7 +17,7 @@
 namespace oa {
 namespace {
 
-constexpr std::uint32_t kKeyByteLimit = 1U << 20;
+constexpr uint32_t kKeyByteLimit = 1U << 20;
 
 char ascii_lower(char value) noexcept {
     return value >= 'A' && value <= 'Z' ? static_cast<char>(value + ('a' - 'A')) : value;
@@ -36,9 +36,14 @@ bool same_name(std::string_view left, std::string_view right) noexcept {
     return true;
 }
 
-bool name_less(const std::filesystem::path& left, const std::filesystem::path& right) noexcept {
-    const auto a = left.filename().string();
-    const auto b = right.filename().string();
+std::string filename_utf8(const std::filesystem::path& path) {
+    const auto text = path.filename().u8string();
+    return std::string(reinterpret_cast<const char*>(text.data()), text.size());
+}
+
+bool name_less(const std::filesystem::path& left, const std::filesystem::path& right) {
+    const auto a = filename_utf8(left);
+    const auto b = filename_utf8(right);
     return std::lexicographical_compare(a.begin(), a.end(), b.begin(), b.end(), [](char x, char y) {
         return static_cast<unsigned char>(ascii_upper(x)) <
                static_cast<unsigned char>(ascii_upper(y));
@@ -47,7 +52,7 @@ bool name_less(const std::filesystem::path& left, const std::filesystem::path& r
 
 /// A non-negative integer, little-endian 32-bit limbs, no leading zero limb.
 struct Wide {
-    std::vector<std::uint32_t> limb;
+    std::vector<uint32_t> limb;
 
     [[nodiscard]] bool zero() const noexcept { return limb.empty(); }
 
@@ -56,18 +61,18 @@ struct Wide {
             limb.pop_back();
     }
 
-    void shift_byte(std::uint8_t byte) {
-        std::uint32_t carry = byte;
+    void shift_byte(uint8_t byte) {
+        uint32_t carry = byte;
         for (auto& part : limb) {
-            const auto value = (static_cast<std::uint64_t>(part) << 8) + carry;
-            part = static_cast<std::uint32_t>(value);
-            carry = static_cast<std::uint32_t>(value >> 32);
+            const auto value = (static_cast<uint64_t>(part) << 8) + carry;
+            part = static_cast<uint32_t>(value);
+            carry = static_cast<uint32_t>(value >> 32);
         }
         if (carry != 0)
             limb.push_back(carry);
     }
 
-    [[nodiscard]] static Wide from_bytes(std::span<const std::uint8_t> bytes) {
+    [[nodiscard]] static Wide from_bytes(std::span<const uint8_t> bytes) {
         Wide value;
         for (const auto byte : bytes)
             value.shift_byte(byte);
@@ -75,7 +80,7 @@ struct Wide {
         return value;
     }
 
-    [[nodiscard]] static Wide from_word(std::uint32_t word) {
+    [[nodiscard]] static Wide from_word(uint32_t word) {
         Wide value;
         if (word != 0)
             value.limb.push_back(word);
@@ -92,54 +97,54 @@ struct Wide {
         return 0;
     }
 
-    void add_word(std::uint32_t word) {
-        std::uint64_t carry = word;
+    void add_word(uint32_t word) {
+        uint64_t carry = word;
         for (auto& part : limb) {
             carry += part;
-            part = static_cast<std::uint32_t>(carry);
+            part = static_cast<uint32_t>(carry);
             carry >>= 32;
             if (carry == 0)
                 return;
         }
         if (carry != 0)
-            limb.push_back(static_cast<std::uint32_t>(carry));
+            limb.push_back(static_cast<uint32_t>(carry));
     }
 
     void add(const Wide& other) {
-        std::uint64_t carry = 0;
+        uint64_t carry = 0;
         const auto count = std::max(limb.size(), other.limb.size());
         limb.resize(count);
         for (std::size_t index = 0; index < count; ++index) {
             carry += limb[index];
             if (index < other.limb.size())
                 carry += other.limb[index];
-            limb[index] = static_cast<std::uint32_t>(carry);
+            limb[index] = static_cast<uint32_t>(carry);
             carry >>= 32;
         }
         if (carry != 0)
-            limb.push_back(static_cast<std::uint32_t>(carry));
+            limb.push_back(static_cast<uint32_t>(carry));
     }
 
     /// Subtracts `other`, which is no greater than this value.
     void subtract(const Wide& other) {
-        std::int64_t borrow = 0;
+        int64_t borrow = 0;
         for (std::size_t index = 0; index < limb.size(); ++index) {
-            auto value = static_cast<std::int64_t>(limb[index]) - borrow;
+            auto value = static_cast<int64_t>(limb[index]) - borrow;
             if (index < other.limb.size())
                 value -= other.limb[index];
             if (value < 0) {
-                value += static_cast<std::int64_t>(1) << 32;
+                value += static_cast<int64_t>(1) << 32;
                 borrow = 1;
             } else {
                 borrow = 0;
             }
-            limb[index] = static_cast<std::uint32_t>(value);
+            limb[index] = static_cast<uint32_t>(value);
         }
         trim();
     }
 
     void shift_bit() {
-        std::uint32_t carry = 0;
+        uint32_t carry = 0;
         for (auto& part : limb) {
             const auto next = part >> 31;
             part = (part << 1) | carry;
@@ -150,7 +155,7 @@ struct Wide {
     }
 
     void unshift_bit() {
-        std::uint32_t carry = 0;
+        uint32_t carry = 0;
         for (std::size_t index = limb.size(); index-- > 0;) {
             const auto next = limb[index] & 1U;
             limb[index] = (limb[index] >> 1) | (carry << 31);
@@ -186,15 +191,15 @@ struct Wide {
         for (std::size_t i = 0; i < left.limb.size(); ++i) {
             for (std::size_t j = 0; j < right.limb.size(); ++j) {
                 auto value =
-                    static_cast<std::uint64_t>(left.limb[i]) * right.limb[j] + product.limb[i + j];
-                product.limb[i + j] = static_cast<std::uint32_t>(value);
+                    static_cast<uint64_t>(left.limb[i]) * right.limb[j] + product.limb[i + j];
+                product.limb[i + j] = static_cast<uint32_t>(value);
                 auto carry = value >> 32;
                 auto at = i + j + 1;
                 while (carry != 0) {
                     if (at == product.limb.size())
                         product.limb.push_back(0);
                     value = product.limb[at] + carry;
-                    product.limb[at] = static_cast<std::uint32_t>(value);
+                    product.limb[at] = static_cast<uint32_t>(value);
                     carry = value >> 32;
                     ++at;
                 }
@@ -234,25 +239,25 @@ struct Wide {
     }
 };
 
-std::uint32_t mix_word(std::span<const std::uint8_t> bytes) noexcept {
-    std::uint8_t total = 0;
-    std::uint8_t mixed = 0;
-    std::uint8_t folded = 0;
-    std::uint8_t added = 0;
+uint32_t mix_word(std::span<const uint8_t> bytes) noexcept {
+    uint8_t total = 0;
+    uint8_t mixed = 0;
+    uint8_t folded = 0;
+    uint8_t added = 0;
     for (std::size_t index = 0; index < bytes.size(); ++index) {
         const auto byte = bytes[index];
-        const auto low = static_cast<std::uint8_t>(index);
-        total = static_cast<std::uint8_t>(total + byte);
-        mixed = static_cast<std::uint8_t>(mixed ^ byte);
-        folded = static_cast<std::uint8_t>(folded + static_cast<std::uint8_t>(low ^ byte));
-        added = static_cast<std::uint8_t>(added ^ static_cast<std::uint8_t>(low + byte));
+        const auto low = static_cast<uint8_t>(index);
+        total = static_cast<uint8_t>(total + byte);
+        mixed = static_cast<uint8_t>(mixed ^ byte);
+        folded = static_cast<uint8_t>(folded + static_cast<uint8_t>(low ^ byte));
+        added = static_cast<uint8_t>(added ^ static_cast<uint8_t>(low + byte));
     }
-    return static_cast<std::uint32_t>(total) | (static_cast<std::uint32_t>(mixed) << 8) |
-           (static_cast<std::uint32_t>(folded) << 16) | (static_cast<std::uint32_t>(added) << 24);
+    return static_cast<uint32_t>(total) | (static_cast<uint32_t>(mixed) << 8) |
+           (static_cast<uint32_t>(folded) << 16) | (static_cast<uint32_t>(added) << 24);
 }
 
 /// Reads a BER length. Returns false when the length runs past the buffer.
-bool read_length(std::span<const std::uint8_t> bytes, std::size_t& cursor, std::size_t& length) {
+bool read_length(std::span<const uint8_t> bytes, std::size_t& cursor, std::size_t& length) {
     if (cursor >= bytes.size())
         return false;
     const auto first = bytes[cursor++];
@@ -269,20 +274,20 @@ bool read_length(std::span<const std::uint8_t> bytes, std::size_t& cursor, std::
     return true;
 }
 
-std::vector<std::uint8_t> digest_bytes(std::span<const std::uint8_t> bytes) {
+std::vector<uint8_t> digest_bytes(std::span<const uint8_t> bytes) {
     const auto word = mix_word(bytes);
     const auto words = bytes.size() / 4;
-    std::uint32_t sum = 0;
-    std::uint32_t mixed = 0;
-    std::uint32_t folded = 0;
-    std::uint32_t added = 0;
+    uint32_t sum = 0;
+    uint32_t mixed = 0;
+    uint32_t folded = 0;
+    uint32_t added = 0;
     if (words != 0) {
-        auto index = static_cast<std::uint32_t>(words - 1);
+        auto index = static_cast<uint32_t>(words - 1);
         for (std::size_t at = 0; at < words; ++at) {
-            const auto value = static_cast<std::uint32_t>(bytes[at * 4]) |
-                               (static_cast<std::uint32_t>(bytes[at * 4 + 1]) << 8) |
-                               (static_cast<std::uint32_t>(bytes[at * 4 + 2]) << 16) |
-                               (static_cast<std::uint32_t>(bytes[at * 4 + 3]) << 24);
+            const auto value = static_cast<uint32_t>(bytes[at * 4]) |
+                               (static_cast<uint32_t>(bytes[at * 4 + 1]) << 8) |
+                               (static_cast<uint32_t>(bytes[at * 4 + 2]) << 16) |
+                               (static_cast<uint32_t>(bytes[at * 4 + 3]) << 24);
             mixed ^= value;
             sum += value;
             folded += value ^ index;
@@ -290,25 +295,24 @@ std::vector<std::uint8_t> digest_bytes(std::span<const std::uint8_t> bytes) {
             --index;
         }
     }
-    std::vector<std::uint8_t> out(24);
-    const auto size = static_cast<std::uint32_t>(bytes.size());
-    const std::uint32_t parts[] = {size, word, sum, mixed, folded, added};
+    std::vector<uint8_t> out(24);
+    const auto size = static_cast<uint32_t>(bytes.size());
+    const uint32_t parts[] = {size, word, sum, mixed, folded, added};
     for (std::size_t index = 0; index < 6; ++index) {
-        out[index * 4] = static_cast<std::uint8_t>(parts[index]);
-        out[index * 4 + 1] = static_cast<std::uint8_t>(parts[index] >> 8);
-        out[index * 4 + 2] = static_cast<std::uint8_t>(parts[index] >> 16);
-        out[index * 4 + 3] = static_cast<std::uint8_t>(parts[index] >> 24);
+        out[index * 4] = static_cast<uint8_t>(parts[index]);
+        out[index * 4 + 1] = static_cast<uint8_t>(parts[index] >> 8);
+        out[index * 4 + 2] = static_cast<uint8_t>(parts[index] >> 16);
+        out[index * 4 + 3] = static_cast<uint8_t>(parts[index] >> 24);
     }
     return out;
 }
 
-std::uint32_t load_le32(const std::uint8_t* bytes) noexcept {
-    return static_cast<std::uint32_t>(bytes[0]) | (static_cast<std::uint32_t>(bytes[1]) << 8) |
-           (static_cast<std::uint32_t>(bytes[2]) << 16) |
-           (static_cast<std::uint32_t>(bytes[3]) << 24);
+uint32_t load_le32(const uint8_t* bytes) noexcept {
+    return static_cast<uint32_t>(bytes[0]) | (static_cast<uint32_t>(bytes[1]) << 8) |
+           (static_cast<uint32_t>(bytes[2]) << 16) | (static_cast<uint32_t>(bytes[3]) << 24);
 }
 
-bool read_exact(std::istream& input, std::uint64_t offset, std::span<std::uint8_t> output) {
+bool read_exact(std::istream& input, uint64_t offset, std::span<uint8_t> output) {
     input.clear();
     input.seekg(static_cast<std::streamoff>(offset));
     if (!input)
@@ -326,15 +330,15 @@ find_named(const std::filesystem::path& folder, std::string_view name) {
     for (const auto& entry : entries) {
         if (!entry.is_regular_file(error))
             continue;
-        if (same_name(entry.path().filename().string(), name))
+        if (same_name(filename_utf8(entry.path()), name))
             return entry.path();
     }
     return std::nullopt;
 }
 
-bool version_is(const std::filesystem::path& path, std::uint32_t version) {
+bool version_is(const std::filesystem::path& path, uint32_t version) {
     std::ifstream input(path, std::ios::binary);
-    std::uint8_t bytes[8] = {};
+    uint8_t bytes[8] = {};
     input.read(reinterpret_cast<char*>(bytes), sizeof bytes);
     if (input.gcount() != static_cast<std::streamsize>(sizeof bytes))
         return false;
@@ -351,7 +355,7 @@ bool gog_marker(const std::filesystem::path& folder) {
     for (const auto& entry : entries) {
         if (!entry.is_regular_file(error))
             continue;
-        const auto name = entry.path().filename().string();
+        const auto name = filename_utf8(entry.path());
         std::string lower;
         lower.resize(name.size());
         std::transform(name.begin(), name.end(), lower.begin(), ascii_lower);
@@ -366,7 +370,7 @@ bool gog_marker(const std::filesystem::path& folder) {
 
 namespace hpi_detail {
 
-SignatureKey load_signature_key(std::span<const std::uint8_t> bytes) {
+SignatureKey load_signature_key(std::span<const uint8_t> bytes) {
     SignatureKey key;
     if (bytes.empty() || mix_word(bytes) == 0)
         return key;
@@ -407,7 +411,7 @@ bool signature_accepts(const SignatureKey& key, const std::filesystem::path& arc
     if (key.state != KeyState::active || key.half <= 0)
         return false;
     std::ifstream input(archive, std::ios::binary);
-    std::uint8_t header[formats::hpi::HeaderSizeV2] = {};
+    uint8_t header[formats::hpi::HeaderSizeV2] = {};
     if (!read_exact(input, 0, header))
         return false;
     if (load_le32(header) != formats::hpi::HeaderMarker ||
@@ -417,16 +421,16 @@ bool signature_accepts(const SignatureKey& key, const std::filesystem::path& arc
     const auto directory_size = load_le32(header + 12);
     if (directory_size > kKeyByteLimit)
         return false;
-    std::vector<std::uint8_t> directory(directory_size);
+    std::vector<uint8_t> directory(directory_size);
     if (!directory.empty() && !read_exact(input, directory_at, directory))
         return false;
-    std::vector<std::uint8_t> blob(20 + directory.size());
+    std::vector<uint8_t> blob(20 + directory.size());
     std::copy_n(header + 8, 20, blob.begin());
     if (!directory.empty())
         std::copy(directory.begin(), directory.end(), blob.begin() + 20);
     const auto signature_at = load_le32(header + 28);
     const auto signature_bytes = static_cast<std::size_t>(key.half) * 2U;
-    std::vector<std::uint8_t> signature(signature_bytes);
+    std::vector<uint8_t> signature(signature_bytes);
     if (!read_exact(input, signature_at, signature))
         return false;
     const auto digest = digest_bytes(blob);
@@ -489,7 +493,7 @@ std::vector<std::filesystem::path> kingdoms_map_packages(const std::filesystem::
     for (const auto& entry : top) {
         if (!entry.is_directory(error))
             continue;
-        if (same_name(entry.path().filename().string(), "Maps"))
+        if (same_name(filename_utf8(entry.path()), "Maps"))
             maps = entry.path();
     }
     if (!maps)
@@ -500,7 +504,7 @@ std::vector<std::filesystem::path> kingdoms_map_packages(const std::filesystem::
     for (const auto& entry : entries) {
         if (!entry.is_regular_file(error))
             continue;
-        const auto name = entry.path().filename().string();
+        const auto name = filename_utf8(entry.path());
         if (name.size() >= 4 && same_name(std::string_view(name).substr(name.size() - 4), ".kmp"))
             packages.push_back(entry.path());
     }

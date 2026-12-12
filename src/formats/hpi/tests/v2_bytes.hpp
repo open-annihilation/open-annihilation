@@ -43,10 +43,12 @@ struct V2Archive {
 
 namespace detail {
 
+/// Writes a little-endian 32-bit value at a byte offset.
 inline void put32(std::vector<uint8_t>& bytes, std::size_t at, uint32_t value) {
     base::bytes::store_le32(bytes.data() + at, value);
 }
 
+/// One SQSH zlib chunk, scrambled when asked.
 inline std::vector<uint8_t> zlib_chunk(std::span<const uint8_t> plain, bool scrambled) {
     uLongf packed = compressBound(static_cast<uLong>(plain.size()));
     std::vector<uint8_t> payload(packed);
@@ -88,6 +90,7 @@ struct NodeDir {
     std::vector<NodeFile> files;
 };
 
+/// Returns the named subdirectory, creating it when it is missing.
 inline NodeDir* ensure_dir(NodeDir& parent, const std::string& name) {
     for (auto& sub : parent.subs)
         if (sub.name == name)
@@ -96,6 +99,7 @@ inline NodeDir* ensure_dir(NodeDir& parent, const std::string& name) {
     return &parent.subs.back();
 }
 
+/// Adds one file under its path in the directory tree.
 inline void add_file(NodeDir& root, const V2File& file) {
     std::vector<std::string> parts;
     std::string part;
@@ -120,6 +124,7 @@ inline void add_file(NodeDir& root, const V2File& file) {
     );
 }
 
+/// Writes this directory's names and records where each one starts.
 inline void assign_names(NodeDir& directory, std::vector<uint8_t>& names) {
     const auto put = [&](const std::string& name) {
         const auto at = static_cast<uint32_t>(names.size());
@@ -134,6 +139,7 @@ inline void assign_names(NodeDir& directory, std::vector<uint8_t>& names) {
         file.name_at = put(file.name);
 }
 
+/// Lays this directory's records into the directory block.
 inline void layout(NodeDir& directory, std::vector<uint8_t>& block) {
     const auto first_sub = static_cast<uint32_t>(block.size());
     block.resize(block.size() + directory.subs.size() * formats::hpi::DirectoryRecordSizeV2);
@@ -156,6 +162,7 @@ inline void layout(NodeDir& directory, std::vector<uint8_t>& block) {
         layout(sub, block);
 }
 
+/// Places file bytes and fills each file record.
 inline void
 place_files(NodeDir& directory, std::vector<uint8_t>& block, std::vector<uint8_t>& data) {
     for (auto& file : directory.files) {
