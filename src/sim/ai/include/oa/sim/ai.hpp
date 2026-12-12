@@ -290,9 +290,9 @@ bool computer_players_initialize(ComputerPlayers* state, const ComputerHost& hos
 
 /// Clears the setup flag so the next initialisation prepares the records again.
 ///
-/// The match's load pass is stored with a keyframe. The setup flag is not, so a
-/// restored loading keyframe would otherwise skip the placement draws. Null does
-/// nothing.
+/// The opening load pass calls this. That pass is stored with a keyframe and
+/// the setup flag is not, so a restored opening keyframe would otherwise skip
+/// the placement draws. A later pass does not call this. Null does nothing.
 ///
 /// @param[in,out] state computer players
 void computer_players_reopen_setup(ComputerPlayers* state) noexcept;
