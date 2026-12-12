@@ -36,7 +36,7 @@ constexpr uint32_t kShortMovieFrames = 239;
 
 struct FramePin {
     std::string_view file;
-    uint32_t index;
+    uint32_t index{};
     std::string_view sha256;
 };
 
