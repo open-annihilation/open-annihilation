@@ -25,8 +25,85 @@ constexpr std::size_t most_ids = 16;
 /// The base a manifest used to name, before supportedGames.
 constexpr std::string_view legacy_base_text = "ta-3.1c";
 
+/// Kingdoms, as a mod profile's requires.base names it.
+constexpr std::string_view kingdoms_profile_base = "tak-30bb";
+
 /// The base game that legacy name reads as.
 constexpr std::string_view totala_id = "totala";
+
+/// Kingdoms, the other title.
+constexpr std::string_view kingdoms_id = "kingdoms";
+
+/// Which title a base game belongs to. The demo belongs with its full game.
+enum class Title : uint8_t { none, annihilation, kingdoms };
+
+/// The title of a base-game id. A demo shares its full game's title.
+///
+/// @param id a bundle id
+/// @return the title, or none when the id is not one of these base games
+Title title_of(std::string_view id) noexcept {
+    if (id == totala_id || id == "totala-demo")
+        return Title::annihilation;
+    if (id == kingdoms_id || id == "kingdoms-demo")
+        return Title::kingdoms;
+    return Title::none;
+}
+
+/// The bundle id a known requires.base reads as. Empty when it is not known.
+///
+/// @param text the value
+/// @return totala, kingdoms, or the base-game id itself
+std::string bundle_for_base_text(std::string_view text) {
+    if (text == legacy_base_text)
+        return std::string{totala_id};
+    if (text == kingdoms_profile_base)
+        return std::string{kingdoms_id};
+    const bundles::Bundle* bundle = bundles::find_bundle(text);
+    if (bundle != nullptr && bundle->kind == bundles::Kind::base_game)
+        return std::string{bundle->id};
+    return {};
+}
+
+/// The English name of a bundle. An unknown id is returned as it was given.
+///
+/// @param id a bundle id
+/// @return the name
+std::string english_name(std::string_view id) {
+    const bundles::Bundle* bundle = bundles::find_bundle(id);
+    if (bundle == nullptr)
+        return std::string{id};
+    return std::string{bundle->english_name};
+}
+
+/// Joins English names in the order given.
+///
+/// @param ids bundle ids
+/// @return the names, separated by ", "
+std::string english_list(const std::vector<std::string>& ids) {
+    std::string out;
+    for (const std::string& id : ids) {
+        if (!out.empty())
+            out += ", ";
+        out += english_name(id);
+    }
+    return out;
+}
+
+/// Tells whether any supported game belongs to the same title as `base`.
+///
+/// @param base a base-game id
+/// @param games supported games
+/// @return true when one of them shares its title
+bool shares_title(std::string_view base, const std::vector<std::string>& games) noexcept {
+    const Title wanted = title_of(base);
+    if (wanted == Title::none)
+        return false;
+    for (const std::string& id : games) {
+        if (title_of(id) == wanted)
+            return true;
+    }
+    return false;
+}
 
 /// The key a package writes for the games it runs with.
 constexpr std::string_view games_key = "supportedGames";
@@ -192,10 +269,17 @@ void read_content_needs(
     std::vector<KeyProblem>& problems
 ) {
     needs = {};
+    const Node* base = nullptr;
     if (requires_block != nullptr) {
-        const Node* base = find_entry(*requires_block, "base");
-        needs.legacy_base =
-            base != nullptr && base->kind == NodeKind::string && base->text == legacy_base_text;
+        base = find_entry(*requires_block, "base");
+        if (base != nullptr && base->kind == NodeKind::string) {
+            const std::string id = bundle_for_base_text(base->text);
+            if (!id.empty()) {
+                needs.requires_base = base->text;
+                needs.named_base = id;
+                needs.legacy_base = base->text == legacy_base_text;
+            }
+        }
     }
 
     const Node* games = find_entry(root, games_key);
@@ -240,12 +324,28 @@ void read_content_needs(
         needs.expansions_written = expansions_ok;
     }
 
-    if (games == nullptr)
-        needs.supported_games = omitted_games(when_omitted, needs.legacy_base);
-    else if (games_ok)
+    if (games == nullptr) {
+        if (!needs.named_base.empty())
+            needs.supported_games = {needs.named_base};
+        else
+            needs.supported_games = omitted_games(when_omitted, false);
+    } else if (games_ok) {
         needs.supported_games = std::move(written_games);
+    }
     if (expansions_ok)
         needs.required_expansions = std::move(written_expansions);
+
+    if (games != nullptr && games_ok && !needs.named_base.empty() &&
+        !shares_title(needs.named_base, needs.supported_games)) {
+        const TextPosition position = base != nullptr ? base->position : TextPosition{};
+        add_problem(
+            problems,
+            position,
+            "requires.base",
+            "requires.base '" + needs.requires_base + "' is " + english_name(needs.named_base) +
+                "; supportedGames names " + english_list(needs.supported_games)
+        );
+    }
 
     if (!games_ok || !expansions_ok || needs.supported_games.empty())
         return;
@@ -257,10 +357,37 @@ void read_content_needs(
             continue;
         const std::string path = std::string{expansions_key} + "[" + std::to_string(index) + "]";
         const TextPosition position = expansions != nullptr ? expansions->position : TextPosition{};
-        add_problem(
-            problems, position, path, path + ": '" + id + "' extends none of the supported games"
-        );
+        std::string message =
+            path + ": '" + id + "' (" + english_name(id) + ") extends none of the supported games";
+        if (bundle != nullptr) {
+            std::vector<std::string> extended;
+            for (const std::string_view game : bundle->extends)
+                extended.emplace_back(game);
+            message += "; it extends " + english_list(extended) + ", and the supported games are " +
+                       english_list(games_held);
+        }
+        add_problem(problems, position, path, std::move(message));
     }
+}
+
+bool known_requires_base(std::string_view text) noexcept {
+    return !bundle_for_base_text(text).empty();
+}
+
+std::string
+package_game_refusal(std::span<const std::string> supported_games, std::string_view playing_id) {
+    const Title playing = title_of(playing_id);
+    if (playing == Title::none)
+        return {};
+    std::vector<std::string> games;
+    if (supported_games.empty())
+        games.emplace_back(totala_id);
+    else
+        games.assign(supported_games.begin(), supported_games.end());
+    if (shares_title(playing_id, games))
+        return {};
+    return "this package is for " + english_list(games) + "; this game is " +
+           english_name(playing_id);
 }
 
 } // namespace oa::data::content_bundles

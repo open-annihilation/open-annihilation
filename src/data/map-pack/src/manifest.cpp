@@ -83,9 +83,6 @@ constexpr int32_t least_players = 2;
 /// The fewest paths a packed map lists: its own OTA and its own TNT.
 constexpr std::size_t least_files_per_map = 2;
 
-/// The game data every pack builds on, when it names a base.
-constexpr std::string_view base_game = "ta-3.1c";
-
 /// The first code point that is not a C0 control character.
 constexpr char32_t first_printable = 0x20;
 
@@ -846,12 +843,10 @@ read_requires(const oamod::Node& node, std::string& base, std::vector<Problem>& 
     const oamod::Node* base_node = oamod::find_entry(node, "base");
     if (base_node == nullptr)
         return &node;
-    if (base_node->kind != oamod::NodeKind::string || base_node->text != base_game) {
+    if (base_node->kind != oamod::NodeKind::string ||
+        !oa::data::content_bundles::known_requires_base(base_node->text)) {
         add_problem(
-            problems,
-            base_node->position,
-            "requires.base",
-            "requires.base must be " + std::string{base_game}
+            problems, base_node->position, "requires.base", "requires.base must name a base game"
         );
     } else {
         base = base_node->text;

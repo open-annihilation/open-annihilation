@@ -142,7 +142,8 @@ the interface.
   for one language that adds to the game data's own translations entry by
   entry. `read_manifest()` reads `language.yaml` with the mod profiles'
   YAML reader, including optional `supportedGames` (every base game when
-  omitted, or `totala` when `requires.base` is `ta-3.1c`),
+  omitted, or the one game a known `requires.base` names: `ta-3.1c` is
+  `totala` and `tak-30bb` is `kingdoms`),
   `requiredExpansions`, `fonts` (files in `fonts/`, each
   `ideographs` or `letters`), `warmup` (a text file drawn ahead) and
   `packaging` (revision, date and packager) keys; `LanguagePack` holds

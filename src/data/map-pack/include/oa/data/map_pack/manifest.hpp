@@ -113,7 +113,8 @@ struct Problem {
 /// mod profile is one problem. `homepage`, `tags` and `requires.engine`
 /// follow the shared package-key rules. supportedGames and
 /// requiredExpansions name built-in base games and expansions. An omitted
-/// supportedGames means totala, including when requires.base is ta-3.1c.
+/// supportedGames means totala, or the one game a known requires.base names:
+/// ta-3.1c is totala, tak-30bb is kingdoms, and a base-game id is itself.
 /// An engine requirement this build does not meet is still read.
 ///
 /// @param bytes the manifest's bytes

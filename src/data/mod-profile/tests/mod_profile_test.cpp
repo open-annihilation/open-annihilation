@@ -1979,6 +1979,42 @@ void test_content_needs() {
         refused_with(profile_text("scalar", "supportedGames: totala\n"), "must be a list of ids")
     );
     OA_CHECK(refused_with(profile_text("number", "supportedGames: [1]\n"), "must be an id"));
+    OA_CHECK(refused_with(
+        with_requires("other-title", "supportedGames: [\"kingdoms\"]\n"), "this package is for"
+    ));
+    OA_CHECK(refused_with(
+        with_requires("other-title", "supportedGames: [\"kingdoms\"]\n"),
+        "Total Annihilation: Kingdoms"
+    ));
+    OA_CHECK(refused_with(
+        with_requires("other-title", "supportedGames: [\"kingdoms\"]\n"), "Total Annihilation 3.1c"
+    ));
+    OA_CHECK(refused_with(
+        profile_text("mismatch", "supportedGames: [\"kingdoms\"]\n"), "Total Annihilation: Kingdoms"
+    ));
+    ResolveOptions kingdoms{};
+    kingdoms.game = kingdoms_base_game_id;
+    const ResolveResult kingdoms_pack = resolve(
+        with_requires(
+            "kingdoms-pack",
+            "requires: {base: tak-30bb, catalogue: 1}\nsupportedGames: [\"kingdoms\"]\n"
+        ),
+        kingdoms
+    );
+    OA_CHECK(kingdoms_pack.resolution.has_value() && kingdoms_pack.errors.empty());
+    if (kingdoms_pack.resolution) {
+        OA_CHECK(
+            kingdoms_pack.resolution->profile.supported_games ==
+            std::vector<std::string>{"kingdoms"}
+        );
+    }
+    OA_CHECK(refused_with(
+        with_requires(
+            "ta-pack", "requires: {base: tak-30bb, catalogue: 1}\nsupportedGames: [\"totala\"]\n"
+        ),
+        "Total Annihilation 3.1c",
+        kingdoms
+    ));
     std::string many = "supportedGames: [";
     for (int index = 0; index < 17; ++index) {
         if (index != 0)

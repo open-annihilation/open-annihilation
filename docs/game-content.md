@@ -1,12 +1,14 @@
 # Game content
 
-Open Annihilation knows two base games and seven expansions. A game uses one
-base game. Each expansion adds to Total Annihilation 3.1c and is left out
-of the demo. A managed copy keeps every bundle in its own folder, under
-the game's documents folder: `Games/totala` and `Games/totala-demo` for the
-base games, and `Expansions/totala/<id>` for each expansion. The names
-below are the names the copy uses. An install may spell the same file in
-any case, or with `\` between the parts; the copy writes these names.
+Open Annihilation knows four base games and eight expansions. A game uses one
+base game. Total Annihilation's expansions add to Total Annihilation 3.1c
+and are left out of its demo. The Iron Plague adds to Total Annihilation:
+Kingdoms and is left out of the Kingdoms demo. A managed copy keeps every
+bundle in its own folder, under the game's documents folder: `Games/<id>`
+for a base game and `Expansions/<base>/<id>` for an expansion, using the
+first base game that expansion extends. The names below are the names the
+copy uses. An install may spell the same file in any case, or with `\`
+between the parts; the copy writes these names.
 
 ## Total Annihilation 3.1c
 
@@ -80,9 +82,33 @@ Turning an expansion off also turns off every expansion that needs it.
 Turning the campaign off turns off Core Contingency, Battle Tactics and
 the Cavedog units. Music and the tilesets stay on, and so does any other
 expansion that needs only 3.1c. Choosing the demo, or otherwise leaving
-3.1c, turns off all seven. One further expansion extends 3.1c and needs
-nothing else. The Library offers it with the others. Its id, its name and
-the files it holds are in the [expansion standard](expansions/oaexp-standard.md).
+3.1c, turns off every expansion of 3.1c. One further expansion extends
+3.1c and needs nothing else. The Library offers it with the others. Its
+id, its name and the files it holds are in the
+[expansion standard](expansions/oaexp-standard.md).
+
+## Total Annihilation: Kingdoms
+
+Id `kingdoms`. This is a base game of its own. It holds twelve data
+archives: `boneyards.hpi`, `boneyards2.hpi`, `data.hpi`, `english.hpi`,
+`Jersey.hpi`, `maps.hpi`, `meta.hpi`, `missions.hpi`, `sections.hpi`,
+`terrain.hpi`, `V2Rocket.hpi` and `V3Rocket.hpi`. Beside them it holds the
+loose map packages under `Maps/`, the music under `Music/`, the movies
+under `Movies/`, `Startup.tdf`, `Keys.TDF`, the five code pages
+`00000407.256`, `00000409.256`, `0000040a.256`, `0000040c.256` and
+`00000410.256`, and `Kingdoms.key`, `kingdoms.esk`, `kingdoms.mmz` and
+`KINGDOMS.ID`. Programs, manuals and a store patch are not files of the
+bundle.
+
+## The Iron Plague
+
+Id `iron-plague`. It extends Kingdoms and needs no other expansion. It
+holds `IPData.hpi`, `IPEnglish.hpi`, `IPMissions.hpi` and `IPSections.hpi`.
+It is not offered while Kingdoms is not the base game.
+
+## The Kingdoms demo
+
+Id `kingdoms-demo`. Its only file is `demo.hpi`. Nothing adds to it.
 
 ## Only the bundle's own archives
 

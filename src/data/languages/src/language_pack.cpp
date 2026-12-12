@@ -450,8 +450,9 @@ bool read_manifest(std::span<const uint8_t> bytes, PackManifest& manifest, std::
                         break;
                     }
                     if (child.key.text == "base" &&
-                        (child.kind != oamod::NodeKind::string || child.text != "ta-3.1c")) {
-                        failure = "requires.base must be ta-3.1c";
+                        (child.kind != oamod::NodeKind::string ||
+                         !oa::data::content_bundles::known_requires_base(child.text))) {
+                        failure = "requires.base must name a base game";
                         break;
                     }
                 }
@@ -504,8 +505,7 @@ bool read_manifest(std::span<const uint8_t> bytes, PackManifest& manifest, std::
                 else {
                     read.supported_games = std::move(needs.supported_games);
                     read.required_expansions = std::move(needs.required_expansions);
-                    if (needs.legacy_base)
-                        read.requires_base = "ta-3.1c";
+                    read.requires_base = std::move(needs.requires_base);
                 }
             }
         }

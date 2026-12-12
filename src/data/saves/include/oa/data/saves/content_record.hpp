@@ -27,6 +27,7 @@ enum class ContentBlock : uint8_t {
     none,         ///< the choice can change
     not_copied,   ///< the save's base game, or an expansion it needs, is not copied
     command_line, ///< this run's content was named for the run
+    other_game,   ///< the save is for another title, so it cannot be loaded
 };
 
 /// One brain a content note names.

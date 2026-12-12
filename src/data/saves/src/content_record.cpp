@@ -42,6 +42,25 @@ bool extends_game(const bundles::Bundle& bundle, std::string_view base_game) {
     return false;
 }
 
+/// The demo and the full game of one title are the same product. A save of
+/// one can be loaded by switching to the other. The two titles cannot.
+///
+/// @param left a base-game id
+/// @param right a base-game id
+/// @return true when both are Total Annihilation, or both are Kingdoms
+bool same_product(std::string_view left, std::string_view right) noexcept {
+    const auto title = [](std::string_view id) noexcept -> int {
+        if (id == "totala" || id == "totala-demo")
+            return 1;
+        if (id == "kingdoms" || id == "kingdoms-demo")
+            return 2;
+        return 0;
+    };
+    const int one = title(left);
+    const int other = title(right);
+    return one != 0 && one == other;
+}
+
 /// Reports whether a bundle id is among those copied.
 ///
 /// @param copied the copied ids
@@ -418,6 +437,10 @@ ContentGap content_gap(
 
     if (now.command_line) {
         gap.block = ContentBlock::command_line;
+        return gap;
+    }
+    if (gap.base_differs && !same_product(saved.base_game, now.base_game)) {
+        gap.block = ContentBlock::other_game;
         return gap;
     }
     if (!is_copied(copied, saved.base_game)) {

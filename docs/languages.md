@@ -254,9 +254,12 @@ installed, and reading a pack that is already installed does not, so an
 installed pack stays available when this Open Annihilation is older than
 the pack asks for. Quote the requirement: a value that starts with `>`
 is refused unless it is quoted. `supportedGames` names the base games the
-pack's text is for. Leaving it out means every base game, `totala` then
-`totala-demo`. `requires.base: ta-3.1c` still reads, and when
-`supportedGames` is omitted it means `[totala]` rather than every game.
+pack's text is for. Leaving it out means every base game, in the table's
+order: `totala`, `totala-demo`, `kingdoms`, then `kingdoms-demo`.
+`requires.base` of `ta-3.1c` reads as `totala`, `tak-30bb` reads as
+`kingdoms`, and a base-game id reads as itself. When `supportedGames` is
+omitted, that game is the list. When the written games are only the other
+title, the refusal names both.
 `requiredExpansions` names expansions that must be on; leaving it out means
 none. An id is a built-in bundle, and a required expansion must extend one
 of the supported games.

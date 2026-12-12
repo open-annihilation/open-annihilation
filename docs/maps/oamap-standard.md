@@ -68,19 +68,21 @@ a second time for maps.
 | `description` | no | one line, at most 120 characters |
 | `homepage` | no | an `http` or `https` address, the shared package rule |
 | `tags` | no | a list of lower-case kebab-case tags, the shared package rule. An empty list is refused; leave the key out |
-| `supportedGames` | no | base-game ids, `totala` and `totala-demo`. Leaving the key out means `[totala]`. An empty list is refused. At most 16, none repeated |
+| `supportedGames` | no | base-game ids: `totala`, `totala-demo`, `kingdoms` and `kingdoms-demo`. Leaving the key out means `[totala]`, or the one game a known `requires.base` names. An empty list is refused. At most 16, none repeated |
 | `requiredExpansions` | no | expansion ids that must be on. Leaving the key out, or `[]`, means none. Each must extend a supported game. At most 16, none repeated |
 | `author.name` | yes | 1 to 128 bytes. `unknown` when nobody is known |
 | `author.email` | no | an e-mail address, such as `name@example.com` |
 | `packaging.revision` | yes | an integer from 1 to 65535. It rises when the same version is packed again |
 | `packaging.date` | yes | `YYYY-MM-DD`, a day that exists |
 | `packaging.packager` | yes | 1 to 64 characters |
-| `requires.base` | no | when written, `ta-3.1c` |
+| `requires.base` | no | when written, `ta-3.1c`, `tak-30bb`, or a base-game id |
 | `requires.engine` | no | the shared engine requirement, written in quotes. An unquoted `>` starts a block scalar, which is refused. Reading the manifest does not ask whether this Open Annihilation meets it |
 | `maps` | yes | 1 to 256 map entries in a packed manifest. A folder may leave the key out. [4. The index](#4-the-index) |
 
 `requires.base: ta-3.1c`, when `supportedGames` is omitted, reads as
-`[totala]`. When both are written, `supportedGames` is the list.
+`[totala]`. `tak-30bb` reads as `[kingdoms]`, and a base-game id reads as
+that id. When both are written, `supportedGames` is the list, and a base
+of the other title is refused with a message that names both.
 `requires` holds `base` and `engine` and nothing else. `author` holds `name`
 and `email` and nothing else. `packaging` holds `revision`, `date` and
 `packager` and nothing else.

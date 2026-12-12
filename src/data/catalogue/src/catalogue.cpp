@@ -1230,8 +1230,10 @@ bool read_content_lists(const json::Json& object, Package& package, std::string&
     std::vector<std::string> extends_against = games;
     if (!games_written) {
         if (package.kind == Kind::oalang) {
-            extends_against.emplace_back(bundles::default_base_game_id);
-            extends_against.emplace_back("totala-demo");
+            for (const bundles::Bundle& bundle : bundles::bundles()) {
+                if (bundle.kind == bundles::Kind::base_game)
+                    extends_against.emplace_back(bundle.id);
+            }
         } else {
             // A mod or a map pack that omits the key runs with totala, which
             // is also what requires.base ta-3.1c means.
@@ -1245,7 +1247,23 @@ bool read_content_lists(const json::Json& object, Package& package, std::string&
             return false;
         }
         if (!extends_one(*bundle, extends_against)) {
-            reason = "requiredExpansions \"" + id + "\" extends none of the supported games";
+            reason = "requiredExpansions \"" + id + "\" (" + std::string{bundle->english_name} +
+                     ") extends none of the supported games";
+            std::string extended;
+            for (const std::string_view game : bundle->extends) {
+                if (!extended.empty())
+                    extended += ", ";
+                const bundles::Bundle* base = bundles::find_bundle(game);
+                extended += base != nullptr ? std::string{base->english_name} : std::string{game};
+            }
+            std::string supported;
+            for (const std::string& game : extends_against) {
+                if (!supported.empty())
+                    supported += ", ";
+                const bundles::Bundle* base = bundles::find_bundle(game);
+                supported += base != nullptr ? std::string{base->english_name} : game;
+            }
+            reason += "; it extends " + extended + ", and the supported games are " + supported;
             return false;
         }
     }

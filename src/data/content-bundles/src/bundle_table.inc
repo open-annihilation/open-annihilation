@@ -665,6 +665,8 @@ constexpr ContentFile k_files_boneyards[]{
     ContentFile{"Boneyards/server.byd", k_src_Boneyards_server_byd, 46, k_dig_Boneyards_server_byd},
 };
 
+#include "kingdoms_files.inc"
+
 constexpr std::string_view k_extends_campaign[]{"totala"};
 constexpr std::string_view k_extends_core_contingency[]{"totala"};
 constexpr std::string_view k_needs_core_contingency[]{"campaign"};
@@ -675,6 +677,7 @@ constexpr std::string_view k_extends_cavedog_units[]{"totala"};
 constexpr std::string_view k_needs_cavedog_units[]{"core-contingency"};
 constexpr std::string_view k_extends_cavedog_tilesets[]{"totala"};
 constexpr std::string_view k_extends_boneyards[]{"totala"};
+constexpr std::string_view k_extends_iron_plague[]{"kingdoms"};
 
 constexpr Bundle k_bundles[]{
     Bundle{"totala", "Total Annihilation 3.1c", Kind::base_game, {}, {}, k_files_totala},
@@ -687,6 +690,10 @@ constexpr Bundle k_bundles[]{
     Bundle{"cavedog-units", "Cavedog units", Kind::expansion, k_extends_cavedog_units, k_needs_cavedog_units, k_files_cavedog_units},
     Bundle{"cavedog-tilesets", "Cavedog tilesets", Kind::expansion, k_extends_cavedog_tilesets, {}, k_files_cavedog_tilesets},
     Bundle{"boneyards", "The Boneyards", Kind::expansion, k_extends_boneyards, {}, k_files_boneyards},
+    Bundle{"kingdoms", "Total Annihilation: Kingdoms", Kind::base_game, {}, {}, k_files_kingdoms},
+    Bundle{"iron-plague", "Iron Plague", Kind::expansion, k_extends_iron_plague, {}, k_files_iron_plague},
+    Bundle{"kingdoms-demo", "Total Annihilation: Kingdoms demo", Kind::base_game, {}, {},
+           k_files_kingdoms_demo},
 };
 constexpr size_t k_bundle_count = sizeof k_bundles / sizeof k_bundles[0];
 

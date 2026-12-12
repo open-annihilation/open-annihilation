@@ -31,7 +31,10 @@ size, hash or resource.
   `requiredExpansions` from the three package manifests. An id is a
   built-in base game or expansion. An omitted `supportedGames` means
   `totala` for a mod or a map pack, and every base game for a language
-  pack, unless `requires.base` is `ta-3.1c`, which then reads as `[totala]`.
+  pack, unless `requires.base` names a known base: `ta-3.1c` reads as
+  `totala`, `tak-30bb` as `kingdoms`, and a base-game id as itself, and
+  that game is then the list. When the written games are only the other
+  title, the refusal names both.
 - `oa/data/content_bundles/content_choice.hpp` is the player's choice. `present_bundles`
   says which bundles a set of files contains. `resolve_content_choice`
   reads a stored base game and expansion list, or `--content`.
@@ -66,11 +69,12 @@ None. The table is fixed for the process. Pointers from `find_bundle`,
 ## Invariants
 
 - The ids are `totala`, `totala-demo`, `campaign`, `core-contingency`,
-  `battle-tactics`, `music`, `cavedog-units`, `cavedog-tilesets` and
-  `boneyards`.
+  `battle-tactics`, `music`, `cavedog-units`, `cavedog-tilesets`,
+  `boneyards`, `kingdoms`, `iron-plague` and `kingdoms-demo`.
 - Campaign, music, the tilesets and `boneyards` extend `totala` and need no
   expansion. Core Contingency and Battle Tactics need the campaign. Cavedog
-  units need Core Contingency. Nothing extends the demo.
+  units need Core Contingency. The Iron Plague extends `kingdoms` and needs
+  no other expansion. Nothing extends `totala-demo` or `kingdoms-demo`.
 - A file's copy name, or a source name, plus its size, belongs to one file.
 - Results that list bundles follow the table's order.
 - The installer archive `totala3.hpi` and the sample `Example.ufo` are not

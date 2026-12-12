@@ -127,6 +127,49 @@ void test_other_base_game() {
     OA_CHECK(gap.next.expansions.empty());
 }
 
+void test_other_product_is_refused() {
+    const ContentRecord from_ta = content_record_from("totala", std::span<const std::string>{}, "");
+    const ContentChoice kingdoms = choice_of("kingdoms", {});
+    const std::string_view copied[]{"totala", "totala-demo", "kingdoms", "kingdoms-demo"};
+    const auto under_kingdoms = content_gap(from_ta, kingdoms, copied);
+    OA_CHECK(under_kingdoms.needed);
+    OA_CHECK(!under_kingdoms.can_switch);
+    OA_CHECK(under_kingdoms.base_differs);
+    OA_CHECK(under_kingdoms.block == ContentBlock::other_game);
+    OA_CHECK(under_kingdoms.focus == "Total Annihilation 3.1c");
+
+    const ContentRecord from_kingdoms =
+        content_record_from("kingdoms", std::span<const std::string>{}, "");
+    const auto under_ta = content_gap(from_kingdoms, choice_of("totala", {}), copied);
+    OA_CHECK(under_ta.needed);
+    OA_CHECK(!under_ta.can_switch);
+    OA_CHECK(under_ta.block == ContentBlock::other_game);
+    OA_CHECK(under_ta.focus == "Total Annihilation: Kingdoms");
+    const std::string note = content_record_text(from_kingdoms);
+    OA_CHECK(note.find("base-game: kingdoms\n") == 0);
+    const ContentRecord again = content_record_from_text(note);
+    OA_CHECK(again.present && again.base_game == "kingdoms");
+
+    const ContentRecord demo =
+        content_record_from("kingdoms-demo", std::span<const std::string>{}, "");
+    const auto switch_demo = content_gap(demo, kingdoms, copied);
+    OA_CHECK(switch_demo.needed);
+    OA_CHECK(switch_demo.can_switch);
+    OA_CHECK(switch_demo.block == ContentBlock::none);
+    OA_CHECK(switch_demo.focus == "Total Annihilation: Kingdoms demo");
+
+    ContentChoice held = kingdoms;
+    held.command_line = true;
+    const auto commanded = content_gap(from_ta, held, copied);
+    OA_CHECK(!commanded.can_switch);
+    OA_CHECK(commanded.block == ContentBlock::command_line);
+
+    const std::string_view none[]{};
+    const auto uncopied = content_gap(from_ta, kingdoms, none);
+    OA_CHECK(!uncopied.can_switch);
+    OA_CHECK(uncopied.block == ContentBlock::other_game);
+}
+
 void test_not_copied_and_command_line() {
     const std::string saved_on[]{"core-contingency", "campaign"};
     const ContentRecord saved = content_record_from("totala", saved_on, "");
@@ -369,6 +412,7 @@ int main() {
     test_matching_and_extra_now_need_nothing();
     test_missing_expansion_turns_that_one_on();
     test_other_base_game();
+    test_other_product_is_refused();
     test_not_copied_and_command_line();
     test_mutators_round_trip();
     test_note_without_mutators_is_unchanged();

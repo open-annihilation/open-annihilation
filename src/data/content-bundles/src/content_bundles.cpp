@@ -226,7 +226,8 @@ file_names_fault(const ContentFile& file, size_t earlier_bundles, size_t earlier
                 return "an expansion extends an unknown bundle";
             if (k_bundles[static_cast<size_t>(found)].kind != Kind::base_game)
                 return "an expansion extends something other than a base game";
-            if (extended == "totala-demo")
+            // A demo is its own base game. Nothing adds to it.
+            if (extended.size() >= 5 && extended.substr(extended.size() - 5) == "-demo")
                 return "an expansion extends the demo";
         }
         for (std::string_view required : bundle.needs) {
@@ -252,7 +253,9 @@ file_names_fault(const ContentFile& file, size_t earlier_bundles, size_t earlier
         if (needs_cycle(static_cast<int>(index), colour, 0))
             return "a bundle's needs form a cycle";
     }
-    if (bundle_index("totala") < 0 || bundle_index("totala-demo") < 0)
+    if (bundle_index("totala") < 0 || bundle_index("totala-demo") < 0 ||
+        bundle_index("kingdoms") < 0 || bundle_index("kingdoms-demo") < 0 ||
+        bundle_index("iron-plague") < 0)
         return "a base game is missing";
     if (k_installer_count == 0)
         return "no installer is known";

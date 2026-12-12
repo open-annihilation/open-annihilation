@@ -40,12 +40,20 @@ std::string bundle_name(const bundles::Bundle& bundle) {
     return tr(bundle.english_name);
 }
 
-/// Tells whether a bundle is part of the Commander Pack (every bundle but the demo).
+/// Tells whether a bundle is part of the Commander Pack.
 ///
 /// @param bundle the bundle
-/// @return true for the retail game and its expansions
+/// @return true for Total Annihilation and the expansions that extend only it
 bool commander_pack(const bundles::Bundle& bundle) noexcept {
-    return bundle.id != "totala-demo";
+    if (bundle.id == "totala")
+        return true;
+    if (bundle.kind != bundles::Kind::expansion || bundle.extends.empty())
+        return false;
+    for (const std::string_view game : bundle.extends) {
+        if (game != "totala")
+            return false;
+    }
+    return true;
 }
 
 /// Folds ASCII letters to lower case.

@@ -254,6 +254,17 @@ bool build_picture_scene(const fs::path& root, PictureScene& scene) {
     if (error)
         return false;
     for (const bundles::Bundle& bundle : bundles::bundles()) {
+        // The picture is a Total Annihilation install. Kingdoms and the
+        // Iron Plague are another title, and the demos are their own games.
+        bool for_totala = bundle.id == "totala";
+        if (!for_totala && bundle.kind == bundles::Kind::expansion && !bundle.extends.empty()) {
+            for_totala = true;
+            for (const std::string_view game : bundle.extends)
+                if (game != "totala")
+                    for_totala = false;
+        }
+        if (!for_totala)
+            continue;
         for (const bundles::ContentFile& file : bundle.files) {
             if (!sparse_file(install / std::string(file.copy_name), file.size))
                 return false;

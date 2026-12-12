@@ -113,6 +113,11 @@ kit::Question content_switch_question(
         footnote = std::string(
             oa::data::languages::interface_text("This run names its content, so it cannot switch.")
         );
+    } else if (gap.block == data::saves::ContentBlock::other_game) {
+        footnote = filled(
+            "This save is for {saved}, and this game is {now}, so it cannot be loaded.",
+            {{"saved", gap.focus}, {"now", now.base_game}}
+        );
     } else if (gap.base_differs) {
         footnote = filled(
             "Switching to {name} restarts the game's files, then loads this save.",

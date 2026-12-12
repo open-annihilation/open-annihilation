@@ -119,11 +119,13 @@ struct PackManifest {
     /// Reading the pack does not refuse one this build does not meet.
     std::string requires_engine{};
     /// Base games the pack's text is for. Every base game when supportedGames
-    /// is omitted, or totala when requires.base is ta-3.1c and the key is omitted.
+    /// is omitted, or the one game a known requires.base names when the key
+    /// is omitted. ta-3.1c is totala and tak-30bb is kingdoms.
     std::vector<std::string> supported_games{};
     /// Expansions that must be on. Empty when the manifest names none.
     std::vector<std::string> required_expansions{};
-    /// requires.base when it is ta-3.1c; empty when the manifest names no base.
+    /// requires.base as written, when it is ta-3.1c, tak-30bb or a base-game
+    /// id. Empty when the manifest names no base.
     std::string requires_base{};
     /// Font files in the pack's fonts folder, in the order written; empty
     /// when the manifest names none.
@@ -142,10 +144,11 @@ struct PackManifest {
 /// pack_format_version; name, english-name, version, locales, fallbacks,
 /// text (needs: game-fonts, modern-fonts or shaping), unicode, homepage, tags,
 /// supportedGames, requiredExpansions, requires (engine, and base when it
-/// is ta-3.1c), fonts, warmup and packaging are optional. homepage, tags
-/// and requires.engine follow the shared package-key rules. An omitted
-/// supportedGames means every base game, unless requires.base is ta-3.1c,
-/// which then reads as totala. An engine requirement this build does not meet is
+/// names a known base game), fonts, warmup and packaging are optional.
+/// homepage, tags and requires.engine follow the shared package-key rules.
+/// An omitted supportedGames means every base game, unless requires.base
+/// names a known base: ta-3.1c reads as totala, tak-30bb as kingdoms, and
+/// a base-game id as itself. An engine requirement this build does not meet is
 /// still read. fonts names at most most_pack_fonts files in the pack's
 /// fonts folder, each with a role of ideographs or letters. warmup names a
 /// text file in the pack's folder. packaging gives a revision from 1 to

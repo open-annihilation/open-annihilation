@@ -73,10 +73,33 @@ void test_cannot_switch() {
     OA_CHECK(question.paragraphs.back().text.find("not copied") != std::string::npos);
 }
 
+void test_other_game_names_both() {
+    ContentGap gap;
+    gap.needed = true;
+    gap.can_switch = false;
+    gap.base_differs = true;
+    gap.block = ContentBlock::other_game;
+    gap.focus = "Total Annihilation 3.1c";
+    const auto question = content_switch_question(
+        column("Total Annihilation 3.1c", "None", "No Mod"),
+        column("Total Annihilation: Kingdoms", "None", "No Mod"),
+        "A save",
+        gap
+    );
+    OA_CHECK(question.buttons.size() == 1);
+    OA_CHECK(question.buttons[0].id == content_cancel_button_id);
+    OA_CHECK(question.paragraphs.back().text.find("Total Annihilation 3.1c") != std::string::npos);
+    OA_CHECK(
+        question.paragraphs.back().text.find("Total Annihilation: Kingdoms") != std::string::npos
+    );
+    OA_CHECK(question.paragraphs.back().text.find("cannot be loaded") != std::string::npos);
+}
+
 } // namespace
 
 int main() {
     test_turn_on_and_load();
     test_cannot_switch();
+    test_other_game_names_both();
     return oa::test::check_exit_status();
 }

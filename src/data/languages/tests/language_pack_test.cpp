@@ -329,7 +329,7 @@ void package_keys_are_read_and_checked() {
     OA_CHECK(unmet.requires_engine == ">= 9999.0.0");
 }
 
-/// supportedGames defaults to every base game, and requires.base reads as totala.
+/// supportedGames defaults to every base game, and requires.base reads as that game.
 void content_needs_are_read() {
     languages::PackManifest minimal;
     std::string error;
@@ -339,7 +339,10 @@ void content_needs_are_read() {
         )
     );
     OA_CHECK(error.empty());
-    OA_CHECK(minimal.supported_games == (std::vector<std::string>{"totala", "totala-demo"}));
+    OA_CHECK(
+        minimal.supported_games ==
+        (std::vector<std::string>{"totala", "totala-demo", "kingdoms", "kingdoms-demo"})
+    );
     OA_CHECK(minimal.required_expansions.empty());
     OA_CHECK(minimal.requires_base.empty());
 
@@ -407,9 +410,19 @@ void content_needs_are_read() {
     );
     OA_CHECK(extends.find("core-contingency") != std::string::npos);
     OA_CHECK(extends.find("extends none") != std::string::npos);
+    languages::PackManifest kingdoms_base;
     OA_CHECK(
-        refused("oalang: 1\ntag: zh-Hans\nword: Chinese\nrequires: {base: totala}\n")
-            .find("ta-3.1c") != std::string::npos
+        languages::read_manifest(
+            bytes_of("oalang: 1\ntag: zh-Hans\nword: Chinese\nrequires: {base: kingdoms}\n"),
+            kingdoms_base,
+            &error
+        )
+    );
+    OA_CHECK(kingdoms_base.requires_base == "kingdoms");
+    OA_CHECK(kingdoms_base.supported_games == std::vector<std::string>{"kingdoms"});
+    OA_CHECK(
+        refused("oalang: 1\ntag: zh-Hans\nword: Chinese\nrequires: {base: no-such}\n")
+            .find("base game") != std::string::npos
     );
     OA_CHECK(
         refused("oalang: 1\ntag: zh-Hans\nword: Chinese\nsupportedGames: []\n")

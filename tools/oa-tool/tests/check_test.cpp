@@ -479,7 +479,9 @@ void test_oalang(const fs::path& manifest_path) {
         *report,
         {"id", "name", "version", "revision", "supportedGames", "requiredExpansions", "language"}
     );
-    expect_strings(member(*report, "supportedGames"), {"totala", "totala-demo"});
+    expect_strings(
+        member(*report, "supportedGames"), {"totala", "totala-demo", "kingdoms", "kingdoms-demo"}
+    );
     expect_strings(member(*report, "requiredExpansions"), {});
     OA_CHECK(text_of(member(*report, "id")) == "en-XA");
     OA_CHECK(text_of(member(*report, "name")) == "［测Pseudo试］");

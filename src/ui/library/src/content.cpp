@@ -1087,7 +1087,12 @@ void fill_chooser(Library& library, std::string_view marked) {
         row.id = std::string(game->id);
         const bool demo = game->id == "totala-demo";
         const bool retail = game->id == bundles::default_base_game_id;
-        row.letters = demo ? "DEMO" : "TA";
+        if (demo || game->id == "kingdoms-demo")
+            row.letters = "DEMO";
+        else if (game->id == "kingdoms")
+            row.letters = "TAK";
+        else
+            row.letters = "TA";
         if ((retail || demo) && library.inputs.base_game_badge)
             row.badge = &*library.inputs.base_game_badge;
         if (retail)

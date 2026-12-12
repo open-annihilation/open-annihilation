@@ -738,7 +738,8 @@ class Resolver {
 
     /// Checks supportedGames and requiredExpansions. requires.base of ta-3.1c
     /// stays a constraint of its own; with supportedGames omitted it reads as
-    /// totala, and it does not warn.
+    /// totala, and it does not warn. A list that names only the other title
+    /// is refused, and the message names both games.
     ///
     /// @param root the profile's top-level mapping
     void check_content_needs(const Node& root) {
@@ -756,6 +757,21 @@ class Resolver {
         );
         for (const formats::oamod::KeyProblem& problem : problems)
             error(problem.position, problem.path, problem.message);
+        if (!problems.empty())
+            return;
+        const std::string_view playing = options_.game.empty() ? base_game_id : options_.game;
+        std::string_view playing_bundle = "totala";
+        if (playing == kingdoms_base_game_id)
+            playing_bundle = "kingdoms";
+        else if (playing != base_game_id)
+            playing_bundle = playing;
+        const std::string refusal = oa::data::content_bundles::package_game_refusal(
+            content_needs_.supported_games, playing_bundle
+        );
+        if (!refusal.empty()) {
+            const Node* games = formats::oamod::find_entry(root, "supportedGames");
+            error(games != nullptr ? games->position : TextPosition{}, "supportedGames", refusal);
+        }
     }
 
     /// Checks that a block is a mapping of known keys, and reports each other key.
