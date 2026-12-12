@@ -71,27 +71,34 @@ jobs:
       # with, pinned (tools/bootstrap_text_fonts.py).
       - name: Build pinned FreeType and text fonts
         run: python tools/bootstrap_text_fonts.py
-      # Empty install paths clear a cache a machine with the games would
-      # leave. Native checks are then left unregistered. Game-data tests
-      # stay registered and skip.
+      # Unset the installations before configure. An empty cache entry is
+      # filled from the environment, so a machine that has the games would
+      # otherwise keep them. With both unset, native checks stay
+      # unregistered and game-data tests skip.
       - name: Configure Unix
         if: runner.os != 'Windows'
-        run: >-
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
-          -DOA_REQUIRE_GAME=ON -DOA_WARNINGS_AS_ERRORS=ON
-          -DCMAKE_PREFIX_PATH="$PWD/local/deps/sdl-install"
-          -DOA_GAME_DIR= -DOA_KINGDOMS_GAME_DIR= -DOA_KINGDOMS_CORPUS_DIR=
-          -DOA_REQUIRE_GAME_DATA=OFF -DOA_REQUIRE_KINGDOMS_GAME_DATA=OFF
+        shell: bash
+        run: |
+          unset OA_GAME_DIR OA_KINGDOMS_GAME_DIR OA_KINGDOMS_CORPUS_DIR
+          unset OA_REQUIRE_GAME_DATA OA_REQUIRE_KINGDOMS_GAME_DATA
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} \
+            -DOA_REQUIRE_GAME=ON -DOA_WARNINGS_AS_ERRORS=ON \
+            -DCMAKE_PREFIX_PATH="$PWD/local/deps/sdl-install" \
+            -DOA_GAME_DIR= -DOA_KINGDOMS_GAME_DIR= -DOA_KINGDOMS_CORPUS_DIR= \
+            -DOA_REQUIRE_GAME_DATA=OFF -DOA_REQUIRE_KINGDOMS_GAME_DATA=OFF
       - name: Configure Windows
         if: runner.os == 'Windows'
         shell: pwsh
-        run: >-
-          cmake -S . -B build -DOA_REQUIRE_GAME=ON -DOA_WARNINGS_AS_ERRORS=ON
-          -DCMAKE_PREFIX_PATH="$pwd/local/deps/sdl-install"
-          -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
-          -DVCPKG_TARGET_TRIPLET=x64-windows
-          -DOA_GAME_DIR= -DOA_KINGDOMS_GAME_DIR= -DOA_KINGDOMS_CORPUS_DIR=
-          -DOA_REQUIRE_GAME_DATA=OFF -DOA_REQUIRE_KINGDOMS_GAME_DATA=OFF
+        run: |
+          foreach ($name in "OA_GAME_DIR","OA_KINGDOMS_GAME_DIR","OA_KINGDOMS_CORPUS_DIR","OA_REQUIRE_GAME_DATA","OA_REQUIRE_KINGDOMS_GAME_DATA") {
+            Remove-Item "Env:$name" -ErrorAction SilentlyContinue
+          }
+          cmake -S . -B build -DOA_REQUIRE_GAME=ON -DOA_WARNINGS_AS_ERRORS=ON `
+            -DCMAKE_PREFIX_PATH="$pwd/local/deps/sdl-install" `
+            -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" `
+            -DVCPKG_TARGET_TRIPLET=x64-windows `
+            -DOA_GAME_DIR= -DOA_KINGDOMS_GAME_DIR= -DOA_KINGDOMS_CORPUS_DIR= `
+            -DOA_REQUIRE_GAME_DATA=OFF -DOA_REQUIRE_KINGDOMS_GAME_DATA=OFF
       - name: Build
         run: cmake --build build --config ${{ matrix.build_type }} --parallel 4
       # Clang reads the /// blocks of the public headers; a @param that names
@@ -226,22 +233,28 @@ jobs:
         run: python tools/bootstrap_text_fonts.py
       - name: Configure Unix
         if: runner.os != 'Windows'
-        run: >-
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DOA_REQUIRE_GAME=ON
-          -DOA_WARNINGS_AS_ERRORS=ON
-          -DCMAKE_PREFIX_PATH="$PWD/local/deps/sdl-install-3.2.0"
-          -DOA_GAME_DIR= -DOA_KINGDOMS_GAME_DIR= -DOA_KINGDOMS_CORPUS_DIR=
-          -DOA_REQUIRE_GAME_DATA=OFF -DOA_REQUIRE_KINGDOMS_GAME_DATA=OFF
+        shell: bash
+        run: |
+          unset OA_GAME_DIR OA_KINGDOMS_GAME_DIR OA_KINGDOMS_CORPUS_DIR
+          unset OA_REQUIRE_GAME_DATA OA_REQUIRE_KINGDOMS_GAME_DATA
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DOA_REQUIRE_GAME=ON \
+            -DOA_WARNINGS_AS_ERRORS=ON \
+            -DCMAKE_PREFIX_PATH="$PWD/local/deps/sdl-install-3.2.0" \
+            -DOA_GAME_DIR= -DOA_KINGDOMS_GAME_DIR= -DOA_KINGDOMS_CORPUS_DIR= \
+            -DOA_REQUIRE_GAME_DATA=OFF -DOA_REQUIRE_KINGDOMS_GAME_DATA=OFF
       - name: Configure Windows
         if: runner.os == 'Windows'
         shell: pwsh
-        run: >-
-          cmake -S . -B build -DOA_REQUIRE_GAME=ON -DOA_WARNINGS_AS_ERRORS=ON
-          -DCMAKE_PREFIX_PATH="$pwd/local/deps/sdl-install-3.2.0"
-          -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
-          -DVCPKG_TARGET_TRIPLET=x64-windows
-          -DOA_GAME_DIR= -DOA_KINGDOMS_GAME_DIR= -DOA_KINGDOMS_CORPUS_DIR=
-          -DOA_REQUIRE_GAME_DATA=OFF -DOA_REQUIRE_KINGDOMS_GAME_DATA=OFF
+        run: |
+          foreach ($name in "OA_GAME_DIR","OA_KINGDOMS_GAME_DIR","OA_KINGDOMS_CORPUS_DIR","OA_REQUIRE_GAME_DATA","OA_REQUIRE_KINGDOMS_GAME_DATA") {
+            Remove-Item "Env:$name" -ErrorAction SilentlyContinue
+          }
+          cmake -S . -B build -DOA_REQUIRE_GAME=ON -DOA_WARNINGS_AS_ERRORS=ON `
+            -DCMAKE_PREFIX_PATH="$pwd/local/deps/sdl-install-3.2.0" `
+            -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" `
+            -DVCPKG_TARGET_TRIPLET=x64-windows `
+            -DOA_GAME_DIR= -DOA_KINGDOMS_GAME_DIR= -DOA_KINGDOMS_CORPUS_DIR= `
+            -DOA_REQUIRE_GAME_DATA=OFF -DOA_REQUIRE_KINGDOMS_GAME_DATA=OFF
       # The configuration found the SDL this job built, not another one the
       # runner holds. The folder is matched with either slash, as Windows
       # may write it with backslashes.
@@ -315,12 +328,15 @@ jobs:
       - name: Build pinned FreeType and text fonts
         run: python tools/bootstrap_text_fonts.py
       - name: Configure
-        run: >-
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Check -DOA_REQUIRE_GAME=ON -DOA_WARNINGS_AS_ERRORS=ON
-          -DCMAKE_PREFIX_PATH="$PWD/local/deps/sdl-install"
-          -DOA_DEMO_INSTALLER="$HOME/oa-demo/Total Annihilation.exe" -DOA_REQUIRE_DEMO_INSTALLER=ON
-          -DOA_GAME_DIR= -DOA_KINGDOMS_GAME_DIR= -DOA_KINGDOMS_CORPUS_DIR=
-          -DOA_REQUIRE_GAME_DATA=OFF -DOA_REQUIRE_KINGDOMS_GAME_DATA=OFF
+        shell: bash
+        run: |
+          unset OA_GAME_DIR OA_KINGDOMS_GAME_DIR OA_KINGDOMS_CORPUS_DIR
+          unset OA_REQUIRE_GAME_DATA OA_REQUIRE_KINGDOMS_GAME_DATA
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Check -DOA_REQUIRE_GAME=ON -DOA_WARNINGS_AS_ERRORS=ON \
+            -DCMAKE_PREFIX_PATH="$PWD/local/deps/sdl-install" \
+            -DOA_DEMO_INSTALLER="$HOME/oa-demo/Total Annihilation.exe" -DOA_REQUIRE_DEMO_INSTALLER=ON \
+            -DOA_GAME_DIR= -DOA_KINGDOMS_GAME_DIR= -DOA_KINGDOMS_CORPUS_DIR= \
+            -DOA_REQUIRE_GAME_DATA=OFF -DOA_REQUIRE_KINGDOMS_GAME_DATA=OFF
       - name: Build
         run: cmake --build build --parallel 4
       - name: Tests over the demo
@@ -359,12 +375,15 @@ jobs:
       - name: Build pinned FreeType and text fonts
         run: python tools/bootstrap_text_fonts.py
       - name: Configure
-        run: >-
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DOA_REQUIRE_GAME=ON
-          -DOA_WARNINGS_AS_ERRORS=ON -DOA_RECORD_EXTENSION_HOOKS=ON
-          -DCMAKE_PREFIX_PATH="$PWD/local/deps/sdl-install"
-          -DOA_GAME_DIR= -DOA_KINGDOMS_GAME_DIR= -DOA_KINGDOMS_CORPUS_DIR=
-          -DOA_REQUIRE_GAME_DATA=OFF -DOA_REQUIRE_KINGDOMS_GAME_DATA=OFF
+        shell: bash
+        run: |
+          unset OA_GAME_DIR OA_KINGDOMS_GAME_DIR OA_KINGDOMS_CORPUS_DIR
+          unset OA_REQUIRE_GAME_DATA OA_REQUIRE_KINGDOMS_GAME_DATA
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DOA_REQUIRE_GAME=ON \
+            -DOA_WARNINGS_AS_ERRORS=ON -DOA_RECORD_EXTENSION_HOOKS=ON \
+            -DCMAKE_PREFIX_PATH="$PWD/local/deps/sdl-install" \
+            -DOA_GAME_DIR= -DOA_KINGDOMS_GAME_DIR= -DOA_KINGDOMS_CORPUS_DIR= \
+            -DOA_REQUIRE_GAME_DATA=OFF -DOA_REQUIRE_KINGDOMS_GAME_DATA=OFF
       - name: Build
         run: cmake --build build --parallel 4
       - name: Tests with the recorder extensions
@@ -400,12 +419,15 @@ jobs:
       - name: Build pinned FreeType and text fonts
         run: python tools/bootstrap_text_fonts.py
       - name: Configure
-        run: >-
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DOA_SANITIZERS=ON
-          -DOA_REQUIRE_GAME=ON -DOA_WARNINGS_AS_ERRORS=ON
-          -DCMAKE_PREFIX_PATH="$PWD/local/deps/sdl-install"
-          -DOA_GAME_DIR= -DOA_KINGDOMS_GAME_DIR= -DOA_KINGDOMS_CORPUS_DIR=
-          -DOA_REQUIRE_GAME_DATA=OFF -DOA_REQUIRE_KINGDOMS_GAME_DATA=OFF
+        shell: bash
+        run: |
+          unset OA_GAME_DIR OA_KINGDOMS_GAME_DIR OA_KINGDOMS_CORPUS_DIR
+          unset OA_REQUIRE_GAME_DATA OA_REQUIRE_KINGDOMS_GAME_DATA
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DOA_SANITIZERS=ON \
+            -DOA_REQUIRE_GAME=ON -DOA_WARNINGS_AS_ERRORS=ON \
+            -DCMAKE_PREFIX_PATH="$PWD/local/deps/sdl-install" \
+            -DOA_GAME_DIR= -DOA_KINGDOMS_GAME_DIR= -DOA_KINGDOMS_CORPUS_DIR= \
+            -DOA_REQUIRE_GAME_DATA=OFF -DOA_REQUIRE_KINGDOMS_GAME_DATA=OFF
       - name: Build
         run: cmake --build build --parallel 4
       # AddressSanitizer's shadow memory fails to map when the kernel
