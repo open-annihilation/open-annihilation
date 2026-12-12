@@ -84,8 +84,7 @@ int main() {
     OA_CHECK(kingdoms_hpi(iron_plague));
     if (oa::test::failed_checks() == 0)
         std::printf(
-            "Kingdoms installation %s holds data.hpi and IPData.hpi\n",
-            folder.string().c_str()
+            "Kingdoms installation %s holds data.hpi and IPData.hpi\n", folder.string().c_str()
         );
     return oa::test::check_exit_status();
 }

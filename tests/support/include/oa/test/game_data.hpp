@@ -55,8 +55,8 @@ inline constexpr std::string_view kGameDataSwitch = "--data";
 ///
 /// `require_variable` is null when a missing directory always skips.
 struct DataDirectory {
-    const char* variable;
-    const char* require_variable;
+    const char* variable = nullptr;
+    const char* require_variable = nullptr;
     std::string_view unset_why;
 };
 
@@ -134,11 +134,8 @@ inline constexpr DataDirectory kKingdomsCorpusDirectory{
 /// @param source the directory the test asked for
 /// @param what the cases that did not run
 /// @param why the reason, naming what was missing
-[[noreturn]] inline void missing_directory(
-    const DataDirectory& source,
-    std::string_view what,
-    std::string_view why
-) {
+[[noreturn]] inline void
+missing_directory(const DataDirectory& source, std::string_view what, std::string_view why) {
     if (!environment_requires(source.require_variable))
         skip_test(what, why);
     std::printf(
@@ -211,19 +208,15 @@ inline constexpr DataDirectory kKingdomsCorpusDirectory{
 /// @param source the directory the cases need
 /// @param what the cases that need it, for the skip line
 /// @return the folder the source's variable names
-[[nodiscard]] inline std::filesystem::path require_directory(
-    const DataDirectory& source,
-    std::string_view what
-) {
+[[nodiscard]] inline std::filesystem::path
+require_directory(const DataDirectory& source, std::string_view what) {
     const auto value = oa::platform::environment_value(source.variable);
     if (!value || value->empty())
         missing_directory(source, what, source.unset_why);
     auto folder = directory_from_environment(source.variable);
     if (folder.empty())
         missing_directory(
-            source,
-            what,
-            std::string(source.variable) + " names no directory: " + *value
+            source, what, std::string(source.variable) + " names no directory: " + *value
         );
     return folder;
 }
@@ -257,9 +250,8 @@ inline constexpr DataDirectory kKingdomsCorpusDirectory{
 ///
 /// @param what the cases that need the recordings, for the skip line
 /// @return the folder OA_KINGDOMS_CORPUS_DIR names
-[[nodiscard]] inline std::filesystem::path require_kingdoms_corpus_directory(
-    std::string_view what
-) {
+[[nodiscard]] inline std::filesystem::path
+require_kingdoms_corpus_directory(std::string_view what) {
     return require_directory(kKingdomsCorpusDirectory, what);
 }
 
