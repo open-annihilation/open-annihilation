@@ -356,6 +356,12 @@ inline constexpr GameIdentity k_total_annihilation{
 
 } // namespace identity_detail
 
+/// Returns Total Annihilation's record.
+///
+/// The values are the ones the engine already uses for that game. The
+/// player's folder is the application's folder, with no game subfolder.
+///
+/// @return the record, valid for the process
 constexpr const GameIdentity& total_annihilation() noexcept {
     return identity_detail::k_total_annihilation;
 }
