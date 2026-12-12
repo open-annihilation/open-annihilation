@@ -40,5 +40,6 @@ if(BUILD_TESTING)
 endif()
 
 add_subdirectory(colour-vision)
+add_subdirectory(materials)
 add_subdirectory(model)
 add_subdirectory(renderer)

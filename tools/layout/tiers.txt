@@ -132,6 +132,7 @@ src/platform/xp-runtime shared
 src/present totala
 src/present/colour-vision shared
 src/present/gpu-world shared
+src/present/materials shared
 src/present/minimap-movie shared
 src/present/model totala
 src/present/photo shared

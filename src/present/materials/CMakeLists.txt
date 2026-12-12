@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+# SPDX-License-Identifier: GPL-3.0-only
+
+# How a surface is drawn, and the lookup from an original asset to an enhanced one.
+add_library(oa-present-materials src/materials.cpp)
+add_library(oa::present::materials ALIAS oa-present-materials)
+target_include_directories(oa-present-materials PUBLIC include)
+target_link_libraries(oa-present-materials PRIVATE oa-options)
+target_compile_features(oa-present-materials PUBLIC cxx_std_20)
+
+if(BUILD_TESTING)
+  # Nothing installed returns the original picture. A set that replaces one
+  # texture and one model is what the lookup returns until it is removed.
+  add_executable(oa-present-materials-test tests/materials_test.cpp)
+  target_link_libraries(oa-present-materials-test PRIVATE oa-present-materials oa-test-support
+    oa-options)
+  add_test(NAME present-materials COMMAND oa-present-materials-test)
+  set_tests_properties(present-materials PROPERTIES TIMEOUT 60)
+endif()
