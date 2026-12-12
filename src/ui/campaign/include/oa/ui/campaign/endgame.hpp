@@ -328,8 +328,9 @@ struct EndgameScreen {
 
 inline constexpr int32_t kDisconnectMessageWidth = 0x140;
 inline constexpr uint32_t kGlamourSoundDelay = 0x3c;
-inline constexpr int32_t kContinueTextRise =
-    0x14; // "Click to continue." row above the screen's bottom edge
+// Rows from the "Click to continue." label's pen row to the screen's bottom
+// edge; the font draws its glyphs from the pen row less its row lift.
+inline constexpr int32_t kContinueTextRise = 0x14;
 inline constexpr uint32_t kStatColumnDelay = 10; // ticks between two stat-bar columns
 inline constexpr uint32_t kContinueDelaySeconds = 5;
 inline constexpr int32_t kGlamourFadeSteps = 5;

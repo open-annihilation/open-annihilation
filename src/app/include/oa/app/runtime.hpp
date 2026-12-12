@@ -14089,9 +14089,12 @@ class Runtime final : public menu::Host,
 
     /// Checks that the faded-in glamour picture covers the frame in its own palette.
     ///
-    /// Throws std::runtime_error on a failure.
+    /// The end screen's stepped clock is then moved on five seconds, and the
+    /// frame must show "Click to continue." in COMIX over the picture,
+    /// centred with its pen row 20 rows above the bottom edge, and nothing
+    /// else changed. Throws std::runtime_error on a failure.
     ///
-    /// @param report_directory directory the frame is written to
+    /// @param report_directory directory both frames are written to
     void check_glamour_frame(const fs::path& report_directory);
 
     /// Checks ENDMSN after a won campaign mission.

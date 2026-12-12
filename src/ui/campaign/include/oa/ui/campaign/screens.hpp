@@ -39,7 +39,9 @@ struct EndgameView {
     oa::data::campaign::CampaignFile* campaign{};
     EndgameScreen* screen{};
     const EndgameHost* host{};
-    const oa::formats::fnt::Font* font{}; // GUI font slot 0: "Click to continue."
+    // The font "Click to continue." is drawn in: COMIX, the FNT font the game
+    // has active when the match ends.
+    const oa::formats::fnt::Font* font{};
     // GUI font slot 1 (hattfont11): the score rows' names and values; null
     // draws no text in the rows.
     const oa::formats::fnt::Font* label_font{};
