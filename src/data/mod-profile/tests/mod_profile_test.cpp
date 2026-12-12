@@ -1826,6 +1826,87 @@ void test_package_keys() {
 }
 
 /// supportedGames and requiredExpansions are read, and they change the full hash only.
+/// Base games: an existing profile is unchanged, a Kingdoms base parses, and
+/// a profile that names the other game is refused by name.
+void test_base_games() {
+    const ResolveResult existing = resolve(profile_text("kept"));
+    OA_CHECK(existing.resolution.has_value() && existing.errors.empty());
+    if (existing.resolution) {
+        OA_CHECK(existing.resolution->profile.base_game == base_game_id);
+        OA_CHECK(existing.resolution->profile.identity.settings_file == "totala.ini");
+    }
+
+    std::string other = profile_text("other");
+    other.replace(other.find("ta-3.1c"), 7, "tak-30bb");
+    OA_CHECK(refused_with(
+        other, "this profile is for Kingdoms (tak-30bb); this game is Total Annihilation (ta-3.1c)"
+    ));
+    OA_CHECK(refused_with(other, "tak-30bb"));
+
+    ResolveOptions kingdoms{};
+    kingdoms.game = kingdoms_base_game_id;
+    OA_CHECK(refused_with(
+        profile_text("ta"),
+        "this profile is for Total Annihilation (ta-3.1c); this game is Kingdoms (tak-30bb)",
+        kingdoms
+    ));
+
+    std::string omitted = profile_text("omit");
+    const std::string requires_line = "requires: {base: ta-3.1c, catalogue: 1}\n";
+    omitted.replace(
+        omitted.find(requires_line), requires_line.size(), "requires: {catalogue: 1}\n"
+    );
+    OA_CHECK(resolve(omitted).resolution.has_value());
+    OA_CHECK(refused_with(omitted, "requires.base is omitted", kingdoms));
+    OA_CHECK(refused_with(omitted, "Total Annihilation (ta-3.1c)", kingdoms));
+    OA_CHECK(refused_with(omitted, "Kingdoms (tak-30bb)", kingdoms));
+
+    const ResolveResult parsed = resolve(base_game_profile_text(kingdoms_base_game_id), kingdoms);
+    OA_CHECK(parsed.errors.empty() && parsed.resolution.has_value());
+    if (parsed.resolution) {
+        OA_CHECK(parsed.resolution->profile.base_game == kingdoms_base_game_id);
+        OA_CHECK(parsed.resolution->profile.id == "base-game");
+        OA_CHECK(parsed.resolution->profile.rules == oa::data::match_rules::MatchRules{});
+    }
+    OA_CHECK(base_game_profile_text(kingdoms_base_game_id).find("tak-30bb") != std::string::npos);
+    OA_CHECK(base_game_profile_text("nope").empty());
+    OA_CHECK(base_game_profile_text(base_game_id) == base_game_profile_text());
+
+    OA_CHECK(refused_with(
+        base_game_profile_text(kingdoms_base_game_id) + "hacks:\n  repair.rate: true\n",
+        "unknown",
+        kingdoms
+    ));
+
+    OA_CHECK(
+        registry::registry_for(base_game_id).entries.data() == registry::table().entries.data()
+    );
+    OA_CHECK(!registry::table().entries.empty());
+    OA_CHECK(registry::registry_for(kingdoms_base_game_id).entries.empty());
+    OA_CHECK(registry::registry_for(kingdoms_base_game_id).catalogue == 1);
+    OA_CHECK(standard_hacks(base_game_id).data() == standard_hacks().data());
+    OA_CHECK(standard_hacks(kingdoms_base_game_id).empty());
+    OA_CHECK(standard_hacks("nope").empty());
+
+    const BaseGame* annihilation = find_base_game(base_game_id);
+    const BaseGame* kingdoms_game = find_base_game(kingdoms_base_game_id);
+    OA_CHECK(annihilation != nullptr && kingdoms_game != nullptr);
+    OA_CHECK(annihilation->hack_overrides_key == "open-annihilation.hack-overrides.ta-3.1c");
+    OA_CHECK(kingdoms_game->hack_overrides_key == "open-annihilation.hack-overrides.tak-30bb");
+    OA_CHECK(annihilation->hack_overrides_key != kingdoms_game->hack_overrides_key);
+    OA_CHECK(find_base_game("ta-3.0") == nullptr);
+
+    const MatchOption speed = *parse_match_option("console.game-speed-range.min=5");
+    OA_CHECK(!match_option_reading(speed).problem.has_value());
+    const MatchOptionReading kingdoms_speed = match_option_reading(speed, kingdoms_base_game_id);
+    OA_CHECK(kingdoms_speed.problem.has_value() && *kingdoms_speed.problem == "unknown parameter");
+    OA_CHECK(match_option_reading(speed, "nope").problem.has_value());
+
+    ResolveOptions unknown{};
+    unknown.game = "nope";
+    OA_CHECK(refused_with(profile_text("game"), "unknown game", unknown));
+}
+
 void test_content_needs() {
     const ResolveResult omitted = resolve(with_requires("omit", ""));
     OA_CHECK(omitted.resolution.has_value() && omitted.warnings.empty());
@@ -2103,6 +2184,7 @@ int main(int argc, char** argv) {
     test_description();
     test_package_keys();
     test_content_needs();
+    test_base_games();
     test_boneyards_entry();
     return oa::test::check_exit_status();
 }

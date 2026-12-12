@@ -244,10 +244,21 @@ struct Registry {
     std::span<const AreaTitle> area_titles{};
 };
 
-/// Returns the registry.
+/// Returns Total Annihilation's registry.
 ///
-/// @return the engine's registry, constant for the life of the program
+/// @return that registry, constant for the life of the program
 [[nodiscard]] const Registry& table() noexcept;
+
+/// Returns one game's hack registry.
+///
+/// Total Annihilation's is table(). Kingdoms' names no entries yet: a
+/// profile for that base cannot turn on a Total Annihilation hack. An id
+/// that is not a base game is not a registry; this returns table() so a
+/// caller still has a table, and resolve_profile refuses the id.
+///
+/// @param base_id `ta-3.1c` or `tak-30bb`
+/// @return that game's registry
+[[nodiscard]] const Registry& registry_for(std::string_view base_id) noexcept;
 
 /// Finds an entry by its id.
 ///

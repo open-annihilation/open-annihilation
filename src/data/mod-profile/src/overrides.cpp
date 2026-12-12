@@ -69,6 +69,22 @@ std::span<const registry::Entry* const> standard_hacks() {
     return gathered_hacks();
 }
 
+std::span<const registry::Entry* const> standard_hacks(std::string_view base_id) {
+    if (base_id == base_game_id)
+        return standard_hacks();
+    if (base_id != kingdoms_base_game_id)
+        return {};
+    static const std::vector<const registry::Entry*> hacks = [] {
+        std::vector<const registry::Entry*> found;
+        for (const registry::Entry& entry : registry::registry_for(kingdoms_base_game_id).entries) {
+            if (entry.kind == registry::EntryKind::hack && !entry.retired)
+                found.push_back(&entry);
+        }
+        return found;
+    }();
+    return hacks;
+}
+
 std::optional<std::size_t> standard_hack_index(std::string_view id) noexcept {
     const auto& hacks = gathered_hacks();
     for (std::size_t index = 0; index < hacks.size(); ++index)
@@ -202,6 +218,26 @@ std::string base_game_profile_text() {
            "author: {name: " +
            std::string(base_game_author) +
            "}\n"
+           "packaging: {revision: 1, date: 2026-10-04, packager: Open Annihilation}\n";
+}
+
+std::string base_game_profile_text(std::string_view base_id) {
+    if (base_id == base_game_id)
+        return base_game_profile_text();
+    const BaseGame* game = find_base_game(base_id);
+    if (game == nullptr)
+        return {};
+    return "oamod: 1\n"
+           "id: base-game\n"
+           "name: \"" +
+           std::string{game->name} +
+           "\"\n"
+           "version: \"4.0BB\"\n"
+           "requires: {base: " +
+           std::string{game->id} +
+           ", catalogue: " + std::to_string(registry::registry_for(game->id).catalogue) +
+           "}\n"
+           "author: {name: Open Annihilation}\n"
            "packaging: {revision: 1, date: 2026-10-04, packager: Open Annihilation}\n";
 }
 

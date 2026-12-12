@@ -1,6 +1,8 @@
 # Mod profiles
 
-A mod profile (`oamod.yaml`) says how a mod differs from 3.1c: identity,
+A mod profile (`oamod.yaml`) names a base game, `ta-3.1c` or `tak-30bb`, and
+says how a mod differs from that game. Total Annihilation's profiles differ
+from 3.1c: identity,
 layout, limits, unit-script extensions, data keys, standard hacks with
 parameters, and visual strings and media. This module resolves one against
 the registry into the records the engine reads, with its canonical form and
@@ -13,8 +15,9 @@ canonical form. Omitting `supportedGames` means `totala`.
 
 ## The registry
 
-`registry/hack-registry.yaml` is the source of truth: every meaning a
-profile can name, each parameter's type and bounds, its 3.1c baseline, its
+`registry/hack-registry.yaml` is Total Annihilation's registry, and the
+source of truth for that game: every meaning a profile can name, each
+parameter's type and bounds, its 3.1c baseline, its
 default once the entry is on, who may adjust it (`fixed`, `install`,
 `match`), whether it is part of the network-play hash (`sim` or `view`), the
 setting it binds to, presets, constraints, and for each hack whether this
@@ -147,7 +150,14 @@ overrides as (`overrides_text`, one JSON object of each hack's id to
 `false`, `true` or its parameters, and `read_overrides`), and
 `base_game_profile_text`, the profile that changes nothing, which a game
 without a mod resolves to lay its overrides over 3.1c. The settings keep
-that game's overrides under `base_game_id`, `ta-3.1c`.
+that game's overrides under `base_game_id`, `ta-3.1c`. Kingdoms is
+`kingdoms_base_game_id`, `tak-30bb`, with its own hack registry (no entries
+yet) and its own no-mod settings key,
+`open-annihilation.hack-overrides.tak-30bb`. `ResolveOptions::game` selects
+the game. A profile that names the other base is refused, and the message
+names both games. An omitted `requires.base` still means `ta-3.1c`, so every
+existing profile loads unchanged, including its hashes. `standard_hacks()`
+is Total Annihilation's list; `standard_hacks(base_id)` is one game's.
 
 ## Tests
 

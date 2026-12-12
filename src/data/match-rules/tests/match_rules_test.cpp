@@ -38,6 +38,7 @@ void test_defaults() {
     OA_CHECK(rules.setup.ai_player_name_format.format.view() == "AI:%s");
     OA_CHECK(rules.script_get.count == 0 && rules.script_set.count == 0);
     OA_CHECK(rules.script_fidelity == ScriptFidelity::exact);
+    OA_CHECK(rules_base_id == "ta-3.1c");
     OA_CHECK(MatchRules{} == rules);
     OA_CHECK(enum_size(RepairRateMode{}) == 3);
 }

@@ -23,7 +23,8 @@ The standard hacks themselves are listed in the
     [3.3 Strict YAML rules](#33-strict-yaml-rules) ·
     [3.4 One file per mod](#34-one-file-per-mod) ·
     [3.5 Versioning](#35-versioning) ·
-    [3.6 Validation and diagnostics](#36-validation-and-diagnostics)
+    [3.6 Validation and diagnostics](#36-validation-and-diagnostics) ·
+    [3.7 Two base games](#37-two-base-games)
 - [4. Where the file lives](#4-where-the-file-lives)
   - [4.1 Copied install and mod folder](#41-copied-install-and-mod-folder) ·
     [4.2 Choosing a mod](#42-choosing-a-mod) ·
@@ -128,11 +129,13 @@ flowchart LR
 | Strings | Replacement engine texts | The interface ([10](#10-strings-and-media)) | `status: {nanolathing: Building}` |
 | Media | Front-end movie names, and how the main menu shows the strip drawn over its bottom rows | The front end ([10](#10-strings-and-media)) | `movies: {intro: ""}` |
 
-The **hack registry**,
+The **hack registry** is per game ([3.7](#37-two-base-games)). Total
+Annihilation's,
 [`src/data/mod-profile/registry/hack-registry.yaml`](../../src/data/mod-profile/registry/hack-registry.yaml),
-is the single source of truth for every name a profile may use: each entry,
-its parameters, their types and bounds, their 3.1c baselines and their
-defaults. The engine's tables and records are generated from it.
+is the source of truth for every name one of its profiles may use: each
+entry, its parameters, their types and bounds, their 3.1c baselines and
+their defaults. The engine's tables and records are generated from it.
+Kingdoms' registry is separate and names no hacks yet.
 
 ## 3. The file
 
@@ -158,7 +161,7 @@ optional.
 | `tags` | One to eight tags the Library files the mod under. Each is 1 to 32 bytes of lower-case words of `a`-`z` and `0`-`9` joined by single hyphens, and none is repeated. An empty list is refused: leave the key out instead. | `tags: [balance, ai]` |
 | `supportedGames` | The base games the mod runs with, `totala` and `totala-demo`, in the order written. Leaving the key out means `[totala]`. An empty list is refused. At most 16 ids, none repeated. | `supportedGames: [totala, totala-demo]` |
 | `requiredExpansions` | Expansions that must be on, such as `core-contingency`, in the order written. Leaving the key out, or writing `[]`, means none. Each one must extend a game in `supportedGames`. At most 16 ids, none repeated. | `requiredExpansions: [core-contingency]` |
-| `requires` | The base game, the registry catalogue and the Open Annihilation the profile runs on. `base` must be `ta-3.1c` and `catalogue` must be `1`. `engine` is a requirement such as `">= 0.8.0"`, quoted. | `requires: {base: ta-3.1c, catalogue: 1, engine: ">= 0.8.0"}` |
+| `requires` | The base game, the registry catalogue and the Open Annihilation the profile runs on. `base` is `ta-3.1c` or `tak-30bb` ([3.7](#37-two-base-games)); leaving it out means `ta-3.1c`. `catalogue` must be `1`. `engine` is a requirement such as `">= 0.8.0"`, quoted. | `requires: {base: ta-3.1c, catalogue: 1, engine: ">= 0.8.0"}` |
 | `author` | Who made the mod: `name`, and optionally `email` | `author: {name: A. Modder}` |
 | `packaging` | Who packaged the profile and the mod's files, when, and how often since: `revision`, `date` and `packager` | `packaging: {revision: 1, date: 2026-10-04, packager: P. Packer}` |
 | `identity` | Display version, network version bytes, settings file, registry root, side names | `network-version: [20, 1]` |
@@ -173,10 +176,12 @@ optional.
 
 `supportedGames` and `requiredExpansions` name built-in bundles, compared
 exactly. A required expansion must extend at least one supported game.
-`requires.base: ta-3.1c` still reads. When `supportedGames` is omitted, that
-old key means `[totala]`; when both are written, `supportedGames` is the
-list and `requires.base` stays `ta-3.1c`. `oa-tool check` suggests writing
-`supportedGames` instead of `requires.base`.
+`requires.base: ta-3.1c` still reads. When `supportedGames` is omitted and
+`requires.base` is `ta-3.1c` or left out, that old key means `[totala]`;
+when both are written, `supportedGames` is the list. `oa-tool check`
+suggests writing `supportedGames` instead of `requires.base`. A profile for
+Kingdoms names `requires.base: tak-30bb` and is checked against that game's
+registry ([3.7](#37-two-base-games)).
 
 `identity`, `layout`, `limits`, `hacks`, `data-keys`, `strings`, `media` and
 `settings` must each be a mapping when present.
@@ -374,6 +379,33 @@ profile that names it still loads, with the same hashes, so a mod made for
 an earlier build keeps playing, and with the same machines, but the hack
 changes nothing; its page says what the game does instead.
 
+### 3.7 Two base games
+
+A profile names one base game in `requires.base`. It is resolved for one
+game, and a profile that names the other game is refused. The message names
+both: `this profile is for Kingdoms (tak-30bb); this game is Total
+Annihilation (ta-3.1c)`, or the same sentence with the names swapped.
+Leaving `requires.base` out means Total Annihilation, so that profile is
+refused when the game is Kingdoms, with a message that says the base was
+omitted. A base that is neither id, or a catalogue other than `1`, is
+refused as not matching the game's base and catalogue.
+
+| Base | Game | Hack registry | Settings key, no mod selected |
+| --- | --- | --- | --- |
+| `ta-3.1c` | Total Annihilation | [`hack-registry.yaml`](../../src/data/mod-profile/registry/hack-registry.yaml), catalogue 1 | `open-annihilation.hack-overrides.ta-3.1c` |
+| `tak-30bb` | Kingdoms | Kingdoms' own registry, catalogue 1 | `open-annihilation.hack-overrides.tak-30bb` |
+
+The two registries do not share hacks. A Total Annihilation hack written in
+a Kingdoms profile is an unknown hack. Kingdoms' registry names no limits,
+layout, data keys or hacks yet, so a Kingdoms profile that only names the
+base resolves, and one that turns a hack on does not.
+
+The settings keep a player's hack overrides of the plain game, with no mod
+selected, under that game's key in the table. A mod's overrides are kept
+under `open-annihilation.hack-overrides.` followed by the mod's id. The two
+plain games therefore never share a key. A mod's own INI and registry
+bindings stay the `settings` block, read against the game's registry.
+
 ## 4. Where the file lives
 
 `oamod.yaml` sits in the root of the mod's folder. Its name is matched
@@ -484,6 +516,11 @@ Game folders are never written to.
   profile's registry root, unless that root is 3.1c's own. On a mod's first
   run, the profile's registry seeds are written there wherever no value of
   that name, matched without case, exists yet.
+- **Hack overrides** of a game played with no mod are kept per base game:
+  `open-annihilation.hack-overrides.ta-3.1c` for Total Annihilation and
+  `open-annihilation.hack-overrides.tak-30bb` for Kingdoms
+  ([3.7](#37-two-base-games)). A mod's overrides use the mod's id in place
+  of the base id.
 
 ### 4.5 The badge
 

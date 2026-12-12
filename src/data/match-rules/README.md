@@ -18,7 +18,7 @@ mounts there ([src/sim/unit-script](../../sim/unit-script/include/oa/sim/unit_sc
 budget, build lists, model composite, category masks) are not here: they
 are the one `Limits` record of [src/data/limits](../limits/README.md).
 
-Every field starts at its 3.1c baseline, so `MatchRules{}` is base 3.1c: a match given them plays exactly as one without a profile.
+Every field starts at its 3.1c baseline, so `MatchRules{}` is base 3.1c: a match given them plays exactly as one without a profile. The records describe Total Annihilation (`rules_base_id`, `ta-3.1c`). Kingdoms has its own hack registry and does not fill these records.
 A hack's parameters keep their baselines while it is off. The records are
 fixed-size and trivially copyable: integers, decimals as `double`, enums,
 `std::array`, `std::optional` for an integer or none, and `FixedText`,

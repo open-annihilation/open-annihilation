@@ -95,6 +95,9 @@ struct ModProfile {
     std::vector<std::string> tags{};
     /// The engine requirement as written; empty when the profile has none.
     std::string requires_engine{};
+    /// The base game the profile was resolved for: `ta-3.1c` or `tak-30bb`.
+    /// An omitted requires.base means `ta-3.1c`. Not part of either hash.
+    std::string base_game{std::string{base_game_id}};
     /// Base games the mod runs with. totala when the profile omits supportedGames.
     std::vector<std::string> supported_games{"totala"};
     /// Expansions that must be on. Empty when the profile names none.
@@ -181,13 +184,16 @@ struct MatchOptionReading {
 
 /// The registry-only reading of a match option, including its normal form.
 ///
-/// The same checks as `match_option_problem`. When the value is accepted,
-/// `normal` is the text the registry stores, so a comment after a number
-/// is not part of the value.
+/// The same checks as `match_option_problem`, against one game's hack
+/// registry. When the value is accepted, `normal` is the text the registry
+/// stores, so a comment after a number is not part of the value. An empty
+/// game reads as Total Annihilation.
 ///
 /// @param option the choice
+/// @param game the base game whose registry is asked, `ta-3.1c` or `tak-30bb`
 /// @return the refusal, or the value's normal form
-[[nodiscard]] MatchOptionReading match_option_reading(const MatchOption& option);
+[[nodiscard]] MatchOptionReading
+match_option_reading(const MatchOption& option, std::string_view game = base_game_id);
 
 /// What resolution takes besides the profile.
 struct ResolveOptions {
@@ -196,6 +202,12 @@ struct ResolveOptions {
     /// Accept hacks this engine does not implement yet, with a warning each,
     /// for development; a player's run refuses them.
     bool accept_unimplemented_hacks{};
+    /// The game this profile is resolved for: `ta-3.1c` or `tak-30bb`. A
+    /// profile whose requires.base names the other game is refused, and the
+    /// message names both games. The default is Total Annihilation, so a
+    /// profile that loads today still loads, with the same hashes. The view
+    /// must outlive the call.
+    std::string_view game{base_game_id};
     /// The player's overrides of standard hacks, laid over the profile after
     /// its own steps and the settings, and before the host's match choices:
     /// each turns its hack on or off and sets the parameters it names. Each

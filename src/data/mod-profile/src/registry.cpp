@@ -6,6 +6,8 @@
 
 #include "oa/data/mod_profile/registry.hpp"
 
+#include "oa/data/mod_profile/games.hpp"
+
 #include <array>
 #include <regex>
 #include <string>
@@ -102,6 +104,28 @@ Problem problem(const std::string& path, const Value& value, std::string message
 } // namespace
 
 const Registry& table() noexcept {
+    return registry_value;
+}
+
+namespace {
+
+/// Kingdoms' hack registry. It names no hacks, limits, layout or data keys:
+/// a profile for that base cannot turn a Total Annihilation hack on. Catalogue
+/// 1 matches the catalogue a profile is required to name.
+constexpr Registry kingdoms_registry{
+    .catalogue = 1,
+    .script_index_minimum = 0,
+    .script_index_maximum = 65535,
+    .base_index_first = 1,
+    .base_index_last = 20,
+    .default_fidelity = "exact",
+};
+
+} // namespace
+
+const Registry& registry_for(std::string_view base_id) noexcept {
+    if (base_id == kingdoms_base_game_id)
+        return kingdoms_registry;
     return registry_value;
 }
 
