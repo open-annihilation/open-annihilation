@@ -1,7 +1,56 @@
-# High-detail replacement models for units and features
+# glTF binary models
 
-High-detail replacement models for units and features. The library is registered. The behaviour is not in it yet.
+A reader for glTF 2.0 binary (`.glb`) files. Presentation uses it for a
+high-detail stand-in for a shipped model. The library does not open files
+and does not draw: `load_binary` reads one byte span and returns nodes,
+meshes and the scene roots, or the first error.
 
-Target `oa-formats-gltf`, header `oa/formats/gltf.hpp`, namespace `oa::formats::gltf`.
+Target `oa-formats-gltf`, header `oa/formats/gltf.hpp`, namespace
+`oa::formats::gltf`.
 
-`module_present` reports that the library is linked. The test `formats-gltf` checks that.
+## What a file may hold
+
+The span is the whole file. Its length word must equal the span's size.
+The first chunk is JSON. The next chunk, when the model has bytes, is the
+only buffer (`BIN`). A later chunk of any other type is skipped when it
+fits. A second JSON chunk or a second binary chunk is refused. Every chunk
+length is a multiple of four and is checked against the bytes still in the
+span before the chunk is read.
+
+The JSON the reader accepts:
+
+- `asset.version` is exactly `2.0`. `minVersion`, when present, is `2.0`.
+- `extensionsRequired`, when present, is empty.
+- At most one buffer. It has no URI, and its `byteLength` is no longer than
+  the binary chunk. Bytes past that length, including chunk padding, are
+  not part of the buffer.
+- Buffer views and accessors name that buffer. A sparse accessor is
+  refused. Every accessor is range-checked against its view, including an
+  accessor no mesh uses. A view shared by two accessors must set
+  `byteStride`.
+- Meshes are triangle lists (`mode` 4, or omitted). `POSITION` is a
+  `FLOAT` `VEC3`. Indices, when present, are `UNSIGNED_BYTE`,
+  `UNSIGNED_SHORT` or `UNSIGNED_INT` scalars, and each index names a
+  vertex of that primitive.
+- A node may name children, one mesh, and either a translation, rotation
+  and scale, or a column-major matrix. The matrix excludes the other
+  three, and its last row is `0, 0, 0, 1`. A node with two parents, a node
+  that is its own ancestor, a scene root that is also a child, and a scene
+  that lists a node twice are refused.
+- The scene is the `scene` index, or the first scene when the index is
+  omitted. With no scenes, the roots are the nodes that no node names as a
+  child. Only those roots, and the nodes reached from them through
+  `children`, are the model that is drawn.
+
+Positions, translations, rotations and scales are signed 16.16 fixed
+point: `unit` (65536) is one file unit. A value that is not finite, or
+that does not fit, is refused. Decimal text and binary32 bits of the same
+dyadic (1, 1/2, 1/4, 1/8, 3/8) agree.
+
+Counts are refused before a buffer is sized for them. The limits are
+`max_json_bytes`, `max_nodes`, `max_meshes`, `max_primitives`,
+`max_accessors`, `max_buffer_views`, `max_children`, `max_name_bytes`,
+`max_vertices`, `max_vertices_total`, `max_indices_total` and
+`max_accessor_count`.
+
+An empty `indices` list means the positions are already in triangle order.

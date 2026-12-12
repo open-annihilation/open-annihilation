@@ -136,6 +136,7 @@ src/present/gpu-world shared
 src/present/materials shared
 src/present/minimap-movie shared
 src/present/model totala
+src/present/model-binding shared
 src/present/photo shared
 src/present/renderer shared
 src/present/unit-playout shared
