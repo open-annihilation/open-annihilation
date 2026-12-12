@@ -453,7 +453,7 @@ target_link_libraries(oa-app-brain-lab PUBLIC oa-app-headers oa-ui-kit
 add_library(oa-app-brain-seats src/app/brain_seats.cpp)
 add_library(oa::app::brain_seats ALIAS oa-app-brain-seats)
 target_link_libraries(oa-app-brain-seats PUBLIC oa-app-headers oa-sim-brains oa-formats-oabrain
-  oa-data-brain-library PRIVATE oa-base-sha256 oa-options)
+  oa-data-brain-library PRIVATE oa-base-sha256 oa-formats-zip oa-platform-shims oa-options)
 # A check match that seats one brain and does not tick (brain_check.hpp).
 add_library(oa-app-brain-check src/app/brain_check.cpp)
 add_library(oa::app::brain_check ALIAS oa-app-brain-check)
@@ -1204,8 +1204,9 @@ if(BUILD_TESTING)
   # An installed brain's files, the refusals, and the seat a choice resolves to.
   add_executable(oa-app-brain-seats-test src/app/brain_seats_test.cpp)
   target_link_libraries(oa-app-brain-seats-test PRIVATE oa-app-brain-seats oa-test-support
-    oa-base-sha256 oa-options)
-  add_test(NAME app-brain-seats COMMAND oa-app-brain-seats-test)
+    oa-base-sha256 oa-formats-zip oa-options)
+  add_test(NAME app-brain-seats COMMAND oa-app-brain-seats-test
+    "${PROJECT_SOURCE_DIR}/brains/classic")
   set_tests_properties(app-brain-seats PROPERTIES TIMEOUT 60)
   # Two seats, the tick a brain match ends on, and the report's lines.
   add_executable(oa-app-brain-match-test src/app/brain_match_test.cpp)

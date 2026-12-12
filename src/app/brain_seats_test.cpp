@@ -9,6 +9,8 @@
 #include "oa/base/sha256.hpp"
 #include "oa/core/game_state.h"
 #include "oa/data/script_host/script_host.hpp"
+#include "oa/formats/zip.hpp"
+#include "oa/sim/brains/classic.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/scratch_directory.hpp"
 
@@ -427,9 +429,90 @@ void log_writes_the_header_and_stops_at_one_mebibyte() {
     fs::remove_all(root, ignored);
 }
 
+bool files_are_classic(const seats::InstalledBrain& installed) {
+    std::vector<brains::PackageFile> files;
+    files.reserve(installed.files.size());
+    for (const auto& held : installed.files)
+        files.push_back({held.first, held.second});
+    return brains::package_is_classic(files);
+}
+
+const std::vector<uint8_t>*
+file_named(const seats::InstalledBrain& installed, std::string_view path) {
+    for (const auto& held : installed.files) {
+        if (held.first == path)
+            return &held.second;
+    }
+    return nullptr;
+}
+
+/// An installed classic whose bytes are not this build's is replaced by the
+/// shipped archive. A folder path, a matching install and a missing archive
+/// are left as they are.
+void shipped_classic_replaces_a_changed_install(const fs::path& classic_dir) {
+    Scratch scratch;
+    const fs::path installed_root = scratch.path / "Brains";
+    fs::create_directories(installed_root);
+    fs::copy(classic_dir, installed_root / "classic", fs::copy_options::recursive);
+    const fs::path profile = installed_root / "classic" / "lua" / "profile.lua";
+    {
+        std::ofstream out(profile, std::ios::binary | std::ios::app);
+        if (!out)
+            throw std::runtime_error("cannot change the installed classic");
+        out << "\n";
+    }
+    std::string error;
+    const std::optional<seats::InstalledBrain> stale =
+        seats::read_installed_brain(installed_root, "classic", error);
+    OA_CHECK(stale.has_value());
+    OA_CHECK(!files_are_classic(*stale));
+    const std::optional<seats::InstalledBrain> real =
+        seats::read_installed_brain(classic_dir.parent_path(), "classic", error);
+    OA_CHECK(real.has_value());
+    OA_CHECK(files_are_classic(*real));
+
+    std::vector<oa::formats::zip::NewEntry> entries;
+    entries.reserve(real->files.size());
+    for (const auto& held : real->files)
+        entries.push_back({held.first, held.second});
+    std::vector<uint8_t> archive;
+    oa::formats::zip::ZipError zip_error;
+    OA_CHECK(oa::formats::zip::write_archive(entries, archive, zip_error));
+    const fs::path archive_path = scratch.path / "classic.oabrain";
+    {
+        std::ofstream out(archive_path, std::ios::binary);
+        if (!out)
+            throw std::runtime_error("cannot write the shipped classic");
+        out.write(
+            reinterpret_cast<const char*>(archive.data()),
+            static_cast<std::streamsize>(archive.size())
+        );
+    }
+
+    const seats::InstalledBrain replaced =
+        seats::classic_package_for_seat(*stale, false, archive_path);
+    OA_CHECK(files_are_classic(replaced));
+    const std::vector<uint8_t>* shipped_profile = file_named(replaced, "lua/profile.lua");
+    const std::vector<uint8_t>* real_profile = file_named(*real, "lua/profile.lua");
+    const std::vector<uint8_t>* stale_profile = file_named(*stale, "lua/profile.lua");
+    OA_CHECK(shipped_profile != nullptr && real_profile != nullptr && stale_profile != nullptr);
+    OA_CHECK(*shipped_profile == *real_profile);
+    OA_CHECK(*shipped_profile != *stale_profile);
+
+    const seats::InstalledBrain folder_seat =
+        seats::classic_package_for_seat(*stale, true, archive_path);
+    OA_CHECK(!files_are_classic(folder_seat));
+    const seats::InstalledBrain already =
+        seats::classic_package_for_seat(*real, false, archive_path);
+    OA_CHECK(files_are_classic(already));
+    const seats::InstalledBrain missing =
+        seats::classic_package_for_seat(*stale, false, scratch.path / "missing.oabrain");
+    OA_CHECK(!files_are_classic(missing));
+}
+
 } // namespace
 
-int main() {
+int main(int argc, char** argv) {
     try {
         reads_every_file_but_the_origin();
         refuses_a_missing_folder();
@@ -443,6 +526,8 @@ int main() {
         seat_spec_views_match();
         notices_cut_a_reason_on_a_character();
         log_writes_the_header_and_stops_at_one_mebibyte();
+        if (argc >= 2)
+            shipped_classic_replaces_a_changed_install(fs::path(argv[1]));
     } catch (const std::exception& ex) {
         std::fprintf(stderr, "app-brain-seats: %s\n", ex.what());
         return 1;

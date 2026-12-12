@@ -106,6 +106,28 @@ struct ResolvedSeat {
     std::vector<ResolvedNetwork> networks;
 };
 
+/// The `classic.oabrain` that travels beside this program.
+///
+/// Empty when the program's folder cannot be named. On macOS that folder is
+/// the bundle's Resources folder.
+[[nodiscard]] std::filesystem::path shipped_classic_archive();
+
+/// The package a match seats for an installed brain.
+///
+/// A folder the player named, a brain whose id is not `classic`, and a
+/// Classic whose files already match this build are returned unchanged. An
+/// installed `classic` whose files do not match is replaced by
+/// `shipped_archive` when that archive is this build's Classic. Otherwise
+/// the installed brain is returned. The id does not grant Classic's calls.
+///
+/// @param installed the brain read from the player's folder
+/// @param named_by_folder true when the seat was a folder path
+/// @param shipped_archive the classic.oabrain that travels with the game
+/// @return the package the seat plays
+[[nodiscard]] InstalledBrain classic_package_for_seat(
+    InstalledBrain installed, bool named_by_folder, const std::filesystem::path& shipped_archive
+);
+
 /// Reads `brains_folder / id`.
 ///
 /// Regular files only. A link, a path outside the folder, a file the

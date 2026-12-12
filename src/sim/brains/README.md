@@ -714,6 +714,10 @@ installer's record `.oa-origin.yaml` is left out. The fingerprint is the
 SHA-256 of that text, written the same way. The build computes it from
 `brains/classic/` and writes a generated header. A missing folder, or one
 with no other file, has an empty fingerprint, and then no package is Classic.
+An installed brain whose id is `classic`, and whose files are not that
+fingerprint, is seated from the `classic.oabrain` that travels with the game
+when that package matches. A folder named on the command line is seated as
+its own files. The id still does not grant the calls.
 
 `seat_is_classic` is the one test for every Classic privilege. The
 privileges are the shared stream (`brain.shared_random`, and later a draw

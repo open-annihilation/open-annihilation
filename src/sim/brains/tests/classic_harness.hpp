@@ -606,6 +606,23 @@ inline int shared_random_kind(oa::data::script_host::Sandbox& sandbox) {
     return ask.kind;
 }
 
+/// Reads the Lua type of brain.setup_random.
+inline void call_setup_kind(void* context, lua_State* state) {
+    auto* ask = static_cast<KindAsk*>(context);
+    lua_getglobal(state, "brain");
+    lua_getfield(state, -1, "setup_random");
+    ask->kind = lua_type(state, -1);
+}
+
+/// Returns the Lua type of brain.setup_random, or nil when it is absent.
+inline int setup_random_kind(oa::data::script_host::Sandbox& sandbox) {
+    KindAsk ask;
+    oa::data::script_host::ScriptError error;
+    if (!sandbox.run_host("setup-kind", &ask, call_setup_kind, error))
+        throw std::runtime_error(oa::data::script_host::describe(error));
+    return ask.kind;
+}
+
 /// Optional facts a tool seat carries beside the package. Null leaves the
 /// medium Classic spec, with no build-list runs and no knowledge record.
 struct ClassicBind {
