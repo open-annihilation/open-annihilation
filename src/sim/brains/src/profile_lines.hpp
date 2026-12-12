@@ -44,8 +44,8 @@ void push_profile(
 
 /// Installs the profile fields on `game` and `brain.strengths`.
 ///
-/// With no match, `build_list`, `build_list_cap`, `downloadables_allowed`
-/// and `brain.strengths` are nil. May raise.
+/// With no match, `build_list`, `build_menu`, `build_list_cap`,
+/// `downloadables_allowed` and `brain.strengths` are nil. May raise.
 ///
 /// @param state the sandbox state
 /// @param seat the seat being opened

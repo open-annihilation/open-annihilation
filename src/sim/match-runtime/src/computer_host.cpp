@@ -358,6 +358,10 @@ bool configure_match_computer_players(
     return computer_players_configure(state, profile, build_lists);
 }
 
+bool set_match_build_menus(Match& match, std::span<const uint16_t> menus) {
+    return computer_players_set_build_menus(match_computer_players(match), menus);
+}
+
 bool reload_match_computer_profiles(Match& match, std::string_view profile) {
     return computer_players_reload_profile(
         match_computer_players(match), make_host(match), profile

@@ -948,6 +948,8 @@ void Runtime::bootstrap_match(const MatchBootstrap& bootstrap) {
         throw std::runtime_error("Can't load GAMEDATA.TDF");
     if (!oa::data::defs::load_download_menu(&files, nullptr, &unit_table, limits_.build_lists))
         throw std::runtime_error("cannot load the download menus");
+    if (!oa::data::defs::load_build_menus(&files, nullptr, &unit_table, &side_table_))
+        throw std::runtime_error("cannot load the players' build menus");
     // The header table is marked stale once the full load is done; the
     // frontend reads its unit headers again when it next runs.
     frontend_game().unit_defs_stale = 1;

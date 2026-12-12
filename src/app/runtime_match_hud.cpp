@@ -4,6 +4,7 @@
 // HUD gadget actions, build placement, features and wrecks.
 #include "oa/app/runtime.hpp"
 #include "oa/core/map_plot.h"
+#include "oa/data/defs/unit_catalog.hpp"
 #include "oa/sim/feature_runtime.hpp"
 #include "oa/ui/frontend_renderer/game_text.hpp"
 #include "oa/ui/gui_layout/gui_gadget.hpp"
@@ -135,9 +136,27 @@ void Runtime::activate_match_hud(std::size_t index, bool left_button) {
     if (selected_match_unit_ == 0)
         return;
     const auto& gadget = match_hud_->layout.gadgets[index];
+    const auto& common = gadget.common;
+    bool button_grey = false;
+    if (const auto* button = std::get_if<oa::ui::gui_layout::ButtonFields>(&gadget.fields))
+        button_grey = button->grayed_out;
+    const bool unit_button = oa::data::defs::build_page_unit_gadget(
+        common.active,
+        static_cast<uint8_t>(common.type),
+        common.width,
+        common.height,
+        button_grey,
+        common.name.c_str()
+    );
+    const auto page_control = oa::data::defs::build_page_control(common.name.c_str());
     if (!gadget_command_available(gadget))
         return;
-    const std::string gadget_name = gadget.common.name;
+    // On a build page the press rule is build_page_unit_gadget. Page controls
+    // still turn the page. An order page is not a build page.
+    if (match_build_page_ != 0 && !unit_button &&
+        page_control == oa::data::defs::BuildPageControl::none)
+        return;
+    const std::string gadget_name = common.name;
     auto state = hud::order_panel_load(match_->state().game);
     const auto click = hud::on_build_panel_click(
         state,

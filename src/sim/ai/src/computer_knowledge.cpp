@@ -895,6 +895,7 @@ bool computer_players_configure(
         return false;
     std::free(state->profile_text);
     std::free(state->build_list_runs);
+    // The players' menus stay. The caller stores them after this returns.
     state->profile_text = duplicate(profile);
     state->profile_length = static_cast<uint32_t>(profile.size());
     state->build_list_runs = static_cast<uint16_t*>(
@@ -906,6 +907,26 @@ bool computer_players_configure(
         state->build_list_runs != nullptr ? static_cast<uint32_t>(build_lists.size()) : 0;
     state->initialized = 0;
     return state->profile_text != nullptr && state->build_list_runs != nullptr;
+}
+
+bool computer_players_set_build_menus(
+    ComputerPlayers* state, std::span<const uint16_t> menus
+) noexcept {
+    if (state == nullptr)
+        return false;
+    std::free(state->build_menu_runs);
+    state->build_menu_runs =
+        static_cast<uint16_t*>(std::malloc(menus.empty() ? sizeof(uint16_t) : menus.size_bytes()));
+    if (state->build_menu_runs == nullptr) {
+        state->build_menu_run_length = 0;
+        return false;
+    }
+    if (menus.empty())
+        state->build_menu_runs[0] = 0;
+    else
+        std::memcpy(state->build_menu_runs, menus.data(), menus.size_bytes());
+    state->build_menu_run_length = static_cast<uint32_t>(menus.size());
+    return true;
 }
 
 bool computer_players_reserve_types(ComputerPlayers* state, uint32_t type_count) noexcept {
@@ -926,6 +947,7 @@ void computer_players_release(ComputerPlayers* state) noexcept {
     std::free(state->build_id_block);
     std::free(state->profile_text);
     std::free(state->build_list_runs);
+    std::free(state->build_menu_runs);
     *state = {};
 }
 

@@ -624,8 +624,9 @@ struct BuildPanelHost {
 
 /// Handles a click on a button of the loaded build or order page.
 ///
-/// PREV, NEXT, ORDERS and BUILD raise their frame_flags requests (the last two
-/// with a sound). A building type arms placement, even when the panel unit is
+/// PREV, NEXT, ORDERS and BUILD, classified by data::defs::build_page_control,
+/// raise their frame_flags requests (the last two with a sound). A building
+/// type arms placement, even when the panel unit is
 /// not selected; with host.placement_by_builder, any unit type arms placement
 /// when the panel unit's type is mobile (bm_code not 0), and none does when it
 /// is a building, whose clicks queue. Any other button the order handlers do
