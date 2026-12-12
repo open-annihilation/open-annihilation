@@ -1208,6 +1208,23 @@ copy_name_absent(std::span<const std::string_view> absent, std::string_view copy
     return false;
 }
 
+/// The published installers are the Commander Pack. Another title's files
+/// are not among what those installers hold.
+///
+/// @param bundle a row of the content table
+/// @return true when the installer is a source of this bundle
+[[nodiscard]] bool commander_pack_bundle(const bundles::Bundle& bundle) noexcept {
+    if (bundle.id == "totala" || bundle.id == "totala-demo")
+        return true;
+    if (bundle.kind != bundles::Kind::expansion || bundle.extends.empty())
+        return false;
+    for (const std::string_view game : bundle.extends) {
+        if (game != "totala")
+            return false;
+    }
+    return true;
+}
+
 } // namespace
 
 std::string_view unattended_copy_refusal() noexcept {
@@ -1472,6 +1489,8 @@ bool describe_published_holdings(
     if (listing == nullptr)
         return false;
     for (const bundles::Bundle& bundle : bundles::bundles()) {
+        if (!commander_pack_bundle(bundle))
+            continue;
         bool held = false;
         for (const bundles::ContentFile& file : bundle.files) {
             if (copy_name_absent(listing->absent, file.copy_name)) {

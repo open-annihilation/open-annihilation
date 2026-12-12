@@ -428,8 +428,9 @@ struct SourceDescription {
 [[nodiscard]] std::span<const std::string_view>
 installer_not_held(const oa::data::content_bundles::Installer& installer) noexcept;
 
-/// Describes what a published installer holds, from the bundle table and the
-/// names that installer does not hold. No file is read.
+/// Describes what a published installer holds: the Total Annihilation
+/// bundles, minus the names that installer does not hold. Another title's
+/// bundles are not files of these installers. No file is read.
 ///
 /// @param installer a known installer
 /// @param[out] described the description, replaced; empty when this installer

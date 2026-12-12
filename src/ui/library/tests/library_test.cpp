@@ -3168,7 +3168,12 @@ void test_base_chooser_through_refresh() {
     OA_CHECK(!library.chooser.rows.empty());
     for (const lib::BaseGameRow& row : library.chooser.rows) {
         OA_CHECK(row.marked == (row.id == "totala-demo"));
-        OA_CHECK(row.badge == &*library.inputs.base_game_badge);
+        // The stored picture is Total Annihilation's. The other titles keep
+        // their letters until a picture of their own arrives.
+        if (row.id == "totala" || row.id == "totala-demo")
+            OA_CHECK(row.badge == &*library.inputs.base_game_badge);
+        else
+            OA_CHECK(row.badge == nullptr);
     }
 
     // USE THIS GAME still asks for the demo's installer.
