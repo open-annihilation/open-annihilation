@@ -125,13 +125,15 @@ if(BUILD_TESTING)
   add_test(NAME net-condenser-golden COMMAND oa-netgame-condenser-golden-test)
   set_tests_properties(net-condenser-golden PROPERTIES TIMEOUT 30)
 
-  # Session bytes a 3.1c client sends, pinned against stored hex.
+  # Session bytes a 3.1c client sends, pinned against stored hex. The lobby
+  # library is linked so the test hosts a session the way the game does.
   add_executable(oa-netgame-session-golden-test tests/session_golden_test.cpp)
-  target_link_libraries(oa-netgame-session-golden-test PRIVATE oa-netgame oa-test-support)
+  target_link_libraries(oa-netgame-session-golden-test PRIVATE oa-netgame oa-netgame-match
+    oa-test-support)
   target_compile_definitions(oa-netgame-session-golden-test PRIVATE
     OA_SESSION_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden")
   add_test(NAME net-session-golden COMMAND oa-netgame-session-golden-test)
-  set_tests_properties(net-session-golden PROPERTIES TIMEOUT 30)
+  set_tests_properties(net-session-golden PROPERTIES TIMEOUT 60)
 
 endif()
 
