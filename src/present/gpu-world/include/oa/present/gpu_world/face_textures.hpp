@@ -9,6 +9,7 @@
 // model image does not read a replacement.
 
 #include "oa/present/gpu_world/model_meshes.hpp"
+#include "oa/present/gpu_world/texel.hpp"
 #include "oa/present/materials.hpp"
 #include "oa/present/renderer.hpp"
 #include "oa/sim/model_runtime/instance.hpp"
