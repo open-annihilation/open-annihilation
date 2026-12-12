@@ -1,0 +1,13 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Kingdoms movies while they play. This check links the library.
+
+#include "oa/kingdoms/media/video.hpp"
+
+#include "oa/test/check.hpp"
+
+int main() {
+    OA_CHECK(oa::kingdoms::media::video::module_present());
+    return oa::test::check_exit_status();
+}

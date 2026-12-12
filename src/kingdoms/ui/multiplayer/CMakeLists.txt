@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+# SPDX-License-Identifier: GPL-3.0-only
+
+# Kingdoms multiplayer screens. Registered empty; the behaviour is not here yet.
+add_library(oa-kingdoms-ui-multiplayer src/multiplayer.cpp)
+add_library(oa::kingdoms::ui::multiplayer ALIAS oa-kingdoms-ui-multiplayer)
+target_include_directories(oa-kingdoms-ui-multiplayer PUBLIC include)
+target_link_libraries(oa-kingdoms-ui-multiplayer PRIVATE oa-options)
+target_compile_features(oa-kingdoms-ui-multiplayer PUBLIC cxx_std_20)
+
+if(BUILD_TESTING)
+  add_executable(oa-kingdoms-ui-multiplayer-test tests/module_test.cpp)
+  target_link_libraries(oa-kingdoms-ui-multiplayer-test PRIVATE oa-kingdoms-ui-multiplayer oa-test-support oa-options)
+  add_test(NAME kingdoms-ui-multiplayer COMMAND oa-kingdoms-ui-multiplayer-test)
+endif()

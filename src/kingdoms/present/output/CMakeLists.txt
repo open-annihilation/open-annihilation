@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+# SPDX-License-Identifier: GPL-3.0-only
+
+# The frame a Kingdoms battle presents. Registered empty; the behaviour is not here yet.
+add_library(oa-kingdoms-present-output src/output.cpp)
+add_library(oa::kingdoms::present::output ALIAS oa-kingdoms-present-output)
+target_include_directories(oa-kingdoms-present-output PUBLIC include)
+target_link_libraries(oa-kingdoms-present-output PRIVATE oa-options)
+target_compile_features(oa-kingdoms-present-output PUBLIC cxx_std_20)
+
+if(BUILD_TESTING)
+  add_executable(oa-kingdoms-present-output-test tests/module_test.cpp)
+  target_link_libraries(oa-kingdoms-present-output-test PRIVATE oa-kingdoms-present-output oa-test-support oa-options)
+  add_test(NAME kingdoms-present-output COMMAND oa-kingdoms-present-output-test)
+endif()

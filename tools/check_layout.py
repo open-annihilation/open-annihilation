@@ -28,10 +28,10 @@ defined (--targets, written by cmake/OaLayout.cmake), and fails on:
                header's own target) reaches a target that exports it
   layer        a link from a module library to a library of a later layer
                (the order is core; base; platform and formats, which may
-               not use each other; data; sim, which may not use platform;
-               present, audio and media; ui, netgame and session; app;
-               boneyards, which may use every earlier layer and which no
-               other layer may use),
+               not use each other; data; sim and unclassified, which may
+               not use platform; present, audio and media; ui, netgame and
+               session; app; boneyards, which may use every earlier layer
+               and which no other layer may use),
                unless
                tools/layout-baseline.json lists it
   tier         a module no row in tools/layout/tiers.txt covers, a row whose
@@ -117,12 +117,14 @@ GAME_TIERS = frozenset({"totala", "kingdoms"})
 # The first directory under src/ that names a game's own tree. A module there
 # is src/<game>/<group>/<module>, and its names carry the game.
 GAMES = frozenset({"totala", "kingdoms"})
-LAYERS = {"core": 1, "base": 2, "platform": 3, "formats": 3, "data": 4, "sim": 5, "present": 6, "audio": 6,
-          "media": 6, "ui": 7, "netgame": 7, "session": 7, "app": 8, "boneyards": 9}
+LAYERS = {"core": 1, "base": 2, "platform": 3, "formats": 3, "data": 4, "sim": 5, "unclassified": 5,
+          "present": 6, "audio": 6, "media": 6, "ui": 7, "netgame": 7, "session": 7, "app": 8, "boneyards": 9}
 # Pairs of groups in one layer that may not use each other.
 APART = {("platform", "formats"), ("formats", "platform")}
 # Groups a group may not use although they come earlier.
-FORBIDDEN = {("sim", "platform")}
+# unclassified holds Kingdoms code that has no group yet, at the simulation
+# layer, and keeps the simulation's limit on platform.
+FORBIDDEN = {("sim", "platform"), ("unclassified", "platform")}
 # Groups whose directory is itself a module (src/core, not src/core/<module>).
 GROUP_LEVEL = {"core", "platform", "present", "audio", "media", "netgame", "app"}
 LIBRARY_TYPES = {"STATIC_LIBRARY", "SHARED_LIBRARY", "MODULE_LIBRARY", "OBJECT_LIBRARY", "INTERFACE_LIBRARY"}
