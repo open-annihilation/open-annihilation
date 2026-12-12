@@ -104,10 +104,15 @@ def play(native, game_dir, work, name, recording, ticks):
     return export
 
 
-def read_builds(tool, recording, work, name, home):
-    """The JSON Lines `replay builds --json` prints, as one report."""
+def read_builds(tool, game_dir, recording, work, name, home):
+    """The JSON Lines `replay builds --json` prints, as one report, from the game playback used.
+
+    The game folder goes in OA_GAME_DIR, not --game-dir: native_offline adds the
+    game's offline flags to any command that names --game-dir, and the tool takes none.
+    """
     env = os.environ.copy()
     env["HOME"] = str(home)
+    env["OA_GAME_DIR"] = str(game_dir)
     try:
         result = subprocess.run(
             [*RUNNER, str(tool), "replay", "builds", str(recording), "--json"],
@@ -268,8 +273,8 @@ def check_recording(native, tool, game_dir, work, name, recording, ticks):
     home.mkdir()
     hidden = work / f"{name}-hidden-home"
     hidden.mkdir()
-    first_text, first = read_builds(tool, recording, work, name, home)
-    second_text, second = read_builds(tool, recording, work, f"{name}-hidden", hidden)
+    first_text, first = read_builds(tool, game_dir, recording, work, name, home)
+    second_text, second = read_builds(tool, game_dir, recording, work, f"{name}-hidden", hidden)
     if first_text != second_text:
         raise BuildFailure(f"{name} differs when the user folder has no map")
     if second["builds"] != first["builds"]:
