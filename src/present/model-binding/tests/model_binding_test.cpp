@@ -443,7 +443,9 @@ void plays_a_script_against_three_frames() {
     const uint64_t hashes[3] = {
         fnv(moment0.frame.pixels), fnv(moment1.frame.pixels), fnv(moment2.frame.pixels)
     };
-    constexpr uint64_t stored[3] = {0, 0, 0};
+    constexpr uint64_t stored[3] = {
+        6258239224804791381ULL, 17677685017966450741ULL, 11718518152812104357ULL
+    };
     const bool behaviour = red0.count > 0 && green0.count > 0 && blue0.count > 0 &&
                            grey0.count > 0 && hashes[0] != hashes[1] && green1.count > 0 &&
                            green1.row_sum * green0.count < green0.row_sum * green1.count &&
