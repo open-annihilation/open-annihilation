@@ -43,6 +43,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <exception>
+#include <filesystem>
 #include <iostream>
 #include <map>
 #include <memory>
@@ -80,6 +81,28 @@ std::string fill_recorded_refusal(std::string_view stored) {
     if (at != std::string::npos)
         sentence.replace(at, token.size(), stored);
     return sentence;
+}
+
+/// File stems of installed maps whose name is `folded`, with A-Z read as a-z.
+///
+/// Pack files are left out: a pack map is chosen from the Maps folder. The
+/// names are the store's own, which folds A-Z to a-z.
+///
+/// @param runtime the running game
+/// @param folded the recorded name with `[` read as `(` and `]` as `)`
+/// @return the stems, one each
+std::vector<std::string> installed_stems_matching(Runtime& runtime, std::string_view folded) {
+    const CheckHost host = check_host(runtime);
+    const oa::AssetStore* assets = host.assets == nullptr ? nullptr : host.assets(host.context);
+    if (assets == nullptr)
+        return {};
+    std::vector<std::string> found;
+    for (const std::string& path : assets->list_effective("maps", ".ota", false)) {
+        const std::string stem = path_to_utf8(path_from_utf8(path).stem());
+        if (same_recorded_name(stem, folded))
+            found.push_back(stem);
+    }
+    return found;
 }
 
 /// The catalogue sentence with the sector's two counts in place of {n} and {m}.
@@ -337,12 +360,52 @@ void NetworkPlay::start_demo_playback() {
     const bool slotless = demo::demo_watches_without_slot(session->playback);
     if (players.size() >= OA_PLAYER_COUNT && !slotless)
         throw std::runtime_error(std::string{oa::data::languages::interface_text(kNoWatcherSlot)});
+    // The game's own maps, then a pack's mission name or stem, are matched
+    // exactly. A name that matches neither is tried once more with every [
+    // read as ( and every ] as ), against file stems only. Two such stems
+    // are refused by name. An exact match is never replaced by that try.
     if (!select_map_named(recording.map_name)) {
-        const std::optional<RecordedPackMap> chosen =
-            runtime_.recorded_pack_map(recording.map_name);
-        if (!chosen || !select_map_named(chosen->name))
-            throw std::runtime_error("demo map '" + recording.map_name + "' is not installed");
-        std::cerr << "demo map: " << chosen->pack_id << ", " << chosen->matched << " matched\n";
+        const RecordedPackChoice choice =
+            runtime_.map_packs().choose_recorded_pack(recording.map_name);
+        if (choice.map && !choice.brackets) {
+            if (!select_map_named(choice.map->name))
+                throw std::runtime_error("demo map '" + recording.map_name + "' is not installed");
+            std::cerr << "demo map: " << choice.map->pack_id << ", " << choice.map->matched
+                      << " matched\n";
+        } else {
+            std::vector<std::string> names = choice.names;
+            const std::string folded = parentheses_for_brackets(recording.map_name);
+            if (folded != recording.map_name) {
+                const std::vector<std::string> installed =
+                    installed_stems_matching(runtime_, folded);
+                names.insert(names.end(), installed.begin(), installed.end());
+            }
+            std::sort(names.begin(), names.end());
+            if (names.size() > 1)
+                throw std::runtime_error(folded_stem_refusal(recording.map_name, names));
+            if (choice.map && choice.brackets) {
+                if (!select_map_named(choice.map->name))
+                    throw std::runtime_error(
+                        "demo map '" + recording.map_name + "' is not installed"
+                    );
+                std::cerr << "demo map: " << choice.map->pack_id << ", 1 matched, [ ] as ( )\n";
+            } else if (names.size() == 1) {
+                const std::string& stem = names[0];
+                mission_map_taken_ = false;
+                bool taken = runtime_.select_map(stem) != 0;
+                if (!taken && runtime_.load_campaign_map(stem)) {
+                    mission_map_taken_ = true;
+                    taken = true;
+                }
+                if (!taken)
+                    throw std::runtime_error(
+                        "demo map '" + recording.map_name + "' is not installed"
+                    );
+                std::cerr << "demo map: " << stem << ", 1 matched, [ ] as ( )\n";
+            } else {
+                throw std::runtime_error("demo map '" + recording.map_name + "' is not installed");
+            }
+        }
     }
     // The stream names the map. A map only the campaign loader accepts is a
     // mission, whatever the container's description says, and playback keeps
