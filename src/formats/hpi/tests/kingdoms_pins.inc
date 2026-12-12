@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Entry counts of the reference install's root archives and map packages,
 // and the archive each disputed path is read from.
 #pragma once

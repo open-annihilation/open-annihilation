@@ -471,12 +471,9 @@ void test_hpi_malformed_inputs() {
     auto wrong_version = make_archive(false);
     put32(wrong_version, 4, 0x00020000U);
     const auto version_refused = oa::HpiArchive::open(wrong_version);
-    require(
-        !version_refused.ok() &&
-            version_refused.error.code == oa::base::bytes::DecodeCode::unsupported_version &&
-            version_refused.error.offset == 4,
-        "HPI v2 was accepted as v1"
-    );
+    // Version 2 is a real archive version. This body is still version 1,
+    // so marking it version 2 must not make it open.
+    require(!version_refused.ok(), "a version-1 body marked version 2 must not open");
 
     std::vector<uint8_t> cycle(20 + 8 + 9 + 2);
     put32(cycle, 0, 0x49504148U);
