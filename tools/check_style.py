@@ -50,9 +50,10 @@ file's findings rule by rule. Rules:
   tier-heap-container    simulation tiers (TIER_PATTERNS: src/core/, src/base/,
                          src/sim/, src/data/campaign/, and the same directories
                          under src/<game>/), outside their tests. A Kingdoms
-                         or a moved Total Annihilation tree starts from an
-                         empty baseline: every finding there fails, and the
-                         baseline cannot grow to allow one;
+                         tree starts from an empty baseline: every finding
+                         there fails, and the baseline cannot grow to allow
+                         one. A moved Total Annihilation file is allowed what
+                         the baseline records for it;
   test-assert            a check made with assert(), or an #undef NDEBUG, in
                          a test: a file under a tests directory or named
                          <name>_test. A build that defines NDEBUG removes
@@ -180,9 +181,10 @@ TIER_PATTERNS = (
     "src/sim/", "src/*/sim/",
     "src/data/campaign/", "src/*/data/campaign/",
 )
-# Game trees the baseline does not grandfather. A finding in one fails from
-# the file's first line, and --update cannot record an allowance for it.
-FRESH_GAME_TREES = ("src/kingdoms/", "src/totala/")
+# The Kingdoms tree starts from an empty baseline. A finding there fails
+# from the file's first line, and --update cannot record an allowance for
+# it. A moved Total Annihilation file keeps the count the baseline records.
+FRESH_GAME_TREES = ("src/kingdoms/",)
 # A directory of tests, whose files the tier rules leave out.
 TEST_DIRECTORY = "tests"
 # What test-assert finds in a test's code: a call of assert() (not
@@ -831,12 +833,12 @@ def tracked(root):
     names = [name for name in listing.stdout.decode().split("\0") if name] \
         if listing is not None and listing.returncode == 0 else []
     if names:
-        # A game tree is checked from its first line, including a file that
+        # A Kingdoms file is checked from its first line, including one that
         # is not committed yet. Other untracked files stay out of this list.
         try:
             extra = subprocess.run(
                 ["git", "-C", str(root), "ls-files", "-z", "-o", "--exclude-standard", "--",
-                 "src/kingdoms", "src/totala"], capture_output=True)
+                 "src/kingdoms"], capture_output=True)
         except OSError:
             extra = None
         if extra is not None and extra.returncode == 0:
@@ -960,7 +962,7 @@ def path_matches(name, patterns):
 
 
 def fresh_game_tree(name):
-    """Tests whether a path belongs to a game tree the baseline does not grandfather."""
+    """Tests whether a path belongs to the Kingdoms tree, which the baseline does not grandfather."""
     return name.startswith(FRESH_GAME_TREES)
 
 
@@ -1149,8 +1151,8 @@ def read_baseline(path):
 def allowance(baseline, name, rule):
     """Returns the count a baseline allows for one file and rule.
 
-    A Kingdoms or moved Total Annihilation file is allowed nothing, whatever
-    the baseline file holds for it.
+    A Kingdoms file is allowed nothing, whatever the baseline file holds for
+    it. A Total Annihilation file is allowed the count the baseline records.
     """
     if fresh_game_tree(name):
         return 0
@@ -1168,7 +1170,7 @@ def compare(counts, baseline):
     under = [(name, rule, counts.get(name, {}).get(rule, 0), allowed)
              for name, rules in sorted(baseline.items()) for rule, allowed in sorted(rules.items())
              if not fresh_game_tree(name) and counts.get(name, {}).get(rule, 0) < allowed]
-    # A row that would grandfather a game tree is slack until it is removed.
+    # A row that would grandfather the Kingdoms tree is slack until it is removed.
     under += [(name, rule, counts.get(name, {}).get(rule, 0), allowed)
               for name, rules in sorted(baseline.items()) if fresh_game_tree(name)
               for rule, allowed in sorted(rules.items())]
@@ -1213,7 +1215,7 @@ def update_baseline(path, counts, findings, old, accept_growth):
     game_over = [entry for entry in compare(counts, old or {})[0] if fresh_game_tree(entry[0])]
     if game_over:
         print_entries(game_over, findings, True)
-        print("check_style: a Kingdoms or Total Annihilation tree starts from an empty baseline; "
+        print("check_style: a Kingdoms tree starts from an empty baseline; "
               "follow the rule for these findings. The baseline cannot grow to allow them")
         return 1
     recorded = {name: rules for name, rules in counts.items() if not fresh_game_tree(name)}

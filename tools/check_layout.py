@@ -35,13 +35,17 @@ defined (--targets, written by cmake/OaLayout.cmake), and fails on:
                unless
                tools/layout-baseline.json lists it
   tier         a module no row in tools/layout/tiers.txt covers, a row whose
-               tier is not shared, totala or kingdoms, a shared module that
-               includes a header of a game module or links one of its
-               libraries, or a module of one game that includes or links a
-               module of the other. A row that names a module tags that
-               module only: a module added under it later needs a row of its
-               own. A row that names a directory which is not itself a
-               module tags the modules under it. The most specific row wins.
+               tier is not shared, totala or kingdoms, a row whose tier does
+               not match the module's tree, a shared module that includes a
+               header of a game module or links one of its libraries, or a
+               module of one game that includes or links a module of the
+               other. A module under src/kingdoms is kingdoms, and a module
+               under src/totala is totala. A module outside those trees is
+               not kingdoms; totala stays valid there until the modules move.
+               A row that names a module tags that module only: a module
+               added under it later needs a row of its own. A row that names
+               a directory which is not itself a module tags the modules
+               under it. The most specific row wins.
                shared serves both games; totala and kingdoms are each game's
                own records, simulation, screens and wire records. A test
                source or a test executable may include and link a game
@@ -755,19 +759,20 @@ def load_tiers(root):
     return tiers
 
 
-def tier_for(module, tiers, modules=None):
-    """Return the tier of the most specific row that covers module.
+def covering_row(module, tiers, modules=None):
+    """Return the (row, tier) of the most specific row that covers module.
 
     An exact row always covers that module. A row for a directory that is
     itself a module does not cover a module added under it: the modules it
     tagged are the ones that have their own rows. A row for a directory that
     is not a module covers the modules under it. modules is that set; without
-    it every row covers its directory and the modules under it.
+    it every row covers its directory and the modules under it. The row is
+    None when no row covers the module.
     """
     if module is None:
-        return None
+        return None, None
     if module in tiers:
-        return tiers[module]
+        return module, tiers[module]
     best = None
     chosen = None
     module_set = set(modules) if modules is not None else None
@@ -779,7 +784,25 @@ def tier_for(module, tiers, modules=None):
         if best is None or len(prefix) > len(best):
             best = prefix
             chosen = tier
-    return chosen
+    return best, chosen
+
+
+def tier_for(module, tiers, modules=None):
+    """Return the tier of the most specific row that covers module."""
+    return covering_row(module, tiers, modules)[1]
+
+
+def tier_place(module):
+    """Return the tier a module's tree requires, or None when the tree requires none.
+
+    A module under src/kingdoms is kingdoms, and one under src/totala is
+    totala. A module outside both keeps the tier its row gives, except that
+    kingdoms names the Kingdoms tree only.
+    """
+    parts = module.split("/") if module else []
+    if len(parts) >= 2 and parts[0] == "src" and parts[1] in ("kingdoms", "totala"):
+        return parts[1]
+    return None
 
 
 def module_identity(module):
@@ -1216,20 +1239,27 @@ class Checker:
 
         A row that names a module tags that module only, so a module added under a folder such as
         src/app or src/platform fails until it has a row of its own. A row that names a directory which
-        is not itself a module tags the modules under it. The most specific row wins. A shared module's
-        own sources (not its tests) may not include a header of a game module, and its libraries may not
-        link one. A module of one game may not include or link a module of the other. An entry of
-        tier_exceptions names a use the tree already has; an entry no source or library still needs must
-        be removed.
+        is not itself a module tags the modules under it. The most specific row wins. A module under
+        src/kingdoms is kingdoms, and a module under src/totala is totala. A module outside both is not
+        kingdoms. A shared module's own sources (not its tests) may not include a header of a game
+        module, and its libraries may not link one. A module of one game may not include or link a
+        module of the other. An entry of tier_exceptions names a use the tree already has; an entry no
+        source or library still needs must be removed.
         """
         modules = self.source_modules()
         self.tier_modules = modules
         for module in sorted(modules):
-            tier = tier_for(module, self.tiers, modules)
+            row, tier = covering_row(module, self.tiers, modules)
             if tier is None:
                 self.report("tier", module, f"has no tier; tag it {SHARED_TIER}, totala or kingdoms in {TIER_MANIFEST}")
             elif tier not in TIERS:
                 self.report("tier", module, f"has tier {tier}; a tier is {SHARED_TIER}, totala or kingdoms")
+            else:
+                place = tier_place(module)
+                if place is not None and tier != place:
+                    self.report("tier", row, f"tags {module} {tier}; a module under src/{place} is {place}")
+                elif place is None and tier == "kingdoms":
+                    self.report("tier", row, f"tags {module} kingdoms; a module outside src/kingdoms is not kingdoms")
         for row in sorted(self.tiers):
             if any(module == row or module.startswith(row + "/") for module in modules):
                 continue
@@ -1568,6 +1598,20 @@ SELF_TEST_FILES = {
         "add_library(oa-kingdoms-sim-x src/x.cpp)\n"
         "add_library(oa::kingdoms::sim::x ALIAS oa-kingdoms-sim-x)\n",
     "src/kingdoms/sim/x/src/x.cpp": '#include "oa/core/types.h"\n',
+    # A tier has to match the tree. Kingdoms tagged totala, Total Annihilation
+    # tagged shared, and a module outside both trees tagged kingdoms.
+    "src/kingdoms/sim/mislabeled/CMakeLists.txt":
+        "add_library(oa-kingdoms-sim-mislabeled src/x.cpp)\n"
+        "add_library(oa::kingdoms::sim::mislabeled ALIAS oa-kingdoms-sim-mislabeled)\n",
+    "src/kingdoms/sim/mislabeled/src/x.cpp": "\n",
+    "src/totala/sim/mislabeled/CMakeLists.txt":
+        "add_library(oa-totala-sim-mislabeled src/x.cpp)\n"
+        "add_library(oa::totala::sim::mislabeled ALIAS oa-totala-sim-mislabeled)\n",
+    "src/totala/sim/mislabeled/src/x.cpp": "\n",
+    "src/base/mislabeled/CMakeLists.txt":
+        "add_library(oa-base-mislabeled src/x.cpp)\n"
+        "add_library(oa::base::mislabeled ALIAS oa-base-mislabeled)\n",
+    "src/base/mislabeled/src/x.cpp": "\n",
     "src/boneyards/kept/CMakeLists.txt":
         "add_library(oa-boneyards-kept src/kept.cpp)\n"
         "add_library(oa::boneyards::kept ALIAS oa-boneyards-kept)\n",
@@ -1585,7 +1629,10 @@ SELF_TEST_FILES = {
         "src/ui/hud totala\n"
         "src/boneyards totala\n"
         "src/boneyards/open shared\n"
-        "src/kingdoms/sim/x kingdoms\n",
+        "src/kingdoms/sim/x kingdoms\n"
+        "src/kingdoms/sim/mislabeled totala\n"
+        "src/totala/sim/mislabeled shared\n"
+        "src/base/mislabeled kingdoms\n",
 }
 
 # (rule, where) of each finding the self-test tree must give.
@@ -1644,6 +1691,9 @@ SELF_TEST_EXPECTED = [
     ("tier", "src/platform/extra"),  # a module added under a module's row has no tier
     ("tier", "oa-kingdoms-sim-x"),  # a Kingdoms library links a Total Annihilation module
     ("tier", "src/kingdoms/sim/x/src/x.cpp:1"),  # and includes its header
+    ("tier", "src/kingdoms/sim/mislabeled"),  # a Kingdoms module tagged totala
+    ("tier", "src/totala/sim/mislabeled"),  # a Total Annihilation module not tagged totala
+    ("tier", "src/base/mislabeled"),  # a module outside both trees tagged kingdoms
 ]
 
 # Link entries, and the graphics libraries graphics_names must find in each.

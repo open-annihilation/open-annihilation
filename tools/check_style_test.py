@@ -379,6 +379,7 @@ def test_game_baseline(scratch):
     write_tree(repo, {
         "src/m/a.cpp": "int a;\n",
         "src/kingdoms/sim/x/src/a.cpp": "std::int32_t value;\n",
+        "src/totala/sim/m/src/a.cpp": "std::int32_t value;\n",
         "src/app/sneak.cpp": "std::int32_t value;\n",
     })
     subprocess.run(["git", "init", "-q"], cwd=repo, check=True, capture_output=True)
@@ -388,6 +389,29 @@ def test_game_baseline(scratch):
           f"game baseline: an untracked Kingdoms file was not checked ({found})")
     check(("src/app/sneak.cpp", "qualified-fixed-width") not in found,
           f"game baseline: an untracked file outside a game tree was checked ({found})")
+    check(("src/totala/sim/m/src/a.cpp", "qualified-fixed-width") not in found,
+          f"game baseline: an untracked Total Annihilation file was checked ({found})")
+
+
+def test_totala_baseline(scratch):
+    """A moved Total Annihilation file keeps the count its baseline row records."""
+    root = scratch / "totala-baseline"
+    one = "std::vector<int> values;\n"
+    write_tree(root, {"src/totala/sim/m/src/a.cpp": one})
+    baseline = root / "baseline.json"
+    baseline.write_text(json.dumps({"version": 2, "counts": {
+        "src/totala/sim/m/src/a.cpp": {"tier-heap-container": 1}}}))
+    status, output = run_main(["--root", str(root), "--baseline", str(baseline)])
+    check(status == 0 and "clean" in output,
+          f"totala baseline: a file at its recorded count failed ({output})")
+    write_tree(root, {"src/totala/sim/m/src/a.cpp": one + "std::vector<int> more;\n"})
+    status, output = run_main(["--root", str(root), "--baseline", str(baseline)])
+    check(status == 1 and "src/totala/sim/m/src/a.cpp: tier-heap-container: 2 finding(s) against a baseline of 1"
+          in output, f"totala baseline: a file over its count was allowed ({output})")
+    status, output = run_main(["--root", str(root), "--baseline", str(baseline), "--update", "--accept-growth"])
+    recorded = json.loads(baseline.read_text())["counts"].get("src/totala/sim/m/src/a.cpp", {})
+    check(status == 0 and recorded.get("tier-heap-container") == 2,
+          f"totala baseline: --accept-growth did not record a moved file ({output})")
 
 
 def test_test_asserts(scratch):
@@ -598,6 +622,7 @@ def main():
         test_doc_blocks(scratch)
         test_tiers(scratch)
         test_game_baseline(scratch)
+        test_totala_baseline(scratch)
         test_test_asserts(scratch)
         test_path_narrow(scratch)
         test_lexer(scratch)

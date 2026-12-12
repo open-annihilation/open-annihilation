@@ -10,6 +10,9 @@
 # a module added under it later needs a row of its own. A row that names a
 # directory which is not itself a module tags the modules under it. The most
 # specific row wins. A module no row covers fails the layout check.
+# A module under src/kingdoms is kingdoms, and a module under src/totala is
+# totala. A module outside those trees is not kingdoms. totala stays valid
+# there until those modules move.
 
 src/app totala
 src/app/automation shared
