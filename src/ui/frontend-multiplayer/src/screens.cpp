@@ -1145,9 +1145,8 @@ void bind_boundaries() {
         // SIDEDATA's count when the game loaded one; otherwise the layout's
         // side names, two (Arm and Core) for the base game.
         const auto named = oa::data::defs::data_layout().side_names.size();
-        state.game->side_count =
-            state.side_count > 0 ? static_cast<uint32_t>(state.side_count)
-                                 : static_cast<uint32_t>(named);
+        state.game->side_count = state.side_count > 0 ? static_cast<uint32_t>(state.side_count)
+                                                      : static_cast<uint32_t>(named);
     }
     state.game->player_timeout_seconds = state.player_timeout_seconds;
 }
