@@ -831,7 +831,7 @@ if(OA_BUILD_PLATFORM)
     # cannot be written. app-render-host-env names the missing driver
     # through the environment variable itself.
     add_executable(oa-app-render-host-test src/app/render_host_test.cpp)
-    target_link_libraries(oa-app-render-host-test PRIVATE oa-app-render-host oa-app-render-pattern
+    target_link_libraries(oa-app-render-host-test PRIVATE oa::app::render_host oa-app-render-pattern
       SDL3::SDL3 oa-platform-preferences oa-test-support oa-options)
     add_test(NAME app-render-host COMMAND oa-app-render-host-test)
     set_tests_properties(app-render-host PROPERTIES TIMEOUT 60
