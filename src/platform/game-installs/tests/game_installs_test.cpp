@@ -853,8 +853,8 @@ void check_store_copies(const fs::path& temporary) {
     );
     make_game_folder(annihilation_inner);
 
-    // The four wrappers above keep drive_c in the outer Contents/Resources. That is not the
-    // layout GOG ships. The shipped application nests a second application under
+    // The wrappers above keep drive_c in the outer Contents/Resources. That is not the layout
+    // GOG ships. The shipped application nests a second application under
     // Contents/Resources/game, and the name-only copy is that same tree without the markers.
     const fs::path shipped_app = applications / "Total Annihilation Kingdoms.app";
     const fs::path shipped_game = make_shipped_application(shipped_app, true);
