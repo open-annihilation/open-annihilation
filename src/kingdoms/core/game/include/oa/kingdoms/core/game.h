@@ -16,9 +16,14 @@
 #ifndef OA_KINGDOMS_CORE_GAME_H
 #define OA_KINGDOMS_CORE_GAME_H
 
-#include "oa/core/types.h"
+#include <stddef.h>
+#include <stdint.h>
 
+/* Size and offset checks. They live here so this module does not include the
+ * other game. A translation unit that includes both games sees the same
+ * macros. */
 #ifdef __cplusplus
+#define OA_STATIC_ASSERT(cond, msg) static_assert(cond, msg)
 #define OA_KINGDOMS_BEGIN                                                                          \
     namespace oa {                                                                                 \
     namespace kingdoms {
@@ -26,9 +31,21 @@
     }                                                                                              \
     }
 #else
+#define OA_STATIC_ASSERT(cond, msg) _Static_assert(cond, msg)
 #define OA_KINGDOMS_BEGIN
 #define OA_KINGDOMS_END
 #endif
+
+#define OA_ASSERT_SIZE(type, size) OA_STATIC_ASSERT(sizeof(type) == (size), #type " size")
+#define OA_ASSERT_OFFSET(type, field, offset)                                                      \
+    OA_STATIC_ASSERT(offsetof(type, field) == (offset), #type "." #field " offset")
+
+OA_KINGDOMS_BEGIN
+
+/* A 32-bit slot by which a record refers to another. */
+typedef uint32_t oa_ref32;
+
+OA_KINGDOMS_END
 
 /* Seats the simulation walks, and the records the match holds: the walked
  * seats plus the record at index OA_KINGDOMS_PLAYER_COUNT, which a missing

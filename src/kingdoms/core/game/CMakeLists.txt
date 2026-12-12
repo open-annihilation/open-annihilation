@@ -8,17 +8,18 @@ enable_language(C)
 add_library(oa-kingdoms-core-game INTERFACE)
 add_library(oa::kingdoms::core::game ALIAS oa-kingdoms-core-game)
 target_include_directories(oa-kingdoms-core-game INTERFACE include)
-target_link_libraries(oa-kingdoms-core-game INTERFACE oa-core-types)
 target_compile_features(oa-kingdoms-core-game INTERFACE cxx_std_20)
 
 if(BUILD_TESTING)
   add_executable(oa-kingdoms-core-game-c-test tests/records_test.c)
   set_target_properties(oa-kingdoms-core-game-c-test PROPERTIES
     C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
-  target_link_libraries(oa-kingdoms-core-game-c-test PRIVATE oa-kingdoms-core-game oa-options)
+  target_link_libraries(oa-kingdoms-core-game-c-test PRIVATE oa-kingdoms-core-game oa-core-types
+    oa-options)
   add_test(NAME kingdoms-core-game-c COMMAND oa-kingdoms-core-game-c-test)
 
   add_executable(oa-kingdoms-core-game-cpp-test tests/records_test.cpp)
-  target_link_libraries(oa-kingdoms-core-game-cpp-test PRIVATE oa-kingdoms-core-game oa-options)
+  target_link_libraries(oa-kingdoms-core-game-cpp-test PRIVATE oa-kingdoms-core-game oa-core-types
+    oa-options)
   add_test(NAME kingdoms-core-game-cpp COMMAND oa-kingdoms-core-game-cpp-test)
 endif()
