@@ -9,9 +9,27 @@
 // value-initialised WireRules is 3.1c: every byte on the wire, every record
 // handled and every decision stays as 3.1c makes it.
 
+#include "oa/netgame/dplay.hpp"
+
+#include <array>
 #include <cstdint>
 
 namespace oa::netgame {
+
+/// The player limit 3.1c stores on a session description.
+inline constexpr uint32_t wire_published_player_limit = 16;
+/// The player limit 3.1c uses when a host does not name one.
+inline constexpr uint32_t wire_lobby_player_limit = 10;
+/// Seats 3.1c keeps for players.
+inline constexpr uint32_t wire_seat_limit = 10;
+
+/// Copies 3.1c's application identity into an array the rules can hold.
+[[nodiscard]] constexpr std::array<uint8_t, 16> totala_application_guid() noexcept {
+    std::array<uint8_t, 16> out{};
+    for (std::size_t i = 0; i < out.size(); ++i)
+        out[i] = application_guid[i];
+    return out;
+}
 
 /// How a joiner compares a game's major version byte with its own.
 enum class VersionRule : uint8_t {
@@ -100,9 +118,45 @@ struct WireRules {
     /// machines are all Open Annihilation's.
     bool route_batches{};
 
+    /// The application identity a session publishes. Value-initialised, it is
+    /// the identity 3.1c publishes.
+    std::array<uint8_t, 16> application_guid{totala_application_guid()};
+    /// Flags a new session publishes. 3.1c publishes the game flag.
+    uint32_t session_flags{session_flag_game};
+    /// Player limit stored on a session description. 3.1c stores 16.
+    uint32_t max_players{wire_published_player_limit};
+    /// Player limit used when a host does not name one. 3.1c uses 10.
+    uint32_t lobby_player_limit{wire_lobby_player_limit};
+    /// Seats the battle room keeps for players. 3.1c keeps 10.
+    uint32_t seat_limit{wire_seat_limit};
+    /// The first version word of a joining player's 21-byte block. 3.1c requires 0.
+    uint16_t join_version_word{create_player_version_low};
+    /// The second version word of that block. 3.1c requires 0x50.
+    uint16_t join_version_mark{create_player_version_high};
+    /// When set, a hosted session publishes user_dwords and ignores the user
+    /// bytes the battle room supplies.
+    bool user_dwords_fixed{};
+    /// Four user dwords published when user_dwords_fixed is set.
+    uint32_t user_dwords[4]{};
+    /// Record lengths and the phase of each type. Value-initialised, the
+    /// 3.1c tables, whose only self-sized record is the unit state.
+    RecordLayout records{totala_record_layout()};
+
     /// Compares every field.
     bool operator==(const WireRules&) const = default;
 };
+
+static_assert(WireRules{}.application_guid == totala_application_guid());
+static_assert(WireRules{}.session_flags == session_flag_game);
+static_assert(WireRules{}.join_version_word == create_player_version_low);
+static_assert(WireRules{}.join_version_mark == create_player_version_high);
+static_assert(WireRules{}.max_players == wire_published_player_limit);
+static_assert(WireRules{}.lobby_player_limit == wire_lobby_player_limit);
+static_assert(WireRules{}.seat_limit == wire_seat_limit);
+static_assert(!WireRules{}.user_dwords_fixed);
+static_assert(WireRules{}.records == totala_record_layout());
+static_assert(WireRules{}.records.self_sized_first == static_cast<uint8_t>(RecordType::unit_state));
+static_assert(WireRules{}.records.self_sized_last == static_cast<uint8_t>(RecordType::unit_state));
 
 /// Tells whether a game's major version byte lets the local machine join.
 ///

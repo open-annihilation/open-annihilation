@@ -56,12 +56,16 @@ decode_create_player_data(const uint8_t* bytes, std::size_t size, CreatePlayerDa
 }
 
 JoinVerdict check_create_player_data(
-    const uint8_t* data, std::size_t size, bool password_required, const char* expected_tag
+    const uint8_t* data,
+    std::size_t size,
+    bool password_required,
+    const char* expected_tag,
+    uint16_t version_word,
+    uint16_t version_mark
 ) noexcept {
     CreatePlayerData block{};
     if (data == nullptr || decode_create_player_data(data, size, &block) != WireError::ok ||
-        block.version_low != create_player_version_low ||
-        block.version_high != create_player_version_high)
+        block.version_low != version_word || block.version_high != version_mark)
         return JoinVerdict::version_mismatch;
     if (password_required && (expected_tag == nullptr ||
                               !tag_equals_nocase(block.tag, create_player_tag_bytes, expected_tag)))
@@ -175,6 +179,45 @@ WireError encode_dplay_envelope(
     if (written)
         *written = total;
     return WireError::ok;
+}
+
+std::size_t game_message_span(const uint8_t* bytes, std::size_t size) noexcept {
+    if (bytes == nullptr || size < 4)
+        return size;
+    const auto word = load_u32(bytes);
+    if ((word >> 20) != dplay_envelope_token)
+        return size;
+    const auto declared = static_cast<std::size_t>(word & dplay_envelope_size_mask);
+    if (declared < 4 || declared > size)
+        return size;
+    return declared;
+}
+
+WireError game_message_condenser(
+    const uint8_t* bytes, std::size_t size, const uint8_t** condenser, std::size_t* condenser_size
+) noexcept {
+    if (bytes == nullptr || condenser == nullptr || condenser_size == nullptr)
+        return WireError::bad_argument;
+    *condenser = nullptr;
+    *condenser_size = 0;
+    if (size < 4)
+        return WireError::truncated;
+    const auto word = load_u32(bytes);
+    if ((word >> 20) == dplay_envelope_token) {
+        if (size >= dplay_envelope_bytes + dplay_play_header_bytes &&
+            load_u32(bytes + dplay_envelope_bytes) == dplay_play_signature)
+            return WireError::invalid_type;
+        if (size < game_stream_condenser_at)
+            return WireError::truncated;
+        *condenser = bytes + game_stream_condenser_at;
+        *condenser_size = size - game_stream_condenser_at;
+        return *condenser_size == 0 ? WireError::truncated : WireError::ok;
+    }
+    if (size < game_datagram_condenser_at)
+        return WireError::truncated;
+    *condenser = bytes + game_datagram_condenser_at;
+    *condenser_size = size - game_datagram_condenser_at;
+    return *condenser_size == 0 ? WireError::truncated : WireError::ok;
 }
 
 } // namespace oa::netgame

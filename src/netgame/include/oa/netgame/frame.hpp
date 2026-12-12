@@ -174,15 +174,18 @@ struct PeerRecords {
     /// carries instead of ending the frame. Without this they end the
     /// split, as on 3.1c.
     bool route_batches{};
-    // Two spare bytes: a 0x2c record at the very end of a frame takes its
-    // length from the bytes after the frame, which keep what an earlier,
+    /// Lengths and the self-sized range this ring splits with. Null reads
+    /// the 3.1c tables. peer_records_reset leaves the pointer set.
+    const RecordLayout* record_layout{};
+    // Two spare bytes: a self-sized record at the very end of a frame takes
+    // its length from the bytes after the frame, which keep what an earlier,
     // longer frame left there, as in 3.1c.
     uint8_t copy[max_receive_frame_bytes + 2]{};
 };
 
 /// Empties a peer's record ring and forgets its frame copy.
 ///
-/// @param[out] records Ring to reset; the copy bytes are left as they are.
+/// @param[out] records Ring to reset; the copy bytes and the record layout are left as they are.
 void peer_records_reset(PeerRecords* records) noexcept;
 
 enum class UnpackOutcome : uint8_t {
@@ -194,8 +197,9 @@ enum class UnpackOutcome : uint8_t {
 ///
 /// When the ring still holds records the frame is not parsed: the waiting
 /// records are re-stamped with tick instead. Otherwise the frame is copied
-/// into the ring. The split stops at a byte <= 0x01 or >= 0x2d, or at a
-/// record that does not fit (dropping the rest); with the ring's
+/// into the ring. The split stops at a byte outside the ring's record layout
+/// (0x02..0x2c when none is set), or at a record that does not fit (dropping
+/// the rest); with the ring's
 /// recorder_records set, recorder records are split out by their lengths.
 /// With presence_records set, a 0xf0 that starts right after the sequence
 /// number and whose length word equals the rest of the frame is split out
@@ -269,6 +273,9 @@ struct FrameReceiver {
     /// Every peer's frames are split with the route batch records
     /// (PeerRecords::route_batches).
     bool route_batches{};
+    /// Lengths and phases copied onto each peer as the peer is found. Null
+    /// reads the 3.1c tables. frame_receiver_init leaves the pointer set.
+    const RecordLayout* record_layout{};
 };
 
 struct FrameDelivery {
@@ -285,7 +292,7 @@ struct FrameDeliveries {
     bool held{}; // the frame was kept back as this peer's out-of-order frame
 };
 
-/// Marks every peer slot unused; the player table binding is kept.
+/// Marks every peer slot unused; the player table binding and the record layout are kept.
 ///
 /// @param[in,out] receiver Receiver to reset.
 void frame_receiver_init(FrameReceiver* receiver) noexcept;
@@ -294,7 +301,8 @@ void frame_receiver_init(FrameReceiver* receiver) noexcept;
 ///
 /// The sender's own slot wins, else the first unused one, else the first
 /// whose peer no player of the table names. A slot taken over starts with no
-/// sequence, nothing held and an empty ring.
+/// sequence, nothing held and an empty ring. Either way the slot's record
+/// layout becomes the receiver's.
 ///
 /// @param[in,out] receiver Receiver whose slots are searched.
 /// @param peer_id Transport id of the sender.

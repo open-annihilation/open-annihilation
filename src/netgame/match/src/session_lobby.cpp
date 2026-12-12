@@ -18,7 +18,6 @@ namespace {
 namespace mp = oa::ui::frontend_multiplayer;
 
 constexpr uint32_t time_rate = 30; // game time base ticks per second
-constexpr uint32_t lobby_max_players = 10;
 constexpr uint16_t options_game_closed =
     0x8000; // PlayerSetupInfo.options (OA_SETUP_OPTION_GAME_CLOSED)
 constexpr uint16_t status_password = 0x0001; // PlayerSetupInfo.status (OA_SETUP_STATUS_PASSWORD)
@@ -159,9 +158,17 @@ bool open(void* context, const mp::Provider* provider, const char* address) {
     }
     if (!sock::host_open(c.host, config))
         return false;
+    const bool named = c.session.application_named;
     session::session_init_multiplay(&c.session, backend_of(&c), c.application);
     session::session_init_defaults(&c.session);
-    c.session.publish_without_password = c.rules.clear_session_password;
+    session::session_use_rules(&c.session, c.rules);
+    c.session.application_named = named;
+    if (named) {
+        c.session.application = c.application;
+        std::memcpy(c.session.desc.application_guid, c.application.bytes, 16);
+    } else {
+        std::memcpy(c.application.bytes, c.session.application.bytes, 16);
+    }
     c.opened = true;
     return true;
 }
@@ -210,8 +217,8 @@ add_local_player(NetConnection& c, const char* nickname, const char* tag, uint32
             nickname,
             nickname,
             tag != nullptr ? tag : "",
-            create_player_version_low,
-            create_player_version_high
+            c.session.join_version_word,
+            c.session.join_version_mark
         ))
         return mp::LobbyResult::failed;
     if (local_id != nullptr)
@@ -223,22 +230,30 @@ mp::LobbyResult host(void* context, const mp::HostRequest* request, uint32_t* lo
     auto& c = self(context);
     if (!c.opened || request == nullptr)
         return mp::LobbyResult::failed;
-    c.session.max_players = request->max_players != 0 ? request->max_players : lobby_max_players;
+    c.session.max_players =
+        request->max_players != 0 ? request->max_players : c.rules.lobby_player_limit;
     const char* password = request->password != nullptr ? request->password : "";
     // The session is created with its full name and the host's user bytes,
     // as the game creates it. It has no password (the game creates it with
     // an empty one): a joiner's password is checked against the join tag,
-    // so 3.1c clients, which join without one, are not refused.
+    // so 3.1c clients, which join without one, are not refused. A session
+    // whose rules fix the user dwords publishes those instead.
     const char* name =
         request->session_name != nullptr ? request->session_name : request->game_name;
     uint32_t user[4]{};
-    if (request->user != nullptr)
+    if (c.rules.user_dwords_fixed) {
+        for (std::size_t u = 0; u < 4; ++u)
+            user[u] = c.rules.user_dwords[u];
+    } else if (request->user != nullptr) {
         for (std::size_t u = 0; u < 4; ++u)
             user[u] = load_u32(request->user + 4 * u);
+    }
     if (!session::session_create_game(&c.session, name, "", user[0], user[1], user[2], user[3]))
         return mp::LobbyResult::failed;
     std::snprintf(c.join_tag, sizeof c.join_tag, "%.16s", password);
-    c.host_options = request->user != nullptr ? load_u16(request->user + user_options_offset) : 0;
+    if (!c.rules.user_dwords_fixed)
+        c.host_options =
+            request->user != nullptr ? load_u16(request->user + user_options_offset) : 0;
     uint32_t id = 0;
     const auto result = add_local_player(c, request->nickname, password, &id);
     if (result != mp::LobbyResult::ok) {
@@ -362,7 +377,15 @@ uint8_t join_verdict(const NetConnection& c, const uint8_t* image, uint32_t size
     const bool launched = c.launch_active != nullptr && c.launch_active(c.launch_context);
     const bool closed = (c.host_options & options_game_closed) != 0 && !launched;
     const bool password = session::session_password_required(&c.session) || c.join_tag[0] != '\0';
-    return session::session_join_reject_reason(image, size, closed, password, c.join_tag);
+    return session::session_join_reject_reason(
+        image,
+        size,
+        closed,
+        password,
+        c.join_tag,
+        c.session.join_version_word,
+        c.session.join_version_mark
+    );
 }
 
 /// Answers the records the pump replies to by itself: a 0x06 probe and a 0x02 ping request.
@@ -468,14 +491,22 @@ void describe(
     auto& c = self(context);
     if (!c.in_session || !c.hosting || user == nullptr)
         return;
-    c.host_options = load_u16(user + user_options_offset);
-    if ((load_u16(user + user_status_offset) & status_password) == 0)
-        c.join_tag[0] = '\0';
     // Once the game has started, the published description says so for good.
-    c.session.desc.flags = flags | (c.session.desc.flags & session_flag_join_disabled);
+    // The rules' flags stay set too, so a bit the battle room does not know
+    // is not cleared when it republishes.
+    c.session.desc.flags =
+        flags | c.rules.session_flags | (c.session.desc.flags & session_flag_join_disabled);
     c.session.desc.max_players = max_players;
-    for (std::size_t u = 0; u < 4; ++u)
-        c.session.desc.user[u] = load_u32(user + 4 * u);
+    if (c.rules.user_dwords_fixed) {
+        for (std::size_t u = 0; u < 4; ++u)
+            c.session.desc.user[u] = c.rules.user_dwords[u];
+    } else {
+        c.host_options = load_u16(user + user_options_offset);
+        if ((load_u16(user + user_status_offset) & status_password) == 0)
+            c.join_tag[0] = '\0';
+        for (std::size_t u = 0; u < 4; ++u)
+            c.session.desc.user[u] = load_u32(user + 4 * u);
+    }
     (void)session::session_update_game_info(&c.session, name);
 }
 
@@ -515,10 +546,11 @@ bool net_connection_create(NetConnection* c, const SessionLobbyConfig& config) n
     }
     c->host_config = config.host;
     c->host->config = config.host;
+    c->session.application_named = config.application_named;
     if (config.application_named)
         c->application = config.application;
     else
-        std::memcpy(c->application.bytes, application_guid, 16);
+        std::memcpy(c->application.bytes, c->rules.application_guid.data(), 16);
     packet_layer_create(c->packets);
     (void)net_connection_set_packet_rate(c, config.sends_per_second);
     return true;
@@ -554,12 +586,29 @@ ui::frontend_multiplayer::LobbyNet session_lobby_net(NetConnection* c) noexcept 
 }
 
 void net_connection_set_rules(NetConnection* c, const WireRules& rules) noexcept {
+    const bool named = c->session.application_named;
+    const auto named_guid = c->application;
+    const auto hosted_limit = c->session.max_players;
+    const bool keep_limit = c->in_session;
     c->rules = rules;
-    c->session.publish_without_password = rules.clear_session_password;
+    session::session_use_rules(&c->session, c->rules);
+    c->session.application_named = named;
+    if (keep_limit)
+        c->session.max_players = hosted_limit;
+    if (named) {
+        c->session.application = named_guid;
+        std::memcpy(c->session.desc.application_guid, named_guid.bytes, 16);
+        c->application = named_guid;
+    } else {
+        std::memcpy(c->application.bytes, c->session.application.bytes, 16);
+    }
     if (c->packets != nullptr) {
         c->packets->receiver.recorder_records = rules.recorder_protocol != recorder_protocol_plain;
         c->packets->receiver.wide_records = wide_weapon_records(rules);
         c->packets->receiver.route_batches = rules.route_batches;
+        c->packets->receiver.record_layout = &c->rules.records;
+        for (auto& peer : c->packets->receiver.peers)
+            peer.records.record_layout = c->packets->receiver.record_layout;
     }
 }
 
@@ -625,7 +674,10 @@ void net_connection_flush(NetConnection* c) noexcept {
 void net_connection_republish(NetConnection* c, const uint8_t* user) noexcept {
     if (!c->in_session || !c->hosting)
         return;
-    if (user != nullptr) {
+    if (user != nullptr && c->rules.user_dwords_fixed) {
+        for (std::size_t u = 0; u < 4; ++u)
+            c->session.desc.user[u] = c->rules.user_dwords[u];
+    } else if (user != nullptr) {
         c->host_options = load_u16(user + user_options_offset);
         for (std::size_t u = 0; u < 4; ++u)
             c->session.desc.user[u] = load_u32(user + 4 * u);

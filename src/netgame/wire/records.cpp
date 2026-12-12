@@ -223,21 +223,22 @@ const char* wire_error_name(WireError error) noexcept {
     return "unknown";
 }
 
-WireError
-record_wire_length(const uint8_t* bytes, std::size_t available, uint16_t* length) noexcept {
+WireError record_wire_length(
+    const uint8_t* bytes, std::size_t available, uint16_t* length, const RecordLayout* layout
+) noexcept {
     if (bytes == nullptr || length == nullptr)
         return WireError::bad_argument;
     if (available == 0)
         return WireError::truncated;
     const auto type = bytes[0];
-    if (!is_record_type(type))
+    if (!layout_has_type(layout, type))
         return WireError::invalid_type;
-    if (type == static_cast<uint8_t>(RecordType::unit_state)) {
-        if (available < unit_state_prefix_bytes)
+    if (layout_self_sized(layout, type)) {
+        if (available < self_sized_prefix_bytes)
             return WireError::truncated;
         *length = load_u16(bytes + 1);
     } else {
-        *length = record_length_table[type];
+        *length = layout_table_length(layout, type);
     }
     // A zero length would never advance past the record.
     return *length == 0 ? WireError::zero_length_record : WireError::ok;

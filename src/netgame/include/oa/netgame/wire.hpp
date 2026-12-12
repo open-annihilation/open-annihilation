@@ -4,10 +4,12 @@
 #pragma once
 
 // Game-packet layer shared definitions: record types, the per-type length
-// table and little-endian field access. 3.1c's table covers 0x02..0x2c and
-// record_wire_length stays 3.1c's. OA records 0xe0..0xe2 travel only between
-// OA machines when a profile raises weapon-types past 256. Everything here is
-// bounded and reports failures through WireError; nothing allocates or throws.
+// table and little-endian field access. With no record layout, the table
+// covers 0x02..0x2c and record_wire_length stays 3.1c's. A layout names
+// another range, another length table and which records carry their own
+// length. OA records 0xe0..0xe2 travel only between OA machines when a
+// profile raises weapon-types past 256. Everything here is bounded and
+// reports failures through WireError; nothing allocates or throws.
 
 #include "oa/base/bytes.hpp"
 
@@ -102,6 +104,41 @@ inline constexpr uint8_t record_phase_table[record_type_count] = {
 inline constexpr uint8_t unit_state_prefix_bytes = 3; // type + u16 length
 inline constexpr uint8_t unit_state_header_bytes = 7; // + u32 sender tick
 
+/// Bytes a self-sized record needs before its length word can be read.
+inline constexpr uint8_t self_sized_prefix_bytes = unit_state_prefix_bytes;
+static_assert(self_sized_prefix_bytes == unit_state_prefix_bytes);
+
+/// Slots in a record layout: one past the highest type a layout stores.
+inline constexpr std::size_t record_layout_count = 0x2f;
+
+/// Lengths and phases one game accepts. A null layout means the 3.1c tables.
+struct RecordLayout {
+    uint8_t first_type{first_record_type}; ///< lowest type byte that heads a record
+    uint8_t last_type{last_record_type};   ///< highest type byte that heads a record
+    /// First type whose length is the u16 at +1. Equal to the last when only
+    /// one type is self-sized, as 3.1c's unit state is.
+    uint8_t self_sized_first{static_cast<uint8_t>(RecordType::unit_state)};
+    uint8_t self_sized_last{static_cast<uint8_t>(RecordType::unit_state)};
+    /// Table length of each type, including the type byte. A self-sized type
+    /// still stores the prefix the table names; the splitter reads the u16.
+    uint16_t length[record_layout_count]{};
+    /// Phase byte of each type, stored as the game publishes it.
+    uint8_t phase[record_layout_count]{};
+
+    /// Compares every field.
+    bool operator==(const RecordLayout&) const = default;
+};
+
+/// Returns 3.1c's record layout: types 0x02..0x2c, only the unit state self-sized.
+[[nodiscard]] constexpr RecordLayout totala_record_layout() noexcept {
+    RecordLayout layout{};
+    for (std::size_t type = 0; type < record_type_count; ++type) {
+        layout.length[type] = record_length_table[type];
+        layout.phase[type] = record_phase_table[type];
+    }
+    return layout;
+}
+
 /// OA weapon records. These bytes are not 3.1c record types and never enter
 /// record_length_table or record_wire_length.
 enum class WideRecordType : uint8_t {
@@ -142,20 +179,90 @@ inline constexpr uint16_t wide_record_length_table[wide_record_type_count] = {37
     return 0;
 }
 
+/// Tells whether a byte heads a record of a layout.
+///
+/// A null layout accepts 0x02..0x2c.
+///
+/// @param layout Layout, or null for 3.1c.
+/// @param type Record type byte.
+/// @return True when type lies from the layout's first type through its last.
+[[nodiscard]] constexpr bool layout_has_type(const RecordLayout* layout, uint8_t type) noexcept {
+    if (layout == nullptr)
+        return is_record_type(type);
+    return type >= layout->first_type && type <= layout->last_type;
+}
+
+/// Tells whether a record carries its length in the u16 at +1.
+///
+/// A null layout is true only for the unit state. An empty self-sized range
+/// (the first type above the last) is never self-sized.
+///
+/// @param layout Layout, or null for 3.1c.
+/// @param type Record type byte.
+/// @return True when the splitter reads the length from the record.
+[[nodiscard]] constexpr bool layout_self_sized(const RecordLayout* layout, uint8_t type) noexcept {
+    if (layout == nullptr)
+        return type == static_cast<uint8_t>(RecordType::unit_state);
+    if (layout->self_sized_first > layout->self_sized_last)
+        return false;
+    return type >= layout->self_sized_first && type <= layout->self_sized_last;
+}
+
+/// Returns the table length a layout stores for a type, or 0.
+///
+/// A null layout uses record_table_length. The length of a self-sized record
+/// on the wire is not this value.
+///
+/// @param layout Layout, or null for 3.1c.
+/// @param type Record type byte.
+/// @return Table length including the type byte, or 0 when the type has no slot.
+[[nodiscard]] constexpr uint16_t
+layout_table_length(const RecordLayout* layout, uint8_t type) noexcept {
+    if (layout == nullptr)
+        return record_table_length(type);
+    if (type >= record_layout_count)
+        return 0;
+    return layout->length[type];
+}
+
+/// Returns the phase byte a layout stores for a type, or 0.
+///
+/// A null layout reads record_phase_table. The byte is stored as published;
+/// this does not translate one game's phases into another's.
+///
+/// @param layout Layout, or null for 3.1c.
+/// @param type Record type byte.
+/// @return The phase byte, or 0 when the type has no slot.
+[[nodiscard]] constexpr uint8_t layout_phase(const RecordLayout* layout, uint8_t type) noexcept {
+    if (type >= record_layout_count)
+        return 0;
+    if (layout == nullptr)
+        return type < record_type_count ? record_phase_table[type] : 0;
+    return layout->phase[type];
+}
+
 /// Returns the wire length of the record that starts at bytes[0], as the receive splitter reads it.
 ///
-/// The 0x2c length comes from its own u16 at +1; every other type takes its
-/// record_length_table entry. A zero length never advances past the record,
-/// so callers must stop on zero_length_record.
+/// A self-sized record takes its length from the u16 at +1. Every other
+/// accepted type takes its table entry. With a null layout that is 3.1c:
+/// only the unit state is self-sized, and every other type takes
+/// record_length_table. A zero length never advances past the record, so
+/// callers must stop on zero_length_record. The length is not checked
+/// against the bytes still available.
 ///
 /// @param bytes Record start.
 /// @param available Bytes readable from bytes.
 /// @param[out] length Record length including the type byte; written even when it is zero.
-/// @return ok; bad_argument for a null pointer; truncated when the type byte or the 0x2c prefix is
-///         missing; invalid_type; zero_length_record for a type with no length (0x04, 0x2b, or a 0x2c of
-///         length 0).
-[[nodiscard]] WireError
-record_wire_length(const uint8_t* bytes, std::size_t available, uint16_t* length) noexcept;
+/// @param layout Lengths and the self-sized range, or null for 3.1c.
+/// @return ok; bad_argument for a null pointer; truncated when the type byte or a self-sized prefix
+///         is missing; invalid_type; zero_length_record for a type with no length or a self-sized
+///         record of length 0.
+[[nodiscard]] WireError record_wire_length(
+    const uint8_t* bytes,
+    std::size_t available,
+    uint16_t* length,
+    const RecordLayout* layout = nullptr
+) noexcept;
 
 /// Returns the wire length of a wide weapon record that starts at bytes[0].
 ///

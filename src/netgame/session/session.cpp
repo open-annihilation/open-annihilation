@@ -89,6 +89,23 @@ void session_init_defaults(Session* s) noexcept {
     s->enum_timeout_ms = default_enum_timeout_ms;
 }
 
+static_assert(wire_published_player_limit == default_max_players);
+
+void session_use_rules(Session* s, const WireRules& rules) noexcept {
+    std::memcpy(s->application.bytes, rules.application_guid.data(), 16);
+    std::memcpy(s->desc.application_guid, rules.application_guid.data(), 16);
+    s->max_players = rules.max_players;
+    s->create_flags = rules.session_flags;
+    s->lobby_player_limit = rules.lobby_player_limit;
+    s->seat_limit = rules.seat_limit;
+    s->join_version_word = rules.join_version_word;
+    s->join_version_mark = rules.join_version_mark;
+    s->user_dwords_fixed = rules.user_dwords_fixed;
+    for (std::size_t i = 0; i < 4; ++i)
+        s->user_dwords[i] = rules.user_dwords[i];
+    s->publish_without_password = rules.clear_session_password;
+}
+
 void session_uninit(Session* s) noexcept {
     if (connected(s))
         engine_close(s->backend.engine);
@@ -132,13 +149,18 @@ bool session_create_game(
     copy_bounded(s->session_name, name, session_name_bytes - 1);
     s->desc = SessionDesc{};
     s->desc.size = static_cast<uint32_t>(session_desc_bytes);
-    s->desc.flags = session_flag_game;
+    s->desc.flags = s->create_flags;
     std::memcpy(s->desc.application_guid, s->application.bytes, 16);
     s->desc.max_players = s->max_players;
-    s->desc.user[0] = user1;
-    s->desc.user[1] = user2;
-    s->desc.user[2] = user3;
-    s->desc.user[3] = user4;
+    if (s->user_dwords_fixed) {
+        for (std::size_t i = 0; i < 4; ++i)
+            s->desc.user[i] = s->user_dwords[i];
+    } else {
+        s->desc.user[0] = user1;
+        s->desc.user[1] = user2;
+        s->desc.user[2] = user3;
+        s->desc.user[3] = user4;
+    }
     if (s->backend.listen_enumeration != nullptr &&
         !s->backend.listen_enumeration(s->backend.context))
         return false;
@@ -154,7 +176,7 @@ bool session_join_game(Session* s, const Guid& instance) noexcept {
         return false;
     s->desc = SessionDesc{};
     s->desc.size = static_cast<uint32_t>(session_desc_bytes);
-    s->desc.flags = session_flag_game;
+    s->desc.flags = s->create_flags;
     std::memcpy(s->desc.application_guid, s->application.bytes, 16);
     std::memcpy(s->desc.instance_guid, instance.bytes, 16);
     Engine* e = s->backend.engine;
@@ -306,14 +328,18 @@ uint8_t session_join_reject_reason(
     std::size_t size,
     bool game_closed,
     bool password_required,
-    const char* expected_tag
+    const char* expected_tag,
+    uint16_t version_word,
+    uint16_t version_mark
 ) noexcept {
     CreatePlayerView view{};
     if (!decode_create_player_image(image, size, &view))
         return reject_version_mismatch;
     if (game_closed)
         return reject_game_closed;
-    switch (check_create_player_data(view.data, view.data_size, password_required, expected_tag)) {
+    switch (check_create_player_data(
+        view.data, view.data_size, password_required, expected_tag, version_word, version_mark
+    )) {
     case JoinVerdict::accepted:
         return 0;
     case JoinVerdict::wrong_password:

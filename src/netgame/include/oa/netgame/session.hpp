@@ -10,6 +10,7 @@
 // same code runs on sockets or in-memory.
 
 #include "oa/netgame/dplay/engine.hpp"
+#include "oa/netgame/wire_rules.hpp"
 
 #include <cstdint>
 
@@ -62,7 +63,36 @@ struct Session {
     /// Every description the host publishes again carries an empty password
     /// (network.session-desc-clear).
     bool publish_without_password{};
+    /// Flags the next created or joined session publishes. 3.1c publishes the game flag.
+    uint32_t create_flags{session_flag_game};
+    /// Player limit used when a host does not name one.
+    uint32_t lobby_player_limit{wire_lobby_player_limit};
+    /// Seats the battle room keeps. The roster is not resized from this.
+    uint32_t seat_limit{wire_seat_limit};
+    /// Version words a player this machine adds presents, and that a host
+    /// requires of a joiner.
+    uint16_t join_version_word{create_player_version_low};
+    uint16_t join_version_mark{create_player_version_high};
+    /// When set, session_create_game publishes user_dwords instead of the
+    /// four dwords it was passed.
+    bool user_dwords_fixed{};
+    uint32_t user_dwords[4]{};
+    /// The application identity was named for this connection, including an
+    /// all-zero identity, and is not replaced by the rules.
+    bool application_named{};
 };
+
+/// Copies a game's transport parameters onto a session.
+///
+/// The application identity, the flags the next create or join publishes,
+/// the player limits, the join version words and the user dwords are copied.
+/// A session that is already hosted keeps the description it published; the
+/// flags of that description are not replaced. The record layout is not
+/// stored here: the packet receiver points at the rules themselves.
+///
+/// @param[in,out] session Session that will host or join under these rules.
+/// @param rules The rules. Value-initialised rules leave a 3.1c session.
+void session_use_rules(Session* session, const WireRules& rules) noexcept;
 
 /// Binds a session to its backend and records the application GUID, with guaranteed delivery off.
 ///
@@ -92,12 +122,16 @@ void session_uninit(Session* session) noexcept;
 [[nodiscard]] int32_t
 session_get_games(Session* session, GameEntry* entries, std::size_t capacity) noexcept;
 
-/// Creates and hosts a game with flags 4, the session's player limit and the given user dwords.
+/// Creates and hosts a game with the session's create flags, its player limit and the given user dwords.
+///
+/// When the session fixes its user dwords, those are published and the four
+/// arguments are ignored. Otherwise the arguments are published, which is
+/// what 3.1c does.
 ///
 /// @param[in,out] session Connected session; its name (16 characters) and description are replaced.
 /// @param name Session name.
 /// @param password Session password; empty for none.
-/// @param user1 First user dword of the description.
+/// @param user1 First user dword of the description, unless the session fixes its user dwords.
 /// @param user2 Second user dword.
 /// @param user3 Third user dword.
 /// @param user4 Fourth user dword.
@@ -251,13 +285,17 @@ bool session_set_guaranteed(Session* session, bool guaranteed) noexcept;
 /// @param game_closed Whether the host has closed the game.
 /// @param password_required Whether a password is required.
 /// @param expected_tag The password joiners must present.
+/// @param version_word The first version word the join block must carry. Callers that omit it require 0.
+/// @param version_mark The second version word the join block must carry. Callers that omit it require 0x50.
 /// @return 0 when accepted; 3 game closed; 4 wrong password; 8 version mismatch (also for a malformed message).
 [[nodiscard]] uint8_t session_join_reject_reason(
     const uint8_t* image,
     std::size_t size,
     bool game_closed,
     bool password_required,
-    const char* expected_tag
+    const char* expected_tag,
+    uint16_t version_word = create_player_version_low,
+    uint16_t version_mark = create_player_version_high
 ) noexcept;
 
 } // namespace oa::netgame::session

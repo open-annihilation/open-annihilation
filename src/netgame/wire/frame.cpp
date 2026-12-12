@@ -74,17 +74,18 @@ const QueuedRecord* record_queue_pop(PeerRecords* r) noexcept {
 
 /// Returns the length of the record at an offset into the peer's frame copy.
 ///
-/// A 0x2c record at the frame's end takes its length from the bytes after
-/// it, which keep what an earlier frame left there, as in 3.1c. A presence
-/// record is measured with presence_record_length only when it is the whole
-/// frame; any other 0xf0 has no length, so the split ends.
+/// A self-sized record at the frame's end takes its length from the bytes
+/// after it, which keep what an earlier frame left there, as in 3.1c. With
+/// no layout only the unit state is self-sized. A presence record is
+/// measured with presence_record_length only when it is the whole frame;
+/// any other 0xf0 has no length, so the split ends.
 ///
 /// @param r The peer's records, holding the frame copy.
 /// @param at Offset of the record's type byte in the copy.
 /// @return The record's length, or 0 when a presence record is not the whole frame.
 uint16_t copy_record_length(const PeerRecords* r, std::size_t at) noexcept {
     const auto type = r->copy[at];
-    if (type == static_cast<uint8_t>(RecordType::unit_state))
+    if (layout_self_sized(r->record_layout, type))
         return load_u16(r->copy + at + 1);
     if (r->recorder_records && is_recorder_record_type(type)) {
         uint16_t length = 0;
@@ -112,6 +113,10 @@ uint16_t copy_record_length(const PeerRecords* r, std::size_t at) noexcept {
         const auto measured = route_batch_record_length(r->copy + at, available, &length);
         return measured == WireError::ok || measured == WireError::truncated ? length : 0;
     }
+    if (r->record_layout != nullptr)
+        return type < record_layout_count ? r->record_layout->length[type] : 0;
+    if (type >= record_type_count)
+        return 0;
     return record_length_table[type];
 }
 
@@ -119,12 +124,14 @@ uint16_t copy_record_length(const PeerRecords* r, std::size_t at) noexcept {
 ///
 /// @param r the peer's records
 /// @param type the byte
-/// @return true for 0x02..0x2c, for a recorder record when the ring splits
-///         them, for 0xf0 when the ring splits presence records, for
-///         0xe0..0xe2 when the ring splits wide weapon records, and for
-///         0xe4..0xe5 when the ring splits route batch records
+/// @return true for a type the ring's layout accepts (0x02..0x2c when it has
+///         none), for a recorder record when the ring splits them, for 0xf0
+///         when the ring splits presence records, for 0xe0..0xe2 when the
+///         ring splits wide weapon records, and for 0xe4..0xe5 when the ring
+///         splits route batch records
 bool splits_record(const PeerRecords* r, uint8_t type) noexcept {
-    return is_record_type(type) || (r->recorder_records && is_recorder_record_type(type)) ||
+    return layout_has_type(r->record_layout, type) ||
+           (r->recorder_records && is_recorder_record_type(type)) ||
            (r->presence_records && type == presence_record_type) ||
            (r->wide_records && is_wide_record_type(type)) ||
            (r->route_batches && is_route_batch_record_type(type));
@@ -339,7 +346,7 @@ WireError unpack_frame_records(
             break;
         const auto length = copy_record_length(r, at);
         if (length == 0) {
-            if (is_record_type(type))
+            if (layout_has_type(r->record_layout, type))
                 return WireError::zero_length_record;
             break; // a recorder record whose length cannot be read
         }
@@ -418,22 +425,29 @@ void frame_receiver_init(FrameReceiver* rx) noexcept {
 
 PeerFrameState* frame_receiver_find_peer(FrameReceiver* rx, uint32_t id) noexcept {
     const auto peer = static_cast<int32_t>(id);
+    PeerFrameState* found = nullptr;
     for (auto& slot : rx->peers) {
-        if (slot.peer_id == peer)
-            return &slot;
+        if (slot.peer_id == peer) {
+            found = &slot;
+            break;
+        }
         if (slot.peer_id == -1) {
             peer_frame_info_init(&slot, id);
-            return &slot;
+            found = &slot;
+            break;
         }
     }
-    if (rx->players == nullptr)
-        return nullptr;
-    for (auto& slot : rx->peers)
-        if (!listed_player(rx->players, slot.peer_id)) {
-            peer_frame_info_init(&slot, id);
-            return &slot;
-        }
-    return nullptr;
+    if (found == nullptr && rx->players != nullptr) {
+        for (auto& slot : rx->peers)
+            if (!listed_player(rx->players, slot.peer_id)) {
+                peer_frame_info_init(&slot, id);
+                found = &slot;
+                break;
+            }
+    }
+    if (found != nullptr)
+        found->records.record_layout = rx->record_layout;
+    return found;
 }
 
 WireError frame_receiver_accept(
