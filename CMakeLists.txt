@@ -493,61 +493,8 @@ if(BUILD_TESTING)
     SDL3::SDL3 oa-test-support oa-options)
   add_test(NAME app-photo-clipboard COMMAND oa-app-photo-clipboard-test)
 endif()
-# The game's three icons (branding/, made by tools/make_icons.py), each
-# embedded as a PNG file. The 256-pixel pictures: the app icon is the
-# window icon, decoded when the window opens, and the badge of every OA
-# dialog and notice but Settings and the Library. The settings icon, the
-# plates over two gears, is what the Settings button, the in-game menu's
-# OA button and the Settings dialog's header draw. The mods icon, the
-# plates over drive bays, is what the Library button and the Library's
-# header draw. The 512-pixel settings and mods pictures are what the main
-# menu's buttons draw when the window shows them larger than 256 pixels.
-set(oa_window_icon_png "${CMAKE_CURRENT_SOURCE_DIR}/branding/open-annihilation-256.png")
-set(oa_window_icon_source "${CMAKE_CURRENT_BINARY_DIR}/generated/window_icon_png.cpp")
-add_custom_command(OUTPUT "${oa_window_icon_source}"
-  COMMAND ${CMAKE_COMMAND} "-DINPUT=${oa_window_icon_png}" "-DOUTPUT=${oa_window_icon_source}"
-    -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/OaEmbedWindowIcon.cmake"
-  DEPENDS "${oa_window_icon_png}" "${CMAKE_CURRENT_SOURCE_DIR}/cmake/OaEmbedWindowIcon.cmake"
-  COMMENT "Embedding the window icon"
-  VERBATIM)
-set(oa_settings_icon_png "${CMAKE_CURRENT_SOURCE_DIR}/branding/open-annihilation-settings-256.png")
-set(oa_settings_icon_source "${CMAKE_CURRENT_BINARY_DIR}/generated/settings_icon_png.cpp")
-add_custom_command(OUTPUT "${oa_settings_icon_source}"
-  COMMAND ${CMAKE_COMMAND} "-DINPUT=${oa_settings_icon_png}" "-DOUTPUT=${oa_settings_icon_source}"
-    -DFUNCTION=settings_icon_png
-    -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/OaEmbedWindowIcon.cmake"
-  DEPENDS "${oa_settings_icon_png}" "${CMAKE_CURRENT_SOURCE_DIR}/cmake/OaEmbedWindowIcon.cmake"
-  COMMENT "Embedding the settings icon"
-  VERBATIM)
-set(oa_mods_icon_png "${CMAKE_CURRENT_SOURCE_DIR}/branding/open-annihilation-mods-256.png")
-set(oa_mods_icon_source "${CMAKE_CURRENT_BINARY_DIR}/generated/mods_icon_png.cpp")
-add_custom_command(OUTPUT "${oa_mods_icon_source}"
-  COMMAND ${CMAKE_COMMAND} "-DINPUT=${oa_mods_icon_png}" "-DOUTPUT=${oa_mods_icon_source}"
-    -DFUNCTION=mods_icon_png
-    -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/OaEmbedWindowIcon.cmake"
-  DEPENDS "${oa_mods_icon_png}" "${CMAKE_CURRENT_SOURCE_DIR}/cmake/OaEmbedWindowIcon.cmake"
-  COMMENT "Embedding the mods icon"
-  VERBATIM)
-set(oa_settings_icon_512_png "${CMAKE_CURRENT_SOURCE_DIR}/branding/open-annihilation-settings-512.png")
-set(oa_settings_icon_512_source "${CMAKE_CURRENT_BINARY_DIR}/generated/settings_icon_512_png.cpp")
-add_custom_command(OUTPUT "${oa_settings_icon_512_source}"
-  COMMAND ${CMAKE_COMMAND} "-DINPUT=${oa_settings_icon_512_png}" "-DOUTPUT=${oa_settings_icon_512_source}"
-    -DFUNCTION=settings_icon_512_png
-    -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/OaEmbedWindowIcon.cmake"
-  DEPENDS "${oa_settings_icon_512_png}" "${CMAKE_CURRENT_SOURCE_DIR}/cmake/OaEmbedWindowIcon.cmake"
-  COMMENT "Embedding the 512-pixel settings icon"
-  VERBATIM)
-set(oa_mods_icon_512_png "${CMAKE_CURRENT_SOURCE_DIR}/branding/open-annihilation-mods-512.png")
-set(oa_mods_icon_512_source "${CMAKE_CURRENT_BINARY_DIR}/generated/mods_icon_512_png.cpp")
-add_custom_command(OUTPUT "${oa_mods_icon_512_source}"
-  COMMAND ${CMAKE_COMMAND} "-DINPUT=${oa_mods_icon_512_png}" "-DOUTPUT=${oa_mods_icon_512_source}"
-    -DFUNCTION=mods_icon_512_png
-    -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/OaEmbedWindowIcon.cmake"
-  DEPENDS "${oa_mods_icon_512_png}" "${CMAKE_CURRENT_SOURCE_DIR}/cmake/OaEmbedWindowIcon.cmake"
-  COMMENT "Embedding the 512-pixel mods icon"
-  VERBATIM)
-# The app shell. Its window-icon part compiles the generated icon sources
-# just above, so this directory is added after those custom commands.
+# The app shell embeds the window icons and holds the services that moved
+# out of this file.
 add_subdirectory(src/app/shell)
 target_link_libraries(oa-app-headers INTERFACE oa-app-shell-includes)
 # The processor's picture of the renderer host's known pattern. It stays

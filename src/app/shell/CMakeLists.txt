@@ -48,8 +48,62 @@ target_compile_features(oa-app-shell-renderer-state PUBLIC cxx_std_20)
 target_link_libraries(oa-app-shell-renderer-state PUBLIC oa-app-shell-renderer-records
   PRIVATE oa-platform-preferences oa-options)
 
-# The game's three icons, embedded as PNG files. The generated sources are
-# written by cmake/OaEmbedWindowIcon.cmake in the parent directory.
+# The game's three icons (branding/, made by tools/make_icons.py), each
+# embedded as a PNG file. The 256-pixel pictures: the app icon is the
+# window icon, decoded when the window opens, and the badge of every OA
+# dialog and notice but Settings and the Library. The settings icon, the
+# plates over two gears, is what the Settings button, the in-game menu's
+# OA button and the Settings dialog's header draw. The mods icon, the
+# plates over drive bays, is what the Library button and the Library's
+# header draw. The 512-pixel settings and mods pictures are what the main
+# menu's buttons draw when the window shows them larger than 256 pixels.
+# The commands live in this file so the library below is the target that
+# generates the sources. A custom command in the parent list does not run
+# for a target added here.
+set(oa_window_icon_png "${PROJECT_SOURCE_DIR}/branding/open-annihilation-256.png")
+set(oa_window_icon_source "${CMAKE_CURRENT_BINARY_DIR}/generated/window_icon_png.cpp")
+add_custom_command(OUTPUT "${oa_window_icon_source}"
+  COMMAND ${CMAKE_COMMAND} "-DINPUT=${oa_window_icon_png}" "-DOUTPUT=${oa_window_icon_source}"
+    -P "${PROJECT_SOURCE_DIR}/cmake/OaEmbedWindowIcon.cmake"
+  DEPENDS "${oa_window_icon_png}" "${PROJECT_SOURCE_DIR}/cmake/OaEmbedWindowIcon.cmake"
+  COMMENT "Embedding the window icon"
+  VERBATIM)
+set(oa_settings_icon_png "${PROJECT_SOURCE_DIR}/branding/open-annihilation-settings-256.png")
+set(oa_settings_icon_source "${CMAKE_CURRENT_BINARY_DIR}/generated/settings_icon_png.cpp")
+add_custom_command(OUTPUT "${oa_settings_icon_source}"
+  COMMAND ${CMAKE_COMMAND} "-DINPUT=${oa_settings_icon_png}" "-DOUTPUT=${oa_settings_icon_source}"
+    -DFUNCTION=settings_icon_png
+    -P "${PROJECT_SOURCE_DIR}/cmake/OaEmbedWindowIcon.cmake"
+  DEPENDS "${oa_settings_icon_png}" "${PROJECT_SOURCE_DIR}/cmake/OaEmbedWindowIcon.cmake"
+  COMMENT "Embedding the settings icon"
+  VERBATIM)
+set(oa_mods_icon_png "${PROJECT_SOURCE_DIR}/branding/open-annihilation-mods-256.png")
+set(oa_mods_icon_source "${CMAKE_CURRENT_BINARY_DIR}/generated/mods_icon_png.cpp")
+add_custom_command(OUTPUT "${oa_mods_icon_source}"
+  COMMAND ${CMAKE_COMMAND} "-DINPUT=${oa_mods_icon_png}" "-DOUTPUT=${oa_mods_icon_source}"
+    -DFUNCTION=mods_icon_png
+    -P "${PROJECT_SOURCE_DIR}/cmake/OaEmbedWindowIcon.cmake"
+  DEPENDS "${oa_mods_icon_png}" "${PROJECT_SOURCE_DIR}/cmake/OaEmbedWindowIcon.cmake"
+  COMMENT "Embedding the mods icon"
+  VERBATIM)
+set(oa_settings_icon_512_png "${PROJECT_SOURCE_DIR}/branding/open-annihilation-settings-512.png")
+set(oa_settings_icon_512_source "${CMAKE_CURRENT_BINARY_DIR}/generated/settings_icon_512_png.cpp")
+add_custom_command(OUTPUT "${oa_settings_icon_512_source}"
+  COMMAND ${CMAKE_COMMAND} "-DINPUT=${oa_settings_icon_512_png}" "-DOUTPUT=${oa_settings_icon_512_source}"
+    -DFUNCTION=settings_icon_512_png
+    -P "${PROJECT_SOURCE_DIR}/cmake/OaEmbedWindowIcon.cmake"
+  DEPENDS "${oa_settings_icon_512_png}" "${PROJECT_SOURCE_DIR}/cmake/OaEmbedWindowIcon.cmake"
+  COMMENT "Embedding the 512-pixel settings icon"
+  VERBATIM)
+set(oa_mods_icon_512_png "${PROJECT_SOURCE_DIR}/branding/open-annihilation-mods-512.png")
+set(oa_mods_icon_512_source "${CMAKE_CURRENT_BINARY_DIR}/generated/mods_icon_512_png.cpp")
+add_custom_command(OUTPUT "${oa_mods_icon_512_source}"
+  COMMAND ${CMAKE_COMMAND} "-DINPUT=${oa_mods_icon_512_png}" "-DOUTPUT=${oa_mods_icon_512_source}"
+    -DFUNCTION=mods_icon_512_png
+    -P "${PROJECT_SOURCE_DIR}/cmake/OaEmbedWindowIcon.cmake"
+  DEPENDS "${oa_mods_icon_512_png}" "${PROJECT_SOURCE_DIR}/cmake/OaEmbedWindowIcon.cmake"
+  COMMENT "Embedding the 512-pixel mods icon"
+  VERBATIM)
 add_library(oa-app-shell-window-icon src/window_icon.cpp "${oa_window_icon_source}"
   "${oa_settings_icon_source}" "${oa_mods_icon_source}" "${oa_settings_icon_512_source}"
   "${oa_mods_icon_512_source}")
