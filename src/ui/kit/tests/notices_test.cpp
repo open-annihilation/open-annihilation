@@ -317,7 +317,7 @@ struct QuestionAt {
 std::vector<LineAt> small_rows(std::string_view text, int32_t count, int32_t width = 376) {
     std::vector<LineAt> lines;
     for (int32_t index = 0; index < count; ++index)
-        lines.push_back({text, false, false, {12, 38 + 18 * index, width, 12}});
+        lines.push_back(LineAt{std::string(text), false, false, {12, 38 + 18 * index, width, 12}});
     return lines;
 }
 
