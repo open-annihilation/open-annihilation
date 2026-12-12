@@ -380,37 +380,67 @@ void MapPacks::read_mission_names() const {
     mission_names_ready_ = true;
 }
 
+namespace {
+
+/// An exact stem or mission name.
+///
+/// The lowest pack id in byte order wins, then the lowest stem. `matched`
+/// counts packs, not maps.
+///
+/// @param recorded the name the recording stores
+/// @param candidates the maps
+/// @return the map; nothing when none matches exactly
 std::optional<RecordedPackMap>
-MapPacks::find_recorded_map(std::string_view recorded, bool game_answered) const {
-    if (recorded.empty() || game_answered)
-        return std::nullopt;
-    read_mission_names();
+exact_recorded_map(std::string_view recorded, std::span<const RecordedCandidate> candidates) {
     std::optional<RecordedPackMap> chosen;
     std::string chosen_stem;
     std::vector<std::string> packs_matched;
-    for (const PackMap& map : maps_) {
-        std::string mission;
-        for (const auto& item : mission_names_) {
-            if (item.first == map.name) {
-                mission = item.second;
-                break;
-            }
-        }
-        const bool stem_matches = same_ascii_case(map.stem, recorded);
-        const bool mission_matches = !mission.empty() && same_ascii_case(mission, recorded);
+    for (const RecordedCandidate& candidate : candidates) {
+        const bool stem_matches = same_ascii_case(candidate.stem, recorded);
+        const bool mission_matches =
+            !candidate.mission.empty() && same_ascii_case(candidate.mission, recorded);
         if (!stem_matches && !mission_matches)
             continue;
-        if (std::find(packs_matched.begin(), packs_matched.end(), map.id) == packs_matched.end())
-            packs_matched.push_back(map.id);
-        if (!chosen || map.id < chosen->pack_id ||
-            (map.id == chosen->pack_id && map.stem < chosen_stem)) {
-            chosen = RecordedPackMap{map.name, map.id, 0};
-            chosen_stem = map.stem;
+        if (std::find(packs_matched.begin(), packs_matched.end(), candidate.pack_id) ==
+            packs_matched.end())
+            packs_matched.push_back(candidate.pack_id);
+        if (!chosen || candidate.pack_id < chosen->pack_id ||
+            (candidate.pack_id == chosen->pack_id && candidate.stem < chosen_stem)) {
+            chosen = RecordedPackMap{candidate.name, candidate.pack_id, 0};
+            chosen_stem = candidate.stem;
         }
     }
     if (chosen)
         chosen->matched = static_cast<int>(packs_matched.size());
     return chosen;
+}
+
+} // namespace
+
+std::vector<RecordedCandidate> MapPacks::recorded_candidates() const {
+    read_mission_names();
+    std::vector<RecordedCandidate> candidates;
+    candidates.reserve(maps_.size());
+    for (const PackMap& listed : maps_) {
+        std::string mission;
+        for (const auto& item : mission_names_) {
+            if (item.first == listed.name) {
+                mission = item.second;
+                break;
+            }
+        }
+        candidates.push_back(
+            RecordedCandidate{listed.name, listed.id, listed.stem, std::move(mission)}
+        );
+    }
+    return candidates;
+}
+
+std::optional<RecordedPackMap>
+MapPacks::find_recorded_map(std::string_view recorded, bool game_answered) const {
+    if (recorded.empty() || game_answered)
+        return std::nullopt;
+    return exact_recorded_map(recorded, recorded_candidates());
 }
 
 std::string parentheses_for_brackets(std::string_view recorded) {
@@ -445,40 +475,6 @@ std::string folded_stem_refusal(std::string_view recorded, std::span<const std::
     return text;
 }
 
-namespace {
-
-/// An exact stem or mission name, with the same tie-break as find_recorded_map.
-///
-/// @param recorded the name the recording stores
-/// @param candidates the maps
-/// @return the map; nothing when none matches exactly
-std::optional<RecordedPackMap>
-exact_recorded_map(std::string_view recorded, std::span<const RecordedCandidate> candidates) {
-    std::optional<RecordedPackMap> chosen;
-    std::string chosen_stem;
-    std::vector<std::string> packs_matched;
-    for (const RecordedCandidate& candidate : candidates) {
-        const bool stem_matches = same_ascii_case(candidate.stem, recorded);
-        const bool mission_matches =
-            !candidate.mission.empty() && same_ascii_case(candidate.mission, recorded);
-        if (!stem_matches && !mission_matches)
-            continue;
-        if (std::find(packs_matched.begin(), packs_matched.end(), candidate.pack_id) ==
-            packs_matched.end())
-            packs_matched.push_back(candidate.pack_id);
-        if (!chosen || candidate.pack_id < chosen->pack_id ||
-            (candidate.pack_id == chosen->pack_id && candidate.stem < chosen_stem)) {
-            chosen = RecordedPackMap{candidate.name, candidate.pack_id, 0};
-            chosen_stem = candidate.stem;
-        }
-    }
-    if (chosen)
-        chosen->matched = static_cast<int>(packs_matched.size());
-    return chosen;
-}
-
-} // namespace
-
 RecordedPackChoice choose_recorded_candidates(
     std::string_view recorded, std::span<const RecordedCandidate> candidates
 ) {
@@ -510,25 +506,44 @@ RecordedPackChoice choose_recorded_candidates(
     return choice;
 }
 
+RecordedPlayback resolve_recorded_playback(
+    std::string_view recorded,
+    const RecordedPackChoice& choice,
+    std::span<const std::string> installed_stems
+) {
+    RecordedPlayback playback;
+    if (choice.map && !choice.brackets) {
+        playback.name = choice.map->name;
+        playback.line = "demo map: " + choice.map->pack_id + ", " +
+                        std::to_string(choice.map->matched) + " matched";
+        return playback;
+    }
+    std::vector<std::string> names = choice.names;
+    if (parentheses_for_brackets(recorded) != recorded)
+        names.insert(names.end(), installed_stems.begin(), installed_stems.end());
+    std::sort(names.begin(), names.end());
+    if (names.size() > 1) {
+        playback.refusal = folded_stem_refusal(recorded, names);
+        return playback;
+    }
+    if (choice.map && choice.brackets) {
+        playback.name = choice.map->name;
+        playback.line = "demo map: " + choice.map->pack_id + ", 1 matched, [ ] as ( )";
+        return playback;
+    }
+    if (names.size() == 1) {
+        playback.name = names[0];
+        playback.line = "demo map: " + names[0] + ", 1 matched, [ ] as ( )";
+        return playback;
+    }
+    playback.refusal = "demo map '" + std::string(recorded) + "' is not installed";
+    return playback;
+}
+
 RecordedPackChoice MapPacks::choose_recorded_pack(std::string_view recorded) const {
     if (recorded.empty())
         return {};
-    read_mission_names();
-    std::vector<RecordedCandidate> candidates;
-    candidates.reserve(maps_.size());
-    for (const PackMap& listed : maps_) {
-        std::string mission;
-        for (const auto& item : mission_names_) {
-            if (item.first == listed.name) {
-                mission = item.second;
-                break;
-            }
-        }
-        candidates.push_back(
-            RecordedCandidate{listed.name, listed.id, listed.stem, std::move(mission)}
-        );
-    }
-    return choose_recorded_candidates(recorded, candidates);
+    return choose_recorded_candidates(recorded, recorded_candidates());
 }
 
 namespace {
