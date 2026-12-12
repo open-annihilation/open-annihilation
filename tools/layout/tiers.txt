@@ -24,6 +24,7 @@ src/app/content shared
 src/app/mcp shared
 src/app/netgame totala
 src/app/package-install shared
+src/app/shell shared
 src/app/update shared
 src/audio shared
 src/base/bytes shared

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-#include "oa/app/memory_guard.hpp"
+#include "oa/app/shell/memory_guard.hpp"
 
 namespace oa::app::render_policy {
 namespace {

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-#include "oa/app/renderer_registry.hpp"
+#include "oa/app/shell/renderer_registry.hpp"
 
 namespace oa::app::renderer_registry {
 

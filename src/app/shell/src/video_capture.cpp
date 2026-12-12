@@ -4,7 +4,7 @@
 // The video capture: frames read back from the window's renderer and piped
 // to ffmpeg, paced by the sound device's clock, and the mix SDL's disk audio
 // driver writes, joined to them at the end.
-#include "oa/app/video_capture.hpp"
+#include "oa/app/shell/video_capture.hpp"
 
 #include <SDL3/SDL.h>
 

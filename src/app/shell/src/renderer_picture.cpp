@@ -5,7 +5,7 @@
 // are the rows of renderer_table. The draw, and the device it uses, belong
 // to the picture.
 
-#include "oa/app/renderer_picture.hpp"
+#include "oa/app/shell/renderer_picture.hpp"
 
 namespace oa::app {
 namespace {

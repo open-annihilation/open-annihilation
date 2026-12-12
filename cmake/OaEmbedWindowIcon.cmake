@@ -29,7 +29,7 @@ string(REGEX REPLACE ", \n" ",\n" bytes "${bytes}")
 get_filename_component(name "${INPUT}" NAME)
 file(CONFIGURE OUTPUT "${OUTPUT}" @ONLY CONTENT [[
 // Written by cmake/OaEmbedWindowIcon.cmake from @name@; edit the icon, not this file.
-#include "oa/app/window_icon.hpp"
+#include "oa/app/shell/window_icon.hpp"
 
 namespace oa::app {
 namespace {

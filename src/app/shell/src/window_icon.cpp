@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Decoding the window icon's PNG file with the engine's PNG reader.
-#include "oa/app/window_icon.hpp"
+#include "oa/app/shell/window_icon.hpp"
 
 #include "oa/formats/png.hpp"
 

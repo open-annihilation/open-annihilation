@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The platform's game files hooks, kept for the run (game_files_hooks.hpp).
-#include "oa/app/game_files_hooks.hpp"
+#include "oa/app/shell/game_files_hooks.hpp"
 
 namespace oa::app {
 namespace {

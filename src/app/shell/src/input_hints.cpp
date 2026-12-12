@@ -4,7 +4,7 @@
 // The touch and pen hints the touch controls read input with
 // (input_hints.hpp): fingers reach the game only as fingers, the mouse only
 // as a mouse, and the pen as a mouse that hovers.
-#include "oa/app/input_hints.hpp"
+#include "oa/app/shell/input_hints.hpp"
 
 #include <SDL3/SDL.h>
 

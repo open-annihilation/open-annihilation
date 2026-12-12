@@ -1,16 +1,14 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-#include "render_host.hpp"
+#include "oa/app/shell/render_host.hpp"
 
-#include "graphics_report.hpp"
-#include "oa/app/acceleration_status.hpp"
-#include "oa/app/scaled_world.hpp"
+#include "oa/app/shell/graphics_report.hpp"
+#include "oa/app/shell/acceleration_status.hpp"
 #include "oa/base/float_precision.hpp"
 #include "oa/platform/render_probe/graphics_cards.hpp"
 #include "oa/platform/machine.hpp"
 #include "oa/platform/memory_status.hpp"
-#include "oa/present/world_renderer/scene_filter.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -335,9 +333,20 @@ constexpr std::string_view device_lost_reason = "the graphics device was lost";
 
 } // namespace
 
-namespace {
+/// The processor's picture of the start-up function test's known pattern.
+/// The shell asks for it so this renderer host does not include the world
+/// renderer's headers.
+void processor_pattern_reference(
+    const uint8_t* pattern,
+    uint32_t pattern_side,
+    const uint32_t* overlay,
+    uint32_t reduced_side,
+    uint32_t prescale_factor,
+    double pattern_scale,
+    uint8_t* reference
+);
 
-namespace world_renderer = oa::present::world_renderer;
+namespace {
 
 /// Bytes of an RGB24 pixel.
 constexpr std::size_t rgb_bytes = 3;
@@ -692,15 +701,15 @@ std::string test_known_pattern(FunctionTestRun& run, bool nearest) {
         run.read({0, 0, static_cast<int>(reduced_side), static_cast<int>(reduced_side)});
 
     std::vector<uint8_t> reference(reduced_side * reduced_side * rgb_bytes);
-    const world_renderer::RgbSource scene{pattern.data(), pattern_side, pattern_side, pattern_side};
-    const world_renderer::RgbTarget picture{
-        reference.data(), reduced_side, reduced_side, reduced_side
-    };
-    world_renderer::ScenePlacement placement{};
-    placement.scale_x = pattern_scale;
-    placement.scale_y = pattern_scale;
-    world_renderer::sharp_bilinear_rgb24(scene, placement, prescale_factor, picture);
-    world_renderer::overlay_rgb24(picture, overlay.data(), reduced_side);
+    oa::app::processor_pattern_reference(
+        pattern.data(),
+        pattern_side,
+        overlay.data(),
+        reduced_side,
+        prescale_factor,
+        pattern_scale,
+        reference.data()
+    );
     uint64_t sum = 0;
     const int largest = largest_difference(read, reference, sum);
     const double mean = static_cast<double>(sum) / static_cast<double>(reference.size());

@@ -6,7 +6,7 @@
 // them, and the notice of the saved games' moves; and the warning that a
 // mod's games cannot start until its files are in its folder.
 
-#include "oa/app/user_folder.hpp"
+#include "oa/app/shell/user_folder.hpp"
 
 #include <algorithm>
 #include <cctype>

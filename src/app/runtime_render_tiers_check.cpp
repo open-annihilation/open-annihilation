@@ -3658,11 +3658,11 @@ void Runtime::check_full_render_tier(
                             const auto landed_w = static_cast<uint32_t>(landed.w);
                             const auto landed_h = static_cast<uint32_t>(landed.h);
                             std::vector<uint8_t> stretched(std::size_t{landed_w} * landed_h * 3U);
+                            const wr::RgbTarget stretched_picture{
+                                stretched.data(), landed_w, landed_h, landed_w
+                            };
                             software_linear_rgb24(
-                                source,
-                                1,
-                                {0, 0, landed.w, landed.h},
-                                {stretched.data(), landed_w, landed_h, landed_w}
+                                source, 1, SDL_Rect{0, 0, landed.w, landed.h}, stretched_picture
                             );
                             for (int y = 0; y < landed.h; ++y)
                                 for (int x = 0; x < landed.w; ++x)

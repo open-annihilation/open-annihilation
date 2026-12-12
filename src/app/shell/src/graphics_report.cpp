@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-#include "graphics_report.hpp"
+#include "oa/app/shell/graphics_report.hpp"
 
-#include "oa/app/render_policy.hpp"
+#include "oa/app/shell/render_policy.hpp"
 
 #include <SDL3/SDL.h>
 

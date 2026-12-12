@@ -44,7 +44,7 @@ add_library(oa::app::netgame_recording_partials ALIAS oa-app-netgame-recording-p
 target_include_directories(oa-app-netgame-recording-partials PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(oa-app-netgame-recording-partials
   PUBLIC oa-app-package-install oa-formats-oademo oa-session-demo
-  PRIVATE oa-app-user-folder oa-data-saves oa-platform-shims oa-options)
+  PRIVATE oa-app-user-folder oa-app-headers oa-data-saves oa-platform-shims oa-options)
 
 # The traffic readouts drawn over the battlefield through the engine's match
 # overlay, which their test draws without a running app.
@@ -168,7 +168,8 @@ if(BUILD_TESTING)
   # being played, whose recording a start leaves alone.
   add_executable(oa-netgame-recording-partials-test tests/recording_partials_test.cpp)
   target_link_libraries(oa-netgame-recording-partials-test PRIVATE oa-app-netgame-recording-partials
-    oa-app-user-folder oa-session-demo oa-formats-oademo oa-formats-tad oa-test-support oa-options)
+    oa-app-user-folder oa-app-headers oa-session-demo oa-formats-oademo oa-formats-tad
+    oa-test-support oa-options)
   add_test(NAME netgame-recording-partials COMMAND oa-netgame-recording-partials-test)
   set_tests_properties(netgame-recording-partials PROPERTIES TIMEOUT 60)
   # The network rules a profile gives; the reference profiles in the folder

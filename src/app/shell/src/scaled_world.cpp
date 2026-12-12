@@ -3,9 +3,9 @@
 
 // Window-size textures as one texture or as tiles with gutters, and the
 // accelerated tier's drawing on the graphics card.
-#include "oa/app/scaled_world.hpp"
+#include "oa/app/shell/scaled_world.hpp"
 
-#include "xrgb_conversion.hpp"
+#include "oa/app/shell/xrgb_conversion.hpp"
 
 #include <algorithm>
 #include <array>
@@ -1068,38 +1068,44 @@ void sharp_draw(
     }
 }
 
-void software_linear_rgb24(
-    const oa::present::world_renderer::RgbSource& source,
+void software_linear_rgb24_bytes(
+    const uint8_t* source_rgb,
+    uint32_t source_width,
+    uint32_t source_height,
+    uint32_t source_stride_pixels,
     uint32_t factor,
     const SDL_Rect& rectangle,
-    const oa::present::world_renderer::RgbTarget& target
+    uint8_t* target_rgb,
+    uint32_t target_width,
+    uint32_t target_height,
+    uint32_t target_stride_pixels
 ) {
-    if (source.width == 0 || source.height == 0 || factor == 0 || rectangle.w <= 0 ||
+    if (source_width == 0 || source_height == 0 || factor == 0 || rectangle.w <= 0 ||
         rectangle.h <= 0)
         return;
     const auto columns =
-        software_linear_samples(source.width * factor, static_cast<uint32_t>(rectangle.w));
+        software_linear_samples(source_width * factor, static_cast<uint32_t>(rectangle.w));
     const auto rows =
-        software_linear_samples(source.height * factor, static_cast<uint32_t>(rectangle.h));
+        software_linear_samples(source_height * factor, static_cast<uint32_t>(rectangle.h));
     // A texel of the enlarged picture.
     const auto texel = [&](uint32_t column, uint32_t row, uint32_t channel) {
         return uint32_t{
-            source.rgb
-                [(std::size_t{row / factor} * source.stride_pixels + column / factor) * 3U +
+            source_rgb
+                [(std::size_t{row / factor} * source_stride_pixels + column / factor) * 3U +
                  channel]
         };
     };
     for (int32_t j = 0; j < rectangle.h; ++j) {
         const int64_t y = int64_t{rectangle.y} + j;
-        if (y < 0 || y >= int64_t{target.height})
+        if (y < 0 || y >= int64_t{target_height})
             continue;
         const LinearSample& down = rows[static_cast<std::size_t>(j)];
         for (int32_t i = 0; i < rectangle.w; ++i) {
             const int64_t x = int64_t{rectangle.x} + i;
-            if (x < 0 || x >= int64_t{target.width})
+            if (x < 0 || x >= int64_t{target_width})
                 continue;
             const LinearSample& across = columns[static_cast<std::size_t>(i)];
-            uint8_t* pixel = target.rgb + (static_cast<std::size_t>(y) * target.stride_pixels +
+            uint8_t* pixel = target_rgb + (static_cast<std::size_t>(y) * target_stride_pixels +
                                            static_cast<std::size_t>(x)) *
                                               3U;
             for (uint32_t channel = 0; channel < 3; ++channel) {

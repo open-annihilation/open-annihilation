@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-#include "xrgb_conversion.hpp"
+#include "oa/app/shell/xrgb_conversion.hpp"
 
 #include <algorithm>
 #include <bit>

@@ -406,30 +406,9 @@ target_link_libraries(oa-app-game-files PUBLIC oa-app-headers oa-app-game-direct
   oa-base-threads oa-data-content-bundles PRIVATE oa-formats-zip oa-formats-inno-setup oa-formats-udif
   oa-formats-hfsplus oa-formats-xar oa-formats-cpio oa-base-sha256 oa-platform-preferences
   oa-platform-shims oa-platform-game-installs oa-options)
-# The player's own folder: where it is, the folders it holds, a folder for
-# each mod in Saves, Screenshots, Films and Recordings, the one-time moves
-# of saved games from beside the preferences file and loose in Saves, and of
-# recordings from beside the preferences file, into those folders, and the
-# main menu's notice of the saved games' moves; and the warning, in the same
-# look, that a mod's games cannot start until its files are in its folder.
-# The game shows a folder in the system's file manager itself
-# (user_folder_open.cpp).
-add_library(oa-app-user-folder src/app/user_folder.cpp)
-add_library(oa::app::user_folder ALIAS oa-app-user-folder)
-target_link_libraries(oa-app-user-folder PUBLIC oa-app-headers oa-platform-preferences
-  oa-ui-engine-settings PRIVATE oa-options)
-# The renderer records: what the engine has seen of each render driver on
-# this machine, and the sentinel of the stage a start has reached. Their text
-# and rules are pure (renderer_records.hpp); renderer_state.hpp keeps them in
-# their two files beside the preferences file. The game's renderer host
-# reads them at start and keeps them through the run.
-add_library(oa-app-renderer-records src/app/renderer_records.cpp)
-add_library(oa::app::renderer_records ALIAS oa-app-renderer-records)
-target_link_libraries(oa-app-renderer-records PUBLIC oa-app-headers PRIVATE oa-options)
-add_library(oa-app-renderer-state src/app/renderer_state.cpp)
-add_library(oa::app::renderer_state ALIAS oa-app-renderer-state)
-target_link_libraries(oa-app-renderer-state PUBLIC oa-app-renderer-records
-  PRIVATE oa-platform-preferences oa-options)
+# The player's folder, the renderer records and their files live in the app
+# shell (src/app/shell). The game shows a folder in the system's file
+# manager itself (user_folder_open.cpp, oa-app-shell-folder-open).
 # The last mutator set of each setup, and the crash record kept beside the
 # preferences file while a match with mutators runs. A set is the canonical
 # loadout text (mutators_memory.hpp). The game reads it at start.
@@ -567,11 +546,15 @@ add_custom_command(OUTPUT "${oa_mods_icon_512_source}"
   DEPENDS "${oa_mods_icon_512_png}" "${CMAKE_CURRENT_SOURCE_DIR}/cmake/OaEmbedWindowIcon.cmake"
   COMMENT "Embedding the 512-pixel mods icon"
   VERBATIM)
-add_library(oa-app-window-icon src/app/window_icon.cpp "${oa_window_icon_source}"
-  "${oa_settings_icon_source}" "${oa_mods_icon_source}"
-  "${oa_settings_icon_512_source}" "${oa_mods_icon_512_source}")
-add_library(oa::app::window_icon ALIAS oa-app-window-icon)
-target_link_libraries(oa-app-window-icon PUBLIC oa-app-headers PRIVATE oa-formats-png oa-options)
+# The app shell. Its window-icon part compiles the generated icon sources
+# just above, so this directory is added after those custom commands.
+add_subdirectory(src/app/shell)
+target_link_libraries(oa-app-headers INTERFACE oa-app-shell-includes)
+# The processor's picture of the renderer host's known pattern. It stays
+# with the game so the shared shell does not include the world renderer.
+add_library(oa-app-render-pattern src/app/render_pattern.cpp)
+add_library(oa::app::render_pattern ALIAS oa-app-render-pattern)
+target_link_libraries(oa-app-render-pattern PRIVATE oa-present-world-renderer oa-options)
 # The parts of --bench that hold no game (bench.hpp): its view file, the
 # spread of the times it measures and the lines it prints, with the stage
 # timers the match frame marks (bench_timers.hpp), off outside a bench.
@@ -625,23 +608,9 @@ if(BUILD_TESTING)
   add_test(NAME app-full-fog COMMAND oa-app-full-fog-test)
   set_tests_properties(app-full-fog PROPERTIES TIMEOUT 60)
 endif()
-# The render policy (render_policy.hpp): the walk of SDL's render drivers,
-# the tier each frame is drawn in, what a crash or a failure counts for at
-# the next start and the records that keep it, the step-down ladder, the
-# chrome's filter and the tiles of a texture larger than the renderer
-# allows, as pure functions with no SDL and no files; with the memory guard
-# of the accelerated tier (memory_guard.hpp), the samples of the system's
-# memory judged against thresholds scaled to physical memory, as a pure
-# state machine with no clock. The game uses its walk of the render
-# drivers, with the drivers the records hold failed, its texture limit,
-# the tier each frame is drawn in, the step-down and the memory guard; and
-# the renderers' selection along their fallback order (renderer_registry.hpp).
-add_library(oa-app-render-policy src/app/render_policy.cpp src/app/memory_guard.cpp
-  src/app/renderer_registry.cpp src/app/renderer_picture.cpp)
-add_library(oa::app::render_policy ALIAS oa-app-render-policy)
-target_link_libraries(oa-app-render-policy PUBLIC oa-app-headers oa-platform-shims
-  oa-present-renderer
-  PRIVATE oa-options)
+# The render policy, the memory guard, the renderers' selection and the
+# settings dialog's renderer picture live in the app shell
+# (oa-app-shell-render-policy).
 # The provisional renderer seam and classic projection proof. The optional
 # GPU renderer creates an offscreen SDL device; no graphics API is linked.
 add_library(oa-app-renderer-projection src/app/renderer_projection.cpp)
@@ -837,50 +806,9 @@ if(BUILD_TESTING)
   add_test(NAME app-full-supersampling COMMAND oa-app-full-supersampling-test)
   set_tests_properties(app-full-supersampling PROPERTIES TIMEOUT 60)
 endif()
-# What the settings dialog says of the renderer (acceleration_status.hpp):
-# Hardware acceleration's status and locks and Vertical sync's lock, from
-# what the run knows of its renderer, its machine and the match.
-add_library(oa-app-acceleration-status src/app/acceleration_status.cpp)
-add_library(oa::app::acceleration_status ALIAS oa-app-acceleration-status)
-target_link_libraries(oa-app-acceleration-status PUBLIC oa-app-headers oa-ui-engine-settings
-  oa-app-render-policy PRIVATE oa-options)
+# What the settings dialog says of the renderer, what the platform provides
+# beyond SDL, video capture and the renderer host live in the app shell.
 if(OA_BUILD_PLATFORM)
-  # What the platform the game runs on provides beyond SDL (haptics, the
-  # default game folder and its advice, the window's opening, and bringing
-  # game files in), which a platform's extension init fills, and the touch
-  # and pen hints the touch controls read input with (platform_hooks.hpp,
-  # game_files_hooks.hpp, input_hints.hpp).
-  add_library(oa-app-platform-hooks src/app/platform_hooks.cpp src/app/input_hints.cpp
-    src/app/game_files_hooks.cpp)
-  add_library(oa::app::platform_hooks ALIAS oa-app-platform-hooks)
-  target_link_libraries(oa-app-platform-hooks PUBLIC oa-app-headers PRIVATE SDL3::SDL3 oa-options)
-endif()
-# The developer's video capture (--capture-video): presented frames and the
-# mix SDL plays, encoded by the ffmpeg program (docs/capture.md).
-if(OA_BUILD_PLATFORM)
-  add_library(oa-app-video-capture src/app/video_capture.cpp)
-  add_library(oa::app::video_capture ALIAS oa-app-video-capture)
-  target_link_libraries(oa-app-video-capture PUBLIC oa-app-headers SDL3::SDL3 PRIVATE oa-options)
-  # The game's renderer (render_host.hpp): made by walking SDL's render
-  # drivers in SDL's own order, skipping those the renderer records hold
-  # failed, logging each refusal, with the framebuffer hint set before SDL's
-  # software renderer, or by SDL's own call under SDL_RENDER_DRIVER; then
-  # described, its first frame's tier decided after the start-up function
-  # test, guarded by its trial record, where it could be accelerated, and
-  # logged (graphics_report.hpp); the records and the sentinel kept through
-  # the run;
-  # made again after a failure while the game runs; its window-size
-  # textures, as tiles beyond its texture limit, and the accelerated tier's
-  # drawing on the card (scaled_world.hpp), with the frames' conversion for
-  # the textures (xrgb_conversion.hpp).
-  add_library(oa-app-render-host src/app/render_host.cpp src/app/graphics_report.cpp
-    src/app/scaled_world.cpp src/app/xrgb_conversion.cpp)
-  add_library(oa::app::render_host ALIAS oa-app-render-host)
-  target_link_libraries(oa-app-render-host PUBLIC oa-app-headers oa-app-render-policy
-    oa-app-renderer-state oa-platform-render-probe oa-ui-engine-settings
-    oa-app-acceleration-status
-    oa-platform-job-pool oa-present-world-renderer PRIVATE oa-platform-shims
-    oa-base-float-precision SDL3::SDL3 oa-options)
   # The Full tier's model stage (runtime_full.hpp): the planner's units, 3D
   # features, projectiles, debris pieces and shatter fragments as triangles
   # the card draws from the models' meshes and the texture pages, with the
@@ -936,7 +864,8 @@ if(OA_BUILD_PLATFORM)
       ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy")
     oa_game_data_tests(app-full-models-data)
     add_executable(oa-app-video-capture-test src/app/video_capture_test.cpp)
-    target_link_libraries(oa-app-video-capture-test PRIVATE oa-app-video-capture oa-options)
+    target_link_libraries(oa-app-video-capture-test PRIVATE oa-app-video-capture oa-app-headers
+      oa-options)
     add_test(NAME app-video-capture COMMAND oa-app-video-capture-test)
     # The walk of the render drivers through stand-in hooks: SDL's order,
     # one driver at a time, every refusal logged, the first driver that
@@ -955,8 +884,8 @@ if(OA_BUILD_PLATFORM)
     # cannot be written. app-render-host-env names the missing driver
     # through the environment variable itself.
     add_executable(oa-app-render-host-test src/app/render_host_test.cpp)
-    target_link_libraries(oa-app-render-host-test PRIVATE oa-app-render-host SDL3::SDL3
-      oa-platform-preferences oa-test-support oa-options)
+    target_link_libraries(oa-app-render-host-test PRIVATE oa-app-render-host oa-app-render-pattern
+      SDL3::SDL3 oa-platform-preferences oa-test-support oa-options)
     add_test(NAME app-render-host COMMAND oa-app-render-host-test)
     set_tests_properties(app-render-host PROPERTIES TIMEOUT 60
       ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy"
@@ -985,8 +914,8 @@ if(OA_BUILD_PLATFORM)
     # for the interface's pictures, giving a build picture enlarged 1.5
     # times the same share of the window for every column.
     add_executable(oa-app-scaled-world-test src/app/scaled_world_test.cpp)
-    target_link_libraries(oa-app-scaled-world-test PRIVATE oa-app-render-host
-      oa-present-world-renderer SDL3::SDL3 oa-test-support oa-options)
+    target_link_libraries(oa-app-scaled-world-test PRIVATE oa-app-render-host oa-app-render-pattern
+      oa-app-headers oa-present-world-renderer SDL3::SDL3 oa-test-support oa-options)
     add_test(NAME app-scaled-world-software COMMAND oa-app-scaled-world-test)
     set_tests_properties(app-scaled-world-software PROPERTIES TIMEOUT 120
       ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy")
@@ -1081,7 +1010,8 @@ target_link_libraries(oa-app-map-packs PUBLIC oa-app-game-directory oa-app-packa
   oa-data-map-pack oa-data-map-fit oa-formats-hpi oa-app-user-folder oa-base-sha256)
 if(BUILD_TESTING)
   add_executable(oa-app-window-icon-test src/app/window_icon_test.cpp)
-  target_link_libraries(oa-app-window-icon-test PRIVATE oa-app-window-icon oa-formats-png oa-options)
+  target_link_libraries(oa-app-window-icon-test PRIVATE oa-app-window-icon oa-app-headers
+    oa-formats-png oa-options)
   add_test(NAME app-window-icon COMMAND oa-app-window-icon-test)
   add_executable(oa-game-options-test src/app/startup_test.cpp)
   target_link_libraries(oa-game-options-test PRIVATE oa-app-game-options oa-data-enhanced-mode oa-options)
@@ -1202,15 +1132,15 @@ if(BUILD_TESTING)
   # that cannot be read, strikes that become records and what clears them,
   # and the native-density key a run writes or erases as it ends.
   add_executable(oa-app-renderer-records-test src/app/renderer_records_test.cpp)
-  target_link_libraries(oa-app-renderer-records-test PRIVATE oa-app-renderer-records oa-test-support
-    oa-options)
+  target_link_libraries(oa-app-renderer-records-test PRIVATE oa-app-renderer-records oa-app-headers
+    oa-test-support oa-options)
   add_test(NAME app-renderer-records COMMAND oa-app-renderer-records-test)
   # The renderer records' two files in scratch folders: missing, garbled
   # and read-only ones, writes made only on a change, the trial and the
   # sentinel.
   add_executable(oa-app-renderer-state-test src/app/renderer_state_test.cpp)
-  target_link_libraries(oa-app-renderer-state-test PRIVATE oa-app-renderer-state oa-platform-preferences
-    oa-test-support oa-options)
+  target_link_libraries(oa-app-renderer-state-test PRIVATE oa-app-renderer-state oa-app-headers
+    oa-platform-preferences oa-test-support oa-options)
   add_test(NAME app-renderer-state COMMAND oa-app-renderer-state-test)
   # The last mutator set of each setup and the crash record: a set read back
   # as the canonical loadout, text that is no set, and the sentinel file in
@@ -1345,7 +1275,7 @@ if(BUILD_TESTING)
   # renderer whose device it resets.
   add_executable(oa-app-acceleration-status-test src/app/acceleration_status_test.cpp)
   target_link_libraries(oa-app-acceleration-status-test PRIVATE oa-app-acceleration-status
-    oa-test-support oa-options)
+    oa-app-headers oa-test-support oa-options)
   add_test(NAME app-acceleration-status COMMAND oa-app-acceleration-status-test)
   # When the match clock steps: menus, the outcome, the pause bit, a frame
   # behind the last step and frames across the turn of the clock's reading;
@@ -1357,8 +1287,8 @@ if(BUILD_TESTING)
   # committed memory, free memory held low for 3 s, the memory pressure and
   # hard page faults standing in for it, and the check before a new buffer.
   add_executable(oa-app-memory-guard-test src/app/memory_guard_test.cpp)
-  target_link_libraries(oa-app-memory-guard-test PRIVATE oa-app-render-policy oa-test-support
-    oa-options)
+  target_link_libraries(oa-app-memory-guard-test PRIVATE oa-app-render-policy oa-app-headers
+    oa-test-support oa-options)
   add_test(NAME app-memory-guard COMMAND oa-app-memory-guard-test)
   # How a frame draws the battlefield: without a draw scale, and at the
   # zoom, the scene is the battlefield; at another scale it covers the
@@ -1418,9 +1348,9 @@ if(BUILD_TESTING)
   # of a tick each frame shows, the cap just below the display's rate while
   # Vertical sync is in effect, the camera's scroll for a frame's real time,
   # and the +stats overlay's figures, frame history, grades and table.
-  add_executable(oa-app-frame-pacing-test src/app/frame_pacing_test.cpp src/app/frame_pacing.cpp)
-  target_link_libraries(oa-app-frame-pacing-test PRIVATE oa-app-headers oa-base-game-loop oa-ui-hud
-    oa-options)
+  add_executable(oa-app-frame-pacing-test src/app/frame_pacing_test.cpp)
+  target_link_libraries(oa-app-frame-pacing-test PRIVATE oa-app-shell-frame oa-app-headers
+    oa-base-game-loop oa-ui-hud oa-options)
   add_test(NAME app-frame-pacing COMMAND oa-app-frame-pacing-test)
   # The sticky window edge over a made-up pointer: resting on an edge stays
   # held, a push past the threshold or a flick lets the pointer go, movement
@@ -1453,9 +1383,9 @@ if(BUILD_TESTING)
   # place and scale on windows of every size, the height of each frame's
   # bar and the colour of each grade.
   add_executable(oa-app-frame-stats-panel-test src/app/frame_stats_panel_test.cpp
-    src/app/frame_stats_panel.cpp src/app/frame_pacing.cpp)
-  target_link_libraries(oa-app-frame-stats-panel-test PRIVATE oa-app-headers oa-base-game-loop
-    oa-ui-hud oa-ui-display-layout oa-options)
+    src/app/frame_stats_panel.cpp)
+  target_link_libraries(oa-app-frame-stats-panel-test PRIVATE oa-app-shell-frame oa-app-headers
+    oa-base-game-loop oa-ui-hud oa-ui-display-layout oa-options)
   add_test(NAME app-frame-stats-panel COMMAND oa-app-frame-stats-panel-test)
   # A screen size applied to the window at once, over made-up windows: how
   # full screen shows a size on each window system, the frame scaled to the
@@ -1476,25 +1406,25 @@ if(BUILD_TESTING)
   # the tier as the game does: a player's run through the setting, a shared
   # game and a failed function test, beside the runs that stay standard.
   add_executable(oa-app-render-policy-test src/app/render_policy_test.cpp)
-  target_link_libraries(oa-app-render-policy-test PRIVATE oa-app-render-policy oa-test-support oa-options)
+  target_link_libraries(oa-app-render-policy-test PRIVATE oa-app-render-policy oa-app-headers
+    oa-test-support oa-options)
   add_test(NAME app-render-policy COMMAND oa-app-render-policy-test)
   # The renderers' selection (renderer_registry.hpp): each renderer's needs
   # against what the tier and the turned view offer, the fallback chains,
   # the renderer chosen for each one asked, and what keeps Full 3D's turned
   # view off the graphics card.
   add_executable(oa-app-renderer-registry-test src/app/renderer_registry_test.cpp)
-  target_link_libraries(oa-app-renderer-registry-test PRIVATE oa-app-render-policy oa-test-support
-    oa-options)
+  target_link_libraries(oa-app-renderer-registry-test PRIVATE oa-app-render-policy oa-app-headers
+    oa-test-support oa-options)
   add_test(NAME app-renderer-registry COMMAND oa-app-renderer-registry-test)
   # The tests that link SDL, when it was found.
   if(TARGET SDL3::SDL3)
     # The frame's conversion into the window's 32-bit pixels: each pixel
     # packed through the gamma table, rows of any width, and the same bytes
     # on pools of 2, 3, 4 and 8 threads as on the calling thread alone.
-    add_executable(oa-app-xrgb-conversion-test src/app/xrgb_conversion_test.cpp
-      src/app/xrgb_conversion.cpp)
-    target_link_libraries(oa-app-xrgb-conversion-test PRIVATE oa-platform-job-pool SDL3::SDL3
-      oa-options)
+    add_executable(oa-app-xrgb-conversion-test src/app/xrgb_conversion_test.cpp)
+    target_link_libraries(oa-app-xrgb-conversion-test PRIVATE oa-app-render-host oa-app-render-pattern
+      oa-platform-job-pool SDL3::SDL3 oa-options)
     add_test(NAME app-xrgb-conversion COMMAND oa-app-xrgb-conversion-test)
     # The window's flags, at native density among them, and the edge
     # scroll's depth there; Alt+Enter: the key, the mode it asks for while
@@ -1533,8 +1463,8 @@ if(BUILD_TESTING)
     add_executable(oa-app-retina-layout-test src/app/retina_layout_test.cpp
       src/app/window_surface.cpp)
     target_include_directories(oa-app-retina-layout-test PRIVATE src/app/include)
-    target_link_libraries(oa-app-retina-layout-test PRIVATE SDL3::SDL3 oa-ui-first-run
-      oa-ui-engine-settings oa-options)
+    target_link_libraries(oa-app-retina-layout-test PRIVATE oa-app-shell-includes SDL3::SDL3
+      oa-ui-first-run oa-ui-engine-settings oa-options)
     oa_copy_text_fonts(oa-app-retina-layout-test
       "$<TARGET_FILE_DIR:oa-app-retina-layout-test>")
     add_test(NAME app-retina-layout COMMAND oa-app-retina-layout-test)
@@ -1567,10 +1497,10 @@ if(BUILD_TESTING)
     # the processor draws everything, what the render policy reads of a
     # renderer, and the adapter the +stats overlay names; SDL's software
     # renderer on the dummy video driver reported as the game reports it.
-    add_executable(oa-app-graphics-report-test src/app/graphics_report_test.cpp
-      src/app/graphics_report.cpp)
-    target_link_libraries(oa-app-graphics-report-test PRIVATE oa-platform-render-probe
-      oa-app-render-policy oa-ui-engine-settings SDL3::SDL3 oa-test-support oa-options)
+    add_executable(oa-app-graphics-report-test src/app/graphics_report_test.cpp)
+    target_link_libraries(oa-app-graphics-report-test PRIVATE oa-app-render-host oa-app-render-pattern
+      oa-platform-render-probe oa-app-render-policy oa-ui-engine-settings SDL3::SDL3
+      oa-test-support oa-options)
     add_test(NAME app-graphics-report COMMAND oa-app-graphics-report-test)
     set_tests_properties(app-graphics-report PROPERTIES TIMEOUT 60
       ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy"
@@ -1700,11 +1630,10 @@ set(oa_game_sources src/app/main.cpp src/app/full_screen.cpp src/app/runtime_win
   src/app/runtime_host_mutators.cpp
   src/app/runtime_room_mutators.cpp
   src/app/mod_install_watch.cpp
-  src/app/user_folder_open.cpp
   src/app/runtime_mission_orders.cpp src/app/runtime_showcase.cpp src/app/runtime_bench.cpp
   src/app/match_clock.cpp
   src/app/world_scaling.cpp src/app/far_view.cpp
-  src/app/frame_pacing.cpp src/app/frame_stats_panel.cpp src/app/runtime_frame_stats.cpp
+  src/app/frame_stats_panel.cpp src/app/runtime_frame_stats.cpp
   src/app/runtime_battle_overlay.cpp
   src/app/runtime_team_panels.cpp
   src/app/runtime_scroll_bars.cpp
@@ -1891,6 +1820,8 @@ set(oa_game_libraries oa-formats-hpi oa-formats-json oa-app-game-options oa-app-
   oa-data-enhanced-mode
   oa-app-battle-benchmark oa-app-benchmark-suite
   oa-app-user-folder
+  oa-app-shell
+  oa-app-render-pattern
   oa-app-view-rules
   oa-app-window-icon
   oa-app-video-capture oa-app-render-host

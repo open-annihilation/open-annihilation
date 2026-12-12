@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The platform's hooks, kept for the run (platform_hooks.hpp).
-#include "oa/app/platform_hooks.hpp"
+#include "oa/app/shell/platform_hooks.hpp"
 
 namespace oa::app {
 namespace {

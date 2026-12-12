@@ -6,8 +6,8 @@
 // shell's open verb on Windows, and xdg-open on Linux, or the desktop portal
 // where xdg-open is missing.
 
-#include "oa/app/platform_hooks.hpp"
-#include "oa/app/user_folder.hpp"
+#include "oa/app/shell/platform_hooks.hpp"
+#include "oa/app/shell/user_folder.hpp"
 
 #include <filesystem>
 #include <string>
