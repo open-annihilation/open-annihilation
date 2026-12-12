@@ -6,5 +6,432 @@
       "to": "oa-sim-world-environment",
       "reason": "the savegame writes the weather and sea records through the environment module"
     }
+  ],
+  "tier_exceptions": [
+    {
+      "from": "src/app/automation",
+      "to": "src/app",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/app/automation",
+      "to": "src/app/command-line",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/app/automation",
+      "to": "src/app/netgame",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/app/automation",
+      "to": "src/core",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/app/automation",
+      "to": "src/netgame",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/app/automation",
+      "to": "src/present",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/app/automation",
+      "to": "src/sim/messages",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/app/automation",
+      "to": "src/sim/scenario",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/app/automation",
+      "to": "src/ui/frontend-multiplayer",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/app/automation",
+      "to": "src/ui/frontend-renderer",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/app/automation",
+      "to": "src/ui/frontend-state",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/app/content",
+      "to": "src/app",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/app/mcp",
+      "to": "src/app",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/app/mcp",
+      "to": "src/app/command-line",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/app/mcp",
+      "to": "src/app/netgame",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/app/mcp",
+      "to": "src/core",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/app/mcp",
+      "to": "src/netgame",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/app/mcp",
+      "to": "src/sim/scenario",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/app/mcp",
+      "to": "src/ui/frontend-renderer",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/app/mcp",
+      "to": "src/ui/frontend-state",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/app/package-install",
+      "to": "src/app",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/app/update",
+      "to": "src/app",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/audio",
+      "to": "src/core",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/audio",
+      "to": "src/data/defs",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/base/geometry",
+      "to": "src/core",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/data/brain-facts",
+      "to": "src/core",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/data/languages",
+      "to": "src/core",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/data/languages",
+      "to": "src/data/defs",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/data/map-fit",
+      "to": "src/data/defs",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/data/mod-profile",
+      "to": "src/data/match-rules",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/data/mutation-rules",
+      "to": "src/data/defs",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/data/mutation-rules",
+      "to": "src/data/field-schema",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/data/mutators",
+      "to": "src/core",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/data/mutators",
+      "to": "src/data/defs",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/data/mutators",
+      "to": "src/data/field-schema",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/data/replays",
+      "to": "src/formats/oademo",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/data/replays",
+      "to": "src/formats/tad",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/media",
+      "to": "src/core",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/media",
+      "to": "src/present",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/media",
+      "to": "src/sim/match-runtime",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/media",
+      "to": "src/sim/simulation-state",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/netgame/http",
+      "to": "src/netgame",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/netgame/http-fixture",
+      "to": "src/netgame",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/present/gpu-world",
+      "to": "src/core",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/present/gpu-world",
+      "to": "src/present",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/present/gpu-world",
+      "to": "src/present/model",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/present/gpu-world",
+      "to": "src/sim/model-runtime",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/present/minimap-movie",
+      "to": "src/core",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/present/photo",
+      "to": "src/present",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/present/unit-playout",
+      "to": "src/core",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/sim/brains",
+      "to": "src/core",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/sim/brains",
+      "to": "src/data/field-schema",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/sim/brains",
+      "to": "src/data/mission-types",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/sim/brains",
+      "to": "src/data/unit-definitions",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/sim/brains",
+      "to": "src/sim/ai",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/sim/brains",
+      "to": "src/sim/combat-state",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/sim/brains",
+      "to": "src/sim/detection",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/sim/brains",
+      "to": "src/sim/gameplay-input",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/sim/brains",
+      "to": "src/sim/ground-orders",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/sim/brains",
+      "to": "src/sim/match-runtime",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/sim/brains",
+      "to": "src/sim/simulation-state",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/sim/brains",
+      "to": "src/sim/spatial-state",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/sim/brains",
+      "to": "src/sim/unit-movement",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/sim/brains",
+      "to": "src/sim/visibility-state",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/sim/brains",
+      "to": "src/sim/weapon-execution",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/sim/profile",
+      "to": "src/core",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/sim/state-hash",
+      "to": "src/data/persist",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/sim/state-hash",
+      "to": "src/sim/ground-orders",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/sim/state-hash",
+      "to": "src/sim/match-runtime",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/sim/state-hash",
+      "to": "src/sim/script-state",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/sim/state-hash",
+      "to": "src/sim/world-environment",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/sim/trace",
+      "to": "src/core",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/ui/brain-picker",
+      "to": "src/ui/frontend-renderer",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/ui/engine-settings",
+      "to": "src/present",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/ui/engine-settings",
+      "to": "src/sim/session",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/ui/engine-settings",
+      "to": "src/ui/frontend-renderer",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/ui/game-files",
+      "to": "src/ui/display-layout",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/ui/kit",
+      "to": "src/present",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/ui/kit",
+      "to": "src/ui/frontend-renderer",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/ui/library",
+      "to": "src/ui/frontend-renderer",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/ui/map-browser",
+      "to": "src/ui/frontend-renderer",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/ui/map-previews",
+      "to": "src/ui/frontend-multiplayer",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/ui/mutator-picker",
+      "to": "src/ui/frontend-renderer",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/ui/services",
+      "to": "src/present",
+      "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/ui/touch-hud",
+      "to": "src/ui/display-layout",
+      "reason": "this shared module still includes or links the game module"
+    }
   ]
 }

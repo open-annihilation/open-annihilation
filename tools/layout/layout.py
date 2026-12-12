@@ -1166,10 +1166,23 @@ def build(plan, files_dir=FILES):
             work.created[key], added = cmake_edit.insert_aliases(work.created[key], aliases)
             work.counts["aliases"] += len(added)
 
-    # 7. The layout check's baseline.
+    # 7. The layout check's baseline. Layer exceptions come from the table.
+    # Tier exceptions name shared modules that already use a game module;
+    # the pass does not move those uses, so an existing list is kept.
+    tier_exceptions = []
+    existing = plan.engine.root / BASELINE_NAME
+    if existing.is_file():
+        try:
+            loaded = json.loads(existing.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            loaded = {}
+        entries = loaded.get("tier_exceptions", []) if isinstance(loaded, dict) else []
+        if isinstance(entries, list):
+            tier_exceptions = entries
     baseline = {"version": 1,
                 "layer_exceptions": [{"from": source, "to": target, "reason": note}
-                                     for source, target, note in plan.allows]}
+                                     for source, target, note in plan.allows],
+                "tier_exceptions": tier_exceptions}
     work.created[(ENGINE, BASELINE_NAME)] = json.dumps(baseline, indent=2) + "\n"
     return work
 

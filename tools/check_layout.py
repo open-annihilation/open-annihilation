@@ -32,8 +32,18 @@ defined (--targets, written by cmake/OaLayout.cmake), and fails on:
                other layer may use),
                unless
                tools/layout-baseline.json lists it
-  stale        a baseline entry for a link that no longer exists, which
-               must be removed: the baseline may only shrink
+  tier         a module with no row in tools/layout/tiers.txt, a row whose
+               tier is not shared or totala, or a shared module that
+               includes a header of a totala module or links one of its
+               libraries. shared serves both games; totala is this game's
+               own records, simulation, screens and wire records. A test
+               source or a test executable may include and link a game
+               module; the module's own sources and libraries may not.
+               A use the tree already has is a tier_exceptions entry in
+               tools/layout-baseline.json, and that list may only shrink
+  stale        a baseline entry for a layer link or a game use that no
+               longer exists, or a tier row for a directory that is not a
+               module, which must be removed: the baseline may only shrink
   name         a module library not named oa-<group>-<module>[-part]
                (oa-<group>[-part] in a group-level module); any library of
                the tree (the build files at the root and under cmake/, src/
@@ -86,6 +96,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE = ROOT / "tools" / "layout-baseline.json"
+TIER_MANIFEST = "tools/layout/tiers.txt"
+# Tiers of a module. shared serves both games; totala is this game's own.
+TIERS = frozenset({"shared", "totala"})
+# The tier that may not use a game module, and the tier of a game module.
+SHARED_TIER = "shared"
+GAME_TIER = "totala"
 LAYERS = {"core": 1, "base": 2, "platform": 3, "formats": 3, "data": 4, "sim": 5, "present": 6, "audio": 6,
           "media": 6, "ui": 7, "netgame": 7, "session": 7, "app": 8, "boneyards": 9}
 # Pairs of groups in one layer that may not use each other.
@@ -684,6 +700,47 @@ def module_names(module):
     return parts[1], ("-".join(parts[2:]) if len(parts) > 2 else None)
 
 
+def is_test_source(path):
+    """Whether a source is a test: it lives under tests/ or its name ends in _test."""
+    name = posixpath.basename(path)
+    return "/tests/" in f"/{path}" or "_test." in name
+
+
+def defines_library(text):
+    """Whether a build file adds a library of its own (not an alias or an imported target)."""
+    stripped = re.sub(r"#[^\n]*", "", text)
+    for match in LIBRARY_RE.finditer(stripped):
+        rest = match.group(2).split()
+        if "ALIAS" in rest or "IMPORTED" in rest or "$" in match.group(1):
+            continue
+        return True
+    return False
+
+
+def load_tiers(root):
+    """Read tools/layout/tiers.txt; a missing file means every module is untagged.
+
+    Each row is a module directory and its tier. A tier outside the known set is kept,
+    so the check can name it; a duplicate row or a row with no tier is refused.
+    """
+    path = Path(root) / TIER_MANIFEST
+    if not path.is_file():
+        return {}
+    tiers = {}
+    for line_number, line in enumerate(read_bounded(path, MAX_BASELINE_BYTES, "the tier manifest").splitlines(), 1):
+        stripped = line.split("#", 1)[0].strip()
+        if not stripped:
+            continue
+        parts = stripped.split()
+        if len(parts) < 2 or not parts[0].startswith("src/"):
+            raise InputError(f"the tier manifest {path}:{line_number} needs a module under src/ and a tier")
+        module, tier = parts[0], parts[1]
+        if module in tiers:
+            raise InputError(f"the tier manifest {path}:{line_number} repeats {module}")
+        tiers[module] = tier
+    return tiers
+
+
 def layer_allowed(source_group, target_group):
     """Whether a module of one group may link a module of another."""
     if source_group == target_group:
@@ -799,6 +856,8 @@ class Checker:
         self.findings = []
         self.targets = Targets(targets_path, self.root)
         self.baseline = baseline
+        self.tiers = load_tiers(self.root)
+        self.tier_uses = set()
         self.engine = {name for name in self.targets.names if self._inside(self.targets.get(name, "SOURCE_DIR"))}
         self.module_of_target = {name: self._module_of_target(name) for name in self.engine}
         self.modules = sorted({module for module in self.module_of_target.values() if module})
@@ -1023,6 +1082,87 @@ class Checker:
             self.report("stale", f"{source} -> {target}", "no longer links against the layer order; remove the "
                                                           "baseline entry")
 
+    def source_modules(self):
+        """Return every module directory: one the targets file built, or one whose build file adds a library.
+
+        A directory that only adds sources to another target is not a module. src/app has no build file of its
+        own; the targets defined at the root that compile its sources still name it.
+        """
+        found = {module for module in self.modules if module.startswith("src/")}
+        for path in self.files:
+            if posixpath.basename(path) != "CMakeLists.txt":
+                continue
+            if defines_library((self.root / path).read_text(encoding="utf-8", errors="replace")):
+                found.add(posixpath.dirname(path))
+        return found
+
+    def check_tiers(self):
+        """Report a module with no tier, and a shared module that includes or links a game module.
+
+        The manifest lists every module. A shared module's own sources (not its tests) may not include a
+        header of a totala module, and its libraries may not link one. An entry of tier_exceptions names a
+        use the tree already has; an entry no source or library still needs must be removed.
+        """
+        modules = self.source_modules()
+        for module in sorted(modules):
+            tier = self.tiers.get(module)
+            if tier is None:
+                self.report("tier", module, f"has no tier; tag it {SHARED_TIER} or {GAME_TIER} in {TIER_MANIFEST}")
+            elif tier not in TIERS:
+                self.report("tier", module, f"has tier {tier}; a tier is {SHARED_TIER} or {GAME_TIER}")
+        for module in sorted(set(self.tiers) - modules):
+            self.report("stale", module, f"is not a module; remove its row from {TIER_MANIFEST}")
+        self.tier_known = {(entry["from"], entry["to"]) for entry in self.baseline.get("tier_exceptions", [])}
+        self._tier_links()
+        self._tier_includes(modules)
+        for source, target in sorted(self.tier_known - self.tier_uses):
+            self.report("stale", f"{source} -> {target}", "no longer includes or links a game module; remove the "
+                                                          "baseline entry")
+
+    def _tier_allowed(self, source, target):
+        """Record a shared module's use of a game module, and report it unless the baseline lists it."""
+        if self.tiers.get(source) != SHARED_TIER or self.tiers.get(target) != GAME_TIER:
+            return
+        self.tier_uses.add((source, target))
+        return (source, target) in self.tier_known
+
+    def _tier_links(self):
+        """Report libraries of a shared module that link a library of a game module."""
+        for name in sorted(self.engine):
+            module = self.module_of_target[name]
+            if module is None or self.targets.get(name, "TYPE") not in LIBRARY_TYPES or name in INFRASTRUCTURE:
+                continue
+            for dep in sorted(set(self.targets.links(name)) | set(self.targets.links(name, interface=True))):
+                dep_module = self.module_of_target.get(dep)
+                if dep_module is None or dep in INFRASTRUCTURE or dep_module == module:
+                    continue
+                if self._tier_allowed(module, dep_module):
+                    continue
+                if (module, dep_module) in self.tier_uses:
+                    self.report("tier", name, f"links {dep} of {dep_module}; a shared module uses no game module")
+
+    def _tier_includes(self, modules):
+        """Report a shared module's own sources that include a header of a game module."""
+        index, _ = self.include_index()
+        for path in self.files:
+            if Path(path).suffix not in SOURCE_SUFFIXES or is_test_source(path):
+                continue
+            module = longest_prefix(path, modules)
+            if self.tiers.get(module) != SHARED_TIER:
+                continue
+            text = (self.root / path).read_text(encoding="utf-8", errors="replace")
+            for match in INCLUDE_RE.finditer(text):
+                resolved, _ = self.resolve(path, match.group(1), match.group(2), index)
+                if resolved is None:
+                    continue
+                other = longest_prefix(resolved, modules)
+                if other == module or self._tier_allowed(module, other):
+                    continue
+                if (module, other) in self.tier_uses:
+                    line = text[:match.start()].count("\n") + 1
+                    self.report("tier", f"{path}:{line}", f"includes {match.group(2)} of {other}; a shared module "
+                                                          f"uses no game module")
+
     def check_names(self):
         """Report libraries and public headers that break the naming rule."""
         declared = defaultdict(set)
@@ -1127,13 +1267,23 @@ class Checker:
         self.check_targets()
         self.check_includes()
         self.check_layers()
+        self.check_tiers()
         self.check_names()
         self.check_graphics()
         return self.findings
 
 
+def _exception_list(baseline, path, key):
+    """Return one list of {from, to} entries, or raise when the baseline holds something else."""
+    entries = baseline.get(key, [])
+    if not isinstance(entries, list) or not all(isinstance(entry, dict) and isinstance(entry.get("from"), str)
+                                                and isinstance(entry.get("to"), str) for entry in entries):
+        raise InputError(f"the baseline {path} needs a {key} list of {{\"from\", \"to\"}} entries")
+    return entries
+
+
 def load_baseline(path):
-    """Read the baseline of known layer exceptions; a missing file is an empty baseline."""
+    """Read the known layer and tier exceptions; a missing file is an empty baseline."""
     if not path or not Path(path).is_file():
         return {}
     text = read_bounded(path, MAX_BASELINE_BYTES, "the baseline")
@@ -1141,10 +1291,10 @@ def load_baseline(path):
         baseline = json.loads(text)
     except json.JSONDecodeError as error:
         raise InputError(f"the baseline {path} is not JSON: {error.msg} at line {error.lineno}") from error
-    entries = baseline.get("layer_exceptions", []) if isinstance(baseline, dict) else None
-    if not isinstance(entries, list) or not all(isinstance(entry, dict) and isinstance(entry.get("from"), str)
-                                                and isinstance(entry.get("to"), str) for entry in entries):
+    if not isinstance(baseline, dict):
         raise InputError(f"the baseline {path} needs a layer_exceptions list of {{\"from\", \"to\"}} entries")
+    _exception_list(baseline, path, "layer_exceptions")
+    _exception_list(baseline, path, "tier_exceptions")
     return baseline
 
 
@@ -1259,6 +1409,20 @@ SELF_TEST_FILES = {
         "set(oa_second_libraries ${oa_first_libraries} ws2_32)\n"
         "target_link_libraries(oa-base-game-math PRIVATE ${oa_first_libraries})\n"
         "target_link_libraries(oa-base-game-math PRIVATE ${oa_second_libraries})\n",
+    # A shared module whose source includes a record header, and a module with no tier.
+    "src/base/scratch/CMakeLists.txt":
+        "add_library(oa-base-scratch src/scratch.cpp)\nadd_library(oa::base::scratch ALIAS oa-base-scratch)\n",
+    "src/base/scratch/src/scratch.cpp": '#include "oa/core/types.h"\n',
+    "src/base/untagged/CMakeLists.txt":
+        "add_library(oa-base-untagged src/loose.cpp)\nadd_library(oa::base::untagged ALIAS oa-base-untagged)\n",
+    "src/base/untagged/src/loose.cpp": "\n",
+    "tools/layout/tiers.txt":
+        "src/core totala\n"
+        "src/base/game-math shared\n"
+        "src/base/scratch shared\n"
+        "src/sim/unit totala\n"
+        "src/platform shared\n"
+        "src/ui/hud totala\n",
 }
 
 # (rule, where) of each finding the self-test tree must give.
@@ -1307,6 +1471,12 @@ SELF_TEST_EXPECTED = [
     ("graphics", "src/base/game-math/graphics.cmake:48"),  # gbm in a variable set over its own value
     ("graphics", "src/base/game-math/graphics.cmake:51"),  # glx in a variable that names it back
     ("graphics", "src/base/game-math/graphics.cmake:52"),  # glx through that variable
+    ("tier", "oa-base-game-math"),  # shared library links the record module
+    ("tier", "oa-base-game-math"),  # shared library links the simulation module
+    ("tier", "src/base/game-math/include/oa/base/game_math.hpp:2"),  # the record header
+    ("tier", "src/base/game-math/src/math.cpp:2"),  # a simulation header
+    ("tier", "src/base/scratch/src/scratch.cpp:1"),  # a scratch shared module includes a record header
+    ("tier", "src/base/untagged"),  # a module with no tier row
 ]
 
 # Link entries, and the graphics libraries graphics_names must find in each.
@@ -1425,12 +1595,40 @@ def self_test():
         if any(rule in ("layer", "stale") for rule, _, _ in Checker(root, targets, allowed).run()):
             print("check_layout self-test: a baseline entry did not allow its link")
             return 1
+        # A listed game use is quiet, and a listed use nothing needs any more is stale.
+        covered = {"layer_exceptions": [{"from": "oa-base-game-math", "to": "oa-sim-unit"}],
+                   "tier_exceptions": [{"from": "src/base/game-math", "to": "src/core"},
+                                       {"from": "src/base/scratch", "to": "src/sim/unit"}]}
+        covered_findings = Checker(root, targets, covered).run()
+        if any(rule == "tier" and where == "src/base/game-math/include/oa/base/game_math.hpp:2"
+               for rule, where, _ in covered_findings):
+            print("check_layout self-test: a baseline entry did not allow a shared module's record include")
+            return 1
+        if not any(rule == "tier" and where == "src/base/scratch/src/scratch.cpp:1" for rule, where, _ in covered_findings):
+            print("check_layout self-test: a scratch shared module including a record header was allowed")
+            return 1
+        if ("stale", "src/base/scratch -> src/sim/unit") not in {(rule, where) for rule, where, _ in covered_findings}:
+            print("check_layout self-test: an unused game-use entry was not reported stale")
+            return 1
         malformed = root / "baseline.json"
         malformed.write_text('{"layer_exceptions": [{"from": 1}]}')
         with contextlib.redirect_stderr(io.StringIO()) as errors:
             status = check(root, targets, malformed)
         if status != 2 or "layer_exceptions" not in errors.getvalue():
             print("check_layout self-test: a malformed baseline was not refused")
+            return 1
+        malformed.write_text('{"layer_exceptions": [], "tier_exceptions": [{"from": 1}]}')
+        with contextlib.redirect_stderr(io.StringIO()) as errors:
+            status = check(root, targets, malformed)
+        if status != 2 or "tier_exceptions" not in errors.getvalue():
+            print("check_layout self-test: a malformed tier baseline was not refused")
+            return 1
+        malformed.write_text('{"layer_exceptions": [], "tier_exceptions": []}\n')
+        (root / TIER_MANIFEST).write_text("src/core\n")
+        with contextlib.redirect_stderr(io.StringIO()) as errors:
+            status = check(root, targets, malformed)
+        if status != 2 or "tier manifest" not in errors.getvalue():
+            print("check_layout self-test: a tier row with no tier was not refused")
             return 1
     print(f"check_layout self-test: {len(SELF_TEST_EXPECTED)} findings and {len(GRAPHICS_SELF_TEST_ENTRIES)} "
           "link entries as expected")

@@ -9,6 +9,7 @@ can be re-run on a fresh checkout until it is.
 | File | Holds |
 |---|---|
 | [layout.txt](layout.txt) | The table: every module's new home, the files that move on their own, every header's new include path, every target's and namespace's new name, the renamed identifiers, the known layer exceptions and the files left as they are, each judgement call with its reason |
+| [tiers.txt](tiers.txt) | The tier of every module: `shared` (both games) or `totala` (this game). A module with no row fails the layout check |
 | [patches.txt](patches.txt) | The hand-written edits, matched exactly (build files, scripts, baselines and prose the mechanical rewrites cannot reach) |
 | [files](files) | The build files of the modules the pass creates, and the layout check's CMake module |
 | [layout.py](layout.py) | The pass: `--check`, `--apply`, `--propose`, `--map`, `--self-test` |
@@ -18,6 +19,12 @@ can be re-run on a fresh checkout until it is.
 The layer order, and the check that holds the tree to it afterwards, are in
 [tools/check_layout.py](../check_layout.py); the pass registers it as the
 `engine-layout` test and writes its baseline of known exceptions.
+
+Every module is tagged in [tiers.txt](tiers.txt). A shared module's own
+sources and libraries may not include or link a `totala` module. A test
+may. A use the tree already has is a `tier_exceptions` entry in
+[tools/layout-baseline.json](../layout-baseline.json), and that list may
+only shrink. The pass keeps the list when it rewrites the baseline.
 
 ## Running it
 
