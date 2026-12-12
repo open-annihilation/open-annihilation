@@ -64,24 +64,26 @@ constexpr FramePin kFramePins[] = {
     {"Movies/Zhon.bik", 1, "74855a5e17b4e0db68736fef774ac8f714ad5374cf8e0bf4b26d8d2dce773dcc"},
 };
 
-// Digests are filled once a decode of the installation has been checked
-// against the pinned frames above. An empty digest is reported, not compared.
+// Each digest is the SHA-256 of that movie's per-frame checksums. An empty
+// digest is reported, not compared.
 struct MoviePin {
     std::string_view file;
     std::string_view digest;
 };
 
 constexpr MoviePin kMoviePins[] = {
-    {"Movies/Gui/SNORT4.BIK", ""},
-    {"Movies/Gui/SNORT5.BIK", ""},
-    {"Movies/Gui/KNIGHT4.BIK", ""},
-    {"Movies/Gui/GIRL5.BIK", ""},
-    {"Movies/Gui/machine7.bik", ""},
-    {"Movies/Gui/Loadscreen.bik", ""},
-    {"Movies/Zhon.bik", ""},
-    {"Movies/CREDITS.BIK", ""},
-    {"Movies/TakMission19_ph.bik", ""},
-    {"Movies/VICTORY.BIK", ""},
+    {"Movies/Gui/SNORT4.BIK", "fe983c5924322d6dd09ffbc027ad72aaf811e0e10cf35745bd3b3e4fc93a4d02"},
+    {"Movies/Gui/SNORT5.BIK", "21f52975b645dde069b369c21c8b115b8f6074b6783200e98c434009f5aaf634"},
+    {"Movies/Gui/KNIGHT4.BIK", "4f07c3f99539e060c97cad40eaf5ccd0c1cef449bd811ddbb2f072d188791183"},
+    {"Movies/Gui/GIRL5.BIK", "a18b73d24839c8d57ccf4bac6a289e985a7adcf8d81e0edc6e18f7882d607815"},
+    {"Movies/Gui/machine7.bik", "a932502f1072866e48e01b05832daa89bbb813ec165488b69f2405364fe096bb"},
+    {"Movies/Gui/Loadscreen.bik",
+     "e38de268096340c7c05511ddce3e60c9301bde710d966df8002052c1df70560f"},
+    {"Movies/Zhon.bik", "3c6a4eb9a6a135f2c9dd6d923af76384d9121ae41ca360ac573cfa71e20170b9"},
+    {"Movies/CREDITS.BIK", "33ac38985d9f307538ea2d6a25ff53cb3092b8ebd7c1887990a160b880924685"},
+    {"Movies/TakMission19_ph.bik",
+     "890df2a2f31c004414990331c94a6626d69460df2ca06cbda1990f25840bb6b2"},
+    {"Movies/VICTORY.BIK", "9fc6e69ed5449ec7c7b9e06533dc2f1ebf068e217e2910b2ff478f4e74ccae92"},
 };
 
 constexpr std::string_view kNotPictures[] = {

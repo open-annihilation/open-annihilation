@@ -71,9 +71,9 @@ struct ColorTables {
     constexpr ColorTables() {
         // Seeds and steps of the four colour ramps. Neutral colour 128 is 0.
         int32_t red_acc = -8460928;
-        int32_t blue_acc = -6698368;
+        int32_t blue_acc = -6694272;
         int32_t green_v_acc = 1643136;
-        int32_t green_u_acc = 3410048;
+        int32_t green_u_acc = 3409792;
         for (int index = 0; index < 256; ++index) {
             const int32_t base = green_u_acc < 2983568 ? (index - 16) : 0;
             y[index] = static_cast<int16_t>(toward_zero(base * 38154));
