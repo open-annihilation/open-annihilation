@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <array>
+#include <initializer_list>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -206,12 +207,25 @@ void test_adopt_handed_player() {
     check(
         computer_players_configure(&state, "plan any\nweight ARM 0.5\n", kBuildLists), "configure"
     );
+    fake.rolls.resize(64);
+    for (uint32_t index = 0; index < fake.rolls.size(); ++index)
+        fake.rolls[index] = index + 1;
     check(computer_players_initialize(&state, host), "initialize");
     check(!state.players[0].present && state.players[1].present, "only the computer starts");
     const auto kept = state.players[1].knowledge.weight_percent[ARMPW];
+    const auto prepared = state.players[0].knowledge.land_grid;
+    const auto draws = fake.roll;
     fake.player(0, OA_PLAYER_STATUS_COMPUTER, 1, 5);
     computer_players_adopt(&state, host, 0);
     check(state.players[0].present != 0, "a handed player gets a controller");
+    check(fake.roll == draws, "a handed player keeps the record prepared at the start");
+    check(
+        state.players[0].knowledge.land_grid.step_x == prepared.step_x &&
+            state.players[0].knowledge.land_grid.step_z == prepared.step_z &&
+            state.players[0].knowledge.land_grid.phase_x == prepared.phase_x &&
+            state.players[0].knowledge.land_grid.phase_z == prepared.phase_z,
+        "a handed player keeps the placement grid from the start"
+    );
     check(state.players[0].knowledge.weight_percent[ARMPW] == kept, "the profile applies once");
     check(state.players[1].knowledge.weight_percent[ARMPW] == kept, "the other computer is kept");
     computer_players_adopt(&state, host, 0);
@@ -3420,6 +3434,229 @@ void test_nearest_enemy_filter() {
         }
     }
 }
+
+// The eight placement-grid draws taken as the match prepares, before tick 1.
+// Every occupied seat except an in-use mirrored one draws, in seat order.
+struct StartupSeat {
+    int index{};
+    uint8_t status{};
+    bool in_use{true};
+};
+
+bool same_grid(const PlacementGrid& left, const PlacementGrid& right) {
+    return left.step_x == right.step_x && left.step_z == right.step_z &&
+           left.phase_x == right.phase_x && left.phase_z == right.phase_z &&
+           left.margin == right.margin;
+}
+
+/// Prepares one seat set and returns its players. The shared stream is an
+/// increasing sequence, so each seat's eight draws land on a different grid.
+ComputerPlayers prepare_startup(Fake& fake, std::initializer_list<StartupSeat> seats) {
+    for (const auto& seat : seats) {
+        if (seat.in_use)
+            fake.player(seat.index, seat.status, 1, 5);
+        else {
+            auto& player = fake.world.game.players[seat.index];
+            player.status = seat.status;
+            player.in_use = 0;
+        }
+    }
+    ComputerPlayers state{};
+    describe_catalog(state);
+    check(computer_players_configure(&state, "", kBuildLists), "startup draws: configure");
+    fake.rolls.resize(80);
+    for (uint32_t index = 0; index < fake.rolls.size(); ++index)
+        fake.rolls[index] = index;
+    check(computer_players_initialize(&state, host_for(fake)), "startup draws: initialize");
+    return state;
+}
+
+void test_startup_placement_draws() {
+    const auto draws_for = [](std::initializer_list<StartupSeat> seats) {
+        Fake fake;
+        ComputerPlayers state = prepare_startup(fake, seats);
+        const auto draws = static_cast<uint32_t>(fake.roll);
+        computer_players_release(&state);
+        return draws;
+    };
+
+    // One human and one computer: both draw, the human first.
+    check(
+        draws_for({
+            {0, OA_PLAYER_STATUS_LOCAL},
+            {1, OA_PLAYER_STATUS_COMPUTER},
+        }) == 16,
+        "startup draws: one human and one computer"
+    );
+    // One human and three computers.
+    check(
+        draws_for({
+            {0, OA_PLAYER_STATUS_LOCAL},
+            {1, OA_PLAYER_STATUS_COMPUTER},
+            {2, OA_PLAYER_STATUS_COMPUTER},
+            {3, OA_PLAYER_STATUS_COMPUTER},
+        }) == 32,
+        "startup draws: one human and three computers"
+    );
+    // Network play: the other human sits mirrored and in use, so this machine
+    // skips that seat. Two local humans would draw for both.
+    check(
+        draws_for({
+            {0, OA_PLAYER_STATUS_LOCAL},
+            {1, OA_PLAYER_STATUS_MIRRORED},
+            {2, OA_PLAYER_STATUS_COMPUTER},
+        }) == 16,
+        "startup draws: two humans in network play and one computer"
+    );
+    check(
+        draws_for({
+            {0, OA_PLAYER_STATUS_LOCAL},
+        }) == 8,
+        "startup draws: a human-only skirmish"
+    );
+    // A free seat between two occupied ones adds no draws.
+    check(
+        draws_for({
+            {0, OA_PLAYER_STATUS_LOCAL},
+            {2, OA_PLAYER_STATUS_COMPUTER},
+        }) == 16,
+        "startup draws: an empty seat between occupied ones"
+    );
+    // A closed seat and a mirrored seat that is not in use still draw. An
+    // in-use mirrored seat does not.
+    check(
+        draws_for({
+            {0, OA_PLAYER_STATUS_CLOSED, false},
+        }) == 8,
+        "startup draws: a closed seat"
+    );
+    check(
+        draws_for({
+            {0, OA_PLAYER_STATUS_MIRRORED, false},
+        }) == 8,
+        "startup draws: a mirrored seat that is not in use"
+    );
+    check(
+        draws_for({
+            {0, OA_PLAYER_STATUS_LOCAL},
+            {1, OA_PLAYER_STATUS_MIRRORED},
+            {2, OA_PLAYER_STATUS_COMPUTER},
+        }) == draws_for({
+                  {0, OA_PLAYER_STATUS_LOCAL},
+                  {2, OA_PLAYER_STATUS_COMPUTER},
+              }),
+        "startup draws: an in-use mirrored seat adds none"
+    );
+
+    Fake alone;
+    ComputerPlayers computer_only = prepare_startup(alone, {{0, OA_PLAYER_STATUS_COMPUTER}});
+    Fake beside;
+    ComputerPlayers human_and_computer = prepare_startup(
+        beside,
+        {
+            {0, OA_PLAYER_STATUS_LOCAL},
+            {1, OA_PLAYER_STATUS_COMPUTER},
+        }
+    );
+    check(beside.roll == 16, "startup draws: the human's eight, then the computer's eight");
+    check(
+        !human_and_computer.players[0].present && human_and_computer.players[1].present,
+        "startup draws: only the computer is present"
+    );
+    check(
+        human_and_computer.players[0].knowledge.land_grid.margin == 3 &&
+            human_and_computer.players[0].knowledge.water_grid.margin == 6 &&
+            human_and_computer.players[0].knowledge.owned_counts != nullptr,
+        "startup draws: the human's record is prepared"
+    );
+    check(
+        same_grid(
+            human_and_computer.players[0].knowledge.land_grid,
+            computer_only.players[0].knowledge.land_grid
+        ) &&
+            same_grid(
+                human_and_computer.players[0].knowledge.water_grid,
+                computer_only.players[0].knowledge.water_grid
+            ),
+        "startup draws: the first occupied seat takes the first eight draws"
+    );
+    check(
+        !same_grid(
+            human_and_computer.players[1].knowledge.land_grid,
+            computer_only.players[0].knowledge.land_grid
+        ),
+        "startup draws: the computer beside a human takes the next eight"
+    );
+    Fake gapped;
+    ComputerPlayers with_gap = prepare_startup(
+        gapped,
+        {
+            {0, OA_PLAYER_STATUS_LOCAL},
+            {2, OA_PLAYER_STATUS_COMPUTER},
+        }
+    );
+    check(
+        same_grid(
+            with_gap.players[2].knowledge.land_grid,
+            human_and_computer.players[1].knowledge.land_grid
+        ),
+        "startup draws: the empty seat does not consume a draw"
+    );
+    check(
+        with_gap.players[1].knowledge.owned_counts == nullptr,
+        "startup draws: a free seat has no record"
+    );
+    // A seat the start skipped still draws when it is handed over later.
+    const auto before_handover = gapped.roll;
+    gapped.player(1, OA_PLAYER_STATUS_COMPUTER, 1, 5);
+    computer_players_adopt(&with_gap, host_for(gapped), 1);
+    check(
+        gapped.roll == before_handover + 8 && with_gap.players[1].present != 0,
+        "startup draws: a seat skipped at the start draws when it is handed over"
+    );
+    computer_players_release(&computer_only);
+    computer_players_release(&human_and_computer);
+    computer_players_release(&with_gap);
+}
+
+// The human's record is prepared and no order is issued for that seat.
+void test_human_seat_issues_no_orders() {
+    Fake fake;
+    fake.player(0, OA_PLAYER_STATUS_LOCAL, 1, 9);
+    fake.player(1, OA_PLAYER_STATUS_COMPUTER, 10, 40);
+    auto host = host_for(fake);
+    ComputerPlayers state{};
+    describe_catalog(state);
+    check(computer_players_configure(&state, "", kBuildLists), "human orders: configure");
+    fake.spawn(1, 0, ARMCOM, 100, 100, 0);
+    fake.spawn(10, 1, ARMCOM, 200, 200, 0);
+    fake.spawn(11, 1, ARMLAB, 240, 200, OA_UNIT_FLAG_BUILDING);
+    for (uint32_t slot = 12; slot < 16; ++slot)
+        fake.spawn(slot, 1, ARMPW, 300 + static_cast<int32_t>(slot), 300, OA_UNIT_FLAG_HAS_WEAPONS);
+    fake.rolls.assign(8192, 7);
+    check(computer_players_initialize(&state, host), "human orders: initialize");
+    check(state.players[0].present == 0, "human orders: the human is not a computer player");
+    check(
+        state.players[0].knowledge.land_grid.margin == 3,
+        "human orders: the human's record is prepared"
+    );
+    for (uint32_t tick = 1; tick <= 2000; ++tick) {
+        fake.world.game.tick = tick;
+        computer_player_tick_orders(&state, host, 0);
+        tick_players(state, fake, host);
+    }
+    uint32_t human_orders = 0;
+    uint32_t computer_orders = 0;
+    for (const auto& order : fake.orders) {
+        if (order.unit >= 1 && order.unit <= 9)
+            ++human_orders;
+        if (order.unit >= 10)
+            ++computer_orders;
+    }
+    check(human_orders == 0, "human orders: no order over 2000 ticks");
+    check(computer_orders != 0, "human orders: the computer beside them is ordered");
+    computer_players_release(&state);
+}
 } // namespace
 
 int main(int argc, char** argv) {
@@ -3499,6 +3736,8 @@ int main(int argc, char** argv) {
     test_patrol_null_enemy_skip();
     test_squad_assignment();
     test_nearest_enemy_filter();
+    test_startup_placement_draws();
+    test_human_seat_issues_no_orders();
     failures += oa::test::computer_fake::fixture_failures;
     if (failures != 0) {
         std::fprintf(stderr, "%d failure(s)\n", failures);

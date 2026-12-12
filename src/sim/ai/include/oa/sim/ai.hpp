@@ -128,9 +128,10 @@ struct ComputerKnowledge {
     uint32_t metal_spot_count{};
 };
 
-/// A player's controller (Player.controller). Every player but a mirrored one
-/// has a controller, whose weapon-sweep cursor the match holds; only computer
-/// players get one here.
+/// A player's controller (Player.controller). Every occupied seat except a
+/// mirrored remote one gets a placement record here, and its eight set-up
+/// draws, in seat order. Only a computer seat is marked present and given
+/// orders.
 struct ComputerPlayer {
     uint8_t present{};
     uint8_t player{};
@@ -245,7 +246,7 @@ struct ComputerHost {
 
 /// The squad sort. A task's section is its squad index, 1 to 9.
 inline constexpr uint8_t section_sort = 0;
-/// The set-up of one computer player's controller, before its first set-up draw.
+/// The set-up of one seat's placement record, before its eight set-up draws.
 inline constexpr uint8_t section_start = 10;
 
 /// Stores the AI profile text and the unit types' build lists applied at the next
@@ -276,9 +277,11 @@ void computer_players_release(ComputerPlayers* state) noexcept;
 
 /// Creates the computer players' controllers as the game starts.
 ///
-/// Loads the build lists, creates a controller and knowledge record for every
-/// computer player, applies the profile and each downloadable type's own directives,
-/// and scans the metal spots for every player with a controller.
+/// Loads the build lists. Every occupied seat except a mirrored remote one gets
+/// a knowledge record and its eight placement-grid draws, in seat order; a free
+/// seat and an in-use mirrored seat are skipped. A computer seat also gets a
+/// controller. The profile and each downloadable type's own directives apply to
+/// those controllers, and the metal spots are scanned for each of them.
 ///
 /// @param[in,out] state computer players; types must be loaded
 /// @param host world, map, difficulty and random stream
@@ -290,7 +293,8 @@ bool computer_players_initialize(ComputerPlayers* state, const ComputerHost& hos
 /// +AI hands a human to the computer after the game has started. The next
 /// order tick of the machine that simulates that player calls this. A player
 /// who already has a controller, or who is not a computer, is left alone, and
-/// the other computers' weights are not scaled again.
+/// the other computers' weights are not scaled again. A seat whose placement
+/// record was prepared at the start keeps that record and does not draw again.
 ///
 /// @param[in,out] state computer players; nothing before the first initialisation
 /// @param host world, map and random stream

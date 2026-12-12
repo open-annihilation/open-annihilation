@@ -12,7 +12,9 @@ run this player. Match rules select any changes to the built-in player.
 - `ComputerPlayers` is one match's computer players: the profile text, the
   build-list runs, the plan flag and each type's list.
 - `computer_players_configure` stores the profile text and the build-list
-  runs. `computer_players_initialize` loads the types and the lists.
+  runs. `computer_players_initialize` prepares a placement record, and its
+  eight draws, for every occupied seat except a mirrored remote one, in seat
+  order, and gives a controller only to a computer seat.
 - `computer_profile_apply` applies `plan`, `weight` and `limit` lines.
   `computer_apply_weight` and `computer_apply_limit` apply one line.
 - `computer_profile_lines` walks a profile with that same tokenizer and

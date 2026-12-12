@@ -774,8 +774,11 @@ void apply_profile(ComputerPlayers* state, const ComputerHost& host) noexcept {
 
 /// Gives one computer player the controller the game start gives its computers.
 ///
-/// The profile and the downloadable directives are applied while every other
-/// controller is hidden, so their weights are not scaled a second time.
+/// A seat whose knowledge record was prepared at the start keeps that record,
+/// grids included, and draws nothing more. A seat that had none is prepared
+/// now, with its eight draws. The profile and the downloadable directives are
+/// applied while every other controller is hidden, so their weights are not
+/// scaled a second time.
 ///
 /// @param[in,out] state computer players; types and profile already loaded
 /// @param host world, map and random stream
@@ -784,14 +787,18 @@ void adopt_handed_player(
     ComputerPlayers* state, const ComputerHost& host, uint8_t player
 ) noexcept {
     auto& ai = state->players[player];
-    release_knowledge(ai.knowledge);
-    ai = {};
-    if (const auto note = host.note_section)
-        note(host.context, player, section_start);
-    computer_player_create(ai, player, host.world->game, state->rules.rules().ai);
-    if (!create_knowledge(state, host, ai.knowledge)) {
-        ai.present = 0;
-        return;
+    if (ai.knowledge.owned_counts == nullptr) {
+        release_knowledge(ai.knowledge);
+        ai = {};
+        if (const auto note = host.note_section)
+            note(host.context, player, section_start);
+        computer_player_create(ai, player, host.world->game, state->rules.rules().ai);
+        if (!create_knowledge(state, host, ai.knowledge)) {
+            ai.present = 0;
+            return;
+        }
+    } else {
+        computer_player_create(ai, player, host.world->game, state->rules.rules().ai);
     }
     scan_metal_spots(host, ai.knowledge);
     uint8_t saved_present[OA_PLAYER_COUNT];
@@ -960,12 +967,16 @@ bool computer_players_initialize(ComputerPlayers* state, const ComputerHost& hos
         release_knowledge(ai.knowledge);
         ai = {};
         const auto& player = host.world->game.players[index];
-        if (player.in_use == 0 || player.status != OA_PLAYER_STATUS_COMPUTER)
+        if (!player_has_controller(player))
             continue;
+        // The placement record, and its eight draws, belong to every occupied
+        // seat except a mirrored remote one. Orders belong to a computer seat.
+        const bool computer = player.in_use != 0 && player.status == OA_PLAYER_STATUS_COMPUTER;
         if (const auto note = host.note_section)
             note(host.context, index, section_start);
-        computer_player_create(ai, index, host.world->game, state->rules.rules().ai);
-        if (!create_knowledge(state, host, ai.knowledge))
+        if (computer)
+            computer_player_create(ai, index, host.world->game, state->rules.rules().ai);
+        if (!create_knowledge(state, host, ai.knowledge) && computer)
             ai.present = 0;
     }
     apply_profile(state, host);
