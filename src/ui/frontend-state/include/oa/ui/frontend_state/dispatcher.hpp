@@ -67,7 +67,7 @@ inline constexpr int32_t end_game = 7;       // handler ticks the end-game scree
 namespace limits {
 /// One slot a player. Lookups that find no player use the index past these.
 inline constexpr std::size_t player_count = OA_PLAYER_COUNT;
-}
+} // namespace limits
 
 namespace flags {
 // Meanings below are limited to the tests and updates this dispatcher makes.

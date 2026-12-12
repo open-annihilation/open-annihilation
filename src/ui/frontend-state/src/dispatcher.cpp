@@ -124,8 +124,9 @@ void dispatch(State& s, Host& h, const StateHandler& extension) {
             signal(signal_id::update);
         else if (s.signal == signal_id::update) {
             h.play_movie(
-                s, s.state == state_id::movies_3_then_5 ? movie::names().ending_a
-                                                    : movie::names().ending_b
+                s,
+                s.state == state_id::movies_3_then_5 ? movie::names().ending_a
+                                                     : movie::names().ending_b
             );
             h.play_movie(s, movie::names().credits);
             s.session_flags &= static_cast<uint16_t>(~flags::loading);
