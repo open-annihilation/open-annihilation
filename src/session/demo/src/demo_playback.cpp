@@ -548,7 +548,8 @@ Made make_frame(
     DemoFrame& out,
     std::vector<RecordedCamera>* cameras
 ) {
-    // Transport id 0 would make the frame a system message.
+    // Transport id 0 would make the frame a system message. scan_route_batches
+    // drops the same sender before it counts records.
     if (playback.sender_ids[packet.sender] == 0) {
         ++stats.unknown_senders;
         return Made::unknown_sender;
@@ -1084,7 +1085,7 @@ RouteBatchScan scan_route_batches(const DemoPlayback& playback) {
         }
         if (ended)
             break;
-        // A number no player chunk names is dropped before its records are counted.
+        // make_frame drops a sender no player chunk names. Count the same packets.
         if (playback.sender_ids[packet.sender] == 0)
             continue;
         uint32_t last_tick = 0;

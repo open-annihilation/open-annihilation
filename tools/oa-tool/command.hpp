@@ -525,8 +525,8 @@ class Failure : public std::runtime_error {
 /// no match is started. A unit table that is not the recording's is refused.
 /// A recording cut off mid-record prints the builds it holds and a last line
 /// `truncated at offset N`, and exits 0. A recording whose packets hold
-/// route batch records is refused. A frame due past the recording's clock
-/// is refused.
+/// route batch records is refused. A frame due more than an hour of ticks
+/// beyond the ticks already reached is refused.
 ///
 /// @param arguments the recording and any options
 /// @param[in,out] output receives the builds, or a usage line

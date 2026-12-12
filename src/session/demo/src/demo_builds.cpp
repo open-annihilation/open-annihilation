@@ -63,37 +63,33 @@ std::string side_word(uint8_t side, bool watcher) {
     return std::to_string(side);
 }
 
-// One second at the recorded pace is 30 ticks. A viewer can be asked to watch
-// at sixteen times that pace, and a record may sit the record-hold window
-// further on. A sender tick beyond that cannot belong to this recording's
-// clock: waiting for it would not finish.
-constexpr uint32_t recorded_ticks_per_second = 30;
-constexpr uint32_t clock_speed_limit = 16;
+// One hour at the recorded pace of 30 ticks a second. A real gap between
+// frames is a few hundred ticks, so an hour is far past one. The bound is
+// the recording's own ticks, not the recorder's wall clock: a recording
+// made faster than real time is still read.
+constexpr uint32_t tick_progress_gap = 30u * 60u * 60u;
 
-/// Returns the latest tick the recorder's clock can still be asked to reach.
+/// Returns the latest due tick the ticks already reached still allow.
 ///
-/// @param time_ms the recorder's clock at the frame, in milliseconds
-/// @return that tick
-uint32_t tick_the_clock_allows(uint64_t time_ms) noexcept {
-    const uint64_t per_second =
-        static_cast<uint64_t>(recorded_ticks_per_second) * clock_speed_limit;
-    const uint64_t ticks = time_ms / 1000u * per_second + time_ms % 1000u * per_second / 1000u +
-                           static_cast<uint64_t>(netgame::record_hold_window_ticks);
-    if (ticks > std::numeric_limits<uint32_t>::max())
+/// @param progress the local tick, or the highest due tick already seen
+/// @return that tick, or the last tick a 32-bit count can name
+uint32_t tick_progress_allows(uint32_t progress) noexcept {
+    const uint32_t room = std::numeric_limits<uint32_t>::max() - progress;
+    if (tick_progress_gap > room)
         return std::numeric_limits<uint32_t>::max();
-    return static_cast<uint32_t>(ticks);
+    return progress + tick_progress_gap;
 }
 
-/// Names a frame due further on than the recording's clock allows.
+/// Names a frame due further on than the recording's ticks allow.
 ///
 /// @param offset the packet's file offset
 /// @param due_tick the tick the frame is due at
-/// @param allowed the latest tick the clock allows
+/// @param allowed the latest tick the ticks already reached allow
 /// @return the refusal, naming the offset and the tick
-std::string clock_refusal(uint64_t offset, uint32_t due_tick, uint32_t allowed) {
+std::string tick_refusal(uint64_t offset, uint32_t due_tick, uint32_t allowed) {
     return "frame at offset " + std::to_string(offset) + " is due at tick " +
            std::to_string(due_tick) + ", past tick " + std::to_string(allowed) +
-           " which the recording's clock allows";
+           " which the recording's ticks allow";
 }
 
 struct Opened {
@@ -673,10 +669,12 @@ BuildReport walk_packets(Opened& opened, std::span<const BuildUnitType> unit_tab
     netgame::match::packet_layer_create(layer.get());
     netgame::match::packet_layer_start(layer.get(), demo_transport(&playback));
     layer->receiver.wide_records = forms_for(playback.limits) == tad::RecordForms::wide;
-    layer->receiver.route_batches = recording_has_route_batches(batches.records);
+    // Refused above when the recording holds route batches, so this read never applies them.
+    layer->receiver.route_batches = false;
 
     const auto phase = static_cast<uint8_t>(netgame::match::NetPhase::in_game);
     uint32_t last_due = 0;
+    uint32_t furthest_due = 0;
     while (true) {
         ++playback.tick;
         bool ended_pump = false;
@@ -702,13 +700,16 @@ BuildReport walk_packets(Opened& opened, std::span<const BuildUnitType> unit_tab
         }
         if (playback.source->pending) {
             const DemoFrame& waiting = *playback.source->pending;
-            const uint32_t allowed = tick_the_clock_allows(waiting.time_ms);
+            // Past an hour beyond the local tick, or beyond the highest due tick already seen.
+            const uint32_t progress = std::max(playback.tick, furthest_due);
+            const uint32_t allowed = tick_progress_allows(progress);
             if (waiting.due_tick > allowed) {
                 report.refusal =
-                    clock_refusal(playback.source->pending_offset, waiting.due_tick, allowed);
+                    tick_refusal(playback.source->pending_offset, waiting.due_tick, allowed);
                 report.builds.clear();
                 return report;
             }
+            furthest_due = std::max(furthest_due, waiting.due_tick);
         }
         note_tick(board, playback.tick);
         const PacketStop stop =

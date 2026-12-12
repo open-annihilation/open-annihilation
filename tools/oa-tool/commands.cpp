@@ -26,8 +26,9 @@ const Command replay_commands[] = {
         "whose header is cut off before the unit checks end is refused. A recording cut off "
         "after that, mid-record, prints the builds it holds and a last line 'truncated at "
         "offset N', and exits 0. A recording whose packets hold route batch records is "
-        "refused. A frame due past the recording's clock is refused and names the offset and "
-        "the tick. --json prints JSON Lines: one header object, one object per build, and a "
+        "refused. A frame due more than an hour of ticks beyond the ticks already reached is "
+        "refused, and the refusal names the offset and the tick. --json prints JSON Lines: one "
+        "header object, one object per build, and a "
         "truncated object when the recording is cut.",
         1,
         any_count,

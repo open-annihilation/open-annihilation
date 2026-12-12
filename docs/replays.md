@@ -857,14 +857,14 @@ The cut is the packet reader's own: a chunk whose length is missing, or
 whose bytes run past the end of the file. Playback of the same file is
 unchanged: it still refuses the file.
 
-A frame whose sender tick is past the recording's own clock is refused, and
-the command exits 1. The clock is the recorder's milliseconds on that frame.
-One second at the recorded pace is 30 ticks. The frame may be due up to
-sixteen times that pace past the clock, and 30 ticks further, the same
-window a live record may sit ahead of the tick it is applied on. Sixteen
-times is the fastest speed a viewer can be asked to watch at. The refusal
-names the packet's file offset and the tick, and the command does not wait
-for that tick.
+A frame whose due tick is more than 108,000 ticks beyond the tick the
+command has reached, or beyond the highest due tick it has already seen,
+is refused, and the command exits 1. 108,000 ticks is one hour at the
+recorded pace of 30 ticks a second. A real gap between frames is a few
+hundred ticks, so an hour is far past one. The bound follows the
+recording's own ticks, so a recording made faster than real time is read.
+The refusal names the packet's file offset and the tick, and the command
+does not wait for that tick.
 
 A recording whose packets hold route batch records is refused with
 `route batches are not read as builds`, and the command exits 1. Playback

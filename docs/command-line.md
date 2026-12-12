@@ -155,7 +155,11 @@ used. The unit names are that game's, or a mod's with `--mod-dir` (the made-up
 mod Ridge, for example). `--json` prints JSON Lines. A file that is not a TA
 recording is refused, and so is a recording whose header is cut off before
 the unit checks end. A recording cut off after that, mid-record, prints the
-builds it holds and a last line `truncated at offset N`, and exits 0.
+builds it holds and a last line `truncated at offset N`, and exits 0. A
+frame due more than an hour of ticks beyond the ticks already reached is
+refused, and the refusal names the packet's offset and the tick. A
+recording whose packets hold route batch records is refused with
+`route batches are not read as builds`.
 
 ### Game data, folders and files
 
