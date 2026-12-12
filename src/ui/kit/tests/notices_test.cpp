@@ -280,7 +280,7 @@ kit::Question four_question() {
 
 /// A line where the settings dialog placed it.
 struct LineAt {
-    std::string_view text;
+    std::string text;
     bool path{};
     bool failure{};
     kit::Rect rect{};
