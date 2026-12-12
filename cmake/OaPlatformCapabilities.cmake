@@ -73,12 +73,13 @@ foreach(oa_capability IN ITEMS OA_PROCESS_SPAWNING OA_NATIVE_FOLDER_DIALOG OA_NA
   endif()
 endforeach()
 
-# The sources that read them. Source properties set here hold for the
-# targets of this directory, which builds each of these files.
+# The sources that read them and are built by a target in this directory.
+# A source property set here does not reach a target added elsewhere:
+# video capture and showing a folder are the app shell's, and that list
+# sets OA_PROCESS_SPAWNING on its own targets.
 get_filename_component(oa_capability_app_dir "${CMAKE_CURRENT_LIST_DIR}/../src/app" ABSOLUTE)
-set_property(SOURCE "${oa_capability_app_dir}/video_capture.cpp"
-  "${oa_capability_app_dir}/director_output.cpp" "${oa_capability_app_dir}/startup.cpp"
-  "${oa_capability_app_dir}/user_folder_open.cpp"
+set_property(SOURCE "${oa_capability_app_dir}/director_output.cpp"
+  "${oa_capability_app_dir}/startup.cpp"
   "${oa_capability_app_dir}/runtime_update_install.cpp"
   "${oa_capability_app_dir}/runtime_library_replays.cpp"
   "${oa_capability_app_dir}/runtime_library_replays_check.cpp"

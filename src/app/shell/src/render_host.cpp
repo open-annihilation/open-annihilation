@@ -5,6 +5,7 @@
 
 #include "oa/app/shell/graphics_report.hpp"
 #include "oa/app/shell/acceleration_status.hpp"
+#include "oa/app/shell/scaled_world.hpp"
 #include "oa/base/float_precision.hpp"
 #include "oa/platform/render_probe/graphics_cards.hpp"
 #include "oa/platform/machine.hpp"

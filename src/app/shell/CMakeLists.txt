@@ -176,6 +176,10 @@ if(OA_BUILD_PLATFORM)
   target_compile_features(oa-app-shell-folder-open PUBLIC cxx_std_20)
   target_link_libraries(oa-app-shell-folder-open PRIVATE SDL3::SDL3 oa-app-shell-input
     oa-app-shell-user-folder oa-options)
+  # A source property set in the root list does not reach a target added
+  # here, so the flag is set on the library that starts the file manager.
+  target_compile_definitions(oa-app-shell-folder-open PRIVATE
+    "OA_PROCESS_SPAWNING=$<BOOL:${OA_PROCESS_SPAWNING}>")
 
   # The developer's video capture (--capture-video): presented frames and
   # the mix SDL plays, encoded by the ffmpeg program.
@@ -186,6 +190,8 @@ if(OA_BUILD_PLATFORM)
   target_include_directories(oa-app-shell-capture PUBLIC include)
   target_compile_features(oa-app-shell-capture PUBLIC cxx_std_20)
   target_link_libraries(oa-app-shell-capture PUBLIC SDL3::SDL3 PRIVATE oa-options)
+  target_compile_definitions(oa-app-shell-capture PRIVATE
+    "OA_PROCESS_SPAWNING=$<BOOL:${OA_PROCESS_SPAWNING}>")
 
   # The game's renderer: made by walking SDL's render drivers, described and
   # logged, its first frame's tier decided after the start-up function test;
