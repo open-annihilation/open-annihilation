@@ -249,21 +249,42 @@ def game_index(root):
     return index
 
 
+def marker_archive(repo):
+    """The marker archive the game record names, as written in its archive list."""
+    header = repo / "src/platform/preferences/include/oa/platform/preferences/identity.hpp"
+    text = header.read_text(encoding="utf-8")
+    at = text.find("k_game_archives[]")
+    if at < 0:
+        raise RuntimeError("the game record has no archive list")
+    rest = text[at:]
+    start = rest.find('"')
+    end = rest.find('"', start + 1) if start >= 0 else -1
+    if start < 0 or end < 0:
+        raise RuntimeError("the game record names no marker archive")
+    return rest[start + 1 : end]
+
+
 def stray_archives(repo, game_dir):
     """The archives at an install's top that no bundle lists, lower case.
 
     The Boneyards refuses an entry over a game folder that holds one, as a
     GOG install does with its extra maps, so the checks' game tree leaves
-    them out.
+    them out. A bundle row whose name is the game record's marker counts as
+    that archive.
     """
     text = (repo / "src/data/content-bundles/src/bundle_table.inc").read_text(encoding="utf-8")
     listed = set()
+    marker = None
     for line in text.splitlines():
         mark = 'ContentFile{"'
         at = line.find(mark)
         if at >= 0:
             rest = line[at + len(mark) :]
             listed.add(rest[: rest.index('"')].lower())
+        if "ContentFile{" in line and ".marker_file" in line:
+            if marker is None:
+                marker = marker_archive(repo).lower()
+            listed.add(marker)
     strays = set()
     for entry in Path(game_dir).iterdir():
         name = entry.name.lower()
