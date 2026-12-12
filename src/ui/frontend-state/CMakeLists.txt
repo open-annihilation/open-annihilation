@@ -11,7 +11,9 @@ target_compile_features(oa-ui-frontend-state PUBLIC cxx_std_20)
 if(TARGET oa-options)
   target_link_libraries(oa-ui-frontend-state PUBLIC oa-options)
 endif()
-target_link_libraries(oa-ui-frontend-state PUBLIC oa-core-types oa-data-match-rules PRIVATE oa-data-campaign oa-data-map-pack)
+target_link_libraries(oa-ui-frontend-state
+  PUBLIC oa-core-types oa-data-match-rules
+  PRIVATE oa-data-campaign oa-data-map-pack oa-data-mod-profile)
 if(BUILD_TESTING)
   add_executable(oa-frontend-state-test tests/dispatcher_test.cpp)
   target_link_libraries(oa-frontend-state-test PRIVATE oa-ui-frontend-state)

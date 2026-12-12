@@ -852,9 +852,6 @@ constexpr std::string_view kSaveFailedText = "Settings were not saved.";
 /// The widest the main menu's message box about a failed save is, in source pixels.
 constexpr int32_t kSaveFailedMessageWidth = 300;
 
-/// The installation's options file, whose UnitLimit the unit limit defaults to.
-constexpr std::string_view kInstallationIniName = "totala.ini";
-
 /// SDL's names of the video drivers that draw no window.
 constexpr std::array<std::string_view, 2> kWindowlessVideoDrivers{"dummy", "offscreen"};
 
@@ -893,11 +890,16 @@ settings::Inputs Runtime::EngineSettingsState::inputs(const Runtime& runtime) {
     return inputs;
 }
 
-std::string Runtime::EngineSettingsState::read_installation_ini(const fs::path& game_directory) {
+std::string Runtime::EngineSettingsState::read_installation_ini(
+    const fs::path& game_directory, std::string_view file_name
+) {
+    if (file_name.empty())
+        return {};
+    const std::string wanted = ascii_lower(file_name);
     std::error_code error;
     for (fs::directory_iterator entry(game_directory, error), end; !error && entry != end;
          entry.increment(error)) {
-        if (ascii_lower(path_to_utf8(entry->path().filename())) != kInstallationIniName ||
+        if (ascii_lower(path_to_utf8(entry->path().filename())) != wanted ||
             !entry->is_regular_file(error))
             continue;
         std::ifstream input(entry->path(), std::ios::binary);
@@ -1159,9 +1161,16 @@ void Runtime::load_engine_settings() {
     auto& state = engine_settings_state();
     // An explicit preferences file plays as the game does everywhere: the
     // installation's options are not read for it.
-    state.installation_ini = options_.preferences_file
-                                 ? std::string{}
-                                 : EngineSettingsState::read_installation_ini(options_.game_dir);
+    const auto* profile = mod_profile();
+    const oa::data::mod_profile::Identity base_identity{};
+    const std::string_view settings_file =
+        profile != nullptr && !profile->identity.settings_file.empty()
+            ? std::string_view{profile->identity.settings_file}
+            : std::string_view{base_identity.settings_file};
+    state.installation_ini =
+        options_.preferences_file
+            ? std::string{}
+            : EngineSettingsState::read_installation_ini(options_.game_dir, settings_file);
     // The machine as the window was opened for it (starting_screen_size).
     const auto start = start_inputs(options_, desktop_size(options_));
     state.raspberry_pi = start.raspberry_pi;

@@ -23,6 +23,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace oa::app {
@@ -195,12 +196,16 @@ struct Runtime::EngineSettingsState {
     ///     rate), and the desktop's size
     [[nodiscard]] static oa::ui::engine_settings::Inputs inputs(const Runtime& runtime);
 
-    /// Reads the installation's totala.ini, its name matched without regard
-    /// to case, at most installation_ini_limit bytes of it.
+    /// Reads the installation's settings file, the name the profile gives
+    /// (totala.ini for the base game), matched without regard to case, at
+    /// most installation_ini_limit bytes of it.
     ///
     /// @param game_directory the installation's folder
+    /// @param file_name the settings file's name
     /// @return the file's text; empty when there is none or it cannot be read
-    [[nodiscard]] static std::string read_installation_ini(const fs::path& game_directory);
+    [[nodiscard]] static std::string read_installation_ini(
+        const fs::path& game_directory, std::string_view file_name
+    );
 
     /// Tells whether 3.1c's SwitchAlt is on where it is in effect: the
     /// running match's options, else the frontend's preferences.

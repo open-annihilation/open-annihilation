@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "oa/core/player.h"
+
 #include <array>
 #include <cstdint>
 #include <cstddef>
@@ -63,7 +65,8 @@ inline constexpr int32_t end_game = 7;       // handler ticks the end-game scree
 } // namespace mode_id
 
 namespace limits {
-inline constexpr std::size_t player_count = 10;
+/// One slot a player. Lookups that find no player use the index past these.
+inline constexpr std::size_t player_count = OA_PLAYER_COUNT;
 }
 
 namespace flags {

@@ -20,7 +20,8 @@ inline constexpr uint32_t text_bytes = 0x40;
 /// (Hooks::shared_chat_line_bytes).
 inline constexpr size_t most_chat_line_bytes = 0x100;
 // Sender value for lines that come from no player (no arrival sound).
-inline constexpr uint8_t sender_none = 10;
+// Players occupy 0 up to this index; lookups that find no player use it.
+inline constexpr uint8_t sender_none = OA_PLAYER_COUNT;
 // Line kinds (low nibble of the last byte of a line).
 inline constexpr uint8_t kind_unit_report = 1; // a unit's speech caption
 inline constexpr uint8_t kind_status = 2;      // game speed changes, console notices
@@ -51,8 +52,6 @@ inline constexpr const char* elimination_messages[elimination_message_count] = {
 // The line announcing the kills board's new leader: %s takes the player's
 // name and %d its board score.
 inline constexpr const char* kill_lead_message = "%s has taken the lead with %d kills";
-inline constexpr const char* side_name_arm = "Arm";
-inline constexpr const char* side_name_core = "Core";
 
 /// The phrase of the line a player says on allying with another,
 /// " allied with <name>".
@@ -106,8 +105,9 @@ struct Hooks {
     // Centre the camera on a map pixel.
     void (*center_camera)(void* context, int32_t x, int32_t y, int32_t glide){};
     /// Names the eliminated player's side (PlayerSetupInfo.side) in an
-    /// elimination message; null names side 0 side_name_arm and every other
-    /// side side_name_core.
+    /// elimination message; null names the side from the data layout, which
+    /// the profile fills. The base layout names side 0 Arm and every other
+    /// side Core.
     const char* (*side_name)(void* context, uint8_t side){};
     /// Gives the ending of an elimination message in place of
     /// elimination_messages[index] (index 0 to 2), shown as written whatever

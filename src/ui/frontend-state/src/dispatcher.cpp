@@ -3,6 +3,7 @@
 
 #include "oa/ui/frontend_state/dispatcher.hpp"
 #include "oa/ui/frontend_state/app_modes.hpp"
+#include "oa/data/mod_profile.hpp"
 
 namespace oa::ui::frontend_state {
 namespace {
@@ -19,8 +20,12 @@ constexpr int32_t disabled = 0, enabled = 1;
 } // namespace argument
 
 namespace movie {
-constexpr std::string_view intro = "1.zrb", intro_followup = "2.zrb";
-constexpr std::string_view ending_3 = "3.zrb", ending_4 = "4.zrb", ending_5 = "5.zrb";
+/// The profile's movie names. A default record is the base game's; the host
+/// substitutes the loaded profile's names when it plays one.
+const oa::data::mod_profile::MediaMovies& names() {
+    static const oa::data::mod_profile::MediaMovies baseline;
+    return baseline;
+}
 } // namespace movie
 
 /// Makes a pending signal current.
@@ -62,21 +67,21 @@ void dispatch(State& s, Host& h, const StateHandler& extension) {
         h.set_cursor_visible(s, argument::disabled);
         if ((s.video_context_flags & flags::intro_enabled) != 0) {
             if (s.play_intro_movie != 0) {
-                h.play_movie(s, movie::intro);
+                h.play_movie(s, movie::names().logo);
                 transition(state_id::intro_followup);
                 s.play_intro_movie = 0;
                 call(Step::save_preferences);
                 return;
             }
             if (s.skip_intro == 0)
-                h.play_movie(s, movie::intro);
+                h.play_movie(s, movie::names().logo);
         }
         transition(state_id::main_menu);
         return;
     case state_id::intro_followup:
     case state_id::movie_5: {
         const auto resource =
-            s.state == state_id::intro_followup ? movie::intro_followup : movie::ending_5;
+            s.state == state_id::intro_followup ? movie::names().intro : movie::names().credits;
         call(Step::shut_down_resource);
         h.play_movie(s, resource);
         transition(state_id::main_menu);
@@ -119,9 +124,10 @@ void dispatch(State& s, Host& h, const StateHandler& extension) {
             signal(signal_id::update);
         else if (s.signal == signal_id::update) {
             h.play_movie(
-                s, s.state == state_id::movies_3_then_5 ? movie::ending_3 : movie::ending_4
+                s, s.state == state_id::movies_3_then_5 ? movie::names().ending_a
+                                                    : movie::names().ending_b
             );
-            h.play_movie(s, movie::ending_5);
+            h.play_movie(s, movie::names().credits);
             s.session_flags &= static_cast<uint16_t>(~flags::loading);
             transition(state_id::main_menu);
             h.set_app_mode(s, mode_id::frontend);

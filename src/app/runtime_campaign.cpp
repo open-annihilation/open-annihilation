@@ -382,6 +382,27 @@ bool names_equal(std::string_view left, std::string_view right) {
            );
 }
 
+/// Copies a side's layout name as the campaign list spells it. The list
+/// matches the name with a to z raised.
+void campaign_side_key(char* out, std::size_t size, uint8_t side) {
+    if (out == nullptr || size == 0)
+        return;
+    const char* name = oa::data::defs::side_name(side);
+    std::size_t written = 0;
+    for (; name != nullptr && name[written] != '\0' && written + 1 < size; ++written) {
+        const auto letter = static_cast<unsigned char>(name[written]);
+        out[written] =
+            static_cast<char>(letter >= 'a' && letter <= 'z' ? letter - 'a' + 'A' : letter);
+    }
+    out[written] = '\0';
+}
+
+/// The campaign the new-game list opens on: the side's layout name and
+/// " Campaign".
+std::string campaign_preferred_title(uint8_t side) {
+    return std::string(oa::data::defs::side_name(side)) + " Campaign";
+}
+
 // A skirmish reloads the session object for its map at Start as kind 2; the
 // schema match picks the schema on the highest occupied roster slot. A
 // multiplayer session's object loads the same way.
@@ -689,8 +710,9 @@ void Runtime::enter_new_game_panel(bool any_mission) {
     setup.side = static_cast<int32_t>(preferences_.side);
     setup.difficulty = static_cast<int32_t>(preferences_.difficulty);
     setup.unlock_flags = preferences_.campaign_unlock_flags;
-    std::snprintf(setup.side_names[0], sizeof setup.side_names[0], "%s", "ARM");
-    std::snprintf(setup.side_names[1], sizeof setup.side_names[1], "%s", "CORE");
+    campaign_side_key(setup.side_names[0], sizeof setup.side_names[0], 0);
+    campaign_side_key(setup.side_names[1], sizeof setup.side_names[1], 1);
+    // Side0 and Side1. The base layout's two names are ARM and CORE here.
     setup.side_count = 2;
     setup.env = campaign_list_env(assets_, preferences_.difficulty, difficulty_names());
     setup.campaign = &campaign_runtime().file;
@@ -1382,9 +1404,12 @@ void Runtime::discover_campaigns() {
     selected_campaign_index_ = 0;
     campaign_first_visible_ = 0;
     const auto env = campaign_list_env(assets_, preferences_.difficulty, difficulty_names());
-    const char* side = preferences_.side == 0 ? "ARM" : "CORE";
+    const uint8_t side = preferences_.side == 0 ? uint8_t{0} : uint8_t{1};
+    char side_key[campaign::kSideNameBytes];
+    campaign_side_key(side_key, sizeof side_key, side);
     std::vector<char> names(64 * 1024);
-    const auto count = missions::campaign_load_names(env.files, side, names.data(), names.size());
+    const auto count =
+        missions::campaign_load_names(env.files, side_key, names.data(), names.size());
     const char* entry = names.data();
     for (int32_t i = 0; i < count; ++i) {
         campaign_labels_.emplace_back(entry);
@@ -1392,7 +1417,7 @@ void Runtime::discover_campaigns() {
         entry += std::strlen(entry) + 1;
     }
     name_campaigns();
-    const char* preferred = preferences_.side != 0 ? "Core Campaign" : "Arm Campaign";
+    const std::string preferred = campaign_preferred_title(side);
     for (std::size_t i = 0; i < campaign_labels_.size(); ++i)
         if (names_equal(campaign_labels_[i], preferred)) {
             selected_campaign_index_ = i;

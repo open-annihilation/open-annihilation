@@ -9,6 +9,7 @@
 // place in the record and carried unchanged, so every record round-trips.
 
 #include "oa/netgame/wire.hpp"
+#include "oa/core/player_setup.h"
 #include <bit>
 #include <cstring>
 
@@ -393,28 +394,40 @@ struct StartPositionAckRecord {
     uint32_t player_id{};
 };
 
-// 0x20, 186 bytes: the 0xb9-byte player info block (PlayerSetupInfo) with the
+// 0x20, 186 bytes: the player info block (PlayerSetupInfo) with the
 // sender id overlaid on the block's four bytes after info_head.
 struct PlayerInfoRecord {
     static constexpr RecordType type = RecordType::player_info;
-    uint8_t info_head[0x90]{}; // the block before the sender id
-    uint32_t player_id{};      // the sender id, overlaid on the block
-    uint8_t info_tail[0x25]{}; // the block after the sender id, from player_info_tail_offset
+    uint8_t info_head[offsetof(oa::PlayerSetupInfo, player_id)]{}; // the block before the sender id
+    uint32_t player_id{}; // the sender id, overlaid on the block
+    uint8_t info_tail[sizeof(oa::PlayerSetupInfo) - offsetof(oa::PlayerSetupInfo, state)]{};
 };
 
-inline constexpr std::size_t player_info_block_bytes = 0xb9;
-inline constexpr std::size_t player_info_tail_offset = 0x94;
-inline constexpr std::size_t player_info_map_hash_offset = 0xa9; // block offset, u32
-inline constexpr std::size_t player_info_version_major_offset = 0xa7;
-inline constexpr std::size_t player_info_version_minor_offset = 0xa8;
-inline constexpr std::size_t player_info_color_offset = 0x96; // block offset, the colour slot
+inline constexpr std::size_t player_info_block_bytes = sizeof(oa::PlayerSetupInfo);
+inline constexpr std::size_t player_info_tail_offset = offsetof(oa::PlayerSetupInfo, state);
+inline constexpr std::size_t player_info_map_hash_offset =
+    offsetof(oa::PlayerSetupInfo, map_hash); // block offset, u32
+inline constexpr std::size_t player_info_version_major_offset =
+    offsetof(oa::PlayerSetupInfo, version_major);
+inline constexpr std::size_t player_info_version_minor_offset =
+    offsetof(oa::PlayerSetupInfo, version_minor);
+inline constexpr std::size_t player_info_color_offset =
+    offsetof(oa::PlayerSetupInfo, color); // block offset, the colour slot
 /// Block offset of the recorder's protocol byte: the version of the recorder
 /// the sender runs (recorder_protocol_current), 0 for none. 3.1c carries the
 /// byte unchanged and never reads it.
-inline constexpr std::size_t player_info_recorder_protocol_offset = 0xb4;
+inline constexpr std::size_t player_info_recorder_protocol_offset =
+    offsetof(oa::PlayerSetupInfo, recorder_protocol);
 /// Block offset of the two bytes, 'O' and 'A', that say Open Annihilation sent
 /// the block. 3.1c carries them unchanged and never reads them.
-inline constexpr std::size_t player_info_engine_signature_offset = 0xad;
+inline constexpr std::size_t player_info_engine_signature_offset =
+    offsetof(oa::PlayerSetupInfo, engine_signature);
+static_assert(
+    offsetof(oa::PlayerSetupInfo, state) ==
+    offsetof(oa::PlayerSetupInfo, player_id) + sizeof(uint32_t)
+);
+static_assert(offsetof(PlayerInfoRecord, player_id) == offsetof(oa::PlayerSetupInfo, player_id));
+static_assert(offsetof(PlayerInfoRecord, info_tail) == offsetof(oa::PlayerSetupInfo, state));
 /// The engine signature's bytes.
 inline constexpr uint8_t engine_signature_first = 'O';
 inline constexpr uint8_t engine_signature_second = 'A';

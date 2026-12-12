@@ -4,6 +4,7 @@
 #include "oa/sim/messages.hpp"
 #include "oa/base/text.hpp"
 #include "oa/base/text/line_break.hpp"
+#include "oa/data/defs/layout.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -319,8 +320,7 @@ void post_elimination(World& world, const Player& player, const Hooks& hooks) {
     const PlayerSetupInfo* info = world_player_info(&world, &player);
     const uint8_t slot = info != nullptr ? info->side : 1;
     const char* side = hooks.side_name != nullptr ? hooks.side_name(hooks.context, slot)
-                       : slot == 0                ? side_name_arm
-                                                  : side_name_core;
+                                                  : oa::data::defs::side_name(slot);
     const uint32_t roll = hooks.random != nullptr ? hooks.random(hooks.context) : 0;
     const uint32_t ending = roll % elimination_message_count;
     const char* replaced = hooks.elimination_ending != nullptr

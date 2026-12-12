@@ -12,6 +12,7 @@
 #include "oa/data/campaign/campaign_assets.hpp"
 #include "oa/data/map_pack/map_name.hpp"
 #include "oa/data/defs/layout.hpp"
+#include "oa/data/limits.hpp"
 #include "oa/data/defs/unit_header.hpp"
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/data/languages/unit_texts.hpp"
@@ -87,7 +88,7 @@ constexpr bool refuses_arrival(uint8_t reason) noexcept {
     return (reason >= 3 && reason <= 5) || (reason >= 7 && reason <= 9);
 }
 
-constexpr uint16_t kDefaultMaxUnits = 250;
+constexpr uint16_t kDefaultMaxUnits = oa::data::limits::UnitsPerPlayer{}.default_limit;
 constexpr uint16_t kMachineMemoryMb = 256; // stand-in for the physical memory probe
 constexpr uint32_t kSdlKeyReturn = 0x0d;
 constexpr uint32_t kSdlKeyEscape = 0x1b;
@@ -1140,8 +1141,14 @@ void bind_boundaries() {
         lobby_screen_width(*state.game) = kCanvasWidth;
         lobby_screen_height(*state.game) = kCanvasHeight;
     }
-    if (state.game->side_count == 0)
-        state.game->side_count = state.side_count > 0 ? state.side_count : 2; // 3.1c: ARM and CORE
+    if (state.game->side_count == 0) {
+        // SIDEDATA's count when the game loaded one; otherwise the layout's
+        // side names, two (Arm and Core) for the base game.
+        const auto named = oa::data::defs::data_layout().side_names.size();
+        state.game->side_count =
+            state.side_count > 0 ? static_cast<uint32_t>(state.side_count)
+                                 : static_cast<uint32_t>(named);
+    }
     state.game->player_timeout_seconds = state.player_timeout_seconds;
 }
 
