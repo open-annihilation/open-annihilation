@@ -67,13 +67,13 @@ void test_nothing_installed_returns_the_original() {
 /// One texture and one model replace the originals until they are removed.
 void test_a_set_replaces_one_texture_and_one_model() {
     materials::Lookup lookup;
-    const std::vector<uint8_t> original_picture{
+    const std::vector<uint8_t> caller_picture{
         1, 1, 1, 255, 2, 2, 2, 255, 3, 3, 3, 255, 4, 4, 4, 255
     };
     const std::vector<uint8_t> replacement_picture{
         9, 0, 0, 255, 0, 9, 0, 255, 0, 0, 9, 255, 9, 9, 9, 255
     };
-    const std::vector<uint8_t> original_model{1, 0, 0, 1};
+    const std::vector<uint8_t> caller_model{1, 0, 0, 1};
     const std::vector<uint8_t> replacement_model{2, 0, 0, 2};
     const std::vector<uint8_t> other_picture{5, 5, 5, 255};
 
@@ -94,31 +94,31 @@ void test_a_set_replaces_one_texture_and_one_model() {
     OA_CHECK(lookup.texture_count() == 1);
     OA_CHECK(lookup.model_count() == 1);
 
-    const materials::ResolvedTexture picture = lookup.texture("logo", view(original_picture, 2, 2));
+    const materials::ResolvedTexture picture = lookup.texture("logo", view(caller_picture, 2, 2));
     OA_CHECK(picture.enhanced);
     OA_CHECK(picture.picture.width == 2);
     OA_CHECK(picture.picture.height == 2);
-    OA_CHECK(picture.picture.pixels.data() != original_picture.data());
+    OA_CHECK(picture.picture.pixels.data() != caller_picture.data());
     OA_CHECK(same(picture.picture.pixels, replacement_picture));
     OA_CHECK(picture.picture.pixels[0] == 9);
 
-    const materials::ResolvedModel bytes = lookup.model("armcom.3do", original_model);
+    const materials::ResolvedModel bytes = lookup.model("armcom.3do", caller_model);
     OA_CHECK(bytes.enhanced);
-    OA_CHECK(bytes.bytes.data() != original_model.data());
+    OA_CHECK(bytes.bytes.data() != caller_model.data());
     OA_CHECK(same(bytes.bytes, replacement_model));
 
     const materials::ResolvedTexture other = lookup.texture("core", view(other_picture, 1, 1));
     OA_CHECK(!other.enhanced);
     OA_CHECK(other.picture.pixels.data() == other_picture.data());
 
-    const materials::ResolvedModel not_a_model = lookup.model("logo", original_model);
+    const materials::ResolvedModel not_a_model = lookup.model("logo", caller_model);
     OA_CHECK(!not_a_model.enhanced);
-    OA_CHECK(not_a_model.bytes.data() == original_model.data());
+    OA_CHECK(not_a_model.bytes.data() == caller_model.data());
 
     const materials::ResolvedTexture not_a_texture =
-        lookup.texture("armcom.3do", view(original_picture, 2, 2));
+        lookup.texture("armcom.3do", view(caller_picture, 2, 2));
     OA_CHECK(!not_a_texture.enhanced);
-    OA_CHECK(not_a_texture.picture.pixels.data() == original_picture.data());
+    OA_CHECK(not_a_texture.picture.pixels.data() == caller_picture.data());
 
     OA_CHECK(lookup.remove_texture("LOGO"));
     OA_CHECK(lookup.remove_model("Armcom.3do"));
@@ -127,21 +127,21 @@ void test_a_set_replaces_one_texture_and_one_model() {
     OA_CHECK(lookup.model_count() == 0);
 
     const materials::ResolvedTexture restored =
-        lookup.texture("logo", view(original_picture, 2, 2));
+        lookup.texture("logo", view(caller_picture, 2, 2));
     OA_CHECK(!restored.enhanced);
     OA_CHECK(restored.picture.width == 2);
     OA_CHECK(restored.picture.height == 2);
-    OA_CHECK(restored.picture.pixels.data() == original_picture.data());
-    OA_CHECK(same(restored.picture.pixels, original_picture));
+    OA_CHECK(restored.picture.pixels.data() == caller_picture.data());
+    OA_CHECK(same(restored.picture.pixels, caller_picture));
 
-    const materials::ResolvedModel restored_model = lookup.model("armcom.3do", original_model);
+    const materials::ResolvedModel restored_model = lookup.model("armcom.3do", caller_model);
     OA_CHECK(!restored_model.enhanced);
-    OA_CHECK(restored_model.bytes.data() == original_model.data());
-    OA_CHECK(same(restored_model.bytes, original_model));
+    OA_CHECK(restored_model.bytes.data() == caller_model.data());
+    OA_CHECK(same(restored_model.bytes, caller_model));
 }
 
 /// Clearing the lookup returns the original picture.
-void test_clear_returns_the_original_picture() {
+void test_clear_returns_the_caller_picture() {
     materials::Lookup lookup;
     const std::vector<uint8_t> original{4, 3, 2, 1};
     const std::vector<uint8_t> replacement{8, 7, 6, 5};
@@ -303,7 +303,7 @@ int main() {
     test_a_colour_alone_names_no_map();
     test_nothing_installed_returns_the_original();
     test_a_set_replaces_one_texture_and_one_model();
-    test_clear_returns_the_original_picture();
+    test_clear_returns_the_caller_picture();
     test_a_second_install_replaces();
     test_a_name_that_differs_by_more_than_case_stays();
     test_refusals_leave_the_lookup_unchanged();
