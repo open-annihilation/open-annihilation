@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Darien Crusades pages in the War Room. The library is registered. The behaviour is not in it yet.
+// Shared-campaign pages in the War Room. The library is registered. The behaviour is not in it yet.
 #pragma once
 
 namespace oa::boneyards::kingdoms_ui_screens_by_meta {

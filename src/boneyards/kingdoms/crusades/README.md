@@ -1,6 +1,6 @@
-# The Darien Crusades, where Kingdoms players join a shared campaign
+# The shared campaign Kingdoms players join together
 
-The Darien Crusades, where Kingdoms players join a shared campaign. The library is registered. The behaviour is not in it yet.
+The shared campaign Kingdoms players join together. The library is registered. The behaviour is not in it yet.
 
 Target `oa-boneyards-kingdoms-crusades`, header `oa/boneyards/kingdoms_crusades.hpp`, namespace `oa::boneyards::kingdoms_crusades`.
 

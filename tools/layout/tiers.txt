@@ -224,7 +224,6 @@ src/boneyards/kingdoms/ui/screens/by-war totala
 src/boneyards/kingdoms/warroom totala
 src/boneyards/launch-kingdoms totala
 src/boneyards/report-kingdoms totala
-src/boneyards/rover-kingdoms totala
 src/formats/bink shared
 src/formats/crt shared
 src/formats/gltf shared

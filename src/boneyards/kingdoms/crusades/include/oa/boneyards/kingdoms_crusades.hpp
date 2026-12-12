@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The Darien Crusades, where Kingdoms players join a shared campaign. The library is registered.
+// The shared campaign Kingdoms players join together. The library is registered.
 // The behaviour is not in it yet.
 #pragma once
 

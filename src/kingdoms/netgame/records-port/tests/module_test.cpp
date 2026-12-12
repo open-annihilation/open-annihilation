@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Kingdoms network records bound to this game's layout. This check links the library.
+// Kingdoms network records bound to the layout of this game. This check links the library.
 
 #include "oa/kingdoms/netgame/records_port.hpp"
 

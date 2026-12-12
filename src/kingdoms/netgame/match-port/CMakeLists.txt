@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-# The Kingdoms network match bound to this game's records. Registered empty; the behaviour is not here yet.
+# The Kingdoms network match bound to the records of this game. Registered empty; the behaviour is not here yet.
 add_library(oa-kingdoms-netgame-match-port src/match_port.cpp)
 add_library(oa::kingdoms::netgame::match_port ALIAS oa-kingdoms-netgame-match-port)
 target_include_directories(oa-kingdoms-netgame-match-port PUBLIC include)

@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-# The Darien Crusades, where Kingdoms players join a shared campaign. Registered empty; the behaviour is not here yet.
+# The shared campaign Kingdoms players join together. Registered empty; the behaviour is not here yet.
 add_library(oa-boneyards-kingdoms-crusades src/crusades.cpp)
 add_library(oa::boneyards::kingdoms_crusades ALIAS oa-boneyards-kingdoms-crusades)
 target_include_directories(oa-boneyards-kingdoms-crusades PUBLIC include)
