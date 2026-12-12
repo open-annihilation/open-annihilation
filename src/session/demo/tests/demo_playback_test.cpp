@@ -1711,6 +1711,88 @@ void a_refilled_slot_keeps_its_pace() {
     CHECK(dropped.verdict.clean && !dropped.verdict.paced);
 }
 
+// The same slot is filled again before any frame sees it empty: the unit dies and a unit of the
+// same type is created in that step, with no tick between. The two stays share a type, and only
+// the generation says the second is a new unit. The check still passes.
+void a_same_step_replacement_keeps_its_pace() {
+    RecordedGame game;
+    game.recorder = std::make_unique<Recorder>();
+    auto& recorder = *game.recorder;
+    recorder.start();
+    auto* unit =
+        recorder.machine.match->create({0, 1, {48u * kFixedOne, 0, 48u * kFixedOne}, true, 1, 0});
+    CHECK(unit != nullptr);
+    if (unit == nullptr)
+        return;
+    const auto index = unit->unit_index;
+    constexpr uint32_t live_ticks = 40;
+    for (uint32_t t = 0; t < live_ticks; ++t)
+        recorder.step();
+    recorder.machine.match->kill_unit(
+        index, static_cast<uint8_t>(sim::match_runtime::DeathKind::dismissed)
+    );
+    CHECK(recorder.machine.match->state().units[index].type_index == 0);
+    auto* again =
+        recorder.machine.match->create({0, 1, {80u * kFixedOne, 0, 80u * kFixedOne}, true, 1, 0});
+    CHECK(again != nullptr && again->unit_index == index);
+    if (again == nullptr || again->unit_index != index)
+        return;
+    for (uint32_t t = 0; t < live_ticks; ++t)
+        recorder.step();
+    game.ticks = live_ticks + live_ticks;
+    game.index = index;
+
+    constexpr uint32_t period = kUnitsPerPlayer;
+    const auto replaced = replay_packed(recorder, {});
+    CHECK(replaced.finished && replaced.record_errors == 0 && replaced.tick_errors == 0);
+    CHECK(replaced.verdict.clean && replaced.verdict.paced);
+    uint32_t stays = 0;
+    uint32_t in_stay = 0;
+    bool generation_split = false;
+    bool stay_paced = true;
+    for (std::size_t i = 0; i < replaced.tracked.size(); ++i) {
+        if (i == 0 || replaced.tracked[i].run != replaced.tracked[i - 1].run) {
+            if (in_stay >= 2)
+                ++stays;
+            in_stay = 1;
+            if (i != 0)
+                generation_split = generation_split || replaced.tracked[i].generation !=
+                                                           replaced.tracked[i - 1].generation;
+            continue;
+        }
+        ++in_stay;
+        stay_paced =
+            stay_paced &&
+            replaced.tracked[i].sender_tick - replaced.tracked[i - 1].sender_tick == period;
+    }
+    if (in_stay >= 2)
+        ++stays;
+    CHECK(stays >= 2 && generation_split && stay_paced && replaced.verdict.paced);
+    if (stays < 2 || !generation_split || !stay_paced || !replaced.verdict.paced) {
+        std::fprintf(
+            stderr,
+            "same-step replacement: stays %u generation_split %d stay_paced %d paced %d "
+            "samples %zu\n",
+            stays,
+            generation_split ? 1 : 0,
+            stay_paced ? 1 : 0,
+            replaced.verdict.paced ? 1 : 0,
+            replaced.tracked.size()
+        );
+        for (std::size_t i = 0; i < replaced.tracked.size(); ++i) {
+            const auto& sample = replaced.tracked[i];
+            std::fprintf(
+                stderr,
+                "  run %u sender %u tick %u generation %u\n",
+                sample.run,
+                sample.sender_tick,
+                sample.tick,
+                sample.generation
+            );
+        }
+    }
+}
+
 // Records that reach the match's own hooks (an economy record asking for an
 // answer, an alliance, a resource give) reach the binding behind them, and
 // a packet from a player number no player chunk names is dropped rather
@@ -3844,6 +3926,7 @@ int main() {
     a_session_with_a_unit_of_its_own_is_refused();
     a_drifting_games_recording_keeps_its_pace();
     a_refilled_slot_keeps_its_pace();
+    a_same_step_replacement_keeps_its_pace();
     a_jump_gives_the_viewer_its_picture_back();
     recorded_records_reach_the_binding();
     live_recording_round_trips(false);

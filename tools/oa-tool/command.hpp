@@ -516,12 +516,17 @@ class Failure : public std::runtime_error {
 
 /// Prints every build in a `.tad` or a `.ted`.
 ///
-/// One positional argument is the recording. `--mod-dir` names a mod folder
-/// whose unit table is used instead of the installed game's. `--json` prints
-/// one JSON object. The recording's map is not loaded and no match is
-/// started. A unit table that is not the recording's is refused. A recording
-/// cut off mid-record prints the builds it holds and a last line
-/// `truncated at offset N`, and exits 0.
+/// One positional argument is the recording. `--game-dir` is the installed
+/// game; when it is omitted, `OA_GAME_DIR` is used. `--mod-dir` names a mod
+/// folder whose unit table is layered over that game. The command prints the
+/// map, the length and one line per player, then each build. `--json` prints
+/// JSON Lines: one header object, one object per build, and a truncated
+/// object when the recording is cut. The recording's map is not loaded and
+/// no match is started. A unit table that is not the recording's is refused.
+/// A recording cut off mid-record prints the builds it holds and a last line
+/// `truncated at offset N`, and exits 0. A recording whose packets hold
+/// route batch records is refused. A frame due more than an hour of ticks
+/// beyond the ticks already reached is refused.
 ///
 /// @param arguments the recording and any options
 /// @param[in,out] output receives the builds, or a usage line

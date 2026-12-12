@@ -4,6 +4,7 @@
 #include "oa/session/demo.hpp"
 
 #include "demo_source.hpp"
+#include "oa/session/demo/enhanced_sector.hpp"
 
 #include "oa/formats/oademo/oademo.hpp"
 #include "oa/netgame/match/launch.hpp"
@@ -102,12 +103,10 @@ bool append_route_batch_records(
     return count != 0;
 }
 
-} // namespace
-
 // A recorded packet as the frame the packet layer would have received:
 // sequence dword, then the game records with unit states restored. Reports
 // the last sender tick among its unit states, restored or stored whole, or
-// among its route batch parts (0 when none).
+// among its route batch parts (0 when none). Playback is the only caller.
 bool rebuild_frame(
     const formats::tad::Packet& packet,
     unsigned def_bits,
@@ -177,8 +176,6 @@ bool rebuild_frame(
     }
     return game_records != 0;
 }
-
-namespace {
 
 // The lobby block of the 0x20 record in a player's status datagram.
 bool status_player_info(const formats::tad::PlayerStatus& status, PlayerSetupInfo* info) {
@@ -551,7 +548,8 @@ Made make_frame(
     DemoFrame& out,
     std::vector<RecordedCamera>* cameras
 ) {
-    // Transport id 0 would make the frame a system message.
+    // Transport id 0 would make the frame a system message. scan_route_batches
+    // drops the same sender before it counts records.
     if (playback.sender_ids[packet.sender] == 0) {
         ++stats.unknown_senders;
         return Made::unknown_sender;
@@ -636,6 +634,7 @@ bool make_next_frame(DemoPlayback* playback, DemoFrame& out) {
         }
         if (make_frame(*playback, packet, source.making, counted, frame, out, nullptr) ==
             Made::frame) {
+            source.pending_offset = packet.offset;
             ++source.next_frame;
             return true;
         }
@@ -884,6 +883,17 @@ uint16_t load_u16(const uint8_t* at) noexcept {
     return static_cast<uint16_t>(at[0] | (at[1] << 8));
 }
 
+namespace {
+
+/// The most bytes before a recording's first packet.
+constexpr std::size_t most_head_bytes =
+    (2 + formats::tad::limit::sectors + 2 * formats::tad::limit::players + 1) *
+    formats::tad::limit::chunk_bytes;
+
+/// Finds where a recording's packets start.
+///
+/// Walks the chunks as a whole parse reads them: the header, the sector
+/// count, the sectors, the players, their statuses and the unit checks.
 std::size_t packets_start(std::span<const uint8_t> bytes) {
     namespace layout = formats::tad::layout;
     std::size_t at = 0;
@@ -919,6 +929,8 @@ std::size_t packets_start(std::span<const uint8_t> bytes) {
     }
     return at;
 }
+
+} // namespace
 
 std::string read_bytes_before_packets(
     RecordingBytes& bytes, std::vector<uint8_t>& first, std::size_t& packets_at
@@ -1014,6 +1026,73 @@ forms_for(const std::optional<formats::tad::RecordedLimits>& limits) noexcept {
     return limits && limits->weapon_types > formats::tad::recorded_base_weapon_types
                ? formats::tad::RecordForms::wide
                : formats::tad::RecordForms::narrow;
+}
+
+EnhancedSector enhanced_sector(const formats::tad::Demo& demo) {
+    EnhancedSector read;
+    const formats::tad::Sector* sector =
+        formats::tad::find_sector(demo, formats::tad::SectorType::enhanced_mode);
+    if (sector == nullptr)
+        return read;
+    const std::optional<formats::tad::RecordedEnhancedMode> saved =
+        formats::tad::decode_enhanced_mode_sector(*sector);
+    if (!saved) {
+        read.status = EnhancedSectorStatus::unreadable;
+        return read;
+    }
+    if (saved->needed_version != 0) {
+        const uint32_t packed = saved->needed_version;
+        read.version = std::to_string(packed >> 16) + "." + std::to_string((packed >> 8) & 0xffu) +
+                       "." + std::to_string(packed & 0xffu);
+    }
+    const std::optional<data::enhanced_mode::FeatureSet> features =
+        data::enhanced_mode::features_from_sector_bits(saved->feature_bits);
+    if (!features) {
+        read.status = EnhancedSectorStatus::unknown_features;
+        return read;
+    }
+    read.status = EnhancedSectorStatus::read;
+    read.choice.revision = saved->revision;
+    read.choice.features = *features;
+    return read;
+}
+
+RouteBatchScan scan_route_batches(const DemoPlayback& playback) {
+    RouteBatchScan scan;
+    if (playback.source == nullptr)
+        return scan;
+    std::unique_ptr<RecordingBytes> bytes;
+    if (std::string why_not = playback.source->open_bytes(bytes); !why_not.empty()) {
+        scan.failure = std::move(why_not);
+        return scan;
+    }
+    PacketReader reader(std::move(bytes));
+    if (std::string why_not = reader.start_at(playback.source->packets_at, 0); !why_not.empty()) {
+        scan.failure = std::move(why_not);
+        return scan;
+    }
+    PlaybackStats stats;
+    std::vector<uint8_t> frame;
+    const formats::tad::RecordForms forms = forms_for(playback.limits);
+    for (;;) {
+        formats::tad::Packet packet{};
+        bool ended = false;
+        if (std::string why_not = reader.next(packet, ended); !why_not.empty()) {
+            if (reader.stop().fault == PacketFault::cut)
+                break;
+            scan.failure = std::move(why_not);
+            return scan;
+        }
+        if (ended)
+            break;
+        // make_frame drops a sender no player chunk names. Count the same packets.
+        if (playback.sender_ids[packet.sender] == 0)
+            continue;
+        uint32_t last_tick = 0;
+        (void)rebuild_frame(packet, playback.unit_def_bits, forms, &frame, &last_tick, &stats);
+    }
+    scan.records = stats.route_batch_records;
+    return scan;
 }
 
 RecordedPlayer
@@ -1373,14 +1452,12 @@ bool demo_session_begin(
     netgame::match::packet_layer_start(
         session->connection.packets, demo_transport(&session->playback)
     );
-    const bool play_wide =
-        session->playback.limits.has_value() &&
-        session->playback.limits->weapon_types > formats::tad::recorded_base_weapon_types;
-    session->connection.packets->receiver.wide_records = play_wide;
+    session->connection.packets->receiver.wide_records =
+        forms_for(session->playback.limits) == formats::tad::RecordForms::wide;
     // A recording that holds route batch records plays them as the machine
     // that recorded it did; one without them splits as before.
     session->connection.packets->receiver.route_batches =
-        session->playback.stats.route_batch_records != 0;
+        recording_has_route_batches(session->playback.stats.route_batch_records);
     netgame::match::match_binding_init(&session->binding, match, &session->net);
     session->binding.full_record_probe = {session, note_full_record};
     session->full_records = {};

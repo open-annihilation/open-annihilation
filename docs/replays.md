@@ -853,7 +853,24 @@ could not be opened. A recording cut off before the unit-check chunk ends
 is refused: `the recording's header is cut off at offset N`, exit 1. A
 recording cut off after that head, mid-record, prints every build up to the
 last whole record, then a last line `truncated at offset N`, and exits 0.
-Playback of the same file is unchanged: it still refuses the file.
+The cut is the packet reader's own: a chunk whose length is missing, or
+whose bytes run past the end of the file. Playback of the same file is
+unchanged: it still refuses the file.
+
+A frame whose due tick is more than 108,000 ticks beyond the tick the
+command has reached, or beyond the highest due tick it has already seen,
+is refused, and the command exits 1. 108,000 ticks is one hour at the
+recorded pace of 30 ticks a second. A real gap between frames is a few
+hundred ticks, so an hour is far past one. The bound follows the
+recording's own ticks, so a recording made faster than real time is read.
+The refusal names the packet's file offset and the tick, and the command
+does not wait for that tick.
+
+A recording whose packets hold route batch records is refused with
+`route batches are not read as builds`, and the command exits 1. Playback
+admits those records only when the recording holds them, and takes the unit
+states from them. The command uses that same decision. It does not print
+builds for a recording it cannot apply the way playback does.
 
 `--json` prints JSON Lines, one object a line, and nothing that is not JSON.
 A finish that never comes, and a builder that was never linked, are `null`.
@@ -1392,7 +1409,9 @@ recording's unit limit. The check follows one stay in the slot. When the
 slot is empty, or another unit takes it, the next full record starts the
 count again, and the ticks while the slot was empty are not a missing
 record. A full record missing while that same unit still holds the slot
-fails the check.
+fails the check. The last round before a unit dies, and the first round after
+its replacement is finished, are not required. An unfinished unit sends no
+full record, like an empty slot.
 
 The first keyframe is taken while the replay loads, before the first drawn
 frame, in the window and in a headless run that was asked to jump. A

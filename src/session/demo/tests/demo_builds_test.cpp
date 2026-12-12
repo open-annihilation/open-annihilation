@@ -10,10 +10,12 @@
 #include "oa/session/demo/builds.hpp"
 #include "oa/test/check.hpp"
 
+#include <array>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <iterator>
 #include <span>
 #include <string>
 #include <string_view>
@@ -198,6 +200,143 @@ void cut_mid_record() {
     OA_CHECK(json.find("{\"kind\":\"build\"") != std::string::npos);
 }
 
+// The offset is the packet reader's own cut, the chunk whose length is missing. A length that is
+// present and below 2 is a bad chunk, so the same file refuses and keeps no builds.
+void short_chunk_is_refused() {
+    Made made = recording();
+    OA_CHECK(made.second_packet + 1 < made.bytes.size());
+    made.bytes[made.second_packet] = 1;
+    made.bytes[made.second_packet + 1] = 0;
+    const auto table = table_of(0x1000U, "MEX");
+    const demo::BuildReport report = demo::demo_list_builds(made.bytes, table);
+    if (report.truncated ||
+        report.refusal.find("packet: chunk length below 2") == std::string::npos)
+        show("short", report, {});
+    OA_CHECK(!report.truncated);
+    OA_CHECK(report.builds.empty());
+    OA_CHECK(report.refusal.find("packet: chunk length below 2") != std::string::npos);
+}
+
+// A sender tick of 0x7fffffff is due far past the ticks already reached. The read refuses at once
+// and names that tick, rather than walking towards it.
+void sender_tick_past_the_clock_is_refused() {
+    Bytes leading{tad::payload_marker};
+    leading.push_back(static_cast<uint8_t>(tad::RecordType::tick_base));
+    put32(leading, 0x7fffffffU);
+    leading.push_back(static_cast<uint8_t>(tad::RecordType::empty_tick));
+    const Made made = recording("alpha", std::move(leading));
+    const auto table = table_of(0x1000U, "MEX");
+    const demo::BuildReport report = demo::demo_list_builds(made.bytes, table);
+    const std::string due = "is due at tick 2147483647";
+    const std::string where = "frame at offset " + std::to_string(made.first_packet);
+    // The first tick the walk reaches, plus one hour. Refusing here means the walk did not start.
+    const std::string allowed = "past tick 108001 which the recording's ticks allow";
+    if (report.refusal.find(where) == std::string::npos ||
+        report.refusal.find(due) == std::string::npos ||
+        report.refusal.find(allowed) == std::string::npos)
+        show("clock", report, {});
+    OA_CHECK(report.builds.empty());
+    OA_CHECK(!report.truncated);
+    OA_CHECK(report.refusal.find(where) != std::string::npos);
+    OA_CHECK(report.refusal.find(due) != std::string::npos);
+    OA_CHECK(report.refusal.find(allowed) != std::string::npos);
+}
+
+// Packet delays of 1 ms while sender ticks run into the thousands. Each build is its own
+// packet, as a recording keeps every record but a unit state, and follows the empty tick that
+// names its sender tick. The wall clock is a few milliseconds; every build is still read.
+void fast_recording_reads_every_build() {
+    auto empty_at = [](uint32_t tick) {
+        Bytes payload{tad::payload_marker};
+        payload.push_back(static_cast<uint8_t>(tad::RecordType::tick_base));
+        put32(payload, tick);
+        payload.push_back(static_cast<uint8_t>(tad::RecordType::empty_tick));
+        return payload;
+    };
+    auto built_at = [](uint16_t unit) {
+        oa::netgame::UnitCreatedRecord created{};
+        created.unit_def_index = 1;
+        created.unit_index = unit;
+        created.position[0] = static_cast<int32_t>(unit) << 16;
+        created.position[2] = 4 << 16;
+        const Bytes created_bytes = encoded_record(created);
+        const Bytes link_bytes = encoded_record(oa::netgame::BuilderLinkRecord{unit, unit});
+        Bytes payload{tad::payload_marker};
+        payload.insert(payload.end(), created_bytes.begin(), created_bytes.end());
+        payload.insert(payload.end(), link_bytes.begin(), link_bytes.end());
+        return payload;
+    };
+
+    Bytes checks;
+    checks.push_back(tad::unit_check_type);
+    checks.push_back(0x02);
+    put32(checks, 0);
+    put32(checks, 0x1000U);
+    put32(checks, 0);
+    const Bytes status{tad::payload_marker};
+    tad::Demo demo_file;
+    demo_file.version = tad::supported_version;
+    demo_file.max_units = 10;
+    demo_file.map_name = "Ridge";
+    demo_file.players = {{0, static_cast<uint8_t>(tad::RecordedSide::arm), 1, "alpha"}};
+    demo_file.statuses = {{1, status}};
+    demo_file.unit_checks = checks;
+    constexpr uint32_t ticks[] = {1000u, 2500u, 4000u};
+    // The packet spans view these vectors, so they have to outlive the write.
+    std::array<Bytes, 6> held{};
+    for (std::size_t index = 0; index < std::size(ticks); ++index) {
+        held[index * 2] = empty_at(ticks[index]);
+        held[index * 2 + 1] = built_at(static_cast<uint16_t>(index + 1));
+        demo_file.packets.push_back({0, 1, 0, 1, held[index * 2]});
+        demo_file.packets.push_back({0, 1, 0, 1, held[index * 2 + 1]});
+    }
+    const tad::WriteResult written = tad::write(demo_file);
+    OA_CHECK(written.ok());
+    const auto table = table_of(0x1000U, "MEX");
+    const demo::BuildReport report = demo::demo_list_builds(written.bytes, table);
+    const std::string text = demo::demo_builds_text(report, false);
+    if (!report.refusal.empty() || report.builds.size() != 3)
+        show("fast", report, text);
+    OA_CHECK(report.refusal.empty());
+    OA_CHECK(!report.truncated);
+    OA_CHECK(report.length_ms == 6);
+    OA_CHECK(report.builds.size() == 3);
+    if (report.builds.size() == 3) {
+        for (std::size_t index = 0; index < std::size(ticks); ++index) {
+            const demo::BuildLine& line = report.builds[index];
+            OA_CHECK(line.unit == static_cast<uint16_t>(index + 1));
+            OA_CHECK(line.start_tick == ticks[index]);
+            OA_CHECK(line.finish_tick == ticks[index] + 1u);
+            const std::string expected = "start " + std::to_string(ticks[index]) + " finish " +
+                                         std::to_string(ticks[index] + 1u) + " player 0 unit " +
+                                         std::to_string(index + 1) + " builder " +
+                                         std::to_string(index + 1) + " type MEX x " +
+                                         std::to_string(index + 1) + " z 4\n";
+            OA_CHECK(text.find(expected) != std::string::npos);
+        }
+    }
+}
+
+// Playback admits route batches only when the recording holds one. This reader does not apply
+// them, so the file is refused in the tool's own words.
+void route_batches_are_refused() {
+    Bytes leading{tad::payload_marker, 0xe5};
+    put16(leading, 16);
+    put32(leading, 1);
+    put32(leading, 0);
+    put32(leading, 0);
+    leading.push_back(0);
+    const Made made = recording("alpha", std::move(leading));
+    const auto table = table_of(0x1000U, "MEX");
+    const demo::BuildReport report = demo::demo_list_builds(made.bytes, table);
+    if (report.refusal != "route batches are not read as builds")
+        show("routes", report, {});
+    OA_CHECK(report.refusal == "route batches are not read as builds");
+    OA_CHECK(report.refusal.find("demo playback:") != 0);
+    OA_CHECK(report.builds.empty());
+    OA_CHECK(!report.truncated);
+}
+
 void loading_record_before_create() {
     Bytes leading{tad::payload_marker};
     leading.push_back(static_cast<uint8_t>(oa::netgame::RecordType::game_start));
@@ -307,6 +446,10 @@ int main() {
     refused_unit_table();
     feature_removed_on_finish();
     cut_mid_record();
+    short_chunk_is_refused();
+    sender_tick_past_the_clock_is_refused();
+    fast_recording_reads_every_build();
+    route_batches_are_refused();
     loading_record_before_create();
     not_a_recording();
     windows_1252_name();

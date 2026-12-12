@@ -20,6 +20,7 @@
 #include "oa/netgame/match/launch.hpp"
 #include "oa/netgame/match/net_match.hpp"
 #include "oa/session/demo.hpp"
+#include "oa/session/demo/enhanced_sector.hpp"
 #include "oa/core/player.h"
 #include "oa/core/player_setup.h"
 #include "oa/core/unit_def.h"
@@ -218,26 +219,21 @@ void NetworkPlay::start_demo_playback() {
     namespace mode = oa::data::enhanced_mode;
     mode::Choice enhanced_choice{};
     std::string stored_version;
-    if (const auto* sector = oa::formats::tad::find_sector(
-            session->playback.demo, oa::formats::tad::SectorType::enhanced_mode
-        )) {
-        const auto saved = oa::formats::tad::decode_enhanced_mode_sector(*sector);
-        if (!saved)
-            throw std::runtime_error("demo playback: Enhanced Mode rules cannot be read");
-        const auto features = mode::features_from_sector_bits(saved->feature_bits);
-        if (saved->needed_version != 0) {
-            const uint32_t packed = saved->needed_version;
-            stored_version = std::to_string(packed >> 16) + "." +
-                             std::to_string((packed >> 8) & 0xffu) + "." +
-                             std::to_string(packed & 0xffu);
-        }
-        if (!features) {
-            const std::string sentence = fill_recorded_refusal(stored_version);
-            std::cerr << sentence << '\n';
-            throw std::runtime_error(sentence);
-        }
-        enhanced_choice.revision = saved->revision;
-        enhanced_choice.features = *features;
+    const demo::EnhancedSector enhanced = demo::enhanced_sector(session->playback.demo);
+    switch (enhanced.status) {
+    case demo::EnhancedSectorStatus::absent:
+        break;
+    case demo::EnhancedSectorStatus::unreadable:
+        throw std::runtime_error("demo playback: Enhanced Mode rules cannot be read");
+    case demo::EnhancedSectorStatus::unknown_features: {
+        const std::string sentence = fill_recorded_refusal(enhanced.version);
+        std::cerr << sentence << '\n';
+        throw std::runtime_error(sentence);
+    }
+    case demo::EnhancedSectorStatus::read:
+        enhanced_choice = enhanced.choice;
+        stored_version = enhanced.version;
+        break;
     }
     if (mode::choice_lacks_support(enhanced_choice)) {
         const std::string sentence = fill_recorded_refusal(stored_version);
