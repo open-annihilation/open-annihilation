@@ -1,15 +1,24 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-# The Kingdoms match record shared by the simulation. Registered empty; the behaviour is not here yet.
-add_library(oa-kingdoms-core-game src/game.cpp)
+# Kingdoms match records. Header-only: game.h is the layout, and it compiles
+# as C11 and as C++20.
+enable_language(C)
+
+add_library(oa-kingdoms-core-game INTERFACE)
 add_library(oa::kingdoms::core::game ALIAS oa-kingdoms-core-game)
-target_include_directories(oa-kingdoms-core-game PUBLIC include)
-target_link_libraries(oa-kingdoms-core-game PRIVATE oa-options)
-target_compile_features(oa-kingdoms-core-game PUBLIC cxx_std_20)
+target_include_directories(oa-kingdoms-core-game INTERFACE include)
+target_link_libraries(oa-kingdoms-core-game INTERFACE oa-core-types)
+target_compile_features(oa-kingdoms-core-game INTERFACE cxx_std_20)
 
 if(BUILD_TESTING)
-  add_executable(oa-kingdoms-core-game-test tests/module_test.cpp)
-  target_link_libraries(oa-kingdoms-core-game-test PRIVATE oa-kingdoms-core-game oa-test-support oa-options)
-  add_test(NAME kingdoms-core-game COMMAND oa-kingdoms-core-game-test)
+  add_executable(oa-kingdoms-core-game-c-test tests/records_test.c)
+  set_target_properties(oa-kingdoms-core-game-c-test PROPERTIES
+    C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
+  target_link_libraries(oa-kingdoms-core-game-c-test PRIVATE oa-kingdoms-core-game oa-options)
+  add_test(NAME kingdoms-core-game-c COMMAND oa-kingdoms-core-game-c-test)
+
+  add_executable(oa-kingdoms-core-game-cpp-test tests/records_test.cpp)
+  target_link_libraries(oa-kingdoms-core-game-cpp-test PRIVATE oa-kingdoms-core-game oa-options)
+  add_test(NAME kingdoms-core-game-cpp COMMAND oa-kingdoms-core-game-cpp-test)
 endif()

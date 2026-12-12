@@ -1,7 +1,27 @@
-# The Kingdoms match record shared by the simulation
+# Kingdoms match records
 
-The Kingdoms match record shared by the simulation. The library is registered. The behaviour is not in it yet.
+The match state, its message ring and seats, the match settings, and the
+blocks a seat points at. These records belong to Kingdoms. They are separate
+from the records in `src/core`.
 
-Target `oa-kingdoms-core-game`, header `oa/kingdoms/core/game.hpp`, namespace `oa::kingdoms::core::game`.
+`game.h` compiles as C11 and as C++20. In C++ the types live in
+`namespace oa::kingdoms`. The struct tags carry a Kingdoms prefix, so one
+program can include both games' records. `game.hpp` includes `game.h`.
+Target `oa-kingdoms-core-game` is header-only.
 
-`module_present` reports that the library is linked. The test `kingdoms-core-game` checks that.
+| Record | Size |
+|---|---|
+| `KingdomsGame` | `0x19f98` |
+| `KingdomsPlayer` | `0x110`, eleven inline, ten walked |
+| `KingdomsPlayerInfo` | `0x9c`, through `player_info` |
+| `KingdomsPlayerPool` | `0x190`, through `float_object` |
+| `KingdomsMatchSettings` | `0x25`, its own record |
+| `KingdomsMessage` | `0x132`, thirty inline |
+| `KingdomsPhaseTimer` | `0x1f0c`, embedded in the match state |
+
+Every record is packed. Each record's size and each field's offset are
+pinned. A '?' at the start of a comment marks a tentative name. Bytes
+between named fields stay in the record so the sizes hold.
+
+Tests `kingdoms-core-game-c` and `kingdoms-core-game-cpp` include both
+games' core headers and check the sizes and a handful of field bytes.
