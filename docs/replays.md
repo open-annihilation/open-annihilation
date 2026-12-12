@@ -367,16 +367,18 @@ demo map: archipelago, 2 matched
 
 When no map of the game and no pack map has that name, playback reads the
 recorded name once more, with every `[` as `(` and every `]` as `)`, and
-looks for a file stem. A mission name is not read that way. One stem is
-played, and the log names the rule:
+looks for a file stem, with A-Z read as a-z, as the exact lookup does. A
+mission name is not read that way. One stem is played, and the log names
+the rule:
 
 ```
 demo map: zz00310, 1 matched, [ ] as ( )
 ```
 
-When more than one stem matches, playback refuses and names each map.
-An exact stem or mission name is used instead, and this second reading
-does not replace it.
+When more than one stem matches, including two packs that share a file
+name, playback refuses and names each map. It does not ask whether a map
+can be played with the mod. An exact stem or mission name always wins;
+this second reading never replaces it.
 
 The skirmish list and the battle room still choose a pack map by its
 joined name, `stem@id`.

@@ -1103,6 +1103,48 @@ void test_bracket_recorded_name(const Scratch& scratch) {
     OA_CHECK(won.map.has_value() && !won.brackets && won.names.empty());
     if (won.map)
         OA_CHECK(won.map->name == "renamed@b-pack" && won.map->matched == 1);
+
+    // Playback's own step: an installed stem, one folded pack, and a refusal
+    // that names every folded match, packs and installed stems together.
+    const std::vector<std::string> one_stem{"(l) marcellus"};
+    const oa::app::RecordedPlayback installed_stem =
+        oa::app::resolve_recorded_playback("[L] Marcellus", {}, one_stem);
+    OA_CHECK(installed_stem.refusal.empty());
+    OA_CHECK(installed_stem.name == "(l) marcellus");
+    OA_CHECK(installed_stem.line == "demo map: (l) marcellus, 1 matched, [ ] as ( )");
+
+    const oa::app::RecordedPlayback folded_pack =
+        oa::app::resolve_recorded_playback("[L] Marcellus", found, {});
+    OA_CHECK(folded_pack.refusal.empty());
+    OA_CHECK(folded_pack.name == "(L) Marcellus@zz00310");
+    OA_CHECK(folded_pack.line == "demo map: zz00310, 1 matched, [ ] as ( )");
+
+    const std::vector<std::string> also_installed{"(l) marcellus"};
+    const oa::app::RecordedPlayback both_places =
+        oa::app::resolve_recorded_playback("[L] Marcellus", found, also_installed);
+    OA_CHECK(
+        both_places.refusal ==
+        "demo map '[L] Marcellus' matches '(L) Marcellus@zz00310' and '(l) marcellus'"
+    );
+    OA_CHECK(both_places.name.empty() && both_places.line.empty());
+
+    const oa::app::RecordedPlayback several =
+        oa::app::resolve_recorded_playback("[L] Tide", installed, {});
+    OA_CHECK(
+        several.refusal == "demo map '[L] Tide' matches '(L) Tide@a-tide' and '(L) Tide@b-tide'"
+    );
+
+    // An exact pack match ignores installed stems and keeps its own line.
+    const oa::app::RecordedPlayback exact_line =
+        oa::app::resolve_recorded_playback("[L] Marcellus", won, one_stem);
+    OA_CHECK(exact_line.refusal.empty());
+    OA_CHECK(exact_line.name == "renamed@b-pack");
+    OA_CHECK(exact_line.line == "demo map: b-pack, 1 matched");
+
+    // A name with no bracket does not take the installed stems.
+    const oa::app::RecordedPlayback plain =
+        oa::app::resolve_recorded_playback("Shore", {}, one_stem);
+    OA_CHECK(plain.refusal == "demo map 'Shore' is not installed");
 }
 
 } // namespace

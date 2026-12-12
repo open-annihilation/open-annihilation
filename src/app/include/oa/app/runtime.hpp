@@ -469,8 +469,19 @@ struct PackageOptions;
 
 class MapPacks;
 struct PackMap;
-struct RecordedPackMap;
+struct RecordedPackChoice;
 class OaLayer;
+
+/// How a recorded file stem was taken.
+///
+/// Playback uses this when a folded map name matches one file of the game
+/// and no pack map. The skirmish selector is tried first. A file it refuses
+/// is offered to the campaign loader.
+enum class RecordedFile : uint8_t {
+    missing,  ///< neither took the file
+    selected, ///< the skirmish selector took it
+    mission,  ///< the campaign loader took it
+};
 
 namespace content {
 class Service;
@@ -7754,16 +7765,25 @@ class Runtime final : public menu::Host,
 
   public:
 
-    /// Finds the installed map pack map a recording names, for playback when
-    /// none of the game's own maps has that name: a map whose OTA mission name
-    /// or file stem equals `recorded`, ignoring ASCII case, in the lowest pack
-    /// id that has one. The pack is not mounted.
+    /// The pack map playback uses for a name a recording stores.
     ///
-    /// @param recorded the map name the recording holds
-    /// @return the `<stem>@<id>` name to select, the pack and how many packs
-    ///         matched; nothing when no installed pack has the map
-    [[nodiscard]] std::optional<RecordedPackMap>
-    recorded_pack_map(const std::string& recorded) const;
+    /// An exact stem or mission name wins. When nothing matches, every `[`
+    /// is read as `(` and every `]` as `)`, against file stems only. The
+    /// pack is not mounted. The game's own maps are not consulted.
+    ///
+    /// @param recorded the name the recording stores
+    /// @param choice the one map, or every folded stem when more than one matches
+    void recorded_pack_choice(std::string_view recorded, RecordedPackChoice& choice) const;
+
+    /// Takes a file stem for playback: the skirmish selector, then the campaign loader.
+    ///
+    /// A stem the selector accepts is that map. A stem it refuses is a
+    /// campaign mission when the loader has the file. Nothing is mounted
+    /// from a map pack.
+    ///
+    /// @param stem the file name without its extension
+    /// @return which one took it; missing when neither did
+    [[nodiscard]] RecordedFile take_recorded_file(std::string_view stem);
 
     /// Replaces the mutators the next matches apply.
     ///

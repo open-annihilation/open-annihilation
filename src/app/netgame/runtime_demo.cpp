@@ -365,47 +365,28 @@ void NetworkPlay::start_demo_playback() {
     // read as ( and every ] as ), against file stems only. Two such stems
     // are refused by name. An exact match is never replaced by that try.
     if (!select_map_named(recording.map_name)) {
-        const RecordedPackChoice choice =
-            runtime_.map_packs().choose_recorded_pack(recording.map_name);
-        if (choice.map && !choice.brackets) {
-            if (!select_map_named(choice.map->name))
+        RecordedPackChoice choice;
+        runtime_.recorded_pack_choice(recording.map_name, choice);
+        std::vector<std::string> installed;
+        const std::string folded = parentheses_for_brackets(recording.map_name);
+        if (folded != recording.map_name)
+            installed = installed_stems_matching(runtime_, folded);
+        const RecordedPlayback decided =
+            resolve_recorded_playback(recording.map_name, choice, installed);
+        if (!decided.refusal.empty())
+            throw std::runtime_error(decided.refusal);
+        // A pack map is `<stem>@<id>`. An installed stem is a file of the
+        // game, and one the skirmish selector refuses may be a campaign mission.
+        if (choice.map) {
+            if (!select_map_named(decided.name))
                 throw std::runtime_error("demo map '" + recording.map_name + "' is not installed");
-            std::cerr << "demo map: " << choice.map->pack_id << ", " << choice.map->matched
-                      << " matched\n";
         } else {
-            std::vector<std::string> names = choice.names;
-            const std::string folded = parentheses_for_brackets(recording.map_name);
-            if (folded != recording.map_name) {
-                const std::vector<std::string> installed =
-                    installed_stems_matching(runtime_, folded);
-                names.insert(names.end(), installed.begin(), installed.end());
-            }
-            std::sort(names.begin(), names.end());
-            if (names.size() > 1)
-                throw std::runtime_error(folded_stem_refusal(recording.map_name, names));
-            if (choice.map && choice.brackets) {
-                if (!select_map_named(choice.map->name))
-                    throw std::runtime_error(
-                        "demo map '" + recording.map_name + "' is not installed"
-                    );
-                std::cerr << "demo map: " << choice.map->pack_id << ", 1 matched, [ ] as ( )\n";
-            } else if (names.size() == 1) {
-                const std::string& stem = names[0];
-                mission_map_taken_ = false;
-                bool taken = runtime_.select_map(stem) != 0;
-                if (!taken && runtime_.load_campaign_map(stem)) {
-                    mission_map_taken_ = true;
-                    taken = true;
-                }
-                if (!taken)
-                    throw std::runtime_error(
-                        "demo map '" + recording.map_name + "' is not installed"
-                    );
-                std::cerr << "demo map: " << stem << ", 1 matched, [ ] as ( )\n";
-            } else {
+            const RecordedFile taken = runtime_.take_recorded_file(decided.name);
+            mission_map_taken_ = taken == RecordedFile::mission;
+            if (taken == RecordedFile::missing)
                 throw std::runtime_error("demo map '" + recording.map_name + "' is not installed");
-            }
         }
+        std::cerr << decided.line << '\n';
     }
     // The stream names the map. A map only the campaign loader accepts is a
     // mission, whatever the container's description says, and playback keeps

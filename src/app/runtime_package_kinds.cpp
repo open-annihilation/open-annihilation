@@ -94,8 +94,16 @@ MapPacks& Runtime::map_packs() const {
     return map_pack_state_->packs;
 }
 
-std::optional<RecordedPackMap> Runtime::recorded_pack_map(const std::string& recorded) const {
-    return map_packs().find_recorded_map(recorded, false);
+void Runtime::recorded_pack_choice(std::string_view recorded, RecordedPackChoice& choice) const {
+    choice = map_packs().choose_recorded_pack(recorded);
+}
+
+RecordedFile Runtime::take_recorded_file(std::string_view stem) {
+    if (select_map(stem) != 0)
+        return RecordedFile::selected;
+    if (load_campaign_map(stem))
+        return RecordedFile::mission;
+    return RecordedFile::missing;
 }
 
 bool Runtime::package_target_in_use(

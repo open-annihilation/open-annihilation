@@ -186,6 +186,13 @@ class MapPacks {
     /// Reads each listed map's OTA mission name, once until the next refresh.
     void read_mission_names() const;
 
+    /// The listed maps, each with the OTA mission name kept for it.
+    ///
+    /// The first call reads those names.
+    ///
+    /// @return one row per listed map
+    [[nodiscard]] std::vector<RecordedCandidate> recorded_candidates() const;
+
     std::filesystem::path maps_folder_{};
     /// One pack kept for a replay. Empty when playback uses Maps only.
     std::filesystem::path replay_folder_{};
@@ -340,6 +347,39 @@ folded_stem_refusal(std::string_view recorded, std::span<const std::string> name
 /// @return the choice
 [[nodiscard]] RecordedPackChoice choose_recorded_candidates(
     std::string_view recorded, std::span<const RecordedCandidate> candidates
+);
+
+/// How playback finishes a recorded map the game's own maps did not take.
+struct RecordedPlayback {
+    /// The name playback selects: a pack map's `<stem>@<id>`, or an installed
+    /// file stem. Empty when playback refuses.
+    std::string name{};
+    /// The log line, without a newline. Empty when playback refuses.
+    std::string line{};
+    /// The sentence playback reports. Empty when a map was chosen.
+    std::string refusal{};
+};
+
+/// Chooses the map, the log line or the refusal for a recorded name.
+///
+/// An exact pack map (`choice.map` set and `choice.brackets` clear) is
+/// selected, and `installed_stems` is ignored. Otherwise the folded pack
+/// names and, when `recorded` holds a `[` or a `]`, the installed stems are
+/// one list. More than one name is a refusal that names every one, in byte
+/// order. One folded pack map is selected and the line names the bracket
+/// rule. One installed stem is selected the same way, and the line names
+/// that stem. Nothing left is the not-installed refusal. The comparison of
+/// the bracket fold is the caller's: this reads the names it is given.
+///
+/// @param recorded the name the recording stores
+/// @param choice the pack lookup
+/// @param installed_stems file stems of the game's own maps that match the
+///        name with `[` read as `(` and `]` as `)`
+/// @return the map to select, the log line, or the refusal
+[[nodiscard]] RecordedPlayback resolve_recorded_playback(
+    std::string_view recorded,
+    const RecordedPackChoice& choice,
+    std::span<const std::string> installed_stems
 );
 
 /// One row of a map's compatible table.
