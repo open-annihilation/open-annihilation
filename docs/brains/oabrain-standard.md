@@ -802,10 +802,17 @@ it. The menu data is gathered at load. It stays out of that hash, and out
 of the computer player's own builds.
 
 A missing page is replaced by the builder's side download page. The prefix
-is the builder's own side, so a captured or given builder keeps the menu of
-the side that built it. When the HUD has to fetch a missing page, it uses
-the side of the player who is looking. The two pages are the same while the
-builder remains on its own side.
+is the builder's own side, so a captured or given builder keeps its own
+side's menu. When the HUD has to fetch a missing page, it uses the side of
+the player who is looking. The two pages are the same while the builder
+remains on its own side.
+
+The menu reads the width and height written in the page file. The HUD, once
+the page is loaded, replaces a button's size with its picture's frame, or
+with the shared BUTTONS0 frame when the button has no picture of its own.
+No unit button in the base game is written with a zero width or height, and
+none of the builders this programme checks is either, so the two readings
+name the same units. A button written at zero size stays off the menu.
 
 `game.mod.sides` lists every loaded SIDEDATA side in order from `SIDE0`,
 up to the mod's `limits.sides` (five without a mod). Lua indexes them from

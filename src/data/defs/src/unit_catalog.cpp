@@ -120,23 +120,6 @@ void load_download_entry(
     }
 }
 
-constexpr uint8_t menu_gadget_panel = 0;
-constexpr uint8_t menu_gadget_button = 1;
-constexpr uint32_t menu_first_build_button = 4;
-constexpr uint32_t menu_name_capacity = 33;
-// gui_layout::limit::name_bytes. A page file's name is this many characters.
-constexpr std::size_t menu_gui_name_bytes = 15;
-constexpr uint32_t menu_page_gadgets = 1024;
-
-struct MenuGadget {
-    uint8_t type{};
-    int active{};
-    int width{};
-    int height{};
-    bool grayed{};
-    char name[menu_name_capacity]{};
-};
-
 struct MenuIds {
     uint16_t* data{};
     uint32_t count{};
@@ -183,14 +166,6 @@ bool menu_holds(const uint16_t* ids, uint32_t count, uint16_t id) noexcept {
     return false;
 }
 
-/// True when the bytes hold a zero. A compiled GUI does, and the HUD does not draw it.
-bool text_has_nul(const uint8_t* data, uint32_t size) noexcept {
-    for (uint32_t index = 0; index < size; ++index)
-        if (data[index] == 0)
-            return true;
-    return false;
-}
-
 /// Copies a fixed field into a zero-terminated buffer.
 void copy_field(char* out, std::size_t capacity, const char* text, std::size_t text_size) noexcept {
     if (capacity == 0)
@@ -228,90 +203,8 @@ void download_prefix(
     copy_field(out, capacity, side_name, sizeof side_name);
 }
 
-/// Reads one GUI the way the build page does. `shown` is false when the HUD
-/// would not draw the file. Returns false only when out of memory.
-bool read_menu_gadgets(
-    const formats::tdf::Document* document, MenuGadget** gadgets, uint32_t* count, bool* shown
-) noexcept {
-    *gadgets = nullptr;
-    *count = 0;
-    *shown = false;
-    const uint32_t children = formats::tdf::child_count(document->root);
-    if (children == 0 || children > menu_page_gadgets)
-        return true;
-    auto* parsed = static_cast<MenuGadget*>(std::calloc(children, sizeof(MenuGadget)));
-    if (parsed == nullptr)
-        return false;
-    for (uint32_t gadget_index = 0; gadget_index < children; ++gadget_index) {
-        const formats::tdf::Block* gadget = formats::tdf::child_at(document->root, gadget_index);
-        const formats::tdf::Block* common = formats::tdf::find_child(gadget, "COMMON");
-        if (common == nullptr) {
-            std::free(parsed);
-            return true;
-        }
-        MenuGadget& slot = parsed[gadget_index];
-        const auto id = static_cast<uint32_t>(formats::tdf::get_int(common, "id", 0));
-        slot.type = static_cast<uint8_t>(id & 0xffu);
-        slot.active = formats::tdf::get_int(common, "active", 0);
-        slot.width = formats::tdf::get_int(common, "width", 0);
-        slot.height = formats::tdf::get_int(common, "height", 0);
-        // grayedout is a button field. A label's copy is ignored, as the HUD's is.
-        slot.grayed = slot.type == menu_gadget_button &&
-                      (formats::tdf::get_int(gadget, "grayedout", 0) & 1) != 0;
-        formats::tdf::get_string(common, "name", slot.name, menu_gui_name_bytes + 1, "");
-    }
-    if (parsed[0].type != menu_gadget_panel) {
-        std::free(parsed);
-        return true;
-    }
-    *gadgets = parsed;
-    *count = children;
-    *shown = true;
-    return true;
-}
-
-enum class MenuPage : uint8_t { missing, unshown, ready, no_memory };
-
-MenuPage open_menu_page(
-    const Files* files, const char* variant, const char* stem, MenuGadget** gadgets, uint32_t* count
-) noexcept {
-    *gadgets = nullptr;
-    *count = 0;
-    if (stem == nullptr || stem[0] == '\0' || files == nullptr || files->read == nullptr)
-        return MenuPage::missing;
-    char path[path_capacity];
-    build_variant_path(
-        files, path, sizeof path, directory_name(DataDirectory::guis), stem, "GUI", variant
-    );
-    uint8_t* data = nullptr;
-    uint32_t size = 0;
-    bool from_archive = false;
-    if (!files->read(files->context, path, &data, &size, &from_archive) || size == 0 ||
-        data == nullptr) {
-        if (data != nullptr && files->release != nullptr)
-            files->release(files->context, data);
-        return MenuPage::missing;
-    }
-    const bool binary = text_has_nul(data, size);
-    if (files->release != nullptr)
-        files->release(files->context, data);
-    if (binary)
-        return MenuPage::unshown;
-    formats::tdf::Document document;
-    formats::tdf::document_init(&document);
-    const bool parsed = load_tdf_file(files, path, &document, nullptr);
-    bool shown = false;
-    bool stored = true;
-    if (parsed)
-        stored = read_menu_gadgets(&document, gadgets, count, &shown);
-    formats::tdf::document_free(&document);
-    if (!stored)
-        return MenuPage::no_memory;
-    return shown ? MenuPage::ready : MenuPage::unshown;
-}
-
 void offer_menu_button(
-    const UnitDefTables* tables, MenuIds* offered, const MenuGadget& gadget
+    const UnitDefTables* tables, MenuIds* offered, const BuildMenuGadget& gadget
 ) noexcept {
     if (!build_page_unit_gadget(
             gadget.active, gadget.type, gadget.width, gadget.height, gadget.grayed, gadget.name
@@ -323,43 +216,12 @@ void offer_menu_button(
     menu_ids_push(offered, type_id);
 }
 
-void overlay_download_buttons(
-    const UnitDefTables* tables, uint16_t builder, int page, MenuGadget* gadgets, uint32_t count
-) noexcept {
-    for (uint32_t file_index = 0; file_index < tables->downloads.count; ++file_index) {
-        const DownloadMenuGroup& group = tables->downloads.groups[file_index];
-        for (int32_t entry_index = 0; entry_index < group.count; ++entry_index) {
-            const DownloadMenuEntry& entry = group.entries[entry_index];
-            if (entry.builder_index != builder || static_cast<int>(entry.menu) - 1 != page)
-                continue;
-            // link_button relinks any gadget index and leaves its type alone.
-            const uint32_t slot = static_cast<uint32_t>(entry.button) + menu_first_build_button;
-            if (slot >= count)
-                continue;
-            gadgets[slot].grayed = false;
-            copy_field(
-                gadgets[slot].name,
-                sizeof gadgets[slot].name,
-                entry.unit_name,
-                sizeof entry.unit_name
-            );
-        }
-    }
-}
-
 int menu_page_count(uint8_t counted) noexcept {
     if (counted > 1)
         return static_cast<int>(counted) - 1;
     if (counted == 1)
         return 1;
     return 0;
-}
-
-void menu_page_stem(char* out, std::size_t size, const UnitDef& unit, uint32_t page) noexcept {
-    char name[32];
-    std::memcpy(name, unit.unit_name, 31);
-    name[31] = '\0';
-    std::snprintf(out, size, "%s%u", name, page);
 }
 
 } // namespace
@@ -607,9 +469,14 @@ void append_download_build_ids(
 }
 
 bool load_build_menus(
-    const Files* files, const char* variant, UnitDefTables* tables, const SideTable* sides
+    const Files* files,
+    const char* variant,
+    UnitDefTables* tables,
+    const BuildMenuPageReader& reader,
+    const SideTable* sides
 ) noexcept {
-    if (tables == nullptr || (tables->count != 0 && tables->records == nullptr))
+    if (tables == nullptr || reader.read == nullptr ||
+        (tables->count != 0 && tables->records == nullptr))
         return false;
     std::free(tables->build_menu_runs);
     tables->build_menu_runs = nullptr;
@@ -623,21 +490,22 @@ bool load_build_menus(
         download_prefix(unit, sides, prefix, sizeof prefix);
         const int pages = menu_page_count(unit.gui_page_count);
         for (int page = 1; page <= pages && !offered.failed; ++page) {
-            char stem[40];
-            menu_page_stem(stem, sizeof stem, unit, static_cast<uint32_t>(page));
-            MenuGadget* gadgets = nullptr;
+            const BuildMenuPageQuery query{
+                files,
+                variant,
+                &unit,
+                page,
+                prefix,
+                tables->downloads.groups,
+                tables->downloads.count
+            };
+            BuildMenuGadget* gadgets = nullptr;
             uint32_t gadget_count = 0;
-            MenuPage opened = open_menu_page(files, variant, stem, &gadgets, &gadget_count);
-            if (opened == MenuPage::missing) {
-                char download_stem[sizeof prefix + 2];
-                std::snprintf(download_stem, sizeof download_stem, "%sDL", prefix);
-                opened = open_menu_page(files, variant, download_stem, &gadgets, &gadget_count);
-            }
-            if (opened == MenuPage::no_memory)
+            const BuildMenuPageStatus opened =
+                reader.read(reader.context, &query, &gadgets, &gadget_count);
+            if (opened == BuildMenuPageStatus::no_memory)
                 offered.failed = true;
-            else if (opened == MenuPage::ready) {
-                // The HUD links a download entry when its builder index equals the type id.
-                overlay_download_buttons(tables, unit.type_id, page, gadgets, gadget_count);
+            else if (opened == BuildMenuPageStatus::ready && gadgets != nullptr) {
                 // hit_test starts at the first child. The root panel is not a build button.
                 for (uint32_t gadget_index = 1; gadget_index < gadget_count; ++gadget_index)
                     offer_menu_button(tables, &offered, gadgets[gadget_index]);

@@ -17258,7 +17258,13 @@ class Runtime final : public menu::Host,
     ///
     /// A paused match sends the click to the pause menu instead. Its page and
     /// menu requests are serviced here at once instead of waiting in
-    /// frame_flags for the next frame's page-flag pass.
+    /// frame_flags for the next frame's page-flag pass. Loading the page
+    /// writes each button's frame size over the size in the file, or the
+    /// shared BUTTONS0 frame when the button has no sequence of its own. A
+    /// button written at zero size is therefore not zero-size once the page
+    /// is showing. COREMPTY1 and COREMPTY2 are written at zero size and take
+    /// BUTTONS0. A button that is still zero-size after loading fails the
+    /// press rule, so a key bound to it does nothing.
     ///
     /// @param index gadget index in the match HUD
     /// @param left_button false for a right click

@@ -7,6 +7,7 @@
 #include "oa/ui/hud/unit_labels.hpp"
 #include "engine_settings_state.hpp"
 #include "oa/app/asset_files.hpp"
+#include "oa/app/build_menu_pages.hpp"
 #include "oa/app/hook_call.hpp"
 #include "oa/app/match_console.hpp"
 #include "oa/app/view_rules.hpp"
@@ -948,7 +949,9 @@ void Runtime::bootstrap_match(const MatchBootstrap& bootstrap) {
         throw std::runtime_error("Can't load GAMEDATA.TDF");
     if (!oa::data::defs::load_download_menu(&files, nullptr, &unit_table, limits_.build_lists))
         throw std::runtime_error("cannot load the download menus");
-    if (!oa::data::defs::load_build_menus(&files, nullptr, &unit_table, &side_table_))
+    if (!oa::data::defs::load_build_menus(
+            &files, nullptr, &unit_table, players_menu_reader(), &side_table_
+        ))
         throw std::runtime_error("cannot load the players' build menus");
     // The header table is marked stale once the full load is done; the
     // frontend reads its unit headers again when it next runs.

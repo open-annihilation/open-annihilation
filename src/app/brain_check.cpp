@@ -6,6 +6,7 @@
 
 #include "oa/app/brain_check.hpp"
 
+#include "oa/app/build_menu_pages.hpp"
 #include "oa/app/game_directory.hpp"
 
 #include "oa/core/player.h"
@@ -980,7 +981,9 @@ std::optional<BrainCheckReport> check_seated(
         problem = "side " + std::to_string(request.side) + " is not one of this game's sides";
         return std::nullopt;
     }
-    if (!defs::load_build_menus(&files, nullptr, &tables.units, &side_table)) {
+    if (!defs::load_build_menus(
+            &files, nullptr, &tables.units, players_menu_reader(), &side_table
+        )) {
         problem = "cannot load the players' build menus";
         return std::nullopt;
     }

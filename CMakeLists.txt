@@ -454,10 +454,24 @@ add_library(oa-app-brain-seats src/app/brain_seats.cpp)
 add_library(oa::app::brain_seats ALIAS oa-app-brain-seats)
 target_link_libraries(oa-app-brain-seats PUBLIC oa-app-headers oa-sim-brains oa-formats-oabrain
   oa-data-brain-library PRIVATE oa-base-sha256 oa-formats-zip oa-platform-shims oa-options)
+# The players' build pages, one reader for the brains' menus and the HUD
+# (build_menu_pages.hpp).
+add_library(oa-app-build-menus src/app/build_menu_pages.cpp)
+add_library(oa::app::build_menus ALIAS oa-app-build-menus)
+target_include_directories(oa-app-build-menus PUBLIC src/app/include)
+target_compile_features(oa-app-build-menus PUBLIC cxx_std_20)
+target_link_libraries(oa-app-build-menus PUBLIC oa-data-defs oa-ui-gui-layout oa-ui-hud)
+if(BUILD_TESTING)
+  add_executable(oa-app-build-menus-test src/app/build_menu_pages_test.cpp)
+  target_link_libraries(oa-app-build-menus-test PRIVATE oa-app-build-menus oa-base-text
+    oa-test-support)
+  add_test(NAME app-build-menus COMMAND oa-app-build-menus-test)
+endif()
 # A check match that seats one brain and does not tick (brain_check.hpp).
 add_library(oa-app-brain-check src/app/brain_check.cpp)
 add_library(oa::app::brain_check ALIAS oa-app-brain-check)
 target_link_libraries(oa-app-brain-check PUBLIC oa-app-headers oa-app-brain-seats
+  oa-app-build-menus
   oa-app-game-directory oa-sim-brains oa-sim-match-runtime oa-sim-ai oa-sim-combat-state
   oa-sim-map-runtime oa-sim-unit-spawn-runtime oa-data-defs oa-data-defs-assets
   oa-data-unit-definitions oa-data-brain-facts oa-formats-hpi oa-formats-oamut oa-formats-tnt
@@ -1907,6 +1921,7 @@ set(oa_game_libraries oa-formats-hpi oa-formats-json oa-app-game-options oa-app-
   oa-app-brain-lab
   oa-present-minimap-movie
   oa-app-brain-seats
+  oa-app-build-menus
   oa-app-seat-chat
   oa-ui-key-bindings oa-ui-key-editor oa-ui-photo-panel oa-ui-pad-controls oa-ui-folder-chooser oa-platform-game-installs oa-platform-file-types
   oa-data-content-bundles
