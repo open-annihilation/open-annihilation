@@ -6,7 +6,9 @@
 // datagrams laid out as that game sends them. With --corpus the same split
 // runs on OA_KINGDOMS_CORPUS_DIR and skips when that directory is absent.
 
+#include "oa/base/zstd/zstd.hpp"
 #include "oa/netgame/dplay.hpp"
+#include "oa/netgame/dplay/protocol.hpp"
 #include "oa/netgame/frame.hpp"
 #include "oa/netgame/match/session_lobby.hpp"
 #include "oa/netgame/network.hpp"
@@ -22,8 +24,6 @@
 #include <fstream>
 #include <iterator>
 #include <memory>
-#include <string>
-#include <unistd.h>
 #include <vector>
 
 using namespace oa::netgame;
@@ -190,6 +190,32 @@ void ten_seat_lengths_and_phases() {
     CHECK(record_wire_length(tiny, 2, &length, layout) == WireError::truncated);
 }
 
+std::vector<uint8_t> as_datagram(const std::vector<uint8_t>& sealed) {
+    std::vector<uint8_t> out(dplay::data_ids_bytes + sealed.size());
+    const auto written = dplay::encode_datagram_data(
+        0x11, dplay::all_players_id, sealed.data(), sealed.size(), out.data(), out.size()
+    );
+    if (written != out.size())
+        out.clear();
+    return out;
+}
+
+std::vector<uint8_t> as_stream(const std::vector<uint8_t>& sealed) {
+    std::vector<uint8_t> out(dplay_envelope_bytes + dplay::data_ids_bytes + sealed.size());
+    const auto written = dplay::encode_stream_data(
+        dplay::Address{},
+        0x11,
+        dplay::all_players_id,
+        sealed.data(),
+        sealed.size(),
+        out.data(),
+        out.size()
+    );
+    if (written != out.size())
+        out.clear();
+    return out;
+}
+
 void synthetic_datagrams_split() {
     current_test = "synthetic_datagrams_split";
     const auto rules = ten_seat_rules();
@@ -197,45 +223,36 @@ void synthetic_datagrams_split() {
     const auto sealed = network::encode_frame(frame, false);
     int32_t sequence = 0;
 
-    std::vector<uint8_t> datagram(game_datagram_condenser_at + sealed.size());
-    store_u32(datagram.data(), 0x11);
-    store_u32(datagram.data() + 4, 0);
-    std::memcpy(datagram.data() + game_datagram_condenser_at, sealed.data(), sealed.size());
-    const uint8_t* condenser = nullptr;
-    std::size_t condenser_size = 0;
-    CHECK(
-        game_message_condenser(datagram.data(), datagram.size(), &condenser, &condenser_size) ==
-        WireError::ok
+    const auto datagram = as_datagram(sealed);
+    CHECK(datagram.size() == dplay::data_ids_bytes + sealed.size());
+    const auto opened = network::unwrap_frame(
+        {datagram.data() + dplay::data_ids_bytes, datagram.size() - dplay::data_ids_bytes}
     );
-    const auto opened = network::unwrap_frame({condenser, condenser_size});
     CHECK(opened.ok());
     CHECK(split_frame(opened.value->data(), opened.value->size(), &rules.records, &sequence));
     CHECK(sequence == first_broadcast_frame_sequence);
 
-    std::vector<uint8_t> stream(game_stream_condenser_at + sealed.size());
-    store_u32(stream.data(), (dplay_envelope_token << 20) | static_cast<uint32_t>(stream.size()));
-    std::memcpy(stream.data() + game_stream_condenser_at, sealed.data(), sealed.size());
+    const auto stream = as_stream(sealed);
+    CHECK(stream.size() == dplay_envelope_bytes + dplay::data_ids_bytes + sealed.size());
+    dplay::DataMessage message;
     CHECK(
-        game_message_condenser(stream.data(), stream.size(), &condenser, &condenser_size) ==
-        WireError::ok
+        dplay::decode_stream_data(stream.data(), stream.size(), &message) == dplay::ParseError::ok
     );
-    const auto streamed = network::unwrap_frame({condenser, condenser_size});
+    const auto streamed = network::unwrap_frame({message.payload, message.payload_size});
     CHECK(streamed.ok());
     CHECK(split_frame(streamed.value->data(), streamed.value->size(), &rules.records, &sequence));
 
     auto both = stream;
     both.insert(both.end(), stream.begin(), stream.end());
-    CHECK(game_message_span(both.data(), both.size()) == stream.size());
-    CHECK(
-        game_message_span(both.data() + stream.size(), both.size() - stream.size()) == stream.size()
-    );
+    CHECK(dplay::stream_message_size(both.data()) == stream.size());
+    CHECK(dplay::stream_message_size(both.data() + stream.size()) == stream.size());
 
-    std::vector<uint8_t> control(game_stream_condenser_at, 0);
+    std::vector<uint8_t> control(dplay_envelope_bytes + dplay::data_ids_bytes, 0);
     store_u32(control.data(), (dplay_envelope_token << 20) | static_cast<uint32_t>(control.size()));
     store_u32(control.data() + dplay_envelope_bytes, dplay_play_signature);
     CHECK(
-        game_message_condenser(control.data(), control.size(), &condenser, &condenser_size) ==
-        WireError::invalid_type
+        dplay::decode_stream_data(control.data(), control.size(), &message) ==
+        dplay::ParseError::unsupported
     );
 }
 
@@ -474,8 +491,8 @@ void synthetic_capture_splits() {
     const auto rules = ten_seat_rules();
     const auto frame = ten_seat_frame();
     const auto sealed = network::encode_frame(frame, false);
-    std::vector<uint8_t> datagram(game_datagram_condenser_at + sealed.size());
-    std::memcpy(datagram.data() + game_datagram_condenser_at, sealed.data(), sealed.size());
+    const auto datagram = as_datagram(sealed);
+    CHECK(!datagram.empty());
 
     const char* game = "game";
     const char* player = "player";
@@ -500,14 +517,11 @@ void synthetic_capture_splits() {
     std::vector<CaptureRecord> records;
     CHECK(parse_cgr1(blob.data(), blob.size(), records));
     CHECK(records.size() == 1 && records[0].delta == 5 && records[0].direction == 1);
-    const uint8_t* condenser = nullptr;
-    std::size_t condenser_size = 0;
-    CHECK(
-        game_message_condenser(
-            records[0].payload.data(), records[0].payload.size(), &condenser, &condenser_size
-        ) == WireError::ok
+    CHECK(records[0].payload.size() > dplay::data_ids_bytes);
+    const auto opened = network::unwrap_frame(
+        {records[0].payload.data() + dplay::data_ids_bytes,
+         records[0].payload.size() - dplay::data_ids_bytes}
     );
-    const auto opened = network::unwrap_frame({condenser, condenser_size});
     CHECK(opened.ok());
     int32_t sequence = 0;
     CHECK(split_frame(opened.value->data(), opened.value->size(), &rules.records, &sequence));
@@ -515,70 +529,83 @@ void synthetic_capture_splits() {
     CHECK(!parse_cgr1(blob.data(), 4, records));
 }
 
-std::string shell_quote(const std::string& text) {
-    std::string out = "'";
-    for (const char letter : text) {
-        if (letter == '\'')
-            out += "'\\''";
-        else
-            out += letter;
+// The most a captured recording may expand to. A frame that names more is refused.
+constexpr std::size_t kCorpusExpandLimit = 64u * 1024u * 1024u;
+
+bool inflate_zstd(const std::vector<uint8_t>& frame, std::vector<uint8_t>& out) {
+    const auto named = oa::base::zstd::content_size(frame, kCorpusExpandLimit);
+    if (named.ok()) {
+        out.resize(named.bytes);
+        const auto written = oa::base::zstd::decompress(frame, out);
+        if (!written.ok())
+            return false;
+        out.resize(written.bytes);
+        return !out.empty();
     }
-    out += "'";
-    return out;
+    if (named.error != oa::base::zstd::Error::size_unknown)
+        return false;
+    out.assign(1u << 20, 0);
+    for (;;) {
+        const auto written = oa::base::zstd::decompress(frame, out);
+        if (written.ok()) {
+            out.resize(written.bytes);
+            return !out.empty();
+        }
+        if (written.error != oa::base::zstd::Error::buffer_too_small ||
+            out.size() >= kCorpusExpandLimit)
+            return false;
+        const auto grown = out.size() * 2;
+        out.resize(grown > kCorpusExpandLimit ? kCorpusExpandLimit : grown);
+    }
 }
 
-bool inflate_zstd(const std::filesystem::path& path, std::vector<uint8_t>& out) {
-    char temp[] = "/tmp/oa-transport-XXXXXX";
-    const int fd = mkstemp(temp);
-    if (fd < 0)
+bool count_frame_records(
+    const uint8_t* frame, std::size_t size, const RecordLayout* layout, int& records
+) {
+    const auto opened = network::unwrap_frame({frame, size});
+    if (!opened.ok())
+        return true;
+    const auto& bytes = *opened.value;
+    if (bytes.size() < frame_header_bytes)
         return false;
-    std::fclose(fdopen(fd, "w"));
-    const auto command = "python3 -c 'import pathlib,sys; from compression import zstd; "
-                         "pathlib.Path(sys.argv[2]).write_bytes(zstd.decompress(pathlib.Path(sys."
-                         "argv[1]).read_bytes()))' " +
-                         shell_quote(path.string()) + " " + shell_quote(temp);
-    const auto ran = std::system(command.c_str());
-    std::ifstream in(temp, std::ios::binary);
-    std::filesystem::remove(temp);
-    if (ran != 0 || !in)
-        return false;
-    out.assign(std::istreambuf_iterator<char>(in), {});
-    return !out.empty();
+    std::size_t at = frame_header_bytes;
+    while (at < bytes.size()) {
+        uint16_t length = 0;
+        const auto error =
+            record_wire_length(bytes.data() + at, bytes.size() - at, &length, layout);
+        if (error == WireError::invalid_type)
+            break;
+        if (error != WireError::ok || at + length > bytes.size())
+            return false;
+        at += length;
+        ++records;
+    }
+    return true;
 }
 
 bool split_payload(const std::vector<uint8_t>& payload, const RecordLayout* layout, int& records) {
     std::size_t offset = 0;
     while (offset < payload.size()) {
-        const auto span = game_message_span(payload.data() + offset, payload.size() - offset);
-        if (span == 0)
-            return false;
-        const uint8_t* condenser = nullptr;
-        std::size_t condenser_size = 0;
-        const auto located =
-            game_message_condenser(payload.data() + offset, span, &condenser, &condenser_size);
-        offset += span;
-        if (located == WireError::invalid_type || located == WireError::truncated)
-            continue;
-        if (located != WireError::ok)
-            return false;
-        const auto opened = network::unwrap_frame({condenser, condenser_size});
-        if (!opened.ok())
-            continue;
-        const auto& frame = *opened.value;
-        if (frame.size() < frame_header_bytes)
-            return false;
-        std::size_t at = frame_header_bytes;
-        while (at < frame.size()) {
-            uint16_t length = 0;
-            const auto error =
-                record_wire_length(frame.data() + at, frame.size() - at, &length, layout);
-            if (error == WireError::invalid_type)
+        const auto* bytes = payload.data() + offset;
+        const auto left = payload.size() - offset;
+        if (left >= 4 && (load_u32(bytes) >> 20) == dplay_envelope_token) {
+            const auto declared = dplay::stream_message_size(bytes);
+            if (declared == 0 || declared > left)
                 break;
-            if (error != WireError::ok || at + length > frame.size())
+            dplay::DataMessage message;
+            const auto parsed = dplay::decode_stream_data(bytes, declared, &message);
+            offset += declared;
+            if (parsed != dplay::ParseError::ok)
+                continue;
+            if (!count_frame_records(message.payload, message.payload_size, layout, records))
                 return false;
-            at += length;
-            ++records;
+            continue;
         }
+        if (left < dplay::data_ids_bytes)
+            break;
+        return count_frame_records(
+            bytes + dplay::data_ids_bytes, left - dplay::data_ids_bytes, layout, records
+        );
     }
     return true;
 }
@@ -587,8 +614,12 @@ int run_corpus() {
     current_test = "corpus";
     const char* dir = std::getenv("OA_KINGDOMS_CORPUS_DIR");
     std::error_code ec;
-    if (dir == nullptr || dir[0] == '\0' || !std::filesystem::is_directory(dir, ec))
+    if (dir == nullptr || dir[0] == '\0' || !std::filesystem::is_directory(dir, ec)) {
+        std::printf(
+            "skipped kingdoms transport corpus: OA_KINGDOMS_CORPUS_DIR is not a directory\n"
+        );
         return 77;
+    }
     const auto rules = ten_seat_rules();
     int files = 0;
     int decoded = 0;
@@ -601,8 +632,10 @@ int run_corpus() {
         std::vector<uint8_t> bytes(std::istreambuf_iterator<char>(in), {});
         if (bytes.size() >= 4 && bytes[0] == 0x28 && bytes[1] == 0xb5 && bytes[2] == 0x2f &&
             bytes[3] == 0xfd) {
-            if (!inflate_zstd(entry.path(), bytes))
+            std::vector<uint8_t> inflated;
+            if (!inflate_zstd(bytes, inflated))
                 return 1;
+            bytes = std::move(inflated);
         }
         std::vector<CaptureRecord> captured;
         if (!parse_cgr1(bytes.data(), bytes.size(), captured))
@@ -615,8 +648,10 @@ int run_corpus() {
             }
         }
     }
-    if (files == 0)
+    if (files == 0) {
+        std::printf("skipped kingdoms transport corpus: OA_KINGDOMS_CORPUS_DIR holds no file\n");
         return 77;
+    }
     if (decoded == 0 || records == 0) {
         std::fprintf(stderr, "corpus has no decodable recording\n");
         return 1;

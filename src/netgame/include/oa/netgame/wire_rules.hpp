@@ -134,7 +134,9 @@ struct WireRules {
     /// The second version word of that block. 3.1c requires 0x50.
     uint16_t join_version_mark{create_player_version_high};
     /// When set, a hosted session publishes user_dwords and ignores the user
-    /// bytes the battle room supplies.
+    /// bytes the battle room supplies. Those four dwords are a stand-in until
+    /// the battle room of that game supplies its own user bytes. A host with
+    /// fixed dwords never reads "game closed" from them.
     bool user_dwords_fixed{};
     /// Four user dwords published when user_dwords_fixed is set.
     uint32_t user_dwords[4]{};

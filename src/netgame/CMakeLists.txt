@@ -155,7 +155,7 @@ add_subdirectory(match)
 # cases, which skip when OA_KINGDOMS_CORPUS_DIR is unset or not a directory.
 if(BUILD_TESTING)
   add_executable(oa-netgame-transport-parameters-test tests/kingdoms_transport_test.cpp)
-  target_link_libraries(oa-netgame-transport-parameters-test PRIVATE oa-netgame-match)
+  target_link_libraries(oa-netgame-transport-parameters-test PRIVATE oa-netgame-match oa-base-zstd)
   add_test(NAME kingdoms-transport COMMAND oa-netgame-transport-parameters-test)
   set_tests_properties(kingdoms-transport PROPERTIES TIMEOUT 60)
   add_test(NAME kingdoms-transport-data COMMAND oa-netgame-transport-parameters-test --corpus)

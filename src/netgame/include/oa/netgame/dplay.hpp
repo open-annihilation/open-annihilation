@@ -248,13 +248,6 @@ decode_session_desc(const uint8_t* bytes, std::size_t size, SessionDesc* out) no
 inline constexpr uint32_t dplay_envelope_token = 0xfab;
 inline constexpr uint32_t dplay_envelope_size_mask = 0xfffff;
 inline constexpr std::size_t dplay_envelope_bytes = 20;
-/// Where a sealed game frame starts in a stream message. A stream message
-/// whose bytes at the envelope are the "play" marker is session control and
-/// carries no game frame.
-inline constexpr std::size_t game_stream_condenser_at = 0x1c;
-/// Where a sealed game frame starts in a datagram: a sender id, a destination
-/// id, then the frame.
-inline constexpr std::size_t game_datagram_condenser_at = 8;
 inline constexpr uint32_t dplay_play_signature = 0x79616c70; // "play"
 inline constexpr std::size_t dplay_play_header_bytes = 8;
 inline constexpr uint16_t dplay_address_family_inet = 2;
@@ -308,34 +301,6 @@ struct DplayEnvelope {
 ///         buffer_too_small.
 [[nodiscard]] WireError encode_dplay_envelope(
     const DplayEnvelope& in, uint8_t* out, std::size_t capacity, std::size_t* written
-) noexcept;
-
-/// Returns how many bytes the next message occupies in a buffer of them.
-///
-/// A message whose first dword carries the stream token occupies the size in
-/// that dword's low 20 bits, when that size is at least 4 and fits. A short
-/// token, an overlong one, or a buffer that does not start with the token
-/// occupies the whole buffer. One datagram is one message.
-///
-/// @param bytes Buffer start, or null.
-/// @param size Bytes readable from bytes.
-/// @return The message's size, or size when the buffer does not hold a bounded stream message.
-[[nodiscard]] std::size_t game_message_span(const uint8_t* bytes, std::size_t size) noexcept;
-
-/// Locates the sealed game frame inside one DirectPlay message.
-///
-/// A stream message yields the bytes at game_stream_condenser_at, unless the
-/// marker at the envelope is "play", which is session control and has no
-/// frame. Any other message yields the bytes at game_datagram_condenser_at.
-///
-/// @param bytes One message.
-/// @param size Message length in bytes.
-/// @param[out] condenser Start of the sealed frame; written only on success.
-/// @param[out] condenser_size Length of the sealed frame; written only on success.
-/// @return ok; bad_argument for a null pointer; truncated when the message is too short to hold a
-///         frame; invalid_type for a session-control message.
-[[nodiscard]] WireError game_message_condenser(
-    const uint8_t* bytes, std::size_t size, const uint8_t** condenser, std::size_t* condenser_size
 ) noexcept;
 
 } // namespace oa::netgame
