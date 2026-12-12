@@ -7,7 +7,9 @@
 The hooks are the function pointers of oa::app::Extension
 (src/app/include/oa/app/extension.hpp), of the ReplayHooks an extension
 fills there, and of the command line's SwitchHandler an extension returns
-(src/app/command-line/include/oa/app/command_line.hpp). Engine code calls
+(src/app/command-line/include/oa/app/command_line.hpp). A game's own app
+tree (src/<game>/app) is read the same way, looking first for
+include/oa/<game>/app/ and then for include/oa/app/. Engine code calls
 them through call_hook (src/app/include/oa/app/hook_call.hpp), which catches
 what a hook throws, or through the two calls built on it, which handle the
 error as the hook's documentation says. This check fails when:
@@ -23,13 +25,13 @@ error as the hook's documentation says. This check fails when:
     variable, parameter or member declared with the hook's table as its type
     anywhere under src/, or an `auto` one initialised from such a name.
 
-Four kinds of source call hooks themselves and are not read: hook_call.hpp,
-which holds call_hook; src/app/extension_list.cpp, the combined table,
-which calls each extension's own hooks; the command line's parse
-(src/app/command-line/src/command_line.cpp), which calls the SwitchHandler
+Four kinds of source call hooks themselves and are not read, in each app
+tree: hook_call.hpp, which holds call_hook; extension_list.cpp, the
+combined table, which calls each extension's own hooks; the command line's
+parse (command-line/src/command_line.cpp), which calls the SwitchHandler
 it is given and is given only startup.cpp's guard, whose entries call the
 extension's handler through call_hook; and the sources of network play's
-extension (src/app/netgame), which call their own functions, as any
+extension (the app tree's netgame/), which call their own functions, as any
 extension may. Tests (*_test.cpp) call hooks to test them and are not read
 either. The names are matched as written, so a table reached through a
 name of another type, or a hook pointer copied out of its table, is not
@@ -44,22 +46,17 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-# Where each table is declared, by the name hook_call.hpp's entries give it.
-TABLE_HEADERS = {
-    "Extension": Path("src/app/include/oa/app/extension.hpp"),
-    "ReplayHooks": Path("src/app/include/oa/app/extension.hpp"),
-    "command_line::SwitchHandler": Path("src/app/command-line/include/oa/app/command_line.hpp"),
+# Tables hook_call.hpp's entries name, and the header each is declared in.
+TABLE_FILES = {
+    "Extension": "extension.hpp",
+    "ReplayHooks": "extension.hpp",
+    "command_line::SwitchHandler": "command_line.hpp",
 }
 # The tables whose hooks' documentation says which must not throw.
 DOCUMENTED_TABLES = ("Extension", "ReplayHooks")
+# src/app's invoker, kept so the self-test can rewrite that header alone.
 INVOKER_HEADER = Path("src/app/include/oa/app/hook_call.hpp")
-# Sources that call hooks themselves (see the module documentation).
-EXEMPT = (
-    INVOKER_HEADER.as_posix(),
-    "src/app/extension_list.cpp",
-    "src/app/command-line/src/command_line.cpp",
-)
-EXEMPT_DIRECTORIES = ("src/app/netgame/",)
+GAMES = frozenset({"kingdoms", "totala"})
 SOURCE_SUFFIXES = (".c", ".cc", ".cpp", ".h", ".hpp", ".inc", ".mm")
 
 # A hook's declaration: a named pointer to a function whose parameters may
@@ -119,34 +116,108 @@ def struct_body(text, name):
     return None
 
 
-def table_hooks(root):
-    """Returns {table: {hook: its documentation}} for every table."""
+def app_directories(root):
+    """Returns src/app, then each src/<game>/app, in name order."""
+    apps = []
+    src = root / "src"
+    if (src / "app").is_dir():
+        apps.append(src / "app")
+    if not src.is_dir():
+        return apps
+    for child in sorted(src.iterdir()):
+        if not child.is_dir() or child.name.startswith(".") or child.name == "app":
+            continue
+        if (child / "app").is_dir():
+            apps.append(child / "app")
+    return apps
+
+
+def game_of(root, app):
+    """Returns the game of src/<game>/app, or None for src/app and any other tree."""
+    try:
+        parts = app.relative_to(root / "src").parts
+    except ValueError:
+        return None
+    if len(parts) >= 2 and parts[0] in GAMES and parts[1] == "app":
+        return parts[0]
+    return None
+
+
+def locate(root, app, filename):
+    """Returns a header under an app tree, or None when that tree has none.
+
+    A game tree is looked up as include/oa/<game>/app/<file> and then as
+    include/oa/app/<file>, under the app's include and its command-line
+    include. src/app has no game, so only include/oa/app/<file> is tried.
+    """
+    names = []
+    game = game_of(root, app)
+    if game:
+        names.append(f"oa/{game}/app/{filename}")
+    names.append(f"oa/app/{filename}")
+    for base in (app / "include", app / "command-line" / "include"):
+        for name in names:
+            path = base / name
+            if path.is_file():
+                return path.relative_to(root)
+    return None
+
+
+def hooks_in(text, table):
+    """Returns {hook: its documentation} from one struct, or None when it is absent."""
+    body = struct_body(text, table)
+    if body is None:
+        return None
+    hooks = {}
+    last_end = 0
+    for match in HOOK_RE.finditer(body):
+        # The documentation is the comment block between the previous
+        # declaration and this one.
+        between = body[last_end:match.start()]
+        documentation = " ".join(
+            line.strip().lstrip("/").strip()
+            for line in between.splitlines()
+            if line.strip().startswith("//")
+        )
+        hooks[match.group(1)] = documentation
+        last_end = match.end()
+    return hooks
+
+
+def app_tables(root, app):
+    """Returns (tables, invoker) for one app tree.
+
+    tables is {table: {hook: documentation}} for the headers that tree has.
+    invoker is that tree's hook_call.hpp, or None. src/app's headers are
+    required, as they are the tables the engine calls today.
+    """
     tables = {}
-    for table, header in TABLE_HEADERS.items():
-        text = (root / header).read_text(encoding="utf-8")
-        body = struct_body(text, table)
-        if body is None:
-            raise ValueError(f"{header}: struct {table} not found")
-        hooks = {}
-        last_end = 0
-        for match in HOOK_RE.finditer(body):
-            # The documentation is the comment block between the previous
-            # declaration and this one.
-            between = body[last_end:match.start()]
-            documentation = " ".join(
-                line.strip().lstrip("/").strip()
-                for line in between.splitlines()
-                if line.strip().startswith("//")
-            )
-            hooks[match.group(1)] = documentation
-            last_end = match.end()
+    texts = {}
+    for table, filename in TABLE_FILES.items():
+        header = locate(root, app, filename)
+        if header is None:
+            if app == root / "src" / "app":
+                raise ValueError(f"src/app: {filename} not found")
+            continue
+        if header not in texts:
+            texts[header] = (root / header).read_text(encoding="utf-8")
+        hooks = hooks_in(texts[header], table)
+        if hooks is None:
+            # src/app's tables are the ones the engine calls today, so a
+            # missing struct there is a broken tree. A game app may declare
+            # only some of the tables.
+            if app == root / "src" / "app":
+                raise ValueError(f"{header.as_posix()}: struct {table} not found")
+            continue
         tables[table] = hooks
-    return tables
+    invoker = locate(root, app, "hook_call.hpp")
+    if invoker is None and app == root / "src" / "app":
+        raise ValueError("src/app: hook_call.hpp not found")
+    return tables, invoker
 
 
-def hook_entries(root):
-    """Returns {(table, hook): handling} from hook_call.hpp."""
-    text = (root / INVOKER_HEADER).read_text(encoding="utf-8")
+def hook_entries(text):
+    """Returns {(table, hook): handling} from one hook_call.hpp."""
     return {(m.group(1), m.group(2)): m.group(3) for m in ENTRY_RE.finditer(text)}
 
 
@@ -163,14 +234,14 @@ def last_name(expression):
     return re.split(r"\s*(?:\.|->)\s*", expression.strip())[-1]
 
 
-def table_names(texts):
+def table_names(texts, tables):
     """Returns {table: the names declared with it as their type} across sources.
 
     A declaration names the table's type, with or without namespaces, const,
     & or *; an `auto` declaration initialised from such a name joins it.
     """
-    names = {table: set() for table in TABLE_HEADERS}
-    for table in TABLE_HEADERS:
+    names = {table: set() for table in tables}
+    for table in tables:
         short = table.split("::")[-1]
         declared = re.compile(
             r"(?<![\w:])(?:[\w]+::)*" + short
@@ -191,15 +262,15 @@ def table_names(texts):
     return names
 
 
-def source_files(root):
+def source_files(root, exempt, exempt_directories):
     """Yields (relative path, path, whether it is read for calls) for each source under src/."""
     for path in sorted((root / "src").rglob("*")):
         if not path.is_file() or path.suffix not in SOURCE_SUFFIXES:
             continue
         relative = path.relative_to(root).as_posix()
         read = not (
-            relative in EXEMPT
-            or relative.startswith(EXEMPT_DIRECTORIES)
+            relative in exempt
+            or relative.startswith(exempt_directories)
             or path.stem.endswith("_test")
         )
         yield relative, path, read
@@ -208,33 +279,54 @@ def source_files(root):
 def check(root):
     """Returns the problems found under root, one line each."""
     problems = []
-    tables = table_hooks(root)
-    entries = hook_entries(root)
-    for table, hooks in tables.items():
-        for hook, documentation in hooks.items():
-            handling = entries.get((table, hook))
-            if handling is None:
-                problems.append(f"{INVOKER_HEADER.as_posix()}: {table}::{hook} has no OA_HOOK_ENTRY")
-                continue
-            if table not in DOCUMENTED_TABLES:
-                continue
-            says_must_not = "must not throw" in documentation
-            if says_must_not != (handling == "must_not_throw"):
-                problems.append(
-                    f"{INVOKER_HEADER.as_posix()}: {table}::{hook} is {handling}, but its documentation "
-                    + ("says" if says_must_not else "does not say")
-                    + " it must not throw"
-                )
-    for table, hook in sorted(entries):
-        if hook not in tables.get(table, {}):
-            problems.append(f"{INVOKER_HEADER.as_posix()}: the entry {table}::{hook} names no hook")
+    apps = app_directories(root)
+    loaded = []
+    exempt = set()
+    exempt_directories = []
+    for app in apps:
+        relative_app = app.relative_to(root).as_posix()
+        tables, invoker = app_tables(root, app)
+        loaded.append((tables, invoker))
+        if invoker is not None:
+            exempt.add(invoker.as_posix())
+        exempt.add(f"{relative_app}/extension_list.cpp")
+        exempt.add(f"{relative_app}/command-line/src/command_line.cpp")
+        exempt_directories.append(f"{relative_app}/netgame/")
+        if not tables and invoker is None:
+            continue
+        entries = {}
+        if invoker is not None:
+            entries = hook_entries((root / invoker).read_text(encoding="utf-8"))
+        where = invoker.as_posix() if invoker is not None else relative_app
+        for table, hooks in tables.items():
+            for hook, documentation in hooks.items():
+                handling = entries.get((table, hook))
+                if handling is None:
+                    problems.append(f"{where}: {table}::{hook} has no OA_HOOK_ENTRY")
+                    continue
+                if table not in DOCUMENTED_TABLES:
+                    continue
+                says_must_not = "must not throw" in documentation
+                if says_must_not != (handling == "must_not_throw"):
+                    problems.append(
+                        f"{where}: {table}::{hook} is {handling}, but its documentation "
+                        + ("says" if says_must_not else "does not say")
+                        + " it must not throw"
+                    )
+        for table, hook in sorted(entries):
+            if hook not in tables.get(table, {}):
+                problems.append(f"{where}: the entry {table}::{hook} names no hook")
+    merged = {}
+    for tables, _ in loaded:
+        for table, hooks in tables.items():
+            merged.setdefault(table, {}).update(hooks)
     sources = [
         (relative, strip_comments_and_strings(path.read_text(encoding="utf-8", errors="replace")), read)
-        for relative, path, read in source_files(root)
+        for relative, path, read in source_files(root, exempt, tuple(exempt_directories))
     ]
-    names = table_names([text for _, text, _ in sources])
-    patterns = {table: direct_call_pattern(hooks) for table, hooks in tables.items() if hooks}
-    all_names = set().union(*names.values())
+    names = table_names([text for _, text, _ in sources], merged)
+    patterns = {table: direct_call_pattern(hooks) for table, hooks in merged.items() if hooks}
+    all_names = set().union(*names.values()) if names else set()
     for relative, text, read in sources:
         if not read:
             continue
@@ -319,6 +411,21 @@ void f() {
     extension.check_console(extension.context, runtime, enter, nullptr);
 }
 """,
+    "src/kingdoms/app/include/oa/kingdoms/app/extension.hpp": """
+struct Extension {
+    void* context{};
+    /// Begins. It must not throw.
+    void (*begin)(void* context){};
+};
+""",
+    "src/kingdoms/app/include/oa/kingdoms/app/hook_call.hpp": """
+OA_HOOK_ENTRY(Extension, begin, must_not_throw);
+""",
+    "src/kingdoms/app/runtime_bad.cpp": """
+void f() {
+    extension_.begin(extension_.context);
+}
+""",
 }
 
 
@@ -337,7 +444,14 @@ def self_test():
         failures = []
         if lines != expected_bad:
             failures.append(f"direct calls found on lines {lines}, expected {expected_bad}")
-        others = [p for p in problems if not p.startswith("src/app/runtime_bad.cpp:")]
+        kingdoms = [p for p in problems if p.startswith("src/kingdoms/app/runtime_bad.cpp:")]
+        if len(kingdoms) != 1 or "begin" not in kingdoms[0]:
+            failures.append(f"kingdoms direct call: {kingdoms}")
+        others = [
+            p for p in problems
+            if not p.startswith("src/app/runtime_bad.cpp:")
+            and not p.startswith("src/kingdoms/app/runtime_bad.cpp:")
+        ]
         if others:
             failures.append("unexpected problems: " + "; ".join(others))
         # A hook with no entry, an entry with no hook, and a handling that

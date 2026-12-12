@@ -25,6 +25,17 @@ that:
              native check that passes --game kingdoms starts with
              native-kingdoms-, and a native-kingdoms- check whose command
              is the game executable passes --game kingdoms;
+  game       reads both games but is not named games- or native-games-,
+             reads only Kingdoms but is not named kingdoms- or
+             native-kingdoms-, or is named kingdoms- or native-kingdoms-
+             while it reads only Total Annihilation. A non-empty
+             OA_KINGDOMS_GAME_DIR or OA_KINGDOMS_CORPUS_DIR reads Kingdoms,
+             as does a command that passes --game kingdoms. A non-empty
+             OA_GAME_DIR reads Total Annihilation. The game executable does
+             not by itself read either game. A native check's --game
+             kingdoms prefix is the native rule, so this rule does not
+             report that command again. A kingdoms- name with neither
+             variable set (a unit test) stays valid;
   data       ends in -data but does not read the installed game: it is not
              registered as a game-data test, whose skip return code is
              --skip-code (cmake/OaGameData.cmake).
@@ -47,6 +58,10 @@ NATIVE_PREFIX = "native-"
 DATA_SUFFIX = "-data"
 GAME_EXECUTABLES = frozenset({"open-annihilation", "open-annihilation.exe"})
 NATIVE_SCRIPT_RE = re.compile(r"check_native_\w+\.py")
+KINGDOMS_PREFIXES = ("kingdoms-", "native-kingdoms-")
+GAMES_PREFIXES = ("games-", "native-games-")
+KINGDOMS_ENV = frozenset({"OA_KINGDOMS_GAME_DIR", "OA_KINGDOMS_CORPUS_DIR"})
+TOTALA_ENV = "OA_GAME_DIR"
 # Bound on the test listing read.
 MAX_LISTING_BYTES = 64 << 20
 
@@ -90,6 +105,42 @@ def skip_code(test):
     return None
 
 
+def environment(test):
+    """Returns the non-empty environment variables a test's ENVIRONMENT property sets.
+
+    The value is a list or one string. Entries are separated by ';' and each
+    is KEY=VALUE. An empty value sets nothing.
+    """
+    values = {}
+    for prop in test.get("properties", []):
+        if prop.get("name") != "ENVIRONMENT":
+            continue
+        raw = prop.get("value")
+        items = raw if isinstance(raw, list) else [raw]
+        for item in items:
+            if not isinstance(item, str):
+                continue
+            for piece in item.split(";"):
+                if "=" not in piece:
+                    continue
+                key, value = piece.split("=", 1)
+                if value != "":
+                    values[key] = value
+    return values
+
+
+def reads_games(test, command):
+    """Returns whether a test reads Kingdoms and whether it reads Total Annihilation.
+
+    The game executable is not itself a read of either game: a native check
+    names its game with --game and with the install variable.
+    """
+    env = environment(test)
+    reads_kingdoms = any(name in env for name in KINGDOMS_ENV) or selects_kingdoms(command)
+    reads_totala = TOTALA_ENV in env
+    return reads_kingdoms, reads_totala
+
+
 def findings_of(tests, data_skip_code):
     """Returns the (name, rule, message) findings of a list of ctest tests.
 
@@ -122,6 +173,18 @@ def findings_of(tests, data_skip_code):
             findings.append((name, "native", "passes --game kingdoms but does not start with native-kingdoms-"))
         elif name.startswith("native-kingdoms-") and game_executable(command) and not selects_kingdoms(command):
             findings.append((name, "native", "starts with native-kingdoms- but does not pass --game kingdoms"))
+        reads_kingdoms, reads_totala = reads_games(test, command)
+        kingdoms_name = name.startswith(KINGDOMS_PREFIXES)
+        games_name = name.startswith(GAMES_PREFIXES)
+        # A native check's --game kingdoms is already the native rule.
+        command_only = (native and selects_kingdoms(command)
+                        and not any(key in environment(test) for key in KINGDOMS_ENV))
+        if reads_kingdoms and reads_totala and not games_name:
+            findings.append((name, "game", "reads both games but is not named games- or native-games-"))
+        elif reads_kingdoms and not reads_totala and not kingdoms_name and not command_only:
+            findings.append((name, "game", "reads only Kingdoms but is not named kingdoms- or native-kingdoms-"))
+        elif kingdoms_name and reads_totala and not reads_kingdoms:
+            findings.append((name, "game", "is named for Kingdoms but only reads Total Annihilation"))
         if name.endswith(DATA_SUFFIX) and skip_code(test) != data_skip_code:
             findings.append((name, "data", "ends in -data but is not registered as a game-data test"))
     return findings
@@ -179,6 +242,25 @@ SELF_TEST_TESTS = [
         "C:\\b\\open-annihilation.exe", "--game", "kingdoms"]},
     {"name": "native-menus", "command": ["/b/open-annihilation", "--game", "kingdoms"]},
     {"name": "native-kingdoms-install", "command": ["/b/open-annihilation", "--mute"]},
+    {"name": "kingdoms-transport", "command": ["/b/oa-netgame-transport-parameters-test"]},
+    {"name": "kingdoms-install-detect-data", "command": ["/b/oa-kingdoms-install-test"], "properties": [
+        {"name": "ENVIRONMENT", "value": ["OA_KINGDOMS_GAME_DIR=/k"]},
+        {"name": "SKIP_RETURN_CODE", "value": 77}]},
+    {"name": "native-kingdoms-menu-installed", "command": ["/b/open-annihilation", "--game", "kingdoms"],
+     "properties": [{"name": "ENVIRONMENT", "value": "OA_KINGDOMS_GAME_DIR=/k"}]},
+    {"name": "games-records", "command": ["/b/x"], "properties": [
+        {"name": "ENVIRONMENT", "value": ["OA_GAME_DIR=/t", "OA_KINGDOMS_CORPUS_DIR=/c"]}]},
+    {"name": "native-games-menu", "command": ["/b/open-annihilation", "--mute"], "properties": [
+        {"name": "ENVIRONMENT", "value": "OA_GAME_DIR=/t;OA_KINGDOMS_GAME_DIR=/k"}]},
+    {"name": "sim-both-games", "command": ["/b/x"], "properties": [
+        {"name": "ENVIRONMENT", "value": "OA_GAME_DIR=/t;OA_KINGDOMS_GAME_DIR=/k"}]},
+    {"name": "kingdoms-shared", "command": ["/b/x"], "properties": [
+        {"name": "ENVIRONMENT", "value": ["OA_GAME_DIR=/t", "OA_KINGDOMS_GAME_DIR=/k"]}]},
+    {"name": "kingdoms-only-ta", "command": ["/b/x"], "properties": [
+        {"name": "ENVIRONMENT", "value": ["OA_GAME_DIR=/t"]}]},
+    {"name": "menu-kingdoms", "command": ["/b/oa-menu-test", "--game", "kingdoms"]},
+    {"name": "sim-empty-env", "command": ["/b/x"], "properties": [
+        {"name": "ENVIRONMENT", "value": "OA_KINGDOMS_GAME_DIR="}]},
 ]
 
 SELF_TEST_EXPECTED = [
@@ -194,6 +276,10 @@ SELF_TEST_EXPECTED = [
     ("frontend-dialogs-data", "data"),
     ("native-menus", "native"),
     ("native-kingdoms-install", "native"),
+    ("sim-both-games", "game"),
+    ("kingdoms-shared", "game"),
+    ("kingdoms-only-ta", "game"),
+    ("menu-kingdoms", "game"),
 ]
 
 

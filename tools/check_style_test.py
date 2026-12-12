@@ -10,6 +10,7 @@ run time from pieces, so that this file itself holds none of them.
 import contextlib
 import io
 import json
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -241,6 +242,7 @@ def test_offset_comments(scratch):
         "} Loose;",
     ]) + "\n"
     files = {"src/game/m/a.cpp": source, "src/formats/m/a.cpp": source, "src/data/persist/a.cpp": source,
+             "src/kingdoms/formats/m/a.cpp": source, "src/totala/data/persist/a.cpp": source,
              "src/data/unit-definitions/a.cpp": source, "src/core/include/a.h": pinned}
     expect_findings(scratch, "offset-comments", files, {
         ("src/game/m/a.cpp", 1, "offset-comment", "+0x1c"),
@@ -327,12 +329,65 @@ def test_tiers(scratch):
         "std::array<int, 3> fixed{};",
         "// virtual, throw and std::vector in a comment",
     ]) + "\n"
-    files = {"src/sim/m/src/a.cpp": source, "src/sim/m/tests/a_test.cpp": source, "src/present/a.cpp": source}
-    expect_findings(scratch, "tiers", files, {
-        ("src/sim/m/src/a.cpp", 1, "tier-virtual", "virtual"),
-        ("src/sim/m/src/a.cpp", 2, "tier-throw", "throw"),
-        ("src/sim/m/src/a.cpp", 3, "tier-heap-container", "std::vector"),
-    }, {"tier-virtual", "tier-throw", "tier-heap-container"})
+    files = {
+        "src/sim/m/src/a.cpp": source,
+        "src/sim/m/tests/a_test.cpp": source,
+        "src/present/a.cpp": source,
+        "src/kingdoms/sim/x/src/a.cpp": source,
+        "src/kingdoms/sim/x/tests/a.cpp": source,
+        "src/kingdoms/ui/a.cpp": source,
+        "src/totala/core/a.cpp": source,
+        "src/totala/base/a.cpp": source,
+        "src/totala/data/campaign/a.cpp": source,
+    }
+    tier_files = (
+        "src/sim/m/src/a.cpp",
+        "src/kingdoms/sim/x/src/a.cpp",
+        "src/totala/core/a.cpp",
+        "src/totala/base/a.cpp",
+        "src/totala/data/campaign/a.cpp",
+    )
+    expected = set()
+    for name in tier_files:
+        expected |= {
+            (name, 1, "tier-virtual", "virtual"),
+            (name, 2, "tier-throw", "throw"),
+            (name, 3, "tier-heap-container", "std::vector"),
+        }
+    expect_findings(scratch, "tiers", files, expected, {"tier-virtual", "tier-throw", "tier-heap-container"})
+
+
+def test_game_baseline(scratch):
+    """A Kingdoms file is checked against an empty baseline, including one not yet committed."""
+    root = scratch / "game-baseline"
+    violation = "std::vector<int> values;\n"
+    write_tree(root, {"src/kingdoms/sim/x/src/a.cpp": violation})
+    baseline = root / "baseline.json"
+    baseline.write_text(json.dumps({"version": 2, "counts": {
+        "src/kingdoms/sim/x/src/a.cpp": {"tier-heap-container": 1}}}))
+    status, output = run_main(["--root", str(root), "--baseline", str(baseline)])
+    check(status == 1 and "src/kingdoms/sim/x/src/a.cpp: tier-heap-container: 1 finding(s) against a baseline of 0"
+          in output, f"game baseline: a grandfathered Kingdoms finding was allowed ({output})")
+    status, output = run_main(["--root", str(root), "--baseline", str(baseline), "--update", "--accept-growth"])
+    kept = json.loads(baseline.read_text())["counts"].get("src/kingdoms/sim/x/src/a.cpp", {})
+    check(status == 1 and "empty baseline" in output and kept.get("tier-heap-container") == 1,
+          f"game baseline: --accept-growth recorded a Kingdoms allowance ({output})")
+    write_tree(root, {"src/kingdoms/sim/x/src/a.cpp": "int values;\n"})
+    status, output = run_main(["--root", str(root), "--baseline", str(baseline)])
+    check(status == 1 and "lower it" in output, f"game baseline: a Kingdoms row was not slack ({output})")
+    repo = scratch / "untracked"
+    write_tree(repo, {
+        "src/m/a.cpp": "int a;\n",
+        "src/kingdoms/sim/x/src/a.cpp": "std::int32_t value;\n",
+        "src/app/sneak.cpp": "std::int32_t value;\n",
+    })
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True, capture_output=True)
+    subprocess.run(["git", "add", "--", "src/m/a.cpp"], cwd=repo, check=True, capture_output=True)
+    found = {(finding.path, finding.rule) for finding in style.tree_findings(repo)[1]}
+    check(("src/kingdoms/sim/x/src/a.cpp", "qualified-fixed-width") in found,
+          f"game baseline: an untracked Kingdoms file was not checked ({found})")
+    check(("src/app/sneak.cpp", "qualified-fixed-width") not in found,
+          f"game baseline: an untracked file outside a game tree was checked ({found})")
 
 
 def test_test_asserts(scratch):
@@ -542,6 +597,7 @@ def main():
         test_offset_comments(scratch)
         test_doc_blocks(scratch)
         test_tiers(scratch)
+        test_game_baseline(scratch)
         test_test_asserts(scratch)
         test_path_narrow(scratch)
         test_lexer(scratch)

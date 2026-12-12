@@ -35,7 +35,7 @@ file's findings rule by rule. Rules:
                          digits; '+' and two to five hex digits holding a
                          digit and a hex letter or a leading zero; 'offset'
                          and a hex number) outside the file-format
-                         directories (FORMAT_DIRECTORIES): a record's
+                         directories (FORMAT_PATTERNS): a record's
                          OA_ASSERT_OFFSET pins give its offsets, and a
                          comment names the field instead;
   doc-block              a function declared or defined in a header without
@@ -46,9 +46,13 @@ file's findings rule by rule. Rules:
                          qualified name, documented where it is declared,
                          are left out;
   tier-virtual,          virtual, throw and the heap-allocating standard
-  tier-throw,            containers (HEAP_CONTAINERS) in the directories of
-  tier-heap-container    the core, base and simulation tiers (TIER_DIRECTORIES),
-                         outside their tests;
+  tier-throw,            containers (HEAP_CONTAINERS) in the core, base and
+  tier-heap-container    simulation tiers (TIER_PATTERNS: src/core/, src/base/,
+                         src/sim/, src/data/campaign/, and the same directories
+                         under src/<game>/), outside their tests. A Kingdoms
+                         or a moved Total Annihilation tree starts from an
+                         empty baseline: every finding there fails, and the
+                         baseline cannot grow to allow one;
   test-assert            a check made with assert(), or an #undef NDEBUG, in
                          a test: a file under a tests directory or named
                          <name>_test. A build that defines NDEBUG removes
@@ -162,13 +166,23 @@ RULES = (
     "tier-heap-container", "test-assert", "path-narrow",
 )
 # Where an offset comment describes a file's byte layout: the game data
-# decoders and the saved-game code.
-FORMAT_DIRECTORIES = ("src/formats/", "src/data/persist/")
-# The directories of the core, base and simulation tiers, where per-tick
-# state has no virtual dispatch, exceptions or heap-allocating containers:
-# the core records, base's arithmetic, geometry and timing, the simulation's
-# modules, and the campaign files the scenario reads.
-TIER_DIRECTORIES = ("src/core/", "src/base/", "src/sim/", "src/data/campaign/")
+# decoders and the saved-game code. A '*' matches one directory name, so a
+# game tree (src/kingdoms/formats/, src/totala/data/persist/) is covered too.
+FORMAT_PATTERNS = ("src/formats/", "src/*/formats/", "src/data/persist/", "src/*/data/persist/")
+# The core, base and simulation tiers, where per-tick state has no virtual
+# dispatch, exceptions or heap-allocating containers: the core records,
+# base's arithmetic, geometry and timing, the simulation's modules, and the
+# campaign files the scenario reads. A '*' matches one directory name, so
+# src/*/sim/ covers src/kingdoms/sim/ the way src/sim/ is covered.
+TIER_PATTERNS = (
+    "src/core/", "src/*/core/",
+    "src/base/", "src/*/base/",
+    "src/sim/", "src/*/sim/",
+    "src/data/campaign/", "src/*/data/campaign/",
+)
+# Game trees the baseline does not grandfather. A finding in one fails from
+# the file's first line, and --update cannot record an allowance for it.
+FRESH_GAME_TREES = ("src/kingdoms/", "src/totala/")
 # A directory of tests, whose files the tier rules leave out.
 TEST_DIRECTORY = "tests"
 # What test-assert finds in a test's code: a call of assert() (not
@@ -817,6 +831,16 @@ def tracked(root):
     names = [name for name in listing.stdout.decode().split("\0") if name] \
         if listing is not None and listing.returncode == 0 else []
     if names:
+        # A game tree is checked from its first line, including a file that
+        # is not committed yet. Other untracked files stay out of this list.
+        try:
+            extra = subprocess.run(
+                ["git", "-C", str(root), "ls-files", "-z", "-o", "--exclude-standard", "--",
+                 "src/kingdoms", "src/totala"], capture_output=True)
+        except OSError:
+            extra = None
+        if extra is not None and extra.returncode == 0:
+            names.extend(name for name in extra.stdout.decode().split("\0") if name)
         return names
     for directory, subdirectories, files in os.walk(root):
         top = directory == os.fspath(root)
@@ -902,9 +926,47 @@ def scalar_type_names(sources):
     return frozenset(names)
 
 
+def path_matches(name, patterns):
+    """Tests whether a path sits under a directory pattern.
+
+    A pattern is a directory prefix with '/' separators. '*' matches one
+    directory name and nothing else, so src/*/sim/ matches src/kingdoms/sim/
+    and not src/sim/ (that pattern is written on its own).
+
+    @param name path relative to the root, with '/' separators
+    @param patterns directory prefixes, each ending in '/'
+    @return true when name is a file or directory under one pattern
+    """
+    parts = name.split("/")
+    for pattern in patterns:
+        want = pattern.split("/")
+        if len(parts) < len(want):
+            continue
+        matched = True
+        for index, piece in enumerate(want):
+            if piece == "":
+                continue
+            if piece == "*":
+                if not parts[index]:
+                    matched = False
+                    break
+                continue
+            if parts[index] != piece:
+                matched = False
+                break
+        if matched:
+            return True
+    return False
+
+
+def fresh_game_tree(name):
+    """Tests whether a path belongs to a game tree the baseline does not grandfather."""
+    return name.startswith(FRESH_GAME_TREES)
+
+
 def in_tier(name):
     """Tests whether a file lies in a tier directory, outside its tests."""
-    return name.startswith(TIER_DIRECTORIES) and TEST_DIRECTORY not in name.split("/")[:-1]
+    return path_matches(name, TIER_PATTERNS) and TEST_DIRECTORY not in name.split("/")[:-1]
 
 
 def is_test_file(name):
@@ -1000,7 +1062,7 @@ def source_findings(source, scalar_names, tree_names=PathNames()):
     suffix = Path(name).suffix
     findings = []
     structure = scan_structure(source.lines, suffix in C_SUFFIXES, scalar_names)
-    format_file = name.startswith(FORMAT_DIRECTORIES)
+    format_file = path_matches(name, FORMAT_PATTERNS)
     tier = in_tier(name)
     test_file = is_test_file(name)
     path_names = PathNames() if test_file else file_path_names(source, tree_names)
@@ -1084,17 +1146,32 @@ def read_baseline(path):
     return counts
 
 
+def allowance(baseline, name, rule):
+    """Returns the count a baseline allows for one file and rule.
+
+    A Kingdoms or moved Total Annihilation file is allowed nothing, whatever
+    the baseline file holds for it.
+    """
+    if fresh_game_tree(name):
+        return 0
+    return baseline.get(name, {}).get(rule, 0)
+
+
 def compare(counts, baseline):
     """Compares counts with a baseline.
 
     @return the (file, rule, count, allowed) entries over the baseline, and those under it (slack)
     """
-    over = [(name, rule, count, baseline.get(name, {}).get(rule, 0))
+    over = [(name, rule, count, allowance(baseline, name, rule))
             for name, rules in counts.items() for rule, count in rules.items()
-            if count > baseline.get(name, {}).get(rule, 0)]
+            if count > allowance(baseline, name, rule)]
     under = [(name, rule, counts.get(name, {}).get(rule, 0), allowed)
              for name, rules in sorted(baseline.items()) for rule, allowed in sorted(rules.items())
-             if counts.get(name, {}).get(rule, 0) < allowed]
+             if not fresh_game_tree(name) and counts.get(name, {}).get(rule, 0) < allowed]
+    # A row that would grandfather a game tree is slack until it is removed.
+    under += [(name, rule, counts.get(name, {}).get(rule, 0), allowed)
+              for name, rules in sorted(baseline.items()) if fresh_game_tree(name)
+              for rule, allowed in sorted(rules.items())]
     return over, under
 
 
@@ -1133,11 +1210,18 @@ def update_baseline(path, counts, findings, old, accept_growth):
             print("check_style: --update does not raise counts; follow the rule for the new findings, or add "
                   "--accept-growth when files moved or were renamed")
             return 1
+    game_over = [entry for entry in compare(counts, old or {})[0] if fresh_game_tree(entry[0])]
+    if game_over:
+        print_entries(game_over, findings, True)
+        print("check_style: a Kingdoms or Total Annihilation tree starts from an empty baseline; "
+              "follow the rule for these findings. The baseline cannot grow to allow them")
+        return 1
+    recorded = {name: rules for name, rules in counts.items() if not fresh_game_tree(name)}
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"version": BASELINE_VERSION, "counts": counts}, indent=1, sort_keys=True) + "\n",
+    path.write_text(json.dumps({"version": BASELINE_VERSION, "counts": recorded}, indent=1, sort_keys=True) + "\n",
                     encoding="utf-8")
-    total = sum(sum(rules.values()) for rules in counts.values())
-    print(f"check_style: wrote {path}: {total} finding(s) in {len(counts)} file(s)")
+    total = sum(sum(rules.values()) for rules in recorded.values())
+    print(f"check_style: wrote {path}: {total} finding(s) in {len(recorded)} file(s)")
     return 0
 
 

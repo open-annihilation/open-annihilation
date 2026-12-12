@@ -10,7 +10,12 @@ Runtime's friends (network play's NetworkPlay), and may also have a header
 of Runtime members that runtime.hpp includes inside class Runtime (one
 extension's, through OA_RUNTIME_EXTENSION_MEMBERS) and use them there. This
 check measures both for one extension, with or without such a header, and
-compares them with a baseline that may only shrink:
+compares them with a baseline that may only shrink. Each app tree has its
+own runtime.hpp (src/app, and src/<game>/app, looked up as
+include/oa/<game>/app/runtime.hpp and then include/oa/app/runtime.hpp).
+--baseline-names with no --runtime checks every one of them. A measure
+with no --runtime uses the runtime of the app tree a source sits under,
+or src/app's when the sources name none:
 
   declarations  the member declarations of the members header: each member
                 function, data member, nested type and friend it declares;
@@ -62,8 +67,10 @@ import tempfile
 from pathlib import Path
 
 TOOLS = Path(__file__).resolve().parent
-DEFAULT_RUNTIME = TOOLS.parent / "src" / "app" / "include" / "oa" / "app" / "runtime.hpp"
+ROOT = TOOLS.parent
+DEFAULT_RUNTIME = ROOT / "src" / "app" / "include" / "oa" / "app" / "runtime.hpp"
 DEFAULT_BASELINE = TOOLS / "runtime-surface-baseline.json"
+GAMES = frozenset({"kingdoms", "totala"})
 BASELINE_VERSION = 2
 # Bound on any file read; runtime.hpp is well below it.
 MAX_SOURCE_BYTES = 8 * 1024 * 1024
@@ -115,6 +122,74 @@ class Group:
     def __init__(self, bracket, items):
         self.bracket = bracket
         self.items = items
+
+
+def app_directories(root):
+    """Returns src/app, then each src/<name>/app, in name order."""
+    apps = []
+    src = root / "src"
+    if (src / "app").is_dir():
+        apps.append(src / "app")
+    if not src.is_dir():
+        return apps
+    for child in sorted(src.iterdir()):
+        if not child.is_dir() or child.name.startswith(".") or child.name == "app":
+            continue
+        if (child / "app").is_dir():
+            apps.append(child / "app")
+    return apps
+
+
+def runtime_header(root, app):
+    """Returns one app tree's runtime.hpp, or None when it has none.
+
+    A game tree is include/oa/<game>/app/runtime.hpp, then
+    include/oa/app/runtime.hpp. src/app has only the second.
+    """
+    names = []
+    try:
+        parts = app.relative_to(root / "src").parts
+    except ValueError:
+        parts = ()
+    if len(parts) >= 2 and parts[0] in GAMES and parts[1] == "app":
+        names.append(app / "include" / "oa" / parts[0] / "app" / "runtime.hpp")
+    names.append(app / "include" / "oa" / "app" / "runtime.hpp")
+    for path in names:
+        if path.is_file():
+            return path
+    return None
+
+
+def runtime_headers(root):
+    """Returns every app tree's runtime.hpp, src/app's first."""
+    return [header for app in app_directories(root) if (header := runtime_header(root, app)) is not None]
+
+
+def runtime_for_sources(root, sources):
+    """Returns the runtime.hpp of the app tree a source sits under.
+
+    Sources that sit under none of them use src/app's runtime.hpp.
+    """
+    headers = runtime_headers(root)
+    resolved = []
+    for source in sources:
+        path = Path(source)
+        resolved.append(path.resolve() if path.is_absolute() else (Path.cwd() / path).resolve())
+    for header in headers:
+        app = None
+        for candidate in app_directories(root):
+            if runtime_header(root, candidate) == header:
+                app = candidate.resolve()
+                break
+        if app is None:
+            continue
+        for source in resolved:
+            try:
+                source.relative_to(app)
+            except ValueError:
+                continue
+            return header
+    return DEFAULT_RUNTIME
 
 
 def read_bounded(path):
@@ -720,6 +795,18 @@ def self_test():
                 failures.append(f"the baseline {text} was accepted")
             except SurfaceError:
                 pass
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        discovered = [
+            root / "src/app/include/oa/app/runtime.hpp",
+            root / "src/kingdoms/app/include/oa/kingdoms/app/runtime.hpp",
+        ]
+        for path in discovered:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("class Runtime {};\n", encoding="utf-8")
+        found = runtime_headers(root)
+        if found != discovered:
+            failures.append(f"app runtimes: {found}, expected {discovered}")
     if failures:
         for failure in failures:
             print(f"check_runtime_surface: self-test: {failure}")
@@ -734,7 +821,9 @@ def main(argv=None):
     parser.add_argument("sources", nargs="*", type=Path, help="the extension's sources that reach Runtime")
     parser.add_argument("--members", type=Path,
                         help="the extension's header of Runtime members, when it has one")
-    parser.add_argument("--runtime", type=Path, default=DEFAULT_RUNTIME, help="runtime.hpp (default: the engine's)")
+    parser.add_argument("--runtime", type=Path, default=None,
+                        help="runtime.hpp (default: every app tree for --baseline-names, else the tree a "
+                             "source sits under, else src/app's)")
     parser.add_argument("--baseline", type=Path, default=DEFAULT_BASELINE,
                         help="allowed declarations and names (default: tools/runtime-surface-baseline.json)")
     parser.add_argument("--write-baseline", action="store_true", help="lower the baseline to the current measure")
@@ -747,8 +836,20 @@ def main(argv=None):
         return self_test()
     try:
         if args.baseline_names:
-            return check_baseline_names(args.runtime, args.baseline)
-        count, uses = measure(args.runtime, args.members, args.sources)
+            if args.runtime is not None:
+                headers = [args.runtime]
+            elif args.sources:
+                headers = [runtime_for_sources(ROOT, args.sources)]
+            else:
+                headers = runtime_headers(ROOT) or [DEFAULT_RUNTIME]
+            status = 0
+            for header in headers:
+                status = max(status, check_baseline_names(header, args.baseline))
+            return status
+        runtime = args.runtime
+        if runtime is None:
+            runtime = runtime_for_sources(ROOT, args.sources) if args.sources else DEFAULT_RUNTIME
+        count, uses = measure(runtime, args.members, args.sources)
         if args.list:
             for name, used in uses.items():
                 print(f"{name} {used}")

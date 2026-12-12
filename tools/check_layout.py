@@ -6,7 +6,9 @@
 
 A module is a directory under src/ whose CMakeLists.txt defines targets
 (src/<group>/<module>, or src/<group> itself for a group-level module such
-as src/core); its group is the first directory under src/. The check reads
+as src/core). A game's modules sit one directory deeper,
+src/<game>/<group>/<module> (src/kingdoms/sim/x, src/totala/core). The
+module's group is the layer directory (sim, core), not the game. The check reads
 the build files and sources under --root and the targets a configuration
 defined (--targets, written by cmake/OaLayout.cmake), and fails on:
 
@@ -33,15 +35,18 @@ defined (--targets, written by cmake/OaLayout.cmake), and fails on:
                unless
                tools/layout-baseline.json lists it
   tier         a module no row in tools/layout/tiers.txt covers, a row whose
-               tier is not shared or totala, or a shared module that
-               includes a header of a totala module or links one of its
-               libraries. A row names a directory and tags that module and
-               every module under it; the most specific row wins. shared
-               serves both games; totala is this game's own records,
-               simulation, screens and wire records. A test source or a
-               test executable may include and link a game module; the
-               module's own sources and libraries may not. A use the tree
-               already has is a tier_exceptions entry in
+               tier is not shared, totala or kingdoms, a shared module that
+               includes a header of a game module or links one of its
+               libraries, or a module of one game that includes or links a
+               module of the other. A row that names a module tags that
+               module only: a module added under it later needs a row of its
+               own. A row that names a directory which is not itself a
+               module tags the modules under it. The most specific row wins.
+               shared serves both games; totala and kingdoms are each game's
+               own records, simulation, screens and wire records. A test
+               source or a test executable may include and link a game
+               module; the module's own sources and libraries may not. A use
+               the tree already has is a tier_exceptions entry in
                tools/layout-baseline.json, and that list may only shrink
   stale        a baseline entry for a layer link or a game use that no
                longer exists, or a tier row that covers no module, which
@@ -99,11 +104,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE = ROOT / "tools" / "layout-baseline.json"
 TIER_MANIFEST = "tools/layout/tiers.txt"
-# Tiers of a module. shared serves both games; totala is this game's own.
-TIERS = frozenset({"shared", "totala"})
-# The tier that may not use a game module, and the tier of a game module.
+# Tiers of a module. shared serves both games; totala and kingdoms are each
+# game's own.
+TIERS = frozenset({"shared", "totala", "kingdoms"})
+# The tier that may not use a game module, and the tiers of a game module.
 SHARED_TIER = "shared"
-GAME_TIER = "totala"
+GAME_TIERS = frozenset({"totala", "kingdoms"})
+# The first directory under src/ that names a game's own tree. A module there
+# is src/<game>/<group>/<module>, and its names carry the game.
+GAMES = frozenset({"totala", "kingdoms"})
 LAYERS = {"core": 1, "base": 2, "platform": 3, "formats": 3, "data": 4, "sim": 5, "present": 6, "audio": 6,
           "media": 6, "ui": 7, "netgame": 7, "session": 7, "app": 8, "boneyards": 9}
 # Pairs of groups in one layer that may not use each other.
@@ -697,9 +706,8 @@ def longest_prefix(path, prefixes):
 
 
 def module_names(module):
-    """Return (group, module or None) of a module directory."""
-    parts = module.split("/")
-    return parts[1], ("-".join(parts[2:]) if len(parts) > 2 else None)
+    """Return (game or None, group, submodule or None) of a module directory."""
+    return module_identity(module)
 
 
 def is_test_source(path):
@@ -722,10 +730,12 @@ def defines_library(text):
 def load_tiers(root):
     """Read tools/layout/tiers.txt; a missing file means every module is untagged.
 
-    Each row is a directory under src/ and its tier. The row tags that directory
-    and every module under it, and the most specific row wins. A tier outside the
-    known set is kept, so the check can name it; a duplicate row or a row with no
-    tier is refused.
+    Each row is a directory under src/ and its tier. A row that names a module
+    tags that module only, so a module added under it later is untagged until
+    it has a row of its own. A row that names a directory which is not itself
+    a module tags the modules under it. The most specific row wins. A tier
+    outside the known set is kept, so the check can name it; a duplicate row
+    or a row with no tier is refused.
     """
     path = Path(root) / TIER_MANIFEST
     if not path.is_file():
@@ -745,18 +755,108 @@ def load_tiers(root):
     return tiers
 
 
-def tier_for(module, tiers):
-    """Return the tier of the most specific row that names module or a directory holding it."""
+def tier_for(module, tiers, modules=None):
+    """Return the tier of the most specific row that covers module.
+
+    An exact row always covers that module. A row for a directory that is
+    itself a module does not cover a module added under it: the modules it
+    tagged are the ones that have their own rows. A row for a directory that
+    is not a module covers the modules under it. modules is that set; without
+    it every row covers its directory and the modules under it.
+    """
     if module is None:
         return None
+    if module in tiers:
+        return tiers[module]
     best = None
     chosen = None
+    module_set = set(modules) if modules is not None else None
     for prefix, tier in tiers.items():
-        if module == prefix or module.startswith(prefix + "/"):
-            if best is None or len(prefix) > len(best):
-                best = prefix
-                chosen = tier
+        if not module.startswith(prefix + "/"):
+            continue
+        if module_set is not None and prefix in module_set:
+            continue
+        if best is None or len(prefix) > len(best):
+            best = prefix
+            chosen = tier
     return chosen
+
+
+def module_identity(module):
+    """Return (game or None, group, submodule or None) of a module directory.
+
+    src/sim/unit is (None, sim, unit). src/core is (None, core, None).
+    src/kingdoms/sim/x is (kingdoms, sim, x). src/totala/core is
+    (totala, core, None). The group is the layer, and the submodule joins
+    any further directories with hyphens.
+    """
+    parts = module.split("/")
+    if not parts or parts[0] != "src":
+        return None, "", None
+    rest = parts[1:]
+    game = None
+    if rest and rest[0] in GAMES:
+        game = rest[0]
+        rest = rest[1:]
+    if not rest:
+        return game, "", None
+    group = rest[0]
+    sub = "-".join(rest[1:]) if len(rest) > 1 else None
+    return game, group, sub
+
+
+def module_stem(game, group, sub):
+    """Return the library name a module's target starts with."""
+    stem = "oa"
+    if game:
+        stem += f"-{game}"
+    if group:
+        stem += f"-{group}"
+    if sub:
+        stem += f"-{sub}"
+    return stem
+
+
+def alias_of(name):
+    """Return the ALIAS a library name requires.
+
+    oa-sim-unit is oa::sim::unit, and a further part keeps its hyphens as
+    underscores (oa-ui-frontend-dialogs is oa::ui::frontend_dialogs). A game
+    library keeps the game and the group as namespaces: oa-kingdoms-sim-x is
+    oa::kingdoms::sim::x.
+    """
+    rest = name[len("oa-"):]
+    parts = rest.split("-")
+    if parts and parts[0] in GAMES and len(parts) >= 2:
+        game, group, *tail = parts
+        if tail:
+            return f"oa::{game}::{group}::{'_'.join(tail)}"
+        return f"oa::{game}::{group}"
+    if "-" in rest:
+        return "oa::" + rest.replace("-", "::", 1).replace("-", "_")
+    return "oa::" + rest
+
+
+def module_of_common(common):
+    """Return the module directory of a root target whose sources share common.
+
+    A group-level directory (src/app, src/kingdoms/app) is the module even
+    when the sources sit deeper. Any other module is the group and the next
+    directory (src/sim/unit, src/kingdoms/sim/x).
+    """
+    parts = common.split("/")
+    if not common.startswith("src/"):
+        return None
+    offset = 1
+    if len(parts) > 1 and parts[1] in GAMES:
+        offset = 2
+    if len(parts) <= offset:
+        return None
+    if parts[offset] in GROUP_LEVEL:
+        return "/".join(parts[:offset + 1])
+    if len(parts) <= offset + 1:
+        return None
+    return "/".join(parts[:offset + 2])
 
 
 def layer_allowed(source_group, target_group):
@@ -895,17 +995,14 @@ class Checker:
         if source_dir and source_dir.startswith("src/"):
             return source_dir
         # A target the root defines belongs to the module that holds all its
-        # sources (oa-game: src/app), or, with no sources, all its include
-        # directories, if one does.
+        # sources (oa-game: src/app, and the same under src/<game>/), or, with
+        # no sources, all its include directories, if one does.
         folders = {posixpath.dirname(path) for path in self.targets.sources(name)}
         if not folders:
             folders = set(self.targets.include_dirs(name, True))
         if not folders or not all(folder.startswith("src/") for folder in folders):
             return None
-        parts = posixpath.commonpath(sorted(folders)).split("/")
-        if len(parts) >= 2 and parts[1] in GROUP_LEVEL:
-            return "/".join(parts[:2])
-        return "/".join(parts[:3]) if len(parts) >= 3 else None
+        return module_of_common(posixpath.commonpath(sorted(folders)))
 
     def _files(self, top="src"):
         files = []
@@ -1081,7 +1178,7 @@ class Checker:
             module = self.module_of_target[name]
             if module is None or self.targets.get(name, "TYPE") not in LIBRARY_TYPES:
                 continue
-            group, _ = module_names(module)
+            _, group, _ = module_names(module)
             if group not in LAYERS:
                 self.report("layer", name, f"is in {module}, whose group {group} has no layer")
                 continue
@@ -1089,7 +1186,7 @@ class Checker:
                 dep_module = self.module_of_target.get(dep)
                 if dep_module is None or dep in INFRASTRUCTURE:
                     continue
-                dep_group, _ = module_names(dep_module)
+                _, dep_group, _ = module_names(dep_module)
                 if dep_group not in LAYERS or layer_allowed(group, dep_group):
                     continue
                 if (name, dep) in known:
@@ -1115,40 +1212,61 @@ class Checker:
         return found
 
     def check_tiers(self):
-        """Report a module with no tier, and a shared module that includes or links a game module.
+        """Report a module with no tier, and a module that uses a game module it may not.
 
-        A row names a directory and tags that module and every module under it; the most specific row
-        wins. A module no row covers fails. A shared module's own sources (not its tests) may not include
-        a header of a totala module, and its libraries may not link one. An entry of tier_exceptions names
-        a use the tree already has; an entry no source or library still needs must be removed.
+        A row that names a module tags that module only, so a module added under a folder such as
+        src/app or src/platform fails until it has a row of its own. A row that names a directory which
+        is not itself a module tags the modules under it. The most specific row wins. A shared module's
+        own sources (not its tests) may not include a header of a game module, and its libraries may not
+        link one. A module of one game may not include or link a module of the other. An entry of
+        tier_exceptions names a use the tree already has; an entry no source or library still needs must
+        be removed.
         """
         modules = self.source_modules()
+        self.tier_modules = modules
         for module in sorted(modules):
-            tier = tier_for(module, self.tiers)
+            tier = tier_for(module, self.tiers, modules)
             if tier is None:
-                self.report("tier", module, f"has no tier; tag it {SHARED_TIER} or {GAME_TIER} in {TIER_MANIFEST}")
+                self.report("tier", module, f"has no tier; tag it {SHARED_TIER}, totala or kingdoms in {TIER_MANIFEST}")
             elif tier not in TIERS:
-                self.report("tier", module, f"has tier {tier}; a tier is {SHARED_TIER} or {GAME_TIER}")
+                self.report("tier", module, f"has tier {tier}; a tier is {SHARED_TIER}, totala or kingdoms")
         for row in sorted(self.tiers):
             if any(module == row or module.startswith(row + "/") for module in modules):
                 continue
             self.report("stale", row, f"covers no module; remove its row from {TIER_MANIFEST}")
         self.tier_known = {(entry["from"], entry["to"]) for entry in self.baseline.get("tier_exceptions", [])}
+        self.tier_reasons = {}
         self._tier_links()
         self._tier_includes(modules)
         for source, target in sorted(self.tier_known - self.tier_uses):
             self.report("stale", f"{source} -> {target}", "no longer includes or links a game module; remove the "
                                                           "baseline entry")
 
+    def _tier_reason(self, source, target):
+        """Return why source may not use target, or None when that pair is allowed."""
+        modules = getattr(self, "tier_modules", None)
+        source_tier = tier_for(source, self.tiers, modules)
+        target_tier = tier_for(target, self.tiers, modules)
+        if source_tier == SHARED_TIER and target_tier in GAME_TIERS:
+            return "a shared module uses no game module"
+        if source_tier in GAME_TIERS and target_tier in GAME_TIERS and source_tier != target_tier:
+            return "a game module uses no other game's module"
+        return None
+
     def _tier_allowed(self, source, target):
-        """Record a shared module's use of a game module, and report it unless the baseline lists it."""
-        if tier_for(source, self.tiers) != SHARED_TIER or tier_for(target, self.tiers) != GAME_TIER:
-            return
+        """Record a forbidden game use, and return whether the baseline already lists it.
+
+        True when the pair is not forbidden or the baseline lists it. False when it must be reported.
+        """
+        reason = self._tier_reason(source, target)
+        if reason is None:
+            return True
         self.tier_uses.add((source, target))
+        self.tier_reasons[(source, target)] = reason
         return (source, target) in self.tier_known
 
     def _tier_links(self):
-        """Report libraries of a shared module that link a library of a game module."""
+        """Report libraries that link a game module they may not use."""
         for name in sorted(self.engine):
             module = self.module_of_target[name]
             if module is None or self.targets.get(name, "TYPE") not in LIBRARY_TYPES or name in INFRASTRUCTURE:
@@ -1160,29 +1278,27 @@ class Checker:
                 if self._tier_allowed(module, dep_module):
                     continue
                 if (module, dep_module) in self.tier_uses:
-                    self.report("tier", name, f"links {dep} of {dep_module}; a shared module uses no game module")
+                    self.report("tier", name, f"links {dep} of {dep_module}; {self.tier_reasons[(module, dep_module)]}")
 
     def _tier_includes(self, modules):
-        """Report a shared module's own sources that include a header of a game module."""
+        """Report a module's own sources that include a header its tier may not use."""
         index, _ = self.include_index()
         for path in self.files:
             if Path(path).suffix not in SOURCE_SUFFIXES or is_test_source(path):
                 continue
             module = longest_prefix(path, modules)
-            if tier_for(module, self.tiers) != SHARED_TIER:
-                continue
             text = (self.root / path).read_text(encoding="utf-8", errors="replace")
             for match in INCLUDE_RE.finditer(text):
                 resolved, _ = self.resolve(path, match.group(1), match.group(2), index)
                 if resolved is None:
                     continue
                 other = longest_prefix(resolved, modules)
-                if other == module or self._tier_allowed(module, other):
+                if other == module or other is None or self._tier_allowed(module, other):
                     continue
                 if (module, other) in self.tier_uses:
                     line = text[:match.start()].count("\n") + 1
-                    self.report("tier", f"{path}:{line}", f"includes {match.group(2)} of {other}; a shared module "
-                                                          f"uses no game module")
+                    self.report("tier", f"{path}:{line}", f"includes {match.group(2)} of {other}; "
+                                                          f"{self.tier_reasons[(module, other)]}")
 
     def check_names(self):
         """Report libraries and public headers that break the naming rule."""
@@ -1203,25 +1319,26 @@ class Checker:
             module = self.module_of_target.get(name)
             source_dir = self.targets.rel(self.targets.get(name, "SOURCE_DIR")) if name in self.engine else None
             if module is not None and name not in INFRASTRUCTURE and source_dir and source_dir.startswith("src/"):
-                group, sub = module_names(module)
-                stem = f"oa-{group}" + (f"-{sub}" if sub else "")
+                game, group, sub = module_names(module)
+                stem = module_stem(game, group, sub)
                 if name != stem and not name.startswith(stem + "-"):
                     self.report("name", name, f"is in {module}; its name should be {stem} or {stem}-<part>")
                     continue
             if not re.fullmatch(r"oa(-[a-z0-9]+)+", name):
                 self.report("name", name, "is not named oa-<group>[-<part>]")
                 continue
-            rest = name[len("oa-"):]
-            alias = "oa::" + (rest.replace("-", "::", 1).replace("-", "_") if "-" in rest else rest)
+            alias = alias_of(name)
             if alias not in declared.get(name, set()):
                 self.report("name", name, f"has no ALIAS {alias}")
         for path in self.files:
             module = self.module_of(path)
             if module is None or not path.startswith(module + "/include/"):
                 continue
-            group, sub = module_names(module)
+            game, group, sub = module_names(module)
             include = path[len(module) + len("/include/"):]
-            prefix = f"oa/{group}" if sub is None else f"oa/{group}/{sub.replace('-', '_')}"
+            prefix = module_stem(game, group, None).replace("oa-", "oa/", 1).replace("-", "/")
+            if sub is not None:
+                prefix += "/" + sub.replace("-", "_")
             good = include.startswith(prefix + "/") or (sub is not None and posixpath.splitext(include)[0] == prefix)
             # The fold keeps the include paths the sources already use
             # (oa/boneyards/..., oa/rover/..., the test installs and the
@@ -1437,8 +1554,20 @@ SELF_TEST_FILES = {
     "src/base/untagged/CMakeLists.txt":
         "add_library(oa-base-untagged src/loose.cpp)\nadd_library(oa::base::untagged ALIAS oa-base-untagged)\n",
     "src/base/untagged/src/loose.cpp": "\n",
-    # A group row tags every module under it. A more specific row wins, so the
-    # one shared module still fails when it includes a record header.
+    # A directory row that is not itself a module tags the modules under it.
+    # A more specific row wins, so the one shared module still fails when it
+    # includes a record header. A module's own row does not cover a module
+    # added under it later (src/platform/extra).
+    "src/platform/extra/CMakeLists.txt":
+        "add_library(oa-platform-extra src/extra.cpp)\n"
+        "add_library(oa::platform::extra ALIAS oa-platform-extra)\n",
+    "src/platform/extra/src/extra.cpp": "\n",
+    # A Kingdoms simulation module that links and includes a Total Annihilation
+    # record module. The link reaches the header, and the tier still fails.
+    "src/kingdoms/sim/x/CMakeLists.txt":
+        "add_library(oa-kingdoms-sim-x src/x.cpp)\n"
+        "add_library(oa::kingdoms::sim::x ALIAS oa-kingdoms-sim-x)\n",
+    "src/kingdoms/sim/x/src/x.cpp": '#include "oa/core/types.h"\n',
     "src/boneyards/kept/CMakeLists.txt":
         "add_library(oa-boneyards-kept src/kept.cpp)\n"
         "add_library(oa::boneyards::kept ALIAS oa-boneyards-kept)\n",
@@ -1455,7 +1584,8 @@ SELF_TEST_FILES = {
         "src/platform shared\n"
         "src/ui/hud totala\n"
         "src/boneyards totala\n"
-        "src/boneyards/open shared\n",
+        "src/boneyards/open shared\n"
+        "src/kingdoms/sim/x kingdoms\n",
 }
 
 # (rule, where) of each finding the self-test tree must give.
@@ -1511,6 +1641,9 @@ SELF_TEST_EXPECTED = [
     ("tier", "src/base/scratch/src/scratch.cpp:1"),  # a scratch shared module includes a record header
     ("tier", "src/base/untagged"),  # a module with no tier row
     ("tier", "src/boneyards/open/src/open.cpp:1"),  # the more specific shared row wins over the group
+    ("tier", "src/platform/extra"),  # a module added under a module's row has no tier
+    ("tier", "oa-kingdoms-sim-x"),  # a Kingdoms library links a Total Annihilation module
+    ("tier", "src/kingdoms/sim/x/src/x.cpp:1"),  # and includes its header
 ]
 
 # Link entries, and the graphics libraries graphics_names must find in each.
@@ -1590,6 +1723,8 @@ def self_test_targets(root):
         target("hud", "STATIC_LIBRARY", "src/ui/hud", "src/hud.cpp", links="::@(0x1);oa::sim::unit;::@"),
         target("oa-test-support", "INTERFACE_LIBRARY", "."),
         target("oa-test-launch", "STATIC_LIBRARY", ".", "launch.cpp"),
+        target("oa-kingdoms-sim-x", "STATIC_LIBRARY", "src/kingdoms/sim/x", "src/x.cpp", "include",
+               "oa-core-types"),
         target("oa-options", "INTERFACE_LIBRARY", "."),
         target("recorder", "STATIC_LIBRARY", "tests/extension", "b.cpp"),
         "ALIAS\toa::sim::unit\toa-sim-unit",
@@ -1645,6 +1780,14 @@ def self_test():
         if ("stale", "src/base/scratch -> src/sim/unit") not in {(rule, where) for rule, where, _ in covered_findings}:
             print("check_layout self-test: an unused game-use entry was not reported stale")
             return 1
+        # A module added under a folder whose row tags the folder needs a row of its own.
+        manifest = root / TIER_MANIFEST
+        original = manifest.read_text()
+        manifest.write_text(original + "src/platform/extra shared\n")
+        if ("tier", "src/platform/extra") in {(rule, where) for rule, where, _ in Checker(root, targets, stale).run()}:
+            print("check_layout self-test: a module given its own row still had no tier")
+            return 1
+        manifest.write_text(original)
         # Dropping the group row leaves the module it covered with no tier. The more specific row stays.
         manifest = root / TIER_MANIFEST
         manifest.write_text(manifest.read_text().replace("src/boneyards totala\n", ""))

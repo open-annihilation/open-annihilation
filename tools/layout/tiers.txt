@@ -1,12 +1,15 @@
 # The tier of every module.
 #
-# shared serves both games. totala is this game's own records, simulation,
-# screens, campaign data and wire records. A shared module may not include a
-# header of a totala module, and its libraries may not link one. Tests may.
+# shared serves both games. totala and kingdoms are each game's own records,
+# simulation, screens, campaign data and wire records. A shared module may
+# not include or link a game module, and a game module may not include or
+# link the other game's module. Tests may.
 # A use the tree already has is a tier_exceptions entry in
 # tools/layout-baseline.json, and that list may only shrink.
-# A row names a directory and tags that module and every module under it.
-# The most specific row wins. A module no row covers fails the layout check.
+# A row names a directory. A row that names a module tags that module only:
+# a module added under it later needs a row of its own. A row that names a
+# directory which is not itself a module tags the modules under it. The most
+# specific row wins. A module no row covers fails the layout check.
 
 src/app totala
 src/app/automation shared
