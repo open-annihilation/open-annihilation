@@ -23,8 +23,8 @@ out-of-memory report goes to `ErrorLog.txt` beside the application: beside
 the executable, or beside the bundle, never inside it.
 
 Classic travels with those files as `classic.oabrain` in `brains/`. A match
-that asks for the installed id `classic` plays that package when the
-installed files are not this build's Classic. The build
+that asks for the installed id `classic`, in a setup or by name, plays that
+package when the installed files are not this build's Classic. The build
 packs `brains/classic` with `oa-tool brain pack` after the game links
 (`cmake/OaBrains.cmake`). A build that runs its own `oa-tool` uses that
 tool. A cross build cannot run the `oa-tool` it compiles: it packs Classic

@@ -280,18 +280,12 @@ void apply_default(const oamut::Option& option, ResolvedOption& made) {
     made.text = listed.text;
 }
 
-bool installed_is_classic(const InstalledBrain& installed) {
-    std::vector<oa::sim::brains::PackageFile> files;
-    files.reserve(installed.files.size());
-    for (const auto& held : installed.files)
-        files.push_back({held.first, held.second});
-    return oa::sim::brains::package_is_classic(files);
-}
-
 std::optional<InstalledBrain> read_oabrain_package(const fs::path& path, std::string& error) {
     std::vector<uint8_t> archive;
-    if (!read_exact(path, archive, error))
+    if (!read_exact(path, archive, error)) {
+        error = "the shipped classic brain could not be read";
         return std::nullopt;
+    }
     if (archive.size() > oa::formats::zip::max_archive_bytes) {
         error = "the shipped classic brain could not be read";
         return std::nullopt;
@@ -333,23 +327,71 @@ std::optional<InstalledBrain> read_oabrain_package(const fs::path& path, std::st
 
 } // namespace
 
+bool package_is_classic(const InstalledBrain& installed) {
+    std::vector<oa::sim::brains::PackageFile> files;
+    files.reserve(installed.files.size());
+    for (const auto& held : installed.files)
+        files.push_back({held.first, held.second});
+    return oa::sim::brains::package_is_classic(files);
+}
+
 std::filesystem::path shipped_classic_archive() {
     const std::string directory = oa::platform::program_directory();
     if (directory.empty())
         return {};
-    return fs::path(directory) / "brains" / "classic.oabrain";
+    return oa::platform::path_from_utf8(directory) / "brains" / "classic.oabrain";
 }
 
-InstalledBrain classic_package_for_seat(
+ClassicPackage classic_package_for_seat(
     InstalledBrain installed, bool named_by_folder, const fs::path& shipped_archive
 ) {
-    if (named_by_folder || installed.manifest.id != "classic" || installed_is_classic(installed))
-        return installed;
+    ClassicPackage out;
+    if (named_by_folder || installed.manifest.id != "classic" || package_is_classic(installed)) {
+        out.brain = std::move(installed);
+        return out;
+    }
     std::string error;
     std::optional<InstalledBrain> shipped = read_oabrain_package(shipped_archive, error);
-    if (!shipped || shipped->manifest.id != "classic" || !installed_is_classic(*shipped))
-        return installed;
-    return std::move(*shipped);
+    if (!shipped || shipped->manifest.id != "classic" || !package_is_classic(*shipped)) {
+        out.brain = std::move(installed);
+        if (!shipped)
+            out.archive_note =
+                error.empty() ? "the shipped classic brain could not be read" : error;
+        else
+            out.archive_note = "the shipped classic brain is not this build's Classic";
+        return out;
+    }
+    out.brain = std::move(*shipped);
+    out.swapped = true;
+    return out;
+}
+
+BrainForSeat read_brain_for_seat(
+    const fs::path& brains_folder, std::string_view id, bool named_by_folder, std::string& error
+) {
+    BrainForSeat out;
+    std::optional<InstalledBrain> installed = read_installed_brain(brains_folder, id, error);
+    if (!installed)
+        return out;
+    ClassicPackage package =
+        classic_package_for_seat(std::move(*installed), named_by_folder, shipped_classic_archive());
+    out.swapped = package.swapped;
+    out.archive_note = std::move(package.archive_note);
+    out.brain = std::move(package.brain);
+    return out;
+}
+
+void log_classic_substitution(uint8_t player, bool swapped, std::string_view archive_note) {
+    if (swapped) {
+        std::cerr << "open-annihilation: brains: player " << static_cast<int>(player)
+                  << ": classic: the installed copy is not this build's Classic; "
+                     "the Classic that comes with the game plays this seat\n";
+        return;
+    }
+    if (archive_note.empty())
+        return;
+    std::cerr << "open-annihilation: brains: player " << static_cast<int>(player)
+              << ": classic: " << archive_note << '\n';
 }
 
 std::optional<InstalledBrain>
