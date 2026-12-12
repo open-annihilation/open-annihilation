@@ -3632,6 +3632,50 @@ void test_startup_placement_draws() {
     computer_players_release(&with_gap);
 }
 
+// A saved game keeps neither the placement records nor the shared stream.
+// Loading prepares every eligible seat again, with its eight draws, on the
+// new session's stream. A match that was never saved has taken those draws
+// and then the draws of the ticks it played, so the loaded draw count is
+// the opening count, not the count at the saved tick.
+void test_loaded_save_draws_the_opening_count() {
+    const auto seats = std::initializer_list<StartupSeat>{
+        {0, OA_PLAYER_STATUS_LOCAL},
+        {1, OA_PLAYER_STATUS_COMPUTER},
+    };
+    Fake played;
+    ComputerPlayers played_players = prepare_startup(played, seats);
+    const auto opening = static_cast<uint32_t>(played.roll);
+    check(opening == 16, "load draws: eight for the human and eight for the computer");
+    auto host = host_for(played);
+    (void)host.random(host.context, 5);
+    const auto at_tick_n = static_cast<uint32_t>(played.roll);
+    check(at_tick_n == opening + 1, "load draws: the played match has drawn once more by tick N");
+
+    Fake loaded;
+    ComputerPlayers loaded_players = prepare_startup(loaded, seats);
+    check(
+        static_cast<uint32_t>(loaded.roll) == opening,
+        "load draws: loading takes the opening draws again"
+    );
+    check(
+        static_cast<uint32_t>(loaded.roll) != at_tick_n,
+        "load draws: loading does not continue the stream from tick N"
+    );
+    check(
+        same_grid(
+            loaded_players.players[0].knowledge.land_grid,
+            played_players.players[0].knowledge.land_grid
+        ) &&
+            same_grid(
+                loaded_players.players[1].knowledge.land_grid,
+                played_players.players[1].knowledge.land_grid
+            ),
+        "load draws: the records match the opening of a match that was never saved"
+    );
+    computer_players_release(&played_players);
+    computer_players_release(&loaded_players);
+}
+
 // The human's record is prepared and no order is issued for that seat.
 void test_human_seat_issues_no_orders() {
     Fake fake;
@@ -3750,6 +3794,7 @@ int main(int argc, char** argv) {
     test_squad_assignment();
     test_nearest_enemy_filter();
     test_startup_placement_draws();
+    test_loaded_save_draws_the_opening_count();
     test_human_seat_issues_no_orders();
     failures += oa::test::computer_fake::fixture_failures;
     if (failures != 0) {

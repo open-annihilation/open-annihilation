@@ -16,6 +16,8 @@
 #include "oa/base/game_math.hpp"
 #include "oa/data/mission_types.hpp"
 #include "oa/sim/ai.hpp"
+#include "oa/sim/match_runtime/script.hpp"
+#include "oa/sim/weapon_execution/weapon_launch.hpp"
 
 #include <algorithm>
 #include <array>
@@ -1003,9 +1005,79 @@ struct GuardScene {
     }
 };
 
+// The weapon accepts a shot before this tick's movement. It compares the
+// horizontal distance from the firing unit's position to the target's sweet
+// spot, plus a veteran's lead when the shooter leads a moving target. The
+// distance is the sum of the high halves of the squared 16.16 deltas, and
+// the shot is in range when that sum is within range times range. A sample
+// of the two unit positions after the tick has moved is a different
+// measurement: it can sit past the integer range, as 370.88 did at range
+// 370, while the comparison the weapon made still holds.
+struct AimAtFire {
+    std::array<uint32_t, 3> source{};
+    std::array<uint32_t, 3> target{};
+};
+
+std::array<uint32_t, 3> position_bits(const oa::FixedVec3& position) {
+    return {
+        std::bit_cast<uint32_t>(position.x),
+        std::bit_cast<uint32_t>(position.y),
+        std::bit_cast<uint32_t>(position.z)
+    };
+}
+
+uint32_t square_high(int32_t value) {
+    return static_cast<uint32_t>(
+        static_cast<uint64_t>(static_cast<int64_t>(value) * value) >> 32U
+    );
+}
+
+// High-half sum of the horizontal deltas, target minus source, as the shot
+// test compares it with range times range.
+uint32_t horizontal_high(const AimAtFire& aim) {
+    const auto x = std::bit_cast<int32_t>(aim.target[0] - aim.source[0]);
+    const auto z = std::bit_cast<int32_t>(aim.target[2] - aim.source[2]);
+    return square_high(x) + square_high(z);
+}
+
+bool high_within_range(uint32_t sum, int32_t range) {
+    const auto distance = std::bit_cast<int32_t>(sum);
+    const auto range_squared = std::bit_cast<int32_t>(
+        static_cast<uint32_t>(range) * static_cast<uint32_t>(range)
+    );
+    return !(range_squared < distance);
+}
+
+AimAtFire aim_at_fire(Land& land, const sim::unit_spawn::Slot& gunship, const sim::unit_spawn::Slot& enemy) {
+    AimAtFire aim;
+    aim.source = position_bits(gunship.record.position);
+    std::array<uint32_t, 3> point = enemy.unit->position;
+    if (auto* instance = land.match->instance(enemy.unit_index))
+        point = instance->sweet_spot_world();
+    const auto* weapon = oa::world_weapon_def(&land.match->state(), gunship.record.weapons[0].def);
+    const auto* mover = land.match->ground_runtime(enemy.unit_index);
+    if (weapon != nullptr &&
+        sim::weapon_execution::lead_applies(
+            *weapon, gunship.record, mover != nullptr, land.match->rules_view()
+        )) {
+        const auto lead = sim::weapon_execution::veteran_lead_offset(
+            *weapon,
+            gunship.record,
+            {std::bit_cast<int32_t>(point[0]),
+             std::bit_cast<int32_t>(point[1]),
+             std::bit_cast<int32_t>(point[2])},
+            {mover->movement.velocity[0], mover->movement.velocity[1], mover->movement.velocity[2]}
+        );
+        for (std::size_t axis = 0; axis < 3; ++axis)
+            point[axis] += std::bit_cast<uint32_t>(lead[axis]);
+    }
+    aim.target = point;
+    return aim;
+}
+
 // Runs until the gunship has destroyed the enemy, and fails unless it fired
-// at least gunship_least_shots shots, each from within its weapon's range of
-// the enemy, while its head order was AirToGroundHover on it.
+// at least gunship_least_shots shots, each accepted by the range comparison
+// above, while its head order was AirToGroundHover on it.
 void gunship_destroys_in_range(GuardScene& scene, std::string_view name, std::string_view what) {
     auto& land = scene.land;
     auto& gunship = *scene.gunship;
@@ -1013,27 +1085,35 @@ void gunship_destroys_in_range(GuardScene& scene, std::string_view name, std::st
     const auto range = weapon_range(land, gunship);
     ShotWatch shots{gunship, gunship.record.weapons[0].reload};
     int32_t fired = 0;
-    double farthest_shot = 0.0;
+    double farthest_after_tick = 0.0;
+    uint32_t farthest_metric = 0;
     bool kept_order = true;
+    bool in_range = true;
+    // The first shot of the coming tick is judged from where the units are now.
+    auto aimed = aim_at_fire(land, gunship, enemy);
     land.run(guard_attack_ticks, [&] {
         if (enemy.record.health == 0)
             return true;
         kept_order = kept_order && head_is(gunship, hover_attack_order);
         if (shots.fired()) {
             ++fired;
-            farthest_shot = std::max(farthest_shot, distance(gunship, enemy));
+            const auto metric = horizontal_high(aimed);
+            farthest_metric = std::max(farthest_metric, metric);
+            in_range = in_range && high_within_range(metric, range);
+            farthest_after_tick = std::max(farthest_after_tick, distance(gunship, enemy));
         }
+        aimed = aim_at_fire(land, gunship, enemy);
         return false;
     });
-    // The hover holds the gunship on the range circle. The distance on the
-    // tick the reload restarts can sit under a world unit past the integer
-    // range while the shot is still inside the range the weapon accepts.
-    if (enemy.record.health != 0 || !kept_order || fired < gunship_least_shots ||
-        farthest_shot > static_cast<double>(range) + 1.0)
+    const auto limit =
+        static_cast<uint32_t>(range) * static_cast<uint32_t>(range);
+    if (enemy.record.health != 0 || !kept_order || fired < gunship_least_shots || !in_range)
         throw std::runtime_error(
             std::string(name) + " " + std::string(what) + " fired " + std::to_string(fired) +
-            " shots, the farthest from " + std::to_string(farthest_shot) + " at range " +
-            std::to_string(range) + (kept_order ? "" : ", leaving its attack,") +
+            " shots; the farthest range sum was " + std::to_string(farthest_metric) +
+            " against " + std::to_string(limit) + " at range " + std::to_string(range) +
+            ", and after the tick the units were " + std::to_string(farthest_after_tick) +
+            " apart" + (kept_order ? "" : ", leaving its attack,") +
             " and left the enemy with " + std::to_string(enemy.record.health) + " health"
         );
 }
@@ -1202,6 +1282,74 @@ void installed_gunships_unchanged_without_the_rule(
         );
 }
 
+// How many times the shared stream advanced between two of its states.
+uint32_t stream_advances(uint32_t from, uint32_t to) {
+    sim::match_runtime::SharedRandom probe(0);
+    probe.restore(from);
+    uint32_t count = 0;
+    while (probe.state() != to) {
+        (void)probe.bounded(2);
+        if (++count > 100000u)
+            throw std::runtime_error("shared stream did not reach the later state");
+    }
+    return count;
+}
+
+uint32_t eligible_seats(const sim::match_runtime::Match& match) {
+    uint32_t count = 0;
+    for (uint8_t seat = 0; seat < OA_PLAYER_COUNT; ++seat) {
+        if (sim::ai::player_has_controller(match.state().game.players[seat]))
+            ++count;
+    }
+    return count;
+}
+
+// A saved game does not keep the shared stream. Loading at tick N prepares
+// every eligible seat again, eight draws each, on the new session's stream.
+// That count is the opening count of a match that was never saved, and it
+// is not the count the saved match had consumed by tick N.
+void a_loaded_save_draws_the_opening_count() {
+    constexpr uint32_t tick_n = 40;
+    combat_fixture::Fixture played;
+    const auto seats = eligible_seats(*played.match);
+    CHECK(seats == 2);
+    const auto seeded = played.match->random_state();
+    sim::ai::prepare_match_computer_players(*played.match);
+    const auto opening = stream_advances(seeded, played.match->random_state());
+    CHECK(opening == seats * 8);
+    played.run(tick_n);
+    const auto played_draws = stream_advances(seeded, played.match->random_state());
+    CHECK(played_draws > opening);
+
+    combat_fixture::Options options;
+    options.resuming_saved_game = true;
+    combat_fixture::Fixture loaded(options);
+    // The save does not restore the stream. The loaded match is a new session,
+    // still at its own seed, not at the stream the played match had reached.
+    CHECK(loaded.match->random_state() != played.match->random_state());
+    loaded.match->simulation().tick = tick_n;
+    const auto before_pass = loaded.match->random_state();
+    loaded.match->finish_load();
+    loaded.match->run_load_pass();
+    const auto loaded_draws = stream_advances(before_pass, loaded.match->random_state());
+    CHECK(loaded_draws != played_draws);
+
+    // The pass prepares the records and then runs the players' update. The
+    // preparation is the same eight draws a new match takes, and a pass at
+    // a later tick does not take them twice.
+    combat_fixture::Fixture prepared(options);
+    prepared.match->simulation().tick = tick_n;
+    const auto before_setup = prepared.match->random_state();
+    sim::ai::prepare_match_computer_players(*prepared.match);
+    const auto setup = stream_advances(before_setup, prepared.match->random_state());
+    const auto after_setup = prepared.match->random_state();
+    prepared.match->finish_load();
+    prepared.match->run_load_pass();
+    const auto players_pass = stream_advances(after_setup, prepared.match->random_state());
+    CHECK(setup == opening);
+    CHECK(setup + players_pass == loaded_draws);
+}
+
 void installed_attack_commands(const AssetStore& store) {
     test::InstalledUnits units(store, {"CORAK",    "ARMPW",    "ARMZEUS",  "CORPYRO",  "ARMHAM",
                                        "CORTHUD",  "ARMROCK",  "CORSTORM", "ARMFLASH", "CORGATOR",
@@ -1285,6 +1433,7 @@ int main(int argc, char** argv) {
         computer_squad_attack_replaces_the_move_under_way();
         attack_command_keeps_its_point();
         attack_command_on_its_own_side_keeps_no_target();
+        a_loaded_save_draws_the_opening_count();
     } catch (const std::exception& error) {
         std::cerr << "attack command: " << error.what() << '\n';
         return 1;
