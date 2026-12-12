@@ -332,9 +332,9 @@ struct BaseShard {
 };
 
 constexpr BaseShard base_shards[]{
-    {0, {-73728, 262570, -28160}, {9, 674, -720}},
-    {55, {-45056, 207786, -34304}, {-289, 4, 777}},
-    {92, {24064, 283562, -31232}, {-526, -799, -792}}
+    {0, {13824, 283050, 5120}, {-439, -129, 704}},
+    {55, {-81920, 207274, 32256}, {473, -383, 179}},
+    {92, {-7168, 213418, -5632}, {25, 118, 382}}
 };
 
 // The loader swaps the selection primitive (file primitive 57) to the front
@@ -384,13 +384,6 @@ void underwater_extractor_base(AssetStore& assets, present::model::ModelLibrary&
                     record.position.z == static_cast<int32_t>(96u << 16)
                 );
                 CHECK(record.explodes);
-            }
-            for (const auto& shard : base_shards) {
-                const auto& record = services.records[shard.record];
-                std::cerr << "base shard " << shard.record << " velocity " << record.velocity.x
-                          << " " << record.velocity.y << " " << record.velocity.z << " spin "
-                          << record.spin_rate[0] << " " << record.spin_rate[1] << " "
-                          << record.spin_rate[2] << "\n";
             }
             for (const auto& shard : base_shards) {
                 const auto& record = services.records[shard.record];
