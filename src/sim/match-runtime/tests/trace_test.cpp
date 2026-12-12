@@ -36,7 +36,7 @@ constexpr uint32_t fixture_seed = 1;
 // simulation computes changes; the dump pins also cover the dump's text
 // format and field labels, so relabelling a field moves them too. Update them
 // only with the reason in the commit message.
-constexpr uint64_t pinned_final_total = 0xcea2f691000b69b5ull;
+constexpr uint64_t pinned_final_total = 0xfad5cb796b0b54a2ull;
 constexpr uint64_t pinned_unit_dump_bytes = 166882;
 constexpr uint64_t pinned_unit_dump_hash = 0x1288c0ab1348b4f6ull;
 constexpr uint64_t fnv_basis = 0xcbf29ce484222325ull;

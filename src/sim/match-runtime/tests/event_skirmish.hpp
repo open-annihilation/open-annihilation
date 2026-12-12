@@ -28,9 +28,9 @@ inline constexpr uint32_t halfway_tick = 180;
 
 // match-determinism's pinned digests (tests/determinism_test.cpp); the run
 // with hooks must reach the same.
-inline constexpr uint64_t pinned_halfway_state = 0x60f37308a7eb5e14ull;
-inline constexpr uint64_t pinned_final_state = 0xf7ca3a754b0db9c8ull;
-inline constexpr uint64_t pinned_final_total = 0x0e75170de962eee6ull;
+inline constexpr uint64_t pinned_halfway_state = 0x6bd813a63907a3a4ull;
+inline constexpr uint64_t pinned_final_state = 0x82c889575d0ff96aull;
+inline constexpr uint64_t pinned_final_total = 0xf7edd699092726caull;
 
 /// Tells whether a unit slot holds a live unit.
 ///

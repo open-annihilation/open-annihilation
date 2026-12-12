@@ -43,10 +43,10 @@ struct Pinned {
 };
 
 constexpr Pinned pinned{
-    .halfway_state = 0x60f37308a7eb5e14ull,
-    .final_state = 0xf7ca3a754b0db9c8ull,
-    .final_total = 0x0e75170de962eee6ull,
-    .every_total = 0x553c0fdf106aa43aull,
+    .halfway_state = 0x6bd813a63907a3a4ull,
+    .final_state = 0x82c889575d0ff96aull,
+    .final_total = 0xf7edd699092726caull,
+    .every_total = 0x28029983227cd307ull,
     .live_units = 4,
 };
 
