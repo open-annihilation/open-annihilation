@@ -510,6 +510,37 @@ int main() {
             }) == "--demo-export cannot be used with --replay-seek",
         "--demo-export needs a file and a recording, and not a seek or a keyframe check"
     );
+    const auto timed = parse({
+        "--play-demo",
+        "game.tad",
+        "--replay-brain",
+        "toy",
+        "--replay-brain-millis",
+        "10000",
+    });
+    expect(
+        timed.net.replay_brain == "toy" && timed.net.replay_brain_millis == 10000u,
+        "--replay-brain-millis stores the replay seat's turn limit"
+    );
+    expect(
+        rejection({"--replay-brain-millis", "10000"}) ==
+                "--replay-brain-millis needs --replay-brain" &&
+            rejection(
+                {"--play-demo", "game.tad", "--replay-brain", "toy", "--replay-brain-millis", "0"}
+            ) == "--replay-brain-millis takes a number of milliseconds from 1 through 10000" &&
+            rejection({
+                "--play-demo",
+                "game.tad",
+                "--replay-brain",
+                "toy",
+                "--replay-brain-millis",
+                "10001",
+            }) == "--replay-brain-millis takes a number of milliseconds from 1 through 10000" &&
+            rejection(
+                {"--play-demo", "game.tad", "--replay-brain", "toy", "--replay-brain-millis"}
+            ) == "--replay-brain-millis requires a value",
+        "--replay-brain-millis needs a replay brain and a limit from 1 through 10 seconds"
+    );
 
     // Without the extension the demo and loopback flags do not exist.
     for (const char* flag :
@@ -519,6 +550,7 @@ int main() {
           "--replay-keyframe-check",
           "--replay-speed",
           "--replay-seek",
+          "--replay-brain-millis",
           "--net-loopback-check",
           "--net-loopback-photo",
           "--net-loopback-watcher",

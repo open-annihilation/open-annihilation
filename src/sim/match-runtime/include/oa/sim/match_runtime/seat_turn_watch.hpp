@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// A notice before and after one computer seat's turn. The listener may read
-// a clock and the seat's instruction count. It must not write match state,
-// draw from the match's random streams or give an order. A null bound leaves
-// the turn as it is.
+// A notice before and after one computer seat's turn, or one replay seat's
+// turn. The listener may read a clock and the seat's instruction count. It
+// must not write match state, draw from the match's random streams or give
+// an order. A null bound leaves the turn as it is.
 #pragma once
 
 #include <cstdint>

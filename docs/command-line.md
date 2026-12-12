@@ -313,6 +313,7 @@ measured match.
 | `--replay-brain-seats all\|LIST` | The recorded players the replay seats watch, by slot number from 1, separated by commas: `1,2`. `all`, the default, is every recorded player that did not watch the game. A slot that is not a recorded player stops the run. It needs `--replay-brain`. |
 | `--replay-brain-level ID` | The replay seats' level, an id from the brain's manifest; its first level when left out. It needs `--replay-brain`. |
 | `--replay-brain-option KEY=VALUE` | One of the replay seats' options, as a brain seat takes it. Repeat it for another. It needs `--replay-brain`. |
+| `--replay-brain-millis MS` | Real time one replay seat's turn may run, in milliseconds, from 1 through 10000. Left out, the turn keeps the 250 milliseconds a match seat uses. It needs `--replay-brain`. It does not change a match seat. [Below](#--replay-brain). |
 | `--net-record FILE` | Records the next game to `FILE`, a network game, a skirmish or a campaign mission, replacing it, in the recorder hack's layout (a `.tad`), whatever the mod's profile says. |
 | `--record-game FILE` | Records the next game to `FILE`, a network game, a skirmish or a campaign mission, replacing it, whatever `open-annihilation.replays.record` says, in a headless run or a check as well: a `.oademo`, or the recorder hack's layout when the name ends in `.tad`. A headless run or a check records a game only when this option or `--net-record` names a file. [Replays](replays.md#recording-a-game) says what is written. |
 | `--replay-viewer` | With `--join`, watches a recording another player's replayer is playing to the session: the game presents itself as a viewer of that replay ([recordings](../README.md#demo-recorder)). When the host ends the replay, the host leaves, or the match ends, and a record of the replay was applied, it prints the same `demo summary` line as `--play-demo` ([replays](replays.md#playing-one)). A host that sends no packet for 60 seconds ends the watch with no summary. `--headless-check` with `--join` and `--replay-viewer` plays to that end without a window, sets READY itself once it is seated in the battle room and has reported its own unit types, and sets it again if the room clears the bit (`replay viewer: READY after the unit sync`, printed once), and exits 0. A failed join, or a session that drops before the end, exits non-zero and prints one line: `multiplayer: could not join ADDRESS: NOTICE` when the join fails; `replay viewer: no session within 3 minutes`; `replay viewer: the replay did not start within 5 minutes of the battle room`; `replay viewer: the session was lost before the replay arrived`; `replay viewer: the session was lost`; `replay viewer: the host refused this player before the replay arrived`; `replay viewer: the match ended before the replay arrived`; `replay viewer: no packet from the host for 60 s; the session dropped`; `replay viewer: the session dropped before the replay arrived`; `replay viewer: the run was asked to quit`. |
@@ -1189,7 +1190,10 @@ is not a recorded player or that watched the game.
 
 The recorded players stay recorded: the replay seat does not play them.
 Each replay seat loads and runs `fits`, `start` and a turn each tick as a
-computer seat in that slot would, on the same allowance, and reads that
+computer seat in that slot would, on the same allowance. A turn still stops
+at 250 milliseconds unless `--replay-brain-millis` names another limit, from
+1 through 10000. A whole number of seconds is said as seconds. A match seat
+stays at 250 milliseconds either way. The seat reads that
 player's view of the game under the recorded game's own visibility rules:
 its mapping, line of sight and true (altitude) sight. Playback shows its
 viewer the whole map; a replay seat sees only what its player saw, and the
@@ -1319,7 +1323,8 @@ never names the player. A sample is
 one `brain.record` call: features in byte order of their names, each
 value a tensor of counts of 65536ths (`65536` is 1), and a decision that
 is either an integer or a tensor of the same shape. An integer decision
-is that integer, not a count of 65536ths. After a brain match or a Brain
+is that integer, not a count of 65536ths. A sample recorded during a turn
+is written after that turn returns. After a brain match or a Brain
 Lab match that played to its report, one result line follows for each
 seat, from 2 to 10. `units` is how many units that seat still has.
 `winner` is true only for a seat that won. `team` is the seat's alliance
@@ -1363,7 +1368,7 @@ A game that was not decided has no `alliance`. The same list is written
 on every result line of that playback.
 
 `--brain-turn-times` needs `--brain-record`. It writes one line each time
-a computer seat takes a turn, after that turn returns:
+a computer seat or a replay seat takes a turn, after that turn returns:
 
 ```text
 {"kind":"turn","tick":30,"seat":1,"micros":15,"charge":1000}
@@ -1374,7 +1379,8 @@ the game thread's processor time for that turn, in whole microseconds,
 not wall time. `charge` is the instructions that turn was charged. A
 built-in seat is charged none, so its `charge` is 0. A seat handed back
 to the built-in player keeps writing a line each turn, with `charge` 0.
-A replay seat is not a computer seat, and its turns write no line.
+A replay seat writes the same line. `micros` and `charge` are that seat's
+turn.
 The time is read around the turn, from `CLOCK_THREAD_CPUTIME_ID` on macOS
 and Linux and from `GetThreadTimes` on Windows. `GetThreadTimes` moves in
 clock-tick steps (about 15.6 ms), so on Windows a single turn often reads
@@ -1390,7 +1396,12 @@ record with the turn lines left out, and the same digest.
 
 The record file stops growing at 1 GiB. Its last line is
 `{"kind":"full"}`, standard error says `brain record is full`, and the
-match goes on.
+match goes on. A turn's lines are written after the turn returns, in the
+order they were recorded. Seats keep that order because one seat finishes
+before the next starts. The file is not brought up to date after each line.
+It is brought up to date when the match ends, when the full line is written,
+and when the file is closed. One turn holds at most the bytes still left
+under 1 GiB. Past that, the same full line ends the file.
 
 #### `--order-log`
 

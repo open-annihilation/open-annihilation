@@ -244,6 +244,30 @@ std::vector<uint8_t> parse_replay_brain_seats(std::string_view text) {
     return slots;
 }
 
+/// One --replay-brain-millis N: milliseconds one replay seat's turn may run.
+///
+/// The number is from 1 through the real time a script phase may already run.
+/// Anything else throws std::runtime_error. A match seat is not affected.
+///
+/// @param text the option's value
+/// @return the milliseconds
+uint32_t parse_replay_brain_millis(std::string_view text) {
+    // The same 10 seconds a script phase may run. runtime_brain_logs.cpp
+    // asserts this against the phase limit.
+    constexpr uint32_t most = 10000;
+    uint32_t value = 0;
+    const char* const first = text.data();
+    const char* const last = text.data() + text.size();
+    const auto parsed =
+        text.empty() ? std::from_chars_result{} : std::from_chars(first, last, value);
+    if (text.empty() || parsed.ec != std::errc{} || parsed.ptr != last || value < 1 || value > most)
+        throw std::runtime_error(
+            "--replay-brain-millis takes a number of milliseconds from 1 through " +
+            std::to_string(most)
+        );
+    return value;
+}
+
 /// Takes one of network play's long options (Extension::take_option).
 ///
 /// --net-loopback-check makes the run an unattended headless one (the check
@@ -383,6 +407,8 @@ bool take_option(void* context, const char* name, const OptionValues& values, ui
         result.replay_brain_options.emplace_back(
             std::string(pair.substr(0, equals)), std::string(pair.substr(equals + 1))
         );
+    } else if (argument == "--replay-brain-millis") {
+        result.replay_brain_millis = parse_replay_brain_millis(value());
     } else if (argument == "--check-recording-hook") {
         result.check_recording_hook = true;
         effects |=
@@ -775,6 +801,8 @@ void check_replay_brain_options(const NetOptions& options) {
             throw std::runtime_error("--replay-brain-level needs --replay-brain");
         if (!options.replay_brain_options.empty())
             throw std::runtime_error("--replay-brain-option needs --replay-brain");
+        if (options.replay_brain_millis)
+            throw std::runtime_error("--replay-brain-millis needs --replay-brain");
         return;
     }
     if (options.play_demo.empty())
@@ -893,7 +921,7 @@ const std::string& usage_runs() {
                   "[--play-demo FILE.tad [--demo-export FILE] [--replay-keyframe-check TICK] "
                   "[--replay-speed SPEED] [--replay-seek FROM:TO] "
                   "[--replay-brain BRAIN [--replay-brain-seats all|LIST] [--replay-brain-level ID] "
-                  "[--replay-brain-option KEY=VALUE]]] "
+                  "[--replay-brain-option KEY=VALUE] [--replay-brain-millis MS]]] "
                   "[--demo-unit-table strict|ignore] [--net-record FILE] [--record-game FILE] "
                   "[--replay-viewer] ";
         return listed;

@@ -3,7 +3,8 @@
 
 // The brain log and the training record, and the replay seats a playback seats
 // to write it. The simulation hands over lines and samples; this file is the
-// only place they are written.
+// only place they are written. A turn's samples are kept until the turn
+// returns, then written. The file is not flushed after each line.
 
 #include "oa/app/runtime.hpp"
 
@@ -11,6 +12,7 @@
 #include "brain_lab_state.hpp"
 #include "oa/app/brain_lab.hpp"
 #include "oa/app/brain_match.hpp"
+#include "oa/app/brain_record_file.hpp"
 #include "oa/app/brain_seats.hpp"
 #include "oa/app/order_log_line.hpp"
 #include "oa/app/package_install.hpp"
@@ -30,6 +32,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <exception>
 #include <filesystem>
@@ -47,8 +50,10 @@
 namespace oa::app {
 namespace {
 
-constexpr uint64_t record_byte_cap = uint64_t{1} << 30;
-constexpr char record_full_line[] = "{\"kind\":\"full\"}\n";
+static_assert(brain_record_seat_count == OA_PLAYER_COUNT);
+// --replay-brain-millis stops at this. It is the phase limit, written as
+// 10000 in the option parser so that library does not include this host.
+static_assert(oa::data::script_host::default_time_limit.count() == 10000);
 
 struct CopiedFeature {
     char name[32]{};
@@ -499,11 +504,10 @@ order_header_line(std::string_view map, uint32_t seed, const std::vector<HeaderS
 struct Runtime::BrainTraceFiles {
     std::ofstream log;
     std::ofstream record;
+    BrainRecordWriter records;
     bool log_ready{};
     bool record_ready{};
-    bool record_stopped{};
     bool record_noted{};
-    uint64_t record_bytes{};
     std::string pending_lines;
     std::vector<CopiedSample> pending_samples;
     std::vector<std::string> pending_turns;
@@ -512,16 +516,30 @@ struct Runtime::BrainTraceFiles {
     std::array<uint64_t, OA_PLAYER_COUNT> turn_cpu{};
     std::array<uint64_t, OA_PLAYER_COUNT> turn_instructions{};
 
+    BrainTraceFiles() : records(record) {}
+
+    ~BrainTraceFiles() noexcept {
+        try {
+            records.release_all();
+            records.flush();
+        } catch (...) {
+        }
+    }
+
     void begin() {
+        try {
+            records.release_all();
+            records.flush();
+        } catch (...) {
+        }
         log.close();
         record.close();
         log.clear();
         record.clear();
+        records.reset();
         log_ready = false;
         record_ready = false;
-        record_stopped = false;
         record_noted = false;
-        record_bytes = 0;
         pending_lines.clear();
         pending_samples.clear();
         pending_turns.clear();
@@ -531,37 +549,18 @@ struct Runtime::BrainTraceFiles {
         turn_instructions.fill(0);
     }
 
-    void note_record_full() {
-        if (record_stopped)
+    void note_full_message() {
+        if (record_noted)
             return;
-        record_stopped = true;
-        const std::string_view full(record_full_line);
-        if (full.size() <= record_byte_cap && record_bytes <= record_byte_cap - full.size()) {
-            write_all(record, full);
-            record_bytes += full.size();
-            record.flush();
-        }
-        if (!record_noted) {
-            record_noted = true;
-            std::cerr << "brain record is full\n";
-        }
+        record_noted = true;
+        std::cerr << "brain record is full\n";
     }
 
     void write_record(std::string line) {
-        if (!record_ready || record_stopped || line.empty())
+        if (!record_ready)
             return;
-        if (line.back() != '\n')
-            line.push_back('\n');
-        const uint64_t full_bytes = sizeof record_full_line - 1;
-        if (line.size() > record_byte_cap ||
-            record_bytes > record_byte_cap - static_cast<uint64_t>(line.size()) ||
-            record_bytes + static_cast<uint64_t>(line.size()) + full_bytes > record_byte_cap) {
-            note_record_full();
-            return;
-        }
-        write_all(record, line);
-        record_bytes += line.size();
-        record.flush();
+        if (records.write_line(std::move(line)))
+            note_full_message();
     }
 
     void take_lines(std::string_view text) {
@@ -645,10 +644,10 @@ void Runtime::brain_log_sample(
         return;
     try {
         BrainTraceFiles& files = *runtime->brain_trace_files_;
-        if (files.record_ready)
-            files.write_record(sample_line(sample));
-        else
+        if (!files.record_ready)
             files.pending_samples.push_back(copy_sample(sample));
+        else if (files.records.take_line(sample_line(sample)))
+            files.note_full_message();
     } catch (const std::exception&) {
     }
 }
@@ -657,21 +656,24 @@ void Runtime::brain_turn_bound(void* context, uint8_t player, bool after) noexce
     auto* runtime = static_cast<Runtime*>(context);
     if (runtime == nullptr || runtime->match_ == nullptr || player >= OA_PLAYER_COUNT)
         return;
-    if (!runtime->options_.brain_turn_times || runtime->brain_trace_files_ == nullptr)
-        return;
-    const oa::Player& record = runtime->match_->state().game.players[player];
-    if (record.in_use == 0 || record.status != OA_PLAYER_STATUS_COMPUTER)
+    if (runtime->brain_trace_files_ == nullptr)
         return;
     try {
         BrainTraceFiles& files = *runtime->brain_trace_files_;
-        if (files.turns_clock_lost)
-            return;
         const auto lose_clock = [&files]() {
             files.turns_clock_lost = true;
             files.turn_open.fill(false);
             std::cerr << "--brain-turn-times: the thread processor clock stopped answering\n";
         };
         if (!after) {
+            files.records.begin_turn(player);
+            if (!runtime->options_.brain_turn_times || files.turns_clock_lost)
+                return;
+            const oa::Player& record = runtime->match_->state().game.players[player];
+            const bool computer = record.in_use != 0 && record.status == OA_PLAYER_STATUS_COMPUTER;
+            const bool replay = oa::sim::brains::replay_brain_seated(*runtime->match_, player);
+            if (!computer && !replay)
+                return;
             const std::optional<uint64_t> cpu = benchmark_timing::thread_cpu_nanoseconds();
             if (!cpu.has_value()) {
                 lose_clock();
@@ -683,25 +685,31 @@ void Runtime::brain_turn_bound(void* context, uint8_t player, bool after) noexce
                 oa::sim::brains::seat_instructions(*runtime->match_, player);
             return;
         }
-        if (!files.turn_open[player])
-            return;
-        files.turn_open[player] = false;
-        const std::optional<uint64_t> cpu_after = benchmark_timing::thread_cpu_nanoseconds();
-        if (!cpu_after.has_value() || *cpu_after < files.turn_cpu[player]) {
-            lose_clock();
-            return;
+        std::string turn_line;
+        bool have_turn = false;
+        if (files.turn_open[player] && !files.turns_clock_lost) {
+            files.turn_open[player] = false;
+            const std::optional<uint64_t> cpu_after = benchmark_timing::thread_cpu_nanoseconds();
+            if (!cpu_after.has_value() || *cpu_after < files.turn_cpu[player]) {
+                lose_clock();
+            } else {
+                const uint64_t micros = (*cpu_after - files.turn_cpu[player]) / 1000;
+                const uint64_t used = oa::sim::brains::seat_instructions(*runtime->match_, player);
+                const uint64_t before = files.turn_instructions[player];
+                const uint64_t charge = used >= before ? used - before : 0;
+                turn_line = brain_record_turn_line(
+                    runtime->match_->state().game.tick, static_cast<int>(player) + 1, micros, charge
+                );
+                have_turn = true;
+            }
         }
-        const uint64_t micros = (*cpu_after - files.turn_cpu[player]) / 1000;
-        const uint64_t used = oa::sim::brains::seat_instructions(*runtime->match_, player);
-        const uint64_t before = files.turn_instructions[player];
-        const uint64_t charge = used >= before ? used - before : 0;
-        const std::string line = brain_record_turn_line(
-            runtime->match_->state().game.tick, static_cast<int>(player) + 1, micros, charge
-        );
+        files.records.end_turn(player);
+        if (!have_turn)
+            return;
         if (files.record_ready)
-            files.write_record(line);
+            files.write_record(std::move(turn_line));
         else
-            files.pending_turns.push_back(line);
+            files.pending_turns.push_back(std::move(turn_line));
     } catch (const std::exception&) {
     }
 }
@@ -747,7 +755,10 @@ void Runtime::install_brain_log_hooks() {
         match_->order_hooks.order_given = &Runtime::order_log_notice;
     }
     match_->seat_turn_watch = {};
-    if (options_.brain_turn_times && held.samples) {
+    // The watch releases a turn's record lines after the turn returns, and
+    // reads the turn's time when that flag is set. A record with the flag
+    // off still needs the watch, or the lines would stay unwritten.
+    if (held.samples) {
         match_->seat_turn_watch.context = this;
         match_->seat_turn_watch.bound = &Runtime::brain_turn_bound;
     }
@@ -929,8 +940,10 @@ void Runtime::open_brain_log_files() {
 void Runtime::write_brain_record_results(std::span<const BrainRecordSeat> seats, uint32_t tick) {
     if (brain_trace_files_ == nullptr || !brain_trace_files_->record_ready)
         return;
+    brain_trace_files_->records.release_all();
     for (const BrainRecordSeat& seat : seats)
         brain_trace_files_->write_record(brain_record_result_line(seat, tick));
+    brain_trace_files_->records.flush();
 }
 
 void Runtime::replay_brain_stopped(
@@ -957,7 +970,8 @@ void Runtime::seat_replay_brains(
     std::string_view level,
     const std::vector<std::pair<std::string, std::string>>& options,
     std::span<const uint8_t> players,
-    uint8_t visibility
+    uint8_t visibility,
+    uint32_t turn_millis
 ) {
     replay_brains_.clear();
     replay_outcome_ = ReplayOutcome{};
@@ -995,8 +1009,12 @@ void Runtime::seat_replay_brains(
             std::vector<oa::sim::brains::PackageFile> files;
             std::vector<oa::sim::brains::OptionValue> values;
             std::vector<oa::sim::brains::NetworkFile> networks;
-            const oa::sim::brains::SeatSpec spec =
+            oa::sim::brains::SeatSpec spec =
                 seat_spec(player, *installed, resolved, files, values, networks);
+            // A decode may give a replay seat longer than a match seat's 250
+            // milliseconds. The match seat's bank is unchanged.
+            if (turn_millis != 0)
+                spec.bank.call_time_limit = std::chrono::milliseconds(turn_millis);
             const oa::sim::brains::SeatOutcome outcome =
                 oa::sim::brains::seat_replay_brain(*match_, spec);
             const int slot = static_cast<int>(player) + 1;
@@ -1066,9 +1084,14 @@ void Runtime::follow_replay_outcome() {
 }
 
 void Runtime::write_replay_brain_results() {
-    if (brain_trace_files_ == nullptr || match_ == nullptr || replay_brains_.empty() ||
-        !brain_trace_files_->record_ready)
+    if (brain_trace_files_ == nullptr || !brain_trace_files_->record_ready)
         return;
+    BrainTraceFiles& files = *brain_trace_files_;
+    files.records.release_all();
+    if (match_ == nullptr || replay_brains_.empty()) {
+        files.records.flush();
+        return;
+    }
     const oa::World& world = match_->state();
     const std::array<uint32_t, OA_PLAYER_COUNT> live = live_units_by_owner(world);
     const uint32_t tick = world.game.tick;
@@ -1097,6 +1120,7 @@ void Runtime::write_replay_brain_results() {
             )
         ));
     }
+    files.records.flush();
 }
 
 } // namespace oa::app
