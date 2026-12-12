@@ -44,6 +44,7 @@
 #include <memory>
 #include <new>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -977,6 +978,10 @@ std::optional<BrainCheckReport> check_seated(
         problem = "side " + std::to_string(request.side) + " is not one of this game's sides";
         return std::nullopt;
     }
+    if (!defs::load_build_menus(&files, nullptr, &tables.units, &side_table)) {
+        problem = "cannot load the players' build menus";
+        return std::nullopt;
+    }
     const Side* chosen = defs::side_at(side_table, request.side);
     const std::string commander = text_of(chosen->commander, sizeof chosen->commander);
     if (commander.empty()) {
@@ -1072,6 +1077,16 @@ std::optional<BrainCheckReport> check_seated(
 
     if (!sim::ai::configure_match_computer_players(*match, profile_text, build_lists, false)) {
         problem = "cannot store the computer players' profile and build lists";
+        return std::nullopt;
+    }
+    if (tables.units.build_menu_runs != nullptr &&
+        !sim::ai::set_match_build_menus(
+            *match,
+            std::span<const uint16_t>(
+                tables.units.build_menu_runs, tables.units.build_menu_run_length
+            )
+        )) {
+        problem = "cannot store the players' build menus";
         return std::nullopt;
     }
 

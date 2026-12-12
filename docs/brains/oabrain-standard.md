@@ -774,11 +774,27 @@ name raises and `pairs(game)` yields both.
 | `game.ai_profile` | The profile the match's computer players read. [7.4 Profiles and strengths](#74-profiles-and-strengths). |
 | `game.ai_profiles()` | Every profile in the facts, in listed order. |
 | `game.parse_profile(text)` | Parses any text. The charge is the text's bytes plus one unit per word. |
-| `game.build_list(type)` | A new sequence of `units` records, the builder's list. |
-| `game.build_list_cap` | How many ids that list keeps. |
+| `game.build_list(type)` | A new sequence of `units` records, the builder's computer-player list. |
+| `game.build_menu(type)` | A new sequence of `units` records, the builder's players' menu. Nil outside a match, and nil when the match stored no menus. |
+| `game.build_list_cap` | How many ids the computer-player list keeps. |
 | `game.downloadables_allowed` | False when the computer players were configured for a campaign. Nil outside a match. |
 | `game.unit_limit` | How many units each player may have in this match. Nil outside a match. [7.5.2 Counting units](#752-counting-units). |
 | `game.units` | Full awareness only. [7.7 Full awareness](#77-full-awareness). |
+
+`game.build_list(type)` is the computer-player list. It holds that type's
+SIDEDATA `[CANBUILD]` entries, in file order, repeats kept, at most
+`game.build_list_cap` of them, then the download menus' entries while the
+list still has room. The built-in computer player chooses from this list.
+`game.build_menu(type)` is the players' menu. It holds the unit buttons on
+the type's GUI build pages, then on the download page that replaces a page
+the game does not have, in page and button order, each type once, with no
+cap. It is what a human can build from that unit, and it is the list to
+learn from. Both are gathered from the pages and lists the match loaded.
+The call is nil outside a match, and nil when the match stored no menus.
+A stored menu with nothing on it is an empty sequence. A build, a queue
+or a requeue is accepted when the type is on either list. The brain's
+choice stays out of the simulation hash and out of the computer player's
+own builds.
 
 `game.mod.sides` lists every loaded SIDEDATA side in order from `SIDE0`,
 up to the mod's `limits.sides` (five without a mod). Lua indexes them from
@@ -1201,7 +1217,9 @@ returns false and is counted. It is not raised.
 
 The first failing check is the one that counts: `dead`, `not_own`,
 `over_limit` (the turn has already passed 4,096 orders to the match),
-`not_seen`, or `not_buildable`. A match refusal counts as `by_engine` and
+`not_seen`, or `not_buildable`. `not_buildable` is a build, a queue or a
+requeue whose unit is not a builder, or whose type is on neither the
+players' menu nor the computer-player list. A match refusal counts as `by_engine` and
 does not reach Lua. A replay seat refuses every order before any of these
 checks, and counts it as `replay`. `on` with nothing to change, a direct stance and a
 site check are not orders toward that limit.

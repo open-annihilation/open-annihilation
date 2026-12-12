@@ -176,6 +176,11 @@ struct ComputerPlayers {
     // many type ids, from type 0 on.
     uint16_t* build_list_runs{};
     uint32_t build_list_run_length{};
+    // Each type's players' menu, the GUI pages and the download page that
+    // replaces a missing page, in the same run shape. Null when no menu was
+    // stored. The computer player's choices stay on build_list_runs.
+    uint16_t* build_menu_runs{};
+    uint32_t build_menu_run_length{};
 };
 
 /// Function-pointer boundary to the match runtime. Order calls return false
@@ -262,6 +267,18 @@ inline constexpr uint8_t section_start = 10;
 /// @return false for a null state or when a copy cannot be allocated
 bool computer_players_configure(
     ComputerPlayers* state, std::string_view profile, std::span<const uint16_t> build_lists
+) noexcept;
+/// Stores each unit type's players' build menu beside the computer-player lists.
+///
+/// The runs are a count then that many type ids, from type 0 on. An empty span
+/// still stores a menu, so a later read is an empty sequence rather than nil.
+/// The computer-player lists stay as configure stored them.
+///
+/// @param[in,out] state computer players
+/// @param menus the runs; empty stores a menu of length 0
+/// @return false for a null state or when the copy cannot be allocated
+bool computer_players_set_build_menus(
+    ComputerPlayers* state, std::span<const uint16_t> menus
 ) noexcept;
 /// Allocates a zeroed type table.
 ///
@@ -661,6 +678,13 @@ ComputerHost match_computer_host(sim::match_runtime::Match& match) noexcept;
     std::span<const uint16_t> build_lists,
     bool campaign_session
 );
+/// Stores a match's players' build menus (computer_players_set_build_menus).
+///
+/// @param match match that owns the state
+/// @param menus the runs; empty stores a menu of length 0
+/// @return false when the menus cannot be stored
+[[nodiscard]] bool
+set_match_build_menus(sim::match_runtime::Match& match, std::span<const uint16_t> menus);
 /// Reloads a match's AI profile (computer_players_reload_profile).
 ///
 /// @param match match that owns the state

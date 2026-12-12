@@ -1298,6 +1298,11 @@ void Runtime::configure_computer_players() {
             *match_, profile.text, lists, campaign_mission_
         ))
         throw std::runtime_error("cannot store the computer players' profile and build lists");
+    if (tables.build_menu_runs != nullptr &&
+        !oa::sim::ai::set_match_build_menus(
+            *match_, std::span<const uint16_t>(tables.build_menu_runs, tables.build_menu_run_length)
+        ))
+        throw std::runtime_error("cannot store the players' build menus");
     take_pending_brain_seats();
 }
 

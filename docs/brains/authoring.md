@@ -506,8 +506,15 @@ Each combat unit that finishes joins the squad. Eight make a squad on
 
 `game` and `me` are the two tables a match gives the script. What each
 field holds is [7. What a brain may know](oabrain-standard.md#7-what-a-brain-may-know).
-`game.build_list` returns the build list of a unit record, a name or an
-index, after the mod and the mutators have changed it. `game.mod` names
+`game.build_menu` returns the players' menu of a unit record, a name or an
+index: the unit types on that type's GUI build pages and on the download
+page that fills a missing page, in page and button order, each type once.
+That is what a human can build from that unit, and it is the list to learn
+from. `game.build_list` returns the computer-player list of the same type:
+its SIDEDATA CANBUILD entries, repeats kept and cut at the cap, then
+download entries while the list still has room. The built-in computer
+player builds from that list. Both are gathered after the mod and the
+mutators have changed the pages and the lists. `game.mod` names
 the mod. The `ai.*` hacks are part of that game data. Read them through
 the fields the standard lists, and link those sections rather than
 copying the tables.

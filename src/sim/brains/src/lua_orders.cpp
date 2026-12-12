@@ -154,6 +154,33 @@ bool type_on_build_list(match_runtime::Match& match, uint16_t builder, uint16_t 
     return false;
 }
 
+/// The builder's players' menu, walked the way `game.build_menu` walks it.
+bool type_on_build_menu(match_runtime::Match& match, uint16_t builder, uint16_t want) noexcept {
+    sim::ai::ComputerPlayers* players = sim::ai::match_computer_players(match);
+    if (players == nullptr || players->types == nullptr || players->build_menu_runs == nullptr)
+        return false;
+    if (builder == 0 || builder >= players->type_count || want == 0 || want >= players->type_count)
+        return false;
+    if ((players->types[builder].flags & OA_UNIT_DEF_FLAG_BUILDER) == 0)
+        return false;
+    const uint16_t* run = players->build_menu_runs;
+    const uint16_t* const end = run + players->build_menu_run_length;
+    for (uint32_t type_index = 0; type_index < players->type_count && run < end; ++type_index) {
+        const uint32_t listed = *run++;
+        const auto present = static_cast<uint32_t>(end - run);
+        const uint32_t length = listed < present ? listed : present;
+        if (type_index == builder) {
+            for (uint32_t entry = 0; entry < length; ++entry) {
+                if (run[entry] == want)
+                    return true;
+            }
+            return false;
+        }
+        run += length;
+    }
+    return false;
+}
+
 /// A builder's list on a seat that has no match, walked the way `collect_run_ids` walks it.
 bool type_on_host_list(const Seat& seat, uint16_t slot, uint16_t want) noexcept {
     const oa::World* world = seat.calls.host.world;
@@ -213,7 +240,8 @@ bool give_order(Seat& seat, const Give& give) {
         if (seat.match != nullptr) {
             const oa::Unit* unit = oa::world_unit_at(&seat.match->state(), give.actor.slot);
             const uint16_t builder = unit != nullptr ? unit->type_index : static_cast<uint16_t>(0);
-            listed = type_on_build_list(*seat.match, builder, give.type);
+            listed = type_on_build_list(*seat.match, builder, give.type) ||
+                     type_on_build_menu(*seat.match, builder, give.type);
         } else {
             listed = type_on_host_list(seat, give.actor.slot, give.type);
         }

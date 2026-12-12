@@ -1004,6 +1004,122 @@ void catalog_build_lists_and_download_menu() {
     CHECK(tables.records[3].build_ids == 0); // not a builder: its download entry adds nothing
     unit_def_tables_free(&tables);
     CHECK(tables.records == nullptr && tables.count == 0 && tables.blocks.count == 0);
+    CHECK(tables.build_menu_runs == nullptr && tables.build_menu_run_length == 0);
+}
+
+/// Returns one type's players' menu from the packed runs.
+///
+/// @param runs the packed menus
+/// @param words how many words the runs hold
+/// @param types how many type runs were stored
+/// @param type the type whose menu to read
+/// @param[out] count that menu's length
+/// @return the ids, or null when the runs do not reach the type
+const uint16_t*
+menu_ids(const uint16_t* runs, uint32_t words, uint32_t types, uint32_t type, uint32_t* count) {
+    *count = 0;
+    const uint16_t* run = runs;
+    const uint16_t* end = runs + words;
+    for (uint32_t index = 0; index < types && run < end; ++index) {
+        const uint32_t listed = *run++;
+        const auto present = static_cast<uint32_t>(end - run);
+        const uint32_t length = listed < present ? listed : present;
+        if (index == type) {
+            *count = length;
+            return run;
+        }
+        run += length;
+    }
+    return nullptr;
+}
+
+/// A GUI page names a unit the CANBUILD list omits, a download past the cap
+/// stays off the computer-player list, and CANBUILD repeats are one menu entry.
+void catalog_players_build_menu() {
+    std::string sidedata = "[CANBUILD]{[CON]{";
+    for (int entry = 1; entry <= 30; ++entry)
+        sidedata += "canbuild" + std::to_string(entry) + "=ARMSOLAR;";
+    sidedata += "}}";
+    const char* page = "[GADGET0]{[COMMON]{id=0;name=CON;commonattribs=0;}totalgadgets=8;}"
+                       "[GADGET1]{[COMMON]{id=1;name=PREV;commonattribs=0;}}"
+                       "[GADGET2]{[COMMON]{id=1;name=NEXT;commonattribs=0;}}"
+                       "[GADGET3]{[COMMON]{id=1;name=OK;commonattribs=0;}}"
+                       "[GADGET4]{[COMMON]{id=1;name=ARMSOLAR;commonattribs=4;}}"
+                       "[GADGET5]{[COMMON]{id=1;name=ARMSOLAR;commonattribs=4;}}"
+                       "[GADGET6]{[COMMON]{id=1;name=ARMONLY;commonattribs=4;active=0;}}"
+                       "[GADGET7]{[COMMON]{id=1;name=ARMLAB;commonattribs=4;}grayedout=1;}"
+                       "[GADGET8]{[COMMON]{id=1;name=NOPE;commonattribs=4;}}";
+    const char* download_page = "[GADGET0]{[COMMON]{id=0;name=DL;commonattribs=0;}}"
+                                "[GADGET1]{[COMMON]{id=1;name=PREV;commonattribs=0;}}"
+                                "[GADGET2]{[COMMON]{id=1;name=NEXT;commonattribs=0;}}"
+                                "[GADGET3]{[COMMON]{id=1;name=OK;commonattribs=0;}}"
+                                "[GADGET4]{[COMMON]{id=1;name=OLD;commonattribs=0;}grayedout=1;}"
+                                "[GADGET5]{[COMMON]{id=5;name=BROKEN;commonattribs=4;}}"
+                                "[GADGET6]{[COMMON]{id=1;name=ARMLAB;commonattribs=4;}}";
+    const char* downloads = "[MENUENTRY1]{UNITMENU=CON; MENU=3; BUTTON=0; UNITNAME=ARMLAB;}"
+                            "[MENUENTRY2]{UNITMENU=CON; MENU=3; BUTTON=0; UNITNAME=ARMMEX;}"
+                            "[MENUENTRY3]{UNITMENU=CON; MENU=3; BUTTON=1; UNITNAME=BROKEN;}";
+    test::MemoryFiles memory;
+    memory.files = {
+        {"gamedata\\sidedata.tdf", sidedata},
+        {"download\\menus.tdf", downloads},
+        {"guis\\CON1.GUI", page},
+        {"guis\\ZZDL.GUI", download_page},
+        {"guis\\BROKEN1.GUI", "not tdf {{{"},
+    };
+    const Files files = memory.view();
+    UnitDefTables tables;
+    unit_def_tables_init(&tables);
+    CHECK(unit_def_tables_allocate(&tables, 7));
+    const char* names[] = {"None", "ARMLAB", "ARMMEX", "ARMONLY", "ARMSOLAR", "BROKEN", "CON"};
+    for (uint16_t index = 0; index < 7; ++index) {
+        oa::base::text::copy_terminated(tables.records[index].unit_name, names[index]);
+        tables.records[index].type_id = index;
+    }
+    constexpr uint16_t lab = 1;
+    constexpr uint16_t mex = 2;
+    constexpr uint16_t only = 3;
+    constexpr uint16_t solar = 4;
+    constexpr uint16_t broken = 5;
+    constexpr uint16_t con = 6;
+    tables.records[con].flags = OA_UNIT_DEF_FLAG_BUILDER;
+    tables.records[con].gui_page_count = 2;
+    tables.records[broken].gui_page_count = 1;
+    oa::base::text::copy_terminated(tables.records[con].side, "Arm");
+    SideTable sides{};
+    sides.count = 1;
+    oa::base::text::copy_terminated(sides.sides[0].name, "Arm");
+    oa::base::text::copy_terminated(sides.sides[0].name_prefix, "ZZ");
+    CHECK(load_build_lists(&files, nullptr, &tables));
+    CHECK(load_download_menu(&files, nullptr, &tables));
+    CHECK(tables.records[con].gui_page_count == 3);
+    const uint16_t* computer = unit_def_build_ids(&tables, tables.records[con]);
+    CHECK(tables.records[con].build_id_count == 31 && computer != nullptr);
+    bool solar_repeats = true;
+    for (uint32_t index = 0; index < 30; ++index)
+        solar_repeats = solar_repeats && computer[index] == solar;
+    CHECK(solar_repeats && computer[30] == lab);
+    bool computer_omits_menu_only = true;
+    for (uint32_t index = 0; index < tables.records[con].build_id_count; ++index)
+        computer_omits_menu_only =
+            computer_omits_menu_only && computer[index] != mex && computer[index] != only;
+    CHECK(computer_omits_menu_only);
+    CHECK(load_build_menus(&files, nullptr, &tables, &sides));
+    CHECK(tables.build_menu_runs != nullptr && tables.build_menu_run_length == 11);
+    uint32_t count = 0;
+    const uint16_t* menu =
+        menu_ids(tables.build_menu_runs, tables.build_menu_run_length, tables.count, con, &count);
+    CHECK(
+        menu != nullptr && count == 4 && menu[0] == solar && menu[1] == only && menu[2] == mex &&
+        menu[3] == lab
+    );
+    uint32_t broken_count = 0;
+    const uint16_t* broken_menu = menu_ids(
+        tables.build_menu_runs, tables.build_menu_run_length, tables.count, broken, &broken_count
+    );
+    CHECK(broken_menu != nullptr && broken_count == 0);
+    unit_def_tables_free(&tables);
+    CHECK(tables.build_menu_runs == nullptr && tables.build_menu_run_length == 0);
 }
 
 /// Loads one builder's list of CANBUILD entries, and two download entries for
@@ -1348,6 +1464,7 @@ int main() {
     unit_def_loader_reads_kbot_keys();
     unit_def_loader_reads_building_keys();
     catalog_build_lists_and_download_menu();
+    catalog_players_build_menu();
     catalog_build_lists_follow_limits();
     gamedata_tables_follow_tableinfo();
     palette_file_prefers_pal_then_pcx();

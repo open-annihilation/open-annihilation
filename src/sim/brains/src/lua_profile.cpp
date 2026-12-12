@@ -406,6 +406,50 @@ int game_build_list(lua_State* state) {
     return 1;
 }
 
+// Not noexcept: resolve_unit_type and the Lua allocator can raise, and a
+// noexcept boundary taken into this callback ends the program there.
+int game_build_menu(lua_State* state) {
+    Seat* seat = seat_of(state);
+    if (seat == nullptr || seat->match == nullptr) {
+        lua_pushnil(state);
+        return 1;
+    }
+    sim::ai::ComputerPlayers* players = sim::ai::match_computer_players(*seat->match);
+    if (players == nullptr || players->build_menu_runs == nullptr) {
+        lua_pushnil(state);
+        return 1;
+    }
+    uint16_t unit_type = 0;
+    if (!resolve_unit_type(state, 1, "build_menu", &unit_type))
+        return 0;
+    lua_getglobal(state, "units");
+    const int units = lua_gettop(state);
+    lua_createtable(state, 0, 0);
+    const int list = lua_gettop(state);
+    uint32_t kept = 0;
+    if (unit_type != 0 && unit_type < players->type_count) {
+        const uint16_t* run = players->build_menu_runs;
+        const uint16_t* const end = run + players->build_menu_run_length;
+        for (uint32_t type_index = 0; type_index < players->type_count && run < end; ++type_index) {
+            const uint32_t count = *run++;
+            const auto present = static_cast<uint32_t>(end - run);
+            const uint32_t length = count < present ? count : present;
+            if (type_index == unit_type) {
+                for (uint32_t index = 0; index < length; ++index) {
+                    if (run[index] == 0 || run[index] >= players->type_count)
+                        continue;
+                    lua_geti(state, units, static_cast<lua_Integer>(run[index]));
+                    lua_rawseti(state, list, static_cast<lua_Integer>(++kept));
+                }
+                break;
+            }
+            run += length;
+        }
+    }
+    lua_remove(state, units);
+    return 1;
+}
+
 int brain_strengths(lua_State* state) {
     script_host::charge_work(state, 2);
     Seat* seat = seat_of(state);
@@ -541,6 +585,8 @@ void install_profile(lua_State* state, Seat& seat) {
         lua_pushnil(state);
         set_game_field(state, seat, "build_list");
         lua_pushnil(state);
+        set_game_field(state, seat, "build_menu");
+        lua_pushnil(state);
         set_game_field(state, seat, "build_list_cap");
         lua_pushnil(state);
         set_game_field(state, seat, "downloadables_allowed");
@@ -555,6 +601,11 @@ void install_profile(lua_State* state, Seat& seat) {
 
     lua_pushcfunction(state, game_build_list);
     set_game_field(state, seat, "build_list");
+    if (seat.match != nullptr)
+        lua_pushcfunction(state, game_build_menu);
+    else
+        lua_pushnil(state);
+    set_game_field(state, seat, "build_menu");
     uint32_t cap = list_room;
     if (seat.match != nullptr)
         cap = data::limits::build_list_kept(seat.match->limits().build_lists) + 1;
