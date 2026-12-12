@@ -476,7 +476,8 @@ void NetworkPlay::start_demo_playback() {
         replay_options.replay_brain_level,
         replay_options.replay_brain_options,
         watched,
-        recorded_visibility
+        recorded_visibility,
+        replay_options.replay_brain_millis.value_or(0)
     );
     // The recorded game is loaded, as a network game is; its players' pass
     // waits for the first tick.

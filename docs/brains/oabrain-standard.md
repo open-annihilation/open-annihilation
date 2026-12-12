@@ -456,6 +456,18 @@ instead of that last clause. The turn's limit is 250 milliseconds, so the
 unit is `milliseconds`. A phase of 10,000 milliseconds is a whole number
 of seconds, so the unit is `seconds`.
 
+Writing a turn's `brain.record` lines does not count against those 250
+milliseconds. The lines are kept until the turn returns and written then,
+in the order the calls were made. The real-time limit stays 250 milliseconds
+for a match seat. A replay seat stays at 250 milliseconds unless the playback
+names another limit with `--replay-brain-millis`, from 1 millisecond through
+10 seconds, the same limit a load phase already has. That option does not
+change a match seat. The file is not brought up to date
+after each line. It is brought up to date when the match ends, when the file
+stops at 1 GiB, and when the file is closed. One turn keeps at most the
+bytes still left under that 1 GiB. A line that would pass it is left out and
+the file ends with `{"kind":"full"}`.
+
 ### 5.3 Numbers
 
 `fixed` counts 65536ths, the engine's 16.16 scale. The rules are
@@ -1491,6 +1503,13 @@ underscores. `decision` is an integer or a tensor. One call holds at most
 
 The file stops at 1 GiB. The last line is `{"kind":"full"}`.
 
+A call during a turn does not write the file then. The line is kept with
+that seat until the turn returns, then written. Lines keep the order of the
+calls, and seats keep that order because one seat finishes before the next
+starts. The file is brought up to date when the match ends, when the full
+line is written, and when the file is closed, not after each line. One turn
+keeps at most the bytes still left under 1 GiB.
+
 ### 9.6 Unit sets
 
 `brain.unit_set{ who = W, fields = {...}, limit = N [, near = position] }`
@@ -1653,7 +1672,12 @@ The recorded player stays a recorded player: its units still move as the
 recording says. The replay seat is a seat beside it. It loads, `fits` and
 `start` run, and its turns run each tick, the same as a computer seat in
 that slot, on the same allowance and bank, and with its own random stream
-seeded the same way. Every read answers as it would for a computer seat in
+seeded the same way. A turn's `brain.record` lines are kept until the turn
+returns, so writing them does not count against the 250 milliseconds.
+`--replay-brain-millis` can give a replay seat's turn a longer real-time
+limit, up to 10 seconds. A match seat stays at 250 milliseconds.
+`--brain-turn-times` writes a line for each of those turns, as it does for
+a computer seat. Every read answers as it would for a computer seat in
 that slot of a match played under the recorded game's own visibility rules:
 `me` is that player; sight, explored ground, radar contacts, the seen list,
 grids, unit sets, handles, events and `brain.site` and `brain.place` are

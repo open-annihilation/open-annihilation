@@ -171,10 +171,11 @@ void Match::run_player_controller(uint8_t player) {
     const auto& record = match_player(*this, player);
     const bool computer = record.in_use != 0 && record.status == OA_PLAYER_STATUS_COMPUTER;
     if (computer) {
-        // The watch reads a clock around this computer seat's turn only.
-        // A null bound is not called. The listener writes no match state,
-        // and the turn writes the same state either way. The span closes
-        // before the weapon sweep, which is not this seat's turn.
+        // The watch reads a clock around this computer seat's turn, and
+        // around a replay seat's turn in run_player_watch. A null bound is
+        // not called. The listener writes no match state, and the turn
+        // writes the same state either way. The span closes before the
+        // weapon sweep, which is not this seat's turn.
         const SeatTurnWatch turn_watch = seat_turn_watch;
 
         struct CloseTurnWatch {
@@ -244,6 +245,25 @@ void Match::run_player_watch(uint8_t player) {
     // The player's sight follows its units before the turn reads it, as the
     // match's own sight has followed them through the tick.
     update_watch_sight(player);
+    // The same watch as a computer seat's turn. The listener reads a clock
+    // and keeps this turn's record lines until the turn returns. A null
+    // bound is not called. The listener writes no match state. The span
+    // closes before the weapon sweep, which this path does not run.
+    const SeatTurnWatch turn_watch = seat_turn_watch;
+
+    struct CloseTurnWatch {
+        SeatTurnWatch held;
+        uint8_t seat;
+
+        ~CloseTurnWatch() {
+            if (held.bound != nullptr)
+                held.bound(held.context, seat, true);
+        }
+    } close_turn{turn_watch, player};
+
+    if (turn_watch.bound != nullptr)
+        turn_watch.bound(turn_watch.context, player, false);
+
     // The watch reads the match and writes nothing the simulation reads, so
     // whether it played is not asked.
     const SeatHooks hooks = seat_hooks_[player];

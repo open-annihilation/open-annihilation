@@ -1222,6 +1222,13 @@ if(BUILD_TESTING)
     oa-test-support oa-options)
   add_test(NAME app-brain-lab COMMAND oa-app-brain-lab-test)
   set_tests_properties(app-brain-lab PROPERTIES TIMEOUT 30)
+  # A turn's record lines are written after the turn, in the same bytes, and
+  # a turn that would pass 1 GiB ends the file instead of growing without a bound.
+  add_executable(oa-app-brain-record-turn-test src/app/tests/brain_record_turn_test.cpp)
+  target_link_libraries(oa-app-brain-record-turn-test PRIVATE oa-app-headers oa-test-support
+    oa-options)
+  add_test(NAME app-brain-record-turn COMMAND oa-app-brain-record-turn-test)
+  set_tests_properties(app-brain-record-turn PROPERTIES TIMEOUT 30)
 
   # The check match: the game's unit types, the commander at the centre, and
   # what the brain reads. It needs the installed game.

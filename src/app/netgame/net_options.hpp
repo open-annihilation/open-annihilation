@@ -135,6 +135,11 @@ struct NetOptions {
     std::string replay_brain_level;
     // --replay-brain-option KEY=VALUE, repeatable: the replay seats' options, in the order given.
     std::vector<std::pair<std::string, std::string>> replay_brain_options;
+    // --replay-brain-millis N: real time one replay seat's turn may run, in
+    // milliseconds, from 1 through the 10 seconds a script phase may run.
+    // Unset keeps the 250 milliseconds a match seat uses. It needs
+    // --replay-brain. It does not change a match seat.
+    std::optional<uint32_t> replay_brain_millis;
     // Hand the engine's recording hook (Extension::open_recording) bytes that
     // are no recording and a recording's truncated header, then the
     // --play-demo recording, which it replays through the replay hooks.

@@ -8392,12 +8392,16 @@ class Runtime final : public menu::Host,
     ///     line-of-sight and altitude-sight bits of Game.visibility_flags as
     ///     the recorded game set them, before playback showed its viewer the
     ///     whole map
+    /// @param turn_millis real time one replay seat's turn may run, in
+    ///     milliseconds. 0 keeps the 250 milliseconds a match seat uses. It
+    ///     does not change a match seat.
     void seat_replay_brains(
         std::string_view brain,
         std::string_view level,
         const std::vector<std::pair<std::string, std::string>>& options,
         std::span<const uint8_t> players,
-        uint8_t visibility
+        uint8_t visibility,
+        uint32_t turn_millis
     );
 
     /// Follows the recorded game's outcome after one tick of a playback that
@@ -12174,11 +12178,13 @@ class Runtime final : public menu::Host,
     static void
     order_log_notice(void* context, const oa::sim::match_runtime::IssuedOrder& order) noexcept;
 
-    /// Notes the processor time around one computer seat's turn.
+    /// Notes the processor time around one seat's turn, and writes the record
+    /// lines that turn kept.
     ///
-    /// `after` is false before the turn and true after it. A turn line is
-    /// written only when `--brain-turn-times` is set. The brain is not given
-    /// a clock.
+    /// `after` is false before the turn and true after it. A computer seat
+    /// and a replay seat are both noted. A turn line is written only when
+    /// `--brain-turn-times` is set. The lines a turn recorded are written
+    /// after it returns. The brain is not given a clock.
     ///
     /// @param context the runtime
     /// @param player the engine's player index
