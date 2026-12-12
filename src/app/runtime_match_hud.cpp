@@ -152,7 +152,12 @@ void Runtime::activate_match_hud(std::size_t index, bool left_button) {
     if (!gadget_command_available(gadget))
         return;
     // On a build page the press rule is build_page_unit_gadget. Page controls
-    // still turn the page. An order page is not a build page.
+    // still turn the page. An order page is not a build page. The width and
+    // height here are the frame sizes the page load wrote back. COREMPTY1 and
+    // COREMPTY2 are written at zero size and take the shared BUTTONS0 frame,
+    // so this check does not treat them as empty. A button that is still
+    // zero-size after loading fails the rule, and a key bound to it does
+    // nothing.
     if (match_build_page_ != 0 && !unit_button &&
         page_control == oa::data::defs::BuildPageControl::none)
         return;

@@ -24,6 +24,7 @@
 #include <array>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <string>
@@ -1059,13 +1060,88 @@ void build_page_gadget_matches_a_press() {
     CHECK(!build_page_unit_gadget(1, 1, 64, 64, false, nullptr));
 }
 
+BuildMenuGadget
+fixture_gadget(uint8_t type, int active, int width, int height, bool grayed, const char* name) {
+    BuildMenuGadget gadget{};
+    gadget.type = type;
+    gadget.active = active;
+    gadget.width = width;
+    gadget.height = height;
+    gadget.grayed = grayed;
+    if (name != nullptr)
+        oa::base::text::copy_terminated(gadget.name, name);
+    return gadget;
+}
+
+/// Publishes `slots` for load_build_menus. The caller frees them.
+BuildMenuPageStatus publish_fixture_page(
+    BuildMenuGadget** gadgets, uint32_t* count, const std::vector<BuildMenuGadget>& slots
+) {
+    *gadgets = nullptr;
+    *count = 0;
+    auto* stored =
+        static_cast<BuildMenuGadget*>(std::malloc(sizeof(BuildMenuGadget) * slots.size()));
+    if (stored == nullptr)
+        return BuildMenuPageStatus::no_memory;
+    for (std::size_t index = 0; index < slots.size(); ++index)
+        stored[index] = slots[index];
+    *gadgets = stored;
+    *count = static_cast<uint32_t>(slots.size());
+    return BuildMenuPageStatus::ready;
+}
+
+/// The fixture's pages after the HUD would link downloads, for a defs build
+/// that cannot see the app's reader.
+BuildMenuPageStatus fixture_menu_page(
+    void*, const BuildMenuPageQuery* query, BuildMenuGadget** gadgets, uint32_t* count
+) {
+    if (gadgets != nullptr)
+        *gadgets = nullptr;
+    if (count != nullptr)
+        *count = 0;
+    if (query == nullptr || query->unit == nullptr || gadgets == nullptr || count == nullptr)
+        return BuildMenuPageStatus::missing;
+    if (std::strcmp(query->unit->unit_name, "BROKEN") == 0)
+        return BuildMenuPageStatus::unshown;
+    if (std::strcmp(query->unit->unit_name, "CON") != 0 || query->side_prefix == nullptr ||
+        std::strcmp(query->side_prefix, "ZZ") != 0)
+        return BuildMenuPageStatus::missing;
+    if (query->page == 1) {
+        return publish_fixture_page(
+            gadgets,
+            count,
+            {
+                fixture_gadget(0, 1, 64, 20, false, "CON"),
+                fixture_gadget(1, 1, 64, 20, false, "ARMSOLAR"),
+                fixture_gadget(1, 1, 64, 20, false, "PLAIN"),
+                fixture_gadget(1, 1, 0, 20, false, "ZERO"),
+            }
+        );
+    }
+    if (query->page == 2) {
+        return publish_fixture_page(
+            gadgets,
+            count,
+            {
+                fixture_gadget(0, 1, 64, 20, false, "DL"),
+                fixture_gadget(1, 1, 64, 20, false, "ARMMEX"),
+                fixture_gadget(5, 1, 64, 20, false, "BROKEN"),
+                fixture_gadget(1, 1, 64, 20, false, "ARMLAB"),
+            }
+        );
+    }
+    return BuildMenuPageStatus::missing;
+}
+
 /// A GUI page names a unit the CANBUILD list omits, a download past the cap
 /// stays off the computer-player list, and CANBUILD repeats are one menu entry.
 ///
 /// A button counts when a player can press it. commonattribs is not part of
 /// that: PLAIN has none and is on the menu, and ARMONLY is active=0 so it is
 /// not. ARMBUILD is a loaded unit whose name holds BUILD, so the page control
-/// takes it. ZERO has no width. FONTNAME does not take a click. The root
+/// takes it. ZERO is written with no width, and the menu keeps that authored
+/// size rather than a frame size, so ZERO stays off. FONTNAME does not take a
+/// click. The root
 /// panel is named CON, a loaded unit, and is not a build button. The download
 /// page's label slot is not a button; the entry aimed at it still names BROKEN.
 void catalog_players_build_menu() {
@@ -1161,7 +1237,11 @@ void catalog_players_build_menu() {
         computer_omits_menu_only =
             computer_omits_menu_only && computer[index] != mex && computer[index] != only;
     CHECK(computer_omits_menu_only);
-    CHECK(load_build_menus(&files, nullptr, &tables, &sides));
+    const BuildMenuPageReader closed{};
+    CHECK(!load_build_menus(&files, nullptr, &tables, closed, &sides));
+    CHECK(tables.build_menu_runs == nullptr && tables.build_menu_run_length == 0);
+    const BuildMenuPageReader reader{nullptr, fixture_menu_page};
+    CHECK(load_build_menus(&files, nullptr, &tables, reader, &sides));
     // Eleven type counts and the five ids a player can press.
     CHECK(tables.build_menu_runs != nullptr && tables.build_menu_run_length == 16);
     uint32_t count = 0;
@@ -1171,6 +1251,10 @@ void catalog_players_build_menu() {
         menu != nullptr && count == 5 && menu[0] == solar && menu[1] == plain && menu[2] == mex &&
         menu[3] == broken && menu[4] == lab
     );
+    bool menu_omits_zero_width = true;
+    for (uint32_t index = 0; index < count; ++index)
+        menu_omits_zero_width = menu_omits_zero_width && menu[index] != zero;
+    CHECK(menu_omits_zero_width);
     const uint16_t absent[] = {only, armbuild, zero, font, broken};
     for (uint16_t type : absent) {
         uint32_t absent_count = 0;
@@ -1179,6 +1263,8 @@ void catalog_players_build_menu() {
         );
         CHECK(absent_menu != nullptr && absent_count == 0);
     }
+    CHECK(!load_build_menus(&files, nullptr, &tables, closed, &sides));
+    CHECK(tables.build_menu_runs != nullptr && tables.build_menu_run_length == 16);
     unit_def_tables_free(&tables);
     CHECK(tables.build_menu_runs == nullptr && tables.build_menu_run_length == 0);
 }
