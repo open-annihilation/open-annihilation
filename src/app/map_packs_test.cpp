@@ -12,7 +12,9 @@
 // nothing defines is refused naming it, and Core Contingency's
 // ArchiAquaOre1 is found in its own archive beside the base game's. A
 // recorded name matches an OTA mission name, not the manifest title, and
-// the lowest pack id then the lowest stem wins.
+// the lowest pack id then the lowest stem wins. A bracketed name selects
+// the stem that uses parentheses when nothing matches exactly, an exact
+// stem or mission name wins over that stem, and two such stems are named.
 
 #include "map_packs.hpp"
 
@@ -1004,6 +1006,103 @@ void test_recorded_map(const Scratch& scratch) {
         packs.find_recorded_map("other", false);
     OA_CHECK(stem_only.has_value() && stem_only->name == "Other@b-pack");
     OA_CHECK(!packs.find_recorded_map("Elsewhere", false));
+
+    const oa::app::RecordedPackChoice agreed = packs.choose_recorded_pack("other");
+    OA_CHECK(agreed.map.has_value() && !agreed.brackets && agreed.names.empty());
+    if (agreed.map && stem_only)
+        OA_CHECK(agreed.map->name == stem_only->name && agreed.map->matched == stem_only->matched);
+}
+
+/// A bracketed name selects the parenthesised stem. An exact stem or mission
+/// name wins, and two folded stems are refused by name.
+///
+/// @param scratch the test's folder
+void test_bracket_recorded_name(const Scratch& scratch) {
+    OA_CHECK(oa::app::parentheses_for_brackets("[L] A [B]") == "(L) A (B)");
+    OA_CHECK(oa::app::parentheses_for_brackets("Shore") == "Shore");
+    OA_CHECK(oa::app::same_recorded_name("(L) Marcellus", "(l) marcellus"));
+    const std::vector<std::string> three{"a", "b", "c"};
+    OA_CHECK(oa::app::folded_stem_refusal("N", three) == "demo map 'N' matches 'a', 'b' and 'c'");
+
+    // A stem the pack format would refuse still loses to nothing: the exact
+    // stem is the one played, and the parenthesised stem is not.
+    const std::vector<oa::app::RecordedCandidate> stem_rows{
+        {"[L] Shore@stem-exact", "stem-exact", "[L] Shore", "Not The Stem"},
+        {"(L) Shore@folded", "folded", "(L) Shore", "Elsewhere"},
+    };
+    const oa::app::RecordedPackChoice by_stem =
+        oa::app::choose_recorded_candidates("[L] Shore", stem_rows);
+    OA_CHECK(by_stem.map.has_value() && !by_stem.brackets && by_stem.names.empty());
+    if (by_stem.map) {
+        OA_CHECK(by_stem.map->name == "[L] Shore@stem-exact");
+        OA_CHECK(by_stem.map->pack_id == "stem-exact");
+        OA_CHECK(by_stem.map->matched == 1);
+    }
+
+    // An exact mission name wins over the parenthesised stem, lowest pack id.
+    const std::vector<oa::app::RecordedCandidate> mission_rows{
+        {"renamed@b-pack", "b-pack", "renamed", "[L] Marcellus"},
+        {"later@c-pack", "c-pack", "later", "[L] Marcellus"},
+        {"(L) Marcellus@zz00310", "zz00310", "(L) Marcellus", "Marcellus"},
+    };
+    const oa::app::RecordedPackChoice exact =
+        oa::app::choose_recorded_candidates("[L] Marcellus", mission_rows);
+    OA_CHECK(exact.map.has_value() && !exact.brackets && exact.names.empty());
+    if (exact.map) {
+        OA_CHECK(exact.map->name == "renamed@b-pack");
+        OA_CHECK(exact.map->matched == 2);
+    }
+
+    // Parentheses in a mission name are not the folded rule.
+    const std::vector<oa::app::RecordedCandidate> mission_only{
+        {"unrelated@mission-only", "mission-only", "unrelated", "(L) Only"},
+    };
+    const oa::app::RecordedPackChoice unread =
+        oa::app::choose_recorded_candidates("[L] Only", mission_only);
+    OA_CHECK(!unread.map && unread.names.empty() && !unread.brackets);
+
+    const std::vector<oa::app::RecordedCandidate> tide_rows{
+        {"(L) Tide@b-tide", "b-tide", "(L) Tide", "Nope"},
+        {"(L) Tide@a-tide", "a-tide", "(L) Tide", "Nope"},
+    };
+    const oa::app::RecordedPackChoice both =
+        oa::app::choose_recorded_candidates("[L] Tide", tide_rows);
+    OA_CHECK(!both.map && both.brackets && both.names.size() == 2);
+    OA_CHECK(
+        oa::app::folded_stem_refusal("[L] Tide", both.names) ==
+        "demo map '[L] Tide' matches '(L) Tide@a-tide' and '(L) Tide@b-tide'"
+    );
+
+    const fs::path maps = scratch.path() / "Brackets";
+    write_recorded_pack(maps / "zz00310", "zz00310", {{"(L) Marcellus", "Marcellus", "Marcellus"}});
+    MapPacks packs(maps);
+    const oa::app::RecordedPackChoice found = packs.choose_recorded_pack("[L] Marcellus");
+    OA_CHECK(found.brackets && found.map.has_value() && found.names.size() == 1);
+    if (found.map) {
+        OA_CHECK(found.map->name == "(L) Marcellus@zz00310");
+        OA_CHECK(found.map->pack_id == "zz00310");
+        OA_CHECK(found.map->matched == 1);
+    }
+    const oa::app::RecordedPackChoice lower = packs.choose_recorded_pack("[l] MARCELLUS");
+    OA_CHECK(lower.map.has_value() && lower.map->name == "(L) Marcellus@zz00310");
+    OA_CHECK(!packs.choose_recorded_pack("[L] Missing").map);
+
+    write_recorded_pack(maps / "a-tide", "a-tide", {{"(L) Tide", "Tide", "Nope"}});
+    write_recorded_pack(maps / "b-tide", "b-tide", {{"(L) Tide", "Tide", "Nope"}});
+    packs.refresh();
+    const oa::app::RecordedPackChoice installed = packs.choose_recorded_pack("[L] Tide");
+    OA_CHECK(!installed.map && installed.names.size() == 2);
+    OA_CHECK(
+        oa::app::folded_stem_refusal("[L] Tide", installed.names) ==
+        "demo map '[L] Tide' matches '(L) Tide@a-tide' and '(L) Tide@b-tide'"
+    );
+    // The exact mission name still wins once a pack has it.
+    write_recorded_pack(maps / "b-pack", "b-pack", {{"renamed", "Not The Title", "[L] Marcellus"}});
+    packs.refresh();
+    const oa::app::RecordedPackChoice won = packs.choose_recorded_pack("[L] Marcellus");
+    OA_CHECK(won.map.has_value() && !won.brackets && won.names.empty());
+    if (won.map)
+        OA_CHECK(won.map->name == "renamed@b-pack" && won.map->matched == 1);
 }
 
 } // namespace
@@ -1018,6 +1117,7 @@ int main(int argc, char** argv) {
         test_index(scratch);
         test_fit_folders(scratch);
         test_recorded_map(scratch);
+        test_bracket_recorded_name(scratch);
     }
     return oa::test::check_exit_status();
 }

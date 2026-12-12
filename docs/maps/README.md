@@ -113,7 +113,12 @@ When that name is one of the game's own maps, that map is played.
 Otherwise a pack map whose OTA mission name, or whose file stem, equals
 it, with A-Z read as a-z, is played as `stem@id`. The manifest title is
 not that name. Several packs matching take the lowest pack id in byte
-order, and the log line is `demo map: archipelago, 2 matched`. The
+order, and the log line is `demo map: archipelago, 2 matched`. When
+nothing matches exactly, playback reads every `[` as `(` and every `]`
+as `)` and looks for a file stem only. One such stem is played, and the
+log names the rule: `demo map: zz00310, 1 matched, [ ] as ( )`. More
+than one such stem is refused, and the refusal names each map. An exact
+stem or mission name is never replaced by that reading. The
 skirmish list and the battle room still choose a pack map by its joined
 name.
 

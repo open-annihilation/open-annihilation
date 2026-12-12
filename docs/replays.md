@@ -365,6 +365,19 @@ names that pack and how many packs matched, and only then:
 demo map: archipelago, 2 matched
 ```
 
+When no map of the game and no pack map has that name, playback reads the
+recorded name once more, with every `[` as `(` and every `]` as `)`, and
+looks for a file stem. A mission name is not read that way. One stem is
+played, and the log names the rule:
+
+```
+demo map: zz00310, 1 matched, [ ] as ( )
+```
+
+When more than one stem matches, playback refuses and names each map.
+An exact stem or mission name is used instead, and this second reading
+does not replace it.
+
 The skirmish list and the battle room still choose a pack map by its
 joined name, `stem@id`.
 
