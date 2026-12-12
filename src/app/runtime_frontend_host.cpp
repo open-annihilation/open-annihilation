@@ -650,8 +650,6 @@ uint8_t Runtime::application_flags() {
     return state_.video_context_flags;
 }
 
-namespace {} // namespace
-
 bool Runtime::holds_disc_archive() const {
     const auto regular = [this](std::string_view name) {
         const auto found = game_path(name);
@@ -699,7 +697,9 @@ uint32_t Runtime::find_disc(menu::Disc disc) {
         return 1;
     if (!holds_disc_archive())
         return 1;
-    const auto archive = disc == menu::Disc::campaign ? campaign_disc_archive : game_disc_archive;
+    const auto& game = oa::platform::total_annihilation();
+    // The campaign disc is the second of the game's own archives. The game disc is the marker.
+    const auto archive = disc == menu::Disc::campaign ? game.game_archives[1] : game.marker_file;
     const auto found = game_path(archive);
     std::error_code error;
     return found && fs::is_regular_file(*found, error) ? 1U : 0U;
