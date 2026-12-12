@@ -9,6 +9,7 @@
 #include "renderer_water.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <unordered_set>
@@ -89,8 +90,9 @@ struct Runtime::MatchEffects {
     /// time the Full tier draws the water (water_surface).
     renderer_water::SurfaceCache water;
     /// The game's palette as the match's first observed tick held it, which
-    /// the foam takes the map picture's colours from.
-    oa::PaletteBytes water_palette{};
+    /// the foam takes the map picture's colours from: its red, green and
+    /// blue bytes, three an entry, as SurfaceCache::reset reads them.
+    std::array<uint8_t, oa::palette_color_count * 3> water_palette{};
     /// The match had a map when its effects began, so the water is sampled.
     bool water_has_map{};
     /// `water` has sampled the map, or could not.
@@ -115,7 +117,12 @@ void Runtime::observe_match_effect_tick() noexcept try {
             // The palette gives the foam the colours of the map's picture.
             // The water itself is sampled when the Full tier first draws it:
             // a match the processor draws never reads its grids.
-            match_effects_->water_palette = match_palette_;
+            // The match's palette holds four bytes an entry, the cache's
+            // three.
+            for (std::size_t entry = 0; entry < oa::palette_color_count; ++entry)
+                for (std::size_t channel = 0; channel < 3; ++channel)
+                    match_effects_->water_palette[entry * 3 + channel] =
+                        match_palette_[entry * oa::palette_entry_bytes + channel];
             match_effects_->water_has_map = true;
             match_effects_->wind.reset(*selected_tnt_);
         }
