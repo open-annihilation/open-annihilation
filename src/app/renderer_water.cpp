@@ -635,14 +635,7 @@ void SurfaceCache::reset_water_art(const formats::tnt::Map& map, std::span<const
             if (is_water(cell))
                 continue;
             shore[cell] = shore_value(float(depth[cell]));
-            bool beside_water = false;
-            for (int32_t dr = -1; dr <= 1 && !beside_water; ++dr)
-                for (int32_t dc = -1; dc <= 1 && !beside_water; ++dc) {
-                    const int32_t r = int32_t(row) + dr, c = int32_t(column) + dc;
-                    beside_water = r >= 0 && c >= 0 && r < int32_t(height) && c < int32_t(width) &&
-                                   is_water(std::size_t(r) * width + std::size_t(c));
-                }
-            if (beside_water) {
+            if (beside_water(column, row)) {
                 steps[cell] = 0;
                 queue.push_back(cell);
             }
