@@ -3,9 +3,9 @@
 
 // The search for game folders over synthetic home folders built in a temporary
 // folder (Steam with an SD-card library and a Flatpak Steam, GOG libraries and
-// a macOS application wrapper, Heroic native and Flatpak, a Lutris prefix and
-// a Bottles bottle), and the readers of each library file, malformed ones
-// included.
+// the nested macOS application GOG ships, Heroic native and Flatpak, a Lutris
+// prefix and a Bottles bottle), and the readers of each library file,
+// malformed ones included.
 #include "oa/platform/game_installs.hpp"
 #include "oa/test/check.hpp"
 
@@ -641,6 +641,80 @@ int place_of(const std::vector<installs::Candidate>& found, const fs::path& fold
     return -1;
 }
 
+/// The info record the shipped macOS application keeps in Contents/Resources. The product
+/// number and the name are the fields the search reads; the play tasks are skipped.
+///
+/// @return the record's text
+std::string shipped_gog_record() {
+    return R"(
+{
+    "gameId" : "1207658912",
+    "rootGameId" : "1207658912",
+    "standalone" : true,
+    "dependencyGameId" : "",
+    "language"         : "English",
+    "name"             : "Total Annihilation Kingdoms",
+    "playTasks"        : [
+        {
+            "isPrimary" : true,
+            "type"      : "FileTask",
+            "path"      : "Contents/MacOS/GOGLauncher",
+            "workingDir" : "Contents/MacOS"
+        }
+    ],
+    "supportTasks"     : [
+        {
+            "name" : "Support",
+            "type" : "URLTask",
+            "link" : "http://www.gog.com/support/total_annihilation_kingdoms"
+        },
+        {
+            "name" : "User Manual",
+            "type" : "FileTask",
+            "path" : "Contents/Documents/UserManual.pdf",
+            "workingDir" : "Contents/Documents"
+        }
+    ]
+})";
+}
+
+/// Builds the macOS application GOG ships and returns its game folder.
+///
+/// The outer application holds GOGLauncher and the dot-prefixed info record.
+/// Contents/Resources/game holds a second application of the same name. That inner
+/// application links drive_c to ./Contents/Resources/drive_c and keeps Wineskin.app beside
+/// Contents. The game folder is the real drive's
+/// Program Files/GOG.com/Total Annihilation Kingdoms. This is the shipped layout. A wrapper
+/// whose drive sits directly in its own Contents/Resources is a different layout and is not
+/// the one GOG ships.
+///
+/// @param app the outer application
+/// @param markers write data.hpi and maps.hpi in the game folder
+/// @return the inner game folder
+fs::path make_shipped_application(const fs::path& app, bool markers) {
+    write_file(app / "Contents" / "MacOS" / "GOGLauncher", "launcher");
+    write_file(app / "Contents" / "Resources" / ".goggame-1207658912.info", shipped_gog_record());
+    const fs::path inner =
+        app / "Contents" / "Resources" / "game" / "Total Annihilation Kingdoms.app";
+    const fs::path drive = inner / "Contents" / "Resources" / "drive_c";
+    write_file(inner / "Wineskin.app" / "Contents" / "Info.plist", "wineskin");
+    write_file(drive / "users" / "readme.txt", "users");
+    write_file(drive / "windows" / "readme.txt", "windows");
+    const fs::path game = drive / "Program Files" / "GOG.com" / "Total Annihilation Kingdoms";
+    if (markers) {
+        write_file(game / "data.hpi", "HAPI");
+        write_file(game / "maps.hpi", "HAPI");
+    } else {
+        write_file(game / "readme.txt", "named");
+    }
+    std::error_code error;
+    fs::create_symlink(
+        fs::path(".") / "Contents" / "Resources" / "drive_c", inner / "drive_c", error
+    );
+    OA_CHECK(!error);
+    return game;
+}
+
 /// Builds each store's layout in a temporary folder and checks that both games' folders are
 /// offered, and that a folder carrying a game's name without its marker files is not.
 ///
@@ -779,9 +853,24 @@ void check_store_copies(const fs::path& temporary) {
     );
     make_game_folder(annihilation_inner);
 
+    // The four wrappers above keep drive_c in the outer Contents/Resources. That is not the
+    // layout GOG ships. The shipped application nests a second application under
+    // Contents/Resources/game, and the name-only copy is that same tree without the markers.
+    const fs::path shipped_app = applications / "Total Annihilation Kingdoms.app";
+    const fs::path shipped_game = make_shipped_application(shipped_app, true);
+    const fs::path named_applications = root / "named-applications";
+    const fs::path named_shipped = named_applications / "Total Annihilation Kingdoms.app";
+    const fs::path named_shipped_game = make_shipped_application(named_shipped, false);
+    const fs::path shipped_link = shipped_app / "Contents" / "Resources" / "game" /
+                                  "Total Annihilation Kingdoms.app" / "drive_c";
+    OA_CHECK(fs::is_symlink(shipped_link));
+    OA_CHECK(
+        fs::read_symlink(shipped_link) == fs::path(".") / "Contents" / "Resources" / "drive_c"
+    );
+
     installs::SearchRoots roots;
     roots.steam_roots = {steam};
-    roots.gog_roots = {gog, applications};
+    roots.gog_roots = {gog, applications, named_applications};
     const std::vector<installs::Candidate> found_annihilation =
         installs::find_candidates(roots, annihilation);
     OA_CHECK(offered(found_annihilation, steam_annihilation, installs::Source::steam));
@@ -803,6 +892,9 @@ void check_store_copies(const fs::path& temporary) {
     OA_CHECK(left_out(found_annihilation, kingdoms_inner));
     OA_CHECK(left_out(found_annihilation, marker_inner));
     OA_CHECK(left_out(found_annihilation, named_inner));
+    OA_CHECK(left_out(found_annihilation, shipped_app));
+    OA_CHECK(left_out(found_annihilation, shipped_game));
+    OA_CHECK(left_out(found_annihilation, named_shipped_game));
     const int steam_at = place_of(found_annihilation, steam_annihilation);
     const int case_at = place_of(found_annihilation, gog_case);
     const int no_id_at = place_of(found_annihilation, gog_no_id);
@@ -818,8 +910,12 @@ void check_store_copies(const fs::path& temporary) {
     OA_CHECK(offered(found_kingdoms, gog_kingdoms, installs::Source::gog));
     OA_CHECK(offered(found_kingdoms, kingdoms_inner, installs::Source::gog));
     OA_CHECK(offered(found_kingdoms, marker_inner, installs::Source::gog));
+    OA_CHECK(offered(found_kingdoms, shipped_game, installs::Source::gog));
     OA_CHECK(left_out(found_kingdoms, kingdoms_app));
     OA_CHECK(left_out(found_kingdoms, marker_app));
+    OA_CHECK(left_out(found_kingdoms, shipped_app));
+    OA_CHECK(left_out(found_kingdoms, named_shipped));
+    OA_CHECK(left_out(found_kingdoms, named_shipped_game));
     OA_CHECK(left_out(found_kingdoms, steam_annihilation));
     OA_CHECK(left_out(found_kingdoms, named_annihilation));
     OA_CHECK(left_out(found_kingdoms, named_kingdoms));
@@ -832,9 +928,11 @@ void check_store_copies(const fs::path& temporary) {
     const int kingdoms_gog_at = place_of(found_kingdoms, gog_kingdoms);
     const int kingdoms_app_at = place_of(found_kingdoms, kingdoms_inner);
     const int marker_at = place_of(found_kingdoms, marker_inner);
+    const int shipped_at = place_of(found_kingdoms, shipped_game);
     OA_CHECK(kingdoms_steam_at >= 0 && kingdoms_steam_at < kingdoms_gog_at);
     OA_CHECK(kingdoms_gog_at < kingdoms_app_at && kingdoms_app_at < marker_at);
-    OA_CHECK(found_kingdoms.size() == 4);
+    OA_CHECK(marker_at < shipped_at);
+    OA_CHECK(found_kingdoms.size() == 5);
 
     const std::vector<installs::Candidate> from_record = installs::find_candidates(roots);
     OA_CHECK(offered(from_record, steam_annihilation, installs::Source::steam));
@@ -849,6 +947,8 @@ void check_store_copies(const fs::path& temporary) {
     OA_CHECK(left_out(from_record, gog_kingdoms));
     OA_CHECK(left_out(from_record, named_annihilation));
     OA_CHECK(left_out(from_record, gog_named));
+    OA_CHECK(left_out(from_record, shipped_game));
+    OA_CHECK(left_out(from_record, named_shipped_game));
     OA_CHECK(from_record.size() == 6);
 }
 

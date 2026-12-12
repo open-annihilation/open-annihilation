@@ -57,11 +57,17 @@ one the step selects.
     dot and any case are accepted) of the descriptor's product, or of any
     product when the descriptor names none. A record that states a different
     `gameId` is refused; a record that states none is accepted on the file
-    name. A macOS application wrapper keeps that record in
-    `Contents/Resources` (or beside the wrapper) and the game folder is the
-    folder under `Contents/Resources/drive_c` that holds the marker files.
-    The folder offered is that game folder. A wrapper with no matching
-    record is left out;
+    name. A macOS application wrapper keeps that record in the outer
+    application's `Contents/Resources`. The application GOG ships nests a
+    second application under `Contents/Resources/game`. The search lists that
+    `game` folder once, opens each application there, and walks its real
+    `Contents/Resources/drive_c` (the `drive_c` link at the inner
+    application's root is not followed). The outer record stands for the
+    inner game folder, which has none of its own. The folder offered is the
+    folder on that drive that holds the marker files:
+    `drive_c/Program Files/GOG.com/<game>`. A wrapper that keeps its own
+    `Contents/Resources/drive_c` is searched the same way. A wrapper with no
+    matching record is left out;
   - each `install_path` of Heroic's `gog_store/installed.json`;
   - each Lutris prefix's `drive_c`, then each Bottles bottle's, searched
     `prefix_search_depth` (4) folders deep, leaving out drive_c's `windows`
@@ -135,9 +141,11 @@ also found in Steam, a relative path, a list cut short), a Lutris prefix
 with copies of the archive where the search never looks, and a Bottles
 bottle with the game four folders below `drive_c`. A further prefix leaves
 a game inside `Library` unfound and still finds one under `Game.app`. A
-further layout builds a Steam library, a GOG library and a GOG macOS
-application wrapper for two descriptors, and leaves out a folder that
-carries a game's name without its marker files. It checks what is found,
+further layout builds a Steam library, a GOG library and GOG macOS
+application wrappers for two descriptors. One wrapper is the nested
+application GOG ships, info record and `drive_c` link included, and a copy
+of that tree without the marker files. It leaves out a folder that carries
+a game's name without its marker files. It checks what is found,
 in what order, each folder once, the removable mark, `TOTALA1.HPI` in any
 case and the `most_candidates` limit; and it feeds each reader well-formed
 and malformed text (cut short, an extra close, a key with no value, too deep,
@@ -151,5 +159,6 @@ prefixes are searched instead. Heroic's lists of other stores are not read,
 since Total Annihilation is sold on GOG and Steam. A game copied to a plain
 folder, not a Wine prefix and not a GOG folder with its info record, is
 found only by the chooser's browser, `--game-dir` or the system's folder
-dialog. A GOG application nested inside another application's
-`Contents/Resources/game` is not opened.
+dialog. The nested application GOG ships, under `Contents/Resources/game`,
+is opened; a game application nested any deeper than that one `game` folder
+is not.

@@ -259,6 +259,18 @@ bool application_wrapper(const fs::path& folder) {
     return fs::is_directory(folder / "Contents" / "Resources" / prefix_drive_folder, error);
 }
 
+/// Tells whether a path is a directory and not a link. A link is left unopened, including the
+/// drive_c link a shipped GOG application keeps beside its Contents folder.
+///
+/// @param folder the path
+/// @return true when it is a real directory
+bool real_directory(const fs::path& folder) {
+    std::error_code error;
+    if (fs::is_symlink(folder, error) || error)
+        return false;
+    return fs::is_directory(folder, error) && !error;
+}
+
 /// The search's findings so far.
 class Search {
   public:
@@ -423,9 +435,36 @@ class Search {
         return false;
     }
 
-    /// Offers a plain game folder that holds a matching info record, or searches a wrapper's
-    /// drive. A wrapper whose record sits in Contents/Resources, or beside the wrapper itself,
-    /// accepts any marker folder on that drive. Otherwise the marker folder must hold the record.
+    /// Opens each application under a shipped wrapper's Contents/Resources/game.
+    ///
+    /// The outer record already matched, so the inner game folder needs none of its own. The
+    /// game folder is listed once. Each application's real Contents/Resources/drive_c is walked
+    /// to prefix_search_depth. The drive_c link at the application's root is not opened.
+    ///
+    /// @param resources the outer application's Contents/Resources
+    void search_shipped_wrapper(const fs::path& resources) {
+        const fs::path game = resources / "game";
+        if (!real_directory(game))
+            return;
+        for (const fs::path& application : list_folder(game, true, {}).subfolders) {
+            if (full())
+                return;
+            if (!application_wrapper(application))
+                continue;
+            const fs::path drive = application / "Contents" / "Resources" / prefix_drive_folder;
+            if (!real_directory(drive))
+                continue;
+            search_prefix(drive, Source::gog, false);
+        }
+    }
+
+    /// Offers a plain game folder that holds a matching info record, or searches a wrapper.
+    ///
+    /// A wrapper whose record sits in Contents/Resources, or beside the wrapper itself, accepts
+    /// any marker folder on a drive it keeps directly under Contents/Resources. The application
+    /// GOG ships has no drive there: the record is in Contents/Resources and each application
+    /// under Contents/Resources/game is opened instead, with that outer record standing for the
+    /// inner game folder.
     ///
     /// @param folder the folder
     void consider_gog(const fs::path& folder) {
@@ -440,14 +479,13 @@ class Search {
             return;
         }
         const fs::path resources = folder / "Contents" / "Resources";
-        const bool info = matching_info(resources) || matching_info(folder);
+        const bool resources_record = matching_info(resources);
+        const bool record = resources_record || matching_info(folder);
         const fs::path drive = resources / prefix_drive_folder;
-        if (fs::is_directory(drive, error) && !error) {
-            search_prefix(drive, Source::gog, !info);
-            return;
-        }
-        if (info)
-            offer(folder, Source::gog);
+        if (real_directory(drive))
+            search_prefix(drive, Source::gog, !record);
+        if (resources_record)
+            search_shipped_wrapper(resources);
     }
 
     std::span<const std::string_view> markers_{}; ///< the descriptor's marker files

@@ -196,15 +196,19 @@ struct WindowsInstallPlaces {
 /// when that folder holds every marker file. Then GOG's folders: a folder holding a
 /// goggame-<id>.info record of the descriptor's product (any product when the descriptor names
 /// none) whose gameId, when the record states one, is that product, and a macOS application
-/// wrapper, whose record sits in Contents/Resources and whose game folder is the folder under
-/// Contents/Resources/drive_c that holds the marker files. Then Heroic, then Lutris prefixes
-/// under ~/Games, then Bottles. Each folder once (by its canonical path), at most most_candidates.
-/// Reads only within the bounds above; unreadable places are skipped.
+/// wrapper. The record sits in the outer application's Contents/Resources. The application GOG
+/// ships keeps a second application under Contents/Resources/game; that inner application's
+/// Contents/Resources/drive_c is the drive, and the outer record stands for the game folder
+/// inside it. A drive_c link at the inner application's root is not followed. A wrapper that
+/// keeps its own Contents/Resources/drive_c is searched the same way. Then Heroic, then Lutris
+/// prefixes under ~/Games, then Bottles. Each folder once (by its canonical path), at most
+/// most_candidates. Reads only within the bounds above; unreadable places are skipped.
 ///
 /// A folder a store records under the game's name, without every marker file, is not offered.
 /// A prefix, and a wrapper's drive, is searched to prefix_search_depth, leaving out drive_c's
 /// windows and users folders, every folder named by folder_cannot_hold_game, and every link to
-/// a folder, and not below a folder that holds the marker files.
+/// a folder, and not below a folder that holds the marker files. A shipped wrapper's
+/// Contents/Resources/game is listed once.
 ///
 /// @param roots the places looked in
 /// @param game which game, and the files its folder must hold
