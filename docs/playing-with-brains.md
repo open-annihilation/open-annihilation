@@ -23,6 +23,11 @@ removes one you installed. Uninstalling the brain that is your default
 adds "It is your default computer player: new computer seats go back to
 the built-in player."
 
+Classic installed from the Library plays as the Classic that comes with
+the game. When the copy in your Brains folder is not that Classic, the
+game says so and its own Classic plays the seat. The installed copy
+stays where it is.
+
 A `.oabrain` file, from a website or a friend, installs too: double-click
 it, or start the game with `--open` and its path. It waits for the main
 menu and asks "Install the brain {name} {version}?" with **Cancel** and
@@ -531,6 +536,8 @@ brain is never edited where it is installed: the editor copies it to
 there already, and edits the copy. From then on the setup's seats of
 that brain play the copy, which keeps the brain's id; the installed
 brain, its Library entry and Classic's fingerprint stay as they were.
+A new copy of Classic is taken from the Classic that comes with the game
+when the installed copy is not that one. A copy already there is kept.
 In Brain Lab, a Workbench copy of Classic keeps Classic's own calls
 (`brain.shared_random`, `brain.setup_random` and `unit:stance`'s direct
 write) after you change it, so an edited Classic plays on. The first time

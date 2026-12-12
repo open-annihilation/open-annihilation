@@ -257,12 +257,18 @@ void Runtime::seat_chosen_brains() {
             // folder is read now.
             std::shared_ptr<const InstalledBrain> installed = choice->package;
             if (!installed) {
-                std::optional<InstalledBrain> read = read_installed_brain(brains_folder, id, error);
-                if (!read) {
+                // A folder, and Brain Lab's Workbench copy, keep their own
+                // files. An installed id is read, and classic is the game's
+                // own Classic when the installed copy differs.
+                BrainForSeat read = read_brain_for_seat(
+                    brains_folder, id, !choice->folder.empty() || choice->classic_calls, error
+                );
+                if (!read.brain) {
                     refuse(error.empty() ? "the brain could not be read" : error);
                     continue;
                 }
-                installed = std::make_shared<const InstalledBrain>(std::move(*read));
+                log_classic_substitution(player, read.swapped, read.archive_note);
+                installed = std::make_shared<const InstalledBrain>(std::move(*read.brain));
             }
             brain_seat_packages_[player] = installed;
             ResolvedSeat resolved;

@@ -11,7 +11,10 @@
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/data/script_host/script_host.hpp"
 #include "oa/formats/oamod.hpp"
+#include "oa/formats/zip.hpp"
 #include "oa/platform/files.hpp"
+#include "oa/platform/system.hpp"
+#include "oa/sim/brains/classic.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -21,6 +24,7 @@
 #include <iostream>
 #include <memory>
 #include <ostream>
+#include <span>
 #include <string>
 #include <system_error>
 #include <utility>
@@ -276,7 +280,119 @@ void apply_default(const oamut::Option& option, ResolvedOption& made) {
     made.text = listed.text;
 }
 
+std::optional<InstalledBrain> read_oabrain_package(const fs::path& path, std::string& error) {
+    std::vector<uint8_t> archive;
+    if (!read_exact(path, archive, error)) {
+        error = "the shipped classic brain could not be read";
+        return std::nullopt;
+    }
+    if (archive.size() > oa::formats::zip::max_archive_bytes) {
+        error = "the shipped classic brain could not be read";
+        return std::nullopt;
+    }
+    oa::formats::zip::CentralDirectory directory;
+    oa::formats::zip::ZipError zip_error;
+    if (!oa::formats::zip::read_directory(archive, directory, zip_error)) {
+        error = "the shipped classic brain could not be read";
+        return std::nullopt;
+    }
+    InstalledBrain installed;
+    installed.folder = path;
+    installed.files.reserve(directory.entries.size());
+    for (const oa::formats::zip::Entry& entry : directory.entries) {
+        if (entry.directory)
+            continue;
+        std::vector<uint8_t> bytes;
+        if (!oa::formats::zip::read_entry(archive, entry, bytes, zip_error)) {
+            error = "the shipped classic brain could not be read";
+            return std::nullopt;
+        }
+        installed.files.emplace_back(entry.name, std::move(bytes));
+    }
+    const auto manifest_at =
+        std::find_if(installed.files.begin(), installed.files.end(), [](const auto& held) {
+            return held.first == oabrain::manifest_file;
+        });
+    if (manifest_at == installed.files.end()) {
+        error = "the shipped classic brain could not be read";
+        return std::nullopt;
+    }
+    std::vector<oabrain::Problem> problems;
+    if (!oabrain::read_manifest(manifest_at->second, installed.manifest, problems)) {
+        error = "the shipped classic brain could not be read";
+        return std::nullopt;
+    }
+    return installed;
+}
+
 } // namespace
+
+bool package_is_classic(const InstalledBrain& installed) {
+    std::vector<oa::sim::brains::PackageFile> files;
+    files.reserve(installed.files.size());
+    for (const auto& held : installed.files)
+        files.push_back({held.first, held.second});
+    return oa::sim::brains::package_is_classic(files);
+}
+
+std::filesystem::path shipped_classic_archive() {
+    const std::string directory = oa::platform::program_directory();
+    if (directory.empty())
+        return {};
+    return oa::platform::path_from_utf8(directory) / "brains" / "classic.oabrain";
+}
+
+ClassicPackage classic_package_for_seat(
+    InstalledBrain installed, bool named_by_folder, const fs::path& shipped_archive
+) {
+    ClassicPackage out;
+    if (named_by_folder || installed.manifest.id != "classic" || package_is_classic(installed)) {
+        out.brain = std::move(installed);
+        return out;
+    }
+    std::string error;
+    std::optional<InstalledBrain> shipped = read_oabrain_package(shipped_archive, error);
+    if (!shipped || shipped->manifest.id != "classic" || !package_is_classic(*shipped)) {
+        out.brain = std::move(installed);
+        if (!shipped)
+            out.archive_note =
+                error.empty() ? "the shipped classic brain could not be read" : error;
+        else
+            out.archive_note = "the shipped classic brain is not this build's Classic";
+        return out;
+    }
+    out.brain = std::move(*shipped);
+    out.swapped = true;
+    return out;
+}
+
+BrainForSeat read_brain_for_seat(
+    const fs::path& brains_folder, std::string_view id, bool named_by_folder, std::string& error
+) {
+    BrainForSeat out;
+    std::optional<InstalledBrain> installed = read_installed_brain(brains_folder, id, error);
+    if (!installed)
+        return out;
+    ClassicPackage package =
+        classic_package_for_seat(std::move(*installed), named_by_folder, shipped_classic_archive());
+    out.swapped = package.swapped;
+    out.archive_note = std::move(package.archive_note);
+    out.brain = std::move(package.brain);
+    return out;
+}
+
+void log_classic_substitution(uint8_t player, bool swapped, std::string_view archive_note) {
+    if (swapped) {
+        std::cerr << "open-annihilation: brains: player " << static_cast<int>(player)
+                  << ": classic: the installed copy is not this build's Classic; "
+                     "the Classic that comes with the game plays this seat\n";
+        return;
+    }
+    if (archive_note.empty())
+        return;
+    std::cerr << "open-annihilation: brains: player " << static_cast<int>(player)
+              << ": classic: " << archive_note << '\n';
+}
 
 std::optional<InstalledBrain>
 read_installed_brain(const fs::path& brains_folder, std::string_view id, std::string& error) {

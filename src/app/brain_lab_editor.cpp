@@ -779,7 +779,11 @@ BrainLabFolderStamp brain_lab_folder_stamp(const fs::path& folder) {
 }
 
 std::optional<fs::path> brain_lab_workbench_copy(
-    const fs::path& brains_folder, std::string_view id, bool& made, std::string& error
+    const fs::path& brains_folder,
+    std::string_view id,
+    bool& made,
+    std::string& error,
+    const std::vector<std::pair<std::string, std::vector<uint8_t>>>* package_files
 ) {
     made = false;
     error.clear();
@@ -790,10 +794,12 @@ std::optional<fs::path> brain_lab_workbench_copy(
     if (fs::is_directory(copy, status))
         return copy;
     const fs::path source = brains_folder / oa::platform::path_from_utf8(std::string(id));
-    const std::vector<std::string> files =
-        listed_files(source, std::numeric_limits<std::size_t>::max(), error);
-    if (!error.empty())
-        return std::nullopt;
+    std::vector<std::string> files;
+    if (package_files == nullptr) {
+        files = listed_files(source, std::numeric_limits<std::size_t>::max(), error);
+        if (!error.empty())
+            return std::nullopt;
+    }
     const fs::path staging = workbench / ("." + std::string(id) + ".copying");
     fs::remove_all(staging, status);
     fs::create_directories(staging, status);
@@ -801,16 +807,42 @@ std::optional<fs::path> brain_lab_workbench_copy(
         error = "the Workbench copy of " + std::string(id) + " cannot be made";
         return std::nullopt;
     }
-    for (const std::string& path : files) {
-        const fs::path to = file_in(staging, path);
-        fs::create_directories(to.parent_path(), status);
-        if (!status)
-            fs::copy_file(file_in(source, path), to, fs::copy_options::overwrite_existing, status);
-        if (status) {
-            std::error_code ignored;
-            fs::remove_all(staging, ignored);
-            error = std::string(id) + "/" + path + " cannot be copied to the Workbench";
-            return std::nullopt;
+    if (package_files != nullptr) {
+        for (const auto& held : *package_files) {
+            const fs::path to = file_in(staging, held.first);
+            fs::create_directories(to.parent_path(), status);
+            if (!status) {
+                std::ofstream out(to, std::ios::binary);
+                if (out && !held.second.empty()) {
+                    out.write(
+                        reinterpret_cast<const char*>(held.second.data()),
+                        static_cast<std::streamsize>(held.second.size())
+                    );
+                }
+                if (!out)
+                    status = std::make_error_code(std::errc::io_error);
+            }
+            if (status) {
+                std::error_code ignored;
+                fs::remove_all(staging, ignored);
+                error = std::string(id) + "/" + held.first + " cannot be copied to the Workbench";
+                return std::nullopt;
+            }
+        }
+    } else {
+        for (const std::string& path : files) {
+            const fs::path to = file_in(staging, path);
+            fs::create_directories(to.parent_path(), status);
+            if (!status)
+                fs::copy_file(
+                    file_in(source, path), to, fs::copy_options::overwrite_existing, status
+                );
+            if (status) {
+                std::error_code ignored;
+                fs::remove_all(staging, ignored);
+                error = std::string(id) + "/" + path + " cannot be copied to the Workbench";
+                return std::nullopt;
+            }
         }
     }
     fs::rename(staging, copy, status);

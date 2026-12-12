@@ -93,6 +93,7 @@ using oa::test::classic_harness::refresh_knowledge;
 using oa::test::classic_harness::set_squad_builtin;
 using oa::test::classic_harness::set_squad_classic;
 using oa::test::classic_harness::setup_draw;
+using oa::test::classic_harness::setup_random_kind;
 using oa::test::classic_harness::shared_random_kind;
 using oa::test::classic_harness::sort_squad;
 using oa::test::classic_harness::stamp_ids;
@@ -794,6 +795,28 @@ void test_fingerprint(const char* root) {
         return line.find("brain.shared_random is Classic's alone") != std::string::npos;
     });
     CHECK(noted == 1);
+}
+
+/// A mod's facts are loaded, and Classic still receives both random calls.
+void test_mod_data_installs_both_randoms(const PackageBytes& package) {
+    Fixture fixture;
+    oa::data::brain_facts::GameFacts facts;
+    facts.mod.id = "ridge";
+    facts.mod.name = "Ridge";
+    facts.mod.version = "28";
+    facts.mod.profile = oa::data::mod_profile::ModProfile{};
+    facts.ai_profile.path = "ai/ridge.txt";
+    facts.ai_profile.text = "plan hard\nweight ARMCOM 1\n";
+    oa::sim::brains::set_match_game_facts(*fixture.match, facts);
+    const oa::sim::brains::SeatOutcome seated =
+        oa::sim::brains::seat_brain(*fixture.match, classic_spec(package));
+    CHECK(seated.result == oa::sim::brains::SeatResult::seated);
+    CHECK(oa::sim::brains::seat_is_classic(*fixture.match, computer));
+    oa::data::script_host::Sandbox* sandbox =
+        oa::sim::brains::seat_sandbox(*fixture.match, computer);
+    CHECK(sandbox != nullptr);
+    CHECK(shared_random_kind(*sandbox) == LUA_TFUNCTION);
+    CHECK(setup_random_kind(*sandbox) == LUA_TFUNCTION);
 }
 
 int32_t site_max_x = 60;
@@ -2535,6 +2558,7 @@ int main(int argc, char** argv) {
         test_siege_centre(package);
         test_setup_random(package);
         test_fingerprint(argv[1]);
+        test_mod_data_installs_both_randoms(package);
         test_build_list_limits(package);
         test_whole_build_lists(package);
         test_profile(package);

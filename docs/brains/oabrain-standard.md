@@ -1831,6 +1831,14 @@ installer's record `.oa-origin.yaml` is left out. The fingerprint is the
 SHA-256 of that text. A missing folder, or one with no other file, has an
 empty fingerprint, and then no package is Classic.
 
+An installed brain whose id is `classic`, and whose files are not that
+fingerprint, is not Classic. A match that asks for that installed id, in a
+setup or by name, plays the `classic.oabrain` shipped with the game when
+that package is this build's Classic, so the seat is given
+`brain.shared_random` and `brain.setup_random`. A brain named by a folder
+is played as the files in that folder. The id still grants nothing: the
+shipped package is seated because its files match.
+
 That test is the only grant for two behaviours:
 
 - `brain.shared_random(bound)` draws the match's shared stream, the one
