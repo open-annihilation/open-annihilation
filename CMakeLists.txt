@@ -56,6 +56,10 @@ include("${CMAKE_CURRENT_LIST_DIR}/cmake/OaBrains.cmake")
 # OA_GAME_DIR, the installed game the game-data tests and native checks read,
 # and the helpers that register those tests (cmake/OaGameData.cmake).
 include("${CMAKE_CURRENT_LIST_DIR}/cmake/OaGameData.cmake")
+# OA_KINGDOMS_GAME_DIR and OA_KINGDOMS_CORPUS_DIR, and the helpers that
+# register Kingdoms game-data tests and native checks
+# (cmake/OaKingdomsGameData.cmake).
+include("${CMAKE_CURRENT_LIST_DIR}/cmake/OaKingdomsGameData.cmake")
 # OA_DEMO_INSTALLER, the installer of the Total Annihilation demo (1997) the
 # demo installer tests read (cmake/OaDemoInstaller.cmake).
 include("${CMAKE_CURRENT_LIST_DIR}/cmake/OaDemoInstaller.cmake")
@@ -2048,7 +2052,10 @@ if(OA_BUILD_PLATFORM)
         "^Open Annihilation [0-9]+\\.[0-9]+\\.[0-9]+(-[A-Za-z0-9.]+)? \\([a-z0-9._-]+ [A-Za-z0-9_]+, ([0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]|unknown)\\)\n?$"
       TIMEOUT 60)
     # The native checks run oa-game over the installation OA_GAME_DIR names;
-    # without one they are not added.
+    # without one they are not added. A Kingdoms native check is registered
+    # with oa_add_kingdoms_native_check (cmake/OaKingdomsGameData.cmake),
+    # which adds it only when OA_KINGDOMS_GAME_DIR names a directory, and its
+    # name starts with native-kingdoms-.
     if(IS_DIRECTORY "${OA_GAME_DIR}")
       file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
       # Part way into the first Arm mission every cheat typed through the
@@ -6548,6 +6555,12 @@ if(BUILD_TESTING)
   add_executable(oa-projectile-handle-test tests/support/tests/projectile_handle_test.cpp)
   target_link_libraries(oa-projectile-handle-test PRIVATE oa-test-match oa-sim-weapon-execution oa-options)
   add_test(NAME projectile-handle COMMAND oa-projectile-handle-test)
+  # The Kingdoms installation: data.hpi and IPData.hpi, each HPI version 2.
+  # Without OA_KINGDOMS_GAME_DIR the test skips.
+  add_executable(oa-kingdoms-install-test tests/support/tests/kingdoms_install_test.cpp)
+  target_link_libraries(oa-kingdoms-install-test PRIVATE oa-test-game-data oa-formats-hpi oa-options)
+  oa_add_kingdoms_game_data_test(kingdoms-install-detect-data oa-kingdoms-install-test)
+  set_tests_properties(kingdoms-install-detect-data PROPERTIES TIMEOUT 30)
   if(OA_BUILD_PLATFORM)
     find_package(Python3 COMPONENTS Interpreter)
     if(Python3_FOUND)

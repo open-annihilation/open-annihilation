@@ -15,35 +15,48 @@ if [[ "$build_type" != Debug ]]; then
 fi
 build_dir="${OA_BUILD_DIR:-$default_build_dir}"
 movie=""
-# The installation is --game-dir, else OA_GAME_DIR; without either the game
-# uses the folder the player chose before, or asks for one and remembers it.
-# --choose-game-dir overrides OA_GAME_DIR but not --game-dir. The build's
-# CMake reads OA_GAME_DIR too and refuses a relative path, so it is made
-# absolute here first.
+# The installation is --game-dir, else OA_GAME_DIR, or OA_KINGDOMS_GAME_DIR
+# when --game kingdoms is given. Without a folder the application uses the
+# one chosen before, or asks for one and remembers it. --choose-game-dir
+# overrides that folder but not --game-dir. The build's CMake reads
+# OA_GAME_DIR too and refuses a relative path, so it is made absolute here
+# first. OA_KINGDOMS_GAME_DIR is made absolute the same way.
 case "${OA_GAME_DIR:-}" in ""|/*) ;; *) export OA_GAME_DIR="$caller_dir/$OA_GAME_DIR" ;; esac
+case "${OA_KINGDOMS_GAME_DIR:-}" in ""|/*) ;; *) export OA_KINGDOMS_GAME_DIR="$caller_dir/$OA_KINGDOMS_GAME_DIR" ;; esac
 game_dir="${OA_GAME_DIR:-}"
+# totala is the default and keeps today's launch. kingdoms reads
+# OA_KINGDOMS_GAME_DIR unless --game-dir is given, and the choice is passed
+# to the application.
+game=totala
+game_chosen=0
 option_install=0
 choose_game_dir=0
 player_args=()
 
 usage() {
     cat <<'USAGE'
-Usage: ./run.sh [--game-dir PATH] [--skip-intro] [application options]
+Usage: ./run.sh [--game totala|kingdoms] [--game-dir PATH] [--skip-intro] [application options]
 
 Builds current source before launching. No branch switching or stale-build fallback.
 Default: build the native game application, open-annihilation, play the intro,
 then open the frontend. On macOS it is built as the application bundle
 open-annihilation.app, and its executable is started in place.
 Gameplay integration remains in progress; unsupported actions report their status.
-The game installation is --game-dir, else OA_GAME_DIR; without either the game
-uses the Total Annihilation folder chosen before, or asks for it once and
-remembers it. The folder that holds the installer of the Total Annihilation
-demo (1997) works too: the game recognises the installer by its SHA-256, never
+The game installation is --game-dir, else OA_GAME_DIR, or
+OA_KINGDOMS_GAME_DIR when --game kingdoms is given. Without a folder the
+application uses the one chosen before, or asks for it once and remembers
+it. The folder that holds the installer of the Total Annihilation demo
+(1997) works too: the game recognises the installer by its SHA-256, never
 runs it, unpacks its game data (about 20 MB) once into the per-user data
 folder and plays that, checking it again on later starts.
 
+  --game NAME         Play totala (the default) or kingdoms. totala reads
+                      OA_GAME_DIR. kingdoms reads OA_KINGDOMS_GAME_DIR unless
+                      --game-dir is given. The choice is passed to the
+                      application.
   --game-dir PATH     Use this game installation (the folder holding totala1.hpi,
-                      or the folder holding the demo's installer)
+                      or the folder holding the demo's installer, or for
+                      kingdoms the folder holding data.hpi and IPData.hpi)
   --choose-game-dir   Ask for the Total Annihilation folder again and remember it
   --skip-intro        Open the native frontend directly
   --check-navigation Exercise the menu transitions in a bounded check
@@ -70,7 +83,7 @@ A game started for play writes its output to the logs folder in the
 per-user folder (see README.md), not to this terminal; checks and other
 scripted runs print to the terminal.
 
-Environment: OA_GAME_DIR, OA_BUILD_DIR, OA_BUILD_JOBS (default: 6),
+Environment: OA_GAME_DIR, OA_KINGDOMS_GAME_DIR, OA_BUILD_DIR, OA_BUILD_JOBS (default: 6),
 OA_BUILD_TYPE (default: Debug; e.g. RelWithDebInfo builds in build-relwithdebinfo).
 SDL is bootstrapped locally if missing.
 USAGE
@@ -93,6 +106,13 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --help) usage; exit 0 ;;
         --movie) require_value "$@"; movie="$2"; shift 2 ;;
+        --game)
+            require_value "$@"
+            case "$2" in
+                totala|kingdoms) game="$2"; game_chosen=1 ;;
+                *) printf 'run.sh: --game must be totala or kingdoms\n' >&2; exit 2 ;;
+            esac
+            shift 2 ;;
         --game-dir) require_value "$@"; game_dir="$2"; option_install=1; shift 2 ;;
         --choose-game-dir) choose_game_dir=1; player_args+=("$1"); shift ;;
         --frames|--snapshot|--archive|--preferences-file)
@@ -108,6 +128,17 @@ while [[ $# -gt 0 ]]; do
 done
 
 case "$movie" in ""|[1-5]) ;; *) printf 'run.sh: --movie must be 1..5\n' >&2; exit 2 ;; esac
+if [[ "$game_chosen" == 1 && -n "$movie" ]]; then
+    printf 'run.sh: --movie plays one movie file and does not take --game\n' >&2
+    exit 2
+fi
+# An explicit --game-dir wins. Otherwise Kingdoms reads its own installation.
+if [[ "$game" == "kingdoms" && "$option_install" == 0 ]]; then
+    game_dir="${OA_KINGDOMS_GAME_DIR:-}"
+fi
+if [[ "$game_chosen" == 1 ]]; then
+    player_args=(--game "$game" ${player_args[@]+"${player_args[@]}"})
+fi
 if [[ -n "$game_dir" ]]; then
     case "$game_dir" in /*) ;; *) game_dir="$caller_dir/$game_dir" ;; esac
 fi

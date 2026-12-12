@@ -18,10 +18,13 @@ that:
              in -selftest;
   native     starts with native- but is not a native check, or is one and
              does not start with native-: a native check's command is the
-             game (the open-annihilation executable) or a
-             tools/check_native_*.py script, which runs it (a test that
-             hands the game to another script, such as the extension
-             boundary's, is named after what it checks);
+             game (the open-annihilation executable, which plays both
+             games) or a tools/check_native_*.py script, which runs it (a
+             test that hands the game to another script, such as the
+             extension boundary's, is named after what it checks). A
+             native check that passes --game kingdoms starts with
+             native-kingdoms-, and a native-kingdoms- check whose command
+             is the game executable passes --game kingdoms;
   data       ends in -data but does not read the installed game: it is not
              registered as a game-data test, whose skip return code is
              --skip-code (cmake/OaGameData.cmake).
@@ -52,10 +55,31 @@ class ListingError(Exception):
     """A test listing that cannot be read."""
 
 
+def command_names(command):
+    """Returns each argument's file name, with Windows separators folded."""
+    return [posixpath.basename(argument.replace("\\", "/")) for argument in command]
+
+
 def native_check(command):
     """Tells whether a test is a native check: its command is the game, or runs a native check script."""
-    names = [posixpath.basename(argument.replace("\\", "/")) for argument in command]
+    names = command_names(command)
     return bool(names) and (names[0] in GAME_EXECUTABLES or any(NATIVE_SCRIPT_RE.fullmatch(name) for name in names))
+
+
+def game_executable(command):
+    """Tells whether a command starts the game executable."""
+    names = command_names(command)
+    return bool(names) and names[0] in GAME_EXECUTABLES
+
+
+def selects_kingdoms(command):
+    """Tells whether a command asks the game to play Kingdoms."""
+    for index, argument in enumerate(command):
+        if argument == "--game=kingdoms":
+            return True
+        if argument == "--game" and index + 1 < len(command) and command[index + 1] == "kingdoms":
+            return True
+    return False
 
 
 def skip_code(test):
@@ -88,11 +112,16 @@ def findings_of(tests, data_skip_code):
             findings.append((name, "test-word", "holds the word test; a check's test of itself ends in -selftest"))
         elif SELF_TEST_WORD in words[:-1]:
             findings.append((name, "test-word", "holds selftest before its end"))
-        native = native_check(test.get("command", []))
+        command = test.get("command", [])
+        native = native_check(command)
         if name.startswith(NATIVE_PREFIX) and not native:
             findings.append((name, "native", "starts with native- but is not a native check"))
         elif native and not name.startswith(NATIVE_PREFIX):
             findings.append((name, "native", "is a native check but does not start with native-"))
+        elif native and selects_kingdoms(command) and not name.startswith("native-kingdoms-"):
+            findings.append((name, "native", "passes --game kingdoms but does not start with native-kingdoms-"))
+        elif name.startswith("native-kingdoms-") and game_executable(command) and not selects_kingdoms(command):
+            findings.append((name, "native", "starts with native-kingdoms- but does not pass --game kingdoms"))
         if name.endswith(DATA_SUFFIX) and skip_code(test) != data_skip_code:
             findings.append((name, "data", "ends in -data but is not registered as a game-data test"))
     return findings
@@ -144,6 +173,12 @@ SELF_TEST_TESTS = [
     {"name": "extension-hooks-game", "command": ["python3", "/s/check_hooks.py", "/b/open-annihilation"]},
     {"name": "frontend-dialogs-data", "command": ["/b/x"], "properties": [
         {"name": "SKIP_RETURN_CODE", "value": 3}]},
+    {"name": "native-kingdoms-menu", "command": [
+        "/b/open-annihilation", "--skip-intro", "--game", "kingdoms"]},
+    {"name": "native-kingdoms-menu-windows", "command": [
+        "C:\\b\\open-annihilation.exe", "--game", "kingdoms"]},
+    {"name": "native-menus", "command": ["/b/open-annihilation", "--game", "kingdoms"]},
+    {"name": "native-kingdoms-install", "command": ["/b/open-annihilation", "--mute"]},
 ]
 
 SELF_TEST_EXPECTED = [
@@ -157,6 +192,8 @@ SELF_TEST_EXPECTED = [
     ("frontend-menus", "native"),
     ("frontend-art-data", "data"),
     ("frontend-dialogs-data", "data"),
+    ("native-menus", "native"),
+    ("native-kingdoms-install", "native"),
 ]
 
 
