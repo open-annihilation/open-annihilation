@@ -1318,7 +1318,8 @@ void a_loaded_save_draws_the_opening_count() {
     const auto opening = stream_advances(seeded, played.match->random_state());
     CHECK(opening == seats * 8);
     played.run(tick_n);
-    const auto played_draws = stream_advances(seeded, played.match->random_state());
+    const auto at_tick_n = played.match->random_state();
+    const auto played_draws = stream_advances(seeded, at_tick_n);
     CHECK(played_draws > opening);
 
     combat_fixture::Options options;
@@ -1326,17 +1327,19 @@ void a_loaded_save_draws_the_opening_count() {
     combat_fixture::Fixture loaded(options);
     // The save does not restore the stream. The loaded match is a new session,
     // still at its own seed, not at the stream the played match had reached.
-    CHECK(loaded.match->random_state() != played.match->random_state());
+    CHECK(loaded.match->random_state() != at_tick_n);
     loaded.match->simulation().tick = tick_n;
     const auto before_pass = loaded.match->random_state();
     loaded.match->finish_load();
     loaded.match->run_load_pass();
     const auto loaded_draws = stream_advances(before_pass, loaded.match->random_state());
-    CHECK(loaded_draws != played_draws);
 
     // The pass prepares the records and then runs the players' update. The
     // preparation is the same eight draws a new match takes, and a pass at
-    // a later tick does not take them twice.
+    // a later tick does not take them twice. The players' update is also part
+    // of ordinary play, so the whole pass can consume the same number of
+    // draws a quiet match has consumed by tick N. The preparation itself is
+    // the opening count, not that later count.
     combat_fixture::Fixture prepared(options);
     prepared.match->simulation().tick = tick_n;
     const auto before_setup = prepared.match->random_state();
@@ -1347,6 +1350,7 @@ void a_loaded_save_draws_the_opening_count() {
     prepared.match->run_load_pass();
     const auto players_pass = stream_advances(after_setup, prepared.match->random_state());
     CHECK(setup == opening);
+    CHECK(setup != played_draws);
     CHECK(setup + players_pass == loaded_draws);
 }
 
