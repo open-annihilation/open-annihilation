@@ -164,8 +164,8 @@ void test_other_product_is_refused() {
     OA_CHECK(!commanded.can_switch);
     OA_CHECK(commanded.block == ContentBlock::command_line);
 
-    const std::string_view none[]{};
-    const auto uncopied = content_gap(from_ta, kingdoms, none);
+    const auto uncopied =
+        content_gap(from_ta, kingdoms, std::span<const std::string_view>{});
     OA_CHECK(!uncopied.can_switch);
     OA_CHECK(uncopied.block == ContentBlock::other_game);
 }
