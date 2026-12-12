@@ -9,6 +9,7 @@
 
 #include "oa/session/demo.hpp"
 #include "oa/session/demo/builds.hpp"
+#include "oa/session/demo/enhanced_sector.hpp"
 
 #include "oa/core/player_setup.h"
 #include "oa/core/world.h"
@@ -34,7 +35,6 @@
 #include <optional>
 #include <span>
 #include <string>
-#include <string_view>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -63,21 +63,37 @@ std::string side_word(uint8_t side, bool watcher) {
     return std::to_string(side);
 }
 
-bool cut_message(std::string_view message) {
-    return message.find("chunk runs past end of file") != std::string_view::npos ||
-           message.find("missing chunk length") != std::string_view::npos;
+// One second at the recorded pace is 30 ticks. A viewer can be asked to watch
+// at sixteen times that pace, and a record may sit the record-hold window
+// further on. A sender tick beyond that cannot belong to this recording's
+// clock: waiting for it would not finish.
+constexpr uint32_t recorded_ticks_per_second = 30;
+constexpr uint32_t clock_speed_limit = 16;
+
+/// Returns the latest tick the recorder's clock can still be asked to reach.
+///
+/// @param time_ms the recorder's clock at the frame, in milliseconds
+/// @return that tick
+uint32_t tick_the_clock_allows(uint64_t time_ms) noexcept {
+    const uint64_t per_second =
+        static_cast<uint64_t>(recorded_ticks_per_second) * clock_speed_limit;
+    const uint64_t ticks = time_ms / 1000u * per_second + time_ms % 1000u * per_second / 1000u +
+                           static_cast<uint64_t>(netgame::record_hold_window_ticks);
+    if (ticks > std::numeric_limits<uint32_t>::max())
+        return std::numeric_limits<uint32_t>::max();
+    return static_cast<uint32_t>(ticks);
 }
 
-uint64_t offset_in(std::string_view message) {
-    constexpr std::string_view marker = "demo parse failed at offset ";
-    if (!message.starts_with(marker))
-        return 0;
-    uint64_t value = 0;
-    for (std::size_t index = marker.size();
-         index < message.size() && message[index] >= '0' && message[index] <= '9';
-         ++index)
-        value = value * 10u + static_cast<uint64_t>(message[index] - '0');
-    return value;
+/// Names a frame due further on than the recording's clock allows.
+///
+/// @param offset the packet's file offset
+/// @param due_tick the tick the frame is due at
+/// @param allowed the latest tick the clock allows
+/// @return the refusal, naming the offset and the tick
+std::string clock_refusal(uint64_t offset, uint32_t due_tick, uint32_t allowed) {
+    return "frame at offset " + std::to_string(offset) + " is due at tick " +
+           std::to_string(due_tick) + ", past tick " + std::to_string(allowed) +
+           " which the recording's clock allows";
 }
 
 struct Opened {
@@ -185,18 +201,15 @@ std::string bind_seats(const tad::Demo& demo, Slots& slots) {
         slots.seats.push_back(seat);
     }
     bool capacity = false;
-    if (const tad::Sector* sector = tad::find_sector(demo, tad::SectorType::enhanced_mode)) {
-        const std::optional<tad::RecordedEnhancedMode> saved =
-            tad::decode_enhanced_mode_sector(*sector);
-        if (!saved)
-            return "demo playback: Enhanced Mode rules cannot be read";
-        const std::optional<mode::FeatureSet> features =
-            mode::features_from_sector_bits(saved->feature_bits);
-        if (!features)
-            return "demo playback: Enhanced Mode rules cannot be read";
-        if (!features->empty() && !features->has(mode::Feature::capacity))
-            return "demo playback: Enhanced Mode rules cannot be used";
-        capacity = features->has(mode::Feature::capacity);
+    const EnhancedSector enhanced = enhanced_sector(demo);
+    if (enhanced.status == EnhancedSectorStatus::unreadable ||
+        enhanced.status == EnhancedSectorStatus::unknown_features)
+        return "Enhanced Mode rules cannot be read";
+    if (enhanced.status == EnhancedSectorStatus::read) {
+        const mode::FeatureSet& features = enhanced.choice.features;
+        if (!features.empty() && !features.has(mode::Feature::capacity))
+            return "Enhanced Mode rules cannot be used";
+        capacity = features.has(mode::Feature::capacity);
     }
     slots.capacity = capacity;
     slots.per_player = demo.max_units;
@@ -642,11 +655,25 @@ BuildReport walk_packets(Opened& opened, std::span<const BuildUnitType> unit_tab
     playback.unit_def_bits = board.def_bits;
     board.units.assign(board.slots.pool_count, {});
 
+    const RouteBatchScan batches = scan_route_batches(playback);
+    if (!batches.failure.empty()) {
+        report.refusal = batches.failure;
+        return report;
+    }
+    // Playback admits route batches only when the recording holds them, and
+    // then takes its unit states from those records. This reader does not
+    // apply that path, so a recording that has them is refused rather than
+    // given finish ticks playback would not.
+    if (recording_has_route_batches(batches.records)) {
+        report.refusal = "route batches are not read as builds";
+        return report;
+    }
+
     auto layer = std::make_unique<netgame::match::PacketLayer>();
     netgame::match::packet_layer_create(layer.get());
     netgame::match::packet_layer_start(layer.get(), demo_transport(&playback));
     layer->receiver.wide_records = forms_for(playback.limits) == tad::RecordForms::wide;
-    layer->receiver.route_batches = true;
+    layer->receiver.route_batches = recording_has_route_batches(batches.records);
 
     const auto phase = static_cast<uint8_t>(netgame::match::NetPhase::in_game);
     uint32_t last_due = 0;
@@ -670,13 +697,24 @@ BuildReport walk_packets(Opened& opened, std::span<const BuildUnitType> unit_tab
             }
             if (!admitted)
                 continue;
-            std::vector<uint8_t> copy(packet.data, packet.data + packet.size);
-            apply_record(board, packet.from_id, playback.tick, copy.data(), copy.size());
+            apply_record(board, packet.from_id, playback.tick, packet.data, packet.size);
             last_due = std::max(last_due, playback.tick);
         }
+        if (playback.source->pending) {
+            const DemoFrame& waiting = *playback.source->pending;
+            const uint32_t allowed = tick_the_clock_allows(waiting.time_ms);
+            if (waiting.due_tick > allowed) {
+                report.refusal =
+                    clock_refusal(playback.source->pending_offset, waiting.due_tick, allowed);
+                report.builds.clear();
+                return report;
+            }
+        }
         note_tick(board, playback.tick);
+        const PacketStop stop =
+            playback.source->reader != nullptr ? playback.source->reader->stop() : PacketStop{};
         const std::string& failure = playback.source->failure;
-        if (!failure.empty() && !cut_message(failure)) {
+        if (!failure.empty() && stop.fault != PacketFault::cut) {
             report.refusal = failure;
             report.builds.clear();
             return report;
@@ -690,11 +728,13 @@ BuildReport walk_packets(Opened& opened, std::span<const BuildUnitType> unit_tab
             break;
     }
     report.builds = std::move(board.builds);
-    if (playback.source->reader != nullptr)
+    if (playback.source->reader != nullptr) {
         report.length_ms = playback.source->reader->time_ms();
-    if (cut_message(playback.source->failure)) {
-        report.truncated = true;
-        report.truncated_at = offset_in(playback.source->failure);
+        const PacketStop stop = playback.source->reader->stop();
+        if (stop.fault == PacketFault::cut) {
+            report.truncated = true;
+            report.truncated_at = stop.offset;
+        }
     }
     return report;
 }

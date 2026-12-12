@@ -30,6 +30,19 @@
 
 namespace oa::session::demo {
 
+/// Why a packet read stopped before a packet.
+enum class PacketFault : uint8_t {
+    none,   ///< a packet was read, or the packets ended
+    cut,    ///< the chunk length is missing, or the chunk runs past the end
+    failed, ///< the bytes could not be read, or the chunk does not parse
+};
+
+/// The fault of the last packet read, and the chunk it names.
+struct PacketStop {
+    PacketFault fault{PacketFault::none};
+    uint64_t offset{}; ///< file offset of the chunk; 0 when fault is none
+};
+
 /// A recording's bytes read in order from where the recording is.
 class RecordingBytes {
   public:
@@ -84,12 +97,23 @@ class PacketReader {
 
     /// Reads the next packet. Its payload views the reader's buffer until the next call.
     ///
+    /// A cut, and any other refusal, is also `stop()`. The text stays the one
+    /// a whole parse gives, so a caller that only prints it is unchanged.
+    ///
     /// @param[out] packet the packet, its file offset and the recorder's clock
     /// @param[out] ended true when no packet is left
     /// @return empty, the refusal the recording's bytes gave, or the text a
     ///         whole parse gives for the chunk (for a chunk that runs past the
     ///         end, or is too short to be a packet), with its offset
     [[nodiscard]] std::string next(formats::tad::Packet& packet, bool& ended);
+
+    /// Returns why the last `next` stopped, when it stopped.
+    ///
+    /// A packet, and a clean end, leave the fault as none. The offset is the
+    /// chunk's file offset for a cut and for a chunk that does not parse.
+    ///
+    /// @return the fault and its offset
+    [[nodiscard]] PacketStop stop() const noexcept { return stop_; }
 
     /// Returns where the next packet's chunk starts.
     ///
@@ -122,6 +146,7 @@ class PacketReader {
     uint64_t buffer_offset_{}; ///< recording offset of buffer_[0]
     uint64_t time_ms_{};
     bool bytes_ended_{};
+    PacketStop stop_{};
 };
 
 /// What carries from one packet to the next as frames are made from them.
@@ -177,6 +202,8 @@ struct PlaybackSource {
     uint64_t next_frame{};
     /// The frame made and not yet taken, with its index.
     std::optional<DemoFrame> pending{};
+    /// File offset of the packet `pending` was rebuilt from.
+    uint64_t pending_offset{};
     /// Why the delivery stopped reading the recording; empty while it reads.
     std::string failure{};
     /// True when the frames were not counted. A normal end is then not a short read.
@@ -207,48 +234,11 @@ recording_bytes_from_memory(std::span<const uint8_t> bytes);
     const std::filesystem::path& path, std::unique_ptr<RecordingBytes>& bytes
 );
 
-/// Rebuilds one recorded packet as the frame the packet layer would receive.
-///
-/// The frame starts with room for a sequence dword. Unit states stored
-/// without their body are restored. The last sender tick is 0 when the
-/// packet names none.
-///
-/// @param packet the packet
-/// @param def_bits width of a unit-type index in an empty unit state
-/// @param forms which record lengths the payload uses
-/// @param[out] frame the frame bytes, sequence dword left zero
-/// @param[out] last_tick the latest sender tick the packet names
-/// @param[in,out] stats counts of what the packet held
-/// @return true when the frame holds a game record
-bool rebuild_frame(
-    const formats::tad::Packet& packet,
-    unsigned def_bits,
-    formats::tad::RecordForms forms,
-    std::vector<uint8_t>* frame,
-    uint32_t* last_tick,
-    PlaybackStats* stats
-);
-
-/// The most bytes before a recording's first packet.
-inline constexpr std::size_t most_head_bytes =
-    (2 + formats::tad::limit::sectors + 2 * formats::tad::limit::players + 1) *
-    formats::tad::limit::chunk_bytes;
-
 /// Reads a little-endian u16.
 ///
 /// @param at two bytes
 /// @return the value
 [[nodiscard]] uint16_t load_u16(const uint8_t* at) noexcept;
-
-/// Finds where a recording's packets start.
-///
-/// Walks the chunks as a whole parse reads them: the header, the sector
-/// count, the sectors, the players, their statuses and the unit checks.
-///
-/// @param bytes the recording's first bytes, its part before the packets whole
-/// @return the offset of the first packet's chunk; 0 when the chunks before
-///         it are not whole or do not read
-[[nodiscard]] std::size_t packets_start(std::span<const uint8_t> bytes);
 
 /// Reads the bytes before the first packet, growing from 64 KiB.
 ///
@@ -302,6 +292,33 @@ void receive_recorded_unit_checks(DemoPlayback* playback);
     std::span<const uint32_t> local_keys,
     std::vector<std::size_t>* extra_indices
 );
+
+/// Tells whether playback admits route batch records for this count.
+///
+/// Playback admits them only when the recording holds at least one. A
+/// recording with none keeps the plain unit-state records.
+///
+/// @param route_batch_records how many route batch records the packets hold
+/// @return true when that count is not zero
+[[nodiscard]] inline bool recording_has_route_batches(uint32_t route_batch_records) noexcept {
+    return route_batch_records != 0;
+}
+
+/// How many route batch records a recording's packets hold.
+///
+/// The count is the one playback stores while it reads the packets. A cut
+/// stops the scan and leaves `failure` empty. Any other unread chunk sets
+/// `failure` to the packet reader's text.
+struct RouteBatchScan {
+    uint32_t records{};
+    std::string failure{};
+};
+
+/// Counts the route batch records playback would count.
+///
+/// @param playback the playback, its players bound and its unit-index width set
+/// @return the count, or why the packets cannot be read
+[[nodiscard]] RouteBatchScan scan_route_batches(const DemoPlayback& playback);
 
 /// Which record lengths a limits sector asks for.
 ///

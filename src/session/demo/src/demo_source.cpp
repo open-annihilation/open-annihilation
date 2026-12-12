@@ -210,6 +210,7 @@ void PacketReader::start_with(uint64_t offset, uint64_t time_ms, std::span<const
     buffer_offset_ = offset;
     time_ms_ = time_ms;
     bytes_ended_ = false;
+    stop_ = {};
 }
 
 std::string PacketReader::start_at(uint64_t offset, uint64_t time_ms) {
@@ -218,6 +219,7 @@ std::string PacketReader::start_at(uint64_t offset, uint64_t time_ms) {
     buffer_offset_ = offset;
     time_ms_ = time_ms;
     bytes_ended_ = false;
+    stop_ = {};
     return bytes_->seek(offset);
 }
 
@@ -244,29 +246,44 @@ std::string PacketReader::fill(std::size_t count) {
 
 std::string PacketReader::next(tad::Packet& packet, bool& ended) {
     ended = false;
+    stop_ = {};
     // The checks and the texts a whole parse makes of a packet's chunk.
-    if (std::string why_not = fill(tad::layout::chunk_length_bytes); !why_not.empty())
+    // A missing length, and a chunk that runs past the end, are a cut: the
+    // bytes stop. A length that is present and too small is a bad chunk.
+    if (std::string why_not = fill(tad::layout::chunk_length_bytes); !why_not.empty()) {
+        stop_ = PacketStop{PacketFault::failed, offset()};
         return why_not;
+    }
     const uint64_t at = offset();
     if (end_ == at_) {
         ended = true;
         return {};
     }
-    if (end_ - at_ < tad::layout::chunk_length_bytes)
+    if (end_ - at_ < tad::layout::chunk_length_bytes) {
+        stop_ = PacketStop{PacketFault::cut, at};
         return parse_failure(at, "packet: missing chunk length");
+    }
     const std::size_t length = load16(buffer_.data() + at_);
-    if (length < tad::layout::chunk_length_bytes)
+    if (length < tad::layout::chunk_length_bytes) {
+        stop_ = PacketStop{PacketFault::failed, at};
         return parse_failure(at, "packet: chunk length below 2");
-    if (std::string why_not = fill(length); !why_not.empty())
+    }
+    if (std::string why_not = fill(length); !why_not.empty()) {
+        stop_ = PacketStop{PacketFault::failed, offset()};
         return why_not;
-    if (end_ - at_ < length)
+    }
+    if (end_ - at_ < length) {
+        stop_ = PacketStop{PacketFault::cut, at};
         return parse_failure(at, "packet: chunk runs past end of file");
+    }
     const std::span<const uint8_t> data(
         buffer_.data() + at_ + tad::layout::chunk_length_bytes,
         length - tad::layout::chunk_length_bytes
     );
-    if (data.size() < tad::layout::packet_fixed_bytes)
+    if (data.size() < tad::layout::packet_fixed_bytes) {
+        stop_ = PacketStop{PacketFault::failed, at};
         return parse_failure(at, "packet chunk shorter than 3 bytes");
+    }
     const uint16_t delay = load16(data.data());
     time_ms_ += delay;
     packet = tad::Packet{

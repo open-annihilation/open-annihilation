@@ -198,6 +198,65 @@ void cut_mid_record() {
     OA_CHECK(json.find("{\"kind\":\"build\"") != std::string::npos);
 }
 
+// The offset is the packet reader's own cut, the chunk whose length is missing. A length that is
+// present and below 2 is a bad chunk, so the same file refuses and keeps no builds.
+void short_chunk_is_refused() {
+    Made made = recording();
+    OA_CHECK(made.second_packet + 1 < made.bytes.size());
+    made.bytes[made.second_packet] = 1;
+    made.bytes[made.second_packet + 1] = 0;
+    const auto table = table_of(0x1000U, "MEX");
+    const demo::BuildReport report = demo::demo_list_builds(made.bytes, table);
+    if (report.truncated ||
+        report.refusal.find("packet: chunk length below 2") == std::string::npos)
+        show("short", report, {});
+    OA_CHECK(!report.truncated);
+    OA_CHECK(report.builds.empty());
+    OA_CHECK(report.refusal.find("packet: chunk length below 2") != std::string::npos);
+}
+
+// A sender tick of 0x7fffffff is due far past the delay this packet carries. The read refuses at
+// once and names that tick, rather than waiting for the playback clock to reach it.
+void sender_tick_past_the_clock_is_refused() {
+    Bytes leading{tad::payload_marker};
+    leading.push_back(static_cast<uint8_t>(tad::RecordType::tick_base));
+    put32(leading, 0x7fffffffU);
+    leading.push_back(static_cast<uint8_t>(tad::RecordType::empty_tick));
+    const Made made = recording("alpha", std::move(leading));
+    const auto table = table_of(0x1000U, "MEX");
+    const demo::BuildReport report = demo::demo_list_builds(made.bytes, table);
+    const std::string due = "is due at tick 2147483647";
+    const std::string where = "frame at offset " + std::to_string(made.first_packet);
+    if (report.refusal.find(where) == std::string::npos ||
+        report.refusal.find(due) == std::string::npos)
+        show("clock", report, {});
+    OA_CHECK(report.builds.empty());
+    OA_CHECK(!report.truncated);
+    OA_CHECK(report.refusal.find(where) != std::string::npos);
+    OA_CHECK(report.refusal.find(due) != std::string::npos);
+    OA_CHECK(report.refusal.find("which the recording's clock allows") != std::string::npos);
+}
+
+// Playback admits route batches only when the recording holds one. This reader does not apply
+// them, so the file is refused in the tool's own words.
+void route_batches_are_refused() {
+    Bytes leading{tad::payload_marker, 0xe5};
+    put16(leading, 16);
+    put32(leading, 1);
+    put32(leading, 0);
+    put32(leading, 0);
+    leading.push_back(0);
+    const Made made = recording("alpha", std::move(leading));
+    const auto table = table_of(0x1000U, "MEX");
+    const demo::BuildReport report = demo::demo_list_builds(made.bytes, table);
+    if (report.refusal != "route batches are not read as builds")
+        show("routes", report, {});
+    OA_CHECK(report.refusal == "route batches are not read as builds");
+    OA_CHECK(report.refusal.find("demo playback:") != 0);
+    OA_CHECK(report.builds.empty());
+    OA_CHECK(!report.truncated);
+}
+
 void loading_record_before_create() {
     Bytes leading{tad::payload_marker};
     leading.push_back(static_cast<uint8_t>(oa::netgame::RecordType::game_start));
@@ -307,6 +366,9 @@ int main() {
     refused_unit_table();
     feature_removed_on_finish();
     cut_mid_record();
+    short_chunk_is_refused();
+    sender_tick_past_the_clock_is_refused();
+    route_batches_are_refused();
     loading_record_before_create();
     not_a_recording();
     windows_1252_name();
