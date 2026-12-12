@@ -130,6 +130,9 @@ struct ClassicPackage {
     bool swapped{};
     /// Set when the installed id is `classic`, its files differ, and the
     /// shipped archive could not replace them. `brain` is then that copy.
+    /// One sentence names the archive path and which case it is: missing,
+    /// unreadable with the reader's reason, or not this build's Classic.
+    /// It also says the installed copy plays this seat.
     std::string archive_note;
 };
 
@@ -139,8 +142,10 @@ struct ClassicPackage {
 /// Classic whose files already match this build are returned unchanged. An
 /// installed `classic` whose files do not match is replaced by
 /// `shipped_archive` when that archive is this build's Classic. Otherwise
-/// the installed brain is returned and `archive_note` says why the archive
-/// was not used. The id does not grant Classic's calls.
+/// the installed brain is returned and `archive_note` is one sentence
+/// naming the archive path: it is missing, it could not be read (with the
+/// reader's reason), or it is not this build's Classic. The id does not
+/// grant Classic's calls.
 ///
 /// @param installed the brain read from the player's folder
 /// @param named_by_folder true when the seat was a folder path
