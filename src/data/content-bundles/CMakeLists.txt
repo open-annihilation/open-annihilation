@@ -3,6 +3,13 @@
 
 add_library(oa-data-content-bundles src/content_bundles.cpp src/content_choice.cpp src/content_needs.cpp
   src/content_record.cpp src/expansion_package.cpp)
+# The table checks every file against every earlier file while compiling.
+# Kingdoms' rows push that past Clang's default constexpr step limit.
+# GCC's default operation limit already covers it.
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  set_source_files_properties(src/content_bundles.cpp PROPERTIES
+    COMPILE_OPTIONS "-fconstexpr-steps=16777216")
+endif()
 add_library(oa::data::content_bundles ALIAS oa-data-content-bundles)
 target_include_directories(oa-data-content-bundles PUBLIC include)
 target_compile_features(oa-data-content-bundles PUBLIC cxx_std_20)
