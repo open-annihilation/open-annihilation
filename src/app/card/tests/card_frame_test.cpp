@@ -44,6 +44,7 @@
 // NEON truncates after each pass and lands within a level of it.
 #include "oa/app/card/executor.hpp"
 
+#include "oa/present/renderer.hpp"
 #include "oa/test/check.hpp"
 
 #include <SDL3/SDL.h>
@@ -961,7 +962,13 @@ struct Fixture {
     /// @param held whether the SDL the test runs on draws the frame as the
     ///     reference does; when it does not, the difference is reported only
     void run(const char* what, const card::CardFrame& frame, bool exact, bool held = true) {
+        const auto classic_draws =
+            oa::present::renderer::engine_draw_count(oa::present::renderer::Path::classic);
         const bool ran = executor.execute(frame, nullptr);
+        OA_CHECK(
+            oa::present::renderer::engine_draw_count(oa::present::renderer::Path::classic) ==
+            classic_draws + 1
+        );
         OA_CHECK(ran);
         if (!ran)
             std::fprintf(stderr, "execute: %s\n", executor.error().c_str());

@@ -5,11 +5,17 @@ Hardware 2D, Legacy 3D, Full 3D) under Graphics, from a registry of
 renderers with hooks; the game falls back along their order, telling the
 player once, where one cannot start. See
 [The built-in renderers](#the-built-in-renderers) and
-[How to add a renderer](#how-to-add-a-renderer). The live camera is enabled
-by default through Graphics settings. This branch also includes an
-offscreen renderer comparison. The classic orientation uses the existing
-renderer. Optional lighting and heat effects work in the classic and live
-3D views.
+[How to add a renderer](#how-to-add-a-renderer). A prepared frame is drawn
+through the renderer seam
+([src/present/renderer](../../src/present/renderer/README.md)): what the
+renderer can do, the resources it keeps, the draw and the teardown. The
+classic picture and the live picture both draw through it, and what they
+draw is unchanged. A renderer that lacks a capability refuses the setting
+that needs it, and the classic view is used. Full support does not imply
+programmable materials. The live camera is enabled by default through
+Graphics settings. This branch also includes an offscreen renderer
+comparison. The classic orientation uses the existing renderer. Optional
+lighting and heat effects work in the classic and live 3D views.
 
 ## Intended experience
 
@@ -25,28 +31,40 @@ and enabled by default, with separate Graphics switches in either view.
 The [Full tier](../../src/app/runtime_full.cpp) already uses
 [GPU asset preparation](../../src/present/gpu-world/README.md) for terrain,
 sprites and model meshes. Its [card commands](../../src/app/card/README.md)
-carry projected 2D vertices. Keep that working path while introducing a
-renderer seam before projection and classic draw ordering.
+carry projected 2D vertices. That path stays, and so does the picture the
+processor draws.
 
-Use a `RendererHooks` table with a context pointer and operations for
-capabilities, resource creation, resizing, drawing and teardown. The app
-owns renderer selection, input and fallback. Renderer implementations read
-canonical state and shared decoded assets; they own graphics resources and
-presentation-only caches. They must not change simulation, saved-game
-layouts, gameplay visibility or random streams.
+The renderer seam
+([src/present/renderer](../../src/present/renderer/README.md),
+`oa::present::renderer`) is the path from a prepared frame to the renderer
+that draws it. A renderer registers hooks: a context pointer, and operations
+for capabilities, creating resources, resizing, drawing and teardown. A null
+operation is skipped. The seam asks whether the registered renderer has the
+capability a setting needs. Where it does not, the setting is refused and
+the classic view is what draws. Failing to create resources refuses the same
+way. Existing Full support does not imply depth buffers, programmable
+materials or heat distortion. Each is its own capability. The live picture
+does not claim programmable materials.
 
-Start with built-in registered renderers: the existing classic paths and an
-experimental 3D path. Defer dynamic library loading and a stable external
-binary interface. Future extension registration should use the existing
+The app owns renderer selection, input and fallback
+([renderer_registry.hpp](../../src/app/include/oa/app/renderer_registry.hpp),
+[renderer_hooks.hpp](../../src/app/renderer_hooks.hpp)). Those hooks say
+which renderer is up. The seam says how a frame is drawn once it is.
+Renderer implementations read canonical state and shared decoded assets;
+they own graphics resources and presentation-only caches. They must not
+change simulation, saved-game layouts, gameplay visibility or random
+streams. The seam reads the prepared frame and does not write the
+simulation.
+
+The built-in classic paths and the live picture are registered on the seam.
+Dynamic library loading and a stable external binary interface stay
+deferred. Future extension registration should use the existing
 [extension boundary](../../src/app/include/oa/app/extension.hpp), with the
 required contract version change. Graphics access must follow the engine's
 [runtime loading rule](conventions.md#link-no-graphics-api).
 
-Separate renderer capabilities from the Full setting: existing Full support
-does not imply support for depth buffers, programmable materials or heat
-distortion. Refuse unsupported options clearly and retain the classic
-fallback. A fallback resets camera orientation while retaining its map
-focus; the match continues unchanged.
+A fallback resets camera orientation while retaining its map focus; the
+match continues unchanged.
 
 ## The built-in renderers
 
@@ -156,6 +174,10 @@ Graphics settings keep is written or removed (see
    never changes the simulation, saved games or random streams. A renderer
    of its own module, like Legacy 3D, is selected from its `attach` and
    `detach` (as `use_turned_module` selects the turned view's module).
+   The picture itself is drawn through the seam. A classic picture registers
+   on the classic path and a live picture on the live path, and the frame
+   is handed over with `through`. A setting the registration's capabilities
+   do not include is refused, and the classic view draws.
 4. **Fall back and tell.** If it can fail where its fallback cannot, give it
    a record in `renderer_records.hpp` (a key, `RecordKind`, `NoticeKind`, the
    notice's text in `runtime_notices.cpp`) naming the renderer the game now
@@ -244,8 +266,10 @@ changing save bytes.
 
 ## Sequence and acceptance
 
-1. Prove the renderer seam and classic projection with effects disabled.
-   Resolve visible alignment or occlusion errors before broadening coverage.
+1. The renderer seam is in place: the classic picture and the live picture
+   draw through it, and a missing capability refuses the setting. Prove the
+   classic projection with effects disabled, and resolve visible alignment
+   or occlusion errors before broadening coverage.
 2. Prove constrained motion and all cursor-to-world operations; tune limits
    against representative terrain and sprite art.
 3. Prove optional effects independently, including fog, pause, reset and

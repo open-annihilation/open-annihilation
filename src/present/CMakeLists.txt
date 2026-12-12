@@ -41,3 +41,4 @@ endif()
 
 add_subdirectory(colour-vision)
 add_subdirectory(model)
+add_subdirectory(renderer)

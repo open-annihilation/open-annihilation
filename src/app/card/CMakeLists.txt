@@ -15,7 +15,8 @@ if(OA_BUILD_PLATFORM)
   # run of batches that share their state. Only the Full tier reaches it.
   add_library(oa-app-card-executor src/executor.cpp)
   add_library(oa::app::card_executor ALIAS oa-app-card-executor)
-  target_link_libraries(oa-app-card-executor PUBLIC oa-app-card SDL3::SDL3 PRIVATE oa-options)
+  target_link_libraries(oa-app-card-executor PUBLIC oa-app-card oa-present-renderer SDL3::SDL3
+    PRIVATE oa-options)
   if(BUILD_TESTING)
     # Frames run on SDL's software renderer over a surface and read back
     # against a reference rasteriser on the processor: textured and

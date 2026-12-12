@@ -107,7 +107,10 @@ existing behaviour changes.
   `blend_reduce` below it.
 - `execute(frame, final_target)` checks the frame whole, `check_frame` and
   then every page, level and target it names, refuses it with nothing drawn
-  when anything is wrong, and otherwise runs the batches in order: one
+  when anything is wrong, and otherwise runs the batches in order. The
+  frame runs through the renderer seam (`oa::present::renderer`): the
+  classic picture draws it, and the pages the frame retired are destroyed
+  after that returns: one
   `SDL_RenderGeometryRaw` for each run of draw batches that share their
   target, page, level, blend, sampling and scissor and follow one another
   in the indices, the vertex and index arrays passed by pointer and stride

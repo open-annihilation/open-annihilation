@@ -37,6 +37,7 @@
 #include "oa/present/game_text.hpp"
 #include "oa/present/palette_tables.hpp"
 #include "oa/present/raster.hpp"
+#include "oa/present/renderer.hpp"
 #include "oa/present/scene_grid.hpp"
 #include "oa/ui/console/game_fields.hpp"
 #include "oa/ui/hud/backed_text.hpp"
@@ -560,6 +561,27 @@ bool mirrored_owner(const oa::World& world, const oa::Unit& unit) noexcept {
 void draw_world_bands(
     MatchModels& models, const WorldFrameDraw& frame, oa::platform::job_pool::Pool* pool
 ) {
+    // The bands run once inside the classic picture's draw.
+    thread_local int entered = 0;
+    if (entered == 0) {
+        ++entered;
+
+        struct Reset {
+            int* entered{};
+
+            ~Reset() { --*entered; }
+        } reset{&entered};
+
+        const auto width = frame.target.width > 0 ? static_cast<uint32_t>(frame.target.width) : 0U;
+        const auto height =
+            frame.target.height > 0 ? static_cast<uint32_t>(frame.target.height) : 0U;
+        oa::present::renderer::through(
+            oa::present::renderer::Path::classic, oa::present::renderer::View{width, height}, [&] {
+                draw_world_bands(models, frame, pool);
+            }
+        );
+        return;
+    }
     const auto threads =
         pool != nullptr && models.draws.lenses.empty()
             ? static_cast<int32_t>(std::min(pool->threads(), oa::platform::job_pool::max_threads))
