@@ -1,0 +1,164 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+#pragma once
+
+// A model's faces sampled from a truecolour picture in place of a palette
+// frame. The picture may be any size the materials lookup stores. A team
+// texture keeps the frame numbered by the owner's team colour. The classic
+// model image does not read a replacement.
+
+#include "oa/present/gpu_world/model_meshes.hpp"
+#include "oa/present/materials.hpp"
+#include "oa/present/renderer.hpp"
+#include "oa/sim/model_runtime/instance.hpp"
+
+#include <cstdint>
+#include <span>
+#include <vector>
+
+namespace oa::present::gpu_world {
+
+/// Longest edge of a frame draw_unit_frame will allocate, in pixels.
+inline constexpr int32_t max_unit_frame_edge = 4096;
+
+/// Most pixels one unit frame holds.
+inline constexpr int64_t max_unit_frame_pixels = 4 * 1024 * 1024;
+
+/// One texel of a face: red, green, blue and alpha, 0 to 255.
+struct FaceTexel {
+    uint8_t red{};
+    uint8_t green{};
+    uint8_t blue{};
+    uint8_t alpha{};
+};
+
+/// The picture a face samples.
+///
+/// A truecolour picture is packed red, green, blue, alpha, row by row from
+/// the top, `width * height * texel_bytes` bytes, at its own size. A palette
+/// picture is the frame the texture shows. A picture with a zero edge, or a
+/// palette frame the samplers cannot read, samples transparent.
+struct FacePicture {
+    /// True when `pixels` is the picture. False when `palette_frame` is.
+    bool truecolour{};
+    uint32_t width{};
+    uint32_t height{};
+    /// Truecolour texels. Empty for a palette picture.
+    std::span<const uint8_t> pixels{};
+    /// The palette frame. Null for a truecolour picture.
+    const Sprite* palette_frame{};
+};
+
+/// Reports whether the picture that is drawing takes a replacement texture.
+///
+/// True only when that picture claims programmable materials. The classic
+/// picture does not, and a caller leaves the lookup unread in that case.
+///
+/// @param capabilities the claims of the picture that is drawing
+/// @return true when a replacement may stand in for a palette frame
+[[nodiscard]] bool replacements_apply(const renderer::Capabilities& capabilities) noexcept;
+
+/// The picture a face samples.
+///
+/// When `replacements` is false, or `lookup` is null, or the lookup has no
+/// picture for the texture's name, the result is the palette frame: the
+/// first frame, `animated_frame` for an animated texture, or frame `team`
+/// for a team texture. A team texture always keeps that frame, so the
+/// owner's colour still shows when another face takes a replacement, and
+/// when a picture is installed under the team texture's own name.
+///
+/// When `replacements` is true and the lookup holds a picture for a texture
+/// that is not a team texture, the result is that picture at its own size.
+/// One picture stands in for every frame of that texture. Its bytes stay
+/// the lookup's.
+///
+/// @param texture the mesh's texture
+/// @param team the owner's team colour, 0 to 9, selecting a team texture's frame
+/// @param animated_frame the running frame of an animated texture
+/// @param replacements the picture that is drawing claims programmable materials
+/// @param lookup the installed pictures; null reads the palette frame
+/// @return the picture to sample
+[[nodiscard]] FacePicture face_picture(
+    const MeshTexture& texture,
+    uint8_t team,
+    uint16_t animated_frame,
+    bool replacements,
+    const materials::Lookup* lookup
+);
+
+/// Samples one texel of a face picture.
+///
+/// `u` and `v` are 0 to 1, as a mesh corner stores them, and a value outside
+/// that range is clamped to the edge. The texel is at floor(u * (width - 1))
+/// and floor(v * (height - 1)), for any positive size. A truecolour texel is
+/// the picture's own bytes. A palette texel is the palette entry with
+/// `gamma` applied, opaque; a texel past the classic sampler's 64 KiB window
+/// is palette index 0.
+///
+/// @param picture the picture face_picture returned
+/// @param u horizontal coordinate, 0 to 1
+/// @param v vertical coordinate, 0 to 1
+/// @param palette game palette
+/// @param gamma display gamma; 1 leaves a palette entry unchanged
+/// @return the texel; transparent when the picture cannot be sampled
+[[nodiscard]] FaceTexel sample_face(
+    const FacePicture& picture, float u, float v, const Palette& palette, float gamma
+) noexcept;
+
+/// An RGBA frame of one posed unit.
+struct UnitFrame {
+    int32_t width{};
+    int32_t height{};
+    /// Added to screen x, as a model image's hotspot is.
+    int32_t origin_x{};
+    /// Added to screen y.
+    int32_t origin_y{};
+    /// Packed red, green, blue, alpha, row by row from the top. A pixel no
+    /// face wrote is transparent black. The last row and the last column
+    /// stay unfilled, as a model image leaves them.
+    std::vector<uint8_t> pixels{};
+};
+
+/// Draws one posed unit from its mesh into an RGBA frame.
+///
+/// Each face is walked whole, as the classic model image walks a primitive,
+/// and each corner is placed from the piece's transformed vertex. A textured
+/// face samples face_picture: a replacement at its own size, or the palette
+/// frame, a team face on the frame `team` names. A texel of alpha 0 is not
+/// written. A colour face writes the corner colour. Pieces are drawn last
+/// to first and a later face replaces an earlier pixel. Nothing is lit.
+///
+/// The classic model image does not call this and does not read `lookup`.
+/// A frame whose edge exceeds max_unit_frame_edge, or whose pixel count
+/// exceeds max_unit_frame_pixels, is returned empty.
+///
+/// @param mesh the unit's mesh
+/// @param instance the posed unit, its transforms rebuilt
+/// @param width frame width in pixels
+/// @param height frame height in pixels
+/// @param origin_x added to each corner's screen x
+/// @param origin_y added to each corner's screen y
+/// @param palette game palette
+/// @param gamma display gamma; 1 leaves a palette entry unchanged
+/// @param team the owner's team colour, 0 to 9
+/// @param animated_frame the running frame of an animated texture
+/// @param replacements the picture that is drawing claims programmable materials
+/// @param lookup the installed pictures; null reads palette frames
+/// @return the frame
+[[nodiscard]] UnitFrame draw_unit_frame(
+    const ModelMesh& mesh,
+    const sim::model_runtime::Instance& instance,
+    int32_t width,
+    int32_t height,
+    int32_t origin_x,
+    int32_t origin_y,
+    const Palette& palette,
+    float gamma,
+    uint8_t team,
+    uint16_t animated_frame,
+    bool replacements,
+    const materials::Lookup* lookup
+);
+
+} // namespace oa::present::gpu_world

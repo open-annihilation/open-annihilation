@@ -3,7 +3,9 @@
 Groundwork for the tier in which the graphics card draws the battlefield
 itself: the card-ready forms of the game's assets, built on the processor
 from the same decoded data the processor draws from today, in pure C++20
-with no window, renderer or platform interface. The module is one library,
+with no window and no graphics API. A model's faces can also be drawn here
+into one frame, a truecolour picture standing in for a palette frame. The
+module is one library,
 `oa-present-gpu-world` (`oa::present::gpu_world`), whose main header
 `include/oa/present/gpu_world.hpp` includes every part; each part has its
 own header under `include/oa/present/gpu_world/`, its own source and its
@@ -11,8 +13,8 @@ own test, so that the parts land separately, and `texel.hpp` holds what
 they share: `texel_bytes`, the four bytes of an RGBA8 texel. Nothing in
 this module touches SDL or a graphics API. The Full tier
 (`src/app/runtime_full.cpp`) draws from the terrain atlas, the sprite pages
-and the model meshes; the standard tier is unchanged, and no part of this
-module runs unless that tier does.
+and the model meshes; the standard tier is unchanged. The face frame is for
+a picture that takes a replacement; the classic model image does not call it.
 
 ## The terrain atlas
 
@@ -437,3 +439,31 @@ follows today's quad walk texel for texel: the data test states how far the
 triangles stray. The mesh's normals are today's for a piece the script has
 not turned; a turned piece's rows need `vertex_normals` over its transformed
 vertices.
+
+## Truecolour faces
+
+`include/oa/present/gpu_world/face_textures.hpp` draws one posed unit into
+an RGBA frame. A face takes a truecolour picture, of any size the materials
+lookup stores, in place of its palette frame when the picture that is
+drawing claims programmable materials. The picture is matched by the
+texture's name. One picture stands in for every frame of a texture that is
+not a team texture. A team texture keeps the frame numbered by the owner's
+team colour, including when a picture is installed under that texture's own
+name, so the owner's colour still shows on a unit whose other faces are
+replaced.
+
+The frame walks each face whole, as the classic model image walks a
+primitive, and places each corner from the piece's transformed vertex. It
+does not follow the mesh's triangle split. A texel is the one at the floor
+of the 0-to-1 coordinate times the edge minus one, so a picture that is not
+a power of two, or that is larger than a palette sampler's window, is read
+at its own size. A truecolour texel of alpha 0 is left unwritten. A palette
+texel is the palette entry with the display gamma applied, and one past the
+sampler's window is palette index 0. Nothing is lit. The last row and the
+last column stay unfilled. The classic model image does not read the
+lookup, so installing a picture leaves that image as it was.
+
+`present-gpu-world-face-textures` draws a unit with a replacement and
+compares the frame with bytes stored in the check, checks the two team
+colours still differ on the team texture, and checks the classic image is
+unchanged.
