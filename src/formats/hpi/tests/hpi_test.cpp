@@ -1589,10 +1589,10 @@ void hpi_v2_round_trip() {
     TempDir dir;
     Bytes zeros(70000, 0);
     const oa::hpi_test::V2File files[] = {
-        {"kmap/plain.tnt", bytes_of("stored"), false, 3, false},
-        {"kmap/packed.ota", bytes_of("zzzzzzzzzz"), true, 4, false},
-        {"wide.bin", zeros, true, 1, false},
-        {"notes.txt", bytes_of("hello"), false, 9, false},
+        v2_file("kmap/plain.tnt", "stored", false, 3),
+        v2_file("kmap/packed.ota", "zzzzzzzzzz", true, 4),
+        {"wide.bin", zeros, true, false, 1},
+        v2_file("notes.txt", "hello", false, 9),
     };
     const auto archive = oa::hpi_test::write_v2(files);
     oa::HpiArchive opened_archive = opened(dir.write("pack.hpi", archive.bytes));
@@ -1785,21 +1785,15 @@ void kingdoms_discovery_stamps_and_key() {
     fs::create_directories(disc);
     std::ofstream(root / "units" / "a.fbi") << "loose";
     dir.write("game/old.hpi", archive_of({{"units/d.fbi", text("v1"), 0}}));
-    dir.write(
-        "game/a.hpi", oa::hpi_test::write_v2({v2_file("units/d.fbi", "low", false, 1)}).bytes
-    );
-    dir.write(
-        "game/b.hpi", oa::hpi_test::write_v2({v2_file("units/d.fbi", "high", false, 5)}).bytes
-    );
-    dir.write(
-        "game/plain.hpi", oa::hpi_test::write_v2({v2_file("units/b.fbi", "plain", false, 1)}).bytes
-    );
-    dir.write(
-        "disc/only.hpi", oa::hpi_test::write_v2({v2_file("units/c.fbi", "disc", false, 9)}).bytes
-    );
-    dir.write(
-        "disc/a.hpi", oa::hpi_test::write_v2({v2_file("units/d.fbi", "from-disc", false, 99)}).bytes
-    );
+    const auto pack = [](std::string path, std::string_view body, uint32_t stamp) {
+        const oa::hpi_test::V2File files[] = {v2_file(std::move(path), body, false, stamp)};
+        return oa::hpi_test::write_v2(files).bytes;
+    };
+    dir.write("game/a.hpi", pack("units/d.fbi", "low", 1));
+    dir.write("game/b.hpi", pack("units/d.fbi", "high", 5));
+    dir.write("game/plain.hpi", pack("units/b.fbi", "plain", 1));
+    dir.write("disc/only.hpi", pack("units/c.fbi", "disc", 9));
+    dir.write("disc/a.hpi", pack("units/d.fbi", "from-disc", 99));
 
     oa::AssetStore open_store(root);
     (void)open_store.discover(oa::kingdoms_discovery_plan(), std::span<const fs::path>(&disc, 1));
