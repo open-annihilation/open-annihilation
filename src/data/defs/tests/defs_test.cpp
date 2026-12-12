@@ -1033,29 +1033,69 @@ menu_ids(const uint16_t* runs, uint32_t words, uint32_t types, uint32_t type, ui
     return nullptr;
 }
 
+/// The press rule: active, a type that takes a click, positive size, not greyed,
+/// and a name that is not a page control. PREV is taken before BUILD.
+void build_page_gadget_matches_a_press() {
+    CHECK(build_page_control("PREV") == BuildPageControl::previous);
+    CHECK(build_page_control("GONEXT") == BuildPageControl::next);
+    CHECK(build_page_control("ORDERS") == BuildPageControl::orders);
+    CHECK(build_page_control("CORBUILD") == BuildPageControl::build);
+    CHECK(build_page_control("BUILDPREV") == BuildPageControl::previous);
+    CHECK(build_page_control("ARMSOLAR") == BuildPageControl::none);
+    CHECK(build_page_control("prev") == BuildPageControl::none);
+    CHECK(build_page_control(nullptr) == BuildPageControl::none);
+    CHECK(build_page_unit_gadget(1, 1, 64, 64, false, "PLAIN"));
+    CHECK(build_page_unit_gadget(1, 5, 64, 64, false, "BROKEN"));
+    CHECK(build_page_unit_gadget(1, 6, 64, 64, false, "HOT"));
+    CHECK(!build_page_unit_gadget(0, 1, 64, 64, false, "ARMONLY"));
+    CHECK(!build_page_unit_gadget(256, 1, 64, 64, false, "PLAIN"));
+    CHECK(build_page_unit_gadget(255, 1, 64, 64, false, "PLAIN"));
+    CHECK(!build_page_unit_gadget(1, 1, 0, 64, false, "ZERO"));
+    CHECK(!build_page_unit_gadget(1, 1, 64, 0, false, "ZERO"));
+    CHECK(!build_page_unit_gadget(1, 1, 65536, 64, false, "ZERO"));
+    CHECK(!build_page_unit_gadget(1, 7, 64, 64, false, "FONTNAME"));
+    CHECK(!build_page_unit_gadget(1, 1, 64, 64, true, "ARMLAB"));
+    CHECK(!build_page_unit_gadget(1, 1, 64, 64, false, "ARMBUILD"));
+    CHECK(!build_page_unit_gadget(1, 1, 64, 64, false, nullptr));
+}
+
 /// A GUI page names a unit the CANBUILD list omits, a download past the cap
 /// stays off the computer-player list, and CANBUILD repeats are one menu entry.
+///
+/// A button counts when a player can press it. commonattribs is not part of
+/// that: PLAIN has none and is on the menu, and ARMONLY is active=0 so it is
+/// not. ARMBUILD is a loaded unit whose name holds BUILD, so the page control
+/// takes it. ZERO has no width. FONTNAME does not take a click. The root
+/// panel is named CON, a loaded unit, and is not a build button. The download
+/// page's label slot is not a button; the entry aimed at it still names BROKEN.
 void catalog_players_build_menu() {
     std::string sidedata = "[CANBUILD]{[CON]{";
     for (int entry = 1; entry <= 30; ++entry)
         sidedata += "canbuild" + std::to_string(entry) + "=ARMSOLAR;";
     sidedata += "}}";
-    const char* page = "[GADGET0]{[COMMON]{id=0;name=CON;commonattribs=0;}totalgadgets=8;}"
-                       "[GADGET1]{[COMMON]{id=1;name=PREV;commonattribs=0;}}"
-                       "[GADGET2]{[COMMON]{id=1;name=NEXT;commonattribs=0;}}"
-                       "[GADGET3]{[COMMON]{id=1;name=OK;commonattribs=0;}}"
-                       "[GADGET4]{[COMMON]{id=1;name=ARMSOLAR;commonattribs=4;}}"
-                       "[GADGET5]{[COMMON]{id=1;name=ARMSOLAR;commonattribs=4;}}"
-                       "[GADGET6]{[COMMON]{id=1;name=ARMONLY;commonattribs=4;active=0;}}"
-                       "[GADGET7]{[COMMON]{id=1;name=ARMLAB;commonattribs=4;}grayedout=1;}"
-                       "[GADGET8]{[COMMON]{id=1;name=NOPE;commonattribs=4;}}";
-    const char* download_page = "[GADGET0]{[COMMON]{id=0;name=DL;commonattribs=0;}}"
-                                "[GADGET1]{[COMMON]{id=1;name=PREV;commonattribs=0;}}"
-                                "[GADGET2]{[COMMON]{id=1;name=NEXT;commonattribs=0;}}"
-                                "[GADGET3]{[COMMON]{id=1;name=OK;commonattribs=0;}}"
-                                "[GADGET4]{[COMMON]{id=1;name=OLD;commonattribs=0;}grayedout=1;}"
-                                "[GADGET5]{[COMMON]{id=5;name=BROKEN;commonattribs=4;}}"
-                                "[GADGET6]{[COMMON]{id=1;name=ARMLAB;commonattribs=4;}}";
+    const char* page =
+        "[GADGET0]{[COMMON]{id=0;name=CON;active=1;width=64;height=20;}totalgadgets=12;}"
+        "[GADGET1]{[COMMON]{id=1;name=PREV;active=1;width=64;height=20;}}"
+        "[GADGET2]{[COMMON]{id=1;name=NEXT;active=1;width=64;height=20;}}"
+        "[GADGET3]{[COMMON]{id=1;name=OK;active=1;width=64;height=20;}}"
+        "[GADGET4]{[COMMON]{id=1;name=ARMSOLAR;commonattribs=4;active=1;width=64;height=20;}}"
+        "[GADGET5]{[COMMON]{id=1;name=ARMSOLAR;commonattribs=4;active=1;width=64;height=20;}}"
+        "[GADGET6]{[COMMON]{id=1;name=ARMONLY;commonattribs=4;active=0;width=64;height=20;}}"
+        "[GADGET7]{[COMMON]{id=1;name=ARMLAB;commonattribs=4;active=1;width=64;height=20;}"
+        "grayedout=1;}"
+        "[GADGET8]{[COMMON]{id=1;name=NOPE;commonattribs=4;active=1;width=64;height=20;}}"
+        "[GADGET9]{[COMMON]{id=1;name=PLAIN;commonattribs=0;active=1;width=64;height=20;}}"
+        "[GADGET10]{[COMMON]{id=1;name=ARMBUILD;commonattribs=4;active=1;width=64;height=20;}}"
+        "[GADGET11]{[COMMON]{id=1;name=ZERO;commonattribs=4;active=1;width=0;height=20;}}"
+        "[GADGET12]{[COMMON]{id=7;name=FONTNAME;active=1;width=64;height=20;}}";
+    const char* download_page =
+        "[GADGET0]{[COMMON]{id=0;name=DL;active=1;width=64;height=20;}}"
+        "[GADGET1]{[COMMON]{id=1;name=PREV;active=1;width=64;height=20;}}"
+        "[GADGET2]{[COMMON]{id=1;name=NEXT;active=1;width=64;height=20;}}"
+        "[GADGET3]{[COMMON]{id=1;name=OK;active=1;width=64;height=20;}}"
+        "[GADGET4]{[COMMON]{id=1;name=OLD;active=1;width=64;height=20;}grayedout=1;}"
+        "[GADGET5]{[COMMON]{id=5;name=SLOT;active=1;width=64;height=20;}}"
+        "[GADGET6]{[COMMON]{id=1;name=ARMLAB;commonattribs=4;active=1;width=64;height=20;}}";
     const char* downloads = "[MENUENTRY1]{UNITMENU=CON; MENU=3; BUTTON=0; UNITNAME=ARMLAB;}"
                             "[MENUENTRY2]{UNITMENU=CON; MENU=3; BUTTON=0; UNITNAME=ARMMEX;}"
                             "[MENUENTRY3]{UNITMENU=CON; MENU=3; BUTTON=1; UNITNAME=BROKEN;}";
@@ -1070,18 +1110,35 @@ void catalog_players_build_menu() {
     const Files files = memory.view();
     UnitDefTables tables;
     unit_def_tables_init(&tables);
-    CHECK(unit_def_tables_allocate(&tables, 7));
-    const char* names[] = {"None", "ARMLAB", "ARMMEX", "ARMONLY", "ARMSOLAR", "BROKEN", "CON"};
-    for (uint16_t index = 0; index < 7; ++index) {
+    CHECK(unit_def_tables_allocate(&tables, 11));
+    // unit_defs_type_id binary-searches records after the reserved first name.
+    const char* names[] = {
+        "None",
+        "ARMBUILD",
+        "ARMLAB",
+        "ARMMEX",
+        "ARMONLY",
+        "ARMSOLAR",
+        "BROKEN",
+        "CON",
+        "FONTNAME",
+        "PLAIN",
+        "ZERO",
+    };
+    for (uint16_t index = 0; index < 11; ++index) {
         oa::base::text::copy_terminated(tables.records[index].unit_name, names[index]);
         tables.records[index].type_id = index;
     }
-    constexpr uint16_t lab = 1;
-    constexpr uint16_t mex = 2;
-    constexpr uint16_t only = 3;
-    constexpr uint16_t solar = 4;
-    constexpr uint16_t broken = 5;
-    constexpr uint16_t con = 6;
+    constexpr uint16_t armbuild = 1;
+    constexpr uint16_t lab = 2;
+    constexpr uint16_t mex = 3;
+    constexpr uint16_t only = 4;
+    constexpr uint16_t solar = 5;
+    constexpr uint16_t broken = 6;
+    constexpr uint16_t con = 7;
+    constexpr uint16_t font = 8;
+    constexpr uint16_t plain = 9;
+    constexpr uint16_t zero = 10;
     tables.records[con].flags = OA_UNIT_DEF_FLAG_BUILDER;
     tables.records[con].gui_page_count = 2;
     tables.records[broken].gui_page_count = 1;
@@ -1105,19 +1162,23 @@ void catalog_players_build_menu() {
             computer_omits_menu_only && computer[index] != mex && computer[index] != only;
     CHECK(computer_omits_menu_only);
     CHECK(load_build_menus(&files, nullptr, &tables, &sides));
-    CHECK(tables.build_menu_runs != nullptr && tables.build_menu_run_length == 11);
+    // Eleven type counts and the five ids a player can press.
+    CHECK(tables.build_menu_runs != nullptr && tables.build_menu_run_length == 16);
     uint32_t count = 0;
     const uint16_t* menu =
         menu_ids(tables.build_menu_runs, tables.build_menu_run_length, tables.count, con, &count);
     CHECK(
-        menu != nullptr && count == 4 && menu[0] == solar && menu[1] == only && menu[2] == mex &&
-        menu[3] == lab
+        menu != nullptr && count == 5 && menu[0] == solar && menu[1] == plain && menu[2] == mex &&
+        menu[3] == broken && menu[4] == lab
     );
-    uint32_t broken_count = 0;
-    const uint16_t* broken_menu = menu_ids(
-        tables.build_menu_runs, tables.build_menu_run_length, tables.count, broken, &broken_count
-    );
-    CHECK(broken_menu != nullptr && broken_count == 0);
+    const uint16_t absent[] = {only, armbuild, zero, font, broken};
+    for (uint16_t type : absent) {
+        uint32_t absent_count = 0;
+        const uint16_t* absent_menu = menu_ids(
+            tables.build_menu_runs, tables.build_menu_run_length, tables.count, type, &absent_count
+        );
+        CHECK(absent_menu != nullptr && absent_count == 0);
+    }
     unit_def_tables_free(&tables);
     CHECK(tables.build_menu_runs == nullptr && tables.build_menu_run_length == 0);
 }
@@ -1464,6 +1525,7 @@ int main() {
     unit_def_loader_reads_kbot_keys();
     unit_def_loader_reads_building_keys();
     catalog_build_lists_and_download_menu();
+    build_page_gadget_matches_a_press();
     catalog_players_build_menu();
     catalog_build_lists_follow_limits();
     gamedata_tables_follow_tableinfo();

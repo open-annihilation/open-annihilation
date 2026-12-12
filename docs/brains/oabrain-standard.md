@@ -788,13 +788,24 @@ list still has room. The built-in computer player chooses from this list.
 `game.build_menu(type)` is the players' menu. It holds the unit buttons on
 the type's GUI build pages, then on the download page that replaces a page
 the game does not have, in page and button order, each type once, with no
-cap. It is what a human can build from that unit, and it is the list to
-learn from. Both are gathered from the pages and lists the match loaded.
-The call is nil outside a match, and nil when the match stored no menus.
-A stored menu with nothing on it is an empty sequence. A build, a queue
-or a requeue is accepted when the type is on either list. The brain's
-choice stays out of the simulation hash and out of the computer player's
-own builds.
+cap. A button counts when a player can press it: it is active, of a gadget
+type that takes a click, with positive width and height, and not greyed,
+and its name holds none of PREV, NEXT, ORDERS or BUILD. It is what a human
+can build from that unit, and it is the list to learn from. Both are
+gathered from the pages and lists the match loaded. The call is nil outside
+a match, and nil when the match stored no menus. A stored menu with nothing
+on it is an empty sequence. During `start` both sequences are empty. The
+type table loads on the first computer turn, and both lists fill from the
+first `onTick`. A build, a queue or a requeue is accepted when the type is
+on either list. Those orders change the world, and the simulation hash with
+it. The menu data is gathered at load. It stays out of that hash, and out
+of the computer player's own builds.
+
+A missing page is replaced by the builder's side download page. The prefix
+is the builder's own side, so a captured or given builder keeps the menu of
+the side that built it. When the HUD has to fetch a missing page, it uses
+the side of the player who is looking. The two pages are the same while the
+builder remains on its own side.
 
 `game.mod.sides` lists every loaded SIDEDATA side in order from `SIDE0`,
 up to the mod's `limits.sides` (five without a mod). Lua indexes them from

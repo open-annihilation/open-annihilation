@@ -17,6 +17,45 @@
 namespace oa::data::defs {
 namespace {
 
+// GadgetType::hot_surface. A font, a file or an image has no click.
+constexpr uint8_t build_page_hot_surface = 6;
+
+// The GUI record stores active as a signed byte and the sizes as signed words.
+int gui_low_i8(int value) noexcept {
+    return static_cast<int8_t>(static_cast<uint8_t>(static_cast<uint32_t>(value) & 0xffu));
+}
+
+int gui_low_i16(int value) noexcept {
+    return static_cast<int16_t>(static_cast<uint16_t>(static_cast<uint32_t>(value) & 0xffffu));
+}
+
+} // namespace
+
+BuildPageControl build_page_control(const char* name) noexcept {
+    if (name == nullptr)
+        return BuildPageControl::none;
+    if (std::strstr(name, "PREV") != nullptr)
+        return BuildPageControl::previous;
+    if (std::strstr(name, "NEXT") != nullptr)
+        return BuildPageControl::next;
+    if (std::strstr(name, "ORDERS") != nullptr)
+        return BuildPageControl::orders;
+    if (std::strstr(name, "BUILD") != nullptr)
+        return BuildPageControl::build;
+    return BuildPageControl::none;
+}
+
+bool build_page_unit_gadget(
+    int active, uint8_t type, int width, int height, bool grayed, const char* name
+) noexcept {
+    if (name == nullptr || gui_low_i8(active) == 0 || type > build_page_hot_surface ||
+        gui_low_i16(width) <= 0 || gui_low_i16(height) <= 0 || grayed)
+        return false;
+    return build_page_control(name) == BuildPageControl::none;
+}
+
+namespace {
+
 constexpr std::size_t key_capacity = 0x20;
 
 struct NameList {
@@ -83,16 +122,18 @@ void load_download_entry(
 
 constexpr uint8_t menu_gadget_panel = 0;
 constexpr uint8_t menu_gadget_button = 1;
-constexpr uint8_t menu_unit_button = 0x04;
 constexpr uint32_t menu_first_build_button = 4;
 constexpr uint32_t menu_name_capacity = 33;
+// gui_layout::limit::name_bytes. A page file's name is this many characters.
+constexpr std::size_t menu_gui_name_bytes = 15;
 constexpr uint32_t menu_page_gadgets = 1024;
 
 struct MenuGadget {
     uint8_t type{};
-    uint8_t attributes{};
+    int active{};
+    int width{};
+    int height{};
     bool grayed{};
-    bool button{};
     char name[menu_name_capacity]{};
 };
 
@@ -211,12 +252,13 @@ bool read_menu_gadgets(
         MenuGadget& slot = parsed[gadget_index];
         const auto id = static_cast<uint32_t>(formats::tdf::get_int(common, "id", 0));
         slot.type = static_cast<uint8_t>(id & 0xffu);
-        slot.button = slot.type == menu_gadget_button;
-        const auto attributes =
-            static_cast<uint32_t>(formats::tdf::get_int(common, "commonattribs", 0));
-        slot.attributes = static_cast<uint8_t>(attributes & 0xffu);
-        slot.grayed = (formats::tdf::get_int(gadget, "grayedout", 0) & 1) != 0;
-        formats::tdf::get_string(common, "name", slot.name, sizeof slot.name, "");
+        slot.active = formats::tdf::get_int(common, "active", 0);
+        slot.width = formats::tdf::get_int(common, "width", 0);
+        slot.height = formats::tdf::get_int(common, "height", 0);
+        // grayedout is a button field. A label's copy is ignored, as the HUD's is.
+        slot.grayed = slot.type == menu_gadget_button &&
+                      (formats::tdf::get_int(gadget, "grayedout", 0) & 1) != 0;
+        formats::tdf::get_string(common, "name", slot.name, menu_gui_name_bytes + 1, "");
     }
     if (parsed[0].type != menu_gadget_panel) {
         std::free(parsed);
@@ -271,7 +313,9 @@ MenuPage open_menu_page(
 void offer_menu_button(
     const UnitDefTables* tables, MenuIds* offered, const MenuGadget& gadget
 ) noexcept {
-    if (!gadget.button || gadget.grayed || (gadget.attributes & menu_unit_button) == 0)
+    if (!build_page_unit_gadget(
+            gadget.active, gadget.type, gadget.width, gadget.height, gadget.grayed, gadget.name
+        ))
         return;
     const uint16_t type_id = unit_defs_type_id(tables->records, tables->count, gadget.name);
     if (type_id == 0 || menu_holds(offered->data, offered->count, type_id))
@@ -288,11 +332,11 @@ void overlay_download_buttons(
             const DownloadMenuEntry& entry = group.entries[entry_index];
             if (entry.builder_index != builder || static_cast<int>(entry.menu) - 1 != page)
                 continue;
+            // link_button relinks any gadget index and leaves its type alone.
             const uint32_t slot = static_cast<uint32_t>(entry.button) + menu_first_build_button;
-            if (slot >= count || !gadgets[slot].button)
+            if (slot >= count)
                 continue;
             gadgets[slot].grayed = false;
-            gadgets[slot].attributes = menu_unit_button;
             copy_field(
                 gadgets[slot].name,
                 sizeof gadgets[slot].name,
@@ -594,7 +638,8 @@ bool load_build_menus(
             else if (opened == MenuPage::ready) {
                 // The HUD links a download entry when its builder index equals the type id.
                 overlay_download_buttons(tables, unit.type_id, page, gadgets, gadget_count);
-                for (uint32_t gadget_index = 0; gadget_index < gadget_count; ++gadget_index)
+                // hit_test starts at the first child. The root panel is not a build button.
+                for (uint32_t gadget_index = 1; gadget_index < gadget_count; ++gadget_index)
                     offer_menu_button(tables, &offered, gadgets[gadget_index]);
             }
             std::free(gadgets);

@@ -636,6 +636,8 @@ bool load_one_unit(
         metadata = std::move(resolved.value);
         loaded = std::move(runtime);
         type = loaded.type;
+        // bootstrap_match copies the probed page count before the menus load.
+        record.gui_page_count = type.gui_page_count;
         field.definition = &definition;
         field.yard_mask = metadata.yard_cells;
         field.runtime_metadata = &metadata;

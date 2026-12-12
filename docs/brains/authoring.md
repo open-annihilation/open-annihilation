@@ -510,11 +510,14 @@ field holds is [7. What a brain may know](oabrain-standard.md#7-what-a-brain-may
 index: the unit types on that type's GUI build pages and on the download
 page that fills a missing page, in page and button order, each type once.
 That is what a human can build from that unit, and it is the list to learn
-from. `game.build_list` returns the computer-player list of the same type:
-its SIDEDATA CANBUILD entries, repeats kept and cut at the cap, then
-download entries while the list still has room. The built-in computer
-player builds from that list. Both are gathered after the mod and the
-mutators have changed the pages and the lists. `game.mod` names
+from. A captured builder's menu follows the builder's side. The HUD's
+missing page follows the player who is looking. `game.build_list` returns
+the computer-player list of the same type: its SIDEDATA CANBUILD entries,
+repeats kept and cut at the cap, then download entries while the list still
+has room. The built-in computer player builds from that list. Both sequences
+are empty during `start` and fill from the first `onTick`, once the match
+has loaded its unit types. Both are gathered after the mod and the mutators
+have changed the pages and the lists. `game.mod` names
 the mod. The `ai.*` hacks are part of that game data. Read them through
 the fields the standard lists, and link those sections rather than
 copying the tables.

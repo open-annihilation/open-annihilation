@@ -1024,14 +1024,18 @@ are kept. A non-builder, or a type the runs do not reach, is an empty
 sequence. `game.build_list_cap` is that limit. `game.downloadables_allowed`
 is false when the computer players were configured for a campaign.
 
-`game.build_menu(type)` is that type's players' menu: the unit buttons on
-its GUI build pages, then on the download page used when a page file is
-missing, in page and button order, each type once. The read has no cap and
-does not ask whether the type is a builder. It is nil outside a match and
-nil when menus were never stored. A stored menu that offers nothing is an
-empty sequence. A build, queue or requeue is `not_buildable` when the unit
-is not a builder or the type is on neither list. The host path, which has
-build-list runs and no match, leaves `build_menu` nil.
+`game.build_menu(type)` is that type's players' menu: the unit buttons a
+player can press on its GUI build pages, then on the download page used
+when a page file is missing, in page and button order, each type once. The
+missing page uses the builder's own side, so a captured builder keeps that
+side's page. The read has no cap and does not ask whether the type is a
+builder. It is nil outside a match and nil when menus were never stored. A
+stored menu that offers nothing is an empty sequence. During `start` both
+`build_menu` and `build_list` are empty sequences. The type table loads on
+the first computer turn, and both fill from the first `onTick`. A build,
+queue or requeue is `not_buildable` when the unit is not a builder or the
+type is on neither list. The host path, which has build-list runs and no
+match, leaves `build_menu` nil.
 
 `brain.strengths(type)` returns the seat's three strategic bytes, each read
 as `int8_t`: build priority, metal, energy. The charge is 2. It returns
