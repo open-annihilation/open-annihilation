@@ -14,6 +14,7 @@
 #include "oa/netgame/network.hpp"
 #include "oa/netgame/socket_host.hpp"
 #include "oa/netgame/wire_rules.hpp"
+#include "oa/platform/files.hpp"
 #include "oa/ui/frontend_multiplayer/lobby_net.hpp"
 
 #include <cstdint>
@@ -643,7 +644,11 @@ int run_corpus() {
         ++decoded;
         for (const auto& record : captured) {
             if (!split_payload(record.payload, &rules.records, records)) {
-                std::fprintf(stderr, "corpus overrun in %s\n", entry.path().c_str());
+                std::fprintf(
+                    stderr,
+                    "corpus overrun in %s\n",
+                    oa::platform::path_to_utf8(entry.path()).c_str()
+                );
                 return 1;
             }
         }
