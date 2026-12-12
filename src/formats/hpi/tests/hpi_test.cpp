@@ -1622,25 +1622,28 @@ void hpi_v2_round_trip() {
 void hpi_v2_refuses_malformed() {
     TempDir dir;
     const oa::hpi_test::V2File files[] = {v2_file("a", "x", true, 1)};
-    auto archive = oa::hpi_test::write_v2(files);
-    bool flipped = false;
-    for (std::size_t at = 0; at + 4 < archive.bytes.size(); ++at) {
-        if (oa::base::bytes::load_le32(archive.bytes.data() + at) != oa::formats::hpi::ChunkMarker)
-            continue;
-        archive.bytes[at + 15] ^= 0xFF;
-        flipped = true;
-        break;
-    }
-    check(flipped, "the zlib file has a SQSH chunk");
+    oa::hpi_test::V2Options encoded;
+    encoded.compress_directory = true;
+    auto archive = oa::hpi_test::write_v2(files, encoded);
+    archive.bytes[archive.directory_offset + 15] ^= 0xFF;
     check(
         opening_fails(dir.write("checksum.hpi", archive.bytes), "SQUASHERR_BADCHECKSUM"),
-        "a bad chunk checksum is refused"
+        "a bad directory checksum is refused"
     );
+    auto readable = oa::hpi_test::write_v2(files);
+    for (std::size_t at = 0; at + 19 < readable.bytes.size(); ++at) {
+        if (oa::base::bytes::load_le32(readable.bytes.data() + at) != oa::formats::hpi::ChunkMarker)
+            continue;
+        readable.bytes[at + 15] ^= 0xFF;
+        break;
+    }
+    oa::HpiArchive chunk = opened(dir.write("chunk.hpi", readable.bytes));
+    check(read_fails(chunk, "a", "SQUASHERR_BADCHECKSUM"), "a bad file checksum is refused");
 
     auto truncated = oa::hpi_test::write_v2(files).bytes;
     truncated.resize(24);
     check(
-        opening_fails(dir.write("short.hpi", truncated), "truncated"), "a short header is refused"
+        opening_fails(dir.write("short.hpi", truncated), "trailer"), "a short archive is refused"
     );
 
     auto names = oa::hpi_test::write_v2(files);
@@ -1852,7 +1855,7 @@ void kingdoms_discovery_stamps_and_key() {
             saw_loose = true;
     check(!saw_loose, "an active key does not list loose files");
 
-    dir.write("game/Kingdoms.key", Bytes(4, 0));
+    dir.write("game/Kingdoms.key", Bytes{0});
     oa::AssetStore zero_word(root);
     (void)zero_word.discover(oa::kingdoms_discovery_plan());
     check(
