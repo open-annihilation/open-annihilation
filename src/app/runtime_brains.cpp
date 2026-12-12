@@ -262,6 +262,11 @@ void Runtime::seat_chosen_brains() {
                     refuse(error.empty() ? "the brain could not be read" : error);
                     continue;
                 }
+                if (choice->folder.empty() && !choice->classic_calls) {
+                    read = classic_package_for_seat(
+                        std::move(*read), false, shipped_classic_archive()
+                    );
+                }
                 installed = std::make_shared<const InstalledBrain>(std::move(*read));
             }
             brain_seat_packages_[player] = installed;

@@ -984,7 +984,10 @@ open-annihilation --headless-check --brain-match steady-commander,builtin --brai
 Both seats are computer players. `A` and `B` are separated by one comma and
 are not trimmed. `builtin` is the built-in computer player. A seat that
 holds `/` or `\`, or starts with `.`, is a brain's folder. Any other seat
-is the id of a brain installed under the user folder's `Brains`.
+is the id of a brain installed under the user folder's `Brains`. The
+installed id `classic`, when its files are not this build's Classic, plays
+the `classic.oabrain` shipped with the game. A folder is played as its own
+files.
 `--brain-levels` is two levels in the same order, or left out. A brain
 match needs `--headless-check`, `--match-ticks` and `--brain-map`.
 `--brain-levels` and `--brain-map` need `--brain-match`. A brain match
