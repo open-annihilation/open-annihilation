@@ -10,6 +10,7 @@
 #include "oa/core/game_state.h"
 #include "oa/data/script_host/script_host.hpp"
 #include "oa/formats/zip.hpp"
+#include "oa/platform/files.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/scratch_directory.hpp"
 
@@ -501,11 +502,62 @@ void shipped_classic_replaces_a_changed_install(const fs::path& classic_dir) {
         seats::classic_package_for_seat(*real, false, archive_path);
     OA_CHECK(!already.swapped);
     OA_CHECK(seats::package_is_classic(already.brain));
+    const fs::path missing_path = scratch.path / "missing.oabrain";
     const seats::ClassicPackage missing =
-        seats::classic_package_for_seat(*stale, false, scratch.path / "missing.oabrain");
+        seats::classic_package_for_seat(*stale, false, missing_path);
     OA_CHECK(!missing.swapped);
     OA_CHECK(!seats::package_is_classic(missing.brain));
-    OA_CHECK(missing.archive_note.find("could not be read") != std::string::npos);
+    OA_CHECK(
+        missing.archive_note ==
+        oa::platform::path_to_utf8(missing_path) + " is missing; the installed copy plays this seat"
+    );
+
+    const fs::path garbage_path = scratch.path / "garbage.oabrain";
+    write_file(garbage_path, "not a package");
+    const seats::ClassicPackage garbage =
+        seats::classic_package_for_seat(*stale, false, garbage_path);
+    OA_CHECK(!garbage.swapped);
+    OA_CHECK(!seats::package_is_classic(garbage.brain));
+    const std::string garbage_named = oa::platform::path_to_utf8(garbage_path);
+    OA_CHECK(garbage.archive_note.find(garbage_named + " could not be read (") == 0);
+    OA_CHECK(
+        garbage.archive_note.find("); the installed copy plays this seat") != std::string::npos
+    );
+    OA_CHECK(
+        garbage.archive_note.find(
+            oa::formats::zip::zip_status_message(oa::formats::zip::ZipStatus::no_end_record)
+        ) != std::string::npos
+    );
+
+    const fs::path other_path = scratch.path / "other.oabrain";
+    // NewEntry keeps views, so the bytes have to outlive the archive write.
+    std::vector<std::pair<std::string, std::vector<uint8_t>>> other_files = real->files;
+    for (auto& held : other_files) {
+        if (held.first == "lua/profile.lua" && !held.second.empty())
+            held.second[0] = static_cast<uint8_t>(held.second[0] ^ 0x1u);
+    }
+    std::vector<oa::formats::zip::NewEntry> other_entries;
+    other_entries.reserve(other_files.size());
+    for (const auto& held : other_files)
+        other_entries.push_back({held.first, held.second});
+    std::vector<uint8_t> other_archive;
+    OA_CHECK(oa::formats::zip::write_archive(other_entries, other_archive, zip_error));
+    {
+        std::ofstream out(other_path, std::ios::binary);
+        if (!out)
+            throw std::runtime_error("cannot write the other package");
+        out.write(
+            reinterpret_cast<const char*>(other_archive.data()),
+            static_cast<std::streamsize>(other_archive.size())
+        );
+    }
+    const seats::ClassicPackage other = seats::classic_package_for_seat(*stale, false, other_path);
+    OA_CHECK(!other.swapped);
+    OA_CHECK(!seats::package_is_classic(other.brain));
+    OA_CHECK(
+        other.archive_note == oa::platform::path_to_utf8(other_path) +
+                                  " is not this build's Classic; the installed copy plays this seat"
+    );
 
     std::string seat_error;
     const seats::BrainForSeat through =

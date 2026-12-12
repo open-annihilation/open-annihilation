@@ -1155,7 +1155,9 @@ BRAIN is an installed brain's id, or a folder (a path that holds `/` or
 this machine plays, in a skirmish, a campaign mission or a loaded game. A
 seat a brain already plays keeps that brain. A network game seats no
 shadow. The built-in player plays each seat as before. The brain's orders
-are recorded and not applied.
+are recorded and not applied. An installed id `classic` whose files are
+not this build's Classic is the `classic.oabrain` shipped with the game,
+the same rule as a seat, and the game says so on standard error.
 
 At the end of the run, one line is printed for each shadowed seat:
 

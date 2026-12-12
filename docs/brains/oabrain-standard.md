@@ -1835,9 +1835,15 @@ An installed brain whose id is `classic`, and whose files are not that
 fingerprint, is not Classic. A match that asks for that installed id, in a
 setup or by name, plays the `classic.oabrain` shipped with the game when
 that package is this build's Classic, so the seat is given
-`brain.shared_random` and `brain.setup_random`. A brain named by a folder
-is played as the files in that folder. The id still grants nothing: the
-shipped package is seated because its files match.
+`brain.shared_random` and `brain.setup_random`. A shadow of that installed
+id does the same. A brain named by a folder is played as the files in that
+folder. The id still grants nothing: the shipped package is seated because
+its files match.
+
+When that archive is missing, cannot be read, or is not this build's
+Classic, the installed copy plays the seat. One line on standard error
+names the archive path and which of those three it is. An archive that
+cannot be read also gives the reader's reason.
 
 That test is the only grant for two behaviours:
 
