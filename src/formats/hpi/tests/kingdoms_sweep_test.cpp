@@ -42,6 +42,14 @@ std::string file_name(const char* path) {
     return slash == std::string::npos ? text : text.substr(slash + 1);
 }
 
+// This install prefixes every map package name with one space. The pinned
+// path is that name without the space, so the comparison drops it.
+std::string_view package_name(std::string_view name) {
+    if (!name.empty() && name.front() == ' ')
+        return name.substr(1);
+    return name;
+}
+
 std::string extension_of(std::string_view path) {
     const auto slash = path.find_last_of("/\\");
     const auto name = slash == std::string_view::npos ? path : path.substr(slash + 1);
@@ -115,7 +123,8 @@ int main() {
         const auto wanted = file_name(pin.path);
         std::optional<oa::HpiArchive> archive;
         for (const auto& package : packages) {
-            if (!same_text(package.filename().string(), wanted))
+            const auto on_disk = package.filename().string();
+            if (!same_text(package_name(on_disk), wanted))
                 continue;
             auto opened = oa::open_hpi_file(package);
             if (!opened.ok()) {
