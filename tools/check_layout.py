@@ -795,7 +795,7 @@ def tier_for(module, tiers, modules=None):
 
 
 def tier_place(module):
-    """Return the tier a module's tree requires, or None when the tree requires none.
+    """Return the tier this module's tree requires, or None when no tree requires one.
 
     A module under src/kingdoms is kingdoms, and one under src/totala is
     totala. A module outside both keeps the tier its row gives, except that
