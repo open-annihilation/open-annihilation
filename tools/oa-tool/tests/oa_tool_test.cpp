@@ -10,6 +10,7 @@
 
 #include "oa/formats/hpi.hpp"
 #include "oa/formats/png.hpp"
+#include "v2_bytes.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/scratch_directory.hpp"
 
@@ -212,6 +213,21 @@ void test_commands(const Scratch& scratch) {
     OA_CHECK(decode_png.status == oa::tool::exit_done);
     OA_CHECK(decode_png.out == "2x1 RGB -> " + decoded_png.string() + "\n");
     check_png_2x1(decoded_png);
+
+    const std::string stored_text = "version two\n";
+    const std::vector<uint8_t> stored(stored_text.begin(), stored_text.end());
+    const oa::hpi_test::V2File version_two[] = {{"gamedata/v2.tdf", stored, false, false, 1}};
+    const auto version_two_path = scratch.path / "version2.hpi";
+    write_bytes(version_two_path, oa::hpi_test::write_v2(version_two).bytes);
+    const auto listed_v2 = run({"list", version_two_path.string()});
+    OA_CHECK(listed_v2.status == oa::tool::exit_done);
+    OA_CHECK(listed_v2.out == "gamedata/v2.tdf\t" + std::to_string(stored.size()) + "\n");
+    const auto extracted_v2_path = scratch.path / "v2.tdf";
+    const auto extracted_v2 =
+        run({"extract", version_two_path.string(), "gamedata/v2.tdf", extracted_v2_path.string()});
+    OA_CHECK(extracted_v2.status == oa::tool::exit_done);
+    OA_CHECK(extracted_v2.out.empty());
+    OA_CHECK(read_bytes(extracted_v2_path) == stored);
 }
 
 void test_help() {

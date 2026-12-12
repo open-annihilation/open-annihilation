@@ -3,6 +3,8 @@
 
 #include "oa/formats/hpi.hpp"
 
+#include "kingdoms_internal.hpp"
+
 #include "oa/base/threads.hpp"
 #include "oa/formats/zip/stream.hpp"
 
@@ -317,6 +319,64 @@ std::vector<LooseItem> loose_listing(const std::filesystem::path& directory) {
     );
     items.insert(items.begin(), LooseItem{std::string(kCurrentDirectory), directory, true, 0});
     return items;
+}
+
+constexpr uintmax_t kSignatureKeyByteLimit = 1U << 20;
+
+/// Reads the first eight bytes and reports whether they are an HPI header of `version`.
+///
+/// @param path the file
+/// @param version the version word
+/// @return true when the marker and the version match
+bool archive_is_version(const std::filesystem::path& path, uint32_t version) {
+    std::ifstream input(path, std::ios::binary);
+    uint8_t bytes[8] = {};
+    input.read(reinterpret_cast<char*>(bytes), sizeof bytes);
+    if (input.gcount() != static_cast<std::streamsize>(sizeof bytes))
+        return false;
+    const auto word = [](const uint8_t* at) {
+        return static_cast<uint32_t>(at[0]) | (static_cast<uint32_t>(at[1]) << 8) |
+               (static_cast<uint32_t>(at[2]) << 16) | (static_cast<uint32_t>(at[3]) << 24);
+    };
+    return word(bytes) == formats::hpi::HeaderMarker && word(bytes + 4) == version;
+}
+
+/// Reads the signature key of `name` from the top of the first folder that has it.
+///
+/// A missing name is inactive. A file over the size limit, or one that cannot
+/// be read, is malformed.
+///
+/// @param roots the folders, first first
+/// @param name the file name, matched without case; empty reads nothing
+/// @return the key
+hpi_detail::SignatureKey
+signature_key_in(const std::vector<std::filesystem::path>& roots, std::string_view name) {
+    if (name.empty())
+        return {};
+    const auto malformed =
+        hpi_detail::SignatureKey{hpi_detail::KeyState::malformed, {}, {}, {}, {}, 0};
+    for (const auto& root : roots) {
+        for (const auto& item : loose_listing(root)) {
+            if (item.directory || !same_archive_file_name(item.name, name))
+                continue;
+            std::error_code error;
+            const auto size = std::filesystem::file_size(item.path, error);
+            if (error || size > kSignatureKeyByteLimit)
+                return malformed;
+            std::ifstream input(item.path, std::ios::binary);
+            std::vector<uint8_t> bytes(static_cast<std::size_t>(size));
+            if (!bytes.empty()) {
+                input.read(
+                    reinterpret_cast<char*>(bytes.data()),
+                    static_cast<std::streamsize>(bytes.size())
+                );
+            }
+            if (input.gcount() != static_cast<std::streamsize>(bytes.size()))
+                return malformed;
+            return hpi_detail::load_signature_key(bytes);
+        }
+    }
+    return {};
 }
 
 /// Tells whether a name at the top of a layered folder is hidden from the
@@ -1929,7 +1989,7 @@ void AssetStore::mount(const std::filesystem::path& archive) {
         fail(error);
 }
 
-bool AssetStore::try_mount(const std::filesystem::path& archive, std::string* error) {
+bool AssetStore::try_mount(const std::filesystem::path& archive, std::string* error, bool disc) {
     if (is_mounted(archive)) {
         if (error != nullptr)
             *error = "already mounted";
@@ -1953,7 +2013,7 @@ bool AssetStore::try_mount(const std::filesystem::path& archive, std::string* er
             *error = opened.error.message;
         return false;
     }
-    mounts_.push_back(Mount{absolute, std::move(*opened.value), {}});
+    mounts_.push_back(Mount{absolute, std::move(*opened.value), {}, disc});
     mount_paths_.push_back(absolute);
     return true;
 }
@@ -1994,6 +2054,13 @@ std::vector<DiscoveredArchive> AssetStore::discover(
     const DiscoveryPlan& plan, std::span<const std::filesystem::path> removable_roots
 ) {
     drop_vanished_mounts();
+    greatest_stamp_ = plan.scan == DiscoveryScan::kingdoms;
+    archives_only_ = false;
+    hpi_detail::SignatureKey key;
+    if (greatest_stamp_ && !plan.signature_key.empty()) {
+        key = signature_key_in(loose_roots_, plan.signature_key);
+        archives_only_ = key.state == hpi_detail::KeyState::active;
+    }
     std::vector<DiscoveredArchive> report;
     // A listed name is pulled out of every group and mounted later, in the
     // list's order. An empty list pulls nothing, so the groups scan as before.
@@ -2012,8 +2079,33 @@ std::vector<DiscoveredArchive> AssetStore::discover(
                 return &item;
         return nullptr;
     };
+    const bool kingdoms_scan = greatest_stamp_;
+    // A kingdoms candidate that is not version 2, or whose signature the key
+    // refuses, is reported and does not count toward the limit. A key that
+    // cannot be read mounts nothing.
+    const auto accept = [&](const LooseItem& item, std::string& error) {
+        if (!kingdoms_scan)
+            return true;
+        if (key.state == hpi_detail::KeyState::malformed) {
+            error = "signature key could not be read";
+            return false;
+        }
+        if (!archive_is_version(item.path, formats::hpi::VersionV2)) {
+            error = "unsupported HPI version";
+            return false;
+        }
+        if (key.state == hpi_detail::KeyState::active &&
+            !hpi_detail::signature_accepts(key, item.path)) {
+            error = "HPI archive signature was not accepted";
+            return false;
+        }
+        return true;
+    };
     const auto scan =
-        [&](const std::vector<LooseItem>& items, std::string_view pattern, int limit) {
+        [&](const std::vector<LooseItem>& items, std::string_view pattern, int limit, bool disc) {
+            // Zero mounts none of the group. A negative limit mounts every match.
+            if (limit == 0)
+                return;
             int remaining = limit;
             for (const auto& item : items) {
                 if (dot_entry(item) || !match_host_pattern(item.name, pattern))
@@ -2025,8 +2117,10 @@ std::vector<DiscoveredArchive> AssetStore::discover(
                 DiscoveredArchive outcome{
                     item.path, false, {}, is_mounted(item.path), empty_file(item)
                 };
-                if (!outcome.already_mounted && !outcome.hiding)
-                    outcome.mounted = try_mount(item.path, &outcome.error);
+                if (!outcome.already_mounted && !outcome.hiding) {
+                    if (accept(item, outcome.error))
+                        outcome.mounted = try_mount(item.path, &outcome.error, disc);
+                }
                 report.push_back(std::move(outcome));
                 if (report.back().mounted && --remaining == 0)
                     break;
@@ -2062,9 +2156,19 @@ std::vector<DiscoveredArchive> AssetStore::discover(
     disc_listings.reserve(removable_roots.size());
     for (const auto& root : removable_roots)
         disc_listings.push_back(loose_listing(root));
-    scan(folders, plan.revision_archive, -1);
-    scan(folders, plan.ccx_pattern, -1);
-    scan(folders, plan.ufo_pattern, -1);
+    if (kingdoms_scan) {
+        scan(folders, plan.hpi_pattern, plan.hpi_limit, false);
+        scan(folders, plan.ufo_pattern, -1, false);
+        for (const auto& listing : disc_listings)
+            scan(listing, plan.disc_pattern, -1, true);
+        if (plan.folders_as_disc)
+            scan(folders, plan.disc_pattern, -1, true);
+        mark_loose_shadows();
+        return report;
+    }
+    scan(folders, plan.revision_archive, -1, false);
+    scan(folders, plan.ccx_pattern, -1, false);
+    scan(folders, plan.ufo_pattern, -1, false);
     for (const auto& archive : plan.installation_archives) {
         const LooseItem* found = find_named(folders, archive);
         for (std::size_t index = 0; found == nullptr && index < disc_listings.size(); ++index)
@@ -2092,11 +2196,11 @@ std::vector<DiscoveredArchive> AssetStore::discover(
             outcome.mounted = try_mount(found->path, &outcome.error);
         report.push_back(std::move(outcome));
     }
-    scan(folders, plan.hpi_pattern, plan.hpi_limit);
+    scan(folders, plan.hpi_pattern, plan.hpi_limit, false);
     for (const auto& listing : disc_listings)
-        scan(listing, plan.disc_pattern, -1);
+        scan(listing, plan.disc_pattern, -1, false);
     if (plan.folders_as_disc)
-        scan(folders, plan.disc_pattern, -1);
+        scan(folders, plan.disc_pattern, -1, false);
     mark_loose_shadows();
     return report;
 }
@@ -2106,7 +2210,8 @@ void AssetStore::mark_loose_shadows() {
         loose_index_->reset();
     for (auto& mounted : mounts_)
         mounted.marks.assign(mounted.archive.nodes().size(), 0);
-    if (!mounts_.empty())
+    // An active key does not let a loose file hide an archive file.
+    if (!archives_only_ && !mounts_.empty())
         for (const auto& root : loose_roots_) {
             walk_root_ = root;
             walked_folders_.clear();
@@ -2120,7 +2225,7 @@ void AssetStore::mark_loose_shadows() {
         return;
     auto updated = std::make_shared<PackLayer>(*current);
     for (auto& entry : updated->entries)
-        entry.hidden = loose_path(entry.path).has_value();
+        entry.hidden = !archives_only_ && loose_path(entry.path).has_value();
     const base::threads::LockGuard guard(pack_layer_->lock);
     if (pack_layer_->layer == current)
         pack_layer_->layer = std::move(updated);
@@ -2260,15 +2365,37 @@ AssetStore::loose_path_listed_in(std::size_t root, const std::string& key) const
 
 std::optional<AssetStore::ArchivedNode>
 AssetStore::archived_node(std::string_view resource, const std::filesystem::path* skipped) const {
+    std::optional<ArchivedNode> kept;
+    std::optional<ArchivedNode> disc;
+    uint32_t kept_stamp = 0;
+    uint32_t disc_stamp = 0;
     for (std::size_t index = 0; index < mounts_.size(); ++index) {
         const auto& mounted = mounts_[index];
         if (skipped != nullptr && mounted.path == *skipped)
             continue;
         const auto node = mounted.archive.lookup(resource);
-        if (node && !mounted.archive.nodes()[*node].directory())
+        if (!node || mounted.archive.nodes()[*node].directory())
+            continue;
+        if (!greatest_stamp_)
             return ArchivedNode{index, *node};
+        const auto stamp = mounted.archive.nodes()[*node].stamp;
+        // An equal stamp keeps the earlier mount, so a replacement needs a
+        // strictly greater stamp.
+        if (mounted.disc) {
+            if (!disc || stamp > disc_stamp) {
+                disc = ArchivedNode{index, *node};
+                disc_stamp = stamp;
+            }
+            continue;
+        }
+        if (!kept || stamp > kept_stamp) {
+            kept = ArchivedNode{index, *node};
+            kept_stamp = stamp;
+        }
     }
-    return std::nullopt;
+    if (kept)
+        return kept;
+    return disc;
 }
 
 std::optional<AssetData> AssetStore::read_present_skipping(
@@ -2281,7 +2408,9 @@ std::optional<AssetData> AssetStore::read_present_skipping(
             return std::nullopt;
         return MutatorLayerOps::read_entry(*hit.layer, *hit.decision.entry);
     }
-    if (const auto loose = loose_path(resource))
+    if (archives_only_)
+        note_lookup(resource);
+    else if (const auto loose = loose_path(resource))
         return AssetData{read_loose(*loose), *loose, false};
     if (const auto found = archived_node(resource, skipped)) {
         const auto& mounted = mounts_[found->mount];
@@ -2326,7 +2455,9 @@ AssetStore::providing_archive(std::string_view resource) const {
         note_mutator(observer_, resource, hit.decision.owner(), hit.decision.hidden());
         return std::nullopt;
     }
-    if (loose_path(resource))
+    if (archives_only_)
+        note_lookup(resource);
+    else if (loose_path(resource))
         return std::nullopt;
     if (const auto found = archived_node(resource, nullptr))
         return mounts_[found->mount].path;
@@ -2363,7 +2494,7 @@ bool AssetStore::mount_pack_layer(PackLayerSpec spec, std::string* error) {
         return false;
     }
     for (auto& entry : built->entries)
-        entry.hidden = loose_path(entry.path).has_value();
+        entry.hidden = !archives_only_ && loose_path(entry.path).has_value();
     built->serial = next_pack_serial();
     const base::threads::LockGuard guard(pack_layer_->lock);
     if (pack_layer_->layer) {
@@ -2487,7 +2618,9 @@ Provider AssetStore::provider(std::string_view resource) const {
             return {};
         return MutatorLayerOps::provider_of(*hit.layer, *hit.decision.entry);
     }
-    if (const auto loose = loose_path(resource))
+    if (archives_only_)
+        note_lookup(resource);
+    else if (const auto loose = loose_path(resource))
         return {ProviderKind::loose, *loose, "loose:" + utf8_text(*loose)};
     if (const auto found = archived_node(resource, nullptr)) {
         const auto& path = mounts_[found->mount].path;
@@ -2607,30 +2740,34 @@ std::vector<FoundEntry> AssetStore::find(std::string_view pattern, FindScope sco
     if (layer_start && !scope.continue_into_mounts)
         return found;
     if (loose_start || layer_start) {
-        std::vector<std::filesystem::path> folders;
-        const bool roots = directory.empty();
-        if (roots) {
-            folders = loose_roots_;
-        } else {
-            const std::string trimmed(directory.substr(0, directory.size() - 1));
-            if (!trimmed.empty() && trimmed.find(':') == std::string::npos) {
-                const auto key = normalized_path(trimmed);
-                for (const auto& root : loose_roots_)
-                    if (auto folder = find_loose_directory(root, key))
-                        folders.push_back(std::move(*folder));
+        if (!archives_only_) {
+            std::vector<std::filesystem::path> folders;
+            const bool roots = directory.empty();
+            if (roots) {
+                folders = loose_roots_;
+            } else {
+                const std::string trimmed(directory.substr(0, directory.size() - 1));
+                if (!trimmed.empty() && trimmed.find(':') == std::string::npos) {
+                    const auto key = normalized_path(trimmed);
+                    for (const auto& root : loose_roots_)
+                        if (auto folder = find_loose_directory(root, key))
+                            folders.push_back(std::move(*folder));
+                }
             }
+            if (!folders.empty())
+                for (const auto& item : merged_listing(folders, roots)) {
+                    if (!match_host_pattern(item.name, spec))
+                        continue;
+                    if (!item.directory &&
+                        MutatorLayerOps::omit_file(
+                            mutator.get(), child_path(directory, item.name), observer_, hidden_noted
+                        ))
+                        continue;
+                    found.push_back(
+                        {item.name, item.directory, item.directory ? 0 : item.size, -1}
+                    );
+                }
         }
-        if (!folders.empty())
-            for (const auto& item : merged_listing(folders, roots)) {
-                if (!match_host_pattern(item.name, spec))
-                    continue;
-                if (!item.directory &&
-                    MutatorLayerOps::omit_file(
-                        mutator.get(), child_path(directory, item.name), observer_, hidden_noted
-                    ))
-                    continue;
-                found.push_back({item.name, item.directory, item.directory ? 0 : item.size, -1});
-            }
         if (!scope.continue_into_mounts)
             return found;
         scope.first_mount = 0;
@@ -2656,8 +2793,8 @@ void AssetStore::find_in_mounts(
             for (uint32_t i = 0; i < parent.child_count; ++i) {
                 const auto index = parent.first_child + i;
                 const ArchiveNode& child = archive.nodes()[index];
-                const bool shadowed =
-                    index < marks.size() && (marks[index] & kShadowedByLoose) != 0;
+                const bool shadowed = !archives_only_ && index < marks.size() &&
+                                      (marks[index] & kShadowedByLoose) != 0;
                 if (!match_wildcard(child.name, spec) || shadowed)
                     continue;
                 if (!child.directory() &&
@@ -2743,7 +2880,9 @@ ResourceFile* AssetStore::open(std::string_view resource) const {
             return nullptr;
         return MutatorLayerOps::open_entry(hit.layer, *hit.decision.entry);
     }
-    if (const auto loose = loose_path(resource)) {
+    if (archives_only_) {
+        note_lookup(resource);
+    } else if (const auto loose = loose_path(resource)) {
         auto* file = new ResourceFile;
         file->loose.open(*loose, std::ios::binary);
         if (file->loose) {
@@ -2755,15 +2894,13 @@ ResourceFile* AssetStore::open(std::string_view resource) const {
         }
         delete file;
     }
-    for (const auto& mounted : mounts_) {
-        const auto node = mounted.archive.lookup(resource);
-        if (!node || mounted.archive.nodes()[*node].directory())
-            continue;
+    if (const auto found = archived_node(resource, nullptr)) {
+        const auto& mounted = mounts_[found->mount];
         auto* file = new ResourceFile;
         file->archive = &mounted.archive;
         file->archive_path = &mounted.path;
-        file->node = *node;
-        file->size = mounted.archive.nodes()[*node].size;
+        file->node = found->node;
+        file->size = mounted.archive.nodes()[found->node].size;
         return file;
     }
     if (const auto layer = pack_layer_snapshot()) {

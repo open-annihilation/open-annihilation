@@ -3,7 +3,7 @@
 
 # HPI archives: the reader, the layered asset store over archives and loose
 # files, and the writer.
-add_library(oa-formats-hpi assets.cpp archive.cpp asset_store.cpp hpi_writer.cpp)
+add_library(oa-formats-hpi assets.cpp archive.cpp asset_store.cpp hpi_writer.cpp kingdoms.cpp)
 add_library(oa::formats::hpi ALIAS oa-formats-hpi)
 target_include_directories(oa-formats-hpi PUBLIC include)
 target_link_libraries(oa-formats-hpi PUBLIC oa-base-bytes oa-formats-sqsh ZLIB::ZLIB oa-options)
@@ -20,6 +20,12 @@ if(BUILD_TESTING)
   # The installed game's archives mount by the discovery rules the
   # synthetic layouts pin.
   oa_add_game_data_test(hpi-data oa-hpi-test --data)
+  # The Kingdoms installation: 16 root archives, 181 map packages, and the
+  # stamped path each disputed file is read from.
+  add_executable(oa-hpi-kingdoms-test tests/kingdoms_sweep_test.cpp)
+  target_link_libraries(oa-hpi-kingdoms-test PRIVATE oa-formats-hpi oa-test-game-data oa-options)
+  oa_add_kingdoms_game_data_test(kingdoms-hpi-sweep-data oa-hpi-kingdoms-test)
+  set_tests_properties(kingdoms-hpi-sweep-data PROPERTIES TIMEOUT 180)
 endif()
 
 if(BUILD_TESTING)

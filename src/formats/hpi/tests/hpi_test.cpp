@@ -5,6 +5,7 @@
 #include "oa/formats/hpi.hpp"
 #include "base_discovery_plan.hpp"
 #include "oa/formats/sqsh.hpp"
+#include "v2_bytes.hpp"
 #include "oa/test/game_assets.hpp"
 
 #include <zlib.h>
@@ -204,7 +205,15 @@ void hpi_version_must_be_one() {
     TempDir dir;
     auto bytes = archive_of({{"a", text("x"), 0}});
     put32(bytes, 4, 0x00020000U);
-    check(opening_fails(dir.write("v2.hpi", bytes)), "version 2 rejected");
+    check(
+        opening_fails(dir.write("marked.hpi", bytes)),
+        "a version-1 body marked version 2 is refused"
+    );
+    put32(bytes, 4, 0x00030000U);
+    check(
+        opening_fails(dir.write("v3.hpi", bytes), "unsupported HPI version"),
+        "an unknown version is refused"
+    );
 }
 
 void hpi_header_key_ff_disables_decryption() {
@@ -1566,6 +1575,325 @@ void asset_store_lists_installed_folders(std::span<const fs::path> mounts) {
     }
 }
 
+Bytes bytes_of(std::string_view value) {
+    return Bytes(value.begin(), value.end());
+}
+
+oa::hpi_test::V2File v2_file(
+    std::string path, std::string_view value, bool zlib, uint32_t stamp, bool scrambled = false
+) {
+    return {std::move(path), bytes_of(value), zlib, scrambled, stamp};
+}
+
+void hpi_v2_round_trip() {
+    TempDir dir;
+    Bytes zeros(70000, 0);
+    const oa::hpi_test::V2File files[] = {
+        {"kmap/plain.tnt", bytes_of("stored"), false, 3, false},
+        {"kmap/packed.ota", bytes_of("zzzzzzzzzz"), true, 4, false},
+        {"wide.bin", zeros, true, 1, false},
+        {"notes.txt", bytes_of("hello"), false, 9, false},
+    };
+    const auto archive = oa::hpi_test::write_v2(files);
+    oa::HpiArchive opened_archive = opened(dir.write("pack.hpi", archive.bytes));
+    check(opened_archive.entries().size() == 4, "version 2 lists every file");
+    check(opened_archive.read("kmap/plain.tnt").value == bytes_of("stored"), "stored entry");
+    check(opened_archive.read("kmap/packed.ota").value == bytes_of("zzzzzzzzzz"), "zlib entry");
+    check(opened_archive.read("wide.bin").value == zeros, "one zlib chunk may pass 64 KiB");
+    const auto node = opened_archive.lookup("notes.txt");
+    check(node && opened_archive.nodes()[*node].stamp == 9, "version 2 keeps the file stamp");
+
+    oa::hpi_test::V2Options scrambled;
+    scrambled.compress_directory = true;
+    scrambled.scramble_directory = true;
+    const oa::hpi_test::V2File nested[] = {
+        v2_file("kmap/a.tnt", "map", false, 2),
+    };
+    const auto encoded = oa::hpi_test::write_v2(nested, scrambled);
+    check(
+        oa::base::bytes::load_le32(encoded.bytes.data() + encoded.directory_offset) ==
+            oa::formats::hpi::ChunkMarker,
+        "a scrambled directory block is one SQSH chunk"
+    );
+    oa::HpiArchive encoded_archive = opened(dir.write("encoded.hpi", encoded.bytes));
+    check(encoded_archive.read("kmap/a.tnt").value == bytes_of("map"), "scrambled directory reads");
+}
+
+void hpi_v2_refuses_malformed() {
+    TempDir dir;
+    const oa::hpi_test::V2File files[] = {v2_file("a", "x", true, 1)};
+    auto archive = oa::hpi_test::write_v2(files);
+    bool flipped = false;
+    for (std::size_t at = 0; at + 4 < archive.bytes.size(); ++at) {
+        if (oa::base::bytes::load_le32(archive.bytes.data() + at) != oa::formats::hpi::ChunkMarker)
+            continue;
+        archive.bytes[at + 15] ^= 0xFF;
+        flipped = true;
+        break;
+    }
+    check(flipped, "the zlib file has a SQSH chunk");
+    check(
+        opening_fails(dir.write("checksum.hpi", archive.bytes), "SQUASHERR_BADCHECKSUM"),
+        "a bad chunk checksum is refused"
+    );
+
+    auto truncated = oa::hpi_test::write_v2(files).bytes;
+    truncated.resize(24);
+    check(
+        opening_fails(dir.write("short.hpi", truncated), "truncated"), "a short header is refused"
+    );
+
+    auto names = oa::hpi_test::write_v2(files);
+    put32(names.bytes, names.directory_offset + 20, 0x00FFFFFFU);
+    check(
+        opening_fails(dir.write("name.hpi", names.bytes), "name"),
+        "a name outside the name block is refused"
+    );
+
+    auto list = oa::hpi_test::write_v2(files);
+    put32(list.bytes, list.directory_offset + 12, 0x00FFFFFFU);
+    check(
+        opening_fails(dir.write("list.hpi", list.bytes), "outside"),
+        "a file list outside the directory is refused"
+    );
+
+    auto cycle = oa::hpi_test::write_v2(files);
+    put32(cycle.bytes, cycle.directory_offset + 4, 0);
+    put32(cycle.bytes, cycle.directory_offset + 8, 1);
+    check(
+        opening_fails(dir.write("cycle-v2.hpi", cycle.bytes), "cycle"),
+        "a directory cycle is refused"
+    );
+
+    auto negative = oa::hpi_test::write_v2(files);
+    put32(negative.bytes, negative.directory_offset + 20 + 8, 0xFFFFFFFFU);
+    check(
+        opening_fails(dir.write("negative.hpi", negative.bytes), "negative"),
+        "a negative file size is refused"
+    );
+}
+
+uint32_t mix_word(std::span<const uint8_t> bytes) {
+    uint8_t total = 0;
+    uint8_t mixed = 0;
+    uint8_t folded = 0;
+    uint8_t added = 0;
+    for (std::size_t index = 0; index < bytes.size(); ++index) {
+        const auto byte = bytes[index];
+        const auto low = static_cast<uint8_t>(index);
+        total = static_cast<uint8_t>(total + byte);
+        mixed = static_cast<uint8_t>(mixed ^ byte);
+        folded = static_cast<uint8_t>(folded + static_cast<uint8_t>(low ^ byte));
+        added = static_cast<uint8_t>(added ^ static_cast<uint8_t>(low + byte));
+    }
+    return static_cast<uint32_t>(total) | (static_cast<uint32_t>(mixed) << 8) |
+           (static_cast<uint32_t>(folded) << 16) | (static_cast<uint32_t>(added) << 24);
+}
+
+Bytes digest_of(std::span<const uint8_t> bytes) {
+    const auto word = mix_word(bytes);
+    const auto words = bytes.size() / 4;
+    uint32_t sum = 0;
+    uint32_t mixed = 0;
+    uint32_t folded = 0;
+    uint32_t added = 0;
+    if (words != 0) {
+        auto index = static_cast<uint32_t>(words - 1);
+        for (std::size_t at = 0; at < words; ++at) {
+            const auto value = oa::base::bytes::load_le32(bytes.data() + at * 4);
+            mixed ^= value;
+            sum += value;
+            folded += value ^ index;
+            added ^= value + index;
+            --index;
+        }
+    }
+    Bytes out(24);
+    const uint32_t parts[] = {static_cast<uint32_t>(bytes.size()), word, sum, mixed, folded, added};
+    for (std::size_t index = 0; index < 6; ++index)
+        oa::base::bytes::store_le32(out.data() + index * 4, parts[index]);
+    return out;
+}
+
+uint32_t mod_uint(std::span<const uint8_t> bytes, uint32_t modulus) {
+    uint32_t value = 0;
+    for (const auto byte : bytes)
+        value = static_cast<uint32_t>((static_cast<uint64_t>(value) * 256U + byte) % modulus);
+    return value;
+}
+
+Bytes forge_signature(const oa::hpi_test::V2Archive& archive) {
+    const uint32_t prime = 23;
+    const uint32_t order = 11;
+    const uint32_t generator = 2;
+    const uint32_t public_value = 8;
+    Bytes region(archive.bytes.begin() + 8, archive.bytes.begin() + 28);
+    region.insert(
+        region.end(),
+        archive.bytes.begin() + archive.directory_offset,
+        archive.bytes.begin() + archive.directory_offset + archive.directory_size
+    );
+    const auto message = mod_uint(digest_of(region), order);
+    const auto power = [](uint32_t base, uint32_t exponent, uint32_t modulus) {
+        uint32_t result = 1;
+        base %= modulus;
+        while (exponent != 0) {
+            if ((exponent & 1U) != 0)
+                result = static_cast<uint32_t>(static_cast<uint64_t>(result) * base % modulus);
+            base = static_cast<uint32_t>(static_cast<uint64_t>(base) * base % modulus);
+            exponent >>= 1U;
+        }
+        return result;
+    };
+    for (uint32_t second = 0; second < 256; ++second) {
+        for (uint32_t first = 1; first < order; ++first) {
+            const auto element = static_cast<uint32_t>(
+                static_cast<uint64_t>(power(generator, second, prime)) *
+                power(public_value, first, prime) % prime
+            );
+            if ((element + message) % order == first)
+                return {static_cast<uint8_t>(first), static_cast<uint8_t>(second)};
+        }
+    }
+    return {};
+}
+
+const uint8_t kTestKey[] = {
+    0x30, 0x0c, 0x02, 0x01, 23, 0x02, 0x01, 11, 0x02, 0x01, 2, 0x02, 0x01, 8
+};
+
+fs::path write_signed(
+    TempDir& dir,
+    const std::string& name,
+    const std::string& path,
+    std::string_view body,
+    uint32_t stamp
+) {
+    const oa::hpi_test::V2File files[] = {v2_file(path, body, false, stamp)};
+    auto archive = oa::hpi_test::write_v2(files);
+    const auto signature = forge_signature(archive);
+    check(signature.size() == 2, "a small key can sign " + name);
+    oa::hpi_test::attach_signature(archive, signature);
+    return dir.write(name, archive.bytes);
+}
+
+void kingdoms_discovery_stamps_and_key() {
+    TempDir dir;
+    const auto root = dir.path() / "game";
+    const auto disc = dir.path() / "disc";
+    fs::create_directories(root / "units");
+    fs::create_directories(disc);
+    std::ofstream(root / "units" / "a.fbi") << "loose";
+    dir.write("game/old.hpi", archive_of({{"units/d.fbi", text("v1"), 0}}));
+    dir.write(
+        "game/a.hpi", oa::hpi_test::write_v2({v2_file("units/d.fbi", "low", false, 1)}).bytes
+    );
+    dir.write(
+        "game/b.hpi", oa::hpi_test::write_v2({v2_file("units/d.fbi", "high", false, 5)}).bytes
+    );
+    dir.write(
+        "game/plain.hpi", oa::hpi_test::write_v2({v2_file("units/b.fbi", "plain", false, 1)}).bytes
+    );
+    dir.write(
+        "disc/only.hpi", oa::hpi_test::write_v2({v2_file("units/c.fbi", "disc", false, 9)}).bytes
+    );
+    dir.write(
+        "disc/a.hpi", oa::hpi_test::write_v2({v2_file("units/d.fbi", "from-disc", false, 99)}).bytes
+    );
+
+    oa::AssetStore open_store(root);
+    (void)open_store.discover(oa::kingdoms_discovery_plan(), std::span<const fs::path>(&disc, 1));
+    check(open_store.read("units/a.fbi").bytes == text("loose"), "without a key a loose file wins");
+    check(
+        open_store.read("units/d.fbi").bytes == text("high"), "the greater stamp provides the file"
+    );
+    check(
+        open_store.providing_archive("units/d.fbi")->filename() == "b.hpi",
+        "a disc copy loses to a copy that is not on the disc"
+    );
+    check(
+        open_store.read("units/c.fbi").bytes == text("disc"),
+        "a disc archive supplies a file nobody else has"
+    );
+    bool refused_old = false;
+    for (const auto& path : open_store.mount_paths())
+        if (path.filename() == "old.hpi")
+            refused_old = true;
+    check(!refused_old, "a version-1 archive is not mounted");
+    check(
+        open_store.mount_paths().size() == 5, "every version-2 archive mounts, including the disc"
+    );
+
+    write_signed(dir, "game/a.hpi", "units/d.fbi", "low", 1);
+    write_signed(dir, "game/b.hpi", "units/a.fbi", "archived", 5);
+    dir.write("game/Kingdoms.key", Bytes(kTestKey, kTestKey + sizeof kTestKey));
+    oa::AssetStore keyed(root);
+    const auto report =
+        keyed.discover(oa::kingdoms_discovery_plan(), std::span<const fs::path>(&disc, 1));
+    check(
+        keyed.read("units/a.fbi").bytes == text("archived"),
+        "an active key reads the archive, not the loose file"
+    );
+    check(keyed.read("units/a.fbi").archived, "the file is marked as archived");
+    int refused_signature = 0;
+    int refused_version = 0;
+    for (const auto& outcome : report) {
+        if (outcome.mounted)
+            continue;
+        if (outcome.path.filename() == "old.hpi") {
+            ++refused_version;
+            check(
+                outcome.error.find("unsupported HPI version") != std::string::npos,
+                "version 1 is named"
+            );
+        } else if (outcome.error.find("signature") != std::string::npos) {
+            ++refused_signature;
+        }
+    }
+    check(refused_version == 1, "the version-1 archive is reported");
+    check(refused_signature == 3, "plain.hpi and both disc archives fail the signature");
+    bool saw_loose = false;
+    for (const auto& entry : keyed.find("units\\*.fbi"))
+        if (entry.mount < 0)
+            saw_loose = true;
+    check(!saw_loose, "an active key does not list loose files");
+
+    dir.write("game/Kingdoms.key", Bytes(4, 0));
+    oa::AssetStore zero_word(root);
+    (void)zero_word.discover(oa::kingdoms_discovery_plan());
+    check(
+        zero_word.read("units/a.fbi").bytes == text("loose"),
+        "a zero word leaves loose files in front"
+    );
+    check(
+        zero_word.read("units/b.fbi").bytes == text("plain"),
+        "a zero word mounts a version-2 archive"
+    );
+
+    dir.write("game/Kingdoms.key", Bytes{0x01, 0x02, 0x03, 0x04});
+    oa::AssetStore broken(root);
+    const auto broken_report = broken.discover(oa::kingdoms_discovery_plan());
+    check(broken.mount_paths().empty(), "a key that is not four integers mounts nothing");
+    check(
+        !broken_report.empty() && broken_report.front().error == "signature key could not be read",
+        "a malformed key is the reason"
+    );
+    check(
+        broken.read("units/a.fbi").bytes == text("loose"), "a malformed key still reads loose files"
+    );
+
+    fs::remove(root / "Kingdoms.key");
+    oa::AssetStore missing(root);
+    (void)missing.discover(oa::kingdoms_discovery_plan());
+    check(
+        missing.read("units/b.fbi").bytes == text("plain"), "a missing key still mounts version 2"
+    );
+    check(
+        missing.mount_paths().size() == 3,
+        "a negative limit mounts every version-2 archive in the folder"
+    );
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1591,6 +1919,9 @@ int main(int argc, char** argv) {
         hpi_writer_round_trip();
         hpi_requires_copyright_trailer_any_year();
         hpi_version_must_be_one();
+        hpi_v2_round_trip();
+        hpi_v2_refuses_malformed();
+        kingdoms_discovery_stamps_and_key();
         hpi_header_key_ff_disables_decryption();
         hpi_lookup_last_duplicate_wins();
         hpi_intermediate_file_ends_lookup();

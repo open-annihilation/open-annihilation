@@ -459,8 +459,9 @@ const Command command_table[] = {
         "list",
         "ARCHIVE",
         "List the files in an archive.",
-        "Reads an HPI archive and writes nothing. Prints one line per file, in the archive's "
-        "order: the path inside the archive, a tab and the file's size in bytes.",
+        "Reads an HPI archive, version 1 or version 2, and writes nothing. Prints one line per "
+        "file, in the archive's order: the path inside the archive, a tab and the file's size "
+        "in bytes.",
         1,
         1,
         run_list,
@@ -470,7 +471,8 @@ const Command command_table[] = {
         "extract",
         "ARCHIVE ENTRY OUTPUT",
         "Copy one file out of an archive.",
-        "Reads one entry from an HPI archive and writes its bytes to OUTPUT. Prints nothing.",
+        "Reads one entry from an HPI archive, version 1 or version 2, and writes its bytes to "
+        "OUTPUT. Prints nothing.",
         3,
         3,
         run_extract,

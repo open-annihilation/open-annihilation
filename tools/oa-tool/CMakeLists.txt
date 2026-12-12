@@ -59,6 +59,7 @@ target_compile_definitions(oa-tool-commands PRIVATE "OA_ENGINE_VERSION=\"${PROJE
 
 if(BUILD_TESTING)
   add_executable(oa-tool-test tests/oa_tool_test.cpp)
+  target_include_directories(oa-tool-test PRIVATE ${PROJECT_SOURCE_DIR}/src/formats/hpi/tests)
   target_link_libraries(oa-tool-test PRIVATE oa-tool-commands oa-test-support oa-options)
   add_test(NAME tools-oa-tool COMMAND oa-tool-test)
   set_tests_properties(tools-oa-tool PROPERTIES TIMEOUT 60)

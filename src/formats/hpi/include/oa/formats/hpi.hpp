@@ -29,6 +29,9 @@ inline constexpr uint32_t ChunkMarker = 0x48535153U;  // "SQSH"
 inline constexpr uint32_t VersionV1 = 0x00010000U;    // Total Annihilation
 inline constexpr uint32_t VersionV2 = 0x00020000U;    // TA: Kingdoms
 inline constexpr uint16_t HeaderSize = 20;
+inline constexpr uint16_t HeaderSizeV2 = 32;
+inline constexpr uint16_t DirectoryRecordSizeV2 = 20;
+inline constexpr uint16_t FileRecordSizeV2 = 24;
 inline constexpr uint16_t DirectoryEntrySize = 9;
 inline constexpr uint16_t FileEntrySize = 9;
 inline constexpr uint16_t ChunkHeaderSize = 9;
@@ -47,6 +50,20 @@ struct Header {
     uint32_t directory_size{};
     uint32_t decrypt_key{};
     uint32_t offset{};
+};
+
+// Version 2 header. The directory and the names are two blocks. A block that
+// begins with SQSH is one chunk; any other block is stored as written. The
+// signature word is where a signature is read from, when a key asks for one.
+struct HeaderV2 {
+    uint32_t marker{};
+    uint32_t version{};
+    uint32_t directory_offset{};
+    uint32_t directory_size{};
+    uint32_t name_offset{};
+    uint32_t name_size{};
+    uint32_t data_offset{};
+    uint32_t signature_offset{};
 };
 
 struct ChunkHeader {
@@ -79,6 +96,11 @@ struct FileEntry {
 #pragma pack(pop)
 
 static_assert(sizeof(Header) == HeaderSize);
+static_assert(sizeof(HeaderV2) == HeaderSizeV2);
+static_assert(offsetof(HeaderV2, directory_offset) == 8);
+static_assert(offsetof(HeaderV2, name_offset) == 16);
+static_assert(offsetof(HeaderV2, data_offset) == 24);
+static_assert(offsetof(HeaderV2, signature_offset) == 28);
 static_assert(offsetof(Header, version) == 4);
 static_assert(offsetof(Header, directory_size) == 8);
 static_assert(offsetof(Header, decrypt_key) == 12);
@@ -246,6 +268,10 @@ struct ArchiveNode {
     // Directories: children occupy nodes[first_child, first_child + child_count).
     uint32_t first_child{};
     uint32_t child_count{};
+    /// Version 2: the unsigned stamp compared when several archives hold one
+    /// path. The greater stamp wins, and an equal stamp keeps the archive
+    /// mounted earlier. Version 1 leaves it zero.
+    uint32_t stamp{};
 
     /// Returns whether the record is a subdirectory.
     [[nodiscard]] bool directory() const noexcept {
@@ -310,20 +336,23 @@ class ArchiveBuffer final : public ArchiveSource {
 class HpiArchive {
   public:
 
-    /// Validates an archive and resolves its decrypted directory block.
+    /// Validates an archive and resolves its directory into nodes().
     ///
-    /// The archive must be HPI version 1 with the copyright trailer; the
-    /// directory is resolved into nodes() and the source is kept for reads.
+    /// Version 1 decrypts one directory block. Version 2 reads a directory
+    /// block and a name block: a block that starts with SQSH is one chunk,
+    /// and any other block is stored as written. A version-2 file whose
+    /// compressed size is 0 is stored bytes; any other file is one SQSH
+    /// chunk. Both versions require the copyright trailer.
     ///
     /// @param source the archive's stored bytes; null is refused as not_found
     /// @return the archive; or, at its archive offset, bad_signature for a
     ///         missing marker or copyright trailer, unsupported_version for
-    ///         a version other than 1, truncated for a directory block the
-    ///         source cannot supply, limit_exceeded for a directory over 256
-    ///         MiB, more than a million entries or nesting deeper than 128,
-    ///         cycle for a directory reached twice, out_of_range for a node,
-    ///         list, name or file record outside the directory block, or
-    ///         malformed for an unterminated name
+    ///         a version other than 1 or 2, truncated for a block the source
+    ///         cannot supply, limit_exceeded for a directory over 256 MiB,
+    ///         more than a million entries or nesting deeper than 128, cycle
+    ///         for a directory reached twice, out_of_range for a node, list,
+    ///         name or file record outside its block, or malformed for an
+    ///         unterminated name or a chunk that does not decode
     [[nodiscard]] static base::bytes::Decoded<HpiArchive>
     open(std::unique_ptr<ArchiveSource> source);
     /// Validates an archive held in memory, as open() does for any source.
@@ -699,13 +728,30 @@ struct ListedArchives {
     std::vector<std::string> names;
 };
 
+/// Which scan discovery runs.
+enum class DiscoveryScan : uint8_t {
+    /// Revision archive, ccx, ufo, named archives, hpi, then the disc.
+    /// The earliest mount that holds a path provides it.
+    total_annihilation,
+    /// `*.HPI`, then `*.UFO`, then the disc's `*.hpi`, with no count limit
+    /// unless hpi_limit says otherwise. A version other than 2 is not
+    /// mounted. When signature_key names a key whose word is not zero, an
+    /// archive whose signature does not match is not mounted, and a loose
+    /// file does not hide an archive file. The file with the greater stamp
+    /// provides a path; an equal stamp keeps the earlier mount. A disc
+    /// archive provides a path only when no other mount does.
+    kingdoms,
+};
+
 /// The archive groups discovery mounts, in mount order: the revision archive,
 /// then the ccx and ufo groups, each in Windows NTFS name order, then the
 /// installation archives in the order written, then the hpi group in NTFS
-/// name order, then the disc. A group's pattern names the archives it mounts,
-/// matched without case; a pattern that matches nothing mounts nothing. An
-/// empty installation-archive list mounts nothing in that slot, which is the
-/// order of a plan that does not name any.
+/// name order, then the disc. A kingdoms scan mounts the hpi group, then the
+/// ufo group, then the disc, and does not use the revision archive, the ccx
+/// group or the named installation archives. A group's pattern names the
+/// archives it mounts, matched without case; a pattern that matches nothing
+/// mounts nothing. An empty installation-archive list mounts nothing in that
+/// slot, which is the order of a plan that does not name any.
 struct DiscoveryPlan {
     /// File name of the revision archive, matched without case. Empty mounts none.
     std::string revision_archive{};
@@ -723,7 +769,8 @@ struct DiscoveryPlan {
     /// Pattern of the main group, of which at most hpi_limit mount. Empty mounts none.
     std::string hpi_pattern{};
     /// Most archives of the hpi group mounted; a candidate that fails to open
-    /// does not count. Zero mounts none of the group.
+    /// does not count. Zero mounts none of the group. A negative limit mounts
+    /// every match.
     int hpi_limit{};
     /// Pattern of the archives mounted from each removable root, without limit.
     /// Empty mounts none.
@@ -738,7 +785,53 @@ struct DiscoveryPlan {
     /// of another folder's archive of its name. A folder not listed mounts
     /// what the groups find. Empty lists no folder.
     std::vector<ListedArchives> listed_folders{};
+    /// Which scan to run. total_annihilation leaves the groups above in their
+    /// usual order.
+    DiscoveryScan scan{DiscoveryScan::total_annihilation};
+    /// File name of the signature key, matched without case in the store's
+    /// folders. Empty does not check signatures. A missing, empty or
+    /// zero-word file does not either. A file that is not a key of four
+    /// integers mounts nothing.
+    std::string signature_key{};
 };
+
+/// What a folder holds of TA: Kingdoms. GOG's folder is recognised by
+/// goggame.dll or a goggame info file beside the archives; other releases
+/// are a folder that holds a version-2 data.hpi and are not named further.
+struct KingdomsInstall {
+    /// True when data.hpi is an HPI version 2 archive.
+    bool present{false};
+    /// True when the folder is GOG's.
+    bool gog{false};
+    /// True when IPData.hpi and IPMissions.hpi are both HPI version 2.
+    /// False is the Iron Plague missing from this folder.
+    bool iron_plague{false};
+};
+
+/// Reports which Kingdoms parts a folder holds.
+///
+/// @param folder the folder that may hold data.hpi
+/// @return which parts are present; a folder without version-2 data.hpi is empty
+[[nodiscard]] KingdomsInstall inspect_kingdoms_install(const std::filesystem::path& folder);
+
+/// Returns the scan TA: Kingdoms uses: version-2 `*.HPI` then `*.UFO`, the
+/// disc's `*.hpi`, and the signature key Kingdoms.key.
+///
+/// Map packages under Maps are not part of the scan. kingdoms_map_packages
+/// lists them. Each is an HPI version 2 archive whose files live under kmap/.
+///
+/// @return the plan
+[[nodiscard]] DiscoveryPlan kingdoms_discovery_plan();
+
+/// Lists the map packages in a folder's Maps directory.
+///
+/// The directory and the `.kmp` suffix are matched without case. The names
+/// are in NTFS order. A missing Maps directory lists nothing.
+///
+/// @param folder the folder that may hold Maps
+/// @return the package files
+[[nodiscard]] std::vector<std::filesystem::path>
+kingdoms_map_packages(const std::filesystem::path& folder);
 
 /// Watches the resources and listings a store is asked for.
 struct LookupObserver {
@@ -863,8 +956,12 @@ class AssetStore {
     ///
     /// @param archive host path of the archive
     /// @param[out] error receives the reason when not mounted, if not null
+    /// @param disc true when the archive comes from a removable root; a
+    ///        kingdoms scan uses it only for a path no other mount holds
     /// @return true when mounted; false for an invalid or already-mounted path
-    bool try_mount(const std::filesystem::path& archive, std::string* error = nullptr);
+    bool try_mount(
+        const std::filesystem::path& archive, std::string* error = nullptr, bool disc = false
+    );
     /// Scans the game directory and removable roots for archives, as the game does.
     ///
     /// Mounts that no longer open are dropped first. Then rev<version>.GP3,
@@ -1366,9 +1463,12 @@ class AssetStore {
         uint32_t node{};
     };
 
-    /// Finds the first mount holding a resource as a file.
+    /// Finds the mount that provides a resource as a file.
     ///
-    /// A directory of that name sends the search on to the next mount.
+    /// A directory of that name sends the search on to the next mount. The
+    /// usual scan keeps the earliest mount. A kingdoms scan keeps the greater
+    /// file stamp, and on an equal stamp the earlier mount; a disc mount is
+    /// used only when no other mount holds the file.
     ///
     /// @param resource '\\'- or '/'-separated path
     /// @param skipped mount path to pass over, or null
@@ -1433,6 +1533,8 @@ class AssetStore {
         HpiArchive archive;
         // Per-node mount-time marks (loose shadowing), indexed like nodes().
         std::vector<uint8_t> marks;
+        /// True when the archive was mounted from a removable root.
+        bool disc{false};
     };
 
     // The folders loose files come from, highest precedence first.
@@ -1440,6 +1542,11 @@ class AssetStore {
     LookupObserver observer_{};
     std::vector<Mount> mounts_;
     std::vector<std::filesystem::path> mount_paths_;
+    /// True after a kingdoms scan: the greater file stamp provides a path.
+    bool greatest_stamp_{false};
+    /// True when a kingdoms key is active: loose files are not searched, and
+    /// they do not hide archive files.
+    bool archives_only_{false};
     // Folder listings kept by loose-file lookups; null in a moved-from store.
     struct LooseIndex;
     std::unique_ptr<LooseIndex> loose_index_;
