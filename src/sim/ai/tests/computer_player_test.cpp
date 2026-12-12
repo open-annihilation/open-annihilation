@@ -3614,6 +3614,19 @@ void test_startup_placement_draws() {
         gapped.roll == before_handover + 8 && with_gap.players[1].present != 0,
         "startup draws: a seat skipped at the start draws when it is handed over"
     );
+    // A restored loading keyframe keeps the pass and not the setup flag.
+    const auto before_reopen = beside.roll;
+    const auto human_land = human_and_computer.players[0].knowledge.land_grid;
+    computer_players_reopen_setup(&human_and_computer);
+    check(
+        computer_players_initialize(&human_and_computer, host_for(beside)), "startup draws: reopen"
+    );
+    check(
+        beside.roll == before_reopen + 16 && !human_and_computer.players[0].present &&
+            human_and_computer.players[1].present &&
+            !same_grid(human_and_computer.players[0].knowledge.land_grid, human_land),
+        "startup draws: reopening the setup draws every occupied seat again"
+    );
     computer_players_release(&computer_only);
     computer_players_release(&human_and_computer);
     computer_players_release(&with_gap);

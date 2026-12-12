@@ -288,6 +288,15 @@ void computer_players_release(ComputerPlayers* state) noexcept;
 /// @return false for a null state, world or type table
 bool computer_players_initialize(ComputerPlayers* state, const ComputerHost& host) noexcept;
 
+/// Clears the setup flag so the next initialisation prepares the records again.
+///
+/// The match's load pass is stored with a keyframe. The setup flag is not, so a
+/// restored loading keyframe would otherwise skip the placement draws. Null does
+/// nothing.
+///
+/// @param[in,out] state computer players
+void computer_players_reopen_setup(ComputerPlayers* state) noexcept;
+
 /// Gives a computer player the controller it would have had at the start.
 ///
 /// +AI hands a human to the computer after the game has started. The next

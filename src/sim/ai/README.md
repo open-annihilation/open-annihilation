@@ -14,7 +14,8 @@ run this player. Match rules select any changes to the built-in player.
 - `computer_players_configure` stores the profile text and the build-list
   runs. `computer_players_initialize` prepares a placement record, and its
   eight draws, for every occupied seat except a mirrored remote one, in seat
-  order, and gives a controller only to a computer seat.
+  order, and gives a controller only to a computer seat. The match's load
+  pass reopens that setup, so a restored loading keyframe draws again.
 - `computer_profile_apply` applies `plan`, `weight` and `limit` lines.
   `computer_apply_weight` and `computer_apply_limit` apply one line.
 - `computer_profile_lines` walks a profile with that same tokenizer and

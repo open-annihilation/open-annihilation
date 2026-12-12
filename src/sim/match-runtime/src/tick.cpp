@@ -94,6 +94,9 @@ void Match::run_load_pass() {
     std::array<std::array<float, 2>, OA_PLAYER_COUNT> stores{};
     for (std::size_t player = 0; player < stores.size(); ++player)
         stores[player] = {game.players[player].energy, game.players[player].metal};
+    // The pass is in a keyframe and the setup flag is not. A restored loading
+    // keyframe keeps the pass, so the draws have to be allowed again.
+    sim::ai::computer_players_reopen_setup(sim::ai::match_computer_players(*this));
     sim::ai::prepare_match_computer_players(*this);
     advance_path_search();
     update_player_slots();

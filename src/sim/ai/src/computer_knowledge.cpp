@@ -987,6 +987,12 @@ bool computer_players_initialize(ComputerPlayers* state, const ComputerHost& hos
     return true;
 }
 
+void computer_players_reopen_setup(ComputerPlayers* state) noexcept {
+    if (state == nullptr)
+        return;
+    state->initialized = 0;
+}
+
 void computer_players_adopt(
     ComputerPlayers* state, const ComputerHost& host, uint8_t player
 ) noexcept {
