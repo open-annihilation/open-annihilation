@@ -283,17 +283,18 @@ void apply_default(const oamut::Option& option, ResolvedOption& made) {
 std::optional<InstalledBrain> read_oabrain_package(const fs::path& path, std::string& error) {
     std::vector<uint8_t> archive;
     if (!read_exact(path, archive, error)) {
-        error = "the shipped classic brain could not be read";
+        if (error.empty())
+            error = "the package folder could not be read";
         return std::nullopt;
     }
     if (archive.size() > oa::formats::zip::max_archive_bytes) {
-        error = "the shipped classic brain could not be read";
+        error = oa::formats::zip::zip_status_message(oa::formats::zip::ZipStatus::too_large);
         return std::nullopt;
     }
     oa::formats::zip::CentralDirectory directory;
     oa::formats::zip::ZipError zip_error;
     if (!oa::formats::zip::read_directory(archive, directory, zip_error)) {
-        error = "the shipped classic brain could not be read";
+        error = oa::formats::zip::zip_status_message(zip_error.status);
         return std::nullopt;
     }
     InstalledBrain installed;
@@ -304,7 +305,7 @@ std::optional<InstalledBrain> read_oabrain_package(const fs::path& path, std::st
             continue;
         std::vector<uint8_t> bytes;
         if (!oa::formats::zip::read_entry(archive, entry, bytes, zip_error)) {
-            error = "the shipped classic brain could not be read";
+            error = oa::formats::zip::zip_status_message(zip_error.status);
             return std::nullopt;
         }
         installed.files.emplace_back(entry.name, std::move(bytes));
@@ -314,15 +315,38 @@ std::optional<InstalledBrain> read_oabrain_package(const fs::path& path, std::st
             return held.first == oabrain::manifest_file;
         });
     if (manifest_at == installed.files.end()) {
-        error = "the shipped classic brain could not be read";
+        error = "oabrain.yaml is missing";
         return std::nullopt;
     }
     std::vector<oabrain::Problem> problems;
     if (!oabrain::read_manifest(manifest_at->second, installed.manifest, problems)) {
-        error = "the shipped classic brain could not be read";
+        error = problems.empty() ? "oabrain.yaml could not be read"
+                                 : oabrain::describe(problems.front());
         return std::nullopt;
     }
     return installed;
+}
+
+/// The path a player sees in an archive sentence. A path that cannot be
+/// named is the words "the shipped classic brain".
+std::string archive_named(const fs::path& path) {
+    std::string named = oa::platform::path_to_utf8(path);
+    if (named.empty())
+        named = "the shipped classic brain";
+    return named;
+}
+
+/// One sentence: the archive is missing, or it could not be read for
+/// `cause`. The installed copy plays the seat.
+std::string archive_unread(const fs::path& path, bool missing, std::string_view cause) {
+    const std::string named = archive_named(path);
+    if (missing)
+        return named + " is missing; the installed copy plays this seat";
+    std::string sentence = named;
+    sentence += " could not be read (";
+    sentence += cause.empty() ? std::string_view("the archive could not be read") : cause;
+    sentence += "); the installed copy plays this seat";
+    return sentence;
 }
 
 } // namespace
@@ -350,15 +374,21 @@ ClassicPackage classic_package_for_seat(
         out.brain = std::move(installed);
         return out;
     }
+    std::error_code present;
+    if (!fs::is_regular_file(shipped_archive, present)) {
+        out.brain = std::move(installed);
+        out.archive_note = archive_unread(shipped_archive, true, {});
+        return out;
+    }
     std::string error;
     std::optional<InstalledBrain> shipped = read_oabrain_package(shipped_archive, error);
     if (!shipped || shipped->manifest.id != "classic" || !package_is_classic(*shipped)) {
         out.brain = std::move(installed);
         if (!shipped)
-            out.archive_note =
-                error.empty() ? "the shipped classic brain could not be read" : error;
+            out.archive_note = archive_unread(shipped_archive, false, error);
         else
-            out.archive_note = "the shipped classic brain is not this build's Classic";
+            out.archive_note = archive_named(shipped_archive) +
+                               " is not this build's Classic; the installed copy plays this seat";
         return out;
     }
     out.brain = std::move(*shipped);

@@ -323,7 +323,11 @@ void Runtime::seat_shadow_brains() {
     shadow_report_printed_ = false;
     std::filesystem::path brains_folder = user_folder() / std::string(brains_folder_name);
     std::string id = options_.brain_shadow;
-    if (brain_match_folder(options_.brain_shadow)) {
+    // A folder keeps its own files. An installed id is read the same way a
+    // seat is, so a stale classic plays the Classic that travels with the
+    // game.
+    const bool named_by_folder = brain_match_folder(options_.brain_shadow);
+    if (named_by_folder) {
         const std::filesystem::path folder = oa::platform::path_from_utf8(options_.brain_shadow);
         brains_folder = folder.parent_path();
         const std::string named = oa::platform::path_to_utf8(folder.filename());
@@ -339,16 +343,18 @@ void Runtime::seat_shadow_brains() {
             continue;
         try {
             std::string error;
-            const std::optional<InstalledBrain> installed =
-                read_installed_brain(brains_folder, id, error);
-            if (!installed) {
+            const BrainForSeat read =
+                read_brain_for_seat(brains_folder, id, named_by_folder, error);
+            if (!read.brain) {
                 report_seat(player, id, error.empty() ? "the brain could not be read" : error);
                 continue;
             }
+            log_classic_substitution(player, read.swapped, read.archive_note);
+            const InstalledBrain& installed = *read.brain;
             BrainSeatChoice choice;
-            choice.id = installed->manifest.id;
+            choice.id = installed.manifest.id;
             ResolvedSeat resolved;
-            if (!resolve_seat(*installed, choice, resolved, error)) {
+            if (!resolve_seat(installed, choice, resolved, error)) {
                 report_seat(player, id, error.empty() ? "the brain could not be seated" : error);
                 continue;
             }
@@ -356,14 +362,14 @@ void Runtime::seat_shadow_brains() {
             std::vector<oa::sim::brains::OptionValue> options;
             std::vector<oa::sim::brains::NetworkFile> networks;
             oa::sim::brains::SeatSpec spec =
-                seat_spec(player, *installed, resolved, files, options, networks);
+                seat_spec(player, installed, resolved, files, options, networks);
             spec.shadow = true;
             spec.shadow_sections = options_.brain_shadow_sections;
             prepare_brain_report(
                 player,
-                installed->manifest.name,
+                installed.manifest.name,
                 resolved.version,
-                installed->manifest.id,
+                installed.manifest.id,
                 resolved.level
             );
             store_brain_game_facts();

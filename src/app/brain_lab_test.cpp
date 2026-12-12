@@ -1405,6 +1405,43 @@ void an_installed_brain_is_copied_to_the_workbench() {
     fs::remove_all(scratch, ignored);
 }
 
+/// A Workbench copy of a stale installed Classic is the shipped package's
+/// files, and a second call keeps the copy that is already there.
+void a_stale_classic_workbench_copy_is_the_shipped_package() {
+    namespace fs = std::filesystem;
+    const fs::path scratch = oa::test::make_scratch_directory("oa-brain-lab-classic-package");
+    const fs::path brains = scratch / "Brains";
+    write_file(brains / "classic" / "lua" / "profile.lua", "stale\n");
+    write_file(brains / "classic" / ".oa-origin.yaml", "oa-origin: 1\n");
+    const std::string manifest = "oabrain: 1\nid: classic\n";
+    const std::string profile = "return { shipped = true }\n";
+    std::vector<std::pair<std::string, std::vector<uint8_t>>> package;
+    const auto hold = [&](std::string path, std::string_view text) {
+        package.emplace_back(std::move(path), std::vector<uint8_t>(text.begin(), text.end()));
+    };
+    hold("oabrain.yaml", manifest);
+    hold("lua/profile.lua", profile);
+    bool made = false;
+    std::string error;
+    const std::optional<fs::path> copy =
+        lab::brain_lab_workbench_copy(brains, "classic", made, error, &package);
+    OA_CHECK(copy.has_value() && made && error.empty());
+    if (!copy)
+        return;
+    OA_CHECK(*copy == brains / "Workbench" / "classic");
+    OA_CHECK(file_text(*copy / "oabrain.yaml") == manifest);
+    OA_CHECK(file_text(*copy / "lua" / "profile.lua") == profile);
+    OA_CHECK(!fs::exists(*copy / ".oa-origin.yaml"));
+    OA_CHECK(file_text(brains / "classic" / "lua" / "profile.lua") == "stale\n");
+    write_file(*copy / "lua" / "profile.lua", "kept\n");
+    OA_CHECK(lab::brain_lab_workbench_copy(brains, "classic", made, error, &package) == copy);
+    OA_CHECK(!made);
+    OA_CHECK(file_text(*copy / "lua" / "profile.lua") == "kept\n");
+    OA_CHECK(file_text(brains / "classic" / "lua" / "profile.lua") == "stale\n");
+    std::error_code ignored;
+    fs::remove_all(scratch, ignored);
+}
+
 void the_editor_opens_finds_and_reads_changes() {
     namespace fs = std::filesystem;
     const fs::path scratch = oa::test::make_scratch_directory("oa-brain-lab-editor");
@@ -2873,6 +2910,7 @@ int main() {
         a_file_is_saved_and_its_syntax_checked();
         a_traceback_names_its_source();
         an_installed_brain_is_copied_to_the_workbench();
+        a_stale_classic_workbench_copy_is_the_shipped_package();
         the_editor_opens_finds_and_reads_changes();
         lua_blocks_fold();
         folded_blocks_show_as_one_line();
