@@ -34,7 +34,9 @@
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/platform/job_pool.hpp"
 #include "oa/platform/render_probe.hpp"
+#include "oa/app/renderer_picture.hpp"
 #include "oa/present/colour_vision/colour_vision.hpp"
+#include "oa/present/renderer.hpp"
 #include "oa/present/photo/looks.hpp"
 #include "oa/sim/unit_movement/terrain.hpp"
 #include "oa/ui/hud/health_bar.hpp"
@@ -44,6 +46,7 @@
 #include <array>
 #include <bit>
 #include <cmath>
+#include <functional>
 #include <iostream>
 #include <limits>
 #include <memory>
@@ -271,9 +274,14 @@ struct FullTurned {
     using Inputs = renderer_live_scene::Inputs;
     using CardCorner = renderer_live_scene::CardCorner;
     using Context = renderer_live_gpu::Context;
+    using Vertex = renderer_live_gpu::Vertex;
     using Result = renderer_live_gpu::Result;
     using Lights = renderer_live_gpu::Lights;
     using DepthCue = renderer_live_gpu::DepthCue;
+    using AtlasUpdate = renderer_live_gpu::AtlasUpdate;
+    using WaterEffects = renderer_live_gpu::WaterEffects;
+    using KeptGround = renderer_live_gpu::KeptGround;
+    using ModelDraws = renderer_live_gpu::ModelDraws;
     using Overlay = renderer_live_gpu::Overlay;
     static constexpr bool legacy = false;
     static constexpr auto largest_vertex_count = renderer_live_gpu::largest_vertex_count;
@@ -310,9 +318,14 @@ struct LegacyTurned {
     using Inputs = renderer_legacy_scene::Inputs;
     using CardCorner = renderer_legacy_scene::CardCorner;
     using Context = renderer_legacy_gpu::Context;
+    using Vertex = renderer_legacy_gpu::Vertex;
     using Result = renderer_legacy_gpu::Result;
     using Lights = renderer_legacy_gpu::Lights;
     using DepthCue = renderer_legacy_gpu::DepthCue;
+    using AtlasUpdate = renderer_legacy_gpu::AtlasUpdate;
+    using WaterEffects = renderer_legacy_gpu::WaterEffects;
+    using KeptGround = renderer_legacy_gpu::KeptGround;
+    using ModelDraws = renderer_legacy_gpu::ModelDraws;
     using Overlay = renderer_legacy_gpu::Overlay;
     static constexpr bool legacy = true;
     static constexpr auto largest_vertex_count = renderer_legacy_gpu::largest_vertex_count;
@@ -351,6 +364,63 @@ struct TurnedParts : Module {
     std::optional<typename Module::Scene> parked_scene{};
     typename Module::Context gpu{};
 };
+
+/// The live picture's frame: the arguments of the module's render. The
+/// registered context is the module's card context. The seam does not read this.
+template <class Module>
+struct TurnedFrame {
+    std::span<const typename Module::Vertex> vertices{};
+    std::span<const uint8_t> texture_rgba{};
+    uint32_t texture_width{};
+    uint32_t texture_height{};
+    uint64_t atlas_revision{};
+    uint32_t output_width{};
+    uint32_t output_height{};
+    const std::array<float, 12>* projection{};
+    std::vector<uint8_t>* output_rgba{};
+    std::string* error{};
+    uint32_t requested_supersample{};
+    const typename Module::AtlasUpdate* atlas_update{};
+    const typename Module::WaterEffects* water{};
+    const typename Module::KeptGround* ground{};
+    std::function<void()> while_drawing{};
+    const typename Module::Lights* lights{};
+    const typename Module::ModelDraws* models{};
+    const typename Module::DepthCue* depth{};
+    typename Module::Result* result{};
+};
+
+/// The turned picture's own draw. `context` is the module's card context.
+template <class Module>
+void draw_turned(void* context, const oa::present::renderer::Scene& scene) {
+    auto* gpu = static_cast<typename Module::Context*>(context);
+    const auto* frame = static_cast<const TurnedFrame<Module>*>(scene.prepared);
+    if (gpu == nullptr || frame == nullptr || frame->result == nullptr ||
+        frame->projection == nullptr || frame->output_rgba == nullptr || frame->error == nullptr)
+        return;
+    *frame->result = Module::render(
+        *gpu,
+        frame->vertices,
+        frame->texture_rgba,
+        frame->texture_width,
+        frame->texture_height,
+        frame->atlas_revision,
+        frame->output_width,
+        frame->output_height,
+        *frame->projection,
+        *frame->output_rgba,
+        *frame->error,
+        frame->requested_supersample,
+        frame->atlas_update,
+        frame->water,
+        frame->ground,
+        frame->while_drawing,
+        frame->lights,
+        frame->models,
+        frame->depth
+    );
+}
+
 } // namespace
 
 struct Runtime::LiveRenderer {
@@ -548,6 +618,9 @@ void Runtime::set_live_renderer_legacy(bool legacy) {
 }
 
 void Runtime::release_live_renderer() noexcept {
+    // The registration goes before the context. Its teardown makes nothing
+    // of its own; the context's destructor releases the device, as before.
+    clear_engine_live_picture();
     // The window's texture shows the card's, which goes with the renderer.
     if (turned_world_tex_ != nullptr)
         SDL_DestroyTexture(turned_world_tex_);
@@ -867,7 +940,9 @@ bool Runtime::live_renderer_active() const noexcept {
     // the tier.
     return (!engine_settings_ || engine_settings_->current.allow_full_3d ||
             director_draws_on_card()) &&
-           (oa::ui::engine_settings::renderer_info(active_renderer()).can.turned_view ||
+           (engine_picture_supports(
+                active_renderer(), oa::present::renderer::Setting::turned_view
+            ) ||
             options_.headless_check) &&
            live_renderer_ &&
            (live_renderer_->camera.yaw_degrees != 0 || live_renderer_->camera.pitch_degrees != 0);
@@ -1944,30 +2019,63 @@ bool Runtime::render_live_match_surface() {
                 const auto model_draws =
                     Parts::card_draws(parts.scene.card_types, parts.scene.cards);
                 const Span drawing(Stage::gpu_total);
-                return built ? Parts::render(
-                                   parts.gpu,
-                                   parts.scene.vertices,
-                                   parts.scene.texture_rgba,
-                                   parts.scene.texture_width,
-                                   parts.scene.texture_height,
-                                   parts.scene.texture_revision,
-                                   match_world_cpu_.width,
-                                   match_world_cpu_.height,
-                                   live.projection,
-                                   live.rgba,
-                                   error,
-                                   tiling && photo_tile_supersample_ > 0
-                                       ? photo_tile_supersample_
-                                       : static_cast<uint32_t>(engine_settings().anti_aliasing),
-                                   &parts.scene.atlas_update,
-                                   &inputs.water,
-                                   &ground,
-                                   rebuild_picking,
-                                   &card_lights,
-                                   &model_draws,
-                                   depth_ptr
-                               )
-                             : Parts::Result::failed;
+                if (!built)
+                    return Parts::Result::failed;
+                // The turned view enters the live picture. Legacy 3D and Full 3D
+                // share that slot; the module that is up is the one registered.
+                TurnedFrame<Parts> frame;
+                frame.vertices = parts.scene.vertices;
+                frame.texture_rgba = parts.scene.texture_rgba;
+                frame.texture_width = parts.scene.texture_width;
+                frame.texture_height = parts.scene.texture_height;
+                frame.atlas_revision = parts.scene.texture_revision;
+                frame.output_width = static_cast<uint32_t>(match_world_cpu_.width);
+                frame.output_height = static_cast<uint32_t>(match_world_cpu_.height);
+                frame.projection = &live.projection;
+                frame.output_rgba = &live.rgba;
+                frame.error = &error;
+                frame.requested_supersample =
+                    tiling && photo_tile_supersample_ > 0
+                        ? photo_tile_supersample_
+                        : static_cast<uint32_t>(engine_settings().anti_aliasing);
+                frame.atlas_update = &parts.scene.atlas_update;
+                frame.water = &inputs.water;
+                frame.ground = &ground;
+                frame.while_drawing = rebuild_picking;
+                frame.lights = &card_lights;
+                frame.models = &model_draws;
+                frame.depth = depth_ptr;
+                typename Parts::Result drawn = Parts::Result::failed;
+                frame.result = &drawn;
+                oa::present::renderer::Hooks hooks;
+                hooks.context = &parts.gpu;
+                hooks.create_resources = picture_resources;
+                hooks.resize = picture_resize;
+                hooks.draw = &draw_turned<Parts>;
+                hooks.teardown = picture_teardown;
+                const oa::ui::engine_settings::Renderer which =
+                    live_renderer_legacy_ ? oa::ui::engine_settings::Renderer::legacy_3d
+                                          : oa::ui::engine_settings::Renderer::full_3d;
+                bind_engine_path(oa::present::renderer::Path::live, which, hooks);
+                // Opening the session brings the classic picture up. A turned
+                // frame can be the first picture, before the card or the bands
+                // have registered, so an empty classic registration stands in
+                // until they do. It claims nothing and draws nothing.
+                if (!oa::present::renderer::engine_session().registered(
+                        oa::present::renderer::Path::classic
+                    ))
+                    oa::present::renderer::engine_session().add(
+                        oa::present::renderer::Path::classic, oa::present::renderer::Hooks{}
+                    );
+                const uint32_t width = match_world_cpu_.width > 0 ? frame.output_width : 0U;
+                const uint32_t height = match_world_cpu_.height > 0 ? frame.output_height : 0U;
+                if (!oa::present::renderer::present(
+                        oa::present::renderer::Path::live,
+                        oa::present::renderer::View{width, height},
+                        &frame
+                    ))
+                    return Parts::Result::failed;
+                return drawn;
             };
             auto result = draw();
             // Optional marker resources can fail independently of the ordinary

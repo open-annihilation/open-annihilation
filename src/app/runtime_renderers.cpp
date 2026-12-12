@@ -16,8 +16,10 @@
 #include "render_run.hpp"
 #include "renderer_hooks.hpp"
 
+#include "oa/app/renderer_picture.hpp"
 #include "oa/app/renderer_records.hpp"
 #include "oa/app/renderer_state.hpp"
+#include "oa/present/renderer.hpp"
 
 #include <array>
 #include <iostream>
@@ -189,15 +191,20 @@ registry::TurnedCardReason Runtime::turned_card_reason() const noexcept {
 
 bool Runtime::off_screen_turned_on_card() const noexcept {
     const Renderer asked = asked_renderer();
-    Renderer turned = renderer_info(asked).can.turned_view ? asked : Renderer::full_3d;
+    Renderer turned = engine_picture_supports(asked, oa::present::renderer::Setting::turned_view)
+                          ? asked
+                          : Renderer::full_3d;
     if (options_.legacy_3d)
         turned = Renderer::legacy_3d;
-    return renderer_info(turned).can.turned_on_card &&
+    return engine_picture_supports(turned, oa::present::renderer::Setting::turned_on_card) &&
            turned_card_reason() == registry::TurnedCardReason::on_card;
 }
 
 void Runtime::switch_renderer(const registry::Selection& selection) {
     const Renderer chosen = selection.chosen;
+    // The picture the renderer enters is registered before the frame asks
+    // what it can do. The draw is filled in when that picture is drawn.
+    note_engine_picture(chosen);
     // A turned view drawn off screen, by a headless check or a director,
     // draws whatever the tier, so the module that places it follows the
     // renderer asked for, not the tier.

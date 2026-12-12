@@ -38,6 +38,7 @@
 #include "oa/present/palette_tables.hpp"
 #include "oa/present/raster.hpp"
 #include "oa/present/renderer.hpp"
+#include "oa/app/renderer_picture.hpp"
 #include "oa/present/scene_grid.hpp"
 #include "oa/ui/console/game_fields.hpp"
 #include "oa/ui/hud/backed_text.hpp"
@@ -542,6 +543,27 @@ bool mirrored_owner(const oa::World& world, const oa::Unit& unit) noexcept {
     return owner.in_use != 0 && owner.status == OA_PLAYER_STATUS_MIRRORED;
 }
 
+/// The classic picture's frame for Software and Hardware 2D: the drawer, the
+/// draw every band takes, and the pool. The registered context is the drawer.
+struct BandFrame {
+    MatchModels* models{};
+    const WorldFrameDraw* draw{};
+    oa::platform::job_pool::Pool* pool{};
+};
+
+void draw_world_bands(
+    MatchModels& models, const WorldFrameDraw& frame, oa::platform::job_pool::Pool* pool
+);
+
+/// The band picture's draw. `context` is the MatchModels the bands run on.
+void draw_registered_bands(void* context, const oa::present::renderer::Scene& scene) {
+    auto* models = static_cast<MatchModels*>(context);
+    const auto* prepared = static_cast<const BandFrame*>(scene.prepared);
+    if (models == nullptr || prepared == nullptr || prepared->draw == nullptr)
+        return;
+    draw_world_bands(*models, *prepared->draw, prepared->pool);
+}
+
 /// Draws the frame's battlefield draws (MatchModels::draws) band by band.
 ///
 /// The bridge is split into one band for each thread the pool runs a job
@@ -561,27 +583,6 @@ bool mirrored_owner(const oa::World& world, const oa::Unit& unit) noexcept {
 void draw_world_bands(
     MatchModels& models, const WorldFrameDraw& frame, oa::platform::job_pool::Pool* pool
 ) {
-    // The bands run once inside the classic picture's draw.
-    thread_local int entered = 0;
-    if (entered == 0) {
-        ++entered;
-
-        struct Reset {
-            int* entered{};
-
-            ~Reset() { --*entered; }
-        } reset{&entered};
-
-        const auto width = frame.target.width > 0 ? static_cast<uint32_t>(frame.target.width) : 0U;
-        const auto height =
-            frame.target.height > 0 ? static_cast<uint32_t>(frame.target.height) : 0U;
-        oa::present::renderer::through(
-            oa::present::renderer::Path::classic, oa::present::renderer::View{width, height}, [&] {
-                draw_world_bands(models, frame, pool);
-            }
-        );
-        return;
-    }
     const auto threads =
         pool != nullptr && models.draws.lenses.empty()
             ? static_cast<int32_t>(std::min(pool->threads(), oa::platform::job_pool::max_threads))
@@ -3815,8 +3816,36 @@ bool Runtime::draw_match_surface() {
     // (draw_megamap), so under it the processor draws neither the list nor
     // the fog: the planning above still runs, for what reads it.
     const bool covered = !directed && megamap_shown();
-    if (!card_world && !live_world && !covered)
-        draw_world_bands(models, frame_draw, draw_pool_.get());
+    if (!card_world && !live_world && !covered) {
+        // Software and Hardware 2D enter the classic picture. The live slot
+        // is not theirs.
+        BandFrame prepared;
+        prepared.models = &models;
+        prepared.draw = &frame_draw;
+        prepared.pool = draw_pool_.get();
+        const auto width =
+            frame_draw.target.width > 0 ? static_cast<uint32_t>(frame_draw.target.width) : 0U;
+        const auto height =
+            frame_draw.target.height > 0 ? static_cast<uint32_t>(frame_draw.target.height) : 0U;
+        oa::present::renderer::Hooks hooks;
+        hooks.context = &models;
+        hooks.create_resources = picture_resources;
+        hooks.resize = picture_resize;
+        hooks.draw = draw_registered_bands;
+        hooks.teardown = picture_teardown;
+        const oa::ui::engine_settings::Renderer drawing = active_renderer();
+        const oa::ui::engine_settings::Renderer classic =
+            picture_path(drawing) == oa::present::renderer::Path::classic
+                ? drawing
+                : oa::ui::engine_settings::Renderer::software;
+        bind_engine_path(oa::present::renderer::Path::classic, classic, hooks);
+        clear_engine_live_picture();
+        oa::present::renderer::present(
+            oa::present::renderer::Path::classic,
+            oa::present::renderer::View{width, height},
+            &prepared
+        );
+    }
     mark(Stage::match_post);
     oa::present::bind_display(bound_display);
     mark_profile(OA_PROFILE_RENDER_STUFF);

@@ -45,7 +45,9 @@
 #include "oa/sim/visibility_state.hpp"
 #include "xrgb_conversion.hpp"
 
+#include "oa/app/renderer_picture.hpp"
 #include "oa/app/renderer_records.hpp"
+#include "oa/present/renderer.hpp"
 
 #include "oa/base/float_precision.hpp"
 #include "oa/platform/machine.hpp"
@@ -205,6 +207,63 @@ void append_triangle(
     return static_cast<int>(std::lround(top + (bottom - top) * fy));
 }
 
+/// The classic picture's frame while the card draws the battlefield: the
+/// arguments of Executor::execute. The registered context is the executor.
+struct ExecutorFrame {
+    const card::CardFrame* frame{};
+    SDL_Texture* target{};
+    bool* ran{};
+};
+
+/// The card picture's own draw.
+void draw_executor(void* context, const oa::present::renderer::Scene& scene) {
+    auto* executor = static_cast<card::Executor*>(context);
+    const auto* prepared = static_cast<const ExecutorFrame*>(scene.prepared);
+    if (executor == nullptr || prepared == nullptr || prepared->frame == nullptr ||
+        prepared->ran == nullptr)
+        return;
+    *prepared->ran = executor->execute(*prepared->frame, prepared->target);
+}
+
+/// The target's size, or no size when there is no target. No size does not
+/// resize the session.
+oa::present::renderer::View target_view(SDL_Texture* target) {
+    if (target == nullptr)
+        return {};
+    float width = 0.0F;
+    float height = 0.0F;
+    if (!SDL_GetTextureSize(target, &width, &height) || width <= 0.0F || height <= 0.0F)
+        return {};
+    return {static_cast<uint32_t>(width), static_cast<uint32_t>(height)};
+}
+
+/// Registers the executor as the classic picture and draws `frame` through it.
+bool present_card(
+    oa::ui::engine_settings::Renderer renderer,
+    card::Executor& executor,
+    const card::CardFrame& frame,
+    SDL_Texture* target
+) {
+    const oa::ui::engine_settings::Renderer claimed =
+        picture_path(renderer) == oa::present::renderer::Path::live
+            ? renderer
+            : oa::ui::engine_settings::Renderer::full_3d;
+    oa::present::renderer::Hooks hooks;
+    hooks.context = &executor;
+    hooks.create_resources = picture_resources;
+    hooks.resize = picture_resize;
+    hooks.draw = draw_executor;
+    hooks.teardown = picture_teardown;
+    bind_engine_path(oa::present::renderer::Path::classic, claimed, hooks);
+    bool ran = false;
+    const ExecutorFrame prepared{&frame, target, &ran};
+    if (!oa::present::renderer::present(
+            oa::present::renderer::Path::classic, target_view(target), &prepared
+        ))
+        return false;
+    return ran;
+}
+
 /// Runs the Full function test on an executor, four batches into one
 /// target read back once: (i) an opaque page of two levels drawn 1:1
 /// NEAREST reads back equal to the page; (ii) the page's level 1 drawn
@@ -351,7 +410,7 @@ run_full_function_test(card::Executor& executor, SDL_Renderer* renderer, bool so
     );
     triangle.index_count = static_cast<uint32_t>(frame.indices.size()) - triangle.first_index;
     frame.batches.push_back(triangle);
-    if (!executor.execute(frame, nullptr))
+    if (!present_card(oa::ui::engine_settings::Renderer::full_3d, executor, frame, nullptr))
         return finish("the test frame: " + executor.error());
     // The target read back once: the page's texels, the enlargement, the
     // blend and the centroid.
@@ -2585,7 +2644,7 @@ bool Runtime::present_full_match_layers(bool dialogs) {
         // card's own.
         if (render_fault_due(RenderFaultPoint::card))
             throw FullCardError(std::string(forced_card_failure));
-        if (!full.executor.execute(frame, full.final_target))
+        if (!present_card(active_renderer(), full.executor, frame, full.final_target))
             throw_frame_failure(full.executor, "the frame");
         oa::base::float_precision::restore_program_float_control();
         full.execute_ns = nanoseconds_since(execute_start);
@@ -2756,7 +2815,7 @@ bool Runtime::present_full_match_layers(bool dialogs) {
                 onto.shift_y = 0.0F;
             }
             move.batches.push_back(onto);
-            if (!full.executor.execute(move, full.final_target))
+            if (!present_card(active_renderer(), full.executor, move, full.final_target))
                 throw_frame_failure(full.executor, "the zoomed-out target's move");
             oa::base::float_precision::restore_program_float_control();
         } else {

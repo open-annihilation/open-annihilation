@@ -107,10 +107,7 @@ existing behaviour changes.
   `blend_reduce` below it.
 - `execute(frame, final_target)` checks the frame whole, `check_frame` and
   then every page, level and target it names, refuses it with nothing drawn
-  when anything is wrong, and otherwise runs the batches in order. The
-  frame runs through the renderer seam (`oa::present::renderer`): the
-  classic picture draws it, and the pages the frame retired are destroyed
-  after that returns: one
+  when anything is wrong, and otherwise runs the batches in order: one
   `SDL_RenderGeometryRaw` for each run of draw batches that share their
   target, page, level, blend, sampling and scissor and follow one another
   in the indices, the vertex and index arrays passed by pointer and stride
@@ -118,11 +115,16 @@ existing behaviour changes.
   set only when they change. A factor-4 target is halved once for its
   resolves in a run, and again after any draw, clear or resolve into it.
   When it returns, the render target is `final_target` again, with the
-  scissor, draw colour and draw blend mode it found there. Every failure is
-  in `error()`, and `frame_refused()` tells a frame refused before anything
-  of it was drawn, which the frame's builder caused, from a call to SDL
-  that failed; `counts()` holds the calls, merges, state changes and
-  texture bytes for checks and the frame statistics.
+  scissor, draw colour and draw blend mode it found there, and the pages
+  the frame retired are destroyed. The game's card battlefield registers
+  this draw as the classic picture
+  ([the renderer seam](../../present/renderer/README.md)): the prepared
+  frame holds the `CardFrame` and the target, and the executor is the
+  context. Every failure is in `error()`, and `frame_refused()` tells a
+  frame refused before anything of it was drawn, which the frame's builder
+  caused, from a call to SDL that failed; `counts()` holds the calls,
+  merges, state changes and texture bytes for checks and the frame
+  statistics.
 - `retire_page(page)` destroys a page once the next frame has run, refused
   or not, or at `close`: a stage that replaces a page while its frame is
   built retires the old one, which batches of that frame may still name

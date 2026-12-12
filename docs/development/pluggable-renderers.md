@@ -5,17 +5,17 @@ Hardware 2D, Legacy 3D, Full 3D) under Graphics, from a registry of
 renderers with hooks; the game falls back along their order, telling the
 player once, where one cannot start. See
 [The built-in renderers](#the-built-in-renderers) and
-[How to add a renderer](#how-to-add-a-renderer). A prepared frame is drawn
-through the renderer seam
+[How to add a renderer](#how-to-add-a-renderer). The four battlefield
+pictures are drawn through the renderer seam
 ([src/present/renderer](../../src/present/renderer/README.md)): what the
-renderer can do, the resources it keeps, the draw and the teardown. The
-classic picture and the live picture both draw through it, and what they
-draw is unchanged. A renderer that lacks a capability refuses the setting
-that needs it, and the classic view is used. Full support does not imply
-programmable materials. The live camera is enabled by default through
-Graphics settings. This branch also includes an offscreen renderer
-comparison. The classic orientation uses the existing renderer. Optional
-lighting and heat effects work in the classic and live 3D views.
+renderer can do, the resources it keeps, the draw and the teardown. What
+they draw is unchanged. A renderer that lacks a capability refuses the
+setting that needs it, and the classic view is used. Programmable materials
+are their own claim, and none of the four pictures claims them. The live
+camera is enabled by default through Graphics settings. This branch also
+includes an offscreen renderer comparison. The classic orientation uses the
+existing renderer. Optional lighting and heat effects work in the classic
+and live 3D views.
 
 ## Intended experience
 
@@ -39,12 +39,15 @@ The renderer seam
 `oa::present::renderer`) is the path from a prepared frame to the renderer
 that draws it. A renderer registers hooks: a context pointer, and operations
 for capabilities, creating resources, resizing, drawing and teardown. A null
-operation is skipped. The seam asks whether the registered renderer has the
-capability a setting needs. Where it does not, the setting is refused and
-the classic view is what draws. Failing to create resources refuses the same
-way. Existing Full support does not imply depth buffers, programmable
-materials or heat distortion. Each is its own capability. The live picture
-does not claim programmable materials.
+operation is skipped. The draw is that picture's own draw, and the context
+is that picture's own state. The seam asks whether the registered renderer
+has the capability a setting needs. Where it does not, the setting is
+refused and the classic view is what draws. Failing to create resources
+refuses the same way. What a built-in renderer can do is its row of
+`renderer_table`, and that row's type is the seam's `Capabilities`. Depth,
+programmable materials and heat distortion are claims of their own, written
+in that one place. Legacy 3D and Full 3D claim depth and heat distortion.
+Neither claims programmable materials.
 
 The app owns renderer selection, input and fallback
 ([renderer_registry.hpp](../../src/app/include/oa/app/renderer_registry.hpp),
@@ -53,10 +56,18 @@ which renderer is up. The seam says how a frame is drawn once it is.
 Renderer implementations read canonical state and shared decoded assets;
 they own graphics resources and presentation-only caches. They must not
 change simulation, saved-game layouts, gameplay visibility or random
-streams. The seam reads the prepared frame and does not write the
-simulation.
+streams. The picture's draw reads the prepared frame. The seam does not
+read that frame, and it does not write the simulation.
 
-The built-in classic paths and the live picture are registered on the seam.
+The four battlefield pictures are registered on the seam by the app. The
+session holds one classic slot and one live slot. Software and Hardware 2D
+enter the classic slot (the world bands). Legacy 3D and Full 3D enter the
+live slot (that renderer's turned view); switching replaces the slot, so
+the two live pictures are not registered together. While one of those is
+chosen, the card executor is the classic slot beside it. The seam does not
+draw the megamap, the fog passes, the HUD, the far view, `compose_overlay`,
+or the rest of the presentation outside those four pictures.
+
 Dynamic library loading and a stable external binary interface stay
 deferred. Future extension registration should use the existing
 [extension boundary](../../src/app/include/oa/app/extension.hpp), with the
@@ -64,7 +75,10 @@ required contract version change. Graphics access must follow the engine's
 [runtime loading rule](conventions.md#link-no-graphics-api).
 
 A fallback resets camera orientation while retaining its map focus; the
-match continues unchanged.
+match continues unchanged. The native live-renderer check is that case:
+turning a classic view under Full pulls the place in, and turning back
+leaves the classic place and its remembered centre, with the frame still
+drawn (`Runtime::restore_classic_place_after_turn`).
 
 ## The built-in renderers
 
@@ -72,9 +86,11 @@ The renderer table
 ([engine_settings.hpp](../../src/ui/engine-settings/include/oa/ui/engine_settings.hpp),
 `renderer_table`) describes each renderer once: its word in the preferences
 and on `--renderer`, its caption, the level of hardware acceleration it
-presents with, what it can do (`RendererCapabilities`: uses the card, draws
-the battlefield on the card, has the turned view, places that view on the
-card, draws the effects) and the renderer it falls back to.
+presents with, what it can do (`RendererCapabilities`, the seam's
+`Capabilities`: uses the card, draws the battlefield on the card, has the
+turned view, places that view on the card, draws the effects, and on their
+own depth, programmable materials and heat distortion) and the renderer it
+falls back to.
 
 | Renderer | Presents with | Adds over its fallback | Falls back to |
 | --- | --- | --- | --- |
@@ -174,10 +190,14 @@ Graphics settings keep is written or removed (see
    never changes the simulation, saved games or random streams. A renderer
    of its own module, like Legacy 3D, is selected from its `attach` and
    `detach` (as `use_turned_module` selects the turned view's module).
-   The picture itself is drawn through the seam. A classic picture registers
-   on the classic path and a live picture on the live path, and the frame
-   is handed over with `through`. A setting the registration's capabilities
-   do not include is refused, and the classic view draws.
+   The picture itself is drawn through the seam. Register it with
+   `bind_picture` on the classic path or the live path, with its own draw
+   and its own state as the context, and hand the frame over with `present`.
+   The prepared frame stays in the app; the seam does not read it. A setting
+   the registration's capabilities do not include is refused, and the classic
+   view draws. Where the game decides the turned view or the effects, it asks
+   the registered picture, or checks the same row through the seam. Heat
+   distortion is that row's claim and stays the player's setting.
 4. **Fall back and tell.** If it can fail where its fallback cannot, give it
    a record in `renderer_records.hpp` (a key, `RecordKind`, `NoticeKind`, the
    notice's text in `runtime_notices.cpp`) naming the renderer the game now
@@ -266,8 +286,10 @@ changing save bytes.
 
 ## Sequence and acceptance
 
-1. The renderer seam is in place: the classic picture and the live picture
-   draw through it, and a missing capability refuses the setting. Prove the
+1. The renderer seam is in place: Software and Hardware 2D's world bands,
+   the card executor, and Legacy 3D and Full 3D's turned views draw through
+   it, and a missing capability refuses the setting. The megamap, the fog
+   passes, the HUD, the far view and `compose_overlay` do not. Prove the
    classic projection with effects disabled, and resolve visible alignment
    or occlusion errors before broadening coverage.
 2. Prove constrained motion and all cursor-to-world operations; tune limits

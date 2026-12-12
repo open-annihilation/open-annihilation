@@ -10,7 +10,6 @@
 #include "oa/present/game_text.hpp"
 #include "oa/present/gpu_world/card_rotation.hpp"
 #include "oa/present/photo/photo_tiles.hpp"
-#include "oa/present/renderer.hpp"
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
@@ -2521,47 +2520,6 @@ Result render(
     const ModelDraws* models,
     const DepthCue* depth
 ) {
-    // The picture runs once inside the live picture's draw.
-    thread_local int entered = 0;
-    if (entered == 0) {
-        ++entered;
-
-        struct Reset {
-            int* entered{};
-
-            ~Reset() { --*entered; }
-        } reset{&entered};
-
-        Result result = Result::failed;
-        oa::present::renderer::through(
-            oa::present::renderer::Path::live,
-            oa::present::renderer::View{output_width, output_height},
-            [&] {
-                result = render(
-                    context,
-                    vertices,
-                    texture_rgba,
-                    texture_width,
-                    texture_height,
-                    atlas_revision,
-                    output_width,
-                    output_height,
-                    projection,
-                    output_rgba,
-                    error,
-                    requested_supersample,
-                    atlas_update,
-                    water,
-                    ground,
-                    while_drawing,
-                    lights,
-                    models,
-                    depth
-                );
-            }
-        );
-        return result;
-    }
     output_rgba.clear();
     error.clear();
     context.root_prefix_counts = {};

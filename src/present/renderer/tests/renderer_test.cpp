@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // A renderer that lacks a capability refuses the setting that needs it,
-// and the classic view is what draws. The engine's live picture admits
-// the turned view, depth and heat, and refuses programmable materials.
+// and the classic view is what draws. The engine session registers nothing
+// of its own, so a turned view asked of it before a picture is registered
+// is refused.
 
 #include "oa/present/renderer.hpp"
 
@@ -82,7 +83,7 @@ void test_refusal_uses_the_classic_view() {
     live.mark = 'L';
     live.picture = &picture;
     live.capabilities.uses_card = true;
-    live.capabilities.draws_battlefield = true;
+    live.capabilities.draws_on_card = true;
     live.capabilities.turned_view = true;
     live.capabilities.depth_buffers = true;
     live.capabilities.effects = true;
@@ -126,9 +127,7 @@ void test_refusal_uses_the_classic_view() {
     OA_CHECK(live.draws == 1);
     OA_CHECK(picture == "CLC");
 
-    int simulation = 41;
     session.draw(scene);
-    OA_CHECK(simulation == 41);
     OA_CHECK(classic.draws == 3);
 
     session.close();
@@ -243,40 +242,52 @@ void test_supports_and_words() {
         renderer::describe(renderer::Setting::programmable_materials) == "programmable materials"
     );
     OA_CHECK(renderer::describe(renderer::Setting::heat_distortion) == "heat distortion");
+    OA_CHECK(renderer::describe(renderer::Setting::draws_on_card) == "draws on the card");
+    OA_CHECK(renderer::describe(renderer::Setting::turned_on_card) == "turned on the card");
+    renderer::Capabilities card;
+    card.draws_on_card = true;
+    card.turned_on_card = true;
+    OA_CHECK(renderer::supports(card, renderer::Setting::draws_on_card));
+    OA_CHECK(renderer::supports(card, renderer::Setting::turned_on_card));
+    OA_CHECK(!renderer::supports(empty, renderer::Setting::turned_on_card));
 }
 
-/// The engine picture refuses programmable materials and draws an admitted frame.
-void test_engine_picture() {
-    renderer::release_engine_for_tests();
-    OA_CHECK(
-        !renderer::engine_admit(renderer::Path::live, renderer::Setting::programmable_materials)
-    );
+/// An engine session with nothing registered does not invent a turned view.
+void test_unbound_engine_refuses_the_turned_view() {
+    renderer::Session& session = renderer::engine_session();
+    session.close();
+    session.remove(renderer::Path::classic);
+    session.remove(renderer::Path::live);
+    OA_CHECK(!renderer::engine_admit(renderer::Path::live, renderer::Setting::turned_view));
     OA_CHECK(renderer::engine_drawing() == renderer::Path::classic);
-    OA_CHECK(renderer::engine_refusal().refused);
-    OA_CHECK(renderer::engine_refusal().setting == renderer::Setting::programmable_materials);
-    OA_CHECK(!renderer::engine_session().capabilities().programmable_materials);
+    OA_CHECK(!session.is_open());
+    OA_CHECK(!session.capabilities().turned_view);
+    OA_CHECK(!session.capabilities().programmable_materials);
+}
 
-    OA_CHECK(renderer::engine_admit(renderer::Path::live, renderer::Setting::turned_view));
-    OA_CHECK(renderer::engine_drawing() == renderer::Path::live);
-    OA_CHECK(renderer::engine_admit(renderer::Path::live, renderer::Setting::heat_distortion));
-    OA_CHECK(renderer::engine_admit(renderer::Path::live, renderer::Setting::depth_buffers));
-    OA_CHECK(renderer::engine_drawing() == renderer::Path::live);
-    OA_CHECK(renderer::engine_session().capabilities().heat_distortion);
-    OA_CHECK(renderer::engine_session().capabilities().depth_buffers);
-    OA_CHECK(renderer::engine_session().capabilities().turned_view);
-    OA_CHECK(!renderer::engine_session().capabilities().programmable_materials);
-
+/// A frame of no size does not resize the session, and the seam does not run it.
+void test_present_leaves_a_zero_view() {
+    renderer::Session& session = renderer::engine_session();
+    session.close();
+    session.remove(renderer::Path::classic);
+    session.remove(renderer::Path::live);
+    Probe classic;
+    session.add(renderer::Path::classic, probe_hooks(classic));
     int ran = 0;
-    const uint64_t classic_draws = renderer::engine_draw_count(renderer::Path::classic);
-    const uint64_t live_draws = renderer::engine_draw_count(renderer::Path::live);
-    renderer::through(renderer::Path::classic, renderer::View{4, 4}, [&] { ++ran; });
-    OA_CHECK(ran == 1);
-    OA_CHECK(renderer::engine_draw_count(renderer::Path::classic) == classic_draws + 1);
-    renderer::through(renderer::Path::live, renderer::View{4, 4}, [&] { ++ran; });
-    OA_CHECK(ran == 2);
-    OA_CHECK(renderer::engine_draw_count(renderer::Path::live) == live_draws + 1);
-    OA_CHECK(renderer::engine_drawing() == renderer::Path::live);
-    renderer::release_engine_for_tests();
+    OA_CHECK(renderer::present(renderer::Path::classic, renderer::View{8, 8}, &ran));
+    OA_CHECK(classic.creates == 1);
+    OA_CHECK(classic.draws == 1);
+    OA_CHECK(ran == 0);
+    OA_CHECK(session.view().width == 8);
+    OA_CHECK(session.view().height == 8);
+    OA_CHECK(renderer::present(renderer::Path::classic, renderer::View{}, &ran));
+    OA_CHECK(classic.resizes == 0);
+    OA_CHECK(classic.draws == 2);
+    OA_CHECK(ran == 0);
+    OA_CHECK(session.view().width == 8);
+    OA_CHECK(session.view().height == 8);
+    session.close();
+    session.remove(renderer::Path::classic);
 }
 
 } // namespace
@@ -290,6 +301,7 @@ int main() {
     test_classic_declines_an_extra_setting();
     test_the_session_does_not_run_the_frame();
     test_supports_and_words();
-    test_engine_picture();
+    test_unbound_engine_refuses_the_turned_view();
+    test_present_leaves_a_zero_view();
     return oa::test::check_exit_status();
 }

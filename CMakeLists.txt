@@ -637,9 +637,10 @@ endif()
 # the tier each frame is drawn in, the step-down and the memory guard; and
 # the renderers' selection along their fallback order (renderer_registry.hpp).
 add_library(oa-app-render-policy src/app/render_policy.cpp src/app/memory_guard.cpp
-  src/app/renderer_registry.cpp)
+  src/app/renderer_registry.cpp src/app/renderer_picture.cpp)
 add_library(oa::app::render_policy ALIAS oa-app-render-policy)
 target_link_libraries(oa-app-render-policy PUBLIC oa-app-headers oa-platform-shims
+  oa-present-renderer
   PRIVATE oa-options)
 # The provisional renderer seam and classic projection proof. The optional
 # GPU renderer creates an offscreen SDL device; no graphics API is linked.

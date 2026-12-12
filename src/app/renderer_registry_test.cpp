@@ -8,15 +8,20 @@
 // level of hardware acceleration names beside a kept renderer, and what
 // keeps Full 3D's turned view off the card.
 
+#include "oa/app/renderer_picture.hpp"
 #include "oa/app/renderer_registry.hpp"
 
+#include "oa/present/renderer.hpp"
 #include "oa/test/check.hpp"
 
+#include <string>
 #include <vector>
 
 namespace {
 
 namespace registry = oa::app::renderer_registry;
+using oa::app::bind_picture;
+using oa::app::picture_path;
 using oa::app::render_policy::RenderTier;
 using oa::ui::engine_settings::HardwareAcceleration;
 using oa::ui::engine_settings::Renderer;
@@ -191,6 +196,148 @@ void what_keeps_the_turned_view_off_the_card() {
     OA_CHECK(!registry::describe(Shortfall::turned_on_card).empty());
 }
 
+namespace renderer = oa::present::renderer;
+
+/// Counts one registration's resources and the picture it drew.
+struct Probe {
+    char mark{'?'};
+    int creates{};
+    int teardowns{};
+    int draws{};
+    std::string* picture{};
+};
+
+renderer::Capabilities probe_capabilities(void*) {
+    return {};
+}
+
+bool probe_create(void* context, renderer::View) {
+    ++static_cast<Probe*>(context)->creates;
+    return true;
+}
+
+void probe_teardown(void* context) {
+    ++static_cast<Probe*>(context)->teardowns;
+}
+
+void probe_draw(void* context, const renderer::Scene&) {
+    auto* probe = static_cast<Probe*>(context);
+    ++probe->draws;
+    if (probe->picture != nullptr)
+        probe->picture->push_back(probe->mark);
+}
+
+renderer::Hooks probe_hooks(Probe& probe) {
+    renderer::Hooks hooks;
+    hooks.context = &probe;
+    hooks.capabilities = probe_capabilities;
+    hooks.create_resources = probe_create;
+    hooks.draw = probe_draw;
+    hooks.teardown = probe_teardown;
+    return hooks;
+}
+
+/// Each built-in renderer enters the path its picture uses, and the seam
+/// reports that renderer's row of renderer_table.
+void each_picture_enters_its_row() {
+    struct Expect {
+        Renderer renderer;
+        renderer::Path path;
+    };
+
+    const Expect rows[] = {
+        {Renderer::software, renderer::Path::classic},
+        {Renderer::hardware_2d, renderer::Path::classic},
+        {Renderer::legacy_3d, renderer::Path::live},
+        {Renderer::full_3d, renderer::Path::live},
+    };
+    for (const Expect& row : rows) {
+        renderer::Session session;
+        OA_CHECK(picture_path(row.renderer) == row.path);
+        bind_picture(session, row.renderer, {});
+        if (row.path == renderer::Path::classic) {
+            OA_CHECK(session.open(renderer::View{2, 2}));
+        } else {
+            session.add(renderer::Path::classic, {});
+            OA_CHECK(session.open(renderer::View{2, 2}));
+            OA_CHECK(session.admit(row.path, renderer::Setting::none));
+        }
+        OA_CHECK(session.drawing() == row.path);
+        OA_CHECK(session.capabilities() == renderer_info(row.renderer).can);
+        OA_CHECK(session.claims(row.path) == renderer_info(row.renderer).can);
+    }
+    const auto& legacy = renderer_info(Renderer::legacy_3d).can;
+    const auto& full = renderer_info(Renderer::full_3d).can;
+    OA_CHECK(legacy.turned_view && full.turned_view);
+    OA_CHECK(!legacy.turned_on_card && full.turned_on_card);
+    OA_CHECK(legacy.depth_buffers && full.depth_buffers);
+    OA_CHECK(legacy.heat_distortion && full.heat_distortion);
+    OA_CHECK(!legacy.programmable_materials && !full.programmable_materials);
+    OA_CHECK(!renderer_info(Renderer::software).can.depth_buffers);
+    OA_CHECK(!renderer_info(Renderer::hardware_2d).can.heat_distortion);
+}
+
+/// Software and Hardware 2D refuse the turned view and the classic picture
+/// draws. Legacy 3D and Full 3D admit it.
+void the_turned_view_follows_the_registered_renderer() {
+    const auto refuse = [](Renderer renderer, char mark) {
+        renderer::Session session;
+        Probe classic;
+        classic.mark = mark;
+        std::string picture;
+        classic.picture = &picture;
+        bind_picture(session, renderer, probe_hooks(classic));
+        OA_CHECK(session.open(renderer::View{4, 4}));
+        OA_CHECK(!session.admit(renderer::Path::live, renderer::Setting::turned_view));
+        OA_CHECK(session.drawing() == renderer::Path::classic);
+        OA_CHECK(session.refusal().refused);
+        OA_CHECK(session.refusal().setting == renderer::Setting::turned_view);
+        renderer::Scene scene;
+        session.draw(scene);
+        OA_CHECK(picture == std::string(1, mark));
+        OA_CHECK(classic.draws == 1);
+    };
+    refuse(Renderer::software, 'S');
+    refuse(Renderer::hardware_2d, 'H');
+
+    const auto admit = [](Renderer renderer) {
+        renderer::Session session;
+        Probe classic;
+        Probe live;
+        bind_picture(session, Renderer::software, probe_hooks(classic));
+        bind_picture(session, renderer, probe_hooks(live));
+        OA_CHECK(session.open(renderer::View{4, 4}));
+        OA_CHECK(session.admit(renderer::Path::live, renderer::Setting::turned_view));
+        OA_CHECK(session.drawing() == renderer::Path::live);
+        OA_CHECK(session.capabilities() == renderer_info(renderer).can);
+        OA_CHECK(!session.refusal().refused);
+    };
+    admit(Renderer::legacy_3d);
+    admit(Renderer::full_3d);
+}
+
+/// A switch from Software to Full 3D and back counts one create and one
+/// teardown on each registration.
+void a_switch_counts_create_and_teardown() {
+    renderer::Session session;
+    Probe software;
+    Probe full;
+    bind_picture(session, Renderer::software, probe_hooks(software));
+    OA_CHECK(session.open(renderer::View{8, 8}));
+    OA_CHECK(software.creates == 1);
+    OA_CHECK(software.teardowns == 0);
+    OA_CHECK(full.creates == 0);
+    bind_picture(session, Renderer::full_3d, probe_hooks(full));
+    OA_CHECK(session.admit(renderer::Path::live, renderer::Setting::turned_view));
+    OA_CHECK(full.creates == 1);
+    OA_CHECK(software.teardowns == 1);
+    OA_CHECK(session.drawing() == renderer::Path::live);
+    OA_CHECK(session.admit(renderer::Path::classic, renderer::Setting::none));
+    OA_CHECK(full.teardowns == 1);
+    OA_CHECK(software.creates == 2);
+    OA_CHECK(session.drawing() == renderer::Path::classic);
+}
+
 } // namespace
 
 int main() {
@@ -199,5 +346,8 @@ int main() {
     the_first_that_can_draw_is_chosen();
     the_level_decides_where_it_moved_alone();
     what_keeps_the_turned_view_off_the_card();
+    each_picture_enters_its_row();
+    the_turned_view_follows_the_registered_renderer();
+    a_switch_counts_create_and_teardown();
     return oa::test::check_exit_status();
 }

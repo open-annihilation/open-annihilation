@@ -4,8 +4,6 @@
 // Running card command lists on SDL's renderer.
 #include "oa/app/card/executor.hpp"
 
-#include "oa/present/renderer.hpp"
-
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -1036,14 +1034,8 @@ bool Executor::restore(Run& run) {
 }
 
 bool Executor::execute(const CardFrame& frame, SDL_Texture* final_target) {
-    // The frame runs inside the classic picture's draw. Pages the frame
-    // retired are destroyed after that returns.
-    bool ran = false;
-    oa::present::renderer::through(
-        oa::present::renderer::Path::classic, oa::present::renderer::View{}, [&] {
-            ran = run_frame(frame, final_target);
-        }
-    );
+    // Pages the frame retired are destroyed after the frame returns.
+    const bool ran = run_frame(frame, final_target);
     for (const PageHandle page : retired_pages_)
         destroy_page(page);
     retired_pages_.clear();

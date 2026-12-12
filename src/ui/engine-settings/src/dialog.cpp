@@ -20,6 +20,7 @@
 #include "oa/data/languages.hpp"
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/data/mod_profile/overrides.hpp"
+#include "oa/present/renderer.hpp"
 #include "oa/ui/library/text.hpp"
 
 #include <algorithm>
@@ -799,15 +800,18 @@ Locks shown_locks(const Dialog& dialog) noexcept {
     if (locks.zoomed_out_after == Lock::none &&
         dialog.chosen.zoomed_out_units != ZoomedOutUnits::dots)
         locks.zoomed_out_after = Lock::needs_dots;
-    // What the renderer shown can draw (RendererCapabilities): the water's
-    // effects, and the turned view, which Unlocked camera needs 3D camera
-    // for too.
+    // What the renderer shown can draw, checked against the seam for that
+    // renderer's row: the water's effects, and the turned view, which
+    // Unlocked camera needs 3D camera for too.
     const RendererCapabilities& can = renderer_info(dialog.chosen.renderer).can;
-    if (locks.water_effects == Lock::none && !can.effects)
+    if (locks.water_effects == Lock::none &&
+        !oa::present::renderer::supports(can, oa::present::renderer::Setting::effects))
         locks.water_effects = Lock::needs_3d_renderer;
-    if (locks.camera_3d == Lock::none && !can.turned_view)
+    if (locks.camera_3d == Lock::none &&
+        !oa::present::renderer::supports(can, oa::present::renderer::Setting::turned_view))
         locks.camera_3d = Lock::needs_3d_renderer;
-    if (locks.unlocked_camera == Lock::none && !can.turned_view)
+    if (locks.unlocked_camera == Lock::none &&
+        !oa::present::renderer::supports(can, oa::present::renderer::Setting::turned_view))
         locks.unlocked_camera = Lock::needs_3d_renderer;
     if (locks.unlocked_camera == Lock::none && !dialog.chosen.allow_full_3d)
         locks.unlocked_camera = Lock::needs_full_3d;

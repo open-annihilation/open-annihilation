@@ -4,17 +4,20 @@
 // The path from a prepared frame to the renderer that draws it: what the
 // renderer can do, the resources it keeps, the draw and the teardown.
 // Presentation reads the frame. It does not write the simulation.
+//
+// The module knows two pictures, classic and live, and nothing about a
+// particular game's renderers. The game registers those, one draw each,
+// and passes a frame this module does not read.
 
 #pragma once
 
 #include <cstdint>
 #include <string_view>
-#include <type_traits>
 
 namespace oa::present::renderer {
 
-/// Which picture draws. Classic is the view the game opens on. Live is the
-/// turned view drawn on the card.
+/// Which picture draws. Classic is the view the game opens on. Live is a
+/// picture drawn in its place, such as a turned view.
 enum class Path : uint8_t {
     classic,
     live,
@@ -23,29 +26,45 @@ enum class Path : uint8_t {
 /// What a renderer can do. Each field is its own claim. A picture that
 /// draws on the card does not, by that alone, have programmable materials.
 struct Capabilities {
-    /// The picture is drawn on the graphics card.
+    /// The graphics card presents the frames.
     bool uses_card{};
-    /// The battlefield itself is drawn on the card.
-    bool draws_battlefield{};
+    /// The graphics card draws the battlefield.
+    bool draws_on_card{};
     /// The turned view is available.
     bool turned_view{};
+    /// The turned view is placed on the graphics card.
+    bool turned_on_card{};
+    /// The optional weapon and wreck lights, and the water's effects, are drawn.
+    bool effects{};
     /// The picture keeps a depth buffer.
     bool depth_buffers{};
     /// Materials are chosen per draw by a program on the card.
     bool programmable_materials{};
     /// Hot ground and weapons shimmer.
     bool heat_distortion{};
-    /// The optional weapon, nanolathe and wreck lights are drawn.
-    bool effects{};
 };
+
+/// Reports whether two capability claims are the same.
+///
+/// @param left one claim
+/// @param right the other claim
+/// @return true when every field matches
+constexpr bool operator==(const Capabilities& left, const Capabilities& right) noexcept {
+    return left.uses_card == right.uses_card && left.draws_on_card == right.draws_on_card &&
+           left.turned_view == right.turned_view && left.turned_on_card == right.turned_on_card &&
+           left.effects == right.effects && left.depth_buffers == right.depth_buffers &&
+           left.programmable_materials == right.programmable_materials &&
+           left.heat_distortion == right.heat_distortion;
+}
 
 /// A setting a picture is asked to honour. `none` asks only to draw the
 /// picture, which every registered renderer can do.
 enum class Setting : uint8_t {
     none,
     uses_card,
-    battlefield_on_card,
+    draws_on_card,
     turned_view,
+    turned_on_card,
     depth_buffers,
     programmable_materials,
     heat_distortion,
@@ -58,16 +77,16 @@ struct View {
     uint32_t height{};
 };
 
-/// One prepared frame. The seam does not read `prepared`. The registered
-/// draw may call `run` to draw it.
+/// One prepared frame. The seam does not read `prepared`. The session does
+/// not call `run`; the registered draw reads `prepared` itself.
 struct Scene {
     /// The picture the frame was prepared for.
     Path path{Path::classic};
     /// The view the frame was prepared at, in pixels.
     View view{};
-    /// The frame the path prepared. Null when there is nothing beside `run`.
+    /// The frame the path prepared. The seam does not read it.
     const void* prepared{};
-    /// Draws `prepared`. Null when the renderer draws `prepared` itself.
+    /// Left null by `present`. The session does not call it.
     void (*run)(const void* prepared){};
 };
 
@@ -84,7 +103,7 @@ struct Hooks {
     /// them again when `create_resources` is set, and otherwise only remembers
     /// the size. Returns false when the resize cannot be done.
     bool (*resize)(void* context, View view){};
-    /// Draws `scene`. Null draws nothing.
+    /// Draws `scene`. Null draws nothing. This is the picture's own draw.
     void (*draw)(void* context, const Scene& scene){};
     /// Releases resources. Null has nothing to release.
     void (*teardown)(void* context){};
@@ -123,7 +142,8 @@ std::string_view describe(Setting setting) noexcept;
 
 /// One registration of the classic picture and one of the live picture.
 /// Only the picture that is drawing holds resources. The session is for the
-/// thread that draws.
+/// thread that draws. A game that has two pictures for one path replaces
+/// the registration; the session does not keep a third slot.
 class Session {
   public:
 
@@ -133,6 +153,24 @@ class Session {
     /// @param path the picture
     /// @param hooks the operations; a null operation is skipped
     void add(Path path, Hooks hooks);
+
+    /// Drops the registration of `path`. Resources that are up are released
+    /// first. When that picture was drawing, the classic picture is brought back.
+    ///
+    /// @param path the picture
+    void remove(Path path);
+
+    /// Whether `path` has a registration.
+    ///
+    /// @param path the picture
+    /// @return true when `add` has registered it and `remove` has not
+    bool registered(Path path) const;
+
+    /// What `path`'s registration claims. Does not change which picture draws.
+    ///
+    /// @param path the picture
+    /// @return the claims; none when it is not registered or has no capabilities hook
+    Capabilities claims(Path path) const;
 
     /// Brings the classic picture up at `view`. The classic picture draws
     /// until a live picture is admitted.
@@ -161,7 +199,7 @@ class Session {
     bool admit(Path path, Setting setting);
 
     /// Draws `scene` with the picture that is drawing. The scene's `run` is
-    /// not called here; the registered draw calls it when that is how it draws.
+    /// not called here.
     ///
     /// @param scene the prepared frame
     void draw(const Scene& scene);
@@ -245,18 +283,14 @@ class Session {
 /// @return the session the drawing thread uses
 Session& engine_session();
 
-/// How many times `path`'s registered draw has run in this process.
-///
-/// @param path the picture
-/// @return the count; zero for a picture that is not classic or live
-uint64_t engine_draw_count(Path path);
-
-/// Asks the engine session to admit `path` for `setting`, opening the
-/// classic picture first when nothing is open.
+/// Asks the engine session to admit `path` for `setting`. When nothing is
+/// open, the classic picture is opened at one pixel only if it is already
+/// registered. An unregistered classic picture is not invented here.
 ///
 /// @param path the picture
 /// @param setting what the picture is asked to honour
-/// @return false when the picture is refused; the classic picture then draws
+/// @return false when the picture is refused or the classic picture is not
+///     registered; the classic picture then draws
 bool engine_admit(Path path, Setting setting);
 
 /// The picture the engine session is drawing.
@@ -269,43 +303,20 @@ Path engine_drawing();
 /// @return the refusal
 Refusal engine_refusal();
 
-/// Releases the engine session's resources. The registrations stay.
-void release_engine_for_tests();
-
-/// Binds the engine's classic and live pictures, opens or resizes to `view`,
-/// and admits `path` to draw that picture.
+/// Draws `prepared` with the picture registered on the engine session for
+/// `path`.
+///
+/// A view whose width and height are both non-zero sizes the picture. A view
+/// of no size does not resize it, so a frame cannot resize the session to
+/// nothing and back. When nothing is open and the view has no size, the
+/// classic picture is opened at one pixel so a picture can come up; that
+/// size is not the frame's. The seam does not read `prepared`. `run` is left
+/// null. The registered draw reads `prepared`.
 ///
 /// @param path the picture
-/// @param view the view size, in pixels
-/// @return false when `path` is refused or its resources do not come up
-bool prepare_engine(Path path, View view);
-
-/// Draws `scene` with the picture the engine session has admitted.
-///
-/// @param scene the prepared frame
-void draw_engine(const Scene& scene);
-
-/// Draws one prepared frame through the renderer registered for `path`.
-///
-/// The frame runs inside that renderer's draw. A path that is not admitted
-/// draws nothing, and `draw` is not run.
-///
-/// @tparam Draw the prepared frame's type
-/// @param path the picture
-/// @param view the view size, in pixels
-/// @param draw the prepared frame; it runs on the calling thread
-template <class Draw>
-void through(Path path, View view, Draw&& draw) {
-    if (!prepare_engine(path, view))
-        return;
-    using Body = std::remove_reference_t<Draw>;
-    Scene scene;
-    scene.path = path;
-    scene.view = view;
-    // The frame is mutable for the renderer that draws it. The seam does not write it.
-    scene.prepared = &draw;
-    scene.run = [](const void* prepared) { (*static_cast<Body*>(const_cast<void*>(prepared)))(); };
-    draw_engine(scene);
-}
+/// @param view the view size, in pixels; zeroes leave an open session's size
+/// @param prepared the frame the picture's draw reads; null when it needs none
+/// @return false when the picture is not admitted
+bool present(Path path, View view, const void* prepared);
 
 } // namespace oa::present::renderer

@@ -11,6 +11,7 @@
 #include "oa/data/limits.hpp"
 #include "oa/data/mod_profile/overrides.hpp"
 #include "oa/platform/preferences.hpp"
+#include "oa/present/renderer.hpp"
 #include "oa/present/text_style.hpp"
 #include "oa/ui/pad_controls.hpp"
 
@@ -813,16 +814,11 @@ enum class Renderer : uint8_t {
     full_3d,
 };
 
-/// What a renderer can do.
-struct RendererCapabilities {
-    bool uses_card{};      ///< the graphics card presents the frames
-    bool draws_on_card{};  ///< the graphics card draws the battlefield
-    bool turned_view{};    ///< the turned 3D view (3D camera, Unlocked camera)
-    bool turned_on_card{}; ///< the turned view is placed on the graphics card
-    /// Coloured weapon lighting, Nanolathe glow, Wreck glow, Heat
-    /// distortion and the water's effects.
-    bool effects{};
-};
+/// What a renderer can do. One claim for each field, written once as the
+/// seam's capabilities: the card, the battlefield on the card, the turned
+/// view, that view placed on the card, the effects, and, on their own,
+/// depth, programmable materials and heat distortion.
+using RendererCapabilities = oa::present::renderer::Capabilities;
 
 /// A renderer as the preferences, the command line and the Graphics page
 /// name it, what it can do, and what takes over when it cannot start.
@@ -854,7 +850,12 @@ inline constexpr std::array<RendererInfo, 4> renderer_table{{
      "legacy-3d",
      "Legacy 3D",
      HardwareAcceleration::full,
-     {.uses_card = true, .draws_on_card = true, .turned_view = true, .effects = true},
+     {.uses_card = true,
+      .draws_on_card = true,
+      .turned_view = true,
+      .effects = true,
+      .depth_buffers = true,
+      .heat_distortion = true},
      Renderer::hardware_2d},
     {Renderer::full_3d,
      "full-3d",
@@ -864,7 +865,9 @@ inline constexpr std::array<RendererInfo, 4> renderer_table{{
       .draws_on_card = true,
       .turned_view = true,
       .turned_on_card = true,
-      .effects = true},
+      .effects = true,
+      .depth_buffers = true,
+      .heat_distortion = true},
      Renderer::legacy_3d},
 }};
 

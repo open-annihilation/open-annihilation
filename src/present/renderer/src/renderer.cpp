@@ -1,34 +1,13 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Registrations of the classic and live pictures, and the session that
-// admits one of them to draw.
+// The session that admits one registered picture to draw. This module
+// registers nothing of its own: a game registers the pictures it draws.
 
 #include "oa/present/renderer.hpp"
 
-#include <array>
-#include <cstddef>
-#include <cstdint>
-
 namespace oa::present::renderer {
 namespace {
-
-/// The picture a registered draw belongs to.
-struct EngineRecord {
-    Path path{Path::classic};
-};
-
-/// Draws of each picture since the process started.
-std::array<uint64_t, 2> draw_counts{};
-
-/// Whether the engine's two pictures have been registered.
-bool hooks_bound = false;
-
-/// The classic picture's record. Its address is the draw hook's context.
-EngineRecord classic_record{Path::classic};
-
-/// The live picture's record. Its address is the draw hook's context.
-EngineRecord live_record{Path::live};
 
 /// Reports whether two views are the same size.
 ///
@@ -39,68 +18,12 @@ bool same_view(View left, View right) noexcept {
     return left.width == right.width && left.height == right.height;
 }
 
-/// The index of `path` in `draw_counts`.
+/// Reports whether `view` names a size the session may take.
 ///
-/// @param path the picture
-/// @return the index, or the count of pictures when `path` is neither
-std::size_t count_index(Path path) noexcept {
-    if (path == Path::classic)
-        return 0;
-    if (path == Path::live)
-        return 1;
-    return draw_counts.size();
-}
-
-/// Claims of the classic picture: the processor view, with nothing extra.
-///
-/// @return no capabilities
-Capabilities classic_capabilities(void*) {
-    return {};
-}
-
-/// Claims of the live picture. Programmable materials are not among them.
-///
-/// @return the card, the battlefield, the turned view, depth, heat and effects
-Capabilities live_capabilities(void*) {
-    Capabilities capabilities;
-    capabilities.uses_card = true;
-    capabilities.draws_battlefield = true;
-    capabilities.turned_view = true;
-    capabilities.depth_buffers = true;
-    capabilities.heat_distortion = true;
-    capabilities.effects = true;
-    return capabilities;
-}
-
-/// Runs the prepared frame and counts the draw against the picture in `context`.
-///
-/// @param context an `EngineRecord`
-/// @param scene the prepared frame
-void engine_draw(void* context, const Scene& scene) {
-    const auto* record = static_cast<const EngineRecord*>(context);
-    const std::size_t index = count_index(record->path);
-    if (index < draw_counts.size())
-        ++draw_counts[index];
-    if (scene.run != nullptr)
-        scene.run(scene.prepared);
-}
-
-/// Registers the classic and live pictures on the engine session, once.
-void bind_engine_hooks() {
-    if (hooks_bound)
-        return;
-    Hooks classic;
-    classic.context = &classic_record;
-    classic.capabilities = classic_capabilities;
-    classic.draw = engine_draw;
-    Hooks live;
-    live.context = &live_record;
-    live.capabilities = live_capabilities;
-    live.draw = engine_draw;
-    Session& session = engine_session();
-    session.add(Path::classic, classic);
-    session.add(Path::live, live);
-    hooks_bound = true;
+/// @param view the view
+/// @return true when both edges are non-zero
+bool sized(View view) noexcept {
+    return view.width != 0 && view.height != 0;
 }
 
 } // namespace
@@ -111,10 +34,12 @@ bool supports(const Capabilities& capabilities, Setting setting) noexcept {
         return true;
     case Setting::uses_card:
         return capabilities.uses_card;
-    case Setting::battlefield_on_card:
-        return capabilities.draws_battlefield;
+    case Setting::draws_on_card:
+        return capabilities.draws_on_card;
     case Setting::turned_view:
         return capabilities.turned_view;
+    case Setting::turned_on_card:
+        return capabilities.turned_on_card;
     case Setting::depth_buffers:
         return capabilities.depth_buffers;
     case Setting::programmable_materials:
@@ -143,10 +68,12 @@ std::string_view describe(Setting setting) noexcept {
         return "drawing";
     case Setting::uses_card:
         return "uses the card";
-    case Setting::battlefield_on_card:
-        return "battlefield on the card";
+    case Setting::draws_on_card:
+        return "draws on the card";
     case Setting::turned_view:
         return "turned view";
+    case Setting::turned_on_card:
+        return "turned on the card";
     case Setting::depth_buffers:
         return "depth";
     case Setting::programmable_materials:
@@ -170,6 +97,36 @@ void Session::add(Path path, Hooks hooks) {
     }
     held->hooks = hooks;
     held->registered = true;
+}
+
+void Session::remove(Path path) {
+    Slot* held = slot(path);
+    if (held == nullptr || !held->registered)
+        return;
+    const bool was_drawing = drawing_ == path && held->up;
+    if (held->up) {
+        if (held->hooks.teardown != nullptr)
+            held->hooks.teardown(held->hooks.context);
+        held->up = false;
+    }
+    held->hooks = {};
+    held->registered = false;
+    if (was_drawing && path != Path::classic)
+        restore_classic();
+    else if (drawing_ == path)
+        drawing_ = Path::classic;
+}
+
+bool Session::registered(Path path) const {
+    const Slot* held = slot(path);
+    return held != nullptr && held->registered;
+}
+
+Capabilities Session::claims(Path path) const {
+    const Slot* held = slot(path);
+    if (held == nullptr || !held->registered || held->hooks.capabilities == nullptr)
+        return {};
+    return held->hooks.capabilities(held->hooks.context);
 }
 
 bool Session::open(View view) {
@@ -326,49 +283,41 @@ Session& engine_session() {
     return session;
 }
 
-uint64_t engine_draw_count(Path path) {
-    const std::size_t index = count_index(path);
-    if (index >= draw_counts.size())
-        return 0;
-    return draw_counts[index];
-}
-
 bool engine_admit(Path path, Setting setting) {
-    bind_engine_hooks();
     Session& session = engine_session();
-    if (!session.is_open() && !session.open(View{1, 1}))
-        return false;
+    if (!session.is_open()) {
+        if (!session.registered(Path::classic))
+            return false;
+        if (!session.open(View{1, 1}))
+            return false;
+    }
     return session.admit(path, setting);
 }
 
 Path engine_drawing() {
-    bind_engine_hooks();
     return engine_session().drawing();
 }
 
 Refusal engine_refusal() {
-    bind_engine_hooks();
     return engine_session().refusal();
 }
 
-void release_engine_for_tests() {
-    engine_session().close();
-}
-
-bool prepare_engine(Path path, View view) {
-    bind_engine_hooks();
+bool present(Path path, View view, const void* prepared) {
     Session& session = engine_session();
     if (!session.is_open()) {
-        if (!session.open(view))
+        if (!session.open(sized(view) ? view : View{1, 1}))
             return false;
-    } else if (!session.resize(view)) {
+    } else if (sized(view) && !session.resize(view)) {
         return false;
     }
-    return session.admit(path, Setting::none);
-}
-
-void draw_engine(const Scene& scene) {
-    engine_session().draw(scene);
+    if (!session.admit(path, Setting::none))
+        return false;
+    Scene scene;
+    scene.path = path;
+    scene.view = session.view();
+    scene.prepared = prepared;
+    session.draw(scene);
+    return true;
 }
 
 } // namespace oa::present::renderer
