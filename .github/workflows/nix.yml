@@ -7,6 +7,9 @@
 # the engine for each system with that system's toolchain and tests it. What
 # this covers is what only the flake can — that every output evaluates, and the
 # Windows executables cross-compiled from Linux, which no job there produces.
+# Each package is the one open-annihilation executable, linking every game
+# tree the sources build. Tests that need no game data, for both games, run
+# in the portable build workflow.
 #
 # Windows 95 is left out of the matrix: its output rebuilds mingw-w64 and its C
 # run-time library from source, which is the better part of an hour, and it is

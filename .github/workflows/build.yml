@@ -9,6 +9,15 @@ env:
     zlib1g-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev
     libxfixes-dev libxss-dev libxtst-dev libasound2-dev libpulse-dev libwayland-dev
     libxkbcommon-dev libegl1-mesa-dev libgl1-mesa-dev libdbus-1-dev
+  # No installation of either game. An empty value is "not set" for the
+  # locators, so a machine that exports these still skips game-data tests.
+  # Native checks are registered only when configure sees a directory, so
+  # they stay out of this workflow.
+  OA_GAME_DIR: ""
+  OA_KINGDOMS_GAME_DIR: ""
+  OA_KINGDOMS_CORPUS_DIR: ""
+  OA_REQUIRE_GAME_DATA: ""
+  OA_REQUIRE_KINGDOMS_GAME_DATA: ""
   # The installer of the Total Annihilation demo (1997), which the demo job
   # downloads: the file README.md's "Get the demo" links to, and the one
   # src/app/demo_installer.cpp recognises by this SHA-256.
@@ -21,7 +30,10 @@ jobs:
   # persist-bank-golden, game-math, game-math-extended) fail when an
   # optimised build drifts from Debug. macos-latest runs on arm64. Every
   # compiler treats a warning in engine code as an error
-  # (OA_WARNINGS_AS_ERRORS).
+  # (OA_WARNINGS_AS_ERRORS). One executable, open-annihilation, links every
+  # game tree the sources build. There is no single-game configuration.
+  # Each job below builds that executable and runs every test that needs no
+  # game data, for both games. Game-data tests stay registered and skip.
   build:
     strategy:
       fail-fast: false
@@ -59,13 +71,27 @@ jobs:
       # with, pinned (tools/bootstrap_text_fonts.py).
       - name: Build pinned FreeType and text fonts
         run: python tools/bootstrap_text_fonts.py
+      # Empty install paths clear a cache a machine with the games would
+      # leave. Native checks are then left unregistered. Game-data tests
+      # stay registered and skip.
       - name: Configure Unix
         if: runner.os != 'Windows'
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DOA_REQUIRE_GAME=ON -DOA_WARNINGS_AS_ERRORS=ON -DCMAKE_PREFIX_PATH="$PWD/local/deps/sdl-install"
+        run: >-
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
+          -DOA_REQUIRE_GAME=ON -DOA_WARNINGS_AS_ERRORS=ON
+          -DCMAKE_PREFIX_PATH="$PWD/local/deps/sdl-install"
+          -DOA_GAME_DIR= -DOA_KINGDOMS_GAME_DIR= -DOA_KINGDOMS_CORPUS_DIR=
+          -DOA_REQUIRE_GAME_DATA=OFF -DOA_REQUIRE_KINGDOMS_GAME_DATA=OFF
       - name: Configure Windows
         if: runner.os == 'Windows'
         shell: pwsh
-        run: cmake -S . -B build -DOA_REQUIRE_GAME=ON -DOA_WARNINGS_AS_ERRORS=ON -DCMAKE_PREFIX_PATH="$pwd/local/deps/sdl-install" -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows
+        run: >-
+          cmake -S . -B build -DOA_REQUIRE_GAME=ON -DOA_WARNINGS_AS_ERRORS=ON
+          -DCMAKE_PREFIX_PATH="$pwd/local/deps/sdl-install"
+          -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
+          -DVCPKG_TARGET_TRIPLET=x64-windows
+          -DOA_GAME_DIR= -DOA_KINGDOMS_GAME_DIR= -DOA_KINGDOMS_CORPUS_DIR=
+          -DOA_REQUIRE_GAME_DATA=OFF -DOA_REQUIRE_KINGDOMS_GAME_DATA=OFF
       - name: Build
         run: cmake --build build --config ${{ matrix.build_type }} --parallel 4
       # Clang reads the /// blocks of the public headers; a @param that names
@@ -94,10 +120,78 @@ jobs:
             game=build/${{ matrix.build_type }}/open-annihilation.exe
           fi
           "$game" --help | grep "usage: open-annihilation"
-      # Without a game installation the checks that start the game on game
-      # data are not registered and the game-data tests skip.
+      # Every test that needs no game data, for both games. Install
+      # variables are cleared so a data test skips instead of reading a
+      # checkout's games.
       - name: Synthetic conformance and platform smoke tests
-        run: ctest --test-dir build -C ${{ matrix.build_type }} --output-on-failure --no-tests=error
+        shell: bash
+        run: |
+          unset OA_GAME_DIR OA_KINGDOMS_GAME_DIR OA_KINGDOMS_CORPUS_DIR
+          unset OA_REQUIRE_GAME_DATA OA_REQUIRE_KINGDOMS_GAME_DATA
+          ctest --test-dir build -C "${{ matrix.build_type }}" --output-on-failure --no-tests=error
+          if [ -n "${GITHUB_ENV:-}" ]; then
+            echo "CTEST_CONFIG=${{ matrix.build_type }}" >> "$GITHUB_ENV"
+          fi
+      - &kingdoms-data-report
+        name: Kingdoms data tests are skipped, not missing
+        shell: bash
+        run: |
+          set -eu
+          unset OA_GAME_DIR OA_KINGDOMS_GAME_DIR OA_KINGDOMS_CORPUS_DIR
+          unset OA_REQUIRE_GAME_DATA OA_REQUIRE_KINGDOMS_GAME_DATA
+          if command -v python3 >/dev/null 2>&1; then
+            py=python3
+          else
+            py=python
+          fi
+          config_args=()
+          if [ -n "${CTEST_CONFIG:-}" ]; then
+            config_args+=(-C "$CTEST_CONFIG")
+          fi
+          list=$(mktemp)
+          # ${arr[@]+...} so an empty list is safe on bash 3.2.
+          ctest --test-dir build ${config_args[@]+"${config_args[@]}"} --show-only=json-v1 >"$list"
+          "$py" - "$list" <<'PY'
+          import json, sys
+          listing = json.load(open(sys.argv[1], encoding="utf-8"))
+          names = [test.get("name", "") for test in listing.get("tests", [])]
+          kingdoms = [name for name in names if name.startswith("kingdoms-")]
+          data = [name for name in kingdoms if name.endswith("-data")]
+          plain = [name for name in kingdoms if not name.endswith("-data")]
+          if not data:
+              sys.exit("no Kingdoms data test is registered")
+          if not plain:
+              sys.exit("no Kingdoms test that needs no game data is registered")
+          print("Kingdoms tests with no game data: " + ", ".join(plain))
+          print("Kingdoms data tests: " + ", ".join(data))
+          PY
+          log=$(mktemp)
+          set +e
+          ctest --test-dir build ${config_args[@]+"${config_args[@]}"} -R 'kingdoms-.*-data$' --output-on-failure --no-tests=error >"$log" 2>&1
+          status=$?
+          set -e
+          cat "$log"
+          if [ "$status" -ne 0 ]; then
+            exit "$status"
+          fi
+          "$py" - "$log" <<'PY'
+          import re, sys
+          text = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+          rows = re.findall(
+              r"Test\s+#?\d+:\s+(kingdoms(?:-[a-z0-9]+)*-data)\s+\.+[*]*\s*(Passed|Failed|Skipped|Timeout|Exception|Not Run)",
+              text,
+          )
+          if not rows:
+              sys.exit("no Kingdoms data test was reported; a missing test is not a skip")
+          bad = [f"{name} {state}" for name, state in rows if state != "Skipped"]
+          if bad:
+              sys.exit("Kingdoms data tests ran instead of skipping: " + ", ".join(bad))
+          seen = []
+          for name, _state in rows:
+              if name not in seen:
+                  seen.append(name)
+          print("Kingdoms data tests skipped: " + ", ".join(seen))
+          PY
 
   # The engine against SDL 3.2.0, the oldest release the build accepts
   # (find_package(SDL3 3.2)), which tools/bootstrap_sdl.py pins beside the
@@ -132,11 +226,22 @@ jobs:
         run: python tools/bootstrap_text_fonts.py
       - name: Configure Unix
         if: runner.os != 'Windows'
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DOA_REQUIRE_GAME=ON -DOA_WARNINGS_AS_ERRORS=ON -DCMAKE_PREFIX_PATH="$PWD/local/deps/sdl-install-3.2.0"
+        run: >-
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DOA_REQUIRE_GAME=ON
+          -DOA_WARNINGS_AS_ERRORS=ON
+          -DCMAKE_PREFIX_PATH="$PWD/local/deps/sdl-install-3.2.0"
+          -DOA_GAME_DIR= -DOA_KINGDOMS_GAME_DIR= -DOA_KINGDOMS_CORPUS_DIR=
+          -DOA_REQUIRE_GAME_DATA=OFF -DOA_REQUIRE_KINGDOMS_GAME_DATA=OFF
       - name: Configure Windows
         if: runner.os == 'Windows'
         shell: pwsh
-        run: cmake -S . -B build -DOA_REQUIRE_GAME=ON -DOA_WARNINGS_AS_ERRORS=ON -DCMAKE_PREFIX_PATH="$pwd/local/deps/sdl-install-3.2.0" -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows
+        run: >-
+          cmake -S . -B build -DOA_REQUIRE_GAME=ON -DOA_WARNINGS_AS_ERRORS=ON
+          -DCMAKE_PREFIX_PATH="$pwd/local/deps/sdl-install-3.2.0"
+          -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
+          -DVCPKG_TARGET_TRIPLET=x64-windows
+          -DOA_GAME_DIR= -DOA_KINGDOMS_GAME_DIR= -DOA_KINGDOMS_CORPUS_DIR=
+          -DOA_REQUIRE_GAME_DATA=OFF -DOA_REQUIRE_KINGDOMS_GAME_DATA=OFF
       # The configuration found the SDL this job built, not another one the
       # runner holds. The folder is matched with either slash, as Windows
       # may write it with backslashes.
@@ -146,7 +251,15 @@ jobs:
       - name: Build
         run: cmake --build build --config Debug --parallel 4
       - name: Tests that need no game data
-        run: ctest --test-dir build -C Debug --output-on-failure --no-tests=error
+        shell: bash
+        run: |
+          unset OA_GAME_DIR OA_KINGDOMS_GAME_DIR OA_KINGDOMS_CORPUS_DIR
+          unset OA_REQUIRE_GAME_DATA OA_REQUIRE_KINGDOMS_GAME_DATA
+          ctest --test-dir build -C Debug --output-on-failure --no-tests=error
+          if [ -n "${GITHUB_ENV:-}" ]; then
+            echo "CTEST_CONFIG=Debug" >> "$GITHUB_ENV"
+          fi
+      - *kingdoms-data-report
 
   # The demo's tests (ctest label demo) over the free Total Annihilation demo
   # (1997), the only game data CI may download: the 3.1c installation the
@@ -206,10 +319,17 @@ jobs:
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Check -DOA_REQUIRE_GAME=ON -DOA_WARNINGS_AS_ERRORS=ON
           -DCMAKE_PREFIX_PATH="$PWD/local/deps/sdl-install"
           -DOA_DEMO_INSTALLER="$HOME/oa-demo/Total Annihilation.exe" -DOA_REQUIRE_DEMO_INSTALLER=ON
+          -DOA_GAME_DIR= -DOA_KINGDOMS_GAME_DIR= -DOA_KINGDOMS_CORPUS_DIR=
+          -DOA_REQUIRE_GAME_DATA=OFF -DOA_REQUIRE_KINGDOMS_GAME_DATA=OFF
       - name: Build
         run: cmake --build build --parallel 4
       - name: Tests over the demo
-        run: ctest --test-dir build -L demo --output-on-failure --no-tests=error
+        shell: bash
+        run: |
+          unset OA_GAME_DIR OA_KINGDOMS_GAME_DIR OA_KINGDOMS_CORPUS_DIR
+          unset OA_REQUIRE_GAME_DATA OA_REQUIRE_KINGDOMS_GAME_DATA
+          ctest --test-dir build -L demo --output-on-failure --no-tests=error
+      - *kingdoms-data-report
 
   # The engine with oa-game linked to the two test extensions of
   # tests/extension beside network play's: the recorder, which fills every
@@ -239,11 +359,21 @@ jobs:
       - name: Build pinned FreeType and text fonts
         run: python tools/bootstrap_text_fonts.py
       - name: Configure
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DOA_REQUIRE_GAME=ON -DOA_WARNINGS_AS_ERRORS=ON -DOA_RECORD_EXTENSION_HOOKS=ON -DCMAKE_PREFIX_PATH="$PWD/local/deps/sdl-install"
+        run: >-
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DOA_REQUIRE_GAME=ON
+          -DOA_WARNINGS_AS_ERRORS=ON -DOA_RECORD_EXTENSION_HOOKS=ON
+          -DCMAKE_PREFIX_PATH="$PWD/local/deps/sdl-install"
+          -DOA_GAME_DIR= -DOA_KINGDOMS_GAME_DIR= -DOA_KINGDOMS_CORPUS_DIR=
+          -DOA_REQUIRE_GAME_DATA=OFF -DOA_REQUIRE_KINGDOMS_GAME_DATA=OFF
       - name: Build
         run: cmake --build build --parallel 4
       - name: Tests with the recorder extensions
-        run: ctest --test-dir build --output-on-failure --no-tests=error
+        shell: bash
+        run: |
+          unset OA_GAME_DIR OA_KINGDOMS_GAME_DIR OA_KINGDOMS_CORPUS_DIR
+          unset OA_REQUIRE_GAME_DATA OA_REQUIRE_KINGDOMS_GAME_DATA
+          ctest --test-dir build --output-on-failure --no-tests=error
+      - *kingdoms-data-report
 
   sanitizers:
     name: sanitizers (ubuntu-latest, clang)
@@ -270,7 +400,12 @@ jobs:
       - name: Build pinned FreeType and text fonts
         run: python tools/bootstrap_text_fonts.py
       - name: Configure
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DOA_SANITIZERS=ON -DOA_REQUIRE_GAME=ON -DOA_WARNINGS_AS_ERRORS=ON -DCMAKE_PREFIX_PATH="$PWD/local/deps/sdl-install"
+        run: >-
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DOA_SANITIZERS=ON
+          -DOA_REQUIRE_GAME=ON -DOA_WARNINGS_AS_ERRORS=ON
+          -DCMAKE_PREFIX_PATH="$PWD/local/deps/sdl-install"
+          -DOA_GAME_DIR= -DOA_KINGDOMS_GAME_DIR= -DOA_KINGDOMS_CORPUS_DIR=
+          -DOA_REQUIRE_GAME_DATA=OFF -DOA_REQUIRE_KINGDOMS_GAME_DATA=OFF
       - name: Build
         run: cmake --build build --parallel 4
       # AddressSanitizer's shadow memory fails to map when the kernel
@@ -278,4 +413,9 @@ jobs:
       - name: Address-space randomisation AddressSanitizer supports
         run: sudo sysctl -w vm.mmap_rnd_bits=28
       - name: Tests under AddressSanitizer and UndefinedBehaviorSanitizer
-        run: ctest --test-dir build --output-on-failure --no-tests=error
+        shell: bash
+        run: |
+          unset OA_GAME_DIR OA_KINGDOMS_GAME_DIR OA_KINGDOMS_CORPUS_DIR
+          unset OA_REQUIRE_GAME_DATA OA_REQUIRE_KINGDOMS_GAME_DATA
+          ctest --test-dir build --output-on-failure --no-tests=error
+      - *kingdoms-data-report
