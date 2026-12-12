@@ -398,7 +398,7 @@ first_run::Session copying_session() {
     copy.running = true;
     first_run::CopyBundle bundle;
     bundle.name = "Total Annihilation";
-    bundle.file = oa::platform::marker_file_c_str();
+    bundle.file = "totala1.hpi";
     bundle.amount = "31%";
     bundle.done = 310;
     bundle.whole = 1000;
@@ -742,7 +742,7 @@ first_run::Session changed_session(bool many) {
     }
     copy.changed = {
         {"rev31.gp3", "Total Annihilation 3.1c", 5481301, 5481280},
-        {oa::platform::marker_file_c_str(), "Total Annihilation 3.1c", 132311035, 32311035},
+        {"totala1.hpi", "Total Annihilation 3.1c", 132311035, 32311035},
         {"totala2.hpi", "Total Annihilation 3.1c", 198009698, 98009698},
         {"ccdata.ccx", "Core Contingency", 125871597, 25871597},
         {"tactics1.hpi", "Battle Tactics", 121030743, 21030743},

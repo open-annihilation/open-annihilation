@@ -500,8 +500,7 @@ void test_content_fit(const fs::path& game_dir, const std::string& gaf) {
             fs::create_hard_link(*found, into / std::string(name), error);
         linked = linked && found && !error;
     };
-    for (const std::string_view name :
-         {oa::platform::marker_file_c_str(), "totala2.hpi", "rev31.gp3"})
+    for (const std::string_view name : {"totala1.hpi", "totala2.hpi", "rev31.gp3"})
         link_into(name, base);
     link_into("ccdata.ccx", contingency);
     if (!linked) {

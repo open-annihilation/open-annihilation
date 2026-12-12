@@ -227,7 +227,7 @@ void test_installed_draw() {
         oa::boneyards_test::require_by_install("the message box drawn from the install");
     oa::AssetStore assets(root);
     assets.mount(root / "by.ccx");
-    assets.mount(root / oa::platform::marker_file_c_str());
+    assets.mount(root / "totala1.hpi");
     InstalledAssets installed;
     installed.assets = &assets;
     const std::vector<uint8_t> raw = oa::test::netgame::base_palette(root);

@@ -198,8 +198,7 @@ void apply_look(Dialog& dialog, const settings::DialogFonts& fonts) {
 void dress(Dialog& dialog) {
     // The main menu lists More in the Library… and Registries in the Library….
     dialog.library_link = true;
-    dialog.user_folder = std::string("/Users/player/") +
-                         std::string(oa::platform::total_annihilation().documents_user_folder);
+    dialog.user_folder = std::string("/Users/player/") + std::string("Documents/Open Annihilation");
     dialog.game_files_summary = "3.1c · Core Contingency · Battle Tactics · music";
     dialog.game_files_sizes = "1.1 GB · 37 GB free on this tablet";
     dialog.game_files_location = "In the file manager: Open Annihilation \u203A Total Annihilation";

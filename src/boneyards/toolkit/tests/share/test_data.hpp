@@ -3,7 +3,7 @@
 
 // Installed-data fixtures shared by the toolkit tests: files are read from the
 // by.ccx archive of the BY1117a install OA_GAME_DIR names, the palette from
-// its the marker archive.
+// totala1.hpi.
 #pragma once
 
 #include <cstdint>

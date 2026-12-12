@@ -49,7 +49,7 @@ ContentRecord sample() {
     item.digest = *oa::base::sha256::parse_hex(kHash);
     record.files.push_back(item);
     ContentRecordFile oldest;
-    oldest.copy_name = oa::platform::marker_file_c_str();
+    oldest.copy_name = "totala1.hpi";
     oldest.size = 0;
     oldest.modified = std::numeric_limits<int64_t>::min();
     oldest.digest = *oa::base::sha256::parse_hex(kHash);
@@ -226,11 +226,11 @@ void test_in_progress() {
 void test_complete() {
     static constexpr std::string_view rev_sources[]{"rev31.gp3"};
     static constexpr std::string_view zrb_sources[]{"Data/2.zrb"};
-    static constexpr std::string_view hpi_sources[]{oa::platform::marker_file_c_str()};
+    static constexpr std::string_view hpi_sources[]{"totala1.hpi"};
     static const ContentFile files[]{
         {"rev31.gp3", rev_sources, 14, {}},
         {"Data/2.zrb", zrb_sources, 12, {}},
-        {oa::platform::marker_file_c_str(), hpi_sources, 9, {}},
+        {"totala1.hpi", hpi_sources, 9, {}},
     };
     const Bundle bundle{
         "totala", "Total Annihilation", oa::data::content_bundles::Kind::base_game, {}, {}, files
@@ -242,13 +242,11 @@ void test_complete() {
     stored.copy_name = "REV31.GP3";
     record.files.push_back(stored);
     const std::vector<std::string_view> stopped = files_not_recorded(bundle, record);
-    OA_CHECK(
-        (stopped == std::vector<std::string_view>{"Data/2.zrb", oa::platform::marker_file_c_str()})
-    );
+    OA_CHECK((stopped == std::vector<std::string_view>{"Data/2.zrb", "totala1.hpi"}));
     OA_CHECK(!record_complete(bundle, record));
 
     ContentRecordFile absent;
-    absent.copy_name = oa::platform::marker_file_c_str();
+    absent.copy_name = "totala1.hpi";
     absent.not_in_source = true;
     record.files.push_back(absent);
     ContentRecordFile movie;

@@ -170,8 +170,7 @@ kit::Notice moved_notice() {
     notice.title = "SAVED GAMES MOVED";
     notice.paragraphs = {
         {"3 saved games moved to:", false},
-        {std::string("/home/player/") +
-             std::string(oa::platform::total_annihilation().documents_user_folder) +
+        {std::string("/home/player/") + std::string("Documents/Open Annihilation") +
              std::string("/Saves"),
          true},
         {"Screenshots, films and mods now go in the same Open Annihilation folder.", false},
@@ -230,8 +229,7 @@ kit::Question question_of(const std::vector<std::string>& captions) {
     question.title = "UPDATE MOD";
     question.paragraphs.push_back({"Example Mod 1.0, revision 1, is installed.", false});
     question.paragraphs.push_back(
-        {std::string("/Users/someone/") +
-             std::string(oa::platform::total_annihilation().documents_user_folder) +
+        {std::string("/Users/someone/") + std::string("Documents/Open Annihilation") +
              std::string("/Mods/example-mod"),
          true}
     );
@@ -372,8 +370,7 @@ void notices_place_as_before() {
          {336, 124, 52, 17},
          {
              {"3 saved games moved to:", false, false, {12, 38, 376, 12}},
-             {std::string("/home/player/") +
-                  std::string(oa::platform::total_annihilation().documents_user_folder) +
+             {std::string("/home/player/") + std::string("Documents/Open Annihilation") +
                   std::string("/Saves"),
               true,
               false,
@@ -471,8 +468,7 @@ void notices_place_as_before() {
          {336, 124, 52, 17},
          {
              {"3 saved games moved to:", false, false, {12, 38, 376, 12}},
-             {std::string("/home/player/") +
-                  std::string(oa::platform::total_annihilation().documents_user_folder) +
+             {std::string("/home/player/") + std::string("Documents/Open Annihilation") +
                   std::string("/Saves"),
               true,
               false,
@@ -490,8 +486,7 @@ void questions_place_as_before() {
     const kit::Measure estimated = kit::estimated_width;
     const std::vector<LineAt> example{
         {"Example Mod 1.0, revision 1, is installed.", false, false, {12, 38, 376, 12}},
-        {std::string("/Users/someone/") +
-             std::string(oa::platform::total_annihilation().documents_user_folder) +
+        {std::string("/Users/someone/") + std::string("Documents/Open Annihilation") +
              std::string("/Mods/"),
          true,
          false,
@@ -520,8 +515,7 @@ void questions_place_as_before() {
          {{114, 87, 58, 28}, {180, 87, 135, 28}, {323, 87, 65, 28}},
          {
              {"Example Mod 1.0, revision 1, is installed.", false, false, {12, 38, 376, 12}},
-             {std::string("/Users/someone/") +
-                  std::string(oa::platform::total_annihilation().documents_user_folder) +
+             {std::string("/Users/someone/") + std::string("Documents/Open Annihilation") +
                   std::string("/Mods/example-mod"),
               true,
               false,
@@ -714,7 +708,7 @@ void lists_name_their_buttons() {
         2,
         "notice.body",
         std::string("SAVED GAMES MOVED\n3 saved games moved to:\n/home/player/") +
-            std::string(oa::platform::total_annihilation().documents_user_folder) +
+            std::string("Documents/Open Annihilation") +
             std::string(
                 "/Saves\nScreenshots, films and mods now go in the same Open Annihilation folder."
             )
@@ -746,8 +740,7 @@ void lists_name_their_buttons() {
     check_control(with_ids, 2, 2, "prompt.replace", "REPLACE");
     const std::string question_text =
         std::string("UPDATE MOD\nExample Mod 1.0, revision 1, is installed.\n/Users/someone/") +
-        std::string(oa::platform::total_annihilation().documents_user_folder) +
-        std::string("/Mods/example-mod");
+        std::string("Documents/Open Annihilation") + std::string("/Mods/example-mod");
     check_body(with_ids, 3, "prompt.body", question_text);
     OA_CHECK((with_ids.tab_order == std::vector<kit::ControlId>{0, 1, 2}));
     OA_CHECK(kit::name_problem(with_ids).empty());

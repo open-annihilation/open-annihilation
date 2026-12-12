@@ -165,7 +165,7 @@ void test_match_and_hash() {
     const FileMatch archive = match_file("TOTALA1.HPI", 32311035);
     OA_CHECK(archive);
     OA_CHECK(archive.bundle != nullptr && archive.bundle->id == "totala");
-    OA_CHECK(archive.file->copy_name == oa::platform::marker_file_c_str());
+    OA_CHECK(archive.file->copy_name == "totala1.hpi");
     OA_CHECK(known_hash(*archive.file, archive.file->sha256[0]));
     oa::base::sha256::Digest other = archive.file->sha256[0];
     other[0] = static_cast<uint8_t>(other[0] ^ 0x01);
@@ -178,10 +178,8 @@ void test_match_and_hash() {
 
     const FileMatch by_last = match_file("2.zrb", 41229000);
     OA_CHECK(by_last && by_last.file->copy_name == "Data/2.zrb");
-    OA_CHECK(
-        !match_file(std::string("foo/") + std::string(oa::platform::marker_file_c_str()), 32311035)
-    );
-    OA_CHECK(!match_file(oa::platform::marker_file_c_str(), 1));
+    OA_CHECK(!match_file(std::string("foo/") + std::string("totala1.hpi"), 32311035));
+    OA_CHECK(!match_file("totala1.hpi", 1));
     OA_CHECK(!match_file("totala3.hpi", 1));
     OA_CHECK(!match_file("Example.ufo", 1));
 

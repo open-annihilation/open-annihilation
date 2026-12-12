@@ -131,7 +131,7 @@ struct ScriptedHost {
         const auto found = self.installs.find(folder);
         install.folder = found != self.installs.end();
         if (install.folder && found->second)
-            install.archives.push_back(folder / oa::platform::marker_file_c_str());
+            install.archives.push_back(folder / "totala1.hpi");
         return install;
     }
 };
@@ -305,8 +305,7 @@ void check_resolution_order() {
         );
         expect(
             host.notices.size() == 2 && host.kinds[0] == Notice::information &&
-                contains(host.notices[0], oa::platform::marker_file_c_str()) &&
-                host.kinds[1] == Notice::warning &&
+                contains(host.notices[0], "totala1.hpi") && host.kinds[1] == Notice::warning &&
                 contains(host.notices[1], "/home/player/Downloads") &&
                 contains(host.notices[1], "no Total Annihilation archives"),
             "the first run explains the dialog, then why the choice was refused"
@@ -566,7 +565,7 @@ void check_platform_default() {
             host.notices.size() == 1 && host.kinds[0] == Notice::information &&
                 contains(host.notices[0], path_to_utf8(kPlatform)) &&
                 contains(host.notices[0], "The folder does not exist.") &&
-                contains(host.notices[0], oa::platform::marker_file_c_str()),
+                contains(host.notices[0], "totala1.hpi"),
             "the first run says where the game was looked for before the dialog"
         );
     }
@@ -1135,7 +1134,7 @@ void check_found_installs() {
         expect(
             result && result->path == kCd && result->source == GameDirectorySource::chosen &&
                 !needed.chooser && host.starts.size() == 1 && host.notices.size() == 1 &&
-                contains(host.notices[0], oa::platform::marker_file_c_str()),
+                contains(host.notices[0], "totala1.hpi"),
             "several usable folders found ask with the system picker, after what to choose"
         );
     }
@@ -1179,7 +1178,7 @@ void check_found_installs() {
         expect(
             result && result->path == kCd && result->source == GameDirectorySource::chosen &&
                 !needed.chooser && host.starts.size() == 1 && host.notices.size() == 1 &&
-                contains(host.notices[0], oa::platform::marker_file_c_str()),
+                contains(host.notices[0], "totala1.hpi"),
             "nothing found on a desktop asks with the system picker, after what to choose"
         );
     }
@@ -1259,8 +1258,7 @@ void check_found_installs() {
         expect(
             !result && needed.needed && needed.chooser && !needed.dialog_offered &&
                 contains(needed.dialog_problem, "no portal") && host.starts.size() == 2 &&
-                host.notices.size() == 1 &&
-                contains(host.notices[0], oa::platform::marker_file_c_str()),
+                host.notices.size() == 1 && contains(host.notices[0], "totala1.hpi"),
             "a dialog that cannot open is tried, then the locator says why"
         );
     }
@@ -1390,7 +1388,7 @@ void check_problem_texts() {
             "It holds no Total Annihilation archives (.hpi, .ufo, .ccx or rev31.gp3 files).",
         "a folder without archives names the archives"
     );
-    install.archives = {std::string("/games/x/") + std::string(oa::platform::marker_file_c_str())};
+    install.archives = {std::string("/games/x/") + std::string("totala1.hpi")};
     install.missing = {"guis/mainmenu.gui", "gamedata/sound.tdf"};
     expect(
         describe_install_problem(install) ==
@@ -1620,7 +1618,7 @@ void check_skipped_and_overlay(const fs::path& temporary) {
     const auto folder = temporary / "skipped";
     fs::create_directories(folder);
     write_file(
-        folder / oa::platform::marker_file_c_str(),
+        folder / "totala1.hpi",
         archive_of({"guis/mainmenu.gui", "palettes/palette.pal", "gamedata/sidedata.tdf"})
     );
     write_file(folder / "ccdata.ccx", {'n', 'o', 't', ' ', 'a', 'n', ' ', 'a', 'r', 'c', 'h'});
@@ -1686,7 +1684,7 @@ void check_hiding_archives(const fs::path& temporary) {
     for (const auto& path : {folder, mod})
         fs::create_directories(path);
     write_file(
-        folder / oa::platform::marker_file_c_str(),
+        folder / "totala1.hpi",
         archive_of(
             {"guis/mainmenu.gui",
              "palettes/palette.pal",
@@ -1702,8 +1700,7 @@ void check_hiding_archives(const fs::path& temporary) {
         return found;
     };
     expect(
-        names(inspect_game_install(folder)) ==
-            std::vector<std::string>{"AFark.ufo", oa::platform::marker_file_c_str()},
+        names(inspect_game_install(folder)) == std::vector<std::string>{"AFark.ufo", "totala1.hpi"},
         "the folder's own archive mounts without the mod"
     );
 
@@ -1711,8 +1708,7 @@ void check_hiding_archives(const fs::path& temporary) {
     std::string log;
     const auto hidden = inspect_logged(folder, mod, log);
     expect(
-        usable(hidden) &&
-            names(hidden) == std::vector<std::string>{oa::platform::marker_file_c_str()},
+        usable(hidden) && names(hidden) == std::vector<std::string>{"totala1.hpi"},
         "an empty archive in the mod folder hides the folder's archive of its name"
     );
     expect(hidden.skipped.empty(), "an empty archive is not recorded as skipped");
@@ -1731,8 +1727,7 @@ void check_hiding_archives(const fs::path& temporary) {
         "only the archive with bytes writes a skip line"
     );
     expect(
-        usable(broken) &&
-            names(broken) == std::vector<std::string>{oa::platform::marker_file_c_str()},
+        usable(broken) && names(broken) == std::vector<std::string>{"totala1.hpi"},
         "the empty archive still hides beside a broken one"
     );
 }
@@ -1768,7 +1763,7 @@ void check_mod_folders(const fs::path& temporary) {
     for (const auto& folder : {base, mod, copied})
         fs::create_directories(folder);
     write_file(
-        base / oa::platform::marker_file_c_str(),
+        base / "totala1.hpi",
         archive_of(
             {"guis/mainmenu.gui",
              "palettes/palette.pal",
@@ -1799,7 +1794,7 @@ void check_mod_folders(const fs::path& temporary) {
     for (const auto& archive : layered.archives)
         names.push_back(archive.filename().string());
     expect(
-        names == std::vector<std::string>{"modrev.gp3", oa::platform::marker_file_c_str()},
+        names == std::vector<std::string>{"modrev.gp3", "totala1.hpi"},
         "the profile's revision archive replaces rev31.gp3"
     );
 
@@ -1821,7 +1816,7 @@ void check_mod_folders(const fs::path& temporary) {
         copied / "modrev.gp3",
         archive_of({"guiM/mainmenu.gui", "gamedatM/sidedata.tdf", "gamedatM/sound.tdf"})
     );
-    write_file(copied / oa::platform::marker_file_c_str(), archive_of({"palettes/palette.pal"}));
+    write_file(copied / "totala1.hpi", archive_of({"palettes/palette.pal"}));
     write_text(copied / "oamod.yaml", profile);
     const auto installed = inspect_game_install(copied);
     expect(
@@ -2002,7 +1997,7 @@ void check_content_choice(const fs::path& temporary) {
     const fs::path empty = temporary / "G04-empty-content";
     fs::create_directory(empty);
     expect(copied_content_bundles(empty).empty(), "an empty folder has no copied bundle");
-    std::ofstream(empty / oa::platform::marker_file_c_str()) << "short";
+    std::ofstream(empty / "totala1.hpi") << "short";
     expect(
         copied_content_bundles(empty).empty(), "a file of the wrong size is not a copied bundle"
     );

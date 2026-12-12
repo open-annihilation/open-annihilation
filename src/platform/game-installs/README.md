@@ -35,13 +35,14 @@ one the step selects.
   `default_search_roots()` gives them for this machine: on Linux under
   `$HOME`, with `XDG_DATA_HOME` and `XDG_CONFIG_HOME` honoured when they are
   absolute; on every other system none, so nothing is searched there.
-- `find_candidates(roots)` returns every folder holding `the marker archive`
-  (matched without regard to case), in this order:
+- `find_candidates(roots)` returns every folder holding the game's marker
+  archive (matched without regard to case), in this order:
   - each Steam folder's libraries: the folder itself and every library its
     `steamapps/libraryfolders.vdf` and `config/libraryfolders.vdf` name
-    (never a guessed path), each library's
-    `steamapps/appmanifest_the Steam app id.acf` and the folder its `installdir`
-    names under `steamapps/common` (a name with a separator is refused);
+    (never a guessed path), each library's app manifest named after the game's
+    Steam number (`steamapps/appmanifest_<id>.acf`) and the folder its
+    `installdir` names under `steamapps/common` (a name with a separator is
+    refused);
   - each `install_path` of Heroic's `gog_store/installed.json`;
   - each Lutris prefix's `drive_c`, then each Bottles bottle's, searched
     `prefix_search_depth` (4) folders deep, leaving out drive_c's `windows`
@@ -64,8 +65,8 @@ one the step selects.
 - `source_words` gives the words for where a folder was found ("your Steam
   library", "your Steam library on the SD card", "Heroic", "Lutris",
   "Bottles"), which the main menu's notice and the chooser show.
-- `holds_game_archive(folder)` tells whether a folder holds `the marker archive`;
-  the chooser's browser marks game folders with it.
+- `holds_game_archive(folder)` tells whether a folder holds the game's marker
+  archive; the chooser's browser marks game folders with it.
 - `home_folder()` and `drive_folders()` give the browser's places: the home
   folder (`HOME`, or `USERPROFILE` on Windows) and the drives other than the
   system's (on Linux the folders under `/run/media/<user>` and
@@ -85,6 +86,12 @@ taken from one file; the key-values and JSON readers follow at most
 The module reads files and lists folders; it writes nothing and reads no
 game state. It does not decide what can be played: resolution checks each
 folder found with the engine's own inspection (`inspect_game_install`).
+
+The marker archive's name and the Steam app id come from the game record
+(`oa/platform/preferences/identity.hpp`, `total_annihilation()`). A second
+game supplies its own record: its marker, its store id, its archive plan,
+its hashed installers and its folder and preference names. This module reads
+the marker and the Steam id from that record; it does not keep a second copy.
 
 ## Tests
 

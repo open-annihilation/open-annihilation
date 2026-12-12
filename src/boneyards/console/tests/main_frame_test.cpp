@@ -912,7 +912,7 @@ int main() {
     {
         Data alerts;
         alerts.store.mount(by_ccx);
-        alerts.store.mount(root / oa::platform::marker_file_c_str());
+        alerts.store.mount(root / "totala1.hpi");
         const std::vector<uint8_t> raw = oa::test::netgame::base_palette(root);
         for (int i = 0; i < OA_PALETTE_COLORS; ++i)
             alerts.palette.entries[i] =

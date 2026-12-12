@@ -45,9 +45,7 @@ void write_file(const fs::path& file, const std::string& text) {
 ///
 /// @param folder the folder
 /// @param archive the archive's name, in any case
-void make_game_folder(
-    const fs::path& folder, const std::string& archive = oa::platform::marker_file_c_str()
-) {
+void make_game_folder(const fs::path& folder, const std::string& archive = "totala1.hpi") {
     write_file(folder / archive, "HAPI");
 }
 
@@ -148,14 +146,14 @@ void check_search_roots() {
 /// Checks the reader of Steam's library list, malformed lists included.
 void check_library_folders() {
     const std::string today = std::string(
-                                  "\"libraryfolders\"\n{\n	\"0\"\n	{\n		\"path\"		"
-                                  "\"/home/deck/.local/share/Steam\"\n		\"label\"		"
-                                  "\"\"\n		\"apps\"\n		{\n			\""
+                                  "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t"
+                                  "\"/home/deck/.local/share/Steam\"\n\t\t\"label\"\t\t"
+                                  "\"\"\n\t\t\"apps\"\n\t\t{\n\t\t\t\""
                               ) +
-                              std::to_string(oa::platform::total_annihilation().steam_app_id) +
+                              std::to_string(298030) +
                               std::string(
-                                  "\"		\"1234\"\n		}\n	}\n	\"1\"\n	{\n		\"path\"	"
-                                  "	\"/run/media/mmcblk0p1\"\n	}\n}\n"
+                                  "\"\t\t\"1234\"\n\t\t}\n\t}\n\t\"1\"\n\t{\n\t\t\"path\"\t"
+                                  "\t\"/run/media/mmcblk0p1\"\n\t}\n}\n"
                               );
     const auto folders = installs::library_folders(today);
     OA_CHECK(folders.size() == 2);
@@ -213,38 +211,30 @@ void check_manifest() {
         installs::manifest_install_dir(text, installs::total_annihilation_steam_app);
     OA_CHECK(install_dir && *install_dir == "Total Annihilation");
     OA_CHECK(!installs::manifest_install_dir(text, 1));
+    OA_CHECK(!installs::manifest_install_dir(manifest(42, "Other"), 298030));
     OA_CHECK(!installs::manifest_install_dir(
-        manifest(42, "Other"), oa::platform::total_annihilation().steam_app_id
+        std::string("\"AppState\" { \"appid\" \"") + std::to_string(298030) + std::string("\" }"),
+        298030
     ));
     OA_CHECK(!installs::manifest_install_dir(
-        std::string("\"AppState\" { \"appid\" \"") +
-            std::to_string(oa::platform::total_annihilation().steam_app_id) + std::string("\" }"),
-        oa::platform::total_annihilation().steam_app_id
-    ));
-    OA_CHECK(!installs::manifest_install_dir(
-        std::string("\"AppState\" { \"appid\" \"") +
-            std::to_string(oa::platform::total_annihilation().steam_app_id) +
+        std::string("\"AppState\" { \"appid\" \"") + std::to_string(298030) +
             std::string("x\" \"installdir\" \"TA\" }"),
-        oa::platform::total_annihilation().steam_app_id
+        298030
     ));
     // Keys inside a nested block are not the manifest's.
     OA_CHECK(!installs::manifest_install_dir(
-        std::string("\"AppState\" { \"UserConfig\" { \"appid\" \"") +
-            std::to_string(oa::platform::total_annihilation().steam_app_id) +
+        std::string("\"AppState\" { \"UserConfig\" { \"appid\" \"") + std::to_string(298030) +
             std::string("\" \"installdir\" \"TA\" } }"),
-        oa::platform::total_annihilation().steam_app_id
+        298030
     ));
     // A manifest cut short after both keys still names the folder.
     const auto cut = installs::manifest_install_dir(
-        std::string("\"AppState\" { \"appid\" \"") +
-            std::to_string(oa::platform::total_annihilation().steam_app_id) +
+        std::string("\"AppState\" { \"appid\" \"") + std::to_string(298030) +
             std::string("\" \"installdir\" \"TA\" \"name\" \"Total"),
-        oa::platform::total_annihilation().steam_app_id
+        298030
     );
     OA_CHECK(cut && *cut == "TA");
-    OA_CHECK(!installs::manifest_install_dir(
-        "\"AppState\" { \"appid\" \"2980", oa::platform::total_annihilation().steam_app_id
-    ));
+    OA_CHECK(!installs::manifest_install_dir("\"AppState\" { \"appid\" \"2980", 298030));
 }
 
 /// Checks the reader of Heroic's installed list, malformed lists included.
@@ -334,12 +324,12 @@ void check_search(const fs::path& temporary) {
     );
     write_file(
         steam / "steamapps" / manifest_file(installs::total_annihilation_steam_app),
-        manifest(oa::platform::total_annihilation().steam_app_id, "Total Annihilation")
+        manifest(298030, "Total Annihilation")
     );
     make_game_folder(native_game);
     write_file(
         sd_card / "steamapps" / manifest_file(installs::total_annihilation_steam_app),
-        manifest(oa::platform::total_annihilation().steam_app_id, "Total Annihilation")
+        manifest(298030, "Total Annihilation")
     );
     make_game_folder(sd_game);
     // A library whose manifest names a folder outside steamapps/common is passed over, and a
@@ -347,7 +337,7 @@ void check_search(const fs::path& temporary) {
     const fs::path sneaky = temporary / "sneaky";
     write_file(
         sneaky / "steamapps" / manifest_file(installs::total_annihilation_steam_app),
-        manifest(oa::platform::total_annihilation().steam_app_id, "../../outside")
+        manifest(298030, "../../outside")
     );
     make_game_folder(temporary / "outside");
     make_game_folder(temporary / "guessed" / "steamapps" / "common" / "Total Annihilation");
@@ -367,7 +357,7 @@ void check_search(const fs::path& temporary) {
     const fs::path flatpak_game = flatpak_steam / "steamapps" / "common" / "TA Flatpak";
     write_file(
         flatpak_steam / "steamapps" / manifest_file(installs::total_annihilation_steam_app),
-        manifest(oa::platform::total_annihilation().steam_app_id, "TA Flatpak")
+        manifest(298030, "TA Flatpak")
     );
     make_game_folder(flatpak_game, "TOTALA1.HPI");
 
@@ -497,8 +487,7 @@ void check_locator_places() {
     facts.applications = "/Applications";
     facts.volumes = {"/", "/Volumes/TOTALA"};
     facts.steam = std::string("/home/play/.local/share/Steam/steamapps/compatdata/") +
-                  std::to_string(oa::platform::total_annihilation().steam_app_id) +
-                  std::string("/pfx");
+                  std::to_string(298030) + std::string("/pfx");
     facts.heroic = "/home/play/Games/Heroic";
     const std::vector<installs::LocatorPlace> places = installs::locator_places(facts);
     OA_CHECK(places.size() == 8);
@@ -606,7 +595,7 @@ void check_names_outside_code_page(const fs::path& temporary) {
 /// @param root a temporary folder
 void check_setup_sources(const fs::path& root) {
     const fs::path downloads = root / "G58-setup" / "Downloads";
-    write_file(downloads / oa::platform::marker_file_c_str(), "loose-3.1c");
+    write_file(downloads / "totala1.hpi", "loose-3.1c");
     write_file(downloads / "music.mp3", "loose-track");
     write_file(downloads / "tileset.ufo", "loose-tiles");
     write_file(downloads / "setup-full.exe", "fuller-installer");
@@ -681,7 +670,7 @@ void check_setup_sources(const fs::path& root) {
             saw_full = true;
         if (name == "setup-thin.exe")
             saw_thin = true;
-        OA_CHECK(name != oa::platform::marker_file_c_str());
+        OA_CHECK(name != "totala1.hpi");
     }
     OA_CHECK(saw_full && saw_thin);
     installs::SetupSource demo;

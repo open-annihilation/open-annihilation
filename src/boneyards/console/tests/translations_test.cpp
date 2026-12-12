@@ -568,7 +568,7 @@ int main() {
 
     oa::AssetStore assets(root);
     assets.mount(root / "by.ccx");
-    assets.mount(root / oa::platform::marker_file_c_str());
+    assets.mount(root / "totala1.hpi");
     std::string translate_text;
     try {
         const oa::AssetData data = assets.read("gamedata/translate.tdf");

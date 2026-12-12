@@ -36,6 +36,8 @@ void rejects(F f) {
 }
 } // namespace
 
+void test_total_annihilation_record();
+
 int main() {
     const auto temporary =
         std::filesystem::temp_directory_path() /
@@ -52,6 +54,7 @@ int main() {
     } cleanup{temporary};
 
     try {
+        test_total_annihilation_record();
         const auto file = temporary / "nested" / "preferences.conf";
         require(oa::platform::preferences::load(file).empty());
         const oa::platform::preferences::Values values{
@@ -299,24 +302,18 @@ int main() {
             require(!std::filesystem::exists(support));
             // Only the earlier folder: it moves to the new name with its files.
             write(earlier / "preferences.conf", "earlier preferences");
-            write(earlier / "demo-1997" / oa::platform::marker_file_c_str(), "earlier demo data");
+            write(earlier / "demo-1997" / "totala1.hpi", "earlier demo data");
             require(oa::platform::preferences::apple_data_directory(support) == folder);
             require(!std::filesystem::exists(earlier));
             require(read(folder / "preferences.conf") == "earlier preferences");
-            require(
-                read(folder / "demo-1997" / oa::platform::marker_file_c_str()) ==
-                "earlier demo data"
-            );
+            require(read(folder / "demo-1997" / "totala1.hpi") == "earlier demo data");
             require(oa::platform::preferences::apple_data_directory(support) == folder);
             // Both folders: the new one is used and neither is touched.
             write(earlier / "preferences.conf", "stale preferences");
             require(oa::platform::preferences::apple_data_directory(support) == folder);
             require(read(earlier / "preferences.conf") == "stale preferences");
             require(read(folder / "preferences.conf") == "earlier preferences");
-            require(
-                read(folder / "demo-1997" / oa::platform::marker_file_c_str()) ==
-                "earlier demo data"
-            );
+            require(read(folder / "demo-1997" / "totala1.hpi") == "earlier demo data");
 #ifndef _WIN32
             // A rename that fails leaves the earlier folder where it is, and
             // it is used under that name. An unwritable Application Support

@@ -428,8 +428,7 @@ void the_move_is_recorded_and_its_notice_waits() {
 
 void the_notice_says_what_moved_and_where() {
     const fs::path saves = fs::path(
-        std::string("/home/player/") +
-        std::string(oa::platform::total_annihilation().documents_user_folder) +
+        std::string("/home/player/") + std::string("Documents/Open Annihilation") +
         std::string("/Saves")
     );
     const auto notice = oa::app::saves_moved_notice(MovesTold{RecordedMove{12, 0}, {}}, saves);
@@ -494,8 +493,7 @@ void a_mod_without_its_units_cannot_start() {
     OA_CHECK(!unnamed.any());
 
     const fs::path folder = fs::path(
-        std::string("/home/player/") +
-        std::string(oa::platform::total_annihilation().documents_user_folder) +
+        std::string("/home/player/") + std::string("Documents/Open Annihilation") +
         std::string("/Mods/Made Up/")
     );
     const auto notice = oa::app::mod_files_missing_notice("Made Up", none, folder);
@@ -517,8 +515,7 @@ void a_mod_without_its_units_cannot_start() {
     OA_CHECK(
         notice.paragraphs[5].text ==
         fs::path(
-            std::string("/home/player/") +
-            std::string(oa::platform::total_annihilation().documents_user_folder) +
+            std::string("/home/player/") + std::string("Documents/Open Annihilation") +
             std::string("/Mods/Made Up")
         )
             .make_preferred()
@@ -594,8 +591,7 @@ void a_folder_has_a_file_uri() {
     OA_CHECK(
         oa::app::file_uri(
             fs::path(
-                std::string("/home/player/") +
-                std::string(oa::platform::total_annihilation().documents_user_folder) +
+                std::string("/home/player/") + std::string("Documents/Open Annihilation") +
                 std::string("/Saves")
             )
         ) == "file:///home/player/Documents/Open%20Annihilation/Saves"

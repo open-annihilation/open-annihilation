@@ -1162,7 +1162,7 @@ int main(int argc, char** argv) {
     boneyards_status_widget_set_analogue_atlas_path(OA_BONEYARDS_ATLAS);
     Data data;
     data.store.mount(root / "by.ccx");
-    data.store.mount(root / oa::platform::marker_file_c_str());
+    data.store.mount(root / "totala1.hpi");
     data.store.mount(coreprime);
     const std::vector<uint8_t> raw = oa::test::netgame::base_palette(root);
     for (int i = 0; i < OA_PALETTE_COLORS; ++i)

@@ -76,8 +76,8 @@ if(BUILD_TESTING)
   # source and stand-in game folders are left in the test's working folder.
   add_executable(oa-tool-pack-map-test tests/pack_map_test.cpp)
   target_link_libraries(oa-tool-pack-map-test PRIVATE oa-tool-commands oa-data-map-pack
-    oa-formats-zip oa-formats-png oa-formats-tnt oa-base-sha256 oa-platform-shims oa-test-support
-    oa-options)
+    oa-formats-hpi oa-formats-zip oa-formats-png oa-formats-tnt oa-base-sha256 oa-platform-shims
+    oa-test-support oa-options)
   add_test(NAME tools-oa-tool-pack-map COMMAND oa-tool-pack-map-test)
   set_tests_properties(tools-oa-tool-pack-map PROPERTIES TIMEOUT 60)
 

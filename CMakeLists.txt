@@ -1108,6 +1108,15 @@ if(BUILD_TESTING)
   target_link_libraries(oa-app-user-folder-test PRIVATE oa-app-user-folder oa-app-mod-profile
     oa-test-support oa-options)
   add_test(NAME app-user-folder COMMAND oa-app-user-folder-test)
+  # A copy of a 0.7 home folder, written as that release wrote it. The
+  # engine's own lookups find the preferences, the saved games and the
+  # imported files, and the copy is left unchanged. Registered here because
+  # those lookups are this application's, defined above.
+  add_executable(oa-platform-installed-release-test
+    src/platform/game-installs/tests/installed_release_test.cpp)
+  target_link_libraries(oa-platform-installed-release-test PRIVATE oa-app-game-files
+    oa-app-user-folder oa-platform-game-installs oa-platform-shims oa-test-support oa-options)
+  add_test(NAME platform-installed-release COMMAND oa-platform-installed-release-test)
   # Two packs' maps, a refresh that rereads one manifest, a broken manifest,
   # and, with the game's data, a map that fits the base game and one that does not.
   add_executable(oa-app-map-packs-test src/app/map_packs_test.cpp)

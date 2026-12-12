@@ -1,49 +1,41 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// A copy of the folders an installed release leaves: the preferences file,
-// saved games loose in Saves, and imported game files. They are found where
-// they were written, and nothing is renamed.
-#include "oa/platform/preferences/identity.hpp"
+// A copy of the folders a 0.7 release leaves, written as those folders were
+// written. The engine's own lookups find the preferences, the saved games and
+// the imported files. The copy is not computed from the game record, and it
+// is byte for byte the same afterwards.
+#include "oa/app/content_copy.hpp"
+#include "oa/app/game_directory.hpp"
+#include "oa/app/user_folder.hpp"
+#include "oa/data/content_bundles/record.hpp"
+#include "oa/platform/files.hpp"
+#include "oa/platform/game_installs.hpp"
+#include "oa/platform/preferences.hpp"
 #include "oa/test/check.hpp"
 
-#include <algorithm>
 #include <chrono>
-#include <cstdio>
 #include <fstream>
-#include <stdexcept>
+#include <map>
 #include <string>
+#include <string_view>
 #include <system_error>
-#include <vector>
 
 namespace {
 
 namespace fs = std::filesystem;
+namespace preferences = oa::platform::preferences;
+namespace installs = oa::platform::game_installs;
 
-/// Writes a file, making its folders.
+/// Writes `text` to `file`, making the folders.
 ///
 /// @param file the file
-/// @param text what it holds
+/// @param text its bytes
 void write_text(const fs::path& file, std::string_view text) {
     fs::create_directories(file.parent_path());
     std::ofstream out(file, std::ios::binary);
     out << text;
-}
-
-/// Lists every file and folder under `root`, relative to it, in order.
-///
-/// @param root the folder
-/// @return the relative paths
-[[nodiscard]] std::vector<std::string> tree_of(const fs::path& root) {
-    std::vector<std::string> paths;
-    std::error_code error;
-    for (const auto& entry : fs::recursive_directory_iterator(root, error)) {
-        if (error)
-            break;
-        paths.push_back(entry.path().lexically_relative(root).generic_string());
-    }
-    std::sort(paths.begin(), paths.end());
-    return paths;
+    OA_CHECK(static_cast<bool>(out));
 }
 
 /// Reads a file's bytes.
@@ -52,69 +44,281 @@ void write_text(const fs::path& file, std::string_view text) {
 /// @return its bytes
 [[nodiscard]] std::string read_text(const fs::path& file) {
     std::ifstream in(file, std::ios::binary);
-    return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
 }
 
-/// Checks that a 0.7-shaped home folder is found unchanged.
-void check_installed_release_is_found_unchanged() {
-    const auto& game = oa::platform::total_annihilation();
-    const fs::path home =
-        fs::temp_directory_path() /
-        ("oa-installed-release-" +
-         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
-    const fs::path preferences = home / "Library" / "Application Support" /
-                                 std::string(game.apple_support_folder) /
-                                 std::string(game.preferences_file_name);
-    const fs::path user = home / std::string(game.documents_user_folder);
-    const fs::path save = user / std::string(game.saves_folder) / "Campaign.SAV";
-    const fs::path imported = home / "Imported" / std::string(game.name);
-    const fs::path marker = imported / std::string(game.marker_file);
-    const fs::path demo = user / std::string(game.managed_games_folder) /
-                          std::string(game.demo_bundle_id) /
-                          std::string(game.demo_archive.file_name);
-    const std::string preferences_text = "open-annihilation-preferences 1\n\"" +
-                                         std::string(game.install_folder_preference) + "\" \"" +
-                                         imported.generic_string() + "\"\n";
-    write_text(preferences, preferences_text);
-    write_text(save, "SAVE");
-    write_text(marker, "HPI");
-    write_text(demo, "DEMO");
-    const auto before = tree_of(home);
-    const auto preferences_before = read_text(preferences);
-
-    const oa::platform::InstalledRelease found = oa::platform::find_installed_release(home, game);
-
-    OA_CHECK(found.preferences_file == preferences);
-    OA_CHECK(read_text(found.preferences_file) == preferences_before);
-    OA_CHECK(found.user_folder == user);
-    OA_CHECK(game.user_subfolder.empty());
-    OA_CHECK(game.installers.size() == 3);
-    OA_CHECK(game.installers[0].role == oa::platform::InstallerRole::windows_pack);
-    OA_CHECK(game.installers[1].role == oa::platform::InstallerRole::macos_pack);
-    OA_CHECK(game.installers[2].role == oa::platform::InstallerRole::older_mac_pack);
-    OA_CHECK(found.saves == std::vector<fs::path>{save});
-    OA_CHECK(read_text(save) == "SAVE");
-    OA_CHECK(found.imported_files.size() == 2);
-    if (found.imported_files.size() == 2) {
-        OA_CHECK(found.imported_files[0] == demo || found.imported_files[1] == demo);
-        OA_CHECK(found.imported_files[0] == marker || found.imported_files[1] == marker);
-    }
-    OA_CHECK(read_text(marker) == "HPI");
-    OA_CHECK(read_text(demo) == "DEMO");
-    OA_CHECK(tree_of(home) == before);
+/// Every regular file under `root`, by its generic path relative to `root`.
+///
+/// @param root the folder
+/// @return the files' bytes
+[[nodiscard]] std::map<std::string, std::string> files_of(const fs::path& root) {
+    std::map<std::string, std::string> files;
     std::error_code error;
-    fs::remove_all(home, error);
+    for (const auto& entry : fs::recursive_directory_iterator(root, error)) {
+        if (!entry.is_regular_file())
+            continue;
+        const auto relative = entry.path().lexically_relative(root).generic_string();
+        files.emplace(relative, read_text(entry.path()));
+    }
+    OA_CHECK(!error);
+    return files;
+}
+
+/// The preferences text a 0.7 release writes when it remembers `game`.
+///
+/// @param game the game folder, absolute
+/// @return the file's bytes
+[[nodiscard]] std::string preferences_naming_game(const fs::path& game) {
+    return "open-annihilation-preferences 1\n\"open-annihilation.game-directory\" \"" +
+           oa::platform::path_to_utf8(game) + "\"\n";
+}
+
+/// Writes one home folder as a 0.7 release left it: macOS, Windows and Linux
+/// beside one Documents tree, a managed copy, the demo and an expansion.
+///
+/// @param home the copied home folder
+/// @param game the game folder the preferences name
+/// @param moved the player's folder a second preferences file names
+void write_release(const fs::path& home, const fs::path& game, const fs::path& moved) {
+    const std::string preferences = preferences_naming_game(game);
+    write_text(
+        home / "Library" / "Application Support" / "net.coreprime.open-annihilation" /
+            "preferences.conf",
+        preferences
+    );
+    write_text(
+        home / "Library" / "Application Support" / "net.coreprime.open-annihilation" /
+            "renderer-state.conf",
+        "renderer\n"
+    );
+    write_text(
+        home / "Library" / "Application Support" / "net.coreprime.open-annihilation" / "content" /
+            "keep.txt",
+        "content\n"
+    );
+    write_text(
+        home / "Library" / "Application Support" / "net.coreprime.open-annihilation" / "logs" /
+            "log.txt",
+        "log\n"
+    );
+    write_text(
+        home / "Library" / "Application Support" / "net.coreprime.open-annihilation" / "updates" /
+            "note.txt",
+        "update\n"
+    );
+    write_text(
+        home / "Library" / "Application Support" / "com.coreprime.open-annihilation" / "left.txt",
+        "left\n"
+    );
+    write_text(
+        home / "AppData" / "Local" / "CorePrime" / "Open Annihilation" / "preferences.conf",
+        preferences
+    );
+    write_text(home / ".config" / "open-annihilation" / "preferences.conf", preferences);
+    write_text(home / ".config" / "user-dirs.dirs", "XDG_DOCUMENTS_DIR=\"$HOME/Documents\"\n");
+    write_text(home / ".local" / "share" / "open-annihilation" / "unpacked.txt", "unpacked\n");
+
+    const fs::path user = home / "Documents" / "Open Annihilation";
+    write_text(user / "Saves" / "Campaign.SAV", "campaign\n");
+    write_text(user / "Saves" / "MyMod" / "Skirmish.SAV", "skirmish\n");
+    write_text(user / "Screenshots" / "keep.txt", "shot\n");
+    write_text(user / "Films" / "keep.txt", "film\n");
+    write_text(user / "Recordings" / "keep.txt", "recording\n");
+    write_text(user / "Mods" / "sample.txt", "mod\n");
+    write_text(user / "Cache" / "keep.txt", "cache\n");
+    write_text(user / "Games" / "totala" / "totala1.hpi", "marker\n");
+    write_text(
+        user / "Games" / "totala" / ".oa-content",
+        "oa-content 1\nbundle totala\nsource /games/Total Annihilation\n"
+    );
+    write_text(user / "Games" / "totala-demo" / "TADemo.hpi", "demo\n");
+    write_text(
+        user / "Games" / "totala-demo" / ".oa-content",
+        "oa-content 1\nbundle totala-demo\nsource /games/demo\n"
+    );
+    write_text(user / "Expansions" / "totala" / "campaign" / "ccdata.ccx", "expansion\n");
+    write_text(
+        user / "Expansions" / "totala" / "campaign" / ".oa-content",
+        "oa-content 1\nbundle campaign\nsource /games/cc\n"
+    );
+    write_text(game / "totala1.hpi", "marker\n");
+    write_text(moved / "Saves" / "Moved.SAV", "moved\n");
+    write_text(moved / "Saves" / "Deep" / "Nested.SAV", "nested\n");
+    write_text(
+        home / "moved-preferences.conf",
+        "open-annihilation-preferences 1\n\"open-annihilation.user-folder\" \"" +
+            oa::platform::path_to_utf8(moved) + "\"\n"
+    );
+}
+
+/// Finds the release's files through the lookups `layout` selects.
+///
+/// @param layout which platform's folders to resolve
+/// @param roots the copied home
+/// @param preferences_file the preferences file that layout names
+/// @param data the data folder that layout names
+/// @param documents the Documents folder
+/// @param game the game folder
+/// @param home the copied home folder
+/// @param moved the moved player folder
+void find_release(
+    preferences::LocationLayout layout,
+    const preferences::LocationRoots& roots,
+    const fs::path& preferences_file,
+    const fs::path& data,
+    const fs::path& documents,
+    const fs::path& game,
+    const fs::path& home,
+    const fs::path& moved
+) {
+    preferences::use_location_roots(layout, roots);
+    OA_CHECK(preferences::default_file() == preferences_file);
+    OA_CHECK(preferences::data_directory() == data);
+    OA_CHECK(preferences::documents_directory() == documents);
+    OA_CHECK(oa::app::preference_file(std::nullopt) == preferences_file);
+    OA_CHECK(!read_text(preferences_file).empty());
+
+    const preferences::Values values = preferences::load(preferences::default_file());
+    const std::optional<std::string> stored = oa::app::stored_game_directory(values);
+    OA_CHECK(stored.has_value());
+    OA_CHECK(fs::path(*stored) == game);
+    OA_CHECK(installs::holds_game_archive(game));
+    OA_CHECK(read_text(game / "totala1.hpi") == "marker\n");
+
+    const fs::path user = preferences::default_user_folder();
+    OA_CHECK(user == documents / "Open Annihilation");
+    const fs::path chosen = oa::app::choose_user_folder(std::nullopt, values, user);
+    OA_CHECK(chosen == user);
+
+    const fs::path loose = user / std::string(oa::app::saves_folder_name) / "Campaign.SAV";
+    OA_CHECK(loose == documents / "Open Annihilation" / "Saves" / "Campaign.SAV");
+    OA_CHECK(read_text(loose) == "campaign\n");
+    const fs::path nested = oa::app::saves_folder(user, "MyMod") / "Skirmish.SAV";
+    OA_CHECK(nested == documents / "Open Annihilation" / "Saves" / "MyMod" / "Skirmish.SAV");
+    OA_CHECK(read_text(nested) == "skirmish\n");
+
+    const fs::path games = user / std::string(oa::data::content_bundles::managed_games_folder);
+    OA_CHECK(games == documents / "Open Annihilation" / "Games");
+    std::string error;
+    const oa::app::ContentRecord totala =
+        oa::app::read_content_record(games / "totala" / ".oa-content", &error);
+    OA_CHECK(error.empty());
+    OA_CHECK(totala.valid);
+    OA_CHECK(totala.bundle_id == "totala");
+    OA_CHECK(installs::holds_game_archive(games / "totala"));
+    const oa::app::ContentRecord demo =
+        oa::app::read_content_record(games / "totala-demo" / ".oa-content", &error);
+    OA_CHECK(demo.valid);
+    OA_CHECK(demo.bundle_id == "totala-demo");
+    OA_CHECK(read_text(games / "totala-demo" / "TADemo.hpi") == "demo\n");
+
+    const fs::path expansion = user /
+                               std::string(oa::data::content_bundles::managed_expansions_folder) /
+                               "totala" / "campaign";
+    OA_CHECK(expansion == documents / "Open Annihilation" / "Expansions" / "totala" / "campaign");
+    const oa::app::ContentRecord campaign =
+        oa::app::read_content_record(expansion / ".oa-content", &error);
+    OA_CHECK(campaign.valid);
+    OA_CHECK(campaign.bundle_id == "campaign");
+    OA_CHECK(read_text(expansion / "ccdata.ccx") == "expansion\n");
+
+    const preferences::Values moved_values = preferences::load(home / "moved-preferences.conf");
+    const fs::path moved_user = oa::app::choose_user_folder(std::nullopt, moved_values, user);
+    OA_CHECK(moved_user == moved);
+    OA_CHECK(read_text(moved / "Saves" / "Moved.SAV") == "moved\n");
+    OA_CHECK(read_text(moved / "Saves" / "Deep" / "Nested.SAV") == "nested\n");
 }
 
 } // namespace
 
-/// Runs the check.
 int main() {
-    try {
-        check_installed_release_is_found_unchanged();
-    } catch (const std::exception& error) {
-        std::fprintf(stderr, "check failed: %s\n", error.what());
-        ++oa::test::failed_checks();
-    }
+    const fs::path temporary =
+        fs::temp_directory_path() /
+        ("oa-installed-release-" +
+         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+
+    struct Cleanup {
+        fs::path path;
+
+        ~Cleanup() {
+            preferences::use_location_roots(preferences::LocationLayout::host);
+            std::error_code error;
+            fs::remove_all(path, error);
+        }
+    } cleanup{temporary};
+
+    const fs::path home = temporary / "home";
+    const fs::path game = temporary / "game";
+    const fs::path moved = temporary / "moved";
+    write_release(home, game, moved);
+    const auto before = files_of(home);
+
+    const fs::path documents = home / "Documents";
+    const preferences::LocationRoots roots{
+        .application_support = home / "Library" / "Application Support",
+        .local_appdata = home / "AppData" / "Local",
+        .config_home = home / ".config",
+        .data_home = home / ".local" / "share",
+        .home = home,
+    };
+    find_release(
+        preferences::LocationLayout::apple,
+        roots,
+        home / "Library" / "Application Support" / "net.coreprime.open-annihilation" /
+            "preferences.conf",
+        home / "Library" / "Application Support" / "net.coreprime.open-annihilation",
+        documents,
+        game,
+        home,
+        moved
+    );
+    OA_CHECK(
+        read_text(
+            home / "Library" / "Application Support" / "net.coreprime.open-annihilation" /
+            "content" / "keep.txt"
+        ) == "content\n"
+    );
+    OA_CHECK(
+        read_text(
+            home / "Library" / "Application Support" / "com.coreprime.open-annihilation" /
+            "left.txt"
+        ) == "left\n"
+    );
+    find_release(
+        preferences::LocationLayout::windows,
+        roots,
+        home / "AppData" / "Local" / "CorePrime" / "Open Annihilation" / "preferences.conf",
+        home / "AppData" / "Local" / "CorePrime" / "Open Annihilation",
+        documents,
+        game,
+        home,
+        moved
+    );
+    find_release(
+        preferences::LocationLayout::linux,
+        roots,
+        home / ".config" / "open-annihilation" / "preferences.conf",
+        home / ".local" / "share" / "open-annihilation",
+        documents,
+        game,
+        home,
+        moved
+    );
+    OA_CHECK(
+        read_text(home / ".local" / "share" / "open-annihilation" / "unpacked.txt") == "unpacked\n"
+    );
+
+    // Only the earlier Application Support name: the engine's lookup is what
+    // renames it, and the preferences bytes survive. This tree is not the
+    // 0.7 copy above.
+    const fs::path earlier = temporary / "earlier-support";
+    write_text(earlier / "com.coreprime.open-annihilation" / "preferences.conf", "earlier-only\n");
+    const std::string earlier_bytes =
+        read_text(earlier / "com.coreprime.open-annihilation" / "preferences.conf");
+    const fs::path settled = preferences::apple_data_directory(earlier);
+    OA_CHECK(read_text(settled / "preferences.conf") == earlier_bytes);
+    OA_CHECK(settled.filename() == "net.coreprime.open-annihilation");
+
+    OA_CHECK(files_of(home) == before);
     return oa::test::check_exit_status();
 }

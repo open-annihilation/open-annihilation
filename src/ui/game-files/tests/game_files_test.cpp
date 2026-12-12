@@ -189,7 +189,7 @@ std::vector<PartRow> folder_parts() {
     std::vector<PartRow> rows;
     rows.push_back(part(
         PartKind::game_archives,
-        std::string(oa::platform::marker_file_c_str()) +
+        std::string("totala1.hpi") +
             std::string(", totala2.hpi, totala3.hpi, totala4.hpi, worlds.hpi"),
         742'000'000
     ));
@@ -425,7 +425,7 @@ std::vector<Case> every_case() {
     added.banner = game_files::Banner::added;
     added.added_files = 12;
     added.added_from = "Maps from the forum";
-    added.added_kept = {std::string(oa::platform::marker_file_c_str())};
+    added.added_kept = {std::string("totala1.hpi")};
     cases.push_back({"S8 added", added});
     Model removals = manage;
     removals.banner = game_files::Banner::next_start;
@@ -1480,7 +1480,7 @@ void texts_take_platform_words() {
     OA_CHECK(first.find("with the Shelf tool. Name it Total Annihilation.") != std::string::npos);
     OA_CHECK(
         first.find(
-            std::string(oa::platform::marker_file_c_str()) +
+            std::string("totala1.hpi") +
             std::string(": on a Stick drive, on a Shelf share or on this Slate. It is checked")
         ) != std::string::npos
     );
@@ -1502,7 +1502,7 @@ void texts_take_platform_words() {
     );
     OA_CHECK(
         rows.find(
-            std::string("The folder that holds ") + std::string(oa::platform::marker_file_c_str()) +
+            std::string("The folder that holds ") + std::string("totala1.hpi") +
             std::string(": a Stick drive, a Shelf share.")
         ) != std::string::npos
     );
@@ -1565,11 +1565,10 @@ void texts_take_platform_words() {
     Model added = manage_model();
     added.banner = game_files::Banner::added;
     added.added_files = 12;
-    added.added_kept = {std::string(oa::platform::marker_file_c_str())};
+    added.added_kept = {std::string("totala1.hpi")};
     OA_CHECK(
         all_text(added).find(
-            std::string("12 files were added; ") + oa::platform::marker_file_c_str() +
-            " is there already and was kept."
+            std::string("12 files were added; ") + "totala1.hpi" + " is there already and was kept."
         ) != std::string::npos
     );
     // The demo's installer is moved in: no "Copies 0 bytes".

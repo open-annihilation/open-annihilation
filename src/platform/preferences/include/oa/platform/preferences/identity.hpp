@@ -5,17 +5,13 @@
 // preferences and language words that say which game a shared engine is
 // playing. Total Annihilation fills total_annihilation() with the values the
 // engine already uses. Another game fills its own record, including its own
-// hashed installers. The application is still Open Annihilation: a game's
-// user_subfolder is empty when that game's files stay in the application
-// folder players already have.
+// hashed installers. The application stays one application, and the player's
+// folder stays that application's folder.
 #pragma once
 
-#include <cstddef>
-#include <filesystem>
 #include <stdint.h>
 #include <span>
 #include <string_view>
-#include <vector>
 
 namespace oa::platform {
 
@@ -79,9 +75,10 @@ struct LanguageWords {
 };
 
 /// Everything that says which game the shared engine is playing.
+///
+/// A field here is the one place the engine reads that value. The settings
+/// file's name belongs to the generated mod profile, not this record.
 struct GameIdentity {
-    /// Short id, also the managed copy's folder under Games.
-    std::string_view id{};
     /// The game's name, and the folder a player copies it into.
     std::string_view name{};
     /// The game's app number on Steam. Zero when it has none.
@@ -116,15 +113,13 @@ struct GameIdentity {
     std::string_view movies_folder{};
     /// The movies' extension.
     std::string_view movie_extension{};
-    /// The settings file the game and its libraries read.
-    std::string_view settings_file{};
     /// The settings section of the game's own values.
     std::string_view settings_section{};
     /// The settings section of a skirmish.
     std::string_view settings_skirmish_section{};
     /// Languages the game's data knows, then languages a pack is known for.
     std::span<const LanguageWords> languages{};
-    /// The demo's bundle id.
+    /// The demo's bundle id, and the folder of its managed copy under Games.
     std::string_view demo_bundle_id{};
     /// The game's hashed installers. Another game's record holds its own.
     std::span<const HashedInstaller> installers{};
@@ -132,17 +127,12 @@ struct GameIdentity {
     HashedFile demo_installer{};
     /// The archive the demo installer unpacks.
     HashedFile demo_archive{};
-    /// The application's name, shared by every game.
-    std::string_view application_name{};
     /// The player's folder name inside Documents.
     std::string_view user_folder_name{};
-    /// Documents and the player's folder, as one relative path.
-    std::string_view documents_user_folder{};
-    /// A folder under the player's folder for this game. Empty keeps the
-    /// files where they already are.
-    std::string_view user_subfolder{};
-    /// The prefix of this game's preference keys.
-    std::string_view preference_namespace{};
+    /// The XDG config folder and the XDG data folder: `$XDG_CONFIG_HOME/<name>`
+    /// holds the preferences file, and `$XDG_DATA_HOME/<name>` holds unpacked
+    /// data. Preference keys spell their own prefix.
+    std::string_view xdg_folder_name{};
     /// The preference that remembers the game folder.
     std::string_view install_folder_preference{};
     /// The preference that moves the player's folder.
@@ -182,41 +172,10 @@ struct GameIdentity {
 /// Returns Total Annihilation's record.
 ///
 /// The values are the ones the engine already uses for that game. The
-/// player's folder is the application's folder, with no game subfolder.
+/// player's folder is the application's folder.
 ///
 /// @return the record, valid for the process
 [[nodiscard]] constexpr const GameIdentity& total_annihilation() noexcept;
-
-/// A player's preferences, saved games and imported files, as an installed
-/// release left them.
-struct InstalledRelease {
-    /// The preferences file. Empty when none of the usual places holds one.
-    std::filesystem::path preferences_file{};
-    /// The player's folder. The default is Documents and the game's user folder
-    /// under `home`, unless the preferences name another absolute folder.
-    std::filesystem::path user_folder{};
-    /// Saved games found in the player's Saves folder.
-    std::vector<std::filesystem::path> saves{};
-    /// Imported game files: the marker in the remembered game folder, and the
-    /// files of a managed copy under the player's Games folder.
-    std::vector<std::filesystem::path> imported_files{};
-};
-
-/// Finds a player's preferences, saved games and imported files under `home`.
-///
-/// Looks for the preferences file where a release leaves it (Application
-/// Support, the earlier Application Support name, Local AppData, and
-/// `.config`), reads the remembered game folder and player folder from it,
-/// and lists saved games and imported files where they already stand. Creates,
-/// renames and removes nothing. Throws std::runtime_error when a preferences
-/// file is present but cannot be read.
-///
-/// @param home a home folder, or a copy of one
-/// @param game the game whose names to look for
-/// @return the files found; a missing kind is empty
-[[nodiscard]] InstalledRelease find_installed_release(
-    const std::filesystem::path& home, const GameIdentity& game = total_annihilation()
-);
 
 namespace identity_detail {
 
@@ -277,8 +236,8 @@ inline constexpr HashedInstaller k_installers[]{
      InstallerRole::older_mac_pack},
 };
 
+/// Total Annihilation's record: the names, files and preferences the engine uses.
 inline constexpr GameIdentity k_total_annihilation{
-    .id = "totala",
     .name = "Total Annihilation",
     .steam_app_id = 298030,
     .marker_file = k_game_archives[0],
@@ -304,7 +263,6 @@ inline constexpr GameIdentity k_total_annihilation{
     .music_extensions = k_music_extensions,
     .movies_folder = "data",
     .movie_extension = ".zrb",
-    .settings_file = "totala.ini",
     .settings_section = "Total Annihilation",
     .settings_skirmish_section = "Total Annihilation\\Skirmish",
     .languages = k_languages,
@@ -322,11 +280,8 @@ inline constexpr GameIdentity k_total_annihilation{
             20474804,
             "fd53a2637ecf8fb5ca6d2c02a34b4ef783a4441f8be070137276afc4d5627e1e",
         },
-    .application_name = "Open Annihilation",
     .user_folder_name = "Open Annihilation",
-    .documents_user_folder = "Documents/Open Annihilation",
-    .user_subfolder = "",
-    .preference_namespace = "open-annihilation",
+    .xdg_folder_name = "open-annihilation",
     .install_folder_preference = "open-annihilation.game-directory",
     .user_folder_preference = "open-annihilation.user-folder",
     .preferences_file_name = "preferences.conf",
@@ -359,7 +314,7 @@ inline constexpr GameIdentity k_total_annihilation{
 /// Returns Total Annihilation's record.
 ///
 /// The values are the ones the engine already uses for that game. The
-/// player's folder is the application's folder, with no game subfolder.
+/// player's folder is the application's folder.
 ///
 /// @return the record, valid for the process
 constexpr const GameIdentity& total_annihilation() noexcept {

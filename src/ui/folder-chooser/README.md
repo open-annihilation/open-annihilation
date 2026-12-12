@@ -14,7 +14,7 @@ does not offer **Use the system picker…**, and shows pad hints instead
 the system's dialog.
 
 The header says what to choose, and a line under it says what qualifies: a
-folder that holds `the marker archive`, or a Commander Pack or the 1997 demo
+folder that holds the game's marker archive, or a Commander Pack or the 1997 demo
 installer. Each row is an icon, a name and a size, folders first. Typing
 filters those names, and the filter shows the text. The list sits on a panel,
 with the standard buttons in a footer.

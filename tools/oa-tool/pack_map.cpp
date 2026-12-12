@@ -14,6 +14,7 @@
 
 #include "pack_names.hpp"
 
+#include "oa/app/discovery_plan.hpp"
 #include "oa/app/package_install.hpp"
 #include "oa/app/package_install/oamod.hpp"
 #include "oa/base/sha256.hpp"
@@ -911,7 +912,7 @@ BuiltMap build_map(
 std::vector<uint8_t> load_palette(const fs::path& game_dir) {
     try {
         oa::AssetStore store(game_dir);
-        store.discover(oa::DiscoveryPlan{});
+        store.discover(oa::app::discovery_plan_from(oa::platform::total_annihilation().archives));
         const oa::AssetData data = store.read("palettes/palette.pal");
         if (data.bytes.size() != oa::PaletteBytes{}.size())
             throw Failure("palettes/palette.pal is not a palette of 256 colours");

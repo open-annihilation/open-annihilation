@@ -94,35 +94,100 @@ std::filesystem::path apple_data_directory(const std::filesystem::path& applicat
     return earlier;
 }
 
-#ifndef __APPLE__
-#ifdef _WIN32
+std::filesystem::path windows_data_directory(const std::filesystem::path& local_appdata) {
+    return local_appdata / std::string(total_annihilation().windows_publisher_folder) /
+           std::string(user_folder_name);
+}
+
+std::filesystem::path windows_preferences_file(const std::filesystem::path& local_appdata) {
+    return windows_data_directory(local_appdata) /
+           std::string(total_annihilation().preferences_file_name);
+}
+
+std::filesystem::path xdg_data_directory(const std::filesystem::path& data_home) {
+    return data_home / std::string(total_annihilation().xdg_folder_name);
+}
+
+std::filesystem::path xdg_preferences_file(const std::filesystem::path& config_home) {
+    return config_home / std::string(total_annihilation().xdg_folder_name) /
+           std::string(total_annihilation().preferences_file_name);
+}
+
 namespace {
-/// Returns Local AppData/CorePrime/Open Annihilation, which holds the
-/// preferences file and the data the engine keeps.
-std::filesystem::path application_folder() {
-    // The folder lookup every Windows release since XP has; on Vista and
-    // later it names the same folder as the Local AppData known folder.
+/// The most bytes of user-dirs.dirs read; the file the system writes holds a
+/// few hundred.
+constexpr std::size_t maximum_user_dirs_bytes = 64U * 1024U;
+
+struct LocationOverride {
+    bool active = false;
+    LocationLayout layout = LocationLayout::host;
+    LocationRoots roots{};
+};
+
+LocationOverride& location_override() {
+    static LocationOverride value;
+    return value;
+}
+
+/// The roots while a copied home is in use; null on this machine's own folders.
+const LocationRoots* overridden_roots() {
+    const LocationOverride& value = location_override();
+    if (!value.active || value.layout == LocationLayout::host)
+        return nullptr;
+    return &value.roots;
+}
+
+/// The Documents folder named in `config_home`/user-dirs.dirs, else `home`/Documents.
+std::filesystem::path
+documents_from_config(const std::filesystem::path& home, const std::filesystem::path& config_home) {
+    const auto user_dirs = config_home / "user-dirs.dirs";
+    std::ifstream input(user_dirs, std::ios::binary);
+    if (input) {
+        std::string text(maximum_user_dirs_bytes, '\0');
+        input.read(text.data(), static_cast<std::streamsize>(text.size()));
+        text.resize(static_cast<std::size_t>(std::max<std::streamsize>(input.gcount(), 0)));
+        if (auto documents = xdg_documents_directory(text, home))
+            return *documents;
+    }
+    return home / "Documents";
+}
+} // namespace
+
+void use_location_roots(LocationLayout layout, const LocationRoots& roots) {
+    LocationOverride& value = location_override();
+    if (layout == LocationLayout::host) {
+        value.active = false;
+        value.layout = LocationLayout::host;
+        value.roots = {};
+        return;
+    }
+    value.active = true;
+    value.layout = layout;
+    value.roots = roots;
+}
+
+#if defined(__APPLE__)
+std::filesystem::path host_data_directory();
+std::filesystem::path host_documents_directory();
+#elif defined(_WIN32)
+namespace {
+/// Returns Local AppData, the folder lookup every Windows release since XP has.
+std::filesystem::path local_appdata_folder() {
     std::array<wchar_t, MAX_PATH> directory{};
     const HRESULT result = SHGetFolderPathW(
         nullptr, CSIDL_LOCAL_APPDATA, nullptr, SHGFP_TYPE_CURRENT, directory.data()
     );
     if (FAILED(result))
         throw std::runtime_error("Local AppData directory unavailable");
-    const std::filesystem::path root(directory.data());
-    return root / std::string(total_annihilation().windows_publisher_folder) /
-           std::string(user_folder_name);
+    return std::filesystem::path(directory.data());
 }
 } // namespace
 
-std::filesystem::path default_file() {
-    return application_folder() / std::string(total_annihilation().preferences_file_name);
+std::filesystem::path host_data_directory() {
+    return windows_data_directory(local_appdata_folder());
 }
 
-std::filesystem::path data_directory() {
-    return application_folder();
-}
-
-std::filesystem::path documents_directory() {
+std::filesystem::path host_documents_directory() {
     // The Documents folder, My Documents on Windows XP, where the player or
     // an administrator has redirected it; the lookup every release since XP
     // has.
@@ -135,10 +200,6 @@ std::filesystem::path documents_directory() {
 }
 #else
 namespace {
-/// The most bytes of user-dirs.dirs read; the file the system writes holds a
-/// few hundred.
-constexpr std::size_t maximum_user_dirs_bytes = 64U * 1024U;
-
 /// Returns the folder an XDG base directory variable names, or `fallback`
 /// under the home directory when the variable is unset or relative.
 std::filesystem::path xdg_folder(const char* variable, const char* fallback, const char* purpose) {
@@ -153,35 +214,74 @@ std::filesystem::path xdg_folder(const char* variable, const char* fallback, con
 }
 } // namespace
 
-std::filesystem::path default_file() {
-    return xdg_folder("XDG_CONFIG_HOME", ".config", "preferences") /
-           std::string(total_annihilation().preference_namespace) /
-           std::string(total_annihilation().preferences_file_name);
+std::filesystem::path host_data_directory() {
+    return xdg_data_directory(xdg_folder("XDG_DATA_HOME", ".local/share", "game data"));
 }
 
-std::filesystem::path data_directory() {
-    return xdg_folder("XDG_DATA_HOME", ".local/share", "game data") /
-           std::string(total_annihilation().preference_namespace);
-}
-
-std::filesystem::path documents_directory() {
+std::filesystem::path host_documents_directory() {
     const char* home = std::getenv("HOME");
     if (home == nullptr || !std::filesystem::path(home).is_absolute())
         throw std::runtime_error("user home directory unavailable for the Documents folder");
-    const auto user_dirs =
-        xdg_folder("XDG_CONFIG_HOME", ".config", "the Documents folder") / "user-dirs.dirs";
-    std::ifstream input(user_dirs, std::ios::binary);
-    if (input) {
-        std::string text(maximum_user_dirs_bytes, '\0');
-        input.read(text.data(), static_cast<std::streamsize>(text.size()));
-        text.resize(static_cast<std::size_t>(std::max<std::streamsize>(input.gcount(), 0)));
-        if (auto documents = xdg_documents_directory(text, home))
-            return *documents;
-    }
-    return std::filesystem::path(home) / "Documents";
+    return documents_from_config(
+        home, xdg_folder("XDG_CONFIG_HOME", ".config", "the Documents folder")
+    );
 }
 #endif
+
+namespace {
+std::filesystem::path host_default_file() {
+#if defined(__APPLE__)
+    return host_data_directory() / std::string(total_annihilation().preferences_file_name);
+#elif defined(_WIN32)
+    return windows_preferences_file(local_appdata_folder());
+#else
+    return xdg_preferences_file(xdg_folder("XDG_CONFIG_HOME", ".config", "preferences"));
 #endif
+}
+} // namespace
+
+std::filesystem::path data_directory() {
+    if (const LocationRoots* roots = overridden_roots()) {
+        switch (location_override().layout) {
+        case LocationLayout::apple:
+            return apple_data_directory(roots->application_support);
+        case LocationLayout::windows:
+            return windows_data_directory(roots->local_appdata);
+        case LocationLayout::linux:
+            return xdg_data_directory(roots->data_home);
+        case LocationLayout::host:
+            break;
+        }
+    }
+    return host_data_directory();
+}
+
+std::filesystem::path default_file() {
+    if (const LocationRoots* roots = overridden_roots()) {
+        switch (location_override().layout) {
+        case LocationLayout::apple:
+            return apple_data_directory(roots->application_support) /
+                   std::string(total_annihilation().preferences_file_name);
+        case LocationLayout::windows:
+            return windows_preferences_file(roots->local_appdata);
+        case LocationLayout::linux:
+            return xdg_preferences_file(roots->config_home);
+        case LocationLayout::host:
+            break;
+        }
+    }
+    return host_default_file();
+}
+
+std::filesystem::path documents_directory() {
+    if (const LocationRoots* roots = overridden_roots()) {
+        if (location_override().layout == LocationLayout::linux)
+            return documents_from_config(roots->home, roots->config_home);
+        if (location_override().layout != LocationLayout::host)
+            return roots->home / "Documents";
+    }
+    return host_documents_directory();
+}
 
 std::optional<std::filesystem::path>
 xdg_documents_directory(std::string_view text, const std::filesystem::path& home) {

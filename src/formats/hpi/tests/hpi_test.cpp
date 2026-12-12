@@ -522,16 +522,11 @@ void asset_store_discover_order_and_hpi_limit() {
 // totala4.hpi and worlds.hpi are past the limit; the game reaches them only
 // through the CD-ROM root scan.
 const std::vector<std::string> kInstallMountOrder{
-    "rev31.gp3",    "btdata.ccx",   "btmaps.ccx",
-    "ccdata.ccx",   "ccmaps.ccx",   "ccmiss.ccx",
-    "extra.ccx",    "AFark.ufo",    "AFlea.ufo",
-    "AScarab.ufo",  "Cometctr.ufo", "Cormabm.ufo",
-    "CorNecro.ufo", "corplas.ufo",  "Evadrivd.ufo",
-    "Example.ufo",  "floggen.ufo",  "Mndsmars.ufo",
-    "tactics1.hpi", "tactics2.hpi", "tactics3.hpi",
-    "tactics4.hpi", "tactics5.hpi", "tactics6.hpi",
-    "tactics7.hpi", "tactics8.hpi", oa::platform::marker_file_c_str(),
-    "totala2.hpi",
+    "rev31.gp3",    "btdata.ccx",   "btmaps.ccx",   "ccdata.ccx",   "ccmaps.ccx",   "ccmiss.ccx",
+    "extra.ccx",    "AFark.ufo",    "AFlea.ufo",    "AScarab.ufo",  "Cometctr.ufo", "Cormabm.ufo",
+    "CorNecro.ufo", "corplas.ufo",  "Evadrivd.ufo", "Example.ufo",  "floggen.ufo",  "Mndsmars.ufo",
+    "tactics1.hpi", "tactics2.hpi", "tactics3.hpi", "tactics4.hpi", "tactics5.hpi", "tactics6.hpi",
+    "tactics7.hpi", "tactics8.hpi", "totala1.hpi",  "totala2.hpi",
 };
 const std::vector<std::string> kInstallDiscMountOrder{"totala3.hpi", "totala4.hpi", "worlds.hpi"};
 
@@ -568,9 +563,9 @@ void asset_store_discover_pins_install_layout() {
     pack("rev31.gp3", {{"gamedata/sound.tdf", text("rev31.gp3"), 0}});
     pack("ccdata.ccx", {{"gamedata/sound.tdf", text("ccdata.ccx"), 0}});
     pack(
-        oa::platform::marker_file_c_str(),
-        {{"gamedata/sound.tdf", text(oa::platform::marker_file_c_str()), 0},
-         {"sounds/loose.wav", text(oa::platform::marker_file_c_str()), 0}}
+        "totala1.hpi",
+        {{"gamedata/sound.tdf", text("totala1.hpi"), 0},
+         {"sounds/loose.wav", text("totala1.hpi"), 0}}
     );
     pack("extra.ccx", {{"anims/shared.gaf", text("extra.ccx"), 0}});
     pack("AFark.ufo", {{"anims/shared.gaf", text("AFark.ufo"), 0}});

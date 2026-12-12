@@ -48,6 +48,60 @@ std::filesystem::path data_directory();
 /// @param application_support the Application Support folder
 /// @return the folder to use; it need not exist
 std::filesystem::path apple_data_directory(const std::filesystem::path& application_support);
+/// Returns Local AppData's folder for this game: publisher, then the player's folder name.
+///
+/// @param local_appdata the Local AppData folder
+/// @return the folder; it need not exist
+[[nodiscard]] std::filesystem::path
+windows_data_directory(const std::filesystem::path& local_appdata);
+/// Returns the preferences file in a Windows data folder.
+///
+/// @param local_appdata the Local AppData folder
+/// @return the file; it need not exist
+[[nodiscard]] std::filesystem::path
+windows_preferences_file(const std::filesystem::path& local_appdata);
+/// Returns the XDG data folder: `data_home` and the record's XDG folder name.
+///
+/// @param data_home `$XDG_DATA_HOME`, or `$HOME/.local/share`
+/// @return the folder; it need not exist
+[[nodiscard]] std::filesystem::path xdg_data_directory(const std::filesystem::path& data_home);
+/// Returns the preferences file in an XDG config folder.
+///
+/// @param config_home `$XDG_CONFIG_HOME`, or `$HOME/.config`
+/// @return the file; it need not exist
+[[nodiscard]] std::filesystem::path xdg_preferences_file(const std::filesystem::path& config_home);
+/// Which machine's folders default_file, data_directory and documents_directory resolve.
+enum class LocationLayout : uint8_t {
+    host,    ///< this machine
+    apple,   ///< Application Support under LocationRoots::application_support
+    windows, ///< Local AppData under LocationRoots::local_appdata
+    linux,   ///< the XDG folders, and Documents from LocationRoots::home
+};
+
+/// The roots a copied home folder stands in for, while use_location_roots is set.
+struct LocationRoots {
+    /// A macOS Application Support folder.
+    std::filesystem::path application_support{};
+    /// A Windows Local AppData folder.
+    std::filesystem::path local_appdata{};
+    /// `$XDG_CONFIG_HOME`, or the `.config` folder of a copied home.
+    std::filesystem::path config_home{};
+    /// `$XDG_DATA_HOME`, or the `.local/share` folder of a copied home.
+    std::filesystem::path data_home{};
+    /// The home folder. Documents is `home/Documents`, unless a Linux
+    /// user-dirs.dirs under config_home names another.
+    std::filesystem::path home{};
+};
+
+/// Points default_file, data_directory and documents_directory at a copied home.
+///
+/// `LocationLayout::host` uses this machine again. The game never calls this:
+/// a check of a release's folder does, so the same lookups that find a
+/// player's files can be aimed at a copy, on each platform's layout.
+///
+/// @param layout which platform's folders to resolve
+/// @param roots the copy those folders are taken from; ignored for the host
+void use_location_roots(LocationLayout layout, const LocationRoots& roots = {});
 /// The name of the player's own folder, which holds their saved games,
 /// screenshots, films, recordings and mods, inside their Documents folder.
 inline constexpr std::string_view user_folder_name =

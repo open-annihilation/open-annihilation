@@ -38,8 +38,7 @@ Prompt prompt_of(const std::vector<std::string>& captions) {
     prompt.title = "UPDATE MOD";
     prompt.paragraphs.push_back({"Example Mod 1.0, revision 1, is installed.", false});
     prompt.paragraphs.push_back(
-        {std::string("/Users/someone/") +
-             std::string(oa::platform::total_annihilation().documents_user_folder) +
+        {std::string("/Users/someone/") + std::string("Documents/Open Annihilation") +
              std::string("/Mods/example-mod"),
          true}
     );
@@ -259,9 +258,7 @@ void test_size_classes() {
              false}
         );
         notice.paragraphs.push_back(
-            {std::string("/Users/someone/") +
-                 std::string(oa::platform::total_annihilation().documents_user_folder),
-             true}
+            {std::string("/Users/someone/") + std::string("Documents/Open Annihilation"), true}
         );
         notice.open_caption = "OPEN FOLDER";
         notice.size_class = size_class;

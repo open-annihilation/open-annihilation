@@ -869,7 +869,7 @@ int main() {
         oa::boneyards_test::require_by_install("the login console tests");
     Fixture fixture;
     fixture.assets.mount(root / "by.ccx");
-    fixture.assets.mount(root / oa::platform::marker_file_c_str());
+    fixture.assets.mount(root / "totala1.hpi");
     const std::vector<uint8_t> raw = oa::test::netgame::base_palette(root);
     for (int32_t i = 0; i < 256; ++i)
         fixture.palette.entries[i] = {raw[i * 4], raw[i * 4 + 1], raw[i * 4 + 2], 0};

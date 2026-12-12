@@ -762,8 +762,7 @@ struct Site {
 void the_wrap_matches_every_old_wrap() {
     const std::string wides(40, 'w');
     const std::string home_saves =
-        std::string("/home/player/") +
-        std::string(oa::platform::total_annihilation().documents_user_folder) + "/Saves";
+        std::string("/home/player/") + std::string("Documents/Open Annihilation") + "/Saves";
     const std::string_view texts[] = {
         "",
         " ",

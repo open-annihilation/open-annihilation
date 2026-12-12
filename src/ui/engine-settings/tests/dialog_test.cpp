@@ -6853,8 +6853,7 @@ void manage_draws_in_the_game_font_inside_its_button(const settings::DialogFonts
 
 /// The player's own folder as a host gives it to the dialog.
 const std::string kUserFolder =
-    std::string("/home/player/") +
-    std::string(oa::platform::total_annihilation().documents_user_folder);
+    std::string("/home/player/") + std::string("Documents/Open Annihilation");
 
 /// Returns System with the player's own folder. The text row stands in for
 /// the switches, so Your files is the first row on every system.
@@ -7046,8 +7045,7 @@ settings::Notice moved_notice() {
     notice.title = "SAVED GAMES MOVED";
     notice.paragraphs = {
         {"3 saved games moved to:", false},
-        {std::string("/home/player/") +
-             std::string(oa::platform::total_annihilation().documents_user_folder) +
+        {std::string("/home/player/") + std::string("Documents/Open Annihilation") +
              std::string("/Saves"),
          true},
         {"Screenshots, films and mods now go in the same Open Annihilation folder.", false},
@@ -7079,8 +7077,7 @@ void the_notice_wraps_its_text_and_places_its_buttons() {
             !part.text.empty() && part.text != "SAVED GAMES MOVED")
             path += part.text;
     CHECK(
-        path == std::string("/home/player/") +
-                    std::string(oa::platform::total_annihilation().documents_user_folder) +
+        path == std::string("/home/player/") + std::string("Documents/Open Annihilation") +
                     std::string("/Saves")
     );
     // A failure adds its amber line and the notice grows.

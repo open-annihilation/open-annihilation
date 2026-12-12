@@ -20,6 +20,7 @@
 
 #include "oa/base/sha256.hpp"
 #include "oa/data/content_bundles.hpp"
+#include "oa/platform/preferences/identity.hpp"
 
 #include <cstdint>
 #include <filesystem>
@@ -34,7 +35,9 @@ namespace oa::data::content_bundles {
 inline constexpr std::string_view content_record_name = ".oa-content";
 
 /// The folder of base games under the player's folder: `Games/<id>`.
-inline constexpr std::string_view managed_games_folder = "Games";
+/// The name is the game record's.
+inline constexpr std::string_view managed_games_folder =
+    ::oa::platform::total_annihilation().managed_games_folder;
 
 /// The folder of expansions under the player's folder:
 /// `Expansions/<base>/<id>`.

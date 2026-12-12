@@ -421,8 +421,7 @@ void preferences() {
         const std::string key = SettingsHost::key(init::general_section, "Image Output Directory");
         SettingsHost own;
         own.user = "Player";
-        own.own_output = std::string("/home/player/") +
-                         std::string(oa::platform::total_annihilation().documents_user_folder);
+        own.own_output = std::string("/home/player/") + std::string("Documents/Open Annihilation");
         init::load_preferences(state, settings, p, own);
         require(p.image_output_directory == own.own_output, "the host's folder is the default");
         own.strings[key] = "root\\Player";

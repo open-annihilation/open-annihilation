@@ -74,11 +74,11 @@ void converts_whole_characters() {
     OA_CHECK(platform::utf8_from_utf16(u"") == "");
     OA_CHECK(platform::utf8_from_utf16(([&] {
                  std::u16string wide;
-                 const std::string narrow = oa::platform::marker_file_c_str();
+                 const std::string narrow = "totala1.hpi";
                  for (unsigned char byte : narrow)
                      wide.push_back(static_cast<char16_t>(byte));
                  return wide;
-             }())) == oa::platform::marker_file_c_str());
+             }())) == "totala1.hpi");
     OA_CHECK(platform::utf8_from_utf16(mixed_scripts_utf16) == mixed_scripts);
     OA_CHECK(platform::utf16_from_utf8(mixed_scripts) == mixed_scripts_utf16);
     // The last character of each UTF-8 length, and the last of all.

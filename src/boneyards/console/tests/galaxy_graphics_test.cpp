@@ -168,7 +168,7 @@ std::vector<uint8_t> draw_view(GalaxyGraphics& graphics, const GalaxyView& view)
 }
 
 // The install the --data run found; the snapshots take the frontend palette
-// from its the marker archive.
+// from totala1.hpi.
 fs::path g_install_root;
 
 // With OA_SNAPSHOT_DIR set, writes `image` as a PPM in the frontend

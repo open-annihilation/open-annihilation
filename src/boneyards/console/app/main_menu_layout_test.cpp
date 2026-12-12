@@ -108,7 +108,7 @@ void check_base_layout(oa::AssetStore& assets) {
 void check_overlay_layout(oa::AssetStore& assets) {
     const auto by_archive = assets.providing_archive("guis/mainmenu.gui");
     const std::string shadows =
-        std::string("by.ccx's MAINMENU.GUI shadows ") + oa::platform::marker_file_c_str() + "'s";
+        std::string("by.ccx's MAINMENU.GUI shadows ") + "totala1.hpi" + "'s";
     check(
         by_archive && same_name_ignoring_case(
                           by_archive->filename().string(), oa::boneyards_test::kBoneyardsArchive
@@ -159,8 +159,7 @@ int main() {
     }
     if (failures != 0)
         return 1;
-    const std::string summary = std::string("main menu layouts: ") +
-                                oa::platform::marker_file_c_str() +
+    const std::string summary = std::string("main menu layouts: ") + "totala1.hpi" +
                                 " 139/409, by.ccx 82/464 under the overlay";
     std::puts(summary.c_str());
     return 0;

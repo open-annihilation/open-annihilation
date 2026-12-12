@@ -161,9 +161,7 @@ void check_recognition() {
         chooser::describe_source("TADemo.exe", demo_installer_bytes, false, {}, 0);
     OA_CHECK(!not_demo.recognised);
 
-    const std::vector<chooser::ChildFile> game_files{
-        {oa::platform::marker_file_c_str(), totala_archive_bytes}
-    };
+    const std::vector<chooser::ChildFile> game_files{{"totala1.hpi", totala_archive_bytes}};
     const chooser::SourceAccount game =
         chooser::describe_source("Total Annihilation", 0, true, game_files, demo_installer_bytes);
     OA_CHECK(game.directory && game.recognised && game.choosable);
@@ -915,7 +913,7 @@ void check_order_and_filter() {
         for (const std::string& line : part.lines) {
             if (line.find("Choose a folder or an installer") != std::string::npos)
                 title = true;
-            if (line.find(oa::platform::marker_file_c_str()) != std::string::npos)
+            if (line.find("totala1.hpi") != std::string::npos)
                 qualify = true;
             if (line == "2.4 GB")
                 size_shown = true;

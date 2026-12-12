@@ -15,6 +15,7 @@
 
 #include "oa/base/sha256.hpp"
 #include "oa/data/map_pack/manifest.hpp"
+#include "oa/formats/hpi.hpp"
 #include "oa/formats/png.hpp"
 #include "oa/formats/tnt.hpp"
 #include "oa/formats/zip/stream.hpp"
@@ -824,12 +825,43 @@ void test_players_and_names() {
     OA_CHECK(!fs::exists(scratch.path / "unknown.oamap"));
 }
 
+/// Packs a map when the palette is inside the revision archive, not a loose file.
+void test_palette_inside_archive() {
+    const fs::path root = fs::current_path();
+    const fs::path source = root / "pack-map-archived-source";
+    const fs::path game = root / "pack-map-archived-game";
+    const fs::path out = root / "pack-map-archived.oamap";
+    std::error_code error;
+    fs::remove(out, error);
+    write_source(source, game);
+    fs::remove_all(game / "palettes", error);
+    std::vector<uint8_t> palette(1024);
+    for (int index = 0; index < 256; ++index) {
+        palette[static_cast<std::size_t>(index) * 4] = static_cast<uint8_t>(index);
+        palette[static_cast<std::size_t>(index) * 4 + 1] = static_cast<uint8_t>(255 - index);
+        palette[static_cast<std::size_t>(index) * 4 + 2] = 7;
+    }
+    const std::vector<oa::HpiWriteFile> files{{"palettes/palette.pal", palette, 0}};
+    write_bytes(game / "rev31.GP3", oa::write_hpi(files));
+    OA_CHECK(!fs::exists(game / "palettes" / "palette.pal"));
+
+    std::ostringstream direct_out;
+    std::ostringstream direct_err;
+    oa::tool::Output direct{direct_out, direct_err};
+    const int status =
+        oa::tool::pack_map(oa::tool::PackMapRequest{source, out, false, game}, direct);
+    OA_CHECK(status == oa::tool::exit_done);
+    OA_CHECK(direct_err.str().empty());
+    OA_CHECK(fs::file_size(out) > 0);
+}
+
 } // namespace
 
 int main() {
     try {
         test_pack_map();
         test_players_and_names();
+        test_palette_inside_archive();
     } catch (const std::exception& failure) {
         std::fprintf(stderr, "pack map test threw: %s\n", failure.what());
         OA_CHECK(false);

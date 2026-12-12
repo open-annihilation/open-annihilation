@@ -1773,6 +1773,12 @@
 	{
 	zh-Hans=列出游戏文件夹的mods文件夹中，以及;
 	}
+
+[in Documents/Open Annihilation/Mods.]
+	{
+	zh-Hans=Documents/Open Annihilation/Mods中的模组。;
+	}
+
 [SWITCH MOD]
 	{
 	zh-Hans=切换模组;
@@ -2377,10 +2383,22 @@
 	{
 	zh-Hans=其中没有横扫千军数据包（.hpi、.ufo、.ccx或rev31.gp3文件），也没有横扫千军试玩版（1997）的安装程序。;
 	}
+
+[Choose the folder that holds totala1.hpi.]
+	{
+	zh-Hans=请选择含有totala1.hpi的文件夹。;
+	}
+
 [These files cannot be played]
 	{
 	zh-Hans=这些文件无法用于游戏;
 	}
+
+[The folder may be missing totala1.hpi.]
+	{
+	zh-Hans=该文件夹可能缺少totala1.hpi。;
+	}
+
 [This is not the demo's installer]
 	{
 	zh-Hans=这不是试玩版的安装程序;
@@ -2595,6 +2613,12 @@
 	{
 	zh-Hans=至少{size};
 	}
+
+[{problem} The folder may be missing totala1.hpi.]
+	{
+	zh-Hans={problem}该文件夹可能缺少totala1.hpi。;
+	}
+
 [{file} is not the release of the Total Annihilation demo (1997) that Open Annihilation recognises. Installers of the full game are Windows programs, which Open Annihilation never runs: install the game on a computer, then copy its folder.]
 	{
 	zh-Hans={file}不是Open Annihilation能识别的横扫千军试玩版（1997）。完整游戏的安装程序是Windows程序，Open Annihilation从不运行它们：请在电脑上安装游戏，然后复制其文件夹。;
@@ -2824,6 +2848,12 @@
 	{
 	zh-Hans=添加你的横扫千军文件;
 	}
+
+[You need the folder of an installed copy of Total Annihilation, the one that holds totala1.hpi: about 1.1 GB with both expansions and the music. Installers of the full game are Windows programs and cannot be used here; install the game on a computer and bring its folder.]
+	{
+	zh-Hans=你需要已安装的横扫千军的文件夹，即含有totala1.hpi的那个：包括两个资料片和音乐约1.1 GB。完整游戏的安装程序是Windows程序，无法在此使用；请在电脑上安装游戏，再把其文件夹带过来。;
+	}
+
 [OA settings › Game files manages them later.]
 	{
 	zh-Hans=以后可在OA设置 › 游戏文件中管理它们。;
@@ -2978,6 +3008,17 @@
 	{
 	zh-Hans=删除所有游戏文件……;
 	}
+
+[Pick the folder that holds totala1.hpi: {places}. It is checked, then copied in.]
+	{
+	zh-Hans=选择含有totala1.hpi的文件夹：{places}。检查后将复制进来。;
+	}
+
+[The folder that holds totala1.hpi: {places}.]
+	{
+	zh-Hans=含有totala1.hpi的文件夹：{places}。;
+	}
+
 [{steps} Name it Total Annihilation.]
 	{
 	zh-Hans={steps}将其命名为Total Annihilation。;
@@ -3367,6 +3408,12 @@
 	{
 	zh-Hans=已在此电脑上找到横扫千军。直接游玩，或选择其他文件夹。;
 	}
+
+[Choose the folder that holds totala1.hpi, or the folder that holds the installer of the Total Annihilation demo (1997).]
+	{
+	zh-Hans=选择含有totala1.hpi的文件夹，或含有横扫千军试玩版（1997）安装程序的文件夹。;
+	}
+
 [Choose your Total Annihilation folder]
 	{
 	zh-Hans=选择你的横扫千军文件夹;

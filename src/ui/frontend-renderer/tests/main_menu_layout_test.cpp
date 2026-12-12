@@ -556,7 +556,7 @@ int main() {
     if (failures != 0)
         return 1;
     const std::string summary =
-        std::string("main menu layout: ") + oa::platform::marker_file_c_str() +
+        std::string("main menu layout: ") + "totala1.hpi" +
         " 139/409; with no overlay a layout without a background passed over in five cases of "
         "add-on archives, mod folders and loose files; a mod folder's moved SINGLE drawn and "
         "hit in its place";

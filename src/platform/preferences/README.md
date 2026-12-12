@@ -4,6 +4,25 @@ This platform boundary stores the game's preference values as strings in a
 per-user file outside the installation. The preference names, values and
 defaults belong to the frontend.
 
+One record per game (`oa/platform/preferences/identity.hpp`) holds the
+names, files, archive groups, hashed installers and folder names the shared
+engine reads. `total_annihilation()` fills it with the values this game
+already uses. A second game supplies its own record of the same shape,
+including its own hashed installers, and does not take this application's
+folder or the preferences file's place. The settings file's name stays on
+the generated mod profile. The record is the one place those values are
+read from: the player's folder name, the preferences file's name, the XDG
+config and data folder, the Application Support folder and its earlier
+name, the Windows publisher folder, the Saves folder, the Games folder and
+the saved-game extension. Preference keys spell their own prefix; the
+record's XDG folder name is only the config and data folder. The
+`preferences` test states every field of that record as a literal.
+
+`use_location_roots` points `default_file()`, `data_directory()` and
+`documents_directory()` at a copy of a home folder, including the other
+platforms' layouts, so a check can read a release's files without moving
+them. The game itself does not call it.
+
 | Platform | Location |
 | --- | --- |
 | macOS | User Application Support / `net.coreprime.open-annihilation/preferences.conf` |
