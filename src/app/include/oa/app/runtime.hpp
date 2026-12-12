@@ -4366,6 +4366,12 @@ class Runtime final : public menu::Host,
     /// @param runtime the running app
     /// @return the hash, 64 lower-case hexadecimal digits
     friend std::string simulation_hash(const Runtime& runtime);
+    /// Returns the simulation hash the run plays under with Enhanced Mode
+    /// Off (simulation_hash_enhanced_off in extension.hpp).
+    ///
+    /// @param runtime the running app
+    /// @return the hash, 64 lower-case hexadecimal digits
+    friend std::string simulation_hash_enhanced_off(const Runtime& runtime);
     /// Returns the simulation hash the run plays under, as a digest
     /// (simulation_hash in extension.hpp).
     ///
@@ -7531,7 +7537,8 @@ class Runtime final : public menu::Host,
 
     /// Tells whether a mod plays: a mod profile, or a mod folder this start
     /// layered, including one without a profile. An expansion bundle does
-    /// not count.
+    /// not count, nor do the rules Enhanced Mode or Developer Mode lay over a
+    /// game without a mod.
     ///
     /// @return true when a mod plays
     [[nodiscard]] bool plays_mod() const noexcept;

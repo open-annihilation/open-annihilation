@@ -12162,6 +12162,30 @@
 	it=The Boneyards avvia e registra le partite solo su 3.1c, Core Contingency e Battle Tactics. Disattiva la tua mod per giocare in The Boneyards.;
 	}
 
+[The Boneyards launches and reports games only without mutators. Turn the mutators off to play in the Boneyards.]
+	{
+	de=The Boneyards startet und wertet Spiele nur ohne Mutatoren. Schalte die Mutatoren aus, um in The Boneyards zu spielen.;
+	fr=The Boneyards lance et relève les parties seulement sans mutateurs. Désactive les mutateurs pour jouer dans The Boneyards.;
+	es=The Boneyards lanza y anota partidas solo sin mutadores. Desactiva los mutadores para jugar en The Boneyards.;
+	it=The Boneyards avvia e registra le partite solo senza mutatori. Disattiva i mutatori per giocare in The Boneyards.;
+	}
+
+[Developer Mode changes the game's rules. The Boneyards launches and reports games only on 3.1c's rules. Turn Developer Mode off in Settings › Developer to play in the Boneyards.]
+	{
+	de=Der Entwicklermodus ändert die Spielregeln. The Boneyards startet und wertet Spiele nur nach den Regeln von 3.1c. Schalte den Entwicklermodus unter Einstellungen › Entwickler aus, um in The Boneyards zu spielen.;
+	fr=Le mode développeur change les règles du jeu. The Boneyards lance et relève les parties seulement avec les règles de 3.1c. Désactive le mode développeur dans Réglages › Développeur pour jouer dans The Boneyards.;
+	es=El modo de desarrollo cambia las reglas del juego. The Boneyards lanza y anota partidas solo con las reglas de 3.1c. Desactiva el modo de desarrollo en Ajustes › Desarrollador para jugar en The Boneyards.;
+	it=La modalità sviluppatore cambia le regole del gioco. The Boneyards avvia e registra le partite solo con le regole di 3.1c. Disattiva la modalità sviluppatore in Impostazioni › Sviluppatore per giocare in The Boneyards.;
+	}
+
+[This game plays Enhanced Mode. The Boneyards reports games only on 3.1c's rules.]
+	{
+	de=Dieses Spiel läuft im Erweiterten Modus. The Boneyards wertet Spiele nur nach den Regeln von 3.1c.;
+	fr=Cette partie se joue en mode amélioré. The Boneyards relève les parties seulement avec les règles de 3.1c.;
+	es=Esta partida se juega en modo mejorado. The Boneyards anota partidas solo con las reglas de 3.1c.;
+	it=Questa partita si gioca in modalità avanzata. The Boneyards registra le partite solo con le regole di 3.1c.;
+	}
+
 [The Boneyards needs Open Annihilation's online features: update checks and the content catalogue. Turn them on and continue?]
 	{
 	de=The Boneyards braucht die Online-Funktionen von Open Annihilation: die Suche nach Updates und den Inhaltskatalog. Schaltest du sie ein und machst weiter?;

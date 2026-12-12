@@ -1966,6 +1966,24 @@ void take_extension_notes(
 /// @return the hash
 [[nodiscard]] std::string simulation_hash(const Runtime& runtime);
 
+/// Returns the simulation hash the run plays under with Enhanced Mode Off,
+/// as 64 lower-case hexadecimal digits.
+///
+/// It is simulation_hash's profile without the Enhanced Mode the menu or a
+/// battle room chose: the mod's rules, or 3.1c's, with every Developer Mode
+/// override that changes the simulation. A battle room that opens Off plays
+/// these rules until its host turns Enhanced Mode on. Mutators are not
+/// folded in. With Enhanced Mode Off it is the profile hash simulation_hash
+/// starts from. A mod whose own rules turn Enhanced Mode on keeps them.
+///
+/// It is not a hook: the engine does not call it, and no extension fills it.
+/// A call may come from any hook.
+///
+/// @param runtime the running app
+/// @return the hash
+/// @throws std::runtime_error when the rules without Enhanced Mode do not resolve
+[[nodiscard]] std::string simulation_hash_enhanced_off(const Runtime& runtime);
+
 /// The mutators whose digest simulation_hash folds in at this moment.
 ///
 /// `count` is how many play, and `ids` names them in the order they play.

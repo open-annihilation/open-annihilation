@@ -2141,6 +2141,7 @@ DataFacts played_data_facts(void*) {
     try {
         Runtime& runtime = *g_player_folder_runtime;
         facts.run_sim_hash = simulation_hash(runtime);
+        facts.run_sim_hash_enhanced_off = simulation_hash_enhanced_off(runtime);
         if (facts.run_sim_hash.empty())
             facts.unreadable = true;
         const ActiveMod playing = active_mod(runtime);

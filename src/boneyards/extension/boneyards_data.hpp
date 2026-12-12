@@ -3,8 +3,8 @@
 
 // Whether the data a game is playing is one the Boneyards launches and
 // reports: plain 3.1c, Core Contingency and Battle Tactics, and the
-// Boneyards' own files. Those share one simulation. Another mod, or a
-// Developer Mode change to the simulation, does not.
+// Boneyards' own files. Those share one simulation. Another mod, mutators,
+// or a Developer Mode change to the simulation, does not.
 #pragma once
 
 #include "oa/data/mod_profile.hpp"
@@ -20,6 +20,29 @@ namespace oa::app {
 inline constexpr const char* kBoneyardsDataRefusal =
     "The Boneyards launches and reports games only on 3.1c, Core Contingency and Battle Tactics. "
     "Switch your mod off to play in the Boneyards.";
+
+/// The sentence a launch or report refused for mutators shows.
+inline constexpr const char* kBoneyardsMutatorRefusal =
+    "The Boneyards launches and reports games only without mutators. Turn the mutators off to "
+    "play in the Boneyards.";
+
+/// The sentence a launch or report refused for a Developer Mode change to
+/// the simulation shows.
+inline constexpr const char* kBoneyardsDeveloperRefusal =
+    "Developer Mode changes the game's rules. The Boneyards launches and reports games only on "
+    "3.1c's rules. Turn Developer Mode off in Settings › Developer to play in the Boneyards.";
+
+/// The sentence a report refused for Enhanced Mode shows.
+inline constexpr const char* kBoneyardsEnhancedRefusal =
+    "This game plays Enhanced Mode. The Boneyards reports games only on 3.1c's rules.";
+
+/// What a verdict is for.
+enum class DataUse {
+    /// A battle about to launch: its room opens with Enhanced Mode Off.
+    launch,
+    /// A game being reported, on the rules it plays.
+    report,
+};
 
 /// What is known about the data the game is playing, before it is judged.
 struct DataFacts {
@@ -49,6 +72,10 @@ struct DataFacts {
     /// tests supply directly. A matching hash does not allow a foreign mod
     /// or a mutator.
     std::string run_sim_hash{};
+    /// The simulation hash the run plays under with Enhanced Mode Off, from
+    /// the engine's simulation_hash_enhanced_off: the rules a Boneyards battle
+    /// room opens with. Empty takes `run_sim_hash` for it.
+    std::string run_sim_hash_enhanced_off{};
     /// The profile's id. Empty when none was named here; an id in
     /// `profile_text` is read then. `boneyards` is the Boneyards' own profile.
     std::string profile_id{};
@@ -93,10 +120,22 @@ struct DataVerdict {
 /// Total Annihilation's (DataFacts::stock_file) is refused first, with a
 /// sentence that names it and its folder.
 ///
+/// A launch is judged on the engine's hash with Enhanced Mode Off
+/// (DataFacts::run_sim_hash_enhanced_off), since a Boneyards battle room
+/// opens Off; a report is judged on the rules the game plays. When the
+/// engine's hash is set and neither a mod nor a mutator is refused, a hash
+/// that differs without Enhanced Mode is Developer Mode's change and is
+/// refused with kBoneyardsDeveloperRefusal, and one that differs only with
+/// it is refused with kBoneyardsEnhancedRefusal.
+///
 /// @param facts what is known about the data
-/// @return the verdict; `message` is kBoneyardsDataRefusal when refused for
-///         the mod, the mutators or the simulation
-[[nodiscard]] DataVerdict boneyards_data_verdict(const DataFacts& facts);
+/// @param use a launch or a report
+/// @return the verdict; `message` is kBoneyardsMutatorRefusal for mutators,
+///         kBoneyardsDeveloperRefusal or kBoneyardsEnhancedRefusal as above,
+///         and kBoneyardsDataRefusal when refused for a mod or the simulation
+///         otherwise, each in the player's language
+[[nodiscard]] DataVerdict
+boneyards_data_verdict(const DataFacts& facts, DataUse use = DataUse::report);
 
 /// Reads the facts of the running game. Null answers as plain 3.1c, which is allowed.
 using DataFactsSource = DataFacts (*)(void* context);
@@ -109,8 +148,9 @@ void boneyards_set_data_facts_source(DataFactsSource source, void* context) noex
 
 /// Judges the facts the installed source reads now.
 ///
+/// @param use a launch or a report
 /// @return the verdict; allowed when no source is installed
-[[nodiscard]] DataVerdict boneyards_current_data_verdict();
+[[nodiscard]] DataVerdict boneyards_current_data_verdict(DataUse use = DataUse::report);
 
 /// Returns the sentence a refused launch or report shows.
 ///

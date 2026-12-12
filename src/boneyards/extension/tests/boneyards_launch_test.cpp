@@ -509,8 +509,8 @@ void test_data_gate() {
     check(
         other_shipped.shipped_sim_hash.has_value() && !engine_changed_verdict.allowed &&
             engine_changed_verdict.message != nullptr &&
-            std::strcmp(engine_changed_verdict.message, kBoneyardsDataRefusal) == 0,
-        "the engine's changed simulation hash is refused"
+            std::strcmp(engine_changed_verdict.message, kBoneyardsDeveloperRefusal) == 0,
+        "the engine's hash changed with no mod is refused as Developer Mode's change"
     );
     DataFacts engine_over_profile =
         facts_of(profile_text("layout:\n  installation-archives: [extra.ccx]\n"));
@@ -539,7 +539,61 @@ void test_data_gate() {
     DataFacts one_mutator{};
     one_mutator.mutator_count = 1;
     one_mutator.run_sim_hash = engine_plain.run_sim_hash;
-    check(!boneyards_data_verdict(one_mutator).allowed, "a match with one mutator is refused");
+    const DataVerdict mutator_verdict = boneyards_data_verdict(one_mutator);
+    check(
+        !mutator_verdict.allowed && mutator_verdict.message != nullptr &&
+            std::strcmp(mutator_verdict.message, kBoneyardsMutatorRefusal) == 0,
+        "a match with one mutator is refused with the mutators' sentence"
+    );
+    DataFacts mutator_mod = folder_only;
+    mutator_mod.mutator_count = 1;
+    const DataVerdict mutator_mod_verdict = boneyards_data_verdict(mutator_mod);
+    check(
+        !mutator_mod_verdict.allowed && mutator_mod_verdict.message != nullptr &&
+            std::strcmp(mutator_mod_verdict.message, kBoneyardsDataRefusal) == 0,
+        "a mod with a mutator is refused for the mod first"
+    );
+
+    // Enhanced Mode from the menu: a Boneyards room opens Off, so the launch
+    // plays the rules without it, and a report judges the rules played.
+    DataFacts enhanced{};
+    enhanced.run_sim_hash = engine_changed.run_sim_hash;
+    enhanced.run_sim_hash_enhanced_off = engine_plain.run_sim_hash;
+    check(
+        boneyards_data_verdict(enhanced, DataUse::launch).allowed,
+        "a launch with Enhanced Mode on in the menu is allowed"
+    );
+    const DataVerdict enhanced_report = boneyards_data_verdict(enhanced, DataUse::report);
+    check(
+        !enhanced_report.allowed && enhanced_report.message != nullptr &&
+            std::strcmp(enhanced_report.message, kBoneyardsEnhancedRefusal) == 0,
+        "a report of a game that plays Enhanced Mode is refused with Enhanced Mode's sentence"
+    );
+    DataFacts enhanced_developer = enhanced;
+    enhanced_developer.run_sim_hash_enhanced_off = engine_changed.run_sim_hash;
+    enhanced_developer.run_sim_hash = "0" + engine_changed.run_sim_hash.substr(1);
+    const DataVerdict enhanced_developer_verdict =
+        boneyards_data_verdict(enhanced_developer, DataUse::launch);
+    check(
+        !enhanced_developer_verdict.allowed && enhanced_developer_verdict.message != nullptr &&
+            std::strcmp(enhanced_developer_verdict.message, kBoneyardsDeveloperRefusal) == 0,
+        "a launch with a Developer Mode change under Enhanced Mode names Developer Mode"
+    );
+    DataFacts enhanced_own = enhanced;
+    enhanced_own.profile_id = "boneyards";
+    enhanced_own.run_sim_hash_enhanced_off = engine_changed.run_sim_hash;
+    const DataVerdict enhanced_own_verdict = boneyards_data_verdict(enhanced_own, DataUse::launch);
+    check(
+        !enhanced_own_verdict.allowed && enhanced_own_verdict.message != nullptr &&
+            std::strcmp(enhanced_own_verdict.message, kBoneyardsDataRefusal) == 0,
+        "the Boneyards' own profile that changes the simulation keeps the Boneyards' sentence"
+    );
+    DataFacts enhanced_mutator = enhanced;
+    enhanced_mutator.mutator_count = 2;
+    check(
+        !boneyards_data_verdict(enhanced_mutator, DataUse::launch).allowed,
+        "a launch with Enhanced Mode on still refuses mutators"
+    );
 
     nl::LaunchBlock& block = api::launch_block();
     block = nl::LaunchBlock{};
@@ -591,6 +645,23 @@ void test_data_gate() {
         !boneyards_report_simulation_allowed(),
         "after that launch the changed simulation is not reported"
     );
+
+    // The menu's Enhanced Mode does not refuse a launch: its room opens Off.
+    HeldFacts enhanced_held{};
+    enhanced_held.facts = enhanced;
+    boneyards_set_data_facts_source(hold_facts, &enhanced_held);
+    refusal = nullptr;
+    check(
+        bridge.launch_permitted(bridge.user, &refusal) && refusal == nullptr,
+        "the console lets a launch with Enhanced Mode on in the menu go ahead"
+    );
+    block = nl::LaunchBlock{};
+    on_boneyards_launch(nullptr, &launch, "Ghost");
+    check(
+        api::launch_active() && std::strcmp(block.session_name, "Nope") == 0,
+        "a launch with Enhanced Mode on in the menu launches"
+    );
+    api::end_launch();
     boneyards_set_data_facts_source(nullptr, nullptr);
     block = nl::LaunchBlock{};
 }

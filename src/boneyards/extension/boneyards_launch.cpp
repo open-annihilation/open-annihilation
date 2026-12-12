@@ -250,7 +250,7 @@ int32_t bridge_connection_type(void*) noexcept {
 /// @param[out] text the refusal, when the launch is refused and `text` is non-null
 /// @return false when the simulation is not one the Boneyards launches
 bool bridge_launch_permitted(void*, const char** text) noexcept {
-    const DataVerdict verdict = boneyards_current_data_verdict();
+    const DataVerdict verdict = boneyards_current_data_verdict(DataUse::launch);
     if (verdict.allowed)
         return true;
     if (text != nullptr)
@@ -320,7 +320,7 @@ void on_boneyards_launch(
     void*, const oa::boneyards::LaunchReport* launch, const char* player_name
 ) noexcept {
     boneyards_remove_overlay_route();
-    const DataVerdict verdict = boneyards_current_data_verdict();
+    const DataVerdict verdict = boneyards_current_data_verdict(DataUse::launch);
     if (!verdict.allowed) {
         if (launch != nullptr)
             (void)oa::boneyards::rover_call_leave_battles(launch->area_id, nullptr);
