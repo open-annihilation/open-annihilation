@@ -31,6 +31,7 @@
 #include <fstream>
 #include <string>
 #include <vector>
+#include "oa/platform/preferences/identity.hpp"
 
 using namespace oa::boneyards;
 using namespace oa::boneyards::console;
@@ -567,7 +568,7 @@ int main() {
 
     oa::AssetStore assets(root);
     assets.mount(root / "by.ccx");
-    assets.mount(root / "totala1.hpi");
+    assets.mount(root / oa::platform::marker_file_c_str());
     std::string translate_text;
     try {
         const oa::AssetData data = assets.read("gamedata/translate.tdf");

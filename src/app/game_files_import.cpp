@@ -13,12 +13,14 @@
 #include "oa/app/game_files_import.hpp"
 
 #include "oa/app/mod_profile_loader.hpp"
+#include "oa/platform/preferences/identity.hpp"
 #include "oa/formats/zip.hpp"
 #include "oa/platform/file_time.hpp"
 
 #include <algorithm>
 #include <array>
 #include <limits>
+#include <span>
 #include <system_error>
 #include <unordered_map>
 #include <unordered_set>
@@ -45,34 +47,36 @@ constexpr std::array<std::string_view, 2> clutter_names{"thumbs.db", "desktop.in
 constexpr std::string_view resource_fork_folder = "__macosx";
 
 /// The game's own archives.
-constexpr std::array<std::string_view, 5> game_archive_names{
-    "totala1.hpi", "totala2.hpi", "totala3.hpi", "totala4.hpi", "worlds.hpi"
-};
+const std::span<const std::string_view> game_archive_names =
+    oa::platform::total_annihilation().game_archives;
 /// The 3.1c update's archive.
-constexpr std::string_view update_archive_name = "rev31.gp3";
+constexpr std::string_view update_archive_name = oa::platform::total_annihilation().update_archive;
 /// The Core Contingency expansion's archives.
-constexpr std::array<std::string_view, 3> core_contingency_names{
-    "ccdata.ccx", "ccmaps.ccx", "ccmiss.ccx"
-};
+const std::span<const std::string_view> core_contingency_names =
+    oa::platform::total_annihilation().core_contingency;
 /// The Battle Tactics expansion's .ccx archives; its tactics1-8.hpi are matched apart.
-constexpr std::array<std::string_view, 2> battle_tactics_names{"btdata.ccx", "btmaps.ccx"};
+const std::span<const std::string_view> battle_tactics_names =
+    oa::platform::total_annihilation().battle_tactics;
 /// The start of the Battle Tactics mission archives, tactics1.hpi to tactics8.hpi.
-constexpr std::string_view tactics_prefix = "tactics";
+constexpr std::string_view tactics_prefix = oa::platform::total_annihilation().tactics_prefix;
 /// The last Battle Tactics mission archive's number.
-constexpr char last_tactics_digit = '8';
+constexpr char last_tactics_digit = oa::platform::total_annihilation().tactics_last_digit;
 /// The archive extensions an extra unit or map pack comes in.
-constexpr std::array<std::string_view, 4> extra_extensions{".ufo", ".ccx", ".hpi", ".gp3"};
+const std::span<const std::string_view> extra_extensions =
+    oa::platform::total_annihilation().extra_extensions;
 /// The archive extensions the name check takes at a folder's top, besides rev31.gp3.
-constexpr std::array<std::string_view, 3> archive_extensions{".hpi", ".ufo", ".ccx"};
+const std::span<const std::string_view> archive_extensions =
+    oa::platform::total_annihilation().archive_extensions;
 /// The folder the game's music lies in.
-constexpr std::string_view music_folder_name = "music";
+constexpr std::string_view music_folder_name = oa::platform::total_annihilation().music_folder;
 /// The audio files a music track is read from.
-constexpr std::array<std::string_view, 4> music_extensions{".mp3", ".ogg", ".wav", ".flac"};
+const std::span<const std::string_view> music_extensions =
+    oa::platform::total_annihilation().music_extensions;
 /// The folder the movies lie in.
-constexpr std::string_view movies_folder_name = "data";
+constexpr std::string_view movies_folder_name = oa::platform::total_annihilation().movies_folder;
 /// The movies' extension: 1.zrb the logo, 2.zrb the intro, 3.zrb and 4.zrb the campaign
 /// endings, 5.zrb the credits.
-constexpr std::string_view movie_extension = ".zrb";
+constexpr std::string_view movie_extension = oa::platform::total_annihilation().movie_extension;
 /// A mod folder's name when its profile names no usable id.
 constexpr std::string_view unnamed_mod_folder = "mod";
 
@@ -132,10 +136,8 @@ constexpr std::string_view unnamed_mod_folder = "mod";
 /// @param name a file name
 /// @param extensions lower-case extensions with their dots
 /// @return true when it is
-template <std::size_t count>
-[[nodiscard]] bool has_extension(
-    std::string_view name, const std::array<std::string_view, count>& extensions
-) noexcept {
+[[nodiscard]] bool
+has_extension(std::string_view name, std::span<const std::string_view> extensions) noexcept {
     const auto extension = extension_of(name);
     return std::any_of(extensions.begin(), extensions.end(), [&](std::string_view candidate) {
         return same_folded(extension, candidate);
@@ -147,9 +149,8 @@ template <std::size_t count>
 /// @param name a file name
 /// @param names lower-case names
 /// @return true when it is
-template <std::size_t count>
 [[nodiscard]] bool
-is_one_of(std::string_view name, const std::array<std::string_view, count>& names) noexcept {
+is_one_of(std::string_view name, std::span<const std::string_view> names) noexcept {
     return std::any_of(names.begin(), names.end(), [&](std::string_view candidate) {
         return same_folded(name, candidate);
     });

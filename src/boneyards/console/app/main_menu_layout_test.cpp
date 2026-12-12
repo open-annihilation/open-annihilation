@@ -3,7 +3,7 @@
 
 // The main menu's layout under the Boneyards overlay, on the BY1117a install
 // OA_GAME_DIR names: by.ccx carries its own MAINMENU.GUI, which shadows
-// totala1.hpi's, beside the overlay's art. Its four buttons sit outside the
+// the marker archive's, beside the overlay's art. Its four buttons sit outside the
 // pipe frames, under the overlay, and it shares the base layout's other
 // gadgets.
 #include "oa/boneyards_test/installs.hpp"
@@ -17,6 +17,7 @@
 #include <exception>
 #include <filesystem>
 #include <string_view>
+#include "oa/platform/preferences/identity.hpp"
 
 namespace {
 
@@ -88,7 +89,7 @@ bool mounts_overlay_archive(const oa::AssetStore& assets) {
     );
 }
 
-/// Checks the base game's layout, totala1.hpi's, whose buttons sit in the pipe frames.
+/// Checks the base game's layout, the marker archive's, whose buttons sit in the pipe frames.
 ///
 /// @param assets the installed game's store
 void check_base_layout(oa::AssetStore& assets) {
@@ -101,16 +102,18 @@ void check_base_layout(oa::AssetStore& assets) {
 
 /// Checks by.ccx's layout under its overlay.
 ///
-/// It shares Credits and DebugString with totala1.hpi's.
+/// It shares Credits and DebugString with the marker archive's.
 ///
 /// @param assets the installed game's store
 void check_overlay_layout(oa::AssetStore& assets) {
     const auto by_archive = assets.providing_archive("guis/mainmenu.gui");
+    const std::string shadows =
+        std::string("by.ccx's MAINMENU.GUI shadows ") + oa::platform::marker_file_c_str() + "'s";
     check(
         by_archive && same_name_ignoring_case(
                           by_archive->filename().string(), oa::boneyards_test::kBoneyardsArchive
                       ),
-        "by.ccx's MAINMENU.GUI shadows totala1.hpi's"
+        shadows.c_str()
     );
     check(
         assets.providing_archive("anims/main_console.gaf") == by_archive,
@@ -156,6 +159,9 @@ int main() {
     }
     if (failures != 0)
         return 1;
-    std::puts("main menu layouts: totala1.hpi 139/409, by.ccx 82/464 under the overlay");
+    const std::string summary = std::string("main menu layouts: ") +
+                                oa::platform::marker_file_c_str() +
+                                " 139/409, by.ccx 82/464 under the overlay";
+    std::puts(summary.c_str());
     return 0;
 }

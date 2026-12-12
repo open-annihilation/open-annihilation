@@ -49,7 +49,7 @@ enum class GameFilesText : uint8_t {
     device,              ///< the device's own name; neutral "this device" is written by the engine
     copy_yourself_steps, ///< the steps of Copy it yourself, one or two sentences
     copy_yourself_short, ///< the same in one line, for the phone rows
-    picker_places, ///< where the picker reaches, as a phrase after "Pick the folder that holds totala1.hpi:"
+    picker_places, ///< where the picker reaches, as a phrase after "Pick the folder that holds the marker archive:"
     picker_places_short, ///< the same for the phone rows
     free_space_advice,   ///< how to free space, an imperative phrase
     folder_location,     ///< where the game folder shows in the file manager

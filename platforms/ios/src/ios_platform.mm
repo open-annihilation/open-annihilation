@@ -31,6 +31,7 @@
 #include "ios_game_files.hpp"
 #include "oa/app/extension.hpp"
 #include "oa/app/platform_hooks.hpp"
+#include "oa/platform/preferences/identity.hpp"
 
 #ifndef OA_IOS_BUNDLED_GAME
 #define OA_IOS_BUNDLED_GAME 0
@@ -39,24 +40,29 @@
 namespace {
 
 /// The name of the game folder the player copies into the app's Documents folder (and of the
-/// copy a build may put in the bundle).
-NSString* const kGameFolderName = @"Total Annihilation";
+/// copy a build may put in the bundle), from the game's record.
+NSString* game_folder_name() {
+    const auto name = oa::platform::total_annihilation().name;
+    static NSString* const folder = [[NSString alloc] initWithBytes:name.data()
+                                                             length:name.size()
+                                                           encoding:NSUTF8StringEncoding];
+    return folder;
+}
 
-/// What the game says on an iPad when it has no usable game folder, after its own first
-/// sentence: where the folder goes, how to put it there with the Files app or the Finder,
-/// and to come back to the Check again button when the copy has finished.
-constexpr const char* kMissingGameFolderAdviceIpad =
-    "In the Files app, open On My iPad › Open Annihilation and copy your Total Annihilation "
-    "folder there: the folder that holds totala1.hpi, named Total Annihilation. From a Mac, "
-    "drag the folder onto Open Annihilation in the Files tab of this iPad's window in the "
-    "Finder.\n\nWhen the copy has finished, come back and tap Check again.";
-
-/// The same on an iPhone.
-constexpr const char* kMissingGameFolderAdviceIphone =
-    "In the Files app, open On My iPhone › Open Annihilation and copy your Total Annihilation "
-    "folder there: the folder that holds totala1.hpi, named Total Annihilation. From a Mac, "
-    "drag the folder onto Open Annihilation in the Files tab of this iPhone's window in the "
-    "Finder.\n\nWhen the copy has finished, come back and tap Check again.";
+/// What the game says when it has no usable game folder, after its own first sentence:
+/// where the folder goes, how to put it there with the Files app or the Finder, and to
+/// come back to the Check again button when the copy has finished.
+std::string missing_game_folder_advice_text(bool ipad) {
+    const auto& game = oa::platform::total_annihilation();
+    const char* device = ipad ? "iPad" : "iPhone";
+    return std::string("In the Files app, open On My ") + device +
+           " › Open Annihilation and copy your " + std::string(game.name) +
+           " folder there: the folder that holds " + std::string(game.marker_file) + ", named " +
+           std::string(game.name) +
+           ". From a Mac, drag the folder onto Open Annihilation in the Files tab of this " +
+           device +
+           "'s window in the Finder.\n\nWhen the copy has finished, come back and tap Check again.";
+}
 
 /// The label of the button that looks for the game folder again.
 constexpr const char* kCheckAgain = "Check again";
@@ -142,11 +148,12 @@ bool default_game_folder(void*, std::string* folder) noexcept {
                 NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES);
             if (documents.count > 0)
                 [candidates addObject:[documents.firstObject
-                                          stringByAppendingPathComponent:kGameFolderName]];
+                                          stringByAppendingPathComponent:game_folder_name()]];
             if (OA_IOS_BUNDLED_GAME != 0) {
                 NSString* bundle = NSBundle.mainBundle.bundlePath;
                 if (bundle != nil)
-                    [candidates addObject:[bundle stringByAppendingPathComponent:kGameFolderName]];
+                    [candidates
+                        addObject:[bundle stringByAppendingPathComponent:game_folder_name()]];
             }
             for (NSString* candidate in candidates) {
                 if (!is_folder(candidate))
@@ -168,7 +175,13 @@ bool default_game_folder(void*, std::string* folder) noexcept {
 ///
 /// @return the advice, in static storage
 const char* missing_game_folder_advice(void*) noexcept {
-    return g_ipad ? kMissingGameFolderAdviceIpad : kMissingGameFolderAdviceIphone;
+    try {
+        static const std::string ipad = missing_game_folder_advice_text(true);
+        static const std::string iphone = missing_game_folder_advice_text(false);
+        return (g_ipad ? ipad : iphone).c_str();
+    } catch (...) {
+        return "";
+    }
 }
 
 /// The look-again hook: the missing-folder message stays up with this button, so the player

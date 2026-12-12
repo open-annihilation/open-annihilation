@@ -35,12 +35,12 @@ one the step selects.
   `default_search_roots()` gives them for this machine: on Linux under
   `$HOME`, with `XDG_DATA_HOME` and `XDG_CONFIG_HOME` honoured when they are
   absolute; on every other system none, so nothing is searched there.
-- `find_candidates(roots)` returns every folder holding `totala1.hpi`
+- `find_candidates(roots)` returns every folder holding `the marker archive`
   (matched without regard to case), in this order:
   - each Steam folder's libraries: the folder itself and every library its
     `steamapps/libraryfolders.vdf` and `config/libraryfolders.vdf` name
     (never a guessed path), each library's
-    `steamapps/appmanifest_298030.acf` and the folder its `installdir`
+    `steamapps/appmanifest_the Steam app id.acf` and the folder its `installdir`
     names under `steamapps/common` (a name with a separator is refused);
   - each `install_path` of Heroic's `gog_store/installed.json`;
   - each Lutris prefix's `drive_c`, then each Bottles bottle's, searched
@@ -64,7 +64,7 @@ one the step selects.
 - `source_words` gives the words for where a folder was found ("your Steam
   library", "your Steam library on the SD card", "Heroic", "Lutris",
   "Bottles"), which the main menu's notice and the chooser show.
-- `holds_game_archive(folder)` tells whether a folder holds `totala1.hpi`;
+- `holds_game_archive(folder)` tells whether a folder holds `the marker archive`;
   the chooser's browser marks game folders with it.
 - `home_folder()` and `drive_folders()` give the browser's places: the home
   folder (`HOME`, or `USERPROFILE` on Windows) and the drives other than the

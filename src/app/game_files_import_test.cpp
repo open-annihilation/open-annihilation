@@ -30,6 +30,7 @@
 #include <string>
 #include <system_error>
 #include <vector>
+#include "oa/platform/preferences/identity.hpp"
 
 namespace {
 
@@ -336,16 +337,18 @@ void leave_out_table() {
     OA_CHECK(!reason("unins000.txt"));
     OA_CHECK(!reason("uninstall.txt"));
     for (const auto* name :
-         {".DS_Store",
-          "._totala1.hpi",
-          "Thumbs.db",
-          "music/desktop.ini",
-          "__MACOSX/totala1.hpi",
-          "a/.hidden/x.hpi",
-          "THUMBS.DB"})
+         {".DS_Store", "Thumbs.db", "music/desktop.ini", "a/.hidden/x.hpi", "THUMBS.DB"})
         OA_CHECK(reason(name) == LeftOutReason::system_clutter);
+    OA_CHECK(
+        reason(std::string("._") + oa::platform::marker_file_c_str()) ==
+        LeftOutReason::system_clutter
+    );
+    OA_CHECK(
+        reason(std::string("__MACOSX/") + oa::platform::marker_file_c_str()) ==
+        LeftOutReason::system_clutter
+    );
     for (const auto* name :
-         {"totala1.hpi",
+         {oa::platform::marker_file_c_str(),
           "readme.txt",
           "totala.ini",
           "music/1.mp3",
@@ -372,7 +375,7 @@ void leave_out_table() {
 void unsafe_names() {
     for (const std::string& name :
          {std::string{},
-          std::string("/totala1.hpi"),
+          std::string(std::string("/") + std::string(oa::platform::marker_file_c_str())),
           std::string("C:/x.hpi"),
           std::string("a/../b.hpi"),
           std::string("a\\b.hpi"),
@@ -384,7 +387,9 @@ void unsafe_names() {
         OA_CHECK(left_out(name, 10, true) == LeftOutReason::unsafe_name);
     // Unsafe names in a listing are left out of the plan, not copied.
     const std::vector<SourceEntry> entries{
-        file_entry("totala1.hpi"), file_entry("a/../escape.hpi"), file_entry("x\\y.txt")
+        file_entry(oa::platform::marker_file_c_str()),
+        file_entry("a/../escape.hpi"),
+        file_entry("x\\y.txt")
     };
     const auto plan = plan_import(SourceKind::game_folder, "/source", "Source", entries);
     OA_CHECK(plan.files.size() == 1);
@@ -411,7 +416,7 @@ void name_check(const fs::path& scratch) {
     OA_CHECK(check_names(hooks, paths, root / "installer").look == TopLook::game);
     // An installer kept beside a game folder: the game folder below is offered.
     write_installer_sized(root / "beside" / "Total Annihilation.exe");
-    write_bytes(root / "beside" / "Total Annihilation" / "totala1.hpi", {1});
+    write_bytes(root / "beside" / "Total Annihilation" / oa::platform::marker_file_c_str(), {1});
     auto beside = check_names(hooks, paths, root / "beside");
     OA_CHECK(beside.look == TopLook::nested);
     OA_CHECK(beside.nested == std::vector<std::string>{"Total Annihilation"});
@@ -421,21 +426,25 @@ void name_check(const fs::path& scratch) {
     OA_CHECK(check_names(hooks, paths, root / "other gp3").look == TopLook::nothing);
 
     // The first level that has any wins over the level below it.
-    write_bytes(root / "drive" / "Games" / "Total Annihilation" / "totala1.hpi", {1});
+    write_bytes(
+        root / "drive" / "Games" / "Total Annihilation" / oa::platform::marker_file_c_str(), {1}
+    );
     write_bytes(root / "drive" / "Other" / "ccdata.ccx", {1});
     auto check = check_names(hooks, paths, root / "drive");
     OA_CHECK(check.look == TopLook::nested);
     OA_CHECK(check.nested == std::vector<std::string>{"Other"});
-    write_bytes(root / "drive2" / "Games" / "Total Annihilation" / "totala1.hpi", {1});
+    write_bytes(
+        root / "drive2" / "Games" / "Total Annihilation" / oa::platform::marker_file_c_str(), {1}
+    );
     write_bytes(root / "drive2" / "Games" / "TA2" / "rev31.gp3", {1});
     write_text(root / "drive2" / "readme.txt", "x");
     check = check_names(hooks, paths, root / "drive2");
     OA_CHECK(check.look == TopLook::nested);
     OA_CHECK(check.nested == (std::vector<std::string>{"Games/TA2", "Games/Total Annihilation"}));
     // Three levels down is too far, and clutter folders are not searched.
-    write_bytes(root / "deep" / "a" / "b" / "c" / "totala1.hpi", {1});
+    write_bytes(root / "deep" / "a" / "b" / "c" / oa::platform::marker_file_c_str(), {1});
     OA_CHECK(check_names(hooks, paths, root / "deep").look == TopLook::nothing);
-    write_bytes(root / "trash" / ".Trash" / "totala1.hpi", {1});
+    write_bytes(root / "trash" / ".Trash" / oa::platform::marker_file_c_str(), {1});
     OA_CHECK(check_names(hooks, paths, root / "trash").look == TopLook::nothing);
     fs::create_directories(root / "empty");
     check = check_names(hooks, paths, root / "empty");
@@ -443,9 +452,9 @@ void name_check(const fs::path& scratch) {
     check = check_names(hooks, paths, root / "missing");
     OA_CHECK(check.look == TopLook::nothing && !check.error.empty());
 
-    write_bytes(paths.game_folder / "totala1.hpi", {1});
+    write_bytes(paths.game_folder / oa::platform::marker_file_c_str(), {1});
     OA_CHECK(check_names(hooks, paths, paths.game_folder).look == TopLook::already_there);
-    write_bytes(paths.documents / "TA Commander Pack" / "totala1.hpi", {1});
+    write_bytes(paths.documents / "TA Commander Pack" / oa::platform::marker_file_c_str(), {1});
     OA_CHECK(
         check_names(hooks, paths, paths.documents / "TA Commander Pack").look ==
         TopLook::in_documents
@@ -465,7 +474,7 @@ void case_folding() {
         file_entry("music/2.mp3"),
         file_entry("Music/2.mp3"),
         file_entry("music/3.mp3"),
-        file_entry("totala1.hpi"),
+        file_entry(oa::platform::marker_file_c_str()),
         file_entry("TOTALA1.HPI"),
         file_entry("Data/1.zrb"),
         file_entry("DATA/2.zrb"),
@@ -481,7 +490,7 @@ void case_folding() {
     OA_CHECK(
         music && music->reason == LeftOutReason::case_clash && music->kept_path == "Music/2.mp3"
     );
-    const auto* archive = left(plan, "totala1.hpi");
+    const auto* archive = left(plan, oa::platform::marker_file_c_str());
     OA_CHECK(
         archive && archive->reason == LeftOutReason::case_clash &&
         archive->kept_path == "TOTALA1.HPI"
@@ -507,12 +516,36 @@ void case_folding() {
 void parts_and_switches(const fs::path& scratch) {
     std::vector<SourceEntry> entries;
     for (const auto* name :
-         {"totala1.hpi",        "TOTALA2.HPI",  "totala3.hpi",  "totala4.hpi",    "worlds.hpi",
-          "rev31.gp3",          "ccdata.ccx",   "CCMAPS.ccx",   "ccmiss.ccx",     "btdata.ccx",
-          "btmaps.ccx",         "tactics1.hpi", "Tactics8.HPI", "tactics9.hpi",   "AFark.ufo",
-          "extra.ccx",          "modrev.gp3",   "music/0.mp3",  "music/1.MP3",    "music/2.ogg",
-          "music/readme.txt",   "Data/1.ZRB",   "Data/2.zrb",   "Data/notes.txt", "Data/sub/x.zrb",
-          "mods/notamod/x.txt", "totala.ini",   "camps/x.tdf",  "Setup.exe",      "Thumbs.db"})
+         {oa::platform::marker_file_c_str(),
+          "TOTALA2.HPI",
+          "totala3.hpi",
+          "totala4.hpi",
+          "worlds.hpi",
+          "rev31.gp3",
+          "ccdata.ccx",
+          "CCMAPS.ccx",
+          "ccmiss.ccx",
+          "btdata.ccx",
+          "btmaps.ccx",
+          "tactics1.hpi",
+          "Tactics8.HPI",
+          "tactics9.hpi",
+          "AFark.ufo",
+          "extra.ccx",
+          "modrev.gp3",
+          "music/0.mp3",
+          "music/1.MP3",
+          "music/2.ogg",
+          "music/readme.txt",
+          "Data/1.ZRB",
+          "Data/2.zrb",
+          "Data/notes.txt",
+          "Data/sub/x.zrb",
+          "mods/notamod/x.txt",
+          "totala.ini",
+          "camps/x.tdf",
+          "Setup.exe",
+          "Thumbs.db"})
         entries.push_back(file_entry(name, 100));
     entries.push_back(file_entry("mods/Example/oamod.yaml", 50, true));
     entries.push_back(file_entry("mods/Example/units/x.fbi", 70));
@@ -574,7 +607,7 @@ void parts_and_switches(const fs::path& scratch) {
     // Mods read from disk: a usable profile names its id; one with errors keeps its folder name.
     write_text(root / "source" / "mods" / "Good" / "oamod.yaml", example_profile);
     write_text(root / "source" / "mods" / "Broken" / "oamod.yaml", "oamod: 1\nid: Broken\n");
-    write_bytes(root / "source" / "totala1.hpi", playable_archive());
+    write_bytes(root / "source" / oa::platform::marker_file_c_str(), playable_archive());
     const auto mods = scan_plan(GameFilesHooks{}, paths, root / "source");
     OA_CHECK(mods->mods.size() == 2);
     for (const auto& mod : mods->mods) {
@@ -593,7 +626,7 @@ void space_arithmetic(const fs::path& scratch) {
     Script script;
     const auto hooks = hooks_of(script);
     const std::vector<SourceEntry> entries{
-        file_entry("totala1.hpi", 400'000'000),
+        file_entry(oa::platform::marker_file_c_str(), 400'000'000),
         file_entry("btdata.ccx", 500'000'000),
         file_entry("music/1.mp3", 300'000'000),
         file_entry("rev31.gp3", 5),
@@ -630,13 +663,15 @@ void space_arithmetic(const fs::path& scratch) {
 
     // A staged file that matches its source by size and time is not counted.
     const std::vector<SourceEntry> small{
-        file_entry("totala1.hpi", 1000), file_entry("rev31.gp3", 30)
+        file_entry(oa::platform::marker_file_c_str(), 1000), file_entry("rev31.gp3", 30)
     };
     const auto small_plan = plan_import(SourceKind::game_folder, root / "src", "src", small);
-    write_sized(paths.staging / "totala1.hpi", 1000);
+    write_sized(paths.staging / oa::platform::marker_file_c_str(), 1000);
     need = space_need(hooks, paths, small_plan, {});
     OA_CHECK(need.copy_bytes == 30);
-    fs::last_write_time(paths.staging / "totala1.hpi", file_time_from_seconds(changed_time));
+    fs::last_write_time(
+        paths.staging / oa::platform::marker_file_c_str(), file_time_from_seconds(changed_time)
+    );
     need = space_need(hooks, paths, small_plan, {});
     OA_CHECK(need.copy_bytes == 1030);
 
@@ -733,7 +768,9 @@ void listing(const fs::path& scratch) {
     OA_CHECK(!error.empty());
     // The platform's listing, depth passed through.
     Script script;
-    script.listing = {file_entry("totala1.hpi", 10, true), file_entry("music/1.mp3", 5)};
+    script.listing = {
+        file_entry(oa::platform::marker_file_c_str(), 10, true), file_entry("music/1.mp3", 5)
+    };
     const auto hooks = hooks_of(script, true);
     entries.clear();
     OA_CHECK(list_source(hooks, root, 0, &entries, &error));
@@ -746,12 +783,15 @@ void full_copy(const fs::path& scratch) {
     const auto root = scratch / "full";
     const auto paths = case_paths(root);
     const auto source = root / "source" / "Total Annihilation";
-    write_bytes(source / "totala1.hpi", playable_archive());
+    write_bytes(source / oa::platform::marker_file_c_str(), playable_archive());
     write_bytes(source / "rev31.gp3", archive_of({"anims/base.gaf"}));
     write_sized(source / "music" / "1.mp3", 3 * mebibyte + 17);
     write_sized(source / "Setup.exe", 100);
     write_sized(source / "Thumbs.db", 10);
-    fs::create_symlink(source / "totala1.hpi", source / "copy of totala1.hpi");
+    fs::create_symlink(
+        source / oa::platform::marker_file_c_str(),
+        source / (std::string("copy of ") + oa::platform::marker_file_c_str())
+    );
     Script script;
     const auto hooks = hooks_of(script);
     ScanSnapshot scanned;
@@ -775,7 +815,10 @@ void full_copy(const fs::path& scratch) {
     OA_CHECK(
         seconds_since_1970(fs::last_write_time(paths.staging / "music" / "1.mp3")) == source_time
     );
-    OA_CHECK(!there(paths.staging / "Setup.exe") && !there(paths.staging / "copy of totala1.hpi"));
+    OA_CHECK(
+        !there(paths.staging / "Setup.exe") &&
+        !there(paths.staging / (std::string("copy of ") + oa::platform::marker_file_c_str()))
+    );
     std::string error;
     const auto state = read_import_state(paths.state_file, &error);
     OA_CHECK(state && state->phase == ImportPhase::checked && state->mode == ImportMode::replace);
@@ -785,7 +828,8 @@ void full_copy(const fs::path& scratch) {
     const auto commit = commit_import(hooks, paths, ImportMode::replace, false);
     OA_CHECK(commit.ok && commit.old_folder.empty());
     OA_CHECK(
-        there(paths.game_folder / "totala1.hpi") && there(paths.game_folder / "music" / "1.mp3")
+        there(paths.game_folder / oa::platform::marker_file_c_str()) &&
+        there(paths.game_folder / "music" / "1.mp3")
     );
     OA_CHECK(!there(paths.staging) && !there(paths.state_file));
     OA_CHECK(
@@ -797,7 +841,7 @@ void full_copy(const fs::path& scratch) {
     );
     OA_CHECK(oa::app::usable(oa::app::inspect_game_install(paths.game_folder)));
     // The source is untouched.
-    OA_CHECK(there(source / "totala1.hpi") && there(source / "Setup.exe"));
+    OA_CHECK(there(source / oa::platform::marker_file_c_str()) && there(source / "Setup.exe"));
 }
 
 /// Commits over an existing game folder, which is set aside as "(old)", then " 2"; a copy
@@ -854,7 +898,7 @@ void commit_over_folder(const fs::path& scratch) {
 /// Makes a source of three files of a few mebibytes each.
 fs::path three_files(const fs::path& root) {
     const auto source = root / "source";
-    write_bytes(source / "totala1.hpi", playable_archive());
+    write_bytes(source / oa::platform::marker_file_c_str(), playable_archive());
     write_sized(source / "a.bin", 2 * mebibyte + 3, 1);
     write_sized(source / "b.bin", 2 * mebibyte + 5, 2);
     return source;
@@ -927,15 +971,18 @@ void resume(const fs::path& scratch) {
     fs::copy_file(source / "a.bin", paths.staging / "a.bin");
     fs::last_write_time(paths.staging / "a.bin", file_time_from_seconds(source_time));
     write_sized(paths.staging / "b.bin", 100, 9);
-    write_sized(paths.staging / "totala1.hpi.part", 50);
+    write_sized(paths.staging / (std::string(oa::platform::marker_file_c_str()) + ".part"), 50);
     write_text(paths.staging / "stale" / "zzz.txt", "x");
     const auto run = run_plan(hooks, paths, plan, ImportMode::replace, &script);
     OA_CHECK(run.stage == RunStage::checked && run.failure == RunFailure::none);
     OA_CHECK(run.files_skipped == 1 && run.files_done == 3);
     OA_CHECK(script.copies == 2);
     OA_CHECK(read_text(paths.staging / "b.bin") == read_text(source / "b.bin"));
-    OA_CHECK(read_text(paths.staging / "totala1.hpi") == read_text(source / "totala1.hpi"));
-    OA_CHECK(!there(paths.staging / "totala1.hpi.part"));
+    OA_CHECK(
+        read_text(paths.staging / oa::platform::marker_file_c_str()) ==
+        read_text(source / oa::platform::marker_file_c_str())
+    );
+    OA_CHECK(!there(paths.staging / (std::string(oa::platform::marker_file_c_str()) + ".part")));
     OA_CHECK(!there(paths.staging / "stale"));
     OA_CHECK(run.bytes_done == plan->total_bytes);
 
@@ -1169,7 +1216,7 @@ void recovery(const fs::path& scratch) {
         const auto paths = case_paths(scratch / "recover f");
         write_text(paths.game_folder / "music" / "1.mp3", "1");
         write_text(paths.game_folder / "music" / "2.mp3", "2");
-        write_text(paths.game_folder / "totala1.hpi", "a");
+        write_text(paths.game_folder / oa::platform::marker_file_c_str(), "a");
         write_state(
             paths.state_file,
             "phase = checked\nmode = remove\nremove = music/1.mp3\nremove = MUSIC/2.MP3\nremove = "
@@ -1178,13 +1225,16 @@ void recovery(const fs::path& scratch) {
         write_text(paths.documents / "escape", "stays");
         const auto result = recover_import(hooks, paths, false);
         OA_CHECK(result.outcome == Recovery::applied && result.commit.ok);
-        OA_CHECK(!there(paths.game_folder / "music") && there(paths.game_folder / "totala1.hpi"));
+        OA_CHECK(
+            !there(paths.game_folder / "music") &&
+            there(paths.game_folder / oa::platform::marker_file_c_str())
+        );
         OA_CHECK(there(paths.documents / "escape") && !there(paths.state_file));
     }
     {
         // Remove all.
         const auto paths = case_paths(scratch / "recover g");
-        write_text(paths.game_folder / "totala1.hpi", "a");
+        write_text(paths.game_folder / oa::platform::marker_file_c_str(), "a");
         write_state(paths.state_file, "phase = checked\nmode = remove\nremove = *\n");
         const auto result = recover_import(hooks, paths, false);
         OA_CHECK(result.outcome == Recovery::applied && !there(paths.game_folder));
@@ -1195,7 +1245,7 @@ void recovery(const fs::path& scratch) {
         const auto paths = case_paths(scratch / "recover h");
         write_text(paths.game_folder / "TOTALA1.HPI", "installed");
         write_text(paths.game_folder / "moved.ufo", "moved before");
-        write_text(paths.staging / "totala1.hpi", "added");
+        write_text(paths.staging / oa::platform::marker_file_c_str(), "added");
         write_text(paths.staging / "new.ufo", "new");
         write_state(paths.state_file, "phase = committing\nmode = add\n");
         const auto result = recover_import(hooks, paths, false);
@@ -1207,7 +1257,7 @@ void recovery(const fs::path& scratch) {
     {
         // A checked mod waiting: moved into mods/<id>.
         const auto paths = case_paths(scratch / "recover i");
-        write_text(paths.game_folder / "totala1.hpi", "a");
+        write_text(paths.game_folder / oa::platform::marker_file_c_str(), "a");
         write_text(paths.staging / "mods" / "example" / "oamod.yaml", example_profile);
         write_state(paths.state_file, "phase = checked\nmode = mod\nmod-id = example\n");
         const auto result = recover_import(hooks, paths, false);
@@ -1229,7 +1279,7 @@ void recovery(const fs::path& scratch) {
     {
         // A folder moved into place.
         const auto paths = case_paths(scratch / "recover n");
-        write_text(paths.documents / "TA Pack" / "totala1.hpi", "a");
+        write_text(paths.documents / "TA Pack" / oa::platform::marker_file_c_str(), "a");
         // Written by write_import_state, which escapes the backslashes of a Windows path.
         ImportState moved;
         moved.phase = ImportPhase::committing;
@@ -1239,7 +1289,10 @@ void recovery(const fs::path& scratch) {
         OA_CHECK(write_import_state(paths.state_file, moved, &error));
         const auto result = recover_import(hooks, paths, false);
         OA_CHECK(result.outcome == Recovery::finished_commit && result.commit.ok);
-        OA_CHECK(there(paths.game_folder / "totala1.hpi") && !there(paths.documents / "TA Pack"));
+        OA_CHECK(
+            there(paths.game_folder / oa::platform::marker_file_c_str()) &&
+            !there(paths.documents / "TA Pack")
+        );
     }
     {
         // States that cannot be read are left for the player.
@@ -1306,30 +1359,41 @@ void adopting(const fs::path& scratch) {
         const auto paths = case_paths(scratch / "adopt folder");
         OA_CHECK(find_copied_files(paths).find == CopiedFind::nothing);
         write_text(paths.documents / "Notes" / "readme.txt", "x");
-        write_text(paths.documents / "Total Annihilation (old)" / "totala1.hpi", "old");
-        write_text(paths.documents / "TA Commander Pack" / "totala1.hpi", "mine");
+        write_text(
+            paths.documents / "Total Annihilation (old)" / oa::platform::marker_file_c_str(), "old"
+        );
+        write_text(
+            paths.documents / "TA Commander Pack" / oa::platform::marker_file_c_str(), "mine"
+        );
         const auto found = find_copied_files(paths);
         OA_CHECK(found.find == CopiedFind::misnamed_folder && found.folder == "TA Commander Pack");
         std::string error;
         OA_CHECK(adopt_copied_files(paths, found, &error));
-        OA_CHECK(read_text(paths.game_folder / "totala1.hpi") == "mine");
+        OA_CHECK(read_text(paths.game_folder / oa::platform::marker_file_c_str()) == "mine");
         OA_CHECK(!there(paths.documents / "TA Commander Pack"));
         OA_CHECK(find_copied_files(paths).find == CopiedFind::game_folder);
     }
     {
         const auto paths = case_paths(scratch / "adopt loose");
-        write_text(paths.documents / "totala1.hpi", "a");
+        write_text(paths.documents / oa::platform::marker_file_c_str(), "a");
         write_text(paths.documents / "REV31.GP3", "b");
         write_text(paths.documents / "readme.txt", "c");
         const auto found = find_copied_files(paths);
         OA_CHECK(found.find == CopiedFind::loose_archives);
-        OA_CHECK(found.archives == (std::vector<std::string>{"REV31.GP3", "totala1.hpi"}));
+        OA_CHECK(
+            found.archives ==
+            (std::vector<std::string>{"REV31.GP3", oa::platform::marker_file_c_str()})
+        );
         std::string error;
         OA_CHECK(adopt_copied_files(paths, found, &error));
         OA_CHECK(
-            there(paths.game_folder / "totala1.hpi") && there(paths.game_folder / "REV31.GP3")
+            there(paths.game_folder / oa::platform::marker_file_c_str()) &&
+            there(paths.game_folder / "REV31.GP3")
         );
-        OA_CHECK(there(paths.documents / "readme.txt") && !there(paths.documents / "totala1.hpi"));
+        OA_CHECK(
+            there(paths.documents / "readme.txt") &&
+            !there(paths.documents / oa::platform::marker_file_c_str())
+        );
     }
 }
 
@@ -1485,7 +1549,7 @@ void scheduling(const fs::path& scratch) {
     OA_CHECK(cancel_scheduled(paths, &error));
 
     OA_CHECK(!schedule_replacement(paths, &error) && !error.empty());
-    write_text(paths.staging / "totala1.hpi", "a");
+    write_text(paths.staging / oa::platform::marker_file_c_str(), "a");
     ImportState checked;
     checked.phase = ImportPhase::copying;
     OA_CHECK(write_import_state(paths.state_file, checked, &error));
@@ -1510,7 +1574,7 @@ void installed_summary(const fs::path& scratch) {
     Script script;
     const auto hooks = hooks_of(script);
     OA_CHECK(!summarize_installed(hooks, paths).present);
-    write_sized(paths.game_folder / "totala1.hpi", 100);
+    write_sized(paths.game_folder / oa::platform::marker_file_c_str(), 100);
     write_sized(paths.game_folder / "rev31.gp3", 20);
     write_sized(paths.game_folder / "ccdata.ccx", 30);
     write_sized(paths.game_folder / "music" / "1.mp3", 5);
@@ -1556,14 +1620,18 @@ void installed_summary(const fs::path& scratch) {
     );
     OA_CHECK(part_files(hooks, paths, Part::mods, "nothing").empty());
     OA_CHECK(
-        part_files(hooks, paths, Part::game_archives) == std::vector<std::string>{"totala1.hpi"}
+        part_files(hooks, paths, Part::game_archives) ==
+        std::vector<std::string>{oa::platform::marker_file_c_str()}
     );
 
     // Removing a part: scheduled, then applied at the next start.
     std::string error;
     OA_CHECK(schedule_removal(paths, part_files(hooks, paths, Part::music), &error));
     OA_CHECK(recover_import(hooks, paths, false).outcome == Recovery::applied);
-    OA_CHECK(!there(paths.game_folder / "music") && there(paths.game_folder / "totala1.hpi"));
+    OA_CHECK(
+        !there(paths.game_folder / "music") &&
+        there(paths.game_folder / oa::platform::marker_file_c_str())
+    );
     // The folders set aside and the demo's data go at once, after the player confirmed.
     OA_CHECK(remove_folder_now(summary.old_folders.front(), &error));
     OA_CHECK(!there(paths.documents / "Total Annihilation (old)"));
@@ -1593,7 +1661,9 @@ void scans(const fs::path& scratch) {
     Script script;
     const auto hooks = hooks_of(script);
     std::string error;
-    write_bytes(root / "drive" / "Games" / "TA" / "totala1.hpi", playable_archive());
+    write_bytes(
+        root / "drive" / "Games" / "TA" / oa::platform::marker_file_c_str(), playable_archive()
+    );
     {
         SourceScan scan;
         ScanRequest request;
@@ -1642,7 +1712,7 @@ void scans(const fs::path& scratch) {
         OA_CHECK(!scan.start(hooks, paths, ScanRequest{}, &error));
     }
     {
-        write_bytes(paths.game_folder / "totala1.hpi", playable_archive());
+        write_bytes(paths.game_folder / oa::platform::marker_file_c_str(), playable_archive());
         SourceScan scan;
         ScanRequest request;
         request.paths = {path_to_utf8(paths.game_folder)};
@@ -1652,7 +1722,7 @@ void scans(const fs::path& scratch) {
     {
         // A folder beside the game folder is moved into place whole: no copy.
         const auto pack = paths.documents / "TA Commander Pack";
-        write_bytes(pack / "totala1.hpi", playable_archive());
+        write_bytes(pack / oa::platform::marker_file_c_str(), playable_archive());
         write_text(pack / "Setup.exe", "stays with the folder");
         const auto plan = scan_plan(hooks, paths, pack);
         OA_CHECK(plan->move_in_place);
@@ -1668,7 +1738,9 @@ void scans(const fs::path& scratch) {
     {
         // Files held in the cloud: nothing is read before COPY, so the check waits.
         Script cloud;
-        cloud.listing = {file_entry("totala1.hpi", 100, true), file_entry("rev31.gp3", 10)};
+        cloud.listing = {
+            file_entry(oa::platform::marker_file_c_str(), 100, true), file_entry("rev31.gp3", 10)
+        };
         const auto listed = hooks_of(cloud, true);
         ScanSnapshot snapshot;
         const auto plan =
@@ -1680,7 +1752,9 @@ void scans(const fs::path& scratch) {
     {
         // Far too large: the whole plan, marked so the screen asks first.
         Script huge;
-        huge.listing = {file_entry("totala1.hpi", far_too_large_bytes + 1, true)};
+        huge.listing = {
+            file_entry(oa::platform::marker_file_c_str(), far_too_large_bytes + 1, true)
+        };
         const auto listed = hooks_of(huge, true);
         ScanSnapshot snapshot;
         const auto plan =
@@ -1742,7 +1816,7 @@ void demo_route(const fs::path& scratch) {
 /// Copies files of the installed game into a scratch folder, as a player's source.
 fs::path copy_game_subset(const fs::path& game, const fs::path& folder) {
     fs::create_directories(folder);
-    for (const auto* name : {"totala1.hpi", "rev31.gp3", "tactics1.hpi"}) {
+    for (const auto* name : {oa::platform::marker_file_c_str(), "rev31.gp3", "tactics1.hpi"}) {
         fs::path found;
         std::error_code error;
         for (fs::directory_iterator entry{game, error}, end; !error && entry != end;

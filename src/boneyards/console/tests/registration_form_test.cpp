@@ -29,6 +29,7 @@
 #include <string>
 #include <system_error>
 #include <vector>
+#include "oa/platform/preferences/identity.hpp"
 
 using namespace oa::boneyards;
 using namespace oa::boneyards::console;
@@ -1029,7 +1030,7 @@ int main(int argc, char** argv) {
     }
     Fixture fixture(root);
     fixture.assets.mount(root / "by.ccx");
-    fixture.assets.mount(root / "totala1.hpi");
+    fixture.assets.mount(root / oa::platform::marker_file_c_str());
     fixture.assets.mount(coreprime);
     const std::vector<uint8_t> raw = oa::test::netgame::base_palette(root);
     check(raw.size() >= 256u * 4u, "palette");

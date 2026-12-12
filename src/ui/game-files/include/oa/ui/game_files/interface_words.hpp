@@ -7,6 +7,7 @@
 #pragma once
 
 #include <string_view>
+#include "oa/platform/preferences/identity.hpp"
 
 namespace oa::ui::game_files {
 
@@ -48,7 +49,7 @@ inline constexpr std::string_view interface_words[] = {
     "Choose installer",
     "Choose the demo's installer",
     "Choose the folder again",
-    "Choose the folder that holds totala1.hpi.",
+    oa::platform::total_annihilation().choose_folder_holding_marker,
     "Choose the game folder",
     "Choose the installer of the Total Annihilation demo (1997). The game recognises it, never "
     "runs it, and unpacks its {size} of game data.",
@@ -132,7 +133,7 @@ inline constexpr std::string_view interface_words[] = {
     "Open Annihilation plays the game from your own copy, as it does on a computer. It comes with "
     "no game data and downloads nothing: the files are copied onto this {device} once and stay "
     "here.",
-    "Pick the folder that holds totala1.hpi: {places}. It is checked, then copied in.",
+    oa::platform::total_annihilation().pick_folder_holding_marker,
     "Play",
     "Play the 1997 demo",
     "Reading names and sizes only: nothing is copied or downloaded yet.",
@@ -176,8 +177,8 @@ inline constexpr std::string_view interface_words[] = {
     "The file picker did not open",
     "The folder can no longer be read",
     "The folder has changed",
-    "The folder may be missing totala1.hpi.",
-    "The folder that holds totala1.hpi: {places}.",
+    oa::platform::total_annihilation().folder_may_be_missing_marker,
+    oa::platform::total_annihilation().the_folder_holding_marker,
     "The folder that was there before is kept as Total Annihilation (old), {size}.",
     "The game plays without it.",
     "The new game files are used from the next start of Open Annihilation. Adding or removing "
@@ -217,10 +218,7 @@ inline constexpr std::string_view interface_words[] = {
     "Windows program or shortcut",
     "Windows programs, shortcuts, icons, manuals and help files",
     "You chose: {location}",
-    "You need the folder of an installed copy of Total Annihilation, the one that holds "
-    "totala1.hpi: about 1.1 GB with both expansions and the music. Installers of the full game are "
-    "Windows programs and cannot be used here; install the game on a computer and bring its "
-    "folder.",
+    oa::platform::total_annihilation().game_folder_size_note,
     "a few seconds left",
     "a file",
     "a folder",
@@ -292,7 +290,7 @@ inline constexpr std::string_view interface_words[] = {
     "{n} mods",
     "{n} more",
     "{n} tracks",
-    "{problem} The folder may be missing totala1.hpi.",
+    oa::platform::total_annihilation().problem_folder_may_be_missing_marker,
     "{size} free on this {device}.",
     "{size} is in {cloud} only and is downloaded while copying.",
     "{size} on this {device}",

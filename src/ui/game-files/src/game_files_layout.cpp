@@ -28,6 +28,7 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include "oa/platform/preferences/identity.hpp"
 
 namespace oa::ui::game_files {
 
@@ -533,11 +534,11 @@ std::vector<Option> first_run_options(const Model& model) {
         option.glyph = Glyph::folder;
         option.title = tr("Choose the game folder");
         option.text = fill(
-            "Pick the folder that holds totala1.hpi: {places}. It is checked, then copied in.",
+            oa::platform::total_annihilation().pick_folder_holding_marker,
             {{"places", platform_word(model, detail::word_picker_places)}}
         );
         option.short_text = fill(
-            "The folder that holds totala1.hpi: {places}.",
+            oa::platform::total_annihilation().the_folder_holding_marker,
             {{"places", platform_word(model, detail::word_picker_places_short)}}
         );
         option.action.label = tr("Choose folder");
@@ -1191,10 +1192,7 @@ Column first_run_column(const Form& form, int x, int room) {
             Role::text,
             {x, at},
             std::min(room, kit::canvas_pixels(form.type, 900.0f)),
-            tr("You need the folder of an installed copy of Total Annihilation, the one that holds "
-               "totala1.hpi: about 1.1 GB with both expansions and the music. Installers of the "
-               "full game are Windows programs and cannot be used here; install the game on a "
-               "computer and bring its folder."),
+            tr(oa::platform::total_annihilation().game_folder_size_note),
             {metrics.note_text, false, dim_colour, TextStyle::small}
         );
         if (height > 0)

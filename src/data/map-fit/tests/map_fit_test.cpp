@@ -27,6 +27,7 @@
 #include <system_error>
 #include <utility>
 #include <vector>
+#include "oa/platform/preferences/identity.hpp"
 
 namespace map_fit = oa::data::map_fit;
 namespace map_pack = oa::data::map_pack;
@@ -410,7 +411,7 @@ Game make_game() {
     game.scratch = oa::test::make_scratch_directory("map-fit");
     const auto root = game.scratch / "game";
     fs::create_directories(root);
-    const auto archive = root / "totala1.hpi";
+    const auto archive = root / oa::platform::marker_file_c_str();
     write_bytes(archive, oa::write_hpi(game_files()));
     game.store = std::make_unique<oa::AssetStore>(root);
     game.store->mount(archive);
@@ -555,9 +556,13 @@ void check_sentences() {
     OA_CHECK(
         map_fit::describe(isolated) == "Isolated: another map's files are mounted ('other pack')"
     );
-    const map_fit::Failure adds{map_fit::Rule::adds_only, "anims/rock.gaf", "totala1.hpi"};
+    const map_fit::Failure adds{
+        map_fit::Rule::adds_only, "anims/rock.gaf", oa::platform::marker_file_c_str()
+    };
     OA_CHECK(
-        map_fit::describe(adds) == "Adds only: 'anims/rock.gaf' is already provided by totala1.hpi"
+        map_fit::describe(adds) ==
+        std::string("Adds only: 'anims/rock.gaf' is already provided by ") +
+            std::string(oa::platform::marker_file_c_str())
     );
     const map_fit::Failure names{
         map_fit::Rule::new_names, "dragons teeth", "features/corpses/walls.tdf"
@@ -795,7 +800,7 @@ void fixture_cases() {
     const auto added = check_folder(game, adds, kPackId);
     const auto provider = utf8_text(game.store->provider("anims/rock.gaf").path);
     expect_one(added, map_fit::Rule::adds_only, "anims/rock.gaf", provider);
-    OA_CHECK(provider.find("totala1.hpi") != std::string::npos);
+    OA_CHECK(provider.find(oa::platform::marker_file_c_str()) != std::string::npos);
     expect_same_mounted(game, adds, added);
 
     const auto renamed = isle_map(

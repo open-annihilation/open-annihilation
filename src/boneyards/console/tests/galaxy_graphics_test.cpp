@@ -168,7 +168,7 @@ std::vector<uint8_t> draw_view(GalaxyGraphics& graphics, const GalaxyView& view)
 }
 
 // The install the --data run found; the snapshots take the frontend palette
-// from its totala1.hpi.
+// from its the marker archive.
 fs::path g_install_root;
 
 // With OA_SNAPSHOT_DIR set, writes `image` as a PPM in the frontend
@@ -929,7 +929,7 @@ void test_install_panoramas(
         loaded += galaxy_load_panorama(graphics, i, view->planets[i], files) ? 1 : 0;
     CHECK(loaded == view->planet_count);
 
-    // DP Alpha's MetalPan (Metalbrief.gaf, totala1.hpi): three 640-pixel
+    // DP Alpha's MetalPan (Metalbrief.gaf, the marker archive): three 640-pixel
     // frames and a 520-pixel one, 122 rows each.
     const oa::formats::gaf::Sequence* metal = graphics.pan_sequences[alpha];
     const PanoramaStrip& strip = graphics.pan_strips[alpha];

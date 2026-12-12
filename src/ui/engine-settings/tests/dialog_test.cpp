@@ -85,6 +85,7 @@
 #include <tuple>
 #include <utility>
 #include <vector>
+#include "oa/platform/preferences/identity.hpp"
 
 namespace {
 
@@ -6851,7 +6852,9 @@ void manage_draws_in_the_game_font_inside_its_button(const settings::DialogFonts
 }
 
 /// The player's own folder as a host gives it to the dialog.
-constexpr std::string_view kUserFolder = "/home/player/Documents/Open Annihilation";
+const std::string kUserFolder =
+    std::string("/home/player/") +
+    std::string(oa::platform::total_annihilation().documents_user_folder);
 
 /// Returns System with the player's own folder. The text row stands in for
 /// the switches, so Your files is the first row on every system.
@@ -7043,7 +7046,10 @@ settings::Notice moved_notice() {
     notice.title = "SAVED GAMES MOVED";
     notice.paragraphs = {
         {"3 saved games moved to:", false},
-        {"/home/player/Documents/Open Annihilation/Saves", true},
+        {std::string("/home/player/") +
+             std::string(oa::platform::total_annihilation().documents_user_folder) +
+             std::string("/Saves"),
+         true},
         {"Screenshots, films and mods now go in the same Open Annihilation folder.", false},
     };
     notice.open_caption = "OPEN FOLDER";
@@ -7072,7 +7078,11 @@ void the_notice_wraps_its_text_and_places_its_buttons() {
         if (part.font == settings::DialogFont::regular && part.control == settings::no_control &&
             !part.text.empty() && part.text != "SAVED GAMES MOVED")
             path += part.text;
-    CHECK(path == "/home/player/Documents/Open Annihilation/Saves");
+    CHECK(
+        path == std::string("/home/player/") +
+                    std::string(oa::platform::total_annihilation().documents_user_folder) +
+                    std::string("/Saves")
+    );
     // A failure adds its amber line and the notice grows.
     notice.failure = "The file manager could not be opened.";
     CHECK(settings::notice_height(notice) > height);

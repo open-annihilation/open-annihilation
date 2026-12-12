@@ -29,6 +29,7 @@
 #include <string_view>
 #include <utility>
 #include <vector>
+#include "oa/platform/preferences/identity.hpp"
 
 namespace {
 
@@ -188,7 +189,8 @@ std::vector<PartRow> folder_parts() {
     std::vector<PartRow> rows;
     rows.push_back(part(
         PartKind::game_archives,
-        "totala1.hpi, totala2.hpi, totala3.hpi, totala4.hpi, worlds.hpi",
+        std::string(oa::platform::marker_file_c_str()) +
+            std::string(", totala2.hpi, totala3.hpi, totala4.hpi, worlds.hpi"),
         742'000'000
     ));
     rows.push_back(part(PartKind::update_31c, "rev31.gp3", 3'000'000));
@@ -423,7 +425,7 @@ std::vector<Case> every_case() {
     added.banner = game_files::Banner::added;
     added.added_files = 12;
     added.added_from = "Maps from the forum";
-    added.added_kept = {"totala1.hpi"};
+    added.added_kept = {std::string(oa::platform::marker_file_c_str())};
     cases.push_back({"S8 added", added});
     Model removals = manage;
     removals.banner = game_files::Banner::next_start;
@@ -1478,7 +1480,8 @@ void texts_take_platform_words() {
     OA_CHECK(first.find("with the Shelf tool. Name it Total Annihilation.") != std::string::npos);
     OA_CHECK(
         first.find(
-            "totala1.hpi: on a Stick drive, on a Shelf share or on this Slate. It is checked"
+            std::string(oa::platform::marker_file_c_str()) +
+            std::string(": on a Stick drive, on a Shelf share or on this Slate. It is checked")
         ) != std::string::npos
     );
     OA_CHECK(first.find("38 GB free on this Slate.") != std::string::npos);
@@ -1498,8 +1501,10 @@ void texts_take_platform_words() {
         rows.find("Into the Slate's Shared Shelf, named Total Annihilation.") != std::string::npos
     );
     OA_CHECK(
-        rows.find("The folder that holds totala1.hpi: a Stick drive, a Shelf share.") !=
-        std::string::npos
+        rows.find(
+            std::string("The folder that holds ") + std::string(oa::platform::marker_file_c_str()) +
+            std::string(": a Stick drive, a Shelf share.")
+        ) != std::string::npos
     );
     // S3: the cloud's name; S6: the advice and the device.
     Model cloud = ready_model();
@@ -1560,10 +1565,12 @@ void texts_take_platform_words() {
     Model added = manage_model();
     added.banner = game_files::Banner::added;
     added.added_files = 12;
-    added.added_kept = {"totala1.hpi"};
+    added.added_kept = {std::string(oa::platform::marker_file_c_str())};
     OA_CHECK(
-        all_text(added).find("12 files were added; totala1.hpi is there already and was kept.") !=
-        std::string::npos
+        all_text(added).find(
+            std::string("12 files were added; ") + oa::platform::marker_file_c_str() +
+            " is there already and was kept."
+        ) != std::string::npos
     );
     // The demo's installer is moved in: no "Copies 0 bytes".
     Model demo = base_model();

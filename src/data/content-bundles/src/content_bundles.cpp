@@ -8,6 +8,7 @@
 // unpacked archive uses the size and SHA-256 that demo_1997 already checks;
 // the installer's own size, hash and resource stay in demo_installer.hpp.
 #include "oa/data/content_bundles.hpp"
+#include "oa/platform/preferences/identity.hpp"
 
 #include <stddef.h>
 

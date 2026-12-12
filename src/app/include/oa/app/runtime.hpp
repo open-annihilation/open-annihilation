@@ -13651,7 +13651,7 @@ class Runtime final : public menu::Host,
 
     /// Tells whether the game offers movies from its menus and its campaign's end.
     ///
-    /// A game folder that holds a game disc's archive, totala1.hpi or totala2.hpi, is the game's
+    /// A game folder that holds a game disc's archive, the marker archive or totala2.hpi, is the game's
     /// own installation, which keeps INTRO, Credits and the ending movies whether or not its Data
     /// folder holds them. Other game data offers movies only when its folder holds them
     /// (holds_movies()); the Total Annihilation demo (1997) holds none, so its INTRO is grayed
@@ -23373,7 +23373,7 @@ class Runtime final : public menu::Host,
     /// @return the frontend state's video context flags; fullscreen_mode is tested
     uint8_t application_flags() override;
 
-    /// Tells whether the game folder holds a game disc's archive, totala1.hpi or totala2.hpi.
+    /// Tells whether the game folder holds a game disc's archive, the marker archive or totala2.hpi.
     ///
     /// @return true when either file is there
     [[nodiscard]] bool holds_disc_archive() const;
@@ -23392,7 +23392,7 @@ class Runtime final : public menu::Host,
     /// counts as found there.
     ///
     /// @param disc disc wanted
-    /// @return 1 when totala2.hpi (the campaign disc) or totala1.hpi is there, or neither is;
+    /// @return 1 when totala2.hpi (the campaign disc) or the marker archive is there, or neither is;
     ///         else 0
     uint32_t find_disc(menu::Disc disc) override;
 

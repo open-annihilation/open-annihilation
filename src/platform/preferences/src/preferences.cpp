@@ -68,9 +68,10 @@ std::runtime_error io_error(const char* operation, const std::filesystem::path& 
 }
 
 /// The engine's folder in Application Support, named after the project's domain.
-constexpr std::string_view apple_folder_name = "net.coreprime.open-annihilation";
+constexpr std::string_view apple_folder_name = total_annihilation().apple_support_folder;
 /// The name earlier versions gave that folder.
-constexpr std::string_view earlier_apple_folder_name = "com.coreprime.open-annihilation";
+constexpr std::string_view earlier_apple_folder_name =
+    total_annihilation().earlier_apple_support_folder;
 } // namespace
 
 std::filesystem::path apple_data_directory(const std::filesystem::path& application_support) {
@@ -108,12 +109,13 @@ std::filesystem::path application_folder() {
     if (FAILED(result))
         throw std::runtime_error("Local AppData directory unavailable");
     const std::filesystem::path root(directory.data());
-    return root / "CorePrime" / "Open Annihilation";
+    return root / std::string(total_annihilation().windows_publisher_folder) /
+           std::string(user_folder_name);
 }
 } // namespace
 
 std::filesystem::path default_file() {
-    return application_folder() / "preferences.conf";
+    return application_folder() / std::string(total_annihilation().preferences_file_name);
 }
 
 std::filesystem::path data_directory() {
@@ -152,12 +154,14 @@ std::filesystem::path xdg_folder(const char* variable, const char* fallback, con
 } // namespace
 
 std::filesystem::path default_file() {
-    return xdg_folder("XDG_CONFIG_HOME", ".config", "preferences") / "open-annihilation" /
-           "preferences.conf";
+    return xdg_folder("XDG_CONFIG_HOME", ".config", "preferences") /
+           std::string(total_annihilation().preference_namespace) /
+           std::string(total_annihilation().preferences_file_name);
 }
 
 std::filesystem::path data_directory() {
-    return xdg_folder("XDG_DATA_HOME", ".local/share", "game data") / "open-annihilation";
+    return xdg_folder("XDG_DATA_HOME", ".local/share", "game data") /
+           std::string(total_annihilation().preference_namespace);
 }
 
 std::filesystem::path documents_directory() {

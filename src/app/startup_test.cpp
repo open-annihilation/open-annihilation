@@ -303,7 +303,7 @@ void game_files_options() {
     const std::vector<std::pair<std::vector<const char*>, const char*>> conflicts = {
         {{"--game-dir", "/games/ta"}, "--game-dir"},
         {{"--choose-game-dir"}, "--choose-game-dir"},
-        {{"--archive", "totala1.hpi"}, "--archive"},
+        {{"--archive", oa::platform::marker_file_c_str()}, "--archive"},
         {{"--no-game-files-screen"}, "--no-game-files-screen"},
         {{"--headless-check"}, "--headless-check"},
         {{"--render-script", "film.oascript"}, "--render-script"},
@@ -538,7 +538,7 @@ const std::vector<ValueCase>& value_cases() {
     static const std::vector<ValueCase> cases{
         {"--game-dir", "ta", {}},
         {"--content", "totala", {}},
-        {"--archive", "totala1.hpi", {}},
+        {"--archive", oa::platform::marker_file_c_str(), {}},
         {"--mod", "mods/x/oamod.yaml", {}},
         {"--mutator", "ridge-swift:factor=4", {}},
         {"--keys", "ridge-grid", {}},

@@ -21,6 +21,7 @@
 #include <string>
 #include <system_error>
 #include <vector>
+#include "oa/platform/preferences/identity.hpp"
 
 #if !defined(_WIN32)
 #include <unistd.h>
@@ -426,7 +427,11 @@ void the_move_is_recorded_and_its_notice_waits() {
 }
 
 void the_notice_says_what_moved_and_where() {
-    const fs::path saves = fs::path("/home/player/Documents/Open Annihilation/Saves");
+    const fs::path saves = fs::path(
+        std::string("/home/player/") +
+        std::string(oa::platform::total_annihilation().documents_user_folder) +
+        std::string("/Saves")
+    );
     const auto notice = oa::app::saves_moved_notice(MovesTold{RecordedMove{12, 0}, {}}, saves);
     OA_CHECK(notice.title == "SAVED GAMES MOVED" && notice.open_caption == "Open folder");
     OA_CHECK(notice.paragraphs.size() == 3);
@@ -488,7 +493,11 @@ void a_mod_without_its_units_cannot_start() {
     const auto unnamed = oa::app::find_mod_start_gaps({"REDCOM"}, {{"Grey", ""}});
     OA_CHECK(!unnamed.any());
 
-    const fs::path folder = fs::path("/home/player/Documents/Open Annihilation/Mods/Made Up/");
+    const fs::path folder = fs::path(
+        std::string("/home/player/") +
+        std::string(oa::platform::total_annihilation().documents_user_folder) +
+        std::string("/Mods/Made Up/")
+    );
     const auto notice = oa::app::mod_files_missing_notice("Made Up", none, folder);
     OA_CHECK(notice.title == "MOD FILES MISSING" && notice.open_caption == "Open mod folder");
     OA_CHECK(notice.paragraphs.size() == 6);
@@ -507,7 +516,13 @@ void a_mod_without_its_units_cannot_start() {
     OA_CHECK(notice.paragraphs[5].path);
     OA_CHECK(
         notice.paragraphs[5].text ==
-        fs::path("/home/player/Documents/Open Annihilation/Mods/Made Up").make_preferred().string()
+        fs::path(
+            std::string("/home/player/") +
+            std::string(oa::platform::total_annihilation().documents_user_folder) +
+            std::string("/Mods/Made Up")
+        )
+            .make_preferred()
+            .string()
     );
     const auto nameless = oa::app::mod_files_missing_notice("", one, folder);
     OA_CHECK(nameless.paragraphs.size() == 4);
@@ -577,8 +592,13 @@ void a_folder_has_a_file_uri() {
     // Letters, digits, '-', '.', '_', '~', '/' and ':' stay; every other byte,
     // UTF-8 included, is written as '%' and two capital hexadecimal digits.
     OA_CHECK(
-        oa::app::file_uri(fs::path("/home/player/Documents/Open Annihilation/Saves")) ==
-        "file:///home/player/Documents/Open%20Annihilation/Saves"
+        oa::app::file_uri(
+            fs::path(
+                std::string("/home/player/") +
+                std::string(oa::platform::total_annihilation().documents_user_folder) +
+                std::string("/Saves")
+            )
+        ) == "file:///home/player/Documents/Open%20Annihilation/Saves"
     );
     const std::string accented = "/home/Jos\xc3\xa9/50% 'off'#";
     OA_CHECK(

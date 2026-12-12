@@ -48,7 +48,7 @@ inline constexpr const char* kLauncherGameDirVariable = "OA_LAUNCHER_GAME_DIR";
 
 /// Returns the BY1117a install OA_GAME_DIR names, or ends the test as skipped.
 ///
-/// The install must hold by.ccx, totala1.hpi and every file in `files`.
+/// The install must hold by.ccx, the marker archive and every file in `files`.
 ///
 /// @param what the cases that need the install, for the skip line
 /// @param files further '/'-separated paths the cases read

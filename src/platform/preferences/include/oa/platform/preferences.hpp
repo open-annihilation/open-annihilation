@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "oa/platform/preferences/identity.hpp"
+
 #include <cstdint>
 #include <filesystem>
 #include <map>
@@ -48,7 +50,8 @@ std::filesystem::path data_directory();
 std::filesystem::path apple_data_directory(const std::filesystem::path& application_support);
 /// The name of the player's own folder, which holds their saved games,
 /// screenshots, films, recordings and mods, inside their Documents folder.
-inline constexpr std::string_view user_folder_name = "Open Annihilation";
+inline constexpr std::string_view user_folder_name =
+    ::oa::platform::total_annihilation().user_folder_name;
 /// Returns the player's Documents folder, as the system names it.
 ///
 /// On macOS it is the user's Documents directory as Foundation resolves it.

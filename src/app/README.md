@@ -5204,7 +5204,7 @@ A mod plays in one of two ways, which give the same game:
 The **Library** chooses the mod (`runtime_library.cpp`).
 `list_offered_mods` (`runtime_engine_settings.cpp`) finds the
 mod folders of the game folder's `mods` folder (`list_mod_folders`), of the
-player's own `Documents/Open Annihilation/Mods` (`list_mods_in`), the folder
+player's own `the player's folder/Mods` (`list_mods_in`), the folder
 an earlier version's Pick Folder... stored
 (`open-annihilation.picked-mod-directory`) while it is the mod stored
 (`open-annihilation.mod-directory`) and still a folder, and the one played;
@@ -5225,7 +5225,7 @@ an installed package's manifest gives (`package_install::InstalledPackage`,
 for its version and "No oamod.yaml present" in its status line
 (`library::Installed::without_manifest`), and one that cannot be read says
 why in the details. Settings › Your files' Mods opens
-`Documents/Open Annihilation/Mods`.
+`the player's folder/Mods`.
 
 Play now on a mod not played, and Switch off's SWITCH on the mod played,
 call `Runtime::switch_to_mod_folder` (`runtime_mod_install.cpp`), with no

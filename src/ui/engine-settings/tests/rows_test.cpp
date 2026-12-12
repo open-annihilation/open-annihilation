@@ -22,6 +22,7 @@
 #include "oa/ui/engine_settings.hpp"
 #include "oa/ui/engine_settings/dialog.hpp"
 #include "oa/ui/kit/rows.hpp"
+#include "oa/platform/preferences/identity.hpp"
 
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
@@ -406,7 +407,8 @@ settings::Dialog engine_dialog_of(
         game_files,
         controller
     );
-    dialog.user_folder = "/Users/player/Documents/Open Annihilation";
+    dialog.user_folder = std::string("/Users/player/") +
+                         std::string(oa::platform::total_annihilation().documents_user_folder);
     return dialog;
 }
 

@@ -36,6 +36,7 @@
 
 #include "ios_game_files.hpp"
 #include "oa/app/game_files_hooks.hpp"
+#include "oa/platform/preferences/identity.hpp"
 
 namespace {
 
@@ -48,8 +49,15 @@ using oa::app::PickerDone;
 using oa::app::PickKind;
 using oa::app::SourceEntry;
 
-/// The game folder's name in the app's Documents folder.
-NSString* const kGameFolderName = @"Total Annihilation";
+/// The game folder's name in the app's Documents folder, from the game's record.
+NSString* game_folder_name() {
+    const auto name = oa::platform::total_annihilation().name;
+    static NSString* const folder = [[NSString alloc] initWithBytes:name.data()
+                                                             length:name.size()
+                                                           encoding:NSUTF8StringEncoding];
+    return folder;
+}
+
 /// The type Info.plist declares for the game's archives (.hpi, .ufo, .ccx, .gp3).
 NSString* const kArchiveType = @"net.coreprime.open-annihilation.game-archive";
 /// The suffix of the placeholder a cloud service leaves for a file it has not downloaded,
@@ -1244,7 +1252,7 @@ bool game_folder(void*, std::string* folder) noexcept {
             if (documents.count == 0)
                 return false;
             const char* path =
-                [documents.firstObject stringByAppendingPathComponent:kGameFolderName]
+                [documents.firstObject stringByAppendingPathComponent:game_folder_name()]
                     .fileSystemRepresentation;
             if (path == nullptr || path[0] == '\0')
                 return false;

@@ -19,6 +19,7 @@
 #include "oa/boneyards_test/installs.hpp"
 #include "oa/platform/system.hpp"
 #include "oa/boneyards/console/status_widget.hpp"
+#include "oa/platform/preferences/identity.hpp"
 
 using namespace oa::boneyards;
 using namespace oa::boneyards::console;
@@ -411,7 +412,7 @@ int main() {
         oa::boneyards_test::require_by_install("the console layer tests");
     Data data;
     data.store.mount(root / "by.ccx");
-    data.store.mount(root / "totala1.hpi");
+    data.store.mount(root / oa::platform::marker_file_c_str());
     const std::vector<uint8_t> raw = oa::test::netgame::base_palette(root);
     for (int i = 0; i < OA_PALETTE_COLORS; ++i)
         data.palette.entries[i] = oa::PaletteEntry{raw[i * 4], raw[i * 4 + 1], raw[i * 4 + 2], 0};

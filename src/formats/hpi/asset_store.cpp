@@ -1973,9 +1973,16 @@ void AssetStore::drop_vanished_mounts() {
 std::vector<DiscoveredArchive> AssetStore::discover(
     std::string_view version, std::span<const std::filesystem::path> removable_roots
 ) {
+    // The groups a base-game folder is scanned in. The application fills the
+    // same groups from the game's record; this format does not read that record.
     DiscoveryPlan plan;
     plan.revision_archive =
         std::string(kDiscoveryGp3Prefix) + std::string(version) + std::string(kDiscoveryGp3);
+    plan.ccx_pattern = "*.CCX";
+    plan.ufo_pattern = "*.UFO";
+    plan.hpi_pattern = "*.HPI";
+    plan.hpi_limit = formats::hpi::PlainArchiveMountLimit;
+    plan.disc_pattern = "*.hpi";
     return discover(plan, removable_roots);
 }
 

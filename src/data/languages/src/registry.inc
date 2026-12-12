@@ -68,28 +68,43 @@ constexpr std::array<std::string_view, 5> kSimplifiedChineseLocales{
 constexpr std::array<std::string_view, 4> kUnofferedLocales{"zh-Hant", "zh-TW", "zh-HK", "zh-MO"};
 
 /// Every language 3.1c's data holds, which the game knows without a pack.
+/// The names are the game record's; the locales stay with the language module.
 constexpr std::array<Language, 5> kLanguages{{
-    {"en", "English", "English", "English", kEnglishLocales, {}, TextNeeds::game_fonts},
-    {"de", "Deutsch", "German", "German", kGermanLocales, {}, TextNeeds::game_fonts},
-    // Español
-    {"es",
-     "Espa\xC3\xB1"
-     "ol",
-     "Spanish",
-     "Spanish",
+    {oa::platform::total_annihilation().languages[0].tag,
+     oa::platform::total_annihilation().languages[0].endonym,
+     oa::platform::total_annihilation().languages[0].english_name,
+     oa::platform::total_annihilation().languages[0].game_name,
+     kEnglishLocales,
+     {},
+     TextNeeds::game_fonts},
+    {oa::platform::total_annihilation().languages[1].tag,
+     oa::platform::total_annihilation().languages[1].endonym,
+     oa::platform::total_annihilation().languages[1].english_name,
+     oa::platform::total_annihilation().languages[1].game_name,
+     kGermanLocales,
+     {},
+     TextNeeds::game_fonts},
+    {oa::platform::total_annihilation().languages[2].tag,
+     oa::platform::total_annihilation().languages[2].endonym,
+     oa::platform::total_annihilation().languages[2].english_name,
+     oa::platform::total_annihilation().languages[2].game_name,
      kSpanishLocales,
      {},
      TextNeeds::game_fonts},
-    // Français
-    {"fr",
-     "Fran\xC3\xA7"
-     "ais",
-     "French",
-     "French",
+    {oa::platform::total_annihilation().languages[3].tag,
+     oa::platform::total_annihilation().languages[3].endonym,
+     oa::platform::total_annihilation().languages[3].english_name,
+     oa::platform::total_annihilation().languages[3].game_name,
      kFrenchLocales,
      {},
      TextNeeds::game_fonts},
-    {"it", "Italiano", "Italian", "Italian", kItalianLocales, {}, TextNeeds::game_fonts},
+    {oa::platform::total_annihilation().languages[4].tag,
+     oa::platform::total_annihilation().languages[4].endonym,
+     oa::platform::total_annihilation().languages[4].english_name,
+     oa::platform::total_annihilation().languages[4].game_name,
+     kItalianLocales,
+     {},
+     TextNeeds::game_fonts},
 }};
 
 /// Languages the engine knows a pack exists for, offered before any
@@ -100,10 +115,10 @@ constexpr std::array<Language, 5> kLanguages{{
 /// passed for the same tag is dropped in its favour.
 constexpr std::array<Language, 1> kOfferedLanguages{{
     // 简体中文
-    {"zh-Hans",
-     "\347\256\200\344\275\223\344\270\255\346\226\207",
-     "Chinese (Simplified)",
-     "Chinese",
+    {oa::platform::total_annihilation().languages[5].tag,
+     oa::platform::total_annihilation().languages[5].endonym,
+     oa::platform::total_annihilation().languages[5].english_name,
+     oa::platform::total_annihilation().languages[5].game_name,
      kSimplifiedChineseLocales,
      {},
      TextNeeds::modern_fonts,

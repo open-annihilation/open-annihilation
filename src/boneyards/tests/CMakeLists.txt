@@ -9,4 +9,4 @@ add_library(oa::boneyards::tests_installs ALIAS oa-boneyards-tests-installs)
 target_include_directories(oa-boneyards-tests-installs INTERFACE
   "${CMAKE_CURRENT_SOURCE_DIR}/support/include")
 target_link_libraries(oa-boneyards-tests-installs INTERFACE oa-netgame-test-installs
-  oa-platform-shims)
+  oa-platform-shims oa-platform-preferences)

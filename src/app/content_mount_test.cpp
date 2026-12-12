@@ -42,6 +42,7 @@
 #include <tuple>
 #include <utility>
 #include <vector>
+#include "oa/platform/preferences/identity.hpp"
 
 namespace {
 
@@ -272,7 +273,7 @@ void check_composed_mount(const fs::path& scratch) {
         "tactics6.hpi",
         "tactics7.hpi",
         "tactics8.hpi",
-        "totala1.hpi",
+        oa::platform::marker_file_c_str(),
         "totala2.hpi",
     };
     OA_CHECK(hpis.size() == first_ten.size() + 2);
@@ -304,7 +305,9 @@ void check_composed_mount(const fs::path& scratch) {
     if (base) {
         OA_CHECK(
             file_names(base->archives) ==
-            std::vector<std::string>({"rev31.gp3", "totala1.hpi", "totala2.hpi"})
+            std::vector<std::string>(
+                {"rev31.gp3", oa::platform::marker_file_c_str(), "totala2.hpi"}
+            )
         );
         OA_CHECK(roots_hold_movies(base->folders));
     }
@@ -375,7 +378,7 @@ void check_composed_mount(const fs::path& scratch) {
 
     const fs::path plain = scratch / "plain";
     fs::create_directory(plain);
-    std::ofstream(plain / "totala1.hpi") << "short";
+    std::ofstream(plain / oa::platform::marker_file_c_str()) << "short";
     OA_CHECK(copied_content_bundles(plain).empty());
 
     const fs::path partial = scratch / "partial";
@@ -417,7 +420,7 @@ void check_unfinished_copy(const fs::path& scratch) {
 
     write_record(folder, *totala, 2);
     write_bytes(folder / "rev31.gp3", archive_bytes());
-    write_bytes(folder / "totala1.hpi", archive_bytes());
+    write_bytes(folder / oa::platform::marker_file_c_str(), archive_bytes());
     OA_CHECK(!compose_managed_content(request, values).has_value());
     OA_CHECK(copied_content_bundles(request.user_folder).empty());
     OA_CHECK(

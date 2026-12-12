@@ -25,6 +25,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include "oa/platform/preferences/identity.hpp"
 
 namespace oa::ui::folder_chooser {
 
@@ -472,7 +473,7 @@ Layout lay_out(
             type,
             {safe.x + px(type, 16.0f), top},
             safe.width - px(type, 32.0f),
-            tr("A folder that holds totala1.hpi, or a Commander Pack or the 1997 demo installer."),
+            tr(oa::platform::total_annihilation().folder_holds_marker_or_installer),
             qualify,
             2
         );

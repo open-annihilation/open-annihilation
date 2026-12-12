@@ -274,7 +274,9 @@ bool build_picture_scene(const fs::path& root, PictureScene& scene) {
     scene.desktop.downloads = scene.home / "Downloads";
     scene.desktop.applications = "/Applications";
     scene.desktop.volumes = {"/", "/Volumes/TOTALA"};
-    scene.desktop.steam = "/home/play/.local/share/Steam/steamapps/compatdata/298030/pfx";
+    scene.desktop.steam = std::string("/home/play/.local/share/Steam/steamapps/compatdata/") +
+                          std::to_string(oa::platform::total_annihilation().steam_app_id) +
+                          std::string("/pfx");
     scene.desktop.heroic = "/home/play/Games/Heroic";
     scene.deck.deck = true;
     scene.deck.home = scene.home;

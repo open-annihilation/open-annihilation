@@ -7,6 +7,7 @@
 #pragma once
 
 #include <string_view>
+#include "oa/platform/preferences/identity.hpp"
 
 namespace oa::ui::folder_chooser {
 
@@ -15,7 +16,7 @@ namespace oa::ui::folder_chooser {
 /// lists together and keeps one of each text.
 inline constexpr std::string_view interface_words[] = {
     "A",
-    "A folder that holds totala1.hpi, or a Commander Pack or the 1997 demo installer.",
+    oa::platform::total_annihilation().folder_holds_marker_or_installer,
     "Applications",
     "archive",
     "B",

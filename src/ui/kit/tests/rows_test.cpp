@@ -32,6 +32,7 @@
 #include <utility>
 #include <variant>
 #include <vector>
+#include "oa/platform/preferences/identity.hpp"
 
 namespace {
 
@@ -57,8 +58,10 @@ struct Sample {
     int32_t anti_aliasing{};            ///< a strip of five levels
     std::string player_name{};          ///< a text field's text
     std::string install_id{"7f3a90d2"}; ///< a value with a button
-    std::string folder{"Documents/Open Annihilation"}; ///< a text row's value
-    bool in_game{};                                    ///< a game is running: some rows lock
+    std::string folder{
+        oa::platform::total_annihilation().documents_user_folder
+    }; ///< a text row's value
+    bool in_game{}; ///< a game is running: some rows lock
 };
 
 constexpr std::array<std::string_view, 3> kGyroCaptions{"Off", "Always", "While touched"};
@@ -952,7 +955,10 @@ void a_view_reads_each_kind_from_the_model() {
     OA_CHECK(
         views[7].label.empty() && views[7].buttons == std::vector<std::string>{"MORE MAPS..."}
     );
-    OA_CHECK(views[8].value == "Documents/Open Annihilation" && views[8].hints.empty());
+    OA_CHECK(
+        views[8].value == oa::platform::total_annihilation().documents_user_folder &&
+        views[8].hints.empty()
+    );
     sample.install_id.clear();
     OA_CHECK(!kit::view_of(kEveryKind[4], sample, {}).enabled);
 }

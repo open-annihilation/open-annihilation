@@ -20,6 +20,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include "oa/platform/preferences/identity.hpp"
 
 namespace {
 
@@ -108,7 +109,7 @@ const kit::Control* find(const chooser::Layout& layout, chooser::Target target) 
 
 /// The 1997 demo installer's size, in bytes, as the app records it.
 constexpr uint64_t demo_installer_bytes = 21540864;
-/// totala1.hpi's size, in bytes, as the built-in table records it.
+/// the marker archive's size, in bytes, as the built-in table records it.
 constexpr uint64_t totala_archive_bytes = 32311035;
 /// TADemo.hpi's size, in bytes.
 constexpr uint64_t demo_archive_bytes = 20474804;
@@ -160,7 +161,9 @@ void check_recognition() {
         chooser::describe_source("TADemo.exe", demo_installer_bytes, false, {}, 0);
     OA_CHECK(!not_demo.recognised);
 
-    const std::vector<chooser::ChildFile> game_files{{"totala1.hpi", totala_archive_bytes}};
+    const std::vector<chooser::ChildFile> game_files{
+        {oa::platform::marker_file_c_str(), totala_archive_bytes}
+    };
     const chooser::SourceAccount game =
         chooser::describe_source("Total Annihilation", 0, true, game_files, demo_installer_bytes);
     OA_CHECK(game.directory && game.recognised && game.choosable);
@@ -912,7 +915,7 @@ void check_order_and_filter() {
         for (const std::string& line : part.lines) {
             if (line.find("Choose a folder or an installer") != std::string::npos)
                 title = true;
-            if (line.find("totala1.hpi") != std::string::npos)
+            if (line.find(oa::platform::marker_file_c_str()) != std::string::npos)
                 qualify = true;
             if (line == "2.4 GB")
                 size_shown = true;

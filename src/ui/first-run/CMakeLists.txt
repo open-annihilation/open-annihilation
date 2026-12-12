@@ -24,7 +24,7 @@ if(BUILD_TESTING)
   # uncut, in every language. Drawn in the bundled fonts.
   add_executable(oa-ui-first-run-sizes-test tests/sizes_test.cpp)
   target_link_libraries(oa-ui-first-run-sizes-test PRIVATE oa-ui-first-run oa-test-support
-    oa-platform-text-font oa-ui-paint)
+    oa-platform-text-font oa-ui-paint oa-platform-preferences)
   oa_copy_text_fonts(oa-ui-first-run-sizes-test
     "$<TARGET_FILE_DIR:oa-ui-first-run-sizes-test>")
   add_test(NAME ui-first-run-sizes COMMAND oa-ui-first-run-sizes-test

@@ -117,7 +117,7 @@ constexpr std::array<game_files::Part, 7> shown_parts{
     return view::PartKind::game_archives;
 }
 
-/// Joins a part's names for its row: "totala1.hpi, totala2.hpi, …".
+/// Joins a part's names for its row: "the marker archive, totala2.hpi, …".
 ///
 /// @param summary the part's summary
 /// @return the names, with an ellipsis when more files are in it than names

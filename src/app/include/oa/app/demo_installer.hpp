@@ -12,6 +12,7 @@
 
 #include "oa/app/content_copy.hpp"
 #include "oa/base/sha256.hpp"
+#include "oa/platform/preferences/identity.hpp"
 #include <cstdint>
 #include <filesystem>
 #include <string>
@@ -50,17 +51,15 @@ struct DemoRelease {
 /// language 1033 (English, United States) holds the game data archive, which
 /// its own setup installs as TADemo.hpi.
 inline constexpr DemoRelease demo_1997{
-    21'540'864,
-    base::sha256::parse_hex("5e41cf05226c274b4ac9e4398f74f6b321506bd7a4317ee1744ff7aceba34c49")
-        .value(),
+    oa::platform::total_annihilation().demo_installer.size_bytes,
+    base::sha256::parse_hex(oa::platform::total_annihilation().demo_installer.sha256_hex).value(),
     "ADD",
     130,
     1033,
-    20'474'804,
-    base::sha256::parse_hex("fd53a2637ecf8fb5ca6d2c02a34b4ef783a4441f8be070137276afc4d5627e1e")
-        .value(),
-    "totala-demo",
-    "TADemo.hpi",
+    oa::platform::total_annihilation().demo_archive.size_bytes,
+    base::sha256::parse_hex(oa::platform::total_annihilation().demo_archive.sha256_hex).value(),
+    oa::platform::total_annihilation().demo_bundle_id,
+    oa::platform::total_annihilation().demo_archive.file_name,
 };
 
 /// The folder a release's archive is unpacked into.

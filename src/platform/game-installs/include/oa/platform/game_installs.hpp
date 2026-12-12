@@ -9,6 +9,8 @@
 // drives that are mounted.
 #pragma once
 
+#include "oa/platform/preferences/identity.hpp"
+
 #include <cstddef>
 #include <filesystem>
 #include <optional>
@@ -20,9 +22,11 @@
 namespace oa::platform::game_installs {
 
 /// Total Annihilation's app number on Steam.
-inline constexpr uint32_t total_annihilation_steam_app = 298030;
+inline constexpr uint32_t total_annihilation_steam_app =
+    oa::platform::total_annihilation().steam_app_id;
 /// The archive every Total Annihilation folder holds, matched without regard to case.
-inline constexpr std::string_view game_archive_name = "totala1.hpi";
+inline constexpr std::string_view game_archive_name =
+    oa::platform::total_annihilation().marker_file;
 /// The most bytes of a library or manifest file read.
 inline constexpr std::size_t library_file_limit = std::size_t{1} * 1024 * 1024;
 /// The most bytes of Heroic's installed list read.

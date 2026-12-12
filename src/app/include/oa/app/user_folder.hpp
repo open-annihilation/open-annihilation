@@ -80,7 +80,8 @@ inline constexpr std::string_view partial_copy_suffix = ".moving";
 
 /// The preference that moves the player's own folder, as an absolute UTF-8
 /// path; absent or not absolute for the default.
-inline constexpr std::string_view user_folder_preference = "open-annihilation.user-folder";
+inline constexpr std::string_view user_folder_preference =
+    ::oa::platform::total_annihilation().user_folder_preference;
 /// The preference that says whether every game the player plays, a network
 /// game and a skirmish, is kept as a replay: `on`, or `off`. Only the word
 /// `off` turns it off; absent, or any other text, is on. The game never

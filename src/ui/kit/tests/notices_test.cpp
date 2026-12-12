@@ -34,6 +34,7 @@
 #include <utility>
 #include <variant>
 #include <vector>
+#include "oa/platform/preferences/identity.hpp"
 
 namespace {
 
@@ -169,7 +170,10 @@ kit::Notice moved_notice() {
     notice.title = "SAVED GAMES MOVED";
     notice.paragraphs = {
         {"3 saved games moved to:", false},
-        {"/home/player/Documents/Open Annihilation/Saves", true},
+        {std::string("/home/player/") +
+             std::string(oa::platform::total_annihilation().documents_user_folder) +
+             std::string("/Saves"),
+         true},
         {"Screenshots, films and mods now go in the same Open Annihilation folder.", false},
     };
     notice.open_caption = "OPEN FOLDER";
@@ -226,7 +230,10 @@ kit::Question question_of(const std::vector<std::string>& captions) {
     question.title = "UPDATE MOD";
     question.paragraphs.push_back({"Example Mod 1.0, revision 1, is installed.", false});
     question.paragraphs.push_back(
-        {"/Users/someone/Documents/Open Annihilation/Mods/example-mod", true}
+        {std::string("/Users/someone/") +
+             std::string(oa::platform::total_annihilation().documents_user_folder) +
+             std::string("/Mods/example-mod"),
+         true}
     );
     for (const auto& caption : captions)
         question.buttons.push_back({caption, false});
@@ -365,7 +372,12 @@ void notices_place_as_before() {
          {336, 124, 52, 17},
          {
              {"3 saved games moved to:", false, false, {12, 38, 376, 12}},
-             {"/home/player/Documents/Open Annihilation/Saves", true, false, {12, 56, 376, 16}},
+             {std::string("/home/player/") +
+                  std::string(oa::platform::total_annihilation().documents_user_folder) +
+                  std::string("/Saves"),
+              true,
+              false,
+              {12, 56, 376, 16}},
              {"Screenshots, films and mods now go in the same Open",
               false,
               false,
@@ -459,7 +471,12 @@ void notices_place_as_before() {
          {336, 124, 52, 17},
          {
              {"3 saved games moved to:", false, false, {12, 38, 376, 12}},
-             {"/home/player/Documents/Open Annihilation/Saves", true, false, {12, 56, 376, 16}},
+             {std::string("/home/player/") +
+                  std::string(oa::platform::total_annihilation().documents_user_folder) +
+                  std::string("/Saves"),
+              true,
+              false,
+              {12, 56, 376, 16}},
              {"Screenshots, films and mods now go in the same Open",
               false,
               false,
@@ -473,7 +490,12 @@ void questions_place_as_before() {
     const kit::Measure estimated = kit::estimated_width;
     const std::vector<LineAt> example{
         {"Example Mod 1.0, revision 1, is installed.", false, false, {12, 38, 376, 12}},
-        {"/Users/someone/Documents/Open Annihilation/Mods/", true, false, {12, 56, 376, 16}},
+        {std::string("/Users/someone/") +
+             std::string(oa::platform::total_annihilation().documents_user_folder) +
+             std::string("/Mods/"),
+         true,
+         false,
+         {12, 56, 376, 16}},
         {"example-mod", true, false, {12, 72, 376, 16}},
     };
     check_question(
@@ -498,7 +520,9 @@ void questions_place_as_before() {
          {{114, 87, 58, 28}, {180, 87, 135, 28}, {323, 87, 65, 28}},
          {
              {"Example Mod 1.0, revision 1, is installed.", false, false, {12, 38, 376, 12}},
-             {"/Users/someone/Documents/Open Annihilation/Mods/example-mod",
+             {std::string("/Users/someone/") +
+                  std::string(oa::platform::total_annihilation().documents_user_folder) +
+                  std::string("/Mods/example-mod"),
               true,
               false,
               {12, 56, 376, 16}},
@@ -689,9 +713,11 @@ void lists_name_their_buttons() {
         notice,
         2,
         "notice.body",
-        "SAVED GAMES MOVED\n3 saved games moved to:\n"
-        "/home/player/Documents/Open Annihilation/Saves\n"
-        "Screenshots, films and mods now go in the same Open Annihilation folder."
+        std::string("SAVED GAMES MOVED\n3 saved games moved to:\n/home/player/") +
+            std::string(oa::platform::total_annihilation().documents_user_folder) +
+            std::string(
+                "/Saves\nScreenshots, films and mods now go in the same Open Annihilation folder."
+            )
     );
     OA_CHECK((notice.tab_order == std::vector<kit::ControlId>{kit::notice_open, kit::notice_ok}));
     OA_CHECK(kit::name_problem(notice).empty());
@@ -718,8 +744,10 @@ void lists_name_their_buttons() {
     check_control(with_ids, 0, 0, "prompt.cancel", "CANCEL");
     check_control(with_ids, 1, 1, "prompt.alongside", "INSTALL ALONGSIDE");
     check_control(with_ids, 2, 2, "prompt.replace", "REPLACE");
-    const std::string question_text = "UPDATE MOD\nExample Mod 1.0, revision 1, is installed.\n"
-                                      "/Users/someone/Documents/Open Annihilation/Mods/example-mod";
+    const std::string question_text =
+        std::string("UPDATE MOD\nExample Mod 1.0, revision 1, is installed.\n/Users/someone/") +
+        std::string(oa::platform::total_annihilation().documents_user_folder) +
+        std::string("/Mods/example-mod");
     check_body(with_ids, 3, "prompt.body", question_text);
     OA_CHECK((with_ids.tab_order == std::vector<kit::ControlId>{0, 1, 2}));
     OA_CHECK(kit::name_problem(with_ids).empty());

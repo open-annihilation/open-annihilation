@@ -16,6 +16,7 @@
 #include <filesystem>
 #include <string>
 #include <vector>
+#include "oa/platform/preferences/identity.hpp"
 
 using namespace oa::boneyards;
 using namespace oa::boneyards::console;
@@ -1106,7 +1107,7 @@ int main() {
     const std::filesystem::path root = oa::boneyards_test::require_by_install("the row fit tests");
     Fixture fixture;
     fixture.assets.mount(root / "by.ccx");
-    fixture.assets.mount(root / "totala1.hpi");
+    fixture.assets.mount(root / oa::platform::marker_file_c_str());
     const std::vector<uint8_t> raw = oa::test::netgame::base_palette(root);
     for (int32_t i = 0; i < 256; ++i) {
         fixture.palette.entries[i] = {raw[i * 4], raw[i * 4 + 1], raw[i * 4 + 2], 0};

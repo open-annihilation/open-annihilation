@@ -21,6 +21,7 @@
 #include "oa/boneyards/console/status_widget.hpp"
 #include "oa/boneyards/message_box.hpp"
 #include "oa/boneyards/screens/update_pass.hpp"
+#include "oa/platform/preferences/identity.hpp"
 
 using namespace oa::boneyards;
 using namespace oa::boneyards::console;
@@ -911,7 +912,7 @@ int main() {
     {
         Data alerts;
         alerts.store.mount(by_ccx);
-        alerts.store.mount(root / "totala1.hpi");
+        alerts.store.mount(root / oa::platform::marker_file_c_str());
         const std::vector<uint8_t> raw = oa::test::netgame::base_palette(root);
         for (int i = 0; i < OA_PALETTE_COLORS; ++i)
             alerts.palette.entries[i] =

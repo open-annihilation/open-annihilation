@@ -156,7 +156,7 @@ enum class Mark : uint8_t {
 struct PartRow {
     PartKind kind{};                   ///< which part
     std::string name{};                ///< a mod's name (for PartKind::mod); empty otherwise
-    std::string files{};               ///< "totala1.hpi, totala2.hpi, …" or "16 tracks"
+    std::string files{};               ///< "the marker archive, totala2.hpi, …" or "16 tracks"
     uint64_t bytes{};                  ///< its known size
     bool bytes_known = true;           ///< false when some sizes were not reported
     uint32_t count{};                  ///< files, or music tracks

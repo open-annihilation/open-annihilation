@@ -26,6 +26,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include "oa/platform/preferences/identity.hpp"
 
 using namespace oa::boneyards;
 using namespace oa::boneyards::console;
@@ -432,7 +433,7 @@ int main() {
         oa::boneyards_test::require_by_install("the update screen checks");
     Fixture fixture;
     fixture.assets.mount(root / "by.ccx");
-    fixture.assets.mount(root / "totala1.hpi");
+    fixture.assets.mount(root / oa::platform::marker_file_c_str());
     const std::vector<uint8_t> raw = oa::test::netgame::base_palette(root);
     for (int32_t i = 0; i < 256; ++i)
         fixture.palette.entries[i] = {

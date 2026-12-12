@@ -3051,8 +3051,11 @@ bool setup_locate_source(SDL_Window* window, const fs::path& user_folder, first_
             return false;
     } else {
         // The title says which folder qualifies. SDL copies it during Show.
-        const std::string title =
-            std::string(languages::interface_text("Choose the folder that holds totala1.hpi."));
+        const std::string title = std::string(
+            languages::interface_text(
+                oa::platform::total_annihilation().choose_folder_holding_marker
+            )
+        );
         const SDL_PropertiesID properties = SDL_CreateProperties();
         if (properties == 0)
             return false;

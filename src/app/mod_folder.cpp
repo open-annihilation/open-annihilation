@@ -6,6 +6,7 @@
 // the movies.
 
 #include "oa/app/mod_profile_loader.hpp"
+#include "oa/platform/preferences/identity.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -429,7 +430,14 @@ data::defs::DataLayout data_layout_of(const mod_profile::ModProfile* profile) {
 }
 
 DiscoveryPlan discovery_plan_of(const mod_profile::ModProfile* profile) {
+    const auto& game = oa::platform::total_annihilation();
     DiscoveryPlan plan{};
+    plan.revision_archive = std::string(game.archives.revision_archive);
+    plan.ccx_pattern = std::string(game.archives.ccx_pattern);
+    plan.ufo_pattern = std::string(game.archives.ufo_pattern);
+    plan.hpi_pattern = std::string(game.archives.hpi_pattern);
+    plan.hpi_limit = game.archives.hpi_limit;
+    plan.disc_pattern = std::string(game.archives.disc_pattern);
     // An install without discs keeps the disc archives in its folders.
     plan.folders_as_disc = true;
     if (profile == nullptr)

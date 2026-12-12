@@ -16,6 +16,7 @@
 #include "oa/formats/hpi.hpp"
 #include "oa/boneyards_test/installs.hpp"
 #include "oa/platform/system.hpp"
+#include "oa/platform/preferences/identity.hpp"
 
 using namespace oa::boneyards;
 
@@ -226,7 +227,7 @@ void test_installed_draw() {
         oa::boneyards_test::require_by_install("the message box drawn from the install");
     oa::AssetStore assets(root);
     assets.mount(root / "by.ccx");
-    assets.mount(root / "totala1.hpi");
+    assets.mount(root / oa::platform::marker_file_c_str());
     InstalledAssets installed;
     installed.assets = &assets;
     const std::vector<uint8_t> raw = oa::test::netgame::base_palette(root);

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/data/languages.hpp"
+#include "oa/platform/preferences/identity.hpp"
 
 #include <algorithm>
 #include <array>

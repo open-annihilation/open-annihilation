@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The registries a player has added, and the built-in registries that player
-// has turned off, kept in Documents/Open Annihilation/Registries.yaml. An
+// has turned off, kept in the player's folder/Registries.yaml. An
 // added registry keeps a copy of its descriptor, so one added from a file
 // and every one while offline still work.
 #pragma once

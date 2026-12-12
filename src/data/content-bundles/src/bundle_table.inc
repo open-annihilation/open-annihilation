@@ -7,7 +7,7 @@
 constexpr std::string_view k_src_rev31_gp3[]{"rev31.gp3"};
 constexpr oa::base::sha256::Digest k_dig_rev31_gp3[]{oa::base::sha256::parse_hex(
     "fa0da77b8fb4400ce606995703dec42eeab5b05d04ca8c0e43be324f04ce0441").value()};
-constexpr std::string_view k_src_totala1_hpi[]{"totala1.hpi"};
+constexpr std::string_view k_src_totala1_hpi[]{oa::platform::total_annihilation().marker_file};
 constexpr oa::base::sha256::Digest k_dig_totala1_hpi[]{oa::base::sha256::parse_hex(
     "c3890a78e627e6e334f671f65ec418cd40d15ad2ad4110e931bb3dfced0814c3").value()};
 constexpr std::string_view k_src_totala2_hpi[]{"totala2.hpi"};
@@ -151,7 +151,8 @@ constexpr oa::base::sha256::Digest k_dig_TADemo_hpi[]{oa::base::sha256::parse_he
 
 constexpr ContentFile k_files_totala[]{
     ContentFile{"rev31.gp3", k_src_rev31_gp3, 5481280, k_dig_rev31_gp3},
-    ContentFile{"totala1.hpi", k_src_totala1_hpi, 32311035, k_dig_totala1_hpi},
+    ContentFile{oa::platform::total_annihilation().marker_file, k_src_totala1_hpi, 32311035,
+                k_dig_totala1_hpi},
     ContentFile{"totala2.hpi", k_src_totala2_hpi, 98009698, k_dig_totala2_hpi},
     ContentFile{"Data/1.zrb", k_src_Data_1_ZRB, 6919100, k_dig_Data_1_ZRB},
     ContentFile{"Data/2.zrb", k_src_Data_2_zrb, 41229000, k_dig_Data_2_zrb},
@@ -677,7 +678,8 @@ constexpr std::string_view k_extends_boneyards[]{"totala"};
 
 constexpr Bundle k_bundles[]{
     Bundle{"totala", "Total Annihilation 3.1c", Kind::base_game, {}, {}, k_files_totala},
-    Bundle{"totala-demo", "Total Annihilation demo", Kind::base_game, {}, {}, k_files_totala_demo},
+    Bundle{oa::platform::total_annihilation().demo_bundle_id, "Total Annihilation demo",
+           Kind::base_game, {}, {}, k_files_totala_demo},
     Bundle{"campaign", "Campaign", Kind::expansion, k_extends_campaign, {}, k_files_campaign},
     Bundle{"core-contingency", "Core Contingency", Kind::expansion, k_extends_core_contingency, k_needs_core_contingency, k_files_core_contingency},
     Bundle{"battle-tactics", "Battle Tactics", Kind::expansion, k_extends_battle_tactics, k_needs_battle_tactics, k_files_battle_tactics},
@@ -688,13 +690,27 @@ constexpr Bundle k_bundles[]{
 };
 constexpr size_t k_bundle_count = sizeof k_bundles / sizeof k_bundles[0];
 
+constexpr Installer installer_of(size_t index, InstallerKind kind) {
+    const auto& hashed = oa::platform::total_annihilation().installers[index];
+    return Installer{
+        hashed.file.file_name,
+        kind,
+        hashed.file.size_bytes,
+        oa::base::sha256::parse_hex(hashed.file.sha256_hex).value(),
+    };
+}
+
+static_assert(
+    oa::platform::total_annihilation().installers.size() == 3 &&
+    oa::platform::total_annihilation().installers[0].role == oa::platform::InstallerRole::windows_pack &&
+    oa::platform::total_annihilation().installers[1].role == oa::platform::InstallerRole::macos_pack &&
+    oa::platform::total_annihilation().installers[2].role == oa::platform::InstallerRole::older_mac_pack
+);
+
 constexpr Installer k_installers[]{
-    Installer{"setup_total_annihilation_commander_pack_3.1_(22139).exe", InstallerKind::windows, 1093885504,
-        oa::base::sha256::parse_hex("6cff1971d413049e7712e11142ac6cfb73dc98c4faa7d34667a2f45234295b43").value()},
-    Installer{"total_annihilation__commander_pack_en_1_3_15733.pkg", InstallerKind::macos, 2559350261,
-        oa::base::sha256::parse_hex("e7c20739768a7e8195020ba60b1a812ffa62598b42b9c651090beabe523d9bcc").value()},
-    Installer{"total_annihilation_commander_pack_2.0.0.10.dmg", InstallerKind::older_mac, 1144736288,
-        oa::base::sha256::parse_hex("a7c401f8df653f6718a3df97ee6e745edf09135ebefc3df885f84241c3593771").value()},
+    installer_of(0, InstallerKind::windows),
+    installer_of(1, InstallerKind::macos),
+    installer_of(2, InstallerKind::older_mac),
 };
 constexpr size_t k_installer_count = sizeof k_installers / sizeof k_installers[0];
 

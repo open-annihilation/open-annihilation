@@ -30,6 +30,7 @@
 #include "oa/boneyards/message_box.hpp"
 #include "oa/boneyards/release.hpp"
 #include "oa/boneyards/screens/lobby_widgets.hpp"
+#include "oa/platform/preferences/identity.hpp"
 
 using namespace oa::boneyards;
 using namespace oa::boneyards::console;
@@ -3544,7 +3545,7 @@ int main(int argc, char** argv) {
     }
     Data data;
     data.store.mount(root / "by.ccx");
-    data.store.mount(root / "totala1.hpi");
+    data.store.mount(root / oa::platform::marker_file_c_str());
     data.store.mount(coreprime);
     oa::boneyards::rover_session_set_virtual_files(read_asset, &data);
     const std::vector<uint8_t> raw = oa::test::netgame::base_palette(root);

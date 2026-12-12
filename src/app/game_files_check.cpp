@@ -67,7 +67,7 @@ constexpr std::array<std::string_view, 5> left_out_fixtures{
 };
 /// The files the subset holds, which the game folder holds after the copy.
 constexpr std::array<std::string_view, 3> subset_archives{
-    "totala1.hpi", "rev31.gp3", "tactics1.hpi"
+    oa::platform::total_annihilation().marker_file, "rev31.gp3", "tactics1.hpi"
 };
 
 /// One step of a route: when it is ready, and what it does then.
@@ -1666,8 +1666,11 @@ int finish_game_files_check(const Options& options, int status) {
                 fail("the game folder was not made");
             break;
         case GameFilesRoute::copy_yourself:
-            if (!holds_file(run.game_folder, "totala1.hpi"))
-                fail("the game folder lacks totala1.hpi after Use it");
+            if (!holds_file(run.game_folder, oa::platform::total_annihilation().marker_file))
+                fail(
+                    "the game folder lacks " +
+                    std::string(oa::platform::total_annihilation().marker_file) + " after Use it"
+                );
             if (fs::exists(run.documents / std::string(misnamed_folder), error))
                 fail("the folder copied under another name is still there after Use it");
             break;

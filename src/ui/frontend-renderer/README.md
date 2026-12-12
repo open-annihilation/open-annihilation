@@ -9,7 +9,7 @@ over the menu; it shadows the layout that goes with `FrontendX`.
 `MainMenuLayout::with_overlay` takes the top copy, as 3.1c does.
 `MainMenuLayout::base_game`, which the application takes whenever no overlay
 stands over the menu, takes a loose copy first; else the first archived copy,
-in lookup order, whose archive also holds `FrontendX` (`totala1.hpi`'s, whose
+in lookup order, whose archive also holds `FrontendX` (`the marker archive`'s, whose
 four buttons at x 139 and 409 sit inside FrontendX's pipe frames) or lies
 directly in the played mod's folder, which the caller names; else the top
 copy. An expansion's folder, which the store also layers over the game

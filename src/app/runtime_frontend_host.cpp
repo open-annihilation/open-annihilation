@@ -650,21 +650,17 @@ uint8_t Runtime::application_flags() {
     return state_.video_context_flags;
 }
 
-namespace {
-
-// The game discs' archives, which the game's own installation holds.
-constexpr const char* campaign_disc_archive = "totala2.hpi";
-constexpr const char* game_disc_archive = "totala1.hpi";
-
-} // namespace
+namespace {} // namespace
 
 bool Runtime::holds_disc_archive() const {
-    const auto regular = [this](const char* name) {
+    const auto regular = [this](std::string_view name) {
         const auto found = game_path(name);
         std::error_code error;
         return found && fs::is_regular_file(*found, error);
     };
-    return regular(campaign_disc_archive) || regular(game_disc_archive);
+    const auto& game = oa::platform::total_annihilation();
+    // The game discs' archives, which the game's own installation holds.
+    return regular(game.game_archives[1]) || regular(game.marker_file);
 }
 
 std::optional<fs::path> Runtime::game_path(std::string_view relative) const {

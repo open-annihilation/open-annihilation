@@ -495,7 +495,7 @@ struct UiRules {
 struct Identity {
     /// identity.settings-file: Name of the configuration INI the game and its add-on libraries
     /// read. 3.1c: totala.ini.
-    std::string settings_file{"totala.ini"};
+    std::string settings_file{std::string(oa::platform::total_annihilation().settings_file)};
     /// identity.registry-root: Registry root for TA settings renamed. 3.1c: (see the registry).
     std::string registry_root{"\123\157\146\164\167\141\162\145\134\103\141\166\145\144\157\147\040\105\156\164\145\162\164\141\151\156\155\145\156\164"};
     /// identity.network-version: Multiplayer version bytes; peers must match, and replays present

@@ -707,12 +707,12 @@ struct ListedArchives {
 /// empty installation-archive list mounts nothing in that slot, which is the
 /// order of a plan that does not name any.
 struct DiscoveryPlan {
-    /// File name of the revision archive, matched without case.
-    std::string revision_archive{"rev31.GP3"};
-    /// Pattern of the group mounted after the revision archive.
-    std::string ccx_pattern{"*.CCX"};
-    /// Pattern of the group mounted after the ccx group.
-    std::string ufo_pattern{"*.UFO"};
+    /// File name of the revision archive, matched without case. Empty mounts none.
+    std::string revision_archive{};
+    /// Pattern of the group mounted after the revision archive. Empty mounts none.
+    std::string ccx_pattern{};
+    /// Pattern of the group mounted after the ccx group. Empty mounts none.
+    std::string ufo_pattern{};
     /// File names of archives from the installation, mounted after the ufo
     /// group and before the hpi group, in this order, matched as
     /// same_archive_file_name matches them. Each is sought in the folders,
@@ -720,13 +720,14 @@ struct DiscoveryPlan {
     /// including the revision slot when the revision archive is listed and the
     /// disc scan. Empty mounts nothing extra.
     std::vector<std::string> installation_archives{};
-    /// Pattern of the main group, of which at most hpi_limit mount.
-    std::string hpi_pattern{"*.HPI"};
+    /// Pattern of the main group, of which at most hpi_limit mount. Empty mounts none.
+    std::string hpi_pattern{};
     /// Most archives of the hpi group mounted; a candidate that fails to open
-    /// does not count.
-    int hpi_limit{formats::hpi::PlainArchiveMountLimit};
+    /// does not count. Zero mounts none of the group.
+    int hpi_limit{};
     /// Pattern of the archives mounted from each removable root, without limit.
-    std::string disc_pattern{"*.hpi"};
+    /// Empty mounts none.
+    std::string disc_pattern{};
     /// The store's own folders serve as the disc root after the removable
     /// roots, as for an install without discs: archives of disc_pattern there
     /// that did not mount yet mount last.

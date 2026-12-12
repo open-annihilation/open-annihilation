@@ -818,7 +818,8 @@ bool icloud_wait_residence(const fs::path& path, oa::platform::FileResidence& re
     std::error_code error;
     if (!fs::is_regular_file(path, error) || error)
         return false;
-    residence.dataless = path.filename() == "totala1.hpi";
+    residence.dataless =
+        path_to_utf8(path.filename()) == oa::platform::total_annihilation().marker_file;
     return true;
 }
 

@@ -33,7 +33,7 @@ namespace oa::app::game_files {
 namespace fs = std::filesystem;
 
 inline constexpr std::string_view game_folder_name =
-    "Total Annihilation";                                        ///< the game folder's name
+    ::oa::platform::total_annihilation().name;                   ///< the game folder's name
 inline constexpr std::string_view old_folder_suffix = " (old)";  ///< an earlier folder set aside
 inline constexpr std::string_view import_folder_name = "import"; ///< under the data folder
 inline constexpr std::string_view state_file_name = "state";     ///< in the import folder

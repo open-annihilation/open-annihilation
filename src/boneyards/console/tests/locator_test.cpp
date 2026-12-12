@@ -37,6 +37,7 @@
 #include "oa/boneyards_test/installs.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/formats/png.hpp"
+#include "oa/platform/preferences/identity.hpp"
 
 using namespace oa::boneyards;
 using namespace oa::boneyards::console;
@@ -2144,7 +2145,7 @@ int main(int argc, char** argv) {
 
     oa::AssetStore assets(root);
     assets.mount(root / "by.ccx");
-    assets.mount(root / "totala1.hpi");
+    assets.mount(root / oa::platform::marker_file_c_str());
     assets.mount(coreprime);
     InstalledAssets installed;
     installed.assets = &assets;

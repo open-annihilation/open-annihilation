@@ -23,6 +23,7 @@
 #include <string_view>
 #include <utility>
 #include <vector>
+#include "oa/platform/preferences/identity.hpp"
 
 namespace {
 
@@ -760,6 +761,9 @@ struct Site {
 /// Checks the one wrap against each of the six old wraps, over the corpus.
 void the_wrap_matches_every_old_wrap() {
     const std::string wides(40, 'w');
+    const std::string home_saves =
+        std::string("/home/player/") +
+        std::string(oa::platform::total_annihilation().documents_user_folder) + "/Saves";
     const std::string_view texts[] = {
         "",
         " ",
@@ -770,7 +774,7 @@ void the_wrap_matches_every_old_wrap() {
         "mixed 中文 text with words",
         "Open Annihilation \u203A Total Annihilation",
         "C:\\Users\\player\\Documents\\Open Annihilation\\Saves",
-        "/home/player/Documents/Open Annihilation/Saves",
+        home_saves,
         "line one\nline two three",
         "  leading and  double  spaces ",
         "a\u2026b",

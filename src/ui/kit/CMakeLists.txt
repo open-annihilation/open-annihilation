@@ -49,7 +49,8 @@ if(BUILD_TESTING)
   set_tests_properties(ui-kit-state-colours PROPERTIES TIMEOUT 30)
 
   add_executable(oa-ui-kit-text-test tests/text_test.cpp)
-  target_link_libraries(oa-ui-kit-text-test PRIVATE oa-ui-kit oa-test-support oa-options oa-ui-paint
+  target_link_libraries(oa-ui-kit-text-test PRIVATE oa-ui-kit oa-test-support oa-options
+    oa-platform-preferences oa-ui-paint
     oa-platform-text-font oa-base-text)
   # The moved paint wrap checks read the bundled fonts beside the test.
   # This program, the smooth test and the first-run test are written into one
@@ -119,7 +120,8 @@ if(BUILD_TESTING)
   set_tests_properties(ui-kit-keys PROPERTIES TIMEOUT 30)
 
   add_executable(oa-ui-kit-notices-test tests/notices_test.cpp)
-  target_link_libraries(oa-ui-kit-notices-test PRIVATE oa-ui-kit oa-test-support oa-options)
+  target_link_libraries(oa-ui-kit-notices-test PRIVATE oa-ui-kit oa-test-support
+    oa-platform-preferences oa-options)
   add_test(NAME ui-kit-notices COMMAND oa-ui-kit-notices-test)
   set_tests_properties(ui-kit-notices PROPERTIES TIMEOUT 30)
 
@@ -133,7 +135,8 @@ if(BUILD_TESTING)
   set_tests_properties(ui-kit-smooth PROPERTIES TIMEOUT 30)
 
   add_executable(oa-ui-kit-rows-test tests/rows_test.cpp)
-  target_link_libraries(oa-ui-kit-rows-test PRIVATE oa-ui-kit oa-test-support oa-options)
+  target_link_libraries(oa-ui-kit-rows-test PRIVATE oa-ui-kit oa-test-support
+    oa-platform-preferences oa-options)
   add_test(NAME ui-kit-rows COMMAND oa-ui-kit-rows-test)
   set_tests_properties(ui-kit-rows PROPERTIES TIMEOUT 30)
 

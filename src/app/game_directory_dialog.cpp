@@ -175,7 +175,9 @@ FolderPick pick_folder(void* context, const fs::path& start, fs::path* chosen, s
         start,
         chosen,
         error,
-        oa::data::languages::interface_text("Choose the folder that holds totala1.hpi."),
+        oa::data::languages::interface_text(
+            oa::platform::total_annihilation().choose_folder_holding_marker
+        ),
         nullptr
     );
 }
@@ -490,7 +492,9 @@ FolderPick
 pick_game_folder_with_dialog(const fs::path& start, fs::path* chosen, std::string* error) {
     return pick_folder_with_dialog(
         start,
-        oa::data::languages::interface_text("Choose the folder that holds totala1.hpi."),
+        oa::data::languages::interface_text(
+            oa::platform::total_annihilation().choose_folder_holding_marker
+        ),
         chosen,
         error
     );

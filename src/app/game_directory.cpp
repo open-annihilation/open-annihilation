@@ -30,24 +30,30 @@ namespace {
 std::atomic<uint64_t> bundle_walks{0};
 std::atomic<uint64_t> bundle_generation{1};
 
-// Opened by the frontend before anything else draws; each 3.1 installation
-// carries them in totala1.hpi. Each lies in a directory of the data layout,
-// or in palettes when none is named.
-struct RequiredResource {
-    std::optional<data::defs::DataDirectory> directory;
-    std::string_view name;
-};
+// Opened by the frontend before anything else draws; each installation carries
+// them in the marker archive. Each lies in a directory of the data layout, or
+// at the path itself when no directory is named.
+std::optional<data::defs::DataDirectory> known_directory(std::string_view name) {
+    if (name == "guis")
+        return data::defs::DataDirectory::guis;
+    if (name == "gamedata")
+        return data::defs::DataDirectory::gamedata;
+    return std::nullopt;
+}
 
-constexpr RequiredResource kRequiredResources[]{
-    {data::defs::DataDirectory::guis, "mainmenu.gui"},
-    {std::nullopt, "palettes/palette.pal"},
-    {data::defs::DataDirectory::gamedata, "sidedata.tdf"},
-    {data::defs::DataDirectory::gamedata, "sound.tdf"}
-};
+std::string
+resource_path(const oa::platform::RequiredFile& resource, const data::defs::DataLayout& layout) {
+    if (resource.directory.empty())
+        return std::string(resource.name);
+    const auto directory = known_directory(resource.directory);
+    if (!directory)
+        return std::string(resource.directory) + '/' + std::string(resource.name);
+    return layout.directories[static_cast<std::size_t>(*directory)] + '/' +
+           std::string(resource.name);
+}
 
 constexpr std::string_view kWhatToChoose =
-    "Choose the Total Annihilation folder that holds totala1.hpi, or the folder that holds "
-    "the installer of the Total Annihilation demo (1997).";
+    oa::platform::total_annihilation().choose_game_folder_or_demo;
 
 constexpr std::string_view kNoArchives =
     "It holds no Total Annihilation archives (.hpi, .ufo, .ccx or rev31.gp3 files)";
@@ -249,11 +255,8 @@ void take_mounted(const fs::path& root, const oa::AssetStore& probe, GameInstall
     install.archives.assign(mounted.begin(), mounted.end());
     install.missing.clear();
     const auto layout = data_layout_of(install.profile.get());
-    for (const auto& resource : kRequiredResources) {
-        const auto path = resource.directory
-                              ? layout.directories[static_cast<std::size_t>(*resource.directory)] +
-                                    '/' + std::string(resource.name)
-                              : std::string(resource.name);
+    for (const auto& resource : oa::platform::total_annihilation().required_files) {
+        const auto path = resource_path(resource, layout);
         if (probe.file_size(path) == 0)
             install.missing.push_back(path);
     }

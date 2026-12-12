@@ -31,6 +31,7 @@
 #include "oa/ui/frontend_renderer.hpp"
 #include "oa/ui/screen_registry.hpp"
 #include "oa/platform/system.hpp"
+#include "oa/platform/preferences/identity.hpp"
 
 namespace oa::app {
 oa::boneyards::console::StatusWidget* boneyards_console_status_widget();
@@ -1418,7 +1419,7 @@ void test_no_palette(const OverlayDesc& overlay, const std::filesystem::path& ro
     std::filesystem::create_directories(broken / "bitmaps");
     std::ofstream(broken / "bitmaps" / "frontendx.pcx", std::ios::binary) << "not a picture";
     oa::AssetStore assets(std::vector<std::filesystem::path>{broken, root});
-    for (const char* archive : {"by.ccx", "rev31.gp3", "totala1.hpi"}) {
+    for (const char* archive : {"by.ccx", "rev31.gp3", oa::platform::marker_file_c_str()}) {
         if (std::filesystem::exists(root / archive))
             assets.mount(root / archive);
     }
@@ -1474,7 +1475,7 @@ int main() {
     const std::filesystem::path root =
         oa::boneyards_test::require_by_install("the Boneyards main-menu overlay");
     oa::AssetStore assets(root);
-    for (const char* archive : {"by.ccx", "rev31.gp3", "totala1.hpi"}) {
+    for (const char* archive : {"by.ccx", "rev31.gp3", oa::platform::marker_file_c_str()}) {
         if (std::filesystem::exists(root / archive))
             assets.mount(root / archive);
     }

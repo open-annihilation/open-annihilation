@@ -17,7 +17,7 @@ if(BUILD_TESTING)
   add_executable(oa-data-map-fit-test tests/map_fit_test.cpp)
   target_link_libraries(oa-data-map-fit-test
     PRIVATE oa-data-map-fit oa-formats-hpi oa-formats-tnt oa-formats-tdf
-      oa-test-support oa-test-game-data oa-options)
+      oa-test-support oa-test-game-data oa-platform-preferences oa-options)
   add_test(NAME data-map-fit COMMAND oa-data-map-fit-test)
   set_tests_properties(data-map-fit PROPERTIES TIMEOUT 60)
   oa_add_game_data_test(data-map-fit-data oa-data-map-fit-test --data)

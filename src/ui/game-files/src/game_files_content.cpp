@@ -6,6 +6,7 @@
 // buttons, in the wording of the screen's design, with the platform's words
 // or the engine's neutral ones.
 #include "game_files_internal.hpp"
+#include "oa/platform/preferences/identity.hpp"
 
 namespace oa::ui::game_files::detail {
 
@@ -256,7 +257,9 @@ ProblemContent problem_content(const Model& model) {
                 : tr("It holds no Total Annihilation archives (.hpi, .ufo, .ccx or rev31.gp3 "
                      "files) and no installer of the Total Annihilation demo (1997).")
         );
-        content.paragraphs.push_back(tr("Choose the folder that holds totala1.hpi."));
+        content.paragraphs.push_back(
+            tr(oa::platform::total_annihilation().choose_folder_holding_marker)
+        );
         content.actions = {choose_folder("Choose another folder", Role::button_main), back};
         break;
     case Problem::cannot_play:
@@ -264,11 +267,12 @@ ProblemContent problem_content(const Model& model) {
         content.glyph = Glyph::cross;
         content.colour = red_colour;
         content.paragraphs.push_back(
-            model.detail.empty() ? tr("The folder may be missing totala1.hpi.")
-                                 : fill(
-                                       "{problem} The folder may be missing totala1.hpi.",
-                                       {{"problem", model.detail}}
-                                   )
+            model.detail.empty()
+                ? tr(oa::platform::total_annihilation().folder_may_be_missing_marker)
+                : fill(
+                      oa::platform::total_annihilation().problem_folder_may_be_missing_marker,
+                      {{"problem", model.detail}}
+                  )
         );
         content.actions = {
             problem_action(
