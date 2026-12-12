@@ -19,6 +19,9 @@ in this repository or in the release packages.
 |---|---|---|---|---|---|
 | [SDL](#sdl) | 3.4.16, changed | zlib | static | static | static |
 | [zlib](#zlib) | 1.3.1 | zlib | static | static | static |
+| [IJG libjpeg](#ijg-libjpeg) | 6b of 27 March 1998 | IJG | source tree | source tree | source tree |
+| [PNG pictures](#png-pictures) | the engine's reader | GPL-3.0-only | the engine's code | the engine's code | the engine's code |
+| [Bink movies](#bink-movies) | the engine's decoder | GPL-3.0-only | the engine's code | the engine's code | the engine's code |
 | [FreeType](#freetype) | 2.14.3 | FreeType License | static | static | static |
 | [HarfBuzz](#harfbuzz) | 15.1.0 | Old MIT | static | static | static |
 | [DejaVu fonts](#dejavu-fonts) | 2.37, DejaVu Sans and DejaVu Sans Bold | Bitstream Vera and Arev licences; DejaVu changes public domain | font files | font files | font files |
@@ -51,8 +54,9 @@ The table above describes the release packages. A build made from this
 repository with CMake links these components as follows:
 
 - stb_vorbis, dr_mp3 and dr_flac, which decode the music, are kept in
-  [`third_party/`](third_party/) and compiled into every build. The movies
-  and the rest of the sound are decoded by the engine's own code.
+  [`third_party/`](third_party/) and compiled into every build. Bink
+  movies, and the rest of the movies and the sound, are decoded by the
+  engine's own code. No Bink library is kept or linked.
 - Monocypher 4.0.2, which checks a catalogue's signature, is kept in
   [`third_party/monocypher/`](third_party/monocypher/) and compiled into
   every build.
@@ -99,9 +103,16 @@ repository with CMake links these components as follows:
   HarfBuzz configures with complex text shaping off.
   The macOS release build and the Windows cross-build build the same
   FreeType and HarfBuzz for their targets.
-- The movies and music need no other library; the `ffmpeg` program that
-  video capture and the director's renders start (docs/capture.md) is a
-  separate program that no package contains.
+- IJG libjpeg 6b is kept in
+  [`third_party/libjpeg/`](third_party/libjpeg/) for the JPEG reader.
+  The reader does not yet name those sources, so a package built from
+  this tree does not link libjpeg until it does. `jconfig.h` there is
+  this tree's configuration; the other files are the 6b release.
+- The movies, including Bink movies, and the music need no other
+  library; the `ffmpeg` program that video capture and the director's
+  renders start (docs/capture.md) is a separate program that no package
+  contains. PNG pictures are read by the engine's own reader, not by
+  libpng.
 
 ## SDL
 
@@ -399,6 +410,66 @@ All packages link zlib 1.3.1 statically, from
 > 2. Altered source versions must be plainly marked as such, and must not be
 >    misrepresented as being the original software.
 > 3. This notice may not be removed or altered from any source distribution.
+
+Kingdoms archives and saves that use zlib are inflated with this
+zlib 1.3.1. zlib 1.0.4 is not vendored. Its deflate output differs from
+1.3.1, and nothing the game writes or sends is deflate output, so that
+difference does not change a file or a message the game produces.
+
+## IJG libjpeg
+
+IJG libjpeg 6b of 27 March 1998, from
+<https://www.ijg.org/files/jpegsrc.v6b.tar.gz> (SHA-256
+`75c3ec241e9996504fe02a9ed4d12f16b74ade713972f3db9e65ce95cd27e35d`),
+decodes JPEG pictures. The library sources are kept in
+[`third_party/libjpeg/`](third_party/libjpeg/). The archive's README is
+there unaltered. `jconfig.h` is this tree's configuration for a hosted
+C compiler and is not a file of the archive; the
+[README](third_party/libjpeg/README.md) says what it sets. The other
+files are the release's library sources, unaltered. The sample programs
+are not included. When the JPEG reader names these sources, it compiles
+the decoder and the files it shares with the encoder, and it does not
+compile the encoder sources, which stay in the tree. This software is based in part on the work of
+the Independent JPEG Group. The terms are in
+[`licenses/IJG-libjpeg.txt`](licenses/IJG-libjpeg.txt).
+
+> This software is copyright (C) 1991-1998, Thomas G. Lane.
+> All Rights Reserved except as specified below.
+>
+> Permission is hereby granted to use, copy, modify, and distribute this
+> software (or portions thereof) for any purpose, without fee, subject to
+> these conditions:
+>
+> (1) If any part of the source code for this software is distributed,
+>     then this README file must be included, with this copyright and
+>     no-warranty notice unaltered; and any additions, deletions, or
+>     changes to the original files must be clearly indicated in
+>     accompanying documentation.
+> (2) If only executable code is distributed, then the accompanying
+>     documentation must state that "this software is based in part on
+>     the work of the Independent JPEG Group".
+> (3) Permission for use of this software is granted only if the user
+>     accepts full responsibility for any undesirable consequences; the
+>     authors accept NO LIABILITY for damages of any kind.
+
+## PNG pictures
+
+PNG pictures are read and written by the engine's own reader,
+[`src/formats/png`](src/formats/png), under the project's GPL-3.0-only
+licence ([`LICENSE`](LICENSE)). The reader is not libpng, and libpng is
+not linked or shipped. There is no separate libpng version in this tree.
+Kingdoms pictures use this same reader. It inflates image data with the
+zlib 1.3.1 above. A 16-bit sample is reduced to 8 bits, and a sample
+narrower than 8 bits is unpacked to 8.
+
+## Bink movies
+
+Bink movies are decoded by the engine's own code in
+[`src/formats/bink`](src/formats/bink), under the project's GPL-3.0-only
+licence. No Bink library is linked, fetched or shipped, on any platform.
+The maintainer's decision is that the decoder is part of the engine, as
+the Smacker decoder is. The reader is registered; its behaviour is not
+in the library yet.
 
 ## FreeType
 

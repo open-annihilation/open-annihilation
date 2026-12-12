@@ -177,6 +177,21 @@ path = "third_party/zstd/**"
 SPDX-FileCopyrightText = "Meta Platforms, Inc. and affiliates"
 SPDX-License-Identifier = "BSD-3-Clause"
 
+# IJG libjpeg 6b of 27 March 1998, the IJG licence (see ATTRIBUTIONS.md).
+# jconfig.h is this tree's configuration of that release. The other files
+# are the release's own. The header check leaves third_party/ to its authors.
+[[annotations]]
+path = "third_party/libjpeg/**"
+SPDX-FileCopyrightText = "Thomas G. Lane"
+SPDX-License-Identifier = "IJG"
+
+# libpng is not a vendored library. PNG pictures are read by the engine's
+# own reader, src/formats/png, under GPL-3.0-only, with no separate version.
+# zlib stays 1.3.1, under the zlib licence (see ATTRIBUTIONS.md). zlib 1.0.4
+# is not vendored: nothing the game writes or sends is deflate output.
+# Bink movies are decoded by the engine's own code in src/formats/bink,
+# under GPL-3.0-only. No separate Bink library is shipped.
+
 # AccessKit's C bindings 0.23.2, taken under MIT from MIT OR Apache-2.0
 # (see ATTRIBUTIONS.md). The header check leaves third_party/ to its authors.
 [[annotations]]
