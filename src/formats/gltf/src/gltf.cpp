@@ -753,7 +753,7 @@ class Loader {
             if (primitives != nullptr) {
                 if (primitives->type() != JsonType::array)
                     return fail(DecodeCode::malformed, json_at_, "primitives is not an array");
-                if (primitives_.size() + primitives->elements().size() > max_primitives)
+                if (primitives_ + primitives->elements().size() > max_primitives)
                     return fail(
                         DecodeCode::limit_exceeded, json_at_, "a file has too many primitives"
                     );

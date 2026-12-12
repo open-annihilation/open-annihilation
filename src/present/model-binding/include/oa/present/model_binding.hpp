@@ -19,6 +19,8 @@
 
 namespace oa::present::model_binding {
 
+struct BindResult;
+
 /// Which consumer is asking which model bytes to use.
 enum class Query : uint8_t {
     draw,       ///< the picture of the unit
