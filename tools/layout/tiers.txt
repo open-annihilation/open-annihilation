@@ -5,7 +5,8 @@
 # header of a totala module, and its libraries may not link one. Tests may.
 # A use the tree already has is a tier_exceptions entry in
 # tools/layout-baseline.json, and that list may only shrink.
-# A module with no row fails the layout check.
+# A row names a directory and tags that module and every module under it.
+# The most specific row wins. A module no row covers fails the layout check.
 
 src/app totala
 src/app/automation shared
@@ -29,18 +30,7 @@ src/base/signing shared
 src/base/text shared
 src/base/threads shared
 src/base/zstd shared
-src/boneyards/checks totala
-src/boneyards/client totala
-src/boneyards/console totala
-src/boneyards/extension totala
-src/boneyards/html totala
-src/boneyards/platform totala
-src/boneyards/reporter totala
-src/boneyards/rover totala
-src/boneyards/screens totala
-src/boneyards/tests totala
-src/boneyards/toolkit totala
-src/boneyards/tunnel totala
+src/boneyards totala
 src/core totala
 src/data/brain-facts shared
 src/data/brain-library shared

@@ -32,18 +32,20 @@ defined (--targets, written by cmake/OaLayout.cmake), and fails on:
                other layer may use),
                unless
                tools/layout-baseline.json lists it
-  tier         a module with no row in tools/layout/tiers.txt, a row whose
+  tier         a module no row in tools/layout/tiers.txt covers, a row whose
                tier is not shared or totala, or a shared module that
                includes a header of a totala module or links one of its
-               libraries. shared serves both games; totala is this game's
-               own records, simulation, screens and wire records. A test
-               source or a test executable may include and link a game
-               module; the module's own sources and libraries may not.
-               A use the tree already has is a tier_exceptions entry in
+               libraries. A row names a directory and tags that module and
+               every module under it; the most specific row wins. shared
+               serves both games; totala is this game's own records,
+               simulation, screens and wire records. A test source or a
+               test executable may include and link a game module; the
+               module's own sources and libraries may not. A use the tree
+               already has is a tier_exceptions entry in
                tools/layout-baseline.json, and that list may only shrink
   stale        a baseline entry for a layer link or a game use that no
-               longer exists, or a tier row for a directory that is not a
-               module, which must be removed: the baseline may only shrink
+               longer exists, or a tier row that covers no module, which
+               must be removed: the baseline may only shrink
   name         a module library not named oa-<group>-<module>[-part]
                (oa-<group>[-part] in a group-level module); any library of
                the tree (the build files at the root and under cmake/, src/
@@ -720,8 +722,10 @@ def defines_library(text):
 def load_tiers(root):
     """Read tools/layout/tiers.txt; a missing file means every module is untagged.
 
-    Each row is a module directory and its tier. A tier outside the known set is kept,
-    so the check can name it; a duplicate row or a row with no tier is refused.
+    Each row is a directory under src/ and its tier. The row tags that directory
+    and every module under it, and the most specific row wins. A tier outside the
+    known set is kept, so the check can name it; a duplicate row or a row with no
+    tier is refused.
     """
     path = Path(root) / TIER_MANIFEST
     if not path.is_file():
@@ -739,6 +743,20 @@ def load_tiers(root):
             raise InputError(f"the tier manifest {path}:{line_number} repeats {module}")
         tiers[module] = tier
     return tiers
+
+
+def tier_for(module, tiers):
+    """Return the tier of the most specific row that names module or a directory holding it."""
+    if module is None:
+        return None
+    best = None
+    chosen = None
+    for prefix, tier in tiers.items():
+        if module == prefix or module.startswith(prefix + "/"):
+            if best is None or len(prefix) > len(best):
+                best = prefix
+                chosen = tier
+    return chosen
 
 
 def layer_allowed(source_group, target_group):
@@ -1099,19 +1117,22 @@ class Checker:
     def check_tiers(self):
         """Report a module with no tier, and a shared module that includes or links a game module.
 
-        The manifest lists every module. A shared module's own sources (not its tests) may not include a
-        header of a totala module, and its libraries may not link one. An entry of tier_exceptions names a
-        use the tree already has; an entry no source or library still needs must be removed.
+        A row names a directory and tags that module and every module under it; the most specific row
+        wins. A module no row covers fails. A shared module's own sources (not its tests) may not include
+        a header of a totala module, and its libraries may not link one. An entry of tier_exceptions names
+        a use the tree already has; an entry no source or library still needs must be removed.
         """
         modules = self.source_modules()
         for module in sorted(modules):
-            tier = self.tiers.get(module)
+            tier = tier_for(module, self.tiers)
             if tier is None:
                 self.report("tier", module, f"has no tier; tag it {SHARED_TIER} or {GAME_TIER} in {TIER_MANIFEST}")
             elif tier not in TIERS:
                 self.report("tier", module, f"has tier {tier}; a tier is {SHARED_TIER} or {GAME_TIER}")
-        for module in sorted(set(self.tiers) - modules):
-            self.report("stale", module, f"is not a module; remove its row from {TIER_MANIFEST}")
+        for row in sorted(self.tiers):
+            if any(module == row or module.startswith(row + "/") for module in modules):
+                continue
+            self.report("stale", row, f"covers no module; remove its row from {TIER_MANIFEST}")
         self.tier_known = {(entry["from"], entry["to"]) for entry in self.baseline.get("tier_exceptions", [])}
         self._tier_links()
         self._tier_includes(modules)
@@ -1121,7 +1142,7 @@ class Checker:
 
     def _tier_allowed(self, source, target):
         """Record a shared module's use of a game module, and report it unless the baseline lists it."""
-        if self.tiers.get(source) != SHARED_TIER or self.tiers.get(target) != GAME_TIER:
+        if tier_for(source, self.tiers) != SHARED_TIER or tier_for(target, self.tiers) != GAME_TIER:
             return
         self.tier_uses.add((source, target))
         return (source, target) in self.tier_known
@@ -1148,7 +1169,7 @@ class Checker:
             if Path(path).suffix not in SOURCE_SUFFIXES or is_test_source(path):
                 continue
             module = longest_prefix(path, modules)
-            if self.tiers.get(module) != SHARED_TIER:
+            if tier_for(module, self.tiers) != SHARED_TIER:
                 continue
             text = (self.root / path).read_text(encoding="utf-8", errors="replace")
             for match in INCLUDE_RE.finditer(text):
@@ -1416,13 +1437,25 @@ SELF_TEST_FILES = {
     "src/base/untagged/CMakeLists.txt":
         "add_library(oa-base-untagged src/loose.cpp)\nadd_library(oa::base::untagged ALIAS oa-base-untagged)\n",
     "src/base/untagged/src/loose.cpp": "\n",
+    # A group row tags every module under it. A more specific row wins, so the
+    # one shared module still fails when it includes a record header.
+    "src/boneyards/kept/CMakeLists.txt":
+        "add_library(oa-boneyards-kept src/kept.cpp)\n"
+        "add_library(oa::boneyards::kept ALIAS oa-boneyards-kept)\n",
+    "src/boneyards/kept/src/kept.cpp": "\n",
+    "src/boneyards/open/CMakeLists.txt":
+        "add_library(oa-boneyards-open src/open.cpp)\n"
+        "add_library(oa::boneyards::open ALIAS oa-boneyards-open)\n",
+    "src/boneyards/open/src/open.cpp": '#include "oa/core/types.h"\n',
     "tools/layout/tiers.txt":
         "src/core totala\n"
         "src/base/game-math shared\n"
         "src/base/scratch shared\n"
         "src/sim/unit totala\n"
         "src/platform shared\n"
-        "src/ui/hud totala\n",
+        "src/ui/hud totala\n"
+        "src/boneyards totala\n"
+        "src/boneyards/open shared\n",
 }
 
 # (rule, where) of each finding the self-test tree must give.
@@ -1477,6 +1510,7 @@ SELF_TEST_EXPECTED = [
     ("tier", "src/base/game-math/src/math.cpp:2"),  # a simulation header
     ("tier", "src/base/scratch/src/scratch.cpp:1"),  # a scratch shared module includes a record header
     ("tier", "src/base/untagged"),  # a module with no tier row
+    ("tier", "src/boneyards/open/src/open.cpp:1"),  # the more specific shared row wins over the group
 ]
 
 # Link entries, and the graphics libraries graphics_names must find in each.
@@ -1604,11 +1638,26 @@ def self_test():
                for rule, where, _ in covered_findings):
             print("check_layout self-test: a baseline entry did not allow a shared module's record include")
             return 1
-        if not any(rule == "tier" and where == "src/base/scratch/src/scratch.cpp:1" for rule, where, _ in covered_findings):
+        scratch_include = ("tier", "src/base/scratch/src/scratch.cpp:1")
+        if scratch_include not in {(rule, where) for rule, where, _ in covered_findings}:
             print("check_layout self-test: a scratch shared module including a record header was allowed")
             return 1
         if ("stale", "src/base/scratch -> src/sim/unit") not in {(rule, where) for rule, where, _ in covered_findings}:
             print("check_layout self-test: an unused game-use entry was not reported stale")
+            return 1
+        # Dropping the group row leaves the module it covered with no tier. The more specific row stays.
+        manifest = root / TIER_MANIFEST
+        manifest.write_text(manifest.read_text().replace("src/boneyards totala\n", ""))
+        uncovered = {(rule, where) for rule, where, _ in Checker(root, targets, stale).run()}
+        if ("tier", "src/boneyards/kept") not in uncovered:
+            print("check_layout self-test: removing a group row did not report the module under it")
+            return 1
+        if ("tier", "src/boneyards/open") in uncovered:
+            print("check_layout self-test: a more specific row was dropped with its group")
+            return 1
+        manifest.write_text(manifest.read_text() + "src/missing totala\n")
+        if ("stale", "src/missing") not in {(rule, where) for rule, where, _ in Checker(root, targets, stale).run()}:
+            print("check_layout self-test: a tier row that covers no module was not reported stale")
             return 1
         malformed = root / "baseline.json"
         malformed.write_text('{"layer_exceptions": [{"from": 1}]}')
