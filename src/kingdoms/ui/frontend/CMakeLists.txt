@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 # Kingdoms menus outside a battle. The message and startup groups
-# handle dialogs, session discovery and opening the menus. The reject
-# group opens the reject dialogue.
+# handle dialogs, session discovery and opening the menus. The screen group
+# has its body. The reject group opens the reject dialogue.
 add_library(oa-kingdoms-ui-frontend
   src/ui-frontend-01.cpp
   src/ui-frontend-02.cpp
