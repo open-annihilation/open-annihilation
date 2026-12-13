@@ -18,7 +18,13 @@
 #include <cstdint>
 #include <span>
 
+namespace oa::kingdoms::sim::script::calls {
+struct ScriptCallHooks;
+}
+
 namespace oa::kingdoms::sim::movement {
+
+struct GroundHooks;
 
 #pragma pack(push, 1)
 
@@ -97,13 +103,15 @@ struct UnitLinks {
 ///
 /// A null pointer for the kind that is built is a failed allocation: the
 /// navigator word stays 0 and the constructor is not called. The local ground
-/// navigator is `path`. The remote ground navigator is `remote`. Both flyers
-/// use `vtol`, because this module has one flying navigator. The unit window
-/// gives that navigator the unit's slot.
+/// navigator is `path`. The remote ground navigator is `remote`. A flyer
+/// steered here is `local_flyer`. A flyer steered by the peer is
+/// `remote_flyer`. The two flyers are different kinds. The unit window gives
+/// that navigator the unit's slot.
 struct NavigatorOffer {
     Navigator* path{};
     RemotePath* remote{};
-    VtolNavigator* vtol{};
+    Navigator* local_flyer{};
+    Navigator* remote_flyer{};
 };
 
 /// The navigator a later step calls. `object` is set when the motion's
@@ -124,25 +132,25 @@ struct ClassGrid {
     std::span<uint32_t> cells{};
 };
 
-/// Calls these routines make that are not declared yet.
+/// Calls these routines make that no header declares.
 ///
 /// An unset call ends the program and names itself on the path that reaches it.
 /// A path that does not reach a call leaves that function unset.
+///
+/// `send_activity` stays here: it is the orders send, and this module does not
+/// link the orders module. The navigator calls, the order, the passability
+/// sample and the carried piece are not declared either. The steer, the occupy
+/// sound, the move-rate start, the footprint clear and the plot link are
+/// declared and are not held here.
 struct ClassMotionHooks {
     void* context{};
 
-    /// Sends an activity change. The orders module binds this.
+    /// Sends an activity change. The orders module would bind this.
     ///
+    /// This module does not link the orders module, so the send stays here.
     /// Called on the unit. `kind` is 1. `active` is 0 when the new mode is 1,
     /// and 1 for every other mode. The whole values are passed.
     void (*send_activity)(void* context, KingdomsUnit& unit, int32_t kind, int32_t active){};
-
-    /// Starts the move-rate script. The script module binds this.
-    ///
-    /// Called on `script`, which is the unit's script word and may be 0.
-    /// The eight arguments are the name "MoveRate", 0, 1, 1, `band`, 0, 0, 0.
-    /// `band` is the new band, 0 through 3.
-    void (*move_rate)(void* context, uint32_t script, int32_t band){};
 
     /// Samples one phase. The simulation core binds this.
     ///
@@ -165,20 +173,11 @@ struct ClassMotionHooks {
     /// The routine is not declared yet.
     void (*orders_when_due)(void* context, Motion& motion, KingdomsUnit& unit){};
 
-    /// Steers a unit that is not flying. This module's steer binds this.
+    /// Samples passability for one class.
     ///
-    /// Called on the motion, with the unit. It is not declared yet.
-    void (*steer_toward_goal)(void* context, Motion& motion, KingdomsUnit& unit){};
-
-    /// Updates the occupy sound. The script module binds this.
-    ///
-    /// Called with the unit. It is not declared yet.
-    void (*update_sfx_occupy)(void* context, KingdomsUnit& unit){};
-
-    /// Samples passability for one class. The map module binds this.
-    ///
-    /// Called on the class. `cell` and `footprint` are each a packed pair,
-    /// low half x and high half z. The routine is not declared yet.
+    /// No map routine owns this sample. Called on the class. `cell` and
+    /// `footprint` are each a packed pair, low half x and high half z.
+    /// The routine is not declared yet.
     void (*sample_passability)(
         void* context,
         data::defs_movement::MovementClass& move_class,
@@ -186,34 +185,25 @@ struct ClassMotionHooks {
         uint32_t footprint
     ){};
 
-    /// Releases one block a class holds. The block owner binds this.
-    ///
-    /// A zero reference is released in the routine and does not call this.
-    /// A nonzero reference is the whole word stored in the class.
-    void (*release_block)(void* context, uint32_t ref){};
-
     /// Writes the goal, the desired velocity and a heading. The navigator's aim binds this.
     ///
     /// Called on the navigator. `goal` is x, height, z. `desired` is along,
     /// an unused middle word, and lateral. `heading` receives one word.
+    /// The flying step that would call this waits on the shared flight step.
     void (*navigator_aim)(
-        void* context, void* navigator, int32_t goal[3], int32_t desired[3], uint16_t* heading
-    ){};
-
-    /// Turns the unit toward `delta`. The script module binds this.
-    ///
-    /// Called on the motion. `delta` is the low sixteen bits of the heading
-    /// difference. The last argument is 0. The return is ignored.
-    void (*turn_direction)(
-        void* context, Motion& motion, KingdomsUnit& unit, uint32_t delta, int32_t zero
+        void* context,
+        void* navigator,
+        map::CellPoint* goal,
+        map::CellPoint* desired,
+        uint16_t* heading
     ){};
 
     /// Writes a carried piece's world position. The script module binds this.
     ///
-    /// Called as (out, carrier, piece). Writes three words and returns the
+    /// Called as (out, carrier, piece). Writes the point and returns the
     /// pointer it wrote. A null return ends the program.
-    int32_t* (*piece_world_position)(
-        void* context, int32_t* out, const KingdomsUnit& carrier, int32_t piece
+    map::CellPoint* (*piece_world_position)(
+        void* context, map::CellPoint* out, const KingdomsUnit& carrier, int32_t piece
     ){};
 
     /// Writes a carried piece's bank, heading and pitch. The script module binds this.
@@ -222,38 +212,22 @@ struct ClassMotionHooks {
     PiecePose* (*piece_orientation)(
         void* context, PiecePose* out, const KingdomsUnit& carrier, int32_t piece
     ){};
-
-    /// Tests a move onto a packed cell. The map module binds this.
-    ///
-    /// Called as (definition, slot, cell, mode, 0). Any nonzero return clears
-    /// the block bits. Zero sets them. `slot` is the unit's slot word.
-    int32_t (*test_move_cells)(
-        void* context,
-        const KingdomsUnitDef& def,
-        uint32_t slot,
-        uint32_t cell,
-        int32_t mode,
-        int32_t zero
-    ){};
-
-    /// Clears the ids this unit wrote on the plots. The map module binds this.
-    void (*clear_footprint_ids)(void* context, KingdomsUnit& unit){};
-
-    /// Links the unit onto its new cell. The map module binds this.
-    void (*link_unit_plot)(void* context, KingdomsUnit& unit){};
 };
 
-/// Scales the damped triple by 62259/65536, adds `delta`, and banks from it.
+/// Waits on the shared attitude step.
 ///
-/// The added triple is rotated by the unit heading for the bank and the pitch
-/// only. That rotated pair is not stored. Both angles use the negated rotated
-/// x, the definition's bank scale or pitch scale, and the match gravity.
+/// That step is `oa::sim::air::air_attitude` in tier `totala`. It must first
+/// take a unit and a motion record as parameters, and the game must supply the
+/// vertical term. Kingdoms truncates gravity times 19.99877937137626. The
+/// other game divides gravity shifted 16 by 0xccd. The decay, the add, the
+/// heading rotation and both angles are the same. This name is on the module's
+/// not-implemented list. Callers that would reach it say they wait.
 ///
-/// @param[in,out] motion motion whose damped triple changes
-/// @param[in,out] unit unit whose bank and pitch are stored
-/// @param game match whose gravity scales the angles
-/// @param links definition the scales are read from
-/// @param delta along, cross and lateral added after the scale
+/// @param motion motion the shared step would damp
+/// @param unit unit the shared step would bank
+/// @param game match the shared step would read
+/// @param links definition the shared step would read
+/// @param delta along, cross and lateral the shared step would add
 void sim_damp_and_bank(
     Motion& motion,
     KingdomsUnit& unit,
@@ -264,16 +238,18 @@ void sim_damp_and_bank(
 
 /// Sets the low two motion-flag bits when they differ from `mode`.
 ///
-/// Mode 1 also clears along, speed, cross and lateral, then damps with a zero
-/// added triple. The activity send is (1, 0) for mode 1 and (1, 1) otherwise.
-/// The low two bits are taken from the low byte of `mode`.
+/// Mode 1 clears along, speed, cross and lateral, then waits on the shared
+/// attitude step, so the send is not reached. Any other mode sends activity
+/// (1, 1). The flag word is read again after that send. The stored word is
+/// `((flags ^ mode) & 3) ^ flags` from that second read. The low two bits come
+/// from the low byte of `mode`.
 ///
 /// @param[in,out] motion motion whose flags change
 /// @param[in,out] unit unit the activity is sent for
-/// @param game match passed to the damp
-/// @param links definition the damp reads
+/// @param game match passed to the attitude step
+/// @param links definition the attitude step would read
 /// @param mode new mode; only its low two bits are stored
-/// @param hooks activity send, reached only when the bits change
+/// @param hooks activity send, reached only when the bits change and the mode is not 1
 void sim_set_motion_mode(
     Motion& motion,
     KingdomsUnit& unit,
@@ -283,23 +259,23 @@ void sim_set_motion_mode(
     const ClassMotionHooks& hooks
 );
 
-/// Advances a flying unit's velocity when its mode bits are 2.
+/// Waits on the shared flight step.
 ///
-/// Any other mode clears along, speed, the turn word, cross and lateral, and
-/// returns. The flying path aims, scales acceleration and braking, clamps the
-/// vertical speed when the unit's altitude word differs from the match limit,
-/// steers toward the goal, stores the speed, and damps the change.
-/// Squares are taken at 53-bit precision.
+/// That step is `oa::sim::air::air_flight_step`. The mode test, the damping,
+/// the brake turned onto the heading, the climb limit, the turn, the gain,
+/// the acceleration clamp, the speed and the attitude are the same. Kingdoms
+/// scales the caps from the unit's own speed limit by the road or water bit
+/// on the motion the unit names, keeps the damping quotient in floating point,
+/// doubles the limit near the goal, tests the unit's altitude word, and keeps
+/// the x term at 53 bits until the truncation. A copy is not kept. Callers
+/// that would reach this step say they wait.
 ///
-/// The four bytes after the sight record are compared with the altitude limit.
-/// The unit owner should name that word.
-///
-/// @param[in,out] motion flying motion
-/// @param[in,out] unit flying unit
+/// @param motion flying motion the shared step would advance
+/// @param unit flying unit
 /// @param game match
 /// @param links definition and the motion the unit names
-/// @param navigator navigator the aim is called on
-/// @param hooks aim and the turn
+/// @param navigator navigator the aim would use
+/// @param hooks aim the shared step would call
 void sim_step_flyer_velocity(
     Motion& motion,
     KingdomsUnit& unit,
@@ -318,18 +294,22 @@ void sim_step_flyer_velocity(
 /// cleared.
 ///
 /// A free unit whose position and mode are unchanged returns. Otherwise the
-/// moved tick is stored. The same cell and mode write the position and the
-/// position-written flag. A seat in use with status 1 or 2 tests the new cell.
-/// A clear cell drops the old footprint, writes the cell and links the unit.
-/// A blocked cell clamps x and z into the old cell and may cut the speed.
+/// moved tick is stored. The same cell and the same mode write the position
+/// and the position-written flag. Past that, the block stage is the other
+/// game's unattached step (`oa::sim::unit_movement::integrate_unattached`)
+/// with a Kingdoms first-block stage, this motion's blocked bit, and the
+/// unit's own speed limit. That stage waits on the shared step.
 ///
 /// @param[in,out] motion motion being stepped
 /// @param[in,out] unit unit being moved
 /// @param game match whose tick and sea level are read
 /// @param links definition, seat, carrier and motions
-/// @param hooks piece, cell test, footprint and link
-/// @param world plots and the match the footprint routines read when a carried unit changes cell
-/// @param footprint calls the footprint routines make
+/// @param hooks piece position and piece pose
+/// @param world plots and the match a carried unit's cell move reads
+/// @param footprint calls that cell move makes
+/// @quirk `build_remaining` compared with zero takes the equal bit. An
+///        unordered compare sets that bit, so a not-a-number counts as
+///        finished. A plain equality with zero does not.
 void sim_step_carried_or_ground(
     Motion& motion,
     KingdomsUnit& unit,
@@ -351,17 +331,20 @@ void sim_step_carried_or_ground(
 /// @param motion motion whose speed is read
 /// @param[in,out] unit unit whose flag band is stored
 /// @param links definition and the motion the unit names
-/// @param hooks script start, reached only when the band changes
+/// @param scripts start of MoveRate, reached only when the band changes
 void sim_set_move_rate(
-    const Motion& motion, KingdomsUnit& unit, const UnitLinks& links, const ClassMotionHooks& hooks
+    const Motion& motion,
+    KingdomsUnit& unit,
+    const UnitLinks& links,
+    const script::calls::ScriptCallHooks& scripts
 );
 
-/// Percent of the speed limit, from 0 through 100.
+/// Percent of the unit's speed limit, from 0 through 100.
 ///
 /// Zero when the motion is blocked or the unit is carried. Otherwise the
-/// truncated length of this motion's along and lateral, over the speed limit,
-/// times 100, plus one half, truncated. A road or water bit on the motion the
-/// unit names scales the limit. The length is at 53-bit precision.
+/// truncated length of this motion's along and lateral, over the unit's speed
+/// limit, times 100, plus one half, truncated. A road or water bit on the
+/// motion the unit names scales that limit. The length is at 53-bit precision.
 ///
 /// @param motion motion whose along and lateral are measured
 /// @param unit unit whose carrier, limit and named motion are read
@@ -375,9 +358,9 @@ sim_speed_percent(const Motion& motion, const KingdomsUnit& unit, const UnitLink
 /// Zero when this motion is blocked or the unit is carried. A flyer whose
 /// scaled limit is below 262144 divides by 131072. A larger flyer limit divides
 /// by that limit with its low two bits cleared, then halved. Any other unit
-/// divides by the scaled limit. The numerator is this
-/// motion's cross. One half is added, or subtracted when the high half of that
-/// cross is negative.
+/// divides by the scaled limit. The limit is the unit's speed limit. The
+/// numerator is this motion's cross. One half is added, or subtracted when the
+/// high half of that cross is negative.
 ///
 /// @param motion motion whose cross is measured
 /// @param unit unit whose carrier, limit and named motion are read
@@ -405,23 +388,25 @@ sim_turn_rate_percent(const Motion& motion, const KingdomsUnit& unit, const Unit
 /// Along, speed, both turn words, cross, the stamp, the due word, lateral and
 /// the damped triple become zero. The moved tick and the rest heading stay.
 /// The flags keep bits 13, 14 and 15 and set bit 0. The movement class is
-/// copied from the definition. A flyer builds the flying navigator, including
-/// a flyer whose seat is remote. Any other remote seat builds the remote
-/// ground path. Anyone else builds the ground path. A null offer for that
-/// kind stores no navigator.
+/// copied from the definition. A remote flyer builds `path_init_remote_vtol`.
+/// A local flyer builds `path_init_local_vtol`. Any other remote seat builds
+/// the remote ground path. Anyone else builds the ground path. A null offer
+/// for that kind stores no navigator. The two flyers store different kinds.
 ///
 /// @param[in,out] motion motion to clear and attach
 /// @param unit unit the navigator stores. Its slot comes from `units`
 /// @param links definition and seat
 /// @param offer storage for the one navigator
 /// @param units window that gives the unit its slot
+/// @param navigator_hooks shared flyer build the flyer constructors call
 /// @return the same motion
 Motion& sim_init_motion(
     Motion& motion,
     KingdomsUnit& unit,
     const UnitLinks& links,
     const NavigatorOffer& offer,
-    const UnitWindow& units
+    const UnitWindow& units,
+    const NavigatorHooks& navigator_hooks
 );
 
 /// One step of a unit's motion.
@@ -429,19 +414,23 @@ Motion& sim_init_motion(
 /// The road bit follows the footprint. The water bit follows the high half of
 /// the height against the sea. While phase marks are set, phases 38, 41, 25,
 /// 39 or 40 are sampled around the navigator, the order and the steer. A query
-/// that is due runs the order. A flyer steps its velocity. Anyone else is steered.
-/// The carried or ground move and the move-rate band run either way, then the
-/// occupy sound.
+/// that is due runs the order. A flyer waits on the shared flight step. Anyone
+/// else is steered by `sim_steer_toward_goal`, which receives this navigator
+/// for the motion and again for the motion the unit names. The walk names
+/// this motion, so both are the object the caller resolved. The carried or
+/// ground move and the move-rate band run either way, then `update_sfx_occupy`.
 ///
 /// @param[in,out] motion motion being stepped
 /// @param[in,out] unit unit being stepped
 /// @param[in,out] game match
 /// @param links definition, seat, carrier and motions
 /// @param navigator navigator the virtual calls use
-/// @param hooks calls this step reaches
+/// @param hooks calls this step reaches that no header declares
+/// @param ground goal and terrain the steer reads
+/// @param scripts MoveRate and the occupy sound
 /// @param plots road lookup
-/// @param world plots and the match the footprint routines read when a carried unit changes cell
-/// @param footprint calls the footprint routines make
+/// @param world plots and the match a carried unit's cell move reads
+/// @param footprint calls that cell move makes
 void sim_step_motion(
     Motion& motion,
     KingdomsUnit& unit,
@@ -449,6 +438,8 @@ void sim_step_motion(
     const UnitLinks& links,
     const LiveNavigator& navigator,
     const ClassMotionHooks& hooks,
+    const GroundHooks& ground,
+    const script::calls::ScriptCallHooks& scripts,
     const map::PlotAtHooks& plots,
     const map::MapWorld& world,
     const map::FootprintHooks& footprint
@@ -465,25 +456,23 @@ void sim_step_motion(
 data::defs_movement::MovementClass&
 sim_init_movement_class(data::defs_movement::MovementClass& move_class);
 
-/// Releases the blocks a class holds.
+/// Clears the slot triples a class holds.
 ///
-/// The name word and the grid marker are released and left as they were.
-/// Twenty-four slot triples walking back from the kept bytes are released and
+/// The caller owns the name slot and the grid span. Those words are left as
+/// they were. Twenty-four slot triples walking back from the kept bytes are
 /// zeroed, then twenty-four more from the middle of the carried bytes, then
 /// the triple at carried byte 0x18 and the triple at carried byte 0x8.
-/// The carried owner should name those slot groups.
+/// The carried owner should name those slot groups. The two releases are the
+/// runtime: a name slot and the caller's grid span are not written here.
 ///
-/// @param[in,out] move_class class whose blocks are released
-/// @param hooks release of a nonzero reference
-void sim_free_movement_class(
-    data::defs_movement::MovementClass& move_class, const ClassMotionHooks& hooks
-);
+/// @param[in,out] move_class class whose slot triples are cleared
+void sim_free_movement_class(data::defs_movement::MovementClass& move_class);
 
 /// Finds a named class, ignoring ASCII case.
 ///
-/// A class whose name word is zero is skipped. The text is the table's name
-/// for that slot. The first match is returned. A miss returns null. The locale
-/// compare is not used; the startup flag that selects it is clear.
+/// The search is `defs_movement::find`, which calls the search both games
+/// share. A class whose name word is zero is skipped. The first match is
+/// returned. A miss returns null.
 ///
 /// @param table classes and their names
 /// @param name name to find
@@ -493,22 +482,18 @@ sim_find_movement_class(data::defs_movement::MovementTable& table, const char* n
 
 /// Replaces a class grid and clears its window.
 ///
-/// The width and the height are stored. The old grid marker is released.
-/// A word count of zero stores a zero marker. Any other count requires that
-/// many words in `grid` and stores marker 1. The words are not cleared. The
-/// near tick, the far tick and the noted unit become zero.
+/// The caller owns the grid span. The old marker is left as it was. The width
+/// and the height are stored. A word count of zero stores a zero marker. Any
+/// other count requires that many words in `grid` and stores marker 1. The
+/// words are not cleared. The near tick, the far tick and the noted unit
+/// become zero.
 ///
 /// @param[in,out] move_class class whose grid changes
 /// @param width column count
 /// @param height row count
 /// @param grid words the caller owns
-/// @param hooks release of the previous marker
 void sim_alloc_class_grid(
-    data::defs_movement::MovementClass& move_class,
-    int32_t width,
-    int32_t height,
-    ClassGrid& grid,
-    const ClassMotionHooks& hooks
+    data::defs_movement::MovementClass& move_class, int32_t width, int32_t height, ClassGrid& grid
 );
 
 /// Lowers the path cost of a rectangle on one class grid.
@@ -537,8 +522,8 @@ void sim_lower_class_rect(
 
 /// Clears one shoreline sample.
 ///
-/// The live byte becomes zero. Every sixteen-bit word after it becomes all-ones,
-/// through the twenty-fourth shore tile.
+/// `live` becomes zero. `tile` and each of the twenty-four `shores` become
+/// all-ones in both words.
 ///
 /// @param[out] sample sample to clear
 void sim_clear_sample_24(PathShoreSample& sample);
@@ -553,35 +538,35 @@ void sim_clear_sample_24(PathShoreSample& sample);
 /// @param[in,out] move_class class whose carried bytes are cleared
 void sim_clear_movement_class(data::defs_movement::MovementClass& move_class);
 
-/// Releases every live class name and every class grid.
+/// Clears every live class name and replaces every class grid.
 ///
-/// A nonzero name is released, then the name word becomes zero, then the grid
-/// is replaced with an empty one. That clears the grid marker, the noted unit
-/// and both ticks. Empty names are not released.
+/// A nonzero name is the caller's slot. It is set to zero and is not released
+/// here. The grid is then replaced with an empty one, which stores a zero
+/// marker and clears the noted unit and both ticks.
 ///
-/// @param[in,out] table classes to release
-/// @param hooks release of a nonzero name or grid
-void sim_free_movement_classes(
-    data::defs_movement::MovementTable& table, const ClassMotionHooks& hooks
-);
+/// @param[in,out] table classes to clear
+void sim_free_movement_classes(data::defs_movement::MovementTable& table);
 
 /// Stamps one unit onto the class grids.
 ///
 /// A unit with no motion samples every live class. A unit with motion stores
 /// the match tick on the stamp. When its low two flag bits are 1, each live
 /// class whose near tick is above the previous stamp, and whose noted unit is
-/// not this one, is sampled. The noted unit is the unit's slot plus one.
+/// not this one, is sampled. The noted unit is the unit's slot in `units`,
+/// the same index `slot_of` stores.
 ///
 /// @param classes the thirty-two classes
 /// @param unit unit being stamped
 /// @param motion motion the unit names, or null when the word is zero
 /// @param game match whose tick is stored
+/// @param units window the noted slot is taken from
 /// @param hooks passability sample
 void sim_stamp_unit_on_class_grids(
     std::span<data::defs_movement::MovementClass, data::defs_movement::move_class_count> classes,
     KingdomsUnit& unit,
     Motion* motion,
     const KingdomsGame& game,
+    const UnitWindow& units,
     const ClassMotionHooks& hooks
 );
 
@@ -589,7 +574,7 @@ void sim_stamp_unit_on_class_grids(
 ///
 /// The near tick is the match tick minus 10, or zero while the tick is 10 or
 /// below. The far tick is the match tick minus 150, or zero while the tick is
-/// 150 or below. The noted unit becomes this unit's slot plus one.
+/// 150 or below. The noted unit becomes this unit's slot in `window`.
 /// `restamp_every` of zero samples the cursor only when its stamp is below the
 /// old near tick, and then lowers units that left a window when the near tick
 /// changed. Any other value samples the cursor and every later alive unit that
@@ -603,6 +588,7 @@ void sim_stamp_unit_on_class_grids(
 /// @param motions motion of each unit, or null when that unit has none
 /// @param game match whose tick and pool are read
 /// @param restamp_every nonzero samples every alive unit that has motion
+/// @param window window the noted slot is taken from
 /// @param hooks passability sample
 void sim_advance_class_windows(
     data::defs_movement::MovementClass& move_class,
@@ -613,6 +599,7 @@ void sim_advance_class_windows(
     std::span<Motion*> motions,
     const KingdomsGame& game,
     int32_t restamp_every,
+    const UnitWindow& window,
     const ClassMotionHooks& hooks
 );
 

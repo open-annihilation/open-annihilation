@@ -35,6 +35,7 @@ target_link_libraries(oa-kingdoms-sim-core
 target_link_libraries(oa-kingdoms-sim-core
   PUBLIC
     oa::kingdoms::sim::movement
+    oa::kingdoms::sim::script
     oa::kingdoms::sim::visibility)
 target_link_libraries(oa-kingdoms-sim-core PRIVATE oa::kingdoms::sim::combat)
 target_link_libraries(oa-kingdoms-sim-core PUBLIC oa::kingdoms::sim::orders)

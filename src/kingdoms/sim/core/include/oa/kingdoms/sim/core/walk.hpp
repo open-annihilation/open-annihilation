@@ -14,7 +14,9 @@
 #include "oa/kingdoms/sim/map/terrain.hpp"
 #include "oa/kingdoms/sim/movement/class_motion.hpp"
 #include "oa/kingdoms/sim/movement/flyers.hpp"
+#include "oa/kingdoms/sim/movement/ground.hpp"
 #include "oa/kingdoms/sim/orders/order_pieces.hpp"
+#include "oa/kingdoms/sim/script/calls.hpp"
 
 #include <cstdint>
 #include <span>
@@ -147,6 +149,8 @@ struct WalkWorld {
     commands::ActivityHooks activity{};
     orders::OrderPieceEnv* orders = nullptr;
     movement::ClassMotionHooks motion{};
+    movement::GroundHooks ground{};
+    script::calls::ScriptCallHooks scripts{};
     map::PlotAtHooks motion_plots{};
     map::MapWorld map_world{};
     map::FootprintHooks footprint{};

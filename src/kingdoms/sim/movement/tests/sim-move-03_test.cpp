@@ -1597,10 +1597,7 @@ void check_steer_binds() {
     coast.def.brake_rate = 100;
     coast.unit.speed_limit = 100000;
     SteerBind bind{&coast, &coast.motion};
-    ClassMotionHooks class_hooks{};
-    class_hooks.context = &bind;
-    class_hooks.steer_toward_goal = bound_steer;
-    class_hooks.steer_toward_goal(class_hooks.context, coast.motion, coast.unit);
+    bound_steer(&bind, coast.motion, coast.unit);
     expect_velocity(coast.motion, 400, 0, 0, -400);
 }
 

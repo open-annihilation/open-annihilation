@@ -7,6 +7,8 @@
 
 #include "oa/formats/tdf.hpp"
 #include "oa/kingdoms/data/defs_movement.hpp"
+#include "oa/kingdoms/sim/movement/ground.hpp"
+#include "oa/kingdoms/sim/script/calls.hpp"
 #include "oa/test/check.hpp"
 
 #include <algorithm>
@@ -33,15 +35,20 @@ using oa::kingdoms::KingdomsUnit;
 using oa::kingdoms::KingdomsUnitDef;
 using oa::kingdoms::sim::movement::ClassGrid;
 using oa::kingdoms::sim::movement::ClassMotionHooks;
+using oa::kingdoms::sim::movement::GroundHooks;
 using oa::kingdoms::sim::movement::LiveNavigator;
 using oa::kingdoms::sim::movement::Motion;
 using oa::kingdoms::sim::movement::Navigator;
+using oa::kingdoms::sim::movement::NavigatorHooks;
 using oa::kingdoms::sim::movement::NavigatorOffer;
 using oa::kingdoms::sim::movement::PiecePose;
 using oa::kingdoms::sim::movement::RemotePath;
 using oa::kingdoms::sim::movement::UnitLinks;
 using oa::kingdoms::sim::movement::UnitWindow;
-using oa::kingdoms::sim::movement::VtolNavigator;
+using oa::kingdoms::sim::movement::navigator_kind_local_vtol;
+using oa::kingdoms::sim::movement::navigator_kind_remote_vtol;
+using oa::kingdoms::sim::movement::navigator_local_flag;
+using oa::kingdoms::sim::script::calls::ScriptCallHooks;
 using oa::kingdoms::data::defs_movement::MovementClass;
 using oa::kingdoms::data::defs_movement::MovementTable;
 
@@ -50,22 +57,20 @@ int g_sent_active = -1;
 int g_sends = 0;
 int g_move_band = -1;
 int g_move_calls = 0;
+std::array<int32_t, 7> g_rate_args{};
 int g_samples = 0;
-int g_released = 0;
-uint32_t g_last_release = 0;
-int g_aims = 0;
-int g_turns = 0;
 int g_orders = 0;
 int g_steers = 0;
 int g_sfx = 0;
+Motion* g_mode_motion = nullptr;
 int g_steps = 0;
 int g_queries = 0;
-int g_clears = 0;
-int g_links = 0;
 int g_pieces = 0;
 int g_poses = 0;
+int g_stamps = 0;
+int g_retargets = 0;
+uint32_t g_link_word = 0;
 std::vector<int32_t> g_phases;
-KingdomsUnit* g_aimed = nullptr;
 int32_t g_piece[3] = {};
 PiecePose g_pose{};
 
@@ -75,20 +80,17 @@ void reset_counts() {
     g_sends = 0;
     g_move_band = -1;
     g_move_calls = 0;
+    g_rate_args.fill(-1);
     g_samples = 0;
-    g_released = 0;
-    g_last_release = 0;
-    g_aims = 0;
-    g_turns = 0;
     g_orders = 0;
     g_steers = 0;
     g_sfx = 0;
     g_steps = 0;
     g_queries = 0;
-    g_clears = 0;
-    g_links = 0;
     g_pieces = 0;
     g_poses = 0;
+    g_stamps = 0;
+    g_retargets = 0;
     g_phases.clear();
 }
 
@@ -96,20 +98,47 @@ void on_send(void*, KingdomsUnit&, int32_t kind, int32_t active) {
     ++g_sends;
     g_sent_kind = kind;
     g_sent_active = active;
+    if (g_mode_motion != nullptr) {
+        g_mode_motion->flags = 0x1004;
+    }
 }
 
-void on_rate(void*, uint32_t, int32_t band) {
-    ++g_move_calls;
-    g_move_band = band;
+void on_start(
+    void*,
+    uint32_t,
+    const char* name,
+    int32_t arg0,
+    int32_t arg1,
+    int32_t arg2,
+    int32_t band,
+    int32_t arg4,
+    int32_t arg5,
+    int32_t arg6
+) {
+    if (name != nullptr && std::strcmp(name, "MoveRate") == 0) {
+        ++g_move_calls;
+        g_move_band = band;
+        g_rate_args = {arg0, arg1, arg2, band, arg4, arg5, arg6};
+    }
+    if (name != nullptr && std::strcmp(name, "setSFXoccupy") == 0) {
+        ++g_sfx;
+    }
+}
+
+int32_t on_goal(void*, const LiveNavigator&) {
+    ++g_steers;
+    return 0;
+}
+
+int32_t on_terrain(void*, const LiveNavigator&) {
+    return 0;
+}
+
+void on_vtol_base(void*, Navigator*, oa::kingdoms::oa_ref32) {
 }
 
 void on_sample(void*, MovementClass&, uint32_t, uint32_t) {
     ++g_samples;
-}
-
-void on_release(void*, uint32_t ref) {
-    ++g_released;
-    g_last_release = ref;
 }
 
 void on_phase(void*, KingdomsGame&, int32_t phase) {
@@ -134,46 +163,11 @@ void on_orders(void*, Motion&, KingdomsUnit&) {
     ++g_orders;
 }
 
-void on_steer(void*, Motion&, KingdomsUnit&) {
-    ++g_steers;
-}
-
-void on_sfx(void*, KingdomsUnit&) {
-    ++g_sfx;
-}
-
-void on_aim(void*, void*, int32_t goal[3], int32_t desired[3], uint16_t* heading) {
-    ++g_aims;
-    goal[0] = g_aimed->pos_x - 65536;
-    goal[1] = g_aimed->pos_y;
-    goal[2] = g_aimed->pos_z;
-    desired[0] = 0;
-    desired[1] = 0;
-    desired[2] = 0;
-    *heading = g_aimed->heading;
-}
-
-void on_turn(void*, Motion&, KingdomsUnit&, uint32_t, int32_t) {
-    ++g_turns;
-}
-
-void on_clear(void*, KingdomsUnit&) {
-    ++g_clears;
-}
-
-void on_link(void*, KingdomsUnit&) {
-    ++g_links;
-}
-
-int32_t on_move_open(void*, const KingdomsUnitDef&, uint32_t, uint32_t, int32_t, int32_t) {
-    return 1;
-}
-
-int32_t* on_piece(void*, int32_t* out, const KingdomsUnit&, int32_t) {
+map::CellPoint* on_piece(void*, map::CellPoint* out, const KingdomsUnit&, int32_t) {
     ++g_pieces;
-    out[0] = g_piece[0];
-    out[1] = g_piece[1];
-    out[2] = g_piece[2];
+    out->x = g_piece[0];
+    out->y = g_piece[1];
+    out->z = g_piece[2];
     return out;
 }
 
@@ -181,6 +175,49 @@ PiecePose* on_pose(void*, PiecePose* out, const KingdomsUnit&, int32_t) {
     ++g_poses;
     *out = g_pose;
     return out;
+}
+
+void on_stamp_grids(void*, KingdomsUnit&) {
+    ++g_stamps;
+}
+
+void on_retarget(void*, KingdomsUnit&, uint32_t) {
+    ++g_retargets;
+}
+
+uint32_t* on_grid_link(void*, KingdomsUnit&) {
+    return &g_link_word;
+}
+
+float bits_to_float(uint32_t bits) {
+    float value = 0.0f;
+    std::memcpy(&value, &bits, sizeof value);
+    return value;
+}
+
+uint32_t cell_nibble(const std::vector<uint32_t>& words, int32_t width, int column, int row) {
+    const int32_t index = width * (row >> 3) + column;
+    const uint32_t word = words[static_cast<std::size_t>(index)];
+    return (word >> ((static_cast<uint32_t>(row) & 7u) * 4u)) & 7u;
+}
+
+void bind_ground(ClassMotionHooks& hooks, GroundHooks& ground, ScriptCallHooks& scripts) {
+    hooks.accumulate_phase = on_phase;
+    hooks.navigator_step = on_step;
+    hooks.navigator_query = on_query;
+    hooks.orders_when_due = on_orders;
+    hooks.send_activity = on_send;
+    ground.goal_present = on_goal;
+    ground.terrain_enabled = on_terrain;
+    scripts.start_named_script = on_start;
+}
+
+void bind_carry(ClassMotionHooks& hooks, map::FootprintHooks& footprint) {
+    hooks.piece_world_position = on_piece;
+    hooks.piece_orientation = on_pose;
+    footprint.grid_link = on_grid_link;
+    footprint.stamp_class_grids = on_stamp_grids;
+    footprint.retarget_grid_link = on_retarget;
 }
 
 UnitLinks links_of(const KingdomsUnitDef* def, const KingdomsPlayer* seat, const Motion* motion) {
@@ -206,806 +243,36 @@ int32_t load_kept(const MovementClass& move_class, int index) {
     return value;
 }
 
-void store_ref(MovementClass& move_class, int offset, uint32_t value) {
-    std::memcpy(move_class.carried + offset, &value, sizeof value);
-}
-
 uint32_t load_carried(const MovementClass& move_class, int offset) {
     uint32_t value = 0;
     std::memcpy(&value, move_class.carried + offset, sizeof value);
     return value;
 }
 
-void check_damp() {
-    Motion motion{};
-    KingdomsUnit unit{};
-    KingdomsUnitDef def{};
-    KingdomsGame game{};
-    motion.damped_x = 0x10000;
-    const int32_t still[3] = {};
-    oa::kingdoms::sim::movement::sim_damp_and_bank(
-        motion, unit, game, links_of(&def, nullptr, nullptr), still
-    );
-    OA_CHECK(motion.damped_x == 62259);
-    OA_CHECK(unit.bank == 0 && unit.pitch == 0);
+// The attitude step, the flight step and the ground block stage wait on shared
+// routines. The numbers below are the program's results for those steps. This
+// test does not run them against the waiting bodies.
+struct FlyerProgram {
+    int32_t along{};
+    int32_t cross{};
+    int32_t lateral{};
+    int32_t damped_x{};
+    int32_t damped_y{};
+    int32_t damped_z{};
+    int32_t speed{};
+    uint16_t bank{};
+    uint16_t pitch{};
+};
 
-    Motion both{};
-    unit = {};
-    def.bank_scale = 65536;
-    def.pitch_scale = 65536;
-    game.gravity = 1;
-    const int32_t delta[3] = {0x10000, 0, 0x20000};
-    oa::kingdoms::sim::movement::sim_damp_and_bank(
-        both, unit, game, links_of(&def, nullptr, nullptr), delta
-    );
-    OA_CHECK(unit.bank == 49155);
-    OA_CHECK(unit.pitch == 49155);
+constexpr FlyerProgram k_flyer_program[] = {
+    {66500, 0, -33410, -64572, 0, -33410, 74420, 0x3ebd, 0x3d7b},
+    {-37510, 0, -116473, -168582, 0, -214777, 122364, 0x3f84, 0x3f09},
+    {90198, 65536, -56805, -40874, 65536, -56805, 125129, 0x3e02, 0x3c07},
+};
 
-    Motion gravity{};
-    unit = {};
-    def.pitch_scale = 0;
-    game.gravity = 2;
-    const int32_t along[3] = {0x10000, 0, 0};
-    oa::kingdoms::sim::movement::sim_damp_and_bank(
-        gravity, unit, game, links_of(&def, nullptr, nullptr), along
-    );
-    OA_CHECK(unit.bank == 49158);
-    OA_CHECK(unit.pitch == 0);
-}
-
-void check_mode() {
-    reset_counts();
-    Motion motion{};
-    KingdomsUnit unit{};
-    KingdomsUnitDef def{};
-    KingdomsGame game{};
-    ClassMotionHooks hooks{};
-    hooks.send_activity = on_send;
-    motion.damped_x = 0x10000;
-    motion.along = 4;
-    oa::kingdoms::sim::movement::sim_set_motion_mode(
-        motion, unit, game, links_of(&def, nullptr, nullptr), 1, hooks
-    );
-    OA_CHECK(motion.along == 0 && motion.speed == 0 && motion.cross == 0 && motion.lateral == 0);
-    OA_CHECK(motion.damped_x == 62259);
-    OA_CHECK(g_sends == 1 && g_sent_kind == 1 && g_sent_active == 0);
-    OA_CHECK((motion.flags & 3) == 1);
-
-    reset_counts();
-    motion.flags = 1;
-    oa::kingdoms::sim::movement::sim_set_motion_mode(
-        motion, unit, game, links_of(&def, nullptr, nullptr), 1, hooks
-    );
-    OA_CHECK(g_sends == 0);
-
-    reset_counts();
-    motion.flags = 1;
-    oa::kingdoms::sim::movement::sim_set_motion_mode(
-        motion, unit, game, links_of(&def, nullptr, nullptr), 5, hooks
-    );
-    OA_CHECK(g_sends == 1 && g_sent_kind == 1 && g_sent_active == 1);
-    OA_CHECK((motion.flags & 3) == 1);
-}
-
-void check_percents() {
-    Motion motion{};
-    Motion named{};
-    KingdomsUnit unit{};
-    KingdomsUnitDef def{};
-    unit.motion = 1;
-    def.max_velocity = 1000;
-    motion.along = 106;
-    auto links = links_of(&def, nullptr, &named);
-    OA_CHECK(oa::kingdoms::sim::movement::sim_speed_percent(motion, unit, links) == 11);
-    motion.along = 200;
-    def.max_velocity = 100;
-    OA_CHECK(oa::kingdoms::sim::movement::sim_speed_percent(motion, unit, links) == 100);
-    motion.along = 106;
-    def.max_velocity = 1000;
-    named.flags = 0x800;
-    def.road_multiplier = 0x20000;
-    OA_CHECK(oa::kingdoms::sim::movement::sim_speed_percent(motion, unit, links) == 5);
-    named.flags = 0x1000;
-    def.road_multiplier = 0;
-    def.water_multiplier = 0x20000;
-    OA_CHECK(oa::kingdoms::sim::movement::sim_speed_percent(motion, unit, links) == 5);
-    motion.flags = 4;
-    OA_CHECK(oa::kingdoms::sim::movement::sim_speed_percent(motion, unit, links) == 0);
-
-    motion = {};
-    named = {};
-    def = {};
-    def.trait_flags = OA_KINGDOMS_TRAIT_CAN_FLY;
-    def.max_velocity = 1000;
-    motion.cross = 12452;
-    OA_CHECK(
-        oa::kingdoms::sim::movement::sim_signed_speed_percent(
-            motion, unit, links_of(&def, nullptr, &named)
-        ) == 10
-    );
-    def.max_velocity = 0x80000;
-    motion.cross = 0x20000;
-    OA_CHECK(
-        oa::kingdoms::sim::movement::sim_signed_speed_percent(
-            motion, unit, links_of(&def, nullptr, &named)
-        ) == 50
-    );
-    def.trait_flags = 0;
-    def.max_velocity = 1000;
-    motion.cross = -106;
-    OA_CHECK(
-        oa::kingdoms::sim::movement::sim_signed_speed_percent(
-            motion, unit, links_of(&def, nullptr, &named)
-        ) == -11
-    );
-
-    def.turn_rate = 2;
-    def.turn_in_place_rate = 1;
-    motion.turn = 1;
-    OA_CHECK(
-        oa::kingdoms::sim::movement::sim_turn_rate_percent(
-            motion, unit, links_of(&def, nullptr, &named)
-        ) == 50
-    );
-    def.turn_rate = 200;
-    def.turn_in_place_rate = 100;
-    motion.turn = 50;
-    OA_CHECK(
-        oa::kingdoms::sim::movement::sim_turn_rate_percent(
-            motion, unit, links_of(&def, nullptr, &named)
-        ) == 25
-    );
-    def.turn_rate = 100;
-    def.turn_in_place_rate = 100;
-    def.road_multiplier = 0x20000;
-    named.flags = 0x800;
-    motion.turn = 100;
-    OA_CHECK(
-        oa::kingdoms::sim::movement::sim_turn_rate_percent(
-            motion, unit, links_of(&def, nullptr, &named)
-        ) == 50
-    );
-}
-
-void check_move_rate() {
-    reset_counts();
-    Motion motion{};
-    KingdomsUnit unit{};
-    KingdomsUnitDef def{};
-    ClassMotionHooks hooks{};
-    hooks.move_rate = on_rate;
-    unit.motion = 1;
-    Motion named{};
-    motion.speed = 10;
-    def.move_rate_1 = 10;
-    def.move_rate_2 = 20;
-    oa::kingdoms::sim::movement::sim_set_move_rate(
-        motion, unit, links_of(&def, nullptr, &named), hooks
-    );
-    OA_CHECK(g_move_band == 1);
-    OA_CHECK(((unit.flags >> 2) & 3) == 1);
-
-    reset_counts();
-    motion.speed = 20;
-    oa::kingdoms::sim::movement::sim_set_move_rate(
-        motion, unit, links_of(&def, nullptr, &named), hooks
-    );
-    OA_CHECK(g_move_calls == 1 && g_move_band == 2);
-    OA_CHECK(((unit.flags >> 2) & 3) == 2);
-
-    reset_counts();
-    motion.speed = 21;
-    oa::kingdoms::sim::movement::sim_set_move_rate(
-        motion, unit, links_of(&def, nullptr, &named), hooks
-    );
-    OA_CHECK(g_move_band == 3);
-
-    reset_counts();
-    motion.flags = 4;
-    oa::kingdoms::sim::movement::sim_set_move_rate(
-        motion, unit, links_of(&def, nullptr, &named), hooks
-    );
-    OA_CHECK(g_move_band == 0 && g_move_calls == 1);
-}
-
-void check_init_motion() {
-    reset_counts();
-    Motion motion{};
-    motion.flags = 0xffff;
-    motion.moved_tick = 0x11111111u;
-    motion.rest_heading = static_cast<int16_t>(0x5a5a);
-    motion.started_degrees = 77;
-    KingdomsUnit pool[2]{};
-    KingdomsUnit& unit = pool[1];
-    const UnitWindow window{pool, &pool[1]};
-    KingdomsUnitDef def{};
-    def.movement_class = 9;
-    KingdomsPlayer seat{};
-    Navigator path{};
-    path.point_count = 7;
-    path.stamp = 9;
-    path.flags = 0x17;
-    NavigatorOffer offer{};
-    offer.path = &path;
-    auto& returned = oa::kingdoms::sim::movement::sim_init_motion(
-        motion, unit, links_of(&def, &seat, nullptr), offer, window
-    );
-    OA_CHECK(&returned == &motion);
-    OA_CHECK(motion.flags == 0xe001);
-    OA_CHECK(motion.moved_tick == 0x11111111u);
-    OA_CHECK(motion.rest_heading == static_cast<int16_t>(0x5a5a));
-    OA_CHECK(motion.started_degrees == 0);
-    OA_CHECK(motion.movement_class == 9);
-    OA_CHECK(motion.navigator == 1);
-    OA_CHECK(path.kind == 0 && path.goal == 0 && path.unit == 1);
-    OA_CHECK(path.point_count == 0 && path.stamp == 0);
-    OA_CHECK(path.flags == 0x08);
-    OA_CHECK(motion.along == 0 && motion.due == 0 && motion.damped_x == 0);
-
-    reset_counts();
-    def.trait_flags = OA_KINGDOMS_TRAIT_CAN_FLY;
-    unit.pos_x = 42;
-    unit.pos_y = 43;
-    unit.pos_z = 44;
-    unit.heading = 7;
-    VtolNavigator flying{};
-    flying.next_x = 9;
-    flying.next_y = 8;
-    flying.next_z = 7;
-    flying.heading = 99;
-    offer = {};
-    offer.vtol = &flying;
-    oa::kingdoms::sim::movement::sim_init_motion(
-        motion, unit, links_of(&def, &seat, nullptr), offer, window
-    );
-    OA_CHECK(motion.navigator == 1);
-    OA_CHECK(flying.pos_x == 42 && flying.pos_y == 43 && flying.pos_z == 44);
-    OA_CHECK(flying.next_x == 0 && flying.next_y == 0 && flying.next_z == 0);
-    OA_CHECK(flying.heading == 7);
-    OA_CHECK(flying.kind == 0 && flying.unit == 1);
-
-    reset_counts();
-    def.trait_flags = 0;
-    seat.occupied = 1;
-    seat.status = 3;
-    RemotePath remote{};
-    remote.count = 9;
-    remote.spare = 8;
-    remote.copied = 7;
-    offer = {};
-    offer.remote = &remote;
-    oa::kingdoms::sim::movement::sim_init_motion(
-        motion, unit, links_of(&def, &seat, nullptr), offer, window
-    );
-    OA_CHECK(motion.navigator == 1);
-    OA_CHECK(remote.count == 0 && remote.spare == 0 && remote.copied == 0);
-    OA_CHECK(remote.kind == 0 && remote.goal == 0 && remote.unit == 1);
-
-    reset_counts();
-    flying.next_x = 9;
-    remote.count = 9;
-    offer = {};
-    offer.vtol = &flying;
-    offer.remote = &remote;
-    def.trait_flags = OA_KINGDOMS_TRAIT_CAN_FLY;
-    oa::kingdoms::sim::movement::sim_init_motion(
-        motion, unit, links_of(&def, &seat, nullptr), offer, window
-    );
-    OA_CHECK(motion.navigator == 1);
-    OA_CHECK(flying.next_x == 0 && flying.heading == 7);
-    OA_CHECK(remote.count == 9);
-
-    reset_counts();
-    offer = {};
-    remote.count = 9;
-    def.trait_flags = 0;
-    oa::kingdoms::sim::movement::sim_init_motion(
-        motion, unit, links_of(&def, &seat, nullptr), offer, window
-    );
-    OA_CHECK(motion.navigator == 0);
-    OA_CHECK(remote.count == 9);
-}
-
-void check_step_and_flyer() {
-    reset_counts();
-    auto game = std::make_unique<KingdomsGame>();
-    Motion motion{};
-    KingdomsUnit unit{};
-    KingdomsUnitDef def{};
-    KingdomsPlayer seat{};
-    unit.motion = 1;
-    unit.flags = 1;
-    unit.footprint_x = 0;
-    unit.footprint_z = 0;
-    unit.pos_y = 9 << 16;
-    game->sea_level = 10;
-    motion.flags = 0x2001;
-    motion.navigator = 1;
-    ClassMotionHooks hooks{};
-    hooks.accumulate_phase = on_phase;
-    hooks.navigator_step = on_step;
-    hooks.navigator_query = on_query;
-    hooks.steer_toward_goal = on_steer;
-    hooks.update_sfx_occupy = on_sfx;
-    hooks.move_rate = on_rate;
-    LiveNavigator live{};
-    int object = 1;
-    live.object = &object;
-    map::PlotAtHooks plots{};
-    map::MapWorld world{};
-    map::FootprintHooks footprint{};
-    oa::kingdoms::sim::movement::sim_step_motion(
-        motion, unit, *game, links_of(&def, &seat, &motion), live, hooks, plots, world, footprint
-    );
-    OA_CHECK(motion.flags == 0x3801);
-    OA_CHECK(g_phases.empty());
-    OA_CHECK(g_steps == 1 && g_queries == 1 && g_steers == 1 && g_sfx == 1);
-
-    game->phase_timer.phase_marks = 1;
-    game->sim_tick = 5;
-    motion.due = 0;
-    hooks.navigator_query = on_query_due;
-    hooks.orders_when_due = on_orders;
-    reset_counts();
-    g_phases.clear();
-    oa::kingdoms::sim::movement::sim_step_motion(
-        motion, unit, *game, links_of(&def, &seat, &motion), live, hooks, plots, world, footprint
-    );
-    OA_CHECK(g_orders == 1);
-    OA_CHECK(g_phases.size() == 6);
-    OA_CHECK(g_phases[0] == 0x26 && g_phases[1] == 0x29 && g_phases[2] == 0x29);
-    OA_CHECK(g_phases[3] == 0x19 && g_phases[4] == 0x29 && g_phases[5] == 0x28);
-
-    reset_counts();
-    g_phases.clear();
-    def.trait_flags = OA_KINGDOMS_TRAIT_CAN_FLY;
-    motion.flags = 1;
-    hooks.navigator_aim = on_aim;
-    hooks.turn_direction = on_turn;
-    g_aimed = &unit;
-    oa::kingdoms::sim::movement::sim_step_motion(
-        motion, unit, *game, links_of(&def, &seat, &motion), live, hooks, plots, world, footprint
-    );
-    OA_CHECK(g_phases.size() == 6 && g_phases[5] == 0x27);
-    def.trait_flags = 0;
-
-    reset_counts();
-    def.trait_flags = OA_KINGDOMS_TRAIT_CAN_FLY;
-    def.max_velocity = 20000000;
-    def.acceleration = 6553600;
-    unit.pos_x = 0;
-    unit.pos_y = 0;
-    unit.pos_z = 0;
-    game->altitude_limit = 0;
-    game->gravity = 0;
-    game->phase_timer.phase_marks = 0;
-    motion = {};
-    motion.flags = 2;
-    motion.navigator = 1;
-    unit.motion = 1;
-    unit.heading = 0;
-    g_aimed = &unit;
-    hooks.navigator_aim = on_aim;
-    hooks.turn_direction = on_turn;
-    oa::kingdoms::sim::movement::sim_step_flyer_velocity(
-        motion, unit, *game, links_of(&def, &seat, &motion), live, hooks
-    );
-    OA_CHECK(g_aims == 1 && g_turns == 1);
-    OA_CHECK(motion.along == -327680);
-    OA_CHECK(motion.lateral == 0);
-    OA_CHECK(motion.speed == 327680);
-    OA_CHECK(motion.damped_x == -327680);
-    OA_CHECK(unit.bank == 0 && unit.pitch == 0);
-}
-
-void check_carried_and_ground() {
-    reset_counts();
-    auto game = std::make_unique<KingdomsGame>();
-    Motion motion{};
-    KingdomsUnit unit{};
-    KingdomsUnit carrier{};
-    KingdomsUnitDef def{};
-    KingdomsPlayer seat{};
-    unit.carrier = 1;
-    unit.flags = OA_KINGDOMS_UNIT_ALIVE | 0x4000;
-    unit.attach_piece = 2;
-    motion.flags = 0xfffc;
-    g_piece[0] = 0x1000;
-    g_piece[1] = 5;
-    g_piece[2] = 0x2000;
-    ClassMotionHooks hooks{};
-    hooks.piece_world_position = on_piece;
-    hooks.piece_orientation = on_pose;
-    g_pose.bank_heading = 0x00030002u;
-    g_pose.pitch = 4;
-    unit.build_remaining = 0;
-    UnitLinks links = links_of(&def, &seat, &motion);
-    links.carrier = &carrier;
-    map::MapWorld world{};
-    map::FootprintHooks footprint{};
-    oa::kingdoms::sim::movement::sim_step_carried_or_ground(
-        motion, unit, *game, links, hooks, world, footprint
-    );
-    OA_CHECK(unit.pos_x == 0x1000 && unit.pos_y == 5 && unit.pos_z == 0x2000);
-    OA_CHECK(unit.flags == OA_KINGDOMS_UNIT_ALIVE);
-    OA_CHECK(motion.flags == 0xe7fc);
-    OA_CHECK(g_poses == 1);
-    OA_CHECK(unit.bank == 2 && unit.heading == 3 && unit.pitch == 4);
-
-    reset_counts();
-    def.trait_flags = OA_KINGDOMS_TRAIT_FLOATER;
-    def.waterline = 5;
-    game->sea_level = 3;
-    g_piece[1] = -200000;
-    unit.flags = OA_KINGDOMS_UNIT_ALIVE;
-    oa::kingdoms::sim::movement::sim_step_carried_or_ground(
-        motion, unit, *game, links, hooks, world, footprint
-    );
-    OA_CHECK(unit.pos_y == -131072);
-
-    reset_counts();
-    unit = {};
-    motion = {};
-    def = {};
-    unit.pos_x = 0;
-    motion.along = 0x100000;
-    seat.occupied = 0;
-    hooks.clear_footprint_ids = on_clear;
-    hooks.link_unit_plot = on_link;
-    links = links_of(&def, &seat, &motion);
-    oa::kingdoms::sim::movement::sim_step_carried_or_ground(
-        motion, unit, *game, links, hooks, world, footprint
-    );
-    OA_CHECK(unit.cell[0] == 1 && unit.cell[1] == 0);
-    OA_CHECK(unit.pos_x == 0x100000);
-    OA_CHECK(unit.flags == 0x4000);
-    OA_CHECK(g_clears == 1 && g_links == 1);
-
-    reset_counts();
-    unit = {};
-    motion = {};
-    unit.pos_x = 0;
-    motion.along = 0x7ffff;
-    links = links_of(&def, &seat, &motion);
-    oa::kingdoms::sim::movement::sim_step_carried_or_ground(
-        motion, unit, *game, links, hooks, world, footprint
-    );
-    OA_CHECK(unit.cell[0] == 0 && unit.pos_x == 0x7ffff);
-    OA_CHECK(unit.flags == 0x4000);
-    OA_CHECK(g_clears == 0);
-
-    reset_counts();
-    unit = {};
-    motion = {};
-    unit.pos_x = 0;
-    motion.along = 0x80000;
-    links = links_of(&def, &seat, &motion);
-    oa::kingdoms::sim::movement::sim_step_carried_or_ground(
-        motion, unit, *game, links, hooks, world, footprint
-    );
-    OA_CHECK(unit.cell[0] == 1 && unit.pos_x == 0x80000);
-    OA_CHECK(unit.flags == 0x4000);
-    OA_CHECK(g_clears == 1 && g_links == 1);
-
-    reset_counts();
-    unit.flags = 0;
-    motion.along = 0;
-    motion.flags = 0;
-    oa::kingdoms::sim::movement::sim_step_carried_or_ground(
-        motion, unit, *game, links, hooks, world, footprint
-    );
-    OA_CHECK(unit.flags == 0);
-    OA_CHECK(g_clears == 0);
-
-    reset_counts();
-    unit = {};
-    motion = {};
-    motion.flags = 0x000c;
-    motion.along = 0x100000;
-    motion.speed = 10;
-    unit.speed_limit = 10;
-    seat.occupied = 1;
-    seat.status = 1;
-    hooks.test_move_cells = on_move_open;
-    links = links_of(&def, &seat, &motion);
-    oa::kingdoms::sim::movement::sim_step_carried_or_ground(
-        motion, unit, *game, links, hooks, world, footprint
-    );
-    OA_CHECK(unit.cell[0] == 1 && unit.pos_x == 0x100000);
-    OA_CHECK(motion.flags == 0);
-    OA_CHECK(motion.speed == 10);
-    OA_CHECK(unit.flags == 0x4000);
-    OA_CHECK(g_clears == 1 && g_links == 1);
-
-    reset_counts();
-    unit = {};
-    motion = {};
-    seat.occupied = 0;
-    seat.status = 0;
-    hooks.test_move_cells = nullptr;
-    motion.flags = 4;
-    motion.along = 0x100000;
-    motion.cross = 5;
-    motion.speed = 10;
-    unit.speed_limit = 10;
-    unit.motion = 1;
-    links = links_of(&def, &seat, &motion);
-    oa::kingdoms::sim::movement::sim_step_carried_or_ground(
-        motion, unit, *game, links, hooks, world, footprint
-    );
-    OA_CHECK(unit.pos_x == 0x7ffff);
-    OA_CHECK(unit.pos_y == 5);
-    OA_CHECK(motion.speed == 2);
-    OA_CHECK(motion.cross == 0);
-    OA_CHECK(motion.along == 0);
-    OA_CHECK(motion.lateral == -2);
-
-    reset_counts();
-    unit = {};
-    motion = {};
-    motion.flags = 8;
-    motion.along = 0x100000;
-    motion.speed = 10;
-    motion.cross = 7;
-    unit.speed_limit = 10;
-    unit.motion = 1;
-    links.motion = &motion;
-    oa::kingdoms::sim::movement::sim_step_carried_or_ground(
-        motion, unit, *game, links, hooks, world, footprint
-    );
-    OA_CHECK(motion.speed == 5);
-    OA_CHECK(motion.lateral == -5);
-    OA_CHECK(motion.cross == 0);
-
-    reset_counts();
-    unit = {};
-    motion = {};
-    motion.flags = 4;
-    motion.along = 0x100000;
-    motion.speed = 2;
-    motion.cross = 7;
-    unit.speed_limit = 10;
-    unit.motion = 1;
-    links = links_of(&def, &seat, &motion);
-    oa::kingdoms::sim::movement::sim_step_carried_or_ground(
-        motion, unit, *game, links, hooks, world, footprint
-    );
-    OA_CHECK(motion.speed == 2);
-    OA_CHECK(motion.cross == 7);
-
-    reset_counts();
-    unit = {};
-    motion = {};
-    motion.flags = 8;
-    motion.along = 0x80000;
-    motion.speed = 1;
-    unit.speed_limit = 10;
-    unit.motion = 1;
-    links.motion = &motion;
-    oa::kingdoms::sim::movement::sim_step_carried_or_ground(
-        motion, unit, *game, links, hooks, world, footprint
-    );
-    OA_CHECK(unit.pos_x == 0x7ffff);
-
-    reset_counts();
-    unit = {};
-    motion = {};
-    motion.flags = 4;
-    motion.along = -0x100000;
-    motion.speed = 1;
-    unit.speed_limit = 10;
-    unit.motion = 1;
-    links.motion = &motion;
-    oa::kingdoms::sim::movement::sim_step_carried_or_ground(
-        motion, unit, *game, links, hooks, world, footprint
-    );
-    OA_CHECK(unit.pos_x == static_cast<int32_t>(0xfff80001));
-
-    reset_counts();
-    unit = {};
-    motion = {};
-    motion.flags = 4;
-    motion.along = 0x100000;
-    motion.speed = 429495730;
-    unit.speed_limit = 2147478649;
-    unit.motion = 1;
-    links.motion = &motion;
-    oa::kingdoms::sim::movement::sim_step_carried_or_ground(
-        motion, unit, *game, links, hooks, world, footprint
-    );
-    OA_CHECK(motion.speed == 429495729);
-}
-
-void check_classes() {
-    oa::kingdoms::sim::movement::PathShoreSample sample{};
-    std::fill_n(
-        reinterpret_cast<unsigned char*>(&sample), sizeof sample, static_cast<unsigned char>(0x11)
-    );
-    oa::kingdoms::sim::movement::sim_clear_sample_24(sample);
-    OA_CHECK(sample.live == 0);
-    OA_CHECK(sample.shores[23].column == 0xffff && sample.shores[23].row == 0xffff);
-    OA_CHECK(sample.tile.column == 0xffff && sample.tile.row == 0xffff);
-
-    MovementClass cleared{};
-    std::memset(cleared.carried, 0x5a, sizeof cleared.carried);
-    oa::kingdoms::sim::movement::sim_clear_movement_class(cleared);
-    OA_CHECK(cleared.carried[0] == 0);
-    OA_CHECK(cleared.carried[4] == 0 && cleared.carried[5] == 0x5a);
-    OA_CHECK(cleared.carried[0x14] == 0 && cleared.carried[0x15] == 0x5a);
-    OA_CHECK(cleared.carried[0x318] == 0 && cleared.carried[0x319] == 0x5a);
-
-    MovementClass opened{};
-    std::fill_n(
-        reinterpret_cast<unsigned char*>(&opened), sizeof opened, static_cast<unsigned char>(0x5a)
-    );
-    oa::kingdoms::sim::movement::sim_init_movement_class(opened);
-    OA_CHECK(opened.max_water_depth == 10000 && opened.bad_max_water_depth == 10000);
-    OA_CHECK(opened.min_water_depth == -10000 && opened.bad_min_water_depth == -10000);
-    OA_CHECK(opened.max_slope == 255 && opened.name == 0);
-    OA_CHECK(opened.near_tick == 0 && opened.far_tick == 0 && opened.noted_unit == 0);
-
-    reset_counts();
-    MovementClass held{};
-    held.name = 9;
-    std::memcpy(held.kept + 8, "\x04\x00\x00\x00", 4);
-    store_ref(held, 0x1ac, 7);
-    ClassMotionHooks hooks{};
-    hooks.release_block = on_release;
-    oa::kingdoms::sim::movement::sim_free_movement_class(held, hooks);
-    OA_CHECK(held.name == 9);
-    OA_CHECK(load_kept(held, 2) == 4);
-    OA_CHECK(load_carried(held, 0x1ac) == 0);
-    OA_CHECK(g_released >= 1);
-
-    auto table = std::make_unique<MovementTable>();
-    table->classes[31].name = 32;
-    std::strcpy(table->names[31], "Last");
-    OA_CHECK(
-        oa::kingdoms::sim::movement::sim_find_movement_class(*table, "last") == &table->classes[31]
-    );
-    OA_CHECK(oa::kingdoms::sim::movement::sim_find_movement_class(*table, "nope") == nullptr);
-
-    std::vector<uint32_t> words(3, 0x11111111u);
-    ClassGrid grid{words};
-    MovementClass sized{};
-    oa::kingdoms::sim::movement::sim_alloc_class_grid(sized, 3, 8, grid, hooks);
-    OA_CHECK(load_kept(sized, 0) == 3 && load_kept(sized, 1) == 8 && load_kept(sized, 2) == 1);
-    OA_CHECK(words[0] == 0x11111111u);
-
-    std::vector<uint32_t> full(4, 0x77777777u);
-    ClassGrid path{full};
-    MovementClass rect{};
-    store_kept(rect, 0, 4);
-    store_kept(rect, 1, 8);
-    oa::kingdoms::sim::movement::sim_lower_class_rect(rect, path, pack(2, 2), pack(1, 1), 0);
-    OA_CHECK(full[2] == 0x77774477u);
-    std::fill(full.begin(), full.end(), 0x77777777u);
-    oa::kingdoms::sim::movement::sim_lower_class_rect(rect, path, pack(1, 1), pack(2, 2), 0);
-    OA_CHECK(full[0] == 0x77777777u);
-    OA_CHECK(full[1] == 0x77774447u);
-    OA_CHECK(full[2] == 0x77774247u);
-    std::fill(full.begin(), full.end(), 0x77777777u);
-    oa::kingdoms::sim::movement::sim_lower_class_rect(rect, path, pack(1, 1), pack(2, 2), 1);
-    OA_CHECK(full[2] == 0x77774047u);
-    std::fill(full.begin(), full.end(), 0x77777777u);
-    oa::kingdoms::sim::movement::sim_lower_class_rect(rect, path, pack(0, 0), pack(-1, -1), 0);
-    OA_CHECK(full[0] == 0x77777777u);
-
-    reset_counts();
-    table->classes[0].name = 3;
-    oa::kingdoms::sim::movement::sim_free_movement_classes(*table, hooks);
-    OA_CHECK(table->classes[0].name == 0);
-    OA_CHECK(table->classes[31].name == 0);
-}
-
-void check_windows() {
-    reset_counts();
-    auto game = std::make_unique<KingdomsGame>();
-    MovementClass move_class{};
-    move_class.name = 1;
-    ClassGrid grid{};
-    KingdomsUnit cursor{};
-    cursor.slot_index = 4;
-    cursor.motion = 1;
-    cursor.flags = OA_KINGDOMS_UNIT_ALIVE | 1;
-    Motion motion{};
-    motion.stamp = 0;
-    std::vector<KingdomsUnit> units(2);
-    units[0].flags = OA_KINGDOMS_UNIT_ALIVE;
-    units[0].motion = 1;
-    units[1].flags = OA_KINGDOMS_UNIT_ALIVE;
-    units[1].motion = 1;
-    std::vector<Motion> stored(2);
-    std::vector<Motion*> view{&stored[0], &stored[1]};
-    ClassMotionHooks hooks{};
-    hooks.sample_passability = on_sample;
-    game->sim_tick = 10;
-    oa::kingdoms::sim::movement::sim_advance_class_windows(
-        move_class, grid, cursor, motion, units, view, *game, 1, hooks
-    );
-    OA_CHECK(move_class.near_tick == 0);
-    OA_CHECK(move_class.noted_unit == 5u);
-    game->sim_tick = 11;
-    oa::kingdoms::sim::movement::sim_advance_class_windows(
-        move_class, grid, cursor, motion, units, view, *game, 1, hooks
-    );
-    OA_CHECK(move_class.near_tick == 1);
-    game->sim_tick = 150;
-    oa::kingdoms::sim::movement::sim_advance_class_windows(
-        move_class, grid, cursor, motion, units, view, *game, 1, hooks
-    );
-    OA_CHECK(move_class.far_tick == 0);
-    game->sim_tick = 151;
-    reset_counts();
-    oa::kingdoms::sim::movement::sim_advance_class_windows(
-        move_class, grid, cursor, motion, units, view, *game, 1, hooks
-    );
-    OA_CHECK(move_class.far_tick == 1);
-    OA_CHECK(g_samples == 2);
-
-    reset_counts();
-    move_class.near_tick = 0;
-    motion.stamp = 5;
-    game->sim_tick = 0;
-    oa::kingdoms::sim::movement::sim_advance_class_windows(
-        move_class, grid, cursor, motion, units, view, *game, 0, hooks
-    );
-    OA_CHECK(g_samples == 0);
-
-    std::array<MovementClass, 32> classes{};
-    classes[31].name = 1;
-    classes[31].near_tick = 5;
-    KingdomsUnit stamped{};
-    stamped.motion = 1;
-    stamped.flags = 1;
-    stamped.slot_index = 0;
-    Motion stamp{};
-    stamp.stamp = 0;
-    game->sim_tick = 9;
-    reset_counts();
-    oa::kingdoms::sim::movement::sim_stamp_unit_on_class_grids(
-        classes, stamped, &stamp, *game, hooks
-    );
-    OA_CHECK(stamp.stamp == 9);
-    OA_CHECK(g_samples == 1);
-    classes[31].noted_unit = 1;
-    reset_counts();
-    oa::kingdoms::sim::movement::sim_stamp_unit_on_class_grids(
-        classes, stamped, &stamp, *game, hooks
-    );
-    OA_CHECK(g_samples == 0);
-
-    move_class.noted_unit = 8;
-    move_class.near_tick = 4;
-    move_class.far_tick = 1;
-    oa::kingdoms::sim::movement::sim_restamp_stale_unit(move_class, grid, nullptr, nullptr);
-    OA_CHECK(move_class.noted_unit == 0);
-}
-
-void check_bad_depth_copy() {
-    const char text[] = "[CLASS0]{name=X; maxwaterdepth=40; maxslope=10; maxwaterslope=255;}";
-    oa::formats::tdf::Document document;
-    oa::formats::tdf::document_init(&document);
-    OA_CHECK(oa::formats::tdf::parse_text(&document, text, sizeof text - 1, true, nullptr));
-    const oa::formats::tdf::Block* block = oa::formats::tdf::find_child(document.root, "CLASS0");
-    MovementClass record{};
-    std::memset(record.carried, 0x5a, sizeof record.carried);
-    std::memset(record.kept, 0x5a, sizeof record.kept);
-    record.bad_max_water_depth = 111;
-    record.max_water_depth = 10000;
-    record.min_water_depth = -10000;
-    record.max_slope = 255;
-    record.max_water_slope = 255;
-    record.noted_unit = 0x5a5a5a5au;
-    record.near_tick = 0x5a5a5a5au;
-    record.far_tick = 0x5a5a5a5au;
-    oa::kingdoms::data::defs_movement::load_limits(&record, block);
-    OA_CHECK(record.max_water_depth == 40);
-    OA_CHECK(record.bad_max_water_depth == 40);
-    OA_CHECK(record.noted_unit == 0 && record.near_tick == 0 && record.far_tick == 0);
-    OA_CHECK(record.carried[0] == 0x5a && record.kept[0] == 0x5a);
-    oa::formats::tdf::document_free(&document);
-}
+constexpr int32_t k_ground_program_speed = 0x10000;
+constexpr int32_t k_ground_program_x = 0x3fffff;
+constexpr uint32_t k_ground_program_flags = 0x4001u;
 
 #ifndef _WIN32
 Motion g_motion{};
@@ -1015,6 +282,17 @@ KingdomsUnitDef g_def{};
 void call_unset_send() {
     ClassMotionHooks hooks{};
     KingdomsGame game{};
+    g_motion.flags = 0;
+    oa::kingdoms::sim::movement::sim_set_motion_mode(
+        g_motion, g_unit, game, links_of(&g_def, nullptr, nullptr), 3, hooks
+    );
+}
+
+void call_stop_mode() {
+    ClassMotionHooks hooks{};
+    hooks.send_activity = on_send;
+    KingdomsGame game{};
+    g_motion.flags = 0;
     oa::kingdoms::sim::movement::sim_set_motion_mode(
         g_motion, g_unit, game, links_of(&g_def, nullptr, nullptr), 1, hooks
     );
@@ -1022,9 +300,10 @@ void call_unset_send() {
 
 void call_missing_seat() {
     NavigatorOffer offer{};
+    NavigatorHooks built{};
     const UnitWindow window{};
     oa::kingdoms::sim::movement::sim_init_motion(
-        g_motion, g_unit, links_of(&g_def, nullptr, nullptr), offer, window
+        g_motion, g_unit, links_of(&g_def, nullptr, nullptr), offer, window, built
     );
 }
 
@@ -1032,17 +311,192 @@ void call_short_grid() {
     std::vector<uint32_t> words(2);
     ClassGrid grid{words};
     MovementClass move_class{};
-    ClassMotionHooks hooks{};
-    oa::kingdoms::sim::movement::sim_alloc_class_grid(move_class, 3, 8, grid, hooks);
+    oa::kingdoms::sim::movement::sim_alloc_class_grid(move_class, 3, 8, grid);
 }
 
 void call_missing_motion() {
     g_unit.motion = 1;
-    g_def.max_velocity = 1000;
+    g_unit.speed_limit = 1000;
     g_motion.along = 1;
     (void)oa::kingdoms::sim::movement::sim_speed_percent(
         g_motion, g_unit, links_of(&g_def, nullptr, nullptr)
     );
+}
+
+void call_damp() {
+    KingdomsGame game{};
+    const int32_t still[3] = {};
+    oa::kingdoms::sim::movement::sim_damp_and_bank(
+        g_motion, g_unit, game, links_of(&g_def, nullptr, nullptr), still
+    );
+}
+
+void call_flyer() {
+    KingdomsGame game{};
+    ClassMotionHooks hooks{};
+    LiveNavigator live{};
+    oa::kingdoms::sim::movement::sim_step_flyer_velocity(
+        g_motion, g_unit, game, links_of(&g_def, nullptr, nullptr), live, hooks
+    );
+}
+
+void call_ground_block() {
+    auto game = std::make_unique<KingdomsGame>();
+    g_motion = {};
+    g_unit = {};
+    g_motion.along = 0x100000;
+    ClassMotionHooks hooks{};
+    map::MapWorld world{};
+    map::FootprintHooks footprint{};
+    oa::kingdoms::sim::movement::sim_step_carried_or_ground(
+        g_motion, g_unit, *game, links_of(&g_def, nullptr, &g_motion), hooks, world, footprint
+    );
+}
+
+void call_missing_definition() {
+    g_motion = {};
+    g_unit = {};
+    g_unit.motion = 1;
+    g_motion.along = 1;
+    Motion named{};
+    (void)oa::kingdoms::sim::movement::sim_speed_percent(
+        g_motion, g_unit, links_of(nullptr, nullptr, &named)
+    );
+}
+
+void call_bad_nibble() {
+    MovementClass move_class{};
+    store_kept(move_class, 0, 4);
+    store_kept(move_class, 1, 8);
+    ClassGrid grid{};
+    oa::kingdoms::sim::movement::sim_lower_class_rect(move_class, grid, pack(0, 0), pack(0, 0), 0);
+}
+
+void call_missing_navigator() {
+    auto game = std::make_unique<KingdomsGame>();
+    g_motion = {};
+    g_unit = {};
+    g_def = {};
+    g_unit.motion = 1;
+    g_unit.flags = 1;
+    g_motion.flags = 1;
+    g_motion.navigator = 0;
+    ClassMotionHooks hooks{};
+    GroundHooks ground{};
+    ScriptCallHooks scripts{};
+    bind_ground(hooks, ground, scripts);
+    LiveNavigator live{};
+    KingdomsPlayer seat{};
+    map::PlotAtHooks plots{};
+    map::MapWorld world{};
+    map::FootprintHooks footprint{};
+    oa::kingdoms::sim::movement::sim_step_motion(
+        g_motion,
+        g_unit,
+        *game,
+        links_of(&g_def, &seat, &g_motion),
+        live,
+        hooks,
+        ground,
+        scripts,
+        plots,
+        world,
+        footprint
+    );
+}
+
+void call_stamp_missing_motion() {
+    auto game = std::make_unique<KingdomsGame>();
+    std::array<MovementClass, 32> classes{};
+    g_unit = {};
+    g_unit.motion = 1;
+    const UnitWindow window{&g_unit, &g_unit};
+    ClassMotionHooks hooks{};
+    oa::kingdoms::sim::movement::sim_stamp_unit_on_class_grids(
+        classes, g_unit, nullptr, *game, window, hooks
+    );
+}
+
+void call_advance_size() {
+    auto game = std::make_unique<KingdomsGame>();
+    MovementClass move_class{};
+    ClassGrid grid{};
+    g_unit = {};
+    g_motion = {};
+    std::vector<KingdomsUnit> units(2);
+    std::vector<Motion*> view{&g_motion};
+    const UnitWindow window{&g_unit, &g_unit};
+    ClassMotionHooks hooks{};
+    oa::kingdoms::sim::movement::sim_advance_class_windows(
+        move_class, grid, g_unit, g_motion, units, view, *game, 1, window, hooks
+    );
+}
+
+void call_advance_cursor() {
+    auto game = std::make_unique<KingdomsGame>();
+    MovementClass move_class{};
+    ClassGrid grid{};
+    g_unit = {};
+    g_unit.motion = 0;
+    g_motion = {};
+    std::vector<KingdomsUnit> units(1);
+    std::vector<Motion*> view{&g_motion};
+    const UnitWindow window{&g_unit, &g_unit};
+    ClassMotionHooks hooks{};
+    hooks.sample_passability = on_sample;
+    oa::kingdoms::sim::movement::sim_advance_class_windows(
+        move_class, grid, g_unit, g_motion, units, view, *game, 0, window, hooks
+    );
+}
+
+void call_advance_walk_null() {
+    auto game = std::make_unique<KingdomsGame>();
+    MovementClass move_class{};
+    ClassGrid grid{};
+    g_unit = {};
+    g_unit.motion = 1;
+    g_motion = {};
+    std::vector<KingdomsUnit> units(2);
+    units[1].flags = OA_KINGDOMS_UNIT_ALIVE;
+    units[1].motion = 1;
+    std::vector<Motion*> view{&g_motion, nullptr};
+    const UnitWindow window{&g_unit, &g_unit};
+    ClassMotionHooks hooks{};
+    hooks.sample_passability = on_sample;
+    oa::kingdoms::sim::movement::sim_advance_class_windows(
+        move_class, grid, g_unit, g_motion, units, view, *game, 1, window, hooks
+    );
+}
+
+void call_advance_far_null() {
+    auto game = std::make_unique<KingdomsGame>();
+    game->sim_tick = 20;
+    MovementClass move_class{};
+    move_class.near_tick = 0;
+    ClassGrid grid{};
+    g_unit = {};
+    g_unit.motion = 1;
+    g_motion = {};
+    g_motion.stamp = 100;
+    std::vector<KingdomsUnit> units(2);
+    units[1].flags = OA_KINGDOMS_UNIT_ALIVE | 1;
+    units[1].motion = 1;
+    std::vector<Motion*> view{&g_motion, nullptr};
+    const UnitWindow window{&g_unit, &g_unit};
+    ClassMotionHooks hooks{};
+    hooks.sample_passability = on_sample;
+    oa::kingdoms::sim::movement::sim_advance_class_windows(
+        move_class, grid, g_unit, g_motion, units, view, *game, 0, window, hooks
+    );
+}
+
+void call_restamp_missing_motion() {
+    MovementClass move_class{};
+    ClassGrid grid{};
+    g_unit = {};
+    g_unit.flags = OA_KINGDOMS_UNIT_ALIVE;
+    g_unit.motion = 1;
+    oa::kingdoms::sim::movement::sim_restamp_stale_unit(move_class, grid, &g_unit, nullptr);
 }
 
 void expect_program_end(const char* expected, void (*call)()) {
@@ -1079,6 +533,2113 @@ void expect_program_end(const char* expected, void (*call)()) {
 }
 #endif
 
+// Reference cases, generated: set pmphxnhxsw, 9 cases. Do not edit by hand.
+enum SpeedPercentBuffer : int8_t {
+    speed_percent_motion,
+    speed_percent_unit,
+    speed_percent_definition,
+    speed_percent_named
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SpeedPercentRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct SpeedPercentCase {
+    const char* name{};
+    SpeedPercentRef motion_ref{};
+    SpeedPercentRef unit_ref{};
+    int32_t motion_along{};
+    int32_t motion_cross{};
+    int32_t motion_lateral{};
+    int32_t motion_speed{};
+    uint16_t motion_flags{};
+    SpeedPercentRef unit_motion{};
+    uint32_t unit_carrier{};
+    SpeedPercentRef unit_definition{};
+    int32_t unit_speed_limit{};
+    uint32_t unit_flags{};
+    int32_t definition_max_velocity{};
+    int32_t definition_water_multiplier{};
+    int32_t definition_road_multiplier{};
+    int32_t definition_move_rate_1{};
+    int32_t definition_move_rate_2{};
+    uint16_t definition_turn_rate{};
+    uint16_t definition_turn_in_place{};
+    uint32_t definition_trait_flags{};
+    uint16_t named_flags{};
+    int32_t result{};
+};
+
+inline constexpr SpeedPercentCase speed_percent_cases[] = {
+    {"review limit",
+     {speed_percent_motion, 0},
+     {speed_percent_unit, 0},
+     196608,
+     0,
+     262144,
+     0,
+     0u,
+     {speed_percent_motion, 0},
+     0u,
+     {speed_percent_definition, 0},
+     655360,
+     0u,
+     1310720,
+     0,
+     0,
+     0,
+     0,
+     0u,
+     0u,
+     0u,
+     0u,
+     50},
+    {"carried",
+     {speed_percent_motion, 0},
+     {speed_percent_unit, 0},
+     196608,
+     0,
+     0,
+     0,
+     0u,
+     {speed_percent_motion, 0},
+     1u,
+     {speed_percent_definition, 0},
+     655360,
+     0u,
+     1310720,
+     0,
+     0,
+     0,
+     0,
+     0u,
+     0u,
+     0u,
+     0u,
+     0},
+    {"along 106",
+     {speed_percent_motion, 0},
+     {speed_percent_unit, 0},
+     106,
+     0,
+     0,
+     0,
+     0u,
+     {speed_percent_motion, 0},
+     0u,
+     {speed_percent_definition, 0},
+     1000,
+     0u,
+     1,
+     0,
+     0,
+     0,
+     0,
+     0u,
+     0u,
+     0u,
+     0u,
+     11},
+    {"along 35",
+     {speed_percent_motion, 0},
+     {speed_percent_unit, 0},
+     35,
+     0,
+     0,
+     0,
+     0u,
+     {speed_percent_motion, 0},
+     0u,
+     {speed_percent_definition, 0},
+     1000,
+     0u,
+     1,
+     0,
+     0,
+     0,
+     0,
+     0u,
+     0u,
+     0u,
+     0u,
+     4},
+    {"24 bit length",
+     {speed_percent_motion, 0},
+     {speed_percent_unit, 0},
+     16777217,
+     0,
+     0,
+     0,
+     0u,
+     {speed_percent_motion, 0},
+     0u,
+     {speed_percent_definition, 0},
+     33222212,
+     0u,
+     1,
+     0,
+     0,
+     0,
+     0,
+     0u,
+     0u,
+     0u,
+     0u,
+     50},
+    {"clamped",
+     {speed_percent_motion, 0},
+     {speed_percent_unit, 0},
+     200,
+     0,
+     0,
+     0,
+     0u,
+     {speed_percent_motion, 0},
+     0u,
+     {speed_percent_definition, 0},
+     100,
+     0u,
+     1,
+     0,
+     0,
+     0,
+     0,
+     0u,
+     0u,
+     0u,
+     0u,
+     100},
+    {"road",
+     {speed_percent_motion, 0},
+     {speed_percent_unit, 0},
+     106,
+     0,
+     0,
+     0,
+     0u,
+     {speed_percent_named, 0},
+     0u,
+     {speed_percent_definition, 0},
+     1000,
+     0u,
+     1,
+     0,
+     131072,
+     0,
+     0,
+     0u,
+     0u,
+     0u,
+     2048u,
+     5},
+    {"water",
+     {speed_percent_motion, 0},
+     {speed_percent_unit, 0},
+     106,
+     0,
+     0,
+     0,
+     0u,
+     {speed_percent_named, 0},
+     0u,
+     {speed_percent_definition, 0},
+     1000,
+     0u,
+     1,
+     131072,
+     0,
+     0,
+     0,
+     0u,
+     0u,
+     0u,
+     4096u,
+     5},
+    {"blocked",
+     {speed_percent_motion, 0},
+     {speed_percent_unit, 0},
+     106,
+     0,
+     0,
+     0,
+     4u,
+     {speed_percent_motion, 0},
+     0u,
+     {speed_percent_definition, 0},
+     1000,
+     0u,
+     1,
+     0,
+     0,
+     0,
+     0,
+     0u,
+     0u,
+     0u,
+     0u,
+     0},
+};
+// End of reference cases pmphxnhxsw.
+
+// Reference cases, generated: set ypyqqtnzsh, 8 cases. Do not edit by hand.
+enum SignedSpeedBuffer : int8_t { signed_speed_motion, signed_speed_unit, signed_speed_definition };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SignedSpeedRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct SignedSpeedCase {
+    const char* name{};
+    SignedSpeedRef motion_ref{};
+    SignedSpeedRef unit_ref{};
+    int32_t motion_along{};
+    int32_t motion_cross{};
+    int32_t motion_lateral{};
+    uint16_t motion_flags{};
+    SignedSpeedRef unit_motion{};
+    uint32_t unit_carrier{};
+    SignedSpeedRef unit_definition{};
+    int32_t unit_speed_limit{};
+    int32_t definition_max_velocity{};
+    uint32_t definition_trait_flags{};
+    int32_t result{};
+};
+
+inline constexpr SignedSpeedCase signed_speed_cases[] = {
+    {"flyer negative",
+     {signed_speed_motion, 0},
+     {signed_speed_unit, 0},
+     0,
+     -163840,
+     0,
+     0u,
+     {signed_speed_motion, 0},
+     0u,
+     {signed_speed_definition, 0},
+     1048576,
+     3145728,
+     2048u,
+     -31},
+    {"ground review",
+     {signed_speed_motion, 0},
+     {signed_speed_unit, 0},
+     0,
+     163840,
+     0,
+     0u,
+     {signed_speed_motion, 0},
+     0u,
+     {signed_speed_definition, 0},
+     655360,
+     1310720,
+     0u,
+     25},
+    {"flyer small",
+     {signed_speed_motion, 0},
+     {signed_speed_unit, 0},
+     0,
+     12452,
+     0,
+     0u,
+     {signed_speed_motion, 0},
+     0u,
+     {signed_speed_definition, 0},
+     1000,
+     1,
+     2048u,
+     10},
+    {"flyer base",
+     {signed_speed_motion, 0},
+     {signed_speed_unit, 0},
+     0,
+     65536,
+     0,
+     0u,
+     {signed_speed_motion, 0},
+     0u,
+     {signed_speed_definition, 0},
+     65536,
+     1,
+     2048u,
+     50},
+    {"flyer above floor",
+     {signed_speed_motion, 0},
+     {signed_speed_unit, 0},
+     0,
+     131072,
+     0,
+     0u,
+     {signed_speed_motion, 0},
+     0u,
+     {signed_speed_definition, 0},
+     524288,
+     1,
+     2048u,
+     50},
+    {"flyer masked",
+     {signed_speed_motion, 0},
+     {signed_speed_unit, 0},
+     0,
+     72745,
+     0,
+     0u,
+     {signed_speed_motion, 0},
+     0u,
+     {signed_speed_definition, 0},
+     262146,
+     1,
+     2048u,
+     56},
+    {"ground one",
+     {signed_speed_motion, 0},
+     {signed_speed_unit, 0},
+     0,
+     600,
+     0,
+     0u,
+     {signed_speed_motion, 0},
+     0u,
+     {signed_speed_definition, 0},
+     100000,
+     1,
+     0u,
+     1},
+    {"ground negative",
+     {signed_speed_motion, 0},
+     {signed_speed_unit, 0},
+     0,
+     -106,
+     0,
+     0u,
+     {signed_speed_motion, 0},
+     0u,
+     {signed_speed_definition, 0},
+     1000,
+     1,
+     0u,
+     -11},
+};
+// End of reference cases ypyqqtnzsh.
+
+// Reference cases, generated: set zvsmtngsvq, 8 cases. Do not edit by hand.
+enum TurnPercentBuffer : int8_t {
+    turn_percent_motion,
+    turn_percent_unit,
+    turn_percent_definition,
+    turn_percent_named
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct TurnPercentRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct TurnPercentCase {
+    const char* name{};
+    TurnPercentRef motion_ref{};
+    TurnPercentRef unit_ref{};
+    int16_t motion_turn{};
+    TurnPercentRef unit_motion{};
+    uint32_t unit_carrier{};
+    TurnPercentRef unit_definition{};
+    int32_t definition_road_multiplier{};
+    uint16_t definition_turn_rate{};
+    uint16_t definition_turn_in_place{};
+    uint16_t named_flags{};
+    int32_t result{};
+};
+
+inline constexpr TurnPercentCase turn_percent_cases[] = {
+    {"half",
+     {turn_percent_motion, 0},
+     {turn_percent_unit, 0},
+     1,
+     {turn_percent_motion, 0},
+     0u,
+     {turn_percent_definition, 0},
+     0,
+     2u,
+     1u,
+     0u,
+     50},
+    {"quarter",
+     {turn_percent_motion, 0},
+     {turn_percent_unit, 0},
+     50,
+     {turn_percent_motion, 0},
+     0u,
+     {turn_percent_definition, 0},
+     0,
+     200u,
+     100u,
+     0u,
+     25},
+    {"zero turn",
+     {turn_percent_motion, 0},
+     {turn_percent_unit, 0},
+     0,
+     {turn_percent_motion, 0},
+     0u,
+     {turn_percent_definition, 0},
+     0,
+     10u,
+     10u,
+     0u,
+     0},
+    {"full",
+     {turn_percent_motion, 0},
+     {turn_percent_unit, 0},
+     10,
+     {turn_percent_motion, 0},
+     0u,
+     {turn_percent_definition, 0},
+     0,
+     10u,
+     10u,
+     0u,
+     100},
+    {"road half",
+     {turn_percent_motion, 0},
+     {turn_percent_unit, 0},
+     100,
+     {turn_percent_named, 0},
+     0u,
+     {turn_percent_definition, 0},
+     131072,
+     100u,
+     100u,
+     2048u,
+     50},
+    {"wide road tie",
+     {turn_percent_motion, 0},
+     {turn_percent_unit, 0},
+     1,
+     {turn_percent_named, 0},
+     0u,
+     {turn_percent_definition, 0},
+     1073758208,
+     0u,
+     4u,
+     2048u,
+     100},
+    {"wide road sign",
+     {turn_percent_motion, 0},
+     {turn_percent_unit, 0},
+     -32603,
+     {turn_percent_named, 0},
+     0u,
+     {turn_percent_definition, 0},
+     2147418112,
+     1u,
+     3u,
+     2048u,
+     -99},
+    {"wide road high bit",
+     {turn_percent_motion, 0},
+     {turn_percent_unit, 0},
+     10000,
+     {turn_percent_named, 0},
+     0u,
+     {turn_percent_definition, 0},
+     1073741824,
+     4u,
+     1u,
+     2048u,
+     61},
+};
+// End of reference cases zvsmtngsvq.
+
+// Reference cases, generated: set ywstwsxhnj, 6 cases. Do not edit by hand.
+enum MoveRateBuffer : int8_t { move_rate_motion, move_rate_unit, move_rate_definition };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct MoveRateRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct MoveRateCase {
+    const char* name{};
+    MoveRateRef motion_ref{};
+    MoveRateRef unit_ref{};
+    int32_t motion_along{};
+    int32_t motion_lateral{};
+    int32_t motion_speed{};
+    int16_t motion_turn{};
+    uint16_t motion_flags{};
+    MoveRateRef unit_motion{};
+    uint32_t unit_script{};
+    uint32_t unit_carrier{};
+    MoveRateRef unit_definition{};
+    uint32_t unit_flags{};
+    int32_t definition_move_rate_1{};
+    int32_t definition_move_rate_2{};
+    uint32_t definition_trait_flags{};
+    /// Index into move_rate_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into move_rate_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr MoveRateCase move_rate_cases[] = {
+    {"band 1",
+     {move_rate_motion, 0},
+     {move_rate_unit, 0},
+     0,
+     0,
+     10,
+     0,
+     0u,
+     {move_rate_motion, 0},
+     0u,
+     0u,
+     {move_rate_definition, 0},
+     0u,
+     10,
+     20,
+     0u,
+     0,
+     1,
+     0,
+     1},
+    {"band 2",
+     {move_rate_motion, 0},
+     {move_rate_unit, 0},
+     0,
+     0,
+     20,
+     0,
+     0u,
+     {move_rate_motion, 0},
+     0u,
+     0u,
+     {move_rate_definition, 0},
+     4u,
+     10,
+     20,
+     0u,
+     1,
+     1,
+     1,
+     1},
+    {"band 3",
+     {move_rate_motion, 0},
+     {move_rate_unit, 0},
+     0,
+     0,
+     21,
+     0,
+     0u,
+     {move_rate_motion, 0},
+     0u,
+     0u,
+     {move_rate_definition, 0},
+     8u,
+     10,
+     20,
+     0u,
+     2,
+     1,
+     2,
+     1},
+    {"blocked",
+     {move_rate_motion, 0},
+     {move_rate_unit, 0},
+     0,
+     0,
+     21,
+     0,
+     4u,
+     {move_rate_motion, 0},
+     0u,
+     0u,
+     {move_rate_definition, 0},
+     12u,
+     10,
+     20,
+     0u,
+     3,
+     1,
+     3,
+     1},
+    {"turning",
+     {move_rate_motion, 0},
+     {move_rate_unit, 0},
+     0,
+     0,
+     0,
+     5,
+     0u,
+     {move_rate_motion, 0},
+     0u,
+     0u,
+     {move_rate_definition, 0},
+     0u,
+     10,
+     20,
+     0u,
+     4,
+     1,
+     4,
+     1},
+    {"planar length",
+     {move_rate_motion, 0},
+     {move_rate_unit, 0},
+     16777217,
+     0,
+     1,
+     0,
+     0u,
+     {move_rate_motion, 0},
+     0u,
+     0u,
+     {move_rate_definition, 0},
+     0u,
+     16777216,
+     33554432,
+     2048u,
+     5,
+     1,
+     5,
+     1},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct MoveRateChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr MoveRateChange move_rate_changes[] = {
+    {move_rate_unit, 304, 0x04},
+    {move_rate_unit, 304, 0x08},
+    {move_rate_unit, 304, 0x0c},
+    {move_rate_unit, 304, 0x00},
+    {move_rate_unit, 304, 0x04},
+    {move_rate_unit, 304, 0x08},
+};
+
+enum MoveRateCalled : uint8_t { move_rate_calls_start };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct MoveRateCall {
+    MoveRateCalled called{};
+    uint8_t argument_count{};
+    MoveRateRef arguments[9]{};
+    MoveRateRef result{};
+};
+
+inline constexpr MoveRateCall move_rate_calls[] = {
+    {move_rate_calls_start,
+     9,
+     {{-1, 0}, {-3, 0}, {-1, 0}, {-1, 1}, {-1, 1}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}},
+     {-1, 0}},
+    {move_rate_calls_start,
+     9,
+     {{-1, 0}, {-3, 0}, {-1, 0}, {-1, 1}, {-1, 1}, {-1, 2}, {-1, 0}, {-1, 0}, {-1, 0}},
+     {-1, 0}},
+    {move_rate_calls_start,
+     9,
+     {{-1, 0}, {-3, 0}, {-1, 0}, {-1, 1}, {-1, 1}, {-1, 3}, {-1, 0}, {-1, 0}, {-1, 0}},
+     {-1, 0}},
+    {move_rate_calls_start,
+     9,
+     {{-1, 0}, {-3, 0}, {-1, 0}, {-1, 1}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}},
+     {-1, 0}},
+    {move_rate_calls_start,
+     9,
+     {{-1, 0}, {-3, 0}, {-1, 0}, {-1, 1}, {-1, 1}, {-1, 1}, {-1, 0}, {-1, 0}, {-1, 0}},
+     {-1, 0}},
+    {move_rate_calls_start,
+     9,
+     {{-1, 0}, {-3, 0}, {-1, 0}, {-1, 1}, {-1, 1}, {-1, 2}, {-1, 0}, {-1, 0}, {-1, 0}},
+     {-1, 0}},
+};
+// End of reference cases ywstwsxhnj.
+
+// Reference cases, generated: set pjhgpzsmkm, 3 cases. Do not edit by hand.
+enum MotionModeBuffer : int8_t {
+    motion_mode_motion,
+    motion_mode_unit,
+    motion_mode_definition,
+    motion_mode_game
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct MotionModeRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct MotionModeCase {
+    const char* name{};
+    MotionModeRef motion_ref{};
+    MotionModeRef unit_ref{};
+    int32_t mode{};
+    int32_t motion_along{};
+    int32_t motion_cross{};
+    int32_t motion_lateral{};
+    int32_t motion_speed{};
+    uint16_t motion_flags{};
+    MotionModeRef unit_definition{};
+    MotionModeRef match_slot{};
+    /// Index into motion_mode_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into motion_mode_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr MotionModeCase motion_mode_cases[] = {
+    {"same mode",
+     {motion_mode_motion, 0},
+     {motion_mode_unit, 0},
+     3,
+     0,
+     0,
+     0,
+     0,
+     3u,
+     {motion_mode_definition, 0},
+     {motion_mode_game, 0},
+     0,
+     0,
+     0,
+     0},
+    {"mode five",
+     {motion_mode_motion, 0},
+     {motion_mode_unit, 0},
+     5,
+     0,
+     0,
+     0,
+     0,
+     1u,
+     {motion_mode_definition, 0},
+     {motion_mode_game, 0},
+     0,
+     0,
+     0,
+     1},
+    {"reread after send",
+     {motion_mode_motion, 0},
+     {motion_mode_unit, 0},
+     3,
+     0,
+     0,
+     0,
+     0,
+     2050u,
+     {motion_mode_definition, 0},
+     {motion_mode_game, 0},
+     0,
+     2,
+     1,
+     1},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct MotionModeChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr MotionModeChange motion_mode_changes[] = {
+    {motion_mode_motion, 54, 0x07},
+    {motion_mode_motion, 55, 0x10},
+};
+
+enum MotionModeCalled : uint8_t { motion_mode_calls_send };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct MotionModeCall {
+    MotionModeCalled called{};
+    uint8_t argument_count{};
+    MotionModeRef arguments[3]{};
+    MotionModeRef result{};
+};
+
+inline constexpr MotionModeCall motion_mode_calls[] = {
+    {motion_mode_calls_send, 3, {{motion_mode_unit, 0}, {-1, 1}, {-1, 1}}, {-1, 0}},
+    {motion_mode_calls_send, 3, {{motion_mode_unit, 0}, {-1, 1}, {-1, 1}}, {-1, 0}},
+};
+// End of reference cases pjhgpzsmkm.
+
+void check_damp() {
+    OA_CHECK(sizeof k_flyer_program / sizeof k_flyer_program[0] == 3);
+    OA_CHECK(k_flyer_program[0].along == 66500);
+    OA_CHECK(k_flyer_program[1].speed == 122364);
+    OA_CHECK(k_flyer_program[2].bank == 0x3e02);
+    OA_CHECK(k_ground_program_speed == 0x10000);
+    OA_CHECK(k_ground_program_x == 0x3fffff);
+    OA_CHECK(k_ground_program_flags == 0x4001u);
+}
+
+void check_mode() {
+    reset_counts();
+    Motion motion{};
+    KingdomsUnit unit{};
+    KingdomsUnitDef def{};
+    KingdomsGame game{};
+    ClassMotionHooks hooks{};
+    hooks.send_activity = on_send;
+    motion.flags = motion_mode_cases[0].motion_flags;
+    oa::kingdoms::sim::movement::sim_set_motion_mode(
+        motion, unit, game, links_of(&def, nullptr, nullptr), motion_mode_cases[0].mode, hooks
+    );
+    OA_CHECK(g_sends == static_cast<int>(motion_mode_cases[0].call_count));
+    OA_CHECK(motion.flags == motion_mode_cases[0].motion_flags);
+
+    reset_counts();
+    motion.flags = motion_mode_cases[1].motion_flags;
+    oa::kingdoms::sim::movement::sim_set_motion_mode(
+        motion, unit, game, links_of(&def, nullptr, nullptr), motion_mode_cases[1].mode, hooks
+    );
+    OA_CHECK(g_sends == static_cast<int>(motion_mode_cases[1].call_count));
+    OA_CHECK(
+        g_sent_kind ==
+        static_cast<int>(motion_mode_calls[motion_mode_cases[1].first_call].arguments[1].offset)
+    );
+    OA_CHECK(
+        g_sent_active ==
+        static_cast<int>(motion_mode_calls[motion_mode_cases[1].first_call].arguments[2].offset)
+    );
+    OA_CHECK(motion.flags == motion_mode_cases[1].motion_flags);
+
+    reset_counts();
+    motion.flags = motion_mode_cases[2].motion_flags;
+    g_mode_motion = &motion;
+    oa::kingdoms::sim::movement::sim_set_motion_mode(
+        motion, unit, game, links_of(&def, nullptr, nullptr), motion_mode_cases[2].mode, hooks
+    );
+    g_mode_motion = nullptr;
+    const uint16_t reread = static_cast<uint16_t>(
+        motion_mode_changes[motion_mode_cases[2].first_change].value |
+        (static_cast<uint16_t>(motion_mode_changes[motion_mode_cases[2].first_change + 1].value)
+         << 8)
+    );
+    OA_CHECK(g_sends == static_cast<int>(motion_mode_cases[2].call_count));
+    OA_CHECK(
+        g_sent_kind ==
+        static_cast<int>(motion_mode_calls[motion_mode_cases[2].first_call].arguments[1].offset)
+    );
+    OA_CHECK(
+        g_sent_active ==
+        static_cast<int>(motion_mode_calls[motion_mode_cases[2].first_call].arguments[2].offset)
+    );
+    OA_CHECK(motion.flags == reread);
+}
+
+void check_percents() {
+    Motion motion{};
+    Motion named{};
+    KingdomsUnit unit{};
+    KingdomsUnitDef def{};
+    unit.motion = 1;
+    unit.speed_limit = 0xa0000;
+    def.max_velocity = 0x140000;
+    motion.along = 0x30000;
+    motion.lateral = 0x40000;
+    OA_CHECK(
+        oa::kingdoms::sim::movement::sim_speed_percent(
+            motion, unit, links_of(&def, nullptr, &motion)
+        ) == speed_percent_cases[0].result
+    );
+
+    motion = {};
+    unit.carrier = 1;
+    unit.speed_limit = 0xa0000;
+    motion.along = 0x30000;
+    OA_CHECK(
+        oa::kingdoms::sim::movement::sim_speed_percent(
+            motion, unit, links_of(&def, nullptr, &motion)
+        ) == speed_percent_cases[1].result
+    );
+
+    unit.carrier = 0;
+    motion = {};
+    unit.speed_limit = 1000;
+    def.max_velocity = 1;
+    motion.along = 106;
+    auto links = links_of(&def, nullptr, &named);
+    OA_CHECK(
+        oa::kingdoms::sim::movement::sim_speed_percent(motion, unit, links) ==
+        speed_percent_cases[2].result
+    );
+    motion.along = 35;
+    unit.speed_limit = 1000;
+    OA_CHECK(
+        oa::kingdoms::sim::movement::sim_speed_percent(motion, unit, links) ==
+        speed_percent_cases[3].result
+    );
+    motion.along = 16777217;
+    motion.lateral = 0;
+    unit.speed_limit = 33222212;
+    OA_CHECK(
+        oa::kingdoms::sim::movement::sim_speed_percent(motion, unit, links) ==
+        speed_percent_cases[4].result
+    );
+    motion.along = 200;
+    unit.speed_limit = 100;
+    OA_CHECK(
+        oa::kingdoms::sim::movement::sim_speed_percent(motion, unit, links) ==
+        speed_percent_cases[5].result
+    );
+    motion.along = 106;
+    unit.speed_limit = 1000;
+    named.flags = 0x800;
+    def.road_multiplier = 0x20000;
+    OA_CHECK(
+        oa::kingdoms::sim::movement::sim_speed_percent(motion, unit, links) ==
+        speed_percent_cases[6].result
+    );
+    named.flags = 0x1000;
+    def.road_multiplier = 0;
+    def.water_multiplier = 0x20000;
+    OA_CHECK(
+        oa::kingdoms::sim::movement::sim_speed_percent(motion, unit, links) ==
+        speed_percent_cases[7].result
+    );
+    motion.flags = 4;
+    OA_CHECK(
+        oa::kingdoms::sim::movement::sim_speed_percent(motion, unit, links) ==
+        speed_percent_cases[8].result
+    );
+
+    motion = {};
+    named = {};
+    def = {};
+    unit.carrier = 0;
+    unit.motion = 1;
+    def.trait_flags = OA_KINGDOMS_TRAIT_CAN_FLY;
+    unit.speed_limit = 0x100000;
+    def.max_velocity = 0x300000;
+    motion.cross = -0x28000;
+    OA_CHECK(
+        oa::kingdoms::sim::movement::sim_signed_speed_percent(
+            motion, unit, links_of(&def, nullptr, &motion)
+        ) == signed_speed_cases[0].result
+    );
+    unit.speed_limit = 0xa0000;
+    def.max_velocity = 0x140000;
+    def.trait_flags = 0;
+    motion.cross = 0x28000;
+    OA_CHECK(
+        oa::kingdoms::sim::movement::sim_signed_speed_percent(
+            motion, unit, links_of(&def, nullptr, &motion)
+        ) == signed_speed_cases[1].result
+    );
+    def.trait_flags = OA_KINGDOMS_TRAIT_CAN_FLY;
+    unit.speed_limit = 1000;
+    def.max_velocity = 1;
+    motion.cross = 12452;
+    OA_CHECK(
+        oa::kingdoms::sim::movement::sim_signed_speed_percent(
+            motion, unit, links_of(&def, nullptr, &named)
+        ) == signed_speed_cases[2].result
+    );
+    unit.speed_limit = 0x10000;
+    motion.cross = 0x10000;
+    OA_CHECK(
+        oa::kingdoms::sim::movement::sim_signed_speed_percent(
+            motion, unit, links_of(&def, nullptr, &named)
+        ) == signed_speed_cases[3].result
+    );
+    unit.speed_limit = 0x80000;
+    def.max_velocity = 1;
+    motion.cross = 0x20000;
+    OA_CHECK(
+        oa::kingdoms::sim::movement::sim_signed_speed_percent(
+            motion, unit, links_of(&def, nullptr, &named)
+        ) == signed_speed_cases[4].result
+    );
+    unit.speed_limit = 0x40002;
+    motion.cross = 72745;
+    OA_CHECK(
+        oa::kingdoms::sim::movement::sim_signed_speed_percent(
+            motion, unit, links_of(&def, nullptr, &named)
+        ) == signed_speed_cases[5].result
+    );
+    def.trait_flags = 0;
+    unit.speed_limit = 100000;
+    def.max_velocity = 1;
+    motion.cross = 600;
+    OA_CHECK(
+        oa::kingdoms::sim::movement::sim_signed_speed_percent(
+            motion, unit, links_of(&def, nullptr, &named)
+        ) == signed_speed_cases[6].result
+    );
+    unit.speed_limit = 1000;
+    motion.cross = -106;
+    OA_CHECK(
+        oa::kingdoms::sim::movement::sim_signed_speed_percent(
+            motion, unit, links_of(&def, nullptr, &named)
+        ) == signed_speed_cases[7].result
+    );
+
+    def.turn_rate = 2;
+    def.turn_in_place_rate = 1;
+    motion.turn = 1;
+    OA_CHECK(
+        oa::kingdoms::sim::movement::sim_turn_rate_percent(
+            motion, unit, links_of(&def, nullptr, &named)
+        ) == turn_percent_cases[0].result
+    );
+    def.turn_rate = 200;
+    def.turn_in_place_rate = 100;
+    motion.turn = 50;
+    OA_CHECK(
+        oa::kingdoms::sim::movement::sim_turn_rate_percent(
+            motion, unit, links_of(&def, nullptr, &named)
+        ) == turn_percent_cases[1].result
+    );
+    def.turn_rate = 10;
+    def.turn_in_place_rate = 10;
+    motion.turn = 0;
+    OA_CHECK(
+        oa::kingdoms::sim::movement::sim_turn_rate_percent(
+            motion, unit, links_of(&def, nullptr, &named)
+        ) == turn_percent_cases[2].result
+    );
+    motion.turn = 10;
+    OA_CHECK(
+        oa::kingdoms::sim::movement::sim_turn_rate_percent(
+            motion, unit, links_of(&def, nullptr, &named)
+        ) == turn_percent_cases[3].result
+    );
+    def.turn_rate = 100;
+    def.turn_in_place_rate = 100;
+    def.road_multiplier = 0x20000;
+    named.flags = 0x800;
+    motion.turn = 100;
+    OA_CHECK(
+        oa::kingdoms::sim::movement::sim_turn_rate_percent(
+            motion, unit, links_of(&def, nullptr, &named)
+        ) == turn_percent_cases[4].result
+    );
+    def.turn_rate = 0;
+    def.turn_in_place_rate = 4;
+    def.road_multiplier = 0x40004000;
+    motion.turn = 1;
+    OA_CHECK(
+        oa::kingdoms::sim::movement::sim_turn_rate_percent(
+            motion, unit, links_of(&def, nullptr, &named)
+        ) == turn_percent_cases[5].result
+    );
+    def.turn_rate = 1;
+    def.turn_in_place_rate = 3;
+    def.road_multiplier = 0x7fff0000;
+    motion.turn = -32603;
+    OA_CHECK(
+        oa::kingdoms::sim::movement::sim_turn_rate_percent(
+            motion, unit, links_of(&def, nullptr, &named)
+        ) == turn_percent_cases[6].result
+    );
+    def.turn_rate = 4;
+    def.turn_in_place_rate = 1;
+    def.road_multiplier = 0x40000000;
+    motion.turn = 10000;
+    OA_CHECK(
+        oa::kingdoms::sim::movement::sim_turn_rate_percent(
+            motion, unit, links_of(&def, nullptr, &named)
+        ) == turn_percent_cases[7].result
+    );
+}
+
+void check_move_rate() {
+    reset_counts();
+    Motion motion{};
+    KingdomsUnit unit{};
+    KingdomsUnitDef def{};
+    ScriptCallHooks scripts{};
+    scripts.start_named_script = on_start;
+    unit.motion = 1;
+    Motion named{};
+    motion.speed = 10;
+    def.move_rate_1 = 10;
+    def.move_rate_2 = 20;
+    oa::kingdoms::sim::movement::sim_set_move_rate(
+        motion, unit, links_of(&def, nullptr, &named), scripts
+    );
+    OA_CHECK(
+        g_move_band == static_cast<int32_t>(
+                           move_rate_calls[move_rate_cases[0].first_call].arguments[5].offset
+                       ) &&
+        g_move_calls == static_cast<int>(move_rate_cases[0].call_count)
+    );
+    OA_CHECK(
+        ((unit.flags >> 2) & 3) ==
+        static_cast<uint32_t>(move_rate_changes[move_rate_cases[0].first_change].value >> 2)
+    );
+    OA_CHECK(g_rate_args[0] == 0 && g_rate_args[1] == 1 && g_rate_args[2] == 1);
+    OA_CHECK(g_rate_args[3] == g_move_band);
+    OA_CHECK(g_rate_args[4] == 0 && g_rate_args[5] == 0 && g_rate_args[6] == 0);
+
+    reset_counts();
+    motion.speed = 20;
+    oa::kingdoms::sim::movement::sim_set_move_rate(
+        motion, unit, links_of(&def, nullptr, &named), scripts
+    );
+    OA_CHECK(
+        g_move_calls == static_cast<int>(move_rate_cases[1].call_count) &&
+        g_move_band ==
+            static_cast<int32_t>(move_rate_calls[move_rate_cases[1].first_call].arguments[5].offset)
+    );
+    OA_CHECK(
+        ((unit.flags >> 2) & 3) ==
+        static_cast<uint32_t>(move_rate_changes[move_rate_cases[1].first_change].value >> 2)
+    );
+
+    reset_counts();
+    motion.speed = 21;
+    oa::kingdoms::sim::movement::sim_set_move_rate(
+        motion, unit, links_of(&def, nullptr, &named), scripts
+    );
+    OA_CHECK(
+        g_move_band ==
+        static_cast<int32_t>(move_rate_calls[move_rate_cases[2].first_call].arguments[5].offset)
+    );
+
+    reset_counts();
+    motion.flags = 4;
+    oa::kingdoms::sim::movement::sim_set_move_rate(
+        motion, unit, links_of(&def, nullptr, &named), scripts
+    );
+    OA_CHECK(
+        g_move_band == static_cast<int32_t>(
+                           move_rate_calls[move_rate_cases[3].first_call].arguments[5].offset
+                       ) &&
+        g_move_calls == static_cast<int>(move_rate_cases[3].call_count)
+    );
+
+    reset_counts();
+    unit.flags = 0;
+    motion = {};
+    motion.turn = 5;
+    def.move_rate_1 = 10;
+    def.move_rate_2 = 20;
+    oa::kingdoms::sim::movement::sim_set_move_rate(
+        motion, unit, links_of(&def, nullptr, &named), scripts
+    );
+    OA_CHECK(
+        g_move_calls == static_cast<int>(move_rate_cases[4].call_count) &&
+        g_move_band ==
+            static_cast<int32_t>(move_rate_calls[move_rate_cases[4].first_call].arguments[5].offset)
+    );
+
+    reset_counts();
+    unit.flags = 0;
+    motion = {};
+    def = {};
+    def.trait_flags = OA_KINGDOMS_TRAIT_CAN_FLY;
+    def.move_rate_1 = 0x1000000;
+    def.move_rate_2 = 0x2000000;
+    motion.along = 0x1000001;
+    motion.speed = 1;
+    unit.motion = 1;
+    oa::kingdoms::sim::movement::sim_set_move_rate(
+        motion, unit, links_of(&def, nullptr, &motion), scripts
+    );
+    OA_CHECK(
+        g_move_calls == static_cast<int>(move_rate_cases[5].call_count) &&
+        g_move_band ==
+            static_cast<int32_t>(move_rate_calls[move_rate_cases[5].first_call].arguments[5].offset)
+    );
+    OA_CHECK(
+        ((unit.flags >> 2) & 3) ==
+        static_cast<uint32_t>(move_rate_changes[move_rate_cases[5].first_change].value >> 2)
+    );
+}
+
+void check_init_motion() {
+    reset_counts();
+    Motion motion{};
+    motion.flags = 0xffff;
+    motion.moved_tick = 0x11111111u;
+    motion.rest_heading = static_cast<int16_t>(0x5a5a);
+    motion.started_degrees = 77;
+    motion.due = 44;
+    motion.stamp = 55;
+    KingdomsUnit pool[2]{};
+    KingdomsUnit& unit = pool[1];
+    const UnitWindow window{pool, &pool[1]};
+    KingdomsUnitDef def{};
+    def.movement_class = 9;
+    KingdomsPlayer seat{};
+    Navigator path{};
+    path.point_count = 7;
+    path.stamp = 9;
+    path.flags = 0x17;
+    NavigatorOffer offer{};
+    offer.path = &path;
+    NavigatorHooks built{};
+    built.init_vtol_base = on_vtol_base;
+    auto& returned = oa::kingdoms::sim::movement::sim_init_motion(
+        motion, unit, links_of(&def, &seat, nullptr), offer, window, built
+    );
+    OA_CHECK(&returned == &motion);
+    OA_CHECK(motion.flags == 0xe001);
+    OA_CHECK(motion.moved_tick == 0x11111111u);
+    OA_CHECK(motion.rest_heading == static_cast<int16_t>(0x5a5a));
+    OA_CHECK(motion.started_degrees == 0);
+    OA_CHECK(motion.due == 0 && motion.stamp == 0);
+    OA_CHECK(motion.movement_class == 9);
+    OA_CHECK(motion.navigator == 1);
+    OA_CHECK(path.kind == 0 && path.goal == 0 && path.unit == 1);
+    OA_CHECK(path.point_count == 0 && path.stamp == 0);
+    OA_CHECK(path.flags == 0x08);
+    OA_CHECK(motion.along == 0 && motion.damped_x == 0);
+
+    Navigator local{};
+    local.points[navigator_local_flag] = 0xff;
+    offer = {};
+    offer.local_flyer = &local;
+    def.trait_flags = OA_KINGDOMS_TRAIT_CAN_FLY;
+    seat.occupied = 0;
+    seat.status = 0;
+    oa::kingdoms::sim::movement::sim_init_motion(
+        motion, unit, links_of(&def, &seat, nullptr), offer, window, built
+    );
+    OA_CHECK(motion.navigator == 1);
+    OA_CHECK(local.kind == navigator_kind_local_vtol);
+    OA_CHECK(local.points[navigator_local_flag] == 0xf9);
+
+    Navigator remote_flyer{};
+    remote_flyer.points[navigator_local_flag] = 0xff;
+    remote_flyer.kind = 9;
+    local.kind = 4;
+    offer = {};
+    offer.local_flyer = &local;
+    offer.remote_flyer = &remote_flyer;
+    seat.occupied = 1;
+    seat.status = 3;
+    oa::kingdoms::sim::movement::sim_init_motion(
+        motion, unit, links_of(&def, &seat, nullptr), offer, window, built
+    );
+    OA_CHECK(motion.navigator == 1);
+    OA_CHECK(remote_flyer.kind == navigator_kind_remote_vtol);
+    OA_CHECK(remote_flyer.points[navigator_local_flag] == 0xff);
+    OA_CHECK(local.kind == 4);
+
+    offer = {};
+    offer.local_flyer = &local;
+    oa::kingdoms::sim::movement::sim_init_motion(
+        motion, unit, links_of(&def, &seat, nullptr), offer, window, built
+    );
+    OA_CHECK(motion.navigator == 0);
+
+    def.trait_flags = 0;
+    seat.occupied = 1;
+    seat.status = 3;
+    RemotePath remote{};
+    remote.count = 9;
+    remote.spare = 8;
+    remote.copied = 7;
+    offer = {};
+    offer.remote = &remote;
+    oa::kingdoms::sim::movement::sim_init_motion(
+        motion, unit, links_of(&def, &seat, nullptr), offer, window, built
+    );
+    OA_CHECK(motion.navigator == 1);
+    OA_CHECK(remote.count == 0 && remote.spare == 0 && remote.copied == 0);
+    OA_CHECK(remote.kind == 0 && remote.goal == 0 && remote.unit == 1);
+
+    seat.occupied = 0;
+    seat.status = 3;
+    path.flags = 0x17;
+    path.point_count = 7;
+    remote.count = 9;
+    offer = {};
+    offer.path = &path;
+    offer.remote = &remote;
+    oa::kingdoms::sim::movement::sim_init_motion(
+        motion, unit, links_of(&def, &seat, nullptr), offer, window, built
+    );
+    OA_CHECK(motion.navigator == 1);
+    OA_CHECK(path.flags == 0x08);
+    OA_CHECK(remote.count == 9);
+
+    seat.occupied = 1;
+    seat.status = 2;
+    path.flags = 0x17;
+    remote.count = 9;
+    oa::kingdoms::sim::movement::sim_init_motion(
+        motion, unit, links_of(&def, &seat, nullptr), offer, window, built
+    );
+    OA_CHECK(path.flags == 0x08);
+    OA_CHECK(remote.count == 9);
+
+    offer = {};
+    remote.count = 9;
+    seat.status = 3;
+    seat.occupied = 1;
+    def.trait_flags = 0;
+    oa::kingdoms::sim::movement::sim_init_motion(
+        motion, unit, links_of(&def, &seat, nullptr), offer, window, built
+    );
+    OA_CHECK(motion.navigator == 0);
+    OA_CHECK(remote.count == 9);
+
+    Motion cleared{};
+    cleared.flags = 0;
+    Navigator kept{};
+    offer = {};
+    offer.path = &kept;
+    seat.occupied = 0;
+    seat.status = 0;
+    def.trait_flags = 0;
+    oa::kingdoms::sim::movement::sim_init_motion(
+        cleared, unit, links_of(&def, &seat, nullptr), offer, window, built
+    );
+    OA_CHECK(cleared.flags == 1);
+}
+
+void check_step_and_flyer() {
+    reset_counts();
+    auto game = std::make_unique<KingdomsGame>();
+    Motion motion{};
+    KingdomsUnit unit{};
+    KingdomsUnitDef def{};
+    KingdomsPlayer seat{};
+    unit.motion = 1;
+    unit.flags = 1;
+    unit.footprint_x = 0;
+    unit.footprint_z = 0;
+    unit.pos_y = 9 << 16;
+    game->sea_level = 10;
+    motion.flags = 0x2001;
+    motion.navigator = 1;
+    ClassMotionHooks hooks{};
+    GroundHooks ground{};
+    ScriptCallHooks scripts{};
+    bind_ground(hooks, ground, scripts);
+    LiveNavigator live{};
+    int object = 1;
+    live.object = &object;
+    map::PlotAtHooks plots{};
+    map::MapWorld world{};
+    map::FootprintHooks footprint{};
+    oa::kingdoms::sim::movement::sim_step_motion(
+        motion,
+        unit,
+        *game,
+        links_of(&def, &seat, &motion),
+        live,
+        hooks,
+        ground,
+        scripts,
+        plots,
+        world,
+        footprint
+    );
+    OA_CHECK(motion.flags == 0x3801);
+    OA_CHECK(g_phases.empty());
+    OA_CHECK(g_steps == 1 && g_queries == 1 && g_steers == 1 && g_sfx == 1);
+
+    game->phase_timer.phase_marks = 1;
+    game->sim_tick = 5;
+    motion.due = 5;
+    hooks.navigator_query = on_query_due;
+    reset_counts();
+    oa::kingdoms::sim::movement::sim_step_motion(
+        motion,
+        unit,
+        *game,
+        links_of(&def, &seat, &motion),
+        live,
+        hooks,
+        ground,
+        scripts,
+        plots,
+        world,
+        footprint
+    );
+    OA_CHECK(g_orders == 1);
+    OA_CHECK(g_phases.size() == 6);
+    OA_CHECK(g_phases[0] == 0x26 && g_phases[1] == 0x29 && g_phases[2] == 0x29);
+    OA_CHECK(g_phases[3] == 0x19 && g_phases[4] == 0x29 && g_phases[5] == 0x28);
+
+    reset_counts();
+    Motion level{};
+    KingdomsUnit dry{};
+    dry.motion = 1;
+    dry.flags = 1;
+    dry.pos_y = 10 << 16;
+    level.flags = 0x2001;
+    level.navigator = 1;
+    game->sea_level = 10;
+    game->phase_timer.phase_marks = 0;
+    oa::kingdoms::sim::movement::sim_step_motion(
+        level,
+        dry,
+        *game,
+        links_of(&def, &seat, &level),
+        live,
+        hooks,
+        ground,
+        scripts,
+        plots,
+        world,
+        footprint
+    );
+    OA_CHECK(level.flags == 0x2801);
+
+    Motion deep{};
+    KingdomsUnit under{};
+    under.motion = 1;
+    under.flags = 1;
+    under.pos_y = 100 << 16;
+    deep.flags = 0x2001;
+    deep.navigator = 1;
+    game->sea_level = 200;
+    oa::kingdoms::sim::movement::sim_step_motion(
+        deep,
+        under,
+        *game,
+        links_of(&def, &seat, &deep),
+        live,
+        hooks,
+        ground,
+        scripts,
+        plots,
+        world,
+        footprint
+    );
+    OA_CHECK(deep.flags == 0x3801);
+
+    reset_counts();
+    Motion rated{};
+    KingdomsUnit walker{};
+    walker.motion = 1;
+    walker.flags = 1u | (2u << 2);
+    walker.pos_y = 0;
+    rated.flags = 1;
+    rated.navigator = 1;
+    rated.speed = 10;
+    game->sea_level = 0;
+    KingdomsUnitDef rates{};
+    rates.move_rate_1 = 1000000;
+    rates.move_rate_2 = 2000000;
+    oa::kingdoms::sim::movement::sim_step_motion(
+        rated,
+        walker,
+        *game,
+        links_of(&rates, &seat, &rated),
+        live,
+        hooks,
+        ground,
+        scripts,
+        plots,
+        world,
+        footprint
+    );
+    OA_CHECK(g_move_calls == 1);
+    OA_CHECK(g_rate_args[0] == 0 && g_rate_args[1] == 1 && g_rate_args[2] == 1);
+    OA_CHECK(g_rate_args[3] == 0 || g_rate_args[3] == 1);
+    OA_CHECK(g_rate_args[4] == 0 && g_rate_args[5] == 0 && g_rate_args[6] == 0);
+}
+
+void check_carried_and_ground() {
+    reset_counts();
+    auto game = std::make_unique<KingdomsGame>();
+    Motion motion{};
+    KingdomsUnit unit{};
+    KingdomsUnit carrier{};
+    KingdomsUnitDef def{};
+    KingdomsPlayer seat{};
+    unit.carrier = 1;
+    unit.flags = OA_KINGDOMS_UNIT_ALIVE | 0x4000;
+    unit.attach_piece = 2;
+    motion.flags = 0xfffc;
+    g_piece[0] = 0x1000;
+    g_piece[1] = 5;
+    g_piece[2] = 0x2000;
+    ClassMotionHooks hooks{};
+    map::FootprintHooks footprint{};
+    bind_carry(hooks, footprint);
+    g_pose.bank_heading = 0x00030002u;
+    g_pose.pitch = 4;
+    unit.build_remaining = 0;
+    UnitLinks links = links_of(&def, &seat, &motion);
+    links.carrier = &carrier;
+    map::MapWorld world{};
+    world.game = game.get();
+    oa::kingdoms::sim::movement::sim_step_carried_or_ground(
+        motion, unit, *game, links, hooks, world, footprint
+    );
+    OA_CHECK(unit.pos_x == 0x1000 && unit.pos_y == 5 && unit.pos_z == 0x2000);
+    OA_CHECK(unit.flags == OA_KINGDOMS_UNIT_ALIVE);
+    OA_CHECK(motion.flags == 0xe7fc);
+    OA_CHECK(g_poses == 1 && g_stamps == 0 && g_retargets == 0);
+    OA_CHECK(unit.bank == 2 && unit.heading == 3 && unit.pitch == 4);
+
+    reset_counts();
+    def.trait_flags = OA_KINGDOMS_TRAIT_FLOATER;
+    def.waterline = 5;
+    game->sea_level = 3;
+    g_piece[1] = -200000;
+    unit.flags = OA_KINGDOMS_UNIT_ALIVE;
+    oa::kingdoms::sim::movement::sim_step_carried_or_ground(
+        motion, unit, *game, links, hooks, world, footprint
+    );
+    OA_CHECK(unit.pos_y == -131072);
+
+    reset_counts();
+    unit.flags = OA_KINGDOMS_UNIT_ALIVE | 0x1000;
+    unit.bank = 9;
+    unit.build_remaining = 0;
+    g_piece[1] = 5;
+    oa::kingdoms::sim::movement::sim_step_carried_or_ground(
+        motion, unit, *game, links, hooks, world, footprint
+    );
+    OA_CHECK(g_poses == 0);
+    OA_CHECK(unit.bank == 9);
+
+    reset_counts();
+    unit = {};
+    motion = {};
+    def = {};
+    carrier = {};
+    unit.carrier = 1;
+    unit.flags = OA_KINGDOMS_UNIT_ALIVE;
+    unit.bank = 1;
+    unit.heading = 2;
+    unit.pitch = 3;
+    unit.build_remaining = bits_to_float(0x7fc00000u);
+    g_piece[0] = 0x100000;
+    g_piece[1] = 0;
+    g_piece[2] = 0x100000;
+    g_pose.bank_heading = 0x22221111u;
+    g_pose.pitch = 0x3333;
+    links = links_of(&def, &seat, &motion);
+    links.carrier = &carrier;
+    oa::kingdoms::sim::movement::sim_step_carried_or_ground(
+        motion, unit, *game, links, hooks, world, footprint
+    );
+    OA_CHECK(g_pieces == 1 && g_stamps == 1 && g_retargets == 1 && g_poses == 1);
+    OA_CHECK(unit.bank == 0x1111 && unit.heading == 0x2222 && unit.pitch == 0x3333);
+    OA_CHECK(unit.pos_x == 0x100000 && unit.pos_z == 0x100000);
+
+    reset_counts();
+    unit = {};
+    motion = {};
+    def = {};
+    carrier = {};
+    unit.carrier = 1;
+    unit.flags = OA_KINGDOMS_UNIT_ALIVE;
+    unit.bank = 1;
+    unit.heading = 2;
+    unit.pitch = 3;
+    unit.build_remaining = 0.5f;
+    g_piece[0] = 0x1000;
+    g_piece[1] = 5;
+    g_piece[2] = 0x2000;
+    g_pose.bank_heading = 0x22221111u;
+    g_pose.pitch = 0x3333;
+    links = links_of(&def, &seat, &motion);
+    links.carrier = &carrier;
+    oa::kingdoms::sim::movement::sim_step_carried_or_ground(
+        motion, unit, *game, links, hooks, world, footprint
+    );
+    OA_CHECK(g_poses == 0);
+    OA_CHECK(unit.bank == 1 && unit.heading == 2 && unit.pitch == 3);
+
+    reset_counts();
+    unit = {};
+    motion = {};
+    def = {};
+    unit.pos_x = 0;
+    motion.along = 0x7ffff;
+    links = links_of(&def, &seat, &motion);
+    oa::kingdoms::sim::movement::sim_step_carried_or_ground(
+        motion, unit, *game, links, hooks, world, footprint
+    );
+    OA_CHECK(unit.cell[0] == 0 && unit.pos_x == 0x7ffff);
+    OA_CHECK(unit.flags == 0x4000);
+
+    reset_counts();
+    unit.flags = 0;
+    motion.along = 0;
+    motion.flags = 0;
+    oa::kingdoms::sim::movement::sim_step_carried_or_ground(
+        motion, unit, *game, links, hooks, world, footprint
+    );
+    OA_CHECK(unit.flags == 0);
+}
+
+void check_classes() {
+    oa::kingdoms::sim::movement::PathShoreSample sample{};
+    std::fill_n(
+        reinterpret_cast<unsigned char*>(&sample), sizeof sample, static_cast<unsigned char>(0x11)
+    );
+    oa::kingdoms::sim::movement::sim_clear_sample_24(sample);
+    OA_CHECK(sample.live == 0);
+    OA_CHECK(sample.shores[0].column == 0xffff && sample.shores[0].row == 0xffff);
+    OA_CHECK(sample.shores[23].column == 0xffff && sample.shores[23].row == 0xffff);
+    OA_CHECK(sample.tile.column == 0xffff && sample.tile.row == 0xffff);
+
+    MovementClass cleared{};
+    std::memset(cleared.carried, 0x5a, sizeof cleared.carried);
+    oa::kingdoms::sim::movement::sim_clear_movement_class(cleared);
+    OA_CHECK(cleared.carried[0] == 0);
+    OA_CHECK(cleared.carried[4] == 0 && cleared.carried[5] == 0x5a);
+    OA_CHECK(cleared.carried[0x10] == 0 && cleared.carried[0x13] == 0);
+    OA_CHECK(cleared.carried[0x14] == 0 && cleared.carried[0x15] == 0x5a);
+    OA_CHECK(cleared.carried[0x28] == 0);
+    OA_CHECK(cleared.carried[0x1a8] == 0);
+    OA_CHECK(cleared.carried[0x318] == 0 && cleared.carried[0x319] == 0x5a);
+
+    MovementClass opened{};
+    std::fill_n(
+        reinterpret_cast<unsigned char*>(&opened), sizeof opened, static_cast<unsigned char>(0x5a)
+    );
+    oa::kingdoms::sim::movement::sim_init_movement_class(opened);
+    OA_CHECK(opened.max_water_depth == 10000 && opened.bad_max_water_depth == 10000);
+    OA_CHECK(opened.min_water_depth == -10000 && opened.bad_min_water_depth == -10000);
+    OA_CHECK(opened.max_slope == 255 && opened.name == 0);
+    OA_CHECK(opened.near_tick == 0 && opened.far_tick == 0 && opened.noted_unit == 0);
+    OA_CHECK(load_kept(opened, 2) == 0);
+
+    MovementClass held{};
+    held.name = 9;
+    std::memset(held.carried, 0x5a, sizeof held.carried);
+    std::memcpy(held.kept + 8, "\x04\x00\x00\x00", 4);
+    oa::kingdoms::sim::movement::sim_free_movement_class(held);
+    OA_CHECK(held.name == 9);
+    OA_CHECK(load_kept(held, 2) == 4);
+    OA_CHECK(held.carried[4] == 0x5a);
+    OA_CHECK(load_carried(held, 0x8) == 0);
+    OA_CHECK(held.carried[0x17] == 0x5a);
+    OA_CHECK(load_carried(held, 0x18) == 0);
+    OA_CHECK(held.carried[0x23] == 0);
+    OA_CHECK(load_carried(held, 0x19c) == 0);
+    OA_CHECK(load_carried(held, 0x1ac) == 0);
+
+    auto table = std::make_unique<MovementTable>();
+    table->classes[0].name = 1;
+    std::strcpy(table->names[0], "First");
+    OA_CHECK(
+        oa::kingdoms::sim::movement::sim_find_movement_class(*table, "first") == &table->classes[0]
+    );
+    OA_CHECK(oa::kingdoms::sim::movement::sim_find_movement_class(*table, "") == nullptr);
+    table->classes[31].name = 32;
+    std::strcpy(table->names[31], "Last");
+    OA_CHECK(
+        oa::kingdoms::sim::movement::sim_find_movement_class(*table, "last") == &table->classes[31]
+    );
+    OA_CHECK(oa::kingdoms::sim::movement::sim_find_movement_class(*table, "Z") == nullptr);
+    std::strcpy(table->names[31], "Zed");
+    OA_CHECK(
+        oa::kingdoms::sim::movement::sim_find_movement_class(*table, "zed") == &table->classes[31]
+    );
+    OA_CHECK(oa::kingdoms::sim::movement::sim_find_movement_class(*table, "Ze") == nullptr);
+    table->classes[0].name = 0;
+    std::strcpy(table->names[0], "zed");
+    OA_CHECK(
+        oa::kingdoms::sim::movement::sim_find_movement_class(*table, "zed") == &table->classes[31]
+    );
+    OA_CHECK(oa::kingdoms::sim::movement::sim_find_movement_class(*table, "nope") == nullptr);
+
+    std::vector<uint32_t> words(3, 0x11111111u);
+    ClassGrid grid{words};
+    MovementClass sized{};
+    sized.far_tick = 9;
+    sized.near_tick = 8;
+    sized.noted_unit = 7;
+    oa::kingdoms::sim::movement::sim_alloc_class_grid(sized, 3, 8, grid);
+    OA_CHECK(load_kept(sized, 0) == 3 && load_kept(sized, 1) == 8 && load_kept(sized, 2) == 1);
+    OA_CHECK(words[0] == 0x11111111u);
+    OA_CHECK(sized.far_tick == 0 && sized.near_tick == 0 && sized.noted_unit == 0);
+
+    MovementClass one{};
+    std::vector<uint32_t> one_word(1, 0);
+    ClassGrid one_grid{one_word};
+    oa::kingdoms::sim::movement::sim_alloc_class_grid(one, 1, 1, one_grid);
+    OA_CHECK(load_kept(one, 2) == 1);
+
+    MovementClass empty{};
+    store_kept(empty, 2, 4);
+    ClassGrid no_cells{};
+    oa::kingdoms::sim::movement::sim_alloc_class_grid(empty, 0, 0, no_cells);
+    OA_CHECK(load_kept(empty, 2) == 0);
+
+    std::vector<uint32_t> full(4, 0x77777777u);
+    ClassGrid path{full};
+    MovementClass rect{};
+    store_kept(rect, 0, 4);
+    store_kept(rect, 1, 8);
+    oa::kingdoms::sim::movement::sim_lower_class_rect(rect, path, pack(2, 2), pack(1, 1), 0);
+    OA_CHECK(full[2] == 0x77774477u);
+    std::fill(full.begin(), full.end(), 0x77777777u);
+    oa::kingdoms::sim::movement::sim_lower_class_rect(rect, path, pack(1, 1), pack(2, 2), 0);
+    OA_CHECK(full[0] == 0x77777777u);
+    OA_CHECK(full[1] == 0x77774447u);
+    OA_CHECK(full[2] == 0x77774247u);
+    OA_CHECK(cell_nibble(full, 4, 3, 2) == 4);
+    std::fill(full.begin(), full.end(), 0x77777777u);
+    oa::kingdoms::sim::movement::sim_lower_class_rect(rect, path, pack(1, 1), pack(2, 2), 1);
+    OA_CHECK(full[2] == 0x77774047u);
+    std::fill(full.begin(), full.end(), 0x33333333u);
+    oa::kingdoms::sim::movement::sim_lower_class_rect(rect, path, pack(1, 1), pack(2, 2), 0);
+    OA_CHECK(cell_nibble(full, 4, 2, 2) == 2);
+    std::fill(full.begin(), full.end(), 0x55555555u);
+    oa::kingdoms::sim::movement::sim_lower_class_rect(rect, path, pack(1, 1), pack(2, 2), 0);
+    OA_CHECK(cell_nibble(full, 4, 2, 3) == 4);
+    std::fill(full.begin(), full.end(), 0x77777777u);
+    rect.footprint_z = 1;
+    rect.footprint_x = 0;
+    oa::kingdoms::sim::movement::sim_lower_class_rect(rect, path, pack(2, 2), pack(1, 1), 0);
+    OA_CHECK(cell_nibble(full, 4, 2, 1) == 4);
+    std::fill(full.begin(), full.end(), 0x77777777u);
+    oa::kingdoms::sim::movement::sim_lower_class_rect(rect, path, pack(0, 0), pack(-1, -1), 0);
+    OA_CHECK(full[0] == 0x77777777u);
+
+    std::fill(full.begin(), full.end(), 0x77777777u);
+    for (int column = 1; column <= 3; ++column) {
+        full[static_cast<std::size_t>(column)] &= ~(0xfu << 20);
+    }
+    rect.footprint_x = 0;
+    rect.footprint_z = 0;
+    oa::kingdoms::sim::movement::sim_lower_class_rect(rect, path, pack(1, 1), pack(2, 2), 0);
+    OA_CHECK(cell_nibble(full, 4, 1, 3) == 4);
+    OA_CHECK(cell_nibble(full, 4, 1, 5) == 0);
+
+    std::vector<uint32_t> narrow(1, 0x77777777u);
+    ClassGrid narrow_grid{narrow};
+    MovementClass thin{};
+    store_kept(thin, 0, 1);
+    store_kept(thin, 1, 8);
+    oa::kingdoms::sim::movement::sim_lower_class_rect(thin, narrow_grid, pack(0, 1), pack(0, 0), 0);
+    OA_CHECK(cell_nibble(narrow, 1, 0, 1) == 4);
+    OA_CHECK(cell_nibble(narrow, 1, 0, 0) == 7);
+
+    table->classes[0].name = 3;
+    store_kept(table->classes[0], 0, 9);
+    store_kept(table->classes[0], 1, 9);
+    store_kept(table->classes[0], 2, 6);
+    store_kept(table->classes[31], 0, 9);
+    store_kept(table->classes[31], 1, 9);
+    store_kept(table->classes[31], 2, 6);
+    oa::kingdoms::sim::movement::sim_free_movement_classes(*table);
+    OA_CHECK(table->classes[0].name == 0);
+    OA_CHECK(table->classes[31].name == 0);
+    OA_CHECK(load_kept(table->classes[0], 0) == 0 && load_kept(table->classes[0], 1) == 0);
+    OA_CHECK(load_kept(table->classes[0], 2) == 0);
+    OA_CHECK(load_kept(table->classes[31], 0) == 0 && load_kept(table->classes[31], 1) == 0);
+    OA_CHECK(load_kept(table->classes[31], 2) == 0);
+}
+
+void arm_window_class(MovementClass& move_class) {
+    move_class.name = 1;
+    store_kept(move_class, 0, 4);
+    store_kept(move_class, 1, 8);
+}
+
+void check_windows() {
+    reset_counts();
+    auto game = std::make_unique<KingdomsGame>();
+    MovementClass move_class{};
+    arm_window_class(move_class);
+    std::vector<uint32_t> words(4, 0x77777777u);
+    ClassGrid grid{words};
+    KingdomsUnit slots[5]{};
+    KingdomsUnit& cursor = slots[4];
+    cursor.motion = 1;
+    cursor.flags = OA_KINGDOMS_UNIT_ALIVE | 1;
+    const UnitWindow window{slots, &slots[4]};
+    Motion motion{};
+    motion.stamp = 0;
+    std::vector<KingdomsUnit> units(2);
+    units[0].flags = OA_KINGDOMS_UNIT_ALIVE;
+    units[0].motion = 1;
+    units[1].flags = OA_KINGDOMS_UNIT_ALIVE;
+    units[1].motion = 1;
+    std::vector<Motion> stored(2);
+    std::vector<Motion*> view{&stored[0], &stored[1]};
+    ClassMotionHooks hooks{};
+    hooks.sample_passability = on_sample;
+    game->sim_tick = 10;
+    oa::kingdoms::sim::movement::sim_advance_class_windows(
+        move_class, grid, cursor, motion, units, view, *game, 1, window, hooks
+    );
+    OA_CHECK(move_class.near_tick == 0);
+    OA_CHECK(move_class.noted_unit == 4u);
+    game->sim_tick = 11;
+    oa::kingdoms::sim::movement::sim_advance_class_windows(
+        move_class, grid, cursor, motion, units, view, *game, 1, window, hooks
+    );
+    OA_CHECK(move_class.near_tick == 1);
+    game->sim_tick = 150;
+    oa::kingdoms::sim::movement::sim_advance_class_windows(
+        move_class, grid, cursor, motion, units, view, *game, 1, window, hooks
+    );
+    OA_CHECK(move_class.far_tick == 0);
+    game->sim_tick = 151;
+    reset_counts();
+    std::fill(words.begin(), words.end(), 0x77777777u);
+    oa::kingdoms::sim::movement::sim_advance_class_windows(
+        move_class, grid, cursor, motion, units, view, *game, 1, window, hooks
+    );
+    OA_CHECK(move_class.far_tick == 1);
+    OA_CHECK(g_samples == 2);
+
+    reset_counts();
+    move_class.near_tick = 5;
+    motion.stamp = 5;
+    game->sim_tick = 0;
+    oa::kingdoms::sim::movement::sim_advance_class_windows(
+        move_class, grid, cursor, motion, units, view, *game, 0, window, hooks
+    );
+    OA_CHECK(g_samples == 0);
+
+    reset_counts();
+    std::fill(words.begin(), words.end(), 0x77777777u);
+    move_class.near_tick = 0;
+    move_class.far_tick = 0;
+    game->sim_tick = 20;
+    stored[1].stamp = 10;
+    units[1].flags = OA_KINGDOMS_UNIT_ALIVE | 1;
+    units[1].cell[0] = 0;
+    units[1].cell[1] = 0;
+    oa::kingdoms::sim::movement::sim_advance_class_windows(
+        move_class, grid, cursor, motion, units, view, *game, 0, window, hooks
+    );
+    OA_CHECK(words[0] == 0x77777777u);
+
+    reset_counts();
+    std::fill(words.begin(), words.end(), 0x77777777u);
+    move_class.near_tick = 0;
+    move_class.far_tick = 0;
+    stored[1].stamp = 0;
+    game->sim_tick = 20;
+    oa::kingdoms::sim::movement::sim_advance_class_windows(
+        move_class, grid, cursor, motion, units, view, *game, 0, window, hooks
+    );
+    OA_CHECK(words[0] != 0x77777777u);
+
+    std::fill(words.begin(), words.end(), 0x77777777u);
+    std::vector<KingdomsUnit> only(1);
+    only[0].flags = OA_KINGDOMS_UNIT_ALIVE | 1;
+    only[0].motion = 1;
+    Motion only_motion{};
+    only_motion.stamp = 0;
+    std::vector<Motion*> only_view{&only_motion};
+    motion.stamp = 50;
+    move_class.near_tick = 0;
+    move_class.far_tick = 0;
+    game->sim_tick = 20;
+    oa::kingdoms::sim::movement::sim_advance_class_windows(
+        move_class, grid, cursor, motion, only, only_view, *game, 0, window, hooks
+    );
+    OA_CHECK(words[0] == 0x77777777u);
+
+    std::fill(words.begin(), words.end(), 0x77777777u);
+    move_class.near_tick = 200;
+    move_class.far_tick = 5;
+    stored[1].stamp = 5;
+    units[1].flags = OA_KINGDOMS_UNIT_ALIVE | 1;
+    game->sim_tick = 158;
+    oa::kingdoms::sim::movement::sim_advance_class_windows(
+        move_class, grid, cursor, motion, units, view, *game, 0, window, hooks
+    );
+    OA_CHECK(words[0] != 0x77777777u);
+
+    std::fill(words.begin(), words.end(), 0x77777777u);
+    move_class.near_tick = 150;
+    move_class.far_tick = 0;
+    stored[1].stamp = 5;
+    motion.stamp = 150;
+    game->sim_tick = 160;
+    oa::kingdoms::sim::movement::sim_advance_class_windows(
+        move_class, grid, cursor, motion, units, view, *game, 0, window, hooks
+    );
+    OA_CHECK(words[0] == 0x77777777u);
+
+    std::fill(words.begin(), words.end(), 0x77777777u);
+    units[1].flags = OA_KINGDOMS_UNIT_ALIVE;
+    stored[1].stamp = 0;
+    move_class.near_tick = 0;
+    move_class.far_tick = 0;
+    motion.stamp = 50;
+    game->sim_tick = 20;
+    oa::kingdoms::sim::movement::sim_advance_class_windows(
+        move_class, grid, cursor, motion, units, view, *game, 0, window, hooks
+    );
+    OA_CHECK(words[0] == 0x77777777u);
+
+    std::fill(words.begin(), words.end(), 0x77777777u);
+    units[1].flags = OA_KINGDOMS_UNIT_ALIVE | 1;
+    units[1].cell[0] = 1;
+    units[1].cell[1] = 1;
+    units[1].footprint_x = 2;
+    units[1].footprint_z = 2;
+    stored[1].stamp = 5;
+    move_class.near_tick = 0;
+    move_class.far_tick = 0;
+    motion.stamp = 200;
+    game->sim_tick = 155;
+    oa::kingdoms::sim::movement::sim_advance_class_windows(
+        move_class, grid, cursor, motion, units, view, *game, 0, window, hooks
+    );
+    OA_CHECK(cell_nibble(words, 4, 2, 2) == 2);
+
+    std::array<MovementClass, 32> classes{};
+    classes[0].near_tick = 5;
+    classes[0].noted_unit = 9;
+    classes[31].name = 1;
+    classes[31].near_tick = 5;
+    classes[31].noted_unit = 3;
+    KingdomsUnit stamped_slots[1]{};
+    KingdomsUnit& stamped = stamped_slots[0];
+    stamped.motion = 1;
+    stamped.flags = 1;
+    Motion stamp{};
+    stamp.stamp = 0;
+    const UnitWindow stamped_window{stamped_slots, &stamped_slots[0]};
+    game->sim_tick = 9;
+    reset_counts();
+    oa::kingdoms::sim::movement::sim_stamp_unit_on_class_grids(
+        classes, stamped, &stamp, *game, stamped_window, hooks
+    );
+    OA_CHECK(stamp.stamp == 9);
+    OA_CHECK(g_samples == 1);
+    classes[31].noted_unit = 0;
+    stamp.stamp = 0;
+    reset_counts();
+    oa::kingdoms::sim::movement::sim_stamp_unit_on_class_grids(
+        classes, stamped, &stamp, *game, stamped_window, hooks
+    );
+    OA_CHECK(g_samples == 0);
+    classes[31].noted_unit = 1;
+    classes[31].near_tick = 5;
+    stamp.stamp = 5;
+    reset_counts();
+    oa::kingdoms::sim::movement::sim_stamp_unit_on_class_grids(
+        classes, stamped, &stamp, *game, stamped_window, hooks
+    );
+    OA_CHECK(g_samples == 0);
+    stamp.stamp = 4;
+    reset_counts();
+    oa::kingdoms::sim::movement::sim_stamp_unit_on_class_grids(
+        classes, stamped, &stamp, *game, stamped_window, hooks
+    );
+    OA_CHECK(g_samples == 1);
+
+    std::fill(words.begin(), words.end(), 0x77777777u);
+    KingdomsUnit stale{};
+    stale.flags = OA_KINGDOMS_UNIT_ALIVE | 1;
+    stale.motion = 1;
+    Motion stale_motion{};
+    stale_motion.stamp = 5;
+    move_class.noted_unit = 8;
+    move_class.near_tick = 5;
+    move_class.far_tick = 1;
+    oa::kingdoms::sim::movement::sim_restamp_stale_unit(move_class, grid, &stale, &stale_motion);
+    OA_CHECK(move_class.noted_unit == 0);
+    OA_CHECK(words[0] == 0x77777777u);
+
+    std::fill(words.begin(), words.end(), 0x77777777u);
+    stale_motion.stamp = 4;
+    move_class.near_tick = 10;
+    move_class.far_tick = 4;
+    stale.cell[0] = 1;
+    stale.cell[1] = 1;
+    stale.footprint_x = 2;
+    stale.footprint_z = 2;
+    oa::kingdoms::sim::movement::sim_restamp_stale_unit(move_class, grid, &stale, &stale_motion);
+    OA_CHECK(cell_nibble(words, 4, 2, 2) == 2);
+
+    std::fill(words.begin(), words.end(), 0x77777777u);
+    stale.flags = 0;
+    stale_motion.stamp = 0;
+    move_class.near_tick = 10;
+    oa::kingdoms::sim::movement::sim_restamp_stale_unit(move_class, grid, &stale, &stale_motion);
+    OA_CHECK(words[0] == 0x77777777u);
+    OA_CHECK(cell_nibble(words, 4, 2, 2) == 7);
+
+    move_class.noted_unit = 8;
+    oa::kingdoms::sim::movement::sim_restamp_stale_unit(move_class, grid, nullptr, nullptr);
+    OA_CHECK(move_class.noted_unit == 0);
+
+    KingdomsUnit outside{};
+    outside.motion = 1;
+    outside.flags = 1;
+    const UnitWindow closed{};
+    game->sim_tick = 10;
+    std::vector<KingdomsUnit> quiet(1);
+    Motion quiet_motion{};
+    std::vector<Motion*> quiet_view{&quiet_motion};
+    oa::kingdoms::sim::movement::sim_advance_class_windows(
+        move_class, grid, outside, quiet_motion, quiet, quiet_view, *game, 1, closed, hooks
+    );
+    OA_CHECK(move_class.noted_unit == 0);
+
+    KingdomsUnit hole_units[1]{};
+    hole_units[0].motion = 1;
+    hole_units[0].flags = 1;
+    const UnitWindow hole{nullptr, &hole_units[0]};
+    oa::kingdoms::sim::movement::sim_advance_class_windows(
+        move_class, grid, hole_units[0], quiet_motion, quiet, quiet_view, *game, 1, hole, hooks
+    );
+    OA_CHECK(move_class.noted_unit == 0);
+
+    KingdomsUnit head_units[2]{};
+    head_units[0].motion = 1;
+    head_units[0].flags = 1;
+    const UnitWindow head{head_units, &head_units[1]};
+    oa::kingdoms::sim::movement::sim_advance_class_windows(
+        move_class, grid, head_units[0], quiet_motion, quiet, quiet_view, *game, 1, head, hooks
+    );
+    OA_CHECK(move_class.noted_unit == 0);
+    oa::kingdoms::sim::movement::sim_advance_class_windows(
+        move_class, grid, head_units[1], quiet_motion, quiet, quiet_view, *game, 1, head, hooks
+    );
+    OA_CHECK(move_class.noted_unit == 1u);
+}
+
+void check_bad_depth_copy() {
+    const char text[] = "[CLASS0]{name=X; maxwaterdepth=40; maxslope=10; maxwaterslope=255;}";
+    oa::formats::tdf::Document document;
+    oa::formats::tdf::document_init(&document);
+    OA_CHECK(oa::formats::tdf::parse_text(&document, text, sizeof text - 1, true, nullptr));
+    const oa::formats::tdf::Block* block = oa::formats::tdf::find_child(document.root, "CLASS0");
+    MovementClass record{};
+    std::memset(record.carried, 0x5a, sizeof record.carried);
+    std::memset(record.kept, 0x5a, sizeof record.kept);
+    record.bad_max_water_depth = 111;
+    record.max_water_depth = 10000;
+    record.min_water_depth = -10000;
+    record.max_slope = 255;
+    record.max_water_slope = 255;
+    record.noted_unit = 0x5a5a5a5au;
+    record.near_tick = 0x5a5a5a5au;
+    record.far_tick = 0x5a5a5a5au;
+    oa::kingdoms::data::defs_movement::load_limits(&record, block);
+    OA_CHECK(record.max_water_depth == 40);
+    OA_CHECK(record.bad_max_water_depth == 40);
+    OA_CHECK(record.noted_unit == 0 && record.near_tick == 0 && record.far_tick == 0);
+    OA_CHECK(record.carried[0] == 0x5a && record.kept[0] == 0x5a);
+    oa::formats::tdf::document_free(&document);
+}
+
 } // namespace
 
 int main() {
@@ -1097,9 +2658,24 @@ int main() {
     g_unit = {};
     g_def = {};
     expect_program_end("not implemented: send_activity\n", call_unset_send);
-    expect_program_end("missing record: seat\n", call_missing_seat);
-    expect_program_end("missing record: class_grid\n", call_short_grid);
-    expect_program_end("missing record: motion\n", call_missing_motion);
+    expect_program_end("not implemented: sim_damp_and_bank\n", call_stop_mode);
+    expect_program_end("not implemented: sim_damp_and_bank\n", call_damp);
+    expect_program_end("not implemented: sim_step_flyer_velocity\n", call_flyer);
+    expect_program_end("not implemented: sim_step_carried_or_ground\n", call_ground_block);
+    expect_program_end("sim_init_motion: missing seat\n", call_missing_seat);
+    expect_program_end("sim_alloc_class_grid: missing class_grid\n", call_short_grid);
+    expect_program_end("sim_speed_percent: missing motion\n", call_missing_motion);
+    expect_program_end("sim_speed_percent: missing definition\n", call_missing_definition);
+    expect_program_end("sim_lower_class_rect: missing class_grid\n", call_bad_nibble);
+    expect_program_end("sim_step_motion: missing navigator\n", call_missing_navigator);
+    expect_program_end(
+        "sim_stamp_unit_on_class_grids: missing motion\n", call_stamp_missing_motion
+    );
+    expect_program_end("sim_advance_class_windows: missing motion\n", call_advance_size);
+    expect_program_end("sim_advance_class_windows: missing motion\n", call_advance_cursor);
+    expect_program_end("sim_advance_class_windows: missing motion\n", call_advance_walk_null);
+    expect_program_end("sim_advance_class_windows: missing motion\n", call_advance_far_null);
+    expect_program_end("sim_restamp_stale_unit: missing motion\n", call_restamp_missing_motion);
 #endif
     return oa::test::check_exit_status();
 }

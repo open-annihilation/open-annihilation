@@ -76,14 +76,23 @@ void check_names() {
     const auto names = movement::not_implemented_routines();
     bool sift = false;
     bool grow = false;
+    bool damp = false;
+    bool flight = false;
     for (const std::string_view name : names) {
         if (name == "path_sift_heap_down")
             sift = true;
         if (name == "path_grow_node_heap")
             grow = true;
+        if (name == "sim_damp_and_bank")
+            damp = true;
+        if (name == "sim_step_flyer_velocity")
+            flight = true;
     }
+    OA_CHECK(names.size() == 4);
     OA_CHECK(sift);
     OA_CHECK(grow);
+    OA_CHECK(damp);
+    OA_CHECK(flight);
 }
 
 void check_holds() {

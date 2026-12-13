@@ -59,7 +59,7 @@ if(BUILD_TESTING)
 
   add_executable(oa-kingdoms-sim-class-motion-test tests/sim-move-04_test.cpp)
   target_link_libraries(oa-kingdoms-sim-class-motion-test
-    PRIVATE oa-kingdoms-sim-movement oa-test-support oa-options)
+    PRIVATE oa-kingdoms-sim-movement oa::kingdoms::sim::script oa-test-support oa-options)
   add_test(NAME kingdoms-sim-class-motion COMMAND oa-kingdoms-sim-class-motion-test)
 
   add_executable(oa-kingdoms-sim-nav-goals-test tests/sim-move-05_test.cpp)

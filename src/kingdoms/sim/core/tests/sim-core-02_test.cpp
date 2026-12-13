@@ -208,12 +208,13 @@ uint32_t on_navigator_query(void*, void*) {
     return 0;
 }
 
-void on_steer(void*, movement::Motion&, KingdomsUnit&) {
+int32_t on_goal(void*, const movement::LiveNavigator&) {
     note("steer,");
+    return 0;
 }
 
-void on_occupy(void*, KingdomsUnit&) {
-    note("sfx,");
+int32_t on_terrain(void*, const movement::LiveNavigator&) {
+    return 0;
 }
 
 void on_motion_phase(void*, KingdomsGame&, int32_t phase) {
@@ -261,25 +262,11 @@ void on_script_run(
 ) {
 }
 
-int32_t on_move_cells(void*, const KingdomsUnitDef&, uint32_t, uint32_t, int32_t, int32_t) {
-    note("move,");
-    return 1;
-}
-
-void on_motion_unit(void*, KingdomsUnit&) {
-}
-
-void on_move_rate(void*, uint32_t, int32_t band) {
-    char buf[16];
-    std::snprintf(buf, sizeof buf, "rate%d,", band);
-    note(buf);
-}
-
-int32_t* on_piece_position(void*, int32_t* out, const KingdomsUnit&, int32_t) {
+map::CellPoint* on_piece_position(void*, map::CellPoint* out, const KingdomsUnit&, int32_t) {
     note("piece-at,");
-    out[0] = 7 << 16;
-    out[1] = 0;
-    out[2] = 7 << 16;
+    out->x = 7 << 16;
+    out->y = 0;
+    out->z = 7 << 16;
     return out;
 }
 
@@ -352,15 +339,11 @@ walk::WalkWorld world_for(KingdomsGame& game) {
     world.orders = &w.orders;
     world.motion.navigator_step = on_navigator_step;
     world.motion.navigator_query = on_navigator_query;
-    world.motion.steer_toward_goal = on_steer;
-    world.motion.update_sfx_occupy = on_occupy;
     world.motion.accumulate_phase = on_motion_phase;
-    world.motion.test_move_cells = on_move_cells;
-    world.motion.clear_footprint_ids = on_motion_unit;
-    world.motion.link_unit_plot = on_motion_unit;
-    world.motion.move_rate = on_move_rate;
     world.motion.piece_world_position = on_piece_position;
     world.motion.piece_orientation = on_piece_pose;
+    world.ground.goal_present = on_goal;
+    world.ground.terrain_enabled = on_terrain;
     return world;
 }
 
@@ -1470,7 +1453,7 @@ void check_effect_order() {
         std::strcmp(
             g.trace,
             "m1,script,m26,present,m1,open,close,close,close,close,steady,late,key,shift,m37,"
-            "mw,water,heal,mana,act0,m1,order,piece,m32,p38,nav,p41,p41,steer,p40,sfx,m38,"
+            "mw,water,heal,mana,act0,m1,order,piece,m32,p38,nav,p41,p41,steer,p40,m38,"
             "will,side,id,cell,place,"
         ) == 0
     );
@@ -1529,13 +1512,10 @@ void check_motion_links() {
     walk::WalkHooks hooks = arm_effects(rig, 0x01000000u);
     rig.unit.motion = remember(&motion);
     motion.navigator = remember(&w.navigator);
-    motion.along = 0x1000000;
-    motion.speed = 5;
     rig.game.sim_tick = 1;
     walk::sim_apply_unit_effects(rig.game, rig.unit, hooks);
-    OA_CHECK(std::strstr(g.trace, "move,") != nullptr);
-    OA_CHECK(std::strstr(g.trace, "rate3,") != nullptr);
-    OA_CHECK(rig.unit.pos_x == 0x1000000);
+    OA_CHECK(std::strstr(g.trace, "steer,") != nullptr);
+    OA_CHECK(rig.unit.pos_x == 0);
 
     KingdomsUnit carrier{};
     hooks = arm_effects(rig, 0x01000000u);

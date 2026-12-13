@@ -476,6 +476,8 @@ void step_motion(
         links,
         navigator,
         world.motion,
+        world.ground,
+        world.scripts,
         world.motion_plots,
         world.map_world,
         world.footprint
