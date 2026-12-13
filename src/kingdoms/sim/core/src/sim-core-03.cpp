@@ -50,6 +50,9 @@ constexpr int32_t k_session_download = 3;
 constexpr int k_path_bytes = 260;
 constexpr int32_t k_movie_dividend = 30;
 constexpr uint8_t k_loaded_ack_bit = 4;
+constexpr int32_t k_effect_reload = 7;
+constexpr char k_timing_file[] = "c:\\TAKTimings.txt";
+constexpr char k_timing_mode[] = "a+";
 
 [[noreturn]] void missing(const char* name) noexcept {
     std::fprintf(stderr, "not implemented: %s\n", name);
@@ -64,12 +67,18 @@ Function need(Function function, const char* name) noexcept {
     return function;
 }
 
-void reseed(MatchClock& clock) noexcept {
-    oa::base::game_math::seed_random(clock.generator, autostop_seed);
-    clock.crt_seed = autostop_seed;
+uint32_t& runtime_seed(MatchClock& clock) noexcept {
+    if (clock.runtime_seed == nullptr)
+        missing("runtime generator");
+    return *clock.runtime_seed;
 }
 
-uint32_t crt_rand(uint32_t& seed) noexcept {
+void reseed(MatchClock& clock) noexcept {
+    oa::base::game_math::seed_random(clock.generator, autostop_seed);
+    runtime_seed(clock) = autostop_seed;
+}
+
+uint32_t runtime_draw(uint32_t& seed) noexcept {
     seed = seed * k_crt_multiplier + k_crt_increment;
     return (seed >> 16) & 0x7fffu;
 }
@@ -78,16 +87,6 @@ int32_t absolute(int32_t value) noexcept {
     const uint32_t bits = static_cast<uint32_t>(value);
     const uint32_t sign = static_cast<uint32_t>(value >> 31);
     return static_cast<int32_t>((bits ^ sign) - sign);
-}
-
-int32_t whole_steps(double whole) noexcept {
-    constexpr double lowest = -2147483648.0;
-    constexpr double highest = 2147483647.0;
-    if (whole >= lowest && whole <= highest)
-        return static_cast<int32_t>(whole);
-    if (std::fabs(whole) >= 9223372036854775808.0)
-        return static_cast<int32_t>(0x80000000u);
-    return static_cast<int32_t>(static_cast<int64_t>(whole));
 }
 
 oa_ref32 seat_offset(const KingdomsGame& game, const KingdomsPlayer& player) noexcept {
@@ -115,12 +114,31 @@ EffectSlot& effect(const TickHooks& hooks) noexcept {
     return *slot;
 }
 
+template <class Record>
+Record& record(Record* pointer, const char* name) noexcept {
+    if (pointer == nullptr)
+        missing(name);
+    return *pointer;
+}
+
+// Counts the effect down, or reloads it and flips the toggle once it is not
+// positive.
+void step_effect(EffectSlot& slot) noexcept {
+    if (slot.countdown > 0) {
+        slot.countdown -= 1;
+        return;
+    }
+    slot.countdown = k_effect_reload;
+    slot.toggle = static_cast<uint8_t>(slot.toggle == 0 ? 1 : 0);
+}
+
 void one_iteration(
     KingdomsGame& game,
     MatchClock& clock,
     int32_t network,
     int32_t original,
     int32_t remaining,
+    const TickRecords& records,
     const TickHooks& hooks
 ) noexcept {
     if (sim_read_autostop(clock) != 0)
@@ -132,7 +150,9 @@ void one_iteration(
     }
     need(hooks.scan_units, "sim_scan_live_units")(hooks.context);
     mark_if(game, hooks, 0x1f);
-    need(hooks.step_units, "sim_step_units_and_send_state")(hooks.context);
+    walk::sim_step_units_and_send_state(
+        game, record(records.walk, "sim_step_units_and_send_state")
+    );
     mark_if(game, hooks, 1);
     need(hooks.step_shots, "sim_step_shot_records")(hooks.context);
     mark_if(game, hooks, 0x13);
@@ -149,8 +169,7 @@ void one_iteration(
     need(hooks.step_smoke, "render_step_smoke_emitter")(hooks.context);
     need(hooks.advance_effects, "render_advance_effect_nodes")(hooks.context);
     mark_if(game, hooks, 0x12);
-    EffectSlot& slot = effect(hooks);
-    need(hooks.step_effect, "step_effect")(hooks.context, slot);
+    step_effect(effect(hooks));
     mark_if(game, hooks, 0x18);
     need(hooks.virtual_slot, "cpp_noop_virt")(hooks.context);
     mark_if(game, hooks, 0x15);
@@ -160,28 +179,22 @@ void one_iteration(
     }
 }
 
-void after_iterations(KingdomsGame& game, const TickHooks& hooks) noexcept {
-    need(hooks.tick_tail_first, "tick_tail_first")(hooks.context);
-    need(hooks.tick_tail_second, "tick_tail_second")(hooks.context);
-    need(hooks.tick_tail_third, "tick_tail_third")(hooks.context);
+void after_iterations(
+    KingdomsGame& game, const TickRecords& records, const TickHooks& hooks
+) noexcept {
     mark_if(game, hooks, 0x15);
-    need(hooks.walk_occupied, "walk_occupied")(hooks.context);
-    need(hooks.flush_sights, "sim_flush_due_sights")(hooks.context);
+    units::walk_occupied_seats(record(records.units, "walk_occupied_seats"));
+    visibility::expire_sight_queue(
+        record(records.sight_queue, "expire_sight_queue"),
+        game,
+        record(records.sight_hooks, "expire_sight_queue")
+    );
     mark_if(game, hooks, 0x1b);
     need(hooks.advance_messages, "net_advance_message_ring")(hooks.context);
     mark_if(game, hooks, 0x15);
     EffectSlot& slot = effect(hooks);
     need(hooks.plot_visible, "match_plot_visible_units")(hooks.context, slot);
     mark_if(game, hooks, 0x18);
-}
-
-void send_frame_calls(const TickHooks& hooks) noexcept {
-    need(hooks.send_frame_first, "send_frame_first")(hooks.context);
-    need(hooks.send_frame_second, "send_frame_second")(hooks.context);
-    need(hooks.send_frame_third, "send_frame_third")(hooks.context);
-    need(hooks.send_frame_fourth, "send_frame_fourth")(hooks.context);
-    need(hooks.frame_mark, "frame_mark")(hooks.context);
-    need(hooks.frame_close, "frame_close")(hooks.context);
 }
 
 void stalled_send(KingdomsGame& game, MatchClock& clock, const TickHooks& hooks) noexcept {
@@ -199,16 +212,13 @@ void stalled_send(KingdomsGame& game, MatchClock& clock, const TickHooks& hooks)
     mark_if(game, hooks, 0);
 }
 
-void frame_tail(
-    KingdomsGame& game, MatchClock& clock, const InputHold& input, const TickHooks& hooks
-) noexcept {
+void frame_tail(KingdomsGame& game, const InputHold& input, const TickHooks& hooks) noexcept {
     if (input.quiet == 0) {
         need(hooks.dispatch_keys, "console_dispatch_key")(hooks.context);
         need(hooks.edge_scroll, "render_edge_scroll_view")(hooks.context);
     }
     need(hooks.list_units, "render_list_playfield_units")(hooks.context);
     need(hooks.refresh_desktop, "ui_hud_refresh_ingame_desktop")(hooks.context, 1, 1);
-    need(hooks.frame_mark, "frame_mark")(hooks.context);
     if (game.movie_index > 0 && game.movie_due <= game.sim_tick) {
         need(hooks.write_picture, "write_picture")(hooks.context, game.movie_dir, "FRAM");
         if (game.movie_rate == 0)
@@ -218,7 +228,6 @@ void frame_tail(
         const int32_t now = need(hooks.milliseconds, "video_scale_display_clock")(hooks.context);
         game.last_clock = static_cast<uint32_t>(now);
     }
-    need(hooks.frame_close, "frame_close")(hooks.context);
     mark_if(game, hooks, 0x15);
 }
 
@@ -246,6 +255,30 @@ void refresh_classes(const MatchStartArgs& start) noexcept {
     movement::sim_refresh_movement_classes(classes, *start.path_hooks);
 }
 
+bool white_space(char c) noexcept {
+    return c == ' ' || c == '\t' || c == '\n' || c == '\v' || c == '\f' || c == '\r';
+}
+
+// White space, an optional sign, then decimal digits gathered in 32 bits that
+// wrap. The count is kept when no digit follows.
+void read_count(const char* text, uint32_t& count) noexcept {
+    while (white_space(*text))
+        ++text;
+    bool negative = false;
+    if (*text == '-' || *text == '+') {
+        negative = *text == '-';
+        ++text;
+    }
+    if (*text < '0' || *text > '9')
+        return;
+    uint32_t value = 0;
+    while (*text >= '0' && *text <= '9') {
+        value = value * 10u + static_cast<uint32_t>(*text - '0');
+        ++text;
+    }
+    count = negative ? 0u - value : value;
+}
+
 bool paused(const KingdomsGame& game) noexcept {
     return (game.pause_bit & 1u) != 0;
 }
@@ -260,11 +293,8 @@ uint32_t sim_read_autostop(MatchClock& clock) noexcept {
         if (found != nullptr) {
             clock.autostop_count = k_autostop_count;
             const char* after = found + k_switch_length;
-            if (*after == '=') {
-                int parsed = 0;
-                if (std::sscanf(after + 1, "%d", &parsed) == 1)
-                    clock.autostop_count = static_cast<uint32_t>(parsed);
-            }
+            if (*after == '=')
+                read_count(after + 1, clock.autostop_count);
         }
         clock.autostop_seen = 1;
     }
@@ -292,7 +322,7 @@ void sim_step_wind(KingdomsGame& game, MatchClock& clock) noexcept {
     const int32_t abs_y = absolute(game.wind_y);
     const int32_t scale = abs_y <= game.wind_x ? k_wind_wide : k_wind_narrow;
     const int32_t gap = abs_y <= game.wind_x ? k_wind_wide_gap : k_wind_narrow_gap;
-    const int32_t roll = static_cast<int32_t>(crt_rand(clock.crt_seed));
+    const int32_t roll = static_cast<int32_t>(runtime_draw(runtime_seed(clock)));
     const int32_t quot =
         static_cast<int32_t>((static_cast<int64_t>(roll) * scale) / k_rand_divisor);
     const int32_t grown = (quot + gap) * k_wind_multiple;
@@ -364,7 +394,7 @@ void sim_prepare_tick(
     const double sum =
         static_cast<double>(game.clock_step) * product + static_cast<double>(game.clock_accum);
     const double whole = std::floor(sum);
-    game.tick_iterations = whole_steps(whole);
+    game.tick_iterations = oa::base::game_math::truncate_low32(whole);
     game.clock_accum = static_cast<float>(sum - whole);
     if (game.tick_iterations < 0)
         game.tick_iterations = 0;
@@ -389,19 +419,23 @@ void sim_prepare_tick(
 }
 
 void sim_tick(
-    KingdomsGame& game, MatchClock& clock, int32_t network, const TickHooks& hooks
+    KingdomsGame& game,
+    MatchClock& clock,
+    int32_t network,
+    const TickRecords& records,
+    const TickHooks& hooks
 ) noexcept {
     int32_t countdown = game.tick_iterations;
     const int32_t original = countdown;
     if (countdown != 0) {
         for (;;) {
             countdown -= 1;
-            one_iteration(game, clock, network, original, countdown, hooks);
+            one_iteration(game, clock, network, original, countdown, records, hooks);
             if (countdown == 0)
                 break;
         }
     }
-    after_iterations(game, hooks);
+    after_iterations(game, records, hooks);
 }
 
 void sim_pump_frame(
@@ -409,6 +443,7 @@ void sim_pump_frame(
     MatchClock& clock,
     commands::GameSpeed& speed,
     const InputHold& input,
+    const TickRecords& records,
     const TickHooks& hooks
 ) noexcept {
     if (sim_read_autostop(clock) != 0)
@@ -419,20 +454,19 @@ void sim_pump_frame(
         sim_prepare_tick(game, clock, speed, hooks);
         mark_if(game, hooks, 0x15);
         if (game.tick_iterations != 0) {
-            sim_tick(game, clock, 1, hooks);
+            sim_tick(game, clock, 1, records, hooks);
             mark_if(game, hooks, 0x15);
-            send_frame_calls(hooks);
         } else if (paused(game)) {
             stalled_send(game, clock, hooks);
         }
     } else {
         sim_prepare_tick(game, clock, speed, hooks);
         if (!paused(game) && game.tick_iterations != 0) {
-            sim_tick(game, clock, 0, hooks);
+            sim_tick(game, clock, 0, records, hooks);
             mark_if(game, hooks, 0x15);
         }
     }
-    frame_tail(game, clock, input, hooks);
+    frame_tail(game, input, hooks);
 }
 
 void sim_apply_seat_modes(KingdomsGame& game, const TickHooks& hooks) noexcept {
@@ -462,7 +496,7 @@ void sim_start_match(
     CounterParts parts{};
     need(hooks.counter, "performance counter")(hooks.context, parts);
     oa::base::game_math::seed_random(clock.generator, parts.low + parts.high);
-    clock.crt_seed = static_cast<uint32_t>(std::time(nullptr));
+    runtime_seed(clock) = static_cast<uint32_t>(std::time(nullptr));
     if (sim_read_autostop(clock) != 0)
         reseed(clock);
     game.sim_tick = 0;
@@ -474,12 +508,13 @@ void sim_start_match(
         const int32_t between = need(hooks.section_has_key, "section_has_key")(
             hooks.context, script, "BetweenMissions"
         );
-        if (between == 0)
+        if (between == 0) {
             need(hooks.load_controllers, "net_load_seat_controllers")(hooks.context, script);
-        const int32_t kind =
-            need(hooks.session_kind, "sim_mission_first_dword")(hooks.context, game.mission);
-        if (kind == k_session_seats)
-            sim_apply_seat_modes(game, hooks);
+            const int32_t kind =
+                need(hooks.session_kind, "sim_mission_first_dword")(hooks.context, game.mission);
+            if (kind == k_session_seats)
+                sim_apply_seat_modes(game, hooks);
+        }
     }
 
     const int32_t kind =
@@ -549,7 +584,7 @@ void sim_start_match(
     }
 
     need(hooks.tick_player_status, "net_tick_player_status")(hooks.context, 1, 0);
-    need(hooks.walk_occupied, "walk_occupied")(hooks.context);
+    units::walk_occupied_seats(record(start.units, "walk_occupied_seats"));
     if (game.mission_script != 0) {
         const oa_ref32 current = game.mission_script;
         need(hooks.free_account, "defs_free_hapibank")(hooks.context, current);
@@ -586,7 +621,9 @@ void sim_time_match_load(
     if (wrote < 0 || wrote >= static_cast<int>(sizeof text))
         missing("timing text");
     const auto count = static_cast<uint32_t>(wrote);
-    (void)need(hooks.append_timing, "timing file")(hooks.context, text, count);
+    (void)need(hooks.append_timing, "timing file")(
+        hooks.context, k_timing_file, k_timing_mode, text, count
+    );
 }
 
 std::span<const std::string_view> not_implemented_routines() noexcept {

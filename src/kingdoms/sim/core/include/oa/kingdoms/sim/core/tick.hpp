@@ -9,6 +9,8 @@
 #include "oa/kingdoms/data/defs_movement.hpp"
 #include "oa/kingdoms/sim/core/commands.hpp"
 #include "oa/kingdoms/sim/core/phases.hpp"
+#include "oa/kingdoms/sim/core/units.hpp"
+#include "oa/kingdoms/sim/core/walk.hpp"
 #include "oa/kingdoms/sim/movement/path_grids.hpp"
 #include "oa/kingdoms/sim/visibility/sight.hpp"
 
@@ -50,18 +52,24 @@ inline constexpr uint8_t seat_mode_remote = 2;
 
 /// Generator, autostop switch, lock, and the resend deadline.
 ///
-/// These sit beside the match, not in its record. The C runtime generator
-/// starts at 1. The lock ratio starts at 2 and is used only while the lock
-/// byte is set. The command line is read once, on the first autostop query.
+/// These sit beside the match, not in its record. The lock ratio starts at 2
+/// and is used only while the lock byte is set. The command line is read
+/// once, on the first autostop query. The sync gate starts at 1 and is only
+/// ever cleared, by the code that leaves the networked game.
+///
+/// The C runtime generator has one state for the whole game, which the caller
+/// owns and names here: the wind draws from it, and the autostop seed and
+/// match start write it. Its value starts at 1. A clock that names no state
+/// ends the program when the generator is used.
 struct MatchClock {
     uint32_t generator{};
-    uint32_t crt_seed{1};
+    uint32_t* runtime_seed{};
     uint8_t autostop_seen{};
     uint32_t autostop_count{};
     uint8_t lock_step{};
     int32_t lock_ratio{2};
     int32_t resend_due{};
-    int32_t sync_gate{};
+    int32_t sync_gate{1};
     const char* command_line{};
 };
 
@@ -84,8 +92,9 @@ struct CounterParts {
     uint32_t high{};
 };
 
-/// Countdown the effect step decrements. At zero it reloads 7 and flips the
-/// toggle. The bytes in front are carried with that object.
+/// Countdown each simulation step decrements. When it is not positive it
+/// reloads 7 and flips the toggle. The bytes in front are carried with that
+/// object.
 #pragma pack(push, 1)
 
 struct EffectSlot {
@@ -109,17 +118,35 @@ struct MatchStartArgs {
     const visibility::SightHooks* sight_hooks{};
     data::defs_movement::MovementClass* classes{};
     const movement::PathGridHooks* path_hooks{};
+    /// Match, units and calls of the occupied-seat walk. Its match is the one
+    /// being started.
+    units::UnitEnv* units{};
+};
+
+/// Records the simulation step passes to the unit routines it calls.
+///
+/// An unset one ends the program and names the routine that needed it.
+struct TickRecords {
+    /// Match, units and calls of the occupied-seat walk. Its match is the one
+    /// being stepped.
+    units::UnitEnv* units{};
+    /// Calls of the unit step and state send.
+    const walk::WalkHooks* walk{};
+    /// Sight records waiting for their deadline.
+    visibility::SightQueue* sight_queue{};
+    /// Calls of the sight expiry.
+    const visibility::SightHooks* sight_hooks{};
 };
 
 /// Calls this clock makes into other modules.
 ///
 /// An unset call ends the program and names the call. It does not skip.
-/// The result width is the whole register unless the comment says the low
-/// byte. A thiscall object is the argument in front of the stack arguments.
+/// A result is read as a whole 32-bit value unless the comment says only its
+/// low byte is read.
 struct TickHooks {
     void* context{};
 
-    /// Milliseconds. The whole register is the sample. Called once while a
+    /// Milliseconds. The whole 32-bit result is the sample. Called once while a
     /// frame is prepared, again around a stalled network send, and once
     /// after a picture is written.
     int32_t (*milliseconds)(void* context){};
@@ -131,10 +158,13 @@ struct TickHooks {
     /// the first is the load time.
     double (*seconds)(void* context){};
 
-    /// Appends the load-time text. The count excludes the terminating NUL.
-    /// A false result is a failed open: nothing is written. The text is the
-    /// sentence the match writes for that file.
-    bool (*append_timing)(void* context, const char* bytes, uint32_t count){};
+    /// Opens the named file with the given mode, writes the count of bytes of
+    /// the load-time text, and closes it. The count excludes the terminating
+    /// NUL. The name is `c:\TAKTimings.txt` and the mode `a+`. A false
+    /// result is a failed open: nothing is written.
+    bool (*append_timing)(
+        void* context, const char* name, const char* mode, const char* bytes, uint32_t count
+    ){};
 
     /// Sleeps the calling thread for the given milliseconds.
     void (*sleep)(void* context, uint32_t milliseconds){};
@@ -150,9 +180,6 @@ struct TickHooks {
     /// Scans live units. No arguments. The result is ignored.
     void (*scan_units)(void* context){};
 
-    /// Steps units and sends their state. No arguments. The result is ignored.
-    void (*step_units)(void* context){};
-
     /// Steps shot records. No arguments. The result is ignored.
     void (*step_shots)(void* context){};
 
@@ -161,7 +188,9 @@ struct TickHooks {
 
     /// Player-status step. The first argument is the original iteration
     /// count. The second is how many iterations remain after this one
-    /// starts. Match start passes 1 and 0.
+    /// starts. Match start passes 1 and 0. Stays a call until the seat
+    /// advance of the network match has a body: today that routine ends the
+    /// program, so every step would end it.
     void (*tick_player_status)(void* context, int32_t original, int32_t remaining){};
 
     /// Map-feature step. No arguments.
@@ -183,49 +212,22 @@ struct TickHooks {
     /// Advances effect nodes. No arguments.
     void (*advance_effects)(void* context){};
 
-    /// Effect object. A null result is a fault at the following step.
+    /// Effect object, made on first use. A null result ends the program.
     EffectSlot* (*effect_slot)(void* context){};
-
-    /// Decrements the effect countdown, or reloads 7 and flips the toggle
-    /// when the countdown is not positive. The object is the effect slot.
-    /// The result is ignored.
-    void (*step_effect)(void* context, EffectSlot& slot){};
 
     /// Virtual call on a fixed object. The body returns without reading.
     /// The result is ignored.
     void (*virtual_slot)(void* context){};
 
     /// Fixed-object call used when the network flag and the sync gate are
-    /// both set. The stack argument is 0. The result is ignored.
+    /// both set. The argument is 0. The result is ignored.
     void (*sync_object)(void* context, int32_t argument){};
-
-    /// Three calls after the iteration loop, then the occupied-seat walk.
-    /// No arguments. The result of each is ignored.
-    void (*tick_tail_first)(void* context){};
-    void (*tick_tail_second)(void* context){};
-    void (*tick_tail_third)(void* context){};
-
-    /// Occupied-seat walk. No arguments. The result is ignored.
-    void (*walk_occupied)(void* context){};
-
-    /// Sight flush. No arguments.
-    void (*flush_sights)(void* context){};
 
     /// Message ring. No arguments.
     void (*advance_messages)(void* context){};
 
     /// Plots visible units. The object is the effect slot from effect_slot.
     void (*plot_visible)(void* context, EffectSlot& slot){};
-
-    /// Six calls after a networked frame that ran at least one iteration.
-    /// The first three return 1 in the whole register; the result is ignored.
-    /// The last two also run at the end of every frame.
-    void (*send_frame_first)(void* context){};
-    void (*send_frame_second)(void* context){};
-    void (*send_frame_third)(void* context){};
-    void (*send_frame_fourth)(void* context){};
-    void (*frame_mark)(void* context){};
-    void (*frame_close)(void* context){};
 
     /// Key dispatch. Called when the input byte is zero. No arguments.
     void (*dispatch_keys)(void* context){};
@@ -256,27 +258,27 @@ struct TickHooks {
     /// Reloads unit definitions. No arguments.
     void (*reload_definitions)(void* context){};
 
-    /// Opens an account. The object is the mission script. The stack
-    /// argument is the account name. The result is ignored.
+    /// Opens an account. Takes the mission script and the account name.
+    /// The result is ignored.
     void (*open_account)(void* context, oa_ref32 script, const char* name){};
 
-    /// Whether the named key is in the current section. The object is the
-    /// script. The whole register is 0 when the key is absent.
+    /// Whether the named key is in the current section. Takes the script and
+    /// the key. The whole 32-bit result is 0 when the key is absent.
     int32_t (*section_has_key)(void* context, oa_ref32 script, const char* key){};
 
-    /// Loads seat controllers. The stack argument is the script.
+    /// Loads seat controllers. Takes the script.
     void (*load_controllers)(void* context, oa_ref32 script){};
 
-    /// First dword of the mission object. The whole register is the session
-    /// kind. The object is the reference stored on the match.
+    /// First dword of the mission object. The whole 32-bit result is the
+    /// session kind. Takes the mission reference stored on the match.
     int32_t (*session_kind)(void* context, oa_ref32 mission){};
 
-    /// Address of the name stored on the mission object. The object is the
-    /// mission reference. No stack argument.
+    /// Address of the name stored on the mission object. Takes the mission
+    /// reference.
     const char* (*mission_name)(void* context, oa_ref32 mission){};
 
-    /// Low byte is nonzero when the named mission file is already available.
-    /// The object is the mission. The stack argument is the name pointer.
+    /// Low byte of the result is nonzero when the named mission file is
+    /// already available. Takes the mission and the name.
     uint32_t (*mission_ready)(void* context, oa_ref32 mission, const char* name){};
 
     /// Writes a variant path into the buffer. The arguments are 0, the
@@ -302,8 +304,8 @@ struct TickHooks {
     /// Low byte is the progress stored on the match.
     uint32_t (*file_progress)(void* context){};
 
-    /// Resolves a mission. The object is the mission. The stack argument is
-    /// the name. The whole register is 0 when the download failed.
+    /// Resolves a mission. Takes the mission and the name. The whole 32-bit
+    /// result is 0 when the download failed.
     int32_t (*resolve_mission)(void* context, oa_ref32 mission, const char* name){};
 
     /// Looks up a text key. The result is the text passed to the failure
@@ -325,16 +327,16 @@ struct TickHooks {
     /// Moves the camera to the start. No arguments.
     void (*camera_start)(void* context){};
 
-    /// Loads campaign session state. The stack argument is the script.
+    /// Loads campaign session state. Takes the script.
     void (*load_campaign)(void* context, oa_ref32 script){};
 
-    /// Frees an account. The object is the script. No stack argument.
+    /// Frees an account. Takes the script.
     void (*free_account)(void* context, oa_ref32 script){};
 
-    /// Releases the script object. The stack argument is the script.
+    /// Releases the script object. Takes the script.
     void (*release_script)(void* context, oa_ref32 script){};
 
-    /// Host id. The whole register is compared with -1.
+    /// Host id. The whole 32-bit result is compared with -1.
     int32_t (*host_id)(void* context){};
 };
 
@@ -342,7 +344,9 @@ struct TickHooks {
 ///
 /// The first call searches the command line. A later call returns the stored
 /// count and does not read the line again. Finding the switch stores 60.
-/// An equals sign after it parses a decimal; a failed parse leaves 60.
+/// An equals sign right after it reads a decimal: white space is skipped,
+/// then an optional sign, then digits gathered in 32 bits that wrap. No
+/// digits leaves 60. The switch is matched with its case.
 ///
 /// @param clock switch byte, stored count, and the command line
 /// @return the stored count, which is zero until the switch is found
@@ -390,16 +394,23 @@ void sim_prepare_tick(
 ///
 /// A count of zero runs only the calls after the loop. Each iteration may
 /// reseed both generators, increments the simulation step, and runs the
-/// unit, shot, wind, and presentation calls. The network argument selects
-/// the record dispatch at the start of an iteration and the sync call at
-/// the end. Phase marks are taken whenever phase marks are on.
+/// unit, shot, wind, effect countdown and presentation calls. The network
+/// argument selects the record dispatch at the start of an iteration and the
+/// sync call at the end. After the loop the occupied seats are walked and the
+/// sight records past their deadline expire. Phase marks are taken whenever
+/// phase marks are on.
 ///
 /// @param game match stepped
 /// @param clock generators, autostop, and the sync gate
 /// @param network nonzero when this frame is sending
+/// @param records records of the unit walk, the unit step and the sight expiry
 /// @param hooks the calls in the iteration and the calls after it
 void sim_tick(
-    KingdomsGame& game, MatchClock& clock, int32_t network, const TickHooks& hooks
+    KingdomsGame& game,
+    MatchClock& clock,
+    int32_t network,
+    const TickRecords& records,
+    const TickHooks& hooks
 ) noexcept;
 
 /// Prepares and runs the ticks for one frame, then the frame-end calls.
@@ -415,12 +426,14 @@ void sim_tick(
 /// @param clock generators, autostop, the sync gate, and the resend deadline
 /// @param speed passed to the prepare step
 /// @param input the byte that skips keys and the edge scroll
+/// @param records passed to the simulation step
 /// @param hooks the frame's calls
 void sim_pump_frame(
     KingdomsGame& game,
     MatchClock& clock,
     commands::GameSpeed& speed,
     const InputHold& input,
+    const TickRecords& records,
     const TickHooks& hooks
 ) noexcept;
 
@@ -439,11 +452,19 @@ void sim_apply_seat_modes(KingdomsGame& game, const TickHooks& hooks) noexcept;
 /// The forwarded value is the one the load timer passes and is not read.
 /// The counter sum seeds the shared generator, then the time of day seeds
 /// the runtime generator. A set autostop count replaces both with the
-/// autostop seed. The simulation step is cleared. Session kind 2 sets up
-/// seats. Session kind 3 may download a map. The load percent ends at 100.
-/// The sight grid is refilled. A mission script selects the campaign path
-/// or the spawn path. The loaded gate then waits until its ready bit is
-/// set, or until a download session has no host.
+/// autostop seed. The simulation step is cleared. A mission script without
+/// the `BetweenMissions` key loads the seat controllers, and session kind 2
+/// then sets up seats. Session kind 3 may download a map. The load percent
+/// ends at 100. The sight grid is refilled. A mission script selects the
+/// campaign path or the spawn path. The occupied seats are walked. The
+/// loaded gate then waits until its ready bit is set, or until a download
+/// session has no host.
+///
+/// Three things differ from the original on purpose: a host seat of 11 or
+/// more ends the program; a failed download ends the program after the
+/// failure report, where the original reports it and exits with status 1;
+/// and a fault during the start is not caught, where the original runs the
+/// start under a handler that reports `Load Thread`.
 ///
 /// @param game match being started
 /// @param clock generators and the autostop switch
