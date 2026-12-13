@@ -4,7 +4,8 @@
 // Transport parameters of a ten-seat game. The cases build that game's
 // identity, limits, version words and record tables, then split synthetic
 // datagrams laid out as that game sends them. With --corpus the same split
-// runs on OA_KINGDOMS_CORPUS_DIR and skips when that directory is absent.
+// runs on relay recordings and packet captures in OA_KINGDOMS_CORPUS_DIR
+// or OA_KINGDOMS_CORPUS and skips without a recordings directory.
 
 #include "oa/base/zstd/zstd.hpp"
 #include "oa/netgame/dplay.hpp"
@@ -15,17 +16,18 @@
 #include "oa/netgame/socket_host.hpp"
 #include "oa/netgame/wire_rules.hpp"
 #include "oa/platform/files.hpp"
-#include "oa/platform/system.hpp"
+#include "oa/test/check.hpp"
+#include "oa/test/game_data.hpp"
 #include "oa/ui/frontend_multiplayer/lobby_net.hpp"
 
 #include <cstdint>
 #include <cstdio>
-#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <memory>
+#include <span>
 #include <vector>
 
 using namespace oa::netgame;
@@ -33,13 +35,12 @@ namespace mp = oa::ui::frontend_multiplayer;
 
 namespace {
 
-int failures = 0;
 const char* current_test = "";
 
 #define CHECK(condition)                                                                           \
     do {                                                                                           \
         if (!(condition)) {                                                                        \
-            ++failures;                                                                            \
+            ++oa::test::failed_checks();                                                           \
             std::fprintf(stderr, "%s: %s:%d: %s\n", current_test, __FILE__, __LINE__, #condition); \
         }                                                                                          \
     } while (0)
@@ -128,7 +129,12 @@ std::vector<uint8_t> ten_seat_frame() {
 }
 
 bool split_frame(
-    const uint8_t* frame, std::size_t size, const RecordLayout* layout, int32_t* sequence
+    const uint8_t* frame,
+    std::size_t size,
+    const RecordLayout* layout,
+    int32_t* sequence,
+    int* total = nullptr,
+    bool relay = false
 ) {
     if (size < frame_header_bytes)
         return false;
@@ -139,14 +145,17 @@ bool split_frame(
     while (at < size) {
         uint16_t length = 0;
         const auto error = record_wire_length(frame + at, size - at, &length, layout);
-        if (error == WireError::invalid_type)
+        if (relay && error == WireError::invalid_type)
             break;
         if (error != WireError::ok || at + length > size)
             return false;
         at += length;
         ++records;
     }
-    return records > 0;
+    if (total == nullptr)
+        return records > 0;
+    *total += records;
+    return true;
 }
 
 void rules_keep_totala_defaults() {
@@ -488,6 +497,98 @@ bool parse_cgr1(const uint8_t* blob, std::size_t size, std::vector<CaptureRecord
     return true;
 }
 
+// The most a captured recording may expand to. A frame that names more is refused.
+constexpr std::size_t kCorpusExpandLimit = 64u * 1024u * 1024u;
+
+bool inflate_zstd(const std::vector<uint8_t>& frame, std::vector<uint8_t>& out) {
+    const auto named = oa::base::zstd::content_size(frame, kCorpusExpandLimit);
+    if (named.ok()) {
+        out.resize(named.bytes);
+        const auto written = oa::base::zstd::decompress(frame, out);
+        if (!written.ok())
+            return false;
+        out.resize(written.bytes);
+        return !out.empty();
+    }
+    if (named.error != oa::base::zstd::Error::size_unknown)
+        return false;
+    out.assign(1u << 20, 0);
+    for (;;) {
+        const auto written = oa::base::zstd::decompress(frame, out);
+        if (written.ok()) {
+            out.resize(written.bytes);
+            return !out.empty();
+        }
+        if (written.error != oa::base::zstd::Error::buffer_too_small ||
+            out.size() >= kCorpusExpandLimit)
+            return false;
+        const auto grown = out.size() * 2;
+        out.resize(grown > kCorpusExpandLimit ? kCorpusExpandLimit : grown);
+    }
+}
+
+struct CaptureCounts {
+    int datagrams{};
+    int streams{};
+    int records{};
+    int control{};
+    int other_udp{};
+    int other_packets{};
+    int truncated{};
+    int rejected{};
+};
+
+using Bytes = std::span<const uint8_t>;
+
+enum class Framing { relay, datagram, stream };
+
+bool count_frame_records(
+    Bytes frame, const RecordLayout* layout, CaptureCounts& counts, Framing framing
+) {
+    const auto opened = network::unwrap_frame(frame);
+    // Relay logs may include unrelated traffic and incomplete tails.
+    if (!opened.ok())
+        return framing == Framing::relay;
+    const auto& bytes = *opened.value;
+    return split_frame(
+        bytes.data(), bytes.size(), layout, nullptr, &counts.records, framing == Framing::relay
+    );
+}
+
+bool split_payload(
+    Bytes payload, const RecordLayout* layout, CaptureCounts& counts, Framing framing
+) {
+    const bool stream =
+        framing == Framing::stream || (framing == Framing::relay && payload.size() >= 4 &&
+                                       (load_u32(payload.data()) >> 20) == dplay_envelope_token);
+    if (!stream) {
+        if (payload.size() < dplay::data_ids_bytes)
+            return framing == Framing::relay;
+        return count_frame_records(payload.subspan(dplay::data_ids_bytes), layout, counts, framing);
+    }
+    while (!payload.empty()) {
+        if (payload.size() < 4)
+            return framing == Framing::relay;
+        const auto declared = dplay::stream_message_size(payload.data());
+        if (declared == 0 || declared > payload.size())
+            return framing == Framing::relay;
+        dplay::DataMessage message;
+        const auto parsed = dplay::decode_stream_data(payload.data(), declared, &message);
+        payload = payload.subspan(declared);
+        if (parsed == dplay::ParseError::unsupported) {
+            ++counts.control;
+            continue;
+        }
+        if (parsed != dplay::ParseError::ok && framing == Framing::relay)
+            continue;
+        if (parsed != dplay::ParseError::ok ||
+            !count_frame_records({message.payload, message.payload_size}, layout, counts, framing))
+            return false;
+        ++counts.streams;
+    }
+    return true;
+}
+
 void synthetic_capture_splits() {
     current_test = "synthetic_capture_splits";
     const auto rules = ten_seat_rules();
@@ -519,116 +620,193 @@ void synthetic_capture_splits() {
     std::vector<CaptureRecord> records;
     CHECK(parse_cgr1(blob.data(), blob.size(), records));
     CHECK(records.size() == 1 && records[0].delta == 5 && records[0].direction == 1);
-    CHECK(records[0].payload.size() > dplay::data_ids_bytes);
-    const auto opened = network::unwrap_frame(
-        {records[0].payload.data() + dplay::data_ids_bytes,
-         records[0].payload.size() - dplay::data_ids_bytes}
+    CaptureCounts counts;
+    CHECK(
+        records.size() == 1 &&
+        split_payload(records[0].payload, &rules.records, counts, Framing::relay)
     );
-    CHECK(opened.ok());
-    int32_t sequence = 0;
-    CHECK(split_frame(opened.value->data(), opened.value->size(), &rules.records, &sequence));
-    CHECK(sequence == first_broadcast_frame_sequence);
+    CHECK(counts.records == 8);
+    CHECK(split_payload(as_stream(sealed), &rules.records, counts, Framing::relay));
+    CHECK(counts.records == 16);
     CHECK(!parse_cgr1(blob.data(), 4, records));
 }
 
-// The most a captured recording may expand to. A frame that names more is refused.
-constexpr std::size_t kCorpusExpandLimit = 64u * 1024u * 1024u;
-
-bool inflate_zstd(const std::vector<uint8_t>& frame, std::vector<uint8_t>& out) {
-    const auto named = oa::base::zstd::content_size(frame, kCorpusExpandLimit);
-    if (named.ok()) {
-        out.resize(named.bytes);
-        const auto written = oa::base::zstd::decompress(frame, out);
-        if (!written.ok())
-            return false;
-        out.resize(written.bytes);
-        return !out.empty();
-    }
-    if (named.error != oa::base::zstd::Error::size_unknown)
-        return false;
-    out.assign(1u << 20, 0);
-    for (;;) {
-        const auto written = oa::base::zstd::decompress(frame, out);
-        if (written.ok()) {
-            out.resize(written.bytes);
-            return !out.empty();
-        }
-        if (written.error != oa::base::zstd::Error::buffer_too_small ||
-            out.size() >= kCorpusExpandLimit)
-            return false;
-        const auto grown = out.size() * 2;
-        out.resize(grown > kCorpusExpandLimit ? kCorpusExpandLimit : grown);
-    }
+uint16_t network_word(Bytes bytes, std::size_t at) {
+    return static_cast<uint16_t>((bytes[at] << 8) | bytes[at + 1]);
 }
 
-bool count_frame_records(
-    const uint8_t* frame, std::size_t size, const RecordLayout* layout, int& records
-) {
-    const auto opened = network::unwrap_frame({frame, size});
-    if (!opened.ok())
-        return true;
-    const auto& bytes = *opened.value;
-    if (bytes.size() < frame_header_bytes)
+// Ethernet and IPv4. The captures carry whole DirectPlay messages in TCP
+// segments. A partial message must not count as a successful decode.
+void read_packet(Bytes packet, const RecordLayout* layout, CaptureCounts& counts) {
+    constexpr std::size_t ethernet = 14;
+    constexpr uint16_t ipv4 = 0x0800;
+    constexpr uint16_t fragments = 0x3fff;
+    constexpr uint8_t udp = 17;
+    constexpr uint8_t tcp = 6;
+    if (packet.size() < ethernet) {
+        ++counts.truncated;
+        return;
+    }
+    if (network_word(packet, 12) != ipv4) {
+        ++counts.other_packets;
+        return;
+    }
+    const auto ip = packet.subspan(ethernet);
+    if (ip.size() < 20) {
+        ++counts.truncated;
+        return;
+    }
+    const std::size_t header = (ip[0] & 15u) * 4;
+    const auto length = network_word(ip, 2);
+    if ((ip[0] >> 4) != 4 || header < 20 || length < header || length > ip.size() ||
+        (network_word(ip, 6) & fragments) != 0) {
+        ++counts.truncated;
+        return;
+    }
+    const auto data = ip.subspan(header, length - header);
+    if (ip[9] != udp && ip[9] != tcp) {
+        ++counts.other_packets;
+        return;
+    }
+    if (data.size() < (ip[9] == udp ? 8u : 20u)) {
+        ++counts.truncated;
+        return;
+    }
+    const auto destination = network_word(data, 2);
+    if (ip[9] == udp) {
+        const auto size = network_word(data, 4);
+        if (size < 8 || size > data.size()) {
+            ++counts.truncated;
+            return;
+        }
+        if (destination < dplay::datagram_port_first || destination > dplay::datagram_port_last) {
+            ++counts.other_udp;
+            return;
+        }
+        if (split_payload(data.subspan(8, size - 8), layout, counts, Framing::datagram))
+            ++counts.datagrams;
+        else
+            ++counts.rejected;
+        return;
+    }
+    const std::size_t start = (data[12] >> 4) * 4u;
+    if (start < 20 || start > data.size()) {
+        ++counts.truncated;
+        return;
+    }
+    if (start == data.size() || destination < dplay::stream_port_first ||
+        destination > dplay::stream_port_last) {
+        ++counts.other_packets;
+        return;
+    }
+    if (!split_payload(data.subspan(start), layout, counts, Framing::stream))
+        ++counts.rejected;
+}
+
+// Classic little-endian Ethernet PCAP. Only the captured length advances
+// the cursor, even when the recorder saved just the start of a packet.
+constexpr uint32_t kPcapMagic = 0xa1b2c3d4;
+
+bool read_pcap(Bytes bytes, const RecordLayout* layout, CaptureCounts& counts) {
+    constexpr std::size_t file_header = 24;
+    constexpr std::size_t packet_header = 16;
+    if (bytes.size() < file_header || load_u32(bytes.data()) != kPcapMagic ||
+        load_u16(bytes.data() + 4) != 2 || load_u16(bytes.data() + 6) != 4 ||
+        load_u32(bytes.data() + 20) != 1)
         return false;
-    std::size_t at = frame_header_bytes;
-    while (at < bytes.size()) {
-        uint16_t length = 0;
-        const auto error =
-            record_wire_length(bytes.data() + at, bytes.size() - at, &length, layout);
-        if (error == WireError::invalid_type)
-            break;
-        if (error != WireError::ok || at + length > bytes.size())
+    bytes = bytes.subspan(file_header);
+    while (!bytes.empty()) {
+        if (bytes.size() < packet_header)
             return false;
-        at += length;
-        ++records;
+        const auto saved = load_u32(bytes.data() + 8);
+        const auto original = load_u32(bytes.data() + 12);
+        bytes = bytes.subspan(packet_header);
+        if (saved > bytes.size() || saved > original)
+            return false;
+        if (saved < original)
+            ++counts.truncated;
+        else
+            read_packet(bytes.first(saved), layout, counts);
+        bytes = bytes.subspan(saved);
     }
     return true;
 }
 
-bool split_payload(const std::vector<uint8_t>& payload, const RecordLayout* layout, int& records) {
-    std::size_t offset = 0;
-    while (offset < payload.size()) {
-        const auto* bytes = payload.data() + offset;
-        const auto left = payload.size() - offset;
-        if (left >= 4 && (load_u32(bytes) >> 20) == dplay_envelope_token) {
-            const auto declared = dplay::stream_message_size(bytes);
-            if (declared == 0 || declared > left)
-                break;
-            dplay::DataMessage message;
-            const auto parsed = dplay::decode_stream_data(bytes, declared, &message);
-            offset += declared;
-            if (parsed != dplay::ParseError::ok)
-                continue;
-            if (!count_frame_records(message.payload, message.payload_size, layout, records))
-                return false;
-            continue;
+void synthetic_pcap() {
+    current_test = "synthetic_pcap";
+    const auto rules = ten_seat_rules();
+    const auto sealed = network::encode_frame(ten_seat_frame(), false);
+    const auto datagram = as_datagram(sealed);
+    std::vector<uint8_t> capture(24);
+    store_u32(capture.data(), 0xa1b2c3d4);
+    store_u16(capture.data() + 4, 2);
+    store_u16(capture.data() + 6, 4);
+    store_u32(capture.data() + 16, 65535);
+    store_u32(capture.data() + 20, 1);
+    const auto append = [&](uint8_t protocol, uint16_t destination, Bytes payload, bool truncate) {
+        const auto header = protocol == 6 ? 20u : 8u;
+        const auto size = static_cast<uint32_t>(14 + 20 + header + payload.size());
+        const auto at = capture.size();
+        capture.resize(at + 16 + size);
+        auto* record = capture.data() + at;
+        store_u32(record + 8, truncate ? size - 1 : size);
+        store_u32(record + 12, size);
+        auto* ip = record + 16 + 14;
+        ip[-2] = 8;
+        ip[0] = 0x45;
+        ip[2] = static_cast<uint8_t>((size - 14) >> 8);
+        ip[3] = static_cast<uint8_t>(size - 14);
+        ip[9] = protocol;
+        auto* data = ip + 20;
+        data[2] = static_cast<uint8_t>(destination >> 8);
+        data[3] = static_cast<uint8_t>(destination);
+        if (protocol == 6)
+            data[12] = 0x50;
+        else {
+            data[4] = static_cast<uint8_t>((size - 34) >> 8);
+            data[5] = static_cast<uint8_t>(size - 34);
         }
-        if (left < dplay::data_ids_bytes)
-            break;
-        return count_frame_records(
-            bytes + dplay::data_ids_bytes, left - dplay::data_ids_bytes, layout, records
-        );
-    }
-    return true;
+        std::memcpy(data + header, payload.data(), payload.size());
+        if (truncate)
+            capture.pop_back();
+    };
+    append(17, 2350, datagram, false);
+    append(17, 2350, datagram, true);
+    append(1, 2350, datagram, false);
+    append(17, 1900, datagram, false);
+    append(6, 2300, as_stream(sealed), false);
+    append(17, 2400, datagram, false);
+    CaptureCounts counts;
+    CHECK(read_pcap(capture, &rules.records, counts));
+    CHECK(counts.datagrams == 2 && counts.streams == 1 && counts.records == 24);
+    CHECK(counts.truncated == 1 && counts.other_packets == 1 && counts.other_udp == 1);
+    CHECK(counts.rejected == 0);
+    auto damaged = datagram;
+    damaged.at(9) ^= 1;
+    append(17, 2350, damaged, false);
+    CaptureCounts bad;
+    CHECK(read_pcap(capture, &rules.records, bad));
+    CHECK(bad.rejected == 1 && bad.datagrams == 2 && bad.records == 24);
+    capture.pop_back();
+    CHECK(!read_pcap(capture, &rules.records, counts));
 }
 
 int run_corpus() {
     current_test = "corpus";
-    const auto named = oa::platform::environment_value("OA_KINGDOMS_CORPUS_DIR");
-    const char* dir = named ? named->c_str() : nullptr;
-    std::error_code ec;
-    if (dir == nullptr || dir[0] == '\0' || !std::filesystem::is_directory(dir, ec)) {
-        std::printf(
-            "skipped kingdoms transport corpus: OA_KINGDOMS_CORPUS_DIR is not a directory\n"
+    constexpr auto what = "kingdoms transport corpus";
+    auto dir = oa::test::kingdoms_corpus_directory();
+    if (dir.empty())
+        dir = oa::test::directory_from_environment("OA_KINGDOMS_CORPUS");
+    if (dir.empty())
+        oa::test::skip_test(
+            what, "set OA_KINGDOMS_CORPUS_DIR or OA_KINGDOMS_CORPUS to a recordings directory"
         );
-        return 77;
-    }
     const auto rules = ten_seat_rules();
     int files = 0;
-    int decoded = 0;
-    int records = 0;
-    for (const auto& entry : std::filesystem::recursive_directory_iterator(dir, ec)) {
-        if (ec || !entry.is_regular_file())
+    int captures = 0;
+    int relay_records = 0;
+    for (const auto& entry : std::filesystem::recursive_directory_iterator(dir)) {
+        if (!entry.is_regular_file())
             continue;
         ++files;
         std::ifstream in(entry.path(), std::ios::binary);
@@ -640,30 +818,52 @@ int run_corpus() {
                 return 1;
             bytes = std::move(inflated);
         }
+        CaptureCounts counts;
+        if (entry.path().extension() == ".pcap" ||
+            (bytes.size() >= 4 && load_u32(bytes.data()) == kPcapMagic)) {
+            const bool complete = read_pcap(bytes, &rules.records, counts);
+            std::printf(
+                "%s: %d UDP datagrams and %d TCP messages decoded (%d records), "
+                "%d rejected, %d truncated, %d other UDP, %d session control, "
+                "%d other packets (non-data TCP or other protocols)\n",
+                oa::platform::path_to_utf8(entry.path()).c_str(),
+                counts.datagrams,
+                counts.streams,
+                counts.records,
+                counts.rejected,
+                counts.truncated,
+                counts.other_udp,
+                counts.control,
+                counts.other_packets
+            );
+            CHECK(complete);
+            CHECK(counts.records > 0);
+            CHECK(counts.rejected == 0);
+            ++captures;
+            continue;
+        }
         std::vector<CaptureRecord> captured;
         if (!parse_cgr1(bytes.data(), bytes.size(), captured))
             continue;
-        ++decoded;
         for (const auto& record : captured) {
-            if (!split_payload(record.payload, &rules.records, records)) {
+            if (!split_payload(record.payload, &rules.records, counts, Framing::relay)) {
                 std::fprintf(
                     stderr,
-                    "corpus overrun in %s\n",
+                    "invalid relay payload in %s\n",
                     oa::platform::path_to_utf8(entry.path()).c_str()
                 );
                 return 1;
             }
         }
+        relay_records += counts.records;
     }
-    if (files == 0) {
-        std::printf("skipped kingdoms transport corpus: OA_KINGDOMS_CORPUS_DIR holds no file\n");
-        return 77;
-    }
-    if (decoded == 0 || records == 0) {
+    if (files == 0)
+        oa::test::skip_test(what, "the recordings directory is empty");
+    if (captures == 0 && relay_records == 0) {
         std::fprintf(stderr, "corpus has no decodable recording\n");
         return 1;
     }
-    return failures == 0 ? 0 : 1;
+    return oa::test::check_exit_status();
 }
 
 } // namespace
@@ -676,9 +876,8 @@ int main(int argc, char** argv) {
     synthetic_datagrams_split();
     unpack_uses_the_layout();
     synthetic_capture_splits();
+    synthetic_pcap();
     session_publishes_totala();
     session_publishes_ten_seat();
-    if (failures != 0)
-        std::fprintf(stderr, "%d transport checks failed\n", failures);
-    return failures == 0 ? 0 : 1;
+    return oa::test::check_exit_status();
 }
