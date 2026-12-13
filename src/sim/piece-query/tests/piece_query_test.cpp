@@ -303,6 +303,49 @@ void root_adds_the_unit_xz_word() {
     );
 }
 
+// Both steps, over the same points and the same angles, leave the same
+// integers. All three angle words are nonzero.
+void prepared_step_matches_the_plain_step() {
+    const query::Turns turn{1234, 2345, 3456};
+    OA_CHECK(turn.xy != 0 && turn.xz != 0 && turn.yz != 0);
+    const query::PreparedTurns prepared = query::prepare_turns(turn);
+    const query::Vec3 points[]{
+        query::Vec3{3, 5, 7},
+        query::Vec3{100, -40, 80},
+        query::Vec3{-9, 11, -13},
+        query::Vec3{100000, -250000, 80000},
+    };
+    bool moved = false;
+    for (const query::Vec3& point : points) {
+        query::Vec3 plain = point;
+        query::Vec3 fast = point;
+        query::place_in_parent(plain, turn, 4, 6, 8, 1, 2, 3);
+        query::place_in_parent(fast, prepared, 4, 6, 8, 1, 2, 3);
+        same_point(fast, plain.x, plain.y, plain.z);
+        moved = moved || plain.x != point.x || plain.y != point.y || plain.z != point.z;
+    }
+    OA_CHECK(moved);
+}
+
+// A pair one unit from the origin still turns on both steps. A quarter turn
+// of the X/Y word takes (1, 0, 5) to (0, 1, 5) and (0, 1, 5) to (-1, 0, 5).
+void prepared_step_turns_a_pair_one_from_the_origin() {
+    const query::Turns turn{16384, 0, 0};
+    const query::PreparedTurns prepared = query::prepare_turns(turn);
+    query::Vec3 plain{1, 0, 5};
+    query::Vec3 fast{1, 0, 5};
+    query::turn_point(plain, turn);
+    query::turn_point(fast, prepared);
+    same_point(plain, 0, 1, 5);
+    same_point(fast, 0, 1, 5);
+    plain = query::Vec3{0, 1, 5};
+    fast = query::Vec3{0, 1, 5};
+    query::turn_point(plain, turn);
+    query::turn_point(fast, prepared);
+    same_point(plain, -1, 0, 5);
+    same_point(fast, -1, 0, 5);
+}
+
 // The unit's Y/Z word is a quarter turn added at the root. (0, 100, 0)
 // becomes (0, 0, -100). Leaving that word off leaves (0, 100, 0).
 void root_adds_the_unit_yz_word() {
@@ -468,6 +511,8 @@ int main() {
     yz_pair_uses_the_yz_word();
     root_adds_the_unit_xz_word();
     root_adds_the_unit_yz_word();
+    prepared_step_matches_the_plain_step();
+    prepared_step_turns_a_pair_one_from_the_origin();
     coordinates_keep_their_low_bits();
     direction_wraps_on_both_shapes();
     box_uses_the_vertex_record();

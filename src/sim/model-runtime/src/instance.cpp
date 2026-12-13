@@ -45,7 +45,7 @@ void PoseRevision::start() noexcept {
 oa::formats::objects3d::FixedVector3
 rotate_vector(oa::formats::objects3d::FixedVector3 value, RotationWords words) {
     piece_query::Vec3 point{value.x, value.y, value.z};
-    piece_query::turn_point(point, {words.xy, words.xz, words.yz});
+    piece_query::turn_point(point, piece_query::Turns{words.xy, words.xz, words.yz});
     return {point.x, point.y, point.z};
 }
 
@@ -276,15 +276,6 @@ bool Instance::under_root(uint32_t piece_index) const {
 }
 
 namespace {
-/// Rounds a prepared pair rotation and keeps each coordinate's low 32 bits.
-void rotate_pair(int32_t& a, int32_t& b, const base::game_math::PreparedIntegerRotation& rotation) {
-    if (rotation.angle == 0 || (a == 0 && b == 0))
-        return;
-    const auto rotated = base::game_math::rotate_pair_rounded(a, b, rotation);
-    a = piece_query::low32(rotated.first);
-    b = piece_query::low32(rotated.second);
-}
-
 // This model's object offsets store X and Z opposite the sign the walk adds.
 // The flip is how the record is read. The turn and the sums are shared.
 void move_into_parent(
@@ -296,7 +287,29 @@ void move_into_parent(
     piece_query::Vec3 at{point.x, point.y, point.z};
     piece_query::place_in_parent(
         at,
-        {turn.xy, turn.xz, turn.yz},
+        piece_query::Turns{turn.xy, turn.xz, turn.yz},
+        piece_query::negate(source.offset_from_parent.x),
+        source.offset_from_parent.y,
+        piece_query::negate(source.offset_from_parent.z),
+        state.translation.x,
+        state.translation.y,
+        state.translation.z
+    );
+    point.x = at.x;
+    point.y = at.y;
+    point.z = at.z;
+}
+
+void move_into_parent(
+    oa::formats::objects3d::FixedVector3& point,
+    const piece_query::PreparedTurns& turn,
+    const oa::formats::objects3d::Object& source,
+    const PieceState& state
+) {
+    piece_query::Vec3 at{point.x, point.y, point.z};
+    piece_query::place_in_parent(
+        at,
+        turn,
         piece_query::negate(source.offset_from_parent.x),
         source.offset_from_parent.y,
         piece_query::negate(source.offset_from_parent.z),
@@ -380,12 +393,7 @@ void Instance::rebuild_transforms(RotationWords root_rotation) {
     rebuild_transforms(root_rotation, false);
 }
 
-void Instance::rebuild_transforms(
-    RotationWords root_rotation, [[maybe_unused]] bool checked_integer_rotation
-) {
-    // Both settings place every point with the shared turn. The checked
-    // estimates round to those same integers, so this no longer keeps a
-    // second copy of the placement.
+void Instance::rebuild_transforms(RotationWords root_rotation, bool checked_integer_rotation) {
     // The transforms are a function of the root rotation and of the
     // translations and rotations from each piece up to the root alone, so a
     // piece whose inputs are those of the last rebuild keeps what it left. A
@@ -411,11 +419,20 @@ void Instance::rebuild_transforms(
         for (auto current = index; current != kNoPiece; current = pieces_[current].parent) {
             const auto& state = pieces_[current];
             const auto& source = model_->objects[state.object_index];
-            // Every point of the piece turns by the same words.
+            // Every point of the piece turns by the same words. The checked
+            // path prepares those three turns once.
             const RotationWords turn = turning_words(current, root_rotation);
-            move_into_parent(piece.transformed_origin, turn, source, state);
-            for (auto& vertex : piece.transformed_vertices)
-                move_into_parent(vertex, turn, source, state);
+            if (checked_integer_rotation) {
+                const auto prepared =
+                    piece_query::prepare_turns(piece_query::Turns{turn.xy, turn.xz, turn.yz});
+                move_into_parent(piece.transformed_origin, prepared, source, state);
+                for (auto& vertex : piece.transformed_vertices)
+                    move_into_parent(vertex, prepared, source, state);
+            } else {
+                move_into_parent(piece.transformed_origin, turn, source, state);
+                for (auto& vertex : piece.transformed_vertices)
+                    move_into_parent(vertex, turn, source, state);
+            }
         }
     }
     for (auto& piece : pieces_) {
@@ -560,7 +577,7 @@ bool Instance::reuse_root_prefix_transforms(
         point.x = piece_query::low32(static_cast<int64_t>(point.x) - before.x);
         point.y = piece_query::low32(static_cast<int64_t>(point.y) - before.y);
         point.z = piece_query::low32(static_cast<int64_t>(point.z) - before.z);
-        rotate_pair(point.x, point.z, turn);
+        piece_query::turn_pair(point.x, point.z, turn);
         point.x = piece_query::low32(static_cast<int64_t>(point.x) + after.x);
         point.y = piece_query::low32(static_cast<int64_t>(point.y) + after.y);
         point.z = piece_query::low32(static_cast<int64_t>(point.z) + after.z);

@@ -119,6 +119,90 @@ inline void place_in_parent(
     point.z = low32(static_cast<int64_t>(point.z) + offset_z + translation_z);
 }
 
+/// Three prepared pair rotations, made once from a `Turns` and shared by every
+/// point an ancestor places. `xy` turns X against Y, `yz` turns Y against Z,
+/// and `xz` turns X against Z.
+struct PreparedTurns {
+    base::game_math::PreparedIntegerRotation xy{}; ///< X/Y rotation
+    base::game_math::PreparedIntegerRotation yz{}; ///< Y/Z rotation
+    base::game_math::PreparedIntegerRotation xz{}; ///< X/Z rotation
+};
+
+/// Prepares an ancestor's three turns for repeated integer placement.
+///
+/// The coefficients stay unchanged until every point that uses them has been
+/// placed.
+///
+/// @param turn angle words, 65536 per turn
+/// @return the three prepared rotations, X/Y, Y/Z, then X/Z
+[[nodiscard]] inline PreparedTurns prepare_turns(Turns turn) noexcept {
+    return {
+        base::game_math::prepare_integer_rotation(turn.xy),
+        base::game_math::prepare_integer_rotation(turn.yz),
+        base::game_math::prepare_integer_rotation(turn.xz)
+    };
+}
+
+/// Turns one coordinate pair with a prepared rotation.
+///
+/// A zero angle, or a pair at the origin, is left as it is. Otherwise each
+/// coordinate keeps its low 32 bits. An estimate may settle a coordinate only
+/// when it proves the same rounded integer.
+///
+/// @param[in,out] a first coordinate
+/// @param[in,out] b second coordinate
+/// @param rotation prepared angle, kept unchanged
+inline void turn_pair(
+    int32_t& a, int32_t& b, const base::game_math::PreparedIntegerRotation& rotation
+) noexcept {
+    if (rotation.angle == 0 || (a == 0 && b == 0))
+        return;
+    const auto rotated = base::game_math::rotate_pair_rounded(a, b, rotation);
+    a = low32(rotated.first);
+    b = low32(rotated.second);
+}
+
+/// Turns a point by three prepared rotations, X/Y first, then Y/Z, then X/Z.
+///
+/// @param[in,out] point point to turn
+/// @param turn prepared angle words
+inline void turn_point(Vec3& point, const PreparedTurns& turn) noexcept {
+    turn_pair(point.x, point.y, turn.xy);
+    turn_pair(point.y, point.z, turn.yz);
+    turn_pair(point.x, point.z, turn.xz);
+}
+
+/// Turns a point by an ancestor's prepared rotations, then adds that
+/// ancestor's offset and script translation.
+///
+/// The pair order, the skipped angles, the low 32 bits and the sums match
+/// `place_in_parent` of the plain angle words. The offsets are the signs the
+/// caller adds.
+///
+/// @param[in,out] point point to turn and move
+/// @param turn ancestor rotations, prepared once
+/// @param offset_x ancestor offset X
+/// @param offset_y ancestor offset Y
+/// @param offset_z ancestor offset Z
+/// @param translation_x ancestor script translation X
+/// @param translation_y ancestor script translation Y
+/// @param translation_z ancestor script translation Z
+inline void place_in_parent(
+    Vec3& point,
+    const PreparedTurns& turn,
+    int32_t offset_x,
+    int32_t offset_y,
+    int32_t offset_z,
+    int32_t translation_x,
+    int32_t translation_y,
+    int32_t translation_z
+) noexcept {
+    turn_point(point, turn);
+    point.x = low32(static_cast<int64_t>(point.x) + offset_x + translation_x);
+    point.y = low32(static_cast<int64_t>(point.y) + offset_y + translation_y);
+    point.z = low32(static_cast<int64_t>(point.z) + offset_z + translation_z);
+}
+
 /// Returns a piece's position relative to the model origin.
 ///
 /// The piece's own offset and script translation are added first. Each

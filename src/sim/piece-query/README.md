@@ -23,8 +23,11 @@ the three angle words, wrapping at 16 bits.
 
 The model instance reads its own piece and object records and calls
 `model_position`, `place_in_parent`, `turn_point`, `negate` and `grow_box`.
-The match calls `world_point`, `box_center`, `piece_direction` and the query
-functions with its own unit.
+A rebuild that asks for checked integer rotation prepares each ancestor's
+three turns once, with `prepare_turns`, and places every point through the
+prepared `place_in_parent`. That step leaves the same integers as the plain
+one. The match calls `world_point`, `box_center`, `piece_direction` and the
+query functions with its own unit.
 
 The test `piece-query` runs the walk, the box and the facing on two record
 shapes whose strides and field offsets differ, and checks the query choices.
