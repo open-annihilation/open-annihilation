@@ -1343,10 +1343,24 @@ void house_screens() {
         std::memset(static_cast<void*>(&console), k_fill, sizeof console);
         console.overlay = row.console_overlay;
         console.brush = row.console_brush;
+        // The shown test is the toolkit's shared body over the dialog: a
+        // dialog with no parent is shown as its own byte is, so the byte holds
+        // what the recorded test answered, and the other calls are replayed.
+        std::array<HouseDrawCall, 8> others{};
+        uint32_t other_count = 0;
+        for (uint32_t i = 0; i < row.call_count; ++i) {
+            const HouseDrawCall& call = house_draw_calls[row.first_call + i];
+            if (call.called == house_draw_calls_shown) {
+                console.dialog.enabled = static_cast<uint8_t>(call.result.offset);
+                console.dialog.parent = 0;
+            } else {
+                others[other_count++] = call;
+            }
+        }
         std::array<unsigned char, sizeof(HouseConsole)> before{};
         std::memcpy(before.data(), &console, sizeof console);
 
-        Paint state{&console, {house_draw_calls + row.first_call, row.call_count}};
+        Paint state{&console, {others.data(), other_count}};
         WidgetDrawHooks hooks{};
         hooks.context = &state;
         hooks.draw_dialog = [](void* context, KingdomsDialog& dialog) -> uint8_t {
@@ -1354,13 +1368,6 @@ void house_screens() {
             OA_CHECK(&dialog == &item.console->dialog);
             return static_cast<uint8_t>(
                 item.calls.take(house_draw_calls_dialog, {{house_draw_console, 0}}).offset
-            );
-        };
-        hooks.is_shown = [](void* context, const KingdomsWindow& window) -> uint8_t {
-            auto& item = *static_cast<Paint*>(context);
-            OA_CHECK(&window == &item.console->dialog);
-            return static_cast<uint8_t>(
-                item.calls.take(house_draw_calls_shown, {{house_draw_console, 0}}).offset
             );
         };
         hooks.desktop_height = [](void* context) -> int32_t {

@@ -106,6 +106,12 @@ if(BUILD_TESTING)
             oa-base-rand15)
   add_test(NAME kingdoms-ui-gui-ticker COMMAND oa-kingdoms-ui-gui-ticker-test)
 
+  # The toolkit's shared bodies through the access over the core's records.
+  add_executable(oa-kingdoms-ui-gui-toolkit-access-test tests/toolkit_access_test.cpp)
+  target_link_libraries(oa-kingdoms-ui-gui-toolkit-access-test
+    PRIVATE oa-kingdoms-ui-gui oa-test-support oa-boneyards-toolkit)
+  add_test(NAME kingdoms-ui-gui-toolkit-access COMMAND oa-kingdoms-ui-gui-toolkit-access-test)
+
   add_executable(oa-kingdoms-ui-gui-widgets-test tests/gui-runtime-01_test.cpp)
   target_link_libraries(oa-kingdoms-ui-gui-widgets-test
     PRIVATE oa-kingdoms-ui-gui oa-test-support oa-options)

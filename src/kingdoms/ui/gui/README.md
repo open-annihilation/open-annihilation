@@ -15,7 +15,8 @@ The two views store scroll distances in pixels. Even one pixel of overflow shows
 whose steps each cover three pixels. The screen owner supplies window, slider and drawing
 services. A missing operation stops the program when used. `kingdoms-ui-gui-widgets` checks the
 packed records, drawing order, lock lifetime and scroll boundaries with stand-in services, against
-cases recorded from the original program.
+cases recorded from the original program. The house overlay asks whether its dialog is shown through
+the toolkit's shared test, over the records `WidgetDrawHooks::records` resolves.
 
 134 routines are named and have no body yet. 21 parts each have a header, a source and a test.
 Each source registers its names. Routines that are not named yet are absent from these lists.
@@ -161,3 +162,39 @@ slider is still placed, and the program ends, naming the slider, before the labe
 The screen that owns the controls binds `RoomListHooks` and `SliderChildHooks`. An unset
 operation ends the program and names the call. `kingdoms-ui-gui-room-lists` checks the
 recorded results.
+
+## Calling the toolkit
+
+The interface toolkit's shared bodies (`oa::boneyards::ops`, in `oa/boneyards/operations.hpp` and
+`oa/boneyards/routing.hpp`) take an access that reads and writes a game's records. The Kingdoms one
+is `ToolkitAccess` in [toolkit_access.hpp](include/oa/kingdoms/ui/gui/toolkit_access.hpp); use it
+instead of writing another. It reads the core's records (`KingdomsWindow` and the controls that
+begin with one; the desktop is `KingdomsUiBlock`) and holds no pointer to them.
+
+1. Include `oa/kingdoms/ui/gui/toolkit_access.hpp` in your source. Its target links
+   `oa-boneyards-toolkit`; the gui library and its tests do.
+2. Build the access from three things the screen that owns the records gives you: a `ToolkitStore`
+   (resolves a reference to its bytes and back, allocates and frees blocks, keeps names), a
+   `ToolkitHooks` with the hooks your body reaches (a window's own handlers such as `dispatch`,
+   `handle`, `focus_target`, `contains`, and the services: images, text, sound, keys), and the
+   desktop's reference: `const ToolkitAccess access(store, hooks, desktop);`, or
+   `ToolkitAccess(store, hooks)` for a body that needs no desktop. An unset hook ends the program and names
+   it, so bind only what your body calls. A unit that must not include the toolkit's headers in
+   its own header carries the store alone (`toolkit_store.hpp`), as `WidgetDrawHooks` does.
+3. Call the body with the record and the Kingdoms values from `toolkit_rules`, never the toolkit's:
+   `ops::button_left_up(&button, &message, toolkit_rules::anim_button_press_rule, access)`,
+   `ops::single_edit_key_down(&edit, &message, toolkit_rules::keys(),
+   toolkit_rules::single_edit_no_disabled_state, toolkit_rules::single_edit_key_rules, access)`,
+   `ops::desktop_route(&desktop, &message, ToolkitAccess::codes(), access)`. The message is
+   `WindowMessage`; an event to a parent is `WindowNotify`. A stage button sets
+   `access.activate_order = toolkit_rules::stage_activate_order` before its release.
+   A frame's notify handler takes `ToolkitFrameAccess`. Bodies the access does not serve yet:
+   `window_init`, `window_destroy`, `window_default_raise`, `iwindow_init_fields` and
+   `iwnd_on_bounds` (the Kingdoms records keep no creation serial, and the frame's button is not
+   bound). `window_default_mouse_move` answers false when the pointer misses; the Kingdoms handler
+   answers true, so do not call it for a Kingdoms window.
+4. Test it the way `tests/toolkit_access_test.cpp` does: put the case's buffers in a small store,
+   set the recorded fields by name, script the hooks with the recorded calls (each hook checks
+   its arguments and answers the recorded result), call your routine, and compare the bytes with
+   the recorded changes. Record a new case with `oa-record-cases` only where none exists.
+   `kingdoms-ui-gui-toolkit-access` runs one shared body of each family this way.

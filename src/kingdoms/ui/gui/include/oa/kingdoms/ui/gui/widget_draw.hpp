@@ -4,6 +4,7 @@
 #pragma once
 
 #include "oa/kingdoms/core/ui.h"
+#include "oa/kingdoms/ui/gui/toolkit_store.hpp"
 
 namespace oa::kingdoms::ui::gui {
 
@@ -94,8 +95,9 @@ OA_ASSERT_OFFSET(HouseConsole, block_after_brush, 0x109);
 /// Window and drawing services. A missing operation stops the program when requested.
 struct WidgetDrawHooks {
     void* context{};
-    /// Returns the visibility byte for the window and its ancestors.
-    uint8_t (*is_shown)(void*, const KingdomsWindow&){};
+    /// Resolves the dialog's parent references when the overlay asks whether
+    /// the dialog and its ancestors are shown (the toolkit's shared test).
+    ToolkitStore records{};
     /// Draws the base dialog and returns its handled byte.
     uint8_t (*draw_dialog)(void*, KingdomsDialog&){};
     /// Returns the desktop height in pixels.

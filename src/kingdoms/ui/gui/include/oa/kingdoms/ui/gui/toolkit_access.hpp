@@ -1,0 +1,1614 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The access the interface toolkit's shared bodies take, over the core's
+// Kingdoms records. Every reference a record holds is a 32-bit slot that the
+// caller's store resolves: the access keeps no native pointer, no table of
+// its own and no log. The routines the shared bodies ask the caller for (a
+// window's own handlers, images, text, sound, fonts, key state) are hooks the
+// caller binds; an unset hook ends the program and names it. The values where
+// Kingdoms differs from the toolkit are the named constants in toolkit_rules.
+#pragma once
+
+#include "oa/boneyards/routing.hpp"
+#include "oa/kingdoms/core/ui.hpp"
+#include "oa/kingdoms/ui/gui.hpp"
+#include "oa/kingdoms/ui/gui/toolkit_store.hpp"
+#include "oa/kingdoms/ui/gui/window.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
+#include <string_view>
+#include <type_traits>
+
+namespace oa::kingdoms::ui::gui {
+
+#pragma pack(push, 1)
+
+/// What a control reports to its parent's notify handler: the event code,
+/// the control that sent it and a value.
+struct WindowNotify {
+    int32_t code{};
+    oa_ref32 source{}; ///< the control that sent the event
+    int32_t value{};
+};
+
+#pragma pack(pop)
+
+OA_ASSERT_SIZE(WindowNotify, 12);
+OA_ASSERT_OFFSET(WindowNotify, code, 0);
+OA_ASSERT_OFFSET(WindowNotify, source, 4);
+OA_ASSERT_OFFSET(WindowNotify, value, 8);
+
+/// The call table a constructor stores in a record's `calls` slot.
+///
+/// The shared constructors take their table by address, so the reference
+/// travels in this one-word record.
+struct CallTable {
+    oa_ref32 table{};
+};
+
+/// The routines the shared bodies ask the Kingdoms caller for. Each takes the
+/// windows as references. An unset hook ends the program and names it.
+struct ToolkitHooks {
+    void* context{};
+
+    // A window's own handlers: the slots of its call table.
+
+    /// Sends a message to a window's dispatch slot; true when it was handled.
+    bool (*dispatch)(void* context, oa_ref32 window, const WindowMessage* message){};
+    /// Runs a window's handler for one message code: draw, focus gained and
+    /// lost, keys, pointer buttons, the wheel. True when it was handled.
+    bool (*handle)(void* context, oa_ref32 window, int32_t code, const WindowMessage* message){};
+    /// Asks a window's focus slot for the window that takes the focus, or 0.
+    oa_ref32 (*focus_target)(void* context, oa_ref32 window, oa_ref32 from, bool backwards){};
+    /// Asks a window's hit slot whether a point lies in it.
+    bool (*contains)(void* context, oa_ref32 window, int32_t x, int32_t y){};
+    /// Asks a window's deepest-hit slot for the window under a point, or 0.
+    oa_ref32 (*hit_test)(void* context, oa_ref32 window, int32_t x, int32_t y){};
+    /// Asks a window's child-at slot for the window under a point, or 0.
+    oa_ref32 (*child_hit)(void* context, oa_ref32 window, int32_t x, int32_t y){};
+    /// Delivers an event to a window's notify slot.
+    void (*notify)(void* context, oa_ref32 window, const WindowNotify* note){};
+    /// Tells a window the pointer entered it.
+    void (*mouse_enter)(void* context, oa_ref32 window){};
+    /// Tells a window the pointer left it.
+    void (*mouse_leave)(void* context, oa_ref32 window){};
+    /// Runs a window's pulse slot, then its children's, as the window does.
+    void (*pulse_tree)(void* context, oa_ref32 window){};
+    /// Runs a window's tick slot.
+    void (*tick)(void* context, oa_ref32 window){};
+    /// Tears a window down and frees it: it leaves its parent or the desktop.
+    void (*destroy_window)(void* context, oa_ref32 window){};
+    /// Asks a window's refresh slot to lay itself out again after a resize.
+    void (*refresh)(void* context, oa_ref32 window){};
+    /// Asks a window's class test whether it is of the named class.
+    bool (*is_class)(void* context, oa_ref32 window, const char* name){};
+    /// Builds the plain window or gadget part of a control in place.
+    void (*construct_window)(void* context, oa_ref32 window){};
+    /// Runs a window's own default key handler (a frame passes other keys on).
+    bool (*default_key_down)(void* context, oa_ref32 window, const WindowMessage* message){};
+
+    // Services.
+
+    /// Releases an image handle.
+    void (*release_image)(void* context, int32_t image){};
+    /// Adds a reference to an image handle.
+    void (*add_image)(void* context, int32_t image){};
+    /// Draws an image into a rectangle.
+    void (*draw_image)(
+        void* context, int32_t x, int32_t y, int32_t width, int32_t height, int32_t image
+    ){};
+    /// Fills a rectangle with a brush.
+    void (*fill_color)(
+        void* context, int32_t x, int32_t y, int32_t width, int32_t height, int32_t brush
+    ){};
+    /// Makes a text handle from bytes in a style; returns the handle.
+    int32_t (*create_text)(void* context, const char* text, int32_t style){};
+    /// Releases a text handle.
+    void (*release_text)(void* context, int32_t text){};
+    /// Measures text in a font, in pixels.
+    int32_t (*text_width)(void* context, int32_t font, const char* text){};
+    /// Plays a sound handle; a negative handle plays nothing.
+    void (*play_sound)(void* context, int32_t sound){};
+    /// Releases a sound handle.
+    void (*release_sound)(void* context, int32_t sound){};
+    /// Sounds the refusal beep.
+    void (*beep)(void* context){};
+    /// Shows a cursor.
+    void (*apply_cursor)(void* context, int32_t cursor){};
+    /// True while a key is held down.
+    bool (*key_is_down)(void* context, int32_t key){};
+
+    // A slider's own routine.
+
+    /// Moves a slider to a value through the slider's set-value routine.
+    void (*slider_set_value)(void* context, oa_ref32 slider, int32_t value){};
+
+    // A single-line edit's own routines.
+
+    /// Erases the selected characters.
+    void (*edit_erase_selection)(void* context, oa_ref32 edit){};
+    /// Inserts a typed key at the caret.
+    void (*edit_insert_character)(void* context, oa_ref32 edit, int32_t key){};
+    /// Runs the edit's change slot after a typed character.
+    void (*edit_changed)(void* context, oa_ref32 edit){};
+    /// Erases the character after the caret (forward) or before it.
+    void (*edit_erase_character)(void* context, oa_ref32 edit, bool forward){};
+    /// Moves the caret to the end; `extend` keeps the selection's anchor.
+    void (*edit_move_end)(void* context, oa_ref32 edit, bool extend){};
+    /// Moves the caret to the start.
+    void (*edit_move_home)(void* context, oa_ref32 edit, bool extend){};
+    /// Moves the caret one character left.
+    void (*edit_move_left)(void* context, oa_ref32 edit, bool extend){};
+    /// Moves the caret one character right.
+    void (*edit_move_right)(void* context, oa_ref32 edit, bool extend){};
+    /// Moves the caret one word left.
+    void (*edit_move_word_left)(void* context, oa_ref32 edit, bool extend){};
+    /// Moves the caret one word right.
+    void (*edit_move_word_right)(void* context, oa_ref32 edit, bool extend){};
+
+    // An edit box's own routines.
+
+    /// Inserts a typed key into an edit box at its caret.
+    void (*box_insert_key)(void* context, oa_ref32 box, int32_t key){};
+    /// Deletes the character after the caret (forward) or before it.
+    void (*box_delete_character)(void* context, oa_ref32 box, bool forward){};
+};
+
+/// The values the Kingdoms program uses where the toolkit's own differ.
+///
+/// Each names the recorded set in the toolkit access test (or the toolkit's
+/// Kingdoms record tests) that pins it.
+namespace toolkit_rules {
+
+/// Navigation codes one above the toolkit's; Backspace, Tab, Enter and Escape
+/// are the character codes.
+///
+/// Backspace 8, Delete 0x18e, Home 0x18f, End 0x190, Left 0x193 and Right
+/// 0x195: set stzztzsyrn. Page Up 0x191, Page Down 0x192, Up 0x194 and Down
+/// 0x196: set hgmprsvqmz. Tab 9: set hkmhmgsmyj. Shift 0x198 and Control
+/// 0x199: the single edit's set in the access test. Enter, Escape, F6, Alt
+/// and the system key follow the same table and are not in a recorded set.
+[[nodiscard]] constexpr boneyards::KeyCodes keys() noexcept {
+    return {
+        8,     // Backspace
+        9,     // Tab
+        13,    // Enter
+        27,    // Escape
+        0x18e, // Delete
+        0x18f, // Home
+        0x190, // End
+        0x191, // Page Up
+        0x192, // Page Down
+        0x193, // Left
+        0x194, // Up
+        0x195, // Right
+        0x196, // Down
+        0x197, // F6
+        0x198, // Shift
+        0x199, // Control
+        0x19a, // Alt
+        0x19b, // system key
+    };
+}
+
+/// The message codes a window's dispatch understands.
+///
+/// Focus gained 4, focus lost 5, key press 6 and release 7, pointer move
+/// 0x200 and the buttons 0x201 to 0x209: sets gtgyrwkxrt and jwqynktzjj.
+/// Draw 1 and the wheel 0x20a: set hpwstmjqsx.
+[[nodiscard]] constexpr boneyards::ops::DispatchCodes dispatch_codes() noexcept {
+    boneyards::ops::DispatchCodes codes{};
+    codes.draw = 1;
+    codes.reserved_2 = 2;
+    codes.reserved_3 = 3;
+    codes.focus_gained = 4;
+    codes.focus_lost = 5;
+    codes.key_down = 6;
+    codes.key_up = 7;
+    codes.mouse_move = 0x200;
+    codes.left_down = 0x201;
+    codes.left_up = 0x202;
+    codes.left_double = 0x203;
+    codes.right_down = 0x204;
+    codes.right_up = 0x205;
+    codes.right_double = 0x206;
+    codes.middle_down = 0x207;
+    codes.middle_up = 0x208;
+    codes.middle_double = 0x209;
+    codes.wheel = 0x20a;
+    return codes;
+}
+
+/// The states an animated button counts as pressed.
+inline constexpr int32_t anim_button_pressed_states[] = {1, 3};
+
+/// An animated button's release: states 1 and 3 are pressed, and the
+/// release stores state 4. Set of the button release in the access test.
+inline constexpr boneyards::PressRule anim_button_press_rule{anim_button_pressed_states, 2, 4};
+
+/// The state a plain button counts as pressed.
+inline constexpr int32_t button_pressed_states[] = {1};
+
+/// A plain button's release: only state 1 is pressed, and the release
+/// stores state 2. Set of the plain button release in the access test.
+inline constexpr boneyards::PressRule button_press_rule{button_pressed_states, 1, 2};
+
+/// A plain or animated button plays its sound, then tells its parent:
+/// set jqhywgkqzz.
+inline constexpr boneyards::ops::ActivateOrder button_activate_order =
+    boneyards::ops::ActivateOrder::sound_first;
+
+/// A stage button tells its parent first, then plays its sound: set qkxhszkpyt.
+inline constexpr boneyards::ops::ActivateOrder stage_activate_order =
+    boneyards::ops::ActivateOrder::notify_first;
+
+/// The state whose sound an activated button plays: sets qkxhszkpyt and jqhywgkqzz.
+inline constexpr int32_t activate_sound_state = 2;
+
+/// The event code an activated control reports to its parent: sets
+/// qkxhszkpyt and jqhywgkqzz.
+inline constexpr int32_t activated_code = 1;
+
+/// A window that cannot take the focus asks its parent forwards, whatever
+/// direction it was asked in: set ksxjsthgwk.
+inline constexpr boneyards::ops::ParentAsk focus_parent_ask = boneyards::ops::ParentAsk::forwards;
+
+/// A single-line edit types a key whatever its state and holds no
+/// composition: the single edit's set in the access test.
+inline constexpr boneyards::ops::TextKeyRules single_edit_key_rules{
+    .skip_when_disabled = false,
+    .hold_composition = false,
+};
+
+/// A state no single-line edit is in: the edit has no disabled test.
+inline constexpr int32_t single_edit_no_disabled_state = -1;
+
+/// Bytes an edit box's text buffer holds, the terminating byte included.
+inline constexpr int32_t edit_box_text_bytes = OA_KINGDOMS_EDIT_TEXT_BYTES;
+
+/// Bytes of an edit box's text kept before the terminating byte.
+inline constexpr int32_t edit_box_text_limit = OA_KINGDOMS_EDIT_TEXT_BYTES - 1;
+
+/// An edit box measures its text in bytes and trims it until it fits, an
+/// empty text included: set gphprprttr.
+inline constexpr boneyards::ops::TrimStop edit_box_trim_stop = boneyards::ops::TrimStop::never;
+
+/// The lowest key an edit box or a single-line edit types: set stzztzsyrn.
+inline constexpr int32_t first_typed_key = 0x20;
+
+/// The highest key an edit box types: set stzztzsyrn.
+inline constexpr int32_t last_typed_key = 0x100;
+
+/// A slider's range, index, page step, repeat delay, state count and state
+/// when it is built: set yttyvxkyyw.
+inline constexpr int32_t slider_initial_range = 100;
+inline constexpr int32_t slider_initial_index = 50;    ///< see slider_initial_range
+inline constexpr int32_t slider_initial_page_step = 1; ///< see slider_initial_range
+inline constexpr int32_t slider_repeat_delay = 30;     ///< see slider_initial_range
+inline constexpr int32_t slider_state_count = 3;       ///< see slider_initial_range
+inline constexpr int32_t slider_initial_state = 2;     ///< see slider_initial_range
+
+/// A slider is disabled in state 0: set hgmprsvqmz moves a slider in state 2.
+inline constexpr int32_t slider_disabled_state = 0;
+
+/// A rectangle's size is the raw edge difference: set rnvjsvyqps.
+inline constexpr int32_t rect_span = 0;
+
+/// The state a minimised frame shows, and the state of an open frame: sets
+/// mwzyqxhgsy and the frame restore in the access test.
+inline constexpr int32_t frame_icon_state = 2;
+inline constexpr int32_t frame_open_state = 1; ///< see frame_icon_state
+
+/// Words of the desktop record (`KingdomsUiBlock::leading`): its rectangle,
+/// then the windows that hold the focus, the capture and the pointer.
+inline constexpr int32_t desktop_x_word = 0;
+inline constexpr int32_t desktop_y_word = 1;       ///< see desktop_x_word
+inline constexpr int32_t desktop_width_word = 2;   ///< see desktop_x_word
+inline constexpr int32_t desktop_height_word = 3;  ///< see desktop_x_word
+inline constexpr int32_t desktop_focus_word = 4;   ///< see desktop_x_word
+inline constexpr int32_t desktop_capture_word = 5; ///< see desktop_x_word
+inline constexpr int32_t desktop_hover_word = 6;   ///< see desktop_x_word
+
+} // namespace toolkit_rules
+
+/// The access the shared bodies in `oa::boneyards::ops` take, over the core's
+/// Kingdoms records.
+///
+/// Build one from the caller's store, hooks and desktop, then pass it to a
+/// body with the constants of toolkit_rules. It copies the two records and
+/// keeps the desktop as a reference, so it holds no pointer to a record.
+///
+/// A record type `R` is `KingdomsWindow` or a control that begins with one
+/// (`KingdomsSlider`, `KingdomsSingleEdit`, `KingdomsEditBox`, `KingdomsIWnd`,
+/// `KingdomsPageControl`, `KingdomsListBox`, ...). The bodies type a parent and
+/// a child as the record they were called on, so a parent is read as the
+/// control type only through its window fields.
+class ToolkitAccess {
+  public:
+
+    /// Makes an access over the caller's records.
+    ///
+    /// @param store resolves and issues references
+    /// @param hooks the routines the bodies ask for
+    /// @param desktop the desktop record (`KingdomsUiBlock`); 0 when there is none
+    ToolkitAccess(const ToolkitStore& store, const ToolkitHooks& hooks, oa_ref32 desktop) noexcept
+        : store_(store), hooks_(hooks), desktop_(desktop) {}
+
+    /// Makes an access over records that need no desktop.
+    ///
+    /// @param store resolves and issues references
+    /// @param hooks the routines the bodies ask for
+    ToolkitAccess(const ToolkitStore& store, const ToolkitHooks& hooks) noexcept
+        : store_(store), hooks_(hooks), desktop_() {}
+
+    /// The store this access resolves references through.
+    [[nodiscard]] const ToolkitStore& store() const noexcept { return store_; }
+
+    /// The message codes this access hands to the bodies.
+    [[nodiscard]] static constexpr boneyards::ops::DispatchCodes codes() noexcept {
+        return toolkit_rules::dispatch_codes();
+    }
+
+    // --- References -------------------------------------------------------
+
+    /// Resolves a reference as a record; 0 is null.
+    template <class R>
+    [[nodiscard]] R* resolve(oa_ref32 reference) const {
+        if (reference == 0) {
+            return nullptr;
+        }
+        return reinterpret_cast<R*>(
+            need(store_.bytes, "ToolkitStore::bytes")(store_.context, reference)
+        );
+    }
+
+    /// The reference of a record; 0 for null.
+    template <class R>
+    [[nodiscard]] oa_ref32 reference(const R* record) const {
+        if (record == nullptr) {
+            return 0;
+        }
+        return need(store_.reference_of, "ToolkitStore::reference_of")(store_.context, record);
+    }
+
+    /// The window a record begins with.
+    template <class R>
+    [[nodiscard]] static KingdomsWindow& window_of(R& record) noexcept {
+        if constexpr (std::is_same_v<std::remove_cv_t<R>, KingdomsWindow>) {
+            return const_cast<KingdomsWindow&>(record);
+        } else {
+            return window_of(const_cast<std::remove_cv_t<decltype(record.window)>&>(record.window));
+        }
+    }
+
+    // --- Geometry and state ------------------------------------------------
+
+    /// The record's left edge.
+    template <class R>
+    [[nodiscard]] int32_t x(const R& self) const noexcept {
+        return window_of(self).left;
+    }
+
+    /// The record's top edge.
+    template <class R>
+    [[nodiscard]] int32_t y(const R& self) const noexcept {
+        return window_of(self).top;
+    }
+
+    /// The record's width in pixels.
+    template <class R>
+    [[nodiscard]] int32_t width(const R& self) const noexcept {
+        return window_of(self).width;
+    }
+
+    /// The record's height in pixels.
+    template <class R>
+    [[nodiscard]] int32_t height(const R& self) const noexcept {
+        return window_of(self).height;
+    }
+
+    /// Stores the left edge.
+    template <class R>
+    void set_x(R& self, int32_t value) const noexcept {
+        window_of(self).left = value;
+    }
+
+    /// Stores the top edge.
+    template <class R>
+    void set_y(R& self, int32_t value) const noexcept {
+        window_of(self).top = value;
+    }
+
+    /// Stores the width.
+    template <class R>
+    void set_width(R& self, int32_t value) const noexcept {
+        window_of(self).width = value;
+    }
+
+    /// Stores the height.
+    template <class R>
+    void set_height(R& self, int32_t value) const noexcept {
+        window_of(self).height = value;
+    }
+
+    /// The record's current state index.
+    template <class R>
+    [[nodiscard]] int32_t state(const R& self) const noexcept {
+        return window_of(self).state_index;
+    }
+
+    /// The record's state count.
+    template <class R>
+    [[nodiscard]] int32_t state_count(const R& self) const noexcept {
+        return window_of(self).state_count;
+    }
+
+    /// Stores a state index.
+    template <class R>
+    void set_state(R& self, int32_t value) const noexcept {
+        window_of(self).state_index = value;
+    }
+
+    /// Stores a state count.
+    template <class R>
+    void set_state_count(R& self, int32_t value) const noexcept {
+        window_of(self).state_count = value;
+    }
+
+    /// The byte a parent tests before drawing or hitting a child: `enabled`.
+    template <class R>
+    [[nodiscard]] uint8_t shown(const R* self) const noexcept {
+        return window_of(*self).enabled;
+    }
+
+    /// Stores the shown byte, `enabled`.
+    template <class R>
+    void set_shown(R& self, uint8_t value) const noexcept {
+        window_of(self).enabled = value;
+    }
+
+    /// A window takes the focus only when its hit byte is set.
+    template <class R>
+    [[nodiscard]] uint8_t focusable(const R& self) const noexcept {
+        return window_of(self).hittable;
+    }
+
+    /// The byte that makes a window the current one: `active`.
+    template <class R>
+    [[nodiscard]] uint8_t focused(const R& self) const noexcept {
+        return window_of(self).active;
+    }
+
+    /// A desktop or a parent destroys the windows whose `close` byte is set.
+    template <class R>
+    [[nodiscard]] uint8_t owned(const R& self) const noexcept {
+        return window_of(self).close;
+    }
+
+    /// The record's cursor handle; -1 for none.
+    template <class R>
+    [[nodiscard]] int32_t cursor(const R& self) const noexcept {
+        return window_of(self).cursor_id;
+    }
+
+    /// The record's brush handle; -1 for none.
+    template <class R>
+    [[nodiscard]] int32_t color(const R& self) const noexcept {
+        return window_of(self).brush_id;
+    }
+
+    /// The record's font handle; -1 for none.
+    template <class R>
+    [[nodiscard]] int32_t font(const R& self) const noexcept {
+        return window_of(self).font_id;
+    }
+
+    /// The handle a row holds when it holds none.
+    [[nodiscard]] static constexpr int32_t empty_handle() noexcept { return -1; }
+
+    /// The parent a record names; null when it has none.
+    template <class R>
+    [[nodiscard]] R* parent(const R* self) const {
+        return resolve<R>(window_of(*self).parent);
+    }
+
+    /// Stores a parent reference.
+    template <class R>
+    void set_parent(R& self, R* parent) const {
+        window_of(self).parent = reference(parent);
+    }
+
+    /// The record's name; null when it has none.
+    template <class R>
+    [[nodiscard]] char* name(const R& self) const {
+        const oa_ref32 stored = window_of(self).name;
+        return stored == 0
+                   ? nullptr
+                   /// Returns a hook, ending the program with its name when it is unset.
+                   : need(store_.name_text, "ToolkitStore::name_text")(store_.context, stored);
+    }
+
+    /// Stores a name the C library allocated.
+    template <class R>
+    void set_name(R& self, char* text) const {
+        KingdomsWindow& window = window_of(self);
+        window.name =
+            need(store_.adopt_name, "ToolkitStore::adopt_name")(store_.context, text, window.name);
+    }
+
+    // --- Children ------------------------------------------------------------
+
+    /// Children in the record's vector, read again on every call.
+    template <class R>
+    [[nodiscard]] int32_t child_count(const R* self) const noexcept {
+        const KingdomsWindow& window = window_of(*self);
+        return entry_count(window.children_begin, window.children_end);
+    }
+
+    /// The child at an index of the record's vector; null for an empty entry.
+    template <class R>
+    [[nodiscard]] R* child_at(const R* self, int32_t index) const {
+        return resolve<R>(read_entry(window_of(*self).children_begin, index));
+    }
+
+    /// Removes the entry at an index; later entries move down.
+    template <class R>
+    void remove_child_at(R* self, int32_t index) const {
+        KingdomsWindow& window = window_of(*self);
+        window.children_end = erase_entry(window.children_begin, window.children_end, index);
+    }
+
+    /// Removes a child from the record's vector; true when it was there.
+    template <class R>
+    bool remove_child(R* self, R* child) const {
+        const oa_ref32 target = reference(child);
+        for (int32_t i = 0; i < child_count(self); ++i) {
+            if (read_entry(window_of(*self).children_begin, i) == target) {
+                remove_child_at(self, i);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// Inserts a child at a position; a position outside the vector appends.
+    template <class R>
+    void insert_child(R* self, R* child, int32_t position) const {
+        KingdomsWindow& window = window_of(*self);
+        const VectorSlots grown = insert_entry(
+            {window.children_begin, window.children_end, window.children_cap},
+            position,
+            reference(child)
+        );
+        window.children_begin = grown.begin;
+        window.children_end = grown.end;
+        window.children_cap = grown.cap;
+    }
+
+    /// Appends a child.
+    template <class R>
+    void add_child(R* self, R* child) const {
+        insert_child(self, child, -1);
+    }
+
+    // --- State rows ----------------------------------------------------------
+
+    /// The image handle of a state; the empty handle when the record has no image row.
+    template <class R>
+    [[nodiscard]] int32_t image_at(const R& self, int32_t index) const {
+        return row_at(window_of(self).frame_begin, index);
+    }
+
+    /// The text handle of a state; the empty handle when the record has no text row.
+    template <class R>
+    [[nodiscard]] int32_t text_at(const R& self, int32_t index) const {
+        return row_at(window_of(self).text_begin, index);
+    }
+
+    /// The sound handle of a state; the empty handle when the record has no sound row.
+    template <class R>
+    [[nodiscard]] int32_t sound_at(const R& self, int32_t index) const {
+        return row_at(window_of(self).sound_begin, index);
+    }
+
+    /// Stores the image handle of a state.
+    template <class R>
+    void set_image_at(R& self, int32_t index, int32_t value) const {
+        write_entry(window_of(self).frame_begin, index, static_cast<uint32_t>(value));
+    }
+
+    /// Stores the text handle of a state.
+    template <class R>
+    void set_text_at(R& self, int32_t index, int32_t value) const {
+        write_entry(window_of(self).text_begin, index, static_cast<uint32_t>(value));
+    }
+
+    /// Stores the sound handle of a state.
+    template <class R>
+    void set_sound_at(R& self, int32_t index, int32_t value) const {
+        write_entry(window_of(self).sound_begin, index, static_cast<uint32_t>(value));
+    }
+
+    /// Gives the image row `count` entries, keeping the first `old_count`.
+    template <class R>
+    void resize_images(R& self, int32_t old_count, int32_t count) const {
+        KingdomsWindow& w = window_of(self);
+        const VectorSlots row =
+            resize_row({w.frame_begin, w.frame_end, w.frame_cap}, old_count, count);
+        w.frame_begin = row.begin;
+        w.frame_end = row.end;
+        w.frame_cap = row.cap;
+    }
+
+    /// Gives the text row `count` entries, keeping the first `old_count`.
+    template <class R>
+    void resize_texts(R& self, int32_t old_count, int32_t count) const {
+        KingdomsWindow& w = window_of(self);
+        const VectorSlots row =
+            resize_row({w.text_begin, w.text_end, w.text_cap}, old_count, count);
+        w.text_begin = row.begin;
+        w.text_end = row.end;
+        w.text_cap = row.cap;
+    }
+
+    /// Gives the sound row `count` entries, keeping the first `old_count`.
+    template <class R>
+    void resize_sounds(R& self, int32_t old_count, int32_t count) const {
+        KingdomsWindow& w = window_of(self);
+        const VectorSlots row =
+            resize_row({w.sound_begin, w.sound_end, w.sound_cap}, old_count, count);
+        w.sound_begin = row.begin;
+        w.sound_end = row.end;
+        w.sound_cap = row.cap;
+    }
+
+    // --- Services ------------------------------------------------------------
+
+    /// Releases an image handle.
+    void release_image(int32_t image) const {
+        need(hooks_.release_image, "release_image")(hooks_.context, image);
+    }
+
+    /// Adds a reference to an image handle.
+    void add_image(int32_t image) const {
+        need(hooks_.add_image, "add_image")(hooks_.context, image);
+    }
+
+    /// Draws an image into a rectangle.
+    void draw_image(int32_t x, int32_t y, int32_t width, int32_t height, int32_t image) const {
+        need(hooks_.draw_image, "draw_image")(hooks_.context, x, y, width, height, image);
+    }
+
+    /// Fills a rectangle with a brush.
+    void fill_color(int32_t x, int32_t y, int32_t width, int32_t height, int32_t brush) const {
+        need(hooks_.fill_color, "fill_color")(hooks_.context, x, y, width, height, brush);
+    }
+
+    /// Makes a text handle from bytes in a style.
+    [[nodiscard]] int32_t create_text(const char* text, int32_t style) const {
+        return need(hooks_.create_text, "create_text")(hooks_.context, text, style);
+    }
+
+    /// Releases a text handle.
+    void release_text(int32_t text) const {
+        need(hooks_.release_text, "release_text")(hooks_.context, text);
+    }
+
+    /// Plays a sound handle.
+    void play_sound(int32_t sound) const {
+        need(hooks_.play_sound, "play_sound")(hooks_.context, sound);
+    }
+
+    /// Releases a sound handle.
+    void release_sound(int32_t sound) const {
+        need(hooks_.release_sound, "release_sound")(hooks_.context, sound);
+    }
+
+    /// Sounds the refusal beep.
+    void beep() const { need(hooks_.beep, "beep")(hooks_.context); }
+
+    /// Shows a cursor.
+    void apply_cursor(int32_t cursor) const {
+        need(hooks_.apply_cursor, "apply_cursor")(hooks_.context, cursor);
+    }
+
+    /// True while a key is held down.
+    [[nodiscard]] bool key_is_down(int32_t key) const {
+        return need(hooks_.key_is_down, "key_is_down")(hooks_.context, key);
+    }
+
+    // --- The desktop ---------------------------------------------------------
+
+    /// The desktop's width; 0 with no desktop.
+    [[nodiscard]] int32_t desktop_width() const {
+        return desktop_word(toolkit_rules::desktop_width_word);
+    }
+
+    /// The desktop's height; 0 with no desktop.
+    [[nodiscard]] int32_t desktop_height() const {
+        return desktop_word(toolkit_rules::desktop_height_word);
+    }
+
+    /// The window holding the capture; null when none does.
+    [[nodiscard]] KingdomsWindow* captured() const {
+        return resolve<KingdomsWindow>(
+            static_cast<oa_ref32>(desktop_word(toolkit_rules::desktop_capture_word))
+        );
+    }
+
+    /// Gives a window the capture.
+    template <class R>
+    void capture(R* self) const {
+        set_desktop_word(
+            toolkit_rules::desktop_capture_word, static_cast<int32_t>(reference(self))
+        );
+    }
+
+    /// Clears the capture.
+    void release_capture() const { set_desktop_word(toolkit_rules::desktop_capture_word, 0); }
+
+    /// Moves the keyboard focus through the desktop's focus change.
+    template <class R>
+    void desktop_focus(R* window) const {
+        KingdomsUiBlock* desk = resolve<KingdomsUiBlock>(desktop_);
+        if (desk != nullptr) {
+            boneyards::ops::desktop_set_focus(
+                desk, reinterpret_cast<KingdomsWindow*>(window), codes(), *this
+            );
+        }
+    }
+
+    /// Clears the keyboard focus.
+    void desktop_focus(std::nullptr_t) const {
+        desktop_focus(static_cast<KingdomsWindow*>(nullptr));
+    }
+
+    // The desktop record, for the routing bodies.
+
+    /// Windows in the desktop's list, read again on every call.
+    [[nodiscard]] int32_t window_count(const KingdomsUiBlock* desk) const noexcept {
+        return entry_count(desk->begin, desk->end);
+    }
+
+    /// The desktop window at an index of its list.
+    [[nodiscard]] KingdomsWindow* window_at(const KingdomsUiBlock* desk, int32_t index) const {
+        return resolve<KingdomsWindow>(read_entry(desk->begin, index));
+    }
+
+    /// The window that holds the keyboard focus; null for none.
+    [[nodiscard]] KingdomsWindow* focus(const KingdomsUiBlock* desk) const {
+        return resolve<KingdomsWindow>(
+            static_cast<oa_ref32>(desk->leading[toolkit_rules::desktop_focus_word])
+        );
+    }
+
+    /// Stores the window that holds the keyboard focus.
+    void set_focus(KingdomsUiBlock* desk, KingdomsWindow* window) const {
+        desk->leading[toolkit_rules::desktop_focus_word] = static_cast<int32_t>(reference(window));
+    }
+
+    /// The window that holds the capture; null for none.
+    [[nodiscard]] KingdomsWindow* capture(KingdomsUiBlock* desk) const {
+        return resolve<KingdomsWindow>(
+            static_cast<oa_ref32>(desk->leading[toolkit_rules::desktop_capture_word])
+        );
+    }
+
+    /// Stores the window that holds the capture.
+    void set_capture(KingdomsUiBlock* desk, KingdomsWindow* window) const {
+        desk->leading[toolkit_rules::desktop_capture_word] =
+            static_cast<int32_t>(reference(window));
+    }
+
+    /// The window under the pointer; null for none.
+    [[nodiscard]] KingdomsWindow* hover(const KingdomsUiBlock* desk) const {
+        return resolve<KingdomsWindow>(
+            static_cast<oa_ref32>(desk->leading[toolkit_rules::desktop_hover_word])
+        );
+    }
+
+    /// Stores the window under the pointer.
+    void set_hover(KingdomsUiBlock* desk, KingdomsWindow* window) const {
+        desk->leading[toolkit_rules::desktop_hover_word] = static_cast<int32_t>(reference(window));
+    }
+
+    /// The Kingdoms desktop notes nothing around a focus change or a pointer message.
+    void focus_leaving(KingdomsUiBlock*, KingdomsWindow*, KingdomsWindow*) const noexcept {}
+
+    /// Notes nothing after the focus arrives.
+    void focus_arrived(KingdomsUiBlock*, KingdomsWindow*) const noexcept {}
+
+    /// Notes nothing after the focus changes.
+    void focus_changed(KingdomsUiBlock*, KingdomsWindow*) const noexcept {}
+
+    /// Notes nothing about a pointer message.
+    void note_pointer(KingdomsUiBlock*, const WindowMessage*) const noexcept {}
+
+    /// Any window may take the focus from a click.
+    [[nodiscard]] bool click_focus_allowed(const KingdomsWindow*) const noexcept { return true; }
+
+    /// Keys go to the focused window only.
+    [[nodiscard]] bool route_key(KingdomsUiBlock* desk, const WindowMessage* message) const {
+        return boneyards::ops::desktop_key_to_focus(desk, message, *this);
+    }
+
+    // --- A window's own handlers ---------------------------------------------
+
+    /// Sends a message to the window's dispatch slot.
+    template <class R>
+    [[nodiscard]] bool dispatch(R* self, const WindowMessage* message) const {
+        return need(hooks_.dispatch, "dispatch")(hooks_.context, reference(self), message);
+    }
+
+    /// Asks the window's focus slot for the window that takes the focus.
+    template <class R>
+    [[nodiscard]] R* focus_target(R* self, R* from, bool backwards) const {
+        return resolve<R>(need(hooks_.focus_target, "focus_target")(
+            hooks_.context, reference(self), reference(from), backwards
+        ));
+    }
+
+    /// Asks the window's hit slot whether a point lies in it.
+    template <class R>
+    [[nodiscard]] bool contains(R* self, int32_t x, int32_t y) const {
+        return need(hooks_.contains, "contains")(hooks_.context, reference(self), x, y);
+    }
+
+    /// Asks the window's deepest-hit slot for the window under a point.
+    template <class R>
+    [[nodiscard]] R* hit_test(R* self, int32_t x, int32_t y) const {
+        return resolve<R>(need(hooks_.hit_test, "hit_test")(hooks_.context, reference(self), x, y));
+    }
+
+    /// Asks the window's child-at slot for the window under a point.
+    template <class R>
+    [[nodiscard]] R* child_hit(R* self, int32_t x, int32_t y) const {
+        return resolve<R>(
+            need(hooks_.child_hit, "child_hit")(hooks_.context, reference(self), x, y)
+        );
+    }
+
+    /// Tells the window the pointer entered it.
+    template <class R>
+    void mouse_enter(R* self) const {
+        need(hooks_.mouse_enter, "mouse_enter")(hooks_.context, reference(self));
+    }
+
+    /// Tells the window the pointer left it.
+    template <class R>
+    void mouse_leave(R* self) const {
+        need(hooks_.mouse_leave, "mouse_leave")(hooks_.context, reference(self));
+    }
+
+    /// Pulses the window and its children.
+    template <class R>
+    void pulse_tree(R* self) const {
+        need(hooks_.pulse_tree, "pulse_tree")(hooks_.context, reference(self));
+    }
+
+    /// Runs the window's tick slot.
+    template <class R>
+    void tick(R* self) const {
+        need(hooks_.tick, "tick")(hooks_.context, reference(self));
+    }
+
+    /// Tears the window down and frees it.
+    template <class R>
+    void destroy_window(R* self) const {
+        need(hooks_.destroy_window, "destroy_window")(hooks_.context, reference(self));
+    }
+
+    /// Asks the window to lay itself out again.
+    template <class R>
+    void refresh(R* self) const {
+        need(hooks_.refresh, "refresh")(hooks_.context, reference(self));
+    }
+
+    /// Asks the window's class test about a class name.
+    template <class R>
+    [[nodiscard]] bool is_class(R* self, const char* name) const {
+        return need(hooks_.is_class, "is_class")(hooks_.context, reference(self), name);
+    }
+
+    /// Runs the window's draw handler.
+    template <class R>
+    [[nodiscard]] bool draw(R* self) const {
+        return slot(self, codes().draw, nullptr);
+    }
+
+    /// Runs the window's handler for message 2.
+    template <class R>
+    [[nodiscard]] bool on_reserved_2(R* self) const {
+        return slot(self, codes().reserved_2, nullptr);
+    }
+
+    /// Runs the window's handler for message 3.
+    template <class R>
+    [[nodiscard]] bool on_reserved_3(R* self) const {
+        return slot(self, codes().reserved_3, nullptr);
+    }
+
+    /// Runs the window's focus-gained handler.
+    template <class R>
+    [[nodiscard]] bool focus_gained(R* self) const {
+        return slot(self, codes().focus_gained, nullptr);
+    }
+
+    /// Runs the window's focus-lost handler.
+    template <class R>
+    [[nodiscard]] bool focus_lost(R* self) const {
+        return slot(self, codes().focus_lost, nullptr);
+    }
+
+    /// Runs the window's key-press handler.
+    template <class R>
+    [[nodiscard]] bool key_down(R* self, const WindowMessage* m) const {
+        return slot(self, codes().key_down, m);
+    }
+
+    /// Runs the window's key-release handler.
+    template <class R>
+    [[nodiscard]] bool key_up(R* self, const WindowMessage* m) const {
+        return slot(self, codes().key_up, m);
+    }
+
+    /// Runs the window's pointer-move handler.
+    template <class R>
+    [[nodiscard]] bool mouse_move(R* self, const WindowMessage* m) const {
+        return slot(self, codes().mouse_move, m);
+    }
+
+    /// Runs the window's left-press handler.
+    template <class R>
+    [[nodiscard]] bool left_down(R* self, const WindowMessage* m) const {
+        return slot(self, codes().left_down, m);
+    }
+
+    /// Runs the window's left-release handler.
+    template <class R>
+    [[nodiscard]] bool left_up(R* self, const WindowMessage* m) const {
+        return slot(self, codes().left_up, m);
+    }
+
+    /// Runs the window's left double-click handler.
+    template <class R>
+    [[nodiscard]] bool left_double(R* self, const WindowMessage* m) const {
+        return slot(self, codes().left_double, m);
+    }
+
+    /// Runs the window's right-press handler.
+    template <class R>
+    [[nodiscard]] bool right_down(R* self, const WindowMessage* m) const {
+        return slot(self, codes().right_down, m);
+    }
+
+    /// Runs the window's right-release handler.
+    template <class R>
+    [[nodiscard]] bool right_up(R* self, const WindowMessage* m) const {
+        return slot(self, codes().right_up, m);
+    }
+
+    /// Runs the window's right double-click handler.
+    template <class R>
+    [[nodiscard]] bool right_double(R* self, const WindowMessage* m) const {
+        return slot(self, codes().right_double, m);
+    }
+
+    /// Runs the window's middle-press handler.
+    template <class R>
+    [[nodiscard]] bool middle_down(R* self, const WindowMessage* m) const {
+        return slot(self, codes().middle_down, m);
+    }
+
+    /// Runs the window's middle-release handler.
+    template <class R>
+    [[nodiscard]] bool middle_up(R* self, const WindowMessage* m) const {
+        return slot(self, codes().middle_up, m);
+    }
+
+    /// Runs the window's middle double-click handler.
+    template <class R>
+    [[nodiscard]] bool middle_double(R* self, const WindowMessage* m) const {
+        return slot(self, codes().middle_double, m);
+    }
+
+    /// Runs the window's wheel handler.
+    template <class R>
+    [[nodiscard]] bool wheel(R* self, const WindowMessage* m) const {
+        return slot(self, codes().wheel, m);
+    }
+
+    /// Activates a button: its sound and its parent's notice, in `activate_order`.
+    template <class R>
+    void activate(R* self) const {
+        boneyards::ops::button_activate(
+            self,
+            toolkit_rules::activate_sound_state,
+            toolkit_rules::activated_code,
+            activate_order,
+            *this
+        );
+    }
+
+    /// Delivers an event from `source` to the parent's notify slot.
+    template <class R>
+    void
+    deliver_notify(R* parent, R* source, int32_t code, int32_t value, const WindowMessage*) const {
+        const WindowNotify note{code, reference(source), value};
+        need(hooks_.notify, "notify")(hooks_.context, reference(parent), &note);
+    }
+
+    /// Passes an event on to a window's notify slot.
+    template <class R>
+    void on_notify(R* self, const WindowNotify* note) const {
+        need(hooks_.notify, "notify")(hooks_.context, reference(self), note);
+    }
+
+    // --- Messages ------------------------------------------------------------
+
+    /// The message's code.
+    [[nodiscard]] int32_t message_code(const WindowMessage* m) const noexcept { return m->code; }
+
+    /// The message's key.
+    [[nodiscard]] int32_t message_key(const WindowMessage* m) const noexcept { return m->key; }
+
+    /// The message's pointer x.
+    [[nodiscard]] int32_t message_x(const WindowMessage* m) const noexcept { return m->x; }
+
+    /// The message's pointer y.
+    [[nodiscard]] int32_t message_y(const WindowMessage* m) const noexcept { return m->y; }
+
+    /// The message's button bits.
+    [[nodiscard]] uint32_t message_buttons(const WindowMessage* m) const noexcept {
+        return m->buttons;
+    }
+
+    /// A message holding only a code.
+    [[nodiscard]] WindowMessage blank_message(int32_t code) const noexcept {
+        WindowMessage message{};
+        message.code = code;
+        return message;
+    }
+
+    /// The message an event to a parent carries: none.
+    [[nodiscard]] const WindowMessage* null_message() const noexcept { return nullptr; }
+
+    /// The event's code.
+    [[nodiscard]] int32_t notify_code(const WindowNotify* note) const noexcept {
+        return note->code;
+    }
+
+    /// The window that sent the event; null for none.
+    [[nodiscard]] KingdomsWindow* notify_source(const WindowNotify* note) const {
+        return resolve<KingdomsWindow>(note->source);
+    }
+
+    // --- Sliders and lists ---------------------------------------------------
+
+    /// Builds the gadget part, stores the call table, and clears the track and
+    /// the repeat count as the slider's constructor does. The shared
+    /// constructor stores the range, index, page step and delay after this.
+    void init_window(KingdomsSlider* self, const CallTable* table) const {
+        need(hooks_.construct_window, "construct_window")(hooks_.context, reference(self));
+        self->window.calls = table == nullptr ? 0 : table->table;
+        self->track_start = 0;
+        self->track_end = 0;
+        self->repeat_count = 0;
+    }
+
+    /// Stores the slider's range.
+    void set_range(KingdomsSlider& self, int32_t value) const noexcept { self.maximum = value; }
+
+    /// Stores the slider's value.
+    void set_index(KingdomsSlider& self, int32_t value) const noexcept { self.value = value; }
+
+    /// Stores the slider's page step.
+    void set_page_step(KingdomsSlider& self, int32_t value) const noexcept { self.step = value; }
+
+    /// Stores the slider's repeat delay.
+    void set_repeat_delay(KingdomsSlider& self, int32_t value) const noexcept {
+        self.repeat_delay = value;
+    }
+
+    /// The slider's value.
+    [[nodiscard]] int32_t slider_index(KingdomsSlider* self) const noexcept { return self->value; }
+
+    /// The slider's page step.
+    [[nodiscard]] int32_t page_step(KingdomsSlider* self) const noexcept { return self->step; }
+
+    /// Moves the slider through its set-value routine.
+    void set_slider_value(KingdomsSlider* self, int32_t value) const {
+        need(hooks_.slider_set_value, "slider_set_value")(hooks_.context, reference(self), value);
+    }
+
+    /// Nonzero when the list's rows sit on its bottom edge.
+    [[nodiscard]] int32_t log_mode(KingdomsListBox* self) const noexcept {
+        return self->rows_at_bottom;
+    }
+
+    /// The list's first visible row.
+    [[nodiscard]] int32_t list_top(KingdomsListBox* self) const noexcept {
+        return self->first_visible;
+    }
+
+    /// The list's selected row.
+    [[nodiscard]] int32_t list_selected(KingdomsListBox* self) const noexcept {
+        return self->selection;
+    }
+
+    /// The list's row count.
+    [[nodiscard]] int32_t list_count(KingdomsListBox* self) const noexcept {
+        return self->item_count;
+    }
+
+    /// The list's last visible row.
+    [[nodiscard]] int32_t list_last(KingdomsListBox* self) const noexcept {
+        return self->last_visible;
+    }
+
+    /// The rows the list keeps.
+    [[nodiscard]] int32_t list_page(KingdomsListBox* self) const noexcept {
+        return self->item_limit;
+    }
+
+    // --- The single-line edit -------------------------------------------------
+
+    /// The single edit holds no composition; its rules never ask.
+    [[nodiscard]] bool is_composing(KingdomsSingleEdit*) const noexcept { return false; }
+
+    /// True for a key an edit types: 0x20 through 0x100.
+    [[nodiscard]] bool character_taken(int32_t key) const noexcept {
+        return key >= toolkit_rules::first_typed_key && key <= toolkit_rules::last_typed_key;
+    }
+
+    /// True when the edit has a selection.
+    [[nodiscard]] bool selected(KingdomsSingleEdit* self) const noexcept {
+        return self->selection_start != self->selection_end;
+    }
+
+    /// True when a typed key runs the edit's change slot.
+    [[nodiscard]] bool wants_change(KingdomsSingleEdit* self) const noexcept {
+        return self->notifies_typing != 0;
+    }
+
+    /// Erases the edit's selection.
+    void erase_selection(KingdomsSingleEdit* self) const {
+        need(hooks_.edit_erase_selection, "edit_erase_selection")(hooks_.context, reference(self));
+    }
+
+    /// Inserts a typed key at the edit's caret.
+    void insert_char(KingdomsSingleEdit* self, int32_t key) const {
+        need(hooks_.edit_insert_character, "edit_insert_character")(
+            hooks_.context, reference(self), key
+        );
+    }
+
+    /// Runs the edit's change slot.
+    void notify_changed(KingdomsSingleEdit* self) const {
+        need(hooks_.edit_changed, "edit_changed")(hooks_.context, reference(self));
+    }
+
+    /// Erases a character after or before the caret.
+    void erase_char(KingdomsSingleEdit* self, bool forward) const {
+        need(hooks_.edit_erase_character, "edit_erase_character")(
+            hooks_.context, reference(self), forward
+        );
+    }
+
+    /// Moves the caret to the end.
+    void move_end(KingdomsSingleEdit* self, bool extend) const {
+        move(hooks_.edit_move_end, "edit_move_end", self, extend);
+    }
+
+    /// Moves the caret to the start.
+    void move_home(KingdomsSingleEdit* self, bool extend) const {
+        move(hooks_.edit_move_home, "edit_move_home", self, extend);
+    }
+
+    /// Moves the caret one character left.
+    void move_left(KingdomsSingleEdit* self, bool extend) const {
+        move(hooks_.edit_move_left, "edit_move_left", self, extend);
+    }
+
+    /// Moves the caret one character right.
+    void move_right(KingdomsSingleEdit* self, bool extend) const {
+        move(hooks_.edit_move_right, "edit_move_right", self, extend);
+    }
+
+    /// Moves the caret one word left.
+    void move_word_left(KingdomsSingleEdit* self, bool extend) const {
+        move(hooks_.edit_move_word_left, "edit_move_word_left", self, extend);
+    }
+
+    /// Moves the caret one word right.
+    void move_word_right(KingdomsSingleEdit* self, bool extend) const {
+        move(hooks_.edit_move_word_right, "edit_move_word_right", self, extend);
+    }
+
+    // --- The edit box ----------------------------------------------------------
+
+    /// An edit box holds no composition.
+    [[nodiscard]] bool is_composing(KingdomsEditBox*) const noexcept { return false; }
+
+    /// An edit box keeps no composition.
+    void set_composition(KingdomsEditBox*, const char*) const noexcept {}
+
+    /// An edit box counts bytes, with no bound: its length and caret are the text's.
+    [[nodiscard]] boneyards::ops::TextMeasure
+    measure_text(const char* text, int32_t, int32_t) const noexcept {
+        const auto length = static_cast<int32_t>(std::strlen(text));
+        return {length, length};
+    }
+
+    /// Copies the text into the box's buffer as the C library's bounded copy
+    /// does: at most the buffer's bytes, the rest filled with zero bytes.
+    void copy_text(KingdomsEditBox* self, const char* text, int32_t) const {
+        char* buffer = box_text(self);
+        std::strncpy(buffer, text, static_cast<std::size_t>(toolkit_rules::edit_box_text_bytes));
+    }
+
+    /// An empty text clears the first byte; any other ends the buffer.
+    void terminate_text(KingdomsEditBox* self, int32_t bytes) const {
+        box_text(self)[bytes == 0 ? 0 : toolkit_rules::edit_box_text_limit] = '\0';
+    }
+
+    /// Stores the box's text length.
+    void set_text_length(KingdomsEditBox* self, int32_t chars) const noexcept {
+        self->limit_index = chars;
+    }
+
+    /// Stores the box's caret.
+    void set_caret(KingdomsEditBox* self, int32_t caret) const noexcept {
+        self->moving_index = caret;
+    }
+
+    /// The box's caret.
+    [[nodiscard]] int32_t caret(KingdomsEditBox* self) const noexcept { return self->moving_index; }
+
+    /// The box's text length.
+    [[nodiscard]] int32_t text_length(KingdomsEditBox* self) const noexcept {
+        return self->limit_index;
+    }
+
+    /// The box's width less its inset on both sides.
+    [[nodiscard]] int32_t usable_width(KingdomsEditBox* self) const noexcept {
+        return self->window.width - 2 * self->inset;
+    }
+
+    /// The width of the box's text in its font.
+    [[nodiscard]] int32_t shown_width(KingdomsEditBox* self) const {
+        return need(hooks_.text_width, "text_width")(
+            hooks_.context, self->window.font_id, box_text(self)
+        );
+    }
+
+    /// Deletes a character after or before the box's caret.
+    void delete_char(KingdomsEditBox* self, bool forward) const {
+        need(hooks_.box_delete_character, "box_delete_character")(
+            hooks_.context, reference(self), forward
+        );
+    }
+
+    /// Inserts a typed key at the box's caret.
+    void insert_key(KingdomsEditBox* self, int32_t key) const {
+        need(hooks_.box_insert_key, "box_insert_key")(hooks_.context, reference(self), key);
+    }
+
+    // --- Frames ------------------------------------------------------------
+
+    /// Nonzero when the frame is minimised.
+    [[nodiscard]] uint8_t minimized(KingdomsIWnd* self) const noexcept {
+        return self->window.filled;
+    }
+
+    /// Stores whether the frame is minimised.
+    void set_minimized(KingdomsIWnd* self, uint8_t value) const noexcept {
+        self->window.filled = value;
+    }
+
+    /// Nonzero while the frame is dragged.
+    [[nodiscard]] uint8_t dragging(KingdomsIWnd* self) const noexcept { return self->dragging; }
+
+    /// Stores whether the frame is dragged.
+    void set_dragging(KingdomsIWnd* self, uint8_t value) const noexcept { self->dragging = value; }
+
+    /// The pointer x the drag last saw.
+    [[nodiscard]] int32_t drag_x(KingdomsIWnd* self) const noexcept { return self->anchor_x; }
+
+    /// The pointer y the drag last saw.
+    [[nodiscard]] int32_t drag_y(KingdomsIWnd* self) const noexcept { return self->anchor_y; }
+
+    /// Stores the pointer point the drag last saw.
+    void set_drag_point(KingdomsIWnd* self, int32_t x, int32_t y) const noexcept {
+        self->anchor_x = x;
+        self->anchor_y = y;
+    }
+
+    /// The open rectangle is the first four stored words, the icon the last four.
+    [[nodiscard]] boneyards::ops::FrameRect restore_rect(KingdomsIWnd* self) const noexcept {
+        return stored_rect(self, 0);
+    }
+
+    /// Stores the open rectangle.
+    void set_restore_rect(KingdomsIWnd* self, boneyards::ops::FrameRect rect) const noexcept {
+        store_rect(self, 0, rect);
+    }
+
+    /// The rectangle the frame takes when minimised.
+    [[nodiscard]] boneyards::ops::FrameRect icon_rect(KingdomsIWnd* self) const noexcept {
+        return stored_rect(self, 4);
+    }
+
+    /// Stores the icon rectangle.
+    void set_icon_rect(KingdomsIWnd* self, boneyards::ops::FrameRect rect) const noexcept {
+        store_rect(self, 4, rect);
+    }
+
+    /// Runs the frame's default key handler.
+    [[nodiscard]] bool default_key_down(KingdomsIWnd* self, const WindowMessage* message) const {
+        return need(hooks_.default_key_down, "default_key_down")(
+            hooks_.context, reference(self), message
+        );
+    }
+
+    // --- Page controls ---------------------------------------------------------
+
+    /// Entries of the control's page vector, read again on every call.
+    [[nodiscard]] int32_t page_count(const KingdomsPageControl* control) const noexcept {
+        return entry_count(control->pages_begin, control->pages_end);
+    }
+
+    /// The tab of an entry; null for an empty entry.
+    [[nodiscard]] KingdomsWindow*
+    page_tab(const KingdomsPageControl* control, int32_t index) const {
+        return resolve<KingdomsWindow>(pair_word(control, index, 1));
+    }
+
+    /// The page of an entry; null for an empty entry.
+    [[nodiscard]] KingdomsWindow* page_at(const KingdomsPageControl* control, int32_t index) const {
+        return resolve<KingdomsWindow>(pair_word(control, index, 0));
+    }
+
+    /// The page the control shows; null for none.
+    [[nodiscard]] KingdomsWindow* current_page(const KingdomsPageControl* control) const {
+        return resolve<KingdomsWindow>(control->current_page);
+    }
+
+    /// Stores the page the control shows.
+    void set_current_page(KingdomsPageControl* control, KingdomsWindow* page) const {
+        control->current_page = reference(page);
+    }
+
+    /// The control's window.
+    [[nodiscard]] KingdomsWindow* as_window(KingdomsPageControl* control) const noexcept {
+        return &control->window;
+    }
+
+    /// Which order an activated button plays its sound and tells its parent:
+    /// toolkit_rules::button_activate_order, or stage_activate_order for a stage button.
+    boneyards::ops::ActivateOrder activate_order = toolkit_rules::button_activate_order;
+
+    /// Calls a hook, ending the program with its name when it is unset.
+    template <class F>
+    [[nodiscard]] static F need(F function, std::string_view name) {
+        if (function == nullptr) {
+            not_implemented(name);
+        }
+        return function;
+    }
+
+  private:
+
+    /// A vector's begin, end and capacity, as byte positions.
+    struct VectorSlots {
+        oa_ref32 begin{};
+        oa_ref32 end{};
+        oa_ref32 cap{};
+    };
+
+    /// Calls one of the edit's caret moves.
+    void move(
+        void (*function)(void*, oa_ref32, bool),
+        std::string_view name,
+        KingdomsSingleEdit* self,
+        bool extend
+    ) const {
+        need(function, name)(hooks_.context, reference(self), extend);
+    }
+
+    /// Runs the window's handler for a message code.
+    template <class R>
+    [[nodiscard]] bool slot(R* self, int32_t code, const WindowMessage* message) const {
+        return need(hooks_.handle, "handle")(hooks_.context, reference(self), code, message);
+    }
+
+    /// Entries between two byte positions four bytes apart; a zero begin counts none.
+    [[nodiscard]] static int32_t entry_count(oa_ref32 begin, oa_ref32 end) noexcept {
+        if (begin == 0) {
+            return 0;
+        }
+        return static_cast<int32_t>((end - begin) / static_cast<oa_ref32>(sizeof(oa_ref32)));
+    }
+
+    /// Reads one four-byte entry of a vector.
+    [[nodiscard]] uint32_t read_entry(oa_ref32 begin, int32_t index) const {
+        uint32_t value{};
+        std::memcpy(&value, resolve<uint8_t>(entry_position(begin, index)), sizeof value);
+        return value;
+    }
+
+    /// Writes one four-byte entry of a vector.
+    void write_entry(oa_ref32 begin, int32_t index, uint32_t value) const {
+        std::memcpy(resolve<uint8_t>(entry_position(begin, index)), &value, sizeof value);
+    }
+
+    /// One state row's handle; a row with no storage holds the empty handle.
+    [[nodiscard]] int32_t row_at(oa_ref32 begin, int32_t index) const {
+        return begin == 0 ? empty_handle() : static_cast<int32_t>(read_entry(begin, index));
+    }
+
+    /// Removes the entry at an index; later entries move down.
+    ///
+    /// @return the vector's new end
+    [[nodiscard]] oa_ref32 erase_entry(oa_ref32 begin, oa_ref32 end, int32_t index) const {
+        const int32_t count = entry_count(begin, end);
+        if (index < 0 || index >= count) {
+            return end;
+        }
+        for (int32_t i = index; i < count - 1; ++i) {
+            write_entry(begin, i, read_entry(begin, i + 1));
+        }
+        return end - static_cast<oa_ref32>(sizeof(oa_ref32));
+    }
+
+    /// A new block of `entries` four-byte entries; none left ends the program.
+    [[nodiscard]] oa_ref32 allocate_entries(int32_t entries) const {
+        const oa_ref32 block = need(store_.allocate, "ToolkitStore::allocate")(
+            store_.context, static_cast<uint32_t>(entries) * static_cast<uint32_t>(sizeof(oa_ref32))
+        );
+        if (block == 0) {
+            not_implemented("ToolkitStore::allocate (no block left)");
+        }
+        return block;
+    }
+
+    /// Frees a block; 0 is ignored.
+    void release_block(oa_ref32 block) const {
+        if (block != 0) {
+            need(store_.release, "ToolkitStore::release")(store_.context, block);
+        }
+    }
+
+    /// Inserts an entry at a position, moving the vector to a block twice as
+    /// large when it is full. A position outside the vector appends.
+    ///
+    /// @return the vector's slots afterwards
+    [[nodiscard]] VectorSlots
+    insert_entry(VectorSlots slots, int32_t position, uint32_t value) const {
+        const int32_t count = entry_count(slots.begin, slots.end);
+        if (slots.begin == 0 || slots.end == slots.cap) {
+            const int32_t grown = count == 0 ? 4 : count * 2;
+            const oa_ref32 block = allocate_entries(grown);
+            for (int32_t i = 0; i < count; ++i) {
+                write_entry(block, i, read_entry(slots.begin, i));
+            }
+            release_block(slots.begin);
+            slots = {block, entry_position(block, count), entry_position(block, grown)};
+        }
+        if (position < 0 || position > count) {
+            position = count;
+        }
+        for (int32_t i = count - 1; i >= position; --i) {
+            write_entry(slots.begin, i + 1, read_entry(slots.begin, i));
+        }
+        write_entry(slots.begin, position, value);
+        slots.end = entry_position(slots.begin, count + 1);
+        return slots;
+    }
+
+    /// Gives a state row `count` entries, keeping the first ones and filling
+    /// new ones with the empty handle. A count of 0 frees the row.
+    ///
+    /// @return the row's slots afterwards
+    [[nodiscard]] VectorSlots
+    resize_row(VectorSlots slots, int32_t old_count, int32_t count) const {
+        if (count <= 0) {
+            release_block(slots.begin);
+            return {};
+        }
+        const oa_ref32 block = allocate_entries(count);
+        const int32_t stored = entry_count(slots.begin, slots.end);
+        const int32_t kept = old_count < stored ? old_count : stored;
+        for (int32_t i = 0; i < count; ++i) {
+            write_entry(
+                block,
+                i,
+                i < kept ? read_entry(slots.begin, i) : static_cast<uint32_t>(empty_handle())
+            );
+        }
+        release_block(slots.begin);
+        return {block, entry_position(block, count), entry_position(block, count)};
+    }
+
+    /// The byte position of an entry of a vector.
+    [[nodiscard]] static oa_ref32 entry_position(oa_ref32 begin, int32_t index) noexcept {
+        return begin + static_cast<oa_ref32>(index) * static_cast<oa_ref32>(sizeof(oa_ref32));
+    }
+
+    /// A word of the desktop record; 0 with no desktop.
+    [[nodiscard]] int32_t desktop_word(int32_t word) const {
+        const KingdomsUiBlock* desk = resolve<KingdomsUiBlock>(desktop_);
+        return desk == nullptr ? 0 : desk->leading[word];
+    }
+
+    /// Stores a word of the desktop record when there is a desktop.
+    void set_desktop_word(int32_t word, int32_t value) const {
+        KingdomsUiBlock* desk = resolve<KingdomsUiBlock>(desktop_);
+        if (desk != nullptr) {
+            desk->leading[word] = value;
+        }
+    }
+
+    /// The box's text buffer.
+    [[nodiscard]] char* box_text(KingdomsEditBox* self) const {
+        return reinterpret_cast<char*>(resolve<uint8_t>(self->text));
+    }
+
+    /// A word of a page entry's pair: 0 the page, 1 the tab.
+    [[nodiscard]] oa_ref32
+    pair_word(const KingdomsPageControl* control, int32_t index, int32_t word) const {
+        const oa_ref32 pair = read_entry(control->pages_begin, index);
+        if (pair == 0) {
+            return 0;
+        }
+        return read_entry(pair, word);
+    }
+
+    /// Four stored words of a frame from `first`, as a rectangle.
+    [[nodiscard]] static boneyards::ops::FrameRect
+    stored_rect(const KingdomsIWnd* self, int32_t first) noexcept {
+        int32_t words[4]{};
+        std::memcpy(
+            words,
+            reinterpret_cast<const uint8_t*>(&self->window) + offsetof(KingdomsIWindow, stored) +
+                first * 4,
+            sizeof words
+        );
+        return {words[0], words[1], words[2], words[3]};
+    }
+
+    /// Stores a rectangle in four stored words of a frame from `first`.
+    static void
+    store_rect(KingdomsIWnd* self, int32_t first, boneyards::ops::FrameRect rect) noexcept {
+        const int32_t words[4]{rect.x, rect.y, rect.width, rect.height};
+        std::memcpy(
+            reinterpret_cast<uint8_t*>(&self->window) + offsetof(KingdomsIWindow, stored) +
+                first * 4,
+            words,
+            sizeof words
+        );
+    }
+
+    ToolkitStore store_;
+    ToolkitHooks hooks_;
+    oa_ref32 desktop_;
+};
+
+/// The access for a frame's notify handler, which reads the event's source
+/// as a frame. Everything else is ToolkitAccess.
+class ToolkitFrameAccess : public ToolkitAccess {
+  public:
+
+    using ToolkitAccess::ToolkitAccess;
+
+    /// The event's source, read as a frame; null when it names none.
+    [[nodiscard]] KingdomsIWnd* notify_source(const WindowNotify* note) const {
+        return resolve<KingdomsIWnd>(note->source);
+    }
+};
+
+} // namespace oa::kingdoms::ui::gui

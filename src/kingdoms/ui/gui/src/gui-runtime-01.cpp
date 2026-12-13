@@ -3,6 +3,7 @@
 
 #include "oa/kingdoms/ui/gui/widget_draw.hpp"
 #include "oa/kingdoms/ui/gui.hpp"
+#include "oa/kingdoms/ui/gui/toolkit_access.hpp"
 
 namespace oa::kingdoms::ui::gui {
 namespace {
@@ -74,7 +75,8 @@ void update_panel_scroll(PanelView& panel, int32_t content_height, const ViewScr
 uint8_t draw_house_console(HouseConsole& console, const WidgetDrawHooks& hooks) {
     auto* context = hooks.context;
     const uint8_t result = required(hooks.draw_dialog, "draw_dialog")(context, console.dialog);
-    if (console.overlay && required(hooks.is_shown, "is_shown")(context, console.dialog)) {
+    const ToolkitAccess access(hooks.records, ToolkitHooks{});
+    if (console.overlay && oa::boneyards::ops::window_is_shown(&console.dialog, access)) {
         const int32_t brush = console.brush;
         const int32_t height = required(hooks.desktop_height, "desktop_height")(context);
         const int32_t width = required(hooks.desktop_width, "desktop_width")(context);
