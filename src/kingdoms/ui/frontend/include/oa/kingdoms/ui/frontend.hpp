@@ -7,6 +7,7 @@
 #include "oa/kingdoms/ui/frontend/messages.hpp"
 #include "oa/kingdoms/ui/frontend/options.hpp"
 #include "oa/kingdoms/ui/frontend/profiles.hpp"
+#include "oa/kingdoms/ui/frontend/reject.hpp"
 #include "oa/kingdoms/ui/frontend/screens.hpp"
 #include "oa/kingdoms/ui/frontend/startup.hpp"
 

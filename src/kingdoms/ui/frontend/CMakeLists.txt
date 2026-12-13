@@ -2,13 +2,15 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 # Kingdoms menus outside a battle. The message and startup groups
-# handle dialogs, session discovery and opening the menus.
+# handle dialogs, session discovery and opening the menus. The reject
+# group opens the reject dialogue.
 add_library(oa-kingdoms-ui-frontend
   src/ui-frontend-01.cpp
   src/ui-frontend-02.cpp
   src/ui-frontend-03.cpp
   src/ui-frontend-04.cpp
-  src/ui-frontend-08.cpp)
+  src/ui-frontend-08.cpp
+  src/ui-frontend-09.cpp)
 add_library(oa::kingdoms::ui::frontend ALIAS oa-kingdoms-ui-frontend)
 target_include_directories(oa-kingdoms-ui-frontend PUBLIC include)
 target_link_libraries(oa-kingdoms-ui-frontend
@@ -30,4 +32,9 @@ if(BUILD_TESTING)
             oa-formats-hpi oa-test-game-data)
   add_test(NAME kingdoms-ui-frontend COMMAND oa-kingdoms-ui-frontend-test)
   oa_kingdoms_game_data_tests(kingdoms-ui-frontend)
+
+  add_executable(oa-kingdoms-ui-frontend-09-test tests/ui-frontend-09_test.cpp)
+  target_link_libraries(oa-kingdoms-ui-frontend-09-test
+    PRIVATE oa-kingdoms-ui-frontend oa-test-support)
+  add_test(NAME kingdoms-ui-frontend-09 COMMAND oa-kingdoms-ui-frontend-09-test)
 endif()
