@@ -3,12 +3,22 @@
 
 #include "oa/base/float_precision.hpp"
 
-// The older unit is read and set through its own control word, which a 32-bit
-// x86 compiler that takes inline assembly reaches directly. The C library's
-// control-word functions on some systems read and set the vector unit's
-// settings with it, and may drop the flags the vector unit has raised.
-#if defined(__i386__) && (defined(__GNUC__) || defined(__clang__))
+// The older unit is read and set through its own control word, which an x86
+// compiler that takes inline assembly, 32-bit or 64-bit, reaches directly. The
+// C library's control-word functions on some systems read and set the vector
+// unit's settings with it, and may drop the flags the vector unit has raised.
+// On x86-64 the C library's rounding functions set the older unit's rounding
+// with the vector unit's, and read it back from the older unit, so a changed
+// rounding mode is put back on both.
+#if (defined(__i386__) || defined(__x86_64__)) && (defined(__GNUC__) || defined(__clang__))
 #define OA_FLOAT_OLDER_UNIT 1
+#endif
+
+// Only on 32-bit x86 does double arithmetic run on the older unit, so only
+// there is its precision set to a double's. On x86-64 its precision is kept
+// as the program started with it, like its other settings.
+#if defined(__i386__) && (defined(__GNUC__) || defined(__clang__))
+#define OA_FLOAT_OLDER_PRECISION 1
 #endif
 
 #if defined(__SSE__) || defined(_M_X64) || (defined(_M_IX86_FP) && _M_IX86_FP >= 1)
@@ -30,8 +40,6 @@ namespace {
 #if defined(OA_FLOAT_OLDER_UNIT)
 /// The older unit's precision field.
 constexpr uint16_t older_precision_field = 0x0300U;
-/// The precision field's value that rounds each result to a double's 53-bit significand.
-constexpr uint16_t older_double_precision = 0x0200U;
 /// The older unit's rounding-mode field.
 constexpr uint16_t older_rounding_field = 0x0c00U;
 /// The older unit's six exception masks: invalid operation, denormal operand,
@@ -40,7 +48,14 @@ constexpr uint16_t older_exception_masks = 0x003fU;
 /// The older unit's settings kept: precision, rounding mode and every exception mask.
 constexpr uint16_t older_unit_settings =
     older_precision_field | older_rounding_field | older_exception_masks;
+#endif
 
+#if defined(OA_FLOAT_OLDER_PRECISION)
+/// The precision field's value that rounds each result to a double's 53-bit significand.
+constexpr uint16_t older_double_precision = 0x0200U;
+#endif
+
+#if defined(OA_FLOAT_OLDER_UNIT)
 /// Returns the older unit's whole control word.
 uint16_t read_older_word() noexcept {
     uint16_t word = 0;
@@ -172,7 +187,7 @@ bool same_settings(const FloatControl& left, const FloatControl& right) noexcept
 } // namespace
 
 void use_double_precision() noexcept {
-#if defined(OA_FLOAT_OLDER_UNIT)
+#if defined(OA_FLOAT_OLDER_PRECISION)
     write_older_word(
         static_cast<uint16_t>((read_older_word() & ~older_precision_field) | older_double_precision)
     );
@@ -180,7 +195,7 @@ void use_double_precision() noexcept {
 }
 
 bool rounds_to_double() noexcept {
-#if defined(OA_FLOAT_OLDER_UNIT)
+#if defined(OA_FLOAT_OLDER_PRECISION)
     return (read_older_word() & older_precision_field) == older_double_precision;
 #else
     return true;

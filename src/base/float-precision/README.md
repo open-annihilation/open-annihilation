@@ -34,15 +34,21 @@ unit, each 0 where the build has no such unit:
 
 | Field | Unit | Settings |
 | --- | --- | --- |
-| `older_unit` | 32-bit x86's older unit | precision, rounding mode, exception masks |
+| `older_unit` | x86's older unit, 32-bit and 64-bit, in a GCC or Clang build | precision, rounding mode, exception masks |
 | `vector_unit` | SSE, where the build computes with it: x86-64, and a 32-bit x86 build that targets it (`OA_X86_FLOAT=sse`, the default); not an `OA_X86_FLOAT=fpu` build | rounding mode, flush-to-zero, denormals-are-zero, exception masks |
 | `arm_unit` | ARM64's unit, and 32-bit ARM's where it has one (the armhf packages) | rounding mode, flush-to-zero, default-NaN, exception enables |
 
 The flags that only record what operations have raised are left out: they
 are never compared, and putting the settings back leaves them as they are.
-On 32-bit x86 the older unit is read and set through its own control word,
-so its field holds that unit's settings alone, and setting it leaves SSE's
-settings and flags as they are.
+The older unit is read and set through its own control word, so its field
+holds that unit's settings alone, and setting it leaves SSE's settings and
+flags as they are. On x86-64 the simulation computes with SSE, but the C
+library's rounding functions set the older unit's rounding mode with SSE's
+and read it back from the older unit, and code such as `long double`
+arithmetic computes on it; so its settings are kept there too, precision
+included, as the program started with them (`use_double_precision` sets the
+precision on 32-bit x86 only). A Visual Studio build reaches no older unit
+and keeps SSE's settings alone.
 
 - `save_float_control` reads the settings, `float_control_matches` compares
   them with saved ones and `restore_float_control` sets them again.
@@ -66,11 +72,13 @@ instructions and changes nothing while the settings are as they started.
 `base-float-precision` checks, on the first thread and on a started thread,
 that the precision is a double's and that 1 + 2^-53 + 2^-53 rounds each step
 to a double and gives 1. For each unit the build keeps, guarded per
-architecture, it changes the rounding mode (and the precision on 32-bit x86,
-flush-to-zero on SSE and ARM, denormals-are-zero on x86-64), and checks that
+architecture, it changes the rounding mode (and the precision on x86's older
+unit, flush-to-zero on SSE and ARM, denormals-are-zero on x86-64), and checks that
 the change is found, that the sums 1 + 2^-60 and 1 + 2^-30 round upward
 while it holds, and that the settings and the rounding to nearest come back;
 that the older unit's and SSE's rounding each show in their own field only;
+that a rounding mode set through the C library's `fesetround` is put back
+where the C library reads it (every build but Visual Studio's);
 that a raised flag, on SSE and on 32-bit ARM, counts as no change and is
 kept; that a guard reports the first change only; and that the program
 guard matches the settings it started with. The wider precision is checked

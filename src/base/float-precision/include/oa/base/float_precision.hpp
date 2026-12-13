@@ -38,8 +38,8 @@ void use_double_precision() noexcept;
 /// Each field holds one unit's settings, without the flags that only record
 /// what operations have raised, and is 0 where the build has no such unit.
 struct FloatControl {
-    /// On 32-bit x86, the older floating-point unit's precision, rounding
-    /// mode and exception masks.
+    /// On x86, 32-bit or 64-bit, built with GCC or Clang, the older
+    /// floating-point unit's precision, rounding mode and exception masks.
     uint32_t older_unit{};
     /// Where the build computes with SSE (x86-64, and a 32-bit x86 build that
     /// targets it), that unit's rounding mode, flush-to-zero,

@@ -3,16 +3,18 @@
 
 // Each double operation rounds to a 53-bit significand on the program's
 // first thread and on a thread the engine starts. Each floating-point setting
-// the build keeps (the precision and rounding of 32-bit x86's older unit; the
+// the build keeps (the precision and rounding of x86's older unit; the
 // rounding, flush-to-zero and denormals-are-zero of the vector unit where the
 // build computes with SSE; the rounding and flush-to-zero of ARM's unit) is
 // found when changed and put back, while the flags that only record what
-// operations raised are ignored; a guard reports the first change only.
+// operations raised are ignored; a rounding mode the C library sets is put
+// back where the C library reads it; a guard reports the first change only.
 
 #include "oa/base/float_precision.hpp"
 #include "oa/base/threads.hpp"
 #include "oa/test/check.hpp"
 
+#include <cfenv>
 #include <cfloat>
 #include <cstdio>
 
@@ -21,12 +23,24 @@
 #include <xmmintrin.h>
 #endif
 
-#if defined(__i386__) && (defined(__GNUC__) || defined(__clang__))
+#if (defined(__i386__) || defined(__x86_64__)) && (defined(__GNUC__) || defined(__clang__))
 #define OA_TEST_OLDER_UNIT 1
+#endif
+
+#if defined(__i386__) && (defined(__GNUC__) || defined(__clang__))
+#define OA_TEST_OLDER_PRECISION 1
 #endif
 
 #if defined(__aarch64__) || defined(_M_ARM64) || (defined(__arm__) && defined(__ARM_FP))
 #define OA_TEST_ARM_UNIT 1
+#endif
+
+// Visual Studio's C library may keep a rounding mode where this build keeps
+// nothing (its older unit), so the C library's own rounding is checked
+// everywhere else that keeps a unit.
+#if (!defined(_MSC_VER) || defined(__clang__)) &&                                                  \
+    (defined(OA_TEST_OLDER_UNIT) || defined(OA_TEST_VECTOR_UNIT) || defined(OA_TEST_ARM_UNIT))
+#define OA_TEST_LIBRARY_ROUNDING 1
 #endif
 
 #if defined(_M_ARM64) && !defined(__aarch64__)
@@ -48,8 +62,10 @@ constexpr unsigned int vector_denormals_are_zero = 0x0040U;
 #if defined(OA_TEST_OLDER_UNIT)
 /// The older unit's precision field.
 constexpr uint16_t older_precision_field = 0x0300U;
+#if defined(OA_TEST_OLDER_PRECISION)
 /// The precision field's value that keeps a 64-bit significand.
 constexpr uint16_t older_extended_precision = 0x0300U;
+#endif
 /// The older unit's rounding-mode field.
 constexpr uint16_t older_rounding_field = 0x0c00U;
 /// The older unit's rounding mode toward positive infinity.
@@ -270,11 +286,13 @@ void rounding_restored() {
 }
 
 /// Checks the older unit's precision on 32-bit x86: a wider one is found, and
-/// the guard puts back a double's; and that the older unit's settings and the
-/// vector unit's are kept apart.
+/// the guard puts back a double's; on x86-64, that a changed precision is
+/// found and the one the program started with put back; and on both, that the
+/// older unit's settings and the vector unit's are kept apart.
 void older_unit_restored() {
 #if defined(OA_TEST_OLDER_UNIT)
     const auto saved = fp::save_float_control();
+#if defined(OA_TEST_OLDER_PRECISION)
     write_older_word(static_cast<uint16_t>(read_older_word() | older_extended_precision));
     OA_CHECK((read_older_word() & older_precision_field) == older_extended_precision);
     OA_CHECK(!fp::rounds_to_double());
@@ -290,6 +308,17 @@ void older_unit_restored() {
     OA_CHECK(fp::rounds_to_double());
     OA_CHECK(fp::float_control_matches(saved));
     OA_CHECK(sum_of_two_half_steps() == 1.0);
+#else
+    const uint16_t started = read_older_word();
+    write_older_word(static_cast<uint16_t>(started ^ older_precision_field));
+    OA_CHECK(fp::rounds_to_double());
+    OA_CHECK(!fp::float_control_matches(saved));
+    OA_CHECK(fp::save_float_control().older_unit != saved.older_unit);
+    fp::FloatControlGuard guard{saved};
+    OA_CHECK(fp::restore_changed_float_control(guard));
+    OA_CHECK((read_older_word() & older_precision_field) == (started & older_precision_field));
+    OA_CHECK(fp::float_control_matches(saved));
+#endif
 
 #if defined(OA_TEST_VECTOR_UNIT)
     // A change to one unit's rounding shows in its own field only.
@@ -303,6 +332,27 @@ void older_unit_restored() {
     OA_CHECK(fp::save_float_control().older_unit != saved.older_unit);
     OA_CHECK(fp::save_float_control().vector_unit == saved.vector_unit);
 #endif
+    fp::restore_float_control(saved);
+#endif
+}
+
+/// Checks that a rounding mode set through the C library is put back where
+/// the C library reads it, for each mode the library sets.
+void library_rounding_restored() {
+#if defined(OA_TEST_LIBRARY_ROUNDING)
+    const auto saved = fp::save_float_control();
+    OA_CHECK(std::fegetround() == FE_TONEAREST);
+    for (const int mode : {FE_TOWARDZERO, FE_UPWARD, FE_DOWNWARD}) {
+        OA_CHECK(std::fesetround(mode) == 0);
+        OA_CHECK(std::fegetround() == mode);
+        OA_CHECK(!fp::float_control_matches(saved));
+        fp::FloatControlGuard guard{saved};
+        OA_CHECK(fp::restore_changed_float_control(guard));
+        OA_CHECK(std::fegetround() == FE_TONEAREST);
+        OA_CHECK(fp::float_control_matches(saved));
+        OA_CHECK(double_one_and_a_bit() == 1.0);
+        OA_CHECK(float_one_and_a_bit() == 1.0F);
+    }
     fp::restore_float_control(saved);
 #endif
 }
@@ -436,6 +486,7 @@ int main() {
     double_precision();
     rounding_restored();
     older_unit_restored();
+    library_rounding_restored();
     vector_unit_restored();
     arm_unit_restored();
     guard_reports_once();
