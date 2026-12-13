@@ -7,7 +7,14 @@
 #include "oa/base/layout.h"
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/unit.hpp"
+#include "oa/kingdoms/sim/core/commands.hpp"
+#include "oa/kingdoms/sim/core/units.hpp"
 #include "oa/kingdoms/sim/map/cells.hpp"
+#include "oa/kingdoms/sim/map/footprint.hpp"
+#include "oa/kingdoms/sim/map/terrain.hpp"
+#include "oa/kingdoms/sim/movement/class_motion.hpp"
+#include "oa/kingdoms/sim/movement/flyers.hpp"
+#include "oa/kingdoms/sim/orders/order_pieces.hpp"
 
 #include <cstdint>
 #include <span>
@@ -32,28 +39,11 @@ inline constexpr uint32_t shutdown_mark = 0x20000000u;
 /// Set on a unit that is spending worker time.
 inline constexpr uint8_t worker_activity = 0x08u;
 
-/// The four bytes carried after health.
-///
-/// The unit record still stores them as one block. This is the split that block
-/// needs: an argument used while the unit is excluded, the current health
-/// percent, and the percent from the previous sample.
-struct HealthTail {
-    uint8_t spare{};
-    uint8_t excluded_argument{};
-    uint8_t percent{};
-    uint8_t previous_percent{};
-};
-
-OA_ASSERT_SIZE(HealthTail, 4);
-OA_ASSERT_OFFSET(HealthTail, spare, 0);
-OA_ASSERT_OFFSET(HealthTail, excluded_argument, 1);
-OA_ASSERT_OFFSET(HealthTail, percent, 2);
-OA_ASSERT_OFFSET(HealthTail, previous_percent, 3);
-
 /// One script slot the step calls. The script module owns the real object.
 ///
-/// `tick` is the call the slot makes. An empty slot pointer is skipped. A slot
-/// whose `tick` is missing ends the program.
+/// The step calls the fourth function of the slot object's table, on the
+/// object and with no other argument; `tick` stands for that function. An
+/// empty slot word is skipped. A slot whose `tick` is missing ends the program.
 struct ScriptSlot {
     using Tick = void (*)(ScriptSlot& self);
     Tick tick = nullptr;
@@ -131,6 +121,37 @@ struct CellPair {
     int16_t z = 0;
 };
 
+/// What the routines the walk calls need besides the unit and the match.
+///
+/// The walk resolves each unit's own records (its definition, seat, carrier
+/// and motion) through `WalkHooks::record_at`; the rest comes from here.
+/// - `units`: the removal of a unit whose shutdown has finished, and the
+///   placement of a god. A missing environment ends the program on that path.
+/// - `flyers`: the two footprint steps of a live flyer. A missing world ends
+///   the program on that path.
+/// - `plots`: the cells of the map, for the sacred-site scan and the settle
+///   after a motion step.
+/// - `settle`: the piece settle the placed-height routine may call.
+/// - `mana` and `activity`: the mana and cloak step of a unit of a commanded
+///   seat. The cloak retry tick is the unit's word at `callback_cleared`.
+/// - `orders`: the order step and the queued pieces. A missing environment ends
+///   the program on that path.
+/// - `motion`, `motion_plots`, `map_world` and `footprint`: the motion step of a unit that
+///   has a motion. The navigator is the record the motion's navigator word names.
+struct WalkWorld {
+    units::UnitEnv* units = nullptr;
+    movement::FlyerWorld* flyers = nullptr;
+    std::span<const map::MapPlot> plots{};
+    map::SettleHooks settle{};
+    commands::ManaHooks mana{};
+    commands::ActivityHooks activity{};
+    orders::OrderPieceEnv* orders = nullptr;
+    movement::ClassMotionHooks motion{};
+    map::PlotAtHooks motion_plots{};
+    map::MapWorld map_world{};
+    map::FootprintHooks footprint{};
+};
+
 /// Calls this step does not own. An unset call ends the program and names it.
 ///
 /// Who binds each one:
@@ -139,16 +160,15 @@ struct CellPair {
 /// - `veteran_level`: the health module. The returned level is used whole.
 ///   `veteran_step` is the match's veteran step, initially a tenth, and the
 ///   console may change it.
-/// - `visit_area` and `plot_at`: the map. A null plot is off the map. The visit
-///   may write `AreaQuery::found`.
+/// - `visit_area`: the map. The visit may write `AreaQuery::found`.
 /// - `phase_mark`: the owner of the phase timer. Called only while phase marks
 ///   are enabled. The timer is the object and the slot is the argument.
-/// - `step_build`: the construction step for one unit.
-/// - `step_orders`: orders, and only for a seat whose status is 1 or 2.
+/// - `start_wind_change`: the script module. It starts the unit's WindChange
+///   script when the match's wind has changed and the unit's definition asks
+///   for it. Called for every live unit that is stepped.
+/// - `step_weapons`: combat. It steps the unit's three weapon slots: their
+///   timers, their aim and their fire. Only for a seat whose status is 1 or 2.
 /// - `send_state`: the network send for one seat.
-/// - `fly_prepare` and `fly_step`: movement. `fly_prepare` is called with 1.
-/// - `match_option`: the options module, the byte on the root object. Nonzero
-///   keeps a discarded map-size product and walks seats without touching units.
 /// - `step_pool`: the economy step. The pool is the object. No other argument.
 /// - `key_held`: input. The argument is the shift key. Zero means it is up.
 ///   Any other returned value means it is held.
@@ -161,35 +181,28 @@ struct CellPair {
 ///   argument, kind 13, and zero.
 /// - `apply_damage`: the damage path. The victim and the source are the same
 ///   unit, then the amount, then kind 0.
-/// - `step_misc`: no owner yet. One unit.
-/// - `prepare_weapons` and `prepare_aim`: orders, one unit each.
-/// - `step_motion`: movement, only when the unit has a motion slot.
-/// - `step_motion_follow`: movement. It reaches the map routine this step does
-///   not define. Only when the unit has a motion slot.
-/// - `god_willing`: the gods check. Only the low byte is read. Nonzero goes on.
+/// - `god_willing`: this module's routine that answers once at a marked tick.
+///   It is not declared yet. The seat byte is the argument; only the low byte
+///   of the result is read, and nonzero goes on.
 /// - `side_byte`: the player-info owner. It is the byte before the colour.
 /// - `side_unit`: the side-table owner. The low half is a definition index;
-///   zero skips the placement. The place call receives the whole returned value.
+///   zero skips the placement. The placement receives the whole returned value.
 /// - `god_cell`: the map. Two signed cell words.
-/// - `place_unit`: the unit placer. The height argument is 0.
-/// - `finish_excluded`: the routine that finishes an excluded unit. The byte
-///   is the excluded argument carried after health.
-/// - `remove_unit`: sim-core-01, the routine that removes one unit.
+/// - `announce_death`: combat. It announces the unit's death. The byte is the
+///   kind, the unit's `credit_state` byte. Called for an excluded unit.
 /// - `worker_target`: construction. Null means the worker has no target. The
 ///   target's definition supplies the build rate and the build cost.
+///
+/// `world` holds what the routines the walk calls directly need.
 struct WalkHooks {
     void* (*record_at)(oa_ref32 slot) = nullptr;
     int32_t (*veteran_level)(const KingdomsUnit& unit) = nullptr;
     float veteran_step = 0.1f;
     void (*visit_area)(const int32_t* position, int32_t reach, AreaQuery* query) = nullptr;
-    const sim::map::MapPlot* (*plot_at)(int32_t cell_x, int32_t cell_z) = nullptr;
     void (*phase_mark)(KingdomsPhaseTimer& timer, int32_t slot) = nullptr;
-    void (*step_build)(KingdomsUnit& unit) = nullptr;
-    void (*step_orders)(KingdomsUnit& unit) = nullptr;
+    void (*start_wind_change)(KingdomsUnit& unit) = nullptr;
+    void (*step_weapons)(KingdomsUnit& unit) = nullptr;
     void (*send_state)(KingdomsPlayer& player) = nullptr;
-    void (*fly_prepare)(KingdomsUnit& unit, int32_t mode) = nullptr;
-    void (*fly_step)(KingdomsUnit& unit) = nullptr;
-    uint8_t (*match_option)() = nullptr;
     void (*step_pool)(KingdomsPlayerPool& pool) = nullptr;
     int32_t (*key_held)(int32_t key) = nullptr;
     void (*refresh_ui)(int32_t value) = nullptr;
@@ -203,43 +216,26 @@ struct WalkHooks {
     ) = nullptr;
     void (*apply_damage)(KingdomsUnit& victim, KingdomsUnit& source, float amount, int32_t kind) =
         nullptr;
-    void (*step_misc)(KingdomsUnit& unit) = nullptr;
-    void (*prepare_weapons)(KingdomsUnit& unit) = nullptr;
-    void (*prepare_aim)(KingdomsUnit& unit) = nullptr;
-    void (*step_motion)(KingdomsUnit& unit) = nullptr;
-    void (*step_motion_follow)(KingdomsUnit& unit) = nullptr;
     uint32_t (*god_willing)(uint8_t seat) = nullptr;
     uint8_t (*side_byte)(const KingdomsPlayerInfo& info) = nullptr;
     uint32_t (*side_unit)(const KingdomsGame& game, uint8_t side) = nullptr;
     CellPair (*god_cell)(const KingdomsUnitDef& def, int16_t cell_x, int16_t cell_z) = nullptr;
-    void (*place_unit)(
-        uint8_t seat,
-        uint32_t id,
-        int32_t x,
-        int32_t y,
-        int32_t z,
-        int32_t mark_a,
-        int32_t mark_b,
-        int32_t mark_c,
-        int32_t mark_d,
-        int32_t mark_e
-    ) = nullptr;
-    void (*finish_excluded)(KingdomsUnit& unit, uint8_t argument) = nullptr;
-    void (*remove_unit)(KingdomsUnit& unit) = nullptr;
+    void (*announce_death)(KingdomsUnit& unit, uint8_t kind) = nullptr;
     KingdomsUnit* (*worker_target)(KingdomsUnit& unit) = nullptr;
+    WalkWorld world{};
 };
 
 /// Strength applied to a finished unit's working attack and armor.
 ///
-/// A unit that cannot gain veterans returns 1. A zero level override, of
-/// either sign, asks `veteran_level` and returns one plus that level times
-/// the veteran step. Any other override, including a NaN, is the result.
-/// The result stays at full width so both working values share it.
+/// A unit whose definition has the no-veteran bit returns 1. An override that
+/// is neither below nor above zero (zero of either sign, or not a number) is
+/// absent: `veteran_level` is asked and the result is one plus that level
+/// times the veteran step. Any other override is the result. The result stays
+/// at full width so both working values share it.
 ///
 /// @param unit the unit being scaled
 /// @param hooks veteran level and the veteran step
 /// @return the scale, unrounded
-/// @quirk A NaN override is used as the scale. Only a zero override is absent.
 [[nodiscard]] double unit_strength_scale(const KingdomsUnit& unit, const WalkHooks& hooks);
 
 /// Counts live selected units, then clears the selection marks on every live unit.
@@ -268,34 +264,38 @@ void advance_selection(KingdomsGame& game, const WalkHooks& hooks);
 ///
 /// Ten seats are visited. A seat in play is occupied, has status 1, 2 or 3,
 /// and its index is not the missing-player index. Working attack and armor are
-/// copied from the scales first. Finished units are then scaled, visited, and
-/// added into the seat's pool. Live units are counted, shut down or stepped,
-/// and flying units are stepped after that. The refresh timer runs last.
+/// copied from the scales first. Finished units (a build time neither below
+/// nor above zero) are then scaled, visited, and added into the seat's pool.
+/// Live units are counted, removed when their shutdown has finished, shut
+/// down, or stepped. Live flyers then have their footprint cleared and stamped
+/// again, and the flyers of a commanded seat adjust their saved count. Each
+/// seat's pool is stepped, and the refresh timer runs last.
 ///
 /// @param game match being stepped
-/// @param hooks every call the walk does not own
+/// @param hooks every call the walk does not own, and the world of those it
+///        makes directly
 /// @quirk A seat that fails the check does not touch its pool. A seat in play
 ///        with no units still updates the pool from a zero income.
-/// @quirk The sum of worker time is computed for the seat and then discarded.
-///        The pool ratio uses the product of worker time, build rate and build
-///        cost instead.
+/// @quirk The pool ratio uses the product of worker time, build rate and build
+///        cost, not the sum of worker time.
 /// @quirk A feature reached through a continuation is accepted without the
 ///        definition-count check. A direct index is not.
-/// @quirk While the options byte is set, the product of the map sizes is
-///        computed and discarded, and each seat's units are walked with an
-///        empty body.
 void sim_step_units_and_send_state(KingdomsGame& game, const WalkHooks& hooks);
 
 /// Applies one unit's script, selection, health sample, heal, motion and gods.
 ///
+/// A build time or a heal time counts as zero when it is neither below nor
+/// above zero, so a value that is not a number counts as zero: such a unit
+/// keeps its selection and is healed, and such a heal time does not heal.
+///
+/// A god's placement is at x `(footprint_x + 2 * cell x) << 19` and z
+/// `(footprint_z + 2 * cell z) << 19`, from the god's definition and the cell
+/// the map gives. Its height is not computed here and is passed as 0.
+///
 /// @param game match clock, phase timer, sea level and definition table
 /// @param unit the unit being stepped
-/// @param hooks the calls this step does not own
-/// @quirk The heal runs when the heal time is not zero, including a NaN time.
-/// @quirk Both axes of a god's placement use the definition's footprint height.
-///        The height of the placement is not computed here and is passed as 0.
-/// @quirk The selection is kept only when the build time compares equal to
-///        zero. A NaN build time drops the selection.
+/// @param hooks the calls this step does not own, and the world of those it
+///        makes directly
 void sim_apply_unit_effects(KingdomsGame& game, KingdomsUnit& unit, const WalkHooks& hooks);
 
 /// Steps a unit that is shutting down, then clears its selection.

@@ -273,11 +273,6 @@ void walk_phase_mark(oa::kingdoms::KingdomsPhaseTimer&, int32_t slot) {
     add(*walking_world, "walk_phase_mark", slot);
 }
 
-uint8_t match_option() {
-    add(*walking_world, "match_option");
-    return 0;
-}
-
 void seat_phase_mark(void* context, oa::kingdoms::KingdomsPhaseTimer&, int32_t phase) {
     add(world_of(context), "mark_phase", phase);
 }
@@ -584,7 +579,6 @@ void bind(TickHooks& hooks, World& world) {
 
 TickRecords records_of(Fixture& held, World& world) {
     held.walk.phase_mark = walk_phase_mark;
-    held.walk.match_option = match_option;
     held.units.game = &held.game;
     held.units.calls.context = &world;
     held.units.calls.mark_phase = seat_phase_mark;
@@ -2082,8 +2076,6 @@ void check_one_trace(const World& world) {
         "sim_scan_live_units",
         "sim_accumulate_phase_cycles",
         "walk_phase_mark",
-        "match_option",
-        "match_option",
         "walk_phase_mark",
         "sim_accumulate_phase_cycles",
         "sim_step_shot_records",
@@ -2120,8 +2112,8 @@ void check_one_trace(const World& world) {
         OA_CHECK(std::strcmp(world.names[i], names[i]) == 0);
     OA_CHECK(world.status_n == 1);
     OA_CHECK(world.status_original[0] == 1 && world.status_remaining[0] == 0);
-    OA_CHECK(world.args[4][0] == 1 && world.args[7][0] == 0x1c);
-    OA_CHECK(world.args[27][0] == 0);
+    OA_CHECK(world.args[4][0] == 1 && world.args[5][0] == 0x1c);
+    OA_CHECK(world.args[25][0] == 0);
 }
 
 void check_phase_counts(const KingdomsGame& game) {
@@ -2159,7 +2151,6 @@ void check_tick() {
     OA_CHECK(game.sim_tick == 4u);
     OA_CHECK(named(world, "net_dispatch_records") == 0);
     OA_CHECK(named(world, "sim_scan_live_units") == 0);
-    OA_CHECK(named(world, "match_option") == 0);
     OA_CHECK(named(world, "render_effect_singleton") == 1);
     OA_CHECK(world.count == 3);
 
@@ -2191,7 +2182,6 @@ void check_tick() {
     OA_CHECK(world.status_original[1] == 3 && world.status_remaining[1] == 1);
     OA_CHECK(world.status_original[2] == 3 && world.status_remaining[2] == 0);
     OA_CHECK(named(world, "net_dispatch_records") == 3);
-    OA_CHECK(named(world, "match_option") == 6);
     OA_CHECK(named(world, "match_plot_visible_units") == 1);
     OA_CHECK(game.sim_tick == 4u);
 

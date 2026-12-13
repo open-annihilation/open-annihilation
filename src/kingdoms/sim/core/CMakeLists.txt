@@ -30,6 +30,7 @@ target_link_libraries(oa-kingdoms-sim-core
     oa::kingdoms::sim::movement
     oa::kingdoms::sim::visibility)
 target_link_libraries(oa-kingdoms-sim-core PRIVATE oa::kingdoms::sim::combat)
+target_link_libraries(oa-kingdoms-sim-core PUBLIC oa::kingdoms::sim::orders)
 target_compile_features(oa-kingdoms-sim-core PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)

@@ -5,6 +5,7 @@
 
 #include "oa/kingdoms/sim/core.hpp"
 
+#include "oa/base/game_math.hpp"
 #include "oa/kingdoms/core/combat.hpp"
 
 #include <bit>
@@ -72,20 +73,18 @@ ScriptMachine& machine_of(KingdomsUnit& unit, const WalkHooks& hooks) {
     return need_record<ScriptMachine>(unit.script_machine, hooks, "script machine");
 }
 
-HealthTail health_tail(const KingdomsUnit& unit) {
-    HealthTail tail{};
-    tail.spare = unit.health_extra;
-    tail.excluded_argument = unit.credit_state;
-    tail.percent = unit.place_mark_a;
-    tail.previous_percent = unit.place_mark_b;
-    return tail;
+/// True when `value` is neither below nor above zero: zero of either sign, or
+/// a value that is not a number. The game's zero tests treat an unordered
+/// compare as equal.
+bool compares_as_zero(float value) {
+    return !(value < 0.0f) && !(value > 0.0f);
 }
 
-void store_health(KingdomsUnit& unit, const HealthTail& tail) {
-    unit.health_extra = tail.spare;
-    unit.credit_state = tail.excluded_argument;
-    unit.place_mark_a = tail.percent;
-    unit.place_mark_b = tail.previous_percent;
+template <class T>
+T& need_world(T* part, const char* name) {
+    if (part == nullptr)
+        not_implemented(name);
+    return *part;
 }
 
 int32_t countdown_of(const KingdomsUnit& unit) {
@@ -186,7 +185,7 @@ bool selectable(const KingdomsUnit& unit, uint32_t flags, const WalkHooks& hooks
         return false;
     if ((flags & selectable_mark) == 0)
         return false;
-    if (unit.build_remaining != 0.0f)
+    if (!compares_as_zero(unit.build_remaining))
         return false;
     if (countdown_of(unit) != 0)
         return false;
@@ -194,7 +193,7 @@ bool selectable(const KingdomsUnit& unit, uint32_t flags, const WalkHooks& hooks
 }
 
 bool finished_build(const KingdomsUnit& unit) {
-    return static_cast<double>(unit.build_remaining) == 0.0;
+    return compares_as_zero(unit.build_remaining);
 }
 
 void copy_scales(KingdomsUnit& unit) {
@@ -276,7 +275,8 @@ float scan_income(
         for (int32_t z = 0; z < unit.footprint_z; ++z) {
             const int32_t cell_x = static_cast<int32_t>(unit.cell[0]) + x;
             const int32_t cell_z = static_cast<int32_t>(unit.cell[1]) + z;
-            const sim::map::MapPlot* plot = need(hooks.plot_at, "plot_at")(cell_x, cell_z);
+            const sim::map::MapPlot* plot =
+                sim::map::map_plot_cell(game, hooks.world.plots, cell_x, cell_z);
             if (plot == nullptr)
                 continue;
             const KingdomsFeature* feature = sacred_feature(game, *plot, hooks);
@@ -329,7 +329,6 @@ void accumulate_unit(
     float& income,
     float& storage,
     float& worker_product,
-    volatile float& worker_time_sum,
     const WalkHooks& hooks
 ) {
     if ((unit.flags & OA_KINGDOMS_UNIT_ALIVE) == 0)
@@ -348,7 +347,6 @@ void accumulate_unit(
     storage = storage + def.mogrium_storage;
     if ((unit.activity & worker_activity) == 0)
         return;
-    worker_time_sum = worker_time_sum + def.worker_time;
     KingdomsUnit* target = need(hooks.worker_target, "worker_target")(unit);
     if (target == nullptr)
         return;
@@ -370,11 +368,9 @@ void sample_percent(KingdomsUnit& unit, const WalkHooks& hooks) {
         percent = 0;
     else if (percent > k_whole_percent)
         percent = k_whole_percent;
-    HealthTail tail = health_tail(unit);
-    const uint8_t previous = tail.percent;
-    tail.percent = static_cast<uint8_t>(percent);
-    tail.previous_percent = previous;
-    store_health(unit, tail);
+    const uint8_t previous = unit.place_mark_a;
+    unit.place_mark_a = static_cast<uint8_t>(percent);
+    unit.place_mark_b = previous;
 }
 
 void drop_selection(KingdomsUnit& unit, const WalkHooks& hooks) {
@@ -389,7 +385,7 @@ void drop_selection(KingdomsUnit& unit, const WalkHooks& hooks) {
 void heal_unit(
     KingdomsGame& game, KingdomsUnit& unit, const KingdomsUnitDef& def, const WalkHooks& hooks
 ) {
-    if (def.heal_time == 0.0f)
+    if (compares_as_zero(def.heal_time))
         return;
     if ((unit.flags & OA_KINGDOMS_UNIT_ALIVE) == 0)
         return;
@@ -448,12 +444,43 @@ void place_god(KingdomsGame& game, KingdomsUnit& unit, const WalkHooks& hooks) {
         not_implemented("unit definitions");
     const KingdomsUnitDef& spawned = defs[id & 0xffffu];
     const CellPair cell = need(hooks.god_cell, "god_cell")(spawned, unit.cell[0], unit.cell[1]);
+    const int32_t across = spawned.footprint_x;
     const int32_t along = spawned.footprint_z;
-    const auto x =
-        static_cast<int32_t>(static_cast<uint32_t>(along + static_cast<int32_t>(cell.x) * 2) << 19);
+    const auto x = static_cast<int32_t>(
+        static_cast<uint32_t>(across + static_cast<int32_t>(cell.x) * 2) << 19
+    );
     const auto z =
         static_cast<int32_t>(static_cast<uint32_t>(along + static_cast<int32_t>(cell.z) * 2) << 19);
-    need(hooks.place_unit, "place_unit")(unit.seat_byte, id, x, 0, z, 1, 1, 0, 0, 1);
+    units::UnitEnv& env = need_world(hooks.world.units, "unit environment");
+    (void)units::sim_place_unit(env, unit.seat_byte, id, x, 0, z, 1, 1, 0, 0, 1);
+}
+
+void step_motion(
+    KingdomsGame& game, KingdomsUnit& unit, const KingdomsUnitDef& def, const WalkHooks& hooks
+) {
+    auto& motion = need_record<movement::Motion>(unit.motion, hooks, "unit motion");
+    movement::UnitLinks links{};
+    links.definition = &def;
+    links.seat = seen<KingdomsPlayer>(unit.seat, hooks);
+    links.carrier = seen<KingdomsUnit>(unit.carrier, hooks);
+    links.motion = &motion;
+    if (links.carrier != nullptr)
+        links.carrier_motion = seen<movement::Motion>(links.carrier->motion, hooks);
+    movement::LiveNavigator navigator{};
+    navigator.object = seen<void>(motion.navigator, hooks);
+    const WalkWorld& world = hooks.world;
+    movement::sim_step_motion(
+        motion,
+        unit,
+        game,
+        links,
+        navigator,
+        world.motion,
+        world.motion_plots,
+        world.map_world,
+        world.footprint
+    );
+    sim::map::map_settle_placed_height(game, world.plots, unit, def, world.settle);
 }
 
 void run_shift(KingdomsUnit& unit, ScriptMachine& machine, const WalkHooks& hooks) {
@@ -471,7 +498,7 @@ void run_shift(KingdomsUnit& unit, ScriptMachine& machine, const WalkHooks& hook
     const double sum =
         static_cast<double>(range.adjustment) * static_cast<double>(k_sequence_scale) +
         static_cast<double>(machine.sequence_count);
-    machine.sequence_count = static_cast<int32_t>(sum);
+    machine.sequence_count = oa::base::game_math::truncate_low32(sum);
     if (range.radius < machine.sequence_count)
         machine.sequence_count = 0;
 }
@@ -484,7 +511,7 @@ void step_one_live(
     if ((flags & OA_KINGDOMS_UNIT_DYING) != 0) {
         if ((flags & OA_KINGDOMS_UNIT_ALIVE) == 0 || (flags & excluded_mark) != 0) {
             if ((flags & shutdown_mark) != 0)
-                need(hooks.remove_unit, "remove_unit")(unit);
+                units::sim_remove_unit(need_world(hooks.world.units, "unit environment"), unit);
             else
                 sim_step_flagged_unit(game, unit, hooks);
             return;
@@ -492,10 +519,10 @@ void step_one_live(
         unit.flags = flags & ~OA_KINGDOMS_UNIT_DYING;
     }
     mark(game, k_mark_open, hooks);
-    need(hooks.step_build, "step_build")(unit);
+    need(hooks.start_wind_change, "start_wind_change")(unit);
     mark(game, k_mark_build, hooks);
     if (seat_commanded(player))
-        need(hooks.step_orders, "step_orders")(unit);
+        need(hooks.step_weapons, "step_weapons")(unit);
     mark(game, k_mark_orders, hooks);
     sim_apply_unit_effects(game, unit, hooks);
 }
@@ -542,7 +569,7 @@ double unit_strength_scale(const KingdomsUnit& unit, const WalkHooks& hooks) {
     const KingdomsUnitDef& def = definition_of(unit, hooks);
     if ((def.special_flags & OA_KINGDOMS_SPECIAL_NO_VETERAN) != 0)
         return 1.0;
-    if (unit.level_override == 0.0f) {
+    if (compares_as_zero(unit.level_override)) {
         const int32_t level = need(hooks.veteran_level, "veteran_level")(unit);
         return static_cast<double>(level) * static_cast<double>(hooks.veteran_step) + 1.0;
     }
@@ -583,7 +610,7 @@ void advance_selection(KingdomsGame& game, const WalkHooks& hooks) {
                 if (first == nullptr)
                     first = unit;
                 if ((flags & selected_mark) != 0) {
-                    clear_selected_units(game, hooks);
+                    (void)clear_selected_units(game, hooks);
                     break;
                 }
             }
@@ -652,30 +679,29 @@ void sim_apply_unit_effects(KingdomsGame& game, KingdomsUnit& unit, const WalkHo
         sample_percent(unit, hooks);
     KingdomsPlayer* seat = seen<KingdomsPlayer>(unit.seat, hooks);
     if (seat == nullptr || !seat_commanded(*seat)) {
-        if ((unit.flags & excluded_mark) != 0) {
-            const HealthTail tail = health_tail(unit);
-            need(hooks.finish_excluded, "finish_excluded")(unit, tail.excluded_argument);
-        }
+        if ((unit.flags & excluded_mark) != 0)
+            need(hooks.announce_death, "announce_death")(unit, unit.credit_state);
         return;
     }
     const KingdomsUnitDef& def = definition_of(unit, hooks);
     water_hit(game, unit, def, hooks);
     heal_unit(game, unit, def, hooks);
-    need(hooks.step_misc, "step_misc")(unit);
+    const WalkWorld& world = hooks.world;
+    commands::sim_tick_mana_and_cloak(
+        unit, def, game, unit.callback_cleared, world.mana, world.activity
+    );
     mark(game, k_mark_open, hooks);
-    need(hooks.prepare_weapons, "prepare_weapons")(unit);
-    need(hooks.prepare_aim, "prepare_aim")(unit);
+    orders::OrderPieceEnv& order_env = need_world(world.orders, "order environment");
+    orders::sim_step_order(unit, order_env);
+    orders::sim_step_queued_pieces(unit, order_env);
     mark(game, k_mark_weapons, hooks);
     if (unit.motion != 0) {
-        need(hooks.step_motion, "step_motion")(unit);
-        need(hooks.step_motion_follow, "step_motion_follow")(unit);
+        step_motion(game, unit, def, hooks);
         mark(game, k_mark_motion, hooks);
     }
     place_god(game, unit, hooks);
-    if ((unit.flags & excluded_mark) != 0) {
-        const HealthTail tail = health_tail(unit);
-        need(hooks.finish_excluded, "finish_excluded")(unit, tail.excluded_argument);
-    }
+    if ((unit.flags & excluded_mark) != 0)
+        need(hooks.announce_death, "announce_death")(unit, unit.credit_state);
 }
 
 void sim_step_flagged_unit(KingdomsGame& game, KingdomsUnit& unit, const WalkHooks& hooks) {
@@ -706,8 +732,6 @@ void sim_step_flagged_unit(KingdomsGame& game, KingdomsUnit& unit, const WalkHoo
 
 void sim_step_units_and_send_state(KingdomsGame& game, const WalkHooks& hooks) {
     game.alive_count = 0;
-    const bool sample = game.sim_tick % k_sample_period == 0;
-    (void)sample;
     for (int seat = 0; seat < OA_KINGDOMS_PLAYER_COUNT; ++seat) {
         KingdomsPlayer& player = game.players[seat];
         if (!seat_in_play(player))
@@ -721,12 +745,9 @@ void sim_step_units_and_send_state(KingdomsGame& game, const WalkHooks& hooks) {
         float income = 0.0f;
         float storage = 0.0f;
         float worker_product = 0.0f;
-        volatile float worker_time_sum = 0.0f;
         each_unit(unit_range(player.units_begin, player.units_end, hooks), [&](KingdomsUnit& unit) {
-            accumulate_unit(game, unit, income, storage, worker_product, worker_time_sum, hooks);
+            accumulate_unit(game, unit, income, storage, worker_product, hooks);
         });
-        const float discarded_worker_time = worker_time_sum;
-        (void)discarded_worker_time;
         update_pool(player, income, storage, worker_product, hooks);
     }
     for (int seat = 0; seat < OA_KINGDOMS_PLAYER_COUNT; ++seat) {
@@ -749,12 +770,11 @@ void sim_step_units_and_send_state(KingdomsGame& game, const WalkHooks& hooks) {
         each_unit(unit_range(player.units_begin, player.units_end, hooks), [&](KingdomsUnit& unit) {
             if (!live_flyer(unit, hooks))
                 return;
-            need(hooks.fly_prepare, "fly_prepare")(unit, 1);
+            movement::sim_step_flyers_first(
+                unit, game, true, need_world(hooks.world.flyers, "flyer world")
+            );
         });
     }
-    volatile int32_t discarded_cells = 0;
-    if (need(hooks.match_option, "match_option")() != 0)
-        discarded_cells = game.map_tiles_y * game.map_tiles_x;
     for (int seat = 0; seat < OA_KINGDOMS_PLAYER_COUNT; ++seat) {
         KingdomsPlayer& player = game.players[seat];
         if (!seat_in_play(player))
@@ -762,7 +782,9 @@ void sim_step_units_and_send_state(KingdomsGame& game, const WalkHooks& hooks) {
         each_unit(unit_range(player.units_begin, player.units_end, hooks), [&](KingdomsUnit& unit) {
             if (!live_flyer(unit, hooks))
                 return;
-            need(hooks.fly_step, "fly_step")(unit);
+            movement::sim_step_flyers_second(
+                unit, game, need_world(hooks.world.flyers, "flyer world")
+            );
         });
     }
     for (int seat = 0; seat < OA_KINGDOMS_PLAYER_COUNT; ++seat) {
@@ -781,21 +803,6 @@ void sim_step_units_and_send_state(KingdomsGame& game, const WalkHooks& hooks) {
             adjust_flyer_byte(unit);
         });
     }
-    volatile uint32_t discarded_steps = 0;
-    if (need(hooks.match_option, "match_option")() != 0) {
-        for (int seat = 0; seat < OA_KINGDOMS_PLAYER_COUNT; ++seat) {
-            KingdomsPlayer& player = game.players[seat];
-            if (!seat_in_play(player))
-                continue;
-            each_unit(unit_range(player.units_begin, player.units_end, hooks), [&](KingdomsUnit&) {
-                discarded_steps = discarded_steps + 1;
-            });
-        }
-    }
-    const int32_t kept_cells = discarded_cells;
-    const uint32_t kept_steps = discarded_steps;
-    (void)kept_cells;
-    (void)kept_steps;
     mark(game, k_mark_flyers, hooks);
     for (int seat = 0; seat < OA_KINGDOMS_PLAYER_COUNT; ++seat) {
         KingdomsPlayer& player = game.players[seat];
