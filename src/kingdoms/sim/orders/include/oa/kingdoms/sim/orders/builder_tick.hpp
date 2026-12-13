@@ -81,6 +81,7 @@ struct BuilderSquad {
     return *reinterpret_cast<BuilderState*>(helper.squad);
 }
 
+/// State reached from a read-only squad helper.
 [[nodiscard]] inline const BuilderState& builder_state(const SquadHelper& helper) noexcept {
     return *reinterpret_cast<const BuilderState*>(helper.squad);
 }

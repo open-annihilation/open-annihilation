@@ -49,7 +49,7 @@ struct HtmlView {
     Window base;
     HtmlViewState* state; // the document, names of images still missing
     Slider* slider;
-    Surface region; // part of the canvas the view shows; drawn once it has pixels
+    Surface region{}; // part of the canvas the view shows; drawn once it has pixels
     // Target of the last clicked link.
     const char* link;
     StatusWidget* owner; // image store and host tables

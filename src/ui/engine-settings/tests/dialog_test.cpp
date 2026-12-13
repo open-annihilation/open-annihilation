@@ -4687,7 +4687,7 @@ void hardware_acceleration_shows_its_status() {
 }
 
 struct Canvas {
-    renderer::Surface surface;
+    renderer::Surface surface{};
 
     renderer::Rgb at(int32_t x, int32_t y) const {
         const std::size_t offset = (static_cast<std::size_t>(y) * surface.width + x) * 3;

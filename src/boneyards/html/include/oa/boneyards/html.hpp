@@ -197,7 +197,7 @@ struct Flow {
 
 // Off-screen 8-bit canvas and its cached text state.
 struct Canvas {
-    Surface surface; // view of pixels; pitch is width rounded up to 4
+    Surface surface{}; // view of pixels; pitch is width rounded up to 4
     std::vector<uint8_t> pixels;
     int32_t font; // font whose colour/space width are current, -1 none
     bool metrics_dirty;

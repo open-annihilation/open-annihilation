@@ -184,7 +184,7 @@ struct Patch {
 /// A frame's pixels over a patch: the frame and where the patch's own
 /// frame lies on it.
 struct Drawn {
-    renderer::Surface frame;
+    renderer::Surface frame{};
     int left{}; ///< the patch's frame on the window
     int top{};
     int width{};

@@ -311,7 +311,7 @@ renderer::Surface drawn_prompt(const settings::Prompt& prompt, const DialogFonts
 
 struct Picture {
     std::string name;
-    renderer::Surface surface;
+    renderer::Surface surface{};
 };
 
 void add(std::vector<Picture>& pictures, std::string name, renderer::Surface surface) {

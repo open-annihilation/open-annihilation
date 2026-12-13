@@ -158,7 +158,7 @@ bool name_has_extension(const char* name, const char* extension) {
 
 struct Toolkit {
     ToolkitConfig config;
-    Surface overlay;
+    Surface overlay{};
     Surface* target; // replaces the overlay as the drawing surface when set
     Desktop desktop;
     GafFile gafs[k_gaf_slots];

@@ -17,7 +17,7 @@ inline constexpr std::size_t move_class_name_capacity = 100;
 // The fixed CLASS0..CLASS31 table. MoveClass.name holds slot+1 for a
 // populated slot and 0 for an empty one; the text lives in names[slot].
 struct MoveClassTable {
-    MoveClass classes[OA_MOVE_CLASS_COUNT];
+    MoveClass classes[OA_MOVE_CLASS_COUNT]{};
     char names[OA_MOVE_CLASS_COUNT][move_class_name_capacity]{};
 };
 

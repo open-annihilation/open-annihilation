@@ -101,9 +101,9 @@ struct FrameAsk {
 // The presented frame a held request waits for. The endpoint is one for
 // the whole process (extension.cpp), and so is this.
 struct PresentedFrame {
-    renderer::Surface frame;  ///< the frame the game presented, once copied; empty until then
-    bool capturing{};         ///< the game has been asked to copy the frames it presents into it
-    uint32_t frames_waited{}; ///< presented stages passed without a frame
+    renderer::Surface frame{}; ///< the frame the game presented, once copied; empty until then
+    bool capturing{};          ///< the game has been asked to copy the frames it presents into it
+    uint32_t frames_waited{};  ///< presented stages passed without a frame
 };
 
 /// Returns the presented frame a held request waits for.
