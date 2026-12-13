@@ -1027,9 +1027,7 @@ std::array<uint32_t, 3> position_bits(const oa::FixedVec3& position) {
 }
 
 uint32_t square_high(int32_t value) {
-    return static_cast<uint32_t>(
-        static_cast<uint64_t>(static_cast<int64_t>(value) * value) >> 32U
-    );
+    return static_cast<uint32_t>(static_cast<uint64_t>(static_cast<int64_t>(value) * value) >> 32U);
 }
 
 // High-half sum of the horizontal deltas, target minus source, as the shot
@@ -1042,13 +1040,13 @@ uint32_t horizontal_high(const AimAtFire& aim) {
 
 bool high_within_range(uint32_t sum, int32_t range) {
     const auto distance = std::bit_cast<int32_t>(sum);
-    const auto range_squared = std::bit_cast<int32_t>(
-        static_cast<uint32_t>(range) * static_cast<uint32_t>(range)
-    );
+    const auto range_squared =
+        std::bit_cast<int32_t>(static_cast<uint32_t>(range) * static_cast<uint32_t>(range));
     return !(range_squared < distance);
 }
 
-AimAtFire aim_at_fire(Land& land, const sim::unit_spawn::Slot& gunship, const sim::unit_spawn::Slot& enemy) {
+AimAtFire
+aim_at_fire(Land& land, const sim::unit_spawn::Slot& gunship, const sim::unit_spawn::Slot& enemy) {
     AimAtFire aim;
     aim.source = position_bits(gunship.record.position);
     std::array<uint32_t, 3> point = enemy.unit->position;
@@ -1056,10 +1054,9 @@ AimAtFire aim_at_fire(Land& land, const sim::unit_spawn::Slot& gunship, const si
         point = instance->sweet_spot_world();
     const auto* weapon = oa::world_weapon_def(&land.match->state(), gunship.record.weapons[0].def);
     const auto* mover = land.match->ground_runtime(enemy.unit_index);
-    if (weapon != nullptr &&
-        sim::weapon_execution::lead_applies(
-            *weapon, gunship.record, mover != nullptr, land.match->rules_view()
-        )) {
+    if (weapon != nullptr && sim::weapon_execution::lead_applies(
+                                 *weapon, gunship.record, mover != nullptr, land.match->rules_view()
+                             )) {
         const auto lead = sim::weapon_execution::veteran_lead_offset(
             *weapon,
             gunship.record,
@@ -1105,16 +1102,15 @@ void gunship_destroys_in_range(GuardScene& scene, std::string_view name, std::st
         aimed = aim_at_fire(land, gunship, enemy);
         return false;
     });
-    const auto limit =
-        static_cast<uint32_t>(range) * static_cast<uint32_t>(range);
+    const auto limit = static_cast<uint32_t>(range) * static_cast<uint32_t>(range);
     if (enemy.record.health != 0 || !kept_order || fired < gunship_least_shots || !in_range)
         throw std::runtime_error(
             std::string(name) + " " + std::string(what) + " fired " + std::to_string(fired) +
-            " shots; the farthest range sum was " + std::to_string(farthest_metric) +
-            " against " + std::to_string(limit) + " at range " + std::to_string(range) +
+            " shots; the farthest range sum was " + std::to_string(farthest_metric) + " against " +
+            std::to_string(limit) + " at range " + std::to_string(range) +
             ", and after the tick the units were " + std::to_string(farthest_after_tick) +
-            " apart" + (kept_order ? "" : ", leaving its attack,") +
-            " and left the enemy with " + std::to_string(enemy.record.health) + " health"
+            " apart" + (kept_order ? "" : ", leaving its attack,") + " and left the enemy with " +
+            std::to_string(enemy.record.health) + " health"
         );
 }
 

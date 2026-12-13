@@ -77,9 +77,8 @@ class Cursor {
     return {};
 }
 
-[[nodiscard]] std::optional<ParseResult> read_clauses(
-    Cursor& cursor, std::size_t count, std::vector<Clause>& out, std::size_t& left
-) {
+[[nodiscard]] std::optional<ParseResult>
+read_clauses(Cursor& cursor, std::size_t count, std::vector<Clause>& out, std::size_t& left) {
     if (count > left)
         return failure(ErrorCode::count_limit, cursor.at, "scenario clause count exceeds limit");
     std::size_t bytes = 0;
@@ -132,13 +131,11 @@ class Cursor {
             const auto conditions = static_cast<std::size_t>(load_le32(cursor.bytes.data() + at));
             const auto actions =
                 static_cast<std::size_t>(load_le32(cursor.bytes.data() + at + sizeof(uint32_t)));
-            if (auto error = read_clauses(
-                    cursor, conditions, rules[rule_index].conditions, clauses_left
-                );
+            if (auto error =
+                    read_clauses(cursor, conditions, rules[rule_index].conditions, clauses_left);
                 error)
                 return error;
-            if (auto error =
-                    read_clauses(cursor, actions, rules[rule_index].actions, clauses_left);
+            if (auto error = read_clauses(cursor, actions, rules[rule_index].actions, clauses_left);
                 error)
                 return error;
         }

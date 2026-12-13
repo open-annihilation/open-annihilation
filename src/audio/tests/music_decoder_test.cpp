@@ -578,9 +578,11 @@ void kingdoms_music(const std::filesystem::path& game_dir) {
             cursor += align;
         }
         CHECK(filled >= want);
-        const auto digest = oa::base::sha256::digest_of(std::span<const uint8_t>(
-            reinterpret_cast<const uint8_t*>(samples.data()), want * sizeof(int16_t)
-        ));
+        const auto digest = oa::base::sha256::digest_of(
+            std::span<const uint8_t>(
+                reinterpret_cast<const uint8_t*>(samples.data()), want * sizeof(int16_t)
+            )
+        );
         const auto text = oa::base::sha256::to_hex(digest);
         const std::string hex(text.begin(), text.end());
         if (hex != track_ten_seconds_sha256[track - 1]) {

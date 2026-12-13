@@ -387,9 +387,8 @@ void test_supported_games() {
     }
     OA_CHECK(saw_base);
 
-    const std::string demo_only = std::string{kSmall} +
-                                  "supportedGames: [kingdoms-demo]\n"
-                                  "requiredExpansions: [iron-plague]\n";
+    const std::string demo_only = std::string{kSmall} + "supportedGames: [kingdoms-demo]\n"
+                                                        "requiredExpansions: [iron-plague]\n";
     problems.clear();
     OA_CHECK(!pack::read_manifest(as_bytes(demo_only), kept, problems));
     bool saw_demo = false;
@@ -439,16 +438,20 @@ void test_four_kinds_agree() {
                             games;
     oa::data::map_pack::Manifest map_manifest;
     std::vector<oa::data::map_pack::Problem> map_problems;
-    OA_CHECK(oa::data::map_pack::read_manifest(
-        as_bytes(map), oa::data::map_pack::ManifestUse::source, map_manifest, map_problems
-    ));
+    OA_CHECK(
+        oa::data::map_pack::read_manifest(
+            as_bytes(map), oa::data::map_pack::ManifestUse::source, map_manifest, map_problems
+        )
+    );
     const std::string language = "oalang: 1\n"
                                  "tag: zh-Hans\n"
                                  "word: Chinese\n" +
                                  games;
     oa::data::languages::PackManifest language_manifest;
     std::string language_error;
-    OA_CHECK(oa::data::languages::read_manifest(as_bytes(language), language_manifest, &language_error));
+    OA_CHECK(
+        oa::data::languages::read_manifest(as_bytes(language), language_manifest, &language_error)
+    );
     const std::string graphics = std::string{kSmall} + games;
     pack::Manifest graphics_manifest;
     std::vector<pack::Problem> graphics_problems;
@@ -515,7 +518,9 @@ void test_four_kinds_agree() {
     ));
     std::vector<pack::Problem> bad_graphics;
     pack::Manifest ignored_graphics;
-    OA_CHECK(!pack::read_manifest(as_bytes(std::string{kSmall} + bad), ignored_graphics, bad_graphics));
+    OA_CHECK(
+        !pack::read_manifest(as_bytes(std::string{kSmall} + bad), ignored_graphics, bad_graphics)
+    );
     std::string graphics_text;
     for (const pack::Problem& problem : bad_graphics) {
         if (problem.message.find("is not a base game") != std::string::npos)
@@ -532,8 +537,7 @@ void test_hostile_manifests() {
     const std::string text{kSmall};
     for (int index = 0; index < 4096; ++index) {
         std::string damaged = text;
-        damaged[static_cast<std::size_t>(index) % damaged.size()] =
-            static_cast<char>(index * 17);
+        damaged[static_cast<std::size_t>(index) % damaged.size()] = static_cast<char>(index * 17);
         if (index % 5 == 0)
             damaged.resize(static_cast<std::size_t>(index % 64));
         pack::Manifest manifest;

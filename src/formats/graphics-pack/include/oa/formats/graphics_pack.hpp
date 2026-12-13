@@ -148,12 +148,12 @@ struct Manifest {
     std::vector<std::string> supported_games{}; ///< base-game ids; omitted means totala
     /// Expansions that must be on. Empty when the manifest names none.
     std::vector<std::string> required_expansions{};
-    std::string licence{};                      ///< the licence text the author filled in
-    std::string requires_engine{};              ///< the engine requirement, as written
-    std::string homepage{};                     ///< an address; empty when unwritten
-    std::vector<std::string> tags{};            ///< tags, in the order written
-    std::vector<Asset> assets{};                ///< the files, in the order written
-    std::vector<MaterialDecl> materials{};      ///< the surfaces, in the order written
+    std::string licence{};                 ///< the licence text the author filled in
+    std::string requires_engine{};         ///< the engine requirement, as written
+    std::string homepage{};                ///< an address; empty when unwritten
+    std::vector<std::string> tags{};       ///< tags, in the order written
+    std::vector<Asset> assets{};           ///< the files, in the order written
+    std::vector<MaterialDecl> materials{}; ///< the surfaces, in the order written
     std::string shader{}; ///< the surface shader's package path; empty when unwritten
 };
 

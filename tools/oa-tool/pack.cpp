@@ -1117,8 +1117,8 @@ int pack_graphics(
     if (!out_path.empty()) {
         destination = fs::path(std::u8string(out_path.begin(), out_path.end()));
     } else {
-        const std::string name = manifest.id + "-" +
-                                 oa::formats::oamut::version_text(manifest.version) + ".oagfx";
+        const std::string name =
+            manifest.id + "-" + oa::formats::oamut::version_text(manifest.version) + ".oagfx";
         if (name.find('/') != std::string::npos || name.find('\\') != std::string::npos ||
             !install::portable_name_problem(name).empty())
             throw Failure("the package's name is not a file name");

@@ -183,9 +183,8 @@ int main() {
     }
 
     std::cout << "kingdoms maps: tnt " << counts.tnt << " ota " << counts.ota << " crt "
-              << counts.crt
-              << " packages " << counts.packages << " exceptions " << counts.exceptions
-              << " failures " << counts.failures << '\n';
+              << counts.crt << " packages " << counts.packages << " exceptions "
+              << counts.exceptions << " failures " << counts.failures << '\n';
     // This install: maps.hpi, missions.hpi and IPMissions.hpi entries under
     // maps/ or missions/, plus every map file inside the 181 map packages.
     OA_CHECK(counts.packages == 181);

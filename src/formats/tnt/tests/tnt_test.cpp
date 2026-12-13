@@ -443,9 +443,7 @@ void kingdoms_layout() {
             if (offset > file.size() || size > file.size() - offset)
                 return false;
             std::copy_n(
-                file.begin() + static_cast<std::ptrdiff_t>(offset),
-                size,
-                static_cast<uint8_t*>(out)
+                file.begin() + static_cast<std::ptrdiff_t>(offset), size, static_cast<uint8_t*>(out)
             );
             return true;
         }

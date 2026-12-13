@@ -268,8 +268,8 @@ void handle_player(
     const bool combined = action == DeleteAction::player_campaign;
     const auto& windows = h.windows;
     auto& sender = need(windows.window, "window")(windows.context, click.control.source);
-    if (named(windows, sender, "OK") ||
-        (combined && named(windows, sender, "CampaignList") && click.control.kind == double_click)) {
+    if (named(windows, sender, "OK") || (combined && named(windows, sender, "CampaignList") &&
+                                         click.control.kind == double_click)) {
         accept(dialog, combined, h);
     } else if (named(windows, sender, "Cancel")) {
         cancel(dialog, profile, h);

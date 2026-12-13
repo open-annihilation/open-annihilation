@@ -104,13 +104,10 @@ void track_numbers_keep_the_low_byte() {
     // Leading white space, one sign, then decimal digits. The value wraps at
     // 32 bits and the low byte is what the side stores. The first number is
     // longer than 64 bits; a reader that saturates stores 255 there.
-    const char text[] =
-        "[SIDE0]{musictracks=\v99999999999999999998 \f-1 +257 ++9 12abc 0x10;}";
+    const char text[] = "[SIDE0]{musictracks=\v99999999999999999998 \f-1 +257 ++9 12abc 0x10;}";
     SideTable table;
     OA_CHECK(sides::load_text(text, sizeof text - 1, &table, nullptr));
-    const char tracks[] = {
-        static_cast<char>(254), static_cast<char>(255), 1, 0, 12, 0, 0
-    };
+    const char tracks[] = {static_cast<char>(254), static_cast<char>(255), 1, 0, 12, 0, 0};
     OA_CHECK(tracks_are(table.sides[0].musictracks, tracks, sizeof tracks));
 }
 

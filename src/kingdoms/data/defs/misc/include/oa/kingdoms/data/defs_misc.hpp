@@ -26,7 +26,7 @@ struct GodSchedule {
 
 /// Colour index the renderer treats as clear.
 struct RenderSettings {
-    bool listed{};                ///< a render section was present
+    bool listed{};               ///< a render section was present
     int32_t transparent_color{}; ///< palette index; 0 until a render section sets it
 };
 

@@ -672,6 +672,7 @@ std::vector<uint8_t> tagged_riff(uint16_t tag, uint16_t bits, const std::vector<
 void test_format_tag_ignored() {
     const std::vector<uint8_t> wide{0x00, 0x40, 0x00, 0xc0, 0xff, 0x7f};
     const std::vector<uint8_t> narrow{0x10, 0x80, 0xff};
+
     const struct {
         uint16_t tag;
         uint16_t bits;
@@ -682,6 +683,7 @@ void test_format_tag_ignored() {
         {0xfffe, 16, &wide},
         {0xfffe, 8, &narrow},
     };
+
     for (const auto& c : cases) {
         const auto plain = tagged_riff(1, c.bits, *c.samples);
         const auto other = tagged_riff(c.tag, c.bits, *c.samples);

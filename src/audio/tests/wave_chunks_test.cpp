@@ -129,7 +129,9 @@ void installed_sweep(const oa::AssetStore& assets) {
     require(counts[1] >= 1 && counts[0] >= 1, "the installed sounds exercise every container");
 }
 
-void classify_wave(const std::string& name, const std::vector<uint8_t>& bytes, int& pcm, int& ima, int& refused) {
+void classify_wave(
+    const std::string& name, const std::vector<uint8_t>& bytes, int& pcm, int& ima, int& refused
+) {
     auto cursor = cursor_of(bytes);
     WaveLayout layout{};
     if (!describe_wave(cursor, layout)) {
@@ -201,9 +203,7 @@ void kingdoms_waves(const std::filesystem::path& folder) {
         classify_wave(it->path().string(), bytes, pcm, ima, refused);
         ++files;
     }
-    std::printf(
-        "kingdoms waves: %d files, pcm %d, ima %d, refused %d\n", files, pcm, ima, refused
-    );
+    std::printf("kingdoms waves: %d files, pcm %d, ima %d, refused %d\n", files, pcm, ima, refused);
     require(pcm == 845 && ima == 20 && refused == 0, "845 PCM, 20 IMA ADPCM, no other tag");
 }
 

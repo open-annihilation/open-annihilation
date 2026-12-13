@@ -154,9 +154,8 @@ static_assert(fit_terrain_picture_scale(slot_limit) == 0);
 /// @param tiles_down tile rows
 /// @param declared the picture's scale
 /// @return the scale the store keeps, or 0
-[[nodiscard]] constexpr uint32_t kept_covering_scale(
-    uint32_t tiles_across, uint32_t tiles_down, uint32_t declared
-) noexcept {
+[[nodiscard]] constexpr uint32_t
+kept_covering_scale(uint32_t tiles_across, uint32_t tiles_down, uint32_t declared) noexcept {
     if (declared == 0 || declared > max_texels_per_map_pixel)
         return 0;
     for (uint32_t scale = declared; scale > 0; --scale) {

@@ -252,8 +252,10 @@ void test_budget() {
     OA_CHECK(reduced.width == 60U * gw::tile_edge * 2U);
     OA_CHECK(reduced.height == 60U * gw::tile_edge * 2U);
     OA_CHECK(!reduced.chunks.empty());
-    OA_CHECK(gw::kept_covering_scale(gw::largest_shipped_map_tiles, gw::largest_shipped_map_tiles, 4) ==
-             0);
+    OA_CHECK(
+        gw::kept_covering_scale(gw::largest_shipped_map_tiles, gw::largest_shipped_map_tiles, 4) ==
+        0
+    );
     OA_CHECK(gw::reduced_source_texel(3, 4, 2) == 6);
 
     std::printf(
@@ -269,7 +271,10 @@ void test_budget() {
 
 /// Writes one pack folder: a 1 by 1 picture and a manifest for one game.
 void write_pack(
-    const std::filesystem::path& folder, std::string_view id, std::string_view game, uint8_t red,
+    const std::filesystem::path& folder,
+    std::string_view id,
+    std::string_view game,
+    uint8_t red,
     uint8_t green
 ) {
     std::filesystem::create_directories(folder);
@@ -295,9 +300,8 @@ void test_pack_game() {
     write_pack(totala, "totala-ground", "totala", 0, 255);
     const std::filesystem::path folders[] = {kingdoms, totala};
     std::string error;
-    const gw::InstalledTerrainPicture played = gw::map_terrain_from_packs(
-        "maps/plain.tnt", true, folders, "totala", error
-    );
+    const gw::InstalledTerrainPicture played =
+        gw::map_terrain_from_packs("maps/plain.tnt", true, folders, "totala", error);
     OA_CHECK(error.empty());
     OA_CHECK(played.enhanced);
     OA_CHECK(played.pixels.size() == 4);
@@ -305,21 +309,18 @@ void test_pack_game() {
         OA_CHECK(played.pixels[0] == 0);
         OA_CHECK(played.pixels[1] == 255);
     }
-    const gw::InstalledTerrainPicture other = gw::map_terrain_from_packs(
-        "maps/plain.tnt", true, folders, "kingdoms", error
-    );
+    const gw::InstalledTerrainPicture other =
+        gw::map_terrain_from_packs("maps/plain.tnt", true, folders, "kingdoms", error);
     OA_CHECK(other.enhanced);
     if (other.pixels.size() == 4)
         OA_CHECK(other.pixels[0] == 255);
     const std::filesystem::path only_other[] = {kingdoms};
-    const gw::InstalledTerrainPicture skipped = gw::map_terrain_from_packs(
-        "maps/plain.tnt", true, only_other, "totala", error
-    );
+    const gw::InstalledTerrainPicture skipped =
+        gw::map_terrain_from_packs("maps/plain.tnt", true, only_other, "totala", error);
     OA_CHECK(!skipped.enhanced);
     OA_CHECK(error.empty());
-    const gw::InstalledTerrainPicture closed = gw::map_terrain_from_packs(
-        "maps/plain.tnt", false, folders, "totala", error
-    );
+    const gw::InstalledTerrainPicture closed =
+        gw::map_terrain_from_packs("maps/plain.tnt", false, folders, "totala", error);
     OA_CHECK(!closed.enhanced);
     std::error_code removed;
     std::filesystem::remove_all(root, removed);

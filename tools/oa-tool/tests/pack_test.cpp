@@ -531,12 +531,20 @@ void test_graphics(const fs::path& scratch) {
     OA_CHECK(contains(checked.out, "kingdoms"));
     OA_CHECK(contains(checked.out, "requiredExpansions: "));
     OA_CHECK(contains(checked.out, "music"));
-    const Captured game_dir =
-        run({"pack", folder.string(), "--game-dir", scratch.string(), "--out", (scratch / "no.oagfx").string()});
+    const Captured game_dir = run(
+        {"pack",
+         folder.string(),
+         "--game-dir",
+         scratch.string(),
+         "--out",
+         (scratch / "no.oagfx").string()}
+    );
     OA_CHECK(game_dir.status == oa::tool::exit_usage);
     OA_CHECK(contains(game_dir.err, "--game-dir is not for a graphics pack"));
 
-    const auto pack_for = [&](const char* stem, const char* games_yaml, const char* games_line,
+    const auto pack_for = [&](const char* stem,
+                              const char* games_yaml,
+                              const char* games_line,
                               const char* expansion) {
         const fs::path one = scratch / stem;
         fs::create_directories(one);
@@ -560,21 +568,25 @@ void test_graphics(const fs::path& scratch) {
         OA_CHECK(contains(report.out, "result: ok\n"));
         OA_CHECK(contains(report.out, games_line));
         if (expansion != nullptr) {
-            OA_CHECK(contains(
-                report.out, std::string{"requiredExpansions: [\""} + expansion + "\"]\n"
-            ));
+            OA_CHECK(
+                contains(report.out, std::string{"requiredExpansions: [\""} + expansion + "\"]\n")
+            );
         }
     };
     pack_for(
-        "kingdoms-plague", "supportedGames: [kingdoms]\n", "supportedGames: [\"kingdoms\"]\n",
+        "kingdoms-plague",
+        "supportedGames: [kingdoms]\n",
+        "supportedGames: [\"kingdoms\"]\n",
         "iron-plague"
     );
     pack_for(
         "kingdoms-only", "supportedGames: [kingdoms]\n", "supportedGames: [\"kingdoms\"]\n", nullptr
     );
     pack_for(
-        "kingdoms-demo", "supportedGames: [kingdoms-demo]\n",
-        "supportedGames: [\"kingdoms-demo\"]\n", nullptr
+        "kingdoms-demo",
+        "supportedGames: [kingdoms-demo]\n",
+        "supportedGames: [\"kingdoms-demo\"]\n",
+        nullptr
     );
 }
 

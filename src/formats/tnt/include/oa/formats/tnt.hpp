@@ -320,9 +320,8 @@ struct RenderResult {
 /// @param bytes the whole file
 /// @param accepted which versions to accept
 /// @return the map, or the first error and its offset
-[[nodiscard]] ParseResult parse(
-    std::span<const uint8_t> bytes, Accepted accepted = Accepted::total_annihilation
-);
+[[nodiscard]] ParseResult
+parse(std::span<const uint8_t> bytes, Accepted accepted = Accepted::total_annihilation);
 
 /// Expands the 32x32 tile mosaic into one palette-index image.
 ///
