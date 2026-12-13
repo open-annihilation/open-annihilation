@@ -39,11 +39,13 @@ struct Motion {
     int32_t damped_z{};
     int32_t speed{};
     int16_t turn{};
-    int16_t turn_spare{};
+    /// Degree count last given to a turn script.
+    int16_t started_degrees{};
     uint32_t stamp{};
     uint32_t moved_tick{};
     uint32_t due{};
-    int16_t spare{};
+    /// Heading to take once the unit has stopped and the stop bit is set.
+    int16_t rest_heading{};
     uint16_t flags{};
 };
 
@@ -58,11 +60,11 @@ OA_ASSERT_OFFSET(Motion, damped_y, 0x18);
 OA_ASSERT_OFFSET(Motion, damped_z, 0x1c);
 OA_ASSERT_OFFSET(Motion, speed, 0x20);
 OA_ASSERT_OFFSET(Motion, turn, 0x24);
-OA_ASSERT_OFFSET(Motion, turn_spare, 0x26);
+OA_ASSERT_OFFSET(Motion, started_degrees, 0x26);
 OA_ASSERT_OFFSET(Motion, stamp, 0x28);
 OA_ASSERT_OFFSET(Motion, moved_tick, 0x2c);
 OA_ASSERT_OFFSET(Motion, due, 0x30);
-OA_ASSERT_OFFSET(Motion, spare, 0x34);
+OA_ASSERT_OFFSET(Motion, rest_heading, 0x34);
 OA_ASSERT_OFFSET(Motion, flags, 0x36);
 
 /// Six bytes a carried piece writes over the unit's bank, heading and pitch.
@@ -401,7 +403,7 @@ sim_turn_rate_percent(const Motion& motion, const KingdomsUnit& unit, const Unit
 /// Clears a motion and builds its navigator.
 ///
 /// Along, speed, both turn words, cross, the stamp, the due word, lateral and
-/// the damped triple become zero. The moved tick and the spare word stay.
+/// the damped triple become zero. The moved tick and the rest heading stay.
 /// The flags keep bits 13, 14 and 15 and set bit 0. The movement class is
 /// copied from the definition. A flyer builds the flying navigator, including
 /// a flyer whose seat is remote. Any other remote seat builds the remote

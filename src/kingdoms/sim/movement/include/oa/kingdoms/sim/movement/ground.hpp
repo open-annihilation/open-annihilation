@@ -4,6 +4,7 @@
 // Path-node heap, the start of a flight, a pitched speed limit, and steering.
 #pragma once
 
+#include "oa/kingdoms/sim/movement/class_motion.hpp"
 #include "oa/kingdoms/sim/movement/track.hpp"
 
 #include "oa/base/layout.h"
@@ -76,47 +77,18 @@ OA_ASSERT_SIZE(RouteSpan, 24);
 OA_ASSERT_OFFSET(RouteSpan, from, 0);
 OA_ASSERT_OFFSET(RouteSpan, to, 12);
 
-/// Motion of one ground unit: velocity, speed, the turn step and the facing flags.
+/// Motion of one ground unit. This is the unit's motion record, `Motion`.
 ///
-/// The first 0x28 bytes are the turn step a script turn reads. The link is the
-/// movement object that answers goals, routes and terrain. Bytes that sit after
-/// that link are not read, so they are not a separate field. The gap after the
-/// velocity and the gap after the turn step are not read here.
-#pragma pack(push, 1)
-
-struct GroundMotion {
-    /// Movement object. Null when this motion has no terrain and no goal.
-    void* link{};
-    int32_t vel_x{};
-    int32_t vel_y{};
-    int32_t vel_z{};
-    uint8_t gap_after_velocity[0x0c]{};
-    /// Speed, 16.16. Never stored negative.
-    int32_t speed{};
-    /// Step last applied to the heading.
-    int16_t clamped_step{};
-    /// Degree count last given to a turn script.
-    int16_t started_degrees{};
-    uint8_t gap_after_turn[0x0c]{};
-    /// Heading to take once the unit has stopped and the stop bit is set.
-    int16_t rest_heading{};
-    /// Road, water, stop, lookahead and the speed mode. See the flag constants.
-    uint16_t flags{};
-};
-
-#pragma pack(pop)
-
-static_assert(sizeof(void*) == 8);
-OA_ASSERT_SIZE(GroundMotion, 0x38);
-OA_ASSERT_OFFSET(GroundMotion, link, 0x0);
-OA_ASSERT_OFFSET(GroundMotion, vel_x, 0x8);
-OA_ASSERT_OFFSET(GroundMotion, vel_y, 0xc);
-OA_ASSERT_OFFSET(GroundMotion, vel_z, 0x10);
-OA_ASSERT_OFFSET(GroundMotion, speed, 0x20);
-OA_ASSERT_OFFSET(GroundMotion, clamped_step, 0x24);
-OA_ASSERT_OFFSET(GroundMotion, started_degrees, 0x26);
-OA_ASSERT_OFFSET(GroundMotion, rest_heading, 0x34);
-OA_ASSERT_OFFSET(GroundMotion, flags, 0x36);
+/// A flight, a speed cap and a steer use these words of it. The navigator word
+/// is the movement object that answers goals, routes and terrain; 0 is none.
+/// The speed cap writes the velocity into `along` (x), `cross` (height, always
+/// 0 here) and `lateral` (z). `speed` is 16.16 and never stored negative. The
+/// turn step a script turn reads is the first 0x28 bytes: `turn` is the step
+/// last applied to the heading and `started_degrees` the degree count last given
+/// to a turn script. `rest_heading` is the heading to take once the unit has
+/// stopped with the stop bit set. `flags` holds the road, water, stop, lookahead
+/// and speed-mode bits; see the flag constants.
+using GroundMotion = Motion;
 
 /// Low two flag bits select the motion mode. Mode 1 is the one a flight leaves.
 inline constexpr uint16_t motion_mode_mask = 0x3;
@@ -131,7 +103,7 @@ inline constexpr uint16_t motion_lookahead_shift = 5;
 ///
 /// Each function that a path calls must be set. A call through an unset one
 /// ends the program and names the hook. The program has no path that skips
-/// the call. A missing motion, seat or link ends the program and names that
+/// the call. A missing motion, seat or navigator ends the program and names that
 /// record at the read that uses it.
 struct GroundHooks {
     void* context{};
@@ -168,11 +140,11 @@ struct GroundHooks {
     /// The whole return is ignored. The script-event post binds this.
     void (*post_script_event)(void* context, KingdomsUnit* unit, const char* name){};
 
-    /// Reports whether terrain adjusts this motion. Called on this motion's link.
+    /// Reports whether terrain adjusts this motion. Called on this motion's navigator word.
     ///
     /// The whole return is tested. Zero skips the terrain adjustment. The
     /// movement class binds this.
-    int32_t (*terrain_enabled)(void* context, void* link){};
+    int32_t (*terrain_enabled)(void* context, uint32_t navigator){};
 
     /// Reports whether the seat has terrain for `class_index`.
     ///
@@ -188,20 +160,20 @@ struct GroundHooks {
 
     /// Writes one speed factor through `out` and returns that pointer.
     ///
-    /// Called on the unit motion's link, with one out pointer. The factor is
+    /// Called on the unit motion's navigator word, with one out pointer. The factor is
     /// the word written through the returned pointer. The movement class binds this.
-    int32_t* (*terrain_factor)(void* context, void* link, int32_t* out){};
+    int32_t* (*terrain_factor)(void* context, uint32_t navigator, int32_t* out){};
 
-    /// Reports whether the motion has a goal. Called on this motion's link.
+    /// Reports whether the motion has a goal. Called on this motion's navigator word.
     ///
     /// The whole return is tested. Zero means there is no goal. The goal driver binds this.
-    int32_t (*goal_present)(void* context, void* link){};
+    int32_t (*goal_present)(void* context, uint32_t navigator){};
 
-    /// Writes route span `index` through `out`. Called on this motion's link.
+    /// Writes route span `index` through `out`. Called on this motion's navigator word.
     ///
     /// The whole return is ignored. Index 2 is the first aim and index 3 is the
     /// aim after that. The goal driver binds this.
-    void (*read_route)(void* context, void* link, RouteSpan* out, int32_t index){};
+    void (*read_route)(void* context, uint32_t navigator, RouteSpan* out, int32_t index){};
 
     /// Writes the road-or-water scaled speed limit through `out` and returns that pointer.
     ///
@@ -248,10 +220,6 @@ void path_grow_node_heap(
     int32_t requested
 );
 
-struct Motion;
-struct UnitLinks;
-struct ClassMotionHooks;
-
 /// Starts a flight: clears weapons, drops a carry, marks the activity, and may
 /// play BeginFlight and leave motion mode 1.
 ///
@@ -297,11 +265,11 @@ void sim_begin_flight(
 /// by 0x553f, the product shifted 16 bits toward zero. That second scale is not
 /// applied again when terrain later replaces the limit.
 ///
-/// When this motion's link reports terrain, an occupied seat whose status is 1
+/// When this motion's navigator reports terrain, an occupied seat whose status is 1
 /// or 2 samples the ground, or the water when the definition floats and its
 /// minimum water depth is above zero. The sample is `class_index`, which the
 /// caller passes because the unit record does not name that word yet. Any
-/// other seat asks the unit motion's link for one factor. A positive factor
+/// other seat asks the unit motion's navigator for one factor. A positive factor
 /// below a quarter of the surfaced top speed is raised to that quarter. While
 /// the factor stays under the already scaled top speed, and that top speed is
 /// above zero, the limit becomes the limit-to-top ratio times the factor.
@@ -363,7 +331,7 @@ void sim_limit_speed_by_pitch(
 /// first aim's square is above the high half of the squared brake ratio.
 /// Otherwise it brakes.
 ///
-/// @param[in,out] motion motion being steered. Its link answers the goal and the routes.
+/// @param[in,out] motion motion being steered. Its navigator answers the goal and the routes.
 /// @param[in,out] unit unit whose position, heading and speed limit change
 /// @param unit_motion motion whose road and water bits scale the brake, the
 ///        acceleration and the turn rate

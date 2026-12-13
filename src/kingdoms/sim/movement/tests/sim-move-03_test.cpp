@@ -68,9 +68,9 @@ struct Seen {
     int32_t sent_active = -1;
     const char* play_name = nullptr;
     const char* post_name = nullptr;
-    const void* on_link = nullptr;
-    const void* factor_link = nullptr;
-    const void* goal_link = nullptr;
+    uint32_t on_navigator = 0;
+    uint32_t factor_navigator = 0;
+    uint32_t goal_navigator = 0;
     int route_index[4]{};
     int routes = 0;
     int scaled_calls = 0;
@@ -131,10 +131,10 @@ void send_activity(void* context, KingdomsUnit&, int32_t kind, int32_t active) {
     seen->sent_active = active;
 }
 
-int32_t terrain_on(void* context, void* link) {
+int32_t terrain_on(void* context, uint32_t navigator) {
     auto* seen = static_cast<Seen*>(context);
     note(seen, "terrain_enabled");
-    seen->on_link = link;
+    seen->on_navigator = navigator;
     return seen->terrain_on;
 }
 
@@ -161,25 +161,25 @@ int32_t terrain_water(void* context, KingdomsPlayer*, int32_t squad) {
     return seen->water;
 }
 
-int32_t* terrain_factor(void* context, void* link, int32_t* out) {
+int32_t* terrain_factor(void* context, uint32_t navigator, int32_t* out) {
     auto* seen = static_cast<Seen*>(context);
     note(seen, "terrain_factor");
-    seen->factor_link = link;
+    seen->factor_navigator = navigator;
     *out = seen->factor;
     return out;
 }
 
-int32_t goal_present(void* context, void* link) {
+int32_t goal_present(void* context, uint32_t navigator) {
     auto* seen = static_cast<Seen*>(context);
     note(seen, "goal_present");
-    seen->goal_link = link;
+    seen->goal_navigator = navigator;
     return seen->goal;
 }
 
-void read_route(void* context, void* link, RouteSpan* out, int32_t index) {
+void read_route(void* context, uint32_t navigator, RouteSpan* out, int32_t index) {
     auto* seen = static_cast<Seen*>(context);
     note(seen, "read_route");
-    (void)link;
+    (void)navigator;
     if (seen->routes < 4)
         seen->route_index[seen->routes] = index;
     const int slot = index == 3 ? 1 : 0;
@@ -341,8 +341,8 @@ struct Bench {
     KingdomsUnitDef def{};
     KingdomsPlayer seat{};
     Seen seen{};
-    int link_a = 1;
-    int link_b = 2;
+    uint32_t navigator_a = 1;
+    uint32_t navigator_b = 2;
     ScriptCallHooks scripts{};
 };
 
@@ -361,9 +361,9 @@ void limit(Bench& bench, GroundMotion* unit_motion, int32_t delta, int32_t class
 
 void expect_velocity(const GroundMotion& motion, int32_t speed, int32_t x, int32_t y, int32_t z) {
     OA_CHECK(motion.speed == speed);
-    OA_CHECK(motion.vel_x == x);
-    OA_CHECK(motion.vel_y == y);
-    OA_CHECK(motion.vel_z == z);
+    OA_CHECK(motion.along == x);
+    OA_CHECK(motion.cross == y);
+    OA_CHECK(motion.lateral == z);
 }
 
 void check_speed_cases() {
@@ -428,7 +428,8 @@ void check_speed_cases() {
     expect_velocity(water.motion, 10911, 0, 0, -10911);
 
     Bench ground;
-    ground.motion.link = &ground.link_a;
+    ground.motion.navigator = ground.navigator_a;
+    ground.motion.cross = 0x1234;
     ground.seen.terrain_on = 1;
     ground.seen.present = 1;
     ground.seen.ground = 0x8000;
@@ -441,10 +442,10 @@ void check_speed_cases() {
     OA_CHECK(ground.seen.ground_calls == 1);
     OA_CHECK(ground.seen.water_calls == 0);
     OA_CHECK(ground.seen.squad == 7);
-    OA_CHECK(ground.seen.on_link == &ground.link_a);
+    OA_CHECK(ground.seen.on_navigator == ground.navigator_a);
 
     Bench floater;
-    floater.motion.link = &floater.link_a;
+    floater.motion.navigator = floater.navigator_a;
     floater.seen.terrain_on = 1;
     floater.seen.present = 1;
     floater.seen.water = 0x20000;
@@ -461,7 +462,7 @@ void check_speed_cases() {
     OA_CHECK(floater.seen.squad == 9);
 
     Bench absent;
-    absent.motion.link = &absent.link_a;
+    absent.motion.navigator = absent.navigator_a;
     absent.seen.terrain_on = 1;
     absent.seen.present = 0;
     absent.seat.occupied = 1;
@@ -472,8 +473,8 @@ void check_speed_cases() {
     OA_CHECK(absent.seen.ground_calls == 0);
 
     Bench factor;
-    factor.motion.link = &factor.link_a;
-    factor.other.link = &factor.link_b;
+    factor.motion.navigator = factor.navigator_a;
+    factor.other.navigator = factor.navigator_b;
     factor.seen.terrain_on = 1;
     factor.seen.factor = 200000;
     factor.seat.occupied = 0;
@@ -481,12 +482,12 @@ void check_speed_cases() {
     factor.def.max_velocity = 0x80000;
     limit(factor, &factor.other, 100000);
     expect_velocity(factor.motion, 100000, 0, 0, -100000);
-    OA_CHECK(factor.seen.on_link == &factor.link_a);
-    OA_CHECK(factor.seen.factor_link == &factor.link_b);
+    OA_CHECK(factor.seen.on_navigator == factor.navigator_a);
+    OA_CHECK(factor.seen.factor_navigator == factor.navigator_b);
 
     Bench kept;
     kept.motion.flags = 0x100;
-    kept.motion.link = &kept.link_a;
+    kept.motion.navigator = kept.navigator_a;
     kept.seen.terrain_on = 1;
     kept.seen.present = 1;
     kept.seen.ground = 0x8000;
@@ -572,7 +573,7 @@ void steer_goal(Bench& bench, GroundMotion* unit_motion) {
 }
 
 void prepare_goal(Bench& bench) {
-    bench.motion.link = &bench.link_a;
+    bench.motion.navigator = bench.navigator_a;
     bench.seen.goal = 1;
     bench.seen.terrain_on = 0;
     bench.seen.scaled_value = 9000;
@@ -589,18 +590,18 @@ void prepare_goal(Bench& bench) {
 
 void check_steer_cases() {
     Bench coast;
-    coast.motion.link = &coast.link_a;
+    coast.motion.navigator = coast.navigator_a;
     coast.seen.goal = 0;
     coast.motion.speed = 500;
     coast.def.brake_rate = 100;
     coast.unit.speed_limit = 100000;
     steer_goal(coast, &coast.motion);
     expect_velocity(coast.motion, 400, 0, 0, -400);
-    OA_CHECK(coast.motion.clamped_step == 0);
+    OA_CHECK(coast.motion.turn == 0);
     OA_CHECK(coast.unit.heading == 0);
 
     Bench face;
-    face.motion.link = &face.link_a;
+    face.motion.navigator = face.navigator_a;
     face.seen.goal = 0;
     face.motion.speed = 50;
     face.motion.flags = 0x10;
@@ -612,12 +613,12 @@ void check_steer_cases() {
     face.unit.speed_limit = 100000;
     steer_goal(face, &face.motion);
     expect_velocity(face.motion, 0, 0, 0, 0);
-    OA_CHECK(face.motion.clamped_step == 60);
+    OA_CHECK(face.motion.turn == 60);
     OA_CHECK(face.unit.heading == 100);
     OA_CHECK((face.unit.flags & heading_changed_bit) == heading_changed_bit);
 
     Bench stand;
-    stand.motion.link = &stand.link_a;
+    stand.motion.navigator = stand.navigator_a;
     stand.seen.goal = 0;
     stand.motion.speed = 50;
     stand.motion.flags = 0x10;
@@ -629,11 +630,11 @@ void check_steer_cases() {
     stand.unit.speed_limit = 100000;
     steer_goal(stand, &stand.motion);
     OA_CHECK(stand.motion.speed == 0);
-    OA_CHECK(stand.motion.clamped_step == 30);
+    OA_CHECK(stand.motion.turn == 30);
     OA_CHECK(stand.unit.heading == 70);
 
     Bench road_brake;
-    road_brake.motion.link = &road_brake.link_a;
+    road_brake.motion.navigator = road_brake.navigator_a;
     road_brake.seen.goal = 0;
     road_brake.other.flags = 0x800;
     road_brake.def.road_multiplier = 0x20000;
@@ -691,7 +692,7 @@ void check_steer_cases() {
     pull5.seen.spans[1].from.z = -10;
     pull5.seen.spans[1].to.z = -100;
     steer_goal(pull5, &pull5.motion);
-    OA_CHECK(pull5.motion.clamped_step == -1997);
+    OA_CHECK(pull5.motion.turn == -1997);
     OA_CHECK(pull5.unit.heading == 63539);
     expect_velocity(pull5.motion, 4000, 780, 0, -3923);
     OA_CHECK(pull5.motion.started_degrees == -100);
@@ -707,7 +708,7 @@ void check_steer_cases() {
     pull1.seen.spans[1].from.z = -10;
     pull1.seen.spans[1].to.z = -100;
     steer_goal(pull1, &pull1.motion);
-    OA_CHECK(pull1.motion.clamped_step == -5000);
+    OA_CHECK(pull1.motion.turn == -5000);
     OA_CHECK(pull1.unit.heading == 60536);
     expect_velocity(pull1.motion, 4000, 1842, 0, -3551);
     OA_CHECK(pull1.seen.scaled_calls == 4);
@@ -771,16 +772,16 @@ void call_null_motion() {
     sim_limit_speed_by_pitch(motion, unit, nullptr, def, nullptr, 1, 0, all_hooks(seen));
 }
 
-void call_null_link() {
+void call_null_navigator() {
     Bench bench;
     prepare_goal(bench);
-    bench.motion.link = nullptr;
+    bench.motion.navigator = 0;
     steer_goal(bench, &bench.motion);
 }
 
 void call_null_seat() {
     Bench bench;
-    bench.motion.link = &bench.link_a;
+    bench.motion.navigator = bench.navigator_a;
     bench.seen.terrain_on = 1;
     sim_limit_speed_by_pitch(
         bench.motion, bench.unit, &bench.motion, bench.def, nullptr, 1, 0, all_hooks(bench.seen)
@@ -843,7 +844,7 @@ void call_flight_null() {
 void check_ends() {
     expect_program_end("list full: path_nodes\n", call_grow_past_limit);
     expect_program_end("not implemented: unit.motion\n", call_null_motion);
-    expect_program_end("not implemented: motion.link\n", call_null_link);
+    expect_program_end("not implemented: motion.navigator\n", call_null_navigator);
     expect_program_end("not implemented: unit.seat\n", call_null_seat);
     expect_program_end("not implemented: goal_present\n", call_unset_goal);
     expect_program_end("not implemented: scaled_speed_limit\n", call_unset_scaled);
